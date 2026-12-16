@@ -19,19 +19,19 @@ const ROLES = { recheck: 'light', research: 'light', review: 'review', verify: '
 // Per hook script, the tool its PreToolUse entry guards on each agent; null leaves the script out on that agent. Codex runs no
 // question switch: it has no question or plan tool to refuse and no prompt-expansion hook.
 const TOOLS = {
-  'hooks/github-guard/github-guard.mts': { codex: 'Bash', antigravity: 'run_command', opencode: 'shell' },
+  'hooks/guard/guard.mts': { codex: 'Bash', antigravity: 'run_command', opencode: 'shell' },
   'hooks/ask/ask.mts': { codex: null, antigravity: 'ask_question', opencode: 'question' },
 };
 // The scripts that take the agent they run on.
-const AGENT_ARG = ['core/config.mts', 'hooks/ask/ask.mts', 'hooks/github-guard/github-guard.mts', 'hooks/working-rules.mts'];
+const AGENT_ARG = ['core/config.mts', 'hooks/ask/ask.mts', 'hooks/guard/guard.mts', 'hooks/working-rules.mts'];
 // The events the other agents get; UserPromptExpansion and SubagentStart stay with Claude Code.
 const EVENTS = ['SessionStart', 'PreToolUse'];
 // Codex cuts SessionStart context above about 2,500 tokens; the working rules and the agent notes arrive whole under this limit.
 const CONTEXT_LIMITS = { 'hooks/working-rules.mts': 4000, 'core/config.mts': 4000 };
-// The Antigravity and OpenCode manifests' description: the watcher runs only in Claude Code.
-const AGENT_DESCRIPTION = 'Picks the flow for each task by its risk class, sets up and maintains a repository, starts one worker per issue, adds the working rules, the GitHub guard, the away switch and the mishap log. Each feature is switched in cedarloom.json.';
+// The Antigravity and OpenCode manifests' description: the watcher needs Claude Code, so its follow-ups and merges stay out.
+const AGENT_DESCRIPTION = 'Picks the flow for each task by its risk class, sets up and maintains a repository, starts one worker per issue, adds the working rules, the guard, the away switch and the mishap log. Each feature is switched in cedarloom.json.';
 // Only Claude Code fills in ${CLAUDE_PLUGIN_ROOT}, so an agent body's link to the findings rule becomes the rule itself.
-const FINDINGS_LINK = /\[failure scenario\]\(\$\{CLAUDE_PLUGIN_ROOT\}\/skills\/workflow\/review-findings\.md\)/g;
+const FINDINGS_LINK = /\[failure scenario\]\(\$\{CLAUDE_PLUGIN_ROOT\}\/skills\/workflow\/references\/review-findings\.md\)/g;
 const FINDINGS_RULE = 'failure scenario (the inputs or state and the wrong result, or a written rule it breaks: of the repository, the workflow skill or the spec)';
 // Claude Code tool names as Antigravity names them; a tool without a counterpart is left out.
 const AGY_TOOLS = { Read: 'read_file', Grep: 'read_file', Glob: 'read_file', Edit: 'edit_file', Write: 'write_file', Bash: 'run_command', WebFetch: 'search_web', WebSearch: 'search_web', Agent: 'invoke_subagent' };
@@ -163,7 +163,7 @@ function opencodeAgent({ description, tools, body, role }, models) {
   return `---\ndescription: ${JSON.stringify(description)}\nmode: subagent\n${model}permissions:\n${rules}---\n\n${body}`;
 }
 
-// Section 9 of the working rules, Claude Code's output style (instructions/style.md), as an Antigravity rule the plugin loads in
+// Write for the reader, the working rules' section in Claude Code's output style (instructions/style.md), as an Antigravity rule the plugin loads in
 // every session (https://antigravity.google/docs/build-plugins); the rules hook adds it on Codex and OpenCode.
 function antigravityRule() {
   const text = readFileSync(join(plugin, 'instructions/style.md'), 'utf8');

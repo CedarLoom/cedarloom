@@ -23,6 +23,7 @@ const clone = (name) => {
 };
 const provider = join(root, 'provider.mjs');
 writeFileSync(provider, `const args = process.argv.slice(2);
+if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true })); process.exit(0); }
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + args[args.indexOf('--branch') + 1].split('-').pop() } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
 `);
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
@@ -30,7 +31,7 @@ writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), 
 
 // gh: both default branches green, no pull requests or alerts but o/lo's Dependabot alerts of alerts-lo.json; o/hi has ready issue #2 (no priority label), or those of
 // issues-hi.json, o/lo ready issue #1 (cl:p1) and open issue #3 without the label; me marked each ready and has write access; no issue
-// has a blocker; each body passes the ready check. o/lo's open pull requests are those of prs-lo.json, none without it. Issue comments
+// has a blocker; each body passes the ready check. o/hi#2's comments, as the watcher's retry check reads them, are those of comments-hi-2.json, one per line. o/lo's open pull requests are those of prs-lo.json, none without it. Issue comments
 // go to the file comments, each its arguments and body.
 const bin = join(root, 'bin');
 mkdirSync(bin);
@@ -52,7 +53,8 @@ case "$*" in
   *repos/o/lo/dependabot/alerts*) printf 'HTTP/2.0 200 OK\\r\\n\\r\\n1\\n'; cat '${join(root, 'alerts-lo.json')}' 2>/dev/null ;;
   *--slurp*) echo '[[]]' ;;
   *matching-refs*) echo '[]' ;;
-  *"/comments --jq"* | */dependencies/*) ;;
+  *"repos/o/hi/issues/2/comments --paginate"*) cat '${join(root, 'comments-hi-2.json')}' 2>/dev/null || true ;;
+  *"/comments --jq"* | *"/comments --paginate"* | */dependencies/*) ;;
   "api repos/o/"*"/issues/"*) n=\${2##*/}; echo "{\\"number\\":$n,\\"title\\":\\"Issue $n\\",\\"state\\":\\"open\\",\\"labels\\":[{\\"name\\":\\"cl:ready\\"}],\\"repository_url\\":\\"https://api.github.com/\${2%/issues/*}\\",\\"user\\":{\\"login\\":\\"me\\"},\\"author_association\\":\\"OWNER\\",\\"body\\":\\"Body $n\\",\\"created_at\\":\\"2026-12-01T00:00:00Z\\",\\"html_url\\":\\"https://github.com/\${2#repos/}\\"}" ;;
   "pr list -R o/lo"*) cat '${join(root, 'prs-lo.json')}' 2>/dev/null || echo '[]' ;;
   "pr list"*) echo '[]' ;;
@@ -62,7 +64,7 @@ esac
 process.env.PATH = `${bin}:${process.env.PATH}`;
 
 const { builtCritical, cycle, logAt } = await import('../watcher/cedarloom.mts');
-const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Set(), machine: { incident: null } });
+const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 // An open draft of o/lo by me on branch headRefName, as gh pr list gives it.
 const pr = (number, headRefName) => ({ number, url: `https://github.com/o/lo/pull/${number}`, title: `PR ${number}`, author: { login: 'me' }, headRefName, headRefOid: 'e'.repeat(40), baseRefName: 'main', isDraft: true, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'DRAFT', reviewDecision: '', statusCheckRollup: [], createdAt: '2026-12-01T00:00:00Z', updatedAt: new Date().toISOString() });
 // The log lines of one cycle from the running jobs given, and the build workers it started, as [repository, issue].
@@ -193,10 +195,38 @@ test('watcher critical issue: a ready issue of Risk: critical waits alone while 
   // #2, the older, is critical in Markdown emphasis; #3 is elevated.
   writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, [], '2026-11-01T00:00:00Z', body('**critical**'))},${issue(3, [], '2026-11-02T00:00:00Z', body('elevated'))}]`);
   try {
-    const { lines } = run();
+    run();
     assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.ready).map((j) => [j.issue, j.agent]), [[3, 'antigravity']]);
-    assert.ok(lines.some((l) => l.startsWith('o/hi#2: not picked: critical work waits for the first build candidate: no agent starts: claude at its usage limit')), lines.join('\n'));
   } finally { rmSync(join(root, 'issues-hi.json')); rmSync(join(dir, 'limits.json')); }
+});
+
+test('watcher critical issue: while the first build candidate is at its usage limit, a critical issue starts on the next one only where the bench shows it within the margin', () => {
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, workerPermissionMode: 'auto', models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'antigravity', model: 'gemini-x-high' }] }, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { path: join(root, 'hi'), priority: 'high' }, 'o/lo': { enabled: false } } } }));
+  writeFileSync(join(dir, 'queue.json'), '[]');
+  writeFileSync(join(dir, 'limits.json'), JSON.stringify({ claude: '2099-12-03T14:00:00.000Z' }));
+  writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, [], '2026-11-01T00:00:00Z', `${SPEC}\nRisk: critical\n`)}]`);
+  // Two runs of each configuration on 6 tasks, task i solved claude[i] and antigravity[i] times, Antigravity's under variant, and a
+  // line whose repo is no string.
+  const bench = (claude, antigravity, variant = 'full') => writeFileSync(join(root, 'state', 'cedarloom', 'bench.jsonl'), Array.from({ length: 6 }, (_, i) => [[{ agent: 'claude', model: 'opus', effort: 'high', variant: 'full' }, claude[i]], [{ agent: 'antigravity', model: 'gemini-x-high', variant }, antigravity[i]]].flatMap(([configuration, n]) => [0, 1].map((r) => JSON.stringify({ at: '2026-12-02T00:00:00.000Z', suite: 'core', task: `t${i}`, configuration, solved: r < n, error: null, tokens: { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } })))).flat().join('\n') + `\n${JSON.stringify({ at: 'x', repo: 5, suite: 'core', task: 't0', configuration: {}, solved: true, error: null })}\n`);
+  const agents = () => JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.ready).map((j) => [j.issue, j.agent]);
+  try {
+    // Antigravity ahead only in runs whose variant is no text, which count for nothing.
+    bench([0, 0, 0, 0, 0, 0], [2, 2, 2, 2, 2, 2], ['full']);
+    run();
+    assert.deepEqual(agents(), []);
+    // Antigravity 0.5 behind on five tasks, then ahead by 1 on each: its bound starts at 1 - 3/6 = 0.5.
+    bench([2, 2, 2, 2, 2, 2], [1, 1, 1, 1, 1, 2]);
+    run();
+    assert.deepEqual(agents(), []);
+    bench([0, 0, 0, 0, 0, 0], [2, 2, 2, 2, 2, 2]);
+    // A retry of it waits for the first candidate alone, whatever the bench shows.
+    writeFileSync(join(root, 'comments-hi-2.json'), `${JSON.stringify({ author: 'me', body: 'CedarLoom retries this issue once: its CedarLoom worker stalled without a pull request.\n\n<!-- cedarloom: agent -->' })}\n`);
+    run();
+    assert.deepEqual(agents(), []);
+    rmSync(join(root, 'comments-hi-2.json'));
+    run();
+    assert.deepEqual(agents(), [[2, 'antigravity']]);
+  } finally { for (const f of [join(root, 'issues-hi.json'), join(dir, 'limits.json'), join(root, 'state', 'cedarloom', 'bench.jsonl'), join(root, 'comments-hi-2.json')]) rmSync(f, { force: true }); }
 });
 
 test('watcher critical issue: a critical issue starts on the first build candidate that can run in workerPermissionMode', () => {
@@ -208,6 +238,18 @@ test('watcher critical issue: a critical issue starts on the first build candida
     run();
     assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.ready).map((j) => [j.issue, j.agent]), [[2, 'claude']]);
   } finally { rmSync(join(root, 'issues-hi.json')); }
+});
+
+test('watcher retry: an issue with the watcher\'s retry comment waits alone for the first build candidate at its usage limit, and one without it takes the one slot on the next', () => {
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, workerPermissionMode: 'auto', models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'antigravity', model: 'gemini-x-high' }] }, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { path: join(root, 'hi'), priority: 'high' }, 'o/lo': { enabled: false } } } }));
+  writeFileSync(join(dir, 'queue.json'), '[]');
+  writeFileSync(join(dir, 'limits.json'), JSON.stringify({ claude: '2099-12-03T14:00:00.000Z' }));
+  writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, [], '2026-11-01T00:00:00Z')},${issue(3, [], '2026-11-02T00:00:00Z')}]`);
+  writeFileSync(join(root, 'comments-hi-2.json'), `${JSON.stringify({ author: 'me', body: 'CedarLoom retries this issue once: its CedarLoom worker stalled without a pull request.\n\n<!-- cedarloom: agent -->' })}\n`);
+  try {
+    run();
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.ready).map((j) => [j.issue, j.agent]), [[3, 'antigravity']]);
+  } finally { for (const f of ['issues-hi.json', 'comments-hi-2.json']) rmSync(join(root, f)); rmSync(join(dir, 'limits.json')); }
 });
 
 test('watcher critical issue: follow-ups on a pull request that a critical build worker opened are critical work', () => {

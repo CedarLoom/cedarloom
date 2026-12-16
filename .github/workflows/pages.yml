@@ -1,7 +1,7 @@
 name: Pages
 
 # Builds the site in site/ on pull requests. Deploys two builds to GitHub Pages from GitHub Actions: the newest published
-# cedarloom-v* release at the root and main under /next/. The deploy runs after each run of the Release workflow, which
+# release at the root and main under /next/. The deploy runs after each run of the Release workflow, which
 # runs on every push to main and publishes the releases: a Release created with GITHUB_TOKEN starts no `release` run,
 # and a run started from a tag may not deploy to the github-pages environment. The Skills page reads the skill front
 # matter through .github/scripts/skills-doc.mjs and the plugin's lint.mts, so those files are in the paths too.
@@ -22,8 +22,8 @@ on:
       - '.github/scripts/skills-doc.mjs'
       - '.github/scripts/main.mjs'
       - '.github/workflows/pages.yml'
-      # packageManager: the pnpm version of the site install.
-      - 'package.json'
+      # The pnpm of the site install.
+      - '.github/tools/**'
   # The run builds main and a release tag it looks up itself, and reads nothing of the Release run.
   workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: [Release]
@@ -60,9 +60,9 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           tag=$(gh release list --repo "$REPO" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName,publishedAt \
-            --jq '[.[] | select(.tagName | test("^cedarloom-v[0-9]+[.][0-9]+[.][0-9]+$"))] | sort_by(.publishedAt) | last | .tagName // empty')
+            --jq 'sort_by(.publishedAt) | last | .tagName // empty')
           if [ -z "$tag" ]; then
-            echo "::error::no published cedarloom-v<x.y.z> release"
+            echo "::error::no published release"
             exit 1
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
@@ -75,9 +75,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.13.0
+      # pnpm by the hash in .github/tools/package-lock.json.
       - name: Install pnpm
-        run: | # zizmor: ignore[adhoc-packages] the exact version that packageManager in package.json pins
-          npm install --global "$(node -p 'require("./next/package.json").packageManager')" --no-audit --no-fund
+        run: npm ci --prefix next/.github/tools --no-audit --no-fund && echo "$PWD/next/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
       # No install scripts: the site needs none.
       - name: Install
         working-directory: next/site

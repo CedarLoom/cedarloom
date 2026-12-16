@@ -2,7 +2,7 @@
 
 The `workflow` skill decides how much checking a task gets. Before the first edit, the session picks the task's kind and risk class, and the class picks the flow. This page states each rule with its default, its limits, the files that hold it, how it fails and an example. The quick tour: [Concepts](https://cedarloom.github.io/cedarloom/concepts#kind-and-risk-class).
 
-The skill text is what agents load: [SKILL.md](../plugins/cedarloom/skills/workflow/SKILL.md) and the files beside it. The session loads the skill on its own; it has no command. What each agent runs: [Agents](plugins.md#agents).
+The skill text is what agents load: [SKILL.md](../plugins/cedarloom/skills/workflow/SKILL.md) and the files beside it. The session loads the skill on its own; it has no command. What each agent runs: [Agents](plugins/index.md#agents).
 
 ## The risk line
 
@@ -14,9 +14,9 @@ Before its first edit or command, the session writes one line: `Risk: <routine|e
 | elevated | a change that can break the build, the release path or another component, changes behavior others rely on, or changes a dependency | default |
 | critical | a change that can harm people or equipment, weaken security or access, lose or corrupt data, or lose money. Also what cannot be undone: a migration, a publish, an interface others call, an outside message. | critical |
 
-- The classes come from Classify the risk in the [working rules](working-rules.md#2-classify-the-risk).
+- The classes come from Classify the risk in the [working rules](working-rules.md#classify-the-risk).
 - A change to authentication, permissions, secrets, input validation, production data or deploy configuration is critical.
-- A change to a file under `sensitivePaths` of `cedarloom.json` is at least elevated ([Config](watcher-config.md#keys)).
+- A change to a file under `sensitivePaths` of `cedarloom.json` is critical ([Config](watcher/config.md#keys)): the workflow's `gate.mts --risk <class>` exits 1 for a lower class and names the files, before any command runs.
 - When two classes fit, the higher one holds. When the session is unsure whether a task is critical, it is critical.
 - A class the user or a spec gives stays, or goes up. The session never lowers it.
 - Work that turns riskier gets a new risk line before the next edit.
@@ -24,7 +24,7 @@ Before its first edit or command, the session writes one line: `Risk: <routine|e
 
 Example: a bump of a dependency's major version writes `Risk: elevated (dependency major)`. A change to a login check writes `Risk: critical (authentication)`.
 
-Fails when: the working rules are off (`features.rules` set to `false`) or cannot be read. The skill then names classes whose definitions the session never got ([Working rules](plugins.md#working-rules)). No hook checks that the session wrote the line: it is an instruction ([Principles](https://cedarloom.github.io/cedarloom/principles#enforced-by-code-or-by-instructions)).
+Fails when: the working rules are off (`features.rules` set to `false`) or cannot be read. The skill then names classes whose definitions the session never got ([Working rules](plugins/rules.md#working-rules)). No hook checks that the session wrote the line: it is an instruction ([Principles](https://cedarloom.github.io/cedarloom/principles#enforced-by-code-or-by-instructions)).
 
 ## Kinds of work
 
@@ -38,7 +38,7 @@ The kind picks a variant of the flow:
 | Diagnosis | a bug of unknown cause | [Diagnose](#diagnose), then the flow of its class |
 | Settle | a critical change, or a request that reads two ways | [Settle](#settle), then the flow of its class |
 
-The `research` skill starts a task as research, and the `spec` skill writes a spec before any code ([Skills](skills.md); how each agent types them: [Agents](plugins.md#agents)).
+The `research` skill starts a task as research, and the `spec` skill writes a spec before any code ([Skills](skills.md); how each agent types them: [Agents](plugins/index.md#agents)).
 
 ## The default flow
 
@@ -46,10 +46,11 @@ Routine and elevated changes run five steps.
 
 1. **Classify**: the risk line.
 2. **Build**: the session builds the change and the callers, tests and docs it breaks, with a targeted check after each edit. It commits by the project's convention, else by [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/).
-3. **Review once**: each configured reviewer reviews the branch's diff ([Review loop](review-loop.md)).
-4. **Fix**: at most two fix rounds. A round fixes the real Blocking and Important findings, then each reviewer that raised one reviews the fix diff. Findings left after the last round follow [Left after the last round](review-loop.md#left-after-the-last-round).
-5. **Pull request**: the session runs the project's changed-files check once after the last edit through the workflow's `gate.mts`, which runs the project's [`preGate`](watcher-config.md#keys) commands first, then pushes and opens the pull request. Full suites, browser and end-to-end tests run in CI on the pull request, never locally, and CI's checks gate the merge. The flow ends there: the [watcher](watcher.md)'s follow-ups own red CI and review threads, so no session waits on CI. Without a watcher on the repository, the session's report leaves them to the user.
-   - A visible change alters what a user sees in a view: its layout, style or shown text. The session screenshots each changed view at the default branch and at the head; a new view has an after image only. It drives the app with the project's run skill or visual test setup, on sample data, and captures the app's view alone; CedarLoom brings no browser of its own.
+3. **Review once**: a task with an issue first checks that its work is not stale ([Stale work](plugins/github.md#stale-work)), then each configured reviewer reviews the branch's diff ([Review loop](review-loop.md)).
+4. **Fix**: one fix round. It fixes the real Blocking and Important findings, then, when it fixed a Blocking finding, each reviewer that raised one reviews the fix diff ([Review loop](review-loop.md)). Findings left after the last round follow [Left after the last round](review-loop.md#left-after-the-last-round).
+5. **Pull request**: the session checks for stale work again, runs the project's changed-files check once after the last edit through the workflow's `gate.mts` with the change's risk class, which checks the class against the sensitive paths, runs the project's [`preGate`](watcher/config.md#keys) commands first, then pushes and opens the pull request. Full suites, browser and end-to-end tests run in CI on the pull request, never locally, and CI's checks gate the merge. The flow ends there: the [watcher](watcher/index.md)'s follow-ups own red CI and review threads, so no session waits on CI. Without a watcher on the repository, the session's report leaves them to the user.
+   - On a `feat` or `fix` branch the check runs with `--red-tests`: after it passes, `gate.mts` runs it again in a temporary worktree of the merge base that holds only the branch's added and changed test files (JS and TS files named `*.test.*` or `*.spec.*`, or under a `test`, `tests` or `__tests__` folder), without the `preGate` commands. When that run passes too, the tests catch nothing the change does: it exits 1 and names them. When it fails, the check runs once more on the bare merge base; failing there too, it exits 3, as the worktree cannot run the check (it lacks ignored files such as installed dependencies) and cannot judge them: the branch's check passed, so the session notes that in the pull request and goes on. A branch without such a file runs the check once.
+   - Screenshots are due where `gate.mts` prints `Screenshots: required`: the branch changes a `*.tsx`, `*.jsx`, `*.vue`, `*.svelte`, `*.css`, `*.scss` or `*.html` file; it prints `Screenshots: not required` otherwise. The session screenshots each view those files change at the default branch and at the head; a new view has an after image only. It drives the app with the project's run skill or visual test setup, on sample data, and captures the app's view alone; CedarLoom brings no browser of its own.
    - The images stay outside the repository. The proof field has one item per view with its before and after image, and `gh pr create --attach` uploads them into the pull request body (`gh` 2.99.0 or later), so a headless session needs no second branch. On a public repository the images are public.
    - Proof is N/A with the reason and the evidence that the change works when the project cannot run its app on sample data, or `gh` cannot attach (an older `gh`, GitHub Enterprise Server, no push access).
 
@@ -86,7 +87,7 @@ Use it when:
 - the change is one goal that ships whole, such as a UI change of many steps;
 - its parts touch mostly separate files, so they fold with few conflicts.
 
-When each part can ship and revert on its own, split it into issues of one pull request each instead (marked ready for the watcher: [Ready issues](watcher-start-order.md#ready-issues)).
+When each part can ship and revert on its own, split it into issues of one pull request each instead (marked ready for the watcher: [Ready issues](watcher/start-order.md#ready-issues)).
 
 1. **Split**: list the parts, each with its files, its risk line and what it shares with the others. Mark each critical part. Each critical part gets its own spec, step 1 of [the critical flow](#the-critical-flow), before its build starts.
 2. **Build in parallel**: each part gets its own branch from the same head commit and its own session. That session runs the targeted checks of its part and commits. A critical part builds against its spec, one acceptance row at a time. No part session runs a review or opens a pull request.
@@ -94,7 +95,7 @@ When each part can ship and revert on its own, split it into issues of one pull 
 4. **Check once**: the project's changed-files check runs on the folded tree; CI runs the full gate on the pull request.
 5. **Review once**: each configured reviewer reviews the whole diff ([Review loop](review-loop.md)). A change to a UI adds one walk through the changed screens in a browser.
 6. **Critical parts**: each critical part also gets the completion check of [the critical flow](#the-critical-flow), step 3, with the acceptance rows of its spec. It reviews the part's files on the folded branch (`git diff <head commit> HEAD -- <part files>`), so the conflict resolutions of the fold are in it.
-7. **Fix** in the same pull request: the session fixes on the change's branch. A finding of the whole-diff review gets the fix rounds of step 4 of the default flow. A finding of a completion check runs the rounds of [the critical flow](#the-critical-flow), step 4: at most 2, and findings left go to the owner while the pull request stays open. The pull request opens as step 5 of [the default flow](#the-default-flow).
+7. **Fix** in the same pull request: the session fixes on the change's branch. A finding of the whole-diff review gets the fix rounds of step 4 of the default flow. A finding of a completion check runs the rounds of [the critical flow](#the-critical-flow), step 4: findings left after its last round go to the owner while the pull request stays open. The pull request opens as step 5 of [the default flow](#the-default-flow).
 
 One review of the whole diff replaces one review per part: it sees where the parts meet, and it runs once instead of per part. The separate review keeps the stronger check on the parts where a wrong change does the most harm.
 
@@ -104,16 +105,16 @@ Example: a UI change of many steps splits into parts, one of which changes a per
 
 ## The critical flow
 
-A critical change replaces steps 2 to 4 of the default flow with four steps, then runs step 5. Its text: [critical.md](../plugins/cedarloom/skills/workflow/critical.md).
+A critical change replaces steps 2 to 4 of the default flow with four steps, then runs step 5. Its text: [critical.md](../plugins/cedarloom/skills/workflow/references/critical.md).
 
-1. **Spec**: the session settles goal, scope and risks ([Settle](#settle)) and writes a spec outside the repository. The spec holds the steps, every place the change must reach, and an acceptance table.
+1. **Acceptance table**: a ready issue's Done when is the acceptance table. Without a ready issue, or with an unclear request, the session settles goal, scope and risks ([Settle](#settle)) and writes a spec outside the repository. The spec holds the steps, every place the change must reach, and an acceptance table.
    - Each row of the table names the requirement, the instrument (test, command, screenshot), the wrong implementation it rejects, and where the result is observed.
    - A spec the task brings, from the `spec` skill, a bot or the user, counts when it has that table.
-2. **Build** against the spec, one acceptance row at a time, with a targeted check after each edit. Before an irreversible step, the session states the way back (a revert, a restore, an existing flag) and waits for the user's yes.
-3. **Completion check**: each configured reviewer reviews the branch once. Each brief adds the spec's acceptance rows, each marked met or not met, and a security pass over trust boundaries, permissions, secrets and input handling. A Claude reviewer runs the built-in code review at level `high` and a security review on the agents that have one ([Agents](plugins.md#agents)), and skips them where the [review loop](review-loop.md#reviewers) says.
-4. **Rounds**: a Blocking or Important finding starts a round, unless the reviewer tagged it Pre-existing (on code the change neither made nor exposed, [Review loop](review-loop.md#left-after-the-last-round)), with one fix by the session and a scoped recheck of the fix diff. At most 2 rounds run. Findings left after round 2 go to the owner, and the pull request stays open.
+2. **Build** against the table, one acceptance row at a time, with a targeted check after each edit. Before an irreversible step, the session states the way back (a revert, a restore, an existing flag) and waits for the user's yes.
+3. **Completion check**: each configured reviewer reviews the branch once. Each brief adds the acceptance rows, each marked met or not met, and a security pass over trust boundaries, permissions, secrets and input handling. A Claude reviewer runs the built-in code review at level `high` and a security review on the agents that have one ([Agents](plugins/index.md#agents)), and skips them where the [review loop](review-loop.md#reviewers) says.
+4. **Rounds**: a Blocking or Important finding starts a round, unless the reviewer tagged it Pre-existing (on code the change neither made nor exposed, [Review loop](review-loop.md#left-after-the-last-round)), with one fix by the session and a scoped recheck of the fix diff. At most 2 rounds run (`FLOW.gates` in the plugin's `core/flow.mts`). Findings left after round 2 go to the owner, and the pull request stays open.
 
-Models: each reviewer on the session's agent runs at effort `high`, or its own when higher. The recheck runs on the verifier, the strongest Claude candidate of the reviewers, by the same rule ([Model map](plugins.md#model-map)).
+Models: each reviewer on the session's agent runs at effort `high`, or its own when higher. The recheck runs on the verifier, the strongest Claude candidate of the reviewers, by the same rule ([Model map](plugins/index.md#model-map)).
 
 Example: a change to an API's token check writes a spec with one row per requirement. One row: "an expired token is refused", test `auth.test.mjs`, rejects code that skips the expiry. The session builds row by row, and the reviewers mark that row met or not met and add a security pass.
 
@@ -121,7 +122,7 @@ Fails when: a finding survives round 2 (it goes to the owner, and the pull reque
 
 ## Settle
 
-An interview that settles a task before work starts: for a critical change, or a request that reads two ways. Its text: [settle.md](../plugins/cedarloom/skills/workflow/settle.md).
+An interview that settles a task before work starts: for critical work without a ready issue, or a request that reads two ways. Its text: [settle.md](../plugins/cedarloom/skills/workflow/references/settle.md).
 
 It settles four points:
 
@@ -141,7 +142,7 @@ Fails when: nobody answers terminal questions. The session then asks nothing in 
 
 ## Docs pass
 
-READMEs, docs sites, changelogs, skill texts and product copy: several documents checked against the code. Its text: [docs.md](../plugins/cedarloom/skills/workflow/docs.md).
+READMEs, docs sites, changelogs, skill texts and product copy: several documents checked against the code. Its text: [docs.md](../plugins/cedarloom/skills/workflow/references/docs.md).
 
 1. **Inventory**: the session lists each document, its generator when it has one, and the facts it states. It also lists each topic of those documents with its quick and its in-depth document, or "none". For a generated document, the session edits its source, then regenerates it.
 2. **Analysts**: the configured reviewers, run as in the [review loop](review-loop.md#reviewers), read the documents separately; a Claude analyst is a general subagent on its model and effort. Each gets the documents with the code they describe, the repository's `AGENTS.md` and its writing rules. With one reviewer, two instances of it run. They return findings in one format (id, document and line, kind, current text, evidence, proposed change) and edit nothing.
@@ -178,7 +179,7 @@ Example: "which of two queue libraries supports retries with backoff" runs one r
 
 ## Diagnose
 
-A bug whose cause is unknown runs these steps before its flow. Its text: [diagnose.md](../plugins/cedarloom/skills/workflow/diagnose.md).
+A bug whose cause is unknown runs these steps before its flow. Its text: [diagnose.md](../plugins/cedarloom/skills/workflow/references/diagnose.md).
 
 1. **Reproduce**: before any change, one command that shows the symptom and fails, fast enough to rerun after every step. When no such command can exist (missing data, an account, hardware), the session names the blocker and asks. Where nobody answers, the question goes to the task's issue with what the session tried, and the task waits.
 2. **Narrow**: the session reads the code path the command runs. When the command passed at an earlier commit, `git bisect run` finds the commit that broke it, and `git bisect reset` follows, also when the step ends early. Temporary debug output comes only where neither settles it.
@@ -204,14 +205,14 @@ Example: a test that fails since last week gets `git bisect run node --test test
 | Subagent | Role | Does |
 |---|---|---|
 | review | `review` | one review of the diff before the pull request |
-| recheck | the verifier; `light` in a watcher follow-up | a re-review of a fix range against the earlier findings: in the critical flow, and a watcher follow-up's own commits ([Follow-ups](watcher-follow-ups.md#follow-ups)) |
+| recheck | the verifier; `light` in a watcher follow-up | a re-review of a fix range against the earlier findings: in the critical flow, and a watcher follow-up's own commits ([Follow-ups](watcher/follow-ups.md#follow-ups)) |
 | verify | the verifier | a research answer a critical change builds on |
 | research | `light` | one research item when items run in parallel |
 
-- Each subagent runs on its role's model and effort from the model line the session gets at start ([Model map](plugins.md#model-map)). An agent without the plugin's agents briefs a general subagent with the agent's lines ([Agents](plugins.md#agents)).
+- Each subagent runs on its role's model and effort from the model line the session gets at start ([Model map](plugins/index.md#model-map)). An agent without the plugin's agents briefs a general subagent with the agent's lines ([Agents](plugins/index.md#agents)).
 - Each subagent starts fresh: it sees its brief and the code, not the session's history.
 - Scratch files (fields, bodies, commit messages, notes, logs) go in a task-named subfolder of the session's scratch folder, never at its top level. Agents of one session share that folder, so each subagent's brief names its own subfolder, and one agent's pull request body never replaces another's.
-- The session writes GitHub texts as field values, and one script fills and checks them ([GitHub texts](plugins.md#github-texts)). A template wins: for a pull request, the script's `pr` mode finds the repository's own, else the owner's default in `<owner>/.github`, fills its sections from the fields and checks the body in one call, given the issue's body. For a work issue, the `template` mode writes the template, and the session fills its sections and checks the text with the `check` mode. A pull request of a task with an issue always holds `Closes <owner/repo>#<n>` and marks each Done when item of the issue met or not met, with evidence; the script refuses a row count other than the issue's.
-- On a GitHub 403 or 429 the session stops the call and reports its status and `Retry-After` value. It never retries in a loop, and retries once at most, and only after the wait the answer names: agent volume is the likeliest cause of an account suspension, and a retry loop adds to a secondary rate limit. The watcher pauses its own calls ([Limits](watcher-config.md#limits)).
+- The session writes GitHub texts as field values, and one script fills and checks them ([GitHub texts](plugins/github.md#github-texts)). A template wins: for a pull request, the script's `pr` mode finds the repository's own, else the owner's default in `<owner>/.github`, fills its sections from the fields and checks the body in one call, given the issue's body. For a work issue, the `template` mode writes the template, and the session fills its sections and checks the text with the `check` mode. A pull request of a task with an issue always holds `Closes <owner/repo>#<n>` and marks each Done when item of the issue met or not met, with evidence; the script refuses a row count other than the issue's.
+- On a GitHub 403 or 429 the session stops the call and reports its status and `Retry-After` value. It never retries in a loop, and retries once at most, and only after the wait the answer names: agent volume is the likeliest cause of an account suspension, and a retry loop adds to a secondary rate limit. The watcher pauses its own calls ([Limits](watcher/config.md#limits)).
 - Questions go where the brief or the project sends them, else to you while you answer, else into one issue per task or the report ([Where questions go](questions.md#where-questions-go)).
-- The report says done only on passed checks ([Working rules](working-rules.md#6-verify-in-proportion)).
+- The report says done only on passed checks ([Working rules](working-rules.md#verify-in-proportion)).

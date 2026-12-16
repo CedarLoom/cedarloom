@@ -10,7 +10,7 @@ const slug = 'CedarLoom/cedarloom';
 const repo = `https://github.com/${slug}`;
 const root = resolve(__dirname, '..');
 const site = 'https://cedarloom.github.io/cedarloom/';
-// Set by pages.yml: the newest cedarloom-v* release tag, which the site root is built from, and SITE_NEXT=true for the
+// Set by pages.yml: the newest release tag, which the site root is built from, and SITE_NEXT=true for the
 // build of main served under /next/.
 const releaseTag = process.env.SITE_RELEASE_TAG || undefined;
 const next = process.env.SITE_NEXT === 'true';

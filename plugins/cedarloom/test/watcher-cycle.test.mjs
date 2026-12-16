@@ -24,7 +24,7 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: id === 'failed'
 `);
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, watch: { repos: {} } }));
-const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Set(), machine: { incident: null } });
+const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 const { cycle, limitsBlock } = await import('../watcher/cedarloom.mts');
 // One poll over jobs after the task events given, and the events it wrote, without their time.
 const poll = (jobs, events = []) => {
@@ -41,8 +41,19 @@ test('watcher: a job whose job folder is gone leaves jobs.json after its task ev
   // A build worker, tracked by its branch, whose job folder in session/plain/ a clean-up removed.
   const job = { job: '0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d', sessionProvider: 'plain', repo: 'o/r', branch: 'fix/1-x', issue: 1, started };
   // Its task keeps its end: it failed without a result, with no worktree to read tokens from.
-  assert.deepEqual(poll([job]), [{ event: 'ended', repo: 'o/r', issue: 1, pr: null, job: job.job, kind: 'build', start: job.started, exitAt: null, active: 60, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome: 'failed', sessionProvider: 'plain', agent: null, model: null, effort: null, tokens: 'unreadable', sessions: 'unreadable', calls: 'unreadable', reason: { class: 'no result', text: 'its job folder is gone' } }]);
+  assert.deepEqual(poll([job]), [{ event: 'ended', repo: 'o/r', issue: 1, pr: null, job: job.job, kind: 'build', start: job.started, exitAt: null, active: 60, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome: 'failed', sessionProvider: 'plain', agent: null, model: null, effort: null, tokens: 'unreadable', sessions: 'unreadable', calls: 'unreadable', reason: { class: 'job folder gone', text: 'its job folder is gone' } }]);
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), []);
+});
+
+test('watcher: a job record without a session provider leaves jobs.json with a log line naming it, and the poll goes on', () => {
+  const old = { job: 'a1b2c3d4-0000-4000-8000-000000000001', runtime: 'plain', repo: 'o/r', pr: 4, branch: 'fix/4-x', handled: true, started };
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([old]));
+  const lines = [];
+  const log = console.log;
+  console.log = (line) => lines.push(String(line));
+  try { cycle(memory()); } finally { console.log = log; }
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), []);
+  assert.ok(lines.some((l) => l.includes('o/r#4 worker a1b2c3d4-0000-4000-8000-000000000001: dropped from jobs.json')), lines.join('\n'));
 });
 
 test('watcher: a scheduled run ended done writes its ended event with kind schedule', () => {
@@ -132,6 +143,7 @@ const readyPoll = (issues, listedBody = SPEC, events = []) => {
   const recording = join(root, 'recording.mjs');
   writeFileSync(recording, `import { appendFileSync, readFileSync } from 'node:fs';
 const args = process.argv.slice(2);
+if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true })); process.exit(0); }
 const branch = args[args.indexOf('--branch') + 1];
 if (args[0] === 'start') appendFileSync(${JSON.stringify(starts)}, JSON.stringify({ branch, base: args.includes('--base') ? args[args.indexOf('--base') + 1] : null, brief: readFileSync(args[args.indexOf('--brief-file') + 1], 'utf8') }) + '\\n');
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + branch.split('/')[1].split('-')[0] } : { job: args[1], status: 'running', result: null }));

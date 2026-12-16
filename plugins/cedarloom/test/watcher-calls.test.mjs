@@ -48,8 +48,9 @@ process.env.PATH = `${bin}:${process.env.PATH}`;
 Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data') });
 writeFileSync(join(root, 'state', 'cedarloom', 'watcher', 'jobs.json'), '[]');
 
-const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Set(), machine: { incident: null } });
-const { conditional, cycle } = await import('../watcher/cedarloom.mts');
+const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
+const { cycle } = await import('../watcher/cedarloom.mts');
+const { budget, conditional } = await import('../providers/repository/github.mts');
 // The gh calls of fn, its log kept out of the test output.
 const traced = (fn) => {
   writeFileSync(calls, '');
@@ -88,14 +89,14 @@ test('watcher calls: a poll after one that counted open pull requests reads them
 });
 
 test('watcher calls: conditional read reuses a 304 answer, and reads every page of a full page', () => {
-  const first = traced(() => assert.deepEqual(conditional('repos/o/c/issues/1/comments', '.[]'), [{ n: 1 }]));
-  const again = traced(() => assert.deepEqual(conditional('repos/o/c/issues/1/comments', '.[]'), [{ n: 1 }]));
+  const first = traced(() => assert.deepEqual(conditional(budget, 'repos/o/c/issues/1/comments', '.[]'), [{ n: 1 }]));
+  const again = traced(() => assert.deepEqual(conditional(budget, 'repos/o/c/issues/1/comments', '.[]'), [{ n: 1 }]));
   assert.deepEqual([...first.gh, ...again.gh], ['api -i repos/o/c/issues/1/comments?per_page=100 --jq length, (.[])', 'api -i -H If-None-Match: "e1" repos/o/c/issues/1/comments?per_page=100 --jq length, (.[])']);
   // Not kept: the next read asks without an ETag.
-  for (let i = 0; i < 2; i++) assert.deepEqual(conditional('repos/o/c/issues/2/comments', '.[]'), [{ n: 1 }, { n: 2 }]);
-  assert.deepEqual(traced(() => conditional('repos/o/c/issues/2/comments', '.[]')).gh[0], 'api -i repos/o/c/issues/2/comments?per_page=100 --jq length, (.[])');
+  for (let i = 0; i < 2; i++) assert.deepEqual(conditional(budget, 'repos/o/c/issues/2/comments', '.[]'), [{ n: 1 }, { n: 2 }]);
+  assert.deepEqual(traced(() => conditional(budget, 'repos/o/c/issues/2/comments', '.[]')).gh[0], 'api -i repos/o/c/issues/2/comments?per_page=100 --jq length, (.[])');
   // A path with a query gets the page size as one more parameter.
-  assert.deepEqual(traced(() => conditional('repos/o/c/alerts?state=open', '.[]')).gh[0], 'api -i repos/o/c/alerts?state=open&per_page=100 --jq length, (.[])');
+  assert.deepEqual(traced(() => conditional(budget, 'repos/o/c/alerts?state=open', '.[]')).gh[0], 'api -i repos/o/c/alerts?state=open&per_page=100 --jq length, (.[])');
 });
 
 test('watcher calls: a poll writes the open pull requests and each repository\'s poll time to pulls.json, and keeps run heads in run-heads.json', () => {

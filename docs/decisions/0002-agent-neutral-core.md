@@ -4,7 +4,7 @@ Superseded by [0009](0009-providers-by-capability.md).
 
 ## Context
 
-CedarLoom serves four agents: Claude Code, Codex, Antigravity and OpenCode. Their hook events, tool names, commands and agent formats differ ([Agents](../plugins.md#agents)). Workers can run in several runtimes: headless, in a terminal window, or in an app such as Orca.
+CedarLoom serves four agents: Claude Code, Codex, Antigravity and OpenCode. Their hook events, tool names, commands and agent formats differ ([Agents](../plugins/index.md#agents)). Workers can run in several runtimes: headless, in a terminal window, or in an app such as Orca.
 
 The rules, the workflow and the watcher are the same work on every agent and runtime. Code or text that names one agent or runtime ties that part to it.
 

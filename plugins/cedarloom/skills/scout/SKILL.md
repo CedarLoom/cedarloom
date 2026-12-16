@@ -1,14 +1,13 @@
 ---
 name: scout
-description: "Reports upstream changes in a repository's tools and dependencies that the project could use or must handle."
+description: "Reports upstream changes in a repository's tools and dependencies. Use when asked to scout releases, weekly, or before planning."
 metadata:
-  when: "On request in a clone of the repository, for example once a week or before planning work; the first run proposes the sources from the repository's dependencies and agent tools and asks you to confirm them."
   writes: "The source list, the last-seen state and one report per run in `.cedarloom/scout/`, kept out of git by its line in `.git/info/exclude`. Issues only on your word. No install, upgrade or setting change."
 ---
 
 # Scout
 
-Run in a clone of the repository or one of its worktrees. `scout` below is `node <skill folder>/scout.mts` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`). Its folder `.cedarloom/scout/` sits in the clone's main worktree, shared by every worktree. It refuses a bare clone and a folder that is a link, holds a link or tracked files, or that git keeps; it adds the folder's line to `info/exclude`, then prints the folder, the validated `sources.md` and `missing` as JSON. Run it first; on a nonzero exit, report its message and stop.
+Run in a clone of the repository or one of its worktrees. `scout` below is `node <skill folder>/scripts/scout.mts` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`). Its folder `.cedarloom/scout/` sits in the clone's main worktree, shared by every worktree. It refuses a bare clone and a folder that is a link, holds a link or tracked files, or that git keeps; it adds the folder's line to `info/exclude`, then prints the folder, the validated `sources.md` and `missing` as JSON. Run it first; on a nonzero exit, report its message and stop.
 
 ## Rules
 

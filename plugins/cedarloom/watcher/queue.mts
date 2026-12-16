@@ -1,4 +1,4 @@
-// The owner's local issue queue (docs/watcher-start-order.md#queue), without I/O: queue.json in the watcher's state folder lists owner/repo#number
+// The owner's local issue queue (docs/watcher/start-order.md#queue), without I/O: queue.json in the watcher's state folder lists owner/repo#number
 // entries across the watched repositories, the first to start first. An entry starts its open blockers first, depth first in their
 // listed order, then itself once they are closed.
 import { NEEDS_OWNER, SESSION } from './watch.mts';
@@ -8,6 +8,19 @@ export const ENTRY = /^([A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+)#([1
 // An issue as the watcher reads it: open or not, its labels, whether an open pull request of its repository closes it (pulled), and its
 // open blockers as owner/repo#number, read only when needed.
 export type Read = { open: boolean; labels: string[]; pulled: boolean; blockers: () => string[] };
+
+// An edit of the queue: add puts an issue last or at position, move puts a queued one there, remove takes it out; issues compare case
+// aside. Returns the new list, or throws why the edit does not apply.
+export type QueueEdit = { verb: 'add' | 'move'; issue: string; position?: number } | { verb: 'remove'; issue: string };
+export function queued(list: string[], edit: QueueEdit): string[] {
+  const at = list.findIndex((e) => e.toLowerCase() === edit.issue.toLowerCase());
+  if (edit.verb === 'add' && at >= 0) throw new Error(`${edit.issue} is queued already, at ${at + 1}: cedarloom queue move ${edit.issue} <position>`);
+  if (edit.verb !== 'add' && at < 0) throw new Error(`${edit.issue} is not queued`);
+  const rest = list.filter((_, i) => i !== at);
+  if (edit.verb === 'remove') return rest;
+  const to = Math.min((edit.position ?? rest.length + 1) - 1, rest.length);
+  return [...rest.slice(0, to), edit.issue, ...rest.slice(to)];
+}
 
 // What the queue starts: each issue with no open blocker to start, in start order (position); the entries held, with why; and the closed
 // entries, which leave the queue. An entry with needs-owner or cl:session, or one an open pull request closes, is held and stays; a

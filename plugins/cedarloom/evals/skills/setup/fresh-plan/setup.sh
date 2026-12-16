@@ -36,11 +36,12 @@ labels to create in tally-org/tally:
   cl:triage	Filed through the issue template; the owner reads it before adding another label.
   cl:removal-ok	The owner consents to closing it as not planned or a duplicate, or to dropping Done when items.
   cl:from-backlog	A backlog run's plan: nothing changed. The owner accepts its items or closes it.
+  cl:from-maintain	A maintain run's plan: nothing changed. The owner accepts its items or closes it.
   cl:plan-accepted	The owner accepts the plan: its accepted items are filed as issues.
   needs-owner	Waits for the owner
 nothing applied: no terminal to ask; run it again with --yes to apply this plan
 warnings:
-  Your gh login is an admin of tally-org/tally: a session under it can change settings, rulesets and protected refs that the GitHub guard does not recognize. Give agents a login with write access.
+  Your gh login is an admin of tally-org/tally: a session under it can change settings, rulesets and protected refs that the guard does not recognize. Give agents a login with write access.
   On a machine other people use too, run agents in a sandbox or under a separate OS user.
 EOF
 cat > .recorded/issue-templates.txt <<'EOF'

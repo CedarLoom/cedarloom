@@ -1,9 +1,11 @@
-// The watcher's daily cleanup (docs/watcher-scheduled.md#daily-cleanup), without gh or the session provider: which ended worker goes, which local branch
-// of a merged pull request goes, which agent worktree goes, which job folder no jobs.json record lists, which dependency folders of
-// a kept worker, which worker containers and which old session scratch folders go, and when the next run is due. It never deletes work that only this machine holds.
+// The watcher's daily cleanup (docs/watcher/scheduled.md#daily-cleanup), without gh or the session provider: which ended worker goes, when a
+// worker of a closed pull request goes with its work salvaged, which local branch of a merged pull request goes, which agent worktree
+// goes, which job folder no jobs.json record lists, which dependency folders of a kept worker, which worker containers and which old
+// session scratch folders go, and when the next run is due. It deletes work that only this machine holds only through a salvage.
 import { type Dirent, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve, sep } from 'node:path';
 import type { Containers } from '../providers/session/plain.mts';
+import { hiddenFiles, operations } from '../providers/session/salvage.mts';
 import { dropParts } from './log.mts';
 import { BRANCH } from './policy.mjs';
 import { grouped, read, rows } from './tasks.mts';
@@ -22,7 +24,7 @@ const DEPENDENCIES = new Set(['node_modules', '.venv', 'dist', 'build', '.turbo'
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // An ended worker whose end the watcher has dealt with: its question and count comment posted.
-const finished = (job: { handled?: boolean; count?: string }, status: string) => ['done', 'failed', 'stopped'].includes(status) && job.handled === true && job.count === undefined;
+export const finished = (job: { handled?: boolean; count?: string }, status: string) => ['done', 'failed', 'stopped'].includes(status) && job.handled === true && job.count === undefined;
 const inside = (path: string, dir: string) => path === dir || path.startsWith(dir + sep);
 const reason = (e: unknown) => String((e as Error).message).split('\n')[0] ?? '';
 // A folder's entries, none when it is gone or no folder.
@@ -37,7 +39,7 @@ export function heldPaths(output: string) {
 
 // The newest change below path, path included (mtime or ctime, as an extract keeps old mtimes), its disk use and whether a .git is
 // inside. It never follows a link.
-function walk(path: string): { newest: number; bytes: number; git: boolean } {
+export function walk(path: string): { newest: number; bytes: number; git: boolean } {
   const st = lstatSync(path);
   const out = { newest: Math.max(st.mtimeMs, st.ctimeMs), bytes: st.blocks * 512, git: false };
   if (!st.isDirectory()) return out;
@@ -57,6 +59,13 @@ export function retire(job: { started: string; handled?: boolean; count?: string
   if (state === 'MERGED' || state === 'CLOSED') return `its pull request is ${state.toLowerCase()}`;
   const age = now - Date.parse(job.started);
   return age >= daysKept * DAY ? `ended, started ${Math.floor(age / DAY)} days ago` : null;
+}
+
+// Whether the cleanup salvages the work of a job's worker that its provider keeps: only of a pull request merged or closed (state, at
+// closedAt) daysKept days or more before now.
+export function salvageDue(job: { pr?: number }, state: string | null, closedAt: string | null, now: number, daysKept: number): boolean {
+  const closed = Date.parse(closedAt ?? '');
+  return job.pr !== undefined && (state === 'MERGED' || state === 'CLOSED') && !Number.isNaN(closed) && now - closed >= daysKept * DAY;
 }
 
 // Deletes each local branch other than base whose tip is in the head of a merged pull request of this repository (mergedOf), unless a
@@ -86,10 +95,6 @@ export function cleanBranches(git: Git, base: string, mergedOf: (branch: string)
   }
   return { deleted, kept };
 }
-
-// The files of an unfinished rebase, merge, cherry-pick, revert or bisect: a worktree remove deletes them, an autostash with them. A
-// squash merge writes no MERGE_HEAD, only its MERGE_AUTOSTASH.
-const OPERATIONS = ['rebase-merge', 'rebase-apply', 'MERGE_HEAD', 'MERGE_AUTOSTASH', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'sequencer', 'BISECT_LOG'];
 
 // Removes each worktree under <clone>/.claude/worktrees/ (Claude Code's agent worktrees) that has no changed or untracked file, no
 // ignored file outside a dependency folder (DEPENDENCIES) that holds no .git, no tracked file whose edits git status hides and no
@@ -124,11 +129,7 @@ export function cleanAgentWorktrees(gitAt: (dir: string) => Git, clone: string, 
         const dependency = (line: string) => line.startsWith('!! ') && line.endsWith('/') && DEPENDENCIES.has(basename(line.slice(3, -1)));
         const changed = entries.filter((line) => !dependency(line)).join('\n');
         const dependencies = entries.filter(dependency).map((line) => line.slice(3, -1));
-        // A lowercase tag is assume-unchanged, S skip-worktree: git status shows no edit of such a file, and a worktree remove deletes it.
-        const hidden = at('ls-files', '-v', '-z').split('\0').filter((entry) => /^[a-zS] /.test(entry)).length;
-        const paths = at('rev-parse', ...OPERATIONS.flatMap((name) => ['--git-path', name])).split('\n');
-        const operations = OPERATIONS.filter((_, i) => existsSync(resolve(worktree, paths[i] ?? '')));
-        return { head, ref, changed, dependencies, hidden, operations };
+        return { head, ref, changed, dependencies, hidden: hiddenFiles(at), operations: operations(worktree, at) };
       };
       const checked = state();
       const { head, ref } = checked;
@@ -157,11 +158,12 @@ export function cleanAgentWorktrees(gitAt: (dir: string) => Git, clone: string, 
   return { removed, kept };
 }
 
-// Removes the dependency folders (DEPENDENCIES) of a finished worker the cleanup keeps, once nothing in its worktree changed for 24
-// hours and no process holds a path in it (held). Only a folder git ignores, reached through no link, that holds no .git, goes.
-// worktree: the one its provider's status names, which must be a linked worktree whose top it is, never the user's own clone; git
-// runs in it.
-export function pruneDependencies(job: { handled?: boolean; count?: string }, status: string, worktree: string, git: Git, held: string[], now: number) {
+// Removes the dependency folders (DEPENDENCIES) of a finished worker the cleanup keeps, while no process holds a path in its worktree
+// (held). Only a folder git ignores, reached through no link, that holds no .git, goes. worktree: the one its provider's status names,
+// which must be a linked worktree whose top it is, or a sandboxed job's own clone (plain.mts prepareJob): its git folder <top>/.git, a
+// real folder that borrows another clone's objects (git clone --shared); never the user's own clone. git runs in it. apply false: a dry run, which lists the
+// folders that would go and removes none.
+export function pruneDependencies(job: { handled?: boolean; count?: string }, status: string, worktree: string, git: Git, held: string[], apply = true) {
   const removed: Removal[] = [], failed: Failure[] = [];
   if (!finished(job, status)) return { removed, failed };
   if (!isAbsolute(worktree)) throw new Error(`${worktree} is no absolute path`);
@@ -172,8 +174,10 @@ export function pruneDependencies(job: { handled?: boolean; count?: string }, st
   const top = realpathSync(dir);
   // git prints both relative to top or absolute; a main checkout's git folder is its common one.
   const [gitDir = '', commonDir = ''] = git('rev-parse', '--git-dir', '--git-common-dir').split('\n');
-  if (git('rev-parse', '--show-toplevel').trim() !== top || resolve(top, gitDir) === resolve(top, commonDir)) throw new Error(`${worktree} is no linked worktree's top`);
-  if (held.some((path) => inside(path, top)) || now - walk(top).newest < DAY) return { removed, failed };
+  const linked = resolve(top, gitDir) !== resolve(top, commonDir);
+  const ownClone = !linked && resolve(top, gitDir) === join(top, '.git') && lstatSync(join(top, '.git')).isDirectory() && existsSync(join(top, '.git', 'objects', 'info', 'alternates'));
+  if (git('rev-parse', '--show-toplevel').trim() !== top || !(linked || ownClone)) throw new Error(`${worktree} is no linked worktree's top, nor a job's own clone`);
+  if (held.some((path) => inside(path, top))) return { removed, failed };
   // Ignored folders whole, each with a trailing slash; a folder that holds a tracked file is not one, a link has no slash.
   for (const entry of git('ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory').split('\0')) {
     if (!entry.endsWith('/') || !DEPENDENCIES.has(basename(entry))) continue;
@@ -184,7 +188,7 @@ export function pruneDependencies(job: { handled?: boolean; count?: string }, st
       try { git('check-ignore', '-q', '--', entry); } catch { continue; }
       const { bytes, git: repository } = walk(path);
       if (repository) continue;
-      rmSync(path, { recursive: true });
+      if (apply) rmSync(path, { recursive: true });
       removed.push({ path, bytes });
     } catch (e) { failed.push({ path, why: reason(e) }); }
   }
@@ -238,51 +242,92 @@ export function sweepSessions(root: string, configDirs: string[], held: string[]
   return { removed, failed };
 }
 
-// Hands each job folder in root that no jobs.json record lists to remove, the provider's cleanup, which refuses a running worker and
-// work only this machine holds. A folder goes daysKept days, and at least an hour, after its last change (the newest mtime of the
-// folder and its entries: job.json, a log the worker writes, the worktree's top level), so a job another process still starts stays;
-// a link or another name stays untouched. Returns what went and what stayed, why.
-export function cleanUnlisted(root: string, listed: Set<string>, now: number, daysKept: number, remove: (id: string) => { removed: boolean; reason?: string }) {
+// How long after its last change a job folder that no jobs.json record lists stays (cleanUnlisted).
+export const unlistedKept = (daysKept: number) => Math.max(daysKept * DAY, HOUR);
+
+// The job folders in root that no jobs.json record lists, with the time of their last change (the newest mtime of the folder and its
+// entries), read when asked; a link or another name is none.
+export function unlisted(root: string, listed: Set<string>) {
   let entries: Dirent[];
   try { entries = readdirSync(root, { withFileTypes: true }); } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return { removed: [], kept: [] };
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw e;
   }
+  return entries.filter((entry) => entry.isDirectory() && ID.test(entry.name) && !listed.has(entry.name)).map((entry) => {
+    const dir = join(root, entry.name);
+    return { job: entry.name, dir, changed: () => Math.max(lstatSync(dir).mtimeMs, ...readdirSync(dir).map((name) => lstatSync(join(dir, name)).mtimeMs)) };
+  });
+}
+
+// Hands each job folder in root that no jobs.json record lists to remove, the provider's cleanup, which refuses a running worker and
+// work only this machine holds. A folder goes daysKept days, and at least an hour, after its last change (the newest mtime of the
+// folder and its entries: job.json and the logs the worker writes), so a job another process still starts stays;
+// a link or another name stays untouched. Returns what went and what stayed, why.
+export function cleanUnlisted(root: string, listed: Set<string>, now: number, daysKept: number, remove: (id: string) => { removed: boolean; reason?: string }) {
   const removed: string[] = [], kept: { job: string; why: string }[] = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory() || !ID.test(entry.name) || listed.has(entry.name)) continue;
+  for (const { job, changed } of unlisted(root, listed)) {
     try {
-      const dir = join(root, entry.name);
-      const changed = Math.max(lstatSync(dir).mtimeMs, ...readdirSync(dir).map((name) => lstatSync(join(dir, name)).mtimeMs));
-      if (now - changed < Math.max(daysKept * DAY, HOUR)) continue;
-      const out = remove(entry.name);
-      if (out.removed) removed.push(entry.name);
-      else kept.push({ job: entry.name, why: out.reason ?? 'refused' });
+      if (now - changed() < unlistedKept(daysKept)) continue;
+      const out = remove(job);
+      if (out.removed) removed.push(job);
+      else kept.push({ job, why: out.reason ?? 'refused' });
     } catch (e) {
-      kept.push({ job: entry.name, why: String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0] ?? '' });
+      kept.push({ job, why: String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0] ?? '' });
     }
   }
   return { removed, kept };
 }
 
-// The containers of found that the daily cleanup removes; the others become kept lines. Each one's job folder is its label folder up
-// to its first job id, else the label folder. In plain, the plain provider's job folder root, a job folder that no live job holds
-// (gone, or its worker no longer runs: runs(id)) loses its containers, running ones too, as a job that ended while the watcher was down
-// never ran its own cleanup. Elsewhere only a stopped container goes, once its job folder is gone and it was created and last stopped
-// more than a day before now: a job folder that still exists belongs to a job whose own cleanup removes its containers.
-export function staleContainers(found: Containers, now: number, plain: string, runs: (id: string) => boolean): Containers {
+// The jobs of the job folders under roots (each a provider's job folder root), by the worktree each job.json names: jobsOf gives the
+// jobs whose worktree holds a folder, by its path or its real path (two when a leftover job.json names a reused slot); unread lists the
+// job folders whose job.json was not read.
+export type JobsAt = { jobsOf: (folder: string) => { root: string; id: string }[]; unread: string[] };
+export function jobsAt(roots: string[]): JobsAt {
+  const real = (path: string) => { try { return realpathSync(path); } catch { return resolve(path); } };
+  const held: { worktree: string; root: string; id: string }[] = [], unread: string[] = [];
+  for (const root of roots) {
+    let ids: string[];
+    try { ids = readdirSync(root).filter((name) => ID.test(name)); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') continue; throw e; }
+    for (const id of ids) {
+      try {
+        const { worktree } = JSON.parse(readFileSync(join(root, id, 'job.json'), 'utf8')) as { worktree?: unknown };
+        if (typeof worktree === 'string' && isAbsolute(worktree)) for (const path of new Set([resolve(worktree), real(worktree)])) held.push({ worktree: path, root, id });
+      } catch { unread.push(join(root, id)); }
+    }
+  }
+  return {
+    jobsOf: (folder) => {
+      const paths = [resolve(folder), real(folder)];
+      const found = held.filter((h) => paths.some((path) => path === h.worktree || path.startsWith(h.worktree + sep)));
+      return found.filter((h, i) => found.findIndex((o) => o.root === h.root && o.id === h.id) === i);
+    },
+    unread,
+  };
+}
+
+// The containers of found that the daily cleanup removes; the others become kept lines. One in the worktree of plain jobs only (plain,
+// the plain provider's job folder root; jobs.jobsOf) goes when none of their workers runs (runs(id)), running ones too, as a job that
+// ended while the watcher was down never ran its own cleanup; so does one in a plain slot (plain/slots) that no job holds, unless a
+// plain job.json was not read. One in the worktree of another provider's job stays: that job's own cleanup removes it. Elsewhere only
+// a stopped container goes, once its label folder is gone and it was created and last stopped more than a day before now.
+export function staleContainers(found: Containers, now: number, plain: string, jobs: JobsAt, runs: (id: string) => boolean): Containers {
   // A label names the folder as the worker saw it: through a link, or by its real path.
-  const roots = [resolve(plain)];
-  try { roots.push(realpathSync(plain)); } catch { /* none: no plain job folder exists */ }
+  const real = (path: string) => { try { return realpathSync(path); } catch { return resolve(path); } };
+  const slots = [...new Set([resolve(plain, 'slots'), join(real(plain), 'slots')])];
+  const unread = jobs.unread.filter((dir) => real(join(dir, '..')) === real(plain));
   const why = (c: Containers['containers'][number]) => {
-    const parts = c.folder.split(sep), job = parts.findIndex((part) => ID.test(part));
-    const folder = job < 0 ? c.folder : parts.slice(0, job + 1).join(sep);
-    if (job > 0 && roots.includes(parts.slice(0, job).join(sep))) {
-      if (!existsSync(folder)) return '';
-      try { return runs(parts[job] ?? '') ? `its job ${parts[job]} runs` : ''; } catch (e) { return `its job ${parts[job]} not read: ${reason(e)}`; }
+    const held = jobs.jobsOf(c.folder);
+    const other = held.find((job) => real(job.root) !== real(plain));
+    if (other) return `its job ${other.id} holds its folder`;
+    for (const job of held) {
+      try { if (runs(job.id)) return `its job ${job.id} runs`; } catch (e) { return `its job ${job.id} not read: ${reason(e)}`; }
+    }
+    if (held.length) return '';
+    if ([resolve(c.folder), real(c.folder)].some((path) => slots.some((root) => path.startsWith(root + sep)))) {
+      return unread.length ? `its slot's job is unknown: ${unread.join(', ')} not read` : '';
     }
     if (c.running) return 'runs';
-    if (existsSync(folder)) return `its folder ${folder} still exists`;
+    if (existsSync(c.folder)) return `its folder ${c.folder} still exists`;
     if (Number.isNaN(c.ended)) return 'stopped at an unknown time';
     return now - c.ended > DAY ? '' : 'stopped less than a day ago';
   };
@@ -301,8 +346,8 @@ export function nextCleanup(last: number, time: string): number {
 }
 
 // The watcher's records past watch.logDays (cutoff, an ISO time) go: the log parts moved before it, the lines of sessions.jsonl in
-// state written before it, and the events of each task in dir's tasks.jsonl whose newest event is older. A session line without a
-// time stays. Each file is written whole through a rename. Returns what went, by file, for the log.
+// state written before it, the events of each task in dir's tasks.jsonl whose newest event is older, and each salvage folder in
+// state's salvage folder last changed before it. A session line without a time stays. Each file is written whole through a rename. Returns what went, by file, for the log.
 // shortcut: a session line a hook appends between the read and the rename is lost; take a lock both sides honor if that matters.
 export function retain(dir: string, state: string, cutoff: string): string[] {
   const done: string[] = [];
@@ -327,5 +372,9 @@ export function retain(dir: string, state: string, cutoff: string): string[] {
     rewrite(sessions, kept);
     done.push(`${lines.length - kept.length} session lines`);
   }
+  const salvaged = join(state, 'salvage');
+  const gone = names(salvaged).filter((name) => lstatSync(join(salvaged, name)).mtimeMs < Date.parse(cutoff));
+  for (const name of gone) rmSync(join(salvaged, name), { recursive: true, force: true });
+  if (gone.length) done.push(`${gone.length} salvaged jobs`);
   return done;
 }

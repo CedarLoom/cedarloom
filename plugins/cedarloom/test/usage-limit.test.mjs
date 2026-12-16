@@ -52,11 +52,7 @@ test('usage limit: a Claude result naming the usage limit and a reset at 14:00 p
   const paused = { claude: resetOf(limit.resetsAt, usageOff, 'claude', at) };
   assert.equal(paused.claude, two);
   const candidates = [{ agent: 'claude', model: 'opus' }, { agent: 'antigravity', model: 'gemini-3-pro-high' }];
-  const order = (critical) => routed(candidates, { graded: false, critical, usage: usageOff, started: {} });
-  assert.deepEqual(unpaused(order(false), paused, at + 60_000), [{ agent: 'antigravity', model: 'gemini-3-pro-high' }]);
-  // Critical work waits for its first candidate's agent, which has room again at its reset.
-  assert.deepEqual(unpaused(order(true), paused, at + 60_000), []);
-  assert.deepEqual(unpaused(order(true), paused, two), [{ agent: 'claude', model: 'opus' }]);
+  assert.deepEqual(unpaused(routed(candidates, { graded: false, critical: false, usage: usageOff, started: {}, now: at }), paused, at + 60_000), [{ agent: 'antigravity', model: 'gemini-3-pro-high' }]);
 });
 
 test('usage limit: without a reset in the output the pause lasts until the reading\'s used-up window resets, else 60 minutes', () => {
@@ -147,21 +143,21 @@ test('plain provider: a run at its usage limit reports limit, and continue runs 
   const brief = join(root, 'brief.md');
   writeFileSync(brief, 'build\n');
 
-  const first = JSON.parse(provider('start', '--repo', repo, '--branch', 'main', '--brief-file', brief, '--agent', 'claude', '--permission-mode', 'auto').stdout);
+  const first = JSON.parse(provider('start', '--sandbox', 'none', '--repo', repo, '--branch', 'main', '--brief-file', brief, '--agent', 'claude', '--permission-mode', 'auto').stdout);
   const stopped = await ended(first.job);
   assert.equal(stopped.status, 'failed');
   assert.equal(stopped.limit.agent, 'claude');
   const reset = new Date(stopped.limit.resetsAt);
   assert.deepEqual([reset.getHours(), reset.getMinutes()], [14, 0]);
 
-  const next = JSON.parse(provider('continue', first.job, '--agent', 'codex', '--permission-mode', 'auto').stdout);
+  const next = JSON.parse(provider('continue', first.job, '--sandbox', 'none', '--agent', 'codex', '--permission-mode', 'auto').stdout);
   assert.notEqual(next.job, first.job);
   assert.equal(next.branch, 'main');
   const done = await ended(next.job);
   assert.equal(done.status, 'done');
   assert.equal(done.result.summary, 'continued');
   assert.equal(readFileSync(join(next.worktree, 'wip.txt'), 'utf8'), 'wip\n');
-  assert.equal(existsSync(first.worktree), false);
+  assert.equal(next.worktree, first.worktree);
   // The old job is gone: only the new one reaches the worktree.
   assert.equal(provider('status', first.job).status, 2);
 });

@@ -1,19 +1,21 @@
 // The terminal session provider (docs/providers/session.md#the-terminal-provider): runs one interactive worker (`claude`, `codex` or `agy`) per
 // job in a new window of the user's terminal app, in a detached git worktree set up as the plain provider does, so the user can watch
 // and answer it.
-// Usage: node terminal.mts start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> --permission-mode <mode>
-//   [--model <model>] [--effort <level>] [--terminal-command <JSON argv>] [--plugins <JSON list>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>;
+// Usage: node terminal.mts capabilities --agent <agent> | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> --permission-mode <mode>
+//   [--model <model>] [--effort <level>] [--terminal-command <JSON argv>] [--plugins <JSON list>] [--worktrees-beside-clone] | status <job> | stop <job> | pause <job> | resume <job> | cleanup <job> [--dry-run | --salvage <folder>];
 //   `record <job folder> <pid>` is the launch script's own call.
 import { spawn } from 'node:child_process';
-import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { closeSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agent } from '../agent/contract.mts';
-import { BRIEF, composeProject, git, pluginsOf, program, PROMPT, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, workerSettings, writeBrief, writeJob, type Result } from './plain.mts';
+import { BRIEF, capabilitiesAgent, composeProject, git, pluginsOf, program, PROMPT, quoted, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, workerSettings, writeBrief, writeJob, type Result } from './plain.mts';
+import type { Capabilities } from './run.mts';
+import { cleanupMode, readSmall, type Mode } from './salvage.mts';
 
 // pid and started: the worker's process, which the launch script records before start returns.
-type Job = { job: string; repo: string; worktree: string; branch: string; pid?: number; started?: string };
+type Job = { job: string; repo: string; worktree: string; gitDir: string; branch: string; pid?: number; started?: string };
 type Status = 'running' | 'needs-you' | 'done' | 'failed' | 'stopped';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -23,9 +25,6 @@ const jobsDir = () => stateDir('session/terminal');
 
 // The variables that choose the plugins Claude Code loads.
 const CLAUDE_VARS = ['CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_PLUGIN_CACHE_DIR', 'CLAUDE_CODE_PLUGIN_DIRS'];
-
-// A word for sh, whatever it holds.
-const quoted = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 
 // The launch prefix: --terminal-command, else the platform's own terminal. The script path goes last.
 function prefix(given: string | undefined): string[] {
@@ -38,13 +37,6 @@ function prefix(given: string | undefined): string[] {
   if (process.platform === 'darwin') return ['open', '-a', 'Terminal'];
   if (process.platform === 'linux') return ['x-terminal-emulator', '-e'];
   throw new Error(`no default terminal on ${process.platform}: set terminalCommand`);
-}
-
-// A small file the worker's hooks write: a link or a FIFO in its place is not followed or waited on. null when there is none.
-function readSmall(path: string): string | null {
-  let fd: number;
-  try { fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)); } catch { return null; }
-  try { return fstatSync(fd).isFile() ? readFileSync(fd, 'utf8') : null; } finally { closeSync(fd); }
 }
 
 // The status from what the job left: the result file wins, even while the session stays open, since an interactive session does not
@@ -62,7 +54,7 @@ export function terminalStatus({ alive, state, result, error, writing }: { alive
 const alive = (job: Job) => job.pid !== undefined && startTime(job.pid) === job.started;
 
 function start(argv: string[]) {
-  return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, repo, branch, worker, brief, values }) => {
+  return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, gitDir, repo, branch, worker, brief, values }) => {
     const launch = prefix(values['terminal-command']);
     const plugins = pluginsOf(values['plugins']);
     const [first = '', ...rest] = launch;
@@ -104,7 +96,7 @@ function start(argv: string[]) {
       `exec ${[cli, ...agent(worker.agent).args(worker, 'session', PROMPT, extra)].map(quoted).join(' ')}`,
       '',
     ].join('\n'), { mode: 0o700 });
-    writeJob(jobsDir(), { job, repo, worktree, branch } satisfies Job);
+    writeJob(jobsDir(), { job, repo, worktree, gitDir, branch } satisfies Job);
     // Detached and never waited on: some terminals' commands (kitty <script>) run as long as the window stays open. Status, stop and
     // cleanup follow the recorded worker, never this process.
     const log = openSync(join(dir, 'launch.log'), 'a');
@@ -140,16 +132,31 @@ function status(id: string) {
   let writing = false;
   try { result = readResult(job.worktree, () => git(job.repo, 'remote', 'get-url', 'origin')); } catch (e) { error = (e as Error).message; writing = e instanceof SyntaxError; }
   const s = terminalStatus({ alive: alive(job), state: readSmall(join(dir, 'state')), result, error, writing });
-  return { job: id, status: s.status, worktree: job.worktree, branch: job.branch, result: s.result, ...(s.reason === undefined ? {} : { reason: s.reason }) };
+  return { job: id, status: s.status, worktree: job.worktree, branch: job.branch, result: s.result, session: null, ...(s.reason === undefined ? {} : { reason: s.reason }) };
 }
 
 // SIGTERM to the worker, SIGKILL after 10 seconds if the same process still runs. Processes it started may outlive it.
 function end(job: Job) {
   const signal = (name: NodeJS.Signals) => { try { process.kill(job.pid as number, name); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e; } };
+  signal('SIGCONT');
   signal('SIGTERM');
   const wait = new Int32Array(new SharedArrayBuffer(4));
   for (let i = 0; i < 20 && alive(job); i++) Atomics.wait(wait, 0, 0, 500);
   if (alive(job)) signal('SIGKILL');
+}
+
+function pause(id: string) {
+  const job = readJob<Job>(jobsDir(), id);
+  if (!alive(job)) return { job: id, paused: false, reason: 'the worker is not running' };
+  try { process.kill(job.pid as number, 'SIGSTOP'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ESRCH') return { job: id, paused: false, reason: 'the worker is not running' }; throw e; }
+  return { job: id, paused: true };
+}
+
+function resume(id: string) {
+  const job = readJob<Job>(jobsDir(), id);
+  if (!alive(job)) return { job: id, resumed: false, reason: 'the worker is not running' };
+  try { process.kill(job.pid as number, 'SIGCONT'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ESRCH') return { job: id, resumed: false, reason: 'the worker is not running' }; throw e; }
+  return { job: id, resumed: true };
 }
 
 // A worker that wrote its result has ended, though its session may stay open: stop closes that session and reports no stop, so its
@@ -162,24 +169,32 @@ function stop(id: string) {
   return ended ? { job: id, stopped: false, reason: 'the worker had ended; its session is closed' } : { job: id, stopped: true };
 }
 
-// A done or failed worker's session stays open until cleanup ends it; a running or waiting one is refused.
-function cleanup(id: string) {
+// A done or failed worker's session stays open until cleanup ends it, a dry run's too; a running or waiting one is refused.
+function cleanup(id: string, mode: Mode) {
   const job = readJob<Job>(jobsDir(), id);
   const { status: now } = status(id);
   if (now === 'running' || now === 'needs-you') return { job: id, removed: false, reason: 'the worker is running; stop it first' };
-  if (alive(job)) end(job);
-  return removeJob(jobsDir(), id, job);
+  if (alive(job) && !mode.dryRun) end(job);
+  return removeJob(jobsDir(), id, job, mode);
+}
+
+function capabilities(argv: string[]): Capabilities {
+  const a = capabilitiesAgent(argv);
+  return { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: true, needsYou: a === 'claude', limit: false, link: false };
 }
 
 function main() {
   const [command, ...rest] = process.argv.slice(2);
   try {
-    const out = command === 'start' ? start(rest)
+    const out = command === 'capabilities' ? capabilities(rest)
+      : command === 'start' ? start(rest)
       : command === 'status' ? status(rest[0] ?? '')
       : command === 'stop' ? stop(rest[0] ?? '')
-      : command === 'cleanup' ? cleanup(rest[0] ?? '')
+      : command === 'pause' ? pause(rest[0] ?? '')
+      : command === 'resume' ? resume(rest[0] ?? '')
+      : command === 'cleanup' ? cleanup(rest[0] ?? '', cleanupMode(rest.slice(1)))
       : command === 'record' ? record(rest[0] ?? '', rest[1] ?? '')
-      : (() => { throw new Error('usage: terminal.mts start|status|stop|cleanup'); })();
+      : (() => { throw new Error('usage: terminal.mts capabilities|start|status|stop|pause|resume|cleanup'); })();
     console.log(JSON.stringify(out));
     if ('removed' in out && !out.removed) process.exitCode = 1;
   } catch (e) {

@@ -15,7 +15,7 @@ import SettingsReference from '@site/src/components/SettingsReference';
 The file sits at the root of the repository. Two readers use it:
 
 - The model map loader, which gives each session its models. It layers the file over CedarLoom's defaults and your user config.
-- The [watcher](../../docs/watcher.md), which reads it from the default branch, so a change counts once you merge it.
+- The [watcher](../../docs/watcher/index.md), which reads it from the default branch, so a change counts once you merge it.
 
 <ConfigScopes />
 
@@ -48,11 +48,11 @@ In `readyIssues` and `schedules` the file may only switch off, raise a run's `me
 
 A key that starts with `//` is a comment. A setting you leave out takes its default. The sections below come from the [schema](https://cedarloom.github.io/cedarloom/schema/cedarloom.json) that editors read from the `$schema` line: a table of the settings, then one section per setting with its fields and an example. A field path such as `models.build[].agent` names the `agent` of each entry of the `models.build` list.
 
-Each model role is a grade (`frontier`, `standard` or `fast`), which runs that grade's model on each agent your user config names, or a list of candidates `{ agent, model, effort }`, first one first: in order of preference. This file names `claude` candidates only; Codex, Antigravity and OpenCode candidates, the agents and the grade table go in your user config ([Model map](../../docs/plugins.md#model-map)).
+Each model role is a grade (`frontier`, `standard` or `fast`), which runs that grade's model on each agent your user config names, or a list of candidates `{ agent, model, effort }`, first one first: in order of preference. This file names `claude` candidates only; Codex, Antigravity and OpenCode candidates, the agents and the grade table go in your user config ([Model map](../../docs/plugins/index.md#model-map)).
 
-The user-only keys `agents`, `grades`, `pluginAgent`, `usage`, `caps`, `maxWorkers`, `maxOpenPullRequests`, `workerPermissionMode`, `workers`, `session`, `terminalCommand`, `worktreesBesideClone`, `allowRemovals`, `scheduleHours`, `sessionHours`, `watch`, `notify`, `containerEngine`, `rules`, `daysKept`, `dispatchWorkflows` and `bench` go in your user config, never in this file, and so does `ownerAsk` `"bypass"`.
+The user-only keys `agents`, `grades`, `pluginAgent`, `usage`, `caps`, `maxWorkers`, `maxOpenPullRequests`, `maxNeedsOwner`, `workerPermissionMode`, `workers`, `session`, `sandbox`, `terminalCommand`, `worktreesBesideClone`, `allowRemovals`, `scheduleHours`, `sessionHours`, `watch`, `notify`, `containerEngine`, `rules`, `daysKept`, `dispatchWorkflows`, `bench` and `providers` go in your user config, never in this file, and so does `ownerAsk` `"bypass"`.
 
-In depth: [Watcher config](../../docs/watcher-config.md#keys)
+In depth: [Watcher config](../../docs/watcher/config.md#keys)
 
 <SettingsReference />
 
@@ -64,6 +64,7 @@ The watcher's capacity check, `capacity.mts`, reads `host.json` in the watcher's
 |---|---|---|
 | [`maxWorkers`](#host-maxWorkers) | string or integer | `auto` |
 | [`memory`](#host-memory) | object | per field |
+| [`load`](#host-load) | object | per field |
 | [`usage`](#host-usage) | object | per field |
 
 ### `maxWorkers` \{#host-maxWorkers}
@@ -98,6 +99,66 @@ The memory the capacity check keeps free beside the workers.
     <dd>
       <p><strong>Type</strong> integer · <strong>Allowed</strong> 0 to 90 · <strong>Default</strong> <code>10</code></p>
       <p>The percent of the computer's memory kept free. Raise it if the computer swaps while workers run.</p>
+    </dd>
+  </div>
+  <div>
+    <dt id="host-memory-compressorPct"><code>memory.compressorPct</code></dt>
+    <dd>
+      <p><strong>Type</strong> integer · <strong>Allowed</strong> 1 to 90 · <strong>Default</strong> <code>25</code></p>
+      <p>On macOS, the percent of total memory occupied by the VM compressor at or above which every new start is held.</p>
+    </dd>
+  </div>
+  <div>
+    <dt id="host-memory-hardCompressorPct"><code>memory.hardCompressorPct</code></dt>
+    <dd>
+      <p><strong>Type</strong> integer · <strong>Allowed</strong> 1 to 95 (at least <code>memory.compressorPct</code>) · <strong>Default</strong> <code>35</code></p>
+      <p>On macOS, the percent of total memory occupied by the VM compressor at or above which running follow-ups pause until readings recover below the start-hold thresholds.</p>
+    </dd>
+  </div>
+  <div>
+    <dt id="host-memory-minFreeMiB"><code>memory.minFreeMiB</code></dt>
+    <dd>
+      <p><strong>Type</strong> integer · <strong>Allowed</strong> 0 to 65536 · <strong>Default</strong> <code>64</code></p>
+      <p>The free memory floor in MiB at or below which every new start is held.</p>
+    </dd>
+  </div>
+  <div>
+    <dt id="host-memory-hardMinFreeMiB"><code>memory.hardMinFreeMiB</code></dt>
+    <dd>
+      <p><strong>Type</strong> integer · <strong>Allowed</strong> 0 to 65536 (at most <code>memory.minFreeMiB</code>) · <strong>Default</strong> <code>16</code></p>
+      <p>The free memory floor in MiB at or below which running follow-ups pause until readings recover.</p>
+    </dd>
+  </div>
+</dl>
+
+### `load` \{#host-load}
+
+**Type** object · **Default** per field
+
+The 1-minute load average per core at which starts hold and running follow-ups pause.
+
+```json
+{
+  "load": {
+    "holdPerCore": 1,
+    "hardPerCore": 2
+  }
+}
+```
+
+<dl>
+  <div>
+    <dt id="host-load-holdPerCore"><code>load.holdPerCore</code></dt>
+    <dd>
+      <p><strong>Type</strong> number · <strong>Allowed</strong> 0.1 to 20 · <strong>Default</strong> <code>1</code></p>
+      <p>The 1-minute load average per core at or above which every new start is held.</p>
+    </dd>
+  </div>
+  <div>
+    <dt id="host-load-hardPerCore"><code>load.hardPerCore</code></dt>
+    <dd>
+      <p><strong>Type</strong> number · <strong>Allowed</strong> 0.1 to 20 (at least <code>load.holdPerCore</code>) · <strong>Default</strong> <code>2</code></p>
+      <p>The 1-minute load average per core at or above which running follow-ups pause until readings recover.</p>
     </dd>
   </div>
 </dl>
@@ -136,7 +197,7 @@ The account-usage check reads each agent a candidate of the run's role names, wi
 
 CedarLoom only reads `cswap` and never switches accounts or changes its settings. An agent whose reader is missing or fails reads unknown, as does Claude Code signed in with an API key, which has no plan limits. Its starts then wait only for memory, load, disk and the worker cap. A reading older than 15 minutes does not count.
 
-Each agent has its own lines: an account is used up to its 5-hour line in its 5-hour windows and its weekly line in its 7-day windows, its model windows' included. With `cswap` on the PATH, a Claude account's lines are cswap's: its 5-hour line is the account's own `cswap threshold`, else `autoswitch.threshold`, and its weekly line `autoswitch.weeklyThreshold`, else its 5-hour line. While cswap's lines cannot be read, no Claude worker starts, and the watcher's log line names the cause. Without `cswap`, and for Codex and Antigravity, the user config's `usage.lines` sets each agent's lines, 90 % and 95 % by default ([Watcher config](../../docs/watcher-config.md#keys)):
+Each agent has its own lines: an account is used up to its 5-hour line in its 5-hour windows and its weekly line in its 7-day windows, its model windows' included. With `cswap` on the PATH, a Claude account's lines are cswap's: its 5-hour line is the account's own `cswap threshold`, else `autoswitch.threshold`, and its weekly line `autoswitch.weeklyThreshold`, else its 5-hour line. While cswap's lines cannot be read, no Claude worker starts, and the watcher's log line names the cause. Without `cswap`, and for Codex and Antigravity, the user config's `usage.lines` sets each agent's lines, 90 % and 95 % by default ([Watcher config](../../docs/watcher/config.md#keys)):
 
 ```json
 {

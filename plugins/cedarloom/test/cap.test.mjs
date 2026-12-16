@@ -72,6 +72,7 @@ const stops = join(root, 'stops.log'), starts = join(root, 'starts.jsonl');
 const providerScript = join(root, 'provider.mjs');
 writeFileSync(providerScript, `import { appendFileSync, readFileSync } from 'node:fs';
 const args = process.argv.slice(2);
+if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true })); process.exit(0); }
 if (args[0] === 'stop') appendFileSync(${JSON.stringify(stops)}, args[1] + '\\n');
 if (args[0] === 'start' || args[0] === 'continue') appendFileSync(${JSON.stringify(starts)}, JSON.stringify({ run: args[0], of: args[0] === 'start' ? args[args.indexOf('--branch') + 1] : args[1], brief: readFileSync(args[args.indexOf('--brief-file') + 1], 'utf8') }) + '\\n');
 console.log(JSON.stringify(args[0] === 'start' || args[0] === 'continue' ? { job: 'started' } : args[0] === 'status' ? { job: args[1], status: 'running', result: null, worktree: '/w/' + args[1] } : { job: args[1], stopped: true, removed: true, kept: [] }));
@@ -85,7 +86,7 @@ const spend = (id, tokens) => {
   mkdirSync(folder, { recursive: true });
   appendFileSync(join(folder, 's1.jsonl'), `${JSON.stringify({ cwd: `/w/${id}`, timestamp: new Date().toISOString(), type: 'assistant', message: { id: `m${Math.random()}`, model: 'claude-opus-5-5', content: [], usage: { input_tokens: tokens, output_tokens: 1 } } })}\n`);
 };
-const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Set(), machine: { incident: null } });
+const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 const { cycle } = await import('../watcher/cedarloom.mts');
 // One poll, over jobs when given, else over jobs.json as it is; returns jobs.json after it.
 const poll = (jobs) => {

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { cswapRoom } from '../providers/agent/claude.mts';
-import { propose } from '../skills/setup/agents.mts';
+import { propose } from '../skills/setup/scripts/agents.mts';
 
 const claude = (model, effort) => ({ agent: 'claude', model, effort });
 const command = { command: 'agy -p "$(cat)" --model gemini-4-neon-high' };
@@ -46,7 +46,7 @@ test('setup agents: room counts the accounts under both switch lines and per mod
 test('setup agents: an OpenCode row with its version, and no roles proposed on it', () => {
   const bin = mkdtempSync(join(tmpdir(), 'setup-agents-'));
   writeFileSync(join(bin, 'opencode'), '#!/bin/sh\necho 2.1.4\n', { mode: 0o755 });
-  const out = spawnSync(process.execPath, [fileURLToPath(new URL('../skills/setup/agents.mts', import.meta.url)), 'opencode'], { env: { ...process.env, PATH: bin }, encoding: 'utf8' });
+  const out = spawnSync(process.execPath, [fileURLToPath(new URL('../skills/setup/scripts/agents.mts', import.meta.url)), 'opencode'], { env: { ...process.env, PATH: bin }, encoding: 'utf8' });
   assert.equal(out.status, 0, out.stderr);
   assert.match(out.stdout, /^ opencode +2\.1\.4 +none +unknown$/m);
   assert.match(out.stdout, /balanced: unchanged/);

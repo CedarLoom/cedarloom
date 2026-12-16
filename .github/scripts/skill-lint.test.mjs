@@ -6,10 +6,12 @@ import { join, sep } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isMain } from './main.mjs';
-import { bareLaunches, descriptionWarnings, literalModels, lintAgent, lintSkill, orphanAtSize, ownAgents, ownSkills, pluginFiles, skillNames, wordBudget } from './skill-lint.mjs';
+import { bareLaunches, descriptionWarnings, helpErrors, literalModels, lintAgent, lintSkill, orphanAtSize, ownAgents, ownSkills, pluginFiles, skillNames, wordBudget } from './skill-lint.mjs';
 import { skillEntry } from './skills-doc.mjs';
 
-function skill(name, { fm = `name: ${name}\ndescription: "Does a thing. Use when asked."`, body = '', yaml = 'interface:\n  display_name: "X"\n' } = {}) {
+const YAML = (implicit) => `interface:\n  display_name: "X"\n  short_description: "Does x"\npolicy:\n  allow_implicit_invocation: ${implicit}\n`;
+const USER_YAML = YAML(false);
+function skill(name, { fm = `name: ${name}\ndescription: "Does a thing. Use when asked."`, body = '', yaml = YAML(true) } = {}) {
   const dir = join(mkdtempSync(join(tmpdir(), 'lint-')), name);
   mkdirSync(join(dir, 'agents'), { recursive: true });
   writeFileSync(join(dir, 'SKILL.md'), `---\n${fm}\n---\n\n${body}\n`);
@@ -18,48 +20,101 @@ function skill(name, { fm = `name: ${name}\ndescription: "Does a thing. Use when
 }
 
 test('a valid skill passes', () => {
-  const dir = skill('good-one', { body: '[ref](ref.md#x)' });
-  writeFileSync(join(dir, 'ref.md'), '# X\n');
+  const dir = skill('good-one', { body: '[ref](references/ref.md#x)' });
+  mkdirSync(join(dir, 'references'));
+  writeFileSync(join(dir, 'references', 'ref.md'), '# X\n');
   assert.deepEqual(lintSkill(dir), []);
+});
+test('a script that reads its arguments answers --help with a usage line and exit 0', () => {
+  const dir = skill('a');
+  mkdirSync(join(dir, 'scripts'));
+  const script = (name, text) => writeFileSync(join(dir, 'scripts', name), text);
+  script('lib.mts', 'export const x = 1;\n');
+  script('good.mts', "if (process.argv.includes('--help')) console.log('Usage: node good.mts <x>');\n");
+  script('silent.mts', 'process.exitCode = process.argv.length > 9 ? 0 : 2;\n');
+  script('vague.mts', "if (process.argv.includes('--help')) console.log('Runs a.');\n");
+  script('other.mts', "if (process.argv.includes('--help')) console.log('Usage: node pre-other.mts');\n");
+  assert.deepEqual(helpErrors(dir).map((e) => e.split(':')[0].split(sep).pop()), ['other.mts', 'silent.mts', 'vague.mts']);
 });
 test('a missing link target fails', () => assert.match(lintSkill(skill('a', { body: 'see [ref](missing.md)' })).join(), /missing\.md not found/));
 test('links inside code fences and URLs are ignored', () => assert.deepEqual(lintSkill(skill('a', { body: '# Top\n```\n[x](nope.md)\n```\n~~~md\n[x](nope.md)\n~~~\n~~~~md\n~~~\n[x](nope.md)\n~~~~\n  ````\n  ```\n  [x](nope.md)\n  `````\n[y](https://example.com "Title") [z](#top)\n[w]: https://example.com\n[^1]: A footnote.\n[note]: this is prose' })), []));
 test('a link with a title or angle brackets and a reference definition are checked', () => {
-  const body = '[a](one.md "Title")\n[b](<two words.md>)\n[c]: three.md\n  [d]: <four.md> \'Title\'\n[e]:\n  five.md';
-  const targets = ['one.md', 'two words.md', 'three.md', 'four.md', 'five.md'];
+  const body = '[a](assets/one.md "Title")\n[b](<assets/two words.md>)\n[c]: assets/three.md\n  [d]: <assets/four.md> \'Title\'\n[e]:\n  assets/five.md';
+  const targets = ['assets/one.md', 'assets/two words.md', 'assets/three.md', 'assets/four.md', 'assets/five.md'];
   const errors = lintSkill(skill('a', { body })).join('\n');
   for (const target of targets) assert.match(errors, new RegExp(`link target ${target} not found`), target);
   const dir = skill('a', { body });
+  mkdirSync(join(dir, 'assets'));
   for (const target of targets) writeFileSync(join(dir, target), 'x');
   assert.deepEqual(lintSkill(dir), []);
 });
-test('name must equal the folder', () => assert.match(lintSkill(skill('a', { fm: 'name: b\ndescription: "x"' })).join(), /differs from the folder/));
-test('the name is the folder name as written', () => assert.match(lintSkill(skill('a', { fm: 'name: "a"\ndescription: "x"' })).join(), /name must be a as written/));
-test('name charset', () => assert.match(lintSkill(skill('A_b', { fm: 'name: A_b\ndescription: "x"' })).join(), /lowercase/));
+test('a skill folder holds only the Agent Skills layout: .mts scripts, Markdown references, openai.yaml in agents/', () => {
+  const dir = skill('a');
+  writeFileSync(join(dir, '.DS_Store'), '');
+  assert.deepEqual(lintSkill(dir), []);
+  for (const [path, message] of [['notes.md', /holds only SKILL\.md, agents\/, scripts\/, references\/ and assets\//], ['scripts/run.mjs', /scripts\/ holds only \.mts scripts/], ['references/data.json', /references\/ holds only Markdown/], ['agents/claude.yaml', /agents\/ holds only openai\.yaml/]]) {
+    const at = skill('a');
+    mkdirSync(join(at, path, '..'), { recursive: true });
+    writeFileSync(join(at, path), 'x');
+    assert.match(lintSkill(at).join(), message, path);
+  }
+});
+test('a path after a skill folder placeholder resolves from that skill', () => {
+  const dir = skill('a', { body: '`node <this skill\'s folder>/scripts/run.mts`, `node <b>/scripts/go.mts` and `<scratch>/x.json`' });
+  mkdirSync(join(dir, '..', 'b', 'scripts'), { recursive: true });
+  assert.match(lintSkill(dir).join(), /<this skill's folder>\/scripts\/run\.mts names no file/);
+  assert.match(lintSkill(dir).join(), /<b>\/scripts\/go\.mts names no file/);
+  mkdirSync(join(dir, 'scripts'));
+  writeFileSync(join(dir, 'scripts', 'run.mts'), '');
+  writeFileSync(join(dir, '..', 'b', 'scripts', 'go.mts'), '');
+  assert.deepEqual(lintSkill(dir), []);
+});
+test('references are one level deep: SKILL.md links each, a reference links only SKILL.md, a long one opens with its contents', () => {
+  const at = (body, files) => {
+    const dir = skill('a', { body });
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(join(dir, path, '..'), { recursive: true });
+      writeFileSync(join(dir, path), text);
+    }
+    return lintSkill(dir).join('\n');
+  };
+  const long = `# R\n\n${'word '.repeat(1001)}\n\n## Part\n`;
+  assert.equal(at('[r](references/r.md) [s](references/s.md) [t](assets/t.md)', { 'references/r.md': 'Back to [SKILL.md](../SKILL.md); then `s.md`.\n', 'references/s.md': `# S\n\nContents: [Part](#part).\n\n${long}`, 'assets/t.md': 'x\n' }), '');
+  assert.match(at('[r](references/r.md) [s](references/s.md)', { 'references/r.md': 'Then [s.md](s.md#x).\n', 'references/s.md': '# S\n' }), /r\.md:1: links s\.md; a reference links only SKILL\.md/);
+  assert.match(at('[r](references/r.md)', { 'references/r.md': 'x\n', 'assets/t.md': 'x\n' }), /SKILL\.md links no assets\/t\.md/);
+  assert.match(at('[r](references/r.md)', { 'references/r.md': long }), /words without a "Contents: \[\.\.\.\]\(#\.\.\.\)" line/);
+  // A reference may link its own sections by its file name, and SKILL.md may link a file whose name needs percent-encoding.
+  assert.equal(at('[r](references/my%20r.md)', { 'references/my r.md': '# R\n\nSee [Rules](my%20r.md#rules).\n\n## Rules\n' }), '');
+  // An assets file instead of a folder is a layout error, not a crash.
+  assert.match(at('[r](references/r.md)', { 'references/r.md': 'x\n', assets: 'x\n' }), /assets: must be a folder/);
+});
+test('name must equal the folder', () => assert.match(lintSkill(skill('a', { fm: 'name: b\ndescription: "Does a. Use when asked."' })).join(), /differs from the folder/));
+test('the name is the folder name as written', () => assert.match(lintSkill(skill('a', { fm: 'name: "a"\ndescription: "Does a. Use when asked."' })).join(), /name must be a as written/));
+test('name charset', () => assert.match(lintSkill(skill('A_b', { fm: 'name: A_b\ndescription: "Does a. Use when asked."' })).join(), /lowercase/));
 test('unquoted description fails', () => assert.match(lintSkill(skill('a', { fm: 'name: a\ndescription: x: y' })).join(), /double quotes/));
 test('long description fails', () => assert.match(lintSkill(skill('a', { fm: `name: a\ndescription: "${'x'.repeat(1025)}"` })).join(), /1024/));
 test('more than 500 lines fails', () => assert.match(lintSkill(skill('a', { body: 'x\n'.repeat(500) })).join(), /500 lines/));
 test('missing openai.yaml fails', () => assert.match(lintSkill(skill('a', { yaml: null })).join(), /openai\.yaml missing/));
 test('user-invoked skill needs implicit invocation off', () => {
-  const fm = 'name: a\ndescription: "x"\ndisable-model-invocation: true';
+  const fm = 'name: a\ndescription: "Does a. Use when asked."\ndisable-model-invocation: true';
   assert.match(lintSkill(skill('a', { fm })).join(), /allow_implicit_invocation/);
-  assert.deepEqual(lintSkill(skill('a', { fm, yaml: 'policy:\n  allow_implicit_invocation: false\n' })), []);
+  assert.deepEqual(lintSkill(skill('a', { fm, yaml: USER_YAML })), []);
 });
 test('a skill nobody can start fails', () => {
-  const fm = 'name: a\ndescription: "x"\nuser-invocable: false\ndisable-model-invocation: true';
-  assert.match(lintSkill(skill('a', { fm, yaml: 'policy:\n  allow_implicit_invocation: false\n' })).join(), /no way to start/);
-  assert.deepEqual(lintSkill(skill('a', { fm: 'name: a\ndescription: "x"\nuser-invocable: false' })), []);
+  const fm = 'name: a\ndescription: "Does a. Use when asked."\nuser-invocable: false\ndisable-model-invocation: true';
+  assert.match(lintSkill(skill('a', { fm, yaml: USER_YAML })).join(), /no way to start/);
+  assert.deepEqual(lintSkill(skill('a', { fm: 'name: a\ndescription: "Does a. Use when asked."\nuser-invocable: false' })), []);
 });
 test('broken front matter fails', () => assert.match(lintSkill(skill('a', { fm: 'just text' })).join(), /front matter/));
 test('a nested, list or block value fails with its key named, in a skill and in an agent', () => {
   for (const [key, lines] of [['hooks', 'hooks:\n  Stop:\n    - x'], ['allowed-tools', 'allowed-tools:\n- Read'], ['description', 'description: >-\n  Does a.'], ['allowed-tools', 'allowed-tools: [Read]'], ['hooks', 'hooks: {Stop: x}']])
     assert.match(lintSkill(skill('a', { fm: `name: a\n${lines}` })).join(), new RegExp(`front matter ${key}: nested`), key);
   const agent = join(mkdtempSync(join(tmpdir(), 'lint-')), 'a.md');
-  writeFileSync(agent, '---\nname: a\ndescription: "x"\ntools:\n  - Read\n---\n\nBody.\n');
+  writeFileSync(agent, '---\nname: a\ndescription: "Does a. Use when asked."\ntools:\n  - Read\n---\n\nBody.\n');
   assert.match(lintAgent(agent).join(), /front matter tools: nested/);
 });
 test('a skill flag is a bare true or false, read without its trailing blanks', () => {
-  const lint = (flags, yaml) => lintSkill(skill('a', { fm: `name: a\ndescription: "x"\n${flags}`, yaml })).join('\n');
+  const lint = (flags, yaml) => lintSkill(skill('a', { fm: `name: a\ndescription: "Does a. Use when asked."\n${flags}`, yaml })).join('\n');
   assert.match(lint('disable-model-invocation: true '), /allow_implicit_invocation/);
   assert.match(lint('user-invocable: false \ndisable-model-invocation: true\t', 'policy:\n  allow_implicit_invocation: false\n'), /no way to start/);
   for (const value of ['"true"', "'true'", 'True', 'yes', 'true # why'])
@@ -67,19 +122,37 @@ test('a skill flag is a bare true or false, read without its trailing blanks', (
   assert.match(lint('user-invocable: "false"'), /user-invocable must be a bare true or false/);
 });
 test('the skills table reads the start flags as the lint does', () => {
-  const entry = (line) => skillEntry(`---\nname: u\ndescription: "Does u."\n${line}\nmetadata:\n  when: "On request."\n  writes: "x"\n---\n`, 'cedarloom');
+  const entry = (line) => skillEntry(`---\nname: u\ndescription: "Does u. Use when asked."\n${line}\nmetadata:\n  writes: "x"\n---\n`, 'cedarloom');
   assert.equal(entry('disable-model-invocation: true ').start, 'you: `/u` or `/cedarloom:u` (Codex `$cedarloom:u`, Antigravity `/u`, OpenCode `@cedarloom-u`)');
   assert.equal(entry('user-invocable: false\t').start, 'the agent');
   assert.throws(() => entry('disable-model-invocation: "true"'), /disable-model-invocation must be a bare true or false/);
   assert.throws(() => entry('user-invocable: False'), /user-invocable must be a bare true or false/);
 });
 test('own front matter fields go under metadata as quoted strings of the known keys', () => {
-  const lint = (fields) => lintSkill(skill('a', { fm: `name: a\ndescription: "x"\n${fields}` })).join();
-  assert.equal(lint('metadata:\n  when: "On request."\n  writes: "Nothing."'), '');
+  const lint = (fields) => lintSkill(skill('a', { fm: `name: a\ndescription: "Does a. Use when asked."\n${fields}` })).join();
+  assert.equal(lint('metadata:\n  writes: "Nothing."'), '');
   assert.match(lint('writes: "Nothing."'), /writes is no skill front matter key/);
-  assert.match(lint('metadata:\n  owner: "x"'), /metadata\.owner is not one of when, writes/);
+  assert.match(lint('metadata:\n  owner: "x"'), /metadata\.owner is not one of writes/);
   assert.match(lint('metadata:\n  writes: "Updates "README.md"."'), /metadata\.writes must be one complete double-quoted string/);
   assert.match(lint('metadata: x'), /metadata must be a map/);
+});
+test('a description says what the skill does in the third person, then when to use it', () => {
+  const lint = (description) => lintSkill(skill('a', { fm: `name: a\ndescription: "${description}"` })).join();
+  for (const ok of ['Does a. Use when asked.', 'Picks a flow. Use before the first edit.', 'Profiles disk I/O. Use when asked.']) assert.equal(lint(ok), '', ok);
+  for (const bad of ['Does a when asked.', 'Use when asked. Does a.', 'Does a; Use for b.']) assert.match(lint(bad), /after what the skill does, a sentence that starts with "Use when"/, bad);
+  for (const person of ['Answers you. Use when asked.', 'Sets it up for yourself. Use when asked.', 'Does what I say. Use when asked.']) assert.match(lint(person), /third person/, person);
+});
+test('openai.yaml names the skill for the Codex picker and allows implicit invocation exactly when the model may load it', () => {
+  assert.match(lintSkill(skill('a', { yaml: 'interface:\n  display_name: "X"\npolicy:\n  allow_implicit_invocation: true\n' })).join(), /needs interface\.short_description/);
+  assert.match(lintSkill(skill('a', { yaml: 'interface:\n  display_name: "X"\n  short_description: "Does x"\n' })).join(), /needs policy\.allow_implicit_invocation: true/);
+  assert.match(lintSkill(skill('a', { yaml: USER_YAML })).join(), /needs policy\.allow_implicit_invocation: true/);
+  // Only a direct child of policy counts; blank and comment lines between keys do not end the map.
+  const yaml = (policy) => `interface:\n  display_name: "X"\n  short_description: "Does x"\npolicy:\n${policy}`;
+  assert.match(lintSkill(skill('a', { yaml: yaml('  x:\n    allow_implicit_invocation: true\n') })).join(), /needs policy\.allow_implicit_invocation: true/);
+  assert.equal(lintSkill(skill('a', { yaml: yaml('  # on its own\n\n  allow_implicit_invocation: true # yes\n') })).join(), '');
+  // A # starts a comment only after a space: true#yes is a string to YAML.
+  assert.match(lintSkill(skill('a', { yaml: yaml('  allow_implicit_invocation: true#yes\n') })).join(), /needs policy\.allow_implicit_invocation: true/);
+  assert.equal(lintSkill(skill('a', { yaml: 'interface:\n  display_name: "Say \\"X\\""\n  short_description: "Does x"\npolicy:\n  allow_implicit_invocation: true\n' })).join(), '');
 });
 test('issue text handed to a worker needs the author filter', () => {
   const body = 'Send the worker the issue with all its comments.';
@@ -124,18 +197,18 @@ test('a plugin agent needs a name and description, a model alias, and no key plu
     writeFileSync(file, `---\n${fm}\n---\n\nBody.\n`);
     return lintAgent(file).join();
   };
-  assert.equal(agent('name: a\ndescription: "x"\nmodel: sonnet'), '');
+  assert.equal(agent('name: a\ndescription: "Does a. Use when asked."\nmodel: sonnet'), '');
   assert.match(agent('name: a\nmodel: opus'), /description missing/);
-  assert.match(agent('name: a\ndescription: "x"\nmodel: claude-opus-5-5'), /model "claude-opus-5-5" is not one of/);
-  assert.match(agent('name: a\ndescription: "x"\npermissionMode: acceptEdits'), /permissionMode is ignored/);
-  assert.match(agent('name: a\ndescription: "x"\nhooks:\n  Stop:\n    - x'), /hooks is ignored/);
+  assert.match(agent('name: a\ndescription: "Does a. Use when asked."\nmodel: claude-opus-5-5'), /model "claude-opus-5-5" is not one of/);
+  assert.match(agent('name: a\ndescription: "Does a. Use when asked."\npermissionMode: acceptEdits'), /permissionMode is ignored/);
+  assert.match(agent('name: a\ndescription: "Does a. Use when asked."\nhooks:\n  Stop:\n    - x'), /hooks is ignored/);
   // Values are compared as YAML reads them, and what the lint cannot read fails.
   assert.equal(agent("name: 'a'\ndescription: \"x: y\"\nmodel: \"opus\""), '');
-  assert.match(agent('name: ""\ndescription: "x"'), /name missing/);
+  assert.match(agent('name: ""\ndescription: "Does a. Use when asked."'), /name missing/);
   assert.match(agent('name: a\ndescription: "x'), /front matter/);
   assert.match(agent('name: a\ndescription: x: y'), /front matter/);
-  assert.match(agent('name: a\ndescription: "x"\nwrites: "y"'), /writes is no agent front matter key/);
-  assert.equal(agent('name: a\ndescription: "x"\nomitClaudeMd: true'), '');
+  assert.match(agent('name: a\ndescription: "Does a. Use when asked."\nwrites: "y"'), /writes is no agent front matter key/);
+  assert.equal(agent('name: a\ndescription: "Does a. Use when asked."\nomitClaudeMd: true'), '');
 });
 test('an agent links a plugin file through ${CLAUDE_PLUGIN_ROOT}, to a file that exists', () => {
   const plugin = mkdtempSync(join(tmpdir(), 'lint-'));
@@ -160,7 +233,7 @@ const classes = [
   ['plugins/p/skills/s/SKILL.md', 'SKILL.md', 1200, 3000],
   ['plugins/p/skills/s/ref.md', 'skill reference file', 1500, 3000],
   ['plugins/cedarloom/skills/workflow/SKILL.md', 'workflow entry skill file', 450, 900],
-  ['plugins/cedarloom/skills/workflow/critical.md', 'workflow entry skill file', 450, 900],
+  ['plugins/cedarloom/skills/workflow/references/critical.md', 'workflow entry skill file', 450, 900],
   ['plugins/cedarloom/skills/workflow/references/x.md', 'workflow entry skill file', 450, 900],
   ['plugins/p/claude-code/agents/a.md', 'subagent prompt', 400, 600],
   ['plugins/p/instructions/r.md', 'rules file', 450, 600],

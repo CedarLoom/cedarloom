@@ -13,7 +13,12 @@
 
 ## Optional
 
-- [The plugin](https://cedarloom.github.io/cedarloom/reference/plugins): hooks, the GitHub guard and the model map
+- [The plugin](https://cedarloom.github.io/cedarloom/reference/plugins): the agents, the features and the model map
+- [Working rules](https://cedarloom.github.io/cedarloom/reference/plugins/rules): the working rules, the output style and the mishap log
+- [Questions](https://cedarloom.github.io/cedarloom/reference/plugins/questions): terminal questions and owner questions
+- [GitHub](https://cedarloom.github.io/cedarloom/reference/plugins/github): the guard, GitHub texts, review threads, checks and untrusted input
+- [Bench](https://cedarloom.github.io/cedarloom/reference/plugins/bench): the bench, its report and suites from finished tasks
+- [Claude Code settings](https://cedarloom.github.io/cedarloom/reference/plugins/claude-code): switching CedarLoom off per project, and Code Mode
 - [The watcher](https://cedarloom.github.io/cedarloom/reference/watcher): how the watcher works, and how to start and stop it
-- [Watcher follow-ups and merges](https://cedarloom.github.io/cedarloom/reference/watcher-follow-ups): follow-ups, merges and sensitive paths
+- [Watcher follow-ups and merges](https://cedarloom.github.io/cedarloom/reference/watcher/follow-ups): follow-ups, merges and sensitive paths
 - [Source](https://github.com/CedarLoom/cedarloom)

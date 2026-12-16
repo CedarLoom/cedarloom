@@ -23,12 +23,13 @@ case "$*" in
   "pr list -R o/r --head feat/5-x --state all"*) echo '[{"number":7,"headRefName":"feat/5-x","isCrossRepository":false,"createdAt":"2026-12-09T01:00:00Z"}]' ;;
   "pr list -R o/r --head feat/9-z --state all"*) echo '[{"number":3,"headRefName":"feat/9-z","isCrossRepository":false,"createdAt":"2026-12-01T00:00:00Z"}]' ;;
   "pr view 7 -R o/r --json state") echo '{"state":"MERGED"}' ;;
-  "pr view 7 -R o/r --json createdAt,closedAt,mergedAt,headRefName,commits") echo '{"createdAt":"2026-12-09T01:00:00Z","closedAt":"2026-12-09T03:00:00Z","mergedAt":"2026-12-09T03:00:00Z","headRefName":"feat/5-x","commits":[{"oid":"a1"}]}' ;;
+  "pr view 7 -R o/r --json state,closedAt") echo '{"state":"MERGED","closedAt":"2026-12-09T03:00:00Z"}' ;;
+  "pr view 7 -R o/r --json createdAt,closedAt,mergedAt,mergeCommit,headRefName,commits") echo '{"createdAt":"2026-12-09T01:00:00Z","closedAt":"2026-12-09T03:00:00Z","mergedAt":"2026-12-09T03:00:00Z","headRefName":"feat/5-x","commits":[{"oid":"a1"}]}' ;;
   "api --paginate repos/o/r/actions/runs?branch=feat%2F5-x&per_page=100"*) echo '{"head_sha":"a1","created_at":"2026-12-09T01:30:00Z","updated_at":"2026-12-09T02:00:00Z","status":"completed","conclusion":"success"}'; echo '{"head_sha":"b2","created_at":"2026-12-01T01:30:00Z","updated_at":"2026-12-01T02:00:00Z","status":"completed","conclusion":"failure"}' ;;
   "api -i repos/o/r/issues/7/"*|"api -i repos/o/r/pulls/7/"*) ;;
   "api -X DELETE repos/o/r/issues/5/labels/"*) echo "unlabel \${4##*/}" >> '${join(root, 'calls.log')}' ;;
   "pr view 11 -R o/r --json state") echo '{"state":"CLOSED"}' ;;
-  "pr view 11 -R o/r --json createdAt,closedAt,mergedAt,headRefName,commits") echo '{"createdAt":"2026-12-09T01:00:00Z","closedAt":"2026-12-09T03:00:00Z","mergedAt":null,"headRefName":"feat/6-y","commits":[]}' ;;
+  "pr view 11 -R o/r --json createdAt,closedAt,mergedAt,mergeCommit,headRefName,commits") echo '{"createdAt":"2026-12-09T01:00:00Z","closedAt":"2026-12-09T03:00:00Z","mergedAt":null,"headRefName":"feat/6-y","commits":[]}' ;;
   "api --paginate repos/o/r/actions/runs?branch=feat%2F6-y"*|"api -i repos/o/r/issues/11/"*|"api -i repos/o/r/pulls/11/"*|"api -X DELETE repos/o/r/issues/6/labels/"*) ;;
   "api -X POST repos/o/r/issues/6/labels -f labels[]=needs-owner") echo "\$1 \$2 6" >> '${join(root, 'calls.log')}' ;;
   # The body is read, as gh does: an unread one fails the watcher's write with EPIPE once this exits. A shell builtin reads it, as only gh is on PATH.
@@ -61,7 +62,7 @@ test('watcher poll: a running build worker whose branch\'s pull request merged i
   writeFileSync(calls, '');
   const kept = [{ job: 'w2', sessionProvider: providerScript, repo: 'o/r', branch: 'feat/9-z', issue: 9, ready: 'cl:ready', started: '2026-12-09T00:00:00Z' }];
   jobs([{ job: 'w', sessionProvider: providerScript, repo: 'o/r', branch: 'feat/5-x', issue: 5, ready: 'cl:ready', started: '2026-12-09T00:00:00Z' }, ...kept]);
-  cycle({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map() });
+  cycle({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map() });
   assert.deepEqual(asked('stop'), ['w']);
   assert.deepEqual(asked('cleanup'), ['w']);
   // Its issue loses cl:session and the ready label as it leaves.
@@ -88,7 +89,7 @@ test('watcher daily cleanup: a refused repository config still retires an ended 
 test('watcher poll: an issue whose build worker ended with a pull request goes to the owner when that pull request closes unmerged', () => {
   writeFileSync(calls, '');
   jobs([{ job: 'h', sessionProvider: providerScript, repo: 'o/r', branch: 'feat/6-y', issue: 6, ready: 'cl:ready', pr: 11, handled: true, started: '2026-12-09T00:00:00Z' }]);
-  cycle({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map() });
+  cycle({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map() });
   assert.deepEqual(readFileSync(calls, 'utf8').trim().split('\n').filter((l) => / 6$/.test(l)), ['issue comment 6', 'api -X 6']);
   assert.deepEqual(left(), []);
 });

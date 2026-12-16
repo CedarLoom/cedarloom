@@ -16,19 +16,21 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { gitProgram, program } from './git.mts';
+import { gitProgram, hookFreeGit, program } from './git.mts';
 import { PROVIDERS } from '../providers/session/run.mts';
-import { refusal } from './registry.mts';
+import { SANDBOXES } from '../providers/sandbox/contract.mts';
+import { HOSTED, names, refusal, status, type Hosted } from './registry.mts';
 import { RULES, styleBody } from '../hooks/hook-config.mts';
-import { roomOf, routed, type Candidate as UsageCandidate, type Usage } from '../watcher/account-usage.mts';
+import { roomOf, type Candidate as UsageCandidate, type Usage } from '../watcher/account-usage.mts';
 import { CODEX_EFFORTS } from '../providers/agent/codex.mts';
 import { EFFORTS, MODELS, WORKER_MODES } from '../providers/agent/claude.mts';
 import { AGENTS, agent, LOW, VENDOR_MODEL, WORKERS, type Agent, type AgentUsage, type WorkerAgent } from '../providers/agent/contract.mts';
 import { readUsage } from '../providers/agent/run.mts';
 import { CAPS, METRICS, WAIT_HOURS, type Metric } from '../watcher/metrics.mts';
 import { LEVELS, type LogLevel } from '../watcher/log.mts';
-import { HOST_OPEN, limitsOf, OWNER_ASK, ownerAskOf, PRIORITY, SHARED, type Limits, type OwnerAsk, type Priority, type Watch as Watched } from '../watcher/order.mts';
-import { SIZES } from '../skills/workflow/text.mts';
+import { HOST_OPEN, limitsOf, OWNER_ASK, ownerAskOf, PRIORITY, sessionOf, SHARED, type Limits, type OwnerAsk, type Priority, type Watch as Watched } from '../watcher/order.mts';
+import { SIZES } from '../skills/workflow/scripts/text.mts';
+import { githubLinks, REPO_NAME } from '../providers/repository/github.mts';
 
 // A role's grade, weakest first: the grade table maps each to a model and effort per agent.
 export const GRADES = ['fast', 'standard', 'frontier'] as const;
@@ -53,19 +55,19 @@ export const defaultModel = (agent: Agent) => `the ${AGENT_NAMES[agent]} default
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 const AGENT_RUN = fileURLToPath(new URL('../providers/agent/run.mts', import.meta.url));
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
-const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring', 'bench'];
-// workerPermissionMode, workers, session and terminalCommand are user-only: a project config must not raise what a worker may do or name a
-// command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
+const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring', 'bench', 'providers'];
+// workerPermissionMode, workers, session, sandbox and terminalCommand are user-only: a project config must not raise what a worker may do,
+// take it out of its sandbox or name a command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
 // agents and grades are user-only for the same reason: only the owner names an agent other than Claude. pluginAgent names the agent whose
 // plugin install the cedarloom command runs on this machine. usage sets the accounts this machine's workers use up, and caps the usage
-// metrics that stop them. allowRemovals lets a session remove issues and their requirements without the owner's consent (the GitHub guard).
-const USER_ONLY = ['agents', 'grades', 'pluginAgent', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'workerPermissionMode', 'workers', 'session', 'terminalCommand', 'worktreesBesideClone', 'allowRemovals', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
-// daysKept decides what this machine deletes, mode whether its sessions ask the user, and dispatchWorkflows which workflows the GitHub
+// metrics that stop them. allowRemovals lets a session remove issues and their requirements without the owner's consent (the guard).
+const USER_ONLY = ['agents', 'grades', 'pluginAgent', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'maxNeedsOwner', 'workerPermissionMode', 'workers', 'session', 'sandbox', 'terminalCommand', 'worktreesBesideClone', 'allowRemovals', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
+// daysKept decides what this machine deletes, mode whether its sessions ask the user, and dispatchWorkflows which workflows the
 // guard lets a session dispatch: a project config, which any merged pull request can change, may set none of them. Of scoring, it
 // sets only scorers: sample decides how much of this machine's usage the judge spends. bench sets what a bench run spends, as
-// features.bench does.
-const NOT_PROJECT = [...USER_ONLY, 'daysKept', 'mode', 'dispatchWorkflows', 'bench'];
+// features.bench does. providers picks the host the watcher merges on and the tracker whose labels it trusts.
+const NOT_PROJECT = [...USER_ONLY, 'daysKept', 'mode', 'dispatchWorkflows', 'bench', 'providers'];
 // The features each hook (scores: the usage scan and the task score; judge: the rubric scorers of score.mts; bench: bench.mts;
 // kaizen: the kaizen skill's improvement step) checks first, with their defaults and whether they call a model, as config show's
 // featureDetails gives them; the schema's features are the ones that call none (.github/scripts/skills-doc.mjs checks it). A project
@@ -103,12 +105,14 @@ const REPO_KEYS = ['models', ...REPO_SETTINGS];
 const REPLACED = { runtime: 'session', hosts: 'agents', pluginHost: 'pluginAgent' };
 // The project config holds only these keys; priority, ownerAsk and limits, its repository's watcher limits, only there, as the user
 // config's watch entry sets them on this machine. preGate, the commands gate.mts runs before the repository's own gate, only there too:
-// they run only where a session runs that gate, which is the repository's code already.
-const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'preGate', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
+// they run only where a session runs that gate, which is the repository's code already. regenerate, the commands a conflict in generated
+// files only is regenerated and gated by, only there too: they run only in the repository's dev container.
+const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'preGate', 'regenerate', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
 // The keys sources names: each feature and each setting, readyIssues and schedules by their fields; the model roles carry their own layer.
 const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
-  ...REPO_SETTINGS.filter((k) => !['features', 'readyIssues', 'schedules', 'bench'].includes(k)),
+  ...REPO_SETTINGS.filter((k) => !['features', 'readyIssues', 'schedules', 'bench', 'providers'].includes(k)),
+  'providers.repository', 'providers.issues',
   'bench.suites', 'bench.k', 'bench.maxTokens', 'readyIssues.enabled', 'readyIssues.label', 'schedules.enabled', 'schedules.minRoom', 'schedules.spacing', 'schedules.runs',
   ...USER_ONLY, 'priority', ...Object.keys(MONITOR).map((k) => `monitor.${k}`),
 ];
@@ -132,12 +136,25 @@ const USAGE_LINES = { fiveHour: 90, weekly: 95 };
 const MAX_WORKERS = 64;
 // The most open pull requests a maxOpenPullRequests may allow.
 const MAX_OPEN = 1000;
+// The default maxNeedsOwner: the watcher's open pull requests labelled needs-owner at which no ready issue starts.
+const NEEDS_OWNER_MAX = 10;
 // The range of each bounded number, which the loader checks and --schema prints: [lowest, highest].
 const RANGE = { minRoom: [0, 100], spacing: [0, 1440], merges: [1, 1000], sample: [0, 100], benchK: [1, 99], daysKept: [0, 365], usageLine: [1, 100], hours: [1, 168], logDays: [7, 365], maxTokens: [1, Number.MAX_SAFE_INTEGER] } as const;
 const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 // A Claude Code plugin id, <name>@<marketplace>: workers.plugins and the session providers' --plugins take these.
 export const PLUGIN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9._-]*$/;
-export const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
+// The credentials a sandboxed worker gets (providers/session/plain.mts), each named by a file or a command, never given as the secret:
+// these, and workers.tokens, the token of each repository and issue provider by its name (TOKEN_PROVIDERS).
+export const SECRETS = ['signingKey', 'claudeToken'] as const;
+const TOKEN_PROVIDERS = [...new Set(HOSTED.flatMap((c) => names(c)))];
+type Secret = { file: string } | { command: string[] };
+const SECRET_RULE = 'must be { "file": "<absolute path>" } or { "command": ["<absolute program>", "<arg>", ...] }, which name the secret and never hold it';
+// Whether v names a secret by a file or a command, each by an absolute path. The error for it never shows v, which may be the secret.
+const isSecret = (v: unknown) => isObject(v) && Object.keys(v).length === 1
+  && ((typeof v['file'] === 'string' && v['file'].startsWith('/')) || (isStrings(v['command']) && (v['command'] as string[])[0]?.startsWith('/') === true));
+// Whether v is notify.command: a program by its absolute path and its arguments, run with no shell. The error for it never shows v,
+// which may hold a webhook's secret.
+export const isNotifyCommand = (v: unknown): v is string[] => isStrings(v) && (v as string[])[0]?.startsWith('/') === true;
 // A GitHub user or organization login.
 export const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 const READY_LABEL = 'cl:ready';
@@ -203,6 +220,10 @@ type Resolved = {
   sensitivePaths: string[];
   trustedAuthors: string[];
   dispatchWorkflows: string[];
+  // The repository and issue providers of the repository (core/registry.mts), each from the last layer that sets it, else github.
+  providers: Record<Hosted, string>;
+  // The capabilities whose provider is experimental, untested against a live account.
+  experimental: Hosted[];
   alerts: boolean;
   daysKept: number;
   pluginAgent: string;
@@ -212,10 +233,14 @@ type Resolved = {
   caps: Record<Metric, boolean> & { waits: number | false; progress: boolean };
   maxWorkers: number | 'auto';
   maxOpenPullRequests: number;
+  maxNeedsOwner: number;
   workerPermissionMode: string;
-  // The plugins a Claude worker loads besides CedarLoom.
-  workers: { plugins: string[] };
+  // The plugins a Claude worker loads besides CedarLoom, and the source of each credential of a sandboxed worker, null when unset:
+  // tokens holds the set ones by provider name.
+  workers: { plugins: string[]; tokens: Record<string, Secret> } & Record<typeof SECRETS[number], Secret | null>;
   session: string;
+  // The sandbox a plain session worker's agent CLI runs in (providers/sandbox): none or seatbelt.
+  sandbox: string;
   terminalCommand: string[] | null;
   containerEngine: string | null;
   worktreesBesideClone: boolean;
@@ -229,6 +254,8 @@ type Resolved = {
   ownerAsk: OwnerAsk | null;
   // The repository's watcher limits, null where no repository is named.
   limits: Limits | null;
+  // The project config's commands that regenerate the files of a conflict in generated files only, and its gate, null where it sets none.
+  regenerate: { commands: string[]; gate: string } | null;
   schedules: { enabled: boolean; minRoom: number; spacing: number; runs: Record<keyof typeof RUN_TIMES, ScheduledRun> };
   // The judge's sample of finished jobs in percent, and the scorers it runs by name, null for all of them.
   scoring: { sample: number; scorers: string[] | null };
@@ -317,7 +344,7 @@ function reviewErrors(value: unknown, path: string, inProject: boolean, ignored?
 }
 
 // The errors of one model on agent at path: a candidate { agent, model, effort }, or a grade table row without agent.
-function modelOnAgent(agent: Agent, entry: Record<string, unknown>, at: string, row = false, ignored?: string[]): string[] {
+export function modelOnAgent(agent: Agent, entry: Record<string, unknown>, at: string, row = false, ignored?: string[]): string[] {
   const bad = unknownKeys(entry, at, [...(row ? [] : ['agent']), 'model', ...(agent === 'antigravity' ? [] : ['effort'])], ignored);
   if (bad.length) return bad;
   const { model, effort } = entry;
@@ -534,6 +561,12 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   if (section['trustedAuthors'] !== undefined && !isStrings(section['trustedAuthors'])) found.push(`${prefix}trustedAuthors: must be a list of non-empty strings`);
   const dispatch = section['dispatchWorkflows'];
   if (dispatch !== undefined && !(Array.isArray(dispatch) && dispatch.every((f) => typeof f === 'string' && WORKFLOW_FILE.test(f)))) found.push(`${prefix}dispatchWorkflows: must be a list of workflow file names as snapshots.yml, without a folder`);
+  const providers = section['providers'];
+  if (providers !== undefined) {
+    const bad = unknownKeys(providers, `${prefix}providers`, [...HOSTED], ignored);
+    if (bad.length || !isObject(providers)) found.push(...bad);
+    else for (const c of HOSTED) if (providers[c] !== undefined) { const why = refusal(c, providers[c]); if (why) found.push(`${prefix}providers.${why}`); }
+  }
   if (section['alerts'] !== undefined && typeof section['alerts'] !== 'boolean') found.push(`${prefix}alerts: must be true or false`);
   if (section['resumeOnReply'] !== undefined && typeof section['resumeOnReply'] !== 'boolean') found.push(`${prefix}resumeOnReply: must be true or false`);
   const days = section['daysKept'];
@@ -615,14 +648,19 @@ const oneOf = (value: unknown, list: readonly string[], path: string) => (value 
 const askErrors = (value: unknown, path: string) => (value === 'bypass' ? [`${path}: "bypass" is set only as the user config's top-level ownerAsk`] : oneOf(value, OWNER_ASK, path));
 
 // The errors of a watch entry at path: only the keys allowed, a priority of PRIORITY, an ownerAsk of OWNER_ASK, enabled true or false,
-// its limits, and a repository's path absolute.
-function watchEntryErrors(entry: unknown, path: string, allowed: string[]): string[] {
+// a session provider, its limits, and a repository's path absolute.
+function watchEntryErrors(entry: unknown, path: string, allowed: string[], sandbox?: string): string[] {
   const bad = unknownKeys(entry, path, allowed);
   if (bad.length || !isObject(entry)) return bad;
+  const sessionWhy = entry['session'] === undefined ? null : refusal('session', entry['session']);
+  const sandboxWhy = !sessionWhy && sandbox !== undefined && sandbox !== 'none' && entry['session'] !== undefined && entry['session'] !== 'plain'
+    ? `sandbox: ${sandbox} runs the plain session provider's workers only, and ${path}.session is ${shown(String(entry['session']))}` : null;
   return [
     ...oneOf(entry['priority'], PRIORITY, `${path}.priority`),
     ...askErrors(entry['ownerAsk'], `${path}.ownerAsk`),
     ...(entry['enabled'] !== undefined && typeof entry['enabled'] !== 'boolean' ? [`${path}.enabled: must be true or false`] : []),
+    ...(sessionWhy ? [`${path}.${sessionWhy}`] : []),
+    ...(sandboxWhy ? [sandboxWhy] : []),
     ...limitErrors(entry, path),
     ...(entry['path'] !== undefined && !(typeof entry['path'] === 'string' && isAbsolute(entry['path'])) ? [`${path}.path: must be the absolute path of the repository's clone`] : []),
     ...(entry['areas'] !== undefined ? areaErrors(entry['areas'], `${path}.areas`) : []),
@@ -674,18 +712,36 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
   const max = doc['maxWorkers'];
   if (max !== undefined && max !== 'auto' && !(typeof max === 'number' && Number.isInteger(max) && max >= 1 && max <= MAX_WORKERS)) found.push(`maxWorkers: must be "auto" or a whole number from 1 to ${MAX_WORKERS}`);
   if (doc['maxOpenPullRequests'] !== undefined && !isWhole(doc['maxOpenPullRequests'], [1, MAX_OPEN])) found.push(`maxOpenPullRequests: must be a whole number from 1 to ${MAX_OPEN}`);
+  if (doc['maxNeedsOwner'] !== undefined && !isWhole(doc['maxNeedsOwner'], [1, MAX_OPEN])) found.push(`maxNeedsOwner: must be a whole number from 1 to ${MAX_OPEN}`);
   const mode = doc['workerPermissionMode'];
   if (mode !== undefined && !WORKER_MODES.includes(mode as string)) found.push(`workerPermissionMode: must be one of ${WORKER_MODES.join(', ')}`);
   const workers = doc['workers'];
   if (workers !== undefined) {
-    const bad = unknownKeys(workers, 'workers', ['plugins']);
+    const bad = unknownKeys(workers, 'workers', ['plugins', 'tokens', ...SECRETS]);
     if (bad.length || !isObject(workers)) found.push(...bad);
-    else if (workers['plugins'] !== undefined && !(Array.isArray(workers['plugins']) && workers['plugins'].every((id) => typeof id === 'string' && PLUGIN_ID.test(id)))) found.push('workers.plugins: must be a list of Claude Code plugin ids, each <name>@<marketplace>');
+    else {
+      if (workers['plugins'] !== undefined && !(Array.isArray(workers['plugins']) && workers['plugins'].every((id) => typeof id === 'string' && PLUGIN_ID.test(id)))) found.push('workers.plugins: must be a list of Claude Code plugin ids, each <name>@<marketplace>');
+      for (const key of SECRETS) if (workers[key] !== undefined && !isSecret(workers[key])) found.push(`workers.${key}: ${SECRET_RULE}`);
+      const tokens = workers['tokens'];
+      if (tokens !== undefined) {
+        const badTokens = unknownKeys(tokens, 'workers.tokens', TOKEN_PROVIDERS);
+        if (badTokens.length || !isObject(tokens)) found.push(...badTokens);
+        else for (const [name, source] of entries(tokens)) if (!isSecret(source)) found.push(`workers.tokens.${name}: ${SECRET_RULE}`);
+      }
+    }
   }
   const session = doc['session'];
   // A path's file is not checked here: it may come and go. The provider's caller reports it.
   const unknownSession = session === undefined ? null : refusal('session', session);
   if (unknownSession) found.push(unknownSession);
+  // A sandbox wraps the plain session provider's workers only; Seatbelt is macOS's.
+  const box = doc['sandbox'];
+  const unknownBox = box === undefined ? null : refusal('sandbox', box);
+  if (unknownBox) found.push(unknownBox);
+  else if (box !== undefined && box !== 'none') {
+    if ((session ?? 'plain') !== 'plain') found.push(`sandbox: ${box as string} runs the plain session provider's workers only, and session is ${shown(String(session))}`);
+    if (box === 'seatbelt' && process.platform !== 'darwin') found.push(`sandbox: seatbelt runs on macOS only, and this machine runs ${process.platform}`);
+  }
   if (doc['terminalCommand'] !== undefined && !(isStrings(doc['terminalCommand']) && (doc['terminalCommand'] as string[]).length > 0)) found.push('terminalCommand: must be a list of non-empty strings, the program first');
   for (const key of ['worktreesBesideClone', 'allowRemovals']) if (doc[key] !== undefined && typeof doc[key] !== 'boolean') found.push(`${key}: must be true or false`);
   if (doc['ownerAsk'] !== undefined && doc['ownerAsk'] !== 'bypass') found.push('ownerAsk: the user config takes only "bypass" here; set a repository\'s level on its watch entry');
@@ -696,11 +752,12 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
   if (doc['containerEngine'] !== undefined && doc['containerEngine'] !== 'podman') found.push('containerEngine: must be "podman", the only engine the machine checks know');
   const notify = doc['notify'];
   if (notify !== undefined) {
-    const bad = unknownKeys(notify, 'notify', ['ntfy', 'heartbeat']);
+    const bad = unknownKeys(notify, 'notify', ['ntfy', 'heartbeat', 'command']);
     if (bad.length || !isObject(notify)) found.push(...bad);
     else {
       if (notify['ntfy'] !== undefined && !secretUrl(notify['ntfy'])) found.push('notify.ntfy: must be the https URL of an ntfy topic, as https://ntfy.sh/<topic>');
       if (notify['heartbeat'] !== undefined && !secretUrl(notify['heartbeat'])) found.push('notify.heartbeat: must be the https ping URL of a heartbeat check, as https://hc-ping.com/<uuid>');
+      if (notify['command'] !== undefined && !isNotifyCommand(notify['command'])) found.push('notify.command: must be a list of non-empty strings, the absolute path of the program first');
     }
   }
   const watch = doc['watch'];
@@ -714,7 +771,8 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
       if (days !== undefined && !isWhole(days, RANGE.logDays)) found.push(`watch.logDays: ${wholeRule(RANGE.logDays)}`);
       // The owners with an entry, in lower case.
       const owners = new Set<string>();
-      const repoEntries = (repos: unknown, at: string, owner?: string) => repoKeyErrors(repos, at, (entry, where) => watchEntryErrors(entry, where, ['path', 'priority', 'ownerAsk', 'enabled', 'maxWorkers', 'maxOpenPullRequests', 'areas']))
+      const activeBox = unknownBox ? undefined : typeof box === 'string' ? box : undefined;
+      const repoEntries = (repos: unknown, at: string, owner?: string) => repoKeyErrors(repos, at, (entry, where) => watchEntryErrors(entry, where, ['path', 'priority', 'ownerAsk', 'enabled', 'session', 'maxWorkers', 'maxOpenPullRequests', 'areas'], activeBox))
         .concat(isObject(repos) ? entries(repos).flatMap(([name]) => (owner === undefined || name.toLowerCase().startsWith(`${owner.toLowerCase()}/`) ? [] : [`${at}[${JSON.stringify(shown(name))}]: not a repository of ${shown(owner)}`])) : []);
       const ownerMap = watch['owners'];
       if (ownerMap !== undefined && !isObject(ownerMap)) found.push('watch.owners: must be an object keyed by GitHub user or organization login');
@@ -723,7 +781,7 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
         if (!LOGIN.test(login)) { found.push(`${at}: must name a GitHub user or organization login`); continue; }
         if (owners.has(login.toLowerCase())) found.push(`${at}: names the same owner as another key`);
         owners.add(login.toLowerCase());
-        found.push(...watchEntryErrors(entry, at, ['priority', 'ownerAsk', 'enabled', 'maxWorkers', 'maxOpenPullRequests', 'repos']));
+        found.push(...watchEntryErrors(entry, at, ['priority', 'ownerAsk', 'enabled', 'session', 'maxWorkers', 'maxOpenPullRequests', 'repos'], activeBox));
         if (isObject(entry) && entry['repos'] !== undefined) found.push(...repoEntries(entry['repos'], `${at}.repos`, login));
       }
       if (watch['repos'] !== undefined) {
@@ -791,24 +849,10 @@ function readJson(path: string, given?: string): unknown {
   try {
     return JSON.parse(text);
   } catch (error) {
-    throw new Refused(`${named(path)}: not valid JSON: ${(error as Error).message}`);
+    // Its place only: the parser's message can quote the text, which may hold a secret put there by mistake.
+    const at = /at position \d+(?: \(line \d+ column \d+\))?/.exec((error as Error).message)?.[0];
+    throw new Refused(`${named(path)}: not valid JSON${at ? ` ${at}` : ''}`);
   }
-}
-
-// The owner/repo a remote URL names on gh's host (github.com, or GH_HOST), as gh reads it: a URL with a scheme, or the scp form
-// [user@]host:path, whose path is exactly owner/repo once the slashes around it and a .git suffix are dropped. An scp host without
-// a dot, or gh's host with a -suffix, is an ssh alias of it. Another host, a local path or a longer path names none.
-export function repoOfUrl(url: string, ghHost = 'github.com'): string | undefined {
-  const scheme = /^(?:https?|ssh|git|git\+ssh|git\+https):\/\/(?:[^@/?#\\\s]*@)?([a-z0-9._-]*)(?::\d*)?(\/.*)?$/i.exec(url);
-  const scp = scheme || /^[a-z][a-z0-9+.-]*:\/\/|^[a-z]:[\\/]/i.test(url) ? null : /^(?:[^@/:\s]+@)?([^@/:\s]+):(.*)$/.exec(url);
-  const host = (scheme?.[1] ?? scp?.[1])?.toLowerCase().replace(/^www\./, '');
-  const gh = ghHost.toLowerCase();
-  const alias = scp !== null && host !== undefined && !(host.startsWith(`${gh}-`) ? host.slice(gh.length) : host).includes('.');
-  if (host !== gh && !(gh === 'github.com' && host === 'ssh.github.com') && !alias) return undefined;
-  const parts = (scheme ? (scheme[2] ?? '') : scp?.[2])?.replace(/^\/+|\/+$/g, '').split('/');
-  if (parts?.length !== 2) return undefined;
-  const name = `${parts[0]}/${parts[1]?.replace(/\.git$/, '')}`;
-  return REPO_NAME.test(name) ? name : undefined;
 }
 
 // Variables that point git at another repository than the project's, and the -c settings of the command whose git hook runs this.
@@ -822,12 +866,13 @@ export function gitEnv() {
 }
 export const runGit = (git: string, folder: string, args: string[]) => execFileSync(git, ['-C', folder, ...args], { env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true }).trim();
 
-// The owner/repo the project's origin names, or undefined without git, a repository or an origin.
+// The repository the project's origin names, as the repository provider parses it (GitHub's: the only one), or undefined without
+// git, a repository or an origin. The origin picks the user config's repos entry, and with it the providers, so it cannot wait for them.
 export function originRepo(project: string): string | undefined {
   const git = gitProgram();
   if (!git) return undefined;
   try {
-    return repoOfUrl(runGit(git, project, ['remote', 'get-url', 'origin']), process.env['GH_HOST'] || 'github.com');
+    return githubLinks.parseRepository(runGit(git, project, ['remote', 'get-url', 'origin']));
   } catch (error) {
     // Exit 2: no remote named origin; 128: no git repository there.
     const status = (error as { status?: number }).status;
@@ -841,13 +886,15 @@ export const USAGE_REPO = /^(?!\.\.?\/)[\w.-]{1,100}\/(?!\.\.?$)[\w.-]{1,100}$/;
 // The repository a folder belongs to, for the usage scan: owner/repo from the last two parts of the path of its origin's URL on any
 // host, else (no origin, or one that is a local path or a file: URL) local/<the folder name of its main work tree>, so its worktrees
 // count as one; in lower case, as GitHub ignores the case of a name; null when the URL's path has fewer than two parts or the name
-// other characters, undefined when the folder is no git work tree (or git is missing or fails there).
+// other characters, undefined when the folder is no git work tree (or git is missing or fails there). A sandboxed worker writes its
+// folder's git config, so git runs there without hooks or a config that runs a command (hookFreeGit).
 export function usageRepo(folder: string): string | null | undefined {
-  const git = gitProgram();
-  if (!git || !existsSync(folder)) return undefined;
+  const bin = gitProgram();
+  if (!bin || !existsSync(folder)) return undefined;
+  const git = hookFreeGit(folder, bin, 10_000);
   let name = '';
   try {
-    const url = runGit(git, folder, ['remote', 'get-url', 'origin']);
+    const url = git('remote', 'get-url', 'origin').trim();
     // The path after the host of a URL with a scheme other than file:, or after the colon of the scp form [user@]host:path.
     const path = /^(?!file:)[a-z][a-z0-9+.-]*:\/\/[^/?#\\]*\/(.*)$/i.exec(url)?.[1] ?? (/^[a-z][a-z0-9+.-]*:\/\/|^file:|^[a-z]:[\\/]/i.test(url) ? undefined : /^(?:[^@/:\s]+@)?[^@/:\s]+:(.*)$/.exec(url)?.[1]);
     if (path !== undefined) {
@@ -860,7 +907,7 @@ export function usageRepo(folder: string): string | null | undefined {
   }
   if (!name) {
     try {
-      const common = runGit(git, folder, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+      const common = git('rev-parse', '--path-format=absolute', '--git-common-dir').trim();
       name = `local/${basename(common) === '.git' ? basename(dirname(common)) : basename(common).replace(/\.git$/, '')}`;
     } catch {
       return undefined;
@@ -880,7 +927,7 @@ function projectErrors(doc: Record<string, unknown>, ignored: string[]): string[
   const userOnly = USER_KEYS.filter((k) => doc[k] !== undefined && !PROJECT_KEYS.includes(k) && !NOT_PROJECT.includes(k)).map((k) => `${k}: user config only, set it there`);
   const limits = doc['limits'] === undefined ? [] : unknownKeys(doc['limits'], 'limits', ['maxWorkers', 'maxOpenPullRequests'], ignored);
   if (!limits.length && isObject(doc['limits'])) limits.push(...limitErrors(doc['limits'], 'limits'));
-  return [...userOnly, ...oneOf(doc['priority'], PRIORITY, 'priority'), ...askErrors(doc['ownerAsk'], 'ownerAsk'), ...preGateErrors(doc['preGate'], ignored), ...limits, ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
+  return [...userOnly, ...oneOf(doc['priority'], PRIORITY, 'priority'), ...askErrors(doc['ownerAsk'], 'ownerAsk'), ...preGateErrors(doc['preGate'], ignored), ...regenerateErrors(doc['regenerate'], ignored), ...limits, ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
 }
 
 // The errors of preGate: a list of { run, files }, run the program's name and its arguments, files the git pathspecs of the changed files
@@ -901,6 +948,22 @@ function preGateErrors(value: unknown, ignored: string[]): string[] {
 }
 
 type PreGate = { run: string[]; files?: string[] }[];
+
+// A command line of regenerate, which the plain provider's regenerate command checks again.
+const REGENERATE_LENGTH = 500;
+export const regenerateLine = (v: unknown) => typeof v === 'string' && v.length <= REGENERATE_LENGTH && COMMAND.test(v);
+// The errors of regenerate: { commands, gate }, 1 to 10 command lines and one.
+function regenerateErrors(value: unknown, ignored: string[]): string[] {
+  if (value === undefined) return [];
+  const bad = unknownKeys(value, 'regenerate', ['commands', 'gate'], ignored);
+  if (bad.length || !isObject(value)) return bad;
+  const rule = `a command line of 1 to ${REGENERATE_LENGTH} characters, not only spaces, without a control character`;
+  const { commands, gate } = value;
+  return [
+    ...(Array.isArray(commands) && commands.length >= 1 && commands.length <= 10 && commands.every(regenerateLine) ? [] : [`regenerate.commands: must be a list of 1 to 10 items, each ${rule}`]),
+    ...(regenerateLine(gate) ? [] : [`regenerate.gate: must be ${rule}`]),
+  ];
+}
 
 // The preGate of the project config in project, checked alone, none without the file: a refusal of another key, which a session only
 // warns of, leaves the repository's gate to run.
@@ -969,7 +1032,7 @@ export function organizationRules(env: Env = process.env): { file: string; text:
     return { file, error: error instanceof Refused ? error.message : `${shown(file)}: cannot be read: ${codeOf(error) ?? (error as Error).message}` };
   }
   let room = CONTEXT_CAP - Buffer.byteLength(ORGANIZATION_HEADING) - 1;
-  // Section 9 counts too, as the hook adds it wherever Claude Code's settings select no output style.
+  // Write for the reader counts too, as the hook adds it wherever Claude Code's settings select no output style.
   try { room -= readFileSync(RULES).length + 1 + Buffer.byteLength(styleBody()); } catch { /* the working rules hook warns of its own files */ }
   const size = Buffer.byteLength(text);
   if (size > room) return { file, error: `${shown(file)}: has ${size} bytes, more than the ${room} the session context has room for beside the working rules` };
@@ -1045,20 +1108,33 @@ export const described = (c: Candidate) => [c.agent, c.model, c.effort].filter(B
 // A command reviewer by its command line, cut at 100 characters: shown in full it would fill every session's context; its run line is in --json.
 export const commandLabel = (r: { command: string }) => `command \`${shown(r.command.length > 100 ? `${r.command.slice(0, 100)}...` : r.command)}\``;
 
+// Inside a sandbox (CEDARLOOM_SANDBOX, which the seatbelt provider sets) Codex and Antigravity cannot review: each starts a sandbox of its
+// own, which Seatbelt cannot nest.
+const NESTED: string[] = ['codex', 'antigravity'];
+export const SANDBOXED_REVIEW = 'cannot run inside the sandbox, as Codex and Antigravity start a sandbox of their own';
+
 // The candidate a reviewer runs from a session on agent: a candidate list's first one that runs there, on agent or by its run line. A
 // grade runs its row on agent or another agent's row with a run line; that one takes the review when its usage room (read, only for
-// two or more and a usage reader on agent) is more than the row's, the build role's order (routed()), or on equal room, as another
-// vendor than the session's builder.
-export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agents: UsageCandidate['agent'][]) => AgentUsage[] = readUsage): Candidate | undefined {
-  if (r.grade === undefined) return r.candidates.find((c) => c.agent === agent || c.run);
+// two or more and a usage reader on agent, roomOf()) is more than the row's, or on equal room, as another vendor than the session's
+// builder. Inside a sandbox (env) the pick leaves out Codex and Antigravity: null when that leaves none.
+export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agents: UsageCandidate['agent'][]) => AgentUsage[] = readUsage, env: Env = process.env): Candidate | null | undefined {
+  const runs = (c: Candidate) => !env['CEDARLOOM_SANDBOX'] || !NESTED.includes(c.agent);
+  if (r.grade === undefined) {
+    const found = r.candidates.filter((c) => c.agent === agent || c.run);
+    return found.find(runs) ?? (found.length ? null : undefined);
+  }
   const row = grades[agent]?.[r.grade];
-  const [first, ...others] = [...(row ? [candidate({ ...row, agent })] : []), ...r.candidates.filter((c) => c.agent !== agent && c.run)];
-  if (!first || !others.length || !(WORKERS as string[]).includes(first.agent)) return first;
+  const all = [...(row ? [candidate({ ...row, agent })] : []), ...r.candidates.filter((c) => c.agent !== agent && c.run)];
+  const [first, ...others] = all.filter(runs);
+  if (!first) return all.length ? null : undefined;
+  if (!others.length || !(WORKERS as string[]).includes(first.agent)) return first;
   const runnable = [first, ...others] as UsageCandidate[];
   const usage: Usage = { state: 'on', agents: read([...new Set(runnable.map((c) => c.agent))]) };
-  const lead = routed(runnable, { graded: true, critical: false, usage, started: {} })[0] as Candidate;
-  const base = roomOf(usage, first as UsageCandidate);
-  return lead !== first || base === null ? lead : (others.find((c) => roomOf(usage, c as UsageCandidate) === base) ?? first);
+  const room = (c: Candidate) => roomOf(usage, c as UsageCandidate);
+  const base = room(first);
+  if (base === null) return first;
+  const most = Math.max(base, ...others.flatMap((c) => room(c) ?? []));
+  return others.find((c) => room(c) === most) ?? first;
 }
 
 // The build role an issue of size (its Size line, text.mts size()) starts on: its size's candidates, else the role itself, whose
@@ -1078,8 +1154,8 @@ function candidate({ agent: name, model, effort }: Candidate, reviews = false): 
 const reviewerKey = (r: Reviewer) => JSON.stringify('command' in r ? r.command : r.candidates);
 const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('command' in b) && reviewerKey(a) === reviewerKey(b);
 
-// { files, ignored, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, trustedAuthors, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, workerPermissionMode, workers, session, terminalCommand,
-// containerEngine, worktreesBesideClone, allowRemovals, scheduleHours, sessionHours, resumeOnReply, readyIssues, priority, ownerAsk, schedules, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
+// { files, ignored, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, trustedAuthors, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, maxNeedsOwner, workerPermissionMode, workers, session, terminalCommand,
+// containerEngine, worktreesBesideClone, allowRemovals, scheduleHours, sessionHours, resumeOnReply, readyIssues, priority, ownerAsk, regenerate, schedules, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
 // list keeping the other agents' candidates before it; a monitor role no layer sets is light's of the layers before the project config, marked from: light. A grade names its row of the grade table on each of the user config's agents,
 // in their order (claude alone by default); the user config's grades replace the default rows one by one. A repo
 // layer (local or project) may raise a role above the layers before it, never lower it: each of its Claude candidates, a grade's by its row, ranks at least
@@ -1096,7 +1172,11 @@ const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('comman
 // local config set. Each feature, mode, daysKept and each field of scoring and bench come from the last
 // layer that sets them; monitor comes from the user config alone. priority: the project config's, which only lowers the watch entry's (order.mts priorityOf), else null. ownerAsk: bypass where the user config sets it, else the level of the repository repo names, its watch entry's
 // made stricter by the project config's (order.mts ownerAskOf), else null. ignored: the project config's keys this version does not know, each by its path (projectErrors). errors: see Resolved.
-export function resolveConfig({ project = '.', repository, text, repo, env = process.env, skipUser, skipProject, listAgents, lists }: Lookup = {}): Resolved {
+export function resolveConfig(lookup: Lookup = {}): Resolved {
+  return resolveFull(lookup).result;
+}
+
+function resolveFull({ project = '.', repository, text, repo, env = process.env, skipUser, skipProject, listAgents, lists }: Lookup = {}): { result: Resolved; defaultSession: string } {
   const found = layers({ project, repository, text, repo, env, skipUser, skipProject, listAgents, lists });
   const user = found.find(({ layer }) => layer === 'user')?.settings ?? {};
   const agents = (user['agents'] as Agent[] | undefined) ?? ['claude'];
@@ -1261,10 +1341,18 @@ export function resolveConfig({ project = '.', repository, text, repo, env = pro
   const asked = repoFile?.settings['ownerAsk'] as Exclude<OwnerAsk, 'bypass'> | undefined;
   const bypass = user['ownerAsk'] === 'bypass';
   const askSource: [string, Layer][] = bypass ? [['ownerAsk', 'user']] : repo ? [['ownerAsk', ownerAskOf(watch, repo, asked) !== ownerAskOf(watch, repo) ? 'project' : ownerAskOf(watch, repo) !== ownerAskOf(none, repo) ? 'user' : 'default']] : [];
-  const sources = Object.fromEntries([...SOURCE_KEYS.map((key) => [key, sourceOf(key)]), ...limitSources, ...askSource]);
+  const defaultSession = (user['session'] as string | undefined) ?? 'plain';
+  const session = repo ? sessionOf(watch, repo, defaultSession) : defaultSession;
+  const sessionSource: [string, Layer][] = repo && session !== defaultSession ? [['session', 'user']] : [];
+  const sources = Object.fromEntries([...SOURCE_KEYS.map((key) => [key, sourceOf(key)]), ...limitSources, ...askSource, ...sessionSource]);
+  // Its two fields alone: a comment key goes.
+  const regenerate = repoFile?.settings['regenerate'] as Partial<NonNullable<Resolved['regenerate']>> | undefined;
   const daysKept = (found.findLast(({ settings }) => settings['daysKept'] !== undefined)?.settings['daysKept'] as number | undefined) ?? DAYS_KEPT;
+  const providers = Object.fromEntries(HOSTED.map((c) => [c, (found.findLast(({ settings }) => isObject(settings['providers']) && settings['providers'][c] !== undefined)?.settings['providers'] as Record<Hosted, string> | undefined)?.[c] ?? 'github'])) as Record<Hosted, string>;
   return {
-    files,
+    defaultSession,
+    result: {
+      files,
     sources,
     ignored: repoFile?.ignored ?? [],
     errors: found.flatMap(({ path, at, settings }) => (isObject(settings['features']) && Object.hasOwn(settings['features'], 'improve') ? [`${path}: ${at.replace(/models$/, '')}features.improve: no such key, ignored; the kaizen skill's switch is features.kaizen`] : [])),
@@ -1279,6 +1367,8 @@ export function resolveConfig({ project = '.', repository, text, repo, env = pro
     sensitivePaths,
     trustedAuthors,
     dispatchWorkflows,
+    providers,
+    experimental: HOSTED.filter((c) => status(c, providers[c]).experimental),
     alerts,
     daysKept,
     pluginAgent: (user['pluginAgent'] as string | undefined) ?? 'claude',
@@ -1289,9 +1379,11 @@ export function resolveConfig({ project = '.', repository, text, repo, env = pro
     caps: { ...Object.fromEntries(METRICS.map((m) => [m, (user['caps'] as Partial<Record<Metric, boolean>> | undefined)?.[m] ?? CAPS[m]])), waits: (user['caps'] as { waits?: number | false } | undefined)?.waits ?? WAIT_HOURS, progress: (user['caps'] as { progress?: boolean } | undefined)?.progress ?? true } as Resolved['caps'],
     maxWorkers: (user['maxWorkers'] as number | 'auto' | undefined) ?? 'auto',
     maxOpenPullRequests: (user['maxOpenPullRequests'] as number | undefined) ?? HOST_OPEN,
+    maxNeedsOwner: (user['maxNeedsOwner'] as number | undefined) ?? NEEDS_OWNER_MAX,
     workerPermissionMode: (user['workerPermissionMode'] as string | undefined) ?? 'auto',
-    workers: { plugins: (user['workers'] as { plugins?: string[] } | undefined)?.plugins ?? [] },
-    session: (user['session'] as string | undefined) ?? 'plain',
+    workers: { plugins: (user['workers'] as { plugins?: string[] } | undefined)?.plugins ?? [], tokens: Object.fromEntries(entries((user['workers'] as { tokens?: Record<string, Secret> } | undefined)?.tokens ?? {})) as Record<string, Secret>, ...Object.fromEntries(SECRETS.map((key) => [key, (user['workers'] as Record<string, Secret> | undefined)?.[key] ?? null])) as Record<typeof SECRETS[number], Secret | null> },
+    session,
+    sandbox: (user['sandbox'] as string | undefined) ?? 'none',
     terminalCommand: (user['terminalCommand'] as string[] | undefined) ?? null,
     containerEngine: (user['containerEngine'] as string | undefined) ?? null,
     worktreesBesideClone: user['worktreesBesideClone'] === true,
@@ -1302,11 +1394,13 @@ export function resolveConfig({ project = '.', repository, text, repo, env = pro
     readyIssues,
     priority: (repoFile?.settings['priority'] as Priority | undefined) ?? null,
     ownerAsk: bypass ? 'bypass' : repo ? ownerAskOf(watch, repo, asked) : null,
+    regenerate: regenerate?.commands && regenerate.gate ? { commands: regenerate.commands, gate: regenerate.gate } : null,
     schedules,
     scoring,
     bench,
     limits,
     watch,
+    },
   };
 }
 
@@ -1341,21 +1435,22 @@ export function modelLine(result: Omit<Facts, 'trustedAuthors'>, agent: Agent, r
     if (!('candidates' in r)) return commandLabel(r);
     unread = false;
     const c = pickReviewer(r, agent, result.grades, once);
+    if (c === null) return `${r.grade ? `${r.grade}: ` : ''}${r.candidates.map(described).join(' or ')} ${SANDBOXED_REVIEW}`;
     if (unread) return `${r.grade}: ${r.candidates.map(described).join(' or ')}, picked by usage room at review time`;
     return c ? described(c) : `review agent ${fallback}`;
   };
   const verifier = agent === 'claude' ? modelOf(result.verifier) : fallback;
   // Kept short, as it loads in every session.
-  return `CedarLoom model roles: build ${onAgent(result.models.build)} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ')} (each reviews: one on a model of this agent or as review agent in a review subagent; the others by their run lines, all in one review.mts run), verifier ${verifier} (verify, and the recheck when critical), light ${onAgent(result.models.light)} (research)${result.features.kaizen ? `, improve ${onAgent(result.models.improve)} (the kaizen skill's improvement step)` : ''}. Critical work runs this agent's reviewers and the verifier at effort high, or their own when higher.`;
+  return `CedarLoom model roles: build ${onAgent(result.models.build)} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ')} (each reviews: one on a model of this agent or as review agent in a review subagent; the others by their run lines, all in one review.mts run), verifier ${verifier} (verify, and the recheck when critical), light ${onAgent(result.models.light)} (research). Critical work runs this agent's reviewers and the verifier at effort high, or their own when higher.`;
 }
 
-// What a worker may decide in place of asking at each ownerAsk level (docs/watcher-config.md#owner-asks), the one place a brief takes it from.
+// What a worker may decide in place of asking at each ownerAsk level (docs/watcher/config.md#owner-asks), the one place a brief takes it from.
 const OWNER_STEPS = 'A critical-risk task, and a question on security, data, money, publishing, access or a gate, still goes in `question`.';
 const ASK_RULES: Record<OwnerAsk, string> = {
   strict: 'a question goes in `question`.',
   balanced: `a question about reading the issue's text (a done check's path or wording, the scope a done check settles) that has a reversible recommendation is not asked: build that reading and write it as \`default\` in the result file. ${OWNER_STEPS}`,
   auto: `as balanced, and a reversible product choice with a recommendation is taken the same way, as \`default\`. ${OWNER_STEPS}`,
-  bypass: 'ask nothing: build your recommendation, else the safest reversible choice, and write it as `default` in the result file. Only work the owner alone can do (secrets, settings, removals, files the GitHub guard keeps from you) goes in `question`.',
+  bypass: 'ask nothing: build your recommendation, else the safest reversible choice, and write it as `default` in the result file. Only work the owner alone can do (secrets, settings, removals, files the guard keeps from you) goes in `question`.',
 };
 
 // The config facts of a watcher's worker brief for a worker on agent (watch.mts brief, ready.mts workerBrief): the model line, each
@@ -1420,8 +1515,11 @@ function printedOf(result: Resolved, repo: string | undefined) {
   const instructions = instructionLayers(result.features, process.env);
   // featureDetails: each feature's value, default, the layer that set it and whether it calls a model.
   const featureDetails = Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => [key, { value: result.features[key as keyof Features], default: f.default, layer: result.sources[`features.${key}`], model: f.model }]));
+  // A credential's command shows its program alone: its arguments stay out, as in the text.
+  const shownSource = (source: Secret | null) => (source && 'command' in source ? { command: source.command[0] ?? '' } : source);
+  const workers = { ...result.workers, tokens: Object.fromEntries(Object.entries(result.workers.tokens).map(([name, source]) => [name, shownSource(source)])), ...Object.fromEntries(SECRETS.map((key) => [key, shownSource(result.workers[key])])) };
   // repo: the owner/repo of the local layer, which cedarloom config set --scope local writes.
-  return { ...result, featureDetails, instructions, repo: repo ?? null };
+  return { ...result, workers, featureDetails, instructions, repo: repo ?? null };
 }
 
 // --repos: the config of each repository stdin names, with the cedarloom.json text of its default branch (null without one), as
@@ -1463,7 +1561,7 @@ function main() {
   // The repository: --repo, else the project folder's origin, so ownerAsk and limits show for the folder config show runs in.
   const project = positionals[0] ?? null;
   const lookup = { project, repository, repo: repo ?? (project && !hook ? originRepo(project) : undefined) };
-  const { result, warnings } = hook ? leftOut(lookup.project ?? '.', process.env, true) : { result: resolveConfig({ ...lookup, listAgents: true }), warnings: [] };
+  const { result, warnings, defaultSession } = hook ? { ...leftOut(lookup.project ?? '.', process.env, true), defaultSession: 'plain' } : { ...resolveFull({ ...lookup, listAgents: true }), warnings: [] };
   if (hook) {
     // Claude Code shows systemMessage to the user as a warning, not as a hook failure.
     const roles = modelLine(result, name as Agent);
@@ -1508,6 +1606,7 @@ function main() {
   console.log(`sensitivePaths, besides the built-in list: ${list(result.sensitivePaths)}`);
   console.log(`trustedAuthors: ${list(result.trustedAuthors)}`);
   console.log(`dispatchWorkflows: ${list(result.dispatchWorkflows)}`);
+  console.log(`providers: ${HOSTED.map((c) => `${c} ${result.providers[c]}${result.experimental.includes(c) ? ' (experimental)' : ''}`).join(', ')}`);
   console.log(`alerts: ${result.alerts ? 'on' : 'off'}`);
   console.log(`daysKept: ${result.daysKept}`);
   console.log(`pluginAgent: ${result.pluginAgent}`);
@@ -1515,10 +1614,18 @@ function main() {
   console.log(`caps: ${METRICS.map((m) => `${m} ${result.caps[m] ? 'on' : 'off'}`).join(', ')}, waits ${result.caps.waits === false ? 'off' : `${result.caps.waits} hours`}, progress ${result.caps.progress ? 'on' : 'off'}`);
   console.log(`maxWorkers: ${result.maxWorkers}`);
   console.log(`maxOpenPullRequests: ${result.maxOpenPullRequests}`);
+  console.log(`maxNeedsOwner: ${result.maxNeedsOwner}`);
   if (result.limits) console.log(`limits: maxWorkers ${result.limits.maxWorkers}, maxOpenPullRequests ${result.limits.maxOpenPullRequests}`);
   console.log(`workerPermissionMode: ${result.workerPermissionMode}`);
   console.log(`workers.plugins: ${list(result.workers.plugins)}`);
+  // The form and its path or program only: a command's arguments stay out.
+  const form = (source: Secret | null) => (!source ? 'not set' : 'file' in source ? `file ${shown(source.file)}` : `command ${shown(source.command[0] ?? '')}`);
+  for (const key of SECRETS) console.log(`workers.${key}: ${form(result.workers[key])}`);
+  const tokens = Object.entries(result.workers.tokens);
+  if (!tokens.length) console.log('workers.tokens: none');
+  for (const [name, source] of tokens) console.log(`workers.tokens.${name}: ${form(source)}`);
   console.log(`session: ${shown(result.session)}`);
+  console.log(`sandbox: ${result.sandbox}`);
   console.log(`terminalCommand: ${result.terminalCommand ? result.terminalCommand.map(shown).join(' ') : 'the platform default'}`);
   console.log(`containerEngine: ${result.containerEngine ?? 'none'}`);
   console.log(`worktreesBesideClone: ${result.worktreesBesideClone ? 'on' : 'off'}`);
@@ -1529,6 +1636,7 @@ function main() {
   const on = (value: boolean) => (value ? 'on' : 'off');
   console.log(`readyIssues: ${on(result.readyIssues.enabled)}, label ${shown(result.readyIssues.label)}`);
   console.log(`priority, the project config's: ${result.priority ?? 'none'}`);
+  console.log(`regenerate, the project config's: ${result.regenerate ? `${result.regenerate.commands.map(shown).join(', ')}, gate ${shown(result.regenerate.gate)}` : 'none'}`);
   if (result.ownerAsk) console.log(`ownerAsk: ${result.ownerAsk}`);
   console.log(`schedules: ${on(result.schedules.enabled)}, minRoom ${result.schedules.minRoom}, spacing ${result.schedules.spacing}`);
   console.log(`scoring: sample ${result.scoring.sample}%, scorers ${result.scoring.scorers ? list(result.scoring.scorers) : 'all'}`);
@@ -1537,10 +1645,10 @@ function main() {
   console.log(`watch.cleanupTime: ${result.watch.cleanupTime}`);
   console.log(`watch.logLevel: ${result.watch.logLevel}`);
   console.log(`watch.logDays: ${result.watch.logDays}`);
-  // An entry as its name, then off or on, its priority, ownerAsk, limits, path and area names where set.
-  const entry = (name: string, e: Partial<Limits> & { enabled?: boolean; priority?: string; ownerAsk?: string; path?: string; areas?: Record<string, unknown> }) => [name, e.enabled === undefined ? '' : e.enabled ? 'on' : 'off', e.priority, e.ownerAsk === undefined ? '' : `ownerAsk ${e.ownerAsk}`, e.maxWorkers === undefined ? '' : `maxWorkers ${e.maxWorkers}`, e.maxOpenPullRequests === undefined ? '' : `maxOpenPullRequests ${e.maxOpenPullRequests}`, e.path, Object.keys(e.areas ?? {}).filter((k) => !k.startsWith('//')).map(shown).join(', ').replace(/^(?=.)/, 'areas ')].filter(Boolean).join(' ');
-  console.log(`watch.owners: ${list(Object.entries(result.watch.owners).map(([login, o]) => `${entry(login, o)}${Object.keys(o.repos ?? {}).length ? ` (${Object.entries(o.repos ?? {}).map(([r, e]) => entry(r, e)).join(', ')})` : ''}`))}`);
-  console.log(`watch.repos: ${list(Object.entries(result.watch.repos).map(([repo, e]) => entry(repo, e)))}`);
+  // An entry as its name, then off or on, its priority, ownerAsk, session, limits, path and area names where set.
+  const entry = (name: string, e: Partial<Limits> & { enabled?: boolean; priority?: string; ownerAsk?: string; session?: string; path?: string; areas?: Record<string, unknown> }, resolvedSession?: string) => [name, e.enabled === undefined ? '' : e.enabled ? 'on' : 'off', e.priority, e.ownerAsk === undefined ? '' : `ownerAsk ${e.ownerAsk}`, (resolvedSession ?? e.session) === undefined ? '' : `session ${shown(resolvedSession ?? e.session!)}`, e.maxWorkers === undefined ? '' : `maxWorkers ${e.maxWorkers}`, e.maxOpenPullRequests === undefined ? '' : `maxOpenPullRequests ${e.maxOpenPullRequests}`, e.path, Object.keys(e.areas ?? {}).filter((k) => !k.startsWith('//')).map(shown).join(', ').replace(/^(?=.)/, 'areas ')].filter(Boolean).join(' ');
+  console.log(`watch.owners: ${list(Object.entries(result.watch.owners).map(([login, o]) => `${entry(login, o)}${Object.keys(o.repos ?? {}).length ? ` (${Object.entries(o.repos ?? {}).map(([r, e]) => entry(r, e, sessionOf(result.watch, r, defaultSession))).join(', ')})` : ''}`))}`);
+  console.log(`watch.repos: ${list(Object.entries(result.watch.repos).map(([repo, e]) => entry(repo, e, sessionOf(result.watch, repo, defaultSession))))}`);
   console.log(`watch.paused: ${list(result.watch.paused)}`);
   console.log(`set outside the defaults: ${list(Object.entries(result.sources).filter(([, layer]) => layer !== 'default').map(([key, layer]) => `${key} (${layer})`))}`);
 }
@@ -1559,19 +1667,32 @@ const EFFECTS: Record<string, Effect[]> = {
   workerPermissionMode: ['security'],
   workers: ['security'],
   session: ['security'],
+  sandbox: ['security'],
   terminalCommand: ['security'],
+  notify: ['security'],
   rules: ['security'],
   allowRemovals: ['security'],
   dispatchWorkflows: ['security'],
+  providers: ['security', 'merging'],
   preGate: ['security'],
+  regenerate: ['security'],
   trustedAuthors: ['security', 'merging'],
   merge: ['merging'],
   ownerAsk: ['merging'],
   resumeOnReply: ['merging'],
   sensitivePaths: ['merging'],
-  watch: ['merging'],
+  watch: ['security', 'merging'],
 };
 type Schema = Record<string, unknown>;
+const SECRET_DESCRIPTIONS: Record<typeof SECRETS[number], string> = {
+  signingKey: 'The private SSH key a sandboxed worker signs commits with, without a passphrase.',
+  claudeToken: 'A sandboxed Claude worker\'s token, from claude setup-token.',
+};
+// A credential's source: a file or a command that prints it.
+const secretSchema = (description: string): Schema => ({ anyOf: [
+  { type: 'object', additionalProperties: false, required: ['file'], properties: { file: pattern(ABSOLUTE, 'The absolute path of a file only you can read.') } },
+  { type: 'object', additionalProperties: false, required: ['command'], properties: { command: { type: 'array', minItems: 1, prefixItems: [pattern(ABSOLUTE, 'The absolute path of the program.')], items: strings, description: 'A program and its arguments, run with no shell, that prints the secret.' } } },
+], description });
 const bool = (description: string, value?: boolean): Schema => ({ type: 'boolean', ...(value === undefined ? {} : { default: value }), description });
 const whole = ([minimum, maximum]: readonly [number, number], description: string, value?: number): Schema => ({ type: 'integer', minimum, maximum, ...(value === undefined ? {} : { default: value }), description });
 const pattern = (re: RegExp, description: string): Schema => ({ type: 'string', pattern: re.source, description });
@@ -1598,7 +1719,8 @@ function configSchema(): Schema {
   const candidates = (extra?: Record<string, Schema>): Schema => ({ type: 'array', minItems: 1, items: candidate(extra) });
   const role: Schema = { anyOf: [grade, candidates()] };
   const limits = { maxWorkers: whole([1, MAX_WORKERS], 'The most workers the watcher runs at once there.'), maxOpenPullRequests: whole([1, MAX_OPEN], 'The most open pull requests there at which the watcher still starts a build.') };
-  const entry = { priority: { enum: [...PRIORITY], description: 'Its priority in the watcher\'s start order.' }, ownerAsk: { enum: [...OWNER_ASK], description: 'How much the watcher asks the owner there.' }, enabled: bool('false switches it off.'), ...limits };
+  const sessionSchema: Schema = { anyOf: [{ enum: [...PROVIDERS] }, pattern(ABSOLUTE, 'The absolute path of a session provider command.')], description: 'Where the watcher runs a worker\'s session.' };
+  const entry = { priority: { enum: [...PRIORITY], description: 'Its priority in the watcher\'s start order.' }, ownerAsk: { enum: [...OWNER_ASK], description: 'How much the watcher asks the owner there.' }, enabled: bool('false switches it off.'), session: sessionSchema, ...limits };
   const repoEntry = fields({ path: pattern(ABSOLUTE, 'The absolute path of the repository\'s clone.'), ...entry, areas: { type: 'object', description: 'Areas of the repository, each a list of path globs or { paths, maxWorkers, maxOpenPullRequests }.' } }, 'A watched repository.');
   const forms: Record<string, Schema> = {
     models: fields({
@@ -1637,7 +1759,8 @@ function configSchema(): Schema {
         models: candidates(),
       }, `The ${name} run.`)])), 'Each scheduled run.'),
     }, 'The watcher\'s scheduled runs.'),
-    dispatchWorkflows: { type: 'array', items: pattern(WORKFLOW_FILE, 'A workflow file name, as snapshots.yml.'), default: d.dispatchWorkflows, description: 'The workflows the GitHub guard lets a session dispatch; they add up over the layers.' },
+    dispatchWorkflows: { type: 'array', items: pattern(WORKFLOW_FILE, 'A workflow file name, as snapshots.yml.'), default: d.dispatchWorkflows, description: 'The workflows the guard lets a session dispatch; they add up over the layers.' },
+    providers: fields(Object.fromEntries(HOSTED.map((c) => [c, { enum: [...names(c)], default: d.providers[c], description: `The ${c} provider.` }])), 'The repository and issue providers of the repository; the watcher starts no worker on one the guard does not cover.'),
     scoring: fields({ sample: whole(RANGE.sample, 'The percent of finished jobs the judge grades.', d.scoring.sample), scorers: { type: 'array', items: strings, minItems: 1, uniqueItems: true, description: 'The rubric scorers the judge runs, by name; all of them when unset.' } }, 'The judge\'s grading.'),
     bench: fields({
       suites: { type: 'array', items: pattern(SUITE_NAME, 'A suite name.'), minItems: 1, uniqueItems: true, default: d.bench.suites, description: 'The suites a bench run takes.' },
@@ -1655,9 +1778,15 @@ function configSchema(): Schema {
     }, 'The usage caps that stop a job.'),
     maxWorkers: { anyOf: [{ const: 'auto' }, whole([1, MAX_WORKERS], 'Workers')], default: d.maxWorkers, description: 'The most workers the watcher runs at once on this machine.' },
     maxOpenPullRequests: whole([1, MAX_OPEN], 'The most open pull requests per repository at which the watcher still starts a build.', d.maxOpenPullRequests),
+    maxNeedsOwner: whole([1, MAX_OPEN], 'The open pull requests of the watcher\'s workers labelled needs-owner at which no ready issue starts.', d.maxNeedsOwner),
     workerPermissionMode: { enum: [...WORKER_MODES], default: d.workerPermissionMode, description: 'The permission mode a Claude worker runs in.' },
-    workers: fields({ plugins: { type: 'array', items: pattern(PLUGIN_ID, 'A plugin id, <name>@<marketplace>.'), description: 'The plugins a Claude worker loads besides CedarLoom.' } }, 'What a worker loads.'),
+    workers: fields({
+      plugins: { type: 'array', items: pattern(PLUGIN_ID, 'A plugin id, <name>@<marketplace>.'), description: 'The plugins a Claude worker loads besides CedarLoom.' },
+      tokens: fields(Object.fromEntries(TOKEN_PROVIDERS.map((name) => [name, secretSchema(`A sandboxed worker's token for the ${name} provider, narrowed to the watched repositories.`)])), 'A sandboxed worker\'s token for each repository and issue provider of its repository, by provider name.'),
+      ...Object.fromEntries(SECRETS.map((key) => [key, secretSchema(SECRET_DESCRIPTIONS[key])])),
+    }, 'What a worker loads, and the credentials of a sandboxed worker.'),
     session: { anyOf: [{ enum: [...PROVIDERS] }, pattern(ABSOLUTE, 'The absolute path of a session provider command.')], default: d.session, description: 'Where the watcher runs a worker\'s session.' },
+    sandbox: { enum: [...SANDBOXES], default: d.sandbox, description: 'What a plain session worker runs inside: none, or seatbelt (macOS, Claude workers only).' },
     terminalCommand: { type: 'array', items: strings, minItems: 1, description: 'The command that opens a terminal, the program first; the platform default when unset.' },
     worktreesBesideClone: bool('true puts worker worktrees beside the clone.', d.worktreesBesideClone),
     allowRemovals: bool('true lets a session remove issues and their requirements without your consent.', d.allowRemovals),
@@ -1671,7 +1800,7 @@ function configSchema(): Schema {
       logLevel: { enum: [...LEVELS], default: d.watch.logLevel, description: 'The watcher\'s log level.' },
       logDays: whole(RANGE.logDays, 'The days the watcher keeps its log and task records.', d.watch.logDays),
     }, 'What the watcher polls and how it logs.'),
-    notify: fields({ ntfy: pattern(/^https:\/\//, 'The https URL of an ntfy topic.'), heartbeat: pattern(/^https:\/\//, 'The https ping URL of a heartbeat check.') }, 'Where the watcher sends notifications.'),
+    notify: fields({ ntfy: pattern(/^https:\/\//, 'The https URL of an ntfy topic.'), heartbeat: pattern(/^https:\/\//, 'The https ping URL of a heartbeat check.'), command: { type: 'array', minItems: 1, prefixItems: [pattern(ABSOLUTE, 'The absolute path of the program.')], items: strings, description: 'A program and its arguments, run with no shell, that gets each notification as one JSON line on stdin.' } }, 'Where the watcher sends notifications.'),
     containerEngine: { enum: ['podman'], description: 'The container engine whose failure holds the watcher\'s starts.' },
   };
   forms['repos'] = keyed(REPOSITORY, fields(Object.fromEntries(REPO_KEYS.map((k) => [k, forms[k] ?? {}])), 'A repository\'s settings.'), 'The local config: each repository\'s settings, by owner/repo.');

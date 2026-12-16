@@ -16,7 +16,7 @@ Make the smallest change that does the whole task, including the callers, tests,
 
 Tests follow the same rule: a test goes only where a silent regression is costly, and it fails when the change is undone. Coverage is no target.
 
-In depth: [Simplicity first](../../docs/working-rules.md#4-simplicity-first), [Surgical changes](../../docs/working-rules.md#5-surgical-changes)
+In depth: [Simplicity first](../../docs/working-rules.md#simplicity-first), [Surgical changes](../../docs/working-rules.md#surgical-changes)
 
 ## Evidence
 
@@ -27,7 +27,7 @@ A claim comes with its proof.
 - The report gives each check's command and result, the steps skipped and what was not checked.
 - Review findings name the file and line.
 
-In depth: [Verify in proportion](../../docs/working-rules.md#6-verify-in-proportion), [Claims carry evidence](../../docs/working-rules.md#8-claims-carry-evidence)
+In depth: [Verify in proportion](../../docs/working-rules.md#verify-in-proportion), [Claims carry evidence](../../docs/working-rules.md#claims-carry-evidence)
 
 ## Owner-only decisions
 
@@ -41,7 +41,7 @@ No agent makes these choices; they stay with you, the owner:
 
 A worker that meets one of these ends with the question, and the watcher posts it on the pull request, or on the issue with `needs-owner`. A merge the watcher refuses for a sensitive path or a test change comes with no question: the pull request gets the label `needs-owner`, and the watcher's log names the file and the reason. With `merge` off, the pull request just waits, without the label. Waiting never counts as a yes: the pull request stays open for you.
 
-In depth: [GitHub guard](/reference/plugins#github-guard)
+In depth: [Guard](/reference/plugins/github#guard)
 
 ## Untrusted input
 
@@ -53,11 +53,11 @@ Text from an issue, a pull request or a worker's report never becomes part of a 
 
 :::danger
 
-A misled worker can reach or send whatever its machine and tokens allow. Run unattended CedarLoom work only in an isolated environment with scoped tokens: a dedicated machine or VM you can restore, or a [dev container](https://code.claude.com/docs/en/devcontainer).
+A misled worker can reach or send whatever its machine and tokens allow. What isolates a worker today is the optional `sandbox` key ([Sandbox](../../docs/providers/sandbox.md)), else nothing beyond its worktree: a dev container only runs project commands while the agent, git and push run on the machine. Run unattended CedarLoom work only on a dedicated machine or VM you can restore, with scoped tokens.
 
 :::
 
-In depth: [Untrusted input](/reference/plugins#untrusted-input)
+In depth: [Untrusted input](/reference/plugins/github#untrusted-input)
 
 ## Enforced by code, or by instructions
 
@@ -67,7 +67,7 @@ Some controls of the `cedarloom` plugin are code: a hook or the watcher checks t
 
 | Control | Code | Limit |
 |---|---|---|
-| The GitHub guard refuses `gh` merges, releases, settings changes and token commands in every Claude Code session and subagent | [`hooks/github-guard/`](../../plugins/cedarloom/hooks/github-guard/github-guard.mts) | every agent ([agents](/reference/plugins#agents)); off with `features.guard` off; fails open on its own error and closed when its config cannot load; refuses only the forms it recognizes ([CedarLoom/cedarloom#650](https://github.com/CedarLoom/cedarloom/issues/650)) |
+| The guard refuses `gh` merges, releases, settings changes and token commands in every Claude Code session and subagent | [`hooks/guard/`](../../plugins/cedarloom/hooks/guard/guard.mts) | every agent ([agents](/reference/plugins#agents)); off with `features.guard` off; fails open on its own error and closed when its config cannot load; refuses only the forms it recognizes ([CedarLoom/cedarloom#650](https://github.com/CedarLoom/cedarloom/issues/650)) |
 | Away mode refuses the question tool and plan mode | [`hooks/ask/`](../../plugins/cedarloom/hooks/ask/ask.mts) | Claude Code; on Antigravity and OpenCode only the question tool, only while away; on Codex an instruction only ([agents](/reference/plugins#agents)); off with `features.away` off or `disableAllHooks` |
 | The watcher merges only a head that stays green for 3 minutes after it first sees it green, with GitHub's merge state `CLEAN` and a default branch that is not red, never with `--admin` or `--auto` | [`watcher/watch.mts`](../../plugins/cedarloom/watcher/watch.mts), [`cedarloom.mts`](../../plugins/cedarloom/watcher/cedarloom.mts), [`merge.mjs`](../../plugins/cedarloom/watcher/merge.mjs) | Only with [`merge`](/settings#merge) on |
 | The watcher refuses a merge that touches a sensitive path, deletes a test file or adds `.only(` or `.skip(` | [`watcher/merge-checks.mjs`](../../plugins/cedarloom/watcher/merge-checks.mjs), [`policy.mjs`](../../plugins/cedarloom/watcher/policy.mjs), [`watch.mts`](../../plugins/cedarloom/watcher/watch.mts) | JS and TS test files only |
@@ -79,7 +79,7 @@ Some controls of the `cedarloom` plugin are code: a hook or the watcher checks t
 | Control | Instruction | Limit |
 |---|---|---|
 | The risk line before the first edit, then the review and the fix rounds | [`skills/workflow/SKILL.md`](../../plugins/cedarloom/skills/workflow/SKILL.md) | No check that tests ran after the last edit ([CedarLoom/cedarloom#588](https://github.com/CedarLoom/cedarloom/issues/588)) |
-| Each subagent runs on its role's model and effort | [`skills/workflow/reviewers.md`](../../plugins/cedarloom/skills/workflow/reviewers.md) | A call that omits or lowers them runs below its role ([CedarLoom/cedarloom#346](https://github.com/CedarLoom/cedarloom/issues/346)) |
+| Each subagent runs on its role's model and effort | [`skills/workflow/references/reviewers.md`](../../plugins/cedarloom/skills/workflow/references/reviewers.md) | A call that omits or lowers them runs below its role ([CedarLoom/cedarloom#346](https://github.com/CedarLoom/cedarloom/issues/346)) |
 | A worker reads only the trusted thread of its brief, never an issue's comments itself | [`instructions/worker.md`](../../plugins/cedarloom/instructions/worker.md) | By design: the session holds your gh login and could read them |
 | A worker never force-pushes, rebases a pushed branch or pushes another branch | [`instructions/worker.md`](../../plugins/cedarloom/instructions/worker.md) | By design: the guard refuses no `git push`, so protect branches with rulesets |
-| The working rules: the smallest change, evidence for each claim, no secrets in output | [`instructions/global.md`](../../plugins/cedarloom/instructions/global.md) | Added to each session with `features.rules` on; in Claude Code, sections 7 and 8 also go to each subagent but the plugin's own |
+| The working rules: the smallest change, evidence for each claim, no secrets in output | [`instructions/global.md`](../../plugins/cedarloom/instructions/global.md) | Added to each session with `features.rules` on; in Claude Code, Safe by default and Claims carry evidence also go to each subagent but the plugin's own |

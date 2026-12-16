@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { buildFor, configFacts, pickReviewer, repoOfUrl, resolveConfig } from '../core/config.mts';
+import { buildFor, configFacts, modelLine, pickReviewer, resolveConfig } from '../core/config.mts';
 
 const script = fileURLToPath(new URL('../core/config.mts', import.meta.url));
 
@@ -315,6 +315,15 @@ test('config: a project key a newer plugin version brings, at any depth, is igno
   ]) assert.throws(() => resolveConfig(setup({ project })), message);
 });
 
+test('config: providers come field by field from the user and local config, github by default; a project config or an unknown name is refused', () => {
+  assert.deepEqual(resolveConfig(setup({})).providers, { repository: 'github', issues: 'github' });
+  const at = setup({ user: { providers: { issues: 'github' }, repos: { 'owner/repo': { providers: { repository: 'github' } } } } });
+  assert.deepEqual(resolveConfig({ ...at, repo: 'owner/repo' }).providers, { repository: 'github', issues: 'github' });
+  assert.throws(() => resolveConfig(setup({ project: { providers: { repository: 'github' } } })), /cedarloom\.json: providers:/);
+  assert.throws(() => resolveConfig(setup({ user: { providers: { repository: 'gitlab' } } })), /providers\.repository: must be one of github/);
+  assert.throws(() => resolveConfig(setup({ user: { providers: { tracker: 'github' } } })), /providers\.tracker: unknown key/);
+});
+
 test('config: dispatchWorkflows adds up over the user and local config; a project config or a path is refused', () => {
   const at = setup({ user: { dispatchWorkflows: ['snapshots.yml'], repos: { 'owner/repo': { dispatchWorkflows: ['docs.yaml', 'snapshots.yml'] } } } });
   assert.deepEqual(resolveConfig({ ...at, repo: 'owner/repo' }).dispatchWorkflows, ['snapshots.yml', 'docs.yaml']);
@@ -580,27 +589,6 @@ test('config: ownerAsk bypass only global: the user config\'s top level sets it 
   assert.throws(() => resolved(undefined, { ownerAsk: 'bypass' }), /cedarloom\.json: ownerAsk: "bypass" is set only/);
 });
 
-test('config: the owner/repo of a remote URL on gh\'s host as gh reads it', () => {
-  for (const [url, repo, host] of [
-    ['https://github.com/owner/repo.git', 'owner/repo'],
-    ['https://user:token@www.github.com:443/owner/repo/', 'owner/repo'],
-    ['ssh://git@github.com/owner/repo', 'owner/repo'],
-    ['git+https://github.com/owner/repo', 'owner/repo'],
-    ['git@github.com:owner/repo.git', 'owner/repo'],
-    ['github.com-work:owner/re.po', 'owner/re.po'],
-    ['git@github.com:/owner/repo', 'owner/repo'],
-    ['https://ghe.example.com/owner/repo', 'owner/repo', 'ghe.example.com'],
-    ['https://ghe.example.com/owner/repo', undefined],
-    ['git@gitlab.com:owner/repo.git', undefined],
-    ['https://evil.example#@github.com/owner/repo', undefined],
-    ['https://github.com/group/sub/repo.git', undefined],
-    ['/srv/git/owner/repo.git', undefined],
-    ['file:///srv/owner/repo', undefined],
-    ['C:\\git\\owner\\repo', undefined],
-    ['https://github.com/owner', undefined],
-  ]) assert.equal(repoOfUrl(url, host), repo, url);
-});
-
 test('config: the command prints each role with its layer, and exits 1 on a refused file', () => {
   // The project is no git repository: the repos section applies to none, and the lookup goes on.
   const at = setup({ user: { models: { light: pair('haiku', 'medium') }, repos: { 'owner/repo': { models: { light: pair('fable', 'max') } } } } });
@@ -771,10 +759,18 @@ test('config: notify.ntfy and notify.heartbeat are https URLs and containerEngin
   for (const [files, message] of [
     ...['http://ntfy.sh/topic', 'https://ntfy.sh/', 'https://ntfy.sh/topic?x=1', 'https://user:pw@ntfy.sh/topic', 'ntfy.sh/topic', 7].map((ntfy) => [{ user: { notify: { ntfy } } }, /notify\.ntfy: must be the https URL of an ntfy topic/]),
     ...['http://hc-ping.com/uuid', 'https://hc-ping.com/', 'https://hc-ping.com/uuid?create=1', 'https://hc-ping.com/uuid?', 'https://hc-ping.com/uuid#', ' https://hc-ping.com/uuid', 'https://hc-ping.com//', 'ftp://hc-ping.com/uuid'].map((heartbeat) => [{ user: { notify: { heartbeat } } }, /notify\.heartbeat: must be the https ping URL of a heartbeat check/]),
-    [{ user: { notify: { email: 'a@b.c' } } }, /notify\.email: unknown key, expected one of ntfy, heartbeat/],
+    [{ user: { notify: { email: 'a@b.c' } } }, /notify\.email: unknown key, expected one of ntfy, heartbeat, command/],
     [{ project: { notify: { ntfy: 'https://ntfy.sh/topic' } } }, /cedarloom\.json: notify: user-only/],
     [{ user: { containerEngine: 'docker' } }, /containerEngine: must be "podman"/],
     [{ project: { containerEngine: 'podman' } }, /cedarloom\.json: containerEngine: user-only/],
+  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+});
+
+test('config: project notify command refused; the user config takes it with the program by its absolute path', () => {
+  assert.doesNotThrow(() => resolveConfig({ ...setup({ user: { notify: { command: ['/usr/local/bin/apprise', '-vv'] } } }), repo: 'owner/repo' }));
+  for (const [files, message] of [
+    [{ project: { notify: { command: ['/usr/local/bin/apprise'] } } }, /cedarloom\.json: notify: user-only/],
+    ...[['apprise'], [], ['/usr/bin/curl', ''], '/usr/bin/curl', [7]].map((command) => [{ user: { notify: { command } } }, /notify\.command: must be a list of non-empty strings, the absolute path of the program first/]),
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
@@ -792,4 +788,89 @@ test('config: --json names each instruction layer the working rules hook adds, w
   const [, broken] = layers('/nonexistent/org-rules.md');
   assert.deepEqual({ ...broken, error: undefined }, { name: 'organization', file: '/nonexistent/org-rules.md', error: undefined });
   assert.ok(broken.error.includes('ENOENT'), broken.error);
+});
+
+test('config: sandbox config refusals', (t) => {
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+  t.after(() => Object.defineProperty(process, 'platform', platform));
+  const on = (name) => Object.defineProperty(process, 'platform', { ...platform, value: name });
+  on('darwin');
+  assert.equal(resolveConfig(setup({ user: {} })).sandbox, 'none');
+  assert.equal(resolveConfig(setup({ user: { sandbox: 'seatbelt' } })).sandbox, 'seatbelt');
+  for (const [user, message] of [
+    [{ sandbox: 'seatbelt', session: 'orca' }, /sandbox: seatbelt runs the plain session provider's workers only, and session is orca/],
+    [{ sandbox: 'seatbelt', session: 'terminal' }, /sandbox: seatbelt runs the plain session provider's workers only, and session is terminal/],
+    [{ sandbox: 'bwrap' }, /sandbox: must be one of none, seatbelt/],
+    [{ sandbox: 'seatbelt', agents: ['codex'] }, /agents: must be a list of agents from claude, codex, antigravity, opencode, each once, claude among them/],
+  ]) assert.throws(() => resolveConfig(setup({ user })), message);
+  on('linux');
+  assert.throws(() => resolveConfig(setup({ user: { sandbox: 'seatbelt' } })), /sandbox: seatbelt runs on macOS only, and this machine runs linux/);
+  assert.equal(resolveConfig(setup({ user: { sandbox: 'none', session: 'orca' } })).sandbox, 'none');
+});
+
+test('config: a worker credential is named by an absolute file or an absolute program, and an inline value is refused without showing it', () => {
+  const workers = { tokens: { github: { file: '/s/gh' } }, signingKey: { command: ['/usr/bin/op', 'read', 'op://v/key'] } };
+  assert.deepEqual(resolveConfig(setup({ user: { workers } })).workers, { plugins: [], ...workers, claudeToken: null });
+  for (const bad of ['test-gh-token-XYZ', { file: 'test-gh-token-XYZ' }, { command: [] }, { command: ['test-gh-token-XYZ'] }, { file: '/s/gh', command: ['/bin/cat'] }]) {
+    assert.throws(() => resolveConfig(setup({ user: { workers: { tokens: { github: bad } } } })), (e) => {
+      assert.match(e.message, /workers\.tokens\.github/, JSON.stringify(bad));
+      assert.equal(e.message.includes('test-gh-token-XYZ'), false, JSON.stringify(bad));
+      return true;
+    });
+  }
+  // A token is named by a provider the registry lists.
+  assert.throws(() => resolveConfig(setup({ user: { workers: { tokens: { gitlab: { file: '/s/gl' } } } } })), /workers\.tokens\.gitlab: unknown key, expected one of github/);
+});
+
+test('config: inside a sandbox the reviewer pick leaves out Codex and Antigravity, and the hook line says when none is left', (t) => {
+  const window = (pct) => ({ pct, resetsAt: null });
+  const read = (agents) => agents.map((agent) => ({ agent, reader: 'test', state: 'read', accounts: [{ agent, id: agent, active: true, disabled: false, status: 'ok', age: 0, five: window(agent === 'claude' ? 90 : 10), seven: window(0), models: {} }] }));
+  const graded = resolveConfig(setup({ user: { agents: ['claude', 'codex'], models: { review: 'frontier' } } }));
+  assert.equal(pickReviewer(graded.models.review[0], 'claude', graded.grades, read, {}).agent, 'codex');
+  assert.equal(pickReviewer(graded.models.review[0], 'claude', graded.grades, read, { CEDARLOOM_SANDBOX: 'seatbelt' }).agent, 'claude');
+  const codexOnly = resolveConfig(setup({ user: { agents: ['claude', 'codex'], models: { review: [[candidate('codex', 'gpt-6.2-sol', 'high')]] } } }));
+  assert.equal(pickReviewer(codexOnly.models.review[0], 'claude', codexOnly.grades, read, { CEDARLOOM_SANDBOX: 'seatbelt' }), null);
+  const was = process.env.CEDARLOOM_SANDBOX;
+  t.after(() => { if (was === undefined) delete process.env.CEDARLOOM_SANDBOX; else process.env.CEDARLOOM_SANDBOX = was; });
+  process.env.CEDARLOOM_SANDBOX = 'seatbelt';
+  assert.match(modelLine(codexOnly, 'claude', read), /reviewers codex gpt-6\.2-sol high cannot run inside the sandbox/);
+});
+
+test('config: project session refused, and watch entry session resolves most specific first and prints in config show', () => {
+  const user = {
+    session: 'plain',
+    watch: {
+      owners: {
+        acme: {
+          session: 'orca',
+          repos: {
+            'acme/app': { path: '/srv/app' },
+            'acme/cli': { path: '/srv/cli', session: 'terminal' },
+          },
+        },
+      },
+      repos: {
+        'other/lib': { path: '/srv/lib' },
+        'other/custom': { path: '/srv/custom', session: '/opt/my-provider.mts' },
+      },
+    },
+  };
+  assert.equal(resolveConfig({ ...setup({ user }), repo: 'acme/app' }).session, 'orca');
+  assert.equal(resolveConfig({ ...setup({ user }), repo: 'acme/cli' }).session, 'terminal');
+  assert.equal(resolveConfig({ ...setup({ user }), repo: 'other/lib' }).session, 'plain');
+  assert.equal(resolveConfig({ ...setup({ user }), repo: 'other/custom' }).session, '/opt/my-provider.mts');
+  assert.equal(resolveConfig({ ...setup({ user }), repo: 'acme/app' }).sources.session, 'user');
+
+  // Project cedarloom.json and repos section still refuse session.
+  assert.throws(() => resolveConfig(setup({ user, project: { session: 'terminal' } })), /cedarloom\.json: session: user-only/);
+  assert.throws(() => resolveConfig(setup({ user: { ...user, repos: { 'acme/app': { session: 'terminal' } } } })), /repos\["acme\/app"\]\.session: unknown key/);
+  assert.throws(() => resolveConfig(setup({ user: { watch: { owners: { acme: { session: 'relative-provider' } } } } })), /watch\.owners\["acme"\]\.session: must be one of/);
+
+  // config show prints the resolved session provider per watched repository, even when run inside a repository with an override.
+  const { project, env } = setup({ user, origin: 'https://github.com/acme/app.git' });
+  const shown = spawnSync(process.execPath, [script, project], { env: { ...process.env, ...env }, encoding: 'utf8' });
+  assert.equal(shown.status, 0, shown.stderr);
+  assert.match(shown.stdout, /^session: orca$/m);
+  assert.match(shown.stdout, /^watch\.owners: acme session orca \(acme\/app session orca \/srv\/app, acme\/cli session terminal \/srv\/cli\)$/m);
+  assert.match(shown.stdout, /^watch\.repos: other\/lib session plain \/srv\/lib, other\/custom session \/opt\/my-provider\.mts \/srv\/custom$/m);
 });

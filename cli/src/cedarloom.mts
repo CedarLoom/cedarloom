@@ -3,12 +3,14 @@
 // processes from its install folder, and edits the user config. It imports no plugin code and keeps no state of its own but
 // doctor's cache of the CedarLoom Directory's data and of the day's usage scan, the status line's counts and the head repository of
 // each run todo read.
-import { spawn, spawnSync, type SpawnOptions, type SpawnSyncOptions } from 'node:child_process';
-import { chmodSync, closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { spawn, type SpawnOptions, type SpawnSyncOptions } from 'node:child_process';
+import { closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
+import { addIssueLabel, branchRules, commitsVerified, createIssue, disableAutoMerge, isFork, issueView, labelNames, latestReleaseTag, login as ghLogin, mergePullRequest, ownerRepositories, pullRequest, pullRequestSearch, readyRead, releaseTag, releaseTagQuick, repositoriesQuery, rulesetsRead, runHeadRepository, unresolvedThreadCount, type Listed } from './github.mts';
+import { gate, run, started } from './process.mts';
 
 const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
 const MARKETPLACE = 'cedarloom';
@@ -53,11 +55,16 @@ export const USAGE = `usage: cedarloom <command>
                                    those lines as JSON, each with its time, level, task or repository and a held start's reason
                                    class (--since: m, h, d or a date); --level keeps that level and those above it
   list [--json]                    the watcher's workers and scheduled runs, with each running one's usage and cap per metric
+  resources [--json [--since <t>]] what CedarLoom uses on this machine: its total, the machine's memory and load, then each component
+                                   (workers with one row per job, watcher, app server, sandbox runtime, other CedarLoom processes);
+                                   --since adds the watcher's readings since then as past (m, h, d or a date; 24 hours kept)
   cap <owner/repo#n> <tokens|x2|unlimited>
                                    set the usage caps of a task's running job and its next jobs until it merges or closes:
                                    tokens replace each job's tokens cap, x2 doubles each cap (active minutes too),
                                    unlimited removes them
   poll                             wake the watcher for a poll now
+  clean [--dry-run] [--json]       ask the running watcher for its daily cleanup now; --dry-run lists each job folder it covers
+                                   with its age, size, verdict and reason, and changes nothing
   ready <owner/repo#n>             add the ready label to an open issue without cl:session or needs-owner, in a watched repository with
                                    readyIssues on that you can push to, and wake the watcher; else print why and add none
   issue new <owner/repo> <file>    file an issue: the file's first line the title, the rest the body, which must pass the ready
@@ -86,7 +93,7 @@ export const USAGE = `usage: cedarloom <command>
   setup --apply <file>             apply the plan setup --plan saved, without asking, only while a plan made now is the same
   lint [<path>] [--json]           check the agent instruction files of a repository (the current folder): skill, agent and command
                                    front matter, dead links, imports and paths, CLAUDE.md beside AGENTS.md, long files; exit 1 on an error
-  doctor [--json]                  check the plugin in the plugin agent (pluginAgent), gh, Claude Code, cswap, free disk, the user config, usage lines, rulesets, the watcher and each agent's hooks; advise on installed skills
+  doctor [--json]                  check the plugin in the plugin agent (pluginAgent), gh, Claude Code, cswap, free disk, the user config, the heartbeat, usage lines, rulesets, the watcher and each agent's hooks; advise on installed skills
   usage [--json]                   each agent's accounts by number: 5-hour and 7-day use, their resets and the usage lines in
                                    force, from the watcher's last kept reading; reads local files only
   mishaps [--json]                 the mishap log by cause: Seen count, slug and status; --json adds kind, status date, Seen dates with their repositories, and rates
@@ -100,7 +107,10 @@ export const USAGE = `usage: cedarloom <command>
                                    took it and the loosest that still asks, the choice, its comment and risk class (--since: m, h, d or a date)
   ${MEASURES_USAGE}
                                    the kaizen skill's measures of the watcher's tasks (--since: 7d), per day or week, or one row per job
-  scores [--json] [--since <t>]    each rubric scorer's graded and passed runs per UTC day (--since: 7d), and the failed runs with the judge's reason
+  scores [--json] [--since <t>] [--repo <owner/repo>]... [--owner <owner>]...
+                                   each rubric scorer's graded and passed runs per UTC day (--since: 7d), and the failed runs with the judge's reason
+  score <owner/repo#n> [--dry-run] [--json]
+                                   grade one task's jobs with the rubric scorers; --dry-run: its jobs, scorers and estimated tokens, no judge call
   improvements [--json] [--since <t>]
                                    the kaizen skill's ranked causes (--since: 7d), each with its issue and state, and their counts
   overview [--json] [--since <t>]  the watcher's health, its limits' use, work in progress, open pull requests, merges within --since (24h; m, h or d), ready issues with their blockers, held and next starts
@@ -108,13 +118,15 @@ export const USAGE = `usage: cedarloom <command>
   queue add <owner/repo#n> [<pos>] add an issue to the queue, at position pos (1 is the top) or last
   queue move <owner/repo#n> <pos>  move a queued issue to position pos
   queue remove <owner/repo#n>      take an issue out of the queue
-  bench init                       write your default suite of this clone's repository: 12 tasks bench suggest --pick 12 picks, in the
-                                   build role's Claude configuration; prints the planned runs; refuses to replace one
+  bench init                       write your default suite of this clone's repository: 12 tasks bench suggest --pick 12 picks, with
+                                   the build role's first candidate of each agent that runs a worker in workerPermissionMode; prints
+                                   the planned runs; refuses to replace one
   bench run [<suite>] [--k <n>] [--split dev|heldout|all] [--compare <version>]
                                    run each task of a suite (a suite name, as bench list names it, or a suite file; the first of
                                    bench.suites without one) in the split (dev) in each of its configurations k times (bench.k),
                                    graded by its checks, and print a matrix of tasks by configurations; --compare adds each
-                                   configuration pinned to a CedarLoom tag, branch, commit or pull/<n>; needs features.bench
+                                   Claude Code configuration pinned to a CedarLoom tag, branch, commit or pull/<n>; needs
+                                   features.bench
   bench add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json]
                                    add a merged issue to a suite (default) as a task: its body, its Check: commands, its pull
                                    request's base and merge commits and test files, its kind and size; user (the default): your suite folder, project: .cedarloom/bench;
@@ -137,6 +149,7 @@ export type Command =
   | { name: 'status'; json: boolean }
   | { name: 'start'; debug: boolean }
   | { name: 'list'; json: boolean }
+  | { name: 'resources'; json: boolean; since?: string }
   | { name: 'cap'; task: string; value: string }
   | { name: 'ready'; issue: string }
   | { name: 'issue new'; repo: string; file: string }
@@ -145,10 +158,12 @@ export type Command =
   | { name: 'doctor'; json: boolean }
   | { name: 'usage'; json: boolean }
   | { name: 'mishaps'; json: boolean }
+  | { name: 'clean'; dryRun: boolean; json: boolean }
   | { name: 'todo'; json: boolean; refresh: boolean; script?: string; check?: { kind: string; target: string } }
   | { name: 'overview'; json: boolean; since: number }
   | { name: 'tasks' | 'choices'; args: string[] }
   | { name: 'scores' | 'improvements'; json: boolean; args: string[] }
+  | { name: 'score'; target: string; dryRun: boolean; json: boolean }
   | { name: 'measures'; json: boolean; args: string[] }
   | { name: 'watch add' | 'watch remove'; target: string; path?: string }
   | { name: 'watch list'; json: boolean }
@@ -176,6 +191,20 @@ const repoArg = (value: string | undefined) => {
   return value;
 };
 
+// scores and improvements: --json, --since, and for scores --repo and --owner, any number of each.
+function scoresArgs(first: 'scores' | 'improvements', argv: string[]): Command {
+  // The plugin's score.mts and improve.mts check the --since, --repo and --owner values.
+  const c: Command = { name: first, json: false, args: [] };
+  const scoped = first === 'scores' ? ['--since', '--repo', '--owner'] : ['--since'];
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i] ?? '', value = argv[i + 1];
+    if (arg === '--json' && !c.json) c.json = true;
+    else if (scoped.includes(arg) && value) { c.args.push(arg, value); i += 1; }
+    else throw new Usage(`${first} [--json] [--since <number>m|h|d or a date]${first === 'scores' ? ' [--repo <owner/repo>]... [--owner <owner>]...' : ''}`);
+  }
+  return c;
+}
+
 // The command line, checked; throws Usage.
 export function parse(argv: string[]): Command {
   const [first = '', second, third, fourth, ...extra] = argv;
@@ -186,6 +215,12 @@ export function parse(argv: string[]): Command {
   if (first === 'logs') return logsArgs(argv.slice(1));
   if (first === 'setup') return setupArgs(argv.slice(1));
   if (first === 'todo') return todoArgs(argv.slice(1));
+  if (first === 'scores' || first === 'improvements') return scoresArgs(first, argv.slice(1));
+  if (first === 'score') {
+    const flags = argv.slice(2);
+    if (!second || !ISSUE.test(second) || flags.some((f, i) => !['--dry-run', '--json'].includes(f) || flags.indexOf(f) !== i)) throw new Usage('score <owner/repo#n> [--dry-run] [--json]');
+    return { name: 'score', target: second, dryRun: flags.includes('--dry-run'), json: flags.includes('--json') };
+  }
   const count = (n: number) => { if (argv.length !== n) throw new Usage(`${first}: wrong number of arguments`); };
   if (extra.length) throw new Usage('too many arguments');
   switch (first) {
@@ -201,6 +236,7 @@ export function parse(argv: string[]): Command {
     case 'list':
       if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('list [--json]');
       return { name: 'list', json: second === '--json' };
+    case 'resources': return resourcesArgs(argv.slice(1));
     case 'cap':
       count(3);
       if (!second || !ISSUE.test(second)) throw new Usage(`not a task as owner/repo#number: ${second ?? '(none)'}`);
@@ -220,6 +256,11 @@ export function parse(argv: string[]): Command {
     case 'usage':
       if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('usage [--json]');
       return { name: 'usage', json: second === '--json' };
+    case 'clean': {
+      const flags = argv.slice(1);
+      if (flags.some((f) => f !== '--dry-run' && f !== '--json') || new Set(flags).size !== flags.length) throw new Usage('clean [--dry-run] [--json]');
+      return { name: 'clean', dryRun: flags.includes('--dry-run'), json: flags.includes('--json') };
+    }
     case 'mishaps':
       if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('mishaps [--json]');
       return { name: 'mishaps', json: second === '--json' };
@@ -242,16 +283,6 @@ export function parse(argv: string[]): Command {
         else throw new Usage(`${first} [--json] [--since <number>m|h|d or a date]`);
       }
       return { name: first, args };
-    }
-    case 'scores': case 'improvements': {
-      // The plugin's score.mts and improve.mts check the --since value.
-      const c: Command = { name: first, json: false, args: [] };
-      for (let i = 1; i < argv.length; i++) {
-        if (argv[i] === '--json' && !c.json) c.json = true;
-        else if (argv[i] === '--since' && argv[i + 1]) c.args.push('--since', argv[++i] ?? '');
-        else throw new Usage(`${first} [--json] [--since <number>m|h|d or a date]`);
-      }
-      return c;
     }
     case 'lint': {
       const c: Command = { name: 'lint', path: process.cwd(), json: false };
@@ -337,6 +368,19 @@ function setupArgs(argv: string[]): Command {
   }
   if (c.apply !== undefined && (path || c.yes || c.agents || c.plan !== undefined)) throw usage;
   return c;
+}
+
+// resources [--json [--since <t>]]: --since adds the watcher's readings since then to the JSON.
+function resourcesArgs(argv: string[]): Command {
+  let json = false, since: string | undefined;
+  for (let i = 0; i < argv.length; i++) {
+    const value = argv[i + 1] ?? '';
+    if (argv[i] === '--json' && !json) json = true;
+    else if (argv[i] === '--since' && since === undefined && value && !value.startsWith('-')) { since = value; i++; }
+    else throw new Usage('resources [--json [--since <t>]]');
+  }
+  if (since !== undefined && !json) throw new Usage('resources [--json [--since <t>]]');
+  return { name: 'resources', json, ...(since === undefined ? {} : { since }) };
 }
 
 function logsArgs(argv: string[]): Command {
@@ -444,10 +488,10 @@ function configSet(args: string[]): Command {
 }
 
 // The keys of a repository's section, as the loader names them (the plugin's core/config.mts).
-const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring', 'bench'];
+const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring', 'bench', 'providers'];
 
 // The keys of a repository's watch entry, under watch.repos or an owner's watch.owners.<login>.repos.
-const WATCH_KEYS = ['path', 'priority', 'ownerAsk', 'enabled', 'maxWorkers', 'maxOpenPullRequests', 'areas'];
+const WATCH_KEYS = ['path', 'priority', 'ownerAsk', 'enabled', 'session', 'maxWorkers', 'maxOpenPullRequests', 'areas'];
 
 // The path of a dotted key. Under repos, watch.repos or watch.owners.<login>.repos, a segment holding a / starts an owner/repo name
 // that keeps its dots, up to the next key of a repository's section under repos (repos.o/site.github.io.merge is repos,
@@ -640,12 +684,6 @@ function pluginFolder(agent = pluginAgent()): string {
   return install.folder;
 }
 
-// A program that cannot start (not on PATH, say) fails as one that exits 127.
-const run = (file: string, args: string[], options: SpawnSyncOptions = {}) => {
-  const out = spawnSync(file, args, { encoding: 'utf8', ...options });
-  if (out.error) return { status: 127, stdout: '', stderr: `${file} did not run: ${out.error.message}` };
-  return { status: out.status ?? 1, stdout: String(out.stdout ?? ''), stderr: String(out.stderr ?? '').trim() };
-};
 const loaderPath = (agent?: PluginAgent) => join(pluginFolder(agent), 'core', 'config.mts');
 // A plugin folder's config loader, as its own hooks/claude-code.json starts it on SessionStart (node <script> . --hook), so a folder
 // of any version names its own; undefined when the file names none in the plugin folder.
@@ -727,7 +765,8 @@ function write(c: Command | Command[], planned?: Buffer | null) {
   // Another write since the plan may have set what it plans, which setup never changes once set: a new plan decides.
   if (planned !== undefined && !(old && planned ? old.bytes.equals(planned) : !old && !planned)) throw new Error(`nothing written: ${file} changed since the plan; run cedarloom setup again`);
   let doc: unknown;
-  try { doc = JSON.parse(old?.bytes.toString('utf8') ?? '{}'); } catch (e) { throw new Error(`${file}: not valid JSON, fix it first: ${(e as Error).message}`); }
+  // Its place only: the parser's message can quote the text, which may hold a secret put there by mistake.
+  try { doc = JSON.parse(old?.bytes.toString('utf8') ?? '{}'); } catch (e) { throw new Error(`${file}: not valid JSON${/ at position \d+(?: \(line \d+ column \d+\))?/.exec((e as Error).message)?.[0] ?? ''}, fix it first`); }
   if (!isObject(doc)) throw new Error(`${file}: not a JSON object, fix it first`);
   const repos = isObject(doc['repos']) ? doc['repos'] : {};
   let edited: Doc;
@@ -789,7 +828,7 @@ function wake() {
   try { console.log(`watcher: ${String(watcher('poll')['watcher'])}`); } catch (e) { console.error(`warning: the watcher was not woken, it reads the change on its next poll: ${(e as Error).message}`); }
 }
 
-// The agents setup selects by their programs on PATH, under the names the plugin's skills/setup/agents.mts takes.
+// The agents setup selects by their programs on PATH, under the names the plugin's skills/setup/scripts/agents.mts takes.
 const AGENTS = { claude: 'claude', codex: 'codex', antigravity: 'agy', opencode: 'opencode' } as const;
 
 // Whether the user answers yes in the terminal.
@@ -818,7 +857,7 @@ async function setupCommand(command: Extract<Command, { name: 'setup' }>) {
   if (!repo) throw new Error(`${c.path}: no origin names a GitHub repository`);
   const agents = (Object.keys(AGENTS) as (keyof typeof AGENTS)[]).filter((a) => (c.agents?.includes(AGENTS[a]) ?? true) && onPath(AGENTS[a]));
   if (!agents.length) throw new Error(`no agent found on PATH: ${(c.agents ?? Object.values(AGENTS)).join(', ')}`);
-  const script = (name: string) => join(pluginFolder(), 'skills', 'setup', name);
+  const script = (name: string) => join(pluginFolder(), 'skills', 'setup', 'scripts', name);
   const items: Command[] = [];
   const steps: string[] = [];
 
@@ -846,14 +885,14 @@ async function setupCommand(command: Extract<Command, { name: 'setup' }>) {
     // An owner entry covers its repositories but a fork, which discovery skips; a switched-off one stays off.
     const named = [...Object.values(cfg.watch.owners).flatMap((o) => Object.keys(o.repos ?? {})), ...Object.keys(cfg.watch.repos)].some((r) => same(r, repo));
     const owner = Object.entries(cfg.watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];
-    if (!named && (!owner || (owner.enabled !== false && gh('repo', 'view', repo, '--json', 'isFork', '--jq', '.isFork').trim() === 'true'))) items.push({ name: 'watch add', target: repo, path: c.path });
+    if (!named && (!owner || (owner.enabled !== false && isFork(repo)))) items.push({ name: 'watch add', target: repo, path: c.path });
     const settingsFile = join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'settings.json');
     const settings = readJson(settingsFile) as Doc | undefined;
-    if (cfg.features['rules'] && settings?.['outputStyle'] === undefined) steps.push(`output style: add "outputStyle": "cedarloom:CedarLoom" to ${settingsFile}, the plugin's style with section 9 of the working rules`);
+    if (cfg.features['rules'] && settings?.['outputStyle'] === undefined) steps.push(`output style: add "outputStyle": "cedarloom:CedarLoom" to ${settingsFile}, the plugin's style with the working rules' section Write for the reader`);
     if (settings?.['statusLine'] === undefined) steps.push(`status line: add "statusLine": { "type": "command", "command": "cedarloom statusline" } to ${settingsFile}, the watcher's running jobs and your open steps`);
   }
 
-  const missing = run(process.execPath, [script('labels.mjs'), 'missing'], { input: gh('label', 'list', '-R', repo, '--limit', '1000', '--json', 'name') });
+  const missing = run(process.execPath, [script('labels.mts'), 'missing'], { input: labelNames(repo) });
   if (missing.status !== 0) throw new Error(missing.stderr || 'the setup labels script failed');
   const labels = missing.stdout.split('\n').filter(Boolean);
 
@@ -878,7 +917,7 @@ async function setupCommand(command: Extract<Command, { name: 'setup' }>) {
   else if (approved || c.yes || (await asked('Apply this plan? [y/N] '))) {
     if (items.length) write(items, planned);
     if (labels.length) {
-      const created = run(process.execPath, [script('labels.mjs'), 'create', repo, ...labels.map((l) => l.split('\t')[0] ?? '')]);
+      const created = run(process.execPath, [script('labels.mts'), 'create', repo, ...labels.map((l) => l.split('\t')[0] ?? '')]);
       process.stdout.write(created.stdout);
       if (created.status !== 0) {
         console.error(created.stderr || 'the setup labels script failed');
@@ -888,7 +927,7 @@ async function setupCommand(command: Extract<Command, { name: 'setup' }>) {
   } else console.log('nothing applied');
 
   // The newest release's tag, for the tag ruleset warning; none where the repository has no release.
-  const release = run('gh', ['release', 'view', '-R', repo, '--json', 'tagName', '--jq', '.tagName'], GH_LIMITS);
+  const release = releaseTag(repo);
   const tag = release.status === 0 ? release.stdout.trim() : '';
   const warned = run(process.execPath, [script('warnings.mts'), repo, ...(tag ? [tag] : [])]);
   const warnings = warned.status === 0 ? warned.stdout.split('\n').filter(Boolean) : [`the warnings were not read: ${warned.stderr.split('\n')[0] ?? ''}`];
@@ -896,34 +935,19 @@ async function setupCommand(command: Extract<Command, { name: 'setup' }>) {
 }
 
 // The watcher's local issue queue (the plugin's watcher/queue.mts reads it): queue.json in its state folder, a list of
-// owner/repo#number, the first to start first. Prints it after a change, which wakes the watcher; without one, the start order.
-export function queued(list: string[], c: Extract<Command, { name: 'queue add' | 'queue move' | 'queue remove' }>): string[] {
-  const at = list.findIndex((e) => same(e, c.issue));
-  if (c.name === 'queue add' && at >= 0) throw new Error(`${c.issue} is queued already, at ${at + 1}: cedarloom queue move ${c.issue} <position>`);
-  if (c.name !== 'queue add' && at < 0) throw new Error(`${c.issue} is not queued`);
-  const rest = list.filter((_, i) => i !== at);
-  if (c.name === 'queue remove') return rest;
-  const to = Math.min((c.position ?? rest.length + 1) - 1, rest.length);
-  return [...rest.slice(0, to), c.issue, ...rest.slice(to)];
-}
+// owner/repo#number, the first to start first. An edit goes through the watcher's queue command, under the lock its own writes take,
+// and prints the queue, which wakes the watcher; without one, the start order.
 function queue(c: Extract<Command, { name: 'queue' | 'queue add' | 'queue move' | 'queue remove' }>) {
+  if (c.name !== 'queue') {
+    const { queue: entries } = watcher<{ queue: string[] }>('queue', c.name.slice('queue '.length), c.issue, ...('position' in c && c.position !== undefined ? [String(c.position)] : []));
+    console.log(entries.length ? entries.map((e, i) => `${i + 1}. ${e}`).join('\n') : 'queue: empty');
+    return wake();
+  }
   const file = join(stateFolder(), 'queue.json');
   let list: unknown = [];
   try { list = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${file}: not read, fix or remove it first: ${(e as Error).message}`); }
   if (!(Array.isArray(list) && list.every((e) => typeof e === 'string'))) throw new Error(`${file}: not a list of owner/repo#number, fix or remove it first`);
-  if (c.name !== 'queue') {
-    list = queued(list, c);
-    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-    // Private repository names: the cedarloom state folder is its owner's only, as the watcher's start makes it.
-    chmodSync(join(dirname(file), '..'), 0o700);
-    writeFileSync(`${file}.tmp`, `${JSON.stringify(list, null, 2)}\n`);
-    renameSync(`${file}.tmp`, file);
-  }
-  const entries = list as string[];
-  if (c.name !== 'queue') {
-    console.log(entries.length ? entries.map((e, i) => `${i + 1}. ${e}`).join('\n') : 'queue: empty');
-    return wake();
-  }
+  const entries = list;
   const starts = startOrder();
   const unreached = entries.filter((e) => !starts.some((r) => r.source === 'queue' && same(`${r.repo}#${r.number}`, e)));
   if (c.json) return console.log(JSON.stringify({ starts, unreached }, null, 2));
@@ -1015,21 +1039,78 @@ function storedLine(): boolean {
   return true;
 }
 
+// The watcher script's resources: the plugin's watcher/resources.mts Resources; the CLI imports no plugin code.
+type Use = { rssBytes: number; cpuPercent: number; processes: number };
+type Resources = {
+  machine: { totalBytes: number; usedBytes: number; compressedBytes: number | null; freeBytes?: number; pressure: string | null; load: number; cores: number };
+  holds?: { compressedBytes: number; freeBytes: number } | null;
+  total: Use;
+  components: (Use & { id: string; vmBytes?: number | null; shared?: boolean | null; children: (Use & { id?: string; job?: string; repo?: string; number?: number | null; agent?: string | null; model?: string | null })[] })[];
+};
+const size = (bytes: number) => (bytes >= 2 ** 30 ? gib(bytes) : `${Math.round(bytes / 2 ** 20)} MiB`);
+const cpu = (u: Use) => `${u.cpuPercent.toFixed(1)}% CPU`;
+const totalLine = (r: Resources) => `total cedarloom: ${size(r.total.rssBytes)}, ${cpu(r.total)}, ${r.total.processes} processes`;
+const resourceMachineLine = ({ machine: m }: Resources) => `machine: ${gib(m.usedBytes)} of ${gib(m.totalBytes)} used${m.compressedBytes === null ? '' : `, ${gib(m.compressedBytes)} compressed`}${m.pressure === null ? '' : `, pressure ${m.pressure}`}, load ${m.load.toFixed(1)} on ${m.cores} cores`;
+// The sandbox runtime's VM size and whether other tools' containers run in it.
+const sandboxNote = (c: Resources['components'][number]) => [c.vmBytes ? `VM ${gib(c.vmBytes)}` : '', c.shared ? 'shared' : ''].filter(Boolean).join(', ');
+
+function resources(json: boolean, since: string | undefined) {
+  const r = watcher<Resources>('resources', ...(since === undefined ? [] : ['--since', since]));
+  if (json) return console.log(JSON.stringify(r, null, 2));
+  console.log(totalLine(r));
+  console.log(resourceMachineLine(r));
+  const row = (name: string, u: Use, note: string) => [name, String(u.processes), size(u.rssBytes), `${u.cpuPercent.toFixed(1)}%`, note];
+  console.log(table(['COMPONENT', 'PROCESSES', 'MEMORY', 'CPU', 'NOTE'], r.components.flatMap((c) => [
+    row(c.id, c, c.id === 'sandbox' ? sandboxNote(c) : ''),
+    ...c.children.map((k) => row(`  ${k.job === undefined ? k.id ?? '' : `${k.repo ?? ''}${k.number == null ? '' : `#${k.number}`}`}`, k, [k.agent, k.model].filter(Boolean).join(' '))),
+  ]), 4));
+}
+
+// The watcher script's resources, null with a warning when they cannot be read.
+function resourcesRead(): Resources | null {
+  try { return watcher<Resources>('resources'); } catch (e) { warn(`resources: ${(e as Error).message}`); return null; }
+}
+
+// macOS kern.memorystatus_vm_pressure_level labels, as capacity.mts names them.
+const PRESSURE: Record<number, string> = { 1: 'normal', 2: 'warn', 4: 'critical' };
+// One status line for the machine-wide readings from watcher status; null when absent or unreadable.
+function machineLine(m: unknown): string | null {
+  if (!isObject(m)) return null;
+  const { free, available, compressor, total, pressure, load, cores, diskFree } = m;
+  if (typeof free !== 'number' || typeof total !== 'number' || typeof load !== 'number' || typeof cores !== 'number') return null;
+  const parts = [
+    `free ${gib(free)} of ${gib(total)}`,
+    ...(typeof available === 'number' && available !== free ? [`available ${gib(available)}`] : []),
+    ...(typeof compressor === 'number' ? [`compressor ${gib(compressor)}`] : []),
+    `load ${load.toFixed(1)} of ${cores} cores`,
+    ...(typeof pressure === 'number' && pressure in PRESSURE ? [`pressure ${PRESSURE[pressure]}`] : []),
+    ...(typeof diskFree === 'number' ? [`disk ${gib(diskFree)} free`] : []),
+  ];
+  return `machine: ${parts.join(', ')}`;
+}
+
 async function status(json: boolean) {
   const s = watcher('status');
   if (json) {
     let counts: Counts | null = null;
     try { counts = storedCounts() ?? await liveCounts(false); } catch (e) { warn(`counts: ${(e as Error).message}`); }
     const agent = pluginAgent();
-    return console.log(JSON.stringify({ counts, ...s, version: VERSION, plugin: { agent, version: installOf(agent)?.version ?? null } }, null, 2));
+    return console.log(JSON.stringify({ counts, ...s, resources: resourcesRead(), version: VERSION, plugin: { agent, version: installOf(agent)?.version ?? null } }, null, 2));
   }
   try { if (!storedLine()) await liveCounts(true); } catch (e) { warn(`count line: ${(e as Error).message}`); }
   console.log(s['running'] ? `watcher: running, process ${String(s['pid'])}` : 'watcher: not running');
   // Absent before a first start; null after a SIGKILL or a power loss.
   if ('ended' in s) console.log(`last end: ${String(s['ended'] ?? 'not logged')}`);
   console.log(`last poll ended: ${shown(s['polled'])}`);
+  const host = machineLine(s['machine']);
+  if (host) console.log(host);
   console.log(`log: ${String(s['log'])}`);
   if (s['ownerAsk'] === 'bypass') console.log('ownerAsk: bypass');
+  const r = resourcesRead();
+  if (r) {
+    console.log(`${totalLine(r)}; ${resourceMachineLine(r)}`);
+    console.log(r.components.map((c) => `${c.id} ${size(c.rssBytes)}${c.id === 'workers' ? ` in ${c.children.length} jobs` : ''}${c.id === 'sandbox' && sandboxNote(c) ? ` (${sandboxNote(c)})` : ''}`).join(', '));
+  }
   const agent = pluginAgent();
   console.log(`cedarloom ${VERSION}; ${PLUGIN} ${installOf(agent)?.version ?? 'not installed'} in ${PLUGIN_AGENTS[agent].name}`);
 }
@@ -1063,7 +1144,7 @@ function logs(follow: boolean, lines: number) {
 // read it (null: not read) and its cap in force (null: none); active and waits: its run's active time and its waits per cause until
 // the list, in minutes; lastProgress: when a poll last saw progress (null: none).
 type Metrics = Record<string, { used: number | null; cap: number | null }>;
-export type Job = { repo: string; pr?: number; followUp?: true; alerts?: string[]; red?: string; issue?: number; schedule?: string; sessionProvider: string; started: string; status: string; job: string; metrics: Metrics; active: number; waits: Record<string, number>; lastProgress: string | null };
+export type Job = { repo: string; pr?: number; followUp?: true; alerts?: string[]; red?: string; issue?: number; schedule?: string; sessionProvider: string; branch: string; worktree: string | null; session?: { id: string; open: string } | null; started: string; status: string; job: string; metrics: Metrics; active: number; waits: Record<string, number>; lastProgress: string | null };
 // Each metric as the tables name it.
 const NAMES: Record<string, string> = { tokens: 'tokens', outputTokens: 'output tokens', minutes: 'active minutes' };
 // A running job's use of each metric against its cap, as tokens 152k of 2000k or active minutes 40 of 90; - for another, or one with neither.
@@ -1086,7 +1167,10 @@ function list(json: boolean) {
   const jobs = watcher<Job[]>('list');
   if (json) return console.log(JSON.stringify(jobs, null, 2));
   if (!jobs.length) return console.log('no workers');
-  for (const j of jobs) console.log(row(j));
+  for (const j of jobs) {
+    console.log(row(j));
+    if (j.session?.open) console.log(`  ${printable(j.session.open)}`);
+  }
 }
 
 // Sets the owner's usage caps of a task through the watcher's cap, which refuses a cap at or under what its job used of a metric, a
@@ -1099,17 +1183,13 @@ function cap(task: string, value: string) {
   wake();
 }
 
-// The issue and its repository as the start checks of ready read them, with the cedarloom.json of the default branch.
-const READY_READ = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { nameWithOwner isArchived isFork viewerPermission object(expression: "HEAD:cedarloom.json") { ... on Blob { text isTruncated } } issue(number: $n) { state labels(first: 100) { nodes { name } } } } }';
-type ReadyRead = Listed & { object: { text?: string | null; isTruncated?: boolean } | null; issue: { state: string; labels: { nodes: { name: string }[] } } };
 // Adds the readyIssues.label of the issue's repository, as the watcher reads its config, once the start checks pass: the issue open,
 // without cl:session or needs-owner, readyIssues on, the repository watched and the gh login able to push there, since the watcher
 // starts only on a label set with write access. Else it prints each failed check and adds nothing. cl:removal-ok, the owner's consent
-// to remove an issue that the GitHub guard keeps from every session, it never adds.
+// to remove an issue that the guard keeps from every session, it never adds.
 async function ready(issue: string) {
   const [repo = '', n = ''] = issue.split('#');
-  const [owner = '', name = ''] = repo.split('/');
-  const r = (JSON.parse(gh('api', 'graphql', '-f', `query=${READY_READ}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`)) as { data: { repository: ReadyRead } }).data.repository;
+  const r = readyRead(repo, n);
   if (r.object && (typeof r.object.text !== 'string' || r.object.isTruncated)) throw new Error(`${r.nameWithOwner}: cedarloom.json not read: no text file, or one GitHub cuts`);
   const cfg = await repoConfigOf(r.nameWithOwner, r.object?.text ?? null);
   const labels = r.issue.labels.nodes.map((l) => l.name.toLowerCase());
@@ -1124,7 +1204,7 @@ async function ready(issue: string) {
     same(label, 'cl:removal-ok') && 'readyIssues.label is cl:removal-ok, the owner\'s consent to remove an issue, which only the owner adds',
   ].filter((f) => typeof f === 'string');
   if (failed.length) throw new Error(`${issue}: no label added:\n${failed.join('\n')}`);
-  gh('issue', 'edit', n, '-R', r.nameWithOwner, '--add-label', label);
+  addIssueLabel(r.nameWithOwner, n, label);
   console.log(`${r.nameWithOwner}#${n}: labelled ${label}`);
   if (cfg.watch.paused.some((p) => same(p, r.nameWithOwner))) console.log(`${r.nameWithOwner} is paused: the issue waits until cedarloom resume ${r.nameWithOwner}`);
   wake();
@@ -1132,7 +1212,7 @@ async function ready(issue: string) {
 
 // Files one issue in repo from file: its first line, without a heading's #, the title, the lines after it the body. The body must pass
 // the plugin's ready check of an issue (text.mts ready), else the command prints the failures and files nothing. The issue gets no
-// label: cedarloom ready adds the ready label, and no command adds cl:removal-ok, which the GitHub guard keeps from every session.
+// label: cedarloom ready adds the ready label, and no command adds cl:removal-ok, which the guard keeps from every session.
 function issueNew(repo: string, file: string) {
   const [first = '', ...rest] = readFileSync(file, 'utf8').replace(/\r\n?/g, '\n').split('\n');
   const title = first.replace(/^#+\s/, '').trim();
@@ -1141,16 +1221,16 @@ function issueNew(repo: string, file: string) {
   const folder = mkdtempSync(join(tmpdir(), 'cedarloom-issue-'));
   try {
     writeFileSync(join(folder, 'body.md'), body);
-    const checked = run(process.execPath, [join(pluginFolder(), 'skills', 'workflow', 'text.mts'), 'ready', join(folder, 'body.md')]);
+    const checked = run(process.execPath, [join(pluginFolder(), 'skills', 'workflow', 'scripts', 'text.mts'), 'ready', join(folder, 'body.md')]);
     if (checked.status !== 0) throw new Error(`${file}: not filed, the body fails the ready check:\n${checked.stderr}`);
   } finally { rmSync(folder, { recursive: true, force: true }); }
-  const out = run('gh', ['api', `repos/${repo}/issues`, '--input', '-', '--jq', '.number'], { ...GH_LIMITS, input: JSON.stringify({ title, body }) });
+  const out = createIssue(repo, title, body);
   if (out.status !== 0 || !/^\d+$/.test(out.stdout.trim())) throw new Error(`gh api repos/${repo}/issues: ${out.stderr.split('\n')[0] || `exit status ${out.status}`}`);
   console.log(`${repo}#${out.stdout.trim()}`);
 }
 
-// The jobs an update keeps running: a worker or scheduled run that runs or waits for an answer.
-export const inProgress = (jobs: Job[]) => jobs.filter((j) => j.status === 'running' || j.status === 'needs-you');
+// The jobs an update keeps running: a worker or scheduled run that runs, is paused or waits for an answer.
+export const inProgress = (jobs: Job[]) => jobs.filter((j) => j.status === 'running' || j.status === 'needs-you' || j.status === 'paused');
 
 function stop() {
   const s = watcher<{ watcher: string; service?: string; workers: { stopped?: boolean }[]; notStopped: { job: string; repo: string; pr?: number; message: string }[]; leftover?: string }>('stop');
@@ -1165,6 +1245,7 @@ function start(debug: boolean) {
   // Under a user service, its file; without one, the supervisor's process.
   console.log(`watcher started, ${typeof s['service'] === 'string' ? `service ${s['service']}` : `process ${String(s['pid'])}`}, log ${String(s['log'])}`);
   if (typeof s['note'] === 'string') console.log(s['note']);
+  if (typeof s['warning'] === 'string') console.error(s['warning']);
 }
 
 // Updates the plugin agent's plugin, then restarts a running watcher from the new folder. Its workers keep running: each runs
@@ -1240,6 +1321,8 @@ const LOGIN_STATES = ['relogin_required', 'no_credentials'];
 const versionOf = (text: string) => /(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1).map(Number);
 const below = (a: number[], b: number[]) => { const i = a.findIndex((n, k) => n !== b[k]); return i >= 0 && (a[i] ?? 0) < (b[i] ?? 0); };
 const gib = (bytes: number) => `${(bytes / 2 ** 30).toFixed(1)} GiB`;
+// A row of the watcher's clean --dry-run: one job folder and what the daily cleanup would do with it.
+type CleanRow = { job: string; repo: string | null; pr: number | null; age: number; bytes: number | null; verdict: string; reason: string };
 const LIMITS = { timeout: 5_000, killSignal: 'SIGKILL' } as const;
 // The worker agents of the plugin's providers/agent/contract.mts (WORKERS); the CLI imports no plugin code.
 const WORKER_AGENTS = ['claude', 'codex', 'antigravity'];
@@ -1283,7 +1366,7 @@ async function doctor(json: boolean) {
   const cswap = onPath('cswap');
 
   const login = async () => {
-    const out = await ghStarted(['api', 'user', '--jq', '.login']);
+    const out = await ghLogin();
     return [line('gh', out.status === 0, out.status === 0 ? `gh logged in as ${out.stdout.trim()}` : `gh: ${out.stderr.split('\n')[0] || 'not logged in'}${out.status === 127 ? '' : ': gh auth login'}`)];
   };
   const accounts = async () => {
@@ -1321,14 +1404,34 @@ async function doctor(json: boolean) {
     ];
     if (cfg.status === 0) {
       // The repositories the user config names; the rest of watch.owners need discovery, which the watcher does.
-      let doc: { repos?: Doc } = {};
+      let doc: { repos?: Doc; notify?: Doc } = {};
       try { doc = JSON.parse(readFileSync(userFile(), 'utf8')); } catch { /* none: the loader accepted that */ }
+      checks.push(heartbeat(doc.notify?.['heartbeat'] !== undefined));
       const resolved = JSON.parse(cfg.stdout) as Resolved;
       const repos = [...new Set([...entryNames(resolved), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))];
-      const [usage, rulesets, unlisted] = await Promise.all([usageLines(resolved), rulesetChecks(repos), unlistedAgents(resolved)]);
-      checks.push(...usage, ...unlisted, ...rulesets);
+      const local = Object.entries(doc.repos ?? {}).filter(([r, entry]) => !r.startsWith('//') && isObject(entry) && entry['providers'] !== undefined).map(([r]) => r);
+      const [usage, rulesets, unlisted, hosts] = await Promise.all([usageLines(resolved), rulesetChecks(repos), unlistedAgents(resolved), providerChecks(resolved, local)]);
+      checks.push(...hosts, ...usage, ...unlisted, ...rulesets);
     }
     return [...checks, watching];
+  };
+  // notify.heartbeat of the user config, and the watcher's last ping, from heartbeat.json in its state folder.
+  const heartbeat = (set: boolean): Check => {
+    if (!set) return { id: 'heartbeat', status: 'advice', text: 'notify.heartbeat is not set, so a watcher that stops goes unnoticed: docs/watcher/scheduled.md#heartbeat' };
+    let last: unknown;
+    try { last = JSON.parse(readFileSync(join(stateFolder(), 'heartbeat.json'), 'utf8')); } catch { /* no ping yet */ }
+    if (!isObject(last) || typeof last['at'] !== 'string' || typeof last['sent'] !== 'boolean') return line('heartbeat', null, 'notify.heartbeat is set; the watcher has sent no ping yet');
+    return line('heartbeat', last['sent'], `notify.heartbeat: last ping ${last['at']}, ${last['sent'] ? 'sent' : 'not sent: watcher.log says why'}`);
+  };
+  // The repository and issue providers of the user config, and of each repository whose local config names its own, each marked
+  // experimental where it is: no failure, as the owner chose it.
+  const providerChecks = async (resolved: Resolved, local: string[]): Promise<Check[]> => {
+    const shown = (r: Resolved) => Object.entries(r.providers ?? {}).map(([c, name]) => `${c} ${name}${r.experimental?.includes(c) ? ' (experimental)' : ''}`).join(', ');
+    if (!isObject(resolved.providers)) return [line('providers', false, `providers not read: the installed plugin's loader prints none; update it to ${VERSION}: cedarloom update`)];
+    // The user and local layers alone: providers is a key no project config sets.
+    let each: Map<string, Resolved | Error>;
+    try { each = local.length ? await configsOf(new Map(local.map((repo) => [repo, null]))) : new Map(); } catch (e) { each = new Map(local.map((repo) => [repo, e as Error])); }
+    return [line('providers', true, `providers: ${shown(resolved)}`), ...[...each].map(([repo, cfg]) => (cfg instanceof Error ? line(`providers:${repo}`, false, `${repo}: providers not read: ${cfg.message.split('\n')[0]}`) : line(`providers:${repo}`, true, `${repo}: providers ${shown(cfg)}`)))];
   };
   const usageLines = async (resolved: Resolved): Promise<Check[]> => {
     if (usageOff) return [line('usage-lines', null, 'usage lines unused: usage.enabled is false in host.json')];
@@ -1359,7 +1462,7 @@ async function doctor(json: boolean) {
       const count = answer?.rulesets?.totalCount;
       // GitHub Free shows no rulesets of a private repository: GraphQL counts none, REST answers 403 with an upgrade message, so a
       // private repository without one is read once more there. Nothing the owner fixes.
-      const hidden = count === 0 && answer?.isPrivate === true && /Upgrade to GitHub .*\(HTTP 403\)/.test((await ghStarted(['api', `repos/${repo}/rulesets`, '--jq', 'length'])).stderr);
+      const hidden = count === 0 && answer?.isPrivate === true && /Upgrade to GitHub .*\(HTTP 403\)/.test((await rulesetsRead(repo)).stderr);
       if (hidden) return { id: `ruleset:${repo}`, status: 'advice', text: `${repo}: rulesets cannot be read on this GitHub plan` };
       return line(`ruleset:${repo}`, typeof count === 'number' && count > 0, `${repo}: ${typeof count !== 'number' ? `rulesets not read: ${error}` : count > 0 ? `rulesets: ${count}` : 'no ruleset: protect the default branch with one that requires the checks'}`);
     }));
@@ -1761,38 +1864,12 @@ function todoArgs(args: string[]): Extract<Command, { name: 'todo' }> {
 // The owner's steps: each kind finds its open steps from live state and checks one again when the script runs it. A kind with a
 // command runs in the script after a y/N, one of the merge kind in cedarloom merge instead; one with a page is printed at the script's
 // end. A new kind is one entry of TODO_KINDS.
-type Step = { kind: string; target: string; reason: string; command?: string[]; page?: string; sensitive?: string[] };
+type Step = { kind: string; target: string; reason: string; command?: string[]; page?: string; sensitive?: string[]; unblocks?: number };
 type Kind = { id: string; targets: (notRead: (text: string) => void, refresh?: boolean) => Promise<string[]>; open: (target: string) => Promise<string | null>; command?: (target: string) => Promise<string[] | null>; page?: (target: string) => Promise<string | null>; sensitive?: (target: string) => Promise<string[]> };
 
 const warn = (text: string) => { console.error(`warning: ${text}`); process.exitCode = 1; };
-const GH_LIMITS = { timeout: 60_000, killSignal: 'SIGKILL' } as const;
-const ghOut = (args: string[], out: ReturnType<typeof run>) => {
-  if (out.status !== 0) throw new Error(`gh ${args.slice(0, 2).join(' ')}: ${out.stderr.split('\n')[0] || `exit status ${out.status}`}`);
-  return out.stdout;
-};
-const gh = (...args: string[]) => ghOut(args, run('gh', args, GH_LIMITS));
-// Runs each task it is given, at most limit at once, the others waiting in turn.
-function gate(limit: number) {
-  let free = limit;
-  const waiting: (() => void)[] = [];
-  return async <T,>(task: () => Promise<T>): Promise<T> => {
-    if (free > 0) free -= 1;
-    else await new Promise<void>((go) => waiting.push(go));
-    try { return await task(); } finally {
-      const next = waiting.shift();
-      if (next) next();
-      else free += 1;
-    }
-  };
-}
-// gh calls of this process run at most 8 at once: GitHub allows 100 concurrent requests across REST and GraphQL
-// (https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api), and a running watcher shares them.
-const ghGate = gate(8);
-const ghStarted = (args: string[]) => ghGate(() => started('gh', args, GH_LIMITS));
 // The plugin's scripts run at most 4 at once: each is a Node process.
 const scriptGate = gate(4);
-// gh, without waiting for the call, so several run at once.
-const ghAsync = async (...args: string[]) => ghOut(args, await ghStarted(args));
 // Reads fields of each repository in one GraphQL query per 50 repositories, the queries at once, each repository under its alias, and
 // hands each what GitHub answered for it, with the errors GitHub names under its alias (errors) and the first one's message, else gh's
 // first error line, for a field it did not read (a repository gone, say). gh prints the data it read when another repository fails.
@@ -1804,7 +1881,7 @@ async function eachRepository<T>(repos: string[], fields: (repo: string) => stri
       const [owner = '', name = ''] = repo.split('/');
       return `r${j}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { ${fields(repo)} }`;
     }).join(' ')} }`;
-    const out = await ghStarted(['api', 'graphql', '-f', `query=${query}`]);
+    const out = await repositoriesQuery(query);
     let body: { data?: Record<string, T | null>; errors?: GraphqlError[] } | undefined;
     try { body = JSON.parse(out.stdout); } catch { /* named below */ }
     const failed = out.stderr.split('\n')[0] || `exit status ${out.status}`;
@@ -1814,17 +1891,6 @@ async function eachRepository<T>(repos: string[], fields: (repo: string) => stri
     });
   }));
 }
-// run, without waiting for the child, so several run at once.
-const started = (file: string, args: string[], options: SpawnOptions & { input?: string | undefined } = {}) => new Promise<ReturnType<typeof run>>((done) => {
-  const { input, ...rest } = options;
-  const child = spawn(file, args, { windowsHide: true, ...rest });
-  let stdout = '', stderr = '';
-  child.stdout?.setEncoding('utf8').on('data', (d: string) => { stdout += d; });
-  child.stderr?.setEncoding('utf8').on('data', (d: string) => { stderr += d; });
-  child.on('error', (e) => done({ status: 127, stdout: '', stderr: `${file} did not run: ${e.message}` }));
-  child.on('close', (status) => done({ status: status ?? 1, stdout, stderr: stderr.trim() }));
-  child.stdin?.on('error', () => { /* a child that exits before reading its input fails by its status */ }).end(input ?? '');
-});
 function loaded(out: ReturnType<typeof run>) {
   if (out.status !== 0) throw new Error(`user config: ${out.stderr}`);
   return JSON.parse(out.stdout) as Resolved;
@@ -1854,7 +1920,7 @@ function configIn(configs: Map<string, Resolved | Error>, repo: string): Resolve
 // The config of one repository (configsOf).
 const repoConfigOf = async (repo: string, text: string | null) => configIn(await configsOf(new Map([[repo, text]])), repo);
 type WatchEntry = { path?: string; priority?: string; enabled?: boolean };
-type Resolved = { agents: string[]; merge: boolean; sensitivePaths: string[]; ownerAsk: string | null; readyIssues: { enabled: boolean; label: string }; session: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
+type Resolved = { agents: string[]; models?: { build?: { candidates?: { agent: string }[] } }; providers?: Record<string, string>; experimental?: string[]; merge: boolean; sensitivePaths: string[]; ownerAsk: string | null; readyIssues: { enabled: boolean; label: string }; session: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
 // Whether the watcher touches repo, as enabledOf in the plugin's watcher/order.mts decides: its own entry's enabled, else its owner's, else true.
 function enabledOf({ watch }: Resolved, repo: string): boolean {
   const owner = Object.entries(watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];
@@ -1864,9 +1930,6 @@ function enabledOf({ watch }: Resolved, repo: string): boolean {
 // The repositories with a watch entry, under their owner or in watch.repos, that are switched on.
 const entryNames = (cfg: Resolved) => [...Object.values(cfg.watch.owners).flatMap((o) => Object.keys(o.repos)), ...Object.keys(cfg.watch.repos)].filter((r) => enabledOf(cfg, r));
 
-// As the watcher lists an owner's repositories (DISCOVER and watchable in the plugin's watcher).
-const DISCOVER = 'query($owner: String!, $endCursor: String) { repositoryOwner(login: $owner) { repositories(first: 100, after: $endCursor, ownerAffiliations: [OWNER]) { nodes { nameWithOwner isArchived isFork viewerPermission } pageInfo { hasNextPage endCursor } } } }';
-type Listed = { nameWithOwner: string; isArchived: boolean; isFork: boolean; viewerPermission: string | null };
 const PUSH = ['ADMIN', 'MAINTAIN', 'WRITE'];
 // Whether the watcher polls r: a repository with a watch entry, else one of a watch.owners login it would list (watchable in the
 // plugin's watcher/watch.mts): not archived or a fork, one it can push to, switched on.
@@ -1889,7 +1952,7 @@ async function watchedRepos(cfg: Resolved, polled?: PolledPulls | null): Promise
   // Each uncached owner's listing at once; one not listed is left out.
   const listed = new Map<string, Listed[]>();
   await Promise.all(uncached.map(async (owner) => {
-    try { listed.set(owner, (await ghAsync('api', 'graphql', '--paginate', '-f', `query=${DISCOVER}`, '-f', `owner=${owner}`, '--jq', '.data.repositoryOwner.repositories.nodes[]')).split('\n').filter(Boolean).map((l) => JSON.parse(l) as Listed)); } catch (e) { warn(`${owner}: repositories not listed: ${(e as Error).message}`); }
+    try { listed.set(owner, await ownerRepositories(owner)); } catch (e) { warn(`${owner}: repositories not listed: ${(e as Error).message}`); }
   }));
   for (const owner of owners) {
     const fromFile = cachedByOwner.get(owner);
@@ -2177,7 +2240,7 @@ async function ownChecks(repo: string, rollup: CheckRun[]): Promise<CheckRun[]> 
     if (head === undefined) {
       // One read per run, though several pull requests report it.
       let read = runReads.get(id);
-      if (!read) runReads.set(id, read = ghStarted(['api', `repos/${repo}/actions/runs/${id}`, '--jq', '.head_repository.full_name // ""']).then((out) => (out.status === 0 ? out.stdout.trim() : undefined)));
+      if (!read) runReads.set(id, read = runHeadRepository(repo, id).then((out) => (out.status === 0 ? out.stdout.trim() : undefined)));
       head = await read;
     }
     if (head === undefined) return [{ ...c, status: 'IN_PROGRESS', conclusion: '' }];
@@ -2203,10 +2266,10 @@ async function readPr(target: string): Promise<[string, number, Pr]> {
   const m = /^(.+)#(\d+)$/.exec(target);
   if (!m?.[1] || !REPO.test(m[1])) throw new Usage(`not a pull request as owner/repo#number: ${target}`);
   const repo = m[1], n = Number(m[2]);
-  const pr = prs.get(target) ?? JSON.parse(await ghAsync('pr', 'view', String(n), '-R', repo, '--json', PR_FIELDS)) as Pr;
+  const pr = prs.get(target) ?? await pullRequest<Pr>(repo, n, PR_FIELDS);
   if (!pr.isCrossRepository) {
     // The listing reads the first 100 checks only, gh pr view all of them.
-    const rollup = pr.statusCheckRollup.length < 100 ? pr.statusCheckRollup : (JSON.parse(await ghAsync('pr', 'view', String(n), '-R', repo, '--json', 'statusCheckRollup')) as Pick<Pr, 'statusCheckRollup'>).statusCheckRollup;
+    const rollup = pr.statusCheckRollup.length < 100 ? pr.statusCheckRollup : (await pullRequest<Pick<Pr, 'statusCheckRollup'>>(repo, n, 'statusCheckRollup')).statusCheckRollup;
     pr.statusCheckRollup = await ownChecks(repo, rollup);
   }
   return [repo, n, pr];
@@ -2279,24 +2342,17 @@ async function backText(repo: string, pr: Pr): Promise<string> {
   return pr.changedFiles > pr.files.length ? `; ${pr.files.length} of its ${pr.changedFiles} changed files read: the label may come back after removal` : '';
 }
 const UNMERGEABLE: Record<string, string> = { DIRTY: 'a merge conflict', BEHIND: 'behind its base', UNSTABLE: 'a failed check', CLEAN: 'a check not green' };
-const THREADS = 'query($owner: String!, $name: String!, $n: Int!, $endCursor: String) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { reviewThreads(first: 100, after: $endCursor) { nodes { isResolved } pageInfo { hasNextPage endCursor } } } } }';
 type Rule = { type: string; parameters?: { required_approving_review_count?: number; required_review_thread_resolution?: boolean; required_status_checks?: { context: string }[] } };
 // Whether a commit of the pull request may have no verified signature, as the watcher reads it (unverified in the plugin's watcher):
 // GitHub lists a pull request's first 250 commits only, so a full listing counts too.
 async function unverified(repo: string, n: number) {
-  const verified = (await ghAsync('api', '--paginate', `repos/${repo}/pulls/${n}/commits?per_page=100`, '--jq', '.[].commit.verification.verified')).split('\n').filter(Boolean);
+  const verified = await commitsVerified(repo, n);
   return verified.length >= 250 || verified.includes('false');
 }
 // What blocks a pull request GitHub reports BLOCKED: the unmet rules of its base branch's rulesets, with its unresolved review threads.
 // A review GitHub's review decision misses counts, whichever rule asks for it; names from GitHub are made printable.
 async function blocker(repo: string, n: number, pr: Pr): Promise<string> {
-  const [owner = '', name = ''] = repo.split('/');
-  const [threadPages, ruleLines] = await Promise.all([
-    ghAsync('api', 'graphql', '--paginate', '-f', `query=${THREADS}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`, '--jq', '[.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not)] | length'),
-    ghAsync('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(pr.baseRefName)}`, '--jq', '.[]'),
-  ]);
-  const threads = threadPages.split('\n').filter(Boolean).reduce((sum, page) => sum + Number(page), 0);
-  const rules = ruleLines.split('\n').filter(Boolean).map((l) => JSON.parse(l) as Rule);
+  const [threads, rules] = await Promise.all([unresolvedThreadCount(repo, n), branchRules<Rule>(repo, pr.baseRefName)]);
   const reviews = rules.filter((r) => r.type === 'pull_request').map((r) => r.parameters ?? {});
   const approvals = Math.max(0, ...reviews.map((p) => p.required_approving_review_count ?? 0));
   const checks = rules.flatMap((r) => (r.type === 'required_status_checks' ? r.parameters?.required_status_checks ?? [] : []).map((c) => c.context));
@@ -2320,14 +2376,14 @@ const TODO_KINDS: Kind[] = [
   {
     id: 'gh-login', targets: async () => [''], command: async () => ['gh', 'auth', 'login'],
     // As doctor checks the login.
-    open: async () => { const out = await ghStarted(['api', 'user', '--jq', '.login']); return out.status === 0 ? null : `gh: ${out.stderr.split('\n')[0] || 'not logged in'}`; },
+    open: async () => { const out = await ghLogin(); return out.status === 0 ? null : `gh: ${out.stderr.split('\n')[0] || 'not logged in'}`; },
   },
   {
     // A plugin that is not installed is doctor's.
     id: 'plugin-update', targets: async () => (pluginInstall() ? [''] : []), command: async () => ['cedarloom', 'update'],
     open: async () => {
       const own = pluginInstall();
-      const latest = versionOf(await ghAsync('api', `repos/${RELEASES}/releases/latest`, '--jq', '.tag_name'));
+      const latest = versionOf(await latestReleaseTag(RELEASES));
       if (!own || !latest) throw new Error(own ? `no version in the latest release tag of ${RELEASES}` : `${PLUGIN}@${MARKETPLACE} is not installed`);
       const have = versionOf(own.version);
       return !have || below(have, latest) ? `${PLUGIN} ${own.version} is installed, ${latest.join('.')} is released` : null;
@@ -2366,7 +2422,51 @@ const TODO_KINDS: Kind[] = [
     open: async (t) => { const n = watcherNotes().get(t.toLowerCase()); return n?.hold === 'owner' ? n.text : null; },
     page: async (t) => /https:\/\/[^\s,]+/.exec(watcherNotes().get(t.toLowerCase())?.text ?? '')?.[0] ?? '',
   },
+  {
+    // An open issue that waits for the owner's answer, with its page; one labelled cl:deferred the owner put off.
+    id: 'owner-issue', targets: (notRead) => (listedIssues ??= readOwnerIssues(notRead)),
+    open: async (t) => {
+      const [, , issue] = await issueOf(t);
+      const on = OWNER_ISSUE_LABELS.filter((l) => issue.labels.includes(l));
+      return issue.state === 'OPEN' && on.length && !issue.labels.includes('cl:deferred') ? printable(`labelled ${on.join(', ')}: ${issue.title}`) : null;
+    },
+    page: async (t) => { const [repo, n] = await issueOf(t); return `https://github.com/${repo}/issues/${n}`; },
+  },
 ];
+
+// The labels of an issue that waits for the owner.
+const OWNER_ISSUE_LABELS = ['needs-owner', 'cl:needs-human'];
+type Issue = { title: string; state: string; labels: string[] };
+// Issues by owner/repo#number: the listing's, read once per run.
+const issues = new Map<string, Issue>();
+let listedIssues: Promise<string[]> | undefined;
+// The open issues of the watched repositories labelled with one of OWNER_ISSUE_LABELS, newest first, in the repositories' order: one
+// GraphQL query per 50 repositories (eachRepository). A repository not read is named to notRead and left out.
+// shortcut: the newest 100 such issues of a repository, page when one holds more.
+async function readOwnerIssues(notRead: (text: string) => void): Promise<string[]> {
+  const repos = await watchedRepos(await resolving(), readPolledPulls());
+  type Node = { number: number; title: string; state: string; labels: { nodes: { name: string }[] } };
+  const byRepo = new Map<string, string[]>();
+  await eachRepository<{ issues: { nodes: Node[] } }>(repos, () => `issues(states: OPEN, labels: ${JSON.stringify(OWNER_ISSUE_LABELS)}, first: 100, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { number title state labels(first: 100) { nodes { name } } } }`, (repo, answer, error) => {
+    if (!answer) return notRead(`${repo}: owner issues not read: ${error}`);
+    byRepo.set(repo, answer.issues.nodes.map((i) => {
+      const target = `${repo}#${i.number}`;
+      issues.set(target, { title: i.title, state: i.state, labels: i.labels.nodes.map((l) => l.name.toLowerCase()) });
+      return target;
+    }));
+  });
+  return repos.flatMap((repo) => byRepo.get(repo) ?? []);
+}
+// An issue as owner/repo#number: the listing's, or the one the script checks.
+async function issueOf(target: string): Promise<[string, number, Issue]> {
+  const m = /^(.+)#(\d+)$/.exec(target);
+  if (!m?.[1] || !REPO.test(m[1])) throw new Usage(`not an issue as owner/repo#number: ${target}`);
+  const repo = m[1], n = Number(m[2]);
+  const listed = issues.get(target);
+  if (listed) return [repo, n, listed];
+  const read = await issueView(repo, n);
+  return [repo, n, { title: read.title, state: read.state, labels: read.labels.map((l) => l.name.toLowerCase()) }];
+}
 
 // Every kind of kinds and target reads at once; the steps keep the order of TODO_KINDS and of each kind's targets.
 async function openSteps(notRead = warn, refresh = false, kinds = TODO_KINDS): Promise<Step[]> {
@@ -2386,10 +2486,31 @@ async function openSteps(notRead = warn, refresh = false, kinds = TODO_KINDS): P
   }));
   return found.flat();
 }
+// steps with the open issues each one's issue or pull request blocks (unblocks: an issue's own, a pull request's summed over the issues
+// it closes), those that unblock the most first; steps without a target (setup) stay ahead, and equal ones keep their order. One GraphQL
+// query per 50 repositories reads them; a repository not read is named to notRead and its steps count none.
+async function byUnblocked(steps: Step[], notRead: (text: string) => void): Promise<Step[]> {
+  const numbers = new Map<string, Set<number>>();
+  for (const s of steps) {
+    const m = /^(.+)#(\d+)$/.exec(s.target);
+    if (m?.[1] && REPO.test(m[1])) numbers.set(m[1], (numbers.get(m[1]) ?? new Set()).add(Number(m[2])));
+  }
+  type Item = { issueDependenciesSummary?: { blocking: number }; closingIssuesReferences?: { nodes: { issueDependenciesSummary: { blocking: number } }[] } } | null;
+  const blocks = new Map<string, number>();
+  await eachRepository<Record<string, Item>>([...numbers.keys()], (repo) => [...numbers.get(repo) ?? []].map((n) => `n${n}: issueOrPullRequest(number: ${n}) { ... on Issue { issueDependenciesSummary { blocking } } ... on PullRequest { closingIssuesReferences(first: 25) { nodes { issueDependenciesSummary { blocking } } } } }`).join(' '), (repo, answer, error) => {
+    if (!answer) return notRead(`${repo}: blocked issues not read: ${error}`);
+    for (const n of numbers.get(repo) ?? []) {
+      const item = answer[`n${n}`];
+      blocks.set(`${repo}#${n}`, item?.issueDependenciesSummary?.blocking ?? (item?.closingIssuesReferences?.nodes ?? []).reduce((sum, i) => sum + i.issueDependenciesSummary.blocking, 0));
+    }
+  });
+  const rank = (s: Step) => (s.target ? s.unblocks ?? 0 : Number.MAX_SAFE_INTEGER);
+  return steps.map((s) => { const n = blocks.get(s.target) ?? 0; return n ? { ...s, unblocks: n } : s; }).sort((a, b) => rank(b) - rank(a));
+}
 // A step that cedarloom merge takes, not the script.
 const forMergeCommand = (s: Step) => s.kind === 'merge' && s.command !== undefined;
 
-const stepLine = (s: Step) => `${s.kind}${s.target ? ` ${s.target}` : ''}: ${s.reason}${s.command ? ` (run: ${s.command.join(' ')})` : s.page ? ` (by hand: ${s.page})` : ''}`;
+const stepLine = (s: Step) => `${s.kind}${s.target ? ` ${s.target}` : ''}: ${s.reason}${s.unblocks ? `; unblocks ${s.unblocks} issue(s)` : ''}${s.command ? ` (run: ${s.command.join(' ')})` : s.page ? ` (by hand: ${s.page})` : ''}`;
 const quoted = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 
 // One bash script: each step checks its state again through todo --check, skips when it is done, asks y/N before it acts and
@@ -2434,7 +2555,7 @@ async function todo(c: Extract<Command, { name: 'todo' }>) {
     const reason = await kind.open(c.check.target);
     return console.log(reason === null ? 'done: no longer open' : `open: ${reason}`);
   }
-  const steps = await openSteps(warn, c.refresh);
+  const steps = await byUnblocked(await openSteps(warn, c.refresh), warn);
   if (c.json) return console.log(JSON.stringify({ steps }, null, 2));
   if (c.script) {
     writeFileSync(c.script, script(steps), { mode: 0o755 });
@@ -2450,7 +2571,8 @@ export type MergeStep = { target: string; head: string; base: string; watcher: b
 // A merge step read again: its head and base, why it is still the owner's merge step (null: no longer one), and whether GitHub still
 // computes its merge state (UNKNOWN), which a merge to its base leaves for a while.
 export type Reread = { head: string; base: string; why: string | null; unknown: boolean };
-const WATCHER_CODE = 'plugins/cedarloom/watcher/';
+// The watcher's own code: its folder, and the repository and issue providers it runs gh and merges through.
+const WATCHER_CODE = ['plugins/cedarloom/watcher/', 'plugins/cedarloom/providers/repository/', 'plugins/cedarloom/providers/issues/'];
 // A merge of the watcher's own code restarts the watcher, so those merge after the others.
 const watcherLast = <T extends MergeStep>(steps: T[]): T[] => [...steps.filter((s) => !s.watcher), ...steps.filter((s) => s.watcher)];
 // Waits for GitHub's merge state: at most this many reads again, each after a pause.
@@ -2507,7 +2629,7 @@ async function mergeSteps() {
   const listed: (MergeStep & { reason: string })[] = [];
   for (const s of (await openSteps(warn, true, [kind])).filter(forMergeCommand)) {
     const [, , pr] = await prOf(s.target);
-    listed.push({ target: s.target, reason: s.reason, head: pr.headRefOid, base: pr.baseRefName, watcher: pr.changedFiles > pr.files.length || pr.files.some((f) => f.path.startsWith(WATCHER_CODE)) });
+    listed.push({ target: s.target, reason: s.reason, head: pr.headRefOid, base: pr.baseRefName, watcher: pr.changedFiles > pr.files.length || pr.files.some((f) => WATCHER_CODE.some((code) => f.path.startsWith(code))) });
   }
   const steps = watcherLast(listed);
   if (!steps.length) return console.log('no merge steps');
@@ -2527,18 +2649,18 @@ async function mergeSteps() {
       // gh pr merge may only turn auto-merge on or queue the pull request, and may fail after GitHub acted: merged is what GitHub says
       // after it, either way.
       let failed = '';
-      try { await ghAsync('pr', 'merge', String(n), '-R', repo, '--squash', '--match-head-commit', step.head); } catch (e) { failed = `gh pr merge failed (${(e as Error).message}); `; }
+      try { await mergePullRequest(repo, n, step.head); } catch (e) { failed = `gh pr merge failed (${(e as Error).message}); `; }
       try {
-        const after = JSON.parse(await ghAsync('pr', 'view', String(n), '-R', repo, '--json', 'state,autoMergeRequest')) as { state: string; autoMergeRequest: unknown };
+        const after = await pullRequest<{ state: string; autoMergeRequest: unknown }>(repo, n, 'state,autoMergeRequest');
         if (after.state === 'MERGED') return null;
         if (after.autoMergeRequest) {
-          await ghAsync('pr', 'merge', String(n), '-R', repo, '--disable-auto');
+          await disableAutoMerge(repo, n);
           return `${failed}gh turned auto-merge on in place of a merge; turned off again`;
         }
         return `${failed}not merged: it is ${after.state.toLowerCase()}`;
       } catch (e) {
         // Not read, or auto-merge not turned off: once more, so the stop leaves no merge for later.
-        try { await ghAsync('pr', 'merge', String(n), '-R', repo, '--disable-auto'); } catch { /* none on, or still not reachable */ }
+        try { await disableAutoMerge(repo, n); } catch { /* none on, or still not reachable */ }
         return `not confirmed merged (${(e as Error).message}); auto-merge may be on: check ${prUrl(repo, n)}`;
       }
     },
@@ -2619,8 +2741,10 @@ function printMeasures(doc: Doc | Doc[], rows: boolean) {
 }
 
 // The score script's report: a table of each scorer's days, then the failed runs with the judge's reason under each.
+type TokenTotals = { input: number; output: number; cacheWrite: number; unread: number };
 type ScoreReport = {
   window: { since: string; until: string };
+  tokens: { judge: TokenTotals; kaizen: TokenTotals };
   scorers: { scorer: string; days: { day: string; graded: number; passed: number }[] }[];
   failed: { at: string; scorer: string; label: string; reason: string; repo: string | null; issue: number | null; pr: number | null; job: string | null }[];
 };
@@ -2629,6 +2753,8 @@ function printScores(r: ScoreReport) {
   for (const s of r.scorers) console.log(`\n${printable(s.scorer)}\n${table(['DAY', 'GRADED', 'PASSED', 'RATE'], s.days.map((d) => [d.day, String(d.graded), String(d.passed), `${Math.round((d.passed / d.graded) * 100)}%`]), 3)}`);
   const failed = r.failed.map((f) => [f.at.slice(0, 16).replace('T', ' '), f.scorer, f.label, f.repo === null ? 'local session' : `${f.repo}${f.issue === null ? '' : `#${f.issue}`}`]);
   if (failed.length) console.log(`\nFailed (${failed.length})\n${table(['AT', 'SCORER', 'LABEL', 'WHERE'], failed, 3, r.failed.map((f) => f.reason))}`);
+  const line = (name: string, t: TokenTotals, unit: string) => `${name} tokens: input ${t.input}, output ${t.output}, cache write ${t.cacheWrite}${t.unread ? `, ${t.unread} ${unit} unread` : ''}`;
+  console.log(`\n${line('judge', r.tokens.judge, 'rows')}\n${line('kaizen', r.tokens.kaizen, 'runs')}`);
 }
 
 // The improve script's report: the ranked causes with their issues, the rank's reason under each, then the counts.
@@ -2669,7 +2795,17 @@ function overview(since: number) {
   try { owned = ownerReasons(); } catch (e) { warn((e as Error).message); }
   // While the watcher runs, status gives no end: the newest run of status's runs that ended gives it.
   const lastRun = ((s['runs'] as { end: string | null; cause: string | null }[] | undefined) ?? []).findLast((r) => r.end !== null);
-  const health = { running: s['running'] === true, pid: (s['pid'] as number | undefined) ?? null, polled: (s['polled'] as string | null) ?? null, ended: 'ended' in s ? (s['ended'] as string | null) : lastRun ? `${lastRun.end} ended: ${lastRun.cause}` : null, sessionProvider: cfg.session, maxWorkers: cfg.maxWorkers, log: String(s['log']) };
+  let permissions: string | undefined;
+  const probeAgent = cfg.models?.build?.candidates?.find((c) => c.agent !== 'opencode')?.agent ?? 'claude';
+  const probed = run(process.execPath, [join(pluginFolder(), 'providers', 'session', 'run.mts'), cfg.session, 'capabilities', '--agent', probeAgent], { timeout: 15_000, killSignal: 'SIGKILL' });
+  if (probed.status !== 0) warn(`session provider capabilities not read: ${printable(probed.stderr.split('\n')[0] || `exit status ${probed.status}`)}`);
+  else {
+    try {
+      const caps = JSON.parse(probed.stdout) as { permissionMode?: unknown };
+      if (caps.permissionMode === false) permissions = "the provider's app";
+    } catch { warn('session provider capabilities not read: invalid JSON'); }
+  }
+  const health = { running: s['running'] === true, pid: (s['pid'] as number | undefined) ?? null, polled: (s['polled'] as string | null) ?? null, ended: 'ended' in s ? (s['ended'] as string | null) : lastRun ? `${lastRun.end} ended: ${lastRun.cause}` : null, sessionProvider: cfg.session, ...(permissions ? { permissions } : {}), maxWorkers: cfg.maxWorkers, log: String(s['log']) };
   const kindOf = (j: Job) => (j.schedule ? 'scheduled' : j.alerts || j.red ? 'fix' : j.followUp ? 'follow-up' : 'worker');
   // Whole numbers only: they go into the GraphQL query.
   const numbersOf = (j: Job) => [...(j.issue === undefined ? [] : [j.issue]), ...(j.pr === undefined ? [] : [j.pr])].filter((n) => Number.isInteger(n) && n > 0);
@@ -2711,7 +2847,7 @@ function overview(since: number) {
   type Item = { title: string; state: string; issueDependenciesSummary?: { blocking: number } } | null;
   type Data = { viewer?: { login: string } | null; open?: { issueCount: number; nodes: OpenNode[] } | null; merged?: { issueCount: number; nodes: (FoundPr & { mergedAt: string })[] } | null } & Record<string, (Record<string, Item> & { head?: { target: { statusCheckRollup: { state: string } | null } } | null }) | null | undefined>;
   // gh exits 1 when an alias fails (an issue deleted or transferred) and still prints the rest: that alias stays null.
-  const out = run('gh', ['api', 'graphql', '-f', `query=${query}`, '-f', 'open=is:pr is:open archived:false author:@me', '-f', `merged=is:pr is:merged author:@me merged:>=${from}`], GH_LIMITS);
+  const out = pullRequestSearch(query, from);
   let data: Data | undefined;
   try { data = (JSON.parse(out.stdout) as { data?: Data }).data; } catch { /* reported below */ }
   // Each search on its own: one that failed warns and leaves its part empty, the other and the aliases still count.
@@ -2749,7 +2885,7 @@ function overview(since: number) {
     waits = Object.fromEntries(CAUSES.map((c) => [c, Math.round(ended.reduce((s, t) => s + t.waits[c], 0) * 100) / 100])) as Record<TaskWaitCause, number>;
   } catch (e) { warn(`task waits not read: ${(e as Error).message}`); }
 
-  const inProgressJobs = jobs.map((j) => ({ kind: kindOf(j), repo: j.repo, numbers: numbersOf(j), titles: numbersOf(j).map((n) => lookup(j.repo)?.[`n${n}`]?.title ?? ''), ...(j.schedule ? { schedule: j.schedule } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), sessionProvider: j.sessionProvider, started: j.started, status: j.status, job: j.job, metrics: j.metrics, active: j.active, waits: j.waits, lastProgress: j.lastProgress }));
+  const inProgressJobs = jobs.map((j) => ({ kind: kindOf(j), repo: j.repo, numbers: numbersOf(j), titles: numbersOf(j).map((n) => lookup(j.repo)?.[`n${n}`]?.title ?? ''), ...(j.schedule ? { schedule: j.schedule } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), sessionProvider: j.sessionProvider, branch: j.branch, worktree: j.worktree, started: j.started, status: j.status, job: j.job, metrics: j.metrics, active: j.active, waits: j.waits, lastProgress: j.lastProgress }));
   // Once its repository was read, a hold on an issue or pull request that is no longer open (or no longer found: deleted or
   // transferred), or on a default branch no longer red, is over; a repository not read keeps its holds.
   const over = (l: Note) => {
@@ -2774,6 +2910,7 @@ function printOverview(o: Overview) {
   console.log(`watcher: ${h.running ? `running, process ${h.pid}` : 'not running'}; last poll ${h.polled ? `${ago(h.polled)} ago (${h.polled})` : 'never'}`);
   console.log(`last end: ${h.ended === null ? 'none logged' : printable(h.ended)}`);
   console.log(`session ${h.sessionProvider}, maxWorkers ${h.maxWorkers}, ${o.inProgress.length} in progress`);
+  if (h.permissions) console.log(`permissions: ${h.permissions}`);
   // The tasks ended since o.since, as the merged section's.
   console.log(`ops waits: ${o.waits === null ? 'not read' : CAUSES.map((c) => `${c} ${o.waits![c]}h`).join(', ')}`);
   const section = (title: string, rows: unknown[], text: () => string) => console.log(`\n${title} (${rows.length})${rows.length ? `\n${text()}` : ''}`);
@@ -2841,7 +2978,7 @@ async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<AgentNa
   const agentRows: Promise<Row[]>[] = [];
   // Each installed agent's plugin folder, in the order of the agents below.
   const folders: Partial<Record<AgentName, string>> = {};
-  const releasing = started('gh', ['release', 'view', '--repo', SOURCE.split('#')[0] ?? '', '--json', 'tagName', '--jq', '.tagName'], { timeout: 15_000, killSignal: 'SIGKILL' }).then((release) => {
+  const releasing = releaseTagQuick(SOURCE.split('#')[0] ?? '').then((release) => {
     const latest = release.status === 0 ? versionText(release.stdout) : null;
     return { latest, versionFix: (fix: string) => (latest === null ? `latest release not read: ${release.stderr.split('\n')[0] || `no version in ${JSON.stringify(release.stdout.trim())}`}` : fix) };
   });
@@ -3001,7 +3138,7 @@ async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<AgentNa
   return { rows: rows.sort((a, b) => order.indexOf(a.agent) - order.indexOf(b.agent)), folders };
 }
 
-// The forbidden call doctor plants in the GitHub guard's input.
+// The forbidden call doctor plants in the guard's input.
 const PLANTED = 'gh pr merge 1 --squash';
 type HookEntry = { matcher?: string; hooks?: HookEntry[]; command?: string; args?: string[] };
 // The hooks agent runs at a session's startup and before its shell tool, as argvs from the plugin's hook file in folder, with the
@@ -3066,7 +3203,7 @@ async function hookRuns(agent: AgentName, folder: string, guard: boolean, rules:
       const steps = Array.isArray(doc['injectSteps']) ? doc['injectSteps'] : [];
       context += [hook['additionalContext'], ...steps.map((s) => (isObject(s) && isObject(s['systemMessage']) ? s['systemMessage']['systemMessage'] : undefined))].filter((t) => typeof t === 'string').join('\n');
     }
-    if (guard && !refused) problems.push(`the GitHub guard let the planted \`${PLANTED}\` through`);
+    if (guard && !refused) problems.push(`the guard let the planted \`${PLANTED}\` through`);
     let wanted: string | undefined;
     try { wanted = readFileSync(join(folder, 'instructions', 'global.md'), 'utf8'); } catch { /* reported below */ }
     if (rules && (wanted === undefined || !context.includes(wanted))) problems.push('the startup added no working rules');
@@ -3110,6 +3247,7 @@ async function main(c: Command) {
     // Claude Code shows stdout only after exit status 0: a status line that fails says why there instead of going blank.
     case 'statusline': try { return statusLine(); } catch (e) { return console.log(`cedarloom: ${(e as Error).message.split('\n')[0]}`); }
     case 'list': return list(c.json);
+    case 'resources': return resources(c.json, c.since);
     case 'cap': return cap(c.task, c.value);
     case 'ready': return ready(c.issue);
     case 'issue new': return issueNew(c.repo, c.file);
@@ -3123,6 +3261,13 @@ async function main(c: Command) {
     case 'update': mismatchAllowed = true; return update();
     case 'doctor': mismatchAllowed = true; if (await doctor(c.json)) process.exitCode = 1; return;
     case 'usage': return usageCommand(c.json);
+    case 'clean': {
+      const out = await watcherAsync<{ rows?: CleanRow[]; watcher?: string }>('clean', ...(c.dryRun ? ['--dry-run'] : []));
+      if (c.json) return console.log(JSON.stringify(out, null, 2));
+      if (!out.rows) return console.log(`cleanup requested: the watcher ${out.watcher ?? 'was not woken'}`);
+      if (!out.rows.length) return console.log('no job folders');
+      return console.log(table(['JOB', 'REPOSITORY', 'PR', 'AGE', 'SIZE', 'VERDICT'], out.rows.map((r) => [r.job.slice(0, 8), r.repo ?? '-', r.pr === null ? '-' : `#${r.pr}`, `${r.age}d`, r.bytes === null ? '?' : gib(r.bytes), r.verdict]), 1, out.rows.map((r) => r.reason)));
+    }
     case 'mishaps': {
       const out = run(process.execPath, [join(pluginFolder(), 'monitor', 'mishap.mts'), 'list', ...(c.json ? ['--json'] : [])], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the mishap list failed');
@@ -3157,7 +3302,7 @@ async function main(c: Command) {
       return process.stdout.write(out.stdout);
     }
     case 'measures': {
-      const out = run(process.execPath, [join(pluginFolder(), 'skills', 'kaizen', 'kaizen.mts'), ...c.args], { maxBuffer: 2 ** 30 });
+      const out = run(process.execPath, [join(pluginFolder(), 'skills', 'kaizen', 'scripts', 'kaizen.mts'), ...c.args], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the kaizen script failed');
       return c.json ? process.stdout.write(out.stdout) : printMeasures(JSON.parse(out.stdout) as Doc | Doc[], c.args.includes('--rows'));
     }
@@ -3166,8 +3311,22 @@ async function main(c: Command) {
       if (out.status !== 0) throw new Error(out.stderr || 'the score script failed');
       return c.json ? process.stdout.write(out.stdout) : printScores(JSON.parse(out.stdout) as ScoreReport);
     }
+    case 'score': {
+      const out = run(process.execPath, [join(pluginFolder(), 'monitor', 'score.mts'), '--task', c.target, ...(c.dryRun ? ['--dry-run'] : [])], { maxBuffer: 2 ** 30 });
+      if (out.status !== 0) throw new Error(out.stderr || 'the score script failed');
+      // A judge call that failed is logged and skipped: its line goes on.
+      process.stderr.write(out.stderr);
+      if (c.json) return process.stdout.write(out.stdout);
+      const answer = JSON.parse(out.stdout) as { jobs?: { job: string | null; scorers: string[]; tokens: number }[]; tokens?: number; rows?: { job: string | null; scorer: string; label: string; score: number; passed: boolean; reason: string }[] };
+      if (answer.jobs) {
+        for (const j of answer.jobs) console.log(printable(`${j.job ?? 'session'}: ${j.scorers.join(', ')} (about ${j.tokens} tokens)`));
+        return console.log(`${answer.jobs.length ? `about ${answer.tokens ?? 0} input tokens in all` : 'nothing to grade'}: a dry run, no judge call`);
+      }
+      for (const r of answer.rows ?? []) console.log(printable(`${r.job ?? 'session'}: ${r.scorer} ${r.label} (${r.score}${r.passed ? ', passed' : ''}): ${r.reason}`));
+      return answer.rows?.length ? undefined : console.log('nothing graded: no job of the task was due, or each judge call failed (see the lines above)');
+    }
     case 'improvements': {
-      const out = run(process.execPath, [join(pluginFolder(), 'skills', 'kaizen', 'improve.mts'), 'report', ...c.args], { maxBuffer: 2 ** 30 });
+      const out = run(process.execPath, [join(pluginFolder(), 'skills', 'kaizen', 'scripts', 'improve.mts'), 'report', ...c.args], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the improve script failed');
       return c.json ? process.stdout.write(out.stdout) : printImprovements(JSON.parse(out.stdout) as Improvements);
     }

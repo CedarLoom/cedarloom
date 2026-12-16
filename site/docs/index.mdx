@@ -1,121 +1,73 @@
 ---
 slug: /
-title: Home
-description: CedarLoom makes Claude Code, Codex, Antigravity and OpenCode plan, test and review their own work, with more checks for a risky task than for a small one.
-hide_title: true
+title: CedarLoom
+sidebar_label: Home
+description: "Technical reference for the cedarloom plugin and CLI: install, review workflow, watcher, host support, skills and settings."
 ---
 
-import Link from '@docusaurus/Link';
-import useBaseUrl from '@docusaurus/useBaseUrl';
-import Heading from '@theme/Heading';
-import ThemedImage from '@theme/ThemedImage';
-import {Lifecycle} from '@site/src/components/Diagrams';
-import Icon from '@site/src/components/Icon';
-import styles from './index.module.css';
+# CedarLoom
 
-export const features = [
-  {
-    name: 'Workflow',
-    icon: 'plan',
-    text: 'Decides before the first edit how much planning, testing and review a task needs, then runs those steps. Also stops the agent from merging pull requests, publishing releases and changing GitHub settings through gh.',
-    commands: ['/spec', '/away'],
-  },
-  {
-    name: 'Repository',
-    icon: 'folder',
-    text: 'Prepares a repository for agents: instructions, a dev container, audits of docs and code. Each change is a plan item you approve first.',
-    commands: ['/setup', '/maintain', '/audit'],
-  },
-  {
-    name: 'Orchestration',
-    icon: 'layers',
-    text: 'Optional. A watcher starts one worker per GitHub issue you mark ready, follows up on their pull requests and merges only where your settings allow.',
-    commands: ['/assistant'],
-  },
-  {
-    name: 'Rules',
-    icon: 'tag',
-    text: 'Adds the working rules to every session. Switched by features.rules in cedarloom.json.',
-    commands: [],
-  },
-];
-
-<header className={styles.hero} data-pagefind-meta="title:Home">
-  <Heading as="h1">
-    <ThemedImage
-      className={styles.wordmark}
-      alt="CedarLoom"
-      sources={{light: useBaseUrl('/cedarloom-light.svg'), dark: useBaseUrl('/cedarloom-dark.svg')}}
-    />
-  </Heading>
-  <p className={styles.lead}>CedarLoom makes Claude Code, Codex, Antigravity and OpenCode plan, test and review their own work before they hand a change to you. A risky task gets more checks than a small one. It is for developers who use one of these agents on GitHub repositories.</p>
-  <div className={styles.actions}>
-    <Link className="button button--primary button--lg" to="#install">Install</Link>
-    <Link className="button button--secondary button--lg" to="/concepts">How it works</Link>
-  </div>
-</header>
+CedarLoom is one plugin (`cedarloom`) and one CLI (`cedarloom`) for Claude Code, Codex, Antigravity and OpenCode. It adds risk-sized review workflows, a guard, away mode and an optional watcher for issues and pull requests.
 
 ## Install
 
-You need Claude Code 2.1.345 or later, Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, Git and the GitHub CLI. CedarLoom is one plugin; the [app](/app) is optional.
+Requirements: Node.js 22.18.0 or later in the 22 line (or 24.3.0 or later), Git and `gh`. Claude Code requires version 2.1.345 or later; tests run on Linux and macOS (Windows is untested).
 
-Tested on: the `cedarloom` plugin runs its tests on Linux in CI, with Node.js 22.18.0 and 26.13.0, and on macOS locally. Windows is untested.
+Install the plugin in Claude Code from a shell:
 
-<div className={styles.steps}>
+```sh
+claude plugin marketplace add CedarLoom/cedarloom#stable
+claude plugin install cedarloom@cedarloom
+```
 
-1. Start Claude Code in any project and type these two lines at its prompt, one at a time:
+Inside a Claude Code session, run `/plugin marketplace add CedarLoom/cedarloom#stable`, `/plugin install cedarloom@cedarloom` and `/reload-plugins`.
 
-   ```text
-   /plugin marketplace add CedarLoom/cedarloom#stable
-   /plugin install cedarloom@cedarloom
-   ```
+Optional CLI for the watcher, setup and config edits:
 
-2. Run `/reload-plugins`, or start a new session. Type `/cedarloom:` to see the new commands.
-3. Ask for a change as you normally would, for example `Fix the broken link in the README`.
-4. Optional, once per repository: install the `cedarloom` command with `npm install --global @cedarloom/cli`, then run `cedarloom setup` in its folder. It proposes CedarLoom's settings, the watcher and the labels for the repository, and changes nothing until you approve. `/cedarloom:setup` runs it and also proposes agent instructions and a dev container.
+```sh
+npm install --global @cedarloom/cli
+cedarloom setup
+```
 
-</div>
+Install steps for [Codex](/reference#codex), [Antigravity](/reference#antigravity) and [OpenCode](/reference#opencode), updates and full requirements: [Get started](/reference#install).
 
-Codex, updates and the full requirements: [Get started](/reference#install).
+## Review workflow and watcher
 
-## What happens next
+Before the first edit, the `workflow` skill classifies each task and writes a risk line, such as `Risk: elevated (dependency major)`:
 
-Before Claude edits anything, it decides what a mistake could break (the risk class) and writes one line you can check, such as `Risk: elevated (dependency major)`:
+- **routine** and **elevated**: build, one fresh review, one fix round (re-reviewed when a Blocking finding was fixed), then open the pull request. Docs, comments and renames skip review.
+- **critical**: a spec with an acceptance table, one completion check against it, up to two re-reviewed fix rounds and a security pass.
 
-- **routine** and **elevated**: build, one review, up to two fix rounds, then the pull request, which the watcher's follow-ups take over.
-- **critical**, such as security, data or anything that cannot be undone: a spec, one completion check against it, up to 2 review rounds and a security pass.
+Every session loads working rules (`features.rules`) and a guard (`features.guard`) that refuses `gh` merges, releases, settings changes and token commands. Releases stay yours on GitHub.
 
-At the end you get a report with each check and its result. Releases stay with you on GitHub, and so do merges unless you turn them on for the optional watcher.
+The optional [watcher](/reference/watcher) (`cedarloom start`) is a local Node.js loop that polls watched repositories every 3 minutes without running a model. It starts one-shot follow-up workers for failed checks, merge conflicts, trusted review requests and security alerts. It merges only when [`merge`](/settings#merge) is on, checks pass, merge state is clean and no sensitive path or test check blocks it. With `readyIssues` on, it builds each `cl:ready` issue in its own worktree through a [session provider](/reference/providers/session) (`plain`, `terminal` or `orca`).
 
-## What the plugin holds
+System layout, state files and trust boundaries: [Architecture](../../docs/architecture.md) and [Lifecycle](/lifecycle).
 
-The one `cedarloom` plugin holds all four parts. The `features` block in `cedarloom.json` switches its hooks.
+## Host support
 
-<div className={styles.cards}>
-  {features.map((p) => (
-    <article key={p.name} className={styles.card}>
-      <Heading as="h3" className={styles.cardTitle}>
-        <span className={styles.cardIcon}>
-          <Icon name={p.icon} />
-        </span>
-        {p.name}
-      </Heading>
-      <p>{p.text}</p>
-      {p.commands.length > 0 && (
-        <ul className={styles.commands}>
-          {p.commands.map((c) => (
-            <li key={c}>
-              <code>{c}</code>
-            </li>
-          ))}
-        </ul>
-      )}
-    </article>
-  ))}
-</div>
+All four hosts run the same hook scripts and skills, with host-specific limits ([full comparison](/reference/plugins#agents)):
 
-## Optional: workers for your issues
+| Host | Skill syntax | Hooks and review agents | Away mode | Watcher workers |
+|---|---|---|---|---|
+| [Claude Code](/reference#install) | `/cedarloom:<name>` or `/<name>` | Working rules (sessions and subagents), guard, plugin review agents and built-in review commands | Refuses `AskUserQuestion` and plan mode | Yes (`plain`, `terminal`, `orca`) |
+| [Codex](/reference#codex) | `$cedarloom:<name>` | Working rules and guard (after trusting hooks in `/hooks`); copy agents to a Codex agents folder | Instruction only; read at session start | Yes (`plain`, `terminal`, `orca`; `auto` or `bypassPermissions`) |
+| [Antigravity](/reference#antigravity) | `/<name>` | Working rules, guard and plugin review agents | Refuses `ask_question`, not plan mode | Yes (`plain`, `terminal`, `orca`; `auto` or `bypassPermissions`) |
+| [OpenCode](/reference#opencode) | `@cedarloom-<name>` | Working rules per request, guard; install review agents with `plugins/cedarloom/opencode/install.mts` | Refuses `question`, not the `plan` agent | No (interactive only) |
 
-With the orchestration part, switch `readyIssues` on, start the watcher and mark an issue `cl:ready`. The watcher starts one worker per issue, and each carries its issue to a reviewed pull request. The watcher follows up and merges by its rules. You pick the work and do the releases. Each step: [Lifecycle](/lifecycle).
+## Reference
 
-<Lifecycle />
+| Section | Covers |
+|---|---|
+| [Install and requirements](/reference#install) | Plugin install for all four hosts, requirements, updates and uninstall |
+| [Concepts](/concepts) | Risk classes, default and critical flows, review loop and glossary of terms |
+| [Architecture](../../docs/architecture.md) | Components, issue-to-merge flow, state layout and trust boundaries |
+| [Lifecycle](/lifecycle) | How a ready GitHub issue moves from build to merge |
+| [Skills](/skills) | Every slash command and model-invocable skill ([in depth](/reference/skills)) |
+| [The watcher](/reference/watcher) | Polling, [start order](/reference/watcher/start-order), [follow-ups and merges](/reference/watcher/follow-ups) and [scheduled runs](/reference/watcher/scheduled) |
+| [CLI (`cedarloom`)](/cli) | `start`, `stop`, `status`, `list`, `overview`, `setup`, `config` and `update` |
+| [Settings reference](/settings) | Project `cedarloom.json`, user config layers and watcher `host.json` |
+| [The plugin](/reference/plugins) | [Host differences](/reference/plugins#agents), [feature switches](/reference/plugins#features) and [model map](/reference/plugins#model-map) |
+| [Session providers](/reference/providers/session) | `plain`, `terminal`, `orca` and macOS Seatbelt sandboxing |
+| [Principles](/principles) | Code-enforced controls, instruction-only rules and untrusted input |
+| [CedarLoom app](/app) | Optional browser UI for project state and watcher status |

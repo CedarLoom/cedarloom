@@ -38,7 +38,7 @@ Before Claude edits anything, it classifies the change and writes one line you c
 
 | Risk class | Used for | What Claude does |
 |---|---|---|
-| routine | effects stay local and are easy to undo | the default flow: builds the change, has a fresh reviewer check it once, fixes in at most two rounds, opens the pull request and ends there, leaving red CI and review threads to the watcher's follow-ups; docs, comments and renames skip the review |
+| routine | effects stay local and are easy to undo | the default flow: builds the change, has a fresh reviewer check it once, fixes in one round, rechecked when it fixed a Blocking finding, opens the pull request and ends there, leaving red CI and review threads to the watcher's follow-ups; docs, comments and renames skip the review |
 | elevated | a mistake can break the build, a release or another component, or the change adds a dependency | the default flow |
 | critical | a mistake can weaken security, lose data or money, or cannot be undone | the critical flow: a spec with an acceptance table, one completion check against it, up to 2 review rounds and a security pass |
 
@@ -47,7 +47,7 @@ At the end you get a short report: each check Claude ran and its result.
 The plugin also changes two things in every session:
 
 - Claude gets a short set of [working rules](plugins/cedarloom/instructions/global.md). One example: make the smallest change that does the whole task. For the full simplicity rules, add the [ponytail](https://github.com/DietrichGebert/ponytail) plugin as a companion.
-- Claude Code does not merge pull requests, publish releases, change repository settings or print your GitHub token with `gh` or `git credential`. You do those yourself on GitHub; the one exception is the optional watcher, which merges only where your user config allows. A hook (a check that runs before each command) refuses the `gh` and `git` commands it recognizes and lets through any it cannot read (one too long to read it refuses), so also protect your main branch and release tags on GitHub ([details](docs/plugins.md#github-guard)).
+- Claude Code does not merge pull requests, publish releases, change repository settings or print your GitHub token with `gh` or `git credential`. You do those yourself on GitHub; the one exception is the optional watcher, which merges only where your user config allows. A hook (a check that runs before each command) refuses the `gh` and `git` commands it recognizes and lets through any it cannot read (one too long to read it refuses), so also protect your main branch and release tags on GitHub ([details](docs/plugins/github.md#guard)).
 
 ## Useful commands
 
@@ -66,14 +66,14 @@ You can just describe a task. These commands start a specific kind of work:
 
 The orchestration part of the plugin starts a Claude Code, Codex or Antigravity worker for each issue you hand it, headless unless you pick another session provider, and its watcher looks after the pull requests.
 
-1. Switch `readyIssues` on in your user config for a repository the [watcher](docs/watcher.md) watches, and start the watcher with `cedarloom start`.
-2. Mark an issue `cl:ready`, yourself or through `/assistant`. The watcher starts one worker for it ([Ready issues](docs/watcher-start-order.md#ready-issues)).
+1. Switch `readyIssues` on in your user config for a repository the [watcher](docs/watcher/index.md) watches, and start the watcher with `cedarloom start`.
+2. Mark an issue `cl:ready`, yourself or through `/assistant`. The watcher starts one worker for it ([Ready issues](docs/watcher/start-order.md#ready-issues)).
 3. Each worker builds its issue in its own worktree, has fresh review subagents check the change and opens a pull request.
-4. The watcher follows up on failed checks and review comments, posts a worker's question on its pull request, and merges only where you turned `merge` on in your user config. It never merges a change to a sensitive path, or one that deletes a JS or TS test file or adds `.only(` or `.skip(` to one ([limits](docs/watcher-follow-ups.md#sensitive-paths)). Releases always stay yours. Switch a run of `schedules` on and it also runs that audit on its schedule.
+4. The watcher follows up on failed checks and review comments, posts a worker's question on its pull request, and merges only where you turned `merge` on in your user config. It never merges a change to a sensitive path, or one that deletes a JS or TS test file or adds `.only(` or `.skip(` to one ([limits](docs/watcher/follow-ups.md#sensitive-paths)). Releases always stay yours. Switch a run of `schedules` on and it also runs that audit on its schedule.
 
 `cedarloom list` shows where the workers stand.
 
-Run this only on a machine you can wipe and restore, or in a [dev container](https://code.claude.com/docs/en/devcontainer). Give it GitHub tokens that reach only the repositories it needs. CedarLoom does not support the Claude Code sandbox.
+What isolates a worker today is the optional `sandbox` key ([Sandbox](docs/providers/sandbox.md)), else nothing beyond its worktree: a dev container only runs project commands while the agent, git and push run on the machine. Run unattended work only on a machine or VM you can wipe and restore, and give it GitHub tokens that reach only the repositories it needs. CedarLoom does not support the Claude Code sandbox.
 
 How an issue moves, step by step: [Lifecycle](https://cedarloom.github.io/cedarloom/lifecycle). Every `cedarloom.json` setting and the watcher's `host.json`: [Settings reference](https://cedarloom.github.io/cedarloom/settings).
 
@@ -85,7 +85,7 @@ How an issue moves, step by step: [Lifecycle](https://cedarloom.github.io/cedarl
 
 If something fails:
 
-- Node.js older than 22.18.0: the plugin scripts exit with `ERR_UNKNOWN_FILE_EXTENSION`. The question tool, plan mode and every shell call stay refused (in Codex and Antigravity the shell calls go ahead unchecked by the GitHub guard).
+- Node.js older than 22.18.0: the plugin scripts exit with `ERR_UNKNOWN_FILE_EXTENSION`. The question tool, plan mode and every shell call stay refused (in Codex and Antigravity the shell calls go ahead unchecked by the guard).
 - Node.js 23.6.0 to 24.2.x runs the scripts but is not supported: it prints an extra two-line `ExperimentalWarning` before each error.
 - Node.js does not run these files from a path that contains a `node_modules` folder, so keep the plugin out of one.
 
@@ -102,20 +102,20 @@ claude plugin install cedarloom@cedarloom
 
 CedarLoom supports Claude Code, Codex, Antigravity and OpenCode. Other agents, and what a new agent needs: [Supported agents](docs/stack.md#supported-agents).
 
-The plugin holds these parts. The [features](docs/plugins.md#features) in `cedarloom.json` switch the hooks; `cedarloom config set features.<name> true` turns one on.
+The plugin holds these parts. The [features](docs/plugins/index.md#features) in `cedarloom.json` switch the hooks; `cedarloom config set features.<name> true` turns one on.
 
 | Part | What it gives you | Switch |
 |---|---|---|
 | Workflow | Picks the flow for each change by its risk class and runs the reviews it needs; away mode; the guard against merges, releases and GitHub settings changes. | `features.away`, `features.guard` |
 | Repository | Sets up and maintains a repository for agents: instructions, dev container, audits of docs and code, optimization and hardening passes, and a scout of what its tools and dependencies changed. Each change is a plan item you approve first. The scout is the exception for its own folder `.cedarloom/scout/` and that folder's line in `.git/info/exclude`: it writes both on every run, before it asks you to confirm its sources, and keeps them when you decline. | none |
-| Orchestration | The [assistant](docs/skills.md#the-assistant), which reports status and files or starts issues on your word from any session, and the [watcher](docs/watcher.md), which starts one worker per ready issue, follows up on and merges your open pull requests, fixes or reports security alerts and cleans up after its workers. | none (runs only when started) |
+| Orchestration | The [assistant](docs/skills.md#the-assistant), which reports status and files or starts issues on your word from any session, and the [watcher](docs/watcher/index.md), which starts one worker per ready issue, follows up on and merges your open pull requests, fixes or reports security alerts and cleans up after its workers. | none (runs only when started) |
 | Rules | The working rules for every session. | `features.rules` |
 | Session providers | Run the workers in [Orca](docs/providers/orca.md) instead of the default provider ([Session providers](docs/providers/session.md)). It needs the Orca app. | `session` |
 | Monitor | A mishap log, one file per cause, and `/kaizen` to rank the causes and decide on fixes; a [usage report](docs/monitor.md), `cedarloom report`, of the tools, skills and subagents your Claude Code, Codex and Antigravity sessions use. | `monitor.scripts` (on by default), `monitor.mishaps` (the mishap line, off by default) and `monitor.analyze` (the watcher's weekly analysis, off by default) in the user config, `features.scores` for the task score's efficiency part |
 
 ### Codex
 
-Codex reads the same plugin, with limits. Away mode is an instruction there that no hook enforces, and its hooks run once you trust them in `/hooks` ([Agents](docs/plugins.md#agents)).
+Codex reads the same plugin, with limits. Away mode is an instruction there that no hook enforces, and its hooks run once you trust them in `/hooks` ([Agents](docs/plugins/index.md#agents)).
 
 ```sh
 codex plugin marketplace add CedarLoom/cedarloom@stable
@@ -132,11 +132,11 @@ Google Antigravity (`agy`) installs the plugin folder from the `stable` branch, 
 agy plugin install https://github.com/CedarLoom/cedarloom/tree/stable/plugins/cedarloom
 ```
 
-You type `/` and the name, such as `/spec`. Settings come from `cedarloom.json` (`features`, `mode`) as on the other agents. Away mode refuses the question tool but not plan mode ([Agents](docs/plugins.md#agents)).
+You type `/` and the name, such as `/spec`. Settings come from `cedarloom.json` (`features`, `mode`) as on the other agents. Away mode refuses the question tool but not plan mode ([Agents](docs/plugins/index.md#agents)).
 
 ### OpenCode
 
-OpenCode 2 loads the plugin folder of a clone of this repository: the skills, the working rules, the model line, the GitHub guard and the away switch. Clone the `stable` branch, install the review agents into OpenCode's agents folder, and add the clone's plugin folder to `plugins` in `~/.config/opencode/opencode.json`:
+OpenCode 2 loads the plugin folder of a clone of this repository: the skills, the working rules, the model line, the guard and the away switch. Clone the `stable` branch, install the review agents into OpenCode's agents folder, and add the clone's plugin folder to `plugins` in `~/.config/opencode/opencode.json`:
 
 ```sh
 git clone --branch stable https://github.com/CedarLoom/cedarloom.git <folder>/cedarloom
@@ -147,7 +147,7 @@ node <folder>/cedarloom/plugins/cedarloom/opencode/install.mts
 { "plugins": ["<folder>/cedarloom/plugins/cedarloom"] }
 ```
 
-After each `git pull`, run `install.mts` again to refresh the agents. You load a skill with `@cedarloom-` and the name, such as `@cedarloom-spec`. Away mode refuses the question tool but not the plan agent ([Agents](docs/plugins.md#agents)).
+After each `git pull`, run `install.mts` again to refresh the agents. You load a skill with `@cedarloom-` and the name, such as `@cedarloom-spec`. Away mode refuses the question tool but not the plan agent ([Agents](docs/plugins/index.md#agents)).
 
 ## All commands
 
@@ -164,7 +164,7 @@ After each `git pull`, run `install.mts` again to refresh the agents. You load a
 | `/assistant [<request>]` | Reports the watcher's state, files the issues you ask for and starts work on an issue only on your word, from any session, your phone included. |
 | `/scout` | Reads the changelogs and releases of the tools and dependencies the repository builds on and reports what it could gain or must handle. |
 | `/kaizen` | Prints the watcher's task measures for this week and the one before, headed by tokens per merged change, ranks the mishap log's causes, and proposes changes for you to decide. |
-| `cedarloom <command>` | In a terminal: starts, stops, pauses and checks the [watcher](docs/watcher.md) and edits the user config; `cedarloom start`, `stop`, `status`, `list`, `overview`, `poll` and the rest are in [the `cedarloom` command](cli/README.md), installed with `npm install --global @cedarloom/cli`. |
+| `cedarloom <command>` | In a terminal: starts, stops, pauses and checks the [watcher](docs/watcher/index.md) and edits the user config; `cedarloom start`, `stop`, `status`, `list`, `overview`, `poll` and the rest are in [the `cedarloom` command](cli/README.md), installed with `npm install --global @cedarloom/cli`. |
 
 Each command also runs by its long form, such as `/cedarloom:spec`, which works even where another plugin has a command of the same name. What each command writes: [Skills](docs/skills.md).
 
@@ -202,7 +202,7 @@ Removing the marketplace uninstalls the plugin. Files the plugin wrote into your
 ## More
 
 - [Guide](https://cedarloom.github.io/cedarloom/concepts): how CedarLoom works, with diagrams and the [terms](https://cedarloom.github.io/cedarloom/concepts#terms) each page uses
-- [The plugin](docs/plugins.md): the features, the hooks, their settings and their limits
+- [The plugin](docs/plugins/index.md): the features, the hooks, their settings and their limits
 - [Skills](docs/skills.md): what each skill does, who starts it and what it writes
 - [Stack](docs/stack.md): the tools CedarLoom works with
 - [Architecture](docs/architecture.md): how the parts fit together, from issue to merge, where state lives and the trust boundaries

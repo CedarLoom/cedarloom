@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { planBody } from '../watcher/plan.mts';
 
-const SCRIPT = fileURLToPath(new URL('../skills/kaizen/kaizen.mts', import.meta.url));
+const SCRIPT = fileURLToPath(new URL('../skills/kaizen/scripts/kaizen.mts', import.meta.url));
 const WINDOW = ['--since', '2026-11-01', '--until', '2026-11-03'];
 
 // kaizen.mts with args over a watcher state folder holding these events and log lines, and the log parts by name, for the two days of WINDOW.
@@ -67,9 +67,59 @@ test('kaizen: the measures of a window with merged, failed and stopped tasks and
     heldByReason: { blocked: 1, 'starts after': 1 },
     medianHours: { claimToPr: 1.5, prToOwner: 4, ownerToMerge: 18, claimToMerge: 14 },
     ownerTouchesPerMerge: 1,
+    conflictsPerMerge: 0.5,
+    ciRunsPerMerge: 0,
+    reverts: 0,
+    revertRate: 0,
+    revertsByAgent: {},
+    revertsByModel: {},
     runs: { tasks: 4, jobs: 6, tokensUnread: 1, withOwner: 1 },
     window: { since: '2026-11-01T00:00:00.000Z', until: '2026-11-03T00:00:00.000Z' },
   });
+});
+
+// Four merges on 2026-11-01, each by its own build worker on agent and model, with a merge commit; revert e reverts one of them at the
+// time given.
+const build = (issue, agent, model) => [claimed(issue, '2026-11-01T09:00:00.000Z'), { ...ended(issue, `b${issue}`, 'build', '2026-11-01T09:00:00.000Z', '2026-11-01T09:30:00.000Z', null, []), agent, model }, { ...merged(issue, 10 + issue, '2026-11-01T10:00:00.000Z', '2026-11-01T12:00:00.000Z', [], 0), mergeCommit: `m${issue}` }];
+const revert = (issue, at) => ({ event: 'reverted', at, repo: 'acme/widget', issue, pr: 10 + issue, merge: `m${issue}`, commit: `r${issue}` });
+
+test('kaizen: reverted merge counts within 14 days of the merge, and one reverted on day 15 does not', () => {
+  const out = measures([...build(1, 'claude', 'opus'), ...build(2, 'claude', 'opus'), ...build(3, 'claude', 'opus'), ...build(4, 'claude', 'opus'),
+    revert(1, '2026-11-15T12:00:00.000Z'), revert(2, '2026-11-15T12:00:01.000Z')]);
+  assert.deepEqual([out.merges, out.reverts, out.revertRate], [4, 1, 0.25]);
+});
+
+test('kaizen: reverts by agent and model of the worker that built the reverted change, not of an earlier attempt', () => {
+  // Issue 3's first attempt, by claude haiku, failed; codex gpt built what merged.
+  const [claim3, ...rest3] = build(3, 'codex', 'gpt');
+  const failed3 = { ...ended(3, 'b3a', 'build', '2026-11-01T08:00:00.000Z', '2026-11-01T08:30:00.000Z', 'failed', []), agent: 'claude', model: 'haiku' };
+  const out = measures([...build(1, 'claude', 'opus'), ...build(2, 'claude', 'sonnet'), claim3, failed3, ...rest3, ...build(4, 'claude', 'opus'),
+    revert(1, '2026-11-02T00:00:00.000Z'), revert(2, '2026-11-02T00:00:00.000Z'), revert(3, '2026-11-02T00:00:00.000Z')]);
+  assert.deepEqual([out.reverts, out.revertsByAgent, out.revertsByModel], [3, { claude: 2, codex: 1 }, { gpt: 1, opus: 1, sonnet: 1 }]);
+});
+
+test('kaizen: reverted task is no first try, though one worker built it with no round', () => {
+  const out = measures([...build(1, 'claude', 'opus'), ...build(2, 'claude', 'opus'), revert(2, '2026-11-02T00:00:00.000Z')]);
+  assert.equal(out.firstTryRate, 0.5);
+});
+
+test('kaizen: per merge conflicts and ci runs: the conflict jobs and the red and green CI rounds of the merged tasks, per merged task; --repo narrows them to a repository', () => {
+  const ci = (result) => ({ start: '2026-11-01T10:00:00.000Z', end: '2026-11-01T10:10:00.000Z', result });
+  const other = (e) => ({ ...e, repo: 'acme/other' });
+  const out = (args) => measures([
+    // acme/widget: two conflicts and three CI rounds on #1, none and one round on #2. acme/other: no conflict and one round on #3.
+    claimed(1, '2026-11-01T09:00:00.000Z'),
+    ended(1, 'c1', 'conflict', '2026-11-01T09:00:00.000Z', '2026-11-01T09:30:00.000Z', null, []),
+    ended(1, 'c2', 'conflict', '2026-11-01T09:40:00.000Z', '2026-11-01T09:50:00.000Z', null, []),
+    { ...merged(1, 10, '2026-11-01T10:00:00.000Z', '2026-11-01T13:00:00.000Z', [], 0), ci: [ci('red'), ci('red'), ci('green')] },
+    claimed(2, '2026-11-01T09:00:00.000Z'),
+    { ...merged(2, 11, '2026-11-01T10:00:00.000Z', '2026-11-01T13:00:00.000Z', [], 0), ci: [ci('green')] },
+    other(claimed(3, '2026-11-01T09:00:00.000Z')),
+    other({ ...merged(3, 12, '2026-11-01T10:00:00.000Z', '2026-11-01T13:00:00.000Z', [], 0), ci: [ci('green')] }),
+  ], [], args);
+  assert.deepEqual([out([]).conflictsPerMerge, out([]).ciRunsPerMerge], [0.67, 1.67]);
+  assert.deepEqual([out(['--repo', 'acme/widget']).conflictsPerMerge, out(['--repo', 'acme/widget']).ciRunsPerMerge], [1, 2]);
+  assert.deepEqual([out(['--repo', 'acme/other']).conflictsPerMerge, out(['--repo', 'acme/other']).ciRunsPerMerge], [0, 1]);
 });
 
 test('kaizen: held starts of a rotated log part count; of the parts moved before the window, only the newest is read', () => {
@@ -105,6 +155,12 @@ test('kaizen: an empty window prints zeros, no null', () => {
     heldByReason: {},
     medianHours: { claimToPr: 0, prToOwner: 0, ownerToMerge: 0, claimToMerge: 0 },
     ownerTouchesPerMerge: 0,
+    conflictsPerMerge: 0,
+    ciRunsPerMerge: 0,
+    reverts: 0,
+    revertRate: 0,
+    revertsByAgent: {},
+    revertsByModel: {},
     runs: { tasks: 0, jobs: 0, tokensUnread: 0, withOwner: 0 },
     window: { since: '2026-11-01T00:00:00.000Z', until: '2026-11-03T00:00:00.000Z' },
   });
@@ -119,7 +175,7 @@ test('kaizen: rows reason: --rows carries why each job failed, null for a job th
   assert.deepEqual(rows.map((r) => [r.job, r.reason]), [['b1', reason], ['b2', null]]);
 });
 
-const IMPROVE = fileURLToPath(new URL('../skills/kaizen/improve.mts', import.meta.url));
+const IMPROVE = fileURLToPath(new URL('../skills/kaizen/scripts/improve.mts', import.meta.url));
 
 // improve.mts with args in cwd and env, with features.kaizen on in the user config; returns its exit status, output and state folder.
 function improve(args, cwd = tmpdir(), home = mkdtempSync(join(tmpdir(), 'improve-')), env = {}) {
@@ -218,7 +274,7 @@ test('improve files one plan, no pull request: its proposals as items, labelled 
 
 test('improve run cannot open a pull request: the kaizen skill and improve.mts name no pull request create, push or worktree', () => {
   const folder = fileURLToPath(new URL('../skills/kaizen/', import.meta.url));
-  for (const file of ['SKILL.md', 'improve.mts']) {
+  for (const file of ['SKILL.md', 'scripts/improve.mts']) {
     const text = readFileSync(join(folder, file), 'utf8');
     for (const forbidden of [/\bpr\b['",\s]+(create|new)\b/i, /draft pull request/i, /\bgit\b['",\s]+push\b/i, /['"`]push['"`]/, /\bworktree\b/i, /pulls['"`]?\s*,\s*['"`]?-X/i]) assert.doesNotMatch(text, forbidden, `${file}: ${forbidden}`);
   }

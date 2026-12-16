@@ -1,0 +1,12 @@
+{
+  "name": "ci-tools",
+  "private": true,
+  "description": "pnpm and the dev container CLI for CI and the dev container, installed by npm ci: package-lock.json pins each by hash.",
+  "dependencies": {
+    "@devcontainers/cli": "0.90.0",
+    "pnpm": "12.28.0"
+  },
+  "allowScripts": {
+    "pnpm": true
+  }
+}

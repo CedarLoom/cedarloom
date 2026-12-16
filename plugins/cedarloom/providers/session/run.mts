@@ -8,6 +8,23 @@ import { fileURLToPath } from 'node:url';
 // The providers that ship in this folder, each as <name>.mts.
 export const PROVIDERS = ['plain', 'terminal', 'orca'];
 
+// The capability flags a session provider's `capabilities --agent <agent>` prints, each true or false.
+export const CAPABILITY_KEYS = ['permissionMode', 'plugins', 'worktreesBesideClone', 'terminalCommand', 'needsYou', 'limit', 'link'] as const;
+export type Capabilities = Record<(typeof CAPABILITY_KEYS)[number], boolean>;
+
+// A worker's own session link in a provider's status: the tool's session id and a shell command that shows it.
+export type SessionLink = { id: string; open: string };
+
+// Parses a provider's capabilities JSON object; throws if any key is missing or not a boolean.
+export function parseCapabilities(raw: unknown): Capabilities {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error('capabilities printed no JSON object');
+  const obj = raw as Record<string, unknown>;
+  for (const key of CAPABILITY_KEYS) {
+    if (typeof obj[key] !== 'boolean') throw new Error(`capabilities: ${key} must be true or false`);
+  }
+  return Object.fromEntries(CAPABILITY_KEYS.map((key) => [key, obj[key] as boolean])) as Capabilities;
+}
+
 // The program and its leading arguments: a name of PROVIDERS runs its provider here, a .mts, .mjs or .js path runs with this Node.js,
 // any other path as an executable. Throws when there is nothing to run.
 export function command(provider: string): [string, string[]] {

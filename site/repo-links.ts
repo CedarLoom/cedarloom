@@ -7,17 +7,23 @@ type File = {path: string};
 // Repository docs served as reference pages, by path from the repository root.
 export const referencePages: Record<string, {slug: string; title?: string; sidebar_label?: string}> = {
   'README.md': {slug: '/reference', title: 'Get started', sidebar_label: 'Get started'},
-  'docs/plugins.md': {slug: '/reference/plugins'},
+  'docs/plugins/index.md': {slug: '/reference/plugins'},
+  'docs/plugins/rules.md': {slug: '/reference/plugins/rules', sidebar_label: 'Working rules, output style and mishap log'},
+  'docs/plugins/questions.md': {slug: '/reference/plugins/questions', sidebar_label: 'Terminal and owner questions'},
+  'docs/plugins/github.md': {slug: '/reference/plugins/github', sidebar_label: 'GitHub'},
+  'docs/plugins/bench.md': {slug: '/reference/plugins/bench', sidebar_label: 'Bench'},
+  'docs/plugins/claude-code.md': {slug: '/reference/plugins/claude-code', sidebar_label: 'Claude Code settings'},
   'docs/skills.md': {slug: '/reference/skills'},
   'docs/workflow.md': {slug: '/reference/workflow'},
   'docs/review-loop.md': {slug: '/reference/review-loop'},
   'docs/questions.md': {slug: '/reference/questions'},
   'docs/working-rules.md': {slug: '/reference/working-rules'},
-  'docs/watcher.md': {slug: '/reference/watcher'},
-  'docs/watcher-start-order.md': {slug: '/reference/watcher-start-order', sidebar_label: 'Start order and limits'},
-  'docs/watcher-follow-ups.md': {slug: '/reference/watcher-follow-ups', sidebar_label: 'Follow-ups and merges'},
-  'docs/watcher-scheduled.md': {slug: '/reference/watcher-scheduled', sidebar_label: 'Scheduled work'},
-  'docs/watcher-config.md': {slug: '/reference/watcher-config', sidebar_label: 'Config'},
+  'docs/watcher/index.md': {slug: '/reference/watcher'},
+  'docs/watcher/start-order.md': {slug: '/reference/watcher/start-order', sidebar_label: 'Start order and limits'},
+  'docs/watcher/follow-ups.md': {slug: '/reference/watcher/follow-ups', sidebar_label: 'Follow-ups and merges'},
+  'docs/watcher/scheduled.md': {slug: '/reference/watcher/scheduled', sidebar_label: 'Scheduled work'},
+  'docs/watcher/config.md': {slug: '/reference/watcher/config', sidebar_label: 'Config'},
+  'docs/providers/index.md': {slug: '/reference/providers'},
   'docs/providers/session.md': {slug: '/reference/providers/session'},
   'docs/stack.md': {slug: '/reference/stack'},
   'docs/development.md': {slug: '/reference/development'},
@@ -37,7 +43,7 @@ export const repoRef = ({next, releaseTag}: {next: boolean; releaseTag?: string}
 export function repoLinks({root, repo, ref}: {root: string; repo: string; ref: string}) {
   const rewrite = (url: string, file: File): string => {
     if (/^([a-z][a-z0-9+.-]*:|#|\/)/i.test(url)) return url;
-    const [path, hash = ''] = url.split('#');
+    const [path = '', hash = ''] = url.split('#');
     const target = resolve(dirname(file.path), path);
     const fromRoot = relative(root, target);
     if (fromRoot in referencePages) return url;

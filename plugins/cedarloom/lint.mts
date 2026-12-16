@@ -2,13 +2,13 @@
 // Lints a repository's agent instruction files offline: skill, agent and command front matter keys, values and names, scorer files, dead
 // links, anchors, @imports and backticked paths, a CLAUDE.md beside an AGENTS.md it does not import, long files, package scripts
 // and package managers their commands name, and dangerous commands. It reads the files of `include` in .github/token-budget.json,
-// else the default instruction files (skills/audit/token-budget.mts), and the hooks of the project settings and of each plugin.
+// else the default instruction files (skills/audit/scripts/token-budget.mts), and the hooks of the project settings and of each plugin.
 // Usage: node lint.mts [<repository folder>] [--json]   (USAGE below; exit 0 clean or only warnings, 1 errors, 2 usage error
 // or a failure such as git's)
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AGENT, COMMAND, deadRefs, importsOf, linesOf, links, loadConfig, PLUGIN_ROOT, prose, repoFiles, RULE, scope, SKILL, type Config } from './skills/audit/token-budget.mts';
+import { AGENT, COMMAND, deadRefs, importsOf, linesOf, links, loadConfig, PLUGIN_ROOT, prose, repoFiles, RULE, scope, SKILL, type Config } from './skills/audit/scripts/token-budget.mts';
 
 const USAGE = `node lint.mts [<repository folder>] [--json]
   checks the agent instruction files of the folder (the current one by default); --json prints
@@ -48,6 +48,8 @@ export function readFrontMatter(text: string): FrontMatter | { error: string } {
   const fm: FrontMatter = { fields: record(), lines: record(), blocks: record() };
   let key: string | undefined;
   for (const [i, line] of (match[1] ?? '').split('\n').entries()) {
+    // A block scalar keeps its blank and indented # lines: they are its text, not comments.
+    if (key && /^[|>]/.test(fm.fields[key] as string) && /^(?:[ \t]|$)/.test(line)) { (fm.blocks[key] ??= []).push(line); continue; }
     if (/^\s*(#|$)/.test(line)) continue;
     if (key && /^(?:\s|-(?:\s|$))/.test(line)) { (fm.blocks[key] ??= []).push(line); continue; }
     const kv = /^([A-Za-z][\w-]*):(?:[ \t]+(.*?))?[ \t]*$/.exec(line);
@@ -117,11 +119,22 @@ const read = (fields: Fields, key: string) => {
   return typeof raw === 'string' ? scalar(raw) : undefined;
 };
 
-// Whether a key holds a value: a block, a value the reader leaves unread, or a non-empty one.
+// A field's text; a block scalar by its lines without their indentation or trailing blank lines, a folded one (>) joining
+// lines with a space and keeping each blank line as a line break, as YAML folds it.
+const fieldText = (fm: FrontMatter, key: string) => {
+  const raw = fm.fields[key];
+  if (typeof raw !== 'string' || !/^[|>]/.test(raw)) return read(fm.fields, key);
+  const lines = (fm.blocks[key] ?? []).map((l) => l.trim());
+  while (lines.at(-1) === '') lines.pop();
+  return raw[0] === '|' ? lines.join('\n') : lines.map((l) => l || '\n').join(' ').replace(/ ?\n ?/g, '\n');
+};
+
+// Whether a key holds a value: a block scalar with text, a nested block, a value the reader leaves unread, or a non-empty one.
 const filled = (fm: FrontMatter, key: string) => {
   const raw = fm.fields[key];
   if (raw === undefined) return false;
-  return typeof raw !== 'string' || Boolean(fm.blocks[key]) || /^[[{|>]/.test(raw) || scalar(raw) !== '';
+  if (typeof raw === 'string' && /^[|>]/.test(raw)) return fieldText(fm, key)!.trim() !== '';
+  return typeof raw !== 'string' || Boolean(fm.blocks[key]) || /^[[{]/.test(raw) || scalar(raw) !== '';
 };
 
 // Whether a flow collection, over one or more lines, closes its brackets outside quotes and comments, with at most a comment after.
@@ -158,9 +171,7 @@ const flagFindings = (file: string, fm: FrontMatter, rule: string) => ['disable-
 });
 
 const tooLong = (file: string, fm: FrontMatter, rule: string) => {
-  const raw = fm.fields['description'];
-  // A block scalar, measured by its lines without their indentation.
-  const value = typeof raw === 'string' && /^[|>]/.test(raw) ? (fm.blocks['description'] ?? []).map((l) => l.trim()).join(raw[0] === '|' ? '\n' : ' ') : read(fm.fields, 'description');
+  const value = fieldText(fm, 'description');
   return (value?.length ?? 0) > 1024 ? [error(rule, file, fm.lines['description'] ?? null, 'description longer than 1024 characters')] : [];
 };
 
@@ -177,6 +188,10 @@ export function skillFindings(file: string, text: string, folder: string): Findi
   const name = read(fm.fields, 'name');
   if (name !== undefined && (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) || name.length > 64)) out.push(warning('skill-name', file, at('name'), 'name must be at most 64 lowercase letters, digits and hyphens in the Agent Skills format'));
   if (name !== undefined && name !== folder) out.push(warning('skill-name', file, at('name'), `name "${name}" differs from the folder "${folder}", which the Agent Skills format requires`));
+  // Claude Code falls back to the folder and the first paragraph; the Agent Skills format requires both fields.
+  for (const key of ['name', 'description']) if (!filled(fm, key)) out.push(warning(key === 'name' ? 'skill-name' : 'skill-value', file, at(key), `${key} missing, which the Agent Skills format requires`));
+  const compatibility = fieldText(fm, 'compatibility');
+  if (compatibility !== undefined && (!compatibility.trim() || compatibility.length > 500)) out.push(warning('skill-value', file, at('compatibility'), 'compatibility must be 1 to 500 characters in the Agent Skills format'));
   // Hidden from the / menu and closed to the model: nobody can start it (https://code.claude.com/docs/en/skills).
   if (fm.fields['user-invocable'] === 'false' && fm.fields['disable-model-invocation'] === 'true')
     out.push(error('skill-value', file, at('user-invocable'), 'user-invocable: false with disable-model-invocation: true leaves no way to start the skill'));

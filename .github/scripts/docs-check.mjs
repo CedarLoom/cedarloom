@@ -3,7 +3,7 @@
 //   file or folder. A token counts as a repository path when its first folder is tracked at the repository root, beside the
 //   file, or (in a plugin) at the plugin's root; it holds when the whole path is tracked from one of them. A path under .cedarloom/,
 //   the folder CedarLoom writes in a clone, is not checked,
-// - a command of the CLI's usage text that the command table of cli/README.md does not list, or a row there for a command
+// - a command of the CLI's usage text that no command heading of cli/README.md names, or a heading there for a command
 //   the usage text does not have,
 // - a page in docs/ that no other tracked Markdown page links, by relative path or GitHub URL, and the site does not publish.
 // Usage: node .github/scripts/docs-check.mjs [<repository folder>]
@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { linesOf, links, pathOf, prose } from '../../plugins/cedarloom/skills/audit/token-budget.mts';
+import { linesOf, links, pathOf, prose } from '../../plugins/cedarloom/skills/audit/scripts/token-budget.mts';
 import { isMain } from './main.mjs';
 
 // Paths the docs name in a repository CedarLoom works in, or in a plugin folder or a build, not in this repository.
@@ -29,7 +29,8 @@ export function pathFindings(tracked, read) {
   const folders = new Set(tracked.flatMap((f) => [...f.matchAll(/\//g)].map((m) => f.slice(0, m.index))));
   const exists = (p) => files.has(p) || folders.has(p);
   return tracked.filter((f) => SCANNED.test(f)).flatMap((file) => {
-    const bases = ['', posix.dirname(file), ...(/^plugins\/[^/]+/.exec(file) ?? [])];
+    // Skill text names its files from the skill root (https://agentskills.io/specification#file-references).
+    const bases = ['', posix.dirname(file), ...(/^plugins\/[^/]+/.exec(file) ?? []), ...(/^plugins\/[^/]+\/skills\/[^/]+/.exec(file) ?? [])];
     return [...prose(linesOf(read(file)))].flatMap(([line, text]) => [...text.matchAll(/`([^`\s]+)`/g)].flatMap(([, token]) => {
       const path = pathOf(token);
       if (!PATH.test(path) || ELSEWHERE.has(path) || path.startsWith('.cedarloom/')) return [];
@@ -53,9 +54,9 @@ export function commandFindings(usage, readme) {
   // A usage line starts with two spaces, then the syntax up to two spaces; its wrapped description lines start deeper.
   const used = new Set(usage.split('\n').slice(1).flatMap((l) => commandNames(/^ {2}(\S.*?)(?: {2,}|$)/.exec(l)?.[1] ?? '')));
   const lines = linesOf(readme);
-  const rows = lines.flatMap((l, i) => commandNames((/^\| `cedarloom ([^`]*)`/.exec(l)?.[1] ?? '').replaceAll('\\|', '|')).map((name) => [name, i + 1]));
+  const rows = lines.flatMap((l, i) => commandNames(/^#{2,4} `cedarloom ([^`]*)`/.exec(l)?.[1] ?? '').map((name) => [name, i + 1]));
   const listed = new Set(rows.map(([name]) => name));
-  const header = lines.findIndex((l) => /^\|\s*Command\s*\|/.test(l)) + 1 || 1;
+  const header = lines.findIndex((l) => /^## Commands\s*$/.test(l)) + 1 || 1;
   return [
     ...[...used].filter((name) => !listed.has(name)).map((name) => `cli/README.md:${header}: lists no \`cedarloom ${name}\` of the CLI's usage text`),
     ...rows.filter(([name]) => !used.has(name)).map(([name, line]) => `cli/README.md:${line}: \`cedarloom ${name}\` is not in the CLI's usage text`),

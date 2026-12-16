@@ -8,7 +8,7 @@ const sidebars: SidebarsConfig = {
     {
       type: 'category',
       label: 'Concepts',
-      items: ['site/docs/concepts', 'site/docs/principles', 'site/docs/skills', 'site/docs/lifecycle', 'site/docs/settings'],
+      items: ['site/docs/concepts', 'site/docs/principles', 'site/docs/skills', 'site/docs/lifecycle', 'site/docs/settings', 'site/docs/extensions'],
     },
     'cli/README',
     {
@@ -22,7 +22,12 @@ const sidebars: SidebarsConfig = {
       label: 'In depth',
       items: [
         'README',
-        'docs/plugins',
+        {
+          type: 'category',
+          label: 'The plugin',
+          link: {type: 'doc', id: 'docs/plugins/index'},
+          items: ['docs/plugins/rules', 'docs/plugins/questions', 'docs/plugins/github', 'docs/plugins/bench', 'docs/plugins/claude-code'],
+        },
         'docs/skills',
         'docs/workflow',
         'docs/review-loop',
@@ -31,10 +36,15 @@ const sidebars: SidebarsConfig = {
         {
           type: 'category',
           label: 'The watcher',
-          link: {type: 'doc', id: 'docs/watcher'},
-          items: ['docs/watcher-start-order', 'docs/watcher-follow-ups', 'docs/watcher-scheduled', 'docs/watcher-config'],
+          link: {type: 'doc', id: 'docs/watcher/index'},
+          items: ['docs/watcher/start-order', 'docs/watcher/follow-ups', 'docs/watcher/scheduled', 'docs/watcher/config'],
         },
-        'docs/providers/session',
+        {
+          type: 'category',
+          label: 'Providers',
+          link: {type: 'doc', id: 'docs/providers/index'},
+          items: ['docs/providers/session'],
+        },
         'docs/stack',
         'docs/development',
         'docs/authoring',

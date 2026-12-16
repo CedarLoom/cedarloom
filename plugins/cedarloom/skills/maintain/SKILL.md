@@ -1,17 +1,16 @@
 ---
 name: maintain
-description: "Runs a full, incremental, targeted, recurring or audit-only optimization and hardening pass over a repository: dead code, duplicates, dependencies, architecture, tests, performance, security, reliability, build and CI, docs and instruction drift, hygiene. Resumes from a local coverage ledger."
+description: "Runs a full, incremental, targeted, recurring or audit-only optimization and hardening pass over a repository, from dead code and dependencies to tests, security, CI and docs drift, resuming from a coverage ledger. Use when asked, on a clean working tree; a run nobody can answer audits only."
 disable-model-invocation: true
 disallowed-tools: "Edit Write NotebookEdit"
 argument-hint: "[full | incremental <categories, paths> | targeted <problem> | recurring | resume] [audit-only] [conservative | balanced | extensive] [once | <n> passes | converge]"
 metadata:
-  when: "On request, on a clean working tree. A run nobody can answer audits only."
   writes: "Nothing until you approve the findings (Edit and Write are off), apart from the project's local knowledge base (verdicts, coverage ledger, baseline) and the `.cedarloom/knowledge/` line in `.git/info/exclude` that keeps it local; then the commits of each approved change under `workflow`."
 ---
 
 # Maintaining repositories
 
-Read only until the findings are approved. Start on a clean tree (`git status --porcelain` prints nothing; else stop and say so) and note `git rev-parse HEAD`. Read the project's local knowledge base first and write it back as [knowledge.md](knowledge.md) says.
+Read only until the findings are approved. Start on a clean tree (`git status --porcelain` prints nothing; else stop and say so) and note `git rev-parse HEAD`. Read the project's local knowledge base first and write it back as [knowledge.md](references/knowledge.md) says.
 
 ## Settings
 
@@ -27,17 +26,17 @@ A setting missing: ask once for all of them, recommending `full`, `balanced`, `c
 
 Run each one the mode selects and the repository supports; read a reference file only when its category runs.
 
-- `cleanup`: a code audit skill, when installed; then duplicated code, unused files, exports, options and dependencies with the stack's tools from [tools.md](tools.md), each finding read in the code.
-- `architecture`: cycles, shallow or forwarding modules, one source of truth, semantic duplicates, documented against actual structure: [architecture.md](architecture.md).
-- `dependencies`: advisories, grouped updates and their changelogs: [dependencies.md](dependencies.md).
+- `cleanup`: a code audit skill, when installed; then duplicated code, unused files, exports, options and dependencies with the stack's tools from [tools.md](references/tools.md), each finding read in the code.
+- `architecture`: cycles, shallow or forwarding modules, one source of truth, semantic duplicates, documented against actual structure: [architecture.md](references/architecture.md).
+- `dependencies`: advisories, grouped updates and their changelogs: [dependencies.md](references/dependencies.md).
 - `pins` that no update bot covers (`pkg@x.y.z` in docs, scripts, Dockerfiles): compare each with the newest release that is at least 3 days old. List the bumps (package, pinned, newest). Each accepted bump changes every occurrence on a branch. Recorded benchmark or release pins stay.
 - `debt`: each `shortcut:` comment is still valid, upgraded, or becomes an issue (a debt-ledger skill lists them, when installed).
-- `performance`: measured hot paths: [performance.md](performance.md).
-- `hardening`: security and reliability: [hardening.md](hardening.md).
-- `build`: build, tooling and CI: [build.md](build.md).
+- `performance`: measured hot paths: [performance.md](references/performance.md).
+- `hardening`: security and reliability: [hardening.md](references/hardening.md).
+- `build`: build, tooling and CI: [build.md](references/build.md).
 - `docs`: the `drift` audit of this plugin's audit skill: follow [its steps](../audit/SKILL.md) with the target `drift`.
 - `instructions`: the `instructions` audit of the same skill. Where your agent notes name a skill audit command, run it too.
-- `tests`, last because it is the longest: speed, flakiness and a mutation audit: [test-audit.md](test-audit.md). It sets the time and memory bounds for the run.
+- `tests`, last because it is the longest: speed, flakiness and a mutation audit: [test-audit.md](references/test-audit.md). It sets the time and memory bounds for the run.
 - `hygiene`: merged branches and worktrees, stopped containers, tickets in the project's tracker that the merged work already closed. Open requests and sessions that went sideways: suggest a triage skill and a retro skill, when installed; the user starts them.
 
 A tool that is missing and cannot be installed is not a failed pass: do that part by reference search and reading, and say so in the report.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { initRepo } from './git-repo.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -33,7 +33,7 @@ const monitor = (on) => {
   return home;
 };
 const ON = monitor(true);
-const spawn = (home, args, env = {}) => spawnSync(process.execPath, [SCRIPT, '--since', 'all', '--json', ...args], { env: { ...process.env, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME, XDG_CONFIG_HOME: home, XDG_STATE_HOME: join(HOME, 'state'), ...env }, encoding: 'utf8' });
+const spawn = (home, args, env = {}) => spawnSync(process.execPath, [SCRIPT, '--since', 'all', '--json', ...args], { env: { ...process.env, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME, XDG_CONFIG_HOME: home, XDG_STATE_HOME: join(HOME, 'state'), ...env }, encoding: 'utf8', timeout: 60_000 });
 const scan = (...args) => {
   const r = spawn(ON, args);
   assert.equal(r.status, 0, r.stderr);
@@ -166,6 +166,34 @@ test('scan: --worktree keeps the sessions of one working folder, their tokens pe
   assert.deepEqual(JSON.parse(r.stdout).tokens.map((t) => `${t.agent} ${t.account} ${t.input_tokens}`), ['claude ba36a4edd92d 10', 'claude e19576827aa4 50', 'claude e19576827aa4 5']);
 });
 
+test('scan reads sandboxed job sessions', () => {
+  const root = mkdtempSync(join(tmpdir(), 'scan-sandbox-'));
+  const home = (job) => join(root, 'state', 'cedarloom', 'session', 'plain', job, 'home');
+  const session = (folder, id) => {
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, `${id}.jsonl`), `${JSON.stringify({ type: 'assistant', cwd: '/w/job-1', timestamp: '2026-12-02T08:00:00.000Z', message: { id: `m-${id}`, model: 'claude-opus-5-5', content: [], usage: { input_tokens: 10, output_tokens: 1 } } })}\n`);
+  };
+  const claude = join(home('job-1'), '.claude');
+  session(join(claude, 'projects', '-w-job-1'), 's1');
+  // What other workers made of their homes counts nothing and stops nothing: a projects file, a FIFO session and links out of the job.
+  mkdirSync(join(home('job-2'), '.claude'), { recursive: true });
+  writeFileSync(join(home('job-2'), '.claude', 'projects'), '');
+  mkdirSync(join(home('job-3'), '.claude', 'projects', '-w-job-1'), { recursive: true });
+  assert.equal(spawnSync('mkfifo', [join(home('job-3'), '.claude', 'projects', '-w-job-1', 's3.jsonl')]).status, 0);
+  session(join(root, 'outside', 'projects', '-w-job-1'), 's4');
+  mkdirSync(home('job-4'), { recursive: true });
+  symlinkSync(join(root, 'outside'), join(home('job-4'), '.claude'));
+  mkdirSync(join(home('job-5'), '.claude', 'projects'), { recursive: true });
+  symlinkSync(join(root, 'outside', 'projects', '-w-job-1'), join(home('job-5'), '.claude', 'projects', '-w-job-1'));
+  // The second run has the job's config folder as CLAUDE_CONFIG_DIR, as inside the sandbox: reached twice, it counts once.
+  for (const config of [join(root, 'none'), claude]) {
+    const r = spawn(ON, ['--agent', 'claude'], { CLAUDE_CONFIG_DIR: config, XDG_STATE_HOME: join(root, 'state') });
+    assert.equal(r.status, 0, r.stderr);
+    const report = JSON.parse(r.stdout);
+    assert.deepEqual([report.files, report.sessions, report.tokens.map((t) => `${t.session} ${t.input_tokens}`)], [1, 1, ['s1 10']]);
+  }
+});
+
 test('scan: --temp keeps the sessions below the temporary folder as reviewer rows, their subagents too, on any agent, beside those of --worktree and --agent', () => {
   const root = mkdtempSync(join(tmpdir(), 'scan-temp-'));
   const transcript = (cwd, input, session, sub = '') => {
@@ -206,7 +234,7 @@ test('scan ci wait: a foreground call that watches CI counts from its call to it
   const write = (file, lines) => writeFileSync(file, lines.map((l) => `${JSON.stringify(l)}\n`).join(''));
   write(join(folder, 's1.jsonl'), [
     call('t1', '2026-12-02T08:00:00.000Z', 'gh pr checks 5 --watch --interval 30', false), result('t1', '2026-12-02T08:03:00.000Z'),
-    call('t2', '2026-12-02T08:10:00.000Z', "node '/p/skills/workflow/wait-checks.mts' 5 -R o/r", false), result('t2', '2026-12-02T08:12:30.000Z'),
+    call('t2', '2026-12-02T08:10:00.000Z', "node '/p/skills/workflow/scripts/wait-checks.mts' 5 -R o/r", false), result('t2', '2026-12-02T08:12:30.000Z'),
     call('t3', '2026-12-02T08:20:00.000Z', 'gh run watch 7 --exit-status', true), result('t3', '2026-12-02T08:20:01.000Z'),
     call('t4', '2026-12-02T08:30:00.000Z', 'npm test', false), result('t4', '2026-12-02T08:40:00.000Z'),
     call('t7', '2026-12-02T08:41:00.000Z', "printf '%s\\n' 'gh run watch 7'; sleep 60", false), result('t7', '2026-12-02T08:42:00.000Z'),

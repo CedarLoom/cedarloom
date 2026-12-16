@@ -1,9 +1,8 @@
 ---
 name: audit
-description: "Audits instructions, docs, code or doc drift, reporting findings with file and line evidence; fix applies each on approval."
+description: "Audits instructions, docs, code or doc drift with file and line evidence; fix applies findings on approval. Use when asked, or before a cleanup or release."
 argument-hint: "[fix] <path | instructions | docs | drift [path] | code> [token budget]"
 metadata:
-  when: "On request, before a cleanup or a release, after instruction files or docs grew, or after you wrote or changed a rule file. With fix: after an audit, or when instruction files or docs are above a token budget."
   writes: "Report: nothing, a numbered list of findings in the conversation. Fix: the approved cuts and diffs in the working tree, uncommitted; the protect list, the baseline and, for a target outside the default, include in .github/token-budget.json; a cut plan in a temporary folder."
 ---
 
@@ -17,7 +16,7 @@ When it returns, give the findings with the action `remove` to a second fresh re
 
 ## Fix mode
 
-Read [fix.md](fix.md) and follow it in the session. Only fix mode edits files, each change after its approval.
+Read [fix.md](references/fix.md) and follow it in the session. Only fix mode edits files, each change after its approval.
 
 ## Rules
 
@@ -32,12 +31,12 @@ Read [fix.md](fix.md) and follow it in the session. Only fix mode edits files, e
 
 ## Steps
 
-1. Scope. From the repository root (`git rev-parse --show-toplevel`), list the files of the target (`git ls-files --cached --others --exclude-standard -- <target>`, for `drift` the docs path after it, else the scope of [drift](drift.md); a file named as the target counts even when git ignores it; a tracked file deleted in the working tree is left out) and pick the lens. Read only the lens you use.
-   - [instructions](instructions.md): CLAUDE.md, AGENTS.md, rule files, skills, agents, commands, prompts, hook configuration.
-   - [docs](docs.md): READMEs, `docs/`, guides, templates.
-   - [drift](drift.md): the code claims in docs, against the code.
-   - [code](code.md): source and tests.
-2. Measure (instructions, docs and drift). From the repository root, run `node <skill folder>/token-budget.mts measure`, for a path target with the instruction files and docs of step 1 as arguments so that its total is theirs, and the same script with `check`. For instructions, also run `node <skill folder>/../../lint.mts`: front matter, imports, dead references, long files, hooks, package scripts and managers, and dangerous commands. Their output is input for step 4, not findings yet.
+1. Scope. From the repository root (`git rev-parse --show-toplevel`), list the files of the target (`git ls-files --cached --others --exclude-standard -- <target>`, for `drift` the docs path after it, else the scope of [drift](references/drift.md); a file named as the target counts even when git ignores it; a tracked file deleted in the working tree is left out) and pick the lens. Read only the lens you use.
+   - [instructions](references/instructions.md): CLAUDE.md, AGENTS.md, rule files, skills, agents, commands, prompts, hook configuration.
+   - [docs](references/docs.md): READMEs, `docs/`, guides, templates.
+   - [drift](references/drift.md): the code claims in docs, against the code.
+   - [code](references/code.md): source and tests.
+2. Measure (instructions, docs and drift). From the repository root, run `node <skill folder>/scripts/token-budget.mts measure`, for a path target with the instruction files and docs of step 1 as arguments so that its total is theirs, and the same script with `check`. For instructions, also run `node <skill folder>/../../lint.mts`: front matter, imports, dead references, long files, hooks, package scripts and managers, and dangerous commands. Their output is input for step 4, not findings yet.
 3. Read every file in scope in full, with line numbers. Do not audit from a summary or from an earlier read.
 4. Collect candidates with the patterns of the lens.
 5. Verify each candidate before it becomes a finding. Drop what fails.

@@ -19,6 +19,7 @@ initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/r.git');
 // mode (exit 3); every other one runs. Job "denied" ended after its agent denied its file reads.
 const providerScript = join(root, 'provider.mjs');
 writeFileSync(providerScript, `const args = process.argv.slice(2);
+if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true })); process.exit(0); }
 const agent = args[args.indexOf('--agent') + 1];
 if ((args[0] === 'start' || args[0] === 'continue') && agent === 'antigravity') {
   console.error('refused start: agy says --mode auto is not available for this account, and its default mode lets a headless worker read no file');
@@ -49,7 +50,7 @@ esac
 process.env.PATH = `${bin}:${process.env.PATH}`;
 
 const { cycle } = await import('../watcher/cedarloom.mts');
-const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Set(), machine: { incident: null } });
+const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 const jobs = () => JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
 // One cycle, its log lines kept out of the test output.
 const run = (m) => {
@@ -88,7 +89,7 @@ test('watcher refused start: a job waiting after its usage limit whose every can
   const role = { build: { candidates: [{ agent: 'antigravity', model: 'gemini-x-high' }] } };
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'gone', sessionProvider: providerScript, repo: 'o/x', pr: 9, followUp: true, branch: 'feat/9-x', agent: 'claude', role, limited: true, outcome: true, started: new Date().toISOString() }]));
   const m = memory();
-  m.refused.add('antigravity');
+  m.refused.set('antigravity', 'refused start');
   run(m);
   assert.deepEqual(jobs().filter((j) => j.repo === 'o/x').map((j) => [j.job, j.stuck]), [['gone', true]]);
 });

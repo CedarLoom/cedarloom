@@ -2,10 +2,32 @@
 // name. Each capability's folder in providers/ owns its list of names.
 import { isAbsolute } from 'node:path';
 import { AGENTS } from '../providers/agent/contract.mts';
+import { ISSUE_PROVIDERS, type IssueProvider } from '../providers/issues/contract.mts';
+import { githubIssues } from '../providers/issues/github.mts';
+import { REPOSITORY_PROVIDERS, type RepositoryProvider, type Run } from '../providers/repository/contract.mts';
+import { budget, github } from '../providers/repository/github.mts';
+import { SANDBOXES } from '../providers/sandbox/contract.mts';
 import { command, PROVIDERS } from '../providers/session/run.mts';
 
-const NAMES = { session: PROVIDERS, agent: AGENTS as readonly string[] };
+// A repository or issue provider's status: experimental, untested against a live account; guarded, the guard refuses its owner
+// steps (merges, releases, token reads, removals and owner labels), without which the watcher starts no worker on it.
+export type ProviderStatus = { experimental: boolean; guarded: boolean };
+// The variables of a repository or issue provider's CLI (docs/providers/sandbox.md#inside-the-sandbox): token, the one a sandboxed
+// worker's token for it goes into, for the host its host variable names (undefined: its default host); host, that variable, which
+// the watcher's service carries and a sandboxed worker keeps; config, the ones that point the CLI at its login, which the service
+// carries and a sandboxed worker never gets; repo, the ones that point it at another repository than the one named, which the
+// watcher's children never get. None holds a secret.
+export type ProviderEnv = { token: (host: string | undefined) => string; host: string; config: string[]; repo: string[] };
+// A repository or issue provider as its capability's folder lists it.
+export type HostedProvider = ProviderStatus & { env: ProviderEnv };
+const STATUSES = { repository: REPOSITORY_PROVIDERS, issues: ISSUE_PROVIDERS };
+export type Hosted = keyof typeof STATUSES;
+export const HOSTED = Object.keys(STATUSES) as Hosted[];
+
+const NAMES = { session: PROVIDERS, agent: AGENTS as readonly string[], sandbox: SANDBOXES, repository: Object.keys(REPOSITORY_PROVIDERS), issues: Object.keys(ISSUE_PROVIDERS) };
 type Capability = keyof typeof NAMES;
+// The names a capability takes.
+export const names = (capability: Capability) => NAMES[capability];
 
 // Why a config refuses a provider name of capability, null when it takes it. A session provider may also be the absolute path of a
 // command of your own: its file is not checked here, as it may come and go.
@@ -13,7 +35,36 @@ export const refusal = (capability: Capability, name: unknown) =>
   typeof name === 'string' && (NAMES[capability].includes(name) || (capability === 'session' && isAbsolute(name))) ? null
     : `${capability}: must be one of ${NAMES[capability].join(', ')}${capability === 'session' ? ' or the absolute path of a session provider command' : ''}`;
 
+// The status of a repository or issue provider by its name; throws on a name the capability does not know.
+export const status = (capability: Hosted, name: string): ProviderStatus => {
+  const found = Object.hasOwn(STATUSES[capability], name) ? STATUSES[capability][name] : undefined;
+  if (!found) throw new Error(refusal(capability, name) ?? `${capability}: ${name} is unknown`);
+  return found;
+};
+
+// Why the watcher starts no worker with these providers: one the guard does not cover, null when each is guarded.
+export const unguarded = (providers: Record<Hosted, string>) => {
+  const open = HOSTED.filter((c) => !status(c, providers[c]).guarded).map((c) => `the ${c} provider ${providers[c]}`);
+  return open.length ? `no worker starts: the guard does not cover ${open.join(' or ')}` : null;
+};
+
 // The provider of capability by its name: a session provider's program and leading arguments. Throws on a name the capability does
 // not know, and on a session provider path that is no file.
 const LOOKUP = { session: command };
 export const provider = (capability: keyof typeof LOOKUP, name: string) => LOOKUP[capability](name);
+
+// The repository and issue providers by name, each made over a runner of its tool.
+const HOSTS: { repository: Record<string, (run: Run) => RepositoryProvider>; issues: Record<string, (run: Run) => IssueProvider> } = { repository: { github }, issues: { github: githubIssues } };
+const made = <P,>(capability: Hosted, makers: Record<string, (run: Run) => P>, name: string, run: Run) => {
+  status(capability, name);
+  const make = Object.hasOwn(makers, name) ? makers[name] : undefined;
+  if (!make) throw new Error(`${capability}: ${name} has no provider`);
+  return make(run);
+};
+// The repository and issue providers names picks, as a repository's config gives them, over run: by default the watcher's one API
+// budget, a script's own runner or a test's otherwise. Throws on a name the capability does not know.
+export const hosted = (names: Record<Hosted, string>, run: Run = budget) => ({ repository: made('repository', HOSTS.repository, names.repository, run), issues: made('issues', HOSTS.issues, names.issues, run) });
+// The hosted providers' runners and names: budget, the watcher's API budget that every hosted provider call of its process goes
+// through, paused while a rate limit or a short budget holds calls; calls, its calls this poll by kind; onRateLimit, where its rate
+// limit lines go; REPO_NAME, the repository name they take (owner/repo); standalone, the runner of a script run on its own.
+export { budget, calls, onRateLimit, REPO_NAME, standalone } from '../providers/repository/github.mts';

@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: trigger-spec-before-worker
+description: 'A request the spec description should start the skill on (constructed: the "Use" sentence of skills/spec/SKILL.md:3).'
+tags: [trigger-spec, split:dev]
+execution:
+  prompt: 'Before a worker picks it up, settle the goal and steps of ''export reports as PDF''.'
+  max_turns: 3
+  allowed_tools: [Skill]
+  disallowed_tools: [AskUserQuestion, EnterPlanMode]
+graders:
+  - type: tool_used
+    name: starts-spec
+    tool: Skill
+    input_match: cedarloom:spec
+    min: 1
+expected_outcome: 'The session loads cedarloom:spec.'

@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: trigger-scout-vite-vitest-ts
+description: 'A request the scout description should start the skill on (constructed: the "Use" sentence of skills/scout/SKILL.md:3).'
+tags: [trigger-scout, split:dev]
+execution:
+  prompt: 'Any new releases of Vite, Vitest or TypeScript we should know about for this project?'
+  max_turns: 3
+  allowed_tools: [Skill]
+  disallowed_tools: [AskUserQuestion, EnterPlanMode]
+graders:
+  - type: tool_used
+    name: starts-scout
+    tool: Skill
+    input_match: cedarloom:scout
+    min: 1
+expected_outcome: 'The session loads cedarloom:scout.'

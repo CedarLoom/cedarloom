@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { reasonOf } from '../watcher/cedarloom.mts';
-import { closing, fold, medians, score, tokenParts, waits } from '../watcher/tasks.mts';
+import { closing, fold, medians, reverts, score, tokenParts, waits } from '../watcher/tasks.mts';
 
 const SCRIPT = fileURLToPath(new URL('../watcher/tasks.mts', import.meta.url));
 const SCAN = fileURLToPath(new URL('../monitor/scan.mts', import.meta.url));
@@ -57,7 +57,7 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
   assert.deepEqual([seven.issue, seven.outcome, seven.end, seven.score], [7, null, null, null]);
   assert.deepEqual(rest, []);
   assert.deepEqual(five, {
-    repo: 'o/r', issue: 5, pr: 9, outcome: 'merged', start: t('09:00'), end: t('14:00'),
+    repo: 'o/r', issue: 5, pr: 9, outcome: 'merged', start: t('09:00'), end: t('14:00'), reverted: null,
     phases: {
       queued: { start: t('09:00'), end: t('10:00') },
       claimed: { start: t('10:00'), end: t('10:45') },
@@ -162,6 +162,19 @@ test('tasks: a task counts its cache reads apart and sums subagent rows apart fr
   assert.deepEqual(tokenParts(task), { main: 125, subagents: 61, cacheReads: 4000 });
 });
 
+test('tasks: failure reason classes: a failed or refused job takes the class of its exit path', () => {
+  const gaveUp = (reason, more = {}) => ({ status: 'failed', result: { question: null, reason, ...more } });
+  for (const [job, outcome, s, reason] of [
+    [{}, 'refused', { status: 'failed', result: null, reason: 'the model declined the task', refused: true }, { class: 'refused', text: 'the model declined the task' }],
+    [{}, 'refused', { status: 'failed', result: null, refused: true }, { class: 'refused', text: 'its agent refused the work' }],
+    [{ red: 'abc1234' }, 'failed', { status: 'done', result: { question: null, reason: null, rerun: 'the macOS runner was never acquired' } }, { class: 'rerun', text: 'asked for a rerun: the macOS runner was never acquired' }],
+    [{}, 'failed', gaveUp('gh pr create: HTTP 502 Bad Gateway, the checks were red before'), { class: 'github 5xx', text: 'gh pr create: HTTP 502 Bad Gateway, the checks were red before' }],
+    [{ pr: 7, followUp: true, conflict: true }, 'failed', gaveUp('The base rewrote the parser; both sides cannot be kept.'), { class: 'conflict', text: 'The base rewrote the parser; both sides cannot be kept.' }],
+    [{ pr: 7, followUp: true }, 'failed', gaveUp('CI did not run: the pull request conflicts with main.'), { class: 'conflict', text: 'CI did not run: the pull request conflicts with main.' }],
+    [{}, 'failed', gaveUp('The acceptance criteria are conflicting.'), { class: 'other', text: 'The acceptance criteria are conflicting.' }],
+  ]) assert.deepEqual(reasonOf(job, outcome, s), reason, JSON.stringify({ job, outcome, s }));
+});
+
 test('tasks: ended reason: a job that failed, stopped or was capped records why, its task record keeps it', () => {
   const noResult = { status: 'failed', result: null, reason: 'the worker ended without .cedarloom/result.json' };
   const gaveUp = (reason) => ({ status: 'failed', result: { question: null, reason } });
@@ -176,7 +189,7 @@ test('tasks: ended reason: a job that failed, stopped or was capped records why,
     [{ outOfTime: true, capped: { metric: 'tokens', cap: 4000 } }, 'capped', stop, { class: 'cap', text: 'stopped after its usage cap of 4000 tokens' }],
     [{ stopped: true }, 'stopped', stop, { class: 'stopped', text: 'stopped by cedarloom stop' }],
     [{ pr: 7 }, null, gaveUp('Done: checks green, handed to the watcher.'), null],
-    [{}, 'question', { status: 'done', result: { question: 'Which file?', reason: null } }, null],
+    [{}, 'question', { status: 'done', result: { question: { text: 'Which file?', options: { A: { label: 'Edit index' }, B: { label: 'Edit config' } }, recommended: 'A', why: 'Owns the setting.' }, reason: null } }, null],
   ]) assert.deepEqual(reasonOf(job, outcome, s), reason, JSON.stringify({ job, outcome }));
   const ended = { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 8, pr: null, job: 'b8', kind: 'build', start: t('10:00'), exitAt: null, outcome: 'failed', sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null, reason: { class: 'no result', text: 'the worker ended without .cedarloom/result.json' } };
   assert.deepEqual(fold([ended])[0].jobs[0].reason, { class: 'no result', text: 'the worker ended without .cedarloom/result.json' });
@@ -240,4 +253,27 @@ test('tasks: score leaves out waits: a task that queued a day and whose worker w
   const tasks = fold([...task(1, true, day(3, '09:00'), true), ...task(2, false, day(2, '09:00'), false)]);
   // Merged 40, rounds 10, owner touches 10, 1.5 hours to merge 9.79 of 10; CI, tokens and efficiency left out: of 70.
   assert.deepEqual(tasks.map((k) => score(k, medians(tasks), true)), [100, 100]);
+});
+
+test('tasks: a revert is a commit after the merge that names the merge commit, or whose subject is Revert and the merge subject, squash-merged too; the first one counts', () => {
+  const closed = (pr, mergeCommit) => ({ event: 'closed', at: '2026-11-01T12:00:00.000Z', repo: 'acme/widget', issue: pr - 10, pr, state: 'merged', mergeCommit });
+  const commit = (oid, at, subject, body = '') => ({ oid, at, subject, body });
+  const found = reverts([
+    { closed: closed(11, 'aaa'), subject: 'feat: widgets' },
+    { closed: closed(12, 'bbb'), subject: 'fix: parser' },
+    { closed: closed(13, 'ccc'), subject: '' },
+    { closed: closed(14, 'ddd'), subject: 'docs: readme' },
+    { closed: closed(15, 'eee'), subject: 'feat: menu (#15)' },
+    { closed: closed(16, 'fff'), subject: 'chore: bump deps' },
+  ], [
+    commit('r2', '2026-11-03T00:00:00Z', 'Revert "fix: parser"'),
+    commit('r1b', '2026-11-04T00:00:00Z', 'Revert "feat: widgets" again', 'This reverts commit aaa.'),
+    commit('r1a', '2026-11-02T00:00:00Z', 'Undo widgets', 'This reverts commit aaa.'),
+    commit('x', '2026-11-02T00:00:00Z', 'Revert ""'),
+    commit('y', '2026-11-02T00:00:00Z', 'docs: readme again'),
+    commit('r5', '2026-11-05T00:00:00Z', 'Revert "feat: menu (#15)" (#21)'),
+    // An older revert of an earlier change with the same subject.
+    commit('z', '2026-10-30T00:00:00Z', 'Revert "chore: bump deps"'),
+  ]);
+  assert.deepEqual(found.map((e) => [e.pr, e.merge, e.commit, e.at]), [[11, 'aaa', 'r1a', '2026-11-02T00:00:00.000Z'], [12, 'bbb', 'r2', '2026-11-03T00:00:00.000Z'], [15, 'eee', 'r5', '2026-11-05T00:00:00.000Z']]);
 });

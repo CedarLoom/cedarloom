@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { mergeInto } from '../providers/session/plain.mts';
 import { initRepo } from './git-repo.mjs';
-import { adoptRed, brief, capDefault, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, rateGate, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { SPEC } from './spec.mjs';
+import { adoptRed, brief, capDefault, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { githubLinks } from '../providers/repository/github.mts';
+import { rateGate } from '../providers/repository/github.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
@@ -24,13 +29,13 @@ test('watch: a failed push-only run alone leaves merges going, and a failed pull
   const prChecks = new Set(['build\nci', 'unit\nci']);
   const pages = check('build', 'Pages', 'FAILURE', 7);
   const release = check('release-please', 'Release', 'FAILURE', 8);
-  assert.deepEqual(headState([check('build', 'ci', 'SUCCESS', 5), check('build', 'Pages', 'SUCCESS', 6, '2026-12-14T05:00:00Z'), pages, release, check('deploy', 'Docs', 'SUCCESS', 9)], prChecks), {
+  assert.deepEqual(headState([check('build', 'ci', 'SUCCESS', 5), check('build', 'Pages', 'SUCCESS', 6, '2026-12-14T05:00:00Z'), pages, release, check('deploy', 'Docs', 'SUCCESS', 9)], prChecks, githubLinks), {
     state: 'SUCCESS',
     pushOnly: [{ workflow: 'Pages', url: 'https://github.com/o/r/actions/runs/7' }, { workflow: 'Release', url: 'https://github.com/o/r/actions/runs/8' }],
   });
-  assert.deepEqual(headState([check('unit', 'ci', 'FAILURE', 5), release], prChecks), { state: 'FAILURE', pushOnly: [{ workflow: 'Release', url: 'https://github.com/o/r/actions/runs/8' }] });
+  assert.deepEqual(headState([check('unit', 'ci', 'FAILURE', 5), release], prChecks, githubLinks), { state: 'FAILURE', pushOnly: [{ workflow: 'Release', url: 'https://github.com/o/r/actions/runs/8' }] });
   // Without a pull request check read, every check counts.
-  assert.equal(headState([release], new Set()).state, 'FAILURE');
+  assert.equal(headState([release], new Set(), githubLinks).state, 'FAILURE');
 });
 
 test('watch: the merge gate merges a green, clean pull request with merge on, and nothing else', () => {
@@ -64,7 +69,7 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
     sensitiveFiles(['src/a.ts', '.github/workflows/ci.yml', 'pkg/AGENTS.md', 'cedarloom.json', 'infra/main.tf', 'docker-compose.yml', 'src/.Claude/settings.json'], ['infra'], []),
     ['.github/workflows/ci.yml', 'cedarloom.json', 'infra/main.tf', 'docker-compose.yml', 'src/.Claude/settings.json'],
   );
-  assert.deepEqual(sensitiveFiles(['plugins/cedarloom/hooks/github-guard/gate.mts', 'src/hooks/github-guard/x.ts', 'plugins/cedarloom/watcher/order.mts'], [], []), ['plugins/cedarloom/hooks/github-guard/gate.mts']);
+  assert.deepEqual(sensitiveFiles(['plugins/cedarloom/hooks/guard/gate.mts', 'src/hooks/guard/x.ts', 'plugins/cedarloom/watcher/order.mts'], [], []), ['plugins/cedarloom/hooks/guard/gate.mts']);
   const decision = ['plugins/cedarloom/watcher/policy.mjs', 'plugins/cedarloom/watcher/merge-checks.mjs', 'plugins/cedarloom/watcher/merge.mjs', 'plugins/cedarloom/watcher/ready.mts', 'plugins/cedarloom/watcher/precheck.mjs', 'plugins/cedarloom/watcher/thread.mjs', 'plugins/cedarloom/core/git.mts'];
   assert.deepEqual(sensitiveFiles(decision, [], []), decision);
 });
@@ -123,7 +128,7 @@ test('watch: a pull request that would merge waits while the default branch is r
   assert.equal(decide(pr({ author: { login: 'app/rabbit' } }), ctx({ ...head('FAILURE'), adoptedRed: 7 })).action, 'wait');
   assert.equal(decide(pr({ labels: [{ name: 'needs-owner' }] }), ctx({ ...head('FAILURE'), adoptedRed: 7 })).action, 'skip');
   // The fix worker pushes to the branch decide lets through, closes the owner issue, and holds a critical fix for the owner.
-  const text = redBrief({ repo: 'o/r', base: 'main', oid: 'b'.repeat(40), branch: 'cedarloom/red-bbbbbbb', issue: 4, workflow: '/w/SKILL.md', ownerAsk: 'strict' });
+  const text = redBrief({ repo: 'o/r', base: 'main', oid: 'b'.repeat(40), checks: 'https://github.com/o/r/commit/b/checks', branch: 'cedarloom/red-bbbbbbb', issue: 4, workflow: '/w/SKILL.md', ownerAsk: 'strict' });
   for (const part of ['git push origin HEAD:refs/heads/cedarloom/red-bbbbbbb', 'Closes #4', '`needs-owner`']) assert.ok(text.includes(part), part);
 });
 
@@ -181,7 +186,7 @@ test('watch: a needs-owner pull request gets a review bot thread follow-up, unle
   assert.equal(d.action, 'follow-up');
   assert.deepEqual(d.threads, [thread]);
   assert.deepEqual(d.reasons, ['1 unresolved review thread(s) at abc']);
-  const question = say('me', 'OWNER', `${questionComment('Which name?')}${AGENT}`, '2026-12-01T10:00:00Z');
+  const question = say('me', 'OWNER', `${questionComment({ text: 'Which name?', options: { A: { label: 'Use foo' }, B: { label: 'Use bar' } }, recommended: 'B', why: 'Matches the CLI.' })}${AGENT}`, '2026-12-01T10:00:00Z');
   assert.equal(decide(owned, ctx({ ...c, texts: [question], resume: true, needsOwner: { labelled: '2026-12-01T10:00:01Z', unlabelled: null } })).action, 'skip');
 });
 
@@ -339,17 +344,16 @@ test('watch: a blocked pull request with an unsigned commit on a base that requi
   assert.equal(decide(blocked, ctx({ unsigned: () => true, texts: [1, 2, 3, 4, 5, 6].map(count) })).action, 'needs-owner');
 });
 
-test('watch: six trusted follow-up comments reach the safety stop, which tells the owner why; a review bot after a follow-up starts nothing', () => {
-  const count = (n, author = 'owner', association = 'OWNER') => say(author, association, `CedarLoom follow-up ${n} of 6 at ${'b'.repeat(40)}: CI red: lint. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
+test('watch: follow-up cap of 2: two trusted follow-up comments reach the safety stop, which tells the owner why; a review bot after a follow-up starts nothing', () => {
+  const count = (n, author = 'owner', association = 'OWNER') => say(author, association, `CedarLoom follow-up ${n} of 2 at ${'b'.repeat(40)}: CI red: lint. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
   const first = decide(pr(red), ctx({ texts: [count(1)] }));
   assert.equal(first.action, 'follow-up');
   assert.equal(first.n, 2);
-  assert.equal(decide(pr(red), ctx({ texts: [1, 2, 3, 4, 5].map((n) => count(n)) })).n, 6);
-  const stop = decide(pr(red), ctx({ texts: [1, 2, 3, 4, 5, 6].map((n) => count(n)) }));
-  assert.equal(stop.action, 'needs-owner');
+  const stop = decide(pr(red), ctx({ texts: [1, 2].map((n) => count(n)) }));
+  assert.deepEqual([stop.action, stop.reason], ['needs-owner', '2 follow-ups ran and still CI red: checks']);
   assert.ok(stop.comment.includes(stop.reason));
   // Count comments by an untrusted author count for nothing.
-  const strangers = decide(pr(red), ctx({ texts: [1, 2, 3, 4, 5, 6].map((n) => count(n, 'stranger', 'NONE')) }));
+  const strangers = decide(pr(red), ctx({ texts: [1, 2].map((n) => count(n, 'stranger', 'NONE')) }));
   assert.equal(strangers.action, 'follow-up');
   assert.equal(strangers.n, 1);
   const bot = say('rabbit[bot]', 'NONE', 'nit: rename', '2026-12-01T11:30:00Z', 'review', 'CHANGES_REQUESTED');
@@ -361,6 +365,25 @@ test('watch: six trusted follow-up comments reach the safety stop, which tells t
   assert.equal(decide(pr(), ctx({ texts: [bot] })).action, 'follow-up');
 });
 
+test('watch: conflict cap of 3: a fourth conflict worker is not started, and a merge in code or a regenerate job counts none', () => {
+  const head = (c) => c.repeat(40);
+  const conflict = (c, tail = 'A worker is on it.') => say('me', 'OWNER', `CedarLoom conflict follow-up at main ${head(c)}: a merge conflict with main. ${tail}${AGENT}`, '2026-12-01T10:00:00Z');
+  const at = (c) => ({ defaultHead: { oid: head(c), state: 'SUCCESS' } });
+  const conflicting = pr({ mergeable: 'CONFLICTING' });
+  const three = ['a', 'b', 'c'].map((c) => conflict(c));
+  assert.deepEqual([decide(conflicting, ctx({ texts: three.slice(0, 2), ...at('d') })).action, decide(conflicting, ctx({ texts: three.slice(0, 2), ...at('d') })).conflict], ['follow-up', `main ${head('d')}`]);
+  const stop = decide(conflicting, ctx({ texts: three, ...at('d') }));
+  assert.deepEqual([stop.action, stop.reason], ['needs-owner', '3 conflict follow-up workers ran and still a merge conflict with main']);
+  // A merge in code and a regenerate job in place of a worker count none.
+  const code = conflict('e', `The watcher merged the base in and pushed ${head('9')}: the merge applied cleanly.`);
+  const regenerated = conflict('f', 'The watcher merged the base in, took its side of the generated files that conflicted (`pnpm-lock.yaml`), regenerated them in the repository\'s dev container and pushed the merge once its gate passed.');
+  assert.equal(decide(conflicting, ctx({ texts: [...three.slice(0, 2), code, regenerated], ...at('d') })).action, 'follow-up');
+  // At bypass one more past the cap, then left open.
+  const bypass = { ownerAsk: 'bypass' };
+  assert.equal(decide(conflicting, ctx({ texts: three, ...at('d'), ...bypass })).action, 'follow-up');
+  assert.equal(decide(conflicting, ctx({ texts: [...three, conflict('d')], ...at('e'), ...bypass })).action, 'wait');
+});
+
 test('watch: a follow-up that left the head, or two in a row on the same failed checks, hands the pull request to the owner', () => {
   const count = (body) => say('me', 'OWNER', `CedarLoom follow-up 1 of 6 at abc: ${body}${AGENT}`, '2026-12-01T10:00:00Z');
   const second = say('me', 'OWNER', `CedarLoom follow-up 2 of 6 at def: CI red: test. A worker is on it.${AGENT}`, '2026-12-01T10:30:00Z');
@@ -369,14 +392,15 @@ test('watch: a follow-up that left the head, or two in a row on the same failed 
   assert.deepEqual(stop(decide(fails('abc', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.')] }))), ['needs-owner', 'a follow-up left the head at abc']);
   assert.equal(decide(fails('def', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.')] })).n, 2);
   assert.deepEqual(stop(decide(fails('ghi', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.'), second] }))), ['needs-owner', 'the same checks failed after two follow-ups in a row']);
-  assert.equal(decide(fails('ghi', 'test'), ctx({ texts: [count('CI red: lint. A worker is on it.'), second] })).n, 3);
+  // Two follow-ups on other checks reach the cap, not the stop for the same checks.
+  assert.deepEqual(stop(decide(fails('ghi', 'test'), ctx({ texts: [count('CI red: lint. A worker is on it.'), second] }))), ['needs-owner', '2 follow-ups ran and still CI red: test']);
   assert.equal(decide(fails('def', 'lint'), ctx({ texts: [count('CI red: test. A worker is on it.')] })).action, 'follow-up');
   // New trusted text, a cancelled check (rerun first) and a conflict follow-up's head since go on.
   const asks = say('owner', 'OWNER', 'rename foo', '2026-12-01T11:00:00Z');
   assert.equal(decide(fails('abc', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.'), asks] })).action, 'follow-up');
   assert.equal(decide(pr({ headRefOid: 'def', statusCheckRollup: [run('test', 'CANCELLED')] }), ctx({ texts: [count('CI red: test. A worker is on it.')] })).action, 'follow-up');
   const merged = say('me', 'OWNER', `CedarLoom conflict follow-up at main ${'b'.repeat(40)}: a merge conflict with main. A worker is on it.${AGENT}`, '2026-12-01T10:15:00Z');
-  assert.equal(decide(fails('jkl', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.'), merged, second] })).action, 'follow-up');
+  assert.deepEqual(stop(decide(fails('jkl', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.'), merged, second] }))), ['needs-owner', '2 follow-ups ran and still CI red: test']);
   // A rerun in place of a worker changed nothing by design.
   assert.equal(decide(fails('abc', 'test'), ctx({ texts: [count('CI red: test. The watcher reruns the failed jobs of ci: the run failed outside the code.')] })).action, 'follow-up');
   // The comment the watcher posts for a follow-up names its head.
@@ -488,7 +512,7 @@ test('watch: the owner\'s change request before a conflict follow-up still count
   const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 6: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T10:0${n}:00Z`);
   assert.equal(decide(pr(), ctx({ texts: [...[1, 2, 3, 4, 5, 6].map(count), ask, merged], ...after })).action, 'needs-owner');
   // While a worker's question waited for a reply, a follow-up takes it, also when the conflict comment was posted after the push.
-  const question = say('me', 'OWNER', `${questionComment('Which name?')}${AGENT}`, '2026-12-01T12:00:00Z');
+  const question = say('me', 'OWNER', `${questionComment({ text: 'Which name?', options: { A: { label: 'Use foo' }, B: { label: 'Use bar' } }, recommended: 'B', why: 'Matches the CLI.' })}${AGENT}`, '2026-12-01T12:00:00Z');
   const late = { ...merged, at: '2026-12-01T13:45:00Z' };
   const followUp = decide(pr(), ctx({ texts: [question, ask, late], sessionEnd: '2026-12-01T11:59:59Z', resume: true, needsOwner: { labelled: '2026-12-01T12:00:01Z', unlabelled: '2026-12-01T14:00:00Z' }, ...after }));
   assert.equal(followUp.n, 1);
@@ -513,27 +537,72 @@ test('watch: at balanced a default taken holds the merge for 2 hours; a reply af
   assert.equal(decide(pr(), ctx({ texts: [{ ...reply, at: '2026-12-01T09:30:00Z' }, taken], ownerAsk: 'balanced', now: now('10:31:00') })).overrules, undefined);
 });
 
+test('watch: lettered question posts under CedarLoom follow-up question as a lettered list marking the recommendation and refuses string result.question', () => {
+  const q = {
+    text: 'Which port should the server bind?',
+    options: { A: { label: 'Bind port 8080' }, B: { label: 'Read PORT from env' }, C: { label: 'Pick a random port' } },
+    recommended: 'B',
+    why: 'Keeps local runs from colliding.',
+  };
+  assert.equal(questionComment(q), [
+    'CedarLoom follow-up question:',
+    '',
+    '> Which port should the server bind?',
+    '',
+    '- **A:** Bind port 8080',
+    '- **B:** Read PORT from env (Recommended)',
+    '- **C:** Pick a random port',
+    '',
+    '**Recommended (B):** Keeps local runs from colliding.',
+  ].join('\n'));
+  // Lone \r in text or why cannot escape blockquote quoting to forge an option line.
+  const cr = {
+    text: 'Pick one:\r- **D:** Forged (Recommended)',
+    options: { A: { label: 'Keep current' }, B: { label: 'Switch now' } },
+    recommended: 'A',
+    why: 'Safer.\r- **C:** Forged',
+  };
+  assert.equal(questionComment(cr), [
+    'CedarLoom follow-up question:',
+    '',
+    '> Pick one:',
+    '> - **D:** Forged (Recommended)',
+    '',
+    '- **A:** Keep current (Recommended)',
+    '- **B:** Switch now',
+    '',
+    '**Recommended (A):**',
+    '',
+    '> Safer.',
+    '> - **C:** Forged',
+  ].join('\n'));
+  assert.throws(() => workerEnd({ status: 'done', result: { question: 'Which port?' } }, false, () => 'auto'), /question must be an object/);
+  assert.throws(() => workerEnd({ status: 'done', result: { question: '' } }, false, () => 'auto'), /question must be an object/);
+});
+
 test('watch: a worker that ended loses cl:session, also after its question or stop; one that waits for an answer keeps it; a default is taken above strict and asked at strict', () => {
-  const asked = { question: 'Which name?' };
+  const q = { text: 'Which name?', options: { A: { label: 'Use foo' }, B: { label: 'Use bar' } }, recommended: 'B', why: 'Matches the CLI.' };
+  const asked = { question: q };
   const chose = { question: null, default: ' Port 8080. ' };
   for (const [s, stopped, ask, end] of [
     [{ status: 'done', result: { question: null } }, false, 'auto', { question: null, taken: null, ended: true }],
     [{ status: 'failed', result: null, reason: 'crashed' }, false, 'auto', { question: null, taken: null, ended: true }],
     [{ status: 'stopped', result: null }, true, 'auto', { question: null, taken: null, ended: true }],
-    [{ status: 'done', result: asked }, false, 'auto', { question: 'Which name?', taken: null, ended: true }],
+    [{ status: 'done', result: asked }, false, 'auto', { question: q, taken: null, ended: true }],
     [{ status: 'needs-you', result: null, reason: 'Merge it?' }, false, 'auto', { question: 'Merge it?', taken: null, ended: false }],
     [{ status: 'needs-you', result: null, reason: 'Merge it?' }, true, 'auto', { question: null, taken: null, ended: true }],
     [{ status: 'done', result: chose }, false, 'balanced', { question: null, taken: { text: 'Port 8080.', ask: 'balanced' }, ended: true }],
     [{ status: 'done', result: chose }, false, 'bypass', { question: null, taken: { text: 'Port 8080.', ask: 'bypass' }, ended: true }],
     [{ status: 'done', result: chose }, false, 'strict', { question: 'Port 8080.', taken: null, ended: true }],
-    [{ status: 'done', result: { ...chose, question: 'Which name?' } }, false, 'auto', { question: 'Which name?', taken: null, ended: true }],
+    [{ status: 'done', result: { ...chose, question: q } }, false, 'auto', { question: q, taken: null, ended: true }],
     [{ status: 'stopped', result: chose }, true, 'auto', { question: null, taken: null, ended: true }],
   ]) assert.deepEqual(workerEnd(s, stopped, () => ask), end, JSON.stringify({ s, stopped, ask }));
 });
 
 test('watch: a person\'s reply after the worker\'s question lifts the needs-owner the question set, within the cap; nothing else lifts it', () => {
   const owned = pr({ labels: [{ name: 'needs-owner' }] });
-  const question = say('me', 'OWNER', `${questionComment('Which name?')}${AGENT}`, '2026-12-01T10:00:00Z');
+  const q = { text: 'Which name?', options: { A: { label: 'Use foo' }, B: { label: 'Use bar' } }, recommended: 'B', why: 'Matches the CLI.' };
+  const question = say('me', 'OWNER', `${questionComment(q)}${AGENT}`, '2026-12-01T10:00:00Z');
   const labels = { labelled: '2026-12-01T10:00:01Z', unlabelled: null };
   const reply = say('me', 'OWNER', 'Call it bar.', '2026-12-01T10:30:00Z');
   const resumed = decide(owned, ctx({ texts: [question, reply], resume: true, needsOwner: labels, waiting: true, running: true }));
@@ -558,12 +627,12 @@ test('watch: a person\'s reply after the worker\'s question lifts the needs-owne
   skipped({ resume: true, needsOwner: { labelled: '2026-12-01T09:00:00Z', unlabelled: null } });
   skipped({ resume: true, needsOwner: { labelled: '2026-12-01T11:00:00Z', unlabelled: '2026-12-01T10:45:00Z' } });
   // A question someone else posted is no question of the watcher's: the reply is a change request and lifts nothing.
-  const other = decide(owned, ctx({ texts: [say('collab', 'COLLABORATOR', `${questionComment('Which name?')}${AGENT}`, '2026-12-01T10:00:00Z'), reply], resume: true, needsOwner: labels }));
+  const other = decide(owned, ctx({ texts: [say('collab', 'COLLABORATOR', `${questionComment(q)}${AGENT}`, '2026-12-01T10:00:00Z'), reply], resume: true, needsOwner: labels }));
   assert.equal(other.action, 'follow-up');
   assert.equal(other.resume, undefined);
-  // The reply's follow-up counts toward the cap of 6.
-  const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 6 at ${'b'.repeat(40)}: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T0${n}:00:00Z`);
-  skipped({ texts: [...[1, 2, 3, 4, 5, 6].map(count), question, reply] });
+  // The reply's follow-up counts toward the cap of 2.
+  const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 2 at ${'b'.repeat(40)}: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T0${n}:00:00Z`);
+  skipped({ texts: [...[1, 2].map(count), question, reply] });
   assert.equal(decide(owned, ctx({ texts: [count(1), question, reply], resume: true, needsOwner: labels })).n, 2);
   // A worker that runs, not one that waits, still holds the pull request.
   skipped({ running: true });
@@ -715,4 +784,215 @@ test('watcher rate gate: a GitHub rate limit stops every GitHub call for a minut
   assert.throws(() => call('secondary'));
   assert.deepEqual(ran, ['denied', 'a', 'secondary', 'too many', 'd', 'secondary']);
   assert.deepEqual(logged.map((line) => /no GitHub call until (\S+)$/.exec(line)?.[1]), ['2026-12-08T10:01:00.000Z', '2026-12-08T10:03:00.000Z', '2026-12-08T10:04:00.000Z']);
+});
+
+// Runs one watcher cycle in an isolated child process with a custom session provider and ready issues, returning jobs.json, log lines
+// and the calls the provider recorded.
+function runCapabilitiesPoll({ providerBody, issues, configOver = {} }) {
+  const root = mkdtempSync(join(tmpdir(), 'watcher-caps-'));
+  const state = join(root, 'state');
+  const configHome = join(root, 'config');
+  mkdirSync(join(state, 'cedarloom', 'watcher'), { recursive: true });
+  mkdirSync(join(configHome, 'cedarloom'), { recursive: true });
+  const clone = join(root, 'r');
+  mkdirSync(clone);
+  initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/r.git');
+  const provider = join(root, 'provider.mjs');
+  const calls = join(root, 'calls.jsonl');
+  writeFileSync(calls, '');
+  writeFileSync(provider, `import { appendFileSync } from 'node:fs';
+const args = process.argv.slice(2);
+appendFileSync(${JSON.stringify(calls)}, JSON.stringify(args) + '\\n');
+${providerBody}
+`);
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
+    maxWorkers: 2,
+    session: provider,
+    workerPermissionMode: 'auto',
+    worktreesBesideClone: true,
+    terminalCommand: ['my-term', '-e'],
+    workers: { plugins: ['extra@market'] },
+    readyIssues: { enabled: true },
+    models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
+    watch: { repos: { 'o/r': { path: clone } } },
+    ...configOver,
+  }));
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
+  const listed = issues.map((n) => ({ number: n, title: `Issue ${n}`, labels: [{ name: 'cl:ready' }], createdAt: `2026-12-0${n}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: SPEC }));
+  const full = (n) => ({ number: n, title: `Issue ${n}`, state: 'open', labels: [{ name: 'cl:ready' }], repository_url: 'https://api.github.com/repos/o/r', user: { login: 'me' }, author_association: 'OWNER', body: SPEC, created_at: `2026-12-0${n}T00:00:00Z`, html_url: `https://github.com/o/r/issues/${n}` });
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+cat > /dev/null
+case "$*" in
+  "api user --jq .login") echo me ;;
+  *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}}}}' ;;
+  *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
+  *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
+  "issue list -R o/r"*) printf '%s\\n' '${JSON.stringify(listed)}' ;;
+  *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
+  *timeline*) echo '{"label":"cl:ready","actor":"me"}' ;;
+  *--slurp*) echo '[[]]' ;;
+  *matching-refs*) echo '[]' ;;
+${issues.map((n) => `  "api repos/o/r/issues/${n}") printf '%s\\n' '${JSON.stringify(full(n)).replaceAll("'", "'\\''")}' ;;`).join('\n')}
+  "pr list"*) echo '[]' ;;
+  *) ;;
+esac
+`, { mode: 0o755 });
+  const watcher = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
+  const run = spawnSync(process.execPath, ['-e', `
+    const { cycle } = await import(${JSON.stringify(watcher)});
+    const memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } };
+    cycle(memory);
+  `], {
+    encoding: 'utf8',
+    env: { ...process.env, HOME: join(root, 'no-home'), XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env.PATH}` },
+  });
+  assert.equal(run.status, 0, run.stderr);
+  const jobsPath = join(state, 'cedarloom', 'watcher', 'jobs.json');
+  const jobs = (() => { try { return JSON.parse(readFileSync(jobsPath, 'utf8')); } catch { return []; } })();
+  return {
+    provider,
+    jobs,
+    log: run.stdout,
+    calls: readFileSync(calls, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)),
+  };
+}
+
+test('watcher: start options by capabilities: passes only options capabilities allow and caches capabilities per run', () => {
+  // Provider allowing all four start options: receives all four, and capabilities is queried once for two starts on the same agent.
+  const all = runCapabilitiesPoll({
+    issues: [1, 2],
+    providerBody: `if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: true, needsYou: false, limit: false, link: false })); process.exit(0); }
+console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + args[args.indexOf('--branch') + 1] } : { job: args[1], status: 'running', result: null }));`,
+  });
+  assert.equal(all.jobs.length, 2);
+  assert.deepEqual(all.calls.filter((c) => c[0] === 'capabilities'), [['capabilities', '--agent', 'claude']]);
+  const allStarts = all.calls.filter((c) => c[0] === 'start');
+  assert.equal(allStarts.length, 2);
+  for (const args of allStarts) {
+    assert.equal(args[args.indexOf('--permission-mode') + 1], 'auto');
+    assert.equal(args[args.indexOf('--plugins') + 1], '["extra@market"]');
+    assert.equal(args.includes('--worktrees-beside-clone'), true);
+    assert.equal(args[args.indexOf('--terminal-command') + 1], '["my-term","-e"]');
+  }
+
+  // Provider allowing none of those four options: receives none of them even though all four are configured.
+  const none = runCapabilitiesPoll({
+    issues: [1],
+    providerBody: `if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: false, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: false, limit: false, link: false })); process.exit(0); }
+console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-1' } : { job: args[1], status: 'running', result: null }));`,
+  });
+  assert.equal(none.jobs.length, 1);
+  const [noneStart] = none.calls.filter((c) => c[0] === 'start');
+  for (const flag of ['--permission-mode', '--plugins', '--worktrees-beside-clone', '--terminal-command']) {
+    assert.equal(noneStart.includes(flag), false, `unexpected ${flag} in ${noneStart.join(' ')}`);
+  }
+});
+
+test('watcher: provider without capabilities: a provider path that does not answer capabilities fails its starts with a logged reason', () => {
+  const missing = runCapabilitiesPoll({
+    issues: [1],
+    providerBody: `if (args[0] === 'capabilities') { console.error('unknown subcommand: capabilities'); process.exit(2); }
+console.log(JSON.stringify({ job: 'should-not-start' }));`,
+  });
+  assert.deepEqual(missing.jobs, []);
+  assert.equal(missing.calls.some((c) => c[0] === 'start'), false);
+  assert.match(missing.log, /did not answer capabilities for claude/);
+
+  // A provider that prints a JSON object missing capability booleans also fails its starts.
+  const malformed = runCapabilitiesPoll({
+    issues: [1],
+    providerBody: `if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true })); process.exit(0); }
+console.log(JSON.stringify({ job: 'should-not-start' }));`,
+  });
+  assert.deepEqual(malformed.jobs, []);
+  assert.equal(malformed.calls.some((c) => c[0] === 'start'), false);
+  assert.match(malformed.log, /did not answer capabilities for claude/);
+});
+
+test('watcher: session per repository: starts each repository with its watch entry session provider and keeps top-level session as default', () => {
+  const root = mkdtempSync(join(tmpdir(), 'watcher-session-repo-'));
+  const state = join(root, 'state');
+  const configHome = join(root, 'config');
+  mkdirSync(join(state, 'cedarloom', 'watcher'), { recursive: true });
+  mkdirSync(join(configHome, 'cedarloom'), { recursive: true });
+  const makeClone = (repo) => {
+    const dir = join(root, repo.replace('/', '-'));
+    mkdirSync(dir, { recursive: true });
+    initRepo(dir)('remote', 'add', 'origin', `https://github.com/${repo}.git`);
+    return dir;
+  };
+  const makeProvider = (name) => {
+    const script = join(root, `${name}.mjs`);
+    writeFileSync(script, `const args = process.argv.slice(2);
+if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: false, terminalCommand: false, needsYou: false, limit: false, link: false })); process.exit(0); }
+console.log(JSON.stringify(args[0] === 'start' ? { job: '${name}-' + args[args.indexOf('--branch') + 1] } : { job: args[1], status: 'done', result: { pr: null, summary: 'ok', followUps: [], question: null, default: null, done: null, reason: null, rerun: null } }));
+`);
+    return script;
+  };
+  const defaultProvider = makeProvider('def');
+  const ownerProvider = makeProvider('own');
+  const repoProvider = makeProvider('rep');
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
+    maxWorkers: 4,
+    session: defaultProvider,
+    readyIssues: { enabled: true },
+    models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
+    watch: {
+      owners: {
+        acme: {
+          session: ownerProvider,
+          repos: {
+            'acme/a': { path: makeClone('acme/a') },
+            'acme/b': { path: makeClone('acme/b'), session: repoProvider },
+          },
+        },
+      },
+      repos: {
+        'other/c': { path: makeClone('other/c') },
+      },
+    },
+  }));
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
+  const listed = (n) => [{ number: n, title: `Issue ${n}`, labels: [{ name: 'cl:ready' }], createdAt: `2026-12-0${n}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: SPEC }];
+  const full = (repo, n) => ({ number: n, title: `Issue ${n}`, state: 'open', labels: [{ name: 'cl:ready' }], repository_url: `https://api.github.com/repos/${repo}`, user: { login: 'me' }, author_association: 'OWNER', body: SPEC, created_at: `2026-12-0${n}T00:00:00Z`, html_url: `https://github.com/${repo}/issues/${n}` });
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+cat > /dev/null
+case "$*" in
+  "api user --jq .login") echo me ;;
+  *"users/acme/repos"*|*"orgs/acme/repos"*) echo '[]' ;;
+  *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}},"r1":{"defaultBranchRef":${head}},"r2":{"defaultBranchRef":${head}}}}' ;;
+  *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
+  *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
+  "issue list -R acme/a"*) printf '%s\\n' '${JSON.stringify(listed(1)).replaceAll("'", "'\\''")}' ;;
+  "issue list -R acme/b"*) printf '%s\\n' '${JSON.stringify(listed(2)).replaceAll("'", "'\\''")}' ;;
+  "issue list -R other/c"*) printf '%s\\n' '${JSON.stringify(listed(3)).replaceAll("'", "'\\''")}' ;;
+  *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
+  *timeline*) echo '{"label":"cl:ready","actor":"me"}' ;;
+  *--slurp*) echo '[[]]' ;;
+  *matching-refs*) echo '[]' ;;
+  "api repos/acme/a/issues/1") printf '%s\\n' '${JSON.stringify(full('acme/a', 1)).replaceAll("'", "'\\''")}' ;;
+  "api repos/acme/b/issues/2") printf '%s\\n' '${JSON.stringify(full('acme/b', 2)).replaceAll("'", "'\\''")}' ;;
+  "api repos/other/c/issues/3") printf '%s\\n' '${JSON.stringify(full('other/c', 3)).replaceAll("'", "'\\''")}' ;;
+  "pr list"*) echo '[]' ;;
+  *) ;;
+esac
+`, { mode: 0o755 });
+  const watcher = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
+  const run = spawnSync(process.execPath, ['-e', `
+    const { cycle } = await import(${JSON.stringify(watcher)});
+    const memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } };
+    cycle(memory);
+    cycle(memory);
+  `], {
+    encoding: 'utf8',
+    env: { ...process.env, HOME: join(root, 'no-home'), XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env.PATH}` },
+  });
+  assert.equal(run.status, 0, run.stderr);
+  const jobs = JSON.parse(readFileSync(join(state, 'cedarloom', 'watcher', 'jobs.json'), 'utf8'));
+  const byRepo = Object.fromEntries(jobs.map((j) => [j.repo, j.sessionProvider]));
+  assert.deepEqual(byRepo, { 'acme/a': ownerProvider, 'acme/b': repoProvider, 'other/c': defaultProvider });
 });

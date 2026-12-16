@@ -2,13 +2,13 @@
 
 This page lists the tools CedarLoom works with and where each part of the plugin lives in this repository. It is for readers who want to know how CedarLoom is built. The quick tour: [Concepts](https://cedarloom.github.io/cedarloom/concepts). How the parts work together: [Architecture](architecture.md).
 
-CedarLoom ships as one plugin, [cedarloom](../plugins/cedarloom), for Claude Code, Codex, Antigravity and OpenCode ([agents](plugins.md#agents)). It holds the workflow, repository, orchestration, rules and monitor features and the session provider for Orca; `features` in `cedarloom.json` switch the hooks ([plugins](plugins.md#features)). The [`cedarloom` command](../cli/README.md) is an npm package. Install steps: [README](../README.md#install).
+CedarLoom ships as one plugin, [cedarloom](../plugins/cedarloom), for Claude Code, Codex, Antigravity and OpenCode ([agents](plugins/index.md#agents)). It holds the workflow, repository, orchestration, rules and monitor features and the session provider for Orca; `features` in `cedarloom.json` switch the hooks ([plugins](plugins/index.md#features)). The [`cedarloom` command](../cli/README.md) is an npm package. Install steps: [README](../README.md#install).
 
 ## Supported agents
 
-CedarLoom supports Claude Code, Codex, Antigravity and OpenCode. What each feature does on each of them: [Agents](plugins.md#agents).
+CedarLoom supports Claude Code, Codex, Antigravity and OpenCode. What each feature does on each of them: [Agents](plugins/index.md#agents).
 
-Other agents that read `AGENTS.md` or Claude Code files may load parts of CedarLoom. That is untested and unsupported: the GitHub guard and the workers are not enforced there.
+Other agents that read `AGENTS.md` or Claude Code files may load parts of CedarLoom. That is untested and unsupported: the guard and the workers are not enforced there.
 
 A further agent is added only when all three hold:
 
@@ -30,26 +30,26 @@ Each path with what it holds and how it reaches a session.
 
 - [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json): the marketplace, read by Claude Code and Codex.
   - Linked as `$HOME/.claude/plugins/`, `$HOME/.codex/plugins/`.
-- [plugins/cedarloom/instructions/project.md](../plugins/cedarloom/instructions/project.md): lines that point at the sections of a project's `AGENTS.md`.
+- [plugins/cedarloom/skills/setup/assets/project.md](../plugins/cedarloom/skills/setup/assets/project.md): lines that point at the sections of a project's `AGENTS.md`.
   - Offered by `setup` for the project's `AGENTS.md`, each line alone; no hook loads it.
 - [plugins/cedarloom/instructions/worker.md](../plugins/cedarloom/instructions/worker.md): the brief template of the workers the watcher starts.
-  - Filled by the watcher for each build worker (`watcher/ready.mts`); no setup installs it as a rule file.
-- [plugins/cedarloom/instructions/global.md](../plugins/cedarloom/instructions/global.md): the working rules for every session ([plugins](plugins.md#working-rules)).
+  - Filled by the watcher for each build worker (`plugins/cedarloom/watcher/ready.mts`); no setup installs it as a rule file.
+- [plugins/cedarloom/instructions/global.md](../plugins/cedarloom/instructions/global.md): the working rules for every session ([plugins](plugins/rules.md#working-rules)).
   - Linked as context the rules hook adds at session start, in Claude Code, Codex and Antigravity, and before each model request in OpenCode; no setup installs it as a rule file.
-- [plugins/cedarloom/instructions/style.md](../plugins/cedarloom/instructions/style.md): section 9 of the working rules ([plugins](plugins.md#output-style)).
+- [plugins/cedarloom/instructions/style.md](../plugins/cedarloom/instructions/style.md): the working rules' section Write for the reader ([plugins](plugins/rules.md#output-style)).
   - Linked as the output style the Claude Code manifest names, applied where the `outputStyle` setting selects it; `agent-files.mjs` writes it as Antigravity's `rules/writing.md`, and the rules hook adds it elsewhere.
 - `plugins/*/skills/<name>`: the skills, described in [Skills](skills.md).
   - Linked as plugin skills `cedarloom:<name>`.
 - [plugins/cedarloom/claude-code/agents](../plugins/cedarloom/claude-code/agents): the workflow's subagents (review, recheck, verify, research), each with its role's model and effort and its tools. The workflow starts the reviewers for each change, the rechecker for a fix of a critical change (and a watcher follow-up worker for its own commits), the verifier for a research answer a critical change builds on, and one research agent per item when research runs items in parallel.
-  - Linked as Claude Code plugin agents `cedarloom:<role>`; generated as Codex agent roles `cedarloom-<role>` and Antigravity subagents `<role>` in `agents/` ([agents](plugins.md#agents)).
-- [plugins/cedarloom/hooks/ask](../plugins/cedarloom/hooks/ask/ask.mts): refuses the question tool and plan mode while `/cedarloom:away` or the config key `mode` has the session away, and sets that state ([plugins](plugins.md#terminal-questions)).
+  - Linked as Claude Code plugin agents `cedarloom:<role>`; generated as Codex agent roles `cedarloom-<role>` and Antigravity subagents `<role>` in `agents/` ([agents](plugins/index.md#agents)).
+- [plugins/cedarloom/hooks/ask](../plugins/cedarloom/hooks/ask/ask.mts): refuses the question tool and plan mode while `/cedarloom:away` or the config key `mode` has the session away, and sets that state ([plugins](plugins/questions.md#terminal-questions)).
   - Linked as Claude Code plugin hooks, on while the plugin is enabled and hooks are not disabled.
-- [plugins/cedarloom/hooks/github-guard](../plugins/cedarloom/hooks/github-guard/github-guard.mts): refuses `gh` merges outside the merge path, releases, GitHub admin operations and gh token commands in every session and subagent, fails closed on its own error and when its config cannot load ([plugins](plugins.md#github-guard)).
+- [plugins/cedarloom/hooks/guard](../plugins/cedarloom/hooks/guard/guard.mts): refuses merges outside the merge path, releases, admin operations and token commands of `gh`, and the same requests of `curl`, `wget` and HTTPie to GitHub's API, in every session and subagent, with one judge per host CLI and one for the HTTP clients; fails closed on its own error and when its config cannot load ([plugins](plugins/github.md#guard)).
   - Linked as a Claude Code plugin hook, on while the plugin is enabled and hooks are not disabled.
 - [plugins/cedarloom/providers/session/plain.mts](../plugins/cedarloom/providers/session/plain.mts): the plain session provider, which runs headless `claude -p`, `codex exec` or `agy -p` workers in git worktrees ([Session providers](providers/session.md)).
 - [plugins/cedarloom/providers/session/terminal.mts](../plugins/cedarloom/providers/session/terminal.mts): the terminal provider, which runs interactive `claude`, `codex` or `agy` workers in new terminal windows, on the plain provider's worktree setup.
   - Not linked; a caller runs it with `node`.
-- [plugins/cedarloom/skills/audit/token-budget.mts](../plugins/cedarloom/skills/audit/token-budget.mts): measures tokens and checks a cut plan for `audit fix`.
+- [plugins/cedarloom/skills/audit/scripts/token-budget.mts](../plugins/cedarloom/skills/audit/scripts/token-budget.mts): measures tokens and checks a cut plan for `audit fix`.
   - Also runs the `token-budget` CI job ([Development](development.md#workflows)).
-- `CHANGELOG.md`: the changelog of the plugin and the command (Releases `cedarloom-v*`), and `plugins/cedarloom/CHANGELOG.md` the plugin's up to 0.13.0, see [Releasing](releasing.md).
+- `CHANGELOG.md`: the changelog of the plugin and the command (Releases `v*`), and `plugins/cedarloom/CHANGELOG.md` the plugin's up to 0.13.0, see [Releasing](releasing.md).
   - Not linked.

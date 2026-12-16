@@ -1,9 +1,11 @@
-// The watcher's security alerts (docs/watcher-scheduled.md#security-alerts), without I/O: which open alert gets a fix worker and which an
+// The watcher's security alerts (docs/watcher/scheduled.md#security-alerts), without I/O: which open alert gets a fix worker and which an
 // issue for the owner, which closed owner issue reopens, the worker's brief and the issue's text. Alert text is GitHub's own, but only
-// checked structured fields (package, versions, severity, a link built here) leave this file; an advisory's summary or description
+// checked structured fields (package, versions, severity, a link the repository provider builds) leave this file; an advisory's summary or description
 // never does, and no secret is read.
 import { AGENT_LINE } from './thread.mjs';
+import { formatQuestion, QUESTION_SHAPE, quote, type Question } from '../core/question.mts';
 import { SCRIPT } from '../providers/sandbox/devcontainer.mts';
+import type { RepositoryLinks } from '../providers/repository/contract.mts';
 
 // Each kind's REST path and query for its open alerts; hide_secret keeps the secret itself out of GitHub's answer.
 export const KINDS = { dependabot: 'dependabot/alerts?state=open', 'code-scanning': 'code-scanning/alerts?state=open', 'secret-scanning': 'secret-scanning/alerts?state=open&hide_secret=true' } as const;
@@ -43,7 +45,7 @@ const field = (v: unknown, pattern: RegExp) => (typeof v === 'string' && pattern
 // reported to the owner gets a worker once GitHub names a patched version. fix: a Dependabot alert with a patched version. A code
 // scanning alert without a security severity is a code quality finding, not a security alert, and is left out. A secret scanning
 // alert has no severity and never a fix: only the secret's owner can rotate it.
-export function triage(repo: string, read: Partial<Record<Kind, RawAlert[]>>): Alert[] {
+export function triage(repo: string, read: Partial<Record<Kind, RawAlert[]>>, links: RepositoryLinks): Alert[] {
   return (Object.entries(read) as [Kind, RawAlert[]][]).flatMap(([kind, list]) => list.flatMap((a): Alert[] => {
     if (typeof a.number !== 'number' || !Number.isInteger(a.number)) return [];
     const level = kind === 'dependabot' ? a.security_advisory?.severity : a.rule?.security_severity_level;
@@ -55,7 +57,7 @@ export function triage(repo: string, read: Partial<Record<Kind, RawAlert[]>>): A
       key: `${repo.toLowerCase()} ${kind}-${a.number}-${fix ? 'fix' : 'report'}`,
       kind,
       number: a.number,
-      url: `https://github.com/${repo}/security/${kind}/${a.number}`,
+      url: links.webUrl(repo, { kind: 'alert', alert: kind, number: a.number }),
       severity: typeof level === 'string' && SEVERITIES.includes(level) ? level : 'unknown',
       ...(fix ? { fix } : {}),
     }];
@@ -133,35 +135,34 @@ export function alertBrief({ repo, base, branch, group }: { repo: string; base: 
     `- ${CONTAINER}`,
     `- Open a pull request into \`${base}\` from \`${branch}\` with \`gh pr create\`, titled as the repository's conventions want (\`${title}\` if it has none). Its body names the package, the old and new version and the alert links.`,
     `- End the pull request body and each comment you post with an empty line and \`${AGENT_LINE}\`.`,
-    '- Last, write `.cedarloom/result.json` in the worktree: `{"pr": "<url>", "summary": "<what you did>", "question": null, "reason": null}`. A question you need answered goes in `question`, and you end. A reason you gave up goes in `reason`.',
+    `- Last, write \`.cedarloom/result.json\` in the worktree: \`{"pr": "<url>", "summary": "<what you did>", "question": null, "reason": null}\`. A question you need answered goes in \`question\` as ${QUESTION_SHAPE}, and you end. A reason you gave up goes in \`reason\`.`,
     `- ${PUBLIC}`,
   ].join('\n');
 }
 
 // A fix job that ended without a pull request: its provider job id, its branch, the keys of every alert it covered, the worker's
 // question or the reason it gave up, if any, and pushed: its branch is on origin.
-type FailedFix = { job: string; branch: string; alerts: string[]; question?: string | null; reason?: string | null; pushed?: boolean };
+type FailedFix = { job: string; branch: string; alerts: string[]; question?: Question | string | null; reason?: string | null; pushed?: boolean };
 
 const KEY = new RegExp(`^\\S+ (${Object.keys(KINDS).join('|')})-(\\d+)-(?:fix|report)$`);
-const link = (repo: string, key: string) => {
+const link = (repo: string, key: string, links: RepositoryLinks) => {
   const [, kind, number] = KEY.exec(key) ?? [];
   if (!kind || !number) throw new Error(`no alert key: ${key}`);
-  return { kind, number, url: `https://github.com/${repo}/security/${kind}/${number}` };
+  return { kind, number, url: links.webUrl(repo, { kind: 'alert', alert: kind, number: Number(number) }) };
 };
 
 // The owner issue of one alert, by its key: a neutral title and links, so a public issue shows no weakness. failed: the alert's fix
 // job ended without a pull request; the job gets one separate issue, titled by its first alert as key, as the owner may have closed
 // that alert's first one, and its body links every alert of the job and quotes the worker's question, else its reason: the worker's
 // own text, which can name the package as its fix pull request would.
-export function issueText(repo: string, key: string, failed?: FailedFix): { title: string; body: string } {
-  const { kind, number, url } = link(repo, key);
+export function issueText(repo: string, key: string, links: RepositoryLinks, failed?: FailedFix): { title: string; body: string } {
+  const { kind, number, url } = link(repo, key, links);
   const why = kind === 'secret-scanning' ? 'Only you can rotate this secret: revoke it where it was issued, then close the alert.' : 'No dependency update the CedarLoom watcher can apply fixes this alert, so it waits for you.';
   if (!failed) return { title: `Security alert: ${kind} #${number}`, body: `${url}\n\n${why}` };
-  const quote = (text: string) => text.split(/\r?\n/).map((l) => `> ${l}`).join('\n');
-  const said = failed.question ? ['', 'Its question:', '', quote(failed.question)] : failed.reason ? ['', 'Why it gave up:', '', quote(failed.reason)] : [];
+  const said = failed.question ? ['', 'Its question:', '', typeof failed.question === 'string' ? quote(failed.question) : formatQuestion(failed.question)] : failed.reason ? ['', 'Why it gave up:', '', quote(failed.reason)] : [];
   return {
     title: `Security alert: ${kind} #${number}: fix not done`,
-    body: [`The CedarLoom watcher's fix job \`${failed.job}\` on the branch \`${failed.branch}\` ended without a pull request. The alerts it covered:`, '', ...failed.alerts.map((k) => `- ${link(repo, k).url}`), ...said, ...(failed.pushed ? ['', `The branch \`${failed.branch}\` is on origin without a pull request: delete it before you close this issue, or the retry cannot push.`] : []), '', 'Close this issue to retry the fix; dismiss the alerts to stop.'].join('\n'),
+    body: [`The CedarLoom watcher's fix job \`${failed.job}\` on the branch \`${failed.branch}\` ended without a pull request. The alerts it covered:`, '', ...failed.alerts.map((k) => `- ${link(repo, k, links).url}`), ...said, ...(failed.pushed ? ['', `The branch \`${failed.branch}\` is on origin without a pull request: delete it before you close this issue, or the retry cannot push.`] : []), '', 'Close this issue to retry the fix; dismiss the alerts to stop.'].join('\n'),
   };
 }
 
@@ -185,6 +186,6 @@ export function reopen(alerts: Alert[], handled: Handled, closedAt: (issue: numb
 }
 
 // The comment on an owner issue the watcher reopens: the alert's link, and no severity, package or secret.
-export function reopenText(repo: string, key: string): string {
-  return `${link(repo, key).url} is still open ${REOPEN_DAYS} days after this issue closed, so the CedarLoom watcher reopened it. It does so ${REOPEN_DAYS} days after each close while the alert stays open: fix the alert, or close it in GitHub, to stop.`;
+export function reopenText(repo: string, key: string, links: RepositoryLinks): string {
+  return `${link(repo, key, links).url} is still open ${REOPEN_DAYS} days after this issue closed, so the CedarLoom watcher reopened it. It does so ${REOPEN_DAYS} days after each close while the alert stays open: fix the alert, or close it in GitHub, to stop.`;
 }

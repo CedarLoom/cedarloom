@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { applyPlan, fetchIssues, panel, parsePlan, parseProposals, preview, specCheck, trustedOnly } from '../skills/backlog/backlog.mts';
-import { GIT } from '../skills/audit/token-budget.mts';
+import { applyPlan, fetchIssues, panel, parsePlan, parseProposals, preview, specCheck, trustedOnly } from '../skills/backlog/scripts/backlog.mts';
+import { GIT } from '../skills/audit/scripts/token-budget.mts';
 
-const SCRIPT = fileURLToPath(new URL('../skills/backlog/backlog.mts', import.meta.url));
+const SCRIPT = fileURLToPath(new URL('../skills/backlog/scripts/backlog.mts', import.meta.url));
 
 const now = () => new Date('2026-12-01T10:00:00Z');
 const PLANNED = '2026-11-30T09:00:00Z';
@@ -24,7 +24,7 @@ function fakeGitHub(issues, permission = 'TRIAGE', blockers = {}) {
     const path = args.find((a) => a.startsWith('repos/'));
     const [, repo, number, rest] = /^repos\/(\w+\/\w+)\/issues\/(\d+)(.*)$/.exec(path);
     if (rest === '') return `${ids[`${repo}#${number}`]}\n`;
-    if (!args.includes('-X')) return (blockers[number] ?? []).join('\n');
+    if (!args.includes('-X')) return (blockers[number] ?? []).map((ref) => JSON.stringify(ref)).join('\n');
     writes.push(args.join(' '));
     const id = rest.split('/')[3] ?? args.at(-1).replace('issue_id=', '');
     const ref = Object.keys(ids).find((r) => ids[r] === id);

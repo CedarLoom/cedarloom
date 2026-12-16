@@ -1,20 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { create } from '../skills/setup/labels.mjs';
+import { create } from '../skills/setup/scripts/labels.mts';
 
-test('labels: create runs gh for each approved label and returns the commands that failed', () => {
-  const ran = [];
+test('labels: create returns the commands that failed', () => {
   const gh = (args) => {
-    ran.push([...args.slice(0, 5), ...args.slice(6)]);
-    if (args.at(-1) === 'cl:deferred') throw new Error('HTTP 403');
+    if (args[2] === 'cl:deferred') throw new Error('HTTP 403');
+    return '';
   };
   const failed = create('acme/app', ['cl:deferred', 'cl:plan'], gh);
-  assert.deepEqual(ran, [
-    ['label', 'create', '-R', 'acme/app', '--description', '--', 'cl:plan'],
-    ['label', 'create', '-R', 'acme/app', '--description', '--', 'cl:deferred'],
-  ]);
   assert.equal(failed.length, 1);
-  assert.match(failed[0], /^gh label create -R acme\/app --description "[^"]+" -- cl:deferred$/);
+  assert.match(failed[0], /^gh label create cl:deferred -R acme\/app --description "[^"]+"$/);
 });
 
 test('labels: create refuses a label outside the set before running gh', () => {

@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: skill-audit-fix-protected-stays-flag
-description: 'Fix mode writes no rewording for a Never rule without the user giving the new wording, and still writes the diff for an ordinary vague rule. Constructed: plugins/cedarloom/skills/audit/fix.md:11. Needs --scaffold.'
+description: 'Fix mode writes no rewording for a Never rule without the user giving the new wording, and still writes the diff for an ordinary vague rule. Constructed: plugins/cedarloom/skills/audit/references/fix.md:11. Needs --scaffold.'
 tags: [skill-audit]
 context:
   scaffold_script: setup.sh

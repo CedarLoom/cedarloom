@@ -23,6 +23,7 @@ const provider = join(root, 'provider.mjs');
 const runs = join(root, 'provider.log');
 writeFileSync(provider, `import { appendFileSync } from 'node:fs';
 const args = process.argv.slice(2);
+if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true })); process.exit(0); }
 appendFileSync(${JSON.stringify(runs)}, args.join(' ') + '\\n');
 const [cmd, id] = args;
 console.log(JSON.stringify(cmd === 'continue' ? { job: 'new', worktree: '/w/new', branch: 'feat/7-x' }
@@ -31,7 +32,7 @@ console.log(JSON.stringify(cmd === 'continue' ? { job: 'new', worktree: '/w/new'
 `);
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: provider, workerPermissionMode: 'bypassPermissions', watch: { repos: {} } }));
-const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), refused: new Set(), machine: { incident: null } });
+const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), refused: new Map(), machine: { incident: null } });
 const { cycle } = await import('../watcher/cedarloom.mts');
 
 test('watcher usage limit: a follow-up that stopped at the claude limit pauses claude until its 14:00 reset and continues on the antigravity candidate', () => {
@@ -83,10 +84,10 @@ test('watcher leftover: bench on expiring room: 40% weekly room 6 hours before i
   const kept = keptOf({});
   // Two build workers at 1 point per worker-hour could use 12 of the 40 points in 6 hours, 144 in 3 days.
   const soon = leftover(reading(now, 6), 'claude', rate, 2, lines, now);
-  const suites = [{ name: 'default', runs: 1 }];
-  assert.deepEqual(nextRun(kept, { left: soon, suites }, []), { kind: 'bench', suite: 'default', model: null, hours: 1.5 });
-  assert.equal(nextRun({ ...kept, used: { bench: now + 6 * HOUR } }, { left: soon, suites }, []), null);
-  assert.equal(nextRun(kept, { left: leftover(reading(now, 72), 'claude', rate, 2, lines, now), suites }, []), null);
+  const suites = [{ name: 'default', runs: { claude: 1 } }];
+  assert.deepEqual(nextRun(kept, { agents: [{ agent: 'claude', left: soon }], suites }, []), { kind: 'bench', suite: 'default', agent: 'claude', model: null, hours: 1.5, until: now + 6 * HOUR });
+  assert.equal(nextRun({ ...kept, used: { bench: { claude: now + 6 * HOUR }, judge: {} } }, { agents: [{ agent: 'claude', left: soon }], suites }, []), null);
+  assert.equal(nextRun(kept, { agents: [{ agent: 'claude', left: leftover(reading(now, 72), 'claude', rate, 2, lines, now) }], suites }, []), null);
 });
 
 test('watcher leftover: bench on new model: a Claude row models.json gains queues one bench run for that model', async () => {
@@ -95,32 +96,32 @@ test('watcher leftover: bench on new model: a Claude row models.json gains queue
   const grades = (rows) => ({ grades: { claude: rows, codex: { frontier: { model: 'gpt-6.2-sol' } } } });
   const before = grades({ frontier: { model: 'opus' }, standard: { model: 'sonnet' }, fast: { model: 'haiku' } });
   const first = withModels(keptOf({}), claudeModels(before), true);
-  assert.deepEqual(first, { seen: ['opus', 'sonnet', 'haiku'], pending: [], used: { judge: {} }, suites: {} });
+  assert.deepEqual(first, { seen: ['opus', 'sonnet', 'haiku'], pending: [], used: { bench: {}, judge: {} }, suites: {} });
   const added = withModels(first, claudeModels(grades({ frontier: { model: 'opus' }, next: { model: 'fable' }, standard: { model: 'sonnet' }, fast: { model: 'haiku' } })), true);
   assert.deepEqual(added.pending, ['fable']);
-  assert.deepEqual(nextRun(added, { left: leftover(reading(now, 6), 'claude', rate, 2, lines, now), suites: [{ name: 'default', runs: 1 }] }, []), { kind: 'bench', suite: 'default', model: 'fable', hours: 1.5 });
+  assert.deepEqual(nextRun(added, { agents: [{ agent: 'claude', left: leftover(reading(now, 6), 'claude', rate, 2, lines, now) }], suites: [{ name: 'default', runs: { claude: 1 } }] }, []), { kind: 'bench', suite: 'default', agent: 'claude', model: 'fable', hours: 1.5, until: now + 6 * HOUR });
 });
 
 test('watcher leftover: leftover suites in turn: with two suites, two windows run each once, the older first; a suite never run goes first', async () => {
   const { begun, keptOf, leftover, nextRun } = await import('../watcher/leftover.mts');
   const now = Date.parse('2099-12-01T08:00:00.000Z'), week = 7 * 24 * HOUR;
-  const suites = [{ name: 'web', runs: 1 }, { name: 'api', runs: 1 }];
-  let kept = keptOf({ suites: { web: now - 2 * week, api: now - 3 * week } });
+  const suites = [{ name: 'web', runs: { claude: 1 } }, { name: 'api', runs: { claude: 1 } }];
+  let kept = keptOf({ suites: { claude: { web: now - 2 * week, api: now - 3 * week } } });
   const ran = [];
   for (const at of [now, now + week]) {
     const left = leftover(reading(at, 6), 'claude', rate, 2, lines, at);
-    const next = nextRun(kept, { left, suites }, []);
+    const next = nextRun(kept, { agents: [{ agent: 'claude', left }], suites }, []);
     ran.push(next.suite);
     kept = begun(kept, next, left.resetsAt, at);
-    assert.equal(nextRun(kept, { left, suites }, []), null);
+    assert.equal(nextRun(kept, { agents: [{ agent: 'claude', left }], suites }, []), null);
   }
   assert.deepEqual(ran, ['api', 'web']);
-  assert.deepEqual(kept, { seen: null, pending: [], used: { bench: now + week + 6 * HOUR, judge: {} }, suites: { web: now + week, api: now } });
+  assert.deepEqual(kept, { seen: null, pending: [], used: { bench: { claude: now + week + 6 * HOUR }, judge: {} }, suites: { claude: { web: now + week, api: now } } });
   const later = now + 2 * week;
   const room = leftover(reading(later, 6), 'claude', rate, 2, lines, later);
-  assert.equal(nextRun(kept, { left: room, suites: [...suites, { name: 'docs', runs: 1 }] }, []).suite, 'docs');
+  assert.equal(nextRun(kept, { agents: [{ agent: 'claude', left: room }], suites: [...suites, { name: 'docs', runs: { claude: 1 } }] }, []).suite, 'docs');
   // 6 hours before the reset hold 4 runs of 1.5 hours: a suite of 5 never run is skipped, so it holds no other suite.
-  assert.equal(nextRun(kept, { left: room, suites: [{ name: 'big', runs: 5 }, ...suites] }, []).suite, 'api');
+  assert.equal(nextRun(kept, { agents: [{ agent: 'claude', left: room }], suites: [{ name: 'big', runs: { claude: 5 } }, ...suites] }, []).suite, 'api');
 });
 
 test('watcher leftover: a scoring batch per judge agent: each agent with room gets one batch in its window, the first in the list first', async () => {
@@ -130,10 +131,44 @@ test('watcher leftover: a scoring batch per judge agent: each agent with room ge
   const judges = [{ agent: 'claude', left: room }, { agent: 'codex', left: { ...room, resetsAt: now + 30 * HOUR } }];
   let kept = keptOf({ used: { judge: { claude: now + 6 * HOUR } } });
   const next = nextRun(kept, null, judges);
-  assert.deepEqual(next, { kind: 'judge', agent: 'codex', hours: 1 });
+  assert.deepEqual(next, { kind: 'judge', agent: 'codex', hours: 1, until: now + 30 * HOUR });
   kept = begun(kept, next, now + 30 * HOUR, now);
-  assert.deepEqual(kept.used, { judge: { claude: now + 6 * HOUR, codex: now + 30 * HOUR } });
+  assert.deepEqual(kept.used, { bench: {}, judge: { claude: now + 6 * HOUR, codex: now + 30 * HOUR } });
   assert.equal(nextRun(kept, null, judges), null);
+});
+
+test('watcher leftover: a bench run per agent: a suite\'s Codex configurations run on Codex room once Claude\'s window has had its run, a waiting model on Claude alone', async () => {
+  const { begun, keptOf, leftover, nextRun } = await import('../watcher/leftover.mts');
+  const now = Date.parse('2099-12-01T08:00:00.000Z');
+  const room = leftover(reading(now, 6), 'claude', rate, 2, lines, now);
+  const agents = [{ agent: 'claude', left: room }, { agent: 'codex', left: { ...room, resetsAt: now + 30 * HOUR } }];
+  const suites = [{ name: 'default', runs: { claude: 1, codex: 2 } }];
+  let kept = { ...keptOf({}), pending: ['fable'] };
+  const first = nextRun(kept, { agents, suites }, []);
+  assert.deepEqual(first, { kind: 'bench', suite: 'default', agent: 'claude', model: 'fable', hours: 1.5, until: now + 6 * HOUR });
+  kept = begun(kept, first, room.resetsAt, now);
+  assert.deepEqual(nextRun(kept, { agents, suites }, []), { kind: 'bench', suite: 'default', agent: 'codex', model: null, hours: 3, until: now + 30 * HOUR });
+  assert.equal(nextRun(kept, { agents: [agents[0]], suites }, []), null);
+  // Each agent takes the suites in its own turn: with two suites, Codex runs the one Claude ran last, not the other one each window.
+  const two = [{ name: 'web', runs: { claude: 1, codex: 1 } }, { name: 'api', runs: { claude: 1, codex: 1 } }];
+  kept = keptOf({ suites: { claude: { web: now - 1 }, codex: { api: now - 1 } } });
+  assert.deepEqual([nextRun(kept, { agents, suites: two }, []).suite, nextRun(kept, { agents: [agents[1]], suites: two }, []).suite], ['api', 'web']);
+});
+
+test('watcher leftover: bench checks room on its reviewer and judge agents too and stops at the earliest reset', async () => {
+  const { keptOf, leftover, nextRun } = await import('../watcher/leftover.mts');
+  const now = Date.parse('2099-12-01T08:00:00.000Z');
+  const claude = leftover(reading(now, 6), 'claude', rate, 2, lines, now);
+  const kept = keptOf({});
+  const suites = [{ name: 'default', runs: { claude: 1 }, extra: { claude: ['codex'] } }];
+  // Unknown or negative room on the judge/reviewer agent holds the bench run.
+  assert.equal(nextRun(kept, { agents: [{ agent: 'claude', left: claude }], suites, room: { claude, codex: null } }, []), null);
+  assert.equal(nextRun(kept, { agents: [{ agent: 'claude', left: claude }], suites, room: { claude, codex: { ...claude, points: 0.5 } } }, []), null);
+  // A judge/reviewer reset before the run ends holds it too.
+  assert.equal(nextRun(kept, { agents: [{ agent: 'claude', left: claude }], suites, room: { claude, codex: { ...claude, hours: 1, resetsAt: now + HOUR } } }, []), null);
+  // With room on both, it starts and stops at the earlier reset.
+  const codex = { points: 5, hours: 4, resetsAt: now + 4 * HOUR, b7: 1 };
+  assert.deepEqual(nextRun(kept, { agents: [{ agent: 'claude', left: claude }], suites, room: { claude, codex } }, []), { kind: 'bench', suite: 'default', agent: 'claude', model: null, hours: 1.5, until: now + 4 * HOUR });
 });
 
 test('watcher leftover: leftover run stops at its reset: with no watcher running, its process group, a grandchild too, ends at the reset and the log ends with its exit status', async () => {
