@@ -8,10 +8,10 @@ export const ANSWERS = 'Podman answers';
 type Reading = { check: string; ok: boolean; value: string; command: string };
 // An open machine incident: its first failed reading, and whether it ran `podman machine start` yet.
 export type Incident = { reading: Reading; started: boolean };
-// Runs podman with args and returns its stdout; it throws on a failed exit or a time-out, as execFileSync does.
-type Podman = (args: string[]) => string;
+// Runs the engine, podman or docker, with args and returns its stdout; it throws on a failed exit or a time-out, as execFileSync does.
+type Engine = (args: string[]) => string;
 
-// The value of a failed podman call, without its output: that may name a path.
+// The value of a failed engine call, without its output: that may name a path.
 const failure = (e: unknown) => {
   const { status, signal } = e as { status?: number | null; signal?: string | null };
   return typeof status === 'number' ? `exit ${status}` : signal ? 'no answer in time' : 'did not run';
@@ -19,7 +19,7 @@ const failure = (e: unknown) => {
 
 // The readings of this poll, for a user config that names Podman as its engine: `podman info`, then, on a running Podman machine,
 // the share of its disk in use. Outside Linux, where Podman runs in a VM, a failed machine list fails Podman answers.
-export function readings(podman: Podman, linux: boolean): Reading[] {
+export function readings(podman: Engine, linux: boolean): Reading[] {
   const answers: Reading = { check: ANSWERS, ok: true, value: 'answers', command: 'podman info' };
   let machines: string[][] = [];
   try { machines = podman(['machine', 'list', '--format', '{{.Name}}\t{{.Running}}']).split('\n').filter(Boolean).map((line) => line.split('\t')); } catch (e) {
@@ -36,6 +36,13 @@ export function readings(podman: Podman, linux: boolean): Reading[] {
     if (used === undefined) return [answers, { ...disk, ok: false, value: 'not read' }];
     return [answers, { ...disk, ok: Number(used) < DISK_LIMIT, value: `${used} % used, limit ${DISK_LIMIT} %` }];
   } catch (e) { return [answers, { ...disk, ok: false, value: `not read, ${failure(e)}` }]; }
+}
+
+// The reading of this poll for a user config that names Docker as its engine: `docker info`.
+export function dockerReadings(docker: Engine): Reading[] {
+  const answers: Reading = { check: 'Docker answers', ok: true, value: 'answers', command: 'docker info' };
+  try { docker(['info', '--format', '{{.Architecture}}']); } catch (e) { return [{ ...answers, ok: false, value: failure(e) }]; }
+  return [answers];
 }
 
 // The next incident and the notification this poll sends: one at an incident's start, one at its recovery. An incident ends only
