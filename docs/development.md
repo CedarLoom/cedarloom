@@ -26,6 +26,8 @@ The required checks:
 
 `plugin-tests` runs the tests in `plugins/*/test/` with Node.js alone (no install, no app) on Linux, on Node.js 26.13.0 (the dev container's version) and 22.18.0 (the lowest version the README's Requirements admit). Every other job that sets up Node.js runs 26.13.0. No job runs on macOS: run the plugin tests on a Mac before you push a change to platform-specific code.
 
+The live sandbox tests in `plugins/cedarloom/test/sandbox.test.mjs` run on a Mac with the pinned srt on `PATH`. Install it outside the repository, as with `npm install -g @anthropic-ai/sandbox-runtime@0.0.83`. Then run the plugin tests with `CEDARLOOM_SRT_LIVE=1`: a missing or other srt then fails them instead of skipping. Before a push that changes the sandbox, check that their TAP lines hold no `# SKIP`.
+
 `checks-core` runs:
 
 - `actionlint`, REUSE and `zizmor` (a checkout keeps its credentials only with a `zizmor: ignore[artipacked]` reason).
@@ -90,6 +92,8 @@ A new limit is the measured load plus 10 percent, rounded up to the next 100; a 
 ## Bench
 
 `.cedarloom/bench/replay.json` is this repository's project suite `replay`: nine merged tasks of CedarLoom, each graded by its `referencePaths` from its `mergeRef`, in one configuration (`claude`, `opus`, `high`, `full`). `cedarloom bench run replay --split all` in a clone runs all nine on your own credential, with `features.bench` on, not in CI ([Bench](plugins/bench.md#bench)).
+
+`.cedarloom/bench/routine.json` is the project suite `routine`: ten merged tasks whose issue says `Risk: routine`, in five configurations that compare the build and review models on routine work. Each builds on `opus` `high` with an `opus` `high` reviewer (`full`), with a `sonnet` `medium` reviewer, without the recheck (`no-recheck`) and without review (`no-review`), and the fifth builds on `sonnet` `medium` with an `opus` `high` reviewer. `cedarloom bench run routine --split all` runs all ten, and `cedarloom bench report routine` compares the configurations.
 
 ## Evals
 

@@ -174,6 +174,10 @@ test('check refuses a template closing line left empty', () => {
   assert.deepEqual(check('## Linked issue\n\nCloses acme/app#7\n', template), []);
   assert.deepEqual(check('## Linked issue\n\nCloses #\n\n## Risk\n\nNone\n', template), ["closing line: write Closes owner/repo#number for the task's issue, or None when it has none"]);
   assert.deepEqual(check('## Linked issue\n\nNone\n', template), []);
+  const custom = { closingLine: (repo, n) => `Resolves ${repo}!${n}` };
+  assert.ok(fill('pr', { ...closingPr, closes: ['acme/app#7'] }, undefined, custom).text.includes('## Linked issue\n\nResolves acme/app!7\n'));
+  assert.deepEqual(lint('## Linked issue\n\nResolves acme/app!7\n', template, undefined, custom).problems, []);
+  assert.deepEqual(lint('## Linked issue\n\nCloses #\n', template, undefined, custom).problems, ["closing line: write Resolves owner/repo!number for the task's issue, or None when it has none"]);
 });
 
 test('text pr one call fills the repository template by its headings, adds a section it lacks, and checks it, printing only the failures', () => {

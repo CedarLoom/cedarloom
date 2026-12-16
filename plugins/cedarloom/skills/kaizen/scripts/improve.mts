@@ -15,9 +15,8 @@ import { stateFolder } from '../../../core/state.mts';
 import { byAgent } from '../../../watcher/thread.mjs';
 import { checkItem, filePlan, items, plans, publicProblem, type Item } from '../../../watcher/plan.mts';
 import { childEnv } from '../../../watcher/policy.mjs';
-import { github, runner, standalone } from '../../../providers/repository/github.mts';
+import { hosted, runner, standalone } from '../../../core/registry.mts';
 import type { Run } from '../../../providers/repository/contract.mts';
-import { githubIssues } from '../../../providers/issues/github.mts';
 import { findings, read, since, type Event } from '../../../watcher/tasks.mts';
 import { FROM_IMPROVE, type Text } from '../../../watcher/watch.mts';
 import { resolveConfig } from '../../../core/config.mts';
@@ -74,9 +73,9 @@ export function feedback(texts: Text[], self: string): { review: string; reply: 
 
 // The texts of pull request n, as the watcher reads them (watcher/cedarloom.mts texts).
 function texts(run: Run, repo: string, n: number): Text[] {
-  const repository = github(run);
+  const { repository, issues } = hosted(resolveConfig({ project: null, repo }).providers, run);
   return [
-    ...githubIssues(run).comments(repo, n, false).map((t) => ({ ...t, kind: 'comment' as const })),
+    ...issues.comments(repo, n, false).map((t) => ({ ...t, kind: 'comment' as const })),
     ...repository.reviews(repo, n, false).map((t) => ({ ...t, kind: 'review' as const })),
     ...repository.reviewComments(repo, n, false).map((t) => ({ ...t, kind: 'review comment' as const })),
   ];
@@ -98,7 +97,7 @@ function failures(from: string, until: string, run: Run): Failure[] {
   };
   let scores: { at: string; scorer: string; label: string; reason: string; passed: boolean; repo: string | null; issue: number | null; pr: number | null; job: string | null; sessions: string[] }[] = [];
   try { scores = readFileSync(join(stateFolder(), 'scores.jsonl'), 'utf8').split('\n').flatMap((line) => { try { return line ? [JSON.parse(line)] : []; } catch { return []; } }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-  const self = github(run).login();
+  const self = hosted(resolveConfig({ project: null }).providers, run).repository.login();
   const closed = events.filter((e) => e.event === 'closed' && e.pr !== null && inWindow(e.at));
   return [
     ...scores.filter((r) => !r.passed && inWindow(r.at) && (r.repo || r.sessions.length)).map((r): Failure => ({

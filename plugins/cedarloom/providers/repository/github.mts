@@ -1,30 +1,23 @@
 // The GitHub repository provider (contract.mts), through gh. It owns the gh runner (program lookup, environment and time limits)
 // and the watcher's API budget, which the issue calls share: one rate gate and one count of the calls each poll makes. gh reads
 // GH_HOST and GH_CONFIG_DIR from the environment, so a GitHub Enterprise host works as with gh alone.
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { executable } from '../../core/git.mts';
 import { escaped, keep, RATE_LIMIT, watcherEnv } from '../../watcher/policy.mjs';
 import { AGENT_LINE } from '../../watcher/thread.mjs';
 import type { AlertKind, Check, DefaultBranch, ListedPullRequest, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from './contract.mts';
-type RunOptions = { program?: string; env?: () => NodeJS.ProcessEnv; cwd?: string; timeout?: number; maxBuffer?: number; stderr?: 'pipe' | 'inherit' | 'echo'; stderrOf?: (text: string) => void };
+type RunOptions = { program?: string; env?: () => NodeJS.ProcessEnv; cwd?: string; timeout?: number; maxBuffer?: number; stderr?: 'pipe' | 'inherit' | 'echo' };
 // gh as an executable file in an absolute folder of PATH, undefined where none is: Windows looks for a bare name in the working folder first.
 export const ghProgram = () => executable('gh');
 // A runner of gh, found on each call unless program names it. 64 MB: a thousand pull requests with their bodies do not fit Node's
 // default of 1 MB. Two minutes by default and SIGKILL, so a gh that hangs or ignores SIGTERM ends. env: the child's environment, by
-// default the caller's, either without GH_FORCE_TTY and CLICOLOR_FORCE. stderr echo: Node's own stdio, which shows gh's stderr and keeps it in the error, with stdin a pipe. stderrOf
-// gets gh's stderr of each call that ran, one gh ended with 0 too; a failed call throws with gh's status, stdout and stderr.
+// default the caller's, either without GH_FORCE_TTY and CLICOLOR_FORCE. stderr echo: Node's own stdio, which shows gh's stderr and keeps it in the error, with stdin a pipe; a failed call throws with gh's status, stdout and stderr.
 // The child's environment without GH_FORCE_TTY and CLICOLOR_FORCE, under which gh indents and colors what --jq prints, which parsed
 // reads one line at a time.
 const plain = (env?: () => NodeJS.ProcessEnv) => ({ ...(env ? env() : process.env), GH_FORCE_TTY: undefined, CLICOLOR_FORCE: undefined });
-export const runner = ({ program: file, env, stderr = 'pipe', stderrOf, ...limits }: RunOptions = {}): Run => (args, input) => {
+export const runner = ({ program: file, env, stderr = 'pipe', ...limits }: RunOptions = {}): Run => (args, input) => {
   const gh = file ?? ghProgram();
   if (!gh) throw new Error('gh is in no absolute folder of PATH');
-  if (stderrOf) {
-    const out = spawnSync(gh, args, { input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], encoding: 'utf8', env: plain(env), maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true, ...limits });
-    stderrOf(out.stderr ?? '');
-    if (out.error || out.status !== 0) throw Object.assign(out.error ?? new Error(`gh exited ${out.status ?? out.signal}`), { status: out.status, signal: out.signal, stdout: out.stdout ?? '', stderr: out.stderr ?? '' });
-    return out.stdout;
-  }
   const stdio = stderr === 'echo' ? { input: input ?? '' } : { input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', stderr] as ('ignore' | 'pipe' | 'inherit')[] };
   return execFileSync(gh, args, { ...stdio, encoding: 'utf8', env: plain(env), maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true, ...limits });
 };
@@ -221,6 +214,7 @@ const path = (page: Page) => {
 export const githubLinks: RepositoryLinks = {
   webUrl: (repo, page) => `https://${host()}/${repo}/${path(page)}`,
   cloneUrl: (repo) => `https://${host()}/${repo}.git`,
+  closingLine: (repo, n) => `Closes ${repo}#${n}`,
   // As gh reads a remote: a URL with a scheme, or the scp form [user@]host:path, whose path is exactly owner/repo once the slashes
   // around it and a .git suffix are dropped. An scp host without a dot, or gh's host with a -suffix, is an ssh alias of it.
   // ssh.github.com, github.com's ssh endpoint on port 443, is github.com.
@@ -416,7 +410,5 @@ export const github = (run: Run): RepositoryProvider => {
       });
     },
     pullRequestDigest: (repo, numbers) => graphql(`query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${numbers.map((n) => `p${n}: pullRequest(number: ${n}) { ${DIGEST} }`).join(' ')} } }`, ownerName(repo)),
-
-    graphql: (query, variables) => graphql(query, variables),
   };
 };

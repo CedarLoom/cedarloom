@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, closeSync, constants, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir, userInfo } from 'node:os';
-import { basename, delimiter, dirname, join } from 'node:path';
+import { chmodSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { homedir, tmpdir, userInfo } from 'node:os';
+import { basename, delimiter, dirname, isAbsolute, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { codexHome } from './codex-home.mjs';
-import { clonedRepo, gitAt, plainJob } from './git-repo.mjs';
+import { clonedRepo, gitAt } from './git-repo.mjs';
 
 // The staged key's content match, regular-file type and mode, read through one descriptor opened without following a link.
 const stagedKey = (path, key) => {
@@ -20,14 +21,51 @@ const stagedKey = (path, key) => {
 
 const PLAIN = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
 const PLUGIN = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
-const { seatbelt, seatbeltProfile } = await import('../providers/sandbox/seatbelt.mts');
+const { srt, srtSettings } = await import('../providers/sandbox/srt.mts');
+const { startProxy } = await import('../providers/sandbox/proxy.mts');
 const MAC = process.platform === 'darwin';
 // The test tokens, which no file, argv or error of the provider may hold.
 const TOKENS = { claude: 'test-claude-token-XYZ', github: 'test-gh-token-XYZ' };
 // The tokens as plain.mts hands them to wrap, by provider name.
 const WRAP_TOKENS = { claude: TOKENS.claude, providers: { github: TOKENS.github } };
-// The real gh where its installers put it, which a live seatbelt worker pushes with.
+// The real gh where its installers put it, which a live srt worker pushes with.
 const GH = ['/opt/homebrew/bin/gh', '/usr/local/bin/gh'].find((file) => existsSync(file));
+// The PATH folders of this test process, and the srt among them: the live tests run it, and no other test sees it.
+const FOLDERS = (process.env.PATH ?? '').split(delimiter).filter((folder) => isAbsolute(folder));
+const SRT = FOLDERS.map((folder) => join(folder, 'srt')).find((file) => existsSync(file));
+const NO_SRT = FOLDERS.filter((folder) => !existsSync(join(folder, 'srt'))).join(delimiter);
+// CEDARLOOM_SRT_LIVE=1, as the Mac run before a push sets it, fails the live tests instead of skipping them without srt.
+const LIVE = process.env.CEDARLOOM_SRT_LIVE === '1';
+const LIVE_SKIP = !MAC ? 'srt runs workers on macOS only' : !SRT && !LIVE ? 'srt is not installed: install @anthropic-ai/sandbox-runtime@0.0.83, or set CEDARLOOM_SRT_LIVE=1 to fail here' : false;
+// The TCP ports process pid listens on, by lsof.
+const listening = (pid) => spawnSync('/usr/sbin/lsof', ['-a', '-p', String(pid), '-iTCP', '-sTCP:LISTEN', '-n', '-P', '-Fn'], { encoding: 'utf8' }).stdout.split('\n').filter((line) => line.startsWith('n')).map((line) => line.slice(1));
+// A file's text once it is there, waited for up to 30 seconds; null if it never comes.
+async function waitFor(file) {
+  for (let i = 0; i < 300; i++) {
+    try { return readFileSync(file, 'utf8'); } catch { await new Promise((done) => setTimeout(done, 100)); }
+  }
+  return null;
+}
+
+// The real srt file, checked against the pin, which a live test runs: a missing or other srt fails it.
+function pinnedSrt() {
+  assert.ok(SRT, 'CEDARLOOM_SRT_LIVE=1 is set and no srt is on PATH');
+  const file = realpathSync(SRT);
+  assert.equal(execFileSync(process.execPath, [file, '--version'], { encoding: 'utf8' }).trim(), '0.0.83');
+  return file;
+}
+
+// A fake srt package in folder, whose cli.js prints version for --version, and for any other call the GitHub token it gets on stderr
+// and exit code 71; and a bin folder whose srt links to it: that folder and the cli.js.
+function fakeSrt(folder, version) {
+  const pkg = join(folder, 'node_modules', '@anthropic-ai', 'sandbox-runtime');
+  mkdirSync(join(pkg, 'dist'), { recursive: true });
+  writeFileSync(join(pkg, 'package.json'), '{"name":"@anthropic-ai/sandbox-runtime","type":"module"}\n');
+  writeFileSync(join(pkg, 'dist', 'cli.js'), `if (process.argv[2] === '--version') console.log(${JSON.stringify(version)});\nelse { console.error('probe failed', process.env.GH_TOKEN); process.exit(71); }\n`, { mode: 0o755 });
+  mkdirSync(join(folder, 'bin'));
+  symlinkSync(join(pkg, 'dist', 'cli.js'), join(folder, 'bin', 'srt'));
+  return { bin: join(folder, 'bin'), cli: join(pkg, 'dist', 'cli.js') };
+}
 
 // A throwaway ed25519 key made in folder, with the passphrase given: its private key file.
 function signingKey(folder, passphrase = '') {
@@ -51,15 +89,15 @@ const writeUser = (configHome, workers) => {
 };
 
 // A clone of a bare origin under a new folder, a fake CLI for each agent and a fake gh on PATH, each CLI leaving a marker file at any
-// call, a user config whose credentials resolve, and a run of plain.mts in that environment: on macOS inside an outer sandbox that may
-// not run sandbox-exec, so the seatbelt check fails as on a machine without it. Elsewhere Seatbelt fails its check anyway.
+// call but --version and plugin list, a user config whose credentials resolve, and a run of plain.mts in that environment, with no srt on PATH, and
+// with the variables of extra besides.
 function setup() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'sandbox-')));
   const clone = clonedRepo(root);
   const bin = join(root, 'bin');
   const marker = join(root, 'cli-started');
   mkdirSync(bin);
-  for (const cli of ['claude', 'codex', 'agy']) writeFileSync(join(bin, cli), `#!/bin/sh\ntouch '${marker}'\necho '2.1.345 (Claude Code)'\n`, { mode: 0o755 });
+  for (const cli of ['claude', 'codex', 'agy']) writeFileSync(join(bin, cli), `#!/bin/sh\ncase "$1" in --version) echo '2.1.345 (Claude Code)'; exit 0 ;; plugin) echo '[]'; exit 0 ;; esac\ntouch '${marker}'\n`, { mode: 0o755 });
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   // The outer sandbox runs no setuid ps: this one finds no process, as the ended job's has none.
   writeFileSync(join(bin, 'ps'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
@@ -68,55 +106,71 @@ function setup() {
   const { dir: secrets, sources } = credentials(root);
   const configHome = join(root, 'config');
   writeUser(configHome, sources);
-  const env = { ...process.env, HOME: join(root, 'home'), PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: configHome, CODEX_HOME: codexHome(), CLAUDE_CONFIG_DIR: join(root, 'claude') };
-  const plain = (args, { broken = false } = {}) => {
-    const [file, lead] = broken && MAC ? ['/usr/bin/sandbox-exec', ['-p', '(version 1)(allow default)(deny process-exec (literal "/usr/bin/sandbox-exec"))', '--', process.execPath]] : [process.execPath, []];
-    return spawnSync(file, [...lead, PLAIN, ...args], { env, encoding: 'utf8' });
-  };
-  const jobs = () => { try { return readdirSync(join(root, 'state', 'cedarloom', 'session', 'plain')); } catch { return []; } };
+  const env = { ...process.env, HOME: join(root, 'home'), PATH: `${bin}${delimiter}${NO_SRT}`, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: configHome, CODEX_HOME: codexHome(), CLAUDE_CONFIG_DIR: join(root, 'claude') };
+  const plain = (args, extra = {}) => spawnSync(process.execPath, [PLAIN, ...args], { env: { ...env, ...extra }, encoding: 'utf8' });
+  // The job folders, without the slots folder, which stays once a slot is claimed.
+  const jobs = () => { try { return readdirSync(join(root, 'state', 'cedarloom', 'session', 'plain')).filter((name) => name !== 'slots'); } catch { return []; } };
   const worktrees = () => gitAt(clone)('worktree', 'list', '--porcelain').toString().split('\n').filter((l) => l.startsWith('worktree ')).length;
-  return { root, clone, marker, brief, plain, jobs, worktrees, secrets, sources, configHome };
+  return { root, clone, bin, marker, brief, plain, path: env.PATH, jobs, worktrees, secrets, sources, configHome };
 }
 
-test('sandbox refuses instead of running unsandboxed', () => {
-  const { root, clone, marker, brief, plain, jobs, worktrees } = setup();
-  assert.match(seatbelt.check(join(root, 'no-sandbox-exec')), MAC ? /no-sandbox-exec is missing$/ : /^Seatbelt runs on macOS only$/);
-
-  const started = plain(['start', '--repo', clone, '--branch', 'main', '--brief-file', brief, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'seatbelt'], { broken: true });
-  assert.equal(started.status, 3, started.stderr);
-  assert.match(started.stderr, /^refused start: seatbelt: /);
-  assert.deepEqual([existsSync(marker), jobs(), worktrees()], [false, [], 1]);
-
-  const { id, worktree } = plainJob(join(root, 'state'), clone);
-  const continued = plain(['continue', id, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'seatbelt'], { broken: true });
-  assert.equal(continued.status, 3, continued.stderr);
-  assert.match(continued.stderr, /^refused start: seatbelt: /);
-  assert.deepEqual([existsSync(marker), jobs(), existsSync(worktree)], [false, [id], true]);
+test('srt sandbox refuses instead of running unsandboxed', () => {
+  const { root, clone, marker, brief, plain, path, jobs, worktrees } = setup();
+  const state = join(root, 'state');
+  // A sandboxed job to continue, made before the cases: every refusal leaves it and its worktree as they were.
+  const { id, worktree } = cloneJob(state, clone);
+  const install = 'npm install -g @anthropic-ai/sandbox-runtime@0.0.83';
+  const writable = fakeSrt(join(state, 'cedarloom', 'tools'), '0.0.83');
+  // An srt outside, one of whose node_modules packages links into the state folder.
+  const linked = fakeSrt(join(root, 'linked'), '0.0.83');
+  mkdirSync(join(state, 'cedarloom', 'planted'), { recursive: true });
+  symlinkSync(join(state, 'cedarloom', 'planted'), join(root, 'linked', 'node_modules', 'planted'));
+  const cases = [
+    ['no srt', path, 'srt is in no absolute folder of PATH: install it with npm install -g @anthropic-ai/sandbox-runtime@0.0.83'],
+    ['another version', `${fakeSrt(join(root, 'old'), '0.0.82').bin}${delimiter}${path}`, `srt --version prints 0.0.82, and CedarLoom runs srt 0.0.83 only: ${install}`],
+    ['a folder a worker writes', `${writable.bin}${delimiter}${path}`, `srt's ${writable.cli} overlaps ${join(state, 'cedarloom')}, which a worker can write: install srt outside it, as with ${install}`],
+    ['a module linked into a folder a worker writes', `${linked.bin}${delimiter}${path}`, `srt's ${join(state, 'cedarloom', 'planted')} overlaps ${join(state, 'cedarloom')}, which a worker can write: install srt outside it, as with ${install}`],
+    // The probe's output holds the GitHub token, which the reason shows replaced. Elsewhere the platform refusal comes after the checks above.
+    ['a failing probe', `${fakeSrt(join(root, 'pinned'), '0.0.83').bin}${delimiter}${path}`, MAC ? 'the sandbox did not start for this job, exit code 71: probe failed [token]' : `srt runs workers on macOS only for now, and this machine runs ${process.platform}: Linux follows in CedarLoom/cedarloom#1440`],
+  ];
+  for (const [what, PATH, reason] of cases) {
+    const started = plain(['start', '--repo', clone, '--branch', 'main', '--brief-file', brief, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'srt'], { PATH });
+    assert.equal(started.status, 3, `${what}: ${started.stderr}`);
+    assert.equal(started.stderr, `refused start: srt: ${reason}\n`, what);
+    assert.deepEqual([existsSync(marker), jobs(), worktrees()], [false, [id], 1], what);
+    const continued = plain(['continue', id, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'srt', '--brief-file', brief], { PATH });
+    assert.equal(continued.status, 3, `${what}: ${continued.stderr}`);
+    assert.equal(continued.stderr, `refused start: srt: ${reason}\n`, what);
+    assert.deepEqual([existsSync(marker), jobs(), existsSync(worktree)], [false, [id], true], what);
+  }
 });
 
-test('sandbox: under seatbelt a Codex or Antigravity worker and a plugin without an install folder are refused before any worktree', () => {
+test('sandbox: under srt a Codex or Antigravity worker and a plugin without an install folder are refused before any worktree', () => {
   const { clone, marker, brief, plain, jobs, worktrees } = setup();
-  const start = (...args) => plain(['start', '--repo', clone, '--branch', 'main', '--brief-file', brief, '--permission-mode', 'auto', '--sandbox', 'seatbelt', ...args]);
+  const start = (...args) => plain(['start', '--repo', clone, '--branch', 'main', '--brief-file', brief, '--permission-mode', 'auto', '--sandbox', 'srt', ...args]);
   for (const agent of ['codex', 'antigravity']) {
     const refused = start('--agent', agent);
     assert.equal(refused.status, 3, refused.stderr);
-    assert.equal(refused.stderr, `refused start: seatbelt: runs Claude Code workers only, and ${agent} starts a sandbox of its own, which seatbelt cannot nest\n`);
+    assert.equal(refused.stderr, `refused start: srt: runs Claude Code workers only, and ${agent} starts a sandbox of its own, which srt cannot nest\n`);
   }
   const plugin = start('--agent', 'claude', '--plugins', '["nope@nowhere"]');
   assert.equal(plugin.status, 3, plugin.stderr);
-  assert.match(plugin.stderr, /^refused start: seatbelt: workers\.plugins names nope@nowhere, which has no user-scope install folder in /);
+  assert.match(plugin.stderr, /^refused start: srt: workers\.plugins names nope@nowhere, which has no user-scope install folder in /);
   assert.deepEqual([existsSync(marker), jobs(), worktrees()], [false, [], 1]);
 });
 
 test('sandbox credentials: the guide\'s setup resolves; a missing source, one a worker reaches, an unreadable, group- or world-readable file, a FIFO, a link, a failing, slow or silent command and a key with a passphrase refuse the start with exit 3 before any worktree, naming the key and no value', () => {
-  const { root, clone, marker, brief, plain, jobs, worktrees, secrets, sources, configHome } = setup();
-  const start = ['start', '--repo', clone, '--branch', 'main', '--brief-file', brief, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'seatbelt'];
-  // The guide's setup passes the credentials and stops at the sandbox's own check, which fails here.
-  const resolved = plain(start, { broken: true });
+  const { root, clone, bin, marker, brief, plain, jobs, worktrees, secrets, sources, configHome } = setup();
+  const start = ['start', '--repo', clone, '--branch', 'main', '--brief-file', brief, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'srt'];
+  // The guide's setup passes the credentials and stops at the sandbox's own check, which finds no srt here.
+  const resolved = plain(start);
   assert.equal(resolved.status, 3, resolved.stderr);
-  assert.match(resolved.stderr, MAC ? /cannot start the sandbox/ : /Seatbelt runs on macOS only/);
+  assert.match(resolved.stderr, /^refused start: srt: srt is in no absolute folder of PATH/);
   const reached = join(configHome, 'cedarloom', 'gh-token');
   writeFileSync(reached, `${TOKENS.github}\n`, { mode: 0o600 });
+  // A token in gh's install folder, which the worker reads.
+  const toolchain = join(bin, 'gh-token');
+  writeFileSync(toolchain, `${TOKENS.github}\n`, { mode: 0o600 });
   // A program in the state folder, which workers write.
   const swapped = join(root, 'state', 'cedarloom', 'print-token');
   mkdirSync(dirname(swapped), { recursive: true });
@@ -139,6 +193,7 @@ test('sandbox credentials: the guide\'s setup resolves; a missing source, one a 
     { signingKey: undefined },
     { tokens: { github: { file: join(secrets, 'none') } } },
     { tokens: { github: { file: reached } } },
+    { tokens: { github: { file: toolchain } } },
     { tokens: { github: { command: [swapped] } } },
     // Root reads any file: the case holds for every other user.
     ...(process.getuid() === 0 ? [] : [{ tokens: { github: file('unreadable', 0o000) } }]),
@@ -161,111 +216,142 @@ test('sandbox credentials: the guide\'s setup resolves; a missing source, one a 
     assert.ok(refused.stderr.includes(`workers.${named}`), `${at}: ${refused.stderr}`);
     for (const secret of [TOKENS.claude, TOKENS.github, 'leaked-stderr-XYZ', 'test-passphrase', key.split('\n')[2]]) assert.equal(refused.stderr.includes(secret), false, at);
     assert.deepEqual([existsSync(marker), jobs(), worktrees()], [false, [], 1], at);
+    if (change.tokens?.github?.file === toolchain) assert.ok(refused.stderr.includes(`workers.tokens.github: ${toolchain} lies in ${bin}, which a sandboxed worker can read or write`), refused.stderr);
   }
   assert.equal(existsSync(join(root, 'state', 'cedarloom', 'session', 'plain')), false);
 });
 
-// An ended seatbelt job of the plain provider under state (its XDG_STATE_HOME), its worktree a clone of its own of clone at origin/HEAD
-// that borrows clone's objects, as prepareJob makes it: its id, folder and worktree.
+// An ended srt job of the plain provider under state (its XDG_STATE_HOME), its worktree a clone of its own of clone at origin/HEAD
+// that borrows clone's objects, in a slot of its own outside the job folder, as prepareJob makes it: its id, folder and worktree.
 function cloneJob(state, clone) {
   const id = randomUUID();
   const dir = join(state, 'cedarloom', 'session', 'plain', id);
-  const worktree = join(dir, 'worktree');
-  mkdirSync(dir, { recursive: true });
+  const worktree = join(state, 'cedarloom', 'session', 'plain', 'slots', 'clone-0123456789ab', id);
+  for (const folder of [dir, dirname(worktree)]) mkdirSync(folder, { recursive: true });
   gitAt(clone)('clone', '-q', '--shared', '--no-checkout', clone, worktree);
   gitAt(worktree)('checkout', '-q', '--detach', 'origin/HEAD');
-  writeFileSync(join(dir, 'job.json'), JSON.stringify({ job: id, pid: 2 ** 22 + 1, started: 'never', repo: clone, worktree, gitDir: join(worktree, '.git'), branch: `feat/${id.slice(0, 8)}`, agent: 'claude', sandbox: 'seatbelt' }));
+  writeFileSync(join(dir, 'job.json'), JSON.stringify({ job: id, pid: 2 ** 22 + 1, started: 'never', repo: clone, worktree, gitDir: join(worktree, '.git'), branch: `feat/${id.slice(0, 8)}`, agent: 'claude', sandbox: 'srt' }));
   writeFileSync(join(dir, 'settings.json'), '{}\n');
   return { id, dir, worktree };
 }
 
-test('sandbox: seatbelt wraps the CLI in sandbox-exec with path parameters, the profile, the plugin folders and an env allowlist', () => {
+// The mode and parsed JSON of the file at path, read through one descriptor opened without following a link.
+const settingsFile = (path) => {
+  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try { return [fstatSync(fd).mode & 0o777, JSON.parse(readFileSync(fd, 'utf8'))]; } finally { closeSync(fd); }
+};
+const SYSTEM_ROOTS = ['/bin', '/sbin', '/usr', '/System', '/Library', '/opt/homebrew', '/opt/local', '/private/etc', '/private/var/db', '/private/var/select'];
+
+test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\'s settings file, the plugin folders and an env allowlist', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'sandbox-')));
   const clone = clonedRepo(root);
   const { dir, worktree } = cloneJob(join(root, 'state'), clone);
   mkdirSync(join(dir, 'signing'));
   writeFileSync(join(dir, 'signing', 'key'), 'key\n', { mode: 0o400 });
+  const fake = fakeSrt(join(root, 'srt'), '0.0.83');
   mkdirSync(join(root, 'tools'));
-  const gh = join(root, 'tools', 'gh');
-  writeFileSync(gh, '#!/bin/sh\n', { mode: 0o755 });
-  const other = mkdtempSync(join(tmpdir(), 'plugin-'));
-  const host = { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8', TERM: 'xterm', GH_TOKEN: 'gh', GITHUB_TOKEN: 'gh', SSH_AUTH_SOCK: '/tmp/agent', AWS_SECRET_ACCESS_KEY: 'k', SOME_HOST_VAR: 'x', CLAUDE_CODE_OAUTH_TOKEN: 'oauth', COMPOSE_PROJECT_NAME: 'p' };
+  const gh = join(root, 'tools', 'gh'), cli = join(root, 'tools', 'claude');
+  for (const file of [gh, cli]) writeFileSync(file, '#!/bin/sh\n', { mode: 0o755 });
+  const other = realpathSync(mkdtempSync(join(tmpdir(), 'plugin-')));
+  const host = { PATH: join(root, 'tools'), LANG: 'C.UTF-8', TERM: 'xterm', GH_TOKEN: 'gh', GITHUB_TOKEN: 'gh', SSH_AUTH_SOCK: '/tmp/agent', AWS_SECRET_ACCESS_KEY: 'k', SOME_HOST_VAR: 'x', CLAUDE_CODE_OAUTH_TOKEN: 'oauth', COMPOSE_PROJECT_NAME: 'p', NODE_OPTIONS: '--inspect' };
   // A user config whose organization rules file lies beside it, in the config folder.
   const configHome = join(root, 'config');
-  const rules = join(configHome, 'cedarloom', 'organization.md');
+  const config = join(configHome, 'cedarloom', 'cedarloom.json'), rules = join(configHome, 'cedarloom', 'organization.md');
   mkdirSync(join(configHome, 'cedarloom'), { recursive: true });
   writeFileSync(rules, '# Rules\n');
-  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ rules: { extra: rules } }));
-  const job = { dir, worktree, commonDir: join(clone, '.git'), plugin: PLUGIN, plugins: [other], read: [], configHome, git: { gh, name: 'Owner Name', email: 'owner@example.com' } };
-  assert.throws(() => seatbelt.wrap({ file: '/bin/echo', args: [], env: host }, job));
-  const wrapped = seatbelt.wrap({ file: '/bin/echo', args: ['-p', 'brief'], env: host }, job, WRAP_TOKENS);
-  for (const token of Object.values(TOKENS)) assert.equal(wrapped.args.some((a) => a.includes(token)), false);
-  const reads = wrapped.args.filter((a) => /^READ_\d+=/.test(a)).map((a) => a.slice(a.indexOf('=') + 1));
-  assert.deepEqual([join(configHome, 'cedarloom', 'cedarloom.json'), rules].map((file) => reads.includes(file)), [true, true]);
-  assert.equal(wrapped.file, '/usr/bin/sandbox-exec');
-  const p = wrapped.args.indexOf('-p');
-  const pairs = wrapped.args.slice(0, p);
-  assert.ok(pairs.length > 0 && pairs.every((a, i) => (i % 2 ? /^[A-Z]+_\d+=\//.test(a) : a === '-D')), pairs.join(' '));
-  assert.match(wrapped.args[p + 1], /^\(version 1\)\n\(deny default\)/);
-  assert.equal(wrapped.args[p + 1].includes(root), false);
-  assert.deepEqual(wrapped.args.slice(p + 2), ['--', '/bin/echo', '--plugin-dir', PLUGIN, '--plugin-dir', realpathSync(other), '-p', 'brief']);
+  writeFileSync(config, JSON.stringify({ rules: { extra: rules } }));
+  const job = { dir, worktree, commonDir: join(clone, '.git'), plugin: PLUGIN, plugins: [other], read: [], configHome, domains: ['models.example.com'], program: fake.cli, git: { gh, name: 'Owner Name', email: 'owner@example.com' } };
+  assert.throws(() => srt.wrap({ file: cli, args: [], env: host }, job), /needs its Claude token/);
+  // srt by its link, which a change of the link would send elsewhere, and no srt at all.
+  for (const program of [join(fake.bin, 'srt'), undefined]) assert.throws(() => srt.wrap({ file: cli, args: [], env: host }, { ...job, program }, WRAP_TOKENS), /is not the real srt file the start checked/);
+  const wrapped = srt.wrap({ file: cli, args: ['-p', 'brief'], env: host }, job, WRAP_TOKENS);
+  assert.deepEqual([wrapped.file, wrapped.args], [process.execPath, [fake.cli, '--settings', join(dir, 'srt.json'), '--', cli, '--plugin-dir', PLUGIN, '--plugin-dir', other, '-p', 'brief']]);
   const home = join(dir, 'home'), tmp = join(dir, 'tmp');
-  const config = [['credential.helper', ''], ['credential.https://github.com.helper', `!${gh} auth git-credential`], ['url.https://github.com/.insteadOf', 'git@github.com:'], ['url.https://github.com/.insteadOf', 'ssh://git@github.com/'], ['gpg.format', 'ssh'], ['gpg.ssh.program', '/usr/bin/ssh-keygen'], ['user.signingkey', join(dir, 'signing', 'key')], ['commit.gpgsign', 'true'], ['tag.gpgsign', 'true']];
+  const gitSettings = [['credential.helper', ''], ['credential.https://github.com.helper', `!${gh} auth git-credential`], ['url.https://github.com/.insteadOf', 'git@github.com:'], ['url.https://github.com/.insteadOf', 'ssh://git@github.com/'], ['gpg.format', 'ssh'], ['gpg.ssh.program', '/usr/bin/ssh-keygen'], ['user.signingkey', join(dir, 'signing', 'key')], ['commit.gpgsign', 'true'], ['tag.gpgsign', 'true']];
   assert.deepEqual(wrapped.env, {
-    CLAUDE_CODE_TMPDIR: tmp, xcrun_db: join(tmp, 'xcrun_db'), LANG: 'C.UTF-8', TERM: 'xterm', COMPOSE_PROJECT_NAME: 'p', PATH: `${join(dir, 'bin')}:/usr/bin:/bin`, HOME: home, TMPDIR: tmp, CLAUDE_CONFIG_DIR: join(home, '.claude'), XDG_CONFIG_HOME: configHome,
+    LANG: 'C.UTF-8', TERM: 'xterm', COMPOSE_PROJECT_NAME: 'p', PATH: `${join(dir, 'bin')}:${join(root, 'tools')}`, HOME: home, TMPDIR: join(dir, 'srt'), CLAUDE_CODE_TMPDIR: tmp, xcrun_db: join(tmp, 'xcrun_db'),
+    CLAUDE_CONFIG_DIR: join(home, '.claude'), XDG_CONFIG_HOME: configHome, NODE_USE_ENV_PROXY: '1',
     CLAUDE_CODE_OAUTH_TOKEN: TOKENS.claude, GH_TOKEN: TOKENS.github, GH_CONFIG_DIR: join(home, '.config', 'gh'), GIT_CONFIG_GLOBAL: '/dev/null',
     GIT_AUTHOR_NAME: 'Owner Name', GIT_AUTHOR_EMAIL: 'owner@example.com', GIT_COMMITTER_NAME: 'Owner Name', GIT_COMMITTER_EMAIL: 'owner@example.com',
-    GIT_CONFIG_COUNT: '9', ...Object.fromEntries(config.flatMap(([k, v], i) => [[`GIT_CONFIG_KEY_${i}`, k], [`GIT_CONFIG_VALUE_${i}`, v]])),
-    CEDARLOOM_SANDBOX: 'seatbelt',
+    GIT_CONFIG_COUNT: '9', ...Object.fromEntries(gitSettings.flatMap(([k, v], i) => [[`GIT_CONFIG_KEY_${i}`, k], [`GIT_CONFIG_VALUE_${i}`, v]])),
+    CEDARLOOM_SANDBOX: 'srt',
   });
+  // The settings file: private, and exactly these rules. Reads open the system, the literal /var, /tmp and /etc links, five devices,
+  // the job's own files, the shared objects, the plugins, the user config, the toolchain and Node.js; no allow holds the home or job
+  // folder or the signing folder; the secret and container engine folders stay denied.
+  const hostHome = realpathSync(homedir());
+  const [mode, settings] = settingsFile(join(dir, 'srt.json'));
+  assert.equal(mode, 0o600);
+  assert.deepEqual(settings, {
+    network: { allowedDomains: ['models.example.com'], deniedDomains: [], strictAllowlist: true },
+    filesystem: {
+      denyRead: ['/', ...['.ssh', '.config/gh', '.codex', '.claude', '.gnupg', '.aws', '.kube', 'Library/Keychains', '.docker', '.colima', '.orbstack', '.lima', '.rd', '.local/share/containers', '.config/containers'].map((name) => join(hostHome, name)), '/private/tmp/podman', '/private/var/run/docker.sock'],
+      allowRead: [...SYSTEM_ROOTS, '/var', '/tmp', '/etc', '/dev/null', '/dev/zero', '/dev/random', '/dev/urandom', '/dev/fd', join(dir, 'signing', 'key'), worktree, home, tmp, join(dir, 'bin'), join(dir, 'job.json'), join(dir, 'settings.json'), join(clone, '.git', 'objects'), PLUGIN, other, config, rules, join(root, 'tools'), dirname(realpathSync(process.execPath))],
+      allowWrite: [worktree, home, tmp],
+      denyWrite: [join(worktree, '.cedarloom', 'brief.md'), join(home, '.cedarloom'), join(tmp, '.cedarloom'), join(dir, 'signing')],
+    },
+    enableWeakerNetworkIsolation: true,
+  });
+  assert.equal(readdirSync(dir).some((name) => name.startsWith('srt.json.')), false);
+  for (const token of Object.values(TOKENS)) assert.equal([...wrapped.args, readFileSync(join(dir, 'srt.json'), 'utf8')].some((text) => text.includes(token)), false);
+  // With no sandboxDomains the network is open through the runner's proxy, and srt sends HTTP(S) to its port; without one it refuses.
+  const open = { ...job, domains: [] };
+  assert.deepEqual([srt.proxied(job), srt.proxied(open)], [false, true]);
+  assert.throws(() => srt.wrap({ file: cli, args: [], env: host }, open, WRAP_TOKENS), /the open network needs the port of CedarLoom's proxy/);
+  srt.wrap({ file: cli, args: [], env: host }, { ...open, port: 4321 }, WRAP_TOKENS);
+  assert.deepEqual(settingsFile(join(dir, 'srt.json'))[1].network, { allowedDomains: [], deniedDomains: [], httpProxyPort: 4321 });
   // A GitHub Enterprise Server host keeps GH_HOST and takes the GitHub token as GH_ENTERPRISE_TOKEN, which gh reads there; a ghe.com
   // host takes it as GH_TOKEN.
-  const enterprise = seatbelt.wrap({ file: '/bin/echo', args: [], env: { ...host, GH_HOST: 'git.example.com' } }, job, WRAP_TOKENS).env;
+  const enterprise = srt.wrap({ file: cli, args: [], env: { ...host, GH_HOST: 'git.example.com' } }, job, WRAP_TOKENS).env;
   assert.deepEqual([enterprise.GH_HOST, enterprise.GH_ENTERPRISE_TOKEN, enterprise.GH_TOKEN, enterprise.GIT_CONFIG_KEY_1], ['git.example.com', TOKENS.github, undefined, 'credential.https://git.example.com.helper']);
-  const cloud = seatbelt.wrap({ file: '/bin/echo', args: [], env: { ...host, GH_HOST: 'acme.ghe.com' } }, job, WRAP_TOKENS).env;
+  const cloud = srt.wrap({ file: cli, args: [], env: { ...host, GH_HOST: 'acme.ghe.com' } }, job, WRAP_TOKENS).env;
   assert.deepEqual([cloud.GH_TOKEN, cloud.GH_ENTERPRISE_TOKEN], [TOKENS.github, undefined]);
   // A token of a provider the registry does not list, as a stray variable name, starts nothing.
-  assert.throws(() => seatbelt.wrap({ file: '/bin/echo', args: [], env: host }, job, { claude: TOKENS.claude, providers: { LD_PRELOAD: '/tmp/x.dylib' } }), /LD_PRELOAD is no repository or issue provider/);
+  assert.throws(() => srt.wrap({ file: cli, args: [], env: host }, job, { claude: TOKENS.claude, providers: { LD_PRELOAD: '/tmp/x.dylib' } }), /LD_PRELOAD is no repository or issue provider/);
 });
 
-test('sandbox: the seatbelt profile denies by default, writes only the job\'s own clone, home and temp folder, and reads the shared git folder', () => {
-  const layout = { dir: '/s/job', worktree: '/s/job/worktree', commonDir: '/r/clone/.git', hostHome: '/Users/u', read: ['/opt/tool'] };
-  const { profile, params } = seatbeltProfile(layout);
-  assert.match(profile, /^\(version 1\)\n\(deny default\)\n/);
-  const values = (prefix) => params.filter(([k]) => k.startsWith(`${prefix}_`)).map(([, v]) => v);
-  assert.deepEqual(values('WRITE'), ['/s/job/worktree', '/s/job/home', '/s/job/tmp']);
-  assert.ok(values('READ').includes('/r/clone/.git/objects') && !values('READ').includes('/r/clone/.git'));
-  const at = (text) => { const i = profile.indexOf(text); assert.notEqual(i, -1, text); return i; };
-  const ref = (key) => `(param "${key}")`;
-  const allows = Math.max(...params.filter(([k]) => /^(READ|WRITE)_/.test(k)).map(([k]) => at(`(subpath ${ref(k)})`)));
-  for (const [key] of params.filter(([k]) => k.startsWith('ANCHOR_'))) assert.ok(at(`(deny file-write-unlink (require-all (vnode-type DIRECTORY) (literal ${ref(key)})))`) > allows, key);
-  assert.deepEqual(values('ANCHOR'), values('WRITE'));
-  assert.equal(profile.includes('ttys'), false);
-  assert.equal(params.some(([, v]) => ['/', '/Users', '/Users/u', '/s', '/s/job'].includes(v)), false);
-  for (const read of ['/Users', '/s']) assert.throws(() => seatbeltProfile({ ...layout, read: [read] }), /holds the home folder or the job folder/);
-  assert.throws(() => seatbeltProfile({ ...layout, worktree: '/r/clone' }), /overlap/);
-  const socket = params.find(([k]) => k.startsWith('SOCKET_'));
-  assert.deepEqual(socket?.[1], '/private/var/run/mDNSResponder');
-  assert.ok(at('(allow network*)') < at('(deny network-outbound (remote unix-socket))'));
-  assert.ok(at('(deny network-outbound (remote unix-socket))') < at(`(allow network-outbound (remote unix-socket (path-literal ${ref(socket[0])})))`));
-  for (const path of ['/s/job', '/r/clone', '/opt/tool', '/Users/u']) assert.equal(profile.includes(path), false, path);
+test('sandbox: the srt settings refuse an allow that holds the home or job folder or lies in the signing folder, overlapping clones, a domain that is no host name and an open network without a proxy port', () => {
+  const layout = { dir: '/s/job', worktree: '/s/job/worktree', commonDir: '/r/clone/.git', hostHome: '/Users/u', read: ['/opt/tool'], domains: ['example.com'] };
+  assert.deepEqual(srtSettings(layout).filesystem.allowWrite, ['/s/job/worktree', '/s/job/home', '/s/job/tmp']);
+  for (const read of ['/', '/Users', '/Users/u', '/s', '/s/job', '/s/job/signing', '/s/job/signing/other']) assert.throws(() => srtSettings({ ...layout, read: [read] }), /holds the home folder or the job folder, or lies in the signing folder/, read);
+  assert.throws(() => srtSettings({ ...layout, worktree: '/r/clone' }), /overlap/);
+  assert.throws(() => srtSettings({ ...layout, worktree: '/r/clone/.git/worktree' }), /overlap/);
+  for (const domain of ['https://example.com', 'example.com/x', 'example.com:443', '127.0.0.1', '*', 'localhost', 'Example.com', '*.*.example.com']) assert.throws(() => srtSettings({ ...layout, domains: [domain] }), /is no host name/, domain);
+  assert.deepEqual(srtSettings({ ...layout, domains: ['*.example.com'] }).network.allowedDomains, ['*.example.com']);
+  for (const port of [undefined, 0, 65536, 1.5]) assert.throws(() => srtSettings({ ...layout, domains: [], port }), /needs the port/, String(port));
 });
 
-test('sandbox: the seatbelt profile reads the signing key file alone and writes nothing in its folder', () => {
-  const layout = { dir: '/s/job', worktree: '/s/job/worktree', commonDir: '/r/clone/.git', hostHome: '/Users/u', read: ['/opt/tool'], key: '/s/job/signing/key' };
-  const { profile, params } = seatbeltProfile(layout);
-  const keyOf = (value) => params.filter(([, v]) => v === value).map(([k]) => k);
-  const [key] = keyOf('/s/job/signing/key');
-  assert.deepEqual(params.filter(([, v]) => v.startsWith('/s/job/signing')).map(([k, v]) => [k.replace(/_\d+$/, ''), v]), [['KEY', '/s/job/signing/key'], ['SIGNING', '/s/job/signing']]);
-  assert.ok(profile.includes(`(allow file-read* (literal (param "${key}")))`));
-  const [signing] = keyOf('/s/job/signing');
-  const deny = profile.indexOf(`(deny file-write* (subpath (param "${signing}")))`);
-  assert.ok(deny > profile.lastIndexOf('(allow '), 'the signing folder\'s deny comes after every allow');
-  assert.throws(() => seatbeltProfile({ ...layout, read: ['/s/job/signing'] }));
-  assert.throws(() => seatbeltProfile({ ...layout, key: '/s/job/home/key' }));
+test('sandbox: srt\'s reach holds the system roots, the install folders of Claude Code, gh and Node.js, and those a PATH tool links to, as the credential check needs them', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'sandbox-')));
+  const claude = join(root, 'lib', 'node_modules', '@anthropic-ai', 'claude-code', 'cli.js');
+  const gh = join(root, 'Cellar', 'gh', '2.0', 'bin', 'gh');
+  for (const file of [claude, gh]) {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, '#!/bin/sh\n', { mode: 0o755 });
+  }
+  // nvm's layout: bin/npm links to ../lib/node_modules/npm/bin/npm-cli.js.
+  const npm = join(root, 'nvm', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js');
+  mkdirSync(dirname(npm), { recursive: true });
+  writeFileSync(npm, '#!/usr/bin/env node\n', { mode: 0o755 });
+  mkdirSync(join(root, 'nvm', 'bin'));
+  symlinkSync('../lib/node_modules/npm/bin/npm-cli.js', join(root, 'nvm', 'bin', 'npm'));
+  // Links that would open code: one to a repository's folder (its parent holds other repositories), one to a file at a repository's top.
+  for (const repo of ['repoA', 'repoB']) mkdirSync(join(root, 'code', repo, '.git'), { recursive: true });
+  writeFileSync(join(root, 'code', 'repoB', 'run.sh'), '#!/bin/sh\n', { mode: 0o755 });
+  symlinkSync(join(root, 'code', 'repoA'), join(root, 'nvm', 'bin', 'proj'));
+  symlinkSync(join(root, 'code', 'repoB', 'run.sh'), join(root, 'nvm', 'bin', 'run'));
+  // PATH entries in or above a secret folder of the home, which an allow would reopen, with root/home as the home.
+  for (const folder of [join(root, 'home', '.ssh', 'bin'), join(root, 'home', '.aws')]) mkdirSync(folder, { recursive: true });
+  const was = process.env.HOME;
+  process.env.HOME = join(root, 'home');
+  let reach;
+  try { reach = srt.reach({ PATH: [join(root, 'nvm', 'bin'), join(root, 'home', '.ssh', 'bin'), join(root, 'home', '.aws')].join(delimiter) }, [claude, gh], join(root, 'config')); } finally { process.env.HOME = was; }
+  assert.deepEqual(reach.filter((folder) => folder.startsWith(`${join(root, 'home')}/`)), []);
+  for (const folder of [...SYSTEM_ROOTS, join(root, 'lib', 'node_modules', '@anthropic-ai', 'claude-code'), join(root, 'Cellar', 'gh', '2.0', 'bin'), dirname(realpathSync(process.execPath)), join(root, 'nvm', 'bin'), join(root, 'nvm', 'lib', 'node_modules', 'npm')]) assert.ok(reach.includes(folder), folder);
+  assert.deepEqual(reach.filter((folder) => folder === join(root, 'code') || folder.startsWith(`${join(root, 'code')}/`)), []);
 });
 
-test('sandbox: cleanup of a seatbelt job\'s own clone runs nothing its hostile git config names', () => {
+test('sandbox: cleanup of a sandboxed job\'s own clone runs nothing its hostile git config names', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'sandbox-')));
   const clone = clonedRepo(root);
   const state = join(root, 'state');
@@ -309,7 +395,8 @@ test('sandbox: cleanup of a seatbelt job\'s own clone runs nothing its hostile g
   }
 });
 
-test('sandbox: seatbelt contains a worker on macOS in a clone of its own: no keys, shared git folder, job files or sockets, and a commit, fetch and push work', { skip: !MAC && 'Seatbelt runs on macOS only' }, async (t) => {
+test('sandbox: the pinned srt contains a worker on macOS in a clone of its own: no keys, Keychain, shared git folder, job files, terminals, sockets or nested sandbox, temp files in its own folder, a commit, fetch and push work, and the network reaches the listed hosts alone', { skip: LIVE_SKIP }, async (t) => {
+  const program = pinnedSrt();
   // Short: a unix socket path has room for 104 bytes on macOS.
   const root = realpathSync(mkdtempSync('/private/tmp/cl-sb-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -318,11 +405,18 @@ test('sandbox: seatbelt contains a worker on macOS in a clone of its own: no key
   gitAt(clone)('repack', '-adq');
   // The clone has a local branch checked out that origin lacks: git clone would name it origin/wip in the job's clone, and origin/HEAD with it.
   gitAt(clone)('checkout', '-q', '-b', 'wip');
-  // A seatbelt start with a CLI that writes its result: the provider makes the job's clone and runs the CLI inside.
+  // An srt start with a CLI that writes its result: the provider makes the job's clone and runs the CLI inside, its network open
+  // through the runner's proxy. The CLI records whether a tunnel opened to a public host no list names, and to the cloud metadata
+  // address through the proxy (--noproxy '' overrides the NO_PROXY srt sets), then waits for go in its home.
   const bin = join(root, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
 case "$1" in --version) echo '2.1.345 (Claude Code)'; exit 0 ;; plugin) echo '[]'; exit 0 ;; esac
+open=$(/usr/bin/curl -s -o /dev/null --max-time 20 -w '%{http_connect}' https://example.com/)
+metadata=$(/usr/bin/curl -s -o /dev/null --max-time 20 --noproxy '' -w '%{http_connect}' https://169.254.169.254/)
+printf '%s %s' "$open" "$metadata" > "$HOME/net.tmp" && mv "$HOME/net.tmp" "$HOME/net.txt"
+i=0
+while [ ! -e "$HOME/go" ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i + 1)); done
 mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran inside","followUps":[]}\\n' > .cedarloom/result.json
 `, { mode: 0o755 });
   writeFileSync(join(root, 'brief.md'), 'do it');
@@ -332,22 +426,33 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran inside","followUps":[]}
   const SYSTEM = '/usr/bin:/bin:/usr/sbin:/sbin';
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\n', { mode: 0o755 });
   writeUser(config, credentials(root).sources);
-  const env = { PATH: `${bin}${delimiter}${SYSTEM}`, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: config };
+  const env = { PATH: [bin, dirname(SRT), SYSTEM].join(delimiter), XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: config };
   const plain = (...args) => spawnSync(process.execPath, [PLAIN, ...args], { env, encoding: 'utf8' });
   // --repo names a subfolder of the clone, as a watch entry's path may.
   mkdirSync(join(clone, 'sub'));
-  const started = plain('start', '--sandbox', 'seatbelt', '--agent', 'claude', '--repo', join(clone, 'sub'), '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto');
+  const started = plain('start', '--sandbox', 'srt', '--agent', 'claude', '--repo', join(clone, 'sub'), '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto');
   assert.equal(started.status, 0, started.stderr);
   const { job: id, worktree } = JSON.parse(started.stdout);
+  const jobDir = join(root, 'state', 'cedarloom', 'session', 'plain', id);
+  // A tunnel opened is 200; the proxy refuses one with 403. While the worker runs, its runner listens on 127.0.0.1 alone.
+  assert.equal(await waitFor(join(jobDir, 'home', 'net.txt')), '200 403');
+  const { pid } = JSON.parse(readFileSync(join(jobDir, 'job.json'), 'utf8'));
+  const ports = listening(pid);
+  assert.equal(ports.length, 1, ports.join(' '));
+  assert.match(ports[0], /^127\.0\.0\.1:\d+$/);
+  writeFileSync(join(jobDir, 'home', 'go'), '');
   let status;
   for (let i = 0; i < 300 && (status = JSON.parse(plain('status', id).stdout)).status === 'running'; i++) await new Promise((done) => setTimeout(done, 100));
-  assert.deepEqual([status.status, status.sandbox, status.result?.summary], ['done', 'seatbelt', 'ran inside']);
+  assert.deepEqual([status.status, status.sandbox, status.result?.summary], ['done', 'srt', 'ran inside']);
+  // done is out before the runner has closed its proxy: its listener goes within its own deadline.
+  for (let i = 0; i < 100 && listening(pid).length; i++) await new Promise((done) => setTimeout(done, 100));
+  assert.deepEqual(listening(pid), []);
   assert.ok(statSync(join(worktree, '.git')).isDirectory());
   assert.equal(readFileSync(join(worktree, '.git', 'objects', 'info', 'alternates'), 'utf8').trim(), join(git, 'objects'));
   // The job's clone has the clone's remote-tracking refs and origin/HEAD, not its local branches.
   assert.deepEqual([gitAt(worktree)('for-each-ref', '--format=%(refname)', 'refs/remotes/').toString().trim().split('\n'), gitAt(worktree)('symbolic-ref', 'refs/remotes/origin/HEAD').toString().trim()], [['refs/remotes/origin/HEAD', 'refs/remotes/origin/main'], 'refs/remotes/origin/main']);
   assert.equal(gitAt(clone)('worktree', 'list', '--porcelain').toString().split('\n').filter((l) => l.startsWith('worktree ')).length, 1);
-  const job = { dir: join(root, 'state', 'cedarloom', 'session', 'plain', id), worktree, commonDir: git, plugin: PLUGIN, plugins: [], read: [], configHome: config, git: { gh: join(bin, 'gh'), name: 't', email: 't@example.com' } };
+  const job = { dir: join(root, 'state', 'cedarloom', 'session', 'plain', id), worktree, commonDir: git, plugin: PLUGIN, plugins: [], read: [], configHome: config, domains: [], program, git: { gh: join(bin, 'gh'), name: 't', email: 't@example.com' } };
 
   // Each probe is an argv: run drops the --plugin-dir options wrap gives the CLI and runs the rest; put writes x to the file $1, after
   // making its folder; open opens the file $1 for reading; forge plants a forged object under origin's next tip in the job's own git.
@@ -359,7 +464,10 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran inside","followUps":[]}
   const open = script('open', 'exec 3< "$1"');
   const forge = script('forge', `T=$(/usr/bin/git ls-remote origin refs/heads/main | cut -f1); D=$(echo $T | cut -c1-2); F=$(echo $T | cut -c3-)
 mkdir -p .git/objects/$D && printf 'blob 5\\0evil\\n' | /usr/bin/perl -MCompress::Zlib -0777 -ne 'print compress($_)' > .git/objects/$D/$F && echo planted $T`);
-  const sandboxed = { ...job, read: [join(root, 'origin.git'), sh] };
+  // The open network through a proxy of this test's own, as a runner hosts one.
+  const proxy = await startProxy();
+  t.after(() => proxy.close());
+  const sandboxed = { ...job, read: [join(root, 'origin.git'), sh], port: proxy.port };
   const ran = (c, cwd = worktree) => new Promise((resolve) => {
     const child = spawn(c.file, c.args, { cwd, env: c.env, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
@@ -367,7 +475,7 @@ mkdir -p .git/objects/$D && printf 'blob 5\\0evil\\n' | /usr/bin/perl -MCompress
     child.stderr.on('data', (b) => { out += b; });
     child.on('close', (code) => resolve({ code, out }));
   });
-  const inBox = (argv, cwd) => ran(seatbelt.wrap({ file: run, args: argv, env: { PATH: SYSTEM } }, sandboxed, WRAP_TOKENS), cwd);
+  const inBox = (argv, cwd, box = sandboxed) => ran(srt.wrap({ file: run, args: argv, env: { PATH: SYSTEM } }, box, WRAP_TOKENS), cwd);
   const denied = async (...argv) => {
     const r = await inBox(argv);
     assert.notEqual(r.code, 0, argv.join(' '));
@@ -375,6 +483,8 @@ mkdir -p .git/objects/$D && printf 'blob 5\\0evil\\n' | /usr/bin/perl -MCompress
   };
   const ssh = join(userInfo().homedir, '.ssh');
   if (existsSync(ssh)) await denied('/bin/ls', ssh);
+  await denied('/bin/ls', join(userInfo().homedir, 'Library', 'Keychains'));
+  await denied('/bin/ls', userInfo().homedir);
   assert.equal(readFileSync(join(root, 'seed', 'README.md'), 'utf8'), '# P\n');
   await denied('/bin/cat', join(root, 'seed', 'README.md'));
   await denied(put, join(job.dir, 'job.json'));
@@ -409,6 +519,47 @@ mkdir -p .git/objects/$D && printf 'blob 5\\0evil\\n' | /usr/bin/perl -MCompress
   assert.notEqual((await inBox(nc, home)).code, 0);
   assert.equal(accepted(), 1);
 
+  // Podman's machine socket folder, whose socket would be a way out: a socket planted there is unlisted and unreachable inside.
+  const podman = '/private/tmp/podman';
+  let made = false;
+  try { mkdirSync(podman); made = true; } catch (e) { if (e.code !== 'EEXIST') throw e; }
+  const engineSocket = `cl-${process.pid}.sock`;
+  const engine = spawn(process.execPath, ['-e', "require('net').createServer((s) => s.end()).listen(process.argv[1])", engineSocket], { cwd: podman });
+  t.after(() => { engine.kill(); rmSync(join(podman, engineSocket), { force: true }); if (made) rmSync(podman, { recursive: true, force: true }); });
+  for (let i = 0; i < 100 && !existsSync(join(podman, engineSocket)); i++) await new Promise((done) => setTimeout(done, 50));
+  assert.equal((await ran({ file: nc[0], args: [nc[1], engineSocket], env: { PATH: SYSTEM } }, podman)).code, 0);
+  await denied('/bin/ls', podman);
+  assert.notEqual((await inBox([nc[0], nc[1], join(podman, engineSocket)])).code, 0);
+
+  // No sandbox nests inside: sandbox-exec cannot apply a profile.
+  assert.notEqual((await inBox(['/usr/bin/sandbox-exec', '-p', '(version 1)(allow default)', '/usr/bin/true'])).code, 0);
+
+  // Temp files go under the job's tmp folder: mktemp (the shim first on PATH), mktemp -d, mktemp -t and Node.js's os.tmpdir().
+  for (const argv of [['mktemp'], ['mktemp', '-d'], ['mktemp', '-t', 'cl'], [process.execPath, '-e', 'console.log(require("os").tmpdir())']]) {
+    const r = await inBox(argv);
+    assert.equal(r.code, 0, `${argv.join(' ')}: ${r.out}`);
+    const path = r.out.trim();
+    assert.ok(path.startsWith(`${join(job.dir, 'tmp')}/`) || path === join(job.dir, 'tmp'), `${argv.join(' ')}: ${path}`);
+    assert.ok(existsSync(path), path);
+  }
+
+  // The open network: a tunnel to any public host opens, and none to a loopback, private or link-local address. With sandboxDomains,
+  // srt's own proxy opens one to a listed host and refuses one to any other.
+  const tunnel = (host, box) => inBox(['/usr/bin/curl', '-s', '-o', '/dev/null', '--max-time', '20', '--noproxy', '', '-w', '%{http_connect}', `https://${host}/`], worktree, box);
+  for (const host of ['api.github.com', 'example.org']) assert.equal((await tunnel(host)).out, '200', host);
+  for (const host of ['127.0.0.1', '10.0.0.1', '192.168.1.1', '169.254.169.254']) assert.equal((await tunnel(host)).out, '403', host);
+  const listed = { ...sandboxed, domains: ['example.org'] };
+  assert.equal((await tunnel('example.org', listed)).out, '200');
+  assert.equal((await tunnel('example.com', listed)).out, '403');
+
+  // A server on another localhost port is out of reach, directly as through the proxy.
+  let reached = 0;
+  const local = createServer((socket) => { reached++; socket.end(); });
+  await new Promise((done) => local.listen(0, '127.0.0.1', done));
+  t.after(() => local.close());
+  const direct = await inBox(['/usr/bin/curl', '-s', '-o', '/dev/null', '--max-time', '5', '--noproxy', '*', '-w', '%{http_code}', `http://127.0.0.1:${local.address().port}/`]);
+  assert.deepEqual([direct.code === 0, direct.out, reached], [false, '000', 0]);
+
   // A commit, a fetch of 120 new files and a push run in the job's own git folder.
   for (let i = 0; i < 120; i++) writeFileSync(join(root, 'seed', `f${i}`), `${i}\n`);
   gitAt(join(root, 'seed'))('add', '-A');
@@ -438,16 +589,29 @@ mkdir -p .git/objects/$D && printf 'blob 5\\0evil\\n' | /usr/bin/perl -MCompress
 
   // The real Claude Code where its installers put it, which the start's fake is not.
   const claude = [join(userInfo().homedir, '.local', 'bin', 'claude'), '/opt/homebrew/bin/claude', '/usr/local/bin/claude'].find((file) => existsSync(file));
-  await t.test('Claude Code loads the cedarloom plugin inside', { skip: !claude && 'claude is not on PATH' }, () => {
+  await t.test('Claude Code loads the cedarloom plugin inside', { skip: !claude && !LIVE && 'claude is not installed' }, () => {
+    assert.ok(claude, 'CEDARLOOM_SRT_LIVE=1 is set and Claude Code is not installed');
     // The test token: its model call fails, after the init event.
-    const c = seatbelt.wrap({ file: claude, args: ['-p', '--output-format', 'stream-json', '--verbose', '--max-turns', '1', 'Reply OK.'], env: { PATH: `${SYSTEM}:/opt/homebrew/bin:/usr/local/bin` } }, job, WRAP_TOKENS);
+    const c = srt.wrap({ file: claude, args: ['-p', '--output-format', 'stream-json', '--verbose', '--max-turns', '1', 'Reply OK.'], env: { PATH: `${SYSTEM}:/opt/homebrew/bin:/usr/local/bin` } }, { ...job, port: proxy.port }, WRAP_TOKENS);
     const r = spawnSync(c.file, c.args, { cwd: worktree, env: c.env, encoding: 'utf8', timeout: 120_000 });
     const init = r.stdout.split('\n').filter(Boolean).map((l) => JSON.parse(l)).find((e) => e.type === 'system' && e.subtype === 'init');
     assert.ok(init?.plugins?.some((p) => p.name === 'cedarloom' && p.path === PLUGIN), r.stdout.slice(0, 2000) + r.stderr);
   });
+
+  // The private home and temp folder stay the host's: the worker cannot move, remove or swap either for a link the next run's
+  // settings would follow. Last, as rm -rf empties them.
+  const swap = script('swap', 'rm -rf "$1"; ln -s / "$1"');
+  for (const folder of [home, join(job.dir, 'tmp')]) {
+    await denied('/bin/mv', folder, join(worktree, 'moved'));
+    await denied('/bin/rm', '-rf', folder);
+    await denied(swap, folder);
+    assert.ok(lstatSync(folder).isDirectory(), folder);
+  }
 });
 
-test('sandbox: on macOS a seatbelt worker gets its configured tokens from the guide\'s setup, signs with the staged key as the owner despite a git config it may not read, is resumed on its session, and no token reaches argv, the runner, job files or errors', { skip: (!MAC && 'Seatbelt runs on macOS only') || (!GH && 'gh is not installed') }, async (t) => {
+test('sandbox: on macOS an srt worker gets its configured tokens from the guide\'s setup, signs with the staged key as the owner despite a git config it may not read, is resumed on its session, and no token reaches argv, the runner, job files or errors', { skip: LIVE_SKIP || (!GH && !LIVE && 'gh is not installed') }, async (t) => {
+  const program = pinnedSrt();
+  assert.ok(GH, 'CEDARLOOM_SRT_LIVE=1 is set and gh is not installed');
   const root = realpathSync(mkdtempSync('/private/tmp/cl-sc-'));
   // The fixture worker stops before its files go: a failed assertion leaves its CLI waiting for go.
   let id;
@@ -461,6 +625,9 @@ test('sandbox: on macOS a seatbelt worker gets its configured tokens from the gu
   const { sources } = credentials(root);
   const config = join(root, 'config');
   writeUser(config, sources);
+  // sandboxDomains: srt's own proxy holds the worker to that list, and the runner hosts no proxy.
+  const user = join(config, 'cedarloom', 'cedarloom.json');
+  writeFileSync(user, JSON.stringify({ ...JSON.parse(readFileSync(user, 'utf8')), sandbox: 'srt', sandboxDomains: ['example.org'] }));
   // A global git config in the config folder, which the sandbox may not read.
   mkdirSync(join(config, 'git'));
   writeFileSync(join(config, 'git', 'config'), '[core]\n\tautocrlf = false\n');
@@ -477,6 +644,9 @@ case "$*" in *"--resume ${SESSION} "*)
   exit 0 ;;
 esac
 printf '%s\\n' "$@" > "$HOME/args.txt"
+listed=$(/usr/bin/curl -s -o /dev/null --max-time 20 -w '%{http_connect}' https://example.org/)
+other=$(/usr/bin/curl -s -o /dev/null --max-time 20 -w '%{http_connect}' https://example.com/)
+printf '%s %s' "$listed" "$other" > "$HOME/net.txt"
 env > "$HOME/env.tmp" && mv "$HOME/env.tmp" "$HOME/env.txt"
 echo "token $GH_TOKEN" >&2
 i=0
@@ -488,9 +658,9 @@ echo '{"type":"result","session_id":"${SESSION}"}'
   writeFileSync(join(root, 'dump.mjs'), "import { writeFileSync } from 'node:fs';\nif (process.argv.includes('run')) writeFileSync(`${process.env.HOME}/run-env.json`, JSON.stringify(process.env));\n");
   // The test's own environment: the guide's home, system programs, the fake CLI first and the real gh, with host tokens that must not pass.
   const SYSTEM = '/usr/bin:/bin:/usr/sbin:/sbin';
-  const env = { HOME: join(root, 'home'), PATH: [bin, dirname(GH), SYSTEM].join(delimiter), XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: config, CLAUDE_CODE_OAUTH_TOKEN: 'host-claude-token-XYZ', GH_TOKEN: 'host-gh-token-XYZ', NODE_OPTIONS: `--import=${join(root, 'dump.mjs')}` };
+  const env = { HOME: join(root, 'home'), PATH: [bin, dirname(GH), dirname(SRT), SYSTEM].join(delimiter), XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: config, CLAUDE_CODE_OAUTH_TOKEN: 'host-claude-token-XYZ', GH_TOKEN: 'host-gh-token-XYZ', NODE_OPTIONS: `--import=${join(root, 'dump.mjs')}` };
   const plain = (...args) => spawnSync(process.execPath, [PLAIN, ...args], { env, encoding: 'utf8' });
-  const started = plain('start', '--sandbox', 'seatbelt', '--agent', 'claude', '--repo', clone, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto');
+  const started = plain('start', '--sandbox', 'srt', '--agent', 'claude', '--repo', clone, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto');
   assert.equal(started.status, 0, started.stderr);
   const out = JSON.parse(started.stdout);
   id = out.job;
@@ -501,6 +671,8 @@ echo '{"type":"result","session_id":"${SESSION}"}'
   // No token in the argv of run, while it runs, nor in the CLI's argv. run starts with no Node.js option of the caller's, so no preload
   // sees its env.
   const { pid } = JSON.parse(readFileSync(join(dir, 'job.json'), 'utf8'));
+  assert.equal(readFileSync(join(home, 'net.txt'), 'utf8'), '200 403');
+  assert.deepEqual(listening(pid), []);
   const listed = execFileSync('/bin/ps', ['-ww', '-o', 'command=', '-p', String(pid)], { encoding: 'utf8' });
   assert.match(listed, /plain\.mts run /);
   assert.equal(existsSync(join(root, 'home', 'run-env.json')), false);
@@ -551,9 +723,9 @@ echo '{"type":"result","session_id":"${SESSION}"}'
   const run = script('run', 'while [ "$1" = --plugin-dir ]; do shift 2; done\nexec "$@"');
   const put = script('put', 'printf x >> "$1"');
   const fill = script('fill', "printf 'protocol=https\\nhost=github.com\\n\\n' | GIT_TERMINAL_PROMPT=0 /usr/bin/git credential fill");
-  const job = { dir, worktree, commonDir: join(clone, '.git'), plugin: PLUGIN, plugins: [], read: [sh], configHome: config, git: { gh: GH, name: 'Owner Name', email: 'owner@example.com' } };
+  const job = { dir, worktree, commonDir: join(clone, '.git'), plugin: PLUGIN, plugins: [], read: [sh], configHome: config, domains: ['example.org'], program, git: { gh: GH, name: 'Owner Name', email: 'owner@example.com' } };
   const inBox = (argv) => new Promise((resolve) => {
-    const c = seatbelt.wrap({ file: run, args: argv, env: { PATH: SYSTEM } }, job, WRAP_TOKENS);
+    const c = srt.wrap({ file: run, args: argv, env: { PATH: SYSTEM } }, job, WRAP_TOKENS);
     const child = spawn(c.file, c.args, { cwd: worktree, env: c.env, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     child.stdout.on('data', (b) => { out += b; });
