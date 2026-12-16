@@ -18,7 +18,8 @@ import { parseQuestion, type Question } from '../../core/question.mts';
 import { stateFolder } from '../../core/state.mts';
 import { PROVIDER_ENV } from '../../watcher/policy.mjs';
 import { originMatch } from '../../core/registry.mts';
-import { configHome, regenerateLine, resolveConfig } from '../../core/config.mts';
+import { configHome, containerLine, resolveConfig } from '../../core/config.mts';
+import { MAX_STEPS } from '../../core/flow.mts';
 import { accountsProvider } from '../accounts/contract.mts';
 import { CSWAP_ACCOUNT, cswapAccount } from '../accounts/cswap.mts';
 import { agent, workerOf, type Worker, type Agent, type WorkerProvider } from '../agent/contract.mts';
@@ -1002,7 +1003,7 @@ function start(argv: string[]) {
 }
 
 // The job a regenerate job's spec file describes: the conflicting generated files it takes from the base, the commands that regenerate
-// them and the gate (the project config's regenerate), the base's branch name, the head the watcher checked, the dev container config
+// them and the gate (the project config's flow.points.followUp.conflict), the base's branch name, the head the watcher checked, the dev container config
 // the base holds, and the container engine for --docker-path, null for the dev container CLI's default.
 export type RegenerateSpec = { files: string[]; commands: string[]; gate: string; base: string; head: string; config: string; engine: string | null };
 const PATH = /^(?!-)[^\0\n]{1,4096}$/;
@@ -1014,8 +1015,8 @@ export function regenerateSpec(text: string): RegenerateSpec {
   const lines = (a: unknown, max: number, ok: (x: unknown) => boolean) => Array.isArray(a) && a.length >= 1 && a.length <= max && a.every(ok);
   if (typeof v !== 'object' || v === null || Array.isArray(v) || Object.keys(v).some((k) => !['files', 'commands', 'gate', 'base', 'head', 'config', 'engine'].includes(k))) throw new Error('usage: the spec must be { files, commands, gate, base, head, config, engine }');
   if (!lines(v['files'], 1000, (x) => typeof x === 'string' && PATH.test(x))) throw new Error('usage: the spec\'s files must be 1 to 1000 paths');
-  if (!lines(v['commands'], 10, regenerateLine)) throw new Error('usage: the spec\'s commands must be 1 to 10 command lines');
-  if (!(regenerateLine(v['gate']))) throw new Error('usage: the spec\'s gate must be a command line');
+  if (!lines(v['commands'], MAX_STEPS, containerLine)) throw new Error(`usage: the spec's commands must be 1 to ${MAX_STEPS} command lines`);
+  if (!(containerLine(v['gate']))) throw new Error('usage: the spec\'s gate must be a command line');
   if (typeof v['base'] !== 'string' || !v['base']) throw new Error('usage: the spec\'s base must be a branch name');
   if (typeof v['head'] !== 'string' || !COMMIT.test(v['head'])) throw new Error('usage: the spec\'s head must be a full commit id');
   if (!DEV_CONFIGS.includes(v['config'] as string)) throw new Error(`usage: the spec's config must be one of ${DEV_CONFIGS.join(', ')}`);
