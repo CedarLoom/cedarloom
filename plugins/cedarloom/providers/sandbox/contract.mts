@@ -10,7 +10,8 @@ export type Command = { file: string; args: string[]; env: NodeJS.ProcessEnv };
 // the install folder of each other plugin the worker loads, more folders and files it reads only, and the host's config home
 // (core/config.mts configHome). domains: the user config's sandboxDomains. port: that of the proxy the runner hosts for the job's open
 // network (proxy.mts), when proxied. program: the real file of the sandbox's own program, which check found. git: what a sandboxed
-// worker commits and pushes with, none of it a secret: gh, git's credential helper, and the owner's git identity; none under none. It holds no token: its JSON is in the argv of plain.mts run.
+// worker commits and pushes with, none of it a secret: gh, git's credential helper, and the owner's git identity; none under none. It
+// holds no token: its JSON is in the argv of plain.mts run.
 export type SandboxJob = { dir: string; worktree: string; plugin: string; plugins: string[]; read: string[]; configHome: string; domains: string[]; port?: number; program?: string; git?: { gh: string; name: string; email: string } };
 // A sandboxed worker's tokens, which reach wrap only: claude from the user config's workers.claudeToken; providers, the token of each
 // repository and issue provider of its repository from workers.tokens, by provider name.
