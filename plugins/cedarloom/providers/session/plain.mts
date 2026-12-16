@@ -670,6 +670,7 @@ function probe(box: SandboxProvider, boxJob: SandboxJob, cli: string, tokens: To
   } finally { proxy?.close(); }
 }
 function probeWith(box: SandboxProvider, job: SandboxJob, tokens: Tokens, env: NodeJS.ProcessEnv) {
+  const hidden = [tokens.claude, ...Object.values(tokens.providers)];
   let why = '';
   for (let tries = 0; tries < 2; tries++) {
     const left = BEGUN + START_MS - Date.now();
@@ -678,10 +679,11 @@ function probeWith(box: SandboxProvider, job: SandboxJob, tokens: Tokens, env: N
     try { c = box.wrap({ file: '/usr/bin/true', args: [], env }, job, tokens); } catch (e) { throw refusal(`refused start: ${box.name}: ${(e as Error).message}`); }
     const ran = spawnSync(c.file, c.args, { cwd: job.worktree, env: c.env, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', timeout: Math.min(PROBE_MS, left), killSignal: 'SIGKILL', windowsHide: true });
     if (ran.status === 0) return;
-    const out = `${ran.stderr ?? ''}${ran.stdout ?? ''}`.trim();
+    // Scrubbed before the cut, which could split a token and leave its end unmatched.
+    const out = scrubbed(`${ran.stderr ?? ''}${ran.stdout ?? ''}`.trim(), hidden);
     why = `${ran.error ? ran.error.message : ran.signal ? `signal ${ran.signal}` : `exit code ${ran.status}`}${out ? `: ${out.slice(-1000)}` : ''}`;
   }
-  throw refusal(scrubbed(`refused start: ${box.name}: the sandbox did not start for this job, ${why}`, [tokens.claude, ...Object.values(tokens.providers)]));
+  throw refusal(scrubbed(`refused start: ${box.name}: the sandbox did not start for this job, ${why}`, hidden));
 }
 
 // The time a process the sandboxed CLI left behind may still write its stderr after the CLI ended.

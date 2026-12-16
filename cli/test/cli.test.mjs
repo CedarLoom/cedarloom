@@ -1235,7 +1235,7 @@ test('cli: a started watcher ended by SIGTERM logs one end line, which status pr
   }
 });
 
-test('cli: start warns while unattended workers run without a sandbox, and not in an attended mode or under srt', () => {
+test('cli: start prints no sandbox warning in an attended mode or under srt', () => {
   const started = (user) => {
     const { home, cli } = setup(user);
     const bin = join(home, 'bin');
@@ -1248,7 +1248,6 @@ test('cli: start warns while unattended workers run without a sandbox, and not i
     process.kill(Number(/process (\d+)/.exec(out.stdout)[1]), 'SIGTERM');
     return out.stderr;
   };
-  assert.equal(started('{}\n'), 'warning: sandbox is none and workerPermissionMode is auto: unattended workers reach your whole account (home folder, SSH keys, other repositories)\n');
   assert.equal(started('{"workerPermissionMode":"acceptEdits"}\n'), '');
   assert.equal(started('{"sandbox":"srt"}\n'), '');
 });

@@ -2,7 +2,7 @@
 // installs, as gh is. srt applies the job's settings file, <job>/srt.json, which the host writes before each run: reads denied but
 // for the system, the job's own files, the toolchain, the plugins and the user config; writes only to the worker's clone (plain.mts
 // prepareJob), its private home and its temp folder. The network is open through CedarLoom's proxy (proxy.mts), or with a list of
-// hosts (sandboxDomains, else SANDBOX_DOMAINS) only those, through srt's own proxy.
+// hosts (sandboxDomains) only those, through srt's own proxy.
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { accessSync, closeSync, constants, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -15,10 +15,8 @@ import type { SandboxJob, SandboxProvider, Tokens } from './contract.mts';
 const { basename, dirname, join } = posix;
 
 // The one srt release CedarLoom runs, and how to install it.
-export const SRT_VERSION = '0.0.83';
+const SRT_VERSION = '0.0.83';
 const INSTALL = `npm install -g @anthropic-ai/sandbox-runtime@${SRT_VERSION}`;
-// The hosts a worker reaches when the user config sets no sandboxDomains: none listed is the open network, through CedarLoom's proxy.
-export const SANDBOX_DOMAINS: string[] = [];
 // A host name srt's allowedDomains takes, in lowercase: labels of letters, digits and -, a dot between them, a letter first in the last
 // one, and srt's own wildcard, *., in front at most. No scheme, port, path or IP address.
 export const HOST_NAME = /^(?=.{1,253}$)(?:\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -34,13 +32,16 @@ const LINKS = LINUX ? [] : ['/var', '/tmp', '/etc'];
 const DEVICES = LINUX ? [] : ['/dev/null', '/dev/zero', '/dev/random', '/dev/urandom', '/dev/fd'];
 // Denied for reading even below an allow that covers them: keys, tokens, keyrings and password stores, the agents' own homes, and the
 // container engines, whose sockets would be a way out. In the home folder, then elsewhere.
-const SECRET_HOME = ['.ssh', '.config/gh', '.codex', '.claude', '.gnupg', '.aws', '.kube', '.docker', '.colima', '.lima', ...(LINUX ? ['.local/share/keyrings', '.password-store', '.config/containers', '.local/share/containers'] : ['Library/Keychains', '.orbstack'])];
+const SECRET_HOME = ['.ssh', '.config/gh', '.codex', '.claude', '.gnupg', '.aws', '.kube', '.docker', '.colima', '.lima', '.rd', '.local/share/containers', '.config/containers', ...(LINUX ? ['.local/share/keyrings', '.password-store'] : ['Library/Keychains', '.orbstack'])];
 const SECRET_PATHS = LINUX ? ['/run/docker.sock', '/var/run/docker.sock', '/run/podman', '/run/user'] : ['/private/tmp/podman', '/private/var/run/docker.sock'];
 // The names srt 0.0.83 denies writes to in the worker's checkout, on both platforms (DANGEROUS_FILES and getDangerousDirectories() of
 // its dist/sandbox/sandbox-utils.js). On Linux it puts a placeholder at each missing one, which a SIGKILL leaves on the host.
 const PROTECTED = ['.gitconfig', '.gitmodules', '.bashrc', '.bash_profile', '.zshrc', '.zprofile', '.profile', '.ripgreprc', '.mcp.json', '.vscode', '.idea', '.claude/commands', '.claude/agents'];
 // The brief the worker reads and must not change, in its checkout (plain.mts BRIEF).
 const BRIEF = '.cedarloom/brief.md';
+// A path in the private home and in the temp folder that no one makes. Denied for writing, it pins its folder: srt then denies
+// unlinking or moving each folder above a denied path, and creating the path itself, so the worker cannot swap either folder for a link.
+const PIN = '.cedarloom';
 
 // Apple's mktemp ignores TMPDIR and makes its file in the per-user temp folder, which the sandbox denies, when given no template, with
 // or without -t. This one, first on the worker's PATH, gives it -p "$TMPDIR" then; a template or a -p of the caller's runs as given.
@@ -70,8 +71,6 @@ const srtTemp = (dir: string) => (LINUX ? `/tmp/cedarloom-srt-${basename(dir)}` 
 // folder, srt's package folder, the paths read beside the system's and the job's own (the toolchain, the plugins, the user config).
 // Then the only hosts the worker reaches, or none for the open network through CedarLoom's proxy at port.
 type Layout = { dir: string; worktree: string; commonDir: string; hostHome: string; srt: string; read: string[]; domains: string[]; port?: number | undefined };
-// The hosts a job's worker is held to: the user config's sandboxDomains, else SANDBOX_DOMAINS; none is the open network.
-const domainsOf = (job: SandboxJob) => (job.domains.length ? job.domains : SANDBOX_DOMAINS);
 
 // The srt settings of a layout. Reads are denied from / down, then allowed where the worker needs them, with the secret folders denied
 // again. In srt an allow beats a broader deny, so this throws on an allow that holds the home folder or the job folder, one in the
@@ -97,7 +96,7 @@ export function srtSettings(l: Layout) {
       denyRead: ['/', ...SECRET_HOME.map((name) => join(l.hostHome, name)), ...SECRET_PATHS],
       allowRead: [...new Set([...SYSTEM, ...LINKS, ...DEVICES, key, ...read])],
       allowWrite: write,
-      denyWrite: [join(l.worktree, BRIEF), signing],
+      denyWrite: [join(l.worktree, BRIEF), join(home, PIN), join(tmp, PIN), signing],
     },
     // On macOS gh checks TLS certificates through trustd, which srt closes without it (docs/providers/sandbox.md, Limits).
     ...(LINUX ? {} : { enableWeakerNetworkIsolation: true }),
@@ -251,9 +250,9 @@ function writeSettings(dir: string, settings: ReturnType<typeof srtSettings>) {
 
 // The job's folders the worker uses, made in the job folder: the private home, with its .claude (the worker's CLAUDE_CONFIG_DIR) and
 // .config/gh (gh's GH_CONFIG_DIR), made at the first wrap only, as the worker writes it after and no host write follows its links; the
-// temp folder; and bin, with the mktemp shim. srt lets the worker remove or move the home and temp folder: one it replaced with a link
-// or a file refuses the run, so the settings never name a folder the worker chose. Then srt's own temp folder (srtTemp). On Linux it
-// lies in /tmp, where others write: one already there must be this user's own folder, which no one else enters, and no link.
+// temp folder; and bin, with the mktemp shim. The settings pin the home and temp folder (PIN), and one that is no folder refuses the
+// run, so the settings never name a folder the worker chose. Then srt's own temp folder (srtTemp). On Linux it lies in /tmp, where
+// others write: one already there must be this user's own folder, which no one else enters, and no link.
 function prepare(dir: string) {
   let first = true;
   try { mkdirSync(join(dir, 'home'), { mode: 0o700 }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; first = false; }
@@ -356,13 +355,13 @@ export const srt: SandboxProvider = {
     const hostHome = must(homedir());
     const reach = reachOf(command.env, [command.file, gh], hostHome, [dir]);
     const read = [must(job.plugin), ...job.plugins.map(must), ...job.read.map(must), ...configReads(job.configHome), ...reach.read];
-    writeSettings(dir, srtSettings({ dir, worktree: must(job.worktree), commonDir: must(job.commonDir), hostHome, srt: dirname(dirname(job.program)), read, domains: domainsOf(job), port: job.port }));
+    writeSettings(dir, srtSettings({ dir, worktree: must(job.worktree), commonDir: must(job.commonDir), hostHome, srt: dirname(dirname(job.program)), read, domains: job.domains, port: job.port }));
     const args = [...[job.plugin, ...job.plugins].flatMap((d) => ['--plugin-dir', must(d)]), ...command.args];
     const git = gitEnv(gh, host, key, job.git, join(dir, 'home'));
     // The CLI runs as its real file, in its install folder: the link PATH found it by can lie in a folder the worker does not read.
     return { file: process.execPath, args: [job.program, '--settings', join(dir, 'srt.json'), '--', must(command.file), ...args], env: srtEnv(command.env, dir, reach.entries, job.configHome, git, tokenEnv(command.env, tokens)) };
   },
-  proxied: (job) => domainsOf(job).length === 0,
+  proxied: (job) => job.domains.length === 0,
   // srt's temp folder of the job, which on Linux lies outside the job folder: only a real folder of this user's, never through a link.
   remove(dir) {
     const temp = srtTemp(dir);

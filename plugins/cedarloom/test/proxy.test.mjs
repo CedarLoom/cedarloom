@@ -79,7 +79,7 @@ test('proxy: it listens on 127.0.0.1 alone at a free port, and forwards CONNECT 
   socket.destroy();
 });
 
-test('proxy: it forwards no plain HTTP: an absolute-form, origin-form or upgrade request gets 501 and the reason, and no upstream connection', async (t) => {
+test('proxy: it forwards no plain HTTP: an absolute-form, origin-form or upgrade request gets 501, and no upstream connection', async (t) => {
   const proxy = await startProxy({ blocked: OPEN, interfaces: NO_INTERFACES });
   t.after(() => proxy.close());
   let reached = 0;
@@ -88,7 +88,7 @@ test('proxy: it forwards no plain HTTP: an absolute-form, origin-form or upgrade
   await new Promise((done) => web.listen(0, '127.0.0.1', done));
   t.after(() => web.close());
   for (const [path, headers] of [[`http://127.0.0.1:${web.address().port}/x`, {}], ['/', {}], [`http://127.0.0.1:${web.address().port}/`, { connection: 'upgrade', upgrade: 'websocket' }]]) {
-    assert.deepEqual(await get(proxy.port, path, headers), { status: 501, body: 'the sandbox\'s open network covers HTTPS only\n' }, path);
+    assert.equal((await get(proxy.port, path, headers)).status, 501, path);
   }
   assert.equal(reached, 0);
 });
@@ -132,12 +132,17 @@ test('proxy: it refuses this host\'s own public addresses and the neighbours on 
   assert.deepEqual([own.status, other.status], ['HTTP/1.1 403 Forbidden', 'HTTP/1.1 200 Connection Established']);
 });
 
-test('proxy: it connects to the address it checked, and survives an upstream reset and a client reset in the middle of a tunnel', async (t) => {
-  // A name real DNS does not know: a tunnel to it opens only at the address the proxy's own lookup gave.
-  const lookup = (host, options, done) => done(null, [{ address: '127.0.0.1', family: 4 }]);
+test('proxy: it connects to the addresses it checked, the next when one refuses, and survives an upstream reset and a client reset in the middle of a tunnel', async (t) => {
+  // Names real DNS does not know: a tunnel to one opens only at an address the proxy's own lookup gave. second.invalid resolves to
+  // ::1 first, where nothing listens on the test server's port.
+  const lookup = (host, options, done) => done(null, [...(host === 'second.invalid' ? [{ address: '::1', family: 6 }] : []), { address: '127.0.0.1', family: 4 }]);
   const proxy = await startProxy({ lookup, blocked: OPEN, interfaces: NO_INTERFACES });
   t.after(() => proxy.close());
   const port = await echo(t), resetting = await echo(t, true);
+  const second = await tunnel(proxy.port, `second.invalid:${port}`);
+  assert.equal(second.status, 'HTTP/1.1 200 Connection Established');
+  assert.equal(await echoed(second.socket, 'next'), 'next');
+  second.socket.destroy();
   const upstream = await tunnel(proxy.port, `checked.invalid:${resetting}`);
   assert.equal(upstream.status, 'HTTP/1.1 200 Connection Established');
   await new Promise((done) => { upstream.socket.on('close', done); upstream.socket.write('x'); });

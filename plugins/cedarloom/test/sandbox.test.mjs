@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, closeSync, constants, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join } from 'node:path';
@@ -320,7 +320,7 @@ test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\
   const hostHome = realpathSync(homedir());
   const [mode, settings] = settingsFile(join(dir, 'srt.json'));
   assert.equal(mode, 0o600);
-  const secrets = ['.ssh', '.config/gh', '.codex', '.claude', '.gnupg', '.aws', '.kube', '.docker', '.colima', '.lima', ...(MAC ? ['Library/Keychains', '.orbstack'] : ['.local/share/keyrings', '.password-store', '.config/containers', '.local/share/containers'])];
+  const secrets = ['.ssh', '.config/gh', '.codex', '.claude', '.gnupg', '.aws', '.kube', '.docker', '.colima', '.lima', '.rd', '.local/share/containers', '.config/containers', ...(MAC ? ['Library/Keychains', '.orbstack'] : ['.local/share/keyrings', '.password-store'])];
   const own = [join(dir, 'signing', 'key'), worktree, home, tmp, join(dir, 'bin'), join(dir, 'job.json'), join(dir, 'settings.json'), join(clone, '.git', 'objects')];
   const beside = [PLUGIN, other, config, rules, join(root, 'tools'), dirname(realpathSync(process.execPath))];
   assert.deepEqual(settings, {
@@ -331,7 +331,7 @@ test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\
         ? [...SYSTEM_ROOTS, '/var', '/tmp', '/etc', '/dev/null', '/dev/zero', '/dev/random', '/dev/urandom', '/dev/fd', ...own, ...beside]
         : [...SYSTEM_ROOTS, ...own, srtTemp, join(root, 'srt', 'node_modules', '@anthropic-ai', 'sandbox-runtime'), ...beside],
       allowWrite: [worktree, home, tmp],
-      denyWrite: [join(worktree, '.cedarloom', 'brief.md'), join(dir, 'signing')],
+      denyWrite: [join(worktree, '.cedarloom', 'brief.md'), join(home, '.cedarloom'), join(tmp, '.cedarloom'), join(dir, 'signing')],
     },
     ...(MAC ? { enableWeakerNetworkIsolation: true } : {}),
   });
@@ -688,6 +688,16 @@ mkdir -p .git/objects/$D && printf 'blob 5\\0evil\\n' | /usr/bin/perl -MCompress
     const init = r.stdout.split('\n').filter(Boolean).map((l) => JSON.parse(l)).find((e) => e.type === 'system' && e.subtype === 'init');
     assert.ok(init?.plugins?.some((p) => p.name === 'cedarloom' && p.path === PLUGIN), r.stdout.slice(0, 2000) + r.stderr);
   });
+
+  // The private home and temp folder stay the host's: the worker cannot move, remove or swap either for a link the next run's
+  // settings would follow. Last, as rm -rf empties them.
+  const swap = script('swap', 'rm -rf "$1"; ln -s / "$1"');
+  for (const folder of [home, join(job.dir, 'tmp')]) {
+    await denied('/bin/mv', folder, join(worktree, 'moved'));
+    await denied('/bin/rm', '-rf', folder);
+    await denied(swap, folder);
+    assert.ok(lstatSync(folder).isDirectory(), folder);
+  }
 });
 
 test('sandbox: an srt worker gets its configured tokens from the guide\'s setup, signs with the staged key as the owner despite a git config it may not read, is resumed on its session, and no token reaches argv, the runner, job files or errors', { skip: LIVE_SKIP || (!GH && !LIVE && 'gh is not installed') }, async (t) => {
