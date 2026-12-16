@@ -102,6 +102,16 @@ function request(
   throw httpError(res.status, res.body.slice(0, 500));
 }
 
+// Runs one non-JSON HTTP request and returns its raw text body (for raw files, logs, etc.).
+export function text(
+  run: Run,
+  method: string,
+  url: string,
+  opts: { headers?: Record<string, string>; body?: string; ok?: number[] } = {},
+): { status: number; headers: Record<string, string>; body: string } {
+  return request(run, method, url, opts);
+}
+
 // Runs one JSON HTTP request and parses the JSON body (undefined on 204 or empty body).
 export function json<T>(
   run: Run,

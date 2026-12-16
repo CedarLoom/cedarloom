@@ -12,6 +12,7 @@ import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { RATE_LIMIT } from '../../../watcher/policy.mjs';
+import { writers as precheckWriters } from '../../../watcher/precheck.mjs';
 import { resolveConfig } from '../../../core/config.mts';
 import { hosted, runner } from '../../../core/registry.mts';
 import type { Issue, IssueProvider, Post } from '../../../providers/issues/contract.mts';
@@ -220,19 +221,22 @@ function recorded(repo: string, fn: (issues: IssueProvider) => unknown, answer =
 // read only when the action runs, shows as a placeholder.
 export function preview(plan: Plan, log: LogEntry[]) {
   checkLog(plan, log);
+  const SENTINEL = '999999999999';
   return runOrder(plan.actions).map((a) => {
-    const id = a.kind === 'blocked-by' ? `<id of ${refOf(plan, a)}>` : '';
-    const { args, input } = recorded(plan.repo, (issues) => act(issues, plan, a, id))[0]!;
+    const placeholder = a.kind === 'blocked-by' ? `<id of ${refOf(plan, a)}>` : '';
+    const recordedAct = recorded(plan.repo, (issues) => act(issues, plan, a, a.kind === 'blocked-by' ? SENTINEL : ''))[0]!;
+    const args = a.kind === 'blocked-by' ? recordedAct.args.map((arg) => arg.replaceAll(SENTINEL, placeholder)) : recordedAct.args;
+    const { input } = recordedAct;
     const status = a.approved !== true ? 'not approved' : log.some((e) => e.plan === plan.id && e.action === a.id && e.result === 'done') ? 'done before' : 'would run';
     const text = a.note;
     const note = text !== undefined ? recorded(plan.repo, (issues) => issues.comment(plan.repo, a.issue, markedText(plan, a, text)))[0] : undefined;
-    const lookup = a.kind === 'blocked-by' ? recorded(plan.repo, (issues) => blockerId(issues, plan, a), id)[0] : undefined;
+    const lookup = a.kind === 'blocked-by' ? recorded(plan.repo, (issues) => blockerId(issues, plan, a), placeholder)[0] : undefined;
     return { id: a.id, issue: a.issue, status, ...(note ? { note: { command: shell(note.args), stdin: note.input } } : {}), ...(lookup ? { lookup: shell(lookup.args) } : {}), command: shell(args), ...(input !== undefined ? { stdin: input } : {}) };
   });
 }
 
 // Runs the approved actions not done before: re-reads each issue, skips it when it changed since the plan (or since this plan's own last write to it), mutates, reads again to verify. `record` stores each entry as it happens, so an interrupted run resumes where it stopped.
-export function applyPlan(plan: Plan, log: LogEntry[], { gh, now, record }: { gh: Gh; now: () => Date; record: (e: LogEntry) => void }) {
+export function applyPlan(plan: Plan, log: LogEntry[], { gh, now, record, hosts }: { gh: Gh; now: () => Date; record: (e: LogEntry) => void; hosts?: ReturnType<typeof hostsOf> }) {
   checkLog(plan, log);
   const entries = [...log];
   const doneIds = () => new Set(entries.filter((e) => e.plan === plan.id && e.result === 'done').map((e) => e.action));
@@ -241,7 +245,7 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, now, record }: { gh
     entries.push(entry);
     record(entry);
   };
-  const { repository: host, issues } = hostsOf(plan.repo, gh);
+  const { repository: host, issues } = hosts ?? hostsOf(plan.repo, gh);
   const view = (a: Action): View => {
     const v: View = { ...issues.view(plan.repo, a.issue), comments: issues.comments(plan.repo, a.issue, false) };
     if (a.kind === 'blocked-by') v.blockedBy = issues.blockers(plan.repo, a.issue, false).map((b) => `${b.repo}#${b.number}`);
@@ -277,7 +281,7 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, now, record }: { gh
       if (!(Date.parse(before.updatedAt) <= limit)) { note(a, 'skipped', { why: `changed since the plan (updatedAt ${before.updatedAt})` }); continue; }
       if (a.note !== undefined && !posted(before, plan, a, me)) issues.comment(plan.repo, a.issue, markedText(plan, a, a.note));
       const id = a.kind === 'blocked-by' ? blockerId(issues, plan, a) : '';
-      if (a.kind === 'blocked-by' && !/^\d+$/.test(id)) throw new Error(`no issue id for ${refOf(plan, a)}`);
+      if (a.kind === 'blocked-by' && !id.trim()) throw new Error(`no issue id for ${refOf(plan, a)}`);
       act(issues, plan, a, id);
       const after = view(a);
       if (shows(after, plan, a, me)) note(a, 'done', { updatedAt: after.updatedAt });
@@ -418,15 +422,10 @@ const realGh: Gh = runner({ stderr: 'echo', maxBuffer: 1 << 28 });
 // Whether login has write access to repo: admin or write (maintain reads as write) from the permission API, asked once per login. A
 // bot login, which the API does not name so, and a failed lookup count as none, so no text passes on a guess. A rate limit stops the fetch.
 const writers = (repo: string) => {
-  const known = new Map<string, boolean>();
-  return (login: string) => {
-    if (!known.has(login)) {
-      let write = false;
-      if (/^(?!-)(?!.*\.\.)[A-Za-z0-9._-]+$/.test(login)) try { write = ['admin', 'write'].includes(hostsOf(repo, realGh).repository.permission(repo, login)); } catch (e) { if (e instanceof RateLimited) throw e; }
-      known.set(login, write);
-    }
-    return known.get(login) === true;
-  };
+  const { repository } = hostsOf(repo, realGh);
+  return precheckWriters((login) => {
+    try { return repository.permission(repo, login); } catch (e) { if (e instanceof RateLimited) throw e; return 'none'; }
+  });
 };
 // Issue text reaches the terminal: JSON escapes the C0 controls, this DEL, the C1 controls and the bidirectional marks that could reorder a line.
 const printable = (value: unknown) => JSON.stringify(value, null, 2).replace(/[\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);

@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { imageRepository, SCRIPT } from '../providers/sandbox/devcontainer.mts';
 import { composeProject, jobContainers, program, removeContainers } from '../providers/session/plain.mts';
@@ -41,7 +41,10 @@ function fixture(files) {
   const clone = join(root, 'clone');
   mkdirSync(join(clone, '.devcontainer'), { recursive: true });
   const git = initRepo(clone);
-  for (const [file, text] of Object.entries(files)) writeFileSync(join(clone, file), text);
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(clone, file)), { recursive: true });
+    writeFileSync(join(clone, file), text, file.endsWith('.sh') ? { mode: 0o755 } : undefined);
+  }
   git('add', '-A');
   git('commit', '-qm', 'devcontainer');
   const worktrees = ['a', 'b'].map(() => {
@@ -117,11 +120,15 @@ test('devcontainer engine: two worktrees start from one shared image and one pac
   }
 });
 
-test('devcontainer engine: two worktrees of a Compose repository start from one shared image per service that builds and share the external volume; cleanup removes them once unwatched', { skip: skip || (ENGINE === 'docker' && 'Compose on Docker is unsupported until CedarLoom/cedarloom#1448'), timeout: 480_000 }, () => {
+test('devcontainer engine: two worktrees of a Compose repository start from one shared image per service that builds and share the external volume; cleanup removes them once unwatched', { skip, timeout: 480_000 }, () => {
   // A service whose main process ends on SIGTERM, so each stop takes no 5 seconds.
   const service = (dockerfile) => `    build:\n      context: .\n      dockerfile: ${dockerfile}\n    command: ["sh", "-c", "trap 'exit 0' TERM; while sleep 1; do :; done"]\n`;
   const f = fixture({
-    '.devcontainer/devcontainer.json': '{ "dockerComposeFile": "compose.yml", "service": "app", "workspaceFolder": "/workspace" }',
+    '.devcontainer/devcontainer.json': '{ "dockerComposeFile": "compose.yml", "service": "app", "features": { "./probe": {} }, "workspaceFolder": "/workspace" }',
+    '.devcontainer/dep/devcontainer-feature.json': '{ "id": "dep", "version": "1.0.0", "name": "Dep" }',
+    '.devcontainer/dep/install.sh': '#!/bin/sh\nset -e\necho dep > /dep-installed\n',
+    '.devcontainer/probe/devcontainer-feature.json': '{ "id": "probe", "version": "1.0.0", "name": "Probe", "dependsOn": { "./dep": {} }, "installsAfter": ["./dep"] }',
+    '.devcontainer/probe/install.sh': '#!/bin/sh\nset -e\ncat /dep-installed > /probe-installed\necho installed >> /probe-installed\n',
     '.devcontainer/compose.yml': `services:\n  app:\n${service('Dockerfile')}    volumes:\n      - ..:/workspace\n  tool:\n${service('tool.Dockerfile')}`,
     '.devcontainer/Dockerfile': BASE,
     '.devcontainer/tool.Dockerfile': `${BASE}RUN touch /tool\n`,
@@ -132,6 +139,7 @@ test('devcontainer engine: two worktrees of a Compose repository start from one 
     const images = shared(f.repository);
     assert.equal(images.length, 2);
     assert.deepEqual(images.map((r) => r.replace(/:.*/, '')), [`${f.repository}/app`, `${f.repository}/tool`]);
+    assert.equal(exec(f.worktrees[0], 'cat /probe-installed'), 'dep\ninstalled');
     sharesVolume(f.worktrees);
 
     // Each worker's cleanup: its containers and the images its Compose project built go; the shared set stays for the next worker.

@@ -63,3 +63,29 @@ test('github rulesets: a ruleset deleted between the list and its read is left o
   assert.deepEqual(github(failing('gh: Not Found (HTTP 404)')).rulesets('o/r'), [RULESET]);
   assert.throws(() => github(failing('gh: Server Error (HTTP 500)')).rulesets('o/r'), /gh failed/);
 });
+
+test('github permission: URL-encodes valid logins, maps missing-user 404 to none, rethrows other errors, and rejects unsafe logins without calling gh', () => {
+  const seen = [];
+  const encoded = github((args) => {
+    seen.push(args[1]);
+    return JSON.stringify({ permission: 'write' });
+  });
+  assert.equal(encoded.permission('o/r', 'alice@example.com'), 'write');
+  assert.equal(encoded.permission('o/r', 'alice+dev@example.com'), 'write');
+  assert.equal(encoded.permission('o/r', 'marcel.amirault'), 'write');
+  assert.deepEqual(seen, [
+    'repos/o/r/collaborators/alice%40example.com/permission',
+    'repos/o/r/collaborators/alice%2Bdev%40example.com/permission',
+    'repos/o/r/collaborators/marcel.amirault/permission',
+  ]);
+
+  const failing = (stderr) => github(() => { throw Object.assign(new Error('gh failed'), { stderr }); });
+  assert.equal(failing('gh: alice@example.com is not a user (HTTP 404)').permission('o/r', 'alice@example.com'), 'none');
+  assert.throws(() => failing('gh: Not Found (HTTP 404)').permission('o/r', 'alice'), /gh failed/);
+  assert.throws(() => failing('gh: Server Error (HTTP 500)').permission('o/r', 'alice'), /gh failed/);
+
+  const refusing = github((args) => { throw new Error(`unexpected gh call: ${args.join(' ')}`); });
+  for (const bad of ['', '.', '..', '../admin', 'alice?x=1', 'alice#y', 'alice%2f', 'alice\n', '-flag']) {
+    assert.equal(refusing.permission('o/r', bad), 'none', JSON.stringify(bad));
+  }
+});
