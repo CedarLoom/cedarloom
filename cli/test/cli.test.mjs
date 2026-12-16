@@ -1278,6 +1278,9 @@ function updatingClaude(home, folder) {
   const calls = join(home, 'calls');
   const list = { version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: folder, version: VERSION }] } };
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'npm'), `#!/bin/sh
+if [ "$1" = view ]; then echo '${VERSION}'; fi
+`, { mode: 0o755 });
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
 echo "claude $*" >> '${calls}'
 if [ "$2" = update ]; then echo '${JSON.stringify(list)}' > '${join(home, 'claude', 'plugins', 'installed_plugins.json')}'; fi
@@ -1365,8 +1368,8 @@ test('cli: each command runs the install of the user config\'s pluginAgent, and 
   writeFileSync(join(bin, 'agy'), `#!/bin/sh
 if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join(PLUGINS, 'cedarloom'), version: '9.9.0' }])}'; else echo "agy $*" >> '${calls}'; fi
 `, { mode: 0o755 });
-  // An npm with no global folder: the command stays as it is.
-  writeFileSync(join(bin, 'npm'), '#!/bin/sh\n', { mode: 0o755 });
+  // An npm that reports the target version and has no global folder: the command stays as it is.
+  writeFileSync(join(bin, 'npm'), '#!/bin/sh\nif [ "$1" = view ]; then echo "9.11.0"; fi\n', { mode: 0o755 });
   const run = (pluginAgent, command, extra = {}) => {
     writeFileSync(file, JSON.stringify(pluginAgent === undefined ? {} : { pluginAgent }));
     rmSync(calls, { force: true });
@@ -1376,7 +1379,12 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
   for (const agent of [undefined, 'claude']) {
     const out = run(agent, 'update');
     assert.equal(out.status, 0, out.stderr);
-    assert.equal(out.calls, 'claude plugin marketplace update cedarloom\nclaude plugin update cedarloom@cedarloom --scope user\n');
+    assert.equal(out.calls, [
+      'claude plugin marketplace add CedarLoom/cedarloom#v9.11.0',
+      'claude plugin update cedarloom@cedarloom --scope user',
+      'agy plugin install https://github.com/CedarLoom/cedarloom/tree/v9.11.0/plugins/cedarloom',
+      '',
+    ].join('\n'));
   }
 
   // Without Claude Code's install, each other agent's own one runs.
@@ -1396,10 +1404,22 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
   assert.equal(run('codex', 'list', noClaude).status, 1);
   const codexUpdate = run('codex', 'update', noClaude);
   assert.equal(codexUpdate.status, 0, codexUpdate.stderr);
-  assert.equal(codexUpdate.calls, 'codex plugin marketplace upgrade cedarloom\ncodex plugin add cedarloom@cedarloom\n');
+  assert.equal(codexUpdate.calls, [
+    'codex plugin marketplace remove cedarloom',
+    'codex plugin marketplace add CedarLoom/cedarloom@v9.11.0',
+    'codex plugin add cedarloom@cedarloom',
+    'agy plugin install https://github.com/CedarLoom/cedarloom/tree/v9.11.0/plugins/cedarloom',
+    '',
+  ].join('\n'));
   const agyUpdate = run('antigravity', 'update', noClaude);
   assert.equal(agyUpdate.status, 0, agyUpdate.stderr);
-  assert.equal(agyUpdate.calls, 'agy plugin install https://github.com/CedarLoom/cedarloom/tree/stable/plugins/cedarloom\n');
+  assert.equal(agyUpdate.calls, [
+    'codex plugin marketplace remove cedarloom',
+    'codex plugin marketplace add CedarLoom/cedarloom@v9.11.0',
+    'codex plugin add cedarloom@cedarloom',
+    'agy plugin install https://github.com/CedarLoom/cedarloom/tree/v9.11.0/plugins/cedarloom',
+    '',
+  ].join('\n'));
 
   const refused = run('opencode', 'status');
   assert.equal(refused.status, 1);
@@ -1426,6 +1446,7 @@ test('cli: update installs the command at the plugin\'s version from npm\'s glob
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\n', { mode: 0o755 });
   writeFileSync(join(bin, 'npm'), `#!/bin/sh
 case "$1" in
+  view) echo "0.0.0";;
   root) echo "$FAKE_NPM_ROOT";;
   install) echo "npm $*" >> '${calls}'; [ -z "$FAKE_NPM_LATE" ] || { echo 'npm error code ETARGET' >&2; exit 1; };;
 esac
@@ -1444,6 +1465,69 @@ esac
   const linked = update({ FAKE_NPM_ROOT: join(home, 'linked') });
   assert.equal(linked.status, 0, linked.stderr);
   assert.match(linked.stdout, /to update it: npm install --global @cedarloom\/cli@0\.0\.0$/m);
+  assert.equal(existsSync(calls), false);
+});
+
+test('cli: update installs the npm version across the CLI and every installed host', () => {
+  const { home, cli } = setup('{}\n');
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const calls = join(home, 'calls');
+  const codex = join(home, 'codex');
+  mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '0.1.0'), { recursive: true });
+  mkdirSync(join(home, 'global'));
+  symlinkSync(fileURLToPath(new URL('../..', import.meta.url)), join(home, 'global', '@cedarloom'));
+  // npm serves 0.2.0 while GitHub already has v0.3.0: update installs v0.2.0 everywhere and never v0.3.0.
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nif [ "$1" = release ]; then echo "v0.3.0"; fi\n', { mode: 0o755 });
+  for (const agent of ['claude', 'codex']) writeFileSync(join(bin, agent), `#!/bin/sh\necho "${agent} $*" >> '${calls}'\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'agy'), `#!/bin/sh
+if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join(PLUGINS, 'cedarloom'), version: '0.1.0' }])}'; else echo "agy $*" >> '${calls}'; fi
+`, { mode: 0o755 });
+  writeFileSync(join(bin, 'npm'), `#!/bin/sh
+case "$1" in
+  view) echo "npm $*" >> '${calls}'; echo "0.2.0";;
+  root) echo '${join(home, 'global')}';;
+  install) echo "npm $*" >> '${calls}';;
+esac
+`, { mode: 0o755 });
+  const out = cli.env({ PATH: `${bin}:/usr/bin:/bin`, CODEX_HOME: codex })('update');
+  assert.equal(out.status, 0, out.stderr);
+  const log = readFileSync(calls, 'utf8').trim().split('\n');
+  assert.equal(log[0], 'npm view @cedarloom/cli version');
+  assert.ok(log.includes('claude plugin marketplace add CedarLoom/cedarloom#v0.2.0'));
+  assert.ok(log.includes('claude plugin update cedarloom@cedarloom --scope user'));
+  assert.ok(log.includes('codex plugin marketplace add CedarLoom/cedarloom@v0.2.0'));
+  assert.ok(log.includes('codex plugin add cedarloom@cedarloom'));
+  assert.ok(log.includes('agy plugin install https://github.com/CedarLoom/cedarloom/tree/v0.2.0/plugins/cedarloom'));
+  assert.ok(log.includes('npm install --global @cedarloom/cli@0.2.0'));
+  assert.ok(!log.some((l) => l.includes('0.3.0') || l.includes('stable')));
+});
+
+test('cli: update waits for npm and installs nothing when a newer release tag is not on npm yet', () => {
+  const { home, cli } = setup('{}\n');
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const calls = join(home, 'calls');
+  // Everything installed is already at VERSION, npm still serves VERSION, while GitHub has v99.0.0.
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nif [ "$1" = release ]; then echo "v99.0.0"; fi\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\necho "claude $*" >> '${calls}'\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'npm'), `#!/bin/sh
+case "$1" in
+  view)
+    if [ -n "$FAKE_NPM_404" ]; then echo 'npm error code E404' >&2; exit 1; fi
+    echo '${VERSION}'
+    ;;
+  install) echo "npm $*" >> '${calls}';;
+esac
+`, { mode: 0o755 });
+  const waiting = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('update');
+  assert.equal(waiting.status, 0, waiting.stderr);
+  assert.match(waiting.stdout, /v99\.0\.0 waits for npm/);
+  assert.equal(existsSync(calls), false);
+
+  const missing = cli.env({ PATH: `${bin}:/usr/bin:/bin`, FAKE_NPM_404: '1' })('update');
+  assert.equal(missing.status, 0, missing.stderr);
+  assert.match(missing.stdout, /waits for npm/);
   assert.equal(existsSync(calls), false);
 });
 

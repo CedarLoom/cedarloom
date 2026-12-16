@@ -15,24 +15,39 @@ import { gate, run, started } from './process.mts';
 const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
 const MARKETPLACE = 'cedarloom';
 const PLUGIN = 'cedarloom';
+const REPO_SOURCE = 'CedarLoom/cedarloom';
 // The marketplace source the README installs from, as owner/repo#branch.
-const SOURCE = 'CedarLoom/cedarloom#stable';
-// Antigravity installs the plugin folder of that branch; the same command again replaces the installed copy.
-const AGY_INSTALL = `agy plugin install https://github.com/${SOURCE.replace('#', '/tree/')}/plugins/${PLUGIN}`;
-// The agents whose plugin install this command runs, by the user config's pluginAgent: each one's name, install command and update
-// commands, and whether an update replaces the installed folder in place. Antigravity has no update command: installing again
-// replaces its copy.
+const SOURCE = `${REPO_SOURCE}#stable`;
+// Antigravity installs the plugin folder of a git ref; the same command again replaces the installed copy.
+const agyInstall = (ref: string) => `agy plugin install https://github.com/${REPO_SOURCE}/tree/${ref}/plugins/${PLUGIN}`;
+const AGY_INSTALL = agyInstall('stable');
+// The agents whose plugin install this command runs, by the user config's pluginAgent: each one's name, CLI program, install
+// command and tag-pinned update commands, and whether an update replaces the installed folder in place. Antigravity has no update
+// command: installing again replaces its copy.
 type PluginAgent = 'claude' | 'codex' | 'antigravity';
-const PLUGIN_AGENTS: Record<PluginAgent, { name: string; install: string; update: string[][]; inPlace?: true }> = {
+const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string; install: string; update: (tag: string) => { cmd: string[]; optional?: true }[]; inPlace?: true }> = {
   claude: {
-    name: 'Claude Code', install: `claude plugin marketplace add ${SOURCE} && claude plugin install ${PLUGIN}@${MARKETPLACE} --scope user`,
-    update: [['claude', 'plugin', 'marketplace', 'update', MARKETPLACE], ['claude', 'plugin', 'update', `${PLUGIN}@${MARKETPLACE}`, '--scope', 'user']],
+    name: 'Claude Code', program: 'claude',
+    install: `claude plugin marketplace add ${SOURCE} && claude plugin install ${PLUGIN}@${MARKETPLACE} --scope user`,
+    update: (tag) => [
+      { cmd: ['claude', 'plugin', 'marketplace', 'add', `${REPO_SOURCE}#${tag}`] },
+      { cmd: ['claude', 'plugin', 'update', `${PLUGIN}@${MARKETPLACE}`, '--scope', 'user'] },
+    ],
   },
   codex: {
-    name: 'Codex', install: `codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${PLUGIN}@${MARKETPLACE}`,
-    update: [['codex', 'plugin', 'marketplace', 'upgrade', MARKETPLACE], ['codex', 'plugin', 'add', `${PLUGIN}@${MARKETPLACE}`]],
+    name: 'Codex', program: 'codex',
+    install: `codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${PLUGIN}@${MARKETPLACE}`,
+    update: (tag) => [
+      { cmd: ['codex', 'plugin', 'marketplace', 'remove', MARKETPLACE], optional: true },
+      { cmd: ['codex', 'plugin', 'marketplace', 'add', `${REPO_SOURCE}@${tag}`] },
+      { cmd: ['codex', 'plugin', 'add', `${PLUGIN}@${MARKETPLACE}`] },
+    ],
   },
-  antigravity: { name: 'Antigravity', install: AGY_INSTALL, update: [AGY_INSTALL.split(' ')], inPlace: true },
+  antigravity: {
+    name: 'Antigravity', program: 'agy', install: AGY_INSTALL,
+    update: (tag) => [{ cmd: agyInstall(tag).split(' ') }],
+    inPlace: true,
+  },
 };
 // As the loader checks them (the plugin's config.mts): a repository as owner/repo, a GitHub login.
 const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
@@ -709,15 +724,15 @@ const pluginInstall = () => installOf(pluginAgent());
 // Help prints it in place of the agent when the user config cannot name one.
 const agentLine = () => { try { return `plugin agent: ${PLUGIN_AGENTS[pluginAgent()].name} (pluginAgent in ${userFile()}, claude by default)`; } catch (e) { return `plugin agent: ${(e as Error).message}`; } };
 
-// What brings the command and agent's plugin at version to one version. cedarloom update updates the plugin agent's plugin, then the
-// command to its version; for another agent, an older plugin takes that agent's update commands and a newer one the command's install.
+// What brings the command and agent's plugin at version to one version. cedarloom update brings the command and every installed
+// host plugin to the version npm serves; for a newer plugin outside npm or another agent, name the direct command.
 function versionFix(agent: PluginAgent, version: string): string {
   let current = false;
   try { current = agent === pluginAgent(); } catch { /* an invalid pluginAgent is no current agent */ }
   if (current) return 'cedarloom update';
-  // npm installs a release version only (updateCommand): any other version takes the agent's update commands.
+  // npm installs a release version only (updateCommand): any other version takes cedarloom update.
   const older = !/^\d+\.\d+\.\d+$/.test(version) || version.localeCompare(VERSION, 'en', { numeric: true }) < 0;
-  return older ? PLUGIN_AGENTS[agent].update.map((c) => c.join(' ')).join(' && ') : `npm install --global ${PACKAGE}@${version}`;
+  return older ? 'cedarloom update' : `npm install --global ${PACKAGE}@${version}`;
 }
 // update and doctor, which repair or report the install, and stop, the kill switch, run the plugin's scripts at another version too.
 let mismatchAllowed = false;
@@ -1303,22 +1318,74 @@ function start(debug: boolean) {
   if (typeof s['warning'] === 'string') console.error(s['warning']);
 }
 
-// Updates the plugin agent's plugin, then restarts a running watcher from the new folder. Its workers keep running: each runs
-// outside the watcher, and the new watcher picks them up from jobs.json. Where the agent keeps the old version's folder, the old
-// watcher runs on from it during the update and end comes from the new folder, so a plugin that predates it is never asked; where
-// the update replaces the folder in place, the watcher ends before it.
+// Reads the latest published version of @cedarloom/cli from npm; returns null when npm has no version yet (E404/ETARGET).
+function npmPublishedVersion(npm: string): string | null {
+  const viewed = run(npm, ['view', PACKAGE, 'version'], NPM_LIMITS);
+  if (viewed.status !== 0) {
+    if (/\b(?:E404|ETARGET)\b/.test(viewed.stderr)) return null;
+    throw new Error(`npm view ${PACKAGE} version failed: ${printable(viewed.stderr.trim())}`);
+  }
+  const version = viewed.stdout.trim();
+  if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`npm view ${PACKAGE} version returned no release version: ${printable(version)}`);
+  return version;
+}
+
+// Best-effort read of the latest GitHub release version, null when gh is absent or does not return a release tag.
+function latestReleaseVersion(): string | null {
+  if (!onPath('gh')) return null;
+  const out = releaseTag(REPO_SOURCE);
+  if (out.status !== 0) return null;
+  const m = /^v?(\d+\.\d+\.\d+)$/.exec(out.stdout.trim());
+  return m ? (m[1] ?? null) : null;
+}
+
+// Updates every installed host's plugin and this command to the one version `npm view @cedarloom/cli version` reports, from its
+// release tag `v<version>`, then restarts a running watcher from the new folder. A release still waiting on npm is never installed
+// anywhere. Its workers keep running: each runs outside the watcher, and the new watcher picks them up from jobs.json. Where the
+// plugin agent replaces the folder in place, the watcher ends before the install.
 function update() {
-  const agent = pluginAgent();
-  const watched = installOf(agent) !== undefined;
+  const npm = onPath('npm');
+  if (!npm) throw new Error(`npm not found on PATH: cannot read ${PACKAGE} version`);
+  const version = npmPublishedVersion(npm);
+  if (version === null) {
+    console.log(`${PACKAGE} waits for npm: nothing installed; run cedarloom update again once npm has it`);
+    return;
+  }
+  const tag = `v${version}`;
+  const active = pluginAgent();
+  const installed = (Object.keys(PLUGIN_AGENTS) as PluginAgent[]).filter((h) => installOf(h) !== undefined);
+  const hosts = installed.length ? installed : [active];
+  const latest = latestReleaseVersion();
+  const newerWaiting = latest !== null && below(versionOf(version)!, versionOf(latest)!);
+  const allAtNpm = VERSION === version && hosts.every((h) => installOf(h)?.version === version);
+  if (newerWaiting && allAtNpm) {
+    console.log(`v${latest} waits for npm (${PACKAGE} on npm is ${version}); nothing installed`);
+    return;
+  }
+  // Preflight every target host CLI before changing anything, so a missing program never leaves hosts drifted.
+  const bins = new Map<PluginAgent, string>();
+  for (const host of hosts) {
+    const bin = onPath(PLUGIN_AGENTS[host].program);
+    if (!bin) throw new Error(`${PLUGIN_AGENTS[host].program} not found on PATH: cannot update ${PLUGIN_AGENTS[host].name}`);
+    bins.set(host, bin);
+  }
+  const watched = installOf(active) !== undefined;
   const running = watched && watcher('status')['running'] === true;
   const kept = watched ? inProgress(watcher<Job[]>('list')) : [];
   // Without usage or session provider: the installed plugin, still the version before the update, need not list the fields this
   // command reads.
   if (kept.length) console.log(`kept running:\n${kept.map((j) => { const [what, , status, job] = task(j); return [what, status, job].join('\t'); }).join('\n')}`);
-  const endFirst = running && PLUGIN_AGENTS[agent].inPlace === true;
+  const endFirst = running && PLUGIN_AGENTS[active].inPlace === true;
   if (endFirst && !ended('plugin not updated: the watcher ends after the poll it runs; its workers keep running. Run cedarloom update again once cedarloom status says not running, then cedarloom start.')) return;
-  for (const [file = '', ...args] of PLUGIN_AGENTS[agent].update) if (run(file, args, { stdio: 'inherit' }).status !== 0) throw new Error(`${file} ${args.join(' ')} failed`);
-  updateCommand();
+  for (const host of hosts) {
+    const bin = bins.get(host)!;
+    for (const { cmd: [, ...args], optional } of PLUGIN_AGENTS[host].update(tag)) {
+      const out = run(bin, args, { stdio: 'inherit', ...NPM_LIMITS });
+      if (out.status !== 0 && !optional) throw new Error(`${PLUGIN_AGENTS[host].program} ${args.join(' ')} failed`);
+    }
+  }
+  updateCommand(npm, version);
+  if (newerWaiting) console.log(`v${latest} still waits for npm; installed ${version} everywhere. Run cedarloom update again once npm has ${latest}.`);
   if (!running) return;
   // The new version's loader reads the config before the old watcher ends: a config it refuses would keep the new watcher from starting.
   const check = run(process.execPath, [loaderPath(), '--json'], { cwd: tmpdir() });
@@ -1340,20 +1407,16 @@ function ended(message: string) {
 const PACKAGE = '@cedarloom/cli';
 const NPM_LIMITS = { timeout: 300_000, killSignal: 'SIGKILL' } as const;
 
-// Installs this command at the installed plugin's version when it came from npm's global folder, else names the command to run.
+// Installs this command at the published npm version when it came from npm's global folder, else names the command to run.
 // Neither failure stops the update: the watcher still restarts.
-function updateCommand() {
-  const version = pluginInstall()?.version ?? '';
+function updateCommand(npm: string, version: string) {
   if (version === VERSION) return;
-  // The version goes into npm's argv: a spec such as a git URL would install other code.
-  if (!/^\d+\.\d+\.\d+$/.test(version)) return warn(`the cedarloom command stays at ${VERSION}: the plugin's version ${printable(version)} is no release version`);
   const install = ['install', '--global', `${PACKAGE}@${version}`];
-  const npm = onPath('npm');
-  const root = npm ? run(npm, ['root', '--global'], LIMITS) : null;
-  const folder = root?.status === 0 ? join(root.stdout.trim(), PACKAGE) : '';
+  const root = run(npm, ['root', '--global'], LIMITS);
+  const folder = root.status === 0 ? join(root.stdout.trim(), PACKAGE) : '';
   // A registry install leaves a folder there; npm link and a folder install leave a link, which an install would replace.
   const fromNpm = isAbsolute(folder) && lstatSync(folder, { throwIfNoEntry: false })?.isSymbolicLink() === false && real(folder) === real(fileURLToPath(new URL('..', import.meta.url)));
-  if (!npm || !fromNpm) {
+  if (!fromNpm) {
     return console.log(`the cedarloom command ${VERSION} did not come from npm's global folder and stays as it is; to update it: npm ${install.join(' ')}`);
   }
   const out = run(npm, install, NPM_LIMITS);
@@ -3058,8 +3121,9 @@ async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<AgentNa
   const absent = (agent: AgentName, fix: string) => rows.push({ agent, key: 'installed', suggested: true, actual: false, state: 'missing', fix });
   const installedAgents: AgentName[] = [];
   const active = pluginAgent();
-  // The plugin agent's version fix is cedarloom update, which updates that agent only.
-  const updateFix = (agent: PluginAgent) => (agent === active ? 'cedarloom update' : PLUGIN_AGENTS[agent].update.map((a) => a.join(' ')).join(' && '));
+  // cedarloom update brings every installed host plugin and the command to the npm version.
+  const updateFix = () => 'cedarloom update';
+  const sourceMatches = (actual: string | null) => actual !== null && (actual === SOURCE || new RegExp(`^${REPO_SOURCE.replace('/', '\\/')}#v\\d+\\.\\d+\\.\\d+$`).test(actual));
 
   const claudeDir = process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude');
   const own = claudeInstall();
@@ -3071,8 +3135,8 @@ async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<AgentNa
     const source = (readJson(join(dirname(installedList()), 'known_marketplaces.json')) as Record<string, { source?: { repo?: string; url?: string; path?: string; ref?: string } }> | undefined)?.[MARKETPLACE]?.source;
     agentRows.push(releasing.then(({ latest, versionFix }) => [
       compared('claude-code', 'installed', true, true, ''),
-      compared('claude-code', 'version', latest, own.version, versionFix(updateFix('claude'))),
-      compared('claude-code', 'source', SOURCE, sourceOf(source?.repo ?? source?.url ?? source?.path, source?.ref), `claude plugin marketplace remove ${MARKETPLACE} && claude plugin marketplace add ${SOURCE} && claude plugin install ${PLUGIN}@${MARKETPLACE}`),
+      compared('claude-code', 'version', latest, own.version, versionFix(updateFix())),
+      (() => { const actual = sourceOf(source?.repo ?? source?.url ?? source?.path, source?.ref); return compared('claude-code', 'source', sourceMatches(actual) ? actual : SOURCE, actual, `claude plugin marketplace remove ${MARKETPLACE} && claude plugin marketplace add ${SOURCE} && claude plugin install ${PLUGIN}@${MARKETPLACE}`); })(),
       compared('claude-code', 'enabled', true, settings?.enabledPlugins?.[`${PLUGIN}@${MARKETPLACE}`] ?? null, `claude plugin enable ${PLUGIN}@${MARKETPLACE}`),
       compared('claude-code', 'hooks', true, settings?.disableAllHooks !== true, `set disableAllHooks to false in ${join(claudeDir, 'settings.json')}`),
     ]));
@@ -3101,8 +3165,8 @@ async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<AgentNa
       const error = check.stderr.split('\n').find((line) => /^\w*Error\b/.test(line)) ?? (check.stderr.split('\n')[0] || `exit ${check.status}`);
       return [
         compared('codex', 'installed', true, true, ''),
-        compared('codex', 'version', latest, codexVersion, versionFix(updateFix('codex'))),
-        compared('codex', 'source', SOURCE, sourceOf(market?.['source'], market?.['ref']), `codex plugin marketplace remove ${MARKETPLACE} && codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${id}`),
+        compared('codex', 'version', latest, codexVersion, versionFix(updateFix())),
+        (() => { const actual = sourceOf(market?.['source'], market?.['ref']); return compared('codex', 'source', sourceMatches(actual) ? actual : SOURCE, actual, `codex plugin marketplace remove ${MARKETPLACE} && codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${id}`); })(),
         compared('codex', 'enabled', true, enabled === undefined ? null : enabled === 'true', `set enabled = true under [plugins."${id}"] in ${configFile}`),
         compared('codex', 'hooks', true, read ? trust.trusted : null, read ? String(trust.fix) : `Codex hook trust not read: ${/Cannot find module/.test(error) ? 'the plugin install has no trust check: cedarloom update' : error}`),
       ];
@@ -3116,7 +3180,7 @@ async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<AgentNa
     if (typeof agy['path'] === 'string' && isAbsolute(agy['path'])) folders.antigravity = agy['path'];
     agentRows.push(releasing.then(({ latest, versionFix }) => [
       compared('antigravity', 'installed', true, true, ''),
-      compared('antigravity', 'version', latest, typeof agy['version'] === 'string' ? agy['version'] : null, versionFix(updateFix('antigravity'))),
+      compared('antigravity', 'version', latest, typeof agy['version'] === 'string' ? agy['version'] : null, versionFix(updateFix())),
       compared('antigravity', 'enabled', true, typeof agy['enabled'] === 'boolean' ? agy['enabled'] : null, `agy plugin enable ${PLUGIN}`),
     ]));
   }

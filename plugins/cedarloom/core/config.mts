@@ -1663,16 +1663,38 @@ export function hookSettings(project = '.', env: Env = process.env): { features:
   }
 }
 
+// VENDOR_MODEL excluding LOW suffixes (minimal, low, ignoring case), as modelOnAgent checks Antigravity models and OpenCode efforts.
+const VENDOR_MODEL_NOT_LOW = `^(?!(?:.*-)?(?:[Mm][Ii][Nn][Ii][Mm][Aa][Ll]|[Ll][Oo][Ww])$)${VENDOR_MODEL.source.slice(1)}`;
+
+// Known models, valid effort levels and accepted name patterns per supported agent, as modelOnAgent checks them.
+// For codex and antigravity, models takes the agent's live list when already read and non-empty (excluding low-effort antigravity
+// slugs), else the default grades' models from models.json.
+type AgentModels = { models: string[]; efforts: string[] | null; modelPattern?: string; effortPattern?: string };
+function agentModelsOf(defaults: Grades, lists?: Map<Agent, string[] | undefined>): Record<Agent, AgentModels> {
+  const gradeModels = (a: Agent) => [...new Set(GRADES.map((g) => defaults[a]?.[g]?.model).filter((m): m is string => Boolean(m)))];
+  const listed = (a: Agent, keep: (m: string) => boolean = () => true) => {
+    const found = lists?.get(a)?.filter(keep);
+    return found?.length ? [...new Set(found)] : gradeModels(a);
+  };
+  return {
+    claude: { models: [...MODELS], efforts: [...EFFORTS] },
+    codex: { models: listed('codex'), efforts: [...CODEX_EFFORTS], modelPattern: VENDOR_MODEL.source },
+    antigravity: { models: listed('antigravity', (m) => !LOW.test(m)), efforts: [], modelPattern: VENDOR_MODEL_NOT_LOW },
+    opencode: { models: [], efforts: null, modelPattern: OPENCODE_MODEL.source, effortPattern: VENDOR_MODEL_NOT_LOW },
+  };
+}
+
 // The --json object of a resolved config.
-function printedOf(result: Resolved, repo: string | undefined) {
+function printedOf(result: Resolved, repo: string | undefined, lists?: Map<Agent, string[] | undefined>) {
   const instructions = instructionLayers(result.features, process.env);
   // featureDetails: each feature's value, default, the layer that set it and whether it calls a model.
   const featureDetails = Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => [key, { value: result.features[key as keyof Features], default: f.default, layer: result.sources[`features.${key}`], model: f.model }]));
   // A credential's command shows its program alone: its arguments stay out, as in the text.
   const shownSource = (source: Secret | null) => (source && 'command' in source ? { command: source.command[0] ?? '' } : source);
   const workers = { ...result.workers, tokens: Object.fromEntries(Object.entries(result.workers.tokens).map(([name, source]) => [name, shownSource(source)])), ...Object.fromEntries(SECRETS.map((key) => [key, shownSource(result.workers[key])])) };
+  const defaults = (readJson(DEFAULTS) as { grades: Grades }).grades;
   // repo: the owner/repo of the local layer, which cedarloom config set --scope local writes.
-  return { ...result, workers, featureDetails, instructions, repo: repo ?? null };
+  return { ...result, workers, featureDetails, agentModels: agentModelsOf(defaults, lists), instructions, repo: repo ?? null };
 }
 
 // --repos: the config of each repository stdin names, with the cedarloom.json text of its default branch (null without one), as
@@ -1688,7 +1710,7 @@ function printRepos(usage: string, alone: boolean) {
     try {
       const result = resolveConfig({ project: null, repo, ...(text === null ? {} : { repository: '-', text: text as string }), listAgents: true, lists });
       for (const e of result.errors) console.error(`error: ${repo}: ${e}`);
-      return [repo, printedOf(result, repo)];
+      return [repo, printedOf(result, repo, lists)];
     } catch (error) {
       if (!(error instanceof Refused)) throw error;
       return [repo, { error: error.message }];
@@ -1719,7 +1741,8 @@ function main() {
   }
   // The repository: --repo, else the project folder's origin, so ownerAsk and limits show for the folder config show runs in.
   const lookup = { project, repository, repo: repo ?? (project && !hook ? originRepo(project) : undefined) };
-  const { result, warnings, defaultSession } = hook ? { ...leftOut(lookup.project ?? '.', process.env, true), defaultSession: 'plain' } : { ...resolveFull({ ...lookup, listAgents: true }), warnings: [] };
+  const lists = new Map<Agent, string[] | undefined>();
+  const { result, warnings, defaultSession } = hook ? { ...leftOut(lookup.project ?? '.', process.env, true), defaultSession: 'plain' } : { ...resolveFull({ ...lookup, listAgents: true, lists }), warnings: [] };
   if (hook) {
     // Claude Code shows systemMessage to the user as a warning, not as a hook failure.
     const envWarning = name === 'claude' ? writeClaudeEnv(process.env) : undefined;
@@ -1731,7 +1754,7 @@ function main() {
     return console.log(JSON.stringify({ ...(messages.length ? { systemMessage: messages.join('\n') } : {}), hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
   }
   for (const e of result.errors) console.error(`error: ${e}`);
-  const printed = printedOf(result, lookup.repo);
+  const printed = printedOf(result, lookup.repo, lists);
   const { instructions } = printed;
   if (json) return console.log(JSON.stringify(printed, null, 2));
   if (get !== undefined) {
@@ -2013,7 +2036,8 @@ function configSchema(): Schema {
   }));
   for (const key of Object.keys(forms)) if (!keys.includes(key)) throw new Refused(`--schema: a definition of ${key}, which no layer takes`);
   const defs = Object.fromEntries(Object.entries(project).filter(([k]) => !['$schema', '$id', 'title'].includes(k)));
-  return { $schema: project['$schema'], title: 'CedarLoom config', description: 'Every key of the user config, a repository\'s section in it (local) and the project config.', type: 'object', $defs: { project: defs }, properties };
+  const defaults = (readJson(DEFAULTS) as { grades: Grades }).grades;
+  return { $schema: project['$schema'], title: 'CedarLoom config', description: 'Every key of the user config, a repository\'s section in it (local) and the project config.', type: 'object', 'x-agents': agentModelsOf(defaults), $defs: { project: defs }, properties };
 }
 
 // Compared as real paths, so the command line also runs through a symlinked folder.
