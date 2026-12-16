@@ -2153,9 +2153,10 @@ test('cli: take and release set and clear the take of a task\'s running job in t
 });
 
 test('cli: capabilities --json prints active plugin version, features, providers and skills with zero network or model calls, and exits non-zero without an installed plugin', () => {
-  const { home, cli } = setup(JSON.stringify({ features: { away: false, kaizen: true }, providers: { issues: 'linear' } }));
-  // Empty PATH proves zero external CLI, network or model calls are needed.
-  const ok = cli.env({ PATH: '' })('capabilities', '--json');
+  const { home, env } = setup(JSON.stringify({ features: { away: false, kaizen: true }, providers: { issues: 'linear' } }));
+  // Empty PATH and isolated cwd prove zero external CLI, network, model or repo-config calls are needed.
+  const runCaps = () => spawnSync(process.execPath, [CLI, 'capabilities', '--json'], { cwd: home, env: { ...env, PATH: '' }, encoding: 'utf8' });
+  const ok = runCaps();
   assert.equal(ok.status, 0, ok.stderr);
   assert.deepEqual(JSON.parse(ok.stdout), {
     active: true,
@@ -2166,7 +2167,7 @@ test('cli: capabilities --json prints active plugin version, features, providers
   });
   // Uninstalled plugin exits non-zero with no JSON on stdout.
   rmSync(join(home, 'claude', 'plugins', 'installed_plugins.json'));
-  const missing = cli.env({ PATH: '' })('capabilities', '--json');
+  const missing = runCaps();
   assert.notEqual(missing.status, 0);
   assert.equal(missing.stdout, '');
   // Stale install path (folder missing on disk) also exits non-zero.
@@ -2174,7 +2175,7 @@ test('cli: capabilities --json prints active plugin version, features, providers
     version: 2,
     plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(home, 'missing-plugin'), version: VERSION }] },
   }));
-  const stale = cli.env({ PATH: '' })('capabilities', '--json');
+  const stale = runCaps();
   assert.notEqual(stale.status, 0);
   assert.equal(stale.stdout, '');
 });

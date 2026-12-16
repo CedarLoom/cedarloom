@@ -1523,9 +1523,9 @@ export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 
 }
 
 // The active skills shipped in this plugin folder; away stays out while features.away is off.
-function activeSkills(features: Pick<Features, 'away'>, dir = SKILLS_DIR): string[] {
+function activeSkills(features: Pick<Features, 'away'>): string[] {
   try {
-    return readdirSync(dir, { withFileTypes: true })
+    return readdirSync(SKILLS_DIR, { withFileTypes: true })
       .filter((e) => e.isDirectory() && (e.name !== 'away' || features.away))
       .map((e) => e.name)
       .sort((a, b) => a.localeCompare(b));
@@ -1536,24 +1536,24 @@ function activeSkills(features: Pick<Features, 'away'>, dir = SKILLS_DIR): strin
 }
 
 // The capabilities payload for cedarloom capabilities --json: active plugin version, features, providers and active skills.
-export function capabilitiesOf(result: Pick<Resolved, 'features' | 'providers'>, version = PLUGIN_VERSION, skills = activeSkills(result.features)) {
+function capabilitiesOf(result: Pick<Resolved, 'features' | 'providers'>) {
   return {
     active: true as const,
-    version,
+    version: PLUGIN_VERSION,
     features: result.features,
     providers: result.providers,
-    skills,
+    skills: activeSkills(result.features),
   };
 }
 
 // The SessionStart active capability line emitted across all agents so external skills can detect CedarLoom.
-export function activeLine(result: Pick<Resolved, 'features' | 'providers'>, version = PLUGIN_VERSION, skills = activeSkills(result.features)): string {
+function activeLine(result: Pick<Resolved, 'features' | 'providers'>): string {
   const on = Object.entries(result.features).filter(([, enabled]) => enabled).map(([key]) => key);
-  return `CedarLoom: active (v${version}; skills: ${skills.join(', ') || 'none'}; tracker: ${result.providers.issues}; features: ${on.join(', ') || 'none'})`;
+  return `CedarLoom: active (v${PLUGIN_VERSION}; skills: ${activeSkills(result.features).join(', ') || 'none'}; tracker: ${result.providers.issues}; features: ${on.join(', ') || 'none'})`;
 }
 
 // Claude Code sources CLAUDE_ENV_FILE before each shell command; returns a warning message on failure so the hook stays non-blocking.
-function writeClaudeEnv(env: Env = process.env): string | undefined {
+function writeClaudeEnv(env: Env): string | undefined {
   const file = env['CLAUDE_ENV_FILE'];
   if (!file) return undefined;
   let fd: number | undefined;
