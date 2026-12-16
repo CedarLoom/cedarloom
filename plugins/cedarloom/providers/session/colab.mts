@@ -27,7 +27,7 @@ import type { Capabilities } from './run.mts';
 const HTTP_HELPER = fileURLToPath(new URL('../issues/http.mts', import.meta.url));
 const DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
 
-export const DEFAULT_MODEL = 'Qwen/Qwen3.6-27B-FP8';
+export const DEFAULT_MODEL = 'Qwen/Qwen3.8-27B-FP8';
 export const OPENCODE_VERSION = '1.19.6';
 const GPUS = ['H100', 'A100'];
 // A Hugging Face repo id (<owner>/<repo>), validated before interpolation into VM code.

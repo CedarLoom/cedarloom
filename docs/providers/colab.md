@@ -3,7 +3,7 @@
 CedarLoom ships two experimental Colab providers ([decision 0009](../decisions/0009-providers-by-capability.md)):
 
 - The `colab` **batch** provider (`plugins/cedarloom/providers/batch/contract.mts`) runs a list of prompts as one vLLM batch on a Google Colab GPU session and brings back only the answers file. The rubric judge ([Rubric scores](../monitor.md#rubric-scores)) uses it to grade a whole scoring pass in one session instead of one hosted model call per prompt.
-- The `colab` **session** provider (`plugins/cedarloom/providers/session/colab.mts`, [Session providers](session.md)) runs a whole routine worker job inside one Colab GPU session (H100, else A100): vLLM serves `Qwen/Qwen3.6-27B-FP8` on `127.0.0.1` inside the VM only, OpenCode runs the brief against that local server with zero GitHub credentials, and the host downloads a git bundle from the VM and pushes the branch and opens or updates the pull request from the host.
+- The `colab` **session** provider (`plugins/cedarloom/providers/session/colab.mts`, [Session providers](session.md)) runs a whole routine worker job inside one Colab GPU session (H100, else A100): vLLM serves `Qwen/Qwen3.8-27B-FP8` on `127.0.0.1` inside the VM only, OpenCode runs the brief against that local server with zero GitHub credentials, and the host downloads a git bundle from the VM and pushes the branch and opens or updates the pull request from the host.
 
 ## Session provider (`session: "colab"`)
 
