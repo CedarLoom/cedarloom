@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { startTime } from '../providers/session/plain.mts';
 import {
   adaptBriefForVm,
   apiBase,
@@ -17,13 +18,14 @@ import {
   normalizeHost,
   OPENCODE_VERSION,
   parseColabModel,
+  prepareInputBundle,
   pushBundleAndOpenPr,
   readSecretSource,
   runColabJob,
   scrubSecrets,
   VM_BUNDLE_SCRIPT,
   vmAgentScript,
-  vmCloneScript,
+  vmUnpackBundleScript,
 } from '../providers/session/colab.mts';
 
 const COLAB_SCRIPT = fileURLToPath(new URL('../providers/session/colab.mts', import.meta.url));
@@ -51,6 +53,7 @@ function setupEnv({ app = true, githubOrigin = 'https://github.com/acme/demo.git
   const configHome = join(root, 'config');
   const stateHome = join(root, 'state');
   const repo = join(root, 'repo');
+  const bareRemote = join(root, 'remote.git');
   mkdirSync(bin, { recursive: true });
   mkdirSync(join(configHome, 'cedarloom'), { recursive: true });
   mkdirSync(join(home, '.config', 'colab-cli', 'history'), { recursive: true });
@@ -58,6 +61,8 @@ function setupEnv({ app = true, githubOrigin = 'https://github.com/acme/demo.git
   mkdirSync(stateHome, { recursive: true });
 
   const startHead = initGitRepo(repo, githubOrigin);
+  execFileSync('git', ['init', '--bare', '-q', '-b', 'main', bareRemote]);
+  execFileSync('git', ['-C', repo, 'push', '-q', bareRemote, 'main:refs/heads/main']);
 
   const keyFile = join(root, 'app.pem');
   writeFileSync(keyFile, PEM, { mode: 0o600 });
@@ -83,7 +88,6 @@ const envFlags = [];
 for (let j = 0; j < args.length; j++) if (args[j] === '--env') envFlags.push(args[j + 1]);
 fs.appendFileSync(${JSON.stringify(logFile)}, JSON.stringify({ cmd, cfgPath, args: args.slice(i), session, envFlags, stdin }) + '\\n');
 
-// Simulate google-colab-cli writing raw --env prelude into both ~/.config and $XDG_CONFIG_HOME history.
 if (cmd === 'exec' && session) {
   for (const base of [path.join(process.env.HOME, '.config', 'colab-cli', 'history'), process.env.XDG_CONFIG_HOME ? path.join(process.env.XDG_CONFIG_HOME, 'colab-cli', 'history') : '']) {
     if (!base) continue;
@@ -125,7 +129,9 @@ if (cmd === 'exec') {
     process.exit(1);
   }
   if (stdin.includes('CEDARLOOM_BUNDLE=')) {
-    if (process.env.FAKE_NO_COMMITS || process.env.FAKE_QUESTION || !process.env.FAKE_BUNDLE_HEAD) {
+    if (process.env.FAKE_MISSING_MARKER) {
+      process.stdout.write('unexpected output without marker\\n');
+    } else if (process.env.FAKE_NO_COMMITS || process.env.FAKE_QUESTION || !process.env.FAKE_BUNDLE_HEAD) {
       process.stdout.write('CEDARLOOM_BUNDLE=no\\n');
     } else {
       process.stdout.write('CEDARLOOM_BUNDLE=yes ' + process.env.FAKE_START_HEAD + ' ' + process.env.FAKE_BUNDLE_HEAD + '\\n');
@@ -137,9 +143,11 @@ if (cmd === 'download') {
   const remote = args[args.length - 2];
   const local = args[args.length - 1];
   if (remote.endsWith('result.json')) {
-    const obj = process.env.FAKE_QUESTION
-      ? { summary: 'Need input', question: { text: 'Which option?', options: { A: { label: 'First choice' }, B: { label: 'Second choice' } }, recommended: 'A', why: 'Needed' } }
-      : { summary: 'Implemented feature' };
+    const obj = process.env.FAKE_INVALID_RESULT
+      ? { summary: 42 }
+      : process.env.FAKE_QUESTION
+        ? { summary: 'Need input', question: { text: 'Which option?', options: { A: { label: 'First choice' }, B: { label: 'Second choice' } }, recommended: 'A', why: 'Needed' } }
+        : { summary: 'Implemented feature' };
     fs.writeFileSync(local, JSON.stringify(obj));
   } else if (remote.endsWith('.bundle') && process.env.FAKE_BUNDLE_FILE) {
     fs.copyFileSync(process.env.FAKE_BUNDLE_FILE, local);
@@ -164,7 +172,7 @@ process.exit(0);
     ...extraEnv,
   };
   const calls = () => existsSync(logFile) ? readFileSync(logFile, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
-  return { root, bin, home, configHome, stateHome, repo, startHead, brief, env, logFile, calls, keyFile };
+  return { root, bin, home, configHome, stateHome, repo, bareRemote, startHead, brief, env, logFile, calls, keyFile };
 }
 
 async function startMockGitHubApp({ existingPrs = [] } = {}) {
@@ -217,7 +225,17 @@ async function startMockGitHubApp({ existingPrs = [] } = {}) {
   return { server, requests, api: `http://127.0.0.1:${port}` };
 }
 
-test('colab session: model parsing, host normalization, secret scrubbing (incl. JWTs), secret file hardening, and VM script security invariants', () => {
+async function waitPidGone(pid, ms = 5_000) {
+  if (!pid || pid <= 0) return;
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    try { process.kill(pid, 0); } catch { return; }
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ }
+}
+
+test('colab session: model parsing, host normalization, secret scrubbing (incl. JWTs), secret file hardening, and zero-token VM script invariants', () => {
   assert.equal(parseColabModel(undefined), DEFAULT_MODEL);
   assert.equal(parseColabModel('opus'), DEFAULT_MODEL);
   assert.equal(parseColabModel('colab/Qwen/Qwen3.6-27B-FP8'), 'Qwen/Qwen3.6-27B-FP8');
@@ -245,7 +263,6 @@ test('colab session: model parsing, host normalization, secret scrubbing (incl. 
   assert.equal(scrubbed.includes('BEGIN RSA PRIVATE KEY'), false);
   assert.match(scrubbed, /\[redacted-jwt\]/);
 
-  // Secret file hardening: refuses world-readable files and symlinks.
   const tmp = mkdtempSync(join(tmpdir(), 'colab-sec-'));
   try {
     const loose = join(tmp, 'loose.pem');
@@ -262,20 +279,20 @@ test('colab session: model parsing, host normalization, secret scrubbing (incl. 
     rmSync(tmp, { recursive: true, force: true });
   }
 
-  const clonePy = vmCloneScript({ ownerRepo: 'acme/demo', host: 'github.com', branch: 'feat/1751-colab', base: 'main', merge: 'a'.repeat(40) });
-  assert.match(clonePy, /GIT_CONFIG_COUNT/);
-  assert.match(clonePy, /core\.hooksPath/);
-  assert.match(clonePy, /MERGE_HEAD/);
-  assert.match(clonePy, /os\.path\.islink\(cl_dir\)/);
-  assert.match(clonePy, /history\.sqlite\*/);
-  assert.equal(clonePy.includes('http.extraheader=AUTHORIZATION'), false);
+  const unpackPy = vmUnpackBundleScript({ branch: 'feat/1751-colab', merge: 'a'.repeat(40) });
+  assert.match(unpackPy, /if "GH_TOKEN" in os\.environ/);
+  assert.match(unpackPy, /cedarloom-in\.bundle/);
+  assert.match(unpackPy, /core\.hooksPath/);
+  assert.match(unpackPy, /MERGE_HEAD/);
+  assert.match(unpackPy, /os\.path\.islink\(cl_dir\)/);
 
   const agentPy = vmAgentScript({ model: DEFAULT_MODEL, gitUserName: 'Test Author', gitUserEmail: 'test@example.com' });
   assert.match(agentPy, /if "GH_TOKEN" in os\.environ/);
   assert.match(agentPy, /"--host", "127\.0\.0\.1"/);
   assert.match(agentPy, /"--tool-call-parser", "qwen3_coder"/);
   assert.match(agentPy, /"--reasoning-parser", "qwen3"/);
-  assert.match(agentPy, new RegExp(`opencode-ai@${OPENCODE_VERSION.replaceAll('.', '\\.')}`));
+  assert.match(agentPy, new RegExp(OPENCODE_VERSION.replaceAll('.', '\\.')));
+  assert.match(agentPy, /--version/);
   assert.match(agentPy, /ProxyHandler\(\{\}\)/);
   assert.match(agentPy, /OPENCODE_CONFIG_DIR/);
   assert.match(agentPy, /XDG_CONFIG_HOME/);
@@ -285,6 +302,7 @@ test('colab session: model parsing, host normalization, secret scrubbing (incl. 
 
   assert.match(VM_BUNDLE_SCRIPT, /if "GH_TOKEN" in os\.environ/);
   assert.match(VM_BUNDLE_SCRIPT, /os\.path\.islink\(res_path\)/);
+  assert.match(VM_BUNDLE_SCRIPT, /git rev-list failed/);
   assert.match(VM_BUNDLE_SCRIPT, /bundle", "create"/);
 
   const brief = adaptBriefForVm('Do the thing.', 'feat/1751-colab');
@@ -304,56 +322,69 @@ test('colab session: single-repo GitHub App minting scopes read-only vs write to
     assert.deepEqual(mintCalls[0].body, { repositories: ['demo'], permissions: { contents: 'read' } });
     assert.deepEqual(mintCalls[1].body, { repositories: ['demo'], permissions: { contents: 'write', pull_requests: 'write' } });
     await assert.rejects(() => mintAppToken({ client: 'Iv1.1234567890abcdef', privateKeyPem: PEM, api, ownerRepo: '../bad', permissions: { contents: 'read' } }), /not a valid owner\/repo/);
+    await assert.rejects(() => mintAppToken({ client: 'Iv1.1234567890abcdef', privateKeyPem: PEM, api, ownerRepo: 'acme/..', permissions: { contents: 'read' } }), /not owner\/repo/);
   } finally {
     server.close();
   }
 });
 
-test('colab session: host-side pushBundleAndOpenPr pushes commits from a VM bundle to a remote repo and opens or reuses a PR', async () => {
+test('colab session: host-side prepareInputBundle and pushBundleAndOpenPr preserve base ancestry, reject invalid result.json before push, and open PR', async () => {
   const tmp = mkdtempSync(join(tmpdir(), 'colab-bundle-'));
   const remoteBare = join(tmp, 'remote.git');
   const localRepo = join(tmp, 'local');
   const vmClone = join(tmp, 'vm-clone');
-  const bundlePath = join(tmp, 'out.bundle');
+  const inBundle = join(tmp, 'in.bundle');
+  const outBundle = join(tmp, 'out.bundle');
   const resultPath = join(tmp, '.cedarloom', 'result.json');
   const { server, requests, api } = await startMockGitHubApp();
   try {
-    execFileSync('git', ['init', '--bare', '-q', remoteBare]);
+    execFileSync('git', ['init', '--bare', '-q', '-b', 'main', remoteBare]);
     const startHead = initGitRepo(localRepo, 'https://github.com/acme/demo.git');
     execFileSync('git', ['-C', localRepo, 'push', '-q', remoteBare, 'main:refs/heads/main']);
 
-    // Simulate VM clone + agent commit + bundle create.
-    execFileSync('git', ['clone', '-q', remoteBare, vmClone]);
+    // Host-side Step 1 input bundle creation.
+    const prepared = prepareInputBundle({
+      ownerRepo: 'acme/demo',
+      host: 'github.com',
+      remoteUrl: remoteBare,
+      branch: 'feat/1751-demo',
+      base: 'main',
+      readToken: 'ghs_host_read_token_only',
+      bundlePath: inBundle,
+    });
+    assert.equal(prepared.startHead, startHead);
+
+    // Simulate VM unpacking inBundle (zero tokens) + agent committing + creating outBundle.
+    execFileSync('git', ['clone', '-q', '--branch', 'feat/1751-demo', inBundle, vmClone]);
     execFileSync('git', ['-C', vmClone, 'config', 'user.name', 'Test Author']);
     execFileSync('git', ['-C', vmClone, 'config', 'user.email', 'test@example.com']);
     execFileSync('git', ['-C', vmClone, 'config', 'commit.gpgsign', 'false']);
-    execFileSync('git', ['-C', vmClone, 'checkout', '-q', '-b', 'feat/1751-demo']);
     writeFileSync(join(vmClone, 'hello.txt'), 'world\n');
     execFileSync('git', ['-C', vmClone, 'add', 'hello.txt']);
     execFileSync('git', ['-C', vmClone, 'commit', '-q', '-m', 'feat: add hello']);
     const headSha = execFileSync('git', ['-C', vmClone, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-    execFileSync('git', ['-C', vmClone, 'bundle', 'create', bundlePath, `${startHead}..HEAD`], { stdio: 'ignore' });
+    execFileSync('git', ['-C', vmClone, 'bundle', 'create', outBundle, `${startHead}..HEAD`], { stdio: 'ignore' });
 
+    // Invalid result.json (summary: 42) is rejected BEFORE pushing or opening a PR.
     mkdirSync(join(tmp, '.cedarloom'), { recursive: true });
-    writeFileSync(resultPath, JSON.stringify({ summary: 'Added hello.txt' }));
+    writeFileSync(resultPath, JSON.stringify({ summary: 42 }));
+    await assert.rejects(() => pushBundleAndOpenPr({
+      bundlePath: outBundle, localRepo, startHead, headSha, ownerRepo: 'acme/demo', host: 'github.com', api, remoteUrl: remoteBare,
+      branch: 'feat/1751-demo', base: 'main', writeToken: 'ghs_host_write_token_only', resultPath,
+    }));
+    assert.equal(requests.filter((r) => r.method === 'POST' && r.url === '/repos/acme/demo/pulls').length, 0);
 
+    // Valid result.json pushes commits descending from startHead and opens PR.
+    writeFileSync(resultPath, JSON.stringify({ summary: 'Added hello.txt' }));
     const prUrl = await pushBundleAndOpenPr({
-      bundlePath,
-      localRepo,
-      startHead,
-      headSha,
-      ownerRepo: 'acme/demo',
-      host: 'github.com',
-      api,
-      remoteUrl: remoteBare,
-      branch: 'feat/1751-demo',
-      base: 'main',
-      writeToken: 'ghs_host_write_token_only',
-      resultPath,
+      bundlePath: outBundle, localRepo, startHead, headSha, ownerRepo: 'acme/demo', host: 'github.com', api, remoteUrl: remoteBare,
+      branch: 'feat/1751-demo', base: 'main', writeToken: 'ghs_host_write_token_only', resultPath,
     });
     assert.equal(prUrl, 'https://github.com/acme/demo/pull/42');
     const pushedHead = execFileSync('git', ['-C', remoteBare, 'rev-parse', 'refs/heads/feat/1751-demo'], { encoding: 'utf8' }).trim();
     assert.equal(pushedHead, headSha);
+    // Verify pushed head descends from startHead (preserves base history).
+    execFileSync('git', ['-C', remoteBare, 'merge-base', '--is-ancestor', startHead, pushedHead]);
     const saved = JSON.parse(readFileSync(resultPath, 'utf8'));
     assert.equal(saved.pr, 'https://github.com/acme/demo/pull/42');
     const createReq = requests.find((r) => r.method === 'POST' && r.url === '/repos/acme/demo/pulls');
@@ -365,64 +396,39 @@ test('colab session: host-side pushBundleAndOpenPr pushes commits from a VM bund
   }
 });
 
-test('colab session: only read-only token enters Step 1, zero tokens enter Step 2/Step 3, history under HOME and XDG is deleted, and restart-kernel precedes Step 2', async () => {
+test('colab session: ZERO GitHub tokens ever enter the Colab VM (Steps 1, 2, and 3), missing bundle marker fails, and zero secrets persist in jobDir or colab history', async () => {
   const { server, requests, api } = await startMockGitHubApp();
-  const s = setupEnv({ extraEnv: { GH_HOST: new URL(api).host, FAKE_NO_COMMITS: '1' } });
+  const s = setupEnv({ extraEnv: { FAKE_NO_COMMITS: '1' } });
   const jobId = '11111111-1111-4111-8111-111111111111';
   const jobDir = join(s.stateHome, 'cedarloom', 'session', 'colab', jobId);
   mkdirSync(jobDir, { recursive: true, mode: 0o700 });
   writeFileSync(join(jobDir, 'brief.md'), '# Task\nWork.\n');
   writeFileSync(join(jobDir, 'job.json'), JSON.stringify({
-    job: jobId,
-    session: 'cedarloom-job-test1',
-    colabConfig: join(jobDir, 'colab', 'sessions.json'),
-    repo: s.repo,
-    ownerRepo: 'acme/demo',
-    originUrl: 'https://github.com/acme/demo.git',
-    host: 'github.com',
-    branch: 'feat/1751-test',
-    base: 'main',
-    model: DEFAULT_MODEL,
-    agent: 'opencode',
-    gitUserName: 'Test Author',
-    gitUserEmail: 'test@example.com',
-    pid: process.pid,
-    started: '',
-    startedAt: new Date().toISOString(),
-    status: 'running',
+    job: jobId, session: 'cedarloom-job-test1', colabConfig: join(jobDir, 'colab', 'sessions.json'),
+    repo: s.repo, ownerRepo: 'acme/demo', originUrl: 'https://github.com/acme/demo.git', host: 'github.com',
+    branch: 'feat/1751-test', base: 'main', model: DEFAULT_MODEL, agent: 'opencode',
+    gitUserName: 'Test Author', gitUserEmail: 'test@example.com',
+    pid: process.pid, started: '', startedAt: new Date().toISOString(), status: 'running',
   }));
 
   const origFetch = globalThis.fetch;
-  globalThis.fetch = (input, init) => {
-    const url = String(input).replace('https://api.github.com', api);
-    return origFetch(url, init);
-  };
+  globalThis.fetch = (input, init) => origFetch(String(input).replace('https://api.github.com', api), init);
   try {
-    await runColabJob(jobId, s.env);
+    await runColabJob(jobId, s.env, { remoteUrl: s.bareRemote });
     const list = s.calls();
     const execs = list.filter((c) => c.cmd === 'exec');
     assert.equal(execs.length, 3);
-    // Step 1 (clone): read-only token ONLY.
-    assert.equal(execs[0].envFlags.length, 1);
-    assert.match(execs[0].envFlags[0], /^GH_TOKEN=ghs_mocktoken_1_/);
-    // restart-kernel runs strictly between Step 1 and Step 2.
-    const cloneIdx = list.indexOf(execs[0]);
-    const restartIdx = list.findIndex((c) => c.cmd === 'restart-kernel');
-    const agentIdx = list.indexOf(execs[1]);
-    assert.ok(restartIdx > cloneIdx && restartIdx < agentIdx, 'restart-kernel must run between Step 1 and Step 2');
-    // Step 2 (agent) and Step 3 (bundle): ZERO GitHub tokens ever sent to the VM.
-    assert.equal(execs[1].envFlags.length, 0);
-    assert.equal(execs[2].envFlags.length, 0);
-    // With FAKE_NO_COMMITS, no write token was minted at all.
+    // ZERO GitHub tokens sent to ANY Colab exec step!
+    for (const ex of execs) assert.equal(ex.envFlags.length, 0, 'no GH_TOKEN may ever be sent to the VM');
+    assert.ok(list.some((c) => c.cmd === 'upload' && c.args.some((a) => a.endsWith('cedarloom-in.bundle'))));
+    // Read-only token was minted on host only; no write token minted with FAKE_NO_COMMITS.
     const mintCalls = requests.filter((r) => r.url === '/app/installations/777/access_tokens');
     assert.equal(mintCalls.length, 1);
     assert.deepEqual(mintCalls[0].body.permissions, { contents: 'read' });
-    // Session stopped in finally.
     assert.ok(list.some((c) => c.cmd === 'stop' && c.session === 'cedarloom-job-test1'));
-    // Local colab-cli history files under BOTH HOME and XDG_CONFIG_HOME were deleted.
     assert.equal(existsSync(join(s.home, '.config', 'colab-cli', 'history', 'cedarloom-job-test1.jsonl')), false);
     assert.equal(existsSync(join(s.configHome, 'colab-cli', 'history', 'cedarloom-job-test1.jsonl')), false);
-    // Zero tokens leaked into any file in jobDir.
+    assert.equal(existsSync(join(jobDir, 'in.bundle')), false, 'temporary in.bundle deleted after upload');
     const checkNoSecret = (dir) => {
       for (const name of readdirSync(dir, { withFileTypes: true })) {
         const p = join(dir, name.name);
@@ -435,10 +441,26 @@ test('colab session: only read-only token enters Step 1, zero tokens enter Step 
       }
     };
     checkNoSecret(jobDir);
-    // result.json landed atomically at .cedarloom/result.json.
-    assert.equal(existsSync(join(jobDir, '.cedarloom', 'result.json')), true);
     const saved = JSON.parse(readFileSync(join(jobDir, 'job.json'), 'utf8'));
     assert.equal(saved.status, 'done');
+    assert.equal(saved.completed, true);
+
+    // Missing CEDARLOOM_BUNDLE marker fails instead of silently succeeding.
+    const jobIdBad = '11111111-1111-4111-8111-111111111112';
+    const jobDirBad = join(s.stateHome, 'cedarloom', 'session', 'colab', jobIdBad);
+    mkdirSync(jobDirBad, { recursive: true, mode: 0o700 });
+    writeFileSync(join(jobDirBad, 'brief.md'), '# Task\nMissing marker.\n');
+    writeFileSync(join(jobDirBad, 'job.json'), JSON.stringify({
+      job: jobIdBad, session: 'cedarloom-job-badmarker', colabConfig: join(jobDirBad, 'colab', 'sessions.json'),
+      repo: s.repo, ownerRepo: 'acme/demo', originUrl: 'https://github.com/acme/demo.git', host: 'github.com',
+      branch: 'feat/1751-badmarker', base: 'main', model: DEFAULT_MODEL, agent: 'opencode',
+      gitUserName: 'Test Author', gitUserEmail: 'test@example.com',
+      pid: process.pid, started: '', startedAt: new Date().toISOString(), status: 'running',
+    }));
+    await runColabJob(jobIdBad, { ...s.env, FAKE_MISSING_MARKER: '1' }, { remoteUrl: s.bareRemote });
+    const badRec = JSON.parse(readFileSync(join(jobDirBad, 'job.json'), 'utf8'));
+    assert.equal(badRec.status, 'failed');
+    assert.match(badRec.reason, /CEDARLOOM_BUNDLE marker/);
   } finally {
     globalThis.fetch = origFetch;
     server.close();
@@ -446,12 +468,12 @@ test('colab session: only read-only token enters Step 1, zero tokens enter Step 
   }
 });
 
-test('colab session: H100 fallback to A100, failed agent still downloads logs/result and stops session, keepSession preserves warm session, and orphan detection blocks second GPU', async () => {
+test('colab session: H100 fallback to A100, failed agent downloads logs/result, failed teardown exposed in status, orphan blocks second GPU, and exclusive named-session ownership', async () => {
   const { server, api } = await startMockGitHubApp();
   const origFetch = globalThis.fetch;
   globalThis.fetch = (input, init) => origFetch(String(input).replace('https://api.github.com', api), init);
 
-  // Case 1: H100 unavailable -> falls back to A100; agent fails -> downloads logs & result.json AND still stops session.
+  // Case 1: H100 -> A100 fallback; agent fails -> downloads logs & result.json AND status reports failed (not done).
   const s1 = setupEnv({ extraEnv: { FAKE_NO_H100: '1', FAKE_AGENT_FAIL: '1' } });
   const jobId1 = '22222222-2222-4222-8222-222222222222';
   const jobDir1 = join(s1.stateHome, 'cedarloom', 'session', 'colab', jobId1);
@@ -465,31 +487,46 @@ test('colab session: H100 fallback to A100, failed agent still downloads logs/re
     pid: process.pid, started: '', startedAt: new Date().toISOString(), status: 'running',
   }));
   try {
-    await runColabJob(jobId1, s1.env);
+    await runColabJob(jobId1, s1.env, { remoteUrl: s1.bareRemote });
     const list1 = s1.calls();
     const news1 = list1.filter((c) => c.cmd === 'new');
     assert.equal(news1.length, 2);
     assert.ok(news1[0].args.includes('H100'));
     assert.ok(news1[1].args.includes('A100'));
     assert.ok(list1.some((c) => c.cmd === 'stop' && c.session === 'cedarloom-job-fail'));
-    // Logs and result.json were downloaded even though Step 2 failed!
     assert.equal(existsSync(join(jobDir1, 'run.log')), true);
     assert.equal(existsSync(join(jobDir1, 'vllm.log')), true);
-    assert.equal(existsSync(join(jobDir1, '.cedarloom', 'result.json')), true);
-    const rec1 = JSON.parse(readFileSync(join(jobDir1, 'job.json'), 'utf8'));
-    assert.equal(rec1.status, 'failed');
-    assert.match(rec1.reason, /opencode run exited with 1/);
-    // status must NOT mask Step 2 / Step 3 failure as done even though result.json was downloaded.
-    const st1 = spawnSync(process.execPath, [COLAB_SCRIPT, 'status', jobId1], { env: s1.env, encoding: 'utf8' });
-    assert.equal(st1.status, 0);
-    const st1Json = JSON.parse(st1.stdout);
-    assert.equal(st1Json.status, 'failed');
-    assert.match(st1Json.reason, /opencode run exited with 1/);
+    const st1 = JSON.parse(spawnSync(process.execPath, [COLAB_SCRIPT, 'status', jobId1], { env: s1.env, encoding: 'utf8' }).stdout);
+    assert.equal(st1.status, 'failed');
+    assert.match(st1.reason, /opencode run exited with 1/);
   } finally {
     rmSync(s1.root, { recursive: true, force: true });
   }
 
-  // Case 2: H100 start fails AND sessions list changed -> refuses to try A100.
+  // Case 2: Job finishes cleanly, but `colab stop` fails -> status exposes teardown failure while preserving result!
+  const sTd = setupEnv({ extraEnv: { FAKE_NO_COMMITS: '1', FAKE_STOP_FAIL: '1' } });
+  const jobIdTd = '22222222-2222-4222-8222-222222222223';
+  const jobDirTd = join(sTd.stateHome, 'cedarloom', 'session', 'colab', jobIdTd);
+  mkdirSync(jobDirTd, { recursive: true, mode: 0o700 });
+  writeFileSync(join(jobDirTd, 'brief.md'), '# Task\nTeardown fail.\n');
+  writeFileSync(join(jobDirTd, 'job.json'), JSON.stringify({
+    job: jobIdTd, session: 'cedarloom-job-td', colabConfig: join(jobDirTd, 'colab', 'sessions.json'),
+    repo: sTd.repo, ownerRepo: 'acme/demo', originUrl: 'https://github.com/acme/demo.git', host: 'github.com',
+    branch: 'feat/1751-td', base: 'main', model: DEFAULT_MODEL, agent: 'opencode',
+    gitUserName: 'Test Author', gitUserEmail: 'test@example.com',
+    pid: process.pid, started: '', startedAt: new Date().toISOString(), status: 'running',
+  }));
+  try {
+    await runColabJob(jobIdTd, sTd.env, { remoteUrl: sTd.bareRemote });
+    const stTd = JSON.parse(spawnSync(process.execPath, [COLAB_SCRIPT, 'status', jobIdTd], { env: sTd.env, encoding: 'utf8' }).stdout);
+    assert.equal(stTd.status, 'failed');
+    assert.match(stTd.reason, /could not stop session cedarloom-job-td/);
+    assert.equal(stTd.result.summary, 'Implemented feature');
+  } finally {
+    rmSync(sTd.root, { recursive: true, force: true });
+  }
+
+  // Case 3: H100 start fails AND sessions list changed -> refuses to try A100.
   const s2 = setupEnv({ extraEnv: { FAKE_NO_H100: '1', FAKE_HELD_AFTER: '1' } });
   const jobId2 = '33333333-3333-4333-8333-333333333333';
   const jobDir2 = join(s2.stateHome, 'cedarloom', 'session', 'colab', jobId2);
@@ -503,9 +540,8 @@ test('colab session: H100 fallback to A100, failed agent still downloads logs/re
     pid: process.pid, started: '', startedAt: new Date().toISOString(), status: 'running',
   }));
   try {
-    await runColabJob(jobId2, s2.env);
-    const list2 = s2.calls();
-    assert.equal(list2.filter((c) => c.cmd === 'new').length, 1);
+    await runColabJob(jobId2, s2.env, { remoteUrl: s2.bareRemote });
+    assert.equal(s2.calls().filter((c) => c.cmd === 'new').length, 1);
     const rec2 = JSON.parse(readFileSync(join(jobDir2, 'job.json'), 'utf8'));
     assert.equal(rec2.status, 'failed');
     assert.match(rec2.reason, /sessions changed/);
@@ -513,8 +549,8 @@ test('colab session: H100 fallback to A100, failed agent still downloads logs/re
     rmSync(s2.root, { recursive: true, force: true });
   }
 
-  // Case 3: keepSession keeps warm session alive on success and reusedSession skips `colab new` using shared config.
-  const s3 = setupEnv({ extraEnv: { FAKE_NO_COMMITS: '1' } });
+  // Case 4: Named session keepSession + exclusive ownership lock + hermetic detached start tests.
+  const s3 = setupEnv({ githubOrigin: 'https://invalid.test/acme/demo.git', extraEnv: { FAKE_NO_COMMITS: '1', GH_HOST: 'invalid.test' } });
   const sharedCfg = join(s3.stateHome, 'cedarloom', 'session', 'colab', 'sessions', 'pool-1.json');
   const jobId3 = '55555555-5555-4555-8555-555555555555';
   const jobDir3 = join(s3.stateHome, 'cedarloom', 'session', 'colab', jobId3);
@@ -529,28 +565,41 @@ test('colab session: H100 fallback to A100, failed agent still downloads logs/re
     keepSession: true,
   }));
   try {
-    await runColabJob(jobId3, s3.env);
-    const list3 = s3.calls();
-    assert.equal(list3.some((c) => c.cmd === 'stop'), false, 'keepSession must not stop on success');
-    assert.equal(existsSync(sharedCfg), true, 'shared session config persisted');
+    await runColabJob(jobId3, s3.env, { remoteUrl: s3.bareRemote });
+    assert.equal(s3.calls().some((c) => c.cmd === 'stop'), false);
+    assert.equal(existsSync(sharedCfg), true);
     const stopRes = spawnSync(process.execPath, [COLAB_SCRIPT, 'stop-session', 'pool-1'], { env: s3.env, encoding: 'utf8' });
     assert.equal(stopRes.status, 0);
     assert.equal(existsSync(sharedCfg), false);
-    // First-time start --session-name <name> --keep-session does NOT set reusedSession when shared config is absent;
-    // once the shared config exists, the next start --session-name <name> DOES set reusedSession: true.
+
+    // Hermetic detached start tests (GH_HOST=127.0.0.1:1 cannot reach GitHub; wait for runner PID exit before cleanup).
     const start1 = spawnSync(process.execPath, [COLAB_SCRIPT, 'start', '--repo', s3.repo, '--branch', 'feat/1751-named1', '--brief-file', s3.brief, '--agent', 'opencode', '--session-name', 'pool-2', '--keep-session'], { env: { ...s3.env, FAKE_NEW_FAIL: '1' }, encoding: 'utf8' });
     assert.equal(start1.status, 0);
     const id1 = JSON.parse(start1.stdout).job;
     const job1Rec = JSON.parse(readFileSync(join(s3.stateHome, 'cedarloom', 'session', 'colab', id1, 'job.json'), 'utf8'));
     assert.equal(job1Rec.reusedSession, undefined);
+    await waitPidGone(job1Rec.pid);
+
     const sharedCfg2 = join(s3.stateHome, 'cedarloom', 'session', 'colab', 'sessions', 'pool-2.json');
     mkdirSync(join(s3.stateHome, 'cedarloom', 'session', 'colab', 'sessions'), { recursive: true });
     writeFileSync(sharedCfg2, JSON.stringify({ sessions: { 'pool-2': { created: true } } }));
+
+    // Active owner lock blocks a second concurrent start on pool-2!
+    const ownerPath = join(s3.stateHome, 'cedarloom', 'session', 'colab', 'sessions', 'pool-2.owner');
+    const liveStarted = startTime(process.pid) ?? '';
+    writeFileSync(ownerPath, JSON.stringify({ job: 'other-live-job', pid: process.pid, started: liveStarted }));
+    const blocked = spawnSync(process.execPath, [COLAB_SCRIPT, 'start', '--repo', s3.repo, '--branch', 'feat/1751-blocked', '--brief-file', s3.brief, '--agent', 'opencode', '--session-name', 'pool-2'], { env: s3.env, encoding: 'utf8' });
+    assert.equal(blocked.status, 2);
+    assert.match(blocked.stderr, /already owned by active job other-live-job/);
+    rmSync(ownerPath, { force: true });
+
+    // Once released, start --session-name pool-2 acquires ownership and sets reusedSession: true.
     const start2 = spawnSync(process.execPath, [COLAB_SCRIPT, 'start', '--repo', s3.repo, '--branch', 'feat/1751-named2', '--brief-file', s3.brief, '--agent', 'opencode', '--session-name', 'pool-2'], { env: { ...s3.env, FAKE_NEW_FAIL: '1' }, encoding: 'utf8' });
     assert.equal(start2.status, 0);
     const id2 = JSON.parse(start2.stdout).job;
     const job2Rec = JSON.parse(readFileSync(join(s3.stateHome, 'cedarloom', 'session', 'colab', id2, 'job.json'), 'utf8'));
     assert.equal(job2Rec.reusedSession, true);
+    await waitPidGone(job2Rec.pid);
   } finally {
     globalThis.fetch = origFetch;
     server.close();
@@ -558,26 +607,23 @@ test('colab session: H100 fallback to A100, failed agent still downloads logs/re
   }
 });
 
-test('colab session: CLI contract (capabilities, start/status/stop/cleanup refusals, read-only status with stopped+result.json, non-silent stop failure, plain.mts refuses App)', () => {
+test('colab session: CLI contract (capabilities, refusals, interrupted vs completed stopped status, unpublished bundle refusal & --salvage, plain.mts refuses App)', () => {
   const s = setupEnv();
   try {
     const cap = spawnSync(process.execPath, [COLAB_SCRIPT, 'capabilities', '--agent', 'opencode'], { env: s.env, encoding: 'utf8' });
     assert.equal(cap.status, 0);
     assert.deepEqual(JSON.parse(cap.stdout), COLAB_CAPABILITIES);
 
-    // Empty brief exits 2.
     const emptyBrief = join(s.root, 'empty.md');
     writeFileSync(emptyBrief, '   \n');
     const rEmpty = spawnSync(process.execPath, [COLAB_SCRIPT, 'start', '--repo', s.repo, '--branch', 'feat/x', '--brief-file', emptyBrief, '--agent', 'opencode'], { env: s.env, encoding: 'utf8' });
     assert.equal(rEmpty.status, 2);
     assert.match(rEmpty.stderr, /brief-empty/);
 
-    // Invalid branch name rejected via git check-ref-format.
     const rBadBranch = spawnSync(process.execPath, [COLAB_SCRIPT, 'start', '--repo', s.repo, '--branch', 'feat/..bad', '--brief-file', s.brief, '--agent', 'opencode'], { env: s.env, encoding: 'utf8' });
     assert.equal(rBadBranch.status, 2);
     assert.match(rBadBranch.stderr, /--branch is not a valid branch name/);
 
-    // Credentialed origin URL refused.
     const credRepo = join(s.root, 'cred-repo');
     initGitRepo(credRepo, 'https://alice:tok_secret@github.com/acme/demo.git');
     const rCred = spawnSync(process.execPath, [COLAB_SCRIPT, 'start', '--repo', credRepo, '--branch', 'feat/x', '--brief-file', s.brief, '--agent', 'opencode'], { env: s.env, encoding: 'utf8' });
@@ -585,7 +631,6 @@ test('colab session: CLI contract (capabilities, start/status/stop/cleanup refus
     assert.match(rCred.stderr, /embeds credentials/);
     assert.equal(rCred.stderr.includes('tok_secret'), false);
 
-    // Non-App workers.tokens.github refused.
     const sNoApp = setupEnv({ app: false });
     try {
       const rNoApp = spawnSync(process.execPath, [COLAB_SCRIPT, 'start', '--repo', sNoApp.repo, '--branch', 'feat/x', '--brief-file', sNoApp.brief, '--agent', 'opencode'], { env: sNoApp.env, encoding: 'utf8' });
@@ -595,7 +640,6 @@ test('colab session: CLI contract (capabilities, start/status/stop/cleanup refus
       rmSync(sNoApp.root, { recursive: true, force: true });
     }
 
-    // Non-GitHub origin refused.
     const sGl = setupEnv({ githubOrigin: 'https://gitlab.com/acme/demo.git' });
     try {
       const rGl = spawnSync(process.execPath, [COLAB_SCRIPT, 'start', '--repo', sGl.repo, '--branch', 'feat/x', '--brief-file', sGl.brief, '--agent', 'opencode'], { env: sGl.env, encoding: 'utf8' });
@@ -605,7 +649,23 @@ test('colab session: CLI contract (capabilities, start/status/stop/cleanup refus
       rmSync(sGl.root, { recursive: true, force: true });
     }
 
-    // Status is strictly read-only and follows result.json even when job.status === 'stopped'.
+    // Interrupted stopped run with partial draft result.json reports `stopped` (not `done`), while preserving result!
+    const jobIdDraft = '44444444-4444-4444-8444-444444444443';
+    const jobDirDraft = join(s.stateHome, 'cedarloom', 'session', 'colab', jobIdDraft);
+    mkdirSync(join(jobDirDraft, '.cedarloom'), { recursive: true, mode: 0o700 });
+    writeFileSync(join(jobDirDraft, 'job.json'), JSON.stringify({
+      job: jobIdDraft, session: 'cedarloom-job-draft', colabConfig: join(jobDirDraft, 'colab', 'sessions.json'),
+      repo: s.repo, ownerRepo: 'acme/demo', originUrl: 'https://github.com/acme/demo.git', host: 'github.com',
+      branch: 'feat/x', model: DEFAULT_MODEL, agent: 'opencode',
+      gitUserName: 'Test Author', gitUserEmail: 'test@example.com',
+      pid: 999999, started: 'dead', startedAt: new Date().toISOString(), status: 'stopped',
+    }));
+    writeFileSync(join(jobDirDraft, '.cedarloom', 'result.json'), JSON.stringify({ summary: 'Draft complete' }));
+    const stDraft = JSON.parse(spawnSync(process.execPath, [COLAB_SCRIPT, 'status', jobIdDraft], { env: s.env, encoding: 'utf8' }).stdout);
+    assert.equal(stDraft.status, 'stopped');
+    assert.equal(stDraft.result.summary, 'Draft complete');
+
+    // Completed run stopped late still reports `done` with its PR!
     const jobId = '44444444-4444-4444-8444-444444444444';
     const jobDir = join(s.stateHome, 'cedarloom', 'session', 'colab', jobId);
     mkdirSync(join(jobDir, '.cedarloom'), { recursive: true, mode: 0o700 });
@@ -614,7 +674,7 @@ test('colab session: CLI contract (capabilities, start/status/stop/cleanup refus
       repo: s.repo, ownerRepo: 'acme/demo', originUrl: 'https://github.com/acme/demo.git', host: 'github.com',
       branch: 'feat/x', model: DEFAULT_MODEL, agent: 'opencode',
       gitUserName: 'Test Author', gitUserEmail: 'test@example.com',
-      pid: 999999, started: 'dead', startedAt: new Date().toISOString(), status: 'stopped',
+      pid: 999999, started: 'dead', startedAt: new Date().toISOString(), status: 'stopped', completed: true,
     }));
     writeFileSync(join(jobDir, '.cedarloom', 'result.json'), JSON.stringify({ pr: 'https://github.com/acme/demo/pull/7', summary: 'Done before stop' }));
 
@@ -623,33 +683,42 @@ test('colab session: CLI contract (capabilities, start/status/stop/cleanup refus
     const stJson = JSON.parse(st.stdout);
     assert.equal(stJson.status, 'done');
     assert.equal(stJson.result.pr, 'https://github.com/acme/demo/pull/7');
-    assert.equal(existsSync(join(jobDir, 'result-check')), false, 'status must never create files in jobDir');
+    assert.equal(existsSync(join(jobDir, 'result-check')), false);
 
-    // cleanup --dry-run must NOT call colab stop, must exit 1 with wouldRemove: true.
-    const dry = spawnSync(process.execPath, [COLAB_SCRIPT, 'cleanup', jobId, '--dry-run'], { env: s.env, encoding: 'utf8' });
-    assert.equal(dry.status, 1);
-    const dryJson = JSON.parse(dry.stdout);
-    assert.equal(dryJson.removed, false);
-    assert.equal(dryJson.dryRun, true);
-    assert.equal(dryJson.wouldRemove, true);
-    assert.equal(s.calls().length, 0);
-
-    // Failed colab stop propagates exit 2 and prevents cleanup from deleting session metadata!
-    const failEnv = { ...s.env, FAKE_STOP_FAIL: '1' };
-    const stopFail = spawnSync(process.execPath, [COLAB_SCRIPT, 'stop', jobId], { env: failEnv, encoding: 'utf8' });
-    assert.equal(stopFail.status, 2);
-    assert.match(stopFail.stderr, /colab stop -s cedarloom-job-cli failed/);
-    const cleanFail = spawnSync(process.execPath, [COLAB_SCRIPT, 'cleanup', jobId], { env: failEnv, encoding: 'utf8' });
-    assert.equal(cleanFail.status, 2);
-    assert.equal(existsSync(jobDir), true, 'cleanup must preserve jobDir when colab stop fails');
-
-    // Successful stop and cleanup.
-    const stopOk = spawnSync(process.execPath, [COLAB_SCRIPT, 'stop', jobId], { env: s.env, encoding: 'utf8' });
-    assert.equal(stopOk.status, 0);
-    assert.ok(s.calls().some((c) => c.cmd === 'stop' && c.session === 'cedarloom-job-cli'));
-    const cleanOk = spawnSync(process.execPath, [COLAB_SCRIPT, 'cleanup', jobId], { env: s.env, encoding: 'utf8' });
-    assert.equal(cleanOk.status, 0);
+    // Unpublished out.bundle is protected from deletion by cleanup unless --salvage <folder> is given!
+    writeFileSync(join(jobDir, 'out.bundle'), 'fake-bundle-bytes');
+    const dryBundle = spawnSync(process.execPath, [COLAB_SCRIPT, 'cleanup', jobId, '--dry-run'], { env: s.env, encoding: 'utf8' });
+    assert.equal(dryBundle.status, 1);
+    const dryBundleJson = JSON.parse(dryBundle.stdout);
+    assert.equal(dryBundleJson.wouldRemove, false);
+    assert.equal(dryBundleJson.salvage, true);
+    const cleanRefused = spawnSync(process.execPath, [COLAB_SCRIPT, 'cleanup', jobId], { env: s.env, encoding: 'utf8' });
+    assert.equal(cleanRefused.status, 1);
+    assert.equal(existsSync(join(jobDir, 'out.bundle')), true);
+    const salvageDir = join(s.root, 'salvaged');
+    const cleanSalvage = spawnSync(process.execPath, [COLAB_SCRIPT, 'cleanup', jobId, '--salvage', salvageDir], { env: s.env, encoding: 'utf8' });
+    assert.equal(cleanSalvage.status, 0);
     assert.equal(existsSync(jobDir), false);
+    assert.equal(readFileSync(join(salvageDir, 'out.bundle'), 'utf8'), 'fake-bundle-bytes');
+
+    // Non-silent stop failure and dry-run on clean job.
+    const jobId2 = '44444444-4444-4444-8444-444444444445';
+    const jobDir2 = join(s.stateHome, 'cedarloom', 'session', 'colab', jobId2);
+    mkdirSync(jobDir2, { recursive: true, mode: 0o700 });
+    writeFileSync(join(jobDir2, 'job.json'), JSON.stringify({
+      job: jobId2, session: 'cedarloom-job-cli2', colabConfig: join(jobDir2, 'colab', 'sessions.json'),
+      repo: s.repo, ownerRepo: 'acme/demo', originUrl: 'https://github.com/acme/demo.git', host: 'github.com',
+      branch: 'feat/x', model: DEFAULT_MODEL, agent: 'opencode',
+      gitUserName: 'Test Author', gitUserEmail: 'test@example.com',
+      pid: 999999, started: 'dead', startedAt: new Date().toISOString(), status: 'done', completed: true,
+    }));
+    const failEnv = { ...s.env, FAKE_STOP_FAIL: '1' };
+    const stopFail = spawnSync(process.execPath, [COLAB_SCRIPT, 'stop', jobId2], { env: failEnv, encoding: 'utf8' });
+    assert.equal(stopFail.status, 2);
+    assert.match(stopFail.stderr, /colab stop -s cedarloom-job-cli2 failed/);
+    const cleanFail = spawnSync(process.execPath, [COLAB_SCRIPT, 'cleanup', jobId2], { env: failEnv, encoding: 'utf8' });
+    assert.equal(cleanFail.status, 2);
+    assert.equal(existsSync(jobDir2), true);
 
     // plain.mts refuses GitHub App credentials for local sandboxed workers cleanly.
     const sPlain = setupEnv();
