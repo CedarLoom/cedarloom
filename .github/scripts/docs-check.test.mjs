@@ -9,9 +9,9 @@ const script = new URL('./docs-check.mjs', import.meta.url).pathname;
 const USAGE = 'export const USAGE = `usage: cedarloom <command>\\n\\n  start | stop      start or stop\\n  merge on | off <r>\\n  --help | --version`;\n';
 const README = '# cedarloom\n\n## Commands\n\n### `cedarloom start`\n\nx\n\n### `cedarloom stop`\n\nx\n\n### `cedarloom merge on | off <r>`\n\nx\n';
 const clean = {
-  'cli/src/cedarloom.mts': USAGE,
+  'cli/src/command.mts': USAGE,
   'cli/README.md': README,
-  'README.md': 'See [the guide](docs/guide.md) and `cli/src/cedarloom.mts`, not `owner/repo` or `.cedarloom/result.json`.\n',
+  'README.md': 'See [the guide](docs/guide.md) and `cli/src/command.mts`, not `owner/repo` or `.cedarloom/result.json`.\n',
   'docs/guide.md': '# Guide\n\n```sh\nnode tools/gone.mjs\n```\n',
 };
 
@@ -49,7 +49,7 @@ test('a skill file names its paths from the skill root', () => {
 });
 
 test('a usage command the README does not list fails with the Commands heading line', () => {
-  const r = check({ 'cli/src/cedarloom.mts': USAGE.replace('start | stop', 'start | stop | status') });
+  const r = check({ 'cli/src/command.mts': USAGE.replace('start | stop', 'start | stop | status') });
   assert.equal(r.status, 1);
   assert.match(r.out, /cli\/README\.md:3: .*cedarloom status/);
 });
