@@ -135,13 +135,12 @@ const useSession = (session: Session) => {
   return { opened, client, watched, repos: dataOf(watched.answered)?.repos.map(({ repo }) => repo) ?? [] };
 };
 
-// The views of an open session, which share its client and the watched repositories, under the banner of ownerAsk bypass.
+// The views of an open session, which share its client and the watched repositories.
 const Views = ({ opened, client, watched }: ReturnType<typeof useSession>): ReactNode => (
   <Shown {...opened}>
     {() => (
       <ClientContext value={client}>
         <WatchedContext value={watched}>
-          {client !== null && <BypassBanner client={client} />}
           <Outlet />
         </WatchedContext>
       </ClientContext>
@@ -215,6 +214,19 @@ const useFiltered = (active: (typeof VIEWS)[number] | undefined): boolean => {
   return filtered === true || filtered.some((one) => one === tab);
 };
 
+// The view's heading beside any compact header badge, such as ownerAsk bypass.
+const PageHeader = ({ view, client }: { view: string | undefined; client: Api | null }): ReactNode =>
+  view === undefined && client === null ? null : (
+    <div className="page-header">
+      {view !== undefined && (
+        <Title order={1} size="h2">
+          {text('ui.view', { view })}
+        </Title>
+      )}
+      {client !== null && <BypassBanner client={client} />}
+    </div>
+  );
+
 // After a view change, the focus moves to the main content, where the next Tab starts. The filter offers the watched
 // repositories on each view. On a phone a top bar holds the brand, the theme switch and the button that opens the
 // navigation and the filter in a drawer.
@@ -252,11 +264,7 @@ const Shell = (): ReactNode => {
         {narrow && <PhoneMenu side={side} main={main} />}
       </header>
       <main id="main" tabIndex={-1} ref={main}>
-        {active !== undefined && (
-          <Title order={1} size="h2" mb="lg">
-            {text('ui.view', { view: active.view })}
-          </Title>
-        )}
+        <PageHeader view={active?.view} client={opened.client} />
         <Clock now={Date.now}>
           <OfferContext value={setOffer}>
             <Views {...opened} />

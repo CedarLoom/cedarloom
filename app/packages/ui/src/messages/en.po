@@ -45,11 +45,11 @@ msgstr "Comment"
 
 #. js-lingui-explicit-id
 msgid "ui.bypass"
-msgstr "ownerAsk is bypass: the watcher asks you nothing and takes a default at every stop."
+msgstr "ownerAsk: bypass"
 
 #. js-lingui-explicit-id
-msgid "ui.bypass.choices"
-msgstr "See the choices made for you."
+msgid "ui.bypass.detail"
+msgstr "ownerAsk is bypass: the watcher asks you nothing and takes a default at every stop. See the choices made for you."
 
 #. js-lingui-explicit-id
 msgid "ui.logs.level"

@@ -150,6 +150,25 @@ main {
   padding: var(--cl-space-xl) clamp(1rem, 4vw, 3rem) var(--cl-space-2xl);
 }
 
+/* The view title beside any compact header badge, such as ownerAsk bypass. */
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--cl-space-xs) var(--cl-space-md);
+  margin-bottom: var(--mantine-spacing-lg);
+}
+
+.bypass-badge {
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.bypass-badge:hover {
+  text-decoration: underline;
+}
+
 /* The main content takes the focus only to start the next Tab there. */
 main:focus {
   outline: none;
@@ -217,6 +236,7 @@ main:focus {
 /* On a phone or coarse pointer, every control is at least 44 px tall and inputs stay at 16 px so mobile browsers never zoom them. */
 @media (max-width: 48em), (pointer: coarse) {
   .skip,
+  .bypass-badge,
   .shell td .mantine-Anchor-root,
   .shell .mantine-Anchor-root[type="button"],
   .shell .mantine-Radio-label {
@@ -230,6 +250,7 @@ main:focus {
   }
 
   .skip,
+  .bypass-badge,
   .shell td .mantine-Anchor-root,
   .shell .mantine-Anchor-root[type="button"],
   .nav a,

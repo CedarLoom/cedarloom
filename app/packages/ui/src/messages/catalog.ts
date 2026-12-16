@@ -51,7 +51,7 @@ export const MESSAGE_IDS = [
   'ui.board.tokens-meter',
   'ui.board.unblocks',
   'ui.bypass',
-  'ui.bypass.choices',
+  'ui.bypass.detail',
   'ui.cap.choice',
   'ui.cap.lift-ask',
   'ui.cap.lift-confirm',
@@ -356,7 +356,7 @@ export interface MessagePlaceholders {
   'ui.board.tokens-meter': 'job';
   'ui.board.unblocks': 'count';
   'ui.bypass': never;
-  'ui.bypass.choices': never;
+  'ui.bypass.detail': never;
   'ui.cap.choice': 'choice';
   'ui.cap.lift-ask': 'task';
   'ui.cap.lift-confirm': 'confirm';

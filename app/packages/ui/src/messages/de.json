@@ -198,8 +198,10 @@
     "ui.board.unblocks": [
       ["count", "plural", { "one": ["Gibt ", "#", " Issue frei"], "other": ["Gibt ", "#", " Issues frei"] }]
     ],
-    "ui.bypass": ["ownerAsk ist bypass: Der Watcher fragt Sie nichts und nimmt bei jedem Halt eine Vorgabe."],
-    "ui.bypass.choices": ["Die für Sie getroffenen Entscheidungen ansehen."],
+    "ui.bypass": ["ownerAsk: bypass"],
+    "ui.bypass.detail": [
+      "ownerAsk ist bypass: Der Watcher fragt Sie nichts und nimmt bei jedem Halt eine Vorgabe. Die für Sie getroffenen Entscheidungen ansehen."
+    ],
     "ui.cap.choice": [["choice", "select", { "double": ["Verdoppeln"], "lift": ["Aufheben"], "other": ["Setzen"] }]],
     "ui.cap.lift-ask": [
       "Das Limit von ",

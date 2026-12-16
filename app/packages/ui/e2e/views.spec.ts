@@ -2779,18 +2779,20 @@ test('choices view: newest first with level and risk, kept by risk and level, an
   await accessibleInBoth(page);
 });
 
-test('bypass banner: every view says ownerAsk is bypass and links the choices made for you; none without it', async ({
+test('bypass banner: every view shows a compact ownerAsk badge in the header linking to choices; none without it', async ({
   page,
 }) => {
   let bypass = true;
   await changesWith(page, { 'GET /api/bypass': () => [200, { bypass }] });
-  const banner = page.getByRole('status').filter({ hasText: 'ownerAsk is bypass' });
-  await expect(banner).toContainText('the watcher asks you nothing');
-  await banner.getByRole('link', { name: 'See the choices made for you.' }).click();
+  const badge = page.locator('.page-header').getByRole('link', { name: 'ownerAsk: bypass' });
+  await expect(badge).toBeVisible();
+  await expect(badge).toHaveAttribute('title', /the watcher asks you nothing/);
+  await accessibleInBoth(page);
+  await badge.click();
   await expect(page).toHaveURL(new URL('/kaizen?tab=choices', url).href);
-  await expect(banner).toBeVisible();
+  await expect(badge).toBeVisible();
   bypass = false;
   await page.reload();
   await expect(page.getByRole('main').getByRole('tab', { selected: true })).toHaveText('Choices made for you');
-  await expect(banner).toHaveCount(0);
+  await expect(badge).toHaveCount(0);
 });

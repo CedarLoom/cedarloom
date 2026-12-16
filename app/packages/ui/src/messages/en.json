@@ -190,8 +190,10 @@
     "ui.board.unblocks": [
       ["count", "plural", { "one": ["Unblocks ", "#", " issue"], "other": ["Unblocks ", "#", " issues"] }]
     ],
-    "ui.bypass": ["ownerAsk is bypass: the watcher asks you nothing and takes a default at every stop."],
-    "ui.bypass.choices": ["See the choices made for you."],
+    "ui.bypass": ["ownerAsk: bypass"],
+    "ui.bypass.detail": [
+      "ownerAsk is bypass: the watcher asks you nothing and takes a default at every stop. See the choices made for you."
+    ],
     "ui.cap.choice": [["choice", "select", { "double": ["Double"], "lift": ["Lift"], "other": ["Set"] }]],
     "ui.cap.lift-ask": [
       "Lift the cap of ",
