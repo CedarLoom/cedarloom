@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { installSessionProvider } from './ext-provider.mjs';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-limit-'));
@@ -19,9 +20,8 @@ mkdirSync(bin);
 writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho '[{"number":7,"headRefName":"feat/7-x","isCrossRepository":false}]'\n`, { mode: 0o755 });
 process.env.PATH = `${bin}:${process.env.PATH}`;
 // A session provider: the old job stopped at the claude usage limit, which resets at 14:00; continue starts the new job.
-const provider = join(root, 'provider.mjs');
 const runs = join(root, 'provider.log');
-writeFileSync(provider, `import { appendFileSync } from 'node:fs';
+const provider = installSessionProvider(`import { appendFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false })); process.exit(0); }
 appendFileSync(${JSON.stringify(runs)}, args.join(' ') + '\\n');
@@ -57,7 +57,7 @@ test('watcher usage limit: a follow-up that stopped at the claude limit pauses c
   assert.deepEqual(waited.map((w) => [w.cause, during(w.from), during(w.to)]), [['limit', true, true]]);
   assert.ok(during(begun), begun);
   const [{ at, tokens, sessions, ...event }] = readFileSync(join(dir, 'tasks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-  assert.deepEqual(event, { event: 'ended', repo: 'o/r', issue: null, pr: 7, job: 'old', kind: 'follow-up', start: started, exitAt: null, active: 0, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome: 'limit', sessionProvider: 'other', agent: 'claude', model: null, effort: null, calls: 'unreadable' });
+  assert.deepEqual(event, { event: 'ended', repo: 'o/r', issue: null, pr: 7, job: 'old', kind: 'follow-up', start: started, exitAt: null, active: 0, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome: 'limit', sessionProvider: provider, agent: 'claude', model: null, effort: null, calls: 'unreadable' });
 });
 
 test('watcher usage limit: a worker that `cedarloom stop` found ended at its limit ends as stopped and does not continue', () => {

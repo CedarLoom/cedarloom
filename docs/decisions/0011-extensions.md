@@ -2,7 +2,7 @@
 
 ## Context
 
-CedarLoom's own code covers what every user needs. Further tools, such as an account switcher, a coding-style plugin or a Slack bridge, want CLI commands, app views, settings and checks of their own. Today each joins through a special case: a separate worker plugin list for agent plugins, an absolute path as the `session` value, cswap read by name. [0001](0001-plugin-and-cli-only.md) kept CedarLoom to a plugin and a CLI with no app; the CedarLoom app now shows a project and the watcher's work in the browser, and extensions need a place to show theirs.
+CedarLoom's own code covers what every user needs. Further tools, such as an account switcher, a coding-style plugin or a Slack bridge, want CLI commands, app views, settings and checks of their own, and need one approved extension model instead of per-feature special cases. [0001](0001-plugin-and-cli-only.md) kept CedarLoom to a plugin and a CLI with no app; the CedarLoom app now shows a project and the watcher's work in the browser, and extensions need a place to show theirs.
 
 ## Decision
 
@@ -24,7 +24,7 @@ This supersedes the rule of 0001 that no app ships. The rest of 0001 holds: the 
 - A new tool joins through one manifest and one approval, with no CedarLoom code change.
 - An extension cannot change a watcher decision: its checks add holds and findings at flow points only.
 - The owner reviews code once per commit; an update that changes the code asks again.
-- The separate worker plugin list, the absolute-path session value and cswap's special case each go in the issue that replaces them.
+- Approved extensions carry outside agent plugins and session providers (`<extension id>/<provider>`), while `accounts` providers cover account usage.
 
 ## Rejected options
 
