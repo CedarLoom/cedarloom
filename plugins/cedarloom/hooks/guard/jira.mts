@@ -48,7 +48,9 @@ export function jiraApiCategory({ method, endpoint, fields, input, own }: ApiReq
   }
   // A link type by its name; one by id, from input or in a body that is no JSON may be Duplicate.
   if (resource === 'issuelink' && !allow) {
-    const typed = fields.find((f) => f.startsWith('type='))?.slice('type='.length);
+    // One type member alone: HTTPie sends the last of repeated items.
+    const types = fields.filter((f) => f.startsWith('type='));
+    const typed = types.length === 1 ? types[0]!.slice('type='.length) : undefined;
     let type: unknown;
     try { type = typed === undefined ? undefined : (JSON.parse(typed) as { name?: unknown } | null)?.name; } catch { type = undefined; }
     if (input || typeof type !== 'string' || closing([type])) return JR_REMOVAL;

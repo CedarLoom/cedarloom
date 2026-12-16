@@ -121,6 +121,6 @@ test('guard gitlab: shell-filled HTTPie queries, published drafts, project lists
   passes(['glab api "projects?simple=true"', 'glab api groups/pipeline_schedules/issues', 'glab mr note 3 -m "-f is the flag"', 'glab mr create -t x -yf=false', 'curl --url-query per_page@n.txt https://gitlab.com/api/v4/projects/1/issues', 'glab api graphql -f query=\'mutation { createNote(input: {noteableId: "gid://gitlab/Issue/1", body: "the runner is down"}) { errors } }\'']);
   refuses(['http GET https://gitlab.com/api/graphql "query==$(cat q.txt)"']);
   passes(['glab api "projects/1/repository/files/projects?ref=main"', 'glab api "projects/1/repository/files/forks/raw?ref=main"']);
-  refuses(['http -I --raw \'{}\' GET https://gitlab.com/api/graphql "query==$(cat q.txt)"']);
+  refuses(['http -I --raw \'{"query":"{ currentUser { username } }"}\' GET https://gitlab.com/api/graphql "query==$(cat q.txt)"']);
   passes(['curl --request-target "/api/graphql?query=%7BcurrentUser%7Busername%7D%7D" --url-query page@page.txt https://gitlab.com/']);
 });

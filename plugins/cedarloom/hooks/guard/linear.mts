@@ -14,20 +14,19 @@ const ADMIN = new RegExp(String.raw`\b(webhook|integration|team|user|workflowSta
 // An argument or input field: stateId: in the query or a variables member.
 const field = (name: string) => new RegExp(String.raw`\b${name}${IGNORED}:`);
 
-// GraphQL's strings as written, before any escape is decoded, block strings (which escape \""") first: their text is no name or argument.
-const STRINGS = /"""(?:\\"""|[\s\S])*?"""|"(?:[^"\\\n\r]|\\.)*"/g;
 // The member names of a JSON value, nested ones included.
 const keys = (value: unknown): string[] => (value && typeof value === 'object' ? Object.entries(value).flatMap(([k, v]) => [...(Array.isArray(value) ? [] : [k]), ...keys(v)]) : []);
 
-// The category of a request to Linear's API, or null. query: the GraphQL query, read with its strings blanked; fields: the body's
-// members, of whose variables the names count as input fields; own: the query and the body's raw text, read for label names.
+// The category of a request to Linear's API, or null. query: the GraphQL query, read whole, its strings too, so a comment's text can
+// refuse it; fields: the body's members, of whose variables the names count as input fields, and variables the guard cannot decode
+// (HTTPie's variables[input][x]=) leave it unread; own: the query and the body's raw text, read for label names.
 export function linearApiCategory({ method, endpoint, fields, unread, own, query }: ApiRequest, _command: string, allow: boolean) {
   if (endpoint.startsWith('/oauth')) return method === 'GET' || method === 'HEAD' ? null : LN_ADMIN;
-  if (unread) return UNREAD;
+  if (unread || fields.some((f) => /^variables\W/.test(f) && !f.startsWith('variables='))) return UNREAD;
   const variables = fields.filter((f) => f.startsWith('variables=')).flatMap((f) => {
     try { return keys(JSON.parse(f.slice('variables='.length))).map((k) => `${k}:`); } catch { return [f]; }
   });
-  const text = `${unescape((query ?? own).replace(STRINGS, '""'))} ${variables.join(' ')}`;
+  const text = `${unescape(query ?? own)} ${variables.join(' ')}`;
   if (!/\bmutation\b/.test(text)) return null;
   // Label ids the guard cannot resolve to names, and a label renamed to an owner's label.
   if (/\b(issueAddLabel|labelIds|addedLabelIds)\b/.test(text)) return LABEL;
