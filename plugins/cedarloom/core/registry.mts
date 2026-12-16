@@ -1,14 +1,10 @@
 // The provider registry (docs/decisions/0009-providers-by-capability.md): the core's one lookup of a provider by its capability and
 // name. Each capability's folder in providers/ owns its list of names.
+import { createRequire } from 'node:module';
 import { isAbsolute } from 'node:path';
 import { AGENTS } from '../providers/agent/contract.mts';
-import { azureIssues } from '../providers/issues/azure.mts';
 import { ISSUE_PROVIDERS, type IssueProvider } from '../providers/issues/contract.mts';
-import { forgejoIssues, giteaIssues } from '../providers/issues/gitea.mts';
 import { githubIssues } from '../providers/issues/github.mts';
-import { gitlabIssues } from '../providers/issues/gitlab.mts';
-import { jiraIssues } from '../providers/issues/jira.mts';
-import { linearIssues } from '../providers/issues/linear.mts';
 import { REPOSITORY_PROVIDERS, type RepositoryLinks, type RepositoryProvider, type Run } from '../providers/repository/contract.mts';
 import { budget, ghProgram, github, githubLinks } from '../providers/repository/github.mts';
 import { SANDBOXES } from '../providers/sandbox/contract.mts';
@@ -58,10 +54,22 @@ export const unguarded = (providers: Record<Hosted, string>) => {
 const LOOKUP = { session: command };
 export const provider = (capability: keyof typeof LOOKUP, name: string) => LOOKUP[capability](name);
 
-// The repository and issue providers by name, each made over a runner of its tool.
+// The repository and issue providers by name, each made over a runner of its tool. Experimental issue providers load lazily on demand
+// so commands and hooks on the default GitHub provider do not parse and strip every optional provider module at startup.
+const load = createRequire(import.meta.url);
+const lazyIssues = (file: string, key: string) => (run?: Run): IssueProvider =>
+  (load(file) as Record<string, (run?: Run) => IssueProvider>)[key]!(run);
 const HOSTS: { repository: Record<string, (run?: Run) => RepositoryProvider>; issues: Record<string, (run?: Run) => IssueProvider> } = {
   repository: { github: (run = budget) => github(run) },
-  issues: { github: (run = budget) => githubIssues(run), linear: (run) => linearIssues(run), jira: (run) => jiraIssues(run), gitlab: (run) => gitlabIssues(run), gitea: (run) => giteaIssues(run), forgejo: (run) => forgejoIssues(run), azure: (run) => azureIssues(run) },
+  issues: {
+    github: (run = budget) => githubIssues(run),
+    linear: lazyIssues('../providers/issues/linear.mts', 'linearIssues'),
+    jira: lazyIssues('../providers/issues/jira.mts', 'jiraIssues'),
+    gitlab: lazyIssues('../providers/issues/gitlab.mts', 'gitlabIssues'),
+    gitea: lazyIssues('../providers/issues/gitea.mts', 'giteaIssues'),
+    forgejo: lazyIssues('../providers/issues/gitea.mts', 'forgejoIssues'),
+    azure: lazyIssues('../providers/issues/azure.mts', 'azureIssues'),
+  },
 };
 const LINKS: Record<string, RepositoryLinks> = { github: githubLinks };
 const PROGRAMS: Record<string, () => string | undefined> = { github: ghProgram };

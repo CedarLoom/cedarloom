@@ -168,20 +168,25 @@ export function nextLink(link: string | undefined, currentUrl: string, apiUrl: s
 
 // Child process entry point: reads one JSON request on stdin, fetches it, prints one JSON response on stdout.
 if (process.argv[1] && resolve(process.argv[1]) === SELF) {
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin) chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : (chunk as Buffer));
-  const req = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { method: string; url: string; headers?: Record<string, string>; body?: string };
-  assertSafeUrl(req.url);
-  const init: RequestInit = {
-    method: req.method,
-    headers: req.headers ?? {},
-    redirect: 'error',
-    signal: AbortSignal.timeout(120_000),
-    ...(req.body === undefined ? {} : { body: req.body }),
-  };
-  const response = await fetch(req.url, init);
-  const body = await response.text();
-  const headers: Record<string, string> = {};
-  response.headers.forEach((value, key) => { headers[key.toLowerCase()] = value; });
-  process.stdout.write(JSON.stringify({ status: response.status, headers, body }));
+  void (async () => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of process.stdin) chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : (chunk as Buffer));
+    const req = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { method: string; url: string; headers?: Record<string, string>; body?: string };
+    assertSafeUrl(req.url);
+    const init: RequestInit = {
+      method: req.method,
+      headers: req.headers ?? {},
+      redirect: 'error',
+      signal: AbortSignal.timeout(120_000),
+      ...(req.body === undefined ? {} : { body: req.body }),
+    };
+    const response = await fetch(req.url, init);
+    const body = await response.text();
+    const headers: Record<string, string> = {};
+    response.headers.forEach((value, key) => { headers[key.toLowerCase()] = value; });
+    process.stdout.write(JSON.stringify({ status: response.status, headers, body }));
+  })().catch((err: unknown) => {
+    process.stderr.write(`${String((err as Error)?.message ?? err)}\n`);
+    process.exitCode = 1;
+  });
 }
