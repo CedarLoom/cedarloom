@@ -5,7 +5,7 @@
 // host using a fresh single-repository write GitHub App token so write credentials never enter the untrusted VM.
 // Usage: node colab.mts capabilities --agent <agent>
 //   | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> [--model <model>] [--effort <level>] [--session-name <name>] [--keep-session]
-//   | status <job> | stop <job> | cleanup <job> [--dry-run] [--salvage <folder>] | stop-session <session>
+//   | status <job> | stop <job> | cleanup <job> [--dry-run] [--salvage <folder>] | ensure-session <session> | stop-session <session>
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { createPrivateKey, randomBytes, randomUUID, sign } from 'node:crypto';
 import { closeSync, constants, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -563,9 +563,18 @@ export async function pushBundleAndOpenPr({
     } catch { /* overwrite with fresh object holding pr */ }
   }
 
+  const parseCanonicalPrUrl = (raw: unknown): string => {
+    if (typeof raw !== 'string') throw new Error('colab: pull request API answered no html_url');
+    const m = /^https:\/\/([a-z0-9.-]+(?::\d+)?)\/([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)\/pull\/(\d+)$/i.exec(raw.trim());
+    const num = m ? Number(m[3]) : 0;
+    if (!m || normalizeHost(m[1]) !== normalizeHost(host) || (m[2] ?? '').toLowerCase() !== ownerRepo.toLowerCase() || !Number.isSafeInteger(num) || num <= 0) {
+      throw new Error('colab: pull request API answered an unexpected html_url');
+    }
+    return `https://${normalizeHost(host)}/${ownerRepo}/pull/${num}`;
+  };
   let prUrl = '';
   if (Array.isArray(existing) && existing.length > 0 && typeof (existing[0] as Record<string, unknown>)?.['html_url'] === 'string') {
-    prUrl = String((existing[0] as Record<string, unknown>)['html_url']);
+    prUrl = parseCanonicalPrUrl((existing[0] as Record<string, unknown>)['html_url']);
   } else {
     let targetBase = base;
     if (!targetBase) {
@@ -581,8 +590,7 @@ export async function pushBundleAndOpenPr({
       base: targetBase,
       body: `${summaryText}${closes}\n\n<!-- cedarloom: agent -->`,
     }) as Record<string, unknown>;
-    if (typeof created['html_url'] !== 'string' || !created['html_url']) throw new Error('colab: pull request creation answered no html_url');
-    prUrl = created['html_url'];
+    prUrl = parseCanonicalPrUrl(created['html_url']);
   }
 
   resultObj['pr'] = prUrl;
@@ -816,6 +824,9 @@ export async function runColabJob(jobId: string, env: NodeJS.ProcessEnv = proces
     if (startedSession && !shouldKeep) {
       try {
         await colab(['stop'], 2 * MINUTE, '', false);
+        if (colabConfig === sharedSessionConfig(root, job.session) && existsSync(colabConfig)) {
+          try { unlinkSync(colabConfig); } catch { /* ignore */ }
+        }
       } catch (e) {
         const msg = `colab: could not stop session ${job.session} (${failureLine(e, secrets)})`;
         console.error(msg);
@@ -1013,8 +1024,13 @@ async function main(): Promise<number> {
       }
     }
     const colabConfig = job.colabConfig || join(root, jobId, 'colab', 'sessions.json');
-    const stopped = stopColabSession(job.session, existsSync(colabConfig) ? colabConfig : null, env);
-    if (!stopped.ok) throw new Error(stopped.error);
+    const sharedPath = sharedSessionConfig(root, job.session);
+    const isShared = Boolean(job.keepSession) || colabConfig === sharedPath;
+    if (!isShared || alive) {
+      const stopped = stopColabSession(job.session, existsSync(colabConfig) ? colabConfig : null, env);
+      if (!stopped.ok) throw new Error(stopped.error);
+      if (isShared && existsSync(sharedPath)) { try { unlinkSync(sharedPath); } catch { /* ignore */ } }
+    }
     console.log(JSON.stringify(alive ? { job: job.job, stopped: true } : { job: job.job, stopped: false, reason: 'worker was not running' }));
     return 0;
   }
@@ -1040,13 +1056,52 @@ async function main(): Promise<number> {
       return 1;
     }
     const colabConfig = job.colabConfig || join(root, jobId, 'colab', 'sessions.json');
-    if (!job.keepSession || job.stopRequested || job.status !== 'done') {
+    const isShared = Boolean(job.keepSession) || colabConfig === sharedSessionConfig(root, job.session);
+    if (!isShared) {
       const stopped = stopColabSession(job.session, existsSync(colabConfig) ? colabConfig : null, env);
       if (!stopped.ok) throw new Error(stopped.error);
     }
     rmSync(join(root, jobId), { recursive: true, force: true });
     console.log(JSON.stringify({ job: job.job, removed: true, containers: { stopped: [], removed: [], images: [], volumes: [], kept: [] } }));
     return 0;
+  }
+
+  if (sub === 'ensure-session') {
+    const [session] = rest;
+    if (!session || !SESSION_NAME.test(session)) throw new Error('usage: ensure-session <session>');
+    const file = program('colab', env['PATH']);
+    if (!file) throw new Error('colab: the Colab CLI is not on PATH; install google-colab-cli');
+    resolveGitHubApp(env);
+    const colabConfig = sharedSessionConfig(root, session);
+    mkdirSync(dirname(colabConfig), { recursive: true, mode: 0o700 });
+    const callSync = (args: string[], ms: number) =>
+      execFileSync(file, ['--config', colabConfig, ...args], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: ms, killSignal: 'SIGKILL', maxBuffer: 1 << 24, windowsHide: true });
+    const listingSync = () => { try { return callSync(['sessions'], 15_000).trim(); } catch { return null; } };
+    const hasExactSession = (text: string, name: string) => text.split(/\r?\n/).some((line) => line.trim().split(/\s+/)[0] === name);
+    if (existsSync(colabConfig)) {
+      const current = listingSync();
+      if (current === null) throw new Error(`colab: could not verify existing session ${session}; colab sessions failed`);
+      if (hasExactSession(current, session)) {
+        console.log(JSON.stringify({ session, ready: true, reused: true }));
+        return 0;
+      }
+      try { unlinkSync(colabConfig); } catch { /* ignore */ }
+    }
+    const before = listingSync();
+    const errors: string[] = [];
+    for (const gpu of GPUS) {
+      try {
+        callSync(['new', '-s', session, '--gpu', gpu], 45_000);
+        console.log(JSON.stringify({ session, ready: true, reused: false, gpu }));
+        return 0;
+      } catch (e) {
+        errors.push(`${gpu}: ${failureLine(e, [])}`);
+        if (before === null || listingSync() !== before) {
+          throw new Error(`colab: no session started (${errors.join('; ')}), and ${before === null ? 'colab sessions was unreadable before it' : LEFT}`);
+        }
+      }
+    }
+    throw new Error(`colab: no session started (${errors.join('; ')})`);
   }
 
   if (sub === 'stop-session') {
@@ -1061,7 +1116,7 @@ async function main(): Promise<number> {
     return 0;
   }
 
-  throw new Error('usage: node colab.mts capabilities|start|status|stop|cleanup|stop-session ...');
+  throw new Error('usage: node colab.mts capabilities|start|status|stop|cleanup|ensure-session|stop-session ...');
 }
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };

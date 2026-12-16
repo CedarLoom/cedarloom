@@ -17,7 +17,7 @@ import { parseArgs } from 'node:util';
 import { jobContainers, program, readJob, removeContainers, RESULT, running as workerRuns, startTime, DEV_CONFIGS, type RegenerateSpec } from '../providers/session/plain.mts';
 import { imageRepository } from '../providers/sandbox/devcontainer.mts';
 import { pickAccount, type PickedAccount } from '../providers/accounts/contract.mts';
-import { runs, WORKERS, type WorkerAgent } from '../providers/agent/contract.mts';
+import { runs, WORKERS, type Agent, type WorkerAgent } from '../providers/agent/contract.mts';
 import { isExtensionProvider } from '../extensions/manifest.mts';
 import { parseCapabilities, PROVIDERS, type Capabilities } from '../providers/session/run.mts';
 import type { Kept as Refused } from '../providers/session/salvage.mts';
@@ -31,6 +31,7 @@ import { budget, calls, onRateLimit, provider as registered, unguarded } from '.
 import { resolveSkillFile, skillsVersion } from '../core/skills.mts';
 import { claudeProjects } from '../core/state.mts';
 import { burn, parseUsageSamples, resetOf, roomOf, routed, unpaused, type Usage } from './account-usage.mts';
+import { COLAB_POOL_SESSION, emptyColabPool, isColabCandidate, nonColabCandidates, planColabRoutine, provisionColabRoutine, reapIdleColabSession, sessionProviderForJob, syncColabPool, type AnyCandidate } from './colab-routing.mts';
 import { bucketKeyOf, pickModel } from './model-pick.mts';
 import { capacity, endContainers, followUpThrottle, HARD_MAX, measure, measureMachine, readMachine, readings as hostReadings, reserved, type HostConfig, type Machine } from './capacity.mts';
 import { keepPoll, pastReadings, processCwds, readResources, type Resources } from './resources.mts';
@@ -70,7 +71,7 @@ import { addLabel, ALERTS, append, branchKey, type Build, type Candidate, CAPS, 
 // The config facts of a worker brief for the build candidate admitted() picked (config.mts configFacts), with the usage reading
 // it picked by, none without one, as startWorker then starts nothing. cfg is the loader's JSON of the whole resolved config, of
 // which Config types what the watcher reads.
-const factsOf = (cfg: Config, { candidate, usage }: { candidate: Candidate | null; usage?: Usage }) => (candidate && usage ? configFacts(cfg as unknown as Facts, candidate.agent, usage) : '');
+const factsOf = (cfg: Config, { candidate, usage }: { candidate: AnyCandidate | null; usage?: Usage }) => (candidate && usage ? configFacts(cfg as unknown as Facts, candidate.agent, usage) : '');
 
 // The least time between the end of a poll and one a change or `poll` wakes early, so they cost at most a poll a minute (docs/watcher/index.md#change-probe).
 const HINT_GAP = 60_000;
@@ -470,15 +471,30 @@ function criticalCandidates<C extends Candidate>(usable: C[]): C[] {
   }
 }
 function hostRoom(poll: Poll, role: Role) {
-  const { build, risk = role.critical ? 'critical' : 'elevated', claude = false, fix = false, critical = false, retry = false, judge = false } = role;
+  const { build, risk = role.critical ? 'critical' : 'elevated', session: repoSession, disallowColab = false, claude = false, fix = false, critical = false, retry = false, judge = false } = role;
   const alone = critical || retry;
   if (poll.machine.incident) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: 'machine incident', candidate: null, room: null, role };
   const { cfg, running } = poll;
   if (poll.redWaits.size && !fix) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: `the fix of red ${[...poll.redWaits].join(', ')} goes first`, candidate: null, room: null, role };
+  // Pure eligibility check (no VM started here): routine jobs prefer Colab while available; elevated and critical jobs never run
+  // on Colab. Actual `ensure-session` provisioning runs right before startWorker in resolveRoomBeforeStart().
+  const hasRunningColab = poll.jobs.some((j) => j.sessionProvider === 'colab' && !j.handled && running.has(live(j)));
+  const colabPlan = planColabRoutine({
+    risk,
+    candidates: build.candidates,
+    sessionProvider: repoSession ?? cfg.session,
+    pool: poll.colabPool,
+    hasRunningColabJob: hasRunningColab,
+    disallowColab: Boolean(disallowColab || claude || fix || critical || retry || judge),
+  });
+  if (colabPlan.eligible) {
+    return { limit: 1, fits: true, limitedBy: null, line: 'colab routine candidate eligible', candidate: colabPlan.candidate, colabPlan, room: null, role };
+  }
+  const hostedCandidates = nonColabCandidates(build.candidates);
   // An agent that refused a worker's start or work since the watcher started gets none (startWorker, continueLimited, cycle).
   // Per-risk build lists spread across every listed model of that risk level; a flat list keeps critical on the first candidate or
   // one within CRITICAL_MARGIN of it (withinMargin), and a retry keeps the first alone.
-  const usable = build.candidates.filter((c) => (claude ? c.agent === 'claude' : judge || runs(c.agent, cfg.workerPermissionMode)));
+  const usable = hostedCandidates.filter((c) => (claude ? c.agent === 'claude' : judge || runs(c.agent, cfg.workerPermissionMode)));
   const candidates = (retry ? usable.slice(0, 1) : critical && !build.byRisk ? criticalCandidates(usable) : usable).filter((c) => !poll.refused.has(c.agent));
   const refused = poll.refused.size ? `, as ${[...poll.refused].map(([agent, why]) => `${agent} (${why})`).join(', ')} refused a worker since the watcher started, until it restarts` : '';
   // Nothing can start: held before a scheduled run is marked as run or a clone is made.
@@ -491,7 +507,7 @@ function hostRoom(poll: Poll, role: Role) {
   // The running workers on each agent. Jobs are kept in start order: a follow-up that replaced a stopped worker on the same pull
   // request counts under its own agent. A job that waits after its usage limit runs on no agent.
   const held = new Map<string, WorkerAgent>();
-  for (const j of poll.jobs) if (!j.handled && !j.limited && j.agent && running.has(live(j))) held.set(live(j), j.agent);
+  for (const j of poll.jobs) if (!j.handled && !j.limited && j.agent && j.agent !== 'opencode' && running.has(live(j))) held.set(live(j), j.agent);
   const byAgent: Partial<Record<WorkerAgent, number>> = {};
   for (const h of held.values()) byAgent[h] = (byAgent[h] ?? 0) + 1;
   const now = Date.now();
@@ -502,7 +518,7 @@ function hostRoom(poll: Poll, role: Role) {
   const hasFable = candidates.some((c) => c.agent === 'claude' && c.model.toLowerCase() === 'fable');
   if (build.byRisk || hasFable) {
     const allowed = candidates.filter((c) => quiet(c.agent) <= now);
-    const levelsMap = Object.fromEntries(RISKS.map((r) => [r, r === risk ? allowed : (cfg.models.levels?.build[r]?.candidates ?? [])])) as Record<Risk, Candidate[]>;
+    const levelsMap = Object.fromEntries(RISKS.map((r) => [r, r === risk ? allowed : nonColabCandidates(cfg.models.levels?.build[r]?.candidates ?? [])])) as Record<Risk, Candidate[]>;
     const runningMap: Partial<Record<WorkerAgent, Record<string, number>>> = {};
     for (const a of agentsToMeasure) runningMap[a] = runningByAccount(poll, a);
     const picked = pickModel({ risk, levels: levelsMap, usage: measured.usage, lines: cfg.usage.lines, paused, fableFallback: fallback ?? 'wait', started: poll.started as Record<string, number>, runningByAccount: runningMap, now });
@@ -521,9 +537,35 @@ function hostRoom(poll: Poll, role: Role) {
   return { ...decision, room: decision.candidate ? roomOf(measured.usage, decision.candidate) : null, role, usage: measured.usage };
 }
 
+// Called right before startWorker (after scope, label, trust, regenerate and fresh risk checks pass) to provision the planned Colab
+// session or fall back immediately to the routine level's next non-Colab model if `colab new` fails or no GPU is free.
+function resolveRoomBeforeStart(poll: Poll, room: ReturnType<typeof hostRoom>, role: Role): { fits: boolean; line: string; candidate: AnyCandidate | null; role: Role; usage?: Usage; colabSession?: string } {
+  if (!('colabPlan' in room) || !room.colabPlan) return room;
+  if (role.risk !== 'routine' || role.disallowColab) {
+    return admitted(poll, { ...role, disallowColab: true });
+  }
+  const provisioned = provisionColabRoutine({
+    plan: room.colabPlan,
+    pool: poll.colabPool,
+    ensureSession: (sessionName) => {
+      try {
+        const out = provider('colab', 'ensure-session', sessionName) as { session?: string; reused?: boolean };
+        return { ok: true, session: out.session ?? sessionName, reused: Boolean(out.reused) };
+      } catch (e) {
+        log(`colab: session ${sessionName} unavailable, falling back to next routine model: ${message(e)}`, 'warn');
+        return { ok: false, reason: message(e) };
+      }
+    },
+  });
+  if (provisioned.ok) {
+    return { fits: true, line: 'colab routine session ready', candidate: provisioned.candidate, colabSession: provisioned.session, role };
+  }
+  return admitted(poll, { ...role, disallowColab: true });
+}
+
 // Capabilities per session provider and agent, read once per watcher run; a provider that does not answer fails its starts.
 const capabilities = new Map<string, Capabilities>();
-function capabilitiesOf(name: string, agent: WorkerAgent): Capabilities {
+function capabilitiesOf(name: string, agent: Agent): Capabilities {
   const k = `${name}\0${agent}`;
   const cached = capabilities.get(k);
   if (cached) return cached;
@@ -536,7 +578,7 @@ function capabilitiesOf(name: string, agent: WorkerAgent): Capabilities {
   }
 }
 // The worker options of a start or continue: --permission-mode only when the provider's capabilities allow it.
-const workerArgs = (candidate: Candidate, mode: string, caps: Capabilities) => ['--agent', candidate.agent, ...(caps.permissionMode ? ['--permission-mode', mode] : []), '--model', candidate.model, ...(candidate.effort === undefined ? [] : ['--effort', candidate.effort])];
+const workerArgs = (candidate: AnyCandidate, mode: string, caps: Capabilities) => ['--agent', candidate.agent, ...(caps.permissionMode ? ['--permission-mode', mode] : []), '--model', candidate.model, ...(candidate.effort === undefined ? [] : ['--effort', candidate.effort])];
 // The --plugins option of a start or continue: verified agent plugin folders from approved extensions, or none where capabilities disallow it.
 function pluginArgs(caps: Capabilities): string[] {
   if (!caps.plugins) return [];
@@ -630,7 +672,7 @@ const continuesCapped = (branch: string, capped: Pick<Job, 'head' | 'waitedOut'>
 // its brief; a continue that fails (a provider without it, say), other than a refusal (exit 3), is logged and the worker starts from
 // origin, while the capped run keeps its worktree. merge: the commit of origin's base branch that the provider's start merges into the
 // new worktree (--merge); a continued run merges it in itself.
-function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'sessionProvider'>, base: string | undefined, { candidate, role, usage }: { candidate: Candidate | null; role: Role; usage?: Usage }, poll: Poll, capped: Job | null = null, merge?: { base: string; commit: string }): Job {
+function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'sessionProvider'>, base: string | undefined, { candidate, role, usage, colabSession }: { candidate: AnyCandidate | null; role: Role; usage?: Usage; colabSession?: string }, poll: Poll, capped: Job | null = null, merge?: { base: string; commit: string }): Job {
   if (!candidate) throw new Error('no build candidate has room');
   mkdirSync(join(DIR, 'briefs'), { recursive: true, mode: 0o700 });
   const file = join(DIR, 'briefs', `${job.repo.replace('/', '-')}-${job.branch.replaceAll('/', '-')}.md`);
@@ -648,12 +690,12 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
   write(capped);
   try {
     const { terminalCommand, worktreesBesideClone } = poll.cfg;
-    let sessionProvider = sessionOf(poll.cfg.watch, job.repo, poll.cfg.session);
+    let sessionProvider = sessionProviderForJob(sessionOf(poll.cfg.watch, job.repo, poll.cfg.session), colabSession);
     // A session tree first sampled from here on can be this worker's (reserved).
     const begun = Date.now();
     let started: { job: string; worktree?: unknown; head?: string } | null = null;
     let picked: PickedAccount | null = null;
-    if (capped) {
+    if (capped && !colabSession) {
       let cappedCaps: Capabilities | null = null;
       try {
         cappedCaps = capabilitiesOf(capped.sessionProvider, candidate.agent);
@@ -665,7 +707,7 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
       if (cappedCaps) {
         const cappedPlugins = pluginArgs(cappedCaps);
         try {
-          const cappedPicked = pickedAccountOf(poll, candidate, usage, cappedCaps);
+          const cappedPicked = candidate.agent === 'opencode' ? null : pickedAccountOf(poll, { agent: candidate.agent, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }) }, usage, cappedCaps);
           const out = provider(capped.sessionProvider, 'continue', capped.job, '--brief-file', file, ...workerArgs(candidate, poll.cfg.workerPermissionMode, cappedCaps), ...cappedPlugins, ...accountArgs(cappedPicked), ...sandboxArgs(capped.sessionProvider, poll.cfg.sandbox)) as { job: string; worktree?: unknown; aside?: unknown; left?: unknown };
           // Its start head stays the capped run's, which its brief names, so a run continued again names it too.
           started = { ...out, ...(capped.head === undefined ? {} : { head: capped.head }) };
@@ -684,23 +726,29 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
     }
     if (!started) {
       const caps = capabilitiesOf(sessionProvider, candidate.agent);
-      picked = pickedAccountOf(poll, candidate, usage, caps);
+      picked = candidate.agent === 'opencode' ? null : pickedAccountOf(poll, { agent: candidate.agent, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }) }, usage, caps);
+      const colabArgs = colabSession ? ['--session-name', colabSession, '--keep-session'] : [];
+      const effectiveSandbox = sessionProvider === 'colab' ? 'none' : poll.cfg.sandbox;
       started = provider(sessionProvider, 'start', '--repo', clone, '--branch', job.branch, ...(base === undefined ? [] : ['--base', base]), ...(merge === undefined ? [] : ['--merge', merge.commit]), '--brief-file', file, ...workerArgs(candidate, poll.cfg.workerPermissionMode, caps),
+        ...colabArgs,
         ...(caps.terminalCommand && terminalCommand ? ['--terminal-command', JSON.stringify(terminalCommand)] : []),
         ...(caps.worktreesBesideClone && worktreesBesideClone ? ['--worktrees-beside-clone'] : []),
-        ...pluginArgs(caps), ...accountArgs(picked), ...sandboxArgs(sessionProvider, poll.cfg.sandbox)) as { job: string; worktree?: unknown };
+        ...pluginArgs(caps), ...accountArgs(picked), ...sandboxArgs(sessionProvider, effectiveSandbox)) as { job: string; worktree?: unknown };
     }
-    const record: Job = { ...job, job: started.job, sessionProvider, agent: candidate.agent, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), ...(picked ? { account: picked.id } : {}), role, started: new Date().toISOString(), version: VERSION, ...(Object.keys(caps).length ? { caps } : {}), ...(stall === undefined ? {} : { stall }), ...(overrides(owner, on) ? { overridden: true as const } : {}), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}), ...(started.head === undefined ? {} : { head: started.head }) };
+    const record: Job = { ...job, job: started.job, sessionProvider, ...(colabSession ? { colabSession } : {}), agent: candidate.agent, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), ...(picked ? { account: picked.id } : {}), role, started: new Date().toISOString(), version: VERSION, ...(Object.keys(caps).length ? { caps } : {}), ...(stall === undefined ? {} : { stall }), ...(overrides(owner, on) ? { overridden: true as const } : {}), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}), ...(started.head === undefined ? {} : { head: started.head }) };
+    if (colabSession) poll.colabPool.activeJob = record.job;
     poll.jobs.push(record);
     poll.started[candidate.agent] = (poll.started[candidate.agent] ?? 0) + 1;
-    const bucket = bucketKeyOf(usage ?? { state: 'off', why: '' }, candidate);
-    if (bucket !== candidate.agent) poll.started[bucket] = (poll.started[bucket] ?? 0) + 1;
+    if (candidate.agent !== 'opencode') {
+      const bucket = bucketKeyOf(usage ?? { state: 'off', why: '' }, { agent: candidate.agent, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }) });
+      if (bucket !== candidate.agent) poll.started[bucket] = (poll.started[bucket] ?? 0) + 1;
+    }
     writeJson(JOBS, poll.jobs);
     reserved(DIR, begun, record.job);
     return record;
   } catch (e) {
     // Exit 3: the agent refused the worker's mode for its account, its CLI's version or a start without the CedarLoom hooks, or the sandbox cannot run it. The next start takes the next candidate; no attempt was counted.
-    if ((e as { status?: unknown }).status === 3) poll.refused.set(candidate.agent, message(e));
+    if ((e as { status?: unknown }).status === 3 && candidate.agent !== 'opencode') poll.refused.set(candidate.agent, message(e));
     throw e;
   } finally {
     rmSync(file, { force: true });
@@ -750,7 +798,7 @@ const failedLogs = (runs: WorkflowRun[]): StepLog[] => runs.flatMap((r) => r.job
   .map((s) => ({ run: r.name, job: j.name, step: s.name, lines: j.unread === undefined ? stepLog(j.log ?? '', s) : [`(log not read: ${j.unread})`] }))));
 
 // d.signed: the rules of the base require signed commits; d.logs: the failed steps of the head's runs; d.facts: the config facts.
-function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }> & { signed: boolean; logs: StepLog[]; facts: string }, room: { candidate: Candidate | null; role: Role; usage?: Usage }, poll: Poll) {
+function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }> & { signed: boolean; logs: StepLog[]; facts: string }, room: { candidate: AnyCandidate | null; role: Role; usage?: Usage; colabSession?: string }, poll: Poll) {
   // The provider's start fetches the head only: a conflict's merge needs origin's base as it is now, also in a clone made just before. Its
   // continue fetches nothing: a worker that continues a capped run (cappedRun) merges in the head as it is now.
   if (!BRANCH.test(pr.baseRefName) || !BRANCH.test(pr.headRefName)) throw new Error('a branch has no plain name');
@@ -997,7 +1045,7 @@ function fixRed(repo: string, base: string, oid: string, clone: () => string, bu
     return null;
   }
   delete mark.adopted;
-  if (!build.candidates.some((c) => runs(c.agent, poll.cfg.workerPermissionMode) && !poll.refused.has(c.agent))) {
+  if (!nonColabCandidates(build.candidates).some((c) => runs(c.agent, poll.cfg.workerPermissionMode) && !poll.refused.has(c.agent))) {
     const none = `models.build names no candidate whose agent runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode} and has not refused one since the watcher started`;
     noteHeld(poll, at, `${red}, no fix: ${none}, owner issue #${issue({ none })}`, 'merges');
     return null;
@@ -1655,7 +1703,9 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             const builtJob = poll.jobs.findLast((j) => !j.followUp && !j.closed && j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
             const prRisk: Risk = isCritical ? 'critical' : builtJob?.role?.risk ?? 'elevated';
             const prBuild = cfg.models.levels?.build[prRisk] ?? cfg.models.build;
-            const room = admitted(poll, { build: prBuild, risk: prRisk, ...(isCritical ? { critical: true } : {}) });
+            const hasCapped = cappedRun(poll.jobs, repo, pr.number) !== null;
+            const prRole: Role = { build: prBuild, risk: prRisk, session: sessionOf(cfg.watch, repo, cfg.session), ...(isCritical ? { critical: true } : {}), ...(hasCapped ? { disallowColab: true } : {}) };
+            const room = admitted(poll, prRole);
             const merges = conflicted(f.reasons);
             if (merges && poll.merging.has(repo.toLowerCase())) return hold(`follow-up held: a conflict follow-up runs in ${repo}`);
             // A resume swaps the worker that waits on this pull request for a new one, so it adds no worker to any scope.
@@ -1666,18 +1716,24 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
               if (said) comment(repo, pr.number, said);
               return hold(`follow-up held: ${why}`);
             }
+            // A conflict in generated files alone goes to a regenerate job; one that does not start leaves it to the worker.
+            let regenerating: Job | null = null;
+            if (merges) {
+              try { regenerating = startRegenerate(repo, clone(), pr, f, cfg, poll, base, signs(pr.baseRefName)); } catch (e) { note(poll, `${at} regenerate`, `not started, a worker resolves the conflict: ${message(e)}`, 'warn'); }
+            }
+            const resolvedRoom = regenerating ? null : resolveRoomBeforeStart(poll, room, prRole);
+            if (!regenerating && (!resolvedRoom || !resolvedRoom.fits)) {
+              const said = heldThreads(f, pr.headRefOid, all, poll.self ?? '');
+              if (said) comment(repo, pr.number, said);
+              return hold(`follow-up held: ${resolvedRoom?.line ?? room.line}`);
+            }
             // A reply to a question: the worker that still waits for its answer goes, and so does the label.
             if (f.resume) {
               if (waiting) { provider(waiting.sessionProvider, 'stop', waiting.job); endWaits(waiting, Date.now(), 'owner'); }
               ownerLift(repo, pr.number);
               pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.needsHuman));
             }
-            // A conflict in generated files alone goes to a regenerate job; one that does not start leaves it to the worker.
-            let regenerating: Job | null = null;
-            if (merges) {
-              try { regenerating = startRegenerate(repo, clone(), pr, f, cfg, poll, base, signs(pr.baseRefName)); } catch (e) { note(poll, `${at} regenerate`, `not started, a worker resolves the conflict: ${message(e)}`, 'warn'); }
-            }
-            if (!regenerating) startFollowUp(repo, clone(), pr, { ...f, signed: signs(pr.baseRefName), logs: failedLogs(withLogs(repo, runs)), facts: factsOf(cfg, room) }, room, poll);
+            if (!regenerating && resolvedRoom) startFollowUp(repo, clone(), pr, { ...f, signed: signs(pr.baseRefName), logs: failedLogs(withLogs(repo, runs)), facts: factsOf(cfg, resolvedRoom) }, resolvedRoom, poll);
             poll.running.add(key(repo, pr.number));
             if (merges) poll.merging.add(repo.toLowerCase());
             note(poll, at, regenerating ? `conflict follow-up: regenerate job ${regenerating.job} started for ${regenerating.regenerate?.files.join(', ')}, no worker` : startedLine(f, conflicts));
@@ -1968,8 +2024,17 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
     ? [...new Map(RISKS.flatMap((r) => [...cfg.models.levels!.build[r].candidates, ...(cfg.models.levels!.build[r].sized ?? [])]).map((c) => [JSON.stringify(c), c])).values()]
     : [...build.candidates, ...(build.sized ?? [])];
   const { byRisk: _byRisk, ...flatBuild } = build;
-  const cap = admitted(poll, { build: { ...flatBuild, candidates: allCandidates } });
-  const room = cap.limit - poll.running.size;
+  const repoSession = sessionOf(cfg.watch, repo, cfg.session);
+  const routineCandidates = cfg.models.levels?.build.routine.candidates ?? build.candidates;
+  const colabFree = planColabRoutine({
+    risk: 'routine',
+    candidates: routineCandidates,
+    sessionProvider: repoSession,
+    pool: poll.colabPool,
+    hasRunningColabJob: poll.jobs.some((j) => j.sessionProvider === 'colab' && !j.handled && poll.running.has(live(j))),
+  }).eligible;
+  const cap = admitted(poll, { build: { ...flatBuild, candidates: allCandidates }, session: repoSession });
+  const room = Math.max(cap.limit - poll.running.size, colabFree ? 1 : 0);
   if (room < 1) {
     poll.issuesRead.delete(repo.toLowerCase());
     if (queued.length) poll.issuesRead.delete(QUEUE_READ);
@@ -2052,7 +2117,11 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
   readyComments(repo, issues, skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), { labelled, trusted, ready }, poll);
   for (const { number, reason } of skipped) {
     // An area's room (it waits for room under area ...) holds no scheduled run, which counts in no area: its issue is read again at the next read.
-    if (reason === `it waits for ${limit.waits}`) waiting(true);
+    if (reason === `it waits for ${limit.waits}`) {
+      waiting(true);
+      poll.issuesRead.delete(repo.toLowerCase());
+      if (queued.length) poll.issuesRead.delete(QUEUE_READ);
+    }
     const i = issues.find((i) => i.number === number), c = candidates.find((c) => c.number === number);
     if (i && c) waits(i, tier(c), reason);
   }
@@ -2076,14 +2145,15 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
       const retry = retried(issue);
       const levelBuild = cfg.models.levels?.build[risk] ?? build;
       const own = risky || retry ? levelBuild : buildFor(levelBuild, sized);
-      if (own !== levelBuild && !own.candidates.some((c) => runs(c.agent, poll.cfg.workerPermissionMode) && !poll.refused.has(c.agent))) {
+      if (own !== levelBuild && !own.candidates.some((c) => (risk === 'routine' && isColabCandidate(c)) || (c.agent !== 'opencode' && runs(c.agent, poll.cfg.workerPermissionMode) && !poll.refused.has(c.agent)))) {
         poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
         return hold(`not picked: models.build names no size ${sized} candidate whose agent runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode} and has not refused one since the watcher started`);
       }
       // Critical work and a retry that find the first candidate taken by an earlier start of this poll wait alone, as held ones do:
       // they hold neither a leftover run (hostWaits, which admitted() adds) nor a scheduled run (readyWaits).
       const first = risky || retry;
-      const now = (first ? hostRoom : admitted)(poll, { build: own, risk, ...(risky ? { critical: true } : {}), ...(retry ? { retry: true } : {}) });
+      const issueRole: Role = { build: own, risk, session: repoSession, ...(risky ? { critical: true } : {}), ...(retry ? { retry: true } : {}) };
+      const now = (first ? hostRoom : admitted)(poll, issueRole);
       const limit = now.fits ? scopeHeld(poll, repo, true, candidate.files) : null;
       if (!now.fits || limit) {
         // An area's room holds no scheduled run, which counts in no area: its issue is read again at the next read.
@@ -2101,15 +2171,36 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
       const has = item.labels.map((l) => l.name.toLowerCase());
       const claimed = [names.session, names.needsHuman].find((l) => has.includes(l.toLowerCase()));
       if (claimed || (issue.queued === undefined && !has.includes(ready.toLowerCase()))) return hold(`not started: ${claimed ? `it has ${claimed}` : `it no longer has ${ready}`}`, null);
+      // Re-check Risk from the freshly read body so an issue upgraded to elevated/critical never starts on Colab.
+      const freshRisk = issueRisk(item.body);
+      const freshRisky = freshRisk === 'critical';
+      const freshLevelBuild = cfg.models.levels?.build[freshRisk] ?? build;
+      const freshOwn = freshRisky || retry ? freshLevelBuild : buildFor(freshLevelBuild, size(item.body));
+      const effectiveRole: Role = { build: freshOwn, risk: freshRisk, session: repoSession, ...(freshRisky ? { critical: true } : {}), ...(retry ? { retry: true } : {}) };
+      const candidateRoom = freshRisk === risk ? now : (freshRisky || retry ? hostRoom : admitted)(poll, effectiveRole);
+      if (!candidateRoom.fits) {
+        poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
+        return hold(`not picked: it waits for room under the worker cap`);
+      }
       const comments = trackerOf(repo).comments(repo, n, false);
       // A retry continues the branch its retried worker pushed, also after the issue's title or labels changed, while it is there.
       const pushed = retriedBranch(comments, poll.self ?? '', n);
       const kept = pushed !== undefined && headOf({ repo, branch: pushed }) !== null ? pushed : undefined;
-      const brief = workerBrief({ repo, number: n, title: item.title, labels: item.labels.map((l) => l.name), base, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8'), kept, facts: factsOf(cfg, now) });
+      // Verify trust/brief before provisioning any Colab GPU session so untrusted issues never start a VM.
+      if (!workerBrief({ repo, number: n, title: item.title, labels: item.labels.map((l) => l.name), base, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8'), kept, facts: '' })) {
+        return hold(`not started: ${bodyToOwner(repo, n, item, ready, issue.queued !== undefined)}`, null);
+      }
+      // Provision Colab only after every eligibility, scope, label, trust and fresh risk check has passed.
+      const resolvedNow = resolveRoomBeforeStart(poll, candidateRoom, effectiveRole);
+      if (!resolvedNow.fits) {
+        poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
+        return hold(`not picked: it waits for room under the worker cap`);
+      }
+      const brief = workerBrief({ repo, number: n, title: item.title, labels: item.labels.map((l) => l.name), base, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8'), kept, facts: factsOf(cfg, resolvedNow) });
       if (!brief) return hold(`not started: ${bodyToOwner(repo, n, item, ready, issue.queued !== undefined)}`, null);
       // Else the issue's branch, continued where an earlier worker pushed it; a new branch starts from the default branch.
       const fresh = kept === undefined && headOf({ repo, branch: brief.branch }) === null;
-      const job = startWorker(clone(), brief.text, { repo, branch: brief.branch, issue: n, ready, files: candidate.files, ...(issue.queued === undefined ? {} : { queued: true }) }, fresh ? base : undefined, now, poll);
+      const job = startWorker(clone(), brief.text, { repo, branch: brief.branch, issue: n, ready, files: candidate.files, ...(issue.queued === undefined ? {} : { queued: true }) }, fresh ? base : undefined, resolvedNow, poll);
       poll.running.add(live(job));
       record({ event: 'claimed', at: job.started, repo, issue: n, pr: null }, `${repo}#${n}`);
       let claim = '';
@@ -3008,11 +3099,12 @@ function continueLimited(poll: Poll) {
   for (const job of waiting) {
     const at = `${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}`;
     // The candidate continue starts the new run on, which a refusal (exit 3) names.
-    let c: Candidate | null = null;
+    let c: AnyCandidate | null = null;
     const role = job.role ?? { build: poll.cfg.models.build };
     try {
       // No agent is left to continue on before a restart: it ends as failed, as a continue that fails.
-      if (role.build.candidates.every((x) => poll.refused.has(x.agent))) throw new Error(`every candidate's agent refused a worker since the watcher started: ${[...new Set(role.build.candidates.map((x) => x.agent))].join(', ')}`);
+      const hosted = nonColabCandidates(role.build.candidates);
+      if (hosted.length > 0 && hosted.every((x) => poll.refused.has(x.agent))) throw new Error(`every candidate's agent refused a worker since the watcher started: ${[...new Set(hosted.map((x) => x.agent))].join(', ')}`);
       // A provider the guard does not cover runs no worker, a continued one neither; the job waits until it is guarded. A repository
       // whose config this poll did not read gets its providers from the user and local config, the only layers that set them.
       let open = poll.unguarded.get(job.repo.toLowerCase());
@@ -3026,12 +3118,13 @@ function continueLimited(poll: Poll) {
       if (open !== null) { note(poll, at, `worker ${job.job} waits to continue after its usage limit: ${open}`); continue; }
       // A set-aside conflict follow-up held its repository's turn no more: it waits for a conflict follow-up that runs there.
       if (job.waitedOut && job.conflict && poll.merging.has(job.repo.toLowerCase())) { note(poll, at, `worker ${job.job} waits to continue after its usage limit: a conflict follow-up runs in ${job.repo}`); continue; }
-      const room = admitted(poll, role);
+      const room = admitted(poll, { ...role, disallowColab: true });
       if (!room.fits || !room.candidate) { note(poll, at, `worker ${job.job} waits to continue after its usage limit: ${room.line}`); continue; }
       c = room.candidate;
       const begun = Date.now();
       const caps = capabilitiesOf(job.sessionProvider, c.agent);
-      const picked = pickedAccountOf(poll, c, room.usage, caps);
+      const roomUsage = 'usage' in room ? room.usage : undefined;
+      const picked = c.agent === 'opencode' ? null : pickedAccountOf(poll, { agent: c.agent, model: c.model, ...(c.effort === undefined ? {} : { effort: c.effort }) }, roomUsage, caps);
       const out = provider(job.sessionProvider, 'continue', job.job, ...workerArgs(c, poll.cfg.workerPermissionMode, caps), ...pluginArgs(caps), ...accountArgs(picked), ...sandboxArgs(job.sessionProvider, poll.cfg.sandbox)) as { job: string; worktree?: unknown; aside?: unknown; left?: unknown };
       const now = Date.now();
       const next: Job = { ...job, job: out.job, first: job.first ?? job.job, agent: c.agent, model: c.model, begun: new Date(now).toISOString(), waited: (job.waited ?? []).map((w) => ({ ...w })), version: VERSION };
@@ -3058,7 +3151,7 @@ function continueLimited(poll: Poll) {
       } catch (e) { note(poll, at, `worker ${out.job}: after its continue: ${message(e)}`, 'warn'); }
     } catch (e) {
       // Exit 3: the candidate's agent refused the worker's mode, its CLI's version or a start without the CedarLoom hooks, or the sandbox cannot run it, and the worktree stayed with the job; it waits for the next candidate.
-      if ((e as { status?: unknown }).status === 3 && c) {
+      if ((e as { status?: unknown }).status === 3 && c && c.agent !== 'opencode') {
         poll.refused.set(c.agent, message(e));
         note(poll, at, `worker ${job.job} waits to continue after its usage limit: ${c.agent} refused it: ${message(e)}`);
         continue;
@@ -3342,7 +3435,7 @@ export function cycle(memory: Memory) {
       // pull request withPr reads as done below did work.
       if (s.refused) {
         job.refused = true;
-        if (job.agent && (job.pr === undefined || job.followUp)) memory.refused.set(job.agent, escaped(s.reason ?? 'refused its work'));
+        if (job.agent && job.agent !== 'opencode' && (job.pr === undefined || job.followUp)) memory.refused.set(job.agent, escaped(s.reason ?? 'refused its work'));
       }
       // A running worker's usage of each metric switched on, for list; it is capped once one passes its cap in force. Unreadable tokens
       // never do, and keep the last usage read; minutes is its active time. The owner's cap marks only a job it applies to while it runs.
@@ -3559,7 +3652,7 @@ export function cycle(memory: Memory) {
   // row; any other end clears them. The NO_RESULT_ENDS-th holds the agent's starts for an hour (admitted).
   const noResult = (memory.noResult ??= new Map());
   for (const [job, s] of ends) {
-    if (!job.handled || !job.agent) continue;
+    if (!job.handled || !job.agent || job.agent === 'opencode') continue;
     const was = noResult.get(job.agent) ?? { ends: 0, until: 0 };
     const count = crashed(job, s) && (job.pr === undefined || job.followUp === true) ? was.ends + 1 : 0;
     if (count < NO_RESULT_ENDS) { noResult.set(job.agent, { ...was, ends: count }); continue; }
@@ -3582,7 +3675,17 @@ export function cycle(memory: Memory) {
   readHeads(repos, memory);
   const queueDue = asked || Date.now() - (memory.issuesRead.get(QUEUE_READ) ?? 0) >= ALERT_POLL;
   if (queueDue) memory.issuesRead.set(QUEUE_READ, Date.now());
-  const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, jobs, caps, takes: taken, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(repos, memory) : new Map(), started: {}, handled: [], pulls: new Map() };
+  const sharedColabConfig = join(DIR, '..', 'session', 'colab', 'sessions', `${COLAB_POOL_SESSION}.json`);
+  memory.colabPool ??= emptyColabPool(existsSync(sharedColabConfig) ? COLAB_POOL_SESSION : null);
+  const endedColab = [...ends.entries()].filter(([j]) => j.handled && j.sessionProvider === 'colab');
+  const endedColabSessions = endedColab.map(([j]) => j.colabSession ?? '').filter(Boolean);
+  syncColabPool(memory.colabPool, jobs, (j) => running.has(live(j as Job)), endedColabSessions, existsSync(sharedColabConfig));
+  // When a Colab job finishes cleanly leaving a warm session, clear issuesRead so waiting routine issues are picked on this poll.
+  if (endedColab.some(([, s]) => s.status === 'done') && memory.colabPool.session) {
+    for (const [repo] of repos) memory.issuesRead.delete(repo.toLowerCase());
+    memory.issuesRead.delete(QUEUE_READ);
+  }
+  const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, jobs, caps, takes: taken, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(repos, memory) : new Map(), started: {}, handled: [], pulls: new Map(), colabPool: memory.colabPool, waitingRoutine: 0 };
   // The repositories whose poll failed: the change probe keeps reading their pull requests.
   const unread: string[] = [];
   for (const [repo, path] of repos) {
@@ -3608,6 +3711,17 @@ export function cycle(memory: Memory) {
   continueLimited(poll);
   startAll(poll);
   try { pollLeftover(poll, repos); } catch (e) { note(poll, 'leftover run', message(e), 'error'); }
+  const runningColabJobs = jobs.filter((j) => j.sessionProvider === 'colab' && !j.handled && running.has(live(j))).length;
+  const reaped = reapIdleColabSession({
+    pool: memory.colabPool,
+    runningColabJobs,
+    waitingRoutineJobs: poll.waitingRoutine,
+    stopSession: (name) => {
+      try { provider('colab', 'stop-session', name); return { ok: true }; } catch (e) { return { ok: false, reason: message(e) }; }
+    },
+  });
+  if (reaped.action === 'stopped') log(`colab: stopped idle routine session ${reaped.session}`);
+  else if (reaped.action === 'stop-failed') log(`colab: could not stop idle routine session ${reaped.session}: ${reaped.reason}`, 'warn');
   writeJson(JOBS, jobs);
   writePulls(cfg, repos, poll.pulls, memory.discovered);
   try { pruneCaps(jobs); } catch (e) { note(poll, 'caps', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
@@ -4266,6 +4380,13 @@ function stop() {
   const active = jobs.filter((j) => !j.handled && !kept.includes(j));
   const workers = active.map(stopOne);
   if (active.length) writeJson(JOBS, jobs);
+  // Stop any warm idle pooled Colab session so `cedarloom stop` never leaves a GPU VM burning units.
+  const sharedColabConfig = join(DIR, '..', 'session', 'colab', 'sessions', `${COLAB_POOL_SESSION}.json`);
+  if (existsSync(sharedColabConfig)) {
+    try { provider('colab', 'stop-session', COLAB_POOL_SESSION); } catch (e) {
+      notStopped.push({ job: COLAB_POOL_SESSION, repo: 'colab', message: message(e) });
+    }
+  }
   if (notStopped.length) process.exitCode = 1;
   const leftover = stopLeftover('cedarloom stop');
   return { watcher, ...(service === undefined ? {} : { service }), workers, notStopped, kept: kept.map((j) => ({ job: j.job, repo: j.repo, ...(j.pr === undefined ? {} : { pr: j.pr }) })), ...(leftover ? { leftover } : {}) };

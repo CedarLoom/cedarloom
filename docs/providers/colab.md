@@ -34,6 +34,28 @@ Set `session: "colab"` (in JSON: `"session": "colab"`) in your user config, with
 5. **Bundle and host push step (write token never enters the VM):** after OpenCode exits, a zero-token VM step validates `.cedarloom/result.json` and writes a `git bundle` when commits exist ahead of base with no `question`, `reason` or `done`. The host downloads the bundle, mints a fresh single-repository write token (`contents: write`, `pull_requests: write`), pushes `refs/heads/<branch>` from a temporary host bare repository, opens or reuses the pull request via the GitHub REST API, and records `pr` in `.cedarloom/result.json`.
 6. `stop` and every end of a job, failed or not, run `colab stop -s <session>` so units stop burning immediately; `stop` and `cleanup` fail with manual stop instructions if `colab stop` cannot stop the session.
 
+### Routine routing in the watcher
+
+To send routine jobs to Colab first while falling back to your other routine models whenever `colab new` fails, no GPU is free, or the one Colab session is already busy, list the Colab model first under `models.build.routine`:
+
+```json
+{
+  "models": {
+    "build": {
+      "routine": [
+        { "agent": "opencode", "model": "colab/Qwen/Qwen3.6-27B-FP8" },
+        { "agent": "claude", "model": "sonnet", "effort": "medium" }
+      ],
+      "elevated": [{ "agent": "claude", "model": "opus", "effort": "high" }],
+      "critical": [{ "agent": "claude", "model": "opus", "effort": "high" }]
+    }
+  }
+}
+```
+
+- One Colab session (`cedarloom-colab-routine`) serves routine jobs in turn and stays warm while another routine job runs or waits; it stops on the first poll with no routine job running or waiting.
+- Elevated and critical jobs never start on Colab, even if `session: "colab"` is set.
+
 ## What a batch does
 
 1. `colab new --gpu H100`, else `colab new --gpu A100`, under a session name of its own (`cedarloom-batch-<random>`).
