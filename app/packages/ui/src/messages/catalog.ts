@@ -88,6 +88,36 @@ export const MESSAGE_IDS = [
   'ui.cost.section',
   'ui.cost.since',
   'ui.cost.tile',
+  'ui.details.back',
+  'ui.details.github',
+  'ui.details.held.back',
+  'ui.details.held.blockers',
+  'ui.details.held.none',
+  'ui.details.held.reason',
+  'ui.details.held.section',
+  'ui.details.mishap.back',
+  'ui.details.mishap.gone',
+  'ui.details.mishap.proposal',
+  'ui.details.mishap.section',
+  'ui.details.score.calls',
+  'ui.details.score.ci',
+  'ui.details.score.findings',
+  'ui.details.score.followups',
+  'ui.details.score.no-task',
+  'ui.details.score.note',
+  'ui.details.score.outcome',
+  'ui.details.score.part',
+  'ui.details.score.section',
+  'ui.details.score.status',
+  'ui.details.score.time',
+  'ui.details.score.time-clean',
+  'ui.details.score.tokens',
+  'ui.details.score.tokens-total',
+  'ui.details.score.waits',
+  'ui.details.tool.back',
+  'ui.details.tool.none',
+  'ui.details.tool.section',
+  'ui.details.tool.tile',
   'ui.diff',
   'ui.diff.withheld',
   'ui.doctor.check',
@@ -396,6 +426,36 @@ export interface MessagePlaceholders {
   'ui.cost.section': 'period' | 'section';
   'ui.cost.since': 'since';
   'ui.cost.tile': 'tile';
+  'ui.details.back': never;
+  'ui.details.github': never;
+  'ui.details.held.back': never;
+  'ui.details.held.blockers': never;
+  'ui.details.held.none': never;
+  'ui.details.held.reason': never;
+  'ui.details.held.section': 'section';
+  'ui.details.mishap.back': never;
+  'ui.details.mishap.gone': never;
+  'ui.details.mishap.proposal': 'reason' | 'runs' | 'score' | 'surface';
+  'ui.details.mishap.section': 'section';
+  'ui.details.score.calls': 'failed' | 'repeated';
+  'ui.details.score.ci': 'green' | 'red';
+  'ui.details.score.findings': 'blocking' | 'important' | 'minor';
+  'ui.details.score.followups': 'conflicts' | 'followUps' | 'questions';
+  'ui.details.score.no-task': never;
+  'ui.details.score.note': never;
+  'ui.details.score.outcome': 'failure' | 'outcome';
+  'ui.details.score.part': 'part';
+  'ui.details.score.section': 'section';
+  'ui.details.score.status': 'status';
+  'ui.details.score.time': 'hours' | 'phases';
+  'ui.details.score.time-clean': 'hours';
+  'ui.details.score.tokens': 'build' | 'fix' | 'total';
+  'ui.details.score.tokens-total': 'total';
+  'ui.details.score.waits': 'ci' | 'limit' | 'owner' | 'queue';
+  'ui.details.tool.back': never;
+  'ui.details.tool.none': never;
+  'ui.details.tool.section': 'section';
+  'ui.details.tool.tile': 'tile';
   'ui.diff': never;
   'ui.diff.withheld': 'reason';
   'ui.doctor.check': 'id';

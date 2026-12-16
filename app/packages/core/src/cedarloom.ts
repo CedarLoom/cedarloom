@@ -460,11 +460,19 @@ export const TaskRecords = z.array(
       owner: z.array(Span),
       merge: Span.nullable(),
     }),
-    counts: z.object({ followUps: z.int(), conflicts: z.int() }),
+    counts: z.object({
+      ciRed: z.int().nullable().default(null),
+      ciGreen: z.int().nullable().default(null),
+      findings: z.object({ blocking: z.int(), important: z.int(), minor: z.int() }).nullable().default(null),
+      followUps: z.int(),
+      conflicts: z.int(),
+      questions: z.int().nullable().default(null),
+    }),
     jobs: z.array(
       z.object({
         kind: z.string(),
         agent: z.string().nullable(),
+        outcome: z.string().nullable().default(null),
         tokens: z
           .array(
             z.object({
@@ -476,6 +484,7 @@ export const TaskRecords = z.array(
             }),
           )
           .nullable(),
+        calls: z.object({ failed: z.int(), repeated: z.int() }).nullable().default(null),
         // Why it ended failed, timed out, stalled, stopped or capped: its class and the text the watcher logs; since cedarloom 0.38.0.
         reason: z.object({ class: z.string(), text: z.string() }).nullable().default(null),
       }),
@@ -724,6 +733,10 @@ const REPORT_TASK = {
   score: z.number(),
   issue: z.int().positive().nullable(),
   pr: z.int().positive().nullable(),
+  hours: z.number().nullable().optional(),
+  rounds: z.int().nullable().optional(),
+  agent: z.string().nullable().optional(),
+  model: z.string().nullable().optional(),
 };
 
 /**
@@ -739,11 +752,13 @@ export const ReportData = z.object({
       z.object({
         repo: ReportRepo,
         session: z.string(),
+        day: z.iso.date().optional(),
         kind: z.string(),
         name: z.string(),
         agent: z.string(),
         count: z.int(),
         errors: z.int(),
+        repeats: z.int().optional(),
       }),
     ),
     tokens: z.array(
@@ -768,8 +783,8 @@ export type ReportData = z.infer<typeof ReportData>;
 
 /**
  * The Usage report view of a window: per repository its sessions, per repository, day and model the tokens (input, output and
- * cache writes), per repository and call its count and errors, the finished tasks, and, for every repository, the held
- * starts by reason and the mishap causes with how often each was seen.
+ * cache writes), per repository and call its count, errors, repeats, sessions and daily totals, the finished tasks, and,
+ * for every repository, the held starts by reason and the mishap causes with how often each was seen.
  */
 export const Report = z.strictObject({
   sessions: z.array(z.strictObject({ repo: ReportRepo, sessions: z.int() })),
@@ -782,6 +797,9 @@ export const Report = z.strictObject({
       agent: z.string(),
       count: z.int(),
       errors: z.int(),
+      sessions: z.int().optional(),
+      repeats: z.int().optional(),
+      days: z.array(z.strictObject({ day: z.iso.date(), count: z.int(), errors: z.int() })).optional(),
     }),
   ),
   tasks: z.array(z.strictObject(REPORT_TASK)),

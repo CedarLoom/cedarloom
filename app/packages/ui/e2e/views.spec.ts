@@ -1328,8 +1328,8 @@ test('a task opens on its timeline, with tabs of its scores, artifacts and metad
     'https://github.com/acme/site/pull/9',
   );
   await panel.getByRole('tab', { name: 'Scores' }).click();
-  await expect(panel.getByRole('row', { name: /Waiting for you/ })).toContainText('16%');
-  await expect(panel.getByRole('row', { name: /Follow-up and conflict fixes/ })).toContainText('1M');
+  await expect(panel.getByRole('row', { name: /^Waiting for you/ })).toContainText('16%');
+  await expect(panel.getByRole('row', { name: /^Follow-up and conflict fixes/ })).toContainText('1M');
   await panel.getByRole('tab', { name: 'Metadata' }).click();
   await expect(panel.getByRole('tabpanel').locator('tbody tr')).toHaveText([
     'buildcodexgpt-6–none2.9M',
@@ -2533,10 +2533,7 @@ test('the Usage report view sums the window, and the filter narrows all but held
   await expect(tile('Tool error rate')).toContainText('9%');
   await expect(tile('Tokens')).toContainText('2.1M');
   await expect(page.getByRole('row', { name: /No repository/ })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'acme/docs#7' })).toHaveAttribute(
-    'href',
-    'https://github.com/acme/docs/issues/7',
-  );
+  await expect(page.getByRole('link', { name: 'acme/docs#7' })).toHaveAttribute('href', /\/tasks\/scored\?/);
   await expect(page.getByRole('row', { name: /flaky-test/ })).toBeVisible();
   await expect(page.getByRole('row', { name: /old-cause/ })).toHaveCount(0);
   expect(asked).toBe('asked');
@@ -2547,6 +2544,42 @@ test('the Usage report view sums the window, and the filter narrows all but held
   await expect(page.getByRole('row', { name: /No repository/ })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'acme/docs#7' })).toHaveCount(0);
   await expect(page.getByRole('row', { name: /cap/ })).toBeVisible();
+  await accessible(page);
+});
+
+test('details pages open for scored tasks, mishaps, held starts and tool rows with GitHub links', async ({ page }) => {
+  await changesWith(
+    page,
+    { ...machine, ...dashboards, ...kaizenAnswers, 'GET /api/report': () => [200, usageAnswer] },
+    '/cost?tab=usage',
+  );
+  const panel = page.getByRole('main');
+  await panel.getByRole('link', { name: 'acme/docs#7' }).click();
+  await expect(page).toHaveURL(/\/tasks\/scored\?/);
+  await expect(panel.getByRole('link', { name: 'View on GitHub' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/docs/issues/7',
+  );
+  await accessible(page);
+  await page.goBack();
+  await panel.getByRole('link', { name: 'Bash' }).click();
+  await expect(page).toHaveURL(/\/cost\/usage\/call\?/);
+  await expect(panel.getByRole('link', { name: 'View on GitHub' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/site',
+  );
+  await accessible(page);
+  await page.goBack();
+  await panel.getByRole('link', { name: 'cap' }).click();
+  await expect(page).toHaveURL(/\/health\/held\?/);
+  await accessible(page);
+  await page.goto(new URL('/kaizen?tab=mishaps', url).href);
+  await panel.getByRole('link', { name: 'ci-job-red-on-three-pull-requests' }).click();
+  await expect(page).toHaveURL(/\/kaizen\/mishaps\/ci-job-red-on-three-pull-requests/);
+  await expect(panel.getByRole('link', { name: 'View on GitHub' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/app',
+  );
   await accessible(page);
 });
 

@@ -1,4 +1,5 @@
-import { Stack } from '@mantine/core';
+import { Anchor, Stack } from '@mantine/core';
+import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { type MishapRow, mishapRanking, withNamesOf } from './kaizen-measures.ts';
@@ -23,7 +24,7 @@ const SHOWN = 20;
 const rowOf = ({ slug, kind, status, date, week, fortnight, total, days, before, after }: MishapRow) =>
   [
     slug,
-    slug,
+    <Anchor renderRoot={(props) => <Link to="/kaizen/mishaps/$slug" params={{ slug }} {...props} />}>{slug}</Anchor>,
     text('ui.kaizen.kind', { kind: kind.replaceAll(' ', '_') }),
     date === null ? text('ui.kaizen.status', { status }) : text('ui.kaizen.dated', { status, date }),
     String(week),

@@ -117,7 +117,7 @@ msgstr "CedarLoom gibt es als Plugin cedarloom für Claude Code, Codex, Antigrav
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Prüfung} status {Status} run {Lauf} change {Änderung} action {Aktion} subject {Gegenstand} started {Gestartet} operation {Operation} path {Pfad} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} typical {Üblich} timeline {Zeitachse} agent {Agent} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} period {Zeitraum} first_try {Quote beim ersten Versuch} agents {Je Agent} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} variant {Variante} version {CedarLoom-Version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens je gelöster Aufgabe} per_run {Tokens je Lauf} wall {Laufzeit je Lauf} runs {Läufe} scope {Bereich} workers {Worker} open_pulls {Offene Pull Requests} held {Zurückgehaltene Starts} solve_rate {Lösungsquote} interval {95-%-Intervall} scorer {Bewerter} graded {Bewertet} passed {Bestanden} rate {Bestehensquote} label {Urteil} cause {Ursache} surface {Fläche} issue {Issue} days_7 {7 Tage} days_14 {14 Tage} seen {Insgesamt} trend {Letzte 14 Tage} before {Pro Woche davor} after {Pro Woche danach} level {Stufe} line {Zeile} repeats {Anzahl} five_hour {5-Stunden-Nutzung} seven_day {7-Tage-Nutzung} sessions {Sitzungen} name {Name} calls {Aufrufe} errors {Fehler} sightings {Gesehen} count {Anzahl} wait {Wartezeit} queue {Warteschlange} owner {Wartet auf Sie} ci {CI} limit {Nutzungslimit} risk {Risiko} choice {Entscheidung} link {Kommentar} component {Komponente} processes {Prozesse} memory {Speicher} cedarloom_share {Anteil an CedarLoom} cpu {CPU} running {Läuft seit} other {{column}}}"
+msgstr "{column, select, check {Prüfung} status {Status} run {Lauf} change {Änderung} action {Aktion} subject {Gegenstand} started {Gestartet} operation {Operation} path {Pfad} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} typical {Üblich} timeline {Zeitachse} agent {Agent} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} period {Zeitraum} first_try {Quote beim ersten Versuch} agents {Je Agent} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} variant {Variante} version {CedarLoom-Version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens je gelöster Aufgabe} per_run {Tokens je Lauf} wall {Laufzeit je Lauf} runs {Läufe} scope {Bereich} workers {Worker} open_pulls {Offene Pull Requests} held {Zurückgehaltene Starts} solve_rate {Lösungsquote} interval {95-%-Intervall} scorer {Bewerter} graded {Bewertet} passed {Bestanden} rate {Bestehensquote} label {Urteil} cause {Ursache} surface {Fläche} issue {Issue} days_7 {7 Tage} days_14 {14 Tage} seen {Insgesamt} trend {Letzte 14 Tage} before {Pro Woche davor} after {Pro Woche danach} level {Stufe} line {Zeile} repeats {Anzahl} five_hour {5-Stunden-Nutzung} seven_day {7-Tage-Nutzung} sessions {Sitzungen} name {Name} calls {Aufrufe} errors {Fehler} sightings {Gesehen} count {Anzahl} wait {Wartezeit} queue {Warteschlange} owner {Wartet auf Sie} ci {CI} limit {Nutzungslimit} risk {Risiko} choice {Entscheidung} link {Kommentar} component {Komponente} processes {Prozesse} memory {Speicher} cedarloom_share {Anteil an CedarLoom} cpu {CPU} running {Läuft seit} part {Anteil} error_rate {Fehlerrate} date {Datum} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.change.status"
@@ -1206,3 +1206,123 @@ msgstr "Der Watcher hat in den letzten 24 Stunden keine Messwerte gespeichert."
 #. js-lingui-explicit-id
 msgid "ui.resources.idle"
 msgstr "Der Watcher führt gerade keine Worker aus."
+
+#. js-lingui-explicit-id
+msgid "ui.details.github"
+msgstr "Auf GitHub öffnen"
+
+#. js-lingui-explicit-id
+msgid "ui.details.back"
+msgstr "Zurück"
+
+#. js-lingui-explicit-id
+msgid "ui.details.score.section"
+msgstr "{section, select, parts {Punkteanteile} rubric {Fehlgeschlagene Bewertungen} summary {Berichtsdaten} other {{section}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.details.score.part"
+msgstr "{part, select, outcome {Ergebnis} rounds {CI- und Review-Runden} time {Aktive Zeit} tokens {Tokens} efficiency {Tool-Effizienz} other {{part}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.details.score.status"
+msgstr "{status, select, ok {Sauber} deducted {Abzug} unknown {Nicht gemeldet} other {{status}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.details.score.outcome"
+msgstr "{outcome} ({failure})"
+
+#. js-lingui-explicit-id
+msgid "ui.details.score.ci"
+msgstr "{red} rote CI, {green} grüne CI"
+
+#. js-lingui-explicit-id
+msgid "ui.details.score.findings"
+msgstr "{blocking} blockierende, {important} wichtige, {minor} kleine Review-Befunde"
+
+#. js-lingui-explicit-id
+msgid "ui.details.score.followups"
+msgstr "{followUps} Nacharbeiten, {conflicts} Konflikte, {questions} Fragen"
+
+#. js-lingui-explicit-id
+msgid "ui.details.score.time"
+msgstr "{hours} gesamt; gewertete Phasen: {phases}"
+
+#. js-lingui-explicit-id
+msgid "ui.details.score.time-clean"
+msgstr "{hours} gesamt; innerhalb der freien Stunde"
+
+#. js-lingui-explicit-id
+msgid "ui.details.score.waits"
+msgstr "Ausgenommene Wartezeiten: Warteschlange {queue} h, Eigentümer {owner} h, CI {ci} h, Limit {limit} h"
+
+#. js-lingui-explicit-id
+msgid "ui.details.score.tokens"
+msgstr "{total} Tokens (Bau {build}, Nacharbeit {fix})"
+
+#. js-lingui-explicit-id
+msgid "ui.details.score.tokens-total"
+msgstr "{total} Tokens"
+
+#. js-lingui-explicit-id
+msgid "ui.details.score.calls"
+msgstr "{failed} fehlgeschlagene Tool-Aufrufe, {repeated} wiederholte Befehle"
+
+#. js-lingui-explicit-id
+msgid "ui.details.score.no-task"
+msgstr "Vollständige Aufgabenphasen fehlen in cedarloom tasks; gezeigt werden die Berichtsdaten."
+
+#. js-lingui-explicit-id
+msgid "ui.details.score.note"
+msgstr "Einzelpunkte je Anteil fehlen noch in cedarloom tasks --json; oben stehen die Signale der CLI."
+
+#. js-lingui-explicit-id
+msgid "ui.details.mishap.back"
+msgstr "Alle Vorfälle"
+
+#. js-lingui-explicit-id
+msgid "ui.details.mishap.gone"
+msgstr "Diese Vorfallursache steht nicht mehr im Vorfallprotokoll."
+
+#. js-lingui-explicit-id
+msgid "ui.details.mishap.section"
+msgstr "{section, select, trend {Letzte 14 Tage} proposal {Kaizen-Vorschlag} repos {Nach Repository} sightings {Sichtungen} other {{section}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.details.mishap.proposal"
+msgstr "Fläche {surface}, {runs} Läufe, Punkte {score}: {reason}"
+
+#. js-lingui-explicit-id
+msgid "ui.details.held.back"
+msgstr "Alle zurückgestellten Starts"
+
+#. js-lingui-explicit-id
+msgid "ui.details.held.section"
+msgstr "{section, select, ready {Bereites Issue} held {Zurückgestellte Starts} starts {Startreihenfolge} logs {Watcher-Protokollzeilen} other {{section}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.details.held.reason"
+msgstr "Zurückstellungsgrund"
+
+#. js-lingui-explicit-id
+msgid "ui.details.held.blockers"
+msgstr "Blockiert durch"
+
+#. js-lingui-explicit-id
+msgid "ui.details.held.none"
+msgstr "Keine passenden zurückgestellten Starts in der letzten Watcher-Übersicht."
+
+#. js-lingui-explicit-id
+msgid "ui.details.tool.back"
+msgstr "Nutzungsbericht"
+
+#. js-lingui-explicit-id
+msgid "ui.details.tool.section"
+msgstr "{section, select, repos {Nach Repository} days {Nach Tag} other {{section}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.details.tool.tile"
+msgstr "{tile, select, calls {Aufrufe} errors {Fehler} rate {Fehlerrate} sessions {Sitzungen} repeats {Wiederholungen} other {{tile}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.details.tool.none"
+msgstr "Keine Aufrufe für diesen Eintrag im gewählten Zeitraum aufgezeichnet."

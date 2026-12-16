@@ -36,7 +36,7 @@ const task = {
   start: ago(120),
   end: ago(60),
   phases: { queued: null, claimed: null, build: null, push: null, ci: [], review: [], fix: [], owner: [], merge: null },
-  counts: { followUps: 0, conflicts: 0 },
+  counts: { ciRed: null, ciGreen: null, findings: null, followUps: 0, conflicts: 0, questions: null },
   jobs: [],
   score: null,
   shares: { time: {}, tokens: null },
@@ -175,8 +175,12 @@ describe('attention rows of jobs', () => {
   it("gives a failed task's row the failure reason of its last job, and none where it has none", () => {
     const reason = { class: 'no result', text: 'ended failed without a pull request' };
     const tasks = [
-      { ...task, jobs: [{ kind: 'build', agent: 'codex', tokens: null, reason }] },
-      { ...task, issue: 14, jobs: [{ kind: 'build', agent: 'codex', tokens: null, reason: null }] },
+      { ...task, jobs: [{ kind: 'build', agent: 'codex', outcome: null, tokens: null, calls: null, reason }] },
+      {
+        ...task,
+        issue: 14,
+        jobs: [{ kind: 'build', agent: 'codex', outcome: null, tokens: null, calls: null, reason: null }],
+      },
     ];
     expect(attentionItems({ ...calm, tasks }, NOW)).toEqual([
       gaveUp('acme/app#13', 'failed', 'ended failed without a pull request'),

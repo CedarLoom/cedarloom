@@ -592,6 +592,54 @@ const summed = <R>(
   return [...groups.values()];
 };
 
+// Per repository and call: totals, distinct sessions, repeats and per-day counts, oldest day first.
+const callSummaries = (usage: ReportData['scan']['usage']): Report['calls'] => {
+  type Group = {
+    row: ReportData['scan']['usage'][number];
+    count: number;
+    errors: number;
+    repeats: number;
+    sessions: Set<string>;
+    days: Map<string, { count: number; errors: number }>;
+  };
+  const groups = new Map<string, Group>();
+  for (const row of usage) {
+    const key = JSON.stringify([row.repo, row.kind, row.name, row.agent]);
+    const group = groups.get(key) ?? {
+      row,
+      count: 0,
+      errors: 0,
+      repeats: 0,
+      sessions: new Set<string>(),
+      days: new Map(),
+    };
+    group.count += row.count;
+    group.errors += row.errors;
+    group.repeats += row.repeats ?? 0;
+    group.sessions.add(row.session);
+    if (row.day !== undefined) {
+      const day = group.days.get(row.day) ?? { count: 0, errors: 0 };
+      day.count += row.count;
+      day.errors += row.errors;
+      group.days.set(row.day, day);
+    }
+    groups.set(key, group);
+  }
+  return [...groups.values()].map(({ row: { repo, kind, name, agent }, count, errors, repeats, sessions, days }) => ({
+    repo,
+    kind,
+    name,
+    agent,
+    count,
+    errors,
+    sessions: sessions.size,
+    repeats,
+    days: [...days.entries()]
+      .toSorted(([a], [b]) => a.localeCompare(b))
+      .map(([day, { count: c, errors: e }]) => ({ day, count: c, errors: e })),
+  }));
+};
+
 /**
  * The Usage report view of a window from `cedarloom report --json --since <window>`: the scan's rows summed per repository, the
  * tasks of the window itself, and the held starts and mishap causes, each cause with the times it was seen in the window.
@@ -610,28 +658,14 @@ export const report = async (exec: Exec, window: MeasureWindow): Promise<Opened<
     ({ repo, day, model }) => JSON.stringify([repo, day, model]),
     (row) => [row.input_tokens + row.output_tokens + row.cache_creation_input_tokens],
   );
-  const calls = summed(
-    scan.usage,
-    ({ repo, kind, name, agent }) => JSON.stringify([repo, kind, name, agent]),
-    ({ count, errors }) => [count, errors],
-  );
   const from = scan.since?.slice(0, 10) ?? '';
   return {
     ok: true,
     value: {
       sessions: [...sessions].map(([repo, ids]) => ({ repo, sessions: ids.size })),
       tokens: tokens.map(({ row: { repo, day, model }, sums: [sum = 0] }) => ({ repo, day, model, tokens: sum })),
-      calls: calls.map(({ row: { repo, kind, name, agent }, sums: [count = 0, errors = 0] }) => ({
-        repo,
-        kind,
-        name,
-        agent,
-        count,
-        errors,
-      })),
-      tasks: tasks
-        .filter(({ before }) => !before)
-        .map(({ repo, day, outcome, score, issue, pr }) => ({ repo, day, outcome, score, issue, pr })),
+      calls: callSummaries(scan.usage),
+      tasks: tasks.filter(({ before }) => !before).map(({ before: _before, ...task }) => task),
       held,
       mishaps: mishaps.causes.map(({ slug, kind, status, seen }) => ({
         cause: slug,

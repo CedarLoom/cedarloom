@@ -1,5 +1,6 @@
 import type { SetupChecks } from '@cedarloom/core';
 import { Anchor, Box, Group, Paper, SimpleGrid, Stack, Text } from '@mantine/core';
+import { Link } from '@tanstack/react-router';
 import { type ReactNode, useEffect } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
@@ -369,7 +370,9 @@ const Held = ({ starts }: { starts: Watched['held'] }): ReactNode => (
           empty={text('ui.empty')}
           rows={first.map(({ at, reason, time }) => [
             `${at} ${time}`,
-            at,
+            <Anchor renderRoot={(props) => <Link to="/health/held" search={{ at, time, reason }} {...props} />}>
+              {at}
+            </Anchor>,
             <StatusBadge kind="start" status="held">
               {reason}
             </StatusBadge>,

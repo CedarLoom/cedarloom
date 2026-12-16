@@ -23,11 +23,11 @@ const task: Task = {
     owner: [],
     merge: null,
   },
-  counts: { followUps: 0, conflicts: 0 },
-  jobs: [],
-  score: null,
   shares: { time: {}, tokens: null },
   waits: null,
+  jobs: [],
+  score: null,
+  counts: { followUps: 0, conflicts: 0, ciRed: null, ciGreen: null, findings: null, questions: null },
 };
 
 // A task of `outcome` that ended `hours` before NOW.

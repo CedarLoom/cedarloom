@@ -50,7 +50,10 @@ import {
   choicesSearch,
   costSearch,
   flowSearch,
+  heldSearch,
+  scoredTaskSearch,
   tasksSearch,
+  toolCallSearch,
 } from './view-search.ts';
 import type { BoardTab } from './board-tabs.tsx';
 import { useWatchedRepos, type WatchedRepos } from './watched-repos.ts';
@@ -435,6 +438,23 @@ const routeTree = root.addChildren([
       createLazyRoute('/tasks')({ component: () => <Tasks client={useClient()} /> }),
     ),
   ),
+  createRoute({ getParentRoute: () => root, path: '/health/held', validateSearch: heldSearch }).lazy(() =>
+    import('./held-detail.tsx').then(({ HeldDetailView }) =>
+      createLazyRoute('/health/held')({ component: () => <HeldDetailView client={useClient()} /> }),
+    ),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/kaizen/mishaps/$slug' }).lazy(() =>
+    import('./mishap-detail.tsx').then(({ MishapDetailView }) =>
+      createLazyRoute('/kaizen/mishaps/$slug')({
+        component: () => <MishapDetailView client={useClient()} watched={useWatched()} />,
+      }),
+    ),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/tasks/scored', validateSearch: scoredTaskSearch }).lazy(() =>
+    import('./scored-task-detail.tsx').then(({ ScoredTaskDetail }) =>
+      createLazyRoute('/tasks/scored')({ component: () => <ScoredTaskDetail client={useClient()} /> }),
+    ),
+  ),
   // A task's detail keeps the list's filters, so its way back returns to the list as it was.
   createRoute({ getParentRoute: () => root, path: '/tasks/$taskId', validateSearch: tasksSearch }).lazy(() =>
     import('./tasks.tsx').then(({ TaskView }) =>
@@ -444,6 +464,11 @@ const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: '/cost', validateSearch: costSearch }).lazy(() =>
     import('./cost-tabs.tsx').then(({ CostTabs }) =>
       createLazyRoute('/cost')({ component: () => <CostTabs client={useClient()} /> }),
+    ),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/cost/usage/call', validateSearch: toolCallSearch }).lazy(() =>
+    import('./tool-detail.tsx').then(({ ToolDetailView }) =>
+      createLazyRoute('/cost/usage/call')({ component: () => <ToolDetailView client={useClient()} /> }),
     ),
   ),
   createRoute({ getParentRoute: () => root, path: '/flow', validateSearch: flowSearch }).lazy(() =>

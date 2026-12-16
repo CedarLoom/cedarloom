@@ -27,7 +27,7 @@ const task: Task = {
     owner: [span(7.5, 9)],
     merge: { start: at(7.5), end: null },
   },
-  counts: { followUps: 1, conflicts: 0 },
+  counts: { ciRed: null, ciGreen: null, findings: null, followUps: 1, conflicts: 0, questions: null },
   jobs: [],
   score: 90,
   shares: { time: {}, tokens: null },
@@ -141,7 +141,9 @@ const spent = (tokens: number): Task['jobs'] => [
   {
     kind: 'build',
     agent: 'claude-code',
+    outcome: null,
     tokens: [{ model: 'm', account: null, input_tokens: tokens, output_tokens: 0, cache_creation_input_tokens: 0 }],
+    calls: null,
     reason: null,
   },
 ];
@@ -164,7 +166,12 @@ describe('Tasks tiles', () => {
         ran('merged', 80, [green], spent(300)),
         ran('failed', 30, [], spent(50)),
         ran(null, null, [green], spent(10)),
-        ran('merged', 70, [green], [{ kind: 'build', agent: null, tokens: null, reason: null }]),
+        ran(
+          'merged',
+          70,
+          [green],
+          [{ kind: 'build', agent: null, outcome: null, tokens: null, calls: null, reason: null }],
+        ),
       ]),
     ).toEqual({ count: 5, merged: 3, failed: 1, score: 75, green: 0.75, tokens: 200 });
   });

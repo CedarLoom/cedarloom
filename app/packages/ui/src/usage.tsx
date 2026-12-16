@@ -1,5 +1,6 @@
 import type { MeasureWindow } from '@cedarloom/core';
-import { Group, SimpleGrid, Stack, Text } from '@mantine/core';
+import { Anchor, Group, SimpleGrid, Stack, Text } from '@mantine/core';
+import { Link } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { chartColor } from './chart-color.ts';
@@ -10,9 +11,9 @@ import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Scoped } from './repo-scope.tsx';
 import { Section } from './section.tsx';
+import { itemOf } from './starts.tsx';
 import { statusText } from './task.tsx';
 import { numberText, percentText, tokensText } from './task-format.ts';
-import { TaskLink } from './task-link.tsx';
 import { Tiles } from './tiles.tsx';
 import { WindowPicker } from './window-picker.tsx';
 
@@ -97,7 +98,7 @@ const Tokens = ({ usage }: { usage: Usage }): ReactNode => {
 };
 
 // Each tool, skill and subagent summed over the repositories, the most used of each kind first.
-const Calls = ({ calls }: { calls: readonly Call[] }): ReactNode => {
+const Calls = ({ calls, since }: { calls: readonly Call[]; since: MeasureWindow }): ReactNode => {
   const sums = new Map<string, Call>();
   for (const call of calls) {
     const key = JSON.stringify([call.kind, call.name, call.agent]);
@@ -117,19 +118,48 @@ const Calls = ({ calls }: { calls: readonly Call[] }): ReactNode => {
         columns={['kind', 'name', 'agent', 'calls', 'errors']}
         empty={text('ui.empty')}
         rows={[...byKind.values()].flatMap((rows) =>
-          rows
-            .slice(0, TOP)
-            .map(([key, { kind, name, agent, count, errors }]) => [
-              key,
-              kind,
-              name,
-              agent,
-              numberText(count),
-              numberText(errors),
-            ]),
+          rows.slice(0, TOP).map(([key, { kind, name, agent, count, errors }]) => [
+            key,
+            kind,
+            <Anchor
+              key="name"
+              renderRoot={(props) => <Link to="/cost/usage/call" search={{ kind, name, agent, since }} {...props} />}
+            >
+              {name}
+            </Anchor>,
+            agent,
+            numberText(count),
+            numberText(errors),
+          ]),
         )}
       />
     </Section>
+  );
+};
+
+const ScoredTaskLink = ({ task }: { task: Task }): ReactNode => {
+  const number = task.pr ?? task.issue;
+  if (task.repo === null || number === null) return repoText(task.repo);
+  const label = itemOf({ repo: task.repo, number });
+  return (
+    <Anchor
+      renderRoot={(props) => (
+        <Link
+          to="/tasks/scored"
+          search={{
+            repo: task.repo ?? undefined,
+            issue: task.issue ?? undefined,
+            pr: task.pr ?? undefined,
+            day: task.day,
+            outcome: task.outcome,
+            score: task.score,
+          }}
+          {...props}
+        />
+      )}
+    >
+      {label}
+    </Anchor>
   );
 };
 
@@ -143,7 +173,7 @@ const Lowest = ({ tasks }: { tasks: readonly Task[] }): ReactNode => (
         .slice(0, TOP)
         .map((task, index) => [
           String(index),
-          <TaskLink key="task" repo={task.repo} issue={task.issue} pr={task.pr} fallback={repoText(task.repo)} />,
+          <ScoredTaskLink key="task" task={task} />,
           task.day,
           statusText(task.outcome),
           numberText(task.score),
@@ -159,7 +189,13 @@ const Unscoped = ({ held, mishaps }: Pick<Usage, 'held' | 'mishaps'>): ReactNode
       <Listing
         columns={['reason', 'count']}
         empty={text('ui.empty')}
-        rows={held.map(({ reason, count }) => [reason, reason, numberText(count)])}
+        rows={held.map(({ reason, count }) => [
+          reason,
+          <Anchor key="reason" renderRoot={(props) => <Link to="/health/held" search={{ reason }} {...props} />}>
+            {reason}
+          </Anchor>,
+          numberText(count),
+        ])}
       />
     </Section>
     <Section title={text('ui.usage.section', { section: 'mishaps' })}>
@@ -170,14 +206,33 @@ const Unscoped = ({ held, mishaps }: Pick<Usage, 'held' | 'mishaps'>): ReactNode
           .filter(({ seen }) => seen > 0)
           .toSorted((a, b) => b.seen - a.seen)
           .slice(0, TOP)
-          .map(({ cause, kind, status, seen }) => [cause, cause, kind, status, numberText(seen)])}
+          .map(({ cause, kind, status, seen }) => [
+            cause,
+            <Anchor
+              key="cause"
+              renderRoot={(props) => <Link to="/kaizen/mishaps/$slug" params={{ slug: cause }} {...props} />}
+            >
+              {cause}
+            </Anchor>,
+            kind,
+            status,
+            numberText(seen),
+          ])}
       />
     </Section>
   </SimpleGrid>
 );
 
 // The window's figures of the kept repositories; rows without a repository count only while no filter is on.
-const Measured = ({ usage, kept }: { usage: Usage; kept: (repo: string | null) => boolean }): ReactNode => {
+const Measured = ({
+  usage,
+  since,
+  kept,
+}: {
+  usage: Usage;
+  since: MeasureWindow;
+  kept: (repo: string | null) => boolean;
+}): ReactNode => {
   const scoped = {
     ...usage,
     sessions: usage.sessions.filter(({ repo }) => kept(repo)),
@@ -189,7 +244,7 @@ const Measured = ({ usage, kept }: { usage: Usage; kept: (repo: string | null) =
     <Stack gap="xl">
       <UsageTiles usage={scoped} />
       <Tokens usage={scoped} />
-      <Calls calls={scoped.calls} />
+      <Calls calls={scoped.calls} since={since} />
       <Lowest tasks={scoped.tasks} />
       <Unscoped held={usage.held} mishaps={usage.mishaps} />
     </Stack>
@@ -220,7 +275,9 @@ export const UsageView = ({ client }: { client: Api }): ReactNode => {
         request={() => client.GET('/api/report', { params: { query: { since } } })}
         every={REFRESH_MS}
       >
-        {(usage) => <Scoped refs={refsOf(usage)}>{(keep) => <Measured usage={usage} kept={keep} />}</Scoped>}
+        {(usage) => (
+          <Scoped refs={refsOf(usage)}>{(keep) => <Measured usage={usage} since={since} kept={keep} />}</Scoped>
+        )}
       </Load>
     </Stack>
   );

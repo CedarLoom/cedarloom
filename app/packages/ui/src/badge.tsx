@@ -105,6 +105,7 @@ const LOOKS = {
   },
   watch: { active: ['ok', Play], paused: ['warn', CirclePause] },
   phase: { slow: ['warn', TriangleAlert] },
+  score: { ok: ['ok', Check], deducted: ['warn', TriangleAlert], unknown: ['neutral', Minus] },
   level: { error: ['bad', X], warn: ['warn', TriangleAlert], info: ['neutral', Info], debug: ['neutral', Minus] },
   risk: { routine: ['neutral', Minus], elevated: ['warn', TriangleAlert], critical: ['bad', X] },
   ask: { balanced: ['neutral', Hand], auto: ['accent', Play], bypass: ['warn', TriangleAlert] },

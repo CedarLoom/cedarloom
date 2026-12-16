@@ -441,6 +441,9 @@
           "cedarloom_share": ["Anteil an CedarLoom"],
           "cpu": ["CPU"],
           "running": ["Läuft seit"],
+          "part": ["Anteil"],
+          "error_rate": ["Fehlerrate"],
+          "date": ["Datum"],
           "other": [["column"]]
         }
       ]
@@ -495,6 +498,142 @@
           "merges": ["Gemergte Änderungen"],
           "per_merged": ["Tokens je gemergter Änderung"],
           "other": ["Quote beim ersten Versuch"]
+        }
+      ]
+    ],
+    "ui.details.back": ["Zurück"],
+    "ui.details.github": ["Auf GitHub öffnen"],
+    "ui.details.held.back": ["Alle zurückgestellten Starts"],
+    "ui.details.held.blockers": ["Blockiert durch"],
+    "ui.details.held.none": ["Keine passenden zurückgestellten Starts in der letzten Watcher-Übersicht."],
+    "ui.details.held.reason": ["Zurückstellungsgrund"],
+    "ui.details.held.section": [
+      [
+        "section",
+        "select",
+        {
+          "ready": ["Bereites Issue"],
+          "held": ["Zurückgestellte Starts"],
+          "starts": ["Startreihenfolge"],
+          "logs": ["Watcher-Protokollzeilen"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.details.mishap.back": ["Alle Vorfälle"],
+    "ui.details.mishap.gone": ["Diese Vorfallursache steht nicht mehr im Vorfallprotokoll."],
+    "ui.details.mishap.proposal": [
+      "Fläche ",
+      ["surface"],
+      ", ",
+      ["runs"],
+      " Läufe, Punkte ",
+      ["score"],
+      ": ",
+      ["reason"]
+    ],
+    "ui.details.mishap.section": [
+      [
+        "section",
+        "select",
+        {
+          "trend": ["Letzte 14 Tage"],
+          "proposal": ["Kaizen-Vorschlag"],
+          "repos": ["Nach Repository"],
+          "sightings": ["Sichtungen"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.details.score.calls": [["failed"], " fehlgeschlagene Tool-Aufrufe, ", ["repeated"], " wiederholte Befehle"],
+    "ui.details.score.ci": [["red"], " rote CI, ", ["green"], " grüne CI"],
+    "ui.details.score.findings": [
+      ["blocking"],
+      " blockierende, ",
+      ["important"],
+      " wichtige, ",
+      ["minor"],
+      " kleine Review-Befunde"
+    ],
+    "ui.details.score.followups": [
+      ["followUps"],
+      " Nacharbeiten, ",
+      ["conflicts"],
+      " Konflikte, ",
+      ["questions"],
+      " Fragen"
+    ],
+    "ui.details.score.no-task": [
+      "Vollständige Aufgabenphasen fehlen in cedarloom tasks; gezeigt werden die Berichtsdaten."
+    ],
+    "ui.details.score.note": [
+      "Einzelpunkte je Anteil fehlen noch in cedarloom tasks --json; oben stehen die Signale der CLI."
+    ],
+    "ui.details.score.outcome": [["outcome"], " (", ["failure"], ")"],
+    "ui.details.score.part": [
+      [
+        "part",
+        "select",
+        {
+          "outcome": ["Ergebnis"],
+          "rounds": ["CI- und Review-Runden"],
+          "time": ["Aktive Zeit"],
+          "tokens": ["Tokens"],
+          "efficiency": ["Tool-Effizienz"],
+          "other": [["part"]]
+        }
+      ]
+    ],
+    "ui.details.score.section": [
+      [
+        "section",
+        "select",
+        {
+          "parts": ["Punkteanteile"],
+          "rubric": ["Fehlgeschlagene Bewertungen"],
+          "summary": ["Berichtsdaten"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.details.score.status": [
+      [
+        "status",
+        "select",
+        { "ok": ["Sauber"], "deducted": ["Abzug"], "unknown": ["Nicht gemeldet"], "other": [["status"]] }
+      ]
+    ],
+    "ui.details.score.time": [["hours"], " gesamt; gewertete Phasen: ", ["phases"]],
+    "ui.details.score.time-clean": [["hours"], " gesamt; innerhalb der freien Stunde"],
+    "ui.details.score.tokens": [["total"], " Tokens (Bau ", ["build"], ", Nacharbeit ", ["fix"], ")"],
+    "ui.details.score.tokens-total": [["total"], " Tokens"],
+    "ui.details.score.waits": [
+      "Ausgenommene Wartezeiten: Warteschlange ",
+      ["queue"],
+      " h, Eigentümer ",
+      ["owner"],
+      " h, CI ",
+      ["ci"],
+      " h, Limit ",
+      ["limit"],
+      " h"
+    ],
+    "ui.details.tool.back": ["Nutzungsbericht"],
+    "ui.details.tool.none": ["Keine Aufrufe für diesen Eintrag im gewählten Zeitraum aufgezeichnet."],
+    "ui.details.tool.section": [
+      ["section", "select", { "repos": ["Nach Repository"], "days": ["Nach Tag"], "other": [["section"]] }]
+    ],
+    "ui.details.tool.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "calls": ["Aufrufe"],
+          "errors": ["Fehler"],
+          "rate": ["Fehlerrate"],
+          "sessions": ["Sitzungen"],
+          "repeats": ["Wiederholungen"],
+          "other": [["tile"]]
         }
       ]
     ],

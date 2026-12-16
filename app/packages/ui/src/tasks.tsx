@@ -9,6 +9,8 @@ import { focused, Load } from './load.tsx';
 import { text } from './message.ts';
 import type { ScopeSearch } from './repo-filter.ts';
 import { Scoped } from './repo-scope.tsx';
+import { useRecentRubricFailures } from './score-breakdown.tsx';
+import { matchingRubricFailures } from './score-parts.ts';
 import { ShowAll } from './show-all.tsx';
 import { itemOf } from './starts.tsx';
 import { statusText, TaskDetail } from './task.tsx';
@@ -208,9 +210,21 @@ const Opened = ({ tasks, client }: { tasks: Task[]; client: Api }): ReactNode =>
   const [now] = useState(Date.now);
   const { taskId } = useParams({ from: '/tasks/$taskId' });
   const navigate = useNavigate();
+  const failed = useRecentRubricFailures(client);
   const back = (): void => void navigate({ to: '/tasks', search: true, state: { task: taskId } });
   const task = tasks.find((one) => keyOf(one) === taskId);
-  if (task !== undefined) return <TaskDetail task={task} tasks={tasks} now={now} back={back} client={client} />;
+  if (task !== undefined) {
+    return (
+      <TaskDetail
+        task={task}
+        tasks={tasks}
+        now={now}
+        back={back}
+        client={client}
+        rubricFailed={matchingRubricFailures(task, failed)}
+      />
+    );
+  }
   return (
     <Stack align="flex-start">
       <Button variant="subtle" onClick={back} ref={focused}>

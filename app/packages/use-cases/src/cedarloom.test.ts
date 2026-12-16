@@ -315,30 +315,75 @@ describe('the refusals', () => {
   });
 });
 
+const EXPECTED_REPORT = {
+  sessions: [
+    { repo: 'acme/site', sessions: 2 },
+    { repo: null, sessions: 1 },
+  ],
+  tokens: [
+    { repo: 'acme/site', day: '2026-12-08', model: 'opus', tokens: 137 },
+    { repo: null, day: '2026-12-09', model: 'gpt-6', tokens: 55 },
+  ],
+  calls: [
+    {
+      repo: 'acme/site',
+      kind: 'tool',
+      name: 'Bash',
+      agent: 'claude',
+      count: 8,
+      errors: 1,
+      sessions: 2,
+      repeats: 1,
+      days: [
+        { day: '2026-12-08', count: 5, errors: 1 },
+        { day: '2026-12-09', count: 3, errors: 0 },
+      ],
+    },
+    {
+      repo: 'acme/site',
+      kind: 'skill',
+      name: 'daily',
+      agent: 'claude',
+      count: 1,
+      errors: 0,
+      sessions: 1,
+      repeats: 0,
+      days: [{ day: '2026-12-08', count: 1, errors: 0 }],
+    },
+    {
+      repo: null,
+      kind: 'tool',
+      name: 'Read',
+      agent: 'codex',
+      count: 2,
+      errors: 0,
+      sessions: 1,
+      repeats: 0,
+      days: [{ day: '2026-12-09', count: 2, errors: 0 }],
+    },
+  ],
+  tasks: [
+    {
+      repo: 'acme/site',
+      day: '2026-12-08',
+      outcome: 'merged',
+      score: 64.5,
+      issue: 7,
+      pr: 9,
+      hours: 5.5,
+      rounds: 1,
+      agent: 'claude',
+      model: 'opus',
+    },
+  ],
+  held: [{ reason: 'cap', count: 2 }],
+  mishaps: [{ cause: 'flaky-test', kind: 'failure', status: 'accepted', seen: 2 }],
+};
+
 describe('the usage report of cedarloom report --json', () => {
   it('sums sessions, tokens and calls per repository, keeps the tasks of the window and counts the mishaps seen in it', async () => {
     const { exec, ran } = fake({ 'cedarloom report --json --since 7d': printed(recorded('report.json')) });
-    expect(await report(exec, '7d')).toEqual({
-      ok: true,
-      value: {
-        sessions: [
-          { repo: 'acme/site', sessions: 2 },
-          { repo: null, sessions: 1 },
-        ],
-        tokens: [
-          { repo: 'acme/site', day: '2026-12-08', model: 'opus', tokens: 137 },
-          { repo: null, day: '2026-12-09', model: 'gpt-6', tokens: 55 },
-        ],
-        calls: [
-          { repo: 'acme/site', kind: 'tool', name: 'Bash', agent: 'claude', count: 8, errors: 1 },
-          { repo: 'acme/site', kind: 'skill', name: 'daily', agent: 'claude', count: 1, errors: 0 },
-          { repo: null, kind: 'tool', name: 'Read', agent: 'codex', count: 2, errors: 0 },
-        ],
-        tasks: [{ repo: 'acme/site', day: '2026-12-08', outcome: 'merged', score: 64.5, issue: 7, pr: 9 }],
-        held: [{ reason: 'cap', count: 2 }],
-        mishaps: [{ cause: 'flaky-test', kind: 'failure', status: 'accepted', seen: 2 }],
-      },
-    });
+    expect(await report(exec, '7d')).toEqual({ ok: true, value: EXPECTED_REPORT });
     expect(ran).toEqual(['cedarloom report --json --since 7d']);
   });
 });

@@ -7,6 +7,9 @@ import { chartColor } from './chart-color.ts';
 import { Empty, Listing } from './listing.tsx';
 import { focused } from './load.tsx';
 import { language, text } from './message.ts';
+import type { components } from './openapi.d.ts';
+import { ScoreBreakdown } from './score-breakdown.tsx';
+import { taskGithubLinks } from './score-parts.ts';
 import { ScoreTask } from './score-task.tsx';
 import { Section } from './section.tsx';
 import { itemOf } from './starts.tsx';
@@ -206,8 +209,18 @@ const Metadata = ({ task }: { task: Task }): ReactNode => (
 );
 
 const TABS = ['timeline', 'scores', 'artifacts', 'metadata'] as const;
+type TaskTab = (typeof TABS)[number];
+type RubricFailure = components['schemas']['RubricScores']['failed'][number];
 
-type Detail = { task: Task; tasks: readonly Task[]; now: number; back: () => void; client: Api };
+type Detail = {
+  task: Task;
+  tasks: readonly Task[];
+  now: number;
+  back: () => void;
+  client: Api;
+  defaultTab?: TaskTab;
+  rubricFailed?: readonly RubricFailure[];
+};
 
 // The actions on a task's page: adding an issue to a bench suite, and scoring an issue or pull request.
 const TaskActions = ({ task, client }: { task: Task; client: Api }): ReactNode => {
@@ -222,25 +235,46 @@ const TaskActions = ({ task, client }: { task: Task; client: Api }): ReactNode =
   );
 };
 
+const TaskHeader = ({ task, back, client }: { task: Task; back: () => void; client: Api }): ReactNode => {
+  const links = taskGithubLinks(task);
+  const primaryGithub = links.pr ?? links.issue ?? links.repo;
+  return (
+    <>
+      {/* The button that opened the task is gone: focus moves into the task. */}
+      <Button variant="subtle" onClick={back} ref={focused}>
+        {text('ui.tasks.back')}
+      </Button>
+      <Group gap="md" align="center">
+        <Title order={2}>{itemOf({ repo: task.repo, number: task.issue ?? task.pr })}</Title>
+        {primaryGithub !== null && <Anchor href={primaryGithub}>{text('ui.details.github')}</Anchor>}
+      </Group>
+      <StatusBadge kind="outcome" status={statusOf(task)}>
+        {statusText(statusOf(task))}
+      </StatusBadge>
+      <TaskActions task={task} client={client} />
+    </>
+  );
+};
+
 /**
  * A task's outcome and, for a task of an issue or pull request, the actions to add it to a bench suite or score it,
  * then tabs of its timeline, scores, artifacts and metadata; its phase times compare with those of `tasks`; `back`
  * returns to the list.
  */
-export const TaskDetail = ({ task, tasks, now, back, client }: Detail): ReactNode => {
+export const TaskDetail = ({
+  task,
+  tasks,
+  now,
+  back,
+  client,
+  defaultTab = 'timeline',
+  rubricFailed = [],
+}: Detail): ReactNode => {
   const hours = hoursToMerge(task);
   return (
     <Stack align="flex-start">
-      {/* The button that opened the task is gone: focus moves into the task. */}
-      <Button variant="subtle" onClick={back} ref={focused}>
-        {text('ui.tasks.back')}
-      </Button>
-      <Title order={2}>{itemOf({ repo: task.repo, number: task.issue ?? task.pr })}</Title>
-      <StatusBadge kind="outcome" status={statusOf(task)}>
-        {statusText(statusOf(task))}
-      </StatusBadge>
-      <TaskActions task={task} client={client} />
-      <Tabs defaultValue="timeline" w="100%">
+      <TaskHeader task={task} back={back} client={client} />
+      <Tabs defaultValue={defaultTab} w="100%">
         <Tabs.List>
           {TABS.map((tab) => (
             <Tabs.Tab key={tab} value={tab}>
@@ -252,7 +286,7 @@ export const TaskDetail = ({ task, tasks, now, back, client }: Detail): ReactNod
           <Lanes task={task} now={now} />
         </Tabs.Panel>
         <Tabs.Panel value="scores" pt="md">
-          <Stack>
+          <Stack gap="lg">
             <Text>
               {text('ui.tasks.summary', {
                 score: numberText(task.score),
@@ -261,6 +295,7 @@ export const TaskDetail = ({ task, tasks, now, back, client }: Detail): ReactNod
                 tokens: tokensText(tokensOf(task)),
               })}
             </Text>
+            <ScoreBreakdown task={task} rubricFailed={rubricFailed} />
             <Phases task={task} tasks={tasks} now={now} />
           </Stack>
         </Tabs.Panel>

@@ -63,3 +63,62 @@ export const benchSearch = (search: Record<string, unknown>): BenchSearch => ({
 /** Outside a Git working tree, the watched repository whose clone Changes shows, kept from the list to a change and back. */
 export type ChangesSearch = { clone?: string | undefined };
 export const changesSearch = (search: Record<string, unknown>): ChangesSearch => ({ clone: named(search['clone']) });
+
+const asNumber = (value: unknown): number => {
+  if (typeof value === 'number') return value;
+  return typeof value === 'string' && value !== '' ? Number(value) : NaN;
+};
+
+const positiveInt = (value: unknown): number | undefined => {
+  const num = asNumber(value);
+  return Number.isInteger(num) && num > 0 ? num : undefined;
+};
+
+const finiteNumber = (value: unknown): number | undefined => {
+  const num = asNumber(value);
+  return Number.isFinite(num) ? num : undefined;
+};
+
+/** Parameters for opening a scored task's details page from Usage report or another view. */
+export type ScoredTaskSearch = {
+  repo?: string | undefined;
+  issue?: number | undefined;
+  pr?: number | undefined;
+  day?: string | undefined;
+  outcome?: string | undefined;
+  score?: number | undefined;
+};
+export const scoredTaskSearch = (search: Record<string, unknown>): ScoredTaskSearch => ({
+  repo: named(search['repo']),
+  issue: positiveInt(search['issue']),
+  pr: positiveInt(search['pr']),
+  day: named(search['day']),
+  outcome: named(search['outcome']),
+  score: finiteNumber(search['score']),
+});
+
+/** Parameters for opening a held start's details page. */
+export type HeldSearch = {
+  at?: string | undefined;
+  time?: string | undefined;
+  reason?: string | undefined;
+};
+export const heldSearch = (search: Record<string, unknown>): HeldSearch => ({
+  at: named(search['at']),
+  time: named(search['time']),
+  reason: named(search['reason']),
+});
+
+/** Parameters for opening a tools table row's details page. */
+export type ToolCallSearch = {
+  kind?: string | undefined;
+  name?: string | undefined;
+  agent?: string | undefined;
+  since?: MeasureWindow | undefined;
+};
+export const toolCallSearch = (search: Record<string, unknown>): ToolCallSearch => ({
+  kind: named(search['kind']),
+  name: named(search['name']),
+  agent: named(search['agent']),
+  since: oneOf(MeasureWindow.options, search['since']),
+});

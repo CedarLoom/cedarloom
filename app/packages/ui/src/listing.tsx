@@ -118,7 +118,10 @@ type Column =
   | 'memory'
   | 'cedarloom_share'
   | 'cpu'
-  | 'running';
+  | 'running'
+  | 'part'
+  | 'error_rate'
+  | 'date';
 
 /** What a view or a section shows when it holds nothing: `children` below an icon, then `below`, such as a link. */
 export const Empty = ({ children, below }: { children: ReactNode; below?: ReactNode }): ReactNode => (

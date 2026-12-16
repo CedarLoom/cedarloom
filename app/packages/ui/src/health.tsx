@@ -1,5 +1,6 @@
 import './health.css';
 import { Anchor, Group, Loader, Stack, Text } from '@mantine/core';
+import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
@@ -135,7 +136,9 @@ const Held = ({ byReason }: { byReason: Schemas['Flow']['heldByReason'] }): Reac
     empty={text('ui.empty')}
     rows={heldBars(byReason).map(({ reason, count, share }) => [
       reason,
-      text('ui.health.reason', { key: reason.replaceAll(' ', '_').replaceAll('-', '_'), reason }),
+      <Anchor renderRoot={(props) => <Link to="/health/held" search={{ reason }} {...props} />}>
+        {text('ui.health.reason', { key: reason.replaceAll(' ', '_').replaceAll('-', '_'), reason })}
+      </Anchor>,
       <Group gap="xs" wrap="nowrap">
         <div className="held-bar" style={{ width: `${String(share * 8)}rem` }} aria-hidden />
         <Text size="sm">{String(count)}</Text>

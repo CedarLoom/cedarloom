@@ -3904,6 +3904,14 @@ export interface components {
         agent: string;
         count: number;
         errors: number;
+        sessions?: number;
+        repeats?: number;
+        days?: {
+          /** Format: date */
+          day: string;
+          count: number;
+          errors: number;
+        }[];
       }[];
       tasks: {
         /** Format: date */
@@ -3913,6 +3921,10 @@ export interface components {
         score: number;
         issue: number | null;
         pr: number | null;
+        hours?: number | null;
+        rounds?: number | null;
+        agent?: string | null;
+        model?: string | null;
       }[];
       held: {
         reason: string;
@@ -4272,12 +4284,26 @@ export interface components {
           } | null;
         };
         counts: {
+          /** @default null */
+          ciRed: number | null;
+          /** @default null */
+          ciGreen: number | null;
+          /** @default null */
+          findings: {
+            blocking: number;
+            important: number;
+            minor: number;
+          } | null;
           followUps: number;
           conflicts: number;
+          /** @default null */
+          questions: number | null;
         };
         jobs: {
           kind: string;
           agent: string | null;
+          /** @default null */
+          outcome: string | null;
           tokens:
             | {
                 model: string;
@@ -4287,6 +4313,11 @@ export interface components {
                 cache_creation_input_tokens: number;
               }[]
             | null;
+          /** @default null */
+          calls: {
+            failed: number;
+            repeated: number;
+          } | null;
           /** @default null */
           reason: {
             class: string;
@@ -4411,12 +4442,26 @@ export interface components {
           } | null;
         };
         counts: {
+          /** @default null */
+          ciRed: number | null;
+          /** @default null */
+          ciGreen: number | null;
+          /** @default null */
+          findings: {
+            blocking: number;
+            important: number;
+            minor: number;
+          } | null;
           followUps: number;
           conflicts: number;
+          /** @default null */
+          questions: number | null;
         };
         jobs: {
           kind: string;
           agent: string | null;
+          /** @default null */
+          outcome: string | null;
           tokens:
             | {
                 model: string;
@@ -4426,6 +4471,11 @@ export interface components {
                 cache_creation_input_tokens: number;
               }[]
             | null;
+          /** @default null */
+          calls: {
+            failed: number;
+            repeated: number;
+          } | null;
           /** @default null */
           reason: {
             class: string;
@@ -6487,6 +6537,14 @@ export interface components {
         agent: string;
         count: number;
         errors: number;
+        sessions?: number;
+        repeats?: number;
+        days?: {
+          /** Format: date */
+          day: string;
+          count: number;
+          errors: number;
+        }[];
       }[];
       tasks: {
         /** Format: date */
@@ -6496,6 +6554,10 @@ export interface components {
         score: number;
         issue: number | null;
         pr: number | null;
+        hours?: number | null;
+        rounds?: number | null;
+        agent?: string | null;
+        model?: string | null;
       }[];
       held: {
         reason: string;
@@ -6855,12 +6917,26 @@ export interface components {
           } | null;
         };
         counts: {
+          /** @default null */
+          ciRed: number | null;
+          /** @default null */
+          ciGreen: number | null;
+          /** @default null */
+          findings: {
+            blocking: number;
+            important: number;
+            minor: number;
+          } | null;
           followUps: number;
           conflicts: number;
+          /** @default null */
+          questions: number | null;
         };
         jobs: {
           kind: string;
           agent: string | null;
+          /** @default null */
+          outcome: string | null;
           tokens:
             | {
                 model: string;
@@ -6870,6 +6946,11 @@ export interface components {
                 cache_creation_input_tokens: number;
               }[]
             | null;
+          /** @default null */
+          calls: {
+            failed: number;
+            repeated: number;
+          } | null;
           /** @default null */
           reason: {
             class: string;
@@ -6994,12 +7075,26 @@ export interface components {
           } | null;
         };
         counts: {
+          /** @default null */
+          ciRed: number | null;
+          /** @default null */
+          ciGreen: number | null;
+          /** @default null */
+          findings: {
+            blocking: number;
+            important: number;
+            minor: number;
+          } | null;
           followUps: number;
           conflicts: number;
+          /** @default null */
+          questions: number | null;
         };
         jobs: {
           kind: string;
           agent: string | null;
+          /** @default null */
+          outcome: string | null;
           tokens:
             | {
                 model: string;
@@ -7009,6 +7104,11 @@ export interface components {
                 cache_creation_input_tokens: number;
               }[]
             | null;
+          /** @default null */
+          calls: {
+            failed: number;
+            repeated: number;
+          } | null;
           /** @default null */
           reason: {
             class: string;

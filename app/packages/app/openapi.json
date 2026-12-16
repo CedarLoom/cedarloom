@@ -1739,7 +1739,26 @@
                 "name": { "type": "string" },
                 "agent": { "type": "string" },
                 "count": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                "errors": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                "errors": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "sessions": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "repeats": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "days": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "day": {
+                        "type": "string",
+                        "format": "date",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                      },
+                      "count": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                      "errors": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                    },
+                    "required": ["day", "count", "errors"],
+                    "additionalProperties": false
+                  }
+                }
               },
               "required": ["repo", "kind", "name", "agent", "count", "errors"],
               "additionalProperties": false
@@ -1774,7 +1793,16 @@
                     { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
                     { "type": "null" }
                   ]
-                }
+                },
+                "hours": { "type": ["number", "null"] },
+                "rounds": {
+                  "anyOf": [
+                    { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                },
+                "agent": { "type": ["string", "null"] },
+                "model": { "type": ["string", "null"] }
               },
               "required": ["day", "outcome", "repo", "score", "issue", "pr"],
               "additionalProperties": false
@@ -2558,8 +2586,52 @@
                 "counts": {
                   "type": "object",
                   "properties": {
+                    "ciRed": {
+                      "default": null,
+                      "anyOf": [
+                        { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                        { "type": "null" }
+                      ]
+                    },
+                    "ciGreen": {
+                      "default": null,
+                      "anyOf": [
+                        { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                        { "type": "null" }
+                      ]
+                    },
+                    "findings": {
+                      "default": null,
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "blocking": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "important": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "minor": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                          },
+                          "required": ["blocking", "important", "minor"]
+                        },
+                        { "type": "null" }
+                      ]
+                    },
                     "followUps": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                    "conflicts": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                    "conflicts": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    "questions": {
+                      "default": null,
+                      "anyOf": [
+                        { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                        { "type": "null" }
+                      ]
+                    }
                   },
                   "required": ["followUps", "conflicts"]
                 },
@@ -2570,6 +2642,7 @@
                     "properties": {
                       "kind": { "type": "string" },
                       "agent": { "type": ["string", "null"] },
+                      "outcome": { "default": null, "type": ["string", "null"] },
                       "tokens": {
                         "anyOf": [
                           {
@@ -2603,6 +2676,28 @@
                                 "cache_creation_input_tokens"
                               ]
                             }
+                          },
+                          { "type": "null" }
+                        ]
+                      },
+                      "calls": {
+                        "default": null,
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "failed": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "repeated": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": ["failed", "repeated"]
                           },
                           { "type": "null" }
                         ]
@@ -3052,8 +3147,52 @@
                 "counts": {
                   "type": "object",
                   "properties": {
+                    "ciRed": {
+                      "default": null,
+                      "anyOf": [
+                        { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                        { "type": "null" }
+                      ]
+                    },
+                    "ciGreen": {
+                      "default": null,
+                      "anyOf": [
+                        { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                        { "type": "null" }
+                      ]
+                    },
+                    "findings": {
+                      "default": null,
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "blocking": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "important": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "minor": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                          },
+                          "required": ["blocking", "important", "minor"]
+                        },
+                        { "type": "null" }
+                      ]
+                    },
                     "followUps": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                    "conflicts": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                    "conflicts": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    "questions": {
+                      "default": null,
+                      "anyOf": [
+                        { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                        { "type": "null" }
+                      ]
+                    }
                   },
                   "required": ["followUps", "conflicts"]
                 },
@@ -3064,6 +3203,7 @@
                     "properties": {
                       "kind": { "type": "string" },
                       "agent": { "type": ["string", "null"] },
+                      "outcome": { "default": null, "type": ["string", "null"] },
                       "tokens": {
                         "anyOf": [
                           {
@@ -3097,6 +3237,28 @@
                                 "cache_creation_input_tokens"
                               ]
                             }
+                          },
+                          { "type": "null" }
+                        ]
+                      },
+                      "calls": {
+                        "default": null,
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "failed": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "repeated": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": ["failed", "repeated"]
                           },
                           { "type": "null" }
                         ]
@@ -6530,7 +6692,26 @@
                 "name": { "type": "string" },
                 "agent": { "type": "string" },
                 "count": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                "errors": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                "errors": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "sessions": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "repeats": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "days": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "day": {
+                        "type": "string",
+                        "format": "date",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                      },
+                      "count": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                      "errors": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                    },
+                    "required": ["day", "count", "errors"],
+                    "additionalProperties": false
+                  }
+                }
               },
               "required": ["repo", "kind", "name", "agent", "count", "errors"],
               "additionalProperties": false
@@ -6565,7 +6746,16 @@
                     { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
                     { "type": "null" }
                   ]
-                }
+                },
+                "hours": { "type": ["number", "null"] },
+                "rounds": {
+                  "anyOf": [
+                    { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                },
+                "agent": { "type": ["string", "null"] },
+                "model": { "type": ["string", "null"] }
               },
               "required": ["day", "outcome", "repo", "score", "issue", "pr"],
               "additionalProperties": false
@@ -7376,10 +7566,55 @@
                 "counts": {
                   "type": "object",
                   "properties": {
+                    "ciRed": {
+                      "default": null,
+                      "anyOf": [
+                        { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                        { "type": "null" }
+                      ]
+                    },
+                    "ciGreen": {
+                      "default": null,
+                      "anyOf": [
+                        { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                        { "type": "null" }
+                      ]
+                    },
+                    "findings": {
+                      "default": null,
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "blocking": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "important": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "minor": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                          },
+                          "required": ["blocking", "important", "minor"],
+                          "additionalProperties": false
+                        },
+                        { "type": "null" }
+                      ]
+                    },
                     "followUps": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                    "conflicts": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                    "conflicts": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    "questions": {
+                      "default": null,
+                      "anyOf": [
+                        { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                        { "type": "null" }
+                      ]
+                    }
                   },
-                  "required": ["followUps", "conflicts"],
+                  "required": ["ciRed", "ciGreen", "findings", "followUps", "conflicts", "questions"],
                   "additionalProperties": false
                 },
                 "jobs": {
@@ -7389,6 +7624,7 @@
                     "properties": {
                       "kind": { "type": "string" },
                       "agent": { "type": ["string", "null"] },
+                      "outcome": { "default": null, "type": ["string", "null"] },
                       "tokens": {
                         "anyOf": [
                           {
@@ -7427,6 +7663,29 @@
                           { "type": "null" }
                         ]
                       },
+                      "calls": {
+                        "default": null,
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "failed": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "repeated": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": ["failed", "repeated"],
+                            "additionalProperties": false
+                          },
+                          { "type": "null" }
+                        ]
+                      },
                       "reason": {
                         "default": null,
                         "anyOf": [
@@ -7440,7 +7699,7 @@
                         ]
                       }
                     },
-                    "required": ["kind", "agent", "tokens", "reason"],
+                    "required": ["kind", "agent", "outcome", "tokens", "calls", "reason"],
                     "additionalProperties": false
                   }
                 },
@@ -7895,10 +8154,55 @@
                 "counts": {
                   "type": "object",
                   "properties": {
+                    "ciRed": {
+                      "default": null,
+                      "anyOf": [
+                        { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                        { "type": "null" }
+                      ]
+                    },
+                    "ciGreen": {
+                      "default": null,
+                      "anyOf": [
+                        { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                        { "type": "null" }
+                      ]
+                    },
+                    "findings": {
+                      "default": null,
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "blocking": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "important": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "minor": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                          },
+                          "required": ["blocking", "important", "minor"],
+                          "additionalProperties": false
+                        },
+                        { "type": "null" }
+                      ]
+                    },
                     "followUps": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                    "conflicts": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                    "conflicts": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    "questions": {
+                      "default": null,
+                      "anyOf": [
+                        { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                        { "type": "null" }
+                      ]
+                    }
                   },
-                  "required": ["followUps", "conflicts"],
+                  "required": ["ciRed", "ciGreen", "findings", "followUps", "conflicts", "questions"],
                   "additionalProperties": false
                 },
                 "jobs": {
@@ -7908,6 +8212,7 @@
                     "properties": {
                       "kind": { "type": "string" },
                       "agent": { "type": ["string", "null"] },
+                      "outcome": { "default": null, "type": ["string", "null"] },
                       "tokens": {
                         "anyOf": [
                           {
@@ -7946,6 +8251,29 @@
                           { "type": "null" }
                         ]
                       },
+                      "calls": {
+                        "default": null,
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "failed": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "repeated": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": ["failed", "repeated"],
+                            "additionalProperties": false
+                          },
+                          { "type": "null" }
+                        ]
+                      },
                       "reason": {
                         "default": null,
                         "anyOf": [
@@ -7959,7 +8287,7 @@
                         ]
                       }
                     },
-                    "required": ["kind", "agent", "tokens", "reason"],
+                    "required": ["kind", "agent", "outcome", "tokens", "calls", "reason"],
                     "additionalProperties": false
                   }
                 },

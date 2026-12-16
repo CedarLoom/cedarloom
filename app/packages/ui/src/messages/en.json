@@ -427,6 +427,9 @@
           "cedarloom_share": ["Share of CedarLoom"],
           "cpu": ["CPU"],
           "running": ["Running for"],
+          "part": ["Part"],
+          "error_rate": ["Error rate"],
+          "date": ["Date"],
           "other": [["column"]]
         }
       ]
@@ -477,6 +480,140 @@
           "merges": ["Merged changes"],
           "per_merged": ["Tokens per merged change"],
           "other": ["First-try rate"]
+        }
+      ]
+    ],
+    "ui.details.back": ["Back"],
+    "ui.details.github": ["View on GitHub"],
+    "ui.details.held.back": ["All held starts"],
+    "ui.details.held.blockers": ["Blocked by"],
+    "ui.details.held.none": ["No matching held starts in the last watcher overview."],
+    "ui.details.held.reason": ["Held reason"],
+    "ui.details.held.section": [
+      [
+        "section",
+        "select",
+        {
+          "ready": ["Ready issue"],
+          "held": ["Held starts"],
+          "starts": ["Start order"],
+          "logs": ["Watcher log lines"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.details.mishap.back": ["All mishaps"],
+    "ui.details.mishap.gone": ["This mishap cause is no longer in the mishap log."],
+    "ui.details.mishap.proposal": [
+      "Surface ",
+      ["surface"],
+      ", ",
+      ["runs"],
+      " runs, score ",
+      ["score"],
+      ": ",
+      ["reason"]
+    ],
+    "ui.details.mishap.section": [
+      [
+        "section",
+        "select",
+        {
+          "trend": ["Last 14 days"],
+          "proposal": ["Kaizen proposal"],
+          "repos": ["By repository"],
+          "sightings": ["Sightings"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.details.score.calls": [["failed"], " failed tool calls, ", ["repeated"], " repeated commands"],
+    "ui.details.score.ci": [["red"], " red CI, ", ["green"], " green CI"],
+    "ui.details.score.findings": [
+      ["blocking"],
+      " blocking, ",
+      ["important"],
+      " important, ",
+      ["minor"],
+      " minor review findings"
+    ],
+    "ui.details.score.followups": [
+      ["followUps"],
+      " follow-ups, ",
+      ["conflicts"],
+      " conflicts, ",
+      ["questions"],
+      " questions"
+    ],
+    "ui.details.score.no-task": ["Full task phases are not in cedarloom tasks; showing what the report recorded."],
+    "ui.details.score.note": [
+      "Per-part points are not yet in cedarloom tasks --json; the rows above show the signals the CLI reports."
+    ],
+    "ui.details.score.outcome": [["outcome"], " (", ["failure"], ")"],
+    "ui.details.score.part": [
+      [
+        "part",
+        "select",
+        {
+          "outcome": ["Outcome"],
+          "rounds": ["CI and review rounds"],
+          "time": ["Active time"],
+          "tokens": ["Tokens"],
+          "efficiency": ["Tool efficiency"],
+          "other": [["part"]]
+        }
+      ]
+    ],
+    "ui.details.score.section": [
+      [
+        "section",
+        "select",
+        {
+          "parts": ["Score parts"],
+          "rubric": ["Failed rubric checks"],
+          "summary": ["Report summary"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.details.score.status": [
+      [
+        "status",
+        "select",
+        { "ok": ["Clean"], "deducted": ["Points lost"], "unknown": ["Not reported"], "other": [["status"]] }
+      ]
+    ],
+    "ui.details.score.time": [["hours"], " total; counted phases: ", ["phases"]],
+    "ui.details.score.time-clean": [["hours"], " total; within the free hour"],
+    "ui.details.score.tokens": [["total"], " tokens (build ", ["build"], ", fix ", ["fix"], ")"],
+    "ui.details.score.tokens-total": [["total"], " tokens"],
+    "ui.details.score.waits": [
+      "Waits excluded from score: queue ",
+      ["queue"],
+      " h, owner ",
+      ["owner"],
+      " h, CI ",
+      ["ci"],
+      " h, limit ",
+      ["limit"],
+      " h"
+    ],
+    "ui.details.tool.back": ["Usage report"],
+    "ui.details.tool.none": ["No calls recorded for this entry in the selected window."],
+    "ui.details.tool.section": [
+      ["section", "select", { "repos": ["By repository"], "days": ["By day"], "other": [["section"]] }]
+    ],
+    "ui.details.tool.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "calls": ["Calls"],
+          "errors": ["Errors"],
+          "rate": ["Error rate"],
+          "sessions": ["Sessions"],
+          "repeats": ["Repeats"],
+          "other": [["tile"]]
         }
       ]
     ],
