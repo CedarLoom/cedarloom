@@ -1,11 +1,10 @@
 // The GitLab repository provider (contract.mts), through glab api, which brings the login and the host: GITLAB_HOST, a host or a base
-// URL, else gitlab.com. A repository is group/project (REPO_NAME): a project in a subgroup is not read. Experimental: it keeps the
+// URL, else gitlab.com. A repository is group/project (PROJECT_NAME): a project in a subgroup is not read. Experimental: it keeps the
 // contract against the responses GitLab's API docs record (test/fixtures/gitlab/, https://docs.gitlab.com/api/rest/).
 // shortcut: REST reads one merge request, pipeline or commit at a time, without conditional requests; move the polled reads to GraphQL before GitLab leaves experimental.
 import { executable } from '../../core/git.mts';
 import { AGENT_LINE } from '../../watcher/thread.mjs';
 import type { AlertKind, Check, CheckState, CiRun, ComparedFile, OpenPullRequest, Page, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from './contract.mts';
-import { REPO_NAME } from './github.mts';
 
 type User = { id: number; username: string; bot?: boolean };
 type Member = { username: string; state: string; access_level: number };
@@ -24,6 +23,9 @@ type Note = { id: number; type: string | null; body: string; author: User | null
 type Discussion = { id: string; notes: Note[] };
 type Reviewer = { user: User; state: string; created_at: string };
 type Finding = { id: number | null; report_type: string; severity: string; location?: { file?: string; dependency?: { package?: { name?: string } } } | null };
+
+// A group/project path as GitLab names them: letters, digits, _, - and ., neither part starting with - or ., nor ending in .git or .atom.
+const PROJECT_NAME = /^(?!.*\.(git|atom)(\/|$))[A-Za-z0-9_][A-Za-z0-9_.-]*\/[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
 
 // glab as an executable file in an absolute folder of PATH, undefined where none is.
 export const glabProgram = () => executable('glab');
@@ -66,13 +68,13 @@ export const gitlabLinks: RepositoryLinks = {
     const root = own.pathname.replace(/^\/|\/$/g, '');
     const below = (found[2] ?? '').replace(/^\/+|\/+$/g, '');
     const name = (root && below.startsWith(`${root}/`) ? below.slice(root.length + 1) : below).replace(/\.git$/, '');
-    return REPO_NAME.test(name) ? name : undefined;
+    return PROJECT_NAME.test(name) ? name : undefined;
   },
   parseWebUrl: (url) => {
     if (!url.startsWith(`${base()}/`)) return undefined;
     const [, repo = '', kind, n, run] = /^([^/?#]+\/[^/?#]+)\/-\/(?:(issues|work_items|merge_requests)\/([1-9][0-9]{0,15})$|pipelines\/([1-9][0-9]{0,15})(?:[/?#]|$))/.exec(url.slice(base().length + 1)) ?? [];
     const number = Number(n ?? run);
-    if (!REPO_NAME.test(repo) || !Number.isSafeInteger(number)) return undefined;
+    if (!PROJECT_NAME.test(repo) || !Number.isSafeInteger(number)) return undefined;
     return { repo, kind: run ? 'run' : kind === 'merge_requests' ? 'pullRequest' : 'issue', number };
   },
 };

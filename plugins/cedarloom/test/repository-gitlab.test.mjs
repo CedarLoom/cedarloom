@@ -35,6 +35,8 @@ afterEach(() => { if (before === undefined) delete process.env.GITLAB_HOST; else
 test('gitlab links: a remote URL or page link names its project only on GitLab\'s own host and base URL', () => {
   for (const [host, url, repo] of [
     ['gitlab.com', 'git@gitlab.com:group/project.git', 'group/project'],
+    ['gitlab.com', 'https://gitlab.com/marcel.amirault/test_project.v2.git', 'marcel.amirault/test_project.v2'],
+    ['gitlab.com', 'https://gitlab.com/group/../project', undefined],
     ['gitlab.com', 'https://user:token@gitlab.com/group/project/', 'group/project'],
     ['https://git.example.com/gitlab/', 'https://git.example.com/gitlab/group/project.git', 'group/project'],
     ['gitlab.com', 'https://gitlab.com/group/sub/project.git', undefined],
@@ -44,6 +46,7 @@ test('gitlab links: a remote URL or page link names its project only on GitLab\'
   for (const [host, url, found] of [
     ['gitlab.com', 'https://gitlab.com/g/p/-/issues/12', { repo: 'g/p', kind: 'issue', number: 12 }],
     ['gitlab.com', 'https://gitlab.com/g/p/-/merge_requests/7', { repo: 'g/p', kind: 'pullRequest', number: 7 }],
+    ['gitlab.com', 'https://gitlab.com/marcel.amirault/test-project/-/merge_requests/133', { repo: 'marcel.amirault/test-project', kind: 'pullRequest', number: 133 }],
     ['https://git.example.com/gitlab', 'https://git.example.com/gitlab/g/p/-/pipelines/8/builds', { repo: 'g/p', kind: 'run', number: 8 }],
     ['gitlab.com', 'https://gitlab.com/g/p/-/merge_requests/7/diffs', undefined],
     ['gitlab.com', 'https://gitlab.com/g/s/p/-/issues/3', undefined],
