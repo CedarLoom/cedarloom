@@ -11,6 +11,7 @@ import { spawn } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { program } from '../core/git.mts';
+import { loadExternalSkills, skillsVersion } from '../core/skills.mts';
 
 type Script = { args: [string, ...string[]]; block?: true };
 type Plugin = { hooks: { SessionStart: Script[]; PreToolUse: Record<string, Script[]> }; skills: { name: string; description: string; autoinvoke: boolean }[] };
@@ -69,11 +70,25 @@ export default {
   async setup(ctx: Context) {
     const folder = ctx.location.directory;
     await ctx.skill.transform((editor) => {
+      const added = new Set<string>();
       for (const { name, description, autoinvoke } of plugin.skills) {
         const path = fileURLToPath(new URL(`skills/${name}/SKILL.md`, root));
         // A registered skill gets no front matter parsing, so the body goes in alone and autoinvoke is set here.
         editor.add({ id: `cedarloom-${name}`, name, description, path, content: readFileSync(path, 'utf8').replace(/^---\n[\s\S]*?\n---\n+/, '') });
         if (!autoinvoke) editor.update(`cedarloom-${name}`, (skill) => { skill.autoinvoke = false; });
+        added.add(name);
+      }
+      const external = loadExternalSkills();
+      if (!external.root) {
+        const pin = skillsVersion();
+        warn(`cedarloom: ${pin.package}@${pin.version} is not installed; portable skills (${pin.skills.join(', ')}) were not registered.`);
+        return;
+      }
+      for (const skill of external.skills) {
+        if (added.has(skill.name)) continue;
+        editor.add({ id: `cedarloom-${skill.name}`, name: skill.name, description: skill.description, path: skill.path, content: skill.content });
+        if (!skill.autoinvoke) editor.update(`cedarloom-${skill.name}`, (entry) => { entry.autoinvoke = false; });
+        added.add(skill.name);
       }
     });
     // OpenCode has no session start event and keeps no added text in the session, so the context goes into every request.

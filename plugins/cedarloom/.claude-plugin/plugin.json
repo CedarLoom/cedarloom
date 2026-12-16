@@ -13,6 +13,13 @@
   "engines": {
     "claude-code": ">=2.1.345"
   },
+  "dependencies": [
+    {
+      "name": "cedarloom-skills",
+      "marketplace": "cedarloom-skills",
+      "version": "~0.1.0"
+    }
+  ],
   "agents": [
     "./claude-code/agents/recheck.md",
     "./claude-code/agents/research.md",

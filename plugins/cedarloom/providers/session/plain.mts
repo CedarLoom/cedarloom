@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { isMainThread, MessageChannel, type MessagePort, receiveMessageOnPort, Worker as Thread, workerData } from 'node:worker_threads';
 import { executable, hookFreeGit } from '../../core/git.mts';
+import { claudeDependencyPluginDirs } from '../../core/skills.mts';
 import { parseQuestion, type Question } from '../../core/question.mts';
 import { stateFolder } from '../../core/state.mts';
 import { PROVIDER_ENV } from '../../watcher/policy.mjs';
@@ -887,7 +888,7 @@ function sandboxOf(worker: Worker, name: string | undefined, plugins: string[], 
   const box = sandbox(name);
   if (box.name === 'none') return { box, dirs: worker.agent === 'claude' ? pluginDirs(plugins) : [], credentials: null };
   if (worker.agent !== 'claude') throw refusal(`refused start: ${box.name}: runs Claude Code workers only, and ${worker.agent} starts a sandbox of its own, which ${box.name} cannot nest`);
-  const dirs = pluginDirs(plugins, box.name);
+  const dirs = [...new Set([...pluginDirs(plugins, box.name), ...claudeDependencyPluginDirs()])];
   const cli = executable(agent(worker.agent).program);
   const credentials = credentialsOf(box, repo, cli ? [cli] : [], dirs, bound);
   const checked = box.check(credentials.writable);
@@ -1106,7 +1107,7 @@ async function runs(output: string, cli: string, worker: Worker, box: SandboxPro
   // via --plugin-dir after --settings; under srt, srt.wrap already prepends them.
   const extra = [
     '--settings', join(dirname(output), 'settings.json'),
-    ...(worker.agent === 'claude' && box.name === 'none' ? [...(account ? [job.plugin] : []), ...job.plugins].flatMap((d) => ['--plugin-dir', d]) : []),
+    ...(worker.agent === 'claude' && box.name === 'none' ? [...(account ? [job.plugin, ...claudeDependencyPluginDirs()] : []), ...job.plugins].flatMap((d) => ['--plugin-dir', d]) : []),
   ];
   // A signal that arrived while spawnSync blocked runs its handler only once the event loop turns.
   const turn = () => new Promise((done) => setImmediate(done));

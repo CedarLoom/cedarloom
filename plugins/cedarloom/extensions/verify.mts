@@ -94,14 +94,34 @@ export function verifyApprovedFolder(
   }
   if (!gitDirStat.isDirectory()) throw new Error(`${id}: extension folder .git must be a directory`);
 
-  let hasAlternates = false;
+  const objectsDir = join(gitDir, 'objects');
+  let objectsStat;
   try {
-    lstatSync(join(gitDir, 'objects', 'info', 'alternates'));
-    hasAlternates = true;
+    objectsStat = lstatSync(objectsDir);
+  } catch (e) {
+    throw new Error(`${id}: extension folder .git/objects cannot be read: ${escaped((e as Error).message)}`);
+  }
+  if (!objectsStat.isDirectory()) throw new Error(`${id}: extension folder .git/objects must be a directory, not a symbolic link`);
+
+  const objectsInfoDir = join(objectsDir, 'info');
+  let hasObjectsInfo = false;
+  try {
+    const infoStat = lstatSync(objectsInfoDir);
+    if (!infoStat.isDirectory()) throw new Error(`${id}: extension folder .git/objects/info must be a directory, not a symbolic link`);
+    hasObjectsInfo = true;
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
   }
-  if (hasAlternates) throw new Error(`${id}: extension git objects alternates file is not allowed`);
+  if (hasObjectsInfo) {
+    let hasAlternates = false;
+    try {
+      lstatSync(join(objectsInfoDir, 'alternates'));
+      hasAlternates = true;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+    }
+    if (hasAlternates) throw new Error(`${id}: extension git objects alternates file is not allowed`);
+  }
 
   const configOverrides: [string, string][] = [
     ['core.untrackedCache', 'false'],
@@ -133,9 +153,13 @@ export function verifyApprovedFolder(
   let commonGitDir: string;
   let topLevel: string;
   try {
-    absGitDir = realpathSync(localGit('rev-parse', '--absolute-git-dir').trim());
-    commonGitDir = realpathSync(localGit('rev-parse', '--path-format=absolute', '--git-common-dir').trim());
-    topLevel = realpathSync(localGit('rev-parse', '--show-toplevel').trim());
+    const revLines = localGit('rev-parse', '--path-format=absolute', '--absolute-git-dir', '--git-common-dir', '--show-toplevel')
+      .replace(/\r?\n$/, '')
+      .split(/\r?\n/);
+    if (revLines.length !== 3) throw new Error('unexpected rev-parse output');
+    absGitDir = realpathSync(revLines[0]!);
+    commonGitDir = realpathSync(revLines[1]!);
+    topLevel = realpathSync(revLines[2]!);
   } catch (e) {
     throw new Error(`${id}: git verification failed: ${gitStderr(e)}`);
   }
@@ -179,21 +203,14 @@ export function verifyApprovedFolder(
 
   let tree: string;
   try {
-    tree = localGit('ls-tree', approvedCommit, '--', MANIFEST_FILE).trim();
+    tree = localGit('ls-tree', '-l', approvedCommit, '--', MANIFEST_FILE).trim();
   } catch (e) {
     throw new Error(`${id}: cannot read ${MANIFEST_FILE} at approved commit: ${gitStderr(e)}`);
   }
-  const match = /^(100644|100755) blob ([0-9a-f]{40}|[0-9a-f]{64})\tcedarloom-extension\.json$/.exec(tree);
+  const match = /^(100644|100755) blob ([0-9a-f]{40}|[0-9a-f]{64}) +(\d+)\tcedarloom-extension\.json$/.exec(tree);
   if (!match) throw new Error(`${id}: approved commit has no regular ${MANIFEST_FILE}`);
   const oid = match[2]!;
-
-  let sizeText: string;
-  try {
-    sizeText = localGit('cat-file', '-s', oid).trim();
-  } catch (e) {
-    throw new Error(`${id}: cannot read ${MANIFEST_FILE} size: ${gitStderr(e)}`);
-  }
-  const size = Number(sizeText);
+  const size = Number(match[3]!);
   if (!Number.isSafeInteger(size) || size < 0 || size > MAX_MANIFEST_BYTES) {
     throw new Error(`${id}: ${MANIFEST_FILE} exceeds ${MAX_MANIFEST_BYTES} bytes`);
   }

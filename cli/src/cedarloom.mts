@@ -11,10 +11,46 @@ import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { run, started } from './process.mts';
 import { AGENTS, type Command, type Doc, edit, HOUR, isObject, keyOf, parse, REPO, same, Usage, USAGE } from './command.mts';
-import { agentIn, agentLine, allowMismatch, AGY_INSTALL, agyPlugin, below, claudeInstall, codexCache, codexHome, configIn, configsOf, entries, entryNames, host, hostEach, type Install, installedList, installOf, loaderOf, loaderPath, MARKETPLACE, newest, onPath, PACKAGE, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, pluginFolder, pluginInstall, REPO_SOURCE, repoConfigOf, type Resolved, resolved, SOURCE, stateFolder, userFile, VERSION, versionOf, watcher, watcherAsync } from './plugin.mts';
+import { agentIn, agentLine, allowMismatch, AGY_INSTALL, agyPlugin, agyPlugins, agySkillsInstall, below, claudeInstall, claudeMarketplaceLocation, codexCache, codexHome, configIn, configsOf, copilotHome, entries, entryNames, GITHUB_REPO, host, hostEach, type Install, installedList, installOf, loaderOf, loaderPath, MARKETPLACE, newest, onPath, PACKAGE, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, pluginFolder, pluginInstall, readSkillsPin, REPO_SOURCE, repoConfigOf, type Resolved, resolved, type SkillsPin, SOURCE, stateFolder, userFile, VERSION, versionOf, watcher, watcherAsync } from './plugin.mts';
 import { allGreen, cedarloomFile, cedarloomFiles, GOOD, type Listed, mergeSteps, type Note, openSteps, ownerRepositories, type PrCheck, printable, PUSH, quoted, readPolledPulls, releasedTag, todo, warn, watched, watchedRepos, watcherNotes } from './todo.mts';
-const GITHUB_REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 
+type HostSkills = { bundle: boolean; individuals: string[] };
+function claudeSkillsInstalled(pin: SkillsPin): HostSkills {
+  const records = (readJson(installedList()) as { plugins?: Record<string, unknown[]> } | undefined)?.plugins ?? {};
+  const bundle = Object.hasOwn(records, `${pin.bundle}@${pin.marketplace}`);
+  const individuals = pin.skills.map((s) => `cedarloom-${s}`).filter((name) => Object.hasOwn(records, `${name}@${pin.marketplace}`)).sort();
+  return { bundle, individuals };
+}
+function codexSkillsInstalled(pin: SkillsPin, tables?: Map<string, Record<string, string>>): HostSkills {
+  const codex = codexHome();
+  let config = tables;
+  if (!config) {
+    config = new Map<string, Record<string, string>>();
+    try { config = tomlTables(readFileSync(join(codex, 'config.toml'), 'utf8')); } catch { /* no config */ }
+  }
+  const cache = join(codex, 'plugins', 'cache', pin.marketplace);
+  const active = (name: string) => {
+    const entry = config.get(`plugins."${name}@${pin.marketplace}"`);
+    if (entry?.['enabled'] === 'false') return false;
+    return newest(join(cache, name)) !== undefined || entry?.['enabled'] === 'true';
+  };
+  const bundle = active(pin.bundle);
+  const individuals = pin.skills.map((s) => `cedarloom-${s}`).filter(active).sort();
+  return { bundle, individuals };
+}
+function agySkillsInstalled(pin: SkillsPin, listed = agyPlugins()): HostSkills {
+  const names = new Set(listed.map((p) => (typeof p['name'] === 'string' ? p['name'] : '')).filter(Boolean));
+  const bundle = names.has(pin.bundle) || names.has(pin.package);
+  const individuals = pin.skills.map((s) => `cedarloom-${s}`).filter((name) => names.has(name)).sort();
+  return { bundle, individuals };
+}
+function copilotSkillsInstalled(pin: SkillsPin): HostSkills {
+  const base = join(copilotHome(), 'installed-plugins');
+  const names = new Set([...entries(join(base, pin.marketplace)), ...entries(join(base, '_direct'))]);
+  const bundle = names.has(pin.bundle);
+  const individuals = pin.skills.map((s) => `cedarloom-${s}`).filter((name) => names.has(name)).sort();
+  return { bundle, individuals };
+}
 // Changes the config file of c's scope (the user config for any other command or a list of them, as setup writes) by c, after the
 // watcher's own loader accepted the result, through a temporary file and a rename, config set and setup keeping the file it replaces
 // as <file>.bak, and wakes a running watcher so it reads it.
@@ -178,6 +214,28 @@ async function setupCommand(command: Extract<Command, { name: 'setup' }>) {
     const settings = readJson(settingsFile) as Doc | undefined;
     if (cfg.features['rules'] && settings?.['outputStyle'] === undefined) steps.push(`output style: add "outputStyle": "cedarloom:CedarLoom" to ${settingsFile}, the plugin's style with the working rules' section Write for the reader`);
     if (settings?.['statusLine'] === undefined) steps.push(`status line: add "statusLine": { "type": "command", "command": "cedarloom statusline" } to ${settingsFile}, the watcher's running jobs and your open steps`);
+  }
+
+  // Check @cedarloom/skills bundle presence and double-load across detected hosts (keeping copilot out of agents.mts).
+  const skillsPin = readSkillsPin(pluginFolder());
+  if (agents.includes('claude')) {
+    const cs = claudeSkillsInstalled(skillsPin);
+    if (!cs.bundle && !cs.individuals.length) steps.push(`skills bundle (Claude Code): claude plugin marketplace add ${skillsPin.repo}#v${skillsPin.version} && claude plugin install ${skillsPin.bundle}@${skillsPin.marketplace} --scope user`);
+  }
+  if (agents.includes('codex')) {
+    const cx = codexSkillsInstalled(skillsPin);
+    if (!cx.bundle && !cx.individuals.length) steps.push(`skills bundle (Codex): codex plugin marketplace add ${skillsPin.repo}@v${skillsPin.version} && codex plugin add ${skillsPin.bundle}@${skillsPin.marketplace}`);
+    else if (cx.bundle && cx.individuals.length) steps.push(`skills double-load (Codex): both ${skillsPin.bundle} and ${cx.individuals.join(', ')} are installed; keep either the bundle or individual plugins, not both`);
+  }
+  if (agents.includes('antigravity')) {
+    const ag = agySkillsInstalled(skillsPin);
+    if (!ag.bundle && !ag.individuals.length) steps.push(`skills bundle (Antigravity): ${agySkillsInstall(`v${skillsPin.version}`, skillsPin.repo)}`);
+    else if (ag.bundle && ag.individuals.length) steps.push(`skills double-load (Antigravity): both ${skillsPin.bundle} and ${ag.individuals.join(', ')} are installed; keep either the bundle or individual plugins, not both`);
+  }
+  const copilotSkills = copilotSkillsInstalled(skillsPin);
+  if (onPath('copilot') || copilotSkills.bundle || copilotSkills.individuals.length) {
+    if (!copilotSkills.bundle && !copilotSkills.individuals.length) steps.push(`skills bundle (Copilot CLI): copilot plugin marketplace add ${skillsPin.repo} && copilot plugin install ${skillsPin.bundle}@${skillsPin.marketplace}`);
+    else if (copilotSkills.bundle && copilotSkills.individuals.length) steps.push(`skills double-load (Copilot CLI): both ${skillsPin.bundle} and ${copilotSkills.individuals.join(', ')} are installed; keep either the bundle or individual plugins, not both`);
   }
 
   const missing = run(process.execPath, [script('labels.mts'), 'missing'], { input: JSON.stringify(await host<string[] | null>('issues', 'labelNames', repo, repo)) });
@@ -621,12 +679,63 @@ async function update() {
   if (endFirst && !ended('plugin not updated: the watcher ends after the poll it runs; its workers keep running. Run cedarloom update again once cedarloom status says not running, then cedarloom start.')) return;
   for (const host of hosts) {
     const bin = bins.get(host)!;
-    for (const { cmd: [, ...args], optional } of PLUGIN_AGENTS[host].update(tag)) {
+    if (host === 'claude') {
+      // Refresh the cedarloom marketplace first so we can read the target tag's skills-version.json before updating cedarloom@cedarloom.
+      const addOwn = run(bin, ['plugin', 'marketplace', 'add', `${REPO_SOURCE}#${tag}`], { stdio: 'inherit', ...NPM_LIMITS });
+      if (addOwn.status !== 0) throw new Error(`claude plugin marketplace add ${REPO_SOURCE}#${tag} failed`);
+      const marketLoc = claudeMarketplaceLocation(MARKETPLACE);
+      const targetPin = readSkillsPin(marketLoc ? join(marketLoc, 'plugins', PLUGIN) : installOf('claude')?.folder);
+      const cmds: { args: string[]; optional?: true }[] = [
+        { args: ['plugin', 'marketplace', 'add', `${targetPin.repo}#v${targetPin.version}`] },
+        { args: ['plugin', 'update', `${PLUGIN}@${MARKETPLACE}`, '--scope', 'user'] },
+        { args: ['plugin', 'update', `${targetPin.bundle}@${targetPin.marketplace}`, '--scope', 'user'], optional: true },
+      ];
+      for (const { args, optional } of cmds) {
+        const out = run(bin, args, { stdio: 'inherit', ...NPM_LIMITS });
+        if (out.status !== 0 && !optional) throw new Error(`claude ${args.join(' ')} failed`);
+      }
+      continue;
+    }
+    for (const { cmd: [, ...args], optional } of PLUGIN_AGENTS[host].update?.(tag) ?? []) {
       const out = run(bin, args, { stdio: 'inherit', ...NPM_LIMITS });
       if (out.status !== 0 && !optional) throw new Error(`${PLUGIN_AGENTS[host].program} ${args.join(' ')} failed`);
     }
+    const postPin = readSkillsPin(installOf(host)?.folder);
+    if (host === 'codex') {
+      const cx = codexSkillsInstalled(postPin);
+      const targets = !cx.bundle && cx.individuals.length ? cx.individuals : [postPin.bundle];
+      const cmds: { args: string[]; optional?: true }[] = [
+        { args: ['plugin', 'marketplace', 'remove', postPin.marketplace], optional: true },
+        { args: ['plugin', 'marketplace', 'add', `${postPin.repo}@v${postPin.version}`] },
+        ...targets.map((name) => ({ args: ['plugin', 'add', `${name}@${postPin.marketplace}`] })),
+      ];
+      for (const { args, optional } of cmds) {
+        const out = run(bin, args, { stdio: 'inherit', ...NPM_LIMITS });
+        if (out.status !== 0 && !optional) throw new Error(`${PLUGIN_AGENTS[host].program} ${args.join(' ')} failed`);
+      }
+    } else if (host === 'antigravity') {
+      const ag = agySkillsInstalled(postPin);
+      const urls = !ag.bundle && ag.individuals.length
+        ? ag.individuals.map((name) => `https://github.com/${postPin.repo}/tree/v${postPin.version}/plugins/${name}`)
+        : [`https://github.com/${postPin.repo}/tree/v${postPin.version}`];
+      for (const url of urls) {
+        const out = run(bin, ['plugin', 'install', url], { stdio: 'inherit', ...NPM_LIMITS });
+        if (out.status !== 0) throw new Error(`${PLUGIN_AGENTS[host].program} plugin install ${url} failed`);
+      }
+    }
   }
   updateCommand(npm, version);
+  const copilotBin = onPath('copilot');
+  if (copilotBin) {
+    const activePin = readSkillsPin(installOf(active)?.folder);
+    const copilotSkills = copilotSkillsInstalled(activePin);
+    if (copilotSkills.bundle) {
+      for (const args of [['plugin', 'marketplace', 'add', activePin.repo], ['plugin', 'install', `${activePin.bundle}@${activePin.marketplace}`]]) {
+        const out = run(copilotBin, args, { stdio: 'inherit', ...NPM_LIMITS });
+        if (out.status !== 0) throw new Error(`copilot ${args.join(' ')} failed`);
+      }
+    }
+  }
   if (newerWaiting) console.log(`v${latest} still waits for npm; installed ${version} everywhere. Run cedarloom update again once npm has ${latest}.`);
   if (!running) return;
   // The new version's loader reads the config before the old watcher ends: a config it refuses would keep the new watcher from starting.
@@ -967,6 +1076,30 @@ function skillFindings(scan: Doc[] | string): Check[] {
         for (const folder of folders.filter((f) => existsSync(join(f, skill, 'SKILL.md')))) advise(`skills:twice:${agent}:${id}:${skill}`, `loaded twice: ${skill} in ${agent}, by plugin ${id} (${join(root, 'skills', skill)}) and the folder ${join(folder, skill)}`);
       }
     }
+  }
+
+  // Check @cedarloom/skills bundle presence and bundle+individual double-loading on Codex, Antigravity and Copilot CLI.
+  let pinFolder: string | undefined;
+  try { pinFolder = installOf(pluginAgent())?.folder; } catch { /* invalid pluginAgent */ }
+  const skillsPin = readSkillsPin(pinFolder);
+  const codexSkills = codexSkillsInstalled(skillsPin, tables);
+  if (codexSkills.bundle && codexSkills.individuals.length) {
+    advise('skills:double-load:codex', `skills bundle double-load in Codex: ${skillsPin.bundle} and ${codexSkills.individuals.join(', ')} are both installed; remove either the bundle or the individual plugins so each skill loads once`);
+  } else if (installOf('codex') && !codexSkills.bundle && !codexSkills.individuals.length) {
+    advise('skills:missing-bundle:codex', `skills bundle missing in Codex: run codex plugin marketplace add ${skillsPin.repo}@v${skillsPin.version} && codex plugin add ${skillsPin.bundle}@${skillsPin.marketplace}`);
+  }
+  const agyListed = agyPlugins();
+  const agySkills = agySkillsInstalled(skillsPin, agyListed);
+  if (agySkills.bundle && agySkills.individuals.length) {
+    advise('skills:double-load:antigravity', `skills bundle double-load in Antigravity: ${skillsPin.bundle} and ${agySkills.individuals.join(', ')} are both installed; remove either the bundle or the individual plugins so each skill loads once`);
+  } else if (agyListed.some((p) => p['name'] === PLUGIN) && !agySkills.bundle && !agySkills.individuals.length) {
+    advise('skills:missing-bundle:antigravity', `skills bundle missing in Antigravity: run ${agySkillsInstall(`v${skillsPin.version}`, skillsPin.repo)}`);
+  }
+  const copilotSkills = copilotSkillsInstalled(skillsPin);
+  if (copilotSkills.bundle && copilotSkills.individuals.length) {
+    advise('skills:double-load:copilot', `skills bundle double-load in Copilot CLI: ${skillsPin.bundle} and ${copilotSkills.individuals.join(', ')} are both installed; remove either the bundle or the individual plugins so each skill loads once`);
+  } else if (onPath('copilot') && !copilotSkills.bundle && !copilotSkills.individuals.length) {
+    advise('skills:missing-bundle:copilot', `skills bundle missing in Copilot CLI: run copilot plugin marketplace add ${skillsPin.repo} && copilot plugin install ${skillsPin.bundle}@${skillsPin.marketplace}`);
   }
 
   // A global skill is tracked when the skills CLI's lock file has an entry of its name.
@@ -1750,7 +1883,14 @@ async function hookRuns(agent: AgentName, folder: string, guard: boolean, rules:
     if (guard && !refused) problems.push(`the guard let the planted \`${PLANTED}\` through`);
     let wanted: string | undefined;
     try { wanted = readFileSync(join(folder, 'instructions', 'global.md'), 'utf8'); } catch { /* reported below */ }
-    if (rules && (wanted === undefined || !context.includes(wanted))) problems.push('the startup added no working rules');
+    const hasRules = wanted !== undefined && (
+      context.includes(wanted)
+      || (() => {
+        const parts = wanted.split(/^## Classify the risk\r?\n[\s\S]*?(?=\r?\n## )/m);
+        return parts.length === 2 && context.includes(parts[0]!) && context.includes('## Classify the risk\n') && context.includes(parts[1]!);
+      })()
+    );
+    if (rules && !hasRules) problems.push('the startup added no working rules');
     return problems;
   } finally { rmSync(state, { recursive: true, force: true }); }
 }
@@ -1810,7 +1950,7 @@ async function main(c: Command) {
       return;
     }
     case 'kaizen improve': {
-      const out = run(process.execPath, [join(pluginFolder(), 'skills', 'kaizen', 'scripts', 'improve.mts'), ...c.args], { stdio: 'inherit', windowsHide: true });
+      const out = run(process.execPath, [join(pluginFolder(), 'monitor', 'improve.mts'), ...c.args], { stdio: 'inherit', windowsHide: true });
       if (out.stderr) console.error(out.stderr);
       process.exitCode = out.status;
       return;
@@ -1883,7 +2023,7 @@ async function main(c: Command) {
       return process.stdout.write(out.stdout);
     }
     case 'measures': {
-      const out = run(process.execPath, [join(pluginFolder(), 'skills', 'kaizen', 'scripts', 'kaizen.mts'), ...c.args], { maxBuffer: 2 ** 30 });
+      const out = run(process.execPath, [join(pluginFolder(), 'monitor', 'kaizen.mts'), ...c.args], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the kaizen script failed');
       return c.json ? process.stdout.write(out.stdout) : printMeasures(JSON.parse(out.stdout) as Doc | Doc[], c.args.includes('--rows'));
     }
@@ -1907,7 +2047,7 @@ async function main(c: Command) {
       return answer.rows?.length ? undefined : console.log('nothing graded: no job of the task was due, or each judge call failed (see the lines above)');
     }
     case 'improvements': {
-      const out = run(process.execPath, [join(pluginFolder(), 'skills', 'kaizen', 'scripts', 'improve.mts'), 'report', ...c.args], { maxBuffer: 2 ** 30 });
+      const out = run(process.execPath, [join(pluginFolder(), 'monitor', 'improve.mts'), 'report', ...c.args], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the improve script failed');
       return c.json ? process.stdout.write(out.stdout) : printImprovements(JSON.parse(out.stdout) as Improvements);
     }

@@ -362,10 +362,13 @@ test('config: merge is on only where the owner turns it on and no layer turns it
   assert.equal(resolveConfig(setup()).workerPermissionMode, 'auto');
   assert.equal(resolveConfig(setup()).session, 'plain');
   assert.equal(resolveConfig(setup()).terminalCommand, null);
-  // A missing provider file is the provider's error, not the config's.
-  const provider = join(tmpdir(), 'no-such-provider.mts');
-  assert.equal(resolveConfig(setup({ user: { session: provider } })).session, provider);
+  // Extension session provider approval is checked where the provider runs, not during config load.
+  assert.equal(resolveConfig(setup({ user: { session: 'cloud-ext/sandbox' } })).session, 'cloud-ext/sandbox');
   assert.equal(resolveConfig(setup({ user: { session: 'orca' } })).session, 'orca');
+  for (const badSession of [join(tmpdir(), 'no-such-provider.mts'), '/opt/my-provider.mts', 'con/sandbox', 'a/b', 'cloud-ext/a/b', 'Cloud-Ext/p']) {
+    assert.throws(() => resolveConfig(setup({ user: { session: badSession } })), /session: must be one of plain, terminal, orca or <extension id>\/<provider>/, badSession);
+  }
+  assert.throws(() => resolveConfig(setup({ user: { sandbox: 'srt', session: 'cloud-ext/sandbox' } })), /sandbox: srt runs the plain session provider's workers only, and session is cloud-ext\/sandbox/);
   assert.equal(resolveConfig(setup()).resumeOnReply, true);
   assert.equal(resolveConfig({ ...setup({ user: { resumeOnReply: true }, project: { resumeOnReply: false } }), repo: 'owner/repo' }).resumeOnReply, false);
 
@@ -876,20 +879,21 @@ test('config: project session refused, and watch entry session resolves most spe
       },
       repos: {
         'other/lib': { path: '/srv/lib' },
-        'other/custom': { path: '/srv/custom', session: '/opt/my-provider.mts' },
+        'other/custom': { path: '/srv/custom', session: 'cloud-ext/sandbox' },
       },
     },
   };
   assert.equal(resolveConfig({ ...setup({ user }), repo: 'acme/app' }).session, 'orca');
   assert.equal(resolveConfig({ ...setup({ user }), repo: 'acme/cli' }).session, 'terminal');
   assert.equal(resolveConfig({ ...setup({ user }), repo: 'other/lib' }).session, 'plain');
-  assert.equal(resolveConfig({ ...setup({ user }), repo: 'other/custom' }).session, '/opt/my-provider.mts');
+  assert.equal(resolveConfig({ ...setup({ user }), repo: 'other/custom' }).session, 'cloud-ext/sandbox');
   assert.equal(resolveConfig({ ...setup({ user }), repo: 'acme/app' }).sources.session, 'user');
 
-  // Project cedarloom.json and repos section still refuse session.
+  // Project cedarloom.json, repos section, and absolute paths still fail session validation.
   assert.throws(() => resolveConfig(setup({ user, project: { session: 'terminal' } })), /cedarloom\.json: session: user-only/);
   assert.throws(() => resolveConfig(setup({ user: { ...user, repos: { 'acme/app': { session: 'terminal' } } } })), /repos\["acme\/app"\]\.session: unknown key/);
   assert.throws(() => resolveConfig(setup({ user: { watch: { owners: { acme: { session: 'relative-provider' } } } } })), /watch\.owners\["acme"\]\.session: must be one of/);
+  assert.throws(() => resolveConfig(setup({ user: { watch: { repos: { 'other/custom': { path: '/srv/custom', session: '/opt/my-provider.mts' } } } } })), /watch\.repos\["other\/custom"\]\.session: must be one of/);
 
   // config show prints the resolved session provider per watched repository, even when run inside a repository with an override.
   const { project, env } = setup({ user, origin: 'https://github.com/acme/app.git' });
@@ -897,7 +901,16 @@ test('config: project session refused, and watch entry session resolves most spe
   assert.equal(shown.status, 0, shown.stderr);
   assert.match(shown.stdout, /^session: orca$/m);
   assert.match(shown.stdout, /^watch\.owners: acme session orca \(acme\/app session orca \/srv\/app, acme\/cli session terminal \/srv\/cli\)$/m);
-  assert.match(shown.stdout, /^watch\.repos: other\/lib session plain \/srv\/lib, other\/custom session \/opt\/my-provider\.mts \/srv\/custom$/m);
+  assert.match(shown.stdout, /^watch\.repos: other\/lib session plain \/srv\/lib, other\/custom session cloud-ext\/sandbox \/srv\/custom$/m);
+
+  // config --schema allows <extension id>/<provider> and rejects absolute paths for session.
+  const schemaOut = spawnSync(process.execPath, [script, '--schema'], { encoding: 'utf8' });
+  assert.equal(schemaOut.status, 0, schemaOut.stderr);
+  const schema = JSON.parse(schemaOut.stdout);
+  const sessionPattern = new RegExp(schema.properties.session.anyOf[1].pattern);
+  assert.equal(sessionPattern.test('cloud-ext/sandbox'), true);
+  assert.equal(sessionPattern.test('/opt/my-provider.mts'), false);
+  assert.equal(sessionPattern.test('con/sandbox'), false);
 });
 
 test('config: flow gates from the user layer and the local section, field by field over the defaults, each named with its layer', () => {
@@ -966,7 +979,7 @@ test('config: known models and efforts per agent print in config show --json and
 test('config: --hook emits the active capability line across all agents and writes CEDARLOOM_ACTIVE=1 to CLAUDE_ENV_FILE on claude only', () => {
   const version = JSON.parse(readFileSync(new URL('../.claude-plugin/plugin.json', import.meta.url), 'utf8')).version;
   const at = setup({ user: { features: { away: false, kaizen: true }, providers: { issues: 'linear' } } });
-  const expectedLine = `CedarLoom: active (v${version}; skills: assistant, audit, backlog, kaizen, maintain, research, scout, setup, spec, workflow; tracker: linear; features: rules, guard, scores, kaizen)`;
+  const expectedLine = `CedarLoom: active (v${version}; skills: assistant, setup, workflow; tracker: linear; features: rules, guard, scores, kaizen)`;
   for (const agent of ['claude', 'codex', 'antigravity', 'opencode']) {
     const envFile = join(at.project, `${agent}.env`);
     const run = spawnSync(process.execPath, [script, at.project, '--hook', '--agent', agent], {
@@ -1004,6 +1017,6 @@ test('config: --capabilities prints resolved capabilities as JSON without extern
     version,
     features: { rules: true, guard: true, away: true, scores: true, judge: false, bench: true, kaizen: false },
     providers: { repository: 'github', issues: 'gitlab' },
-    skills: ['assistant', 'audit', 'away', 'backlog', 'kaizen', 'maintain', 'research', 'scout', 'setup', 'spec', 'workflow'],
+    skills: ['assistant', 'away', 'setup', 'workflow'],
   });
 });

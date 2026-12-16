@@ -34,7 +34,7 @@ jobs:
       contents: read
     env:
       LC_ALL: C.UTF-8
-      TB: head/plugins/cedarloom/skills/audit/scripts/token-budget.mts
+      TB: head/.github/scripts/token-budget.mjs
     steps:
       # Two folders side by side: a base checkout inside the head's tree would count as untracked files of the head.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,6 +48,13 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.13.0
+      # pnpm by the hash in .github/tools/package-lock.json.
+      - name: Install pnpm
+        working-directory: head
+        run: npm ci --prefix .github/tools --no-audit --no-fund && echo "$PWD/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Install @cedarloom/skills
+        working-directory: head
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Measure the base
         run: node "$TB" measure --json --root base > "$RUNNER_TEMP/base.json"
       - name: Check the head

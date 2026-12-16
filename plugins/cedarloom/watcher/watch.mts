@@ -23,7 +23,7 @@ const THREADS_SCRIPT = script('../skills/workflow/scripts/threads.mts');
 const WAIT_SCRIPT = script('../skills/workflow/scripts/wait-checks.mts');
 export const SESSION = 'cl:session';
 export const NEEDS_OWNER = 'needs-owner';
-// The sources of plan issues (plan.mts): an automated backlog run's (skills/backlog/references/apply.md, Propose), a scheduled maintain run's,
+// The sources of plan issues (plan.mts): an automated backlog run's (from @cedarloom/skills), a scheduled maintain run's,
 // which the watcher files (schedules.mts PLANS), and the kaizen skill's improvement step's. A plan also carries NEEDS_OWNER.
 export const FROM_BACKLOG = 'cl:from-backlog';
 export const FROM_MAINTAIN = 'cl:from-maintain';
