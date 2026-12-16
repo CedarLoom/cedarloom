@@ -7,12 +7,11 @@ import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { programOf } from '../../backlog/scripts/backlog.mts';
-import type { RepositoryProvider } from '../../../providers/repository/contract.mts';
+import type { RepositoryProvider, Ruleset } from '../../../providers/repository/contract.mts';
 import { ghProgram, github, runner } from '../../../providers/repository/github.mts';
 import { resolveConfig } from '../../../core/config.mts';
 import { help } from '../../../core/help.mts';
 
-type Ruleset = { target?: string; enforcement?: string; current_user_can_bypass?: string; conditions?: { ref_name?: { include?: string[]; exclude?: string[] } }; rules?: { type: string }[] };
 // What GitHub says about the repository; stable: whether the branch exists; tag: a release tag name, none where nothing releases.
 export type Facts = { repo: string; admin: boolean; defaultBranch: string; rulesets: Ruleset[]; stable: boolean; tag?: string | undefined };
 
@@ -44,9 +43,9 @@ function matcher(pattern: string, defaultBranch: string): (ref: string) => boole
 // The rule types of the active rulesets of target that cover ref and that the gh login can neither always bypass nor is exempt
 // from; an exclude pattern wins over an include one.
 function ruleTypes({ rulesets, defaultBranch }: Facts, target: 'branch' | 'tag', ref: string): Set<string> {
-  const covers = (patterns: string[] | undefined) => (patterns ?? []).some((p) => matcher(p, defaultBranch)(ref));
-  const active = rulesets.filter((r) => r.enforcement === 'active' && !['always', 'exempt'].includes(r.current_user_can_bypass ?? '') && (r.target ?? 'branch') === target && covers(r.conditions?.ref_name?.include) && !covers(r.conditions?.ref_name?.exclude));
-  return new Set(active.flatMap((r) => (r.rules ?? []).map((rule) => rule.type)));
+  const covers = (patterns: string[]) => patterns.some((p) => matcher(p, defaultBranch)(ref));
+  const active = rulesets.filter((r) => r.active && !r.bypassed && r.target === target && covers(r.include) && !covers(r.exclude));
+  return new Set(active.flatMap((r) => r.rules));
 }
 
 export function warnings(facts: Facts): string[] {
@@ -79,20 +78,18 @@ const firstLine = (e: unknown) => ((e as { stderr?: string }).stderr || (e as Er
 // The facts from GitHub, and a warning for each read that failed: nothing it cannot read passes as safe.
 export function gather(repo: string, tag: string | undefined, repository: RepositoryProvider): { facts: Facts; failed: string[] } {
   const failed: string[] = [];
-  const read = <T,>(what: string, get: () => T, fallback: T, missing?: T): T => {
+  const read = <T,>(what: string, get: () => T, fallback: T): T => {
     try {
       return get();
     } catch (e) {
-      if (missing !== undefined && /HTTP 404/.test(firstLine(e))) return missing;
       failed.push(`Could not read ${what} of ${repo} (${firstLine(e)}): check it on GitHub.`);
       return fallback;
     }
   };
-  const meta = read<{ permissions?: { admin?: boolean }; default_branch?: string }>('the repository', () => repository.repository(repo), {});
-  const list = read<{ id: number }[][]>('the rulesets', () => repository.rulesets(repo), []).flat();
-  const rulesets = list.map((r) => read<Ruleset>(`ruleset ${r.id}`, () => repository.ruleset(repo, r.id), {}));
-  const stable = read<boolean | object>('the branch stable', () => repository.branch(repo, 'stable'), true, false) !== false;
-  return { facts: { repo, admin: meta.permissions?.admin === true, defaultBranch: meta.default_branch ?? '', rulesets, stable, tag }, failed };
+  const meta = read('the repository', () => repository.repository(repo), { admin: false, defaultBranch: '' });
+  const rulesets = read('the rulesets', () => repository.rulesets(repo), []);
+  const stable = read('the branch stable', () => repository.branchHead(repo, 'stable') !== null, true);
+  return { facts: { repo, ...meta, rulesets, stable, tag }, failed };
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)) && !help(import.meta.url, process.argv.slice(2))) {

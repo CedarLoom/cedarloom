@@ -327,15 +327,15 @@ export function template(kind: 'pr' | 'issue', owner: string | undefined, folder
   const defaults = `${owner}/.github`;
   try {
     for (const place of places) {
-      let listed: unknown;
+      let listed: string[];
       try {
-        listed = repository.contents(defaults, place);
+        listed = repository.folderFiles(defaults, place);
       } catch (error) {
         if (notFound(error)) continue;
         throw error;
       }
-      const found = Array.isArray(listed) ? (listed as { name?: unknown; type?: unknown }[]).find((entry) => entry.type === 'file' && String(entry.name).toLowerCase() === name)?.name : undefined;
-      if (typeof found !== 'string') continue;
+      const found = listed.find((file) => file.toLowerCase() === name);
+      if (found === undefined) continue;
       const path = place ? `${place}/${found}` : found;
       return { text: body(repository.rawFile(defaults, path)), from: `${defaults}/${path}` };
     }
