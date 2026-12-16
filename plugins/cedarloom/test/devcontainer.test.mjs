@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join, relative, resolve } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { composeBuildConfig, containerConfig, imageKey, imageRepository, SCRIPT } from '../providers/sandbox/devcontainer.mts';
 import { initRepo } from './git-repo.mjs';
@@ -118,34 +118,27 @@ test('devcontainer: a COPY . . config gives two worktrees of one commit the same
   assert.notEqual(key(b), arg);
 });
 
-test('devcontainer: composeBuildConfig rewrites relative local features, forwards Compose user, and strips Compose keys', () => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'devcontainer-buildcfg-')));
-  const ws = join(root, 'ws'), buildDir = join(root, 'git', 'cedarloom-build');
-  const configFile = join(ws, '.devcontainer', 'devcontainer.json');
+test('devcontainer: composeBuildConfig preserves features, forwards Compose user, and strips Compose keys', () => {
   const out = composeBuildConfig({
     dockerComposeFile: 'compose.yml',
     service: 'app',
     runServices: ['app'],
     initializeCommand: 'echo hi',
-    configFilePath: { fsPath: configFile },
-    features: { './probe': { a: 1 }, './.hidden': {}, 'ghcr.io/devcontainers/features/git:1': {}, '/etc/passwd': {} },
+    configFilePath: { fsPath: '/w/.devcontainer/devcontainer.json' },
+    features: { './probe': { a: 1 }, 'ghcr.io/devcontainers/features/git:1': {} },
     overrideFeatureInstallOrder: ['./probe', 'ghcr.io/devcontainers/features/git:1'],
     postCreateCommand: 'npm ci',
-  }, configFile, buildDir, 'cedarloom-r/app/base:k', '1000');
-  const relProbe = relative(buildDir, join(ws, '.devcontainer', 'probe'));
-  const relHidden = relative(buildDir, join(ws, '.devcontainer', '.hidden'));
+  }, 'cedarloom-r/app/base:k', '1000');
   assert.deepEqual(out, {
     image: 'cedarloom-r/app/base:k',
     containerUser: '1000',
-    features: { [relProbe]: { a: 1 }, [relHidden]: {}, 'ghcr.io/devcontainers/features/git:1': {}, '/etc/passwd': {} },
-    overrideFeatureInstallOrder: [relProbe, 'ghcr.io/devcontainers/features/git:1'],
+    features: { './probe': { a: 1 }, 'ghcr.io/devcontainers/features/git:1': {} },
+    overrideFeatureInstallOrder: ['./probe', 'ghcr.io/devcontainers/features/git:1'],
     postCreateCommand: 'npm ci',
   });
-  assert.equal(resolve(buildDir, relProbe), join(ws, '.devcontainer', 'probe'));
-  assert.equal(resolve(buildDir, relHidden), join(ws, '.devcontainer', '.hidden'));
   // An explicit containerUser wins over Compose user, and an empty Compose user is ignored.
-  assert.equal(composeBuildConfig({ containerUser: 'node' }, configFile, buildDir, 'img', 'dev').containerUser, 'node');
-  assert.equal(composeBuildConfig({}, configFile, buildDir, 'img', '').containerUser, undefined);
+  assert.equal(composeBuildConfig({ containerUser: 'node' }, 'img', 'dev').containerUser, 'node');
+  assert.equal(composeBuildConfig({}, 'img', '').containerUser, undefined);
 });
 
 test('devcontainer: two worktrees of one Compose repository start from one built image per service that builds, on the engine\'s own builder, after the initializeCommand ran once, a service that inherits its build through extends among them; a changed build input builds a new set', () => {
@@ -294,7 +287,7 @@ else if (args.includes('config')) {
   }
 });
 
-test('devcontainer: Docker Compose with !reset drops service builds via compose.yml, rejects leftover build: null, copies lockfile, and passes --config once', () => {
+test('devcontainer: Docker Compose with !reset drops service builds via compose.yml, rejects leftover build: null, builds in config folder with platform, and passes --config once', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'devcontainer-reset-')));
   const bin = join(root, 'bin'), state = join(root, 'engine.json'), log = join(root, 'log'), mode = join(root, 'mode');
   mkdirSync(bin);
@@ -312,7 +305,7 @@ if (cmd === 'build') {
   const configs = rest.filter((a) => a === '--config').length;
   const lock = join(dirname(cfgPath), 'devcontainer-lock.json');
   writeFileSync(${JSON.stringify(state)}, JSON.stringify([...JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8')), at('--image-name')]));
-  appendFileSync(${JSON.stringify(log)}, JSON.stringify(['build', configs, existsSync(lock) ? readFileSync(lock, 'utf8') : null, JSON.parse(readFileSync(cfgPath, 'utf8'))]) + '\\n');
+  appendFileSync(${JSON.stringify(log)}, JSON.stringify(['build', configs, dirname(cfgPath), existsSync(lock) ? readFileSync(lock, 'utf8') : null, at('--platform') ?? null, JSON.parse(readFileSync(cfgPath, 'utf8')), cfgPath]) + '\\n');
 }
 if (cmd === 'up') appendFileSync(${JSON.stringify(log)}, JSON.stringify(['up', JSON.parse(readFileSync(at('--override-config'), 'utf8')).dockerComposeFile.at(-1)]) + '\\n');
 `, { mode: 0o755 });
@@ -333,7 +326,7 @@ else if (args.includes('config')) {
   const m = readFileSync(${JSON.stringify(mode)}, 'utf8').trim();
   if (hasReset && m === 'reset') console.log('services:\\n  app:\\n    image: shared-app\\n    pull_policy: never\\n');
   else if (hasReset && m === 'build-null') console.log('services:\\n  app:\\n    build: null\\n    image: shared-app\\n');
-  else console.log('services:\\n  app:\\n    user: "1000"\\n    build:\\n      context: ' + ws + '/.devcontainer\\n      dockerfile: Dockerfile\\n');
+  else console.log('services:\\n  app:\\n    user: "1000"\\n    platform: linux/amd64\\n    build:\\n      context: ' + ws + '/.devcontainer\\n      dockerfile: Dockerfile\\n');
 } else if (args.includes('build')) {
   const named = Object.values(JSON.parse(readFileSync(files.at(-1), 'utf8')).services).map((s) => s.image);
   writeFileSync(${JSON.stringify(state)}, JSON.stringify([...images, ...named]));
@@ -356,21 +349,23 @@ else if (args.includes('config')) {
 
   const out = runUp();
   assert.equal(out.length, 2);
-  const [[, configCount, lockText, buildCfg], [, overrideFile]] = out;
+  const [[, configCount, buildDir, lockText, platform, buildCfg, cfgPath], [, overrideFile]] = out;
   assert.equal(configCount, 1);
+  // Generated build config runs inside the original config folder so local feature dependencies and lockfiles resolve in place, and is removed afterward.
+  assert.equal(buildDir, join(ws, '.devcontainer'));
   assert.equal(lockText, '{"features":{}}');
+  assert.equal(platform, 'linux/amd64');
   assert.equal(buildCfg.containerUser, '1000');
+  assert.throws(() => readFileSync(cfgPath));
   assert.equal(overrideFile.endsWith('compose.yml'), true);
   const yaml = readFileSync(overrideFile, 'utf8');
   assert.match(yaml, /build: !reset null/);
   assert.match(yaml, /pull_policy: never/);
 
-  // Removing the lockfile removes any stale copy beside the generated build config; leftover `build: null` falls back to compose.json.
-  rmSync(join(ws, '.devcontainer', 'devcontainer-lock.json'));
+  // Leftover `build: null` falls back to compose.json.
   writeFileSync(state, '[]');
   writeFileSync(mode, 'build-null');
   const fallback = runUp();
-  assert.equal(fallback[0][2], null);
   assert.equal(fallback[1][1].endsWith('compose.json'), true);
 });
 

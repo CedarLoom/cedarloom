@@ -125,8 +125,10 @@ test('devcontainer engine: two worktrees of a Compose repository start from one 
   const service = (dockerfile) => `    build:\n      context: .\n      dockerfile: ${dockerfile}\n    command: ["sh", "-c", "trap 'exit 0' TERM; while sleep 1; do :; done"]\n`;
   const f = fixture({
     '.devcontainer/devcontainer.json': '{ "dockerComposeFile": "compose.yml", "service": "app", "features": { "./probe": {} }, "workspaceFolder": "/workspace" }',
-    '.devcontainer/probe/devcontainer-feature.json': '{ "id": "probe", "version": "1.0.0", "name": "Probe" }',
-    '.devcontainer/probe/install.sh': '#!/bin/sh\nset -e\necho installed > /probe-installed\n',
+    '.devcontainer/dep/devcontainer-feature.json': '{ "id": "dep", "version": "1.0.0", "name": "Dep" }',
+    '.devcontainer/dep/install.sh': '#!/bin/sh\nset -e\necho dep > /dep-installed\n',
+    '.devcontainer/probe/devcontainer-feature.json': '{ "id": "probe", "version": "1.0.0", "name": "Probe", "dependsOn": { "./dep": {} }, "installsAfter": ["./dep"] }',
+    '.devcontainer/probe/install.sh': '#!/bin/sh\nset -e\ncat /dep-installed > /probe-installed\necho installed >> /probe-installed\n',
     '.devcontainer/compose.yml': `services:\n  app:\n${service('Dockerfile')}    volumes:\n      - ..:/workspace\n  tool:\n${service('tool.Dockerfile')}`,
     '.devcontainer/Dockerfile': BASE,
     '.devcontainer/tool.Dockerfile': `${BASE}RUN touch /tool\n`,
@@ -137,7 +139,7 @@ test('devcontainer engine: two worktrees of a Compose repository start from one 
     const images = shared(f.repository);
     assert.equal(images.length, 2);
     assert.deepEqual(images.map((r) => r.replace(/:.*/, '')), [`${f.repository}/app`, `${f.repository}/tool`]);
-    assert.equal(exec(f.worktrees[0], 'cat /probe-installed'), 'installed');
+    assert.equal(exec(f.worktrees[0], 'cat /probe-installed'), 'dep\ninstalled');
     sharesVolume(f.worktrees);
 
     // Each worker's cleanup: its containers and the images its Compose project built go; the shared set stays for the next worker.
