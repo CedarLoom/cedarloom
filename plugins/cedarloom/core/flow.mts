@@ -37,10 +37,10 @@ export function looser<K extends keyof Gate>(risk: Risk, field: K, value: Gate[K
 // fails, whether a failed step stops the step it guards (closed) or is only logged (open); wired, whether this version runs its steps.
 // A project config takes no run step at a watcher point: a cloned repository must not choose a command the watcher runs on this machine.
 // Each layer sets at most MAX_STEPS steps per point.
-export const STEP_KINDS = ['run', 'container', 'ext'] as const;
-type StepKind = (typeof STEP_KINDS)[number];
+export const POINT_STEP_KINDS = ['run', 'container', 'ext'] as const;
+type PointStepKind = (typeof POINT_STEP_KINDS)[number];
 export type PointLayer = 'user' | 'local' | 'project';
-type Point = { runner: string; kinds: Partial<Record<StepKind, PointLayer[]>>; effects: string; timeout: number; fails: 'closed' | 'open' | 'open, closed at critical' | 'closed, bypass per step'; wired: boolean };
+type Point = { runner: string; kinds: Partial<Record<PointStepKind, PointLayer[]>>; effects: string; timeout: number; fails: 'closed' | 'open' | 'open, closed at critical' | 'closed, bypass per step'; wired: boolean };
 export const MAX_STEPS = 5;
 const EVERY: PointLayer[] = ['user', 'local', 'project'];
 const OWNERS: PointLayer[] = ['user', 'local'];

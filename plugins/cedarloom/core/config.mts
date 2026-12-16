@@ -39,7 +39,7 @@ import { LEVELS, type LogLevel } from '../watcher/log.mts';
 import { HOURS, MERGE_HOURS } from '../watcher/grade.mts';
 import { HOST_OPEN, limitsOf, OWNER_ASK, ownerAskOf, PRIORITY, sessionOf, SHARED, type Limits, type OwnerAsk, type Priority, type Watch as Watched } from '../watcher/order.mts';
 import { SIZES } from '../skills/workflow/scripts/text-kinds.mts';
-import { FLOW, GATE_FIELDS, looser, MAX_STEPS, POINT_NAMES, POINTS, RECHECKS, RISKS, STEP_KINDS, type Conflict, type Flow, type PointLayer, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
+import { FLOW, GATE_FIELDS, looser, MAX_STEPS, POINT_NAMES, POINTS, RECHECKS, RISKS, POINT_STEP_KINDS, type Conflict, type Flow, type PointLayer, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
 
 // A role's grade, weakest first: the grade table maps each to a model and effort per agent.
 export const GRADES = ['fast', 'standard', 'frontier'] as const;
@@ -721,8 +721,8 @@ function pointsErrors(points: unknown, path: string, layer: PointLayer, ignored?
 // The errors of one step of point at path from layer: exactly one kind, one POINTS lets layer set there.
 function stepErrors(point: PointName, step: unknown, at: string, layer: PointLayer, ignored?: string[]): string[] {
   if (!isObject(step)) return [`${at}: must be an object`];
-  const kinds = STEP_KINDS.filter((k) => step[k] !== undefined);
-  if (kinds.length !== 1) return [`${at}: must set one of ${STEP_KINDS.join(', ')}`];
+  const kinds = POINT_STEP_KINDS.filter((k) => step[k] !== undefined);
+  if (kinds.length !== 1) return [`${at}: must set one of ${POINT_STEP_KINDS.join(', ')}`];
   const kind = kinds[0]!;
   const rule: Partial<Record<string, readonly PointLayer[]>> = POINTS[point].kinds;
   if (!rule[kind]?.includes(layer)) return [`${at}.${kind}: ${point} takes no ${kind} step from the ${layer} config${kind === 'run' && layer === 'project' && POINTS[point].runner.startsWith('the watcher') ? '; a cloned repository must not choose a command the watcher runs on this machine' : ''}`];
