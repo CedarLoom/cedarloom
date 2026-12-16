@@ -4754,7 +4754,8 @@
                     { "type": "null" }
                   ]
                 },
-                "cause": { "type": ["string", "null"] }
+                "cause": { "type": ["string", "null"] },
+                "planned": { "type": ["boolean", "null"] }
               },
               "required": ["start", "end", "cause"]
             }
@@ -10225,7 +10226,8 @@
                     { "type": "null" }
                   ]
                 },
-                "cause": { "type": ["string", "null"] }
+                "cause": { "type": ["string", "null"] },
+                "planned": { "type": ["boolean", "null"] }
               },
               "required": ["start", "end", "cause"],
               "additionalProperties": false

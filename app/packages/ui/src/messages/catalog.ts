@@ -402,7 +402,11 @@ export const MESSAGE_IDS = [
   'ui.undo.settled',
   'ui.unreachable',
   'ui.uptime.band',
+  'ui.uptime.band.planned',
   'ui.uptime.edge',
+  'ui.uptime.planned.heading',
+  'ui.uptime.planned.item',
+  'ui.uptime.reason',
   'ui.uptime.state',
   'ui.uptime.tile',
   'ui.uptime.title',
@@ -828,7 +832,11 @@ export interface MessagePlaceholders {
   'ui.undo.settled': never;
   'ui.unreachable': never;
   'ui.uptime.band': 'down' | 'restarts' | 'running';
+  'ui.uptime.band.planned': 'down' | 'planned' | 'restarts' | 'running';
   'ui.uptime.edge': 'edge';
+  'ui.uptime.planned.heading': never;
+  'ui.uptime.planned.item': 'duration' | 'reason';
+  'ui.uptime.reason': 'key' | 'reason';
   'ui.uptime.state': 'state';
   'ui.uptime.tile': 'tile';
   'ui.uptime.title': never;

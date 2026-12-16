@@ -266,12 +266,20 @@ export type UsageResult = z.infer<typeof UsageResult>;
 
 /**
  * `cedarloom status --json` (0.38.0 or later): whether the watcher runs, when its run started, and its runs of the last 7
- * days, oldest first; a run's end and cause are null while it runs and where its log holds no end.
+ * days, oldest first; a run's end and cause are null while it runs and where its log holds no end. `planned` says whether
+ * the end was planned, null while running, and absent on older cedarloom.
  */
 export const WatcherRuns = z.object({
   running: z.boolean(),
   started: z.iso.datetime().nullable(),
-  runs: z.array(z.object({ start: z.iso.datetime(), end: z.iso.datetime().nullable(), cause: z.string().nullable() })),
+  runs: z.array(
+    z.object({
+      start: z.iso.datetime(),
+      end: z.iso.datetime().nullable(),
+      cause: z.string().nullable(),
+      planned: z.boolean().nullable().optional(),
+    }),
+  ),
 });
 export type WatcherRuns = z.infer<typeof WatcherRuns>;
 

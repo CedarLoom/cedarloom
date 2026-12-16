@@ -995,9 +995,9 @@ const watcherRuns = {
   running: true,
   started: minutesBefore(2 * DAY - 1),
   runs: [
-    { start: minutesBefore(9 * DAY), end: minutesBefore(3 * DAY + 25), cause: 'exit code 1' },
-    { start: minutesBefore(3 * DAY), end: minutesBefore(2 * DAY), cause: 'signal SIGTERM' },
-    { start: minutesBefore(2 * DAY - 1), end: null, cause: null },
+    { start: minutesBefore(9 * DAY), end: minutesBefore(3 * DAY + 25), cause: 'exit code 1', planned: false },
+    { start: minutesBefore(3 * DAY), end: minutesBefore(2 * DAY), cause: 'update', planned: true },
+    { start: minutesBefore(2 * DAY - 1), end: null, cause: null, planned: null },
   ],
 };
 

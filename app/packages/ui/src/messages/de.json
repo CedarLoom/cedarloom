@@ -1948,12 +1948,46 @@
       " ausgefallen, ",
       ["restarts", "plural", { "one": ["#", " Neustart"], "other": ["#", " Neustarts"] }]
     ],
+    "ui.uptime.band.planned": [
+      "Läufe des Watchers der letzten 7 Tage: ",
+      ["running"],
+      " gelaufen, ",
+      ["planned"],
+      " geplant, ",
+      ["down"],
+      " ausgefallen, ",
+      ["restarts", "plural", { "one": ["#", " Neustart"], "other": ["#", " Neustarts"] }]
+    ],
     "ui.uptime.edge": [["edge", "select", { "start": ["vor 7 Tagen"], "other": ["jetzt"] }]],
+    "ui.uptime.planned.heading": ["Geplante Stopps"],
+    "ui.uptime.planned.item": [["reason"], " (", ["duration"], ")"],
+    "ui.uptime.reason": [
+      [
+        "key",
+        "select",
+        {
+          "stop": ["cedarloom stop"],
+          "update": ["Update"],
+          "restart": ["Neustart"],
+          "handover": ["Supervisor-Übergabe"],
+          "shutdown": ["System-Herunterfahren"],
+          "no_work": ["Keine Arbeit"],
+          "unknown": ["Geplanter Stopp"],
+          "other": [["reason"]]
+        }
+      ]
+    ],
     "ui.uptime.state": [
       [
         "state",
         "select",
-        { "running": ["Läuft"], "down": ["Ausgefallen"], "restart": ["Neustart"], "other": [["state"]] }
+        {
+          "running": ["Läuft"],
+          "planned": ["Geplanter Stopp"],
+          "down": ["Ausgefallen"],
+          "restart": ["Neustart"],
+          "other": [["state"]]
+        }
       ]
     ],
     "ui.uptime.tile": [["tile", "select", { "down": ["Ausfallzeit"], "restarts": ["Neustarts"], "other": [["tile"]] }]],

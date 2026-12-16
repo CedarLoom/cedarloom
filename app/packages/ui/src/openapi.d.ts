@@ -5656,6 +5656,7 @@ export interface components {
         start: string;
         end: string | null;
         cause: string | null;
+        planned?: boolean | null;
       }[];
     };
     ResourcesInput: {
@@ -8522,6 +8523,7 @@ export interface components {
         start: string;
         end: string | null;
         cause: string | null;
+        planned?: boolean | null;
       }[];
     };
     Resources: {

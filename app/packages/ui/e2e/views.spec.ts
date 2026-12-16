@@ -1172,6 +1172,32 @@ test('the health view lists the failing checks first, meters each scope against 
   await expect(panel.getByRole('row', { name: /^gh/ })).toBeVisible();
 });
 
+test('health shows planned watcher stops in neutral style with their reason and excludes them from down time and restarts', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+  const plannedRuns = {
+    running: true,
+    started: '2026-11-16T06:00:00.000Z',
+    runs: [
+      { start: '2026-11-12T06:00:00.000Z', end: '2026-11-15T05:00:00.000Z', cause: 'exit code 1', planned: false },
+      { start: '2026-11-15T06:00:00.000Z', end: '2026-11-16T04:00:00.000Z', cause: 'update', planned: true },
+      { start: '2026-11-16T06:00:00.000Z', end: null, cause: null, planned: null },
+    ],
+  };
+  await changesWith(page, { ...dashboards, 'GET /api/watcher/runs': () => [200, plannedRuns] }, '/health');
+  const panel = page.getByRole('main');
+  await expect(panel).toContainText('Time down1 h');
+  await expect(panel).toContainText('Restarts1');
+  await expect(panel.getByRole('img', { name: /^Watcher runs of the last 7 days: / })).toHaveAttribute(
+    'aria-label',
+    'Watcher runs of the last 7 days: 165 h running, 2 h planned, 1 h down, 1 restart',
+  );
+  await expect(panel.getByRole('list', { name: 'Planned stops' })).toContainText('Update (2 h)');
+  await expect(panel.locator('[data-reason="update"]')).toHaveCount(1);
+  await accessibleInBoth(page);
+});
+
 test('health takes over checks: /doctor and /setup land on Health, which lists the app checks beside the CLI checks', async ({
   page,
 }) => {

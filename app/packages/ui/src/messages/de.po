@@ -1060,8 +1060,24 @@ msgid "ui.uptime.band"
 msgstr "Läufe des Watchers der letzten 7 Tage: {running} gelaufen, {down} ausgefallen, {restarts, plural, one {# Neustart} other {# Neustarts}}"
 
 #. js-lingui-explicit-id
+msgid "ui.uptime.band.planned"
+msgstr "Läufe des Watchers der letzten 7 Tage: {running} gelaufen, {planned} geplant, {down} ausgefallen, {restarts, plural, one {# Neustart} other {# Neustarts}}"
+
+#. js-lingui-explicit-id
 msgid "ui.uptime.state"
-msgstr "{state, select, running {Läuft} down {Ausgefallen} restart {Neustart} other {{state}}}"
+msgstr "{state, select, running {Läuft} planned {Geplanter Stopp} down {Ausgefallen} restart {Neustart} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.uptime.reason"
+msgstr "{key, select, stop {cedarloom stop} update {Update} restart {Neustart} handover {Supervisor-Übergabe} shutdown {System-Herunterfahren} no_work {Keine Arbeit} unknown {Geplanter Stopp} other {{reason}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.uptime.planned.heading"
+msgstr "Geplante Stopps"
+
+#. js-lingui-explicit-id
+msgid "ui.uptime.planned.item"
+msgstr "{reason} ({duration})"
 
 #. js-lingui-explicit-id
 msgid "ui.uptime.edge"

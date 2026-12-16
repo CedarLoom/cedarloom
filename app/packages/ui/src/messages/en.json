@@ -1824,9 +1824,47 @@
       " down, ",
       ["restarts", "plural", { "one": ["#", " restart"], "other": ["#", " restarts"] }]
     ],
+    "ui.uptime.band.planned": [
+      "Watcher runs of the last 7 days: ",
+      ["running"],
+      " running, ",
+      ["planned"],
+      " planned, ",
+      ["down"],
+      " down, ",
+      ["restarts", "plural", { "one": ["#", " restart"], "other": ["#", " restarts"] }]
+    ],
     "ui.uptime.edge": [["edge", "select", { "start": ["7 days ago"], "other": ["now"] }]],
+    "ui.uptime.planned.heading": ["Planned stops"],
+    "ui.uptime.planned.item": [["reason"], " (", ["duration"], ")"],
+    "ui.uptime.reason": [
+      [
+        "key",
+        "select",
+        {
+          "stop": ["cedarloom stop"],
+          "update": ["Update"],
+          "restart": ["Restart"],
+          "handover": ["Supervisor handover"],
+          "shutdown": ["Machine shutdown"],
+          "no_work": ["No work"],
+          "unknown": ["Planned stop"],
+          "other": [["reason"]]
+        }
+      ]
+    ],
     "ui.uptime.state": [
-      ["state", "select", { "running": ["Running"], "down": ["Down"], "restart": ["Restart"], "other": [["state"]] }]
+      [
+        "state",
+        "select",
+        {
+          "running": ["Running"],
+          "planned": ["Planned stop"],
+          "down": ["Down"],
+          "restart": ["Restart"],
+          "other": [["state"]]
+        }
+      ]
     ],
     "ui.uptime.tile": [["tile", "select", { "down": ["Time down"], "restarts": ["Restarts"], "other": [["tile"]] }]],
     "ui.uptime.title": ["Watcher runs, last 7 days"],
