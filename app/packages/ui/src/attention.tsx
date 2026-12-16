@@ -19,12 +19,18 @@ import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { attentionLayout, type WarningGroup, type WarningRow } from './attention-groups.ts';
 import { StatusBadge } from './badge.tsx';
-import { type Answered, type Asked, dataOf, Failed, failureOf } from './load.tsx';
+import { useChoices } from './choices.tsx';
+import { type Answered, type Asked, dataOf, Failed, failureOf, type Renewed, useAnswer } from './load.tsx';
 import { text } from './message.ts';
+import type { components } from './openapi.d.ts';
 import { RowAction } from './row-action.tsx';
 import { attentionFix } from './row-actions.ts';
 import { ItemLink } from './starts.tsx';
+import { useUsage } from './usage-lines.tsx';
 import { useNow } from './when.tsx';
+
+// cedarloom overview reads GitHub once per run, so a minute keeps it current without spending the API quota.
+const REFRESH_MS = 60_000;
 
 /** The answers Home's attention list rests on, each as it arrived so far. */
 export interface AttentionAnswers {
@@ -168,9 +174,41 @@ const WarningGroupPanel = ({
   );
 };
 
+/** The attention reads; overview, doctor and todo read GitHub, so only where `lists` asks, else they show an earlier read. */
+export const useAttentionAnswers = (
+  client: Api,
+  lists: boolean,
+): Omit<AttentionAnswers, 'overview'> & { overview: Renewed<components['schemas']['WatcherOverview']> } => ({
+  overview: useAnswer(['overview'], lists ? () => client.GET('/api/overview') : null, REFRESH_MS),
+  setup: useAnswer(['setup'], lists ? () => client.GET('/api/setup') : null),
+  tasks: useAnswer(['tasks'], () => client.GET('/api/tasks'), REFRESH_MS),
+  steps: useAnswer(['todo'], lists ? () => client.GET('/api/todo') : null),
+  thresholds: useAnswer(['thresholds'], () => client.GET('/api/thresholds')),
+  usage: useUsage(client),
+  runs: useAnswer(['runs'], () => client.GET('/api/watcher/runs'), REFRESH_MS),
+  choices: useChoices(client, '24h'),
+});
+
+/**
+ * How many problems and items wait for the owner in the reads that answered, without reading GitHub anew; complete
+ * once every read answered and none failed, as Home's verdict counts it.
+ */
+export const useAttentionCount = (client: Api): { count: number; complete: boolean } => {
+  const answers = useAttentionAnswers(client, false);
+  const reads = readsOf(answers);
+  return {
+    count: attentionItems(reads, useNow()).length,
+    complete: !anyFailed(answers) && !Object.values(reads).includes(null),
+  };
+};
+
 // Why a read failed, or why the read after a remembered answer did, which leaves its items as they were.
 const problemOf = <T,>(answered: Answered<T>): string | null =>
   failureOf(answered) ?? (answered === null || answered === 'unreachable' ? null : (answered.kept?.failure ?? null));
+
+// Whether a read failed, or the read after a remembered answer did.
+const anyFailed = (answers: AttentionAnswers): boolean =>
+  Object.values(answers).some(({ answered }) => problemOf(answered) !== null);
 
 // The data of each answer that arrived without a refusal.
 const readsOf = (answers: AttentionAnswers): AttentionReads => {
@@ -208,11 +246,7 @@ export const Attention = ({ client, answers }: { client: Api; answers: Attention
   const now = useNow();
   const reads = readsOf(answers);
   const items = attentionItems(reads, now);
-  const verdict = attentionVerdict(
-    reads,
-    items,
-    Object.values(answers).some(({ answered }) => problemOf(answered) !== null),
-  );
+  const verdict = attentionVerdict(reads, items, anyFailed(answers));
   const { problems, groups } = attentionLayout(items, reads);
   const failures = failuresOf(answers);
   return (

@@ -20,6 +20,6 @@ export const BypassBanner = ({ client }: { client: Api }): ReactNode =>
       title={text('ui.bypass.detail')}
     >
       <TriangleAlert size={12} strokeWidth={2.25} aria-hidden />
-      {text('ui.bypass')}
+      <span className="top-label">{text('ui.bypass')}</span>
     </Link>
   ) : null;

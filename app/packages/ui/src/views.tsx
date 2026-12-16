@@ -46,7 +46,7 @@ import { type Offer, type ScopeSearch, scopeOf, searchOf } from './repo-filter.t
 import { OfferContext, RepoFilter } from './repo-scope.tsx';
 import { isSettingsTab, type SettingsTab } from './settings-tab.ts';
 import { ThemeSwitch } from './theme-switch.tsx';
-import { BypassBanner } from './bypass-banner.tsx';
+import { BrandMark } from './brand-mark.tsx';
 import {
   benchSearch,
   type ChoicesSearch,
@@ -60,6 +60,7 @@ import {
   toolCallSearch,
 } from './view-search.ts';
 import type { BoardTab } from './board-tabs.tsx';
+import { TopBar } from './top-bar.tsx';
 import { useWatchedRepos, type WatchedRepos } from './watched-repos.ts';
 import { Clock } from './when.tsx';
 
@@ -253,16 +254,21 @@ const useFiltered = (active: (typeof VIEWS)[number] | undefined): boolean => {
   return filtered === true || filtered.some((one) => one === tab);
 };
 
-// The view's heading beside any compact header badge, such as ownerAsk bypass.
-const PageHeader = ({ title, client }: { title: string | undefined; client: Api | null }): ReactNode =>
-  title === undefined && client === null ? null : (
+// The mark and the name atop the navigation.
+const Brand = (): ReactNode => (
+  <Text className="brand">
+    <BrandMark />
+    {text('ui.title')}
+  </Text>
+);
+
+// The view's heading.
+const PageHeader = ({ title }: { title: string | undefined }): ReactNode =>
+  title === undefined ? null : (
     <div className="page-header">
-      {title !== undefined && (
-        <Title order={1} size="h2">
-          {title}
-        </Title>
-      )}
-      {client !== null && <BypassBanner client={client} />}
+      <Title order={1} size="h2">
+        {title}
+      </Title>
     </div>
   );
 
@@ -302,22 +308,22 @@ const Shell = (): ReactNode => {
     <div className="shell">
       <Skip main={main} />
       <header className="side">
-        <Text className="brand">{text('ui.title')}</Text>
+        <Brand />
         {!narrow && side()}
         <ThemeSwitch className="theme" />
         {narrow && <PhoneMenu side={side} main={main} />}
       </header>
-      <main id="main" tabIndex={-1} ref={main}>
-        <PageHeader
-          title={active === undefined ? extensionView : text('ui.view', { view: active.view })}
-          client={opened.client}
-        />
-        <Clock now={Date.now}>
-          <OfferContext value={setOffer}>
-            <Views {...opened} />
-          </OfferContext>
-        </Clock>
-      </main>
+      <Clock now={Date.now}>
+        <div className="column">
+          {opened.client !== null && <TopBar client={opened.client} watched={opened.watched} />}
+          <main id="main" tabIndex={-1} ref={main}>
+            <PageHeader title={active === undefined ? extensionView : text('ui.view', { view: active.view })} />
+            <OfferContext value={setOffer}>
+              <Views {...opened} />
+            </OfferContext>
+          </main>
+        </div>
+      </Clock>
     </div>
   );
 };

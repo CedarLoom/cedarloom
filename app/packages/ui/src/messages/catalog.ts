@@ -242,6 +242,7 @@ export const MESSAGE_IDS = [
   'ui.home.before',
   'ui.home.cap',
   'ui.home.checks',
+  'ui.home.checks-more',
   'ui.home.logs',
   'ui.home.logs.all',
   'ui.home.logs.none',
@@ -401,6 +402,11 @@ export const MESSAGE_IDS = [
   'ui.theme',
   'ui.tiles',
   'ui.title',
+  'ui.top',
+  'ui.top.bell',
+  'ui.top.free',
+  'ui.top.usage',
+  'ui.top.watcher',
   'ui.undo',
   'ui.undo.apply',
   'ui.undo.done',
@@ -680,6 +686,7 @@ export interface MessagePlaceholders {
   'ui.home.before': 'count';
   'ui.home.cap': 'cap';
   'ui.home.checks': 'passed' | 'total';
+  'ui.home.checks-more': 'count';
   'ui.home.logs': never;
   'ui.home.logs.all': never;
   'ui.home.logs.none': 'filtered';
@@ -839,6 +846,11 @@ export interface MessagePlaceholders {
   'ui.theme': 'scheme';
   'ui.tiles': never;
   'ui.title': never;
+  'ui.top': never;
+  'ui.top.bell': 'complete' | 'count';
+  'ui.top.free': 'name' | 'until';
+  'ui.top.usage': 'five' | 'name' | 'week';
+  'ui.top.watcher': 'light';
   'ui.undo': never;
   'ui.undo.apply': never;
   'ui.undo.done': 'change';

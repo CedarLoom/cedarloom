@@ -6,7 +6,6 @@ import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { CapBar } from './cap-bar.tsx';
 import { chartColor } from './chart-color.ts';
-import { useChoices } from './choices.tsx';
 import { DayBars } from './day-bars.tsx';
 import { FactoryMap } from './factory-map.tsx';
 import { WithFindings } from './findings.tsx';
@@ -14,8 +13,8 @@ import { checkList } from './health-measures.ts';
 import { LatestLogLines } from './home-logs.tsx';
 import { endedWithin, type Trends, trendsOf } from './home-trends.ts';
 import { Empty, Listing } from './listing.tsx';
-import { Attention } from './attention.tsx';
-import { dataOf, Shown, useAnswer } from './load.tsx';
+import { Attention, useAttentionAnswers } from './attention.tsx';
+import { dataOf, Shown } from './load.tsx';
 import { Scoped } from './repo-scope.tsx';
 import { Section } from './section.tsx';
 import { Sparkline } from './spark-line.tsx';
@@ -23,10 +22,9 @@ import { ShowAll } from './show-all.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { RowAction } from './row-action.tsx';
-import { pullFix } from './row-actions.ts';
+import { checkFix, pullFix } from './row-actions.ts';
 import { itemOf, jobStatusText, START_COLUMNS, startCells, workText } from './starts.tsx';
 import { statusText } from './task.tsx';
-import { useUsage } from './usage-lines.tsx';
 import { numberText, timeText } from './task-format.ts';
 import type { Task } from './task-measures.ts';
 import { endOf } from './watcher-end.ts';
@@ -34,9 +32,6 @@ import { LastPoll, WatcherState } from './watcher-state.tsx';
 import { useNow, When } from './when.tsx';
 
 type Watched = components['schemas']['WatcherOverview'];
-
-// cedarloom overview reads GitHub once per run, so a minute keeps it current without spending the API quota.
-const REFRESH_MS = 60_000;
 
 // Merged in green and failed in orange, in the tiles and the chart; the other outcomes take the other colors in turn.
 const MERGED = chartColor(0);
@@ -159,28 +154,53 @@ const Ended = ({ line }: { line: string }): ReactNode => {
   );
 };
 
-// The checks that passed of those that ran, as a badge of the worst status among them; skipped checks and advice neither pass nor fail.
-const Checks = ({ checks }: { checks: SetupChecks['checks'] }): ReactNode => {
+// Skipped checks and advice neither pass nor fail. The line below stays while all pass, so the card keeps its height.
+const Checks = ({ checks, client }: { checks: SetupChecks['checks']; client: Api }): ReactNode => {
   const { problems, passed, ran } = checkList(checks);
+  const [first] = problems;
   return (
-    <StatusBadge kind="doctor" status={problems[0]?.status ?? (passed > 0 ? 'pass' : 'skipped')}>
-      {text('ui.home.checks', { passed, total: ran })}
-    </StatusBadge>
+    <Stack gap={4} align="flex-start">
+      <StatusBadge kind="doctor" status={first?.status ?? (passed > 0 ? 'pass' : 'skipped')}>
+        {text('ui.home.checks', { passed, total: ran })}
+      </StatusBadge>
+      <Group gap="xs" wrap="nowrap" fw={400} className="watcher-check">
+        {first !== undefined && (
+          <>
+            <Text size="sm" truncate="end" maw="32rem" title={`${first.id}: ${first.text}`}>
+              {`${first.id}: ${first.text}`}
+            </Text>
+            {/* Keyed by the check, so a refresh that puts another check first never shows this one's run. */}
+            <RowAction
+              key={first.id}
+              client={client}
+              fix={checkFix({ id: first.id, status: first.status, detail: first.text })}
+            />
+          </>
+        )}
+        {problems.length > 1 && (
+          <Anchor size="sm" renderRoot={(props) => <Link to="/health" {...props} />}>
+            {text('ui.home.checks-more', { count: problems.length - 1 })}
+          </Anchor>
+        )}
+      </Group>
+    </Stack>
   );
 };
 
 // The watcher's health; `started` is when its run started, null while it does not run or before the status answers.
 const Health = ({
+  client,
   health,
   checks,
   started,
 }: {
+  client: Api;
   health: Watched['health'];
   checks: SetupChecks | null;
   started: string | null;
 }): ReactNode => (
-  <Paper withBorder radius="lg" px="md" py="sm">
-    <Group gap="xl">
+  <Paper id="overview-watcher" withBorder radius="lg" px="md" py="sm">
+    <Group gap="xl" align="flex-start">
       <Item item="watcher">
         <WatcherState running={health.running} pid={health.pid} />
       </Item>
@@ -196,7 +216,7 @@ const Health = ({
       <Item item="workers">{String(health.maxWorkers)}</Item>
       {checks !== null && (
         <Item item="checks">
-          <Checks checks={checks.checks} />
+          <Checks checks={checks.checks} client={client} />
         </Item>
       )}
       {health.ended !== null && (
@@ -296,19 +316,8 @@ const overviewRefs = (overview: Watched): string[] => [
  * that ended per day by outcome, held and next starts.
  */
 export const Home = ({ client }: { client: Api }): ReactNode => {
-  const overview = useAnswer(['overview'], () => client.GET('/api/overview'), REFRESH_MS);
-  const answers = {
-    overview,
-    // doctor and todo read GitHub, as Setup and Owner steps do, once per opening; tasks reads only local files.
-    setup: useAnswer(['setup'], () => client.GET('/api/setup')),
-    tasks: useAnswer(['tasks'], () => client.GET('/api/tasks'), REFRESH_MS),
-    steps: useAnswer(['todo'], () => client.GET('/api/todo')),
-    thresholds: useAnswer(['thresholds'], () => client.GET('/api/thresholds')),
-    // usage and status read only local files, as tasks does.
-    usage: useUsage(client),
-    runs: useAnswer(['runs'], () => client.GET('/api/watcher/runs'), REFRESH_MS),
-    choices: useChoices(client, '24h'),
-  };
+  const answers = useAttentionAnswers(client, true);
+  const { overview } = answers;
   const now = useNow();
   const tasks = dataOf(answers.tasks.answered);
   // The filter offers and counts the repositories of the tasks the tiles and the chart count.
@@ -421,7 +430,7 @@ const Watcher = ({
         trends={trends}
       />
       <FactoryMap overview={overview} tasks={allTasks} />
-      <Health health={health} checks={checks} started={started} />
+      <Health client={client} health={health} checks={checks} started={started} />
       <InProgress jobs={inProgress} />
       <PullRequests pulls={pullRequests} client={client} />
       <Merged since={since} pulls={merged} />

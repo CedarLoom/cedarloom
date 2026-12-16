@@ -1122,6 +1122,7 @@
     "ui.home.before": [["count"], " in der Woche davor"],
     "ui.home.cap": [["cap", "select", { "auto": ["Obergrenze auto"], "other": ["von ", ["cap"]] }]],
     "ui.home.checks": [["passed"], " von ", ["total"], " bestanden"],
+    "ui.home.checks-more": ["+", ["count"], " weitere"],
     "ui.home.logs": ["Letzte Warnungen und Fehler"],
     "ui.home.logs.all": ["Alle Logzeilen"],
     "ui.home.logs.none": [
@@ -1414,7 +1415,9 @@
         }
       ]
     ],
-    "ui.overview.watcher": [["running", "select", { "yes": ["Läuft, Prozess ", ["pid"]], "other": ["Gestoppt"] }]],
+    "ui.overview.watcher": [
+      ["running", "select", { "pid": ["Läuft, Prozess ", ["pid"]], "yes": ["Läuft"], "other": ["Gestoppt"] }]
+    ],
     "ui.priority": [
       ["priority", "select", { "high": ["Hoch"], "normal": ["Normal"], "low": ["Niedrig"], "other": [["priority"]] }]
     ],
@@ -1939,6 +1942,36 @@
     "ui.theme": [["scheme", "select", { "dark": ["Dunkles Design"], "other": ["Helles Design"] }]],
     "ui.tiles": ["Kennzahlen"],
     "ui.title": ["CedarLoom"],
+    "ui.top": ["Statusleiste"],
+    "ui.top.bell": [
+      [
+        "count",
+        "plural",
+        {
+          "0": ["Nichts wartet auf Sie"],
+          "one": ["#", " Eintrag wartet auf Sie"],
+          "other": ["#", " Einträge warten auf Sie"]
+        }
+      ],
+      ["complete", "select", { "true": [], "other": [" in den bisherigen Abfragen; Home fragt den Rest ab"] }]
+    ],
+    "ui.top.free": [
+      ["name"],
+      " ",
+      [
+        "until",
+        "select",
+        { "no": ["OK"], "near": ["nahe Grenze"], "limited": ["begrenzt"], "other": ["begrenzt bis ", ["until"]] }
+      ]
+    ],
+    "ui.top.usage": [["name"], " 5 h ", ["five"], " % · 7 T ", ["week"], " %"],
+    "ui.top.watcher": [
+      [
+        "light",
+        "select",
+        { "running": ["Läuft"], "paused": ["Pausiert"], "failing": ["Prüfungen scheitern"], "other": ["Gestoppt"] }
+      ]
+    ],
     "ui.undo": ["Rückgängig machen"],
     "ui.undo.apply": ["Diese Änderung rückgängig machen"],
     "ui.undo.done": ["Durch Änderung ", ["change"], " rückgängig gemacht."],

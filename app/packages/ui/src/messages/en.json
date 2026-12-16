@@ -1073,6 +1073,7 @@
     "ui.home.before": [["count"], " the week before"],
     "ui.home.cap": [["cap", "select", { "auto": ["cap auto"], "other": ["of ", ["cap"]] }]],
     "ui.home.checks": [["passed"], " of ", ["total"], " pass"],
+    "ui.home.checks-more": ["+", ["count"], " more"],
     "ui.home.logs": ["Latest warnings and errors"],
     "ui.home.logs.all": ["All log lines"],
     "ui.home.logs.none": [
@@ -1337,7 +1338,9 @@
         }
       ]
     ],
-    "ui.overview.watcher": [["running", "select", { "yes": ["Running, process ", ["pid"]], "other": ["Stopped"] }]],
+    "ui.overview.watcher": [
+      ["running", "select", { "pid": ["Running, process ", ["pid"]], "yes": ["Running"], "other": ["Stopped"] }]
+    ],
     "ui.priority": [
       ["priority", "select", { "high": ["High"], "normal": ["Normal"], "low": ["Low"], "other": [["priority"]] }]
     ],
@@ -1819,6 +1822,32 @@
     "ui.theme": [["scheme", "select", { "dark": ["Dark theme"], "other": ["Light theme"] }]],
     "ui.tiles": ["Key numbers"],
     "ui.title": ["CedarLoom"],
+    "ui.top": ["Status"],
+    "ui.top.bell": [
+      [
+        "count",
+        "plural",
+        { "0": ["Nothing waits for you"], "one": ["#", " item waits for you"], "other": ["#", " items wait for you"] }
+      ],
+      ["complete", "select", { "true": [], "other": [" in the reads so far; Home reads the rest"] }]
+    ],
+    "ui.top.free": [
+      ["name"],
+      " ",
+      [
+        "until",
+        "select",
+        { "no": ["OK"], "near": ["near limit"], "limited": ["limited"], "other": ["limited until ", ["until"]] }
+      ]
+    ],
+    "ui.top.usage": [["name"], " 5h ", ["five"], "% · 7d ", ["week"], "%"],
+    "ui.top.watcher": [
+      [
+        "light",
+        "select",
+        { "running": ["Running"], "paused": ["Paused"], "failing": ["Checks failing"], "other": ["Stopped"] }
+      ]
+    ],
     "ui.undo": ["Undo"],
     "ui.undo.apply": ["Undo this change"],
     "ui.undo.done": ["Undone by change ", ["change"], "."],

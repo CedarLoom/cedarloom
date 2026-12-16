@@ -621,7 +621,7 @@ msgstr "keine"
 
 #. js-lingui-explicit-id
 msgid "ui.overview.watcher"
-msgstr "{running, select, yes {Läuft, Prozess {pid}} other {Gestoppt}}"
+msgstr "{running, select, pid {Läuft, Prozess {pid}} yes {Läuft} other {Gestoppt}}"
 
 #. js-lingui-explicit-id
 msgid "ui.overview.never"
@@ -1726,3 +1726,27 @@ msgstr "Klicken Sie auf eine Zelle, um deren Aufgaben hier anzuzeigen."
 #. js-lingui-explicit-id
 msgid "ui.board.matrix.empty-cell"
 msgstr "Hier gibt es nichts. Wählen Sie eine andere Zelle."
+
+#. js-lingui-explicit-id
+msgid "ui.top"
+msgstr "Statusleiste"
+
+#. js-lingui-explicit-id
+msgid "ui.top.watcher"
+msgstr "{light, select, running {Läuft} paused {Pausiert} failing {Prüfungen scheitern} other {Gestoppt}}"
+
+#. js-lingui-explicit-id
+msgid "ui.top.usage"
+msgstr "{name} 5 h {five} % · 7 T {week} %"
+
+#. js-lingui-explicit-id
+msgid "ui.top.free"
+msgstr "{name} {until, select, no {OK} near {nahe Grenze} limited {begrenzt} other {begrenzt bis {until}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.top.bell"
+msgstr "{count, plural, =0 {Nichts wartet auf Sie} one {# Eintrag wartet auf Sie} other {# Einträge warten auf Sie}}{complete, select, true {} other { in den bisherigen Abfragen; Home fragt den Rest ab}}"
+
+#. js-lingui-explicit-id
+msgid "ui.home.checks-more"
+msgstr "+{count} weitere"

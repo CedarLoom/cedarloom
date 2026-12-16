@@ -18,9 +18,34 @@
 }
 
 .brand {
+  display: flex;
+  align-items: center;
+  gap: var(--cl-space-xs);
   padding: 0 var(--cl-space-xs);
   font-size: 1.0625rem;
   font-weight: 650;
+}
+
+/* A fixed box, so the mark never moves the name. */
+.brand-mark {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+/* Lets the grid column shrink below its content's width. */
+.column {
+  min-width: 0;
+}
+
+/* The line of Home's watcher card for a failing check, kept at a button's height while none fails. */
+.watcher-check {
+  min-height: 1.625rem;
+}
+
+/* A section a link leads to stops below the sticky top bar. */
+[id^="overview-"] {
+  scroll-margin-top: 3.5rem;
 }
 
 .nav {
@@ -153,12 +178,13 @@
   pointer-events: none;
 }
 
+/* The top bar above holds the first space, so the view starts close below it. */
 main {
   min-width: 0;
-  padding: var(--cl-space-xl) clamp(1rem, 4vw, 3rem) var(--cl-space-2xl);
+  padding: var(--cl-space-sm) clamp(1rem, 4vw, 3rem) var(--cl-space-2xl);
 }
 
-/* The view title beside any compact header badge, such as ownerAsk bypass. */
+/* The view title. */
 .page-header {
   display: flex;
   align-items: center;
@@ -260,6 +286,10 @@ main:focus {
 
   .skip,
   .bypass-badge,
+  .watcher-check,
+  .top-watcher,
+  .top-usage,
+  .top-bell,
   .shell td .mantine-Anchor-root,
   .shell .mantine-Anchor-root[type="button"],
   .nav a,

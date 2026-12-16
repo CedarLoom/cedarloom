@@ -17,6 +17,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "2026 CedarLoom contributors"
 SPDX-License-Identifier = "LicenseRef-Brand"
 
+# The CedarLoom mark the UI draws from brand/cedarloom-icon.svg.
+[[annotations]]
+path = "packages/ui/src/brand-mark.tsx"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 CedarLoom contributors"
+SPDX-License-Identifier = "LicenseRef-Brand"
+
 # The palette and font tokens, copied from CedarLoom/cedarloom: code license.
 [[annotations]]
 path = "brand/tokens.css"

@@ -4,6 +4,9 @@ const compact = new Intl.NumberFormat(language, { notation: 'compact', maximumFr
 const percent = new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 0 });
 const decimal = new Intl.NumberFormat(language, { maximumFractionDigits: 1 });
 const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' });
+const clock = new Intl.DateTimeFormat(language, { timeStyle: 'short' });
+const dayClock = new Intl.DateTimeFormat(language, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+const DAY_MS = 86_400_000;
 
 /** A count or a share in the page's language, or "none" for a measure the records hold no data for. */
 export const tokensText = (tokens: number | null): string =>
@@ -24,3 +27,9 @@ export const durationText = (ms: number | null): string => {
 
 /** A time in the page's language and the browser's time zone. */
 export const timeText = (time: string): string => date.format(Date.parse(time));
+
+/** A time as its clock time within the day after `now`, else with its weekday; `now` in milliseconds. */
+export const clockText = (time: string, now: number): string => {
+  const at = Date.parse(time);
+  return (at - now < DAY_MS ? clock : dayClock).format(at);
+};

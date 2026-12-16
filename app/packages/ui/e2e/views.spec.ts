@@ -612,6 +612,64 @@ test('the home view states what needs you, shows the watcher and keeps it while 
   await expect(attention.first()).toHaveText(WATCHER_STOPPED_TEXT);
 });
 
+// Claude well under its lines, Codex at its 5-hour line.
+const limitedUsage = {
+  agents: [
+    ...usage.agents,
+    {
+      agent: 'codex',
+      readAt: '2026-11-19T06:05:00.000Z',
+      accounts: [
+        {
+          account: 1,
+          fiveHour: { pct: 97, resetsAt: '2026-11-19T07:30:00.000Z' },
+          sevenDay: { pct: 50, resetsAt: '2026-11-22T06:00:00.000Z' },
+          lines: { fiveHour: 95, weekly: 95 },
+        },
+      ],
+    },
+  ],
+  past: [],
+};
+
+test.describe('in UTC', () => {
+  test.use({ timezoneId: 'UTC' });
+
+  test('the top bar shows the watcher, the usage of each agent and what waits for you on every view', async ({
+    page,
+  }) => {
+    await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+    await changesWith(
+      page,
+      {
+        ...machine,
+        ...dashboards,
+        'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', paused: false }], findings: [] }],
+        'GET /api/usage': () => [200, limitedUsage],
+      },
+      '/',
+    );
+    const bar = page.getByRole('region', { name: 'Status' });
+    // The failed disk check of the doctor's read turns the watcher amber; the card names it with its reason.
+    const watcher = bar.locator('a[href="/#overview-watcher"]');
+    await expect(watcher).toHaveAttribute('data-tone', 'warn');
+    await expect(watcher).toContainText('disk');
+    await expect(page.locator('#overview-watcher')).toContainText(/disk.*12 GiB.*20 GiB/);
+    await expect(bar.getByRole('link', { name: /Claude.*40%.*60%/ })).toHaveAttribute('href', '/cost?tab=usage');
+    const codex = bar.getByRole('link', { name: /Codex.*7:30 AM/ });
+    await expect(codex).toHaveAttribute('data-tone', 'bad');
+    await expect(codex).toContainText(/97%.*95%/);
+    const bell = bar.getByRole('link', { name: /^5 / });
+    await expect(bell).toHaveText('5');
+    await expect(bell).toHaveAttribute('href', '/');
+    await accessibleInBoth(page);
+    await page.getByRole('link', { name: 'Settings' }).click();
+    await expect(bell).toHaveText('5');
+    await watcher.click();
+    await expect(page).toHaveURL(new URL('/#overview-watcher', url).href);
+  });
+});
+
 test('the home view keeps problems expanded above collapsed warning groups and shows titles with pills', async ({
   page,
 }) => {
@@ -3454,7 +3512,14 @@ test('choices view: newest first with level and risk, kept by risk and level, an
   page,
 }) => {
   await page.clock.install({ time: new Date('2026-12-14T15:10:00.000Z') });
-  await changesWith(page, { 'GET /api/choices': () => [200, { choices: choicesMade }] }, '/kaizen?tab=choices');
+  await changesWith(
+    page,
+    {
+      'GET /api/choices': () => [200, { choices: choicesMade }],
+      'GET /api/choices?since=24h': () => [200, { choices: [] }],
+    },
+    '/kaizen?tab=choices',
+  );
   const panel = page.getByRole('main');
   await expect(panel.getByRole('tab', { selected: true })).toHaveText('Choices made for you');
   const rows = panel.locator('tbody tr');
@@ -3474,18 +3539,17 @@ test('choices view: newest first with level and risk, kept by risk and level, an
   await panel.getByRole('combobox', { name: 'Risk' }).selectOption('Every risk');
   await panel.getByRole('combobox', { name: 'Level' }).selectOption('Auto');
   await expect(rows).toHaveText([/acme\/app#89/]);
-  await page.route('**/api/choices?since=24h', (route) => route.fulfill({ json: { choices: [] } }));
   await panel.getByRole('combobox', { name: 'Window' }).selectOption('Last 24 hours');
   await expect(panel).toContainText('No choice was made for you in this window that the risk, level and filter keep.');
   await accessibleInBoth(page);
 });
 
-test('bypass banner: every view shows a compact ownerAsk badge in the header linking to choices; none without it', async ({
+test('bypass banner: every view shows a compact ownerAsk badge in the top bar linking to choices; none without it', async ({
   page,
 }) => {
   let bypass = true;
   await changesWith(page, { 'GET /api/bypass': () => [200, { bypass }] });
-  const badge = page.locator('.page-header').getByRole('link', { name: 'ownerAsk: bypass' });
+  const badge = page.getByRole('region', { name: 'Status' }).getByRole('link', { name: 'ownerAsk: bypass' });
   await expect(badge).toBeVisible();
   await expect(badge).toHaveAttribute('title', /the watcher asks you nothing/);
   await accessibleInBoth(page);

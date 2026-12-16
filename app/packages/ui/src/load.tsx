@@ -1,6 +1,6 @@
 import { Refusal } from '@cedarloom/core';
 import { Alert, Button, Group, Loader, Stack, Text } from '@mantine/core';
-import { type QueryKey, skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryKey, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useState } from 'react';
 import { RefusalAction } from './cli-update.tsx';
 import { text } from './message.ts';
@@ -74,7 +74,9 @@ export const useAnswer = <T,>(
   const queries = useQueryClient();
   const { status, data, refetch } = useQuery({
     queryKey,
-    queryFn: request === null ? skipToken : async (): Promise<Received<T>> => received(await request()),
+    // Without a request the query stays off and leaves its function to a view that asks, as Try again then does.
+    enabled: request !== null,
+    ...(request !== null && { queryFn: async (): Promise<Received<T>> => received(await request()) }),
     staleTime: every ?? 0,
     refetchInterval: every ?? false,
     refetchOnWindowFocus: every !== undefined,
