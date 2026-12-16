@@ -30,7 +30,7 @@ import { CAPS, METRICS, WAIT_HOURS, type Metric } from '../watcher/metrics.mts';
 import { LEVELS, type LogLevel } from '../watcher/log.mts';
 import { HOURS, MERGE_HOURS } from '../watcher/grade.mts';
 import { HOST_OPEN, limitsOf, OWNER_ASK, ownerAskOf, PRIORITY, sessionOf, SHARED, type Limits, type OwnerAsk, type Priority, type Watch as Watched } from '../watcher/order.mts';
-import { SIZES } from '../skills/workflow/scripts/text.mts';
+import { SIZES } from '../skills/workflow/scripts/text-kinds.mts';
 import { githubLinks, REPO_NAME } from '../providers/repository/github.mts';
 
 // A role's grade, weakest first: the grade table maps each to a model and effort per agent.

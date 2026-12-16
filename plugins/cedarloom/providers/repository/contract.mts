@@ -108,6 +108,8 @@ export type RepositoryLinks = {
   // The link of a page of repo, and the URL git clones repo from.
   webUrl(repo: string, page: Page): string;
   cloneUrl(repo: string): string;
+  // The line in a pull request body that closes issue n of repo on merge (GitHub: `Closes owner/repo#n`).
+  closingLine(repo: string, n: number): string;
   // The repository an origin URL names on the provider's host; undefined for another host, a local path or a URL that names none.
   parseRepository(url: string): string | undefined;
   // The repository and the issue, pull request or CI run a link on the provider's host names, as the provider returns one (a run's
@@ -228,7 +230,4 @@ export type RepositoryProvider = RepositoryLinks & {
   // An opaque digest of pull requests numbers of repo that changes when one's head, state, draft, merge conflict, reviews, last update
   // or the count of its checks in each state changes. Only a comparison with an earlier digest of the same numbers means anything.
   pullRequestDigest(repo: string, numbers: number[]): string;
-
-  // A GraphQL query of the caller's own shape, the response JSON. A number variable goes as JSON (-F), a string as text (-f).
-  graphql(query: string, variables?: Record<string, string | number>): string;
 };

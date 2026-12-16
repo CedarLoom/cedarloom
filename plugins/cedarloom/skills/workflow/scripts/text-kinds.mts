@@ -18,8 +18,9 @@ export type Field = {
 };
 
 export type Values = Record<string, unknown>;
+export type ClosingLine = (repo: string, n: number) => string;
 // words: the most words of the filled text.
-type Kind = { fields: Record<string, Field>; words?: number; render: (v: Values) => string };
+type Kind = { fields: Record<string, Field>; words?: number; render: (v: Values, closingLine: ClosingLine) => string };
 
 const text = (v: Values, name: string) => (v[name] as string | undefined) ?? '';
 const list = (v: Values, name: string) => (v[name] as string[] | undefined) ?? [];
@@ -109,12 +110,12 @@ export const KINDS: Record<string, Kind> = {
       open: OPEN,
       steps: { about: 'the migration steps for existing users, in order', optional: true, items: [1, 20], words: 40 },
     },
-    render: (v) => blocks(
+    render: (v, closingLine) => blocks(
       part('## Summary', text(v, 'summary')),
       `## What changed\n\n**Before:**\n${bullets(list(v, 'before'))}\n\n**After:**\n${bullets(list(v, 'after'))}\n\n**How:**\n${bullets(list(v, 'how'))}`,
       part('## Why', bullets(list(v, 'why'))),
       part('**Not taken:**', bullets(list(v, 'notTaken'))),
-      `## Linked issue\n\n${[...list(v, 'closes').filter((ref) => ref !== 'none').map((ref) => `Closes ${ref}`), ...list(v, 'related').map((ref) => `Related: ${ref}`)].join('\n') || 'None'}`,
+      `## Linked issue\n\n${[...list(v, 'closes').filter((ref) => ref !== 'none').map((ref) => { const [repo = '', n = ''] = ref.split('#'); return closingLine(repo, Number(n)); }), ...list(v, 'related').map((ref) => `Related: ${ref}`)].join('\n') || 'None'}`,
       part('## Done when', bullets(rows(v, 'done').map((row) => `**${row['status'] === 'met' ? 'Met' : 'Not met'}:** ${row['item']} ${row['evidence']}`))),
       `## Evidence\n\n**Proof:**\n${bullets(list(v, 'proof'))}\n\n${bullets(list(v, 'checks'))}\n\n**Tests:** ${text(v, 'tests')}`,
       part('**Review findings:**', bullets(list(v, 'review'))),
@@ -224,6 +225,9 @@ export const KINDS: Record<string, Kind> = {
     ),
   },
 };
+
+// The sizes of a ready spec; larger work splits into several issues.
+export const SIZES = ['S', 'M'] as const;
 
 // A done item's check: Check: and the command in a code span, the command its first group; it never runs into a further code span.
 export const CHECK = /\bCheck: `([^`\n]*[^`\s][^`\n]*)`/;
