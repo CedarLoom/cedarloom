@@ -3,7 +3,8 @@
 // for --body-file (the question kind writes JSON with both question forms); prints the path. Exit 1 prints one line per problem and writes nothing.
 // Usage: node text.mts pr [<fields file> <out file>], in the checkout's root: with a pull request template of the checkout, else of the
 // owner of its GitHub origin, prints where it came from and its sections, or fills each section the fields name by its heading and checks
-// the body as check does; without one, the pr kind.
+// the body as check does; without one, the pr kind. Either way the body needs the five merge risk lines (a Merge risk section the
+// template lacks is added, as Done when is) or it is refused.
 // Usage: node text.mts check <file> [<template file>]: lints a text written to a project's own template, the template's own lines left out; exit 1 on a problem.
 // --issue <issue body file> after a pr fill or a check: exit 1 unless the done rows are as many as the issue's Done when items.
 // Usage: node text.mts ready <file> [--red-first]: checks an issue body against the goal rules of a ready spec; exit 1 prints one line per problem.
@@ -24,6 +25,7 @@ import { ATTRIBUTION, EM_DASH, EMOJI, EMOTICON, prose, uncommented, words } from
 import { hosted, hostProgram, links, runner } from '../../../core/registry.mts';
 import type { RepositoryLinks } from '../../../providers/repository/contract.mts';
 import { CHECK, KIND_CHECKS, KINDS, SIZES, type Field, type Values } from './text-kinds.mts';
+import { MERGE_RISK, MERGE_RISK_FORM, mergeRisk } from '../../../watcher/grade.mts';
 import { help } from '../../../core/help.mts';
 
 const providersOf = (folder = '.') => resolveConfig({ project: folder, skipProject: true }).providers;
@@ -370,8 +372,8 @@ const FENCE = /^\s*(?:```|~~~)/;
 const HEADING = /^#{1,6}[ \t]+(.*?)[ \t#]*$/;
 // The name of a template's text above its first heading, as a section of its own.
 const TOP = '(top)';
-// A section the fields may add where the template lacks it: the done rows.
-const ADDED = 'Done when';
+// The sections the fields may add where the template lacks them, in this order: the done rows and the merge risk lines.
+const ADDED = ['Done when', MERGE_RISK];
 // The sections of a template: the text above its first heading (TOP, line -1), where it holds any, then each heading line outside
 // code; each with the template's text under it and the line that ends it (the next heading).
 export const sections = (template: string) => {
@@ -390,14 +392,14 @@ export const sections = (template: string) => {
 };
 
 // The template with the text of each section that values name (case aside) replaced by its value; a section the values leave out
-// keeps the template's text, where check finds a closing line left empty. A Done when part the template lacks is added at the end;
+// keeps the template's text, where check finds a closing line left empty. An ADDED part the template lacks is added at the end;
 // any other name the template has no section of is a problem.
 export function fillTemplate(template: string, values: Values): { text: string; problems: [] } | { text: null; problems: string[] } {
   const key = (name: string) => name.trim().toLowerCase();
   const parts = sections(template);
   const has = (name: string) => parts.some((part) => key(part.heading) === key(name));
   const problems = Object.entries(values).flatMap(([name, value]) => [
-    ...(has(name) || key(name) === key(ADDED) ? [] : [`${name}: no section of the template, whose sections are ${parts.map((part) => part.heading).join(', ')}`]),
+    ...(has(name) || ADDED.some((added) => key(added) === key(name)) ? [] : [`${name}: no section of the template, whose sections are ${parts.map((part) => part.heading).join(', ')}`]),
     ...(isText(value) ? [] : [`${name}: a text`]),
   ]);
   if (problems.length) return { text: null, problems };
@@ -408,12 +410,13 @@ export function fillTemplate(template: string, values: Values): { text: string; 
     if (value === undefined) return lines.slice(Math.max(part.line, 0), part.end);
     return part.line < 0 ? [value, ''] : [lines[part.line] ?? '', '', value, ''];
   });
-  const added = has(ADDED) ? undefined : given.get(key(ADDED));
-  return { text: [out.join('\n').trimEnd(), added !== undefined && `## ${ADDED}\n\n${added}`].filter(Boolean).join('\n\n') + '\n', problems: [] };
+  const added = ADDED.flatMap((name) => { const value = has(name) ? undefined : given.get(key(name)); return value === undefined ? [] : [`## ${name}\n\n${value}`]; });
+  return { text: [out.join('\n').trimEnd(), ...added].filter(Boolean).join('\n\n') + '\n', problems: [] };
 }
 
 // A pull request body in one call: the checkout's template, else the owner's default, filled from values keyed by its headings and
-// checked as check does; without either, the pr kind. A failed read of the owner's templates throws: the kind would hide it.
+// checked as check does, with its Merge risk section's five lines (grade.mts mergeRisk), which the watcher grades the merge by; without
+// either, the pr kind. A failed read of the owner's templates throws: the kind would hide it.
 export function pullRequest(values: Values, issue?: string, folder = '.', cli?: string): { text: string | null; problems: string[]; warnings: string[]; from?: string } {
   const repoLinks = links(providersOf(folder).repository);
   const found = template('pr', originOwner(folder), folder, cli);
@@ -424,6 +427,8 @@ export function pullRequest(values: Values, issue?: string, folder = '.', cli?: 
   const filled = fillTemplate(found.text, values);
   if (filled.text === null) return { text: null, problems: filled.problems, warnings: [], from: found.from };
   const { problems, warnings } = check(filled.text, found.text, issue, repoLinks);
+  const risk = mergeRisk(filled.text);
+  if ('problem' in risk) problems.push(`${risk.problem}; give the ${MERGE_RISK_FORM}`);
   return { text: problems.length ? null : filled.text, problems, warnings, from: found.from };
 }
 
@@ -467,7 +472,7 @@ if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
     } else if (kind === 'pr' && from === undefined && issue === undefined) {
       const found = template('pr', originOwner('.'));
       if (found.text === null && found.failed) throw new Error(found.failed);
-      const fields = found.text === null ? { words: KINDS['pr']?.words, fields: KINDS['pr']?.fields } : { from: found.from, sections: Object.fromEntries(sections(found.text).map((part) => [part.heading, part.text])) };
+      const fields = found.text === null ? { words: KINDS['pr']?.words, fields: KINDS['pr']?.fields } : { from: found.from, sections: { ...Object.fromEntries(sections(found.text).map((part) => [part.heading, part.text])), ...(sections(found.text).some((part) => part.heading.toLowerCase() === MERGE_RISK.toLowerCase()) ? {} : { [MERGE_RISK]: `added: the ${MERGE_RISK_FORM}` }) } };
       console.log(JSON.stringify(fields, null, 2));
     } else if (kind === 'pr' && from !== undefined && to !== undefined && extra === undefined) {
       const values: unknown = JSON.parse(readFileSync(from, 'utf8'));

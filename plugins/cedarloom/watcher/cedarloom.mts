@@ -31,7 +31,7 @@ import { burn, parseUsageSamples, resetOf, roomOf, routed, unpaused, type Usage 
 import { capacity, endContainers, followUpThrottle, HARD_MAX, measure, measureMachine, readMachine, reserved, type HostConfig, type Machine } from './capacity.mts';
 import { keepPoll, pastReadings, processCwds, readResources, type Resources } from './resources.mts';
 import { checkKey, checkStates, ownChecks } from './merge.mjs';
-import { BRANCH, escaped, keep, watcherEnv } from './policy.mjs';
+import { BRANCH, escaped, keep, RATE_LIMIT, watcherEnv } from './policy.mjs';
 import { LEVELS, logger, logLines, parsed as parsedLine, readLog, rotate, stamp, type Level, type LogLevel } from './log.mts';
 import { trusts, writers } from './precheck.mjs';
 import { agentPost, byAgent } from './thread.mjs';
@@ -51,7 +51,8 @@ import { runsOf, supervise, took } from './supervisor.mts';
 import { load, manager, unload } from './service.mts';
 import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps, VALUE, type Cap, type Caps } from './caps.mts';
 import { CAPS as DEFAULT_CAPS, capsOf, measure as usageOf, NAMES, onOf, stallOf, type Metric, type Metrics } from './metrics.mts';
-import { closing, read as readTasks, REVERT_DAYS, reverts, since as sinceOf, tokensOf, within, type Calls, type Event, type Interval, type Outcome, type Reason, type Tokens, type WaitCause } from './tasks.mts';
+import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from './grade.mts';
+import { closing, fold, read as readTasks, REVERT_DAYS, reverts, since as sinceOf, tokensOf, within, type Calls, type Event, type Interval, type Outcome, type Reason, type Tokens, type WaitCause } from './tasks.mts';
 import { begun, claudeModels, keptOf, leftover, nextRun, withModels, type Kind as LeftoverKind } from './leftover.mts';
 import { benchLines, diffReviewers, ofSplit, userSuite, withinMargin, withModel, type Suite } from '../bench/bench.mts';
 import { judges as judgesOf } from '../monitor/score.mts';
@@ -59,7 +60,7 @@ import { CHANGE_PAGE, fileRunPlan, issueChange, kept, mergesSince, PLANS, runBri
 import { acceptedPlans, acceptPlan, PLAN_ACCEPTED } from './plan.mts';
 import { ANALYZE_AT, ANALYZE_REPO, analyzeBrief, analyzeDue, analyzes, draftBody, skipped, toFile, type Cause } from './analyze.mts';
 import { folder as mishapFolder } from '../monitor/mishap.mts';
-import { adoptRed, brief, BYPASS, capDefault, conflictedFiles, mergeConflicts, generatedOnly, moreOf, defaultComment, FROM_BACKLOG, FROM_MAINTAIN, PLAN, CAPPED, capStopped, changedOwners, codeOwners, conflicted, countLine, decide, failedStep, fixesBots, fenced, greenWait, headState, held, heldThreads, infraReruns, isRed, labelComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, redBrief, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, ownerFiles, SESSION, sessionEnd, skipReason, staleSession, startedLine, NOT_PASSED, pace, WORKTREE_MINUTES, stepLog, wantsReview, watchable, workerEnd, type Budget, type Decision, type DefaultHead, type Green, type PushOnly, type Pr, type StepLog, type Text, type Trust, type WorkflowRun } from './watch.mts';
+import { adoptRed, brief, BYPASS, capDefault, conflictedFiles, mergeConflicts, generatedOnly, moreOf, defaultComment, FROM_BACKLOG, FROM_MAINTAIN, PLAN, CAPPED, capStopped, changedOwners, codeOwners, conflicted, countLine, decide, failedStep, fixesBots, fenced, greenWait, headState, held, heldThreads, lastPost, infraReruns, isRed, labelComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, redBrief, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, ownerFiles, SESSION, sessionEnd, skipReason, staleSession, startedLine, NOT_PASSED, pace, WORKTREE_MINUTES, stepLog, wantsReview, watchable, workerEnd, type Budget, type Decision, type DefaultHead, type Green, type PushOnly, type Pr, type StepLog, type Text, type Trust, type WorkflowRun } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
 // commit a fix worker fixes; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
@@ -105,7 +106,7 @@ type Build = { grade?: string; candidates: Candidate[]; sized?: (Candidate & { s
 // alone (claude), is a red default branch's fix (fix), critical work (critical) or the retry of a failed build worker's issue (retry).
 // judge: a scoring batch's judge, which runs in print mode rather than as a worker, so workerPermissionMode does not hold its agent.
 type Role = { build: Build; claude?: true; fix?: true; critical?: true; retry?: true; judge?: true };
-type Config = { files: { user?: string }; bench: { suites: string[] }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[] }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; reviewBots: { logins: string[]; fix: Record<Risk, boolean> }; regenerate: { commands: string[]; gate: string } | null; providers: Record<Hosted, string>; experimental: Hosted[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; ownerAsk: OwnerAsk | null; schedules: Schedules; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; usage: { lines: Record<WorkerAgent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; maxNeedsOwner: number; limits: Limits | null; workerPermissionMode: string; workers: { plugins: string[] }; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number } };
+type Config = { files: { user?: string }; bench: { suites: string[] }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[] }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; reviewBots: { logins: string[]; fix: Record<Risk, boolean> }; regenerate: { commands: string[]; gate: string } | null; providers: Record<Hosted, string>; experimental: Hosted[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; ownerAsk: OwnerAsk | null; schedules: Schedules; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; usage: { lines: Record<WorkerAgent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; maxNeedsOwner: number; mergeHours: string; limits: Limits | null; workerPermissionMode: string; workers: { plugins: string[] }; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number } };
 
 // The config facts of a worker brief for the build candidate admitted() picked (config.mts configFacts), with the usage reading
 // it picked by, none without one, as startWorker then starts nothing. cfg is the loader's JSON of the whole resolved config, of
@@ -751,6 +752,39 @@ export function cappedRun<J extends Pick<Job, 'repo' | 'pr' | 'capped' | 'handle
 // run as critical work too: the build job stays in jobs.json while its pull request is open.
 export const builtCritical = (jobs: Pick<Job, 'repo' | 'pr' | 'branch' | 'followUp' | 'closed' | 'role'>[], repo: string, pr: { number: number; headRefName: string }) =>
   jobs.some((j) => j.role?.critical && !j.followUp && !j.closed && j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
+
+// The revert rate of agent in tasks.jsonl (grade.mts revertRate), or unread where it cannot be read: the error goes to the log alone,
+// as a grade's reasons reach a pull request comment.
+const revertOf = (agent: string) => {
+  try { return revertRate(fold(readTasks(TASKS)), agent); } catch (e) {
+    log(`tasks.jsonl not read for a merge grade: ${message(e)}`, 'warn');
+    return { agent, unread: true as const };
+  }
+};
+
+// The merge grade of pull request pr of repo (grade.mts), read once it would merge: its body's merge risk lines where self, the
+// watcher's login, opened it; the Risk mentions of its closing issues and of its build job's issue, high where one cannot be read (a rate limit
+// still stops the poll); whether that job ran as critical work (builtCritical); and the revert rate of its agent in tasks.jsonl, high where that cannot be read. Its build job: the newest job
+// of pr with an agent that is no follow-up, regenerate or schedule, as a build continued past its usage cap may run on another agent.
+// shortcut: read again on every poll a medium grade waits outside mergeHours; keep it per head in memory once those reads add up.
+function mergeGrade(repo: string, pr: Pr, jobs: Job[], self: string): Graded {
+  const built = jobs.findLast((j) => j.repo.toLowerCase() === repo.toLowerCase() && !j.followUp && !j.regenerate && !j.schedule && j.agent !== undefined && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
+  const refs = new Map(repositoryOf(repo).closingIssues(repo, pr.number).map((i) => [`${i.repo}#${i.number}`.toLowerCase(), i]));
+  if (built?.issue !== undefined) refs.set(`${repo}#${built.issue}`.toLowerCase(), { repo, number: built.issue });
+  return grade({
+    body: self !== '' && pr.author?.login.toLowerCase() === self.toLowerCase() ? repositoryOf(repo).pullRequest(repo, pr.number).body : null,
+    issues: [...refs.values()].map((i) => {
+      const ref = `${i.repo}#${i.number}`;
+      try { return { ref, body: trackerOf(i.repo).issue(i.repo, i.number)?.body ?? null }; } catch (e) {
+        if (RATE_LIMIT.test(`${message(e)} ${String((e as { stderr?: unknown }).stderr ?? '')}`)) throw e;
+        log(`${repo}#${pr.number}: ${ref} not read for its merge grade: ${message(e)}`, 'warn');
+        return { ref, body: null };
+      }
+    }),
+    critical: builtCritical(jobs, repo, pr),
+    revert: built?.agent === undefined ? null : revertOf(built.agent),
+  });
+}
 
 // The section a brief gets, before its limits, when its run continues in the worktree of capped (cappedRun). Its start head is the
 // capped run's, so its recheck also reads the commits that run pushed before its own review. merge: the base commit a conflict's new
@@ -2026,10 +2060,22 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           const links = typeof landed === 'string' ? landed : baseLinks(repo, tip);
           const files = typeof links === 'string' ? links : landed;
           const hold = mergeHold(files, typeof links === 'string' ? [] : links, cfg.sensitivePaths, cfg.ownerAsk ?? 'strict');
+          // The fix of a red default branch keeps its own rule (a critical one goes to the owner below bypass): no grade holds the branch red.
+          const red = d.fix === true || redJobs.some((j) => j.pr === pr.number);
+          const graded = hold.owner === null && d.fix !== true ? mergeGrade(repo, pr, poll.jobs, poll.self ?? '') : null;
+          const why = graded ? `merge grade ${graded.grade}${graded.reasons.length ? ` (${graded.reasons.join('; ')})` : ''}` : '';
           if (hold.owner !== null) {
             line = `not merged, labelled ${NEEDS_OWNER}: ${hold.owner}`;
             ownerTakes(pr, line, 'owner merge');
+          } else if (graded?.grade === 'high' && cfg.ownerAsk !== 'bypass') {
+            // The comment first, once per head: one that fails leaves the label off, so the next poll posts it.
+            if (!lastPost(all, poll.self ?? '', `${GRADE_HIGH} ${pr.headRefOid}:`)) comment(repo, pr.number, gradeComment(pr.headRefOid, graded));
+            line = `not merged, labelled ${NEEDS_OWNER}: ${why}`;
+            ownerTakes(pr, line, 'owner merge');
+          } else if (graded?.grade === 'medium' && !inHours(cfg.mergeHours, new Date())) {
+            line = `wait: ${why}, merges within mergeHours ${cfg.mergeHours}`;
           } else {
+            const taken = [hold.taken, graded?.grade === 'high' ? why : null].filter((s) => s !== null).join('; ') || null;
             // Set first: a merge can land and the read after it fail.
             merged = true;
             line = merge(repo, pr.number, pr.headRefOid, base, queue);
@@ -2041,13 +2087,14 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
               scoped.mine = scoped.mine.filter((p) => p !== pr);
             }
             if (line.startsWith('merged ') || entered) {
-              // At bypass, the sensitive paths and weakened tests it merged past, said after the merge, so a merge that fails says nothing.
-              if (hold.taken !== null) {
-                line += `; ownerAsk bypass took the merge past ${hold.taken}`;
-                bypassMerged({ repo, n: pr.number, kind: 'merge', ask: 'bypass', reason: hold.taken }, `${BYPASS} the merge instead of asking: ${hold.taken}. Review it yourself.`, (e) => note(poll, `${at} bypass comment`, `not posted: ${message(e)}`, 'warn'));
+              if (graded?.grade === 'medium') line += `; ${why}`;
+              // At bypass, the sensitive paths, weakened tests and high grade it merged past, said after the merge, so a merge that fails says nothing.
+              if (taken !== null) {
+                line += `; ownerAsk bypass took the merge past ${taken}`;
+                bypassMerged({ repo, n: pr.number, kind: 'merge', ask: 'bypass', reason: taken }, `${BYPASS} the merge instead of asking: ${taken}. Review it yourself.`, (e) => note(poll, `${at} bypass comment`, `not posted: ${message(e)}`, 'warn'));
               }
               // At bypass the fix of a red default branch merges, a critical one too: recorded whatever its worker wrote.
-              if ((d.fix || redJobs.some((j) => j.pr === pr.number)) && cfg.ownerAsk === 'bypass') {
+              if (red && cfg.ownerAsk === 'bypass') {
                 line += '; ownerAsk bypass took the merge of the red fix';
                 bypassMerged({ repo, n: pr.number, kind: 'red fix', ask: 'bypass', reason: `the fix of red ${base}, critical or not` }, `${BYPASS} the merge of this fix of red \`${base}\` instead of asking: at \`ownerAsk\` bypass a critical fix gets no \`${NEEDS_OWNER}\`. Review it yourself.`, (e) => note(poll, `${at} bypass comment`, `not posted: ${message(e)}`, 'warn'));
               }
