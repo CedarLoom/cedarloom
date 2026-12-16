@@ -27,12 +27,15 @@ export const MERGE_RISK_FORM = `five lines, in this order, each \`<label>: <rati
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const HEADING = /^#{1,6}[ \t]+(.*?)[ \t#]*$/;
 
-// The merge risk lines of a body: the lines of its last Merge risk section (a heading outside code; HTML comments left out), each with
-// or without a list marker; their grade, the highest rating; or why they do not count: no section, or not the five lines in order.
+// The merge risk lines of a body: the lines of its last Merge risk section (a heading outside code; HTML comments left out until none
+// is left, an unclosed one to the end, as GitHub hides it), each with or without a list marker; their grade, the highest rating; or
+// why they do not count: no section, or not the five lines in order.
 // A fence closes only with its own character, at least as long, and a backtick fence opens only without a backtick after it, as
 // CommonMark reads them, so no text in code hides or forms a section.
 export function mergeRisk(body: string): { grade: Grade; lines: string[] } | { problem: string } {
-  const lines = body.replace(/\r\n?/g, '\n').replace(/<!--[\s\S]*?-->/g, '').split('\n');
+  let text = body.replace(/\r\n?/g, '\n');
+  for (let before = ''; before !== text;) { before = text; text = text.replace(/<!--[\s\S]*?(?:-->|$)/g, ''); }
+  const lines = text.split('\n');
   let fence: string | null = null;
   let inside = false;
   let found = false;
@@ -41,7 +44,7 @@ export function mergeRisk(body: string): { grade: Grade; lines: string[] } | { p
     const [, mark, rest = ''] = FENCE.exec(line) ?? [];
     if (fence === null && mark !== undefined && !(mark[0] === '`' && rest.includes('`'))) { fence = mark; continue; }
     if (fence !== null) {
-      if (mark !== undefined && mark[0] === fence[0] && mark.length >= fence.length && rest.trim() === '') fence = null;
+      if (mark !== undefined && mark[0] === fence[0] && mark.length >= fence.length && /^[ \t]*$/.test(rest)) fence = null;
       continue;
     }
     const heading = HEADING.exec(line)?.[1];
