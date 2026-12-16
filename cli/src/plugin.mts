@@ -2,7 +2,7 @@
 // and the plugin's watcher, config loader and providers run as child processes from that folder.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { delimiter, dirname, isAbsolute, join } from 'node:path';
+import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { call, calls, type Capability } from './host.mts';
 import { run, started } from './process.mts';
 import { type Doc, isObject, same } from './command.mts';
@@ -90,12 +90,61 @@ export function readSkillsPin(folder?: string): SkillsPin {
   }
   return { package: raw.package, version: raw.version, constraint: raw.constraint, repo: raw.repo, marketplace: raw.marketplace, bundle: raw.bundle, skills: raw.skills };
 }
-// Install folder of a Claude Code marketplace from known_marketplaces.json, when registered.
+// Reads Claude Code's known_marketplaces.json map, when present and valid.
+function claudeKnownMarketplaces(): Record<string, unknown> | undefined {
+  let markets: unknown;
+  try { markets = JSON.parse(readFileSync(join(dirname(installedList()), 'known_marketplaces.json'), 'utf8').replace(/^\uFEFF/, '')); } catch { return undefined; }
+  return isObject(markets) ? markets : undefined;
+}
+// Whether market is registered in Claude Code's known_marketplaces.json.
+export function claudeHasKnownMarketplace(market: string): boolean {
+  const markets = claudeKnownMarketplaces();
+  return markets !== undefined && Object.hasOwn(markets, market) && isObject(markets[market]);
+}
+// Install folder of a Claude Code marketplace from known_marketplaces.json, when registered with an absolute path.
 export function claudeMarketplaceLocation(market: string): string | undefined {
-  let markets: Record<string, { installLocation?: string }> | undefined;
-  try { markets = JSON.parse(readFileSync(join(dirname(installedList()), 'known_marketplaces.json'), 'utf8')) as Record<string, { installLocation?: string }>; } catch { return undefined; }
-  const loc = markets?.[market]?.installLocation;
+  const markets = claudeKnownMarketplaces();
+  const entry = markets && Object.hasOwn(markets, market) ? markets[market] : undefined;
+  const loc = isObject(entry) ? entry['installLocation'] : undefined;
   return typeof loc === 'string' && isAbsolute(loc) ? loc : undefined;
+}
+// Managed Claude Code settings files in precedence order (drop-ins in managed-settings.d/*.json, reverse lexical, then managed-settings.json).
+function claudeManagedSettingsFiles(dir: string): string[] {
+  const files: string[] = [];
+  try {
+    const dropins = readdirSync(join(dir, 'managed-settings.d'))
+      .filter((name) => name.endsWith('.json') && !name.startsWith('.'))
+      .toSorted()
+      .toReversed();
+    for (const name of dropins) files.push(join(dir, 'managed-settings.d', name));
+  } catch { /* no managed-settings.d */ }
+  files.push(join(dir, 'managed-settings.json'));
+  return files;
+}
+// Claude Code settings files where extraKnownMarketplaces may be declared, in precedence order: managed settings first, then user settings.
+function claudeSettingsFiles(): string[] {
+  const claudeDir = process.env['CLAUDE_CONFIG_DIR'] ? resolve(process.env['CLAUDE_CONFIG_DIR']) : join(homedir(), '.claude');
+  const managedDirs = process.platform === 'darwin'
+    ? ['/Library/Application Support/ClaudeCode']
+    : process.platform === 'win32'
+      ? [
+          join(process.env['ProgramFiles'] || 'C:\\Program Files', 'ClaudeCode'),
+          join(process.env['ProgramData'] || 'C:\\ProgramData', 'ClaudeCode'),
+        ]
+      : ['/etc/claude-code'];
+  return [...managedDirs.flatMap(claudeManagedSettingsFiles), join(claudeDir, 'settings.json')];
+}
+// Returns the highest-precedence Claude Code settings file declaring market under extraKnownMarketplaces, where `marketplace add`
+// from another source is refused; undefined when no managed or user settings file declares it.
+export function claudeExtraMarketplaceFile(market: string): string | undefined {
+  for (const file of claudeSettingsFiles()) {
+    let doc: unknown;
+    try { doc = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); } catch { continue; }
+    if (!isObject(doc)) continue;
+    const extra = doc['extraKnownMarketplaces'];
+    if (isObject(extra) && Object.hasOwn(extra, market) && isObject(extra[market])) return file;
+  }
+  return undefined;
 }
 // All Antigravity plugins reported by agy plugin list --json.
 export function agyPlugins(): Doc[] {

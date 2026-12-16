@@ -39,7 +39,7 @@ function setup() {
     const r = spawnSync(process.execPath, [WATCHER, ...args], { env, encoding: 'utf8' });
     return { status: r.status, out: JSON.parse(r.stdout), stderr: r.stderr };
   };
-  return { provider, watcherDir, run };
+  return { root, state, provider, watcherDir, run };
 }
 
 test('watcher stop: skips handled jobs with missing state, marks already-ended jobs ended without losing their result', () => {
@@ -112,4 +112,49 @@ test('watcher stop: keeps an unhandled worker that refuses stop in notStopped an
 
   const listed = run('list');
   assert.deepEqual(listed.out.map((j) => ({ job: j.job, status: j.status })), [{ job: 'stuck-worker', status: 'running' }]);
+});
+
+test('watcher cancel: concurrent continuation refuses to replace a cancelled limited job and preserves sibling cancellations', () => {
+  const { root, state, provider, watcherDir, run } = setup();
+  const started = '2026-12-16T19:00:00.000Z';
+  const jobsFile = join(watcherDir, 'jobs.json');
+  const limitedJob = { job: 'limit-20', sessionProvider: provider, repo: 'o/r', pr: 20, branch: 'feat/20', started, limited: true, outcome: true, waited: [{ cause: 'limit', from: started }] };
+  const sibling = { job: 'live-21', sessionProvider: provider, repo: 'o/r', pr: 21, branch: 'feat/21', started };
+  writeFileSync(jobsFile, JSON.stringify([limitedJob, sibling]));
+
+  // Simulate a poll holding the pre-cancel in-memory snapshot while `cedarloom cancel` cancels both limit-20 and sibling live-21 on disk.
+  const c20 = run('cancel', 'o/r#20');
+  assert.equal(c20.status, 0, c20.stderr);
+  const c21 = run('cancel', 'o/r#21');
+  assert.equal(c21.status, 0, c21.stderr);
+
+  // Run replaceJobIfNotCancelled and commitWaitedOutContinuation in a child process pointing at this state folder.
+  const check = spawnSync(
+    process.execPath,
+    ['-e', `
+      import assert from 'node:assert/strict';
+      import { commitWaitedOutContinuation, replaceJobIfNotCancelled, syncCancelled } from ${JSON.stringify(fileURLToPath(new URL('../watcher/common.mts', import.meta.url)))};
+      const oldJob = ${JSON.stringify(limitedJob)};
+      const siblingJob = ${JSON.stringify(sibling)};
+      const jobs = [oldJob, siblingJob];
+      const nextJob = { ...oldJob, job: 'cont-20', first: 'limit-20' };
+      assert.equal(replaceJobIfNotCancelled(jobs, oldJob, nextJob), false);
+      assert.equal(jobs[0].job, 'limit-20');
+      assert.equal(jobs[0].stopped, true);
+      assert.equal(jobs[1].stopped, true);
+      let committed = false;
+      assert.equal(commitWaitedOutContinuation(jobs, oldJob, nextJob, () => { committed = true; }), false);
+      assert.equal(committed, false);
+      const staleCopy = { ...${JSON.stringify(limitedJob)} };
+      assert.equal(syncCancelled(staleCopy), true);
+      assert.equal(staleCopy.stopped, true);
+    `],
+    { env: { ...process.env, HOME: root, XDG_STATE_HOME: state }, encoding: 'utf8' },
+  );
+  assert.equal(check.status, 0, check.stderr);
+  const saved = JSON.parse(readFileSync(jobsFile, 'utf8'));
+  assert.deepEqual(saved.map((j) => ({ job: j.job, stopped: j.stopped })), [
+    { job: 'limit-20', stopped: true },
+    { job: 'live-21', stopped: true },
+  ]);
 });
