@@ -202,10 +202,11 @@ function gitEnv(gh: string, host: string, key: string, git: NonNullable<SandboxJ
 const KEPT = /^(LANG|LC_[A-Z_]+|TERM|COMPOSE_PROJECT_NAME)$/;
 const PROVIDER_HOSTS = new Set(Object.values(PROVIDER_ENV).flatMap((env) => [env.host, ...(env.extra ?? [])]));
 
-// The host gh asks, from GH_HOST in env, else github.com; one that is no host name with an optional port throws.
+// The host gh asks, from GH_HOST in env, else github.com, lowercased with its port kept, the key gh looks up in hosts.yml; one that is
+// no host name with an optional port throws.
 function ghHost(env: NodeJS.ProcessEnv) {
-  const host = env['GH_HOST'] || 'github.com';
-  if (!/^[A-Za-z0-9.-]+(:\d+)?$/.test(host)) throw new Error('srt: GH_HOST is no host name');
+  const host = (env['GH_HOST'] || 'github.com').toLowerCase();
+  if (!/^[a-z0-9.-]+(:\d+)?$/.test(host)) throw new Error('srt: GH_HOST is no host name');
   return host;
 }
 

@@ -107,7 +107,7 @@ Keep each file where no worker reaches it, as in `~/.local/share/cedarloom-secre
 
 ### A GitHub App
 
-`workers.tokens.github` can name a GitHub App you own instead of a fine-grained token ([0013](../decisions/0013-github-app-tokens.md)). The host then mints a token for each job. The token covers the job's repository alone and lasts an hour.
+`workers.tokens.github` can name a GitHub App you own instead of a fine-grained token ([0013](../decisions/0013-github-app-tokens.md)). The host then mints a token for each job. The token covers the job's repository alone and lasts an hour. An origin behind an SSH alias counts only where `ssh -G` resolves the alias to the `gh` host. A `continue` mints for the repository its job started on alone, and refuses once origin names another.
 
 1. [Register a GitHub App](https://github.com/settings/apps/new) on your account or organization. Turn the webhook off. Grant the repository permissions Contents and Pull requests, each read and write, and nothing else.
 2. Install the App on the watched repositories only. The App's key mints tokens for every repository it is installed on.
@@ -126,11 +126,11 @@ The key follows the rules above for a file or a command. The loader refuses a cl
 
 At each `start` and `continue` the host signs a short-lived request with the key. It looks up the App's installation on the repository origin names, then asks for a token limited to that repository, with Contents and Pull requests write. The request goes straight to GitHub's API from the host, past any proxy variables. It uses `GH_HOST` for a GitHub Enterprise Server or a GHE.com host.
 
-The job's `run` process renews the token when 15 minutes are left before it expires. It writes the new token to `hosts.yml`, so the next `gh` or git command uses it. A failed renewal adds one line to `worker.log` and is retried every 60 seconds. The worker keeps running, and its pushes fail once the old token expires.
+The job's `run` process renews the token when 15 minutes are left before it expires. It writes the new token to `hosts.yml`, so the next `gh` or git command uses it. A failed renewal adds one line to `worker.log` and is retried every 60 seconds. The worker keeps running, and its pushes fail once the old token expires. While the worker is paused, its `run` process keeps going, so the token is fresh when the worker resumes.
 
 The token asks for no Workflows permission, so a worker cannot change files in `.github/workflows`. The key stays in the memory of the host's `start`, `run` and watcher processes, and never enters the sandbox.
 
-When `workers.tokens.github` configures a GitHub App, the watcher resolves its `<slug>[bot]` login from `GET /app` using the configured client ID and key, refreshes it hourly, and treats pull requests and follow-up issues by that bot as its own workers' work ([Follow-ups and merges](../watcher/follow-ups.md#which-pull-requests)); you do not need to list it in `trustedAuthors`. Owner actions, such as replying to a question, overruling a default or posting watcher control comments, stay restricted to the owner and writers (and plan acceptance or pull request review text requires write access or an explicit `trustedAuthors` entry). If the lookup fails, the watcher trusts no bot login and retries on the next poll.
+When `workers.tokens.github` configures a GitHub App, the watcher resolves its `<slug>[bot]` login from `GET /app` using the configured client ID and key, refreshes it hourly, and treats pull requests and follow-up issues by that bot as its own workers' work ([Follow-ups and merges](../watcher/follow-ups.md#which-pull-requests)); you do not need to list it in `trustedAuthors`. Owner actions, such as replying to a question, overruling a default or posting watcher control comments, stay restricted to the owner and writers (and plan acceptance or pull request review text requires write access or an explicit `trustedAuthors` entry). If the lookup fails, the watcher trusts no bot login and retries on the next poll. Meanwhile a bot's work waits for the next poll with its labels kept: an issue starts no worker, a done job's issue is not closed, and a job's pull request gets no closing reference and is not merged.
 
 ## Set them up
 
@@ -156,7 +156,7 @@ When `workers.tokens.github` configures a GitHub App, the watcher resolves its `
 - a command that fails, runs past its time, prints more than 64 KiB or prints nothing;
 - a token that holds a space, a control character or a character outside ASCII;
 - a key that `ssh-keygen` cannot read without a passphrase;
-- a GitHub App key that is no RSA private key, an origin that names no repository on the `gh` host, and a token request that fails: an HTTP error, a timeout, or an answer without a token or with an expiry not 20 to 65 minutes ahead;
+- a GitHub App key that is no RSA private key, an origin that names no repository on the `gh` host or an SSH alias of another host, a `continue` whose origin names another repository than its job's, and a token request that fails: an HTTP error, a timeout, or an answer without a token or with an expiry not 20 to 65 minutes ahead;
 - no `gh` in an absolute folder of `PATH`;
 - no `user.name` or `user.email` in the clone's git config, read without any `GIT_CONFIG_*` variable of the watcher's;
 - an http or https origin URL with a user name or password, or any origin URL with a password. A `continue` checks the job's own clone too. An SSH user name, as `git@github.com:`, is fine.
@@ -168,7 +168,7 @@ Two steps differ from the spec of [#1438](https://github.com/CedarLoom/cedarloom
 ## Inside the sandbox
 
 - `CLAUDE_CODE_OAUTH_TOKEN` holds the Claude token, and each non-GitHub provider gets its own token variable, as GitLab's into `GITLAB_TOKEN`. No GitHub token is in the environment: `GH_TOKEN` or `GITHUB_TOKEN` would outrank `hosts.yml`. Each provider's host and non-secret companion variables pass when set, as `GH_HOST`, `GITLAB_HOST`, `GITLAB_SUBFOLDER`, `JIRA_URL` and `JIRA_EMAIL`. Your own tokens never enter.
-- The GitHub token reaches `gh` through `hosts.yml` in `gh/` in the job folder, under the `GH_HOST` host or `github.com`. Beside it, `config.yml` holds `version: "1"` alone. The host writes both with mode `600` before each run and at each renewal. A worker whose providers name no GitHub gets `config.yml` alone, and the host removes a `hosts.yml` an earlier run left. The worker reads them and cannot write, remove or replace them or their folder. `gh` reads the file at each command, so a renewed token reaches the next one.
+- The GitHub token reaches `gh` through `hosts.yml` in `gh/` in the job folder, under the `GH_HOST` host, lowercased with its port, or `github.com`. Beside it, `config.yml` holds `version: "1"` alone. The host writes both with mode `600` before each run and at each renewal. A worker whose providers name no GitHub gets `config.yml` alone, and the host removes a `hosts.yml` an earlier run left. The worker reads them and cannot write, remove or replace them or their folder. `gh` reads the file at each command, so a renewed token reaches the next one.
 - `GIT_CONFIG_GLOBAL` is `/dev/null`: your global git config lies in a folder the sandbox denies.
 - `GIT_CONFIG_COUNT` with its `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>` set git up. These settings outrank every config file, and nothing is written into the job's git config:
   - an empty `credential.helper`, which drops macOS's keychain helper, then `gh auth git-credential` for `https://github.com`, or the `GH_HOST` host;

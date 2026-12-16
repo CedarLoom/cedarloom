@@ -252,4 +252,26 @@ esac
   const read = await runCycle(`mem.alerted.set('o/r', Date.now()); mem.issuesRead.set('o/r', Date.now());`);
   assert.equal(read.status, 0, read.stderr);
   assert.deepEqual(edits(read), ['10'], read.gh.join('\n') + '\n' + read.stdout);
+
+  // 5) A done job on the App's issue under bypass while GET /app fails: the issue stays open and the job unhandled, with no label
+  //    change; once GET /app answers, it closes.
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
+    merge: true,
+    ownerAsk: 'bypass',
+    workers: { tokens: { github: { app: { client: CLIENT, key: { file: keyFile } } } } },
+    watch: { repos: { 'o/r': { path: clone } } },
+  }));
+  writeFileSync(join(watcherDir, 'jobs.json'), JSON.stringify([
+    { job: 'j1', sessionProvider: provider, repo: 'o/r', issue: 30, ready: 'cl:ready-for-agent', branch: 'feat/30', started: '2026-12-01T00:00:00Z', agent: 'claude' },
+  ]));
+  writeFileSync(prsFile, '[]');
+  apiMode = 'fail';
+  const waiting = await runCycle(`mem.alerted.set('o/r', Date.now()); mem.issuesRead.set('o/r', Date.now());`);
+  assert.equal(waiting.status, 0, waiting.stderr);
+  assert.deepEqual(waiting.gh.filter((c) => /^issue (close|edit) 30 /.test(c)), [], waiting.gh.join('\n') + '\n' + waiting.stdout);
+  assert.deepEqual(JSON.parse(readFileSync(join(watcherDir, 'jobs.json'), 'utf8')).map((j) => [j.job, j.handled ?? false]), [['j1', false]]);
+  apiMode = 'ok';
+  const closes = await runCycle(`mem.alerted.set('o/r', Date.now()); mem.issuesRead.set('o/r', Date.now());`);
+  assert.equal(closes.status, 0, closes.stderr);
+  assert.ok(closes.gh.some((c) => c.startsWith('issue close 30 -R o/r --reason completed')), closes.gh.join('\n') + '\n' + closes.stdout);
 });

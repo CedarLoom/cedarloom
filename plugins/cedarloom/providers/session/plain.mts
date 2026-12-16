@@ -26,7 +26,8 @@ import { cleanupMode, decide, type Mode } from './salvage.mts';
 import type { Capabilities, SessionLink } from './run.mts';
 
 // A worker's job names its agent and the sandbox it runs in; a regenerate job runs regenerate.mts and no agent (script).
-type Job = { job: string; pid: number; started: string; repo: string; worktree: string; gitDir: string; branch: string } & ({ agent: WorkerAgent; sandbox: string } | { script: true });
+// app: the owner/repo a GitHub App's token was minted for at the start, which a continue mints for alone.
+type Job = { job: string; pid: number; started: string; repo: string; worktree: string; gitDir: string; branch: string } & ({ agent: WorkerAgent; sandbox: string; app?: string } | { script: true });
 // rerun: why a red fix worker found no cause in the code, asking the watcher to rerun the failed runs; drafts: the watcher's weekly
 // analysis's issue drafts (watcher/analyze.mts checks each) or a scheduled maintain run's plan items (schedules.mts fileRunPlan), only
 // where the file holds them.
@@ -704,9 +705,9 @@ export function appBotLogin(app: { client: string; key: { file: string } | { com
 // provider of repo, or one a GitHub App mints for it, and the signing key, which the user config's workers names, and only the user
 // config with its repos section, which no worker writes; gh, which git asks for the token; and the identity of the clone repo, which only the owner's own git writes. Any of them missing or failing refuses, naming the key and never a value, and so does any other
 // error on the way. programs: the worker's CLI and the folders it reads besides (plugins).
-function credentialsOf(box: SandboxProvider, repo: string, programs: string[], folders: string[]): Credentials {
+function credentialsOf(box: SandboxProvider, repo: string, programs: string[], folders: string[], bound: string | undefined): Credentials {
   const refuse = (why: string) => refusal(`refused start: ${box.name}: ${why}`);
-  try { return readCredentials(box, repo, programs, folders, refuse); } catch (e) { throw (e as { refused?: unknown }).refused ? e : refuse((e as Error).message); }
+  try { return readCredentials(box, repo, programs, folders, bound, refuse); } catch (e) { throw (e as { refused?: unknown }).refused ? e : refuse((e as Error).message); }
 }
 
 // The folders a sandboxed worker reads (readable) and those it or another worker writes (writable), real paths: a secret's file in either,
@@ -720,7 +721,7 @@ function workerFolders(box: SandboxProvider, repo: string, programs: string[], f
   return { readable, writable };
 }
 
-function readCredentials(box: SandboxProvider, repo: string, programs: string[], folders: string[], refuse: (why: string) => Error): Credentials {
+function readCredentials(box: SandboxProvider, repo: string, programs: string[], folders: string[], bound: string | undefined, refuse: (why: string) => Error): Credentials {
   let resolved: ReturnType<typeof resolveConfig>;
   // The repository's providers come from its entry in the user config's repos section, by origin's owner/repo; never from its project config.
   try { resolved = resolveConfig({ project: repo, skipProject: true, env: process.env }); } catch (e) { throw refuse(`the user config: ${(e as Error).message}`); }
@@ -771,6 +772,18 @@ function readCredentials(box: SandboxProvider, repo: string, programs: string[],
     }
     const origin = url ? originMatch(url) : undefined;
     if (resolved.providers.repository !== 'github' || !origin || origin.links !== links('github')) throw refuse(`workers.tokens.${name}: the origin of ${repo} names no repository on the host gh asks, and the App's token is limited to it`);
+    // An scp-form origin counts only where ssh sends its host, by ssh -G, which connects nowhere: an alias may name another forge.
+    const scp = /^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? undefined : /^(?:[^@/:\s]+@)?([^@/:\s]+):/.exec(url)?.[1];
+    if (scp !== undefined) {
+      const want = (process.env['GH_HOST'] || 'github.com').toLowerCase().replace(/:\d+$/, '');
+      const ssh = executable('ssh');
+      if (!ssh) throw refuse(`workers.tokens.${name}: ssh is in no absolute folder of PATH, and origin's host ${scp} is ssh's to resolve`);
+      let goes = '';
+      try { goes = /^hostname (\S+)$/m.exec(execFileSync(ssh, ['-G', '--', scp], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: Math.max(1, deadline - Date.now()) }))?.[1]?.toLowerCase() ?? ''; } catch (e) { throw refuse(`workers.tokens.${name}: ssh -G could not resolve origin's host ${scp}: ${(e as Error).message.split('\n')[0] ?? ''}`); }
+      if (goes !== want && !(want === 'github.com' && goes === 'ssh.github.com')) throw refuse(`workers.tokens.${name}: origin's host ${scp} goes to ${goes || 'no host'}, not to ${want}, the host gh asks`);
+    }
+    // A continue mints for the repository its job started on alone (Job app): origin may name another one since.
+    if (bound !== undefined && origin.repo.toLowerCase() !== bound.toLowerCase()) throw refuse(`workers.tokens.${name}: origin now names ${origin.repo}, and this job ${bound ? `started on ${bound}` : 'started without a GitHub App token'}: start a new worker`);
     const [owner = '', repository = ''] = origin.repo.split('/');
     try {
       const api = apiBase(process.env['GH_HOST'] || 'github.com');
@@ -804,14 +817,14 @@ const scrubbed = (text: string, tokens: string[]) => tokens.reduce((t, token) =>
 // and Antigravity start a sandbox of their own, which srt cannot nest) on the credentials the user config names (credentialsOf), as
 // it reaches no other, each plugin needs its install folder, and the sandbox must pass its check here, out of every worker's reach.
 // The none sandbox refuses nothing and reads no credential.
-function sandboxOf(worker: Worker, name: string | undefined, plugins: string[], repo: string): { box: SandboxProvider; dirs: string[]; credentials: Credentials | null; program?: string } {
+function sandboxOf(worker: Worker, name: string | undefined, plugins: string[], repo: string, bound?: string): { box: SandboxProvider; dirs: string[]; credentials: Credentials | null; program?: string } {
   if (name === undefined) throw new Error('usage: --sandbox is required');
   const box = sandbox(name);
   if (box.name === 'none') return { box, dirs: [], credentials: null };
   if (worker.agent !== 'claude') throw refusal(`refused start: ${box.name}: runs Claude Code workers only, and ${worker.agent} starts a sandbox of its own, which ${box.name} cannot nest`);
   const dirs = plugins.map((id) => pluginFolder(id, box.name));
   const cli = executable(agent(worker.agent).program);
-  const credentials = credentialsOf(box, repo, cli ? [cli] : [], dirs);
+  const credentials = credentialsOf(box, repo, cli ? [cli] : [], dirs, bound);
   const checked = box.check(credentials.writable);
   if ('refused' in checked) throw refusal(`refused start: ${box.name}: ${checked.refused}`);
   return { box, dirs, credentials, ...(checked.program ? { program: checked.program } : {}) };
@@ -1097,7 +1110,7 @@ function launch(job: string, dir: string, worktree: string, gitDir: string, repo
   child.unref();
   try {
     // A worker that already ended has no start time and reads as ended, which status reports.
-    writeJob(jobsDir(), { job, pid, started: startTime(pid) ?? '', repo, worktree, gitDir, branch, agent: worker.agent, sandbox: box.name } satisfies Job);
+    writeJob(jobsDir(), { job, pid, started: startTime(pid) ?? '', repo, worktree, gitDir, branch, agent: worker.agent, sandbox: box.name, ...(credentials?.app ? { app: `${credentials.app.owner}/${credentials.app.repo}` } : {}) } satisfies Job);
   } catch (e) {
     signalGroup(pid, 'SIGKILL');
     throw e;
@@ -1214,7 +1227,7 @@ function continueJob(id: string, argv: string[]) {
   const plugins = pluginsOf(values['plugins']);
   // Before anything moves or goes, so a refused continue leaves the old job as it was. The sandbox is the one given, not the old job's.
   refuseHooksOff(worker);
-  const boxed = sandboxOf(worker, values['sandbox'], plugins, old.repo);
+  const boxed = sandboxOf(worker, values['sandbox'], plugins, old.repo, old.app ?? '');
   // A sandbox runs in a clone of its own, which a linked worktree is not: a job continues in the form it started in.
   const clone = cloned(old);
   // A job's own clone keeps the origin URL it started with in its config, which its worker reads.
@@ -1354,6 +1367,9 @@ function stop(id: string) {
 function pause(id: string) {
   const job = readJob<Job>(jobsDir(), id);
   if (!running(job) || !signalGroup(job.pid, 'SIGSTOP')) return { job: id, paused: false, reason: 'the worker is not running' };
+  // A sandboxed job's runner, the group's leader, goes on alone: it only waits for the CLI and renews a GitHub App's token, which is
+  // then fresh when the worker resumes.
+  if ('sandbox' in job && job.sandbox !== 'none') process.kill(job.pid, 'SIGCONT');
   return { job: id, paused: true };
 }
 

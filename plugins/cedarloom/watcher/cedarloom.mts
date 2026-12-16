@@ -2483,6 +2483,11 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
       const pushed = retriedBranch(comments, poll.self ?? '', n);
       const kept = pushed !== undefined && headOf({ repo, branch: pushed }) !== null ? pushed : undefined;
       const brief = workerBrief({ repo, number: n, title: item.title, labels: item.labels.map((l) => l.name), base, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8'), kept, facts: factsOf(cfg, now) });
+      // A bot's body while the App bot login is unread may be the App's: it waits for the next poll, its labels kept.
+      if (!brief && cfg.providers.issues === 'github' && poll.appBot === undefined && authorLogin(item.author).endsWith('[bot]')) {
+        poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
+        return hold('not started: its body is by a bot, and the GitHub App bot login was not read this poll');
+      }
       if (!brief) return hold(`not started: ${bodyToOwner(repo, n, item, ready, issue.queued !== undefined)}`, null);
       // Else the issue's branch, continued where an earlier worker pushed it; a new branch starts from the default branch.
       const fresh = kept === undefined && headOf({ repo, branch: brief.branch }) === null;
@@ -2905,12 +2910,15 @@ function settle(job: Job, why?: string, detail: Question | string | null = null,
 // with the commit in its close comment, when sha is on the default branch, the issue is unfinished, not queued by the owner and its
 // body's author trusted. The
 // close's log line, or null, and nothing changed, where the issue goes to the owner. No done check runs here: a reopen undoes it.
-function closeDone(job: Job, sha: string, appBot?: string | null): string | null {
+// Undefined, nothing decided, where a bot wrote the body while the App bot login is unread: the next poll decides.
+function closeDone(job: Job, sha: string, appBot?: string | null): string | null | undefined {
   if (job.issue === undefined || job.ready === undefined || job.queued) return null;
   const found = repoConfig(job.repo);
   if (found?.cfg.ownerAsk !== 'bypass' || !unfinished(job.repo, job.issue)) return null;
   const item = trackerOf(job.repo).read(job.repo, job.issue);
-  if (!trusts({ trustedAuthors: withBot(found.cfg.trustedAuthors, found.cfg.providers.issues === 'github' ? appBot : null) }, writers((login) => repositoryOf(job.repo).permission(job.repo, login)))(item)) return null;
+  if (!trusts({ trustedAuthors: withBot(found.cfg.trustedAuthors, found.cfg.providers.issues === 'github' ? appBot : null) }, writers((login) => repositoryOf(job.repo).permission(job.repo, login)))(item)) {
+    return found.cfg.providers.issues === 'github' && appBot === undefined && authorLogin(item.author).endsWith('[bot]') ? undefined : null;
+  }
   // The default branch holds sha when it is ahead of sha or the same commit; a commit GitHub cannot find goes to the owner.
   let status = '';
   try { status = repositoryOf(job.repo).compareStatus(job.repo, sha, found.base, false); } catch { return null; }
@@ -3818,6 +3826,10 @@ export function cycle(memory: Memory) {
         if (typeof done === 'string') {
           const sha = /^[0-9a-f]{40}$/.test(done) ? done : null;
           const closed = sha === null ? null : closeDone(job, sha, appBot);
+          if (closed === undefined) {
+            log(`${job.repo} ${job.branch}: worker ${job.job} reports its issue done, by a bot, and the GitHub App bot login was not read this poll: it waits for the next poll`);
+            continue;
+          }
           if (closed === null) settle(job, `The CedarLoom worker for this issue reports every done check already passing on the default branch${sha ? ` at ${sha}` : ', at a commit it did not name in full,'} and built nothing`);
           job.handled = true;
           ended(job, closed === null ? 'question' : 'closed', s);

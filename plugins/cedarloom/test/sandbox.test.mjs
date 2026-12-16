@@ -302,6 +302,8 @@ async function appFixture(t) {
   writeFileSync(join(s.secrets, 'app.pem'), privateKey, { mode: 0o600 });
   writeUser(s.configHome, { ...s.sources, tokens: { github: { app: { client: CLIENT, key: { file: join(s.secrets, 'app.pem') } } } } });
   gitAt(s.clone)('remote', 'set-url', 'origin', 'gh-test:acme/widgets.git');
+  // ssh -G as the owner's ssh config resolves the aliases: gh-test to the fake API's host, gh-other to another forge.
+  writeFileSync(join(s.bin, 'ssh'), `#!/bin/sh\n[ "$1 $2" = '-G --' ] || exit 2\ncase "$3" in gh-test) echo 'hostname 127.0.0.1' ;; gh-other) echo 'hostname gitlab.com' ;; *) echo "hostname $3" ;; esac\n`, { mode: 0o755 });
   const env = { ...s.env, GH_HOST: host, NODE_EXTRA_CA_CERTS: join(tls, 'cert.pem') };
   const plain = (args) => new Promise((resolve) => {
     const child = spawn(process.execPath, [PLAIN, ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -388,13 +390,33 @@ test('sandbox credentials: a GitHub App mint that fails, at 401, 404, a timeout,
   }
 });
 
-test('sandbox credentials: a GitHub App mints only for a GitHub origin: an origin on another host with the same owner/repo refuses the start before any request', async (t) => {
+test('sandbox credentials: a GitHub App mints only for a GitHub origin: an origin on another host with the same owner/repo, or behind an SSH alias of another forge, refuses the start before any request', async (t) => {
   const f = await appFixture(t);
   gitAt(f.clone)('remote', 'set-url', 'origin', 'https://gitlab.com/acme/widgets.git');
   const refused = await f.plain(startArgs(f));
   assert.equal(refused.status, 3, refused.stderr);
   assert.match(refused.stderr, /workers\.tokens\.github: the origin of .* names no repository on the host gh asks/);
+  gitAt(f.clone)('remote', 'set-url', 'origin', 'git@gh-other:acme/widgets.git');
+  const aliased = await f.plain(startArgs(f));
+  assert.equal(aliased.status, 3, aliased.stderr);
+  assert.match(aliased.stderr, /^refused start: srt: workers\.tokens\.github: origin's host gh-other goes to gitlab\.com, not to 127\.0\.0\.1, the host gh asks/);
   assert.deepEqual(f.api.requests, []);
+});
+
+test('sandbox credentials: a continue mints a GitHub App token for the repository its job started on alone, and refuses before any request once origin names another', async (t) => {
+  const f = await appFixture(t);
+  const { id } = cloneJob(join(f.root, 'state'), f.clone);
+  const record = join(f.root, 'state', 'cedarloom', 'session', 'plain', id, 'job.json');
+  writeFileSync(record, JSON.stringify({ ...JSON.parse(readFileSync(record, 'utf8')), app: 'acme/gadgets' }));
+  const refused = await f.plain(['continue', id, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'srt', '--brief-file', f.brief]);
+  assert.equal(refused.status, 3, refused.stderr);
+  assert.match(refused.stderr, /^refused start: srt: workers\.tokens\.github: origin now names acme\/widgets, and this job started on acme\/gadgets: start a new worker/);
+  assert.deepEqual(f.api.requests, []);
+  // The same repository passes the credentials: past them, the sandbox's own check refuses, as no srt is on PATH here.
+  writeFileSync(record, JSON.stringify({ ...JSON.parse(readFileSync(record, 'utf8')), app: 'acme/widgets' }));
+  const same = await f.plain(['continue', id, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'srt', '--brief-file', f.brief]);
+  assert.match(same.stderr, /^refused start: srt: srt is in no absolute folder of PATH/);
+  assert.equal(f.api.requests.length, 2);
 });
 
 test('sandbox: renewal: with 14 minutes left run mints a new token at once and rewrites hosts.yml, which worker.log never shows; a failed renewal leaves the worker running', async (t) => {
@@ -630,6 +652,9 @@ test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\
   // A GitHub Enterprise Server host keeps GH_HOST, and hosts.yml holds the token under that host.
   const enterprise = srt.wrap({ file: cli, args: [], env: { ...host, GH_HOST: 'git.example.com' } }, job, WRAP_TOKENS).env;
   assert.deepEqual([enterprise.GH_HOST, enterprise.GH_ENTERPRISE_TOKEN, enterprise.GH_TOKEN, enterprise.GIT_CONFIG_KEY_1, settingsText(join(dir, 'gh', 'hosts.yml'))[1]], ['git.example.com', undefined, undefined, 'credential.https://git.example.com.helper', '"git.example.com":\n    oauth_token: "test-gh-token-XYZ"\n']);
+  // gh looks a host up in hosts.yml lowercased, with its port.
+  const mixed = srt.wrap({ file: cli, args: [], env: { ...host, GH_HOST: 'Git.Example.COM:8443' } }, job, WRAP_TOKENS).env;
+  assert.deepEqual([mixed.GIT_CONFIG_KEY_1, settingsText(join(dir, 'gh', 'hosts.yml'))[1]], ['credential.https://git.example.com:8443.helper', '"git.example.com:8443":\n    oauth_token: "test-gh-token-XYZ"\n']);
   const cloud = srt.wrap({ file: cli, args: [], env: { ...host, GH_HOST: 'acme.ghe.com' } }, job, WRAP_TOKENS).env;
   assert.deepEqual([cloud.GH_HOST, cloud.GH_TOKEN, cloud.GH_ENTERPRISE_TOKEN, settingsText(join(dir, 'gh', 'hosts.yml'))[1]], ['acme.ghe.com', undefined, undefined, '"acme.ghe.com":\n    oauth_token: "test-gh-token-XYZ"\n']);
   // A non-GitHub issue provider receives its own token variable while GitHub stays out of the environment.
