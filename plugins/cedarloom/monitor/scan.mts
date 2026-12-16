@@ -480,29 +480,30 @@ async function scan(args: string[], scores: boolean) {
     }
   }
   const matchedClaude = new Set<{ file: string; session: string; row: Usage; from: number; to?: number }>();
-  for (const sub of claudeSubagents.toSorted((a, b) => (a.firstTime ?? Infinity) - (b.firstTime ?? Infinity))) {
-    let target: Usage | undefined;
+  const unresolvedClaude: typeof claudeSubagents = [];
+  for (const sub of claudeSubagents) {
     const byAgent = sub.agentId ? claudeAgentRow.get(`${sub.session}\0${sub.agentId}`) : undefined;
     if (byAgent) {
-      target = byAgent.row;
+      addSpent(byAgent.row, sub.spent);
       matchedClaude.add(byAgent);
+      continue;
     }
-    if (!target && typeof sub.meta?.toolUseId === 'string') {
-      const spawn = claudeSpawns.get(sub.meta.toolUseId);
-      if (spawn) {
-        target = spawn.row;
-        matchedClaude.add(spawn);
-      }
+    const byTool = typeof sub.meta?.toolUseId === 'string' ? claudeSpawns.get(sub.meta.toolUseId) : undefined;
+    if (byTool) {
+      addSpent(byTool.row, sub.spent);
+      matchedClaude.add(byTool);
+      continue;
     }
-    if (!target && sub.firstTime !== undefined) {
-      const role = typeof sub.meta?.agentType === 'string' ? name(sub.meta.agentType) : undefined;
-      const enclosing = [...claudeSpawns.values()].filter((s) => !matchedClaude.has(s) && s.session === sub.session && s.file !== sub.file && (role === undefined || s.row.name === role) && s.from <= sub.firstTime! && (s.to === undefined || sub.firstTime! <= s.to));
-      if (enclosing.length === 1) {
-        target = enclosing[0]!.row;
-        matchedClaude.add(enclosing[0]!);
-      }
+    unresolvedClaude.push(sub);
+  }
+  for (const sub of unresolvedClaude.toSorted((a, b) => (a.firstTime ?? Infinity) - (b.firstTime ?? Infinity))) {
+    if (sub.firstTime === undefined) continue;
+    const role = typeof sub.meta?.agentType === 'string' ? name(sub.meta.agentType) : undefined;
+    const enclosing = [...claudeSpawns.values()].filter((s) => !matchedClaude.has(s) && s.session === sub.session && s.file !== sub.file && s.to !== undefined && (role === undefined || s.row.name === role) && s.from <= sub.firstTime! && sub.firstTime! <= s.to);
+    if (enclosing.length === 1) {
+      addSpent(enclosing[0]!.row, sub.spent);
+      matchedClaude.add(enclosing[0]!);
     }
-    if (target) addSpent(target, sub.spent);
   }
 
   // A watch without its result still waits: it counts up to now.
@@ -525,7 +526,9 @@ async function scan(args: string[], scores: boolean) {
     const subSpent = zero();
     let pendingTools: Usage[] = [];
     let activeSkill: Usage | undefined;
-    let nextSkill: { call: string | undefined; row: Usage } | undefined;
+    let activeSkillCall: string | undefined;
+    let prevSkill: Usage | undefined;
+    let pendingSkills: { call: string | undefined; row: Usage }[] = [];
     for await (const line of records(file) as AsyncIterable<CodexLine | null>) {
       const p = line?.payload;
       if (line?.type === 'session_meta' && !count) {
@@ -548,24 +551,27 @@ async function scan(args: string[], scores: boolean) {
       if (isSubagent && subFirstTime === undefined) subFirstTime = Date.parse(time);
       const day = time.slice(0, 10);
       if (line?.type === 'token_usage_record') {
+        const turnTools = pendingTools;
+        pendingTools = [];
+        const loaded = pendingSkills.at(-1);
+        pendingSkills = [];
         const model = typeof p.model === 'string' && NAME.test(p.model) ? p.model : undefined;
         const id = typeof p.response_id === 'string' ? p.response_id : undefined;
-        if (!p.usage || !model || (id && messages.has(id))) continue;
-        if (id) messages.add(id);
-        // input_tokens holds the cache reads and writes, and output_tokens the reasoning tokens.
-        const readTokens = Number(p.usage['cached_input_tokens']) || 0;
-        const write = Number(p.usage['cache_write_input_tokens']) || 0;
-        const spent: Spent = { input_tokens: Math.max(0, (Number(p.usage['input_tokens']) || 0) - readTokens - write), output_tokens: Number(p.usage['output_tokens']) || 0, cache_creation_input_tokens: write, cache_read_input_tokens: readTokens };
-        count.spend(day, model, spent);
-        if (isSubagent) addSpent(subSpent, spent);
-        if (activeSkill) addSpent(activeSkill, spent);
-        if (pendingTools.length) {
-          splitSpent(pendingTools, spent);
-          pendingTools = [];
+        if (p.usage && model && !(id && messages.has(id))) {
+          if (id) messages.add(id);
+          // input_tokens holds the cache reads and writes, and output_tokens the reasoning tokens.
+          const readTokens = Number(p.usage['cached_input_tokens']) || 0;
+          const write = Number(p.usage['cache_write_input_tokens']) || 0;
+          const spent: Spent = { input_tokens: Math.max(0, (Number(p.usage['input_tokens']) || 0) - readTokens - write), output_tokens: Number(p.usage['output_tokens']) || 0, cache_creation_input_tokens: write, cache_read_input_tokens: readTokens };
+          count.spend(day, model, spent);
+          if (isSubagent) addSpent(subSpent, spent);
+          if (activeSkill) addSpent(activeSkill, spent);
+          if (turnTools.length) splitSpent(turnTools, spent);
         }
-        if (nextSkill !== undefined) {
-          activeSkill = nextSkill.row;
-          nextSkill = undefined;
+        if (loaded !== undefined) {
+          prevSkill = activeSkill;
+          activeSkill = loaded.row;
+          activeSkillCall = loaded.call;
         }
       } else if (line?.type === 'response_item' && (p.type === 'function_call' || p.type === 'custom_tool_call')) {
         const call = typeof p.call_id === 'string' && p.call_id ? p.call_id : undefined;
@@ -585,7 +591,7 @@ async function scan(args: string[], scores: boolean) {
         for (const skill of new Set([...input.matchAll(/([^\s/'"`]+)\/SKILL\.md\b/g)].map((m) => m[1]))) {
           const skillRow = count.bump(time, 'skill', name(skill));
           rows.push(skillRow);
-          nextSkill = { call, row: skillRow };
+          pendingSkills.push({ call, row: skillRow });
         }
         if (call) calls.set(call, rows);
       } else if (line?.type === 'response_item' && p.type === 'message' && p.role === 'user') {
@@ -600,14 +606,22 @@ async function scan(args: string[], scores: boolean) {
           if (skill) loaded = count.bump(time, 'skill', name(skill));
         }
         activeSkill = loaded;
-        nextSkill = undefined;
+        activeSkillCall = undefined;
+        prevSkill = undefined;
+        pendingSkills = [];
       } else if (line?.type === 'response_item' && (p.type === 'custom_tool_call_output' || p.type === 'function_call_output')) {
         // The exec tool, which runs every other tool from a script, reports one that threw as "Script failed"; a script that
         // outlasts its call reports it in the output of the wait call that collects it.
         const first: unknown = Array.isArray(p.output) ? p.output[0] : undefined;
         const text = (first as { text?: unknown } | undefined)?.text;
         if (typeof text !== 'string' || !text.startsWith('Script failed')) continue;
-        if (nextSkill !== undefined && nextSkill.call !== undefined && nextSkill.call === p.call_id) nextSkill = undefined;
+        if (typeof p.call_id === 'string') {
+          pendingSkills = pendingSkills.filter((s) => s.call !== p.call_id);
+          if (activeSkillCall === p.call_id) {
+            activeSkill = prevSkill;
+            activeSkillCall = undefined;
+          }
+        }
         for (const row of calls.get(p.call_id) ?? []) row.errors++;
         if (calls.has(p.call_id)) calls.set(p.call_id, []);
       }
@@ -616,10 +630,14 @@ async function scan(args: string[], scores: boolean) {
   }
   const matchedCodex = new Set<(typeof codexSpawns)[number]>();
   for (const sub of codexSubagents.toSorted((a, b) => (a.firstTime ?? Infinity) - (b.firstTime ?? Infinity))) {
-    const candidates = codexSpawns.filter((s) => !matchedCodex.has(s) && s.session === sub.session && s.role === sub.role && (sub.firstTime === undefined || s.from <= sub.firstTime));
-    if (candidates.length === 1) {
-      addSpent(candidates[0]!.row, sub.spent);
-      matchedCodex.add(candidates[0]!);
+    if (sub.firstTime === undefined) continue;
+    const eligible = codexSpawns.filter((s) => !matchedCodex.has(s) && s.session === sub.session && s.role === sub.role && s.from <= sub.firstTime!);
+    if (!eligible.length) continue;
+    const latestFrom = Math.max(...eligible.map((s) => s.from));
+    const best = eligible.filter((s) => s.from === latestFrom);
+    if (best.length === 1) {
+      addSpent(best[0]!.row, sub.spent);
+      matchedCodex.add(best[0]!);
     }
   }
 
