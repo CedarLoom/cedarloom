@@ -86,6 +86,12 @@ test('cli flow: saves, previews, lists, shows and resolves templates in the proj
   assert.deepEqual(resolved.steps.map((s) => [s.step, s.skill, s.layer]), [['triage', 'workflow', 'core']]);
 
   assert.equal(cli('show', 'nothing-here').status, 1);
+  // A saved template broken by hand is replaced by the planHash preview gives for its bytes.
+  const saved = join(repo, '.cedarloom', 'flows', 'triage-proposals.flow.json');
+  writeFileSync(saved, '{"broken":');
+  const broken = json('preview', file).previousPlanHash;
+  assert.match(broken, /^[0-9a-f]{64}$/);
+  assert.equal(json('save', file, '--expect', broken).previousPlanHash, broken);
   // Template text reaches the terminal escaped, as text and as JSON.
   writeFileSync(file, JSON.stringify(template({ id: 'loud', name: 'x\u001b[2Ky', description: 'z\u009b\u202e' })));
   json('save', file, '--expect', 'none');
