@@ -495,11 +495,12 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     return by.filter((o) => !seen.has(o.number) && (seen.add(o.number), true)).map((o) => prs.find((pr) => pr.number === o.number) ?? o);
   };
   const listedMine = (prs.length < 200 ? prs : ownOpen()).filter(worker);
-  // A full list while the App bot login is unread leaves out the App's own: those the last count held stay counted until it is read,
-  // while a job of jobs.json is still linked to them (retireClosed drops the job of a closed one).
-  const linked = (pr: Pick<Pr, 'number'>) => poll.jobs.some((j) => j.repo.toLowerCase() === repo.toLowerCase() && !j.followUp && j.pr === pr.number);
+  // A full list while the App bot login is unread leaves out the App's own: each pull request a job of jobs.json is linked to stays
+  // counted, with its labels of the last count where it had one, until the login is read (retireClosed drops the job of a closed one).
+  const last = poll.scoped.get(repo.toLowerCase())?.mine ?? [];
   const kept = prs.length === 200 && namesOf(repo).repository === 'github' && poll.appBot === undefined
-    ? (poll.scoped.get(repo.toLowerCase())?.mine ?? []).filter((pr) => linked(pr) && !listedMine.some((c) => c.number === pr.number))
+    ? [...new Set(poll.jobs.flatMap((j) => (j.repo.toLowerCase() === repo.toLowerCase() && !j.followUp && !j.closed && j.pr !== undefined ? [j.pr] : [])))]
+      .filter((n) => !listedMine.some((c) => c.number === n)).map((n) => last.find((pr) => pr.number === n) ?? { number: n, labels: [] })
     : [];
   const mine = [...listedMine, ...kept];
   // Its limits stay those of its last config read until the next one.

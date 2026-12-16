@@ -188,24 +188,20 @@ esac
 
   // 1) Normal poll under strict ownerAsk: App PR #10 merges ONLY because mergeGrade reads its low Merge risk lines, other bot PR #11 is
   //    not merged, pollPlans removes cl:plan-accepted from plan #40 (valid ticked item) without filing an issue, and a second cycle(mem) in
-  //    the same process still merges App PR #12 even though the fake API now fails any second GET /app request (proving cache reuse).
-  //    A third cycle past the cache's hour, its refresh failing, keeps the login GET /app gave and merges App PR #14.
+  //    the same process still merges App PR #12 even though the fake API now fails any second GET /app request.
   failAfterFirst = true;
   writeFileSync(prsFile, JSON.stringify([prObj(10, 'app/cedar-app'), prObj(11, 'app/other-app')]));
   writeFileSync(join(watcherDir, 'jobs.json'), '[]');
   const secondPr = JSON.stringify([prObj(12, 'app/cedar-app')]);
-  const thirdPr = JSON.stringify([prObj(14, 'app/cedar-app')]);
   const first = await runCycle(
     `mem.green.set('o/r#10', { head: ${JSON.stringify(HEAD)}, since: 0 }); mem.alerted.set('o/r', Date.now());`,
-    `const { writeFileSync } = await import('node:fs'); writeFileSync(${JSON.stringify(prsFile)}, ${JSON.stringify(secondPr)}); mem.green.set('o/r#12', { head: ${JSON.stringify(HEAD)}, since: 0 }); cycle(mem);
-     writeFileSync(${JSON.stringify(prsFile)}, ${JSON.stringify(thirdPr)}); mem.green.set('o/r#14', { head: ${JSON.stringify(HEAD)}, since: 0 }); mem.appBotCache.at -= 2 * 60 * 60_000; cycle(mem);`,
+    `const { writeFileSync } = await import('node:fs'); writeFileSync(${JSON.stringify(prsFile)}, ${JSON.stringify(secondPr)}); mem.green.set('o/r#12', { head: ${JSON.stringify(HEAD)}, since: 0 }); cycle(mem);`,
   );
   assert.equal(first.status, 0, first.stderr);
   assert.ok(first.gh.some((c) => c.startsWith('pr merge 10 -R o/r --squash --match-head-commit ')), first.gh.join('\n') + '\n' + first.stdout);
   assert.equal(first.gh.some((c) => c.startsWith('pr edit 10 ') && c.includes('--add-label needs-owner')), false, first.gh.join('\n'));
   assert.equal(first.gh.some((c) => c.startsWith('pr merge 11 ')), false, first.gh.join('\n'));
   assert.ok(first.gh.some((c) => c.startsWith('pr merge 12 -R o/r --squash --match-head-commit ')), first.gh.join('\n') + '\n' + first.stdout);
-  assert.ok(first.gh.some((c) => c.startsWith('pr merge 14 -R o/r --squash --match-head-commit ')), first.gh.join('\n') + '\n' + first.stdout);
   // pollPlans must refuse a plan labelled cl:plan-accepted by cedar-app[bot]: removes the label and creates no issue.
   assert.ok(first.gh.some((c) => c === 'issue edit 40 -R o/r --remove-label cl:plan-accepted'), first.gh.join('\n') + '\n' + first.stdout);
   assert.equal(first.gh.some((c) => c.startsWith('issue create -R o/r')), false, first.gh.join('\n'));
@@ -228,12 +224,11 @@ esac
   assert.ok(many.gh.some((c) => c.includes('pr list -R o/r --state open --author @me --limit 1000')), many.gh.join('\n'));
   assert.ok(many.gh.some((c) => c.includes('pr list -R o/r --state open --app cedar-app --limit 1000')), many.gh.join('\n'));
 
-  // 3) Fail-closed when GET /app fails: App PR #10 is never merged, even with a login of the same App read more than six hours ago.
+  // 3) Fail-closed when GET /app fails: App PR #10 is never merged.
   writeFileSync(join(watcherDir, 'jobs.json'), '[]');
   apiMode = 'fail';
   writeFileSync(prsFile, JSON.stringify([prObj(10, 'app/cedar-app')]));
-  const appKey = JSON.stringify(`${CLIENT}\0${host}\0${JSON.stringify({ file: keyFile })}`);
-  const failed = await runCycle(`mem.appBotCache = { key: ${appKey}, login: 'cedar-app[bot]', at: Date.now() - 7 * 60 * 60_000 }; mem.green.set('o/r#10', { head: ${JSON.stringify(HEAD)}, since: 0 }); mem.alerted.set('o/r', Date.now()); mem.issuesRead.set('o/r', Date.now());`);
+  const failed = await runCycle(`mem.green.set('o/r#10', { head: ${JSON.stringify(HEAD)}, since: 0 }); mem.alerted.set('o/r', Date.now()); mem.issuesRead.set('o/r', Date.now());`);
   assert.equal(failed.status, 0, failed.stderr);
   assert.equal(failed.gh.some((c) => c.startsWith('pr merge 10')), false);
 

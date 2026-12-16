@@ -2,7 +2,7 @@
 // limited to one repository (mintAppToken), for a sandboxed worker of the plain session provider and the colab provider, and the
 // App's bot login (appLogin), which the watcher counts as the owner's workers. The key, the JWT and the token never reach an argument,
 // a variable or an error. Usage: node github-app.mts mint|login, with the input as JSON on stdin; prints the answer as JSON (appSync).
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { createPrivateKey, sign } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -106,9 +106,15 @@ export async function appLogin({ client, privateKeyPem, api, signal }: { client:
   return `${slug.toLowerCase()}[bot]`;
 }
 
+type MintInput = { client: string; privateKeyPem: string; api: string; ownerRepo: string; permissions: AppPermissions };
+// The JSON a child run of this script printed: a parse error quotes its input, which may hold the token.
+const answer = (out: string): unknown => { try { return JSON.parse(out) as unknown; } catch { throw new Error('the GitHub App call answered no JSON'); } };
+const childError = (stderr: unknown) => new Error(String(stderr ?? '').trim().split('\n')[0] || 'the GitHub App call failed');
+const late = (ms: number) => new Error(`the GitHub App call ran past ${Math.ceil(ms / 1000)} seconds`);
+
 // mintAppToken or appLogin for a synchronous caller: this script as a child, the input on its stdin, for ms at most. Throws with the
 // child's error line, which names no secret.
-export function appSync(kind: 'mint', input: { client: string; privateKeyPem: string; api: string; ownerRepo: string; permissions: AppPermissions }, ms: number): { token: string; expiresAt: number };
+export function appSync(kind: 'mint', input: MintInput, ms: number): { token: string; expiresAt: number };
 export function appSync(kind: 'login', input: { client: string; privateKeyPem: string; api: string }, ms: number): string;
 export function appSync(kind: 'mint' | 'login', input: object, ms: number): unknown {
   if (ms <= 0) throw new Error('no time was left for the GitHub App call');
@@ -117,11 +123,20 @@ export function appSync(kind: 'mint' | 'login', input: object, ms: number): unkn
     out = execFileSync(process.execPath, [SELF, kind], { input: JSON.stringify(input), env: watcherEnv(), encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], timeout: ms, killSignal: 'SIGKILL', windowsHide: true });
   } catch (e) {
     const { code, stderr } = e as { code?: string; stderr?: string };
-    throw new Error(code === 'ETIMEDOUT' ? `the GitHub App call ran past ${Math.ceil(ms / 1000)} seconds` : String(stderr ?? '').trim().split('\n')[0] || 'the GitHub App call failed');
+    throw code === 'ETIMEDOUT' ? late(ms) : childError(stderr);
   }
-  // A parse error quotes its input, which may hold the token.
-  try { return JSON.parse(out) as unknown; } catch { throw new Error('the GitHub App call answered no JSON'); }
+  return answer(out);
 }
+
+// mintAppToken for an asynchronous caller, as a child with env, for ms at most or until signal aborts: env holds what the caller's own
+// environment may lack, as a proxy, which Node.js reads as it starts. Rejects with the child's error line, which names no secret.
+export const mintInChild = (input: MintInput, env: NodeJS.ProcessEnv, ms: number, signal: AbortSignal) => new Promise<{ token: string; expiresAt: number }>((resolve, reject) => {
+  const child = execFile(process.execPath, [SELF, 'mint'], { env, encoding: 'utf8', timeout: ms, killSignal: 'SIGKILL', windowsHide: true, signal }, (e, out, stderr) => {
+    if (e) { reject(e.killed && !signal.aborted ? late(ms) : childError(stderr)); return; }
+    try { resolve(answer(out) as { token: string; expiresAt: number }); } catch (x) { reject(x); }
+  });
+  child.stdin?.end(JSON.stringify(input));
+});
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
 if (isMain()) {

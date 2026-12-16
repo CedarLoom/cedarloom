@@ -26,7 +26,7 @@ import { DEV_CONFIGS, ENGINE_VARS } from '../sandbox/container.mts';
 import { CONTAINER_SANDBOXES, sandbox, type SandboxJob, type SandboxProvider, type Tokens } from '../sandbox/contract.mts';
 import { proxyThread, startProxy } from '../sandbox/proxy.mts';
 import { removeAppToken, writeAppToken } from '../sandbox/srt.mts';
-import { apiBase, appSync, mintAppToken, normalizeHost } from '../repository/github-app.mts';
+import { apiBase, appSync, mintInChild, normalizeHost } from '../repository/github-app.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 import type { Capabilities, SessionLink } from './run.mts';
 
@@ -558,14 +558,18 @@ export const PLUGIN = fileURLToPath(new URL('../../', import.meta.url));
 // them from the user config: the hosts its sandboxDomains adds, the network its sandboxNetwork names, and the real folders a worker
 // writes (workerFolders). app: what run renews a GitHub App's token with, for a workers.tokens.github of the app form.
 type Credentials = { tokens: Tokens; key: Buffer; git: NonNullable<SandboxJob['git']>; domains: string[]; network: string | null; writable: string[]; app?: App };
-// A GitHub App's client ID and private key (PEM), the REST API base it mints at, the owner/repo its tokens are limited to, and when the
-// current token expires (ms since the epoch). Only start's and run's memory holds it: run gets it on its stdin.
-type App = { client: string; key: string; api: string; repo: string; expires: number };
+// A GitHub App's client ID and private key (PEM), the REST API base it mints at, the owner/repo its tokens are limited to, when the
+// current token expires (ms since the epoch), and the proxy variables of start, which run's own environment (runEnv) leaves out and its
+// renewal mints with. Only start's and run's memory holds it: run gets it on its stdin.
+type App = { client: string; key: string; api: string; repo: string; expires: number; proxy: Record<string, string> };
+const PROXY_VARS = ['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'NO_PROXY', 'no_proxy', 'NODE_USE_ENV_PROXY'];
 // The permissions an App's token asks for, those a fine-grained token gets (docs/providers/sandbox.md): no Workflows, so a worker changes
 // no workflow file.
 const APP_PERMISSIONS = { contents: 'write', pull_requests: 'write' } as const;
-// The time left before a token's expiry at which run renews it, and how often it looks.
+// The time left before a token's expiry at which run renews it, and how often it looks; and the time one renewal's mint may take, its
+// two API calls and the child's start.
 const RENEW_MS = 15 * 60_000;
+const RENEW_CALL_MS = 40_000;
 const RENEW_TICK_MS = 60_000;
 // The user config key of an agent's token and the variable its CLI reads it from (WorkerProvider token).
 type AgentToken = NonNullable<WorkerProvider['token']>;
@@ -727,7 +731,7 @@ function readCredentials(box: SandboxProvider, own: AgentToken, repo: string, pr
     try {
       const api = apiBase(process.env['GH_HOST'] || 'github.com');
       const minted = appSync('mint', { client: source.app.client, privateKeyPem: pem, api, ownerRepo: repository, permissions: APP_PERMISSIONS }, deadline - Date.now());
-      app = { client: source.app.client, key: pem, api, repo: repository, expires: minted.expiresAt };
+      app = { client: source.app.client, key: pem, api, repo: repository, expires: minted.expiresAt, proxy: Object.fromEntries(PROXY_VARS.flatMap((k) => (process.env[k] ? [[k, process.env[k]]] : []))) };
       return minted.token;
     } catch (e) { throw refuse(`workers.tokens.${name}: ${(e as Error).message}`); }
   };
@@ -913,7 +917,8 @@ async function run(output: string, cli: string, json: string, name: string, boxJ
     const strings = typeof providers === 'object' && providers !== null && !Array.isArray(providers) && Object.values(providers).every((v) => typeof v === 'string');
     const value = read?.agent?.value, own = agent(worker.agent).token;
     const m = read?.mint;
-    if (m && ['client', 'key', 'api', 'repo'].every((k) => typeof m[k] === 'string') && typeof m['expires'] === 'number') app = m as App;
+    const proxy = m?.['proxy'];
+    if (m && ['client', 'key', 'api', 'repo'].every((k) => typeof m[k] === 'string') && typeof m['expires'] === 'number' && typeof proxy === 'object' && proxy !== null && Object.values(proxy).every((v) => typeof v === 'string')) app = m as App;
     tokens = own && typeof value === 'string' && strings ? { agent: { env: own.env, value }, providers: providers as Record<string, string>, ...(app ? { app: true as const } : {}) } : undefined;
   }
   // A proxied job's open network: the proxy lives in this process, through the resume, and closes once the runs end. A runner that
@@ -937,7 +942,7 @@ function renewal(app: App, dir: string, tokens: Tokens, hidden: string[]) {
     if (busy || over || Date.now() < app.expires - RENEW_MS) return;
     busy = true;
     try {
-      const minted = await mintAppToken({ client: app.client, privateKeyPem: app.key, api: app.api, ownerRepo: app.repo, permissions: APP_PERMISSIONS, signal: abort.signal });
+      const minted = await mintInChild({ client: app.client, privateKeyPem: app.key, api: app.api, ownerRepo: app.repo, permissions: APP_PERMISSIONS }, { ...process.env, ...app.proxy }, RENEW_CALL_MS, abort.signal);
       if (over) return;
       hidden.push(minted.token);
       tokens.providers['github'] = minted.token;

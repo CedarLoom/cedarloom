@@ -363,7 +363,7 @@ async function appFixture(t) {
   // gh reads GH_ENTERPRISE_TOKEN for a host other than github.com and *.ghe.com, as the fake API's is.
   writeFileSync(gh, '#!/bin/sh\nprintf \'%s\\n\' "$GH_ENTERPRISE_TOKEN"\n', { mode: 0o755 });
   const fake = fakeSrt(join(s.root, 'srt-run'), '0.0.83', { run: true });
-  const mint = { client: CLIENT, key: privateKey, api: `https://${host}/api/v3`, repo: 'acme/widgets' };
+  const mint = { client: CLIENT, key: privateKey, api: `https://${host}/api/v3`, repo: 'acme/widgets', proxy: {} };
   const runJob = (cli, input) => new Promise((resolve) => {
     const job = { dir, worktree, plugin: PLUGIN, plugins: [], read: [], configHome: s.configHome, domains: ['example.org'], program: fake.cli, git: { gh, name: 't', email: 't@example.com' } };
     writeFileSync(join(dir, 'output.jsonl'), '');
@@ -493,12 +493,12 @@ test('sandbox credentials: a continue mints a GitHub App token for the repositor
 test('sandbox: renewal: with 14 minutes left run mints a new token at once, which the running worker\'s gh then gets and worker.log never shows; a failed renewal leaves the worker running', async (t) => {
   const f = await appFixture(t);
   const cli = join(f.root, 'tools', 'claude');
-  // Calls gh until it gets the renewed token, then prints it on stderr.
-  writeFileSync(cli, `#!/bin/sh\ni=0\nuntil [ "$(gh)" = ${RENEWED} ] || [ $i -ge 200 ]; do sleep 0.1; i=$((i + 1)); done\necho "token $(gh)" >&2\n`, { mode: 0o755 });
+  // Calls gh until it gets the renewed token, then says so, and prints the token on stderr too, which worker.log hides.
+  writeFileSync(cli, `#!/bin/sh\ni=0\nuntil [ "$(gh)" = ${RENEWED} ] || [ $i -ge 200 ]; do sleep 0.1; i=$((i + 1)); done\n[ "$(gh)" = ${RENEWED} ] && echo 'gh got the renewed token' >&2\necho "token $(gh)" >&2\n`, { mode: 0o755 });
   f.api.answer = f.minting(RENEWED, 60);
   const renewed = await f.runJob(cli, f.input(Date.now() + 14 * 60_000));
   assert.equal(renewed.status, 0, renewed.stderr);
-  assert.match(renewed.stderr, /token \[token\]/);
+  assert.match(renewed.stderr, /gh got the renewed token\n.*token \[token\]/);
   assert.deepEqual([renewed.stderr.includes(RENEWED), renewed.stderr.includes(MINTED), existsSync(join(f.dir, 'app'))], [false, false, false]);
 
   // A token request that fails: the worker, which waits until the API saw it, runs on to its end.
