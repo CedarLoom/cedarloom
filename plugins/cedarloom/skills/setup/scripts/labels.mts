@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// The CedarLoom labels: lists the ones a repository lacks and creates the approved ones through gh.
-// Usage: gh label list -R <owner/repo> --limit 1000 --json name | node labels.mts missing
+// The CedarLoom labels: lists the ones a repository lacks and creates the approved ones through its issue provider.
+// Usage: node labels.mts missing < names.json (the repository's label names as a JSON list, or null for a tracker that keeps none)
 //        node labels.mts create <owner/repo> <label>...
 // Exit 0 ok, 1 a label could not be created, 2 usage error.
 import { readFileSync, realpathSync } from 'node:fs';
@@ -30,9 +30,11 @@ const key = (name: string) => name.toLowerCase();
 
 const labelSet = () => LABELS.map(([name, description]) => ({ name, description }));
 
-// The labels of the set that `existing`, the JSON of `gh label list --json name`, lacks.
+// The labels of the set that `existing`, the JSON of the issue provider's labelNames, lacks: none where it keeps no list.
 export function missing(existing: string) {
-  const names = new Set((JSON.parse(existing) as { name: string }[]).map((label) => key(label.name)));
+  const listed = JSON.parse(existing) as string[] | null;
+  if (listed === null) return [];
+  const names = new Set(listed.map(key));
   return labelSet().filter((label) => !names.has(key(label.name)));
 }
 
@@ -70,7 +72,7 @@ function run(argv: string[]) {
     for (const line of failed) console.log(`not created: ${line}`);
     return failed.length ? 1 : 0;
   }
-  console.error('usage: node labels.mts missing < labels.json | create <owner/repo> <label>...');
+  console.error('usage: node labels.mts missing < names.json | create <owner/repo> <label>...');
   return 2;
 }
 

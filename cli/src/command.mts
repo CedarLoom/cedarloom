@@ -44,14 +44,14 @@ export const USAGE = `usage: cedarloom <command>
   ready-check <file> [--red-first] check an issue body against the ready spec rules (text.mts ready); --red-first also verifies
                                    at least one Check: command fails on origin/HEAD
   issue new <owner/repo> <file>    file an issue: the file's first line the title, the rest the body, which must pass the ready
-                                   check of a spec; prints owner/repo#n, else the failures, and files nothing
+                                   check of a spec; prints the issue's link, else the failures, and files nothing
   issue view <ref> [--json]        read an issue, its comments and blockers through the configured IssueProvider
   issue edit <ref> [options]       edit an issue's title, body, labels or milestone through the configured IssueProvider
   issue split <ref> <file>... [--chain] [--block-parent] [--label <name>]... [--json]
                                    create split issues from draft files and optionally add blocked-by edges through the configured IssueProvider
   issue block <ref> <blocker> [--remove] [--json]
                                    add or remove a blocked-by dependency on an issue through the configured IssueProvider
-  watch add <owner>                watch every repository of a GitHub user or organization
+  watch add <owner>                watch every repository of a user or organization on the host
   watch add <owner/repo> [<path>]  watch a repository: its clone's path, or none when its owner is watched
   watch remove <owner | owner/repo>
   watch list [--json]              the repositories the watcher polls, with whether each is paused and whether it merges there
@@ -76,12 +76,12 @@ export const USAGE = `usage: cedarloom <command>
   setup --apply <file>             apply the plan setup --plan saved, without asking, only while a plan made now is the same
   lint [<path>] [--json]           check the agent instruction files of a repository (the current folder): skill, agent and command
                                    front matter, dead links, imports and paths, CLAUDE.md beside AGENTS.md, long files; exit 1 on an error
-  doctor [--json]                  check the plugin in the plugin agent (pluginAgent), gh, Claude Code, cswap, free disk, the user config, the heartbeat, usage lines, rulesets, the watcher and each agent's hooks; advise on installed skills
+  doctor [--json]                  check the plugin in the plugin agent (pluginAgent), the repository host login, Claude Code, cswap, free disk, the user config, the heartbeat, usage lines, rulesets, the watcher and each agent's hooks; advise on installed skills
   usage [--json]                   each agent's accounts by number: 5-hour and 7-day use, their resets and the usage lines in
                                    force, from the watcher's last kept reading; reads local files only
   mishaps [--json]                 the mishap log by cause: Seen count, slug and status; --json adds kind, status date, Seen dates with their repositories, and rates
   todo [--json | --script <file>] [--refresh]
-                                   the open steps only the owner can take, from the watcher's pulls.json while fresh (--refresh reads GitHub),
+                                   the open steps only the owner can take, from the watcher's pulls.json while fresh (--refresh reads the host),
                                    or one bash script that runs them, each after a y/N
   ${REPORT_USAGE}
                                    the most used tools, skills and subagents of your sessions; --json the usage scan, mishaps, tasks and held starts

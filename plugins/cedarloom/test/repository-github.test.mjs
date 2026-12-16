@@ -64,6 +64,21 @@ test('github rulesets: a ruleset deleted between the list and its read is left o
   assert.throws(() => github(failing('gh: Server Error (HTTP 500)')).rulesets('o/r'), /gh failed/);
 });
 
+test('github pull request rules: the most approving reviews, thread resolution and the checks of all pull request and check rules of a branch', () => {
+  // GitHub's documented rule shapes (https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch), one per line as --jq '.[]' prints them.
+  const rules = [
+    { type: 'pull_request', parameters: { required_approving_review_count: 1, required_review_thread_resolution: false } },
+    { type: 'pull_request', parameters: { required_approving_review_count: 2, required_review_thread_resolution: true } },
+    { type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'ci' }, { context: 'lint' }] } },
+    { type: 'deletion' },
+  ];
+  const run = (args) => {
+    assert.deepEqual(args, ['api', '--paginate', 'repos/o/r/rules/branches/release%2F1', '--jq', '.[]']);
+    return rules.map((r) => JSON.stringify(r)).join('\n');
+  };
+  assert.deepEqual(github(run).pullRequestRules('o/r', 'release/1'), { approvals: 2, threadResolution: true, checks: ['ci', 'lint'] });
+});
+
 test('github permission: URL-encodes valid logins, maps missing-user 404 to none, rethrows other errors, and rejects unsafe logins without calling gh', () => {
   const seen = [];
   const encoded = github((args) => {

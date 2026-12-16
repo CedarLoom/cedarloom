@@ -906,7 +906,7 @@ test('watcher: start options by capabilities: passes only options capabilities a
   // Provider allowing all four start options: receives all four, and capabilities is queried once for two starts on the same agent.
   const all = runCapabilitiesPoll({
     issues: [1, 2],
-    providerBody: `if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: true, needsYou: false, limit: false, link: false })); process.exit(0); }
+    providerBody: `if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: true, needsYou: false, limit: false, link: false, account: false })); process.exit(0); }
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + args[args.indexOf('--branch') + 1] } : { job: args[1], status: 'running', result: null }));`,
   });
   assert.equal(all.jobs.length, 2);
@@ -923,7 +923,7 @@ console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + args[args.index
   // Provider allowing none of those four options: receives none of them even though all four are configured.
   const none = runCapabilitiesPoll({
     issues: [1],
-    providerBody: `if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: false, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: false, limit: false, link: false })); process.exit(0); }
+    providerBody: `if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: false, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: false, limit: false, link: false, account: false })); process.exit(0); }
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-1' } : { job: args[1], status: 'running', result: null }));`,
   });
   assert.equal(none.jobs.length, 1);
@@ -969,7 +969,7 @@ test('watcher: session per repository: starts each repository with its watch ent
   const makeProvider = (name) => {
     const script = join(root, `${name}.mjs`);
     writeFileSync(script, `const args = process.argv.slice(2);
-if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: false, terminalCommand: false, needsYou: false, limit: false, link: false })); process.exit(0); }
+if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: false, terminalCommand: false, needsYou: false, limit: false, link: false, account: false })); process.exit(0); }
 console.log(JSON.stringify(args[0] === 'start' ? { job: '${name}-' + args[args.indexOf('--branch') + 1] } : { job: args[1], status: 'done', result: { pr: null, summary: 'ok', followUps: [], question: null, default: null, done: null, reason: null, rerun: null } }));
 `);
     return script;
