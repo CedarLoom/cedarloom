@@ -47,7 +47,7 @@ The user config's `providers` key picks the repository provider and the issue pr
 
 The `linear` issue provider (`experimental`, guarded) talks to Linear's GraphQL API at `api.linear.app` (override with `LINEAR_HOST`). Set `LINEAR_API_KEY` to a personal API key or OAuth token, or configure `workers.tokens.linear` for sandboxed workers.
 
-Use the Linear team key (for example `ENG`) as the repository identifier; issues resolve as `<TEAM>-<n>`. Workflow state types `completed` and `canceled` map to `CLOSED` and all others to `OPEN`. Duplicates use `duplicate` relations, blockers use `blocks` relations, events come from issue history, and closing pull requests come from GitHub attachments. Linear has no native pull requests, so `commentPullRequest` throws.
+Use the Linear team key (for example `ENG`) as the repository identifier; issues resolve as `<TEAM>-<n>`. Workflow state types `completed` and `canceled` map to `CLOSED` and all others to `OPEN`. Duplicates use `duplicate` relations, blockers use `blocks` relations, events come from issue history, and closing pull requests come from GitHub attachments. Linear has no native pull requests, so `commentPullRequest` throws. Watcher repositories currently require `owner/repo` and do not yet map a separate team key; list trusted Linear accounts in `trustedAuthors` because non-admin commenters report `association: 'NONE'`.
 
 ```sh
 cedarloom config set --scope local providers.issues linear
@@ -57,7 +57,7 @@ cedarloom config set --scope local providers.issues linear
 
 The `jira` issue provider (`experimental`, guarded) talks to Jira Cloud (`/rest/api/3`, Atlassian Document Format converted both ways) when `JIRA_URL` names an `*.atlassian.net` host, and Jira Data Center (`/rest/api/2`, Markdown/text bodies) for any other base URL. Set `JIRA_URL` to your site URL and `JIRA_API_TOKEN` (or `workers.tokens.jira` in the sandbox); on Cloud also set `JIRA_EMAIL` for Basic authentication (Data Center sends a Bearer token).
 
-Use the Jira project key (for example `PROJ`) as the repository identifier; issues resolve as `<PROJ>-<n>`. Lists use JQL search, closing picks a Done-category transition with a resolution, `Blocks` and `Duplicate` issue links handle blockers and duplicates, events come from the issue changelog, and closing pull requests come from remote links whose title or branch names the issue key. Jira creates labels on the fly and has no native pull requests, so `createLabel` is a no-op and `commentPullRequest` throws.
+Use the Jira project key (for example `PROJ`) as the repository identifier; issues resolve as `<PROJ>-<n>`. Lists use JQL search, closing picks a Done-category transition with a resolution, `Blocks` and `Duplicate` issue links handle blockers and duplicates, events come from the issue changelog, and closing pull requests come from remote links whose title or branch names the issue key. Jira creates labels on the fly and has no native pull requests, so `createLabel` is a no-op and `commentPullRequest` throws. Watcher repositories currently require `owner/repo` and do not yet map a separate project key; list trusted Jira accounts in `trustedAuthors` because unverified commenters report `association: 'NONE'`.
 
 ```sh
 cedarloom config set --scope local providers.issues jira
@@ -67,7 +67,7 @@ cedarloom config set --scope local providers.issues jira
 
 The `gitlab` issue provider (`experimental`, guarded) talks to GitLab's REST API v4 (`/api/v4`) on `gitlab.com` or the host `GITLAB_HOST` names. Set `GITLAB_TOKEN` to a personal, project or group access token with `api` scope, or configure `workers.tokens.gitlab` for sandboxed workers.
 
-Use the project path (for example `group/project` or `group/sub/project`) as the repository identifier. Closing and reopening use `state_event`, duplicates post the `/duplicate` quick action, closing merge requests come from `closed_by`, blockers use `is_blocked_by` issue links, and events combine `resource_label_events` and `resource_state_events`.
+Use the project path (for example `group/project` or `group/sub/project`) as the repository identifier. Closing and reopening use `state_event`, duplicates post the `/duplicate` quick action, closing merge requests come from `closed_by`, blockers use `is_blocked_by` issue links, and events combine `resource_label_events` and `resource_state_events`. Unverified commenters report `association: 'NONE'`, so list trusted GitLab accounts in `trustedAuthors`.
 
 ```sh
 cedarloom config set --scope local providers.issues gitlab
@@ -77,7 +77,7 @@ cedarloom config set --scope local providers.issues gitlab
 
 The `gitea` and `forgejo` issue providers (`experimental`, guarded) share one implementation over the `/api/v1` REST API. Set `GITEA_HOST` and `GITEA_TOKEN` for Gitea (default host `gitea.com`), or `FORGEJO_HOST` and `FORGEJO_TOKEN` for Forgejo (default host `codeberg.org`); sandboxed workers read `workers.tokens.gitea` or `workers.tokens.forgejo`.
 
-Use `owner/repo` as the repository identifier. Blockers use `/dependencies`, events and closing pull requests come from `/timeline`, duplicates add the `duplicate` label and close the issue, and label removal deletes by label id.
+Use `owner/repo` as the repository identifier. Blockers use `/dependencies`, events and closing pull requests come from `/timeline`, duplicates add the `duplicate` label and close the issue, and label removal deletes by label id. Non-owner commenters report `association: 'NONE'`, so list trusted accounts in `trustedAuthors`.
 
 ```sh
 cedarloom config set --scope local providers.issues gitea
@@ -88,7 +88,7 @@ cedarloom config set --scope local providers.issues forgejo
 
 The `azure` issue provider (`experimental`, guarded) talks to Azure Boards over the REST API (`_apis/wit`, `api-version=7.1`) on Azure DevOps Services (`dev.azure.com`) or an Azure DevOps Server collection URL set in `AZURE_DEVOPS_ORG_URL`. Set `AZURE_DEVOPS_EXT_PAT` to a personal access token with Work Items (and Code for pull request comments) scope, or configure `workers.tokens.azure` for sandboxed workers.
 
-Use `org/project/repo` (or `project/repo` / `project` when `AZURE_DEVOPS_ORG_URL` names the organization or collection) as the repository identifier. Lists run WIQL queries followed by `workitemsbatch`, labels map to `System.Tags` (`createLabel` is a no-op since tags are created on assignment), blockers use `Predecessor` (`System.LinkTypes.Dependency-Reverse`) relations, duplicates add a `System.LinkTypes.Duplicate-Reverse` (`Duplicate Of`) relation and close the work item, events come from `/updates`, and closing pull requests come from `ArtifactLink` pull request links.
+Use `org/project/repo` (or `project/repo` / `project` when `AZURE_DEVOPS_ORG_URL` names the organization or collection) as the repository identifier. Lists run WIQL queries followed by `workitemsbatch`, labels map to `System.Tags` (`createLabel` is a no-op since tags are created on assignment), blockers use `Predecessor` (`System.LinkTypes.Dependency-Reverse`) relations, duplicates add a `System.LinkTypes.Duplicate-Reverse` (`Duplicate Of`) relation and close the work item, events come from `/updates`, and closing pull requests come from `ArtifactLink` pull request links. Unverified commenters report `association: 'NONE'`, so list trusted Azure DevOps accounts in `trustedAuthors`.
 
 ```sh
 cedarloom config set --scope local providers.issues azure

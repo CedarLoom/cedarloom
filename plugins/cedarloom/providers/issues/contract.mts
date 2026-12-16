@@ -51,8 +51,8 @@ export type Blocker = { repo: string; number: number; state: string };
 export type ClosingPullRequest = { number: number; state: string; headRefName: string; headRefOid: string; isCrossRepository: boolean };
 
 // An issue's or pull request's label names and its newest 50 label additions, oldest first, each with the label as it is now
-// (labelUpdatedAt: the label's last change, so a label renamed since shows its new name), when it was added and by whom (null: a
-// deleted account).
+// (labelUpdatedAt: the label's last change, or '9999-12-31T23:59:59.000Z' when the provider cannot verify label renames so
+// cap-unlock checks fail closed), when it was added and by whom (null: a deleted account).
 export type LabelHistory = { labels: string[]; added: { label: string; labelUpdatedAt: string; at: string; actor: string | null }[] };
 
 // Every issue of a repository in a state for a backlog inventory: viewerPermission (ADMIN, MAINTAIN, WRITE, TRIAGE, READ; null

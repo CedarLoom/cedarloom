@@ -2,7 +2,7 @@
 // A repository is a project path (for example group/project or group/sub/project), URL-encoded on the API path.
 import type { Run } from '../repository/contract.mts';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from './contract.mts';
-import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, nextLink } from './http.mts';
+import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, nextLink, parseSearch } from './http.mts';
 
 type GitLabUser = { id?: number; username?: string; name?: string } | null;
 type GitLabIssue = {
@@ -25,6 +25,9 @@ type GitLabMr = {
   iid: number;
   title?: string;
   state: string;
+  updated_at?: string;
+  author?: GitLabUser;
+  labels?: string[];
   merged_at?: string | null;
   merge_commit_sha?: string | null;
   web_url?: string;
@@ -134,7 +137,16 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
         per_page: String(Math.min(100, Math.max(1, limit))),
       });
       if (label !== undefined) q.set('labels', label);
-      if (search !== undefined) q.set('search', search);
+      if (search !== undefined) {
+        const parsed = parseSearch(search);
+        if (parsed.text) {
+          q.set('search', parsed.text);
+          if (parsed.inTitle && !parsed.inBody) q.set('in', 'title');
+          else if (parsed.inBody && !parsed.inTitle) q.set('in', 'description');
+        }
+        if (parsed.authorMe) q.set('scope', 'created_by_me');
+        else if (parsed.author) q.set('author_username', parsed.author);
+      }
       return getPages<GitLabIssue>(`${project(repo)}/issues?${q.toString()}`, limit).map((i): ListedIssue => ({
         number: i.iid,
         title: i.title,
@@ -236,11 +248,12 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
           throw e;
         }
         const mrs = getPages<GitLabMr>(`${project(repo)}/issues/${n}/closed_by?per_page=100`);
-        const closedBy: SolvedPullRequest[] = mrs.map((mr) => {
+        const closedBy: SolvedPullRequest[] = mrs.map((summary) => {
+          const mr = getJson<GitLabMr>(`${project(repo)}/merge_requests/${summary.iid}`);
           const diffs = getPages<GitLabDiff>(`${project(repo)}/merge_requests/${mr.iid}/diffs?per_page=100`, 100);
           const count = Number.parseInt(String(mr.changes_count ?? ''), 10);
           return {
-            title: mr.title ?? '',
+            title: mr.title ?? summary.title ?? '',
             merged: mr.state === 'merged',
             mergedAt: mr.merged_at ?? null,
             baseRefOid: mr.diff_refs?.base_sha ?? '',
@@ -263,11 +276,18 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
         sort: 'desc',
         per_page: String(Math.min(100, Math.max(1, limit))),
       });
-      return getPages<GitLabIssue>(`${project(repo)}/issues?${q.toString()}`, limit).map((i) => ({
-        title: i.title,
-        user: { login: i.author?.username ?? null },
-        labels: i.labels ?? [],
+      const issues = getPages<GitLabIssue>(`${project(repo)}/issues?${q.toString()}`, limit).map((i) => ({
+        updatedAt: i.updated_at,
+        item: { title: i.title, user: { login: i.author?.username ?? null }, labels: i.labels ?? [] },
       }));
+      const mrs = getPages<GitLabMr>(`${project(repo)}/merge_requests?${q.toString()}`, limit).map((mr) => ({
+        updatedAt: mr.updated_at ?? '',
+        item: { title: mr.title ?? '', user: { login: mr.author?.username ?? null }, labels: mr.labels ?? [] },
+      }));
+      return [...issues, ...mrs]
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .slice(0, limit)
+        .map((x) => x.item);
     },
 
     view: (repo, n) => {
@@ -289,7 +309,7 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
       const author = i.author?.username ?? null;
       return {
         author,
-        association: author ? 'MEMBER' : 'NONE',
+        association: 'NONE',
         body: i.description ?? '',
         at: i.created_at,
         url: i.web_url,
@@ -345,7 +365,8 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
           .filter((e) => e.action === 'add' && e.label?.name)
           .sort((a, b) => a.created_at.localeCompare(b.created_at))
           .slice(-50)
-          .map((e) => ({ label: e.label!.name, labelUpdatedAt: e.created_at, at: e.created_at, actor: e.user?.username ?? null }));
+          // GitLab's resource_label_events API lacks label updated_at; fail closed so renamed labels cannot pass cap-unlock checks.
+          .map((e) => ({ label: e.label!.name, labelUpdatedAt: '9999-12-31T23:59:59.000Z', at: e.created_at, actor: e.user?.username ?? null }));
         return { labels: i.labels ?? [], added };
       }),
 
@@ -355,8 +376,15 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
     },
 
     lastComment: (repo, n) => {
-      const notes = getPages<GitLabNote>(`${project(repo)}/issues/${n}/notes?sort=desc&order_by=created_at&per_page=100`, 100);
-      return notes.find((note) => !note.system)?.body ?? '';
+      const { api, headers } = config();
+      let url: string | null = `${api}${project(repo)}/issues/${n}/notes?sort=desc&order_by=created_at&per_page=100`;
+      while (url) {
+        const res = json<GitLabNote[]>(run, 'GET', url, { headers });
+        const human = res.data.find((note) => !note.system);
+        if (human) return human.body;
+        url = nextLink(res.headers['link'], url, api);
+      }
+      return '';
     },
 
     create: (repo, title, labels, body) => {
@@ -377,8 +405,11 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
       if (removeLabels.length) payload['remove_labels'] = removeLabels.join(',');
       if (milestone === null) payload['milestone_id'] = 0;
       else if (milestone !== undefined) {
-        const list = getJson<{ id: number; title: string }[]>(`${project(repo)}/milestones?title=${encodeURIComponent(milestone)}`);
-        const found = list.find((m) => m.title === milestone);
+        const list = getJson<{ id: number; title: string; project_id?: number }[]>(
+          `${project(repo)}/milestones?title=${encodeURIComponent(milestone)}&include_ancestor_milestones=true`,
+        );
+        const matches = list.filter((m) => m.title === milestone);
+        const found = matches.find((m) => m.project_id !== undefined) ?? matches[0];
         if (!found) throw httpError(404, `GitLab milestone ${milestone} not found`);
         payload['milestone_id'] = found.id;
       }
@@ -437,7 +468,7 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
         .filter((note) => !note.system)
         .map((note): Post => {
           const author = note.author?.username ?? null;
-          return { author, association: author ? 'MEMBER' : 'NONE', body: note.body, at: note.created_at, url: `${base}/${repo}/-/issues/${n}#note_${note.id}` };
+          return { author, association: 'NONE', body: note.body, at: note.created_at, url: `${base}/${repo}/-/issues/${n}#note_${note.id}` };
         });
     },
 

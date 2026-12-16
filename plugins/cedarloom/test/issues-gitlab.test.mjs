@@ -45,10 +45,18 @@ test('gitlab registry and reads', () => withEnv(
   () => {
     assert.equal(status('issues', 'gitlab').experimental, true);
     assert.equal(status('issues', 'gitlab').guarded, true);
-    const { run, calls } = replay(['list', 'list', 'issue', 'issue', 'issue', 'closed-by', 'not-found', 'issue', 'closed-by', 'not-found', 'issue', 'label-events', 'not-found', 'issue', 'notes']);
+    const updatedMrs = JSON.stringify({
+      status: 200,
+      headers: {},
+      body: JSON.stringify([{ iid: 7, title: 'MR: login fix', updated_at: '2026-01-06T12:00:00Z', author: { username: 'alice' }, labels: ['mr'] }]),
+    });
+    const { run, calls } = replay(['list', 'list', updatedMrs, 'issue', 'issue', 'issue', 'closed-by', 'not-found', 'issue', 'closed-by', 'not-found', 'issue', 'label-events', 'not-found', 'issue', 'notes']);
     const p = hosted({ repository: 'github', issues: 'gitlab' }, { issues: run }).issues;
-    const listed = p.list('example/project', { state: 'open', label: 'bug', search: 'login', limit: 20 });
+    const listed = p.list('example/project', { state: 'open', label: 'bug', search: 'in:title "login" author:@me', limit: 20 });
     assert.match(calls[0].url, /^https:\/\/gitlab\.example\.com\/api\/v4\/projects\/example%2Fproject\/issues\?/);
+    assert.match(calls[0].url, /search=login/);
+    assert.match(calls[0].url, /in=title/);
+    assert.match(calls[0].url, /scope=created_by_me/);
     assert.equal(calls[0].headers['PRIVATE-TOKEN'], 'glpat-test');
     assert.deepEqual(listed[0], {
       number: 1,
@@ -62,6 +70,7 @@ test('gitlab registry and reads', () => withEnv(
       closedAt: '2026-01-05T15:31:46.176Z',
     });
     assert.deepEqual(p.updatedSince('example/project', '2026-01-04T00:00:00Z', 10), [
+      { title: 'MR: login fix', user: { login: 'alice' }, labels: ['mr'] },
       { title: 'Bug fix in login page', user: { login: 'johndoe' }, labels: ['bug', 'frontend'] },
     ]);
     assert.deepEqual(p.view('example/project', 1), {
@@ -76,7 +85,7 @@ test('gitlab registry and reads', () => withEnv(
     });
     assert.deepEqual(p.read('example/project', 1), {
       author: 'johndoe',
-      association: 'MEMBER',
+      association: 'NONE',
       body: 'The login button disappears on smaller viewport sizes.',
       at: '2026-01-04T15:31:46.176Z',
       url: 'https://gitlab.example.com/example/project/-/issues/1',
@@ -107,7 +116,7 @@ test('gitlab registry and reads', () => withEnv(
     });
     assert.equal(p.issue('example/project', 999), null);
     assert.deepEqual(p.labelled([{ repo: 'example/project', number: 1 }, { repo: 'example/project', number: 999 }]), [
-      { labels: ['bug', 'frontend'], added: [{ label: 'a1', labelUpdatedAt: '2018-08-20T13:38:20.077Z', at: '2018-08-20T13:38:20.077Z', actor: 'root' }] },
+      { labels: ['bug', 'frontend'], added: [{ label: 'a1', labelUpdatedAt: '9999-12-31T23:59:59.000Z', at: '2018-08-20T13:38:20.077Z', actor: 'root' }] },
       null,
     ]);
     assert.equal(p.id('example/project', 1), '4:1');
@@ -145,7 +154,7 @@ test('gitlab writes, quick actions, events and blockers', () => withEnv(
     assert.equal(calls[13].method, 'PUT');
     const c1 = p.comments('example/project', 1, true);
     const c2 = p.comments('example/project', 1, true);
-    assert.deepEqual(c1, [{ author: 'pipin', association: 'MEMBER', body: 'Text of the comment', at: '2013-10-02T09:22:45Z', url: 'https://gitlab.example.com/example/project/-/issues/1#note_305' }]);
+    assert.deepEqual(c1, [{ author: 'pipin', association: 'NONE', body: 'Text of the comment', at: '2013-10-02T09:22:45Z', url: 'https://gitlab.example.com/example/project/-/issues/1#note_305' }]);
     assert.deepEqual(c2, c1);
     assert.equal(calls[15].headers['If-None-Match'], '"gl-notes-1"');
     assert.equal(p.comment('example/project', 1, 'Hi'), 'https://gitlab.example.com/example/project/-/issues/1#note_306');
@@ -172,10 +181,15 @@ test('gitlab writes, quick actions, events and blockers', () => withEnv(
 test('gitlab inventory and solved', () => withEnv(
   { GITLAB_HOST: 'https://gitlab.example.com', GITLAB_TOKEN: 'glpat-test' },
   () => {
-    const mrMerged = JSON.stringify({
+    const closedBySummary = JSON.stringify({
       status: 200,
       headers: {},
-      body: JSON.stringify([{
+      body: JSON.stringify([{ iid: 7, title: 'fix: login button', state: 'merged', target_project_id: 4 }]),
+    });
+    const mrDetail = JSON.stringify({
+      status: 200,
+      headers: {},
+      body: JSON.stringify({
         iid: 7,
         title: 'fix: login button',
         state: 'merged',
@@ -184,7 +198,7 @@ test('gitlab inventory and solved', () => withEnv(
         changes_count: '2',
         diff_refs: { base_sha: 'base111', head_sha: 'head222' },
         target_project_id: 4,
-      }]),
+      }),
     });
     const diffs = JSON.stringify({
       status: 200,
@@ -194,7 +208,7 @@ test('gitlab inventory and solved', () => withEnv(
         { old_path: 'src/old.ts', new_path: 'src/old.ts', deleted_file: true },
       ]),
     });
-    const { run } = replay(['list', 'notes', 'closed-by', 'issue', mrMerged, diffs, 'not-found']);
+    const { run } = replay(['list', 'notes', 'closed-by', 'issue', closedBySummary, mrDetail, diffs, 'not-found']);
     const p = gitlabIssues(run);
     const inv = p.inventory('example/project', 'all');
     assert.equal(inv.complete, true);

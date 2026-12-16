@@ -2,7 +2,7 @@
 // One implementation serves both provider names (`gitea` and `forgejo`).
 import type { Run } from '../repository/contract.mts';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from './contract.mts';
-import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, nextLink } from './http.mts';
+import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, nextLink, parseSearch } from './http.mts';
 
 type GiteaUser = { login?: string; is_admin?: boolean } | null;
 type GiteaLabel = { id: number; name: string; color?: string; description?: string };
@@ -32,7 +32,7 @@ type GiteaTimelineEvent = {
   user?: GiteaUser;
   label?: GiteaLabel | null;
   ref_action?: string;
-  ref_issue?: { number?: number; state?: string; pull_request?: unknown } | null;
+  ref_issue?: { number?: number; state?: string; pull_request?: unknown; repository?: { full_name?: string } | null } | null;
 };
 type GiteaPr = {
   number: number;
@@ -49,11 +49,11 @@ type GiteaPr = {
 type GiteaPrFile = { filename: string; status: string };
 
 const stateOf = (state: string) => (state.toLowerCase() === 'closed' ? 'CLOSED' : 'OPEN');
-// Do not trust user.is_admin (instance-wide administrator on shared hosts like codeberg.org or gitea.com) as repository OWNER.
+// Do not trust user.is_admin or unverified commenters as repository MEMBER/OWNER (fail closed for cross-host trust checks).
 const associationOf = (user: GiteaUser | undefined, repo: string) => {
   if (!user?.login) return 'NONE';
   const [owner = ''] = repo.split('/');
-  return owner && user.login.toLowerCase() === owner.toLowerCase() ? 'OWNER' : 'MEMBER';
+  return owner && user.login.toLowerCase() === owner.toLowerCase() ? 'OWNER' : 'NONE';
 };
 
 // Validates and encodes an owner/repo path into two URL-safe segments so repo values cannot inject paths or queries.
@@ -158,23 +158,27 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
     return ids;
   };
 
-  const closingPrNumbers = (repo: string, n: number): number[] => {
+  const closingPrRefs = (repo: string, n: number): { repo: string; number: number }[] => {
     const rp = repoPath(repo);
     const timeline = getPages<GiteaTimelineEvent>(`/repos/${rp}/issues/${n}/timeline?limit=50`);
-    const numbers = new Set<number>();
+    const seen = new Set<string>();
+    const out: { repo: string; number: number }[] = [];
     for (const e of timeline) {
       const refNum = e.ref_issue?.number;
       const isClosing = e.type === 'close_pull' || (e.ref_issue?.pull_request != null && /^(close|closes)$/i.test(e.ref_action ?? ''));
-      if (isClosing && typeof refNum === 'number') numbers.add(refNum);
+      if (isClosing && typeof refNum === 'number') {
+        const prRepo = e.ref_issue?.repository?.full_name ?? repo;
+        const key = `${prRepo}#${refNum}`;
+        if (!seen.has(key)) { seen.add(key); out.push({ repo: prRepo, number: refNum }); }
+      }
     }
-    return [...numbers];
+    return out;
   };
 
   const closingPrs = (repo: string, n: number): ClosingPullRequest[] => {
-    const rp = repoPath(repo);
     const out: ClosingPullRequest[] = [];
-    for (const prNum of closingPrNumbers(repo, n)) {
-      const pr = getJson<GiteaPr>(`/repos/${rp}/pulls/${prNum}`);
+    for (const ref of closingPrRefs(repo, n)) {
+      const pr = getJson<GiteaPr>(`/repos/${repoPath(ref.repo)}/pulls/${ref.number}`);
       const state = pr.merged ? 'MERGED' : stateOf(pr.state);
       const headRepo = pr.head?.repo?.full_name;
       const baseRepo = pr.base?.repo?.full_name;
@@ -191,10 +195,26 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
 
   return {
     list: (repo, { state, label, search, limit }) => {
-      const q = new URLSearchParams({ type: 'issues', state, limit: String(Math.min(50, Math.max(1, limit))) });
+      const parsed = search !== undefined ? parseSearch(search) : null;
+      const needLocal = Boolean(parsed?.text && (parsed.inTitle || parsed.inBody));
+      const q = new URLSearchParams({ type: 'issues', state, limit: String(needLocal ? 50 : Math.min(50, Math.max(1, limit))) });
       if (label !== undefined) q.set('labels', label);
-      if (search !== undefined) q.set('q', search);
-      return getPages<GiteaIssue>(`/repos/${repoPath(repo)}/issues?${q.toString()}`, limit).map((i): ListedIssue => ({
+      if (parsed?.text) q.set('q', parsed.text);
+      if (parsed?.authorMe) {
+        const me = getJson<GiteaUser>('/user')?.login;
+        if (me) q.set('created_by', me);
+      } else if (parsed?.author) {
+        q.set('created_by', parsed.author);
+      }
+      let items = getPages<GiteaIssue>(`/repos/${repoPath(repo)}/issues?${q.toString()}`, needLocal ? undefined : limit);
+      if (needLocal && parsed?.text) {
+        const needle = parsed.text.toLowerCase();
+        items = items.filter((i) =>
+          (parsed.inTitle && i.title.toLowerCase().includes(needle))
+          || (parsed.inBody && (i.body ?? '').toLowerCase().includes(needle)),
+        );
+      }
+      return items.slice(0, limit).map((i): ListedIssue => ({
         number: i.number,
         title: i.title,
         state: stateOf(i.state),
@@ -246,8 +266,8 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
           }
           let closedBy: { number: number; url?: string; state: string; mergedAt: string | null }[] = [];
           try {
-            closedBy = closingPrNumbers(repo, i.number).map((prNum) => {
-              const pr = getJson<GiteaPr>(`/repos/${rp}/pulls/${prNum}`);
+            closedBy = closingPrRefs(repo, i.number).map((ref) => {
+              const pr = getJson<GiteaPr>(`/repos/${repoPath(ref.repo)}/pulls/${ref.number}`);
               return {
                 number: pr.number,
                 ...(pr.html_url ? { url: pr.html_url } : {}),
@@ -299,16 +319,17 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
         }
         if (i.pull_request != null) continue;
         if (i.repository?.full_name) canonical = i.repository.full_name;
-        const closedBy: SolvedPullRequest[] = closingPrNumbers(repo, n).map((prNum) => {
-          const pr = getJson<GiteaPr>(`/repos/${rp}/pulls/${prNum}`);
-          const files = getPages<GiteaPrFile>(`/repos/${rp}/pulls/${prNum}/files?limit=100`, 100);
+        const closedBy: SolvedPullRequest[] = closingPrRefs(repo, n).map((ref) => {
+          const prRp = repoPath(ref.repo);
+          const pr = getJson<GiteaPr>(`/repos/${prRp}/pulls/${ref.number}`);
+          const files = getPages<GiteaPrFile>(`/repos/${prRp}/pulls/${ref.number}/files?limit=100`, 100);
           return {
             title: pr.title ?? '',
             merged: Boolean(pr.merged),
             mergedAt: pr.merged_at ?? null,
             baseRefOid: pr.base?.sha ?? '',
             mergeCommit: pr.merge_commit_sha ?? null,
-            baseRepository: pr.base?.repo?.full_name ?? canonical,
+            baseRepository: pr.base?.repo?.full_name ?? ref.repo,
             changedFiles: pr.changed_files ?? files.length,
             files: files.slice(0, 100).map((f) => ({ path: f.filename, deleted: f.status === 'deleted' })),
           };
@@ -367,6 +388,7 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
         if (isNotFound(e)) return null;
         throw e;
       }
+      if (i.pull_request != null) return null;
       return { state: stateOf(i.state), labels: (i.labels ?? []).map((l) => l.name), closedBy: closingPrs(repo, n) };
     },
 
@@ -376,6 +398,7 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
         if (isNotFound(e)) return null;
         throw e;
       }
+      if (i.pull_request != null) return null;
       const prs = closingPrs(repo, n).filter((pr) => pr.state !== 'CLOSED').slice(0, 50);
       return {
         state: stateOf(i.state),
@@ -400,7 +423,8 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
         const added = events
           .filter((e) => e.event === 'labeled' && e.label !== null)
           .slice(-50)
-          .map((e) => ({ label: e.label!, labelUpdatedAt: e.at, at: e.at, actor: e.actor }));
+          // Gitea/Forgejo timeline API lacks label updated_at; fail closed so renamed labels cannot pass cap-unlock checks.
+          .map((e) => ({ label: e.label!, labelUpdatedAt: '9999-12-31T23:59:59.000Z', at: e.at, actor: e.actor }));
         return { labels: (i.labels ?? []).map((l) => l.name), added };
       }),
 

@@ -128,7 +128,7 @@ test('gitea reads: list, updatedSince, view, read, closing, issue, labelled, las
     });
     assert.equal(p.issue('octocat/Hello-World', 999), null);
     assert.deepEqual(p.labelled([{ repo: 'octocat/Hello-World', number: 42 }, { repo: 'octocat/Hello-World', number: 999 }]), [
-      { labels: ['kind/bug', 'cl:ready'], added: [{ label: 'cl:ready', labelUpdatedAt: '2026-06-05T09:00:00Z', at: '2026-06-05T09:00:00Z', actor: 'octocat' }] },
+      { labels: ['kind/bug', 'cl:ready'], added: [{ label: 'cl:ready', labelUpdatedAt: '9999-12-31T23:59:59.000Z', at: '2026-06-05T09:00:00Z', actor: 'octocat' }] },
       null,
     ]);
     assert.equal(p.lastComment('octocat/Hello-World', 42), 'Reproduced on main.');
@@ -188,10 +188,14 @@ test('gitea writes: create, edit, duplicate close, label by id, timeline and dep
     p.removeBlocker('octocat/Hello-World', 42, 'octocat/Hello-World#10');
     assert.equal(calls[30].method, 'DELETE');
     assert.deepEqual(calls[30].body, { owner: 'octocat', repo: 'Hello-World', index: 10 });
-    // Instance admin (is_admin: true) who does not own the repository must not get association OWNER.
+    // Non-owner commenters (including instance admins) must fail closed with association NONE.
     const adminBody = JSON.parse(readFileSync(join(FIXTURES, 'issue.json'), 'utf8')).body;
     const nonOwnerAdmin = replay([JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ ...adminBody, user: { login: 'site-admin', is_admin: true }, repository: { full_name: 'other/Hello-World' } }) })]);
-    assert.equal(giteaIssues(nonOwnerAdmin.run).read('other/Hello-World', 42).association, 'MEMBER');
+    assert.equal(giteaIssues(nonOwnerAdmin.run).read('other/Hello-World', 42).association, 'NONE');
+    // Pull requests must return null from issue-only reads (closing, issue).
+    const prAsIssue = JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ ...adminBody, pull_request: { merged: false } }) });
+    assert.equal(giteaIssues(replay([prAsIssue]).run).closing('octocat/Hello-World', 45), null);
+    assert.equal(giteaIssues(replay([prAsIssue]).run).issue('octocat/Hello-World', 45), null);
     assert.throws(() => giteaIssues(replay([]).run).view('bad/repo?x=1/extra', 1), /Invalid Gitea\/Forgejo repository/);
   },
 ));
@@ -224,7 +228,7 @@ test('gitea inventory and solved', () => withEnv(
     const singleCloseTimeline = JSON.stringify({
       status: 200,
       headers: {},
-      body: JSON.stringify([{ id: 1, type: 'close_pull', created_at: '2026-06-06T15:00:00Z', ref_issue: { number: 45 } }]),
+      body: JSON.stringify([{ id: 1, type: 'pull_ref', ref_action: 'closes', created_at: '2026-06-06T15:00:00Z', ref_issue: { number: 45, pull_request: { merged: true } } }]),
     });
     const { run } = replay(['list', 'comments', 'timeline', 'pull-open', 'pull-closed', 'issue', singleCloseTimeline, mergedPr, prFiles, 'not-found']);
     const p = giteaIssues(run);

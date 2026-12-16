@@ -2,12 +2,13 @@
 // A repository is "org/project/repo" (or "org/project" / "project" when AZURE_DEVOPS_ORG_URL names the organization or collection).
 import type { Run } from '../repository/contract.mts';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from './contract.mts';
-import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json } from './http.mts';
+import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, parseSearch } from './http.mts';
 
 type AzureIdentity = { displayName?: string; uniqueName?: string; id?: string } | null;
 type AzureRelation = { rel: string; url: string; attributes?: Record<string, unknown> };
 type AzureWorkItem = {
   id: number;
+  rev?: number;
   url?: string;
   _links?: { html?: { href?: string } };
   fields: {
@@ -17,6 +18,7 @@ type AzureWorkItem = {
     'System.Reason'?: string;
     'System.Tags'?: string;
     'System.TeamProject'?: string;
+    'System.WorkItemType'?: string;
     'System.IterationPath'?: string;
     'System.CreatedDate'?: string;
     'System.ChangedDate'?: string;
@@ -31,6 +33,7 @@ type AzureUpdate = {
   revisedDate?: string;
   revisedBy?: AzureIdentity;
   fields?: {
+    'System.ChangedDate'?: { oldValue?: string; newValue?: string };
     'System.Tags'?: { oldValue?: string; newValue?: string };
     'System.State'?: { oldValue?: string; newValue?: string };
   };
@@ -46,6 +49,7 @@ type AzurePr = {
   lastMergeSourceCommit?: { commitId?: string };
   lastMergeTargetCommit?: { commitId?: string };
   lastMergeCommit?: { commitId?: string };
+  repository?: { name?: string; project?: { name?: string } };
   forkSource?: unknown;
 };
 type AzurePrChange = { item?: { path?: string }; changeType?: string };
@@ -59,7 +63,7 @@ const PR_ARTIFACT_PREFIX = 'vstfs:///Git/PullRequestId/';
 const CLOSED_STATES = new Set(['closed', 'done', 'resolved', 'completed', 'removed']);
 
 const stateOf = (state?: string) => (CLOSED_STATES.has((state ?? '').toLowerCase()) ? 'CLOSED' : 'OPEN');
-const identityLogin = (id?: AzureIdentity): string | null => id?.uniqueName || id?.displayName || id?.id || null;
+const identityLogin = (id?: AzureIdentity): string | null => id?.uniqueName || id?.id || null;
 const parseTags = (raw?: string): string[] => (raw ?? '').split(';').map((t) => t.trim()).filter(Boolean);
 const formatTags = (tags: string[]) => tags.join('; ');
 const escapeWiql = (value: string) => value.replace(/'/g, "''");
@@ -103,10 +107,39 @@ function prArtifactParts(url: string): { projectId: string; repoId: string; prId
   return { projectId, repoId, prId };
 }
 
+function repoForProject(currentRepo: string, teamProject: string | undefined): string {
+  if (!teamProject) return currentRepo;
+  const parts = currentRepo.split('/').filter(Boolean);
+  const envRaw = process.env['AZURE_DEVOPS_ORG_URL']?.trim().replace(/\/+$/, '');
+  const envUrl = envRaw ? (/^https?:\/\//i.test(envRaw) ? envRaw : `https://${envRaw}`) : undefined;
+  const hasOrgInEnv = envUrl ? new URL(envUrl).pathname.split('/').filter(Boolean).length > 0 : false;
+  if (parts.length >= 3) return `${parts[0]}/${teamProject}/${parts[2]}`;
+  if (parts.length === 2) return hasOrgInEnv ? `${teamProject}/${parts[1]}` : `${parts[0]}/${teamProject}`;
+  return teamProject;
+}
+
+function prBaseRepo(currentRepo: string, pr: AzurePr): string | null {
+  const projName = pr.repository?.project?.name;
+  const repoName = pr.repository?.name;
+  if (!projName || !repoName) return null;
+  const parts = currentRepo.split('/').filter(Boolean);
+  const envRaw = process.env['AZURE_DEVOPS_ORG_URL']?.trim().replace(/\/+$/, '');
+  const envUrl = envRaw ? (/^https?:\/\//i.test(envRaw) ? envRaw : `https://${envRaw}`) : undefined;
+  const hasOrgInEnv = envUrl ? new URL(envUrl).pathname.split('/').filter(Boolean).length > 0 : false;
+  if (parts.length >= 3 && !hasOrgInEnv) return `${parts[0]}/${projName}/${repoName}`;
+  if (parts.length >= 3) return `${parts[0]}/${projName}/${repoName}`;
+  return `${projName}/${repoName}`;
+}
+
+function isConflict(error: unknown): boolean {
+  const e = error as { status?: unknown; stderr?: unknown; message?: unknown };
+  return e.status === 412 || /\bHTTP 412\b/.test(String(e.stderr ?? e.message ?? ''));
+}
+
 function updatesToEvents(updates: AzureUpdate[]): IssueEvent[] {
   const out: IssueEvent[] = [];
   for (const u of updates) {
-    const at = u.revisedDate ?? '';
+    const at = u.fields?.['System.ChangedDate']?.newValue ?? u.revisedDate ?? '';
     const actor = identityLogin(u.revisedBy);
     const tags = u.fields?.['System.Tags'];
     if (tags) {
@@ -149,6 +182,44 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
       headers: { ...authHeaders(), 'Content-Type': PATCH_TYPE },
       body: ops,
     }).data;
+
+  // Conditions read-modify-write patches on /rev and retries on HTTP 412 conflict so concurrent edits are never overwritten.
+  const patchWithRev = (base: string, project: string, n: number, expandRelations: boolean, build: (wi: AzureWorkItem) => Record<string, unknown>[] | null) => {
+    const expand = expandRelations ? '$expand=relations&' : '';
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?${expand}api-version=${API_VERSION}`);
+      const ops = build(wi);
+      if (!ops || !ops.length) return;
+      const guarded = wi.rev !== undefined ? [{ op: 'test', path: '/rev', value: wi.rev }, ...ops] : ops;
+      try {
+        patchItem(base, project, n, guarded);
+        return;
+      } catch (e) {
+        if (wi.rev !== undefined && isConflict(e) && attempt < 2) continue;
+        throw e;
+      }
+    }
+  };
+
+  // Resolves a valid target state for the work item's process template (Basic, Agile, Scrum, CMMI).
+  const resolveWorkflowState = (base: string, project: string, workItemType: string, wantClosed: boolean, reason?: string): string => {
+    const { value: states = [] } = getJson<{ value?: { name: string; category?: string }[] }>(
+      `${base}/${encodeURIComponent(project)}/_apis/wit/workitemtypes/${encodeURIComponent(workItemType)}/states?api-version=${API_VERSION}`,
+    );
+    if (wantClosed) {
+      const wantRemoved = /^not[_ ]planned$/i.test(reason ?? '');
+      const pick = (wantRemoved ? states.find((s) => s.category === 'Removed') : undefined)
+        ?? states.find((s) => s.category === 'Completed')
+        ?? states.find((s) => CLOSED_STATES.has(s.name.toLowerCase()));
+      if (!pick) throw new Error(`Azure DevOps: no closing state found for work item type ${workItemType}`);
+      return pick.name;
+    }
+    const pick = states.find((s) => s.category === 'InProgress')
+      ?? states.find((s) => s.category === 'Proposed')
+      ?? states.find((s) => !CLOSED_STATES.has(s.name.toLowerCase()));
+    if (!pick) throw new Error(`Azure DevOps: no open state found for work item type ${workItemType}`);
+    return pick.name;
+  };
 
   const batchRead = (base: string, project: string, ids: number[], fields: string[]): AzureWorkItem[] => {
     if (!ids.length) return [];
@@ -209,7 +280,17 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
       if (state === 'open') clauses.push("[System.State] NOT IN ('Closed', 'Done', 'Resolved', 'Completed', 'Removed')");
       else if (state === 'closed') clauses.push("[System.State] IN ('Closed', 'Done', 'Resolved', 'Completed', 'Removed')");
       if (label !== undefined) clauses.push(`[System.Tags] CONTAINS '${escapeWiql(label)}'`);
-      if (search !== undefined) clauses.push(`([System.Title] CONTAINS '${escapeWiql(search)}' OR [System.Description] CONTAINS '${escapeWiql(search)}')`);
+      if (search !== undefined) {
+        const parsed = parseSearch(search);
+        if (parsed.text) {
+          const esc = escapeWiql(parsed.text);
+          if (parsed.inTitle && !parsed.inBody) clauses.push(`[System.Title] CONTAINS '${esc}'`);
+          else if (parsed.inBody && !parsed.inTitle) clauses.push(`[System.Description] CONTAINS '${esc}'`);
+          else clauses.push(`([System.Title] CONTAINS '${esc}' OR [System.Description] CONTAINS '${esc}')`);
+        }
+        if (parsed.authorMe) clauses.push('[System.CreatedBy] = @Me');
+        else if (parsed.author) clauses.push(`[System.CreatedBy] CONTAINS '${escapeWiql(parsed.author)}'`);
+      }
       const query = `SELECT [System.Id] FROM WorkItems WHERE ${clauses.join(' AND ')} ORDER BY [System.CreatedDate] DESC`;
       const ids = wiqlIds(base, project, query, limit);
       const items = batchRead(base, project, ids, ['System.Title', 'System.Description', 'System.State', 'System.Tags', 'System.CreatedDate', 'System.ChangedDate', 'Microsoft.VSTS.Common.ClosedDate']);
@@ -365,7 +446,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
             mergedAt: merged ? (pr.closedDate ?? null) : null,
             baseRefOid: pr.lastMergeTargetCommit?.commitId ?? '',
             mergeCommit: pr.lastMergeCommit?.commitId ?? null,
-            baseRepository: repo,
+            baseRepository: prBaseRepo(repo, pr),
             changedFiles: changePage.nextTop ? changes.length + 1 : changes.length,
             files: changes.slice(0, 100).map((c) => ({
               path: (c.item?.path ?? '').replace(/^\/+/, ''),
@@ -414,7 +495,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
       const author = identityLogin(wi.fields['System.CreatedBy']);
       return {
         author,
-        association: author ? 'MEMBER' : 'NONE',
+        association: 'NONE',
         body: wi.fields['System.Description'] ?? '',
         at: wi.fields['System.CreatedDate'] ?? '',
         url: htmlUrl(base, project, wi),
@@ -500,32 +581,37 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
 
     edit: (repo, n, { title, body, addLabels = [], removeLabels = [], milestone }) => {
       const { base, project } = targetOf(repo);
-      const ops: Record<string, unknown>[] = [];
-      if (title !== undefined) ops.push({ op: 'add', path: '/fields/System.Title', value: title });
-      if (body !== undefined) ops.push({ op: 'add', path: '/fields/System.Description', value: body });
-      if (milestone !== undefined) ops.push(milestone === null ? { op: 'remove', path: '/fields/System.IterationPath' } : { op: 'add', path: '/fields/System.IterationPath', value: milestone });
+      const staticOps: Record<string, unknown>[] = [];
+      if (title !== undefined) staticOps.push({ op: 'add', path: '/fields/System.Title', value: title });
+      if (body !== undefined) staticOps.push({ op: 'add', path: '/fields/System.Description', value: body });
+      if (milestone !== undefined) staticOps.push(milestone === null ? { op: 'remove', path: '/fields/System.IterationPath' } : { op: 'add', path: '/fields/System.IterationPath', value: milestone });
       if (addLabels.length || removeLabels.length) {
-        const wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?api-version=${API_VERSION}`);
-        const removeLower = new Set(removeLabels.map((l) => l.toLowerCase()));
-        const next = parseTags(wi.fields['System.Tags']).filter((t) => !removeLower.has(t.toLowerCase()));
-        for (const l of addLabels) if (!next.some((t) => t.toLowerCase() === l.toLowerCase())) next.push(l);
-        ops.push({ op: 'add', path: '/fields/System.Tags', value: formatTags(next) });
+        patchWithRev(base, project, n, false, (wi) => {
+          const removeLower = new Set(removeLabels.map((l) => l.toLowerCase()));
+          const next = parseTags(wi.fields['System.Tags']).filter((t) => !removeLower.has(t.toLowerCase()));
+          for (const l of addLabels) if (!next.some((t) => t.toLowerCase() === l.toLowerCase())) next.push(l);
+          return [...staticOps, { op: 'add', path: '/fields/System.Tags', value: formatTags(next) }];
+        });
+      } else if (staticOps.length) {
+        patchItem(base, project, n, staticOps);
       }
-      if (ops.length) patchItem(base, project, n, ops);
     },
 
     close: (repo, n, { reason, duplicateOf, comment }) => {
       const { base, project } = targetOf(repo);
+      const wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?api-version=${API_VERSION}`);
+      const workItemType = wi.fields['System.WorkItemType'] ?? 'Issue';
+      const targetState = resolveWorkflowState(base, project, workItemType, true, reason);
       if (comment !== undefined) {
         json(run, 'POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/comments?api-version=${COMMENTS_API_VERSION}`, {
           headers: authHeaders(),
           body: { text: comment },
         });
       }
-      const ops: Record<string, unknown>[] = [{ op: 'add', path: '/fields/System.State', value: 'Closed' }];
+      const ops: Record<string, unknown>[] = [{ op: 'add', path: '/fields/System.State', value: targetState }];
       if (duplicateOf !== undefined) {
         ops.push({ op: 'add', path: '/relations/-', value: { rel: DUPLICATE_REL, url: `${base}/${encodeURIComponent(project)}/_apis/wit/workItems/${duplicateOf}` } });
-      } else if (/^not[_ ]planned$/i.test(reason ?? '')) {
+      } else if (/^not[_ ]planned$/i.test(reason ?? '') && targetState.toLowerCase() !== 'removed') {
         ops.push({ op: 'add', path: '/fields/System.Reason', value: 'Obsolete' });
       }
       patchItem(base, project, n, ops);
@@ -533,26 +619,31 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
 
     reopen: (repo, n) => {
       const { base, project } = targetOf(repo);
-      patchItem(base, project, n, [{ op: 'add', path: '/fields/System.State', value: 'Active' }]);
+      const wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?api-version=${API_VERSION}`);
+      const workItemType = wi.fields['System.WorkItemType'] ?? 'Issue';
+      const targetState = resolveWorkflowState(base, project, workItemType, false);
+      patchItem(base, project, n, [{ op: 'add', path: '/fields/System.State', value: targetState }]);
     },
 
     canCloseAsDuplicate: () => true,
 
     addLabel: (repo, n, name) => {
       const { base, project } = targetOf(repo);
-      const wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?api-version=${API_VERSION}`);
-      const tags = parseTags(wi.fields['System.Tags']);
-      if (!tags.some((t) => t.toLowerCase() === name.toLowerCase())) tags.push(name);
-      patchItem(base, project, n, [{ op: 'add', path: '/fields/System.Tags', value: formatTags(tags) }]);
+      patchWithRev(base, project, n, false, (wi) => {
+        const tags = parseTags(wi.fields['System.Tags']);
+        if (!tags.some((t) => t.toLowerCase() === name.toLowerCase())) tags.push(name);
+        return [{ op: 'add', path: '/fields/System.Tags', value: formatTags(tags) }];
+      });
     },
 
     removeLabel: (repo, n, name) => {
       const { base, project } = targetOf(repo);
-      const wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?api-version=${API_VERSION}`);
-      const tags = parseTags(wi.fields['System.Tags']);
-      const next = tags.filter((t) => t.toLowerCase() !== name.toLowerCase());
-      if (next.length === tags.length) throw httpError(404, `Tag ${name} is not on work item ${n}`);
-      patchItem(base, project, n, [{ op: 'add', path: '/fields/System.Tags', value: formatTags(next) }]);
+      patchWithRev(base, project, n, false, (wi) => {
+        const tags = parseTags(wi.fields['System.Tags']);
+        const next = tags.filter((t) => t.toLowerCase() !== name.toLowerCase());
+        if (next.length === tags.length) throw httpError(404, `Tag ${name} is not on work item ${n}`);
+        return [{ op: 'add', path: '/fields/System.Tags', value: formatTags(next) }];
+      });
     },
 
     // Azure Boards creates tags automatically when added to System.Tags.
@@ -578,7 +669,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
         .sort((a, b) => a.createdDate.localeCompare(b.createdDate))
         .map((c): Post => {
           const author = identityLogin(c.createdBy);
-          return { author, association: author ? 'MEMBER' : 'NONE', body: c.text, at: c.createdDate, url: c.url ?? `${base}/${encodeURIComponent(project)}/_workitems/edit/${n}` };
+          return { author, association: 'NONE', body: c.text, at: c.createdDate, url: c.url ?? `${base}/${encodeURIComponent(project)}/_workitems/edit/${n}` };
         });
     },
 
@@ -613,7 +704,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
         .map((r) => workItemIdFromUrl(r.url))
         .filter((id): id is number => id !== null);
       return batchRead(base, project, ids, ['System.State', 'System.TeamProject']).map((b): Blocker => ({
-        repo,
+        repo: repoForProject(repo, b.fields['System.TeamProject']),
         number: b.id,
         state: stateOf(b.fields['System.State']),
       }));
@@ -627,10 +718,11 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
 
     removeBlocker: (repo, n, id) => {
       const { base, project } = targetOf(repo);
-      const wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?$expand=relations&api-version=${API_VERSION}`);
-      const idx = (wi.relations ?? []).findIndex((r) => r.rel === PREDECESSOR_REL && (r.url === id || String(workItemIdFromUrl(r.url)) === id));
-      if (idx < 0) throw httpError(404, `Blocker ${id} is not on work item ${n}`);
-      patchItem(base, project, n, [{ op: 'remove', path: `/relations/${idx}` }]);
+      patchWithRev(base, project, n, true, (wi) => {
+        const idx = (wi.relations ?? []).findIndex((r) => r.rel === PREDECESSOR_REL && (r.url === id || String(workItemIdFromUrl(r.url)) === id));
+        if (idx < 0) throw httpError(404, `Blocker ${id} is not on work item ${n}`);
+        return [{ op: 'remove', path: `/relations/${idx}` }];
+      });
     },
   };
 };

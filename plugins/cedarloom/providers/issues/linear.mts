@@ -1,8 +1,8 @@
 // The Linear issue provider (contract.mts), over Linear's GraphQL API (https://linear.app/developers/graphql).
 // A repository is a Linear team key (for example ENG); issues are addressed as <TEAM>-<n>.
 import type { Run } from '../repository/contract.mts';
-import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue } from './contract.mts';
-import { firstErrorLine, httpError, httpRunner, json } from './http.mts';
+import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from './contract.mts';
+import { firstErrorLine, httpError, httpRunner, json, parseSearch } from './http.mts';
 
 type LinearUser = { displayName?: string | null; name?: string | null; email?: string | null; admin?: boolean | null } | null;
 type LinearState = { id: string; name: string; type: string };
@@ -44,7 +44,7 @@ const stateOf = (type: string) => (CLOSED_TYPES.has(type) ? 'CLOSED' : 'OPEN');
 const reasonOf = (state: { type: string; name: string }): string | null =>
   state.type === 'completed' ? 'COMPLETED' : state.type === 'canceled' ? (/duplicate/i.test(state.name) ? 'DUPLICATE' : 'NOT_PLANNED') : null;
 const userLogin = (user?: LinearUser): string | null => user?.displayName || user?.email || user?.name || null;
-const associationOf = (user?: LinearUser): string => (user?.admin ? 'OWNER' : user ? 'MEMBER' : 'NONE');
+const associationOf = (user?: LinearUser): string => (user?.admin ? 'OWNER' : 'NONE');
 const issueKey = (repo: string, n: number) => `${repo}-${n}`;
 const isMissing = (errors?: { message?: string }[]) => (errors ?? []).some((e) => /entity not found/i.test(e.message ?? ''));
 
@@ -77,6 +77,25 @@ function closingPr(attachment: LinearAttachment): ClosingPullRequest | null {
   };
 }
 
+// Converts a GitHub pull request attachment into a SolvedPullRequest, or null for non-PR attachments.
+function solvedAttachment(attachment: LinearAttachment): SolvedPullRequest | null {
+  const match = /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/pull\/(\d+)(?:[/?#]|$)/.exec(attachment.url);
+  if (!match?.[1]) return null;
+  const meta = attachment.metadata ?? {};
+  const rawStatus = String(meta['status'] ?? 'open').toLowerCase();
+  const merged = rawStatus === 'merged';
+  return {
+    title: typeof meta['title'] === 'string' ? meta['title'] : '',
+    merged,
+    mergedAt: typeof meta['mergedAt'] === 'string' ? meta['mergedAt'] : null,
+    baseRefOid: typeof meta['baseSha'] === 'string' ? meta['baseSha'] : '',
+    mergeCommit: typeof meta['mergeCommitSha'] === 'string' ? meta['mergeCommitSha'] : null,
+    baseRepository: match[1],
+    changedFiles: typeof meta['changedFiles'] === 'number' ? meta['changedFiles'] : 0,
+    files: [],
+  };
+}
+
 // Converts Linear history entries into chronological IssueEvents.
 function historyEvents(nodes: LinearHistory[]): IssueEvent[] {
   const sorted = [...nodes].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
@@ -96,7 +115,7 @@ function historyEvents(nodes: LinearHistory[]): IssueEvent[] {
 }
 
 const LIST_QUERY = 'query($filter: IssueFilter, $first: Int!, $after: String) { issues(filter: $filter, first: $first, after: $after, orderBy: createdAt) { nodes { id number title description url createdAt updatedAt completedAt canceledAt state { id name type } labels(first: 50) { nodes { id name } } } pageInfo { hasNextPage endCursor } } }';
-const INVENTORY_QUERY = 'query($filter: IssueFilter, $first: Int!, $after: String) { issues(filter: $filter, first: $first, after: $after, orderBy: createdAt) { nodes { id number title description url createdAt updatedAt completedAt canceledAt state { id name type } creator { displayName name email } assignee { displayName name email } projectMilestone { id name } labels(first: 100) { nodes { id name } } comments(first: 100) { nodes { body createdAt url user { displayName name email } } pageInfo { hasNextPage } } attachments(first: 50) { nodes { sourceType url metadata } } } pageInfo { hasNextPage endCursor } } }';
+const INVENTORY_QUERY = 'query($filter: IssueFilter, $first: Int!, $after: String, $includeArchived: Boolean) { issues(filter: $filter, first: $first, after: $after, includeArchived: $includeArchived, orderBy: createdAt) { nodes { id number title description url createdAt updatedAt completedAt canceledAt state { id name type } creator { displayName name email } assignee { displayName name email } projectMilestone { id name } labels(first: 100) { nodes { id name } } comments(first: 100) { nodes { body createdAt url user { displayName name email } } pageInfo { hasNextPage } } attachments(first: 50) { nodes { sourceType url metadata } } } pageInfo { hasNextPage endCursor } } }';
 const UPDATED_QUERY = 'query($filter: IssueFilter, $first: Int!, $after: String) { issues(filter: $filter, first: $first, after: $after, orderBy: updatedAt) { nodes { title creator { displayName name email } labels(first: 50) { nodes { name } } } pageInfo { hasNextPage endCursor } } }';
 const VIEW_QUERY = 'query($id: String!) { issue(id: $id) { id number title description url createdAt updatedAt completedAt canceledAt state { id name type } projectMilestone { id name } labels(first: 50) { nodes { id name } } } }';
 const READ_QUERY = 'query($id: String!) { issue(id: $id) { id number title description url createdAt state { id name type } creator { displayName name email admin } team { id key } labels(first: 50) { nodes { id name } } } }';
@@ -107,8 +126,10 @@ const LAST_COMMENT_QUERY = 'query($id: String!) { issue(id: $id) { comments(firs
 const COMMENTS_QUERY = 'query($id: String!, $after: String) { issue(id: $id) { comments(first: 100, after: $after) { nodes { body createdAt url user { displayName name email admin } } pageInfo { hasNextPage endCursor } } } }';
 const HISTORY_QUERY = 'query($id: String!, $after: String) { issue(id: $id) { history(first: 100, after: $after) { nodes { createdAt actor { displayName name email } fromState { type } toState { type } addedLabels { name } removedLabels { name } } pageInfo { hasNextPage endCursor } } } }';
 const BLOCKERS_QUERY = 'query($id: String!) { issue(id: $id) { id inverseRelations(first: 100) { nodes { id type issue { id number state { type } team { key } } } } } }';
-const TEAM_QUERY = 'query($key: String!) { teams(filter: { key: { eq: $key } }) { nodes { id key states { nodes { id name type } } labels(first: 100) { nodes { id name } } } } issueLabels(filter: { team: { null: true } }, first: 100) { nodes { id name } } }';
-const MILESTONES_QUERY = 'query($key: String!) { projectMilestones(filter: { project: { teams: { some: { key: { eq: $key } } } } }, first: 100) { nodes { id name } } }';
+const TEAM_QUERY = 'query($key: String!) { teams(filter: { key: { eq: $key } }) { nodes { id key states { nodes { id name type } } labels(first: 100) { nodes { id name } pageInfo { hasNextPage endCursor } } } } issueLabels(filter: { team: { null: true } }, first: 100) { nodes { id name } pageInfo { hasNextPage endCursor } } }';
+const TEAM_LABELS_QUERY = 'query($teamId: String!, $after: String) { team(id: $teamId) { labels(first: 100, after: $after) { nodes { id name } pageInfo { hasNextPage endCursor } } } }';
+const WORKSPACE_LABELS_QUERY = 'query($after: String) { issueLabels(filter: { team: { null: true } }, first: 100, after: $after) { nodes { id name } pageInfo { hasNextPage endCursor } } }';
+const MILESTONES_QUERY = 'query($key: String!) { projectMilestones(filter: { project: { accessibleTeams: { some: { key: { eq: $key } } } } }, first: 100) { nodes { id name } } }';
 const ISSUE_LABELS_QUERY = 'query($id: String!) { issue(id: $id) { id labels(first: 100) { nodes { id name } } } }';
 
 const CREATE_ISSUE = 'mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { id url } } }';
@@ -137,13 +158,31 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
   };
 
   const teamInfo = (repo: string) => {
+    type LabelPage = { nodes: LinearLabel[]; pageInfo?: { hasNextPage: boolean; endCursor?: string | null } };
     const data = gql<{
-      teams: { nodes: { id: string; key: string; states: { nodes: LinearState[] }; labels: { nodes: LinearLabel[] } }[] };
-      issueLabels?: { nodes: LinearLabel[] };
+      teams: { nodes: { id: string; key: string; states: { nodes: LinearState[] }; labels: LabelPage }[] };
+      issueLabels?: LabelPage;
     }>(TEAM_QUERY, { key: repo });
     const team = data?.teams.nodes[0];
     if (!team) throw httpError(404, `Linear team ${repo} not found`);
-    const labels = [...team.labels.nodes, ...(data?.issueLabels?.nodes ?? [])];
+    const labels: LinearLabel[] = [...team.labels.nodes];
+    let teamAfter = team.labels.pageInfo?.hasNextPage ? team.labels.pageInfo.endCursor ?? undefined : undefined;
+    while (teamAfter) {
+      const more = gql<{ team: { labels: LabelPage } | null }>(TEAM_LABELS_QUERY, { teamId: team.id, after: teamAfter });
+      const page = more?.team?.labels;
+      if (!page?.nodes.length) break;
+      labels.push(...page.nodes);
+      teamAfter = page.pageInfo?.hasNextPage && page.pageInfo.endCursor && page.pageInfo.endCursor !== teamAfter ? page.pageInfo.endCursor : undefined;
+    }
+    labels.push(...(data?.issueLabels?.nodes ?? []));
+    let wsAfter = data?.issueLabels?.pageInfo?.hasNextPage ? data.issueLabels.pageInfo.endCursor ?? undefined : undefined;
+    while (wsAfter) {
+      const more = gql<{ issueLabels?: LabelPage }>(WORKSPACE_LABELS_QUERY, { after: wsAfter });
+      const page = more?.issueLabels;
+      if (!page?.nodes.length) break;
+      labels.push(...page.nodes);
+      wsAfter = page.pageInfo?.hasNextPage && page.pageInfo.endCursor && page.pageInfo.endCursor !== wsAfter ? page.pageInfo.endCursor : undefined;
+    }
     return { id: team.id, states: team.states.nodes, labels };
   };
 
@@ -191,7 +230,16 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
       if (state === 'open') filter['state'] = { type: { nin: ['completed', 'canceled'] } };
       else if (state === 'closed') filter['state'] = { type: { in: ['completed', 'canceled'] } };
       if (label !== undefined) filter['labels'] = { some: { name: { eqIgnoreCase: label } } };
-      if (search !== undefined) filter['or'] = [{ title: { containsIgnoreCase: search } }, { description: { containsIgnoreCase: search } }];
+      if (search !== undefined) {
+        const parsed = parseSearch(search);
+        if (parsed.text) {
+          if (parsed.inTitle && !parsed.inBody) filter['title'] = { containsIgnoreCase: parsed.text };
+          else if (parsed.inBody && !parsed.inTitle) filter['description'] = { containsIgnoreCase: parsed.text };
+          else filter['or'] = [{ title: { containsIgnoreCase: parsed.text } }, { description: { containsIgnoreCase: parsed.text } }];
+        }
+        if (parsed.authorMe) filter['creator'] = { isMe: { eq: true } };
+        else if (parsed.author) filter['creator'] = { or: [{ displayName: { eqIgnoreCase: parsed.author } }, { email: { eqIgnoreCase: parsed.author } }] };
+      }
       const out: ListedIssue[] = [];
       let after: string | undefined;
       while (out.length < limit) {
@@ -235,7 +283,7 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
         try {
           data = gql<{ issues: { nodes: LinearIssue[]; pageInfo?: { hasNextPage: boolean; endCursor?: string | null } } }>(
             INVENTORY_QUERY,
-            after ? { filter, first: 50, after } : { filter, first: 50 },
+            after ? { filter, first: 50, after, includeArchived: state !== 'open' } : { filter, first: 50, includeArchived: state !== 'open' },
           );
         } catch (e) {
           failures.push({ at, error: firstErrorLine(e) });
@@ -283,8 +331,11 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
     solved: (repo, numbers) => {
       const issues = new Map<number, SolvedIssue>();
       for (const n of numbers) {
-        const data = gql<{ issue: LinearIssue | null }>(VIEW_QUERY, { id: issueKey(repo, n) }, { allowMissing: true });
-        if (data?.issue) issues.set(n, { title: data.issue.title, body: data.issue.description ?? '', closedBy: [] });
+        const data = gql<{ issue: LinearIssue | null }>(ISSUE_QUERY, { id: issueKey(repo, n) }, { allowMissing: true });
+        if (data?.issue) {
+          const closedBy = (data.issue.attachments?.nodes ?? []).map(solvedAttachment).filter((pr): pr is SolvedPullRequest => pr !== null);
+          issues.set(n, { title: data.issue.title, body: data.issue.description ?? '', closedBy });
+        }
       }
       return { repo, issues };
     },
@@ -386,7 +437,7 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
         const added = sorted.flatMap((h) =>
           (h.addedLabels ?? []).map((l) => ({
             label: l.name,
-            labelUpdatedAt: l.updatedAt ?? h.createdAt,
+            labelUpdatedAt: l.updatedAt ?? '9999-12-31T23:59:59.000Z',
             at: h.createdAt,
             actor: userLogin(h.actor),
           })),

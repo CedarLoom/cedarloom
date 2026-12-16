@@ -1,8 +1,8 @@
 // The Jira issue provider (contract.mts), for Jira Cloud (/rest/api/3, ADF) and Jira Data Center (/rest/api/2, Bearer token).
 // A repository is a Jira project key (for example PROJ); issues are addressed as <PROJ>-<n>.
 import type { Run } from '../repository/contract.mts';
-import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue } from './contract.mts';
-import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json } from './http.mts';
+import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from './contract.mts';
+import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, parseSearch } from './http.mts';
 
 type AdfMark = { type: string; attrs?: Record<string, unknown> };
 export type AdfNode = { type: string; version?: number; text?: string; attrs?: Record<string, unknown>; marks?: AdfMark[]; content?: AdfNode[] };
@@ -61,7 +61,7 @@ const reasonOf = (status?: JiraStatus, resolution?: { name?: string } | null): s
   if (/won'?t|cannot|declined/i.test(name)) return 'NOT_PLANNED';
   return 'COMPLETED';
 };
-const userLogin = (user?: JiraUser): string | null => user?.name || user?.emailAddress || user?.displayName || user?.accountId || null;
+const userLogin = (user?: JiraUser): string | null => user?.name || user?.emailAddress || user?.accountId || null;
 const escapeJql = (value: string) => value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 const jqlDate = (iso: string) => {
   const d = new Date(iso);
@@ -179,9 +179,9 @@ export function markdownToAdf(markdown: string): AdfNode {
       continue;
     }
     const para: string[] = [];
-    while (i < lines.length && (lines[i] ?? '').trim() && !/^(```|#{1,6}\s|>\s|[-*]\s|\d+\.\s|---+\s*$|\*\*\*+\s*$)/.test(lines[i] ?? '')) {
+    do {
       para.push(lines[i++] ?? '');
-    }
+    } while (i < lines.length && (lines[i] ?? '').trim() && !/^(```|#{1,6}\s|>\s|[-*]\s|\d+\.\s|---+\s*$|\*\*\*+\s*$)/.test(lines[i] ?? ''));
     content.push({ type: 'paragraph', content: inlineToAdf(para.join('\n')) });
   }
   return { type: 'doc', version: 1, content };
@@ -203,6 +203,25 @@ function closingFromLinks(key: string, links: JiraRemoteLink[]): ClosingPullRequ
     const statusText = (link.object?.status?.icon?.title ?? '').toLowerCase();
     const state = statusText.includes('merged') ? 'MERGED' : statusText.includes('closed') || statusText.includes('declined') || link.object?.status?.resolved ? 'CLOSED' : 'OPEN';
     out.push({ number: Number(m[1]), state, headRefName, headRefOid: '', isCrossRepository: false });
+  }
+  return out;
+}
+
+function solvedFromLinks(key: string, links: JiraRemoteLink[]): SolvedPullRequest[] {
+  const keyMatch = new RegExp(`\\b${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
+  const out: SolvedPullRequest[] = [];
+  for (const link of links) {
+    const url = link.object?.url ?? '';
+    const m = /^https?:\/\/[^/]+\/(.+?)(?:\/-)?\/(?:pull|pulls|merge_requests|pullrequest)\/(\d+)(?:[/?#]|$)/i.exec(url);
+    if (!m?.[1]) continue;
+    const title = link.object?.title ?? '';
+    const summary = link.object?.summary ?? '';
+    const branchMatch = /(?:branch[:\s]+)([^\s,)]+)/i.exec(summary) ?? /(?:branch[:\s]+)([^\s,)]+)/i.exec(title);
+    const headRefName = branchMatch?.[1] ?? '';
+    if (!keyMatch.test(title) && !keyMatch.test(summary) && !keyMatch.test(headRefName)) continue;
+    const statusText = (link.object?.status?.icon?.title ?? '').toLowerCase();
+    const merged = statusText.includes('merged');
+    out.push({ title, merged, mergedAt: null, baseRefOid: '', mergeCommit: null, baseRepository: m[1], changedFiles: 0, files: [] });
   }
   return out;
 }
@@ -295,7 +314,29 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
   };
 
   const readChangelog = (repo: string, n: number, cached: boolean): IssueEvent[] => {
-    const issue = getJson<JiraIssue>(`/issue/${encodeURIComponent(issueKey(repo, n))}?expand=changelog&fields=status,labels`, cached);
+    const { cloud } = config();
+    const key = encodeURIComponent(issueKey(repo, n));
+    if (cloud) {
+      try {
+        const all: JiraHistory[] = [];
+        let startAt = 0;
+        for (;;) {
+          const page = getJson<{ values?: JiraHistory[]; total?: number; isLast?: boolean; maxResults?: number }>(
+            `/issue/${key}/changelog?startAt=${startAt}&maxResults=100`,
+            cached && startAt === 0,
+            (p) => Boolean(p.isLast) || (p.total !== undefined && (p.values?.length ?? 0) >= p.total),
+          );
+          const batch = page.values ?? [];
+          all.push(...batch);
+          startAt += batch.length;
+          if (page.isLast || !batch.length || (page.total !== undefined && startAt >= page.total)) break;
+        }
+        return changelogEvents(all);
+      } catch (e) {
+        if (!isNotFound(e)) throw e;
+      }
+    }
+    const issue = getJson<JiraIssue>(`/issue/${key}?expand=changelog&fields=status,labels`, cached);
     return changelogEvents(issue.changelog?.histories ?? []);
   };
 
@@ -306,7 +347,16 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
       if (state === 'open') parts.push('statusCategory != Done');
       else if (state === 'closed') parts.push('statusCategory = Done');
       if (label !== undefined) parts.push(`labels = "${escapeJql(label)}"`);
-      if (search !== undefined) parts.push(`text ~ "${escapeJql(search)}"`);
+      if (search !== undefined) {
+        const parsed = parseSearch(search);
+        if (parsed.text) {
+          if (parsed.inTitle && !parsed.inBody) parts.push(`summary ~ "${escapeJql(parsed.text)}"`);
+          else if (parsed.inBody && !parsed.inTitle) parts.push(`description ~ "${escapeJql(parsed.text)}"`);
+          else parts.push(`text ~ "${escapeJql(parsed.text)}"`);
+        }
+        if (parsed.authorMe) parts.push('reporter = currentUser()');
+        else if (parsed.author) parts.push(`reporter = "${escapeJql(parsed.author)}"`);
+      }
       const jql = `${parts.join(' AND ')} ORDER BY created DESC`;
       const issues = searchIssues(jql, ['summary', 'description', 'status', 'labels', 'created', 'updated', 'resolutiondate'], limit);
       return issues.map((i): ListedIssue => {
@@ -427,9 +477,11 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     solved: (repo, numbers) => {
       const issues = new Map<number, SolvedIssue>();
       for (const n of numbers) {
+        const key = issueKey(repo, n);
         try {
-          const i = getJson<JiraIssue>(`/issue/${encodeURIComponent(issueKey(repo, n))}?fields=summary,description`);
-          issues.set(n, { title: i.fields.summary ?? '', body: adfToMarkdown(i.fields.description), closedBy: [] });
+          const i = getJson<JiraIssue>(`/issue/${encodeURIComponent(key)}?fields=summary,description`);
+          const links = getJson<JiraRemoteLink[]>(`/issue/${encodeURIComponent(key)}/remotelink`);
+          issues.set(n, { title: i.fields.summary ?? '', body: adfToMarkdown(i.fields.description), closedBy: solvedFromLinks(key, links) });
         } catch (e) {
           if (!isNotFound(e)) throw e;
         }
@@ -438,12 +490,17 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     },
 
     updatedSince: (repo, since, limit) => {
-      const jql = `project = "${escapeJql(repo)}" AND updated >= "${escapeJql(jqlDate(since))}" ORDER BY updated DESC`;
-      return searchIssues(jql, ['summary', 'reporter', 'creator', 'labels'], limit).map((i) => ({
-        title: i.fields.summary ?? '',
-        user: { login: userLogin(i.fields.reporter ?? i.fields.creator) },
-        labels: i.fields.labels ?? [],
-      }));
+      const sinceMs = Date.parse(since);
+      // Jira interprets zoneless JQL dates in the user's configured timezone (UTC-12 to UTC+14): widen the JQL bound by 14h and filter by exact instant below.
+      const wideSince = Number.isNaN(sinceMs) ? since : new Date(sinceMs - 14 * 3600_000).toISOString();
+      const jql = `project = "${escapeJql(repo)}" AND updated >= "${escapeJql(jqlDate(wideSince))}" ORDER BY updated DESC`;
+      return searchIssues(jql, ['summary', 'reporter', 'creator', 'labels', 'updated'], limit)
+        .filter((i) => Number.isNaN(sinceMs) || !i.fields.updated || Date.parse(i.fields.updated) >= sinceMs)
+        .map((i) => ({
+          title: i.fields.summary ?? '',
+          user: { login: userLogin(i.fields.reporter ?? i.fields.creator) },
+          labels: i.fields.labels ?? [],
+        }));
     },
 
     view: (repo, n) => {
@@ -467,7 +524,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
       const parsed = parseKey(i.key);
       return {
         author,
-        association: author ? 'MEMBER' : 'NONE',
+        association: 'NONE',
         body: adfToMarkdown(i.fields.description),
         at: i.fields.created ?? '',
         url: `${base}/browse/${i.key}`,
@@ -514,8 +571,8 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     labelled: (items) =>
       items.map(({ repo, number }): LabelHistory | null => {
         try {
-          const i = getJson<JiraIssue>(`/issue/${encodeURIComponent(issueKey(repo, number))}?expand=changelog&fields=labels`);
-          const added = changelogEvents(i.changelog?.histories ?? [])
+          const i = getJson<JiraIssue>(`/issue/${encodeURIComponent(issueKey(repo, number))}?fields=labels`);
+          const added = readChangelog(repo, number, false)
             .filter((e) => e.event === 'labeled' && e.label !== null)
             .map((e) => ({ label: e.label!, labelUpdatedAt: e.at, at: e.at, actor: e.actor }))
             .slice(-50);
@@ -644,7 +701,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
         .sort((a, b) => a.created.localeCompare(b.created))
         .map((c): Post => {
           const author = userLogin(c.author);
-          return { author, association: author ? 'MEMBER' : 'NONE', body: adfToMarkdown(c.body), at: c.created, url: `${base}/browse/${key}?focusedCommentId=${c.id}` };
+          return { author, association: 'NONE', body: adfToMarkdown(c.body), at: c.created, url: `${base}/browse/${key}?focusedCommentId=${c.id}` };
         });
     },
 

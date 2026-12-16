@@ -1,7 +1,6 @@
 // Synchronous HTTP transport over Run (providers/repository/contract.mts) for HTTP-based issue providers.
 // Secrets stay in stdin (input), never in argv; redirect: 'error' keeps credentials from crossing hosts.
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { keep, watcherEnv } from '../../watcher/policy.mjs';
@@ -28,9 +27,46 @@ export function firstErrorLine(error: unknown): string {
   return String(e.stderr || e.message || error).trim().split('\n')[0] ?? '';
 }
 
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+// Refuses non-HTTPS URLs except loopback HTTP (for local test servers), so credentials never cross cleartext networks.
+export function assertSafeUrl(url: string): void {
+  const parsed = new URL(url);
+  if (parsed.protocol === 'https:') return;
+  if (parsed.protocol === 'http:' && LOOPBACK_HOSTS.has(parsed.hostname)) return;
+  throw new Error(`Refusing to send requests over ${parsed.protocol} to ${parsed.host}; use https://`);
+}
+
+export type ParsedSearch = { text: string; inTitle: boolean; inBody: boolean; authorMe: boolean; author?: string };
+
+// Parses GitHub search qualifiers used by CedarLoom (`in:title`, `in:body`, `author:@me`, `author:<login>`, quoted phrases).
+export function parseSearch(search: string): ParsedSearch {
+  let inTitle = false;
+  let inBody = false;
+  let authorMe = false;
+  let author: string | undefined;
+  const terms: string[] = [];
+  const tokenRe = /"([^"]*)"|(\S+)/g;
+  for (const m of search.matchAll(tokenRe)) {
+    if (m[1] !== undefined) {
+      if (m[1].trim()) terms.push(m[1]);
+      continue;
+    }
+    const tok = m[2] ?? '';
+    const lower = tok.toLowerCase();
+    if (lower === 'in:title') { inTitle = true; continue; }
+    if (lower === 'in:body') { inBody = true; continue; }
+    if (lower === 'author:@me') { authorMe = true; continue; }
+    if (lower.startsWith('author:') && tok.length > 7) { author = tok.slice(7); continue; }
+    if (tok) terms.push(tok);
+  }
+  return { text: terms.join(' '), inTitle, inBody, authorMe, ...(author !== undefined ? { author } : {}) };
+}
+
 // The default Run that executes one HTTP request in a Node.js child using built-in fetch.
 export const httpRunner = (): Run => (args, input) => {
   const [method = 'GET', url = ''] = args;
+  assertSafeUrl(url);
   const payload = input ? (JSON.parse(input) as Payload) : {};
   return execFileSync(process.execPath, [SELF], {
     input: JSON.stringify({ method, url, headers: payload.headers ?? {}, ...(payload.body === undefined ? {} : { body: payload.body }) }),
@@ -132,7 +168,10 @@ export function nextLink(link: string | undefined, currentUrl: string, apiUrl: s
 
 // Child process entry point: reads one JSON request on stdin, fetches it, prints one JSON response on stdout.
 if (process.argv[1] && resolve(process.argv[1]) === SELF) {
-  const req = JSON.parse(readFileSync(0, 'utf8')) as { method: string; url: string; headers?: Record<string, string>; body?: string };
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : (chunk as Buffer));
+  const req = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { method: string; url: string; headers?: Record<string, string>; body?: string };
+  assertSafeUrl(req.url);
   const init: RequestInit = {
     method: req.method,
     headers: req.headers ?? {},

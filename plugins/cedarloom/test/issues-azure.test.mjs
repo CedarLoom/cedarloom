@@ -53,10 +53,12 @@ test('azure registry and Services reads', () => withEnv(
     ]);
     const p = hosted({ repository: 'github', issues: 'azure' }, { issues: run }).issues;
     const repo = 'fabrikam/Fabrikam-Fiber-Git/Fabrikam-Fiber-Git';
-    const listed = p.list(repo, { state: 'open', label: 'cl:ready', search: 'auth', limit: 20 });
+    const listed = p.list(repo, { state: 'open', label: 'cl:ready', search: 'in:title "auth" author:@me', limit: 20 });
     assert.match(calls[0].url, /^https:\/\/dev\.azure\.com\/fabrikam\/Fabrikam-Fiber-Git\/_apis\/wit\/wiql\?api-version=7\.1&timePrecision=true&/);
     assert.equal(calls[0].headers.Authorization, `Basic ${Buffer.from(':az-pat').toString('base64')}`);
     assert.match(calls[0].body.query, /\[System\.Tags\] CONTAINS 'cl:ready'/);
+    assert.match(calls[0].body.query, /\[System\.Title\] CONTAINS 'auth'/);
+    assert.match(calls[0].body.query, /\[System\.CreatedBy\] = @Me/);
     assert.deepEqual(listed[0], {
       number: 294,
       title: 'User authentication updates',
@@ -83,7 +85,7 @@ test('azure registry and Services reads', () => withEnv(
     });
     assert.deepEqual(p.read(repo, 294), {
       author: 'fabrikamfiber4@hotmail.com',
-      association: 'MEMBER',
+      association: 'NONE',
       body: 'Update session renewal flow.',
       at: '2026-06-01T10:00:00Z',
       url: 'https://dev.azure.com/fabrikam/Fabrikam-Fiber-Git/_workitems/edit/294',
@@ -131,9 +133,15 @@ test('azure registry and Services reads', () => withEnv(
 test('azure writes, Server collection URL, tags, updates, Predecessor and Duplicate links', () => withEnv(
   { AZURE_DEVOPS_ORG_URL: 'https://tfs.internal.example/tfs/DefaultCollection', AZURE_DEVOPS_EXT_PAT: 'srv-pat' },
   () => {
+    const statesResp = JSON.stringify({
+      status: 200,
+      headers: {},
+      body: JSON.stringify({ value: [{ name: 'To Do', category: 'Proposed' }, { name: 'Doing', category: 'InProgress' }, { name: 'Done', category: 'Completed' }] }),
+    });
     const { run, calls } = replay([
       'work-item', 'work-item', 'work-item',
-      'comment-create', 'work-item', 'work-item',
+      'work-item', statesResp, 'comment-create', 'work-item',
+      'work-item', statesResp, 'work-item',
       'work-item', 'work-item', 'work-item', 'work-item', 'work-item',
       'comments', JSON.stringify({ status: 304, headers: {}, body: '' }), 'comment-create', 'pr-thread-create',
       'updates', 'updates',
@@ -148,22 +156,28 @@ test('azure writes, Server collection URL, tags, updates, Predecessor and Duplic
     assert.deepEqual(calls[2].body.find((op) => op.path === '/fields/System.Tags'), { op: 'add', path: '/fields/System.Tags', value: 'cl:ready; triage' });
     assert.equal(p.canCloseAsDuplicate(), true);
     p.close(repo, 294, { duplicateOf: 100, comment: 'Duplicate of 100' });
-    assert.deepEqual(calls[4].body, [
-      { op: 'add', path: '/fields/System.State', value: 'Closed' },
+    assert.deepEqual(calls[6].body, [
+      { op: 'add', path: '/fields/System.State', value: 'Done' },
       { op: 'add', path: '/relations/-', value: { rel: 'System.LinkTypes.Duplicate-Reverse', url: 'https://tfs.internal.example/tfs/DefaultCollection/Fabrikam-Fiber-Git/_apis/wit/workItems/100' } },
     ]);
     p.reopen(repo, 294);
-    assert.deepEqual(calls[5].body, [{ op: 'add', path: '/fields/System.State', value: 'Active' }]);
+    assert.deepEqual(calls[9].body, [{ op: 'add', path: '/fields/System.State', value: 'Doing' }]);
     p.createLabel(repo, { name: 'noop', description: 'auto' });
     p.addLabel(repo, 294, 'new-tag');
-    assert.deepEqual(calls[7].body, [{ op: 'add', path: '/fields/System.Tags', value: 'cl:ready; auth; new-tag' }]);
+    assert.deepEqual(calls[11].body, [
+      { op: 'test', path: '/rev', value: 5 },
+      { op: 'add', path: '/fields/System.Tags', value: 'cl:ready; auth; new-tag' },
+    ]);
     p.removeLabel(repo, 294, 'auth');
-    assert.deepEqual(calls[9].body, [{ op: 'add', path: '/fields/System.Tags', value: 'cl:ready' }]);
+    assert.deepEqual(calls[13].body, [
+      { op: 'test', path: '/rev', value: 5 },
+      { op: 'add', path: '/fields/System.Tags', value: 'cl:ready' },
+    ]);
     assert.throws(() => p.removeLabel(repo, 294, 'missing'), /HTTP 404/);
     const c1 = p.comments(repo, 294, true);
     const c2 = p.comments(repo, 294, true);
     assert.deepEqual(c2, c1);
-    assert.equal(calls[12].headers['If-None-Match'], '"az-cmt-1"');
+    assert.equal(calls[16].headers['If-None-Match'], '"az-cmt-1"');
     assert.equal(p.comment(repo, 294, 'Note'), 'https://dev.azure.com/fabrikam/Fabrikam-Fiber-Git/_apis/wit/workItems/294/comments/51');
     assert.equal(
       p.commentPullRequest(repo, 22, 'PR note'),
@@ -179,9 +193,21 @@ test('azure writes, Server collection URL, tags, updates, Predecessor and Duplic
     assert.deepEqual(p.timeline(repo, 294), expectedEvents);
     assert.deepEqual(p.blockers(repo, 294, false), [{ repo, number: 152, state: 'OPEN' }]);
     p.addBlocker(repo, 294, '152');
-    assert.deepEqual(calls[19].body, [{ op: 'add', path: '/relations/-', value: { rel: 'System.LinkTypes.Dependency-Reverse', url: 'https://tfs.internal.example/tfs/DefaultCollection/Fabrikam-Fiber-Git/_apis/wit/workItems/152' } }]);
+    assert.deepEqual(calls[23].body, [{ op: 'add', path: '/relations/-', value: { rel: 'System.LinkTypes.Dependency-Reverse', url: 'https://tfs.internal.example/tfs/DefaultCollection/Fabrikam-Fiber-Git/_apis/wit/workItems/152' } }]);
     p.removeBlocker(repo, 294, '152');
-    assert.deepEqual(calls[21].body, [{ op: 'remove', path: '/relations/0' }]);
+    assert.deepEqual(calls[25].body, [
+      { op: 'test', path: '/rev', value: 5 },
+      { op: 'remove', path: '/relations/0' },
+    ]);
+    // Revision conflict (HTTP 412) re-reads the work item and retries with the latest revision.
+    const revConflict = JSON.stringify({ status: 412, headers: {}, body: 'Revision mismatch' });
+    const retry = replay(['work-item', revConflict, 'work-item', 'work-item']);
+    azureIssues(retry.run).addLabel(repo, 294, 'retry-tag');
+    assert.equal(retry.calls.length, 4);
+    assert.deepEqual(retry.calls[3].body, [
+      { op: 'test', path: '/rev', value: 5 },
+      { op: 'add', path: '/fields/System.Tags', value: 'cl:ready; auth; retry-tag' },
+    ]);
   },
 ));
 
@@ -199,6 +225,7 @@ test('azure inventory and solved', () => withEnv(
         closedDate: '2026-06-07T10:00:00Z',
         lastMergeTargetCommit: { commitId: 'base22' },
         lastMergeCommit: { commitId: 'merge22' },
+        repository: { name: 'Fabrikam-Fiber-Git', project: { name: 'Fabrikam-Fiber-Git' } },
       }),
     });
     const iters = JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ value: [{ id: 1 }, { id: 2 }] }) });
@@ -250,5 +277,22 @@ test('azure inventory and solved', () => withEnv(
       }],
     });
     assert.equal(solved.issues.has(999), false);
+
+    // Cross-repository PR reports its own repository identity (and null when metadata is absent).
+    const foreignPr = JSON.stringify({
+      status: 200,
+      headers: {},
+      body: JSON.stringify({
+        pullRequestId: 23,
+        title: 'foreign fix',
+        status: 'completed',
+        closedDate: '2026-06-07T10:00:00Z',
+        lastMergeTargetCommit: { commitId: 'base23' },
+        lastMergeCommit: { commitId: 'merge23' },
+        repository: { name: 'OtherRepo', project: { name: 'OtherProject' } },
+      }),
+    });
+    const foreign = azureIssues(replay([onePrWorkItem, foreignPr, iters, changes]).run).solved(repo, [294]);
+    assert.equal(foreign.issues.get(294).closedBy[0].baseRepository, 'fabrikam/OtherProject/OtherRepo');
   },
 ));

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { hosted, status } from '../core/registry.mts';
+import { assertSafeUrl, parseSearch } from '../providers/issues/http.mts';
 import { linearIssues } from '../providers/issues/linear.mts';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/linear', import.meta.url));
@@ -33,11 +34,19 @@ test('linear registry: registered experimental and guarded, constructed through 
 });
 
 test('linear reads: list, updatedSince, view, read, closing, issue, labelled, id, lastComment', () => {
-  {
+  const prevHost = process.env.LINEAR_HOST;
+  delete process.env.LINEAR_HOST;
+  try {
     const { run, calls } = replay(['list']);
-    const listed = linearIssues(run).list('ENG', { state: 'open', label: 'cl:ready', search: 'OAuth', limit: 10 });
+    const listed = linearIssues(run).list('ENG', { state: 'open', label: 'cl:ready', search: 'in:title "OAuth" author:@me', limit: 10 });
     assert.equal(calls[0].url, 'https://api.linear.app/graphql');
-    assert.deepEqual(calls[0].body.variables.filter.team, { key: { eq: 'ENG' } });
+    assert.deepEqual(calls[0].body.variables.filter, {
+      team: { key: { eq: 'ENG' } },
+      state: { type: { nin: ['completed', 'canceled'] } },
+      labels: { some: { name: { eqIgnoreCase: 'cl:ready' } } },
+      title: { containsIgnoreCase: 'OAuth' },
+      creator: { isMe: { eq: true } },
+    });
     assert.equal(listed.length, 2);
     assert.deepEqual(listed[0], {
       number: 42,
@@ -52,6 +61,9 @@ test('linear reads: list, updatedSince, view, read, closing, issue, labelled, id
     });
     assert.equal(listed[1].state, 'CLOSED');
     assert.equal(listed[1].closedAt, '2026-12-10T09:00:00.000Z');
+  } finally {
+    if (prevHost === undefined) delete process.env.LINEAR_HOST;
+    else process.env.LINEAR_HOST = prevHost;
   }
   {
     const { run } = replay(['updated-since']);
@@ -183,7 +195,7 @@ test('linear writes: create, edit, close, reopen, labels, comments, history and 
     const p = linearIssues(run);
     assert.deepEqual(p.comments('ENG', 42, false), [
       { author: 'jdoe', association: 'OWNER', body: 'First comment', at: '2026-12-10T11:00:00.000Z', url: 'https://linear.app/acme/issue/ENG-42#comment-1' },
-      { author: 'jsmith', association: 'MEMBER', body: 'Second comment', at: '2026-12-10T12:00:00.000Z', url: 'https://linear.app/acme/issue/ENG-42#comment-2' },
+      { author: 'jsmith', association: 'NONE', body: 'Second comment', at: '2026-12-10T12:00:00.000Z', url: 'https://linear.app/acme/issue/ENG-42#comment-2' },
     ]);
     assert.equal(p.comment('ENG', 42, 'New note'), 'https://linear.app/acme/issue/ENG-42#comment-3');
     assert.throws(() => p.commentPullRequest('ENG', 42, 'Note'), /no pull requests/);
@@ -241,7 +253,7 @@ test('linear inventory and solved', () => {
         },
       }),
     }),
-    'view',
+    'closing',
     'not-found',
   ]);
   const p = linearIssues(run);
@@ -259,8 +271,17 @@ test('linear inventory and solved', () => {
   assert.equal(solved.repo, 'ENG');
   assert.deepEqual(solved.issues.get(42), {
     title: 'Fix OAuth token expiration bug',
-    body: 'Users are logged out randomly after token expiration.',
-    closedBy: [],
+    body: 'Users are logged out randomly.',
+    closedBy: [
+      { title: '', merged: false, mergedAt: null, baseRefOid: '', mergeCommit: null, baseRepository: 'acme/app', changedFiles: 0, files: [] },
+      { title: '', merged: false, mergedAt: null, baseRefOid: '', mergeCommit: null, baseRepository: 'acme/app', changedFiles: 0, files: [] },
+    ],
   });
   assert.equal(solved.issues.has(999), false);
+
+  // Shared HTTP transport URL guard and GitHub search parser.
+  assert.throws(() => assertSafeUrl('http://api.linear.app/graphql'), /Refusing to send requests/);
+  assert.doesNotThrow(() => assertSafeUrl('https://api.linear.app/graphql'));
+  assert.doesNotThrow(() => assertSafeUrl('http://127.0.0.1:8080/graphql'));
+  assert.deepEqual(parseSearch('in:title "Main red at" author:@me'), { text: 'Main red at', inTitle: true, inBody: false, authorMe: true });
 });

@@ -50,6 +50,8 @@ test('jira registry and ADF round-trip conversion', () => {
   assert.equal(adfToMarkdown(adf), md);
   assert.equal(adfToMarkdown('plain text'), 'plain text');
   assert.deepEqual(markdownToAdf('```\n```').content, [{ type: 'codeBlock', content: [] }]);
+  // Bare heading markers and malformed fences must always advance without looping.
+  assert.equal(markdownToAdf('# \n``` ts').content.length, 2);
 });
 
 test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv(
@@ -58,10 +60,10 @@ test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv
     {
       const { run, calls } = replay(['search']);
       const p = hosted({ repository: 'github', issues: 'jira' }, { issues: run }).issues;
-      const list = p.list('PROJ', { state: 'closed', label: 'urgent', search: 'Example', limit: 25 });
+      const list = p.list('PROJ', { state: 'closed', label: 'urgent', search: 'in:title "Example" author:@me', limit: 25 });
       assert.equal(calls[0].url, 'https://your-domain.atlassian.net/rest/api/3/search/jql');
       assert.ok(calls[0].headers.Authorization.startsWith('Basic '));
-      assert.match(calls[0].body.jql, /project = "PROJ" AND statusCategory = Done AND labels = "urgent" AND text ~ "Example"/);
+      assert.match(calls[0].body.jql, /project = "PROJ" AND statusCategory = Done AND labels = "urgent" AND summary ~ "Example" AND reporter = currentUser\(\)/);
       assert.deepEqual(list[0], {
         number: 1,
         title: 'Example issue summary',
@@ -75,7 +77,16 @@ test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv
       });
     }
     {
-      const { run } = replay(['search', 'issue', 'issue', 'issue', 'remotelinks', 'not-found', 'issue', 'remotelinks', 'not-found', 'issue', 'not-found', 'issue', 'comments']);
+      const changelogPage = JSON.stringify({
+        status: 200,
+        headers: {},
+        body: JSON.stringify({
+          isLast: true,
+          total: 2,
+          values: JSON.parse(readFileSync(join(FIXTURES, 'issue.json'), 'utf8')).body.changelog.histories,
+        }),
+      });
+      const { run } = replay(['search', 'issue', 'issue', 'issue', 'remotelinks', 'not-found', 'issue', 'remotelinks', 'not-found', 'issue', changelogPage, 'not-found', 'issue', 'comments']);
       const p = jiraIssues(run);
       assert.deepEqual(p.updatedSince('PROJ', '2026-02-28T00:00:00Z', 10), [
         { title: 'Example issue summary', user: { login: 'admin@example.com' }, labels: ['backend', 'urgent'] },
@@ -92,7 +103,7 @@ test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv
       });
       assert.deepEqual(p.read('PROJ', 123), {
         author: 'cat@example.com',
-        association: 'MEMBER',
+        association: 'NONE',
         body: '## Summary\n\nSee `auth.ts`',
         at: '2026-03-20T09:00:00.000+0000',
         url: 'https://your-domain.atlassian.net/browse/PROJ-123',
@@ -146,7 +157,16 @@ test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv
       assert.deepEqual(calls[9].body, { transition: { id: '11' } });
     }
     {
-      const { run, calls } = replay(['no-content', 'issue', 'no-content', 'issue', 'comments', JSON.stringify({ status: 304, headers: {}, body: '' }), 'comment-create', 'issue', 'issue', 'issue', 'no-content', 'issue', 'no-content']);
+      const changelogPage = JSON.stringify({
+        status: 200,
+        headers: {},
+        body: JSON.stringify({
+          isLast: true,
+          total: 2,
+          values: JSON.parse(readFileSync(join(FIXTURES, 'issue.json'), 'utf8')).body.changelog.histories,
+        }),
+      });
+      const { run, calls } = replay(['no-content', 'issue', 'no-content', 'issue', 'comments', JSON.stringify({ status: 304, headers: {}, body: '' }), 'comment-create', changelogPage, changelogPage, 'issue', 'no-content', 'issue', 'no-content']);
       const p = jiraIssues(run);
       p.createLabel('PROJ', { name: 'ignored', description: 'noop' });
       p.addLabel('PROJ', 123, 'triage');
@@ -170,6 +190,13 @@ test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv
       p.removeBlocker('PROJ', 123, '10004');
       assert.equal(calls[12].method, 'DELETE');
       assert.equal(calls[12].url, 'https://your-domain.atlassian.net/rest/api/3/issueLink/10001');
+      // Editable displayName must never be returned as author login when name/emailAddress are absent.
+      const displayOnly = JSON.stringify({
+        status: 200,
+        headers: {},
+        body: JSON.stringify({ id: '1', key: 'PROJ-2', fields: { summary: 'Test', status: { name: 'Open' }, reporter: { displayName: 'trusted-login', accountId: 'acct-99' } } }),
+      });
+      assert.equal(jiraIssues(replay([displayOnly]).run).read('PROJ', 2).author, 'acct-99');
     }
   },
 ));
@@ -193,7 +220,7 @@ test('jira Data Center (/rest/api/2, Bearer token, plain text body)', () => with
 test('jira inventory and solved', () => withEnv(
   { JIRA_URL: 'https://your-domain.atlassian.net', JIRA_EMAIL: 'bot@example.com', JIRA_API_TOKEN: 'tok' },
   () => {
-    const { run } = replay(['search', 'remotelinks', 'issue', 'not-found']);
+    const { run } = replay(['search', 'remotelinks', 'issue', 'remotelinks', 'not-found']);
     const p = jiraIssues(run);
     const inv = p.inventory('PROJ', 'all');
     assert.equal(inv.complete, true);
@@ -208,7 +235,10 @@ test('jira inventory and solved', () => withEnv(
     assert.deepEqual(solved.issues.get(123), {
       title: 'Login fails on expired session',
       body: '## Summary\n\nSee `auth.ts`',
-      closedBy: [],
+      closedBy: [
+        { title: 'PROJ-123: Fix login session', merged: false, mergedAt: null, baseRefOid: '', mergeCommit: null, baseRepository: 'acme/app', changedFiles: 0, files: [] },
+        { title: 'PROJ-123 old attempt', merged: false, mergedAt: null, baseRefOid: '', mergeCommit: null, baseRepository: 'acme/app', changedFiles: 0, files: [] },
+      ],
     });
     assert.equal(solved.issues.has(999), false);
   },
