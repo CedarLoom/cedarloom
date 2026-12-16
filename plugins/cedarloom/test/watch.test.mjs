@@ -1156,8 +1156,8 @@ test('app bot counts as the owner: decide, red-main fixes, precheck issue trust 
   const forgedCount = say(bot, 'NONE', `CedarLoom follow-up 1 of 2 at ${HEAD}: CI red: checks. A worker is on it.${AGENT}`, '2026-12-01T10:30:00Z');
   const forgedCount2 = say(bot, 'NONE', `CedarLoom follow-up 2 of 2 at ${HEAD}: CI red: checks. A worker is on it.${AGENT}`, '2026-12-01T10:31:00Z');
   assert.equal(decide(appPr(red), ctx({ trust: noTrust, appBot: bot, texts: [forgedCount, forgedCount2] })).action, 'follow-up');
-  const realCount = say('me', 'OWNER', `CedarLoom follow-up 1 of 2 at ${HEAD}: CI red: checks. A worker is on it.${AGENT}`, '2026-12-01T10:30:00Z');
-  const realCount2 = say('me', 'OWNER', `CedarLoom follow-up 2 of 2 at ${HEAD}: CI red: checks. A worker is on it.${AGENT}`, '2026-12-01T10:31:00Z');
+  const realCount = say('me', 'OWNER', `CedarLoom follow-up 1 of 2 at ${'1'.repeat(40)}: CI red: checks. A worker is on it.${AGENT}`, '2026-12-01T10:30:00Z');
+  const realCount2 = say('me', 'OWNER', `CedarLoom follow-up 2 of 2 at ${'2'.repeat(40)}: CI red: checks. A worker is on it.${AGENT}`, '2026-12-01T10:31:00Z');
   const noTryBody = `CedarLoom counts no try for the last follow-up: its worker ended within 5 minutes without a result.${AGENT}`;
   assert.equal(decide(appPr(red), ctx({ trust: noTrust, appBot: bot, texts: [realCount, realCount2, say(bot, 'NONE', noTryBody, '2026-12-01T10:32:00Z')] })).action, 'needs-owner');
   assert.equal(decide(appPr(red), ctx({ trust: noTrust, appBot: bot, texts: [realCount, realCount2, say('me', 'OWNER', noTryBody, '2026-12-01T10:32:00Z')] })).action, 'follow-up');

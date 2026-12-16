@@ -217,7 +217,7 @@ esac
   assert.ok(many.gh.some((c) => c.includes('pr list -R o/r --state open --author @me --limit 1000')), many.gh.join('\n'));
   assert.ok(many.gh.some((c) => c.includes('pr list -R o/r --state open --app cedar-app --limit 1000')), many.gh.join('\n'));
 
-  // 3) Fail-closed when GET /app fails (including cache TTL expiry): App PR #10 is never merged.
+  // 3) Fail-closed when GET /app fails: App PR #10 is never merged.
   writeFileSync(join(watcherDir, 'jobs.json'), '[]');
   apiMode = 'fail';
   writeFileSync(prsFile, JSON.stringify([prObj(10, 'app/cedar-app')]));
