@@ -6,6 +6,7 @@ import { ACCOUNTS_PROVIDERS } from '../providers/accounts/contract.mts';
 import { AGENTS } from '../providers/agent/contract.mts';
 import { ISSUE_PROVIDERS, type IssueProvider } from '../providers/issues/contract.mts';
 import { githubIssues } from '../providers/issues/github.mts';
+import { azureLinks, azureRepository } from '../providers/repository/azure.mts';
 import { REPOSITORY_PROVIDERS, type RepositoryLinks, type RepositoryProvider, type Run } from '../providers/repository/contract.mts';
 import { forgejoLinks, forgejoRepository, giteaLinks, giteaRepository } from '../providers/repository/gitea.mts';
 import { budget, ghProgram, github, githubLinks } from '../providers/repository/github.mts';
@@ -70,6 +71,7 @@ const HOSTS: { repository: Record<string, (run?: Run) => RepositoryProvider>; is
     gitlab: (run = budget) => gitlab(run.of?.('glab') ?? run),
     gitea: (run) => giteaRepository(run),
     forgejo: (run) => forgejoRepository(run),
+    azure: (run) => azureRepository(run),
   },
   issues: {
     github: (run = budget) => githubIssues(run),
@@ -81,8 +83,8 @@ const HOSTS: { repository: Record<string, (run?: Run) => RepositoryProvider>; is
     azure: lazyIssues('../providers/issues/azure.mts', 'azureIssues'),
   },
 };
-const LINKS: Record<string, RepositoryLinks> = { github: githubLinks, gitlab: gitlabLinks, gitea: giteaLinks, forgejo: forgejoLinks };
-const PROGRAMS: Record<string, () => string | undefined> = { github: ghProgram, gitlab: glabProgram, gitea: () => process.execPath, forgejo: () => process.execPath };
+const LINKS: Record<string, RepositoryLinks> = { github: githubLinks, gitlab: gitlabLinks, gitea: giteaLinks, forgejo: forgejoLinks, azure: azureLinks };
+const PROGRAMS: Record<string, () => string | undefined> = { github: ghProgram, gitlab: glabProgram, gitea: () => process.execPath, forgejo: () => process.execPath, azure: () => process.execPath };
 const made = <P,>(capability: Hosted, makers: Record<string, (run?: Run) => P>, name: string, run?: Run) => {
   status(capability, name);
   const maker = Object.hasOwn(makers, name) ? makers[name] : undefined;
@@ -109,8 +111,9 @@ export const originMatch = (url: string): { repo: string; links: RepositoryLinks
   return repo ? { repo, links: githubLinks } : undefined;
 };
 export const originRepository = (url: string): string | undefined => originMatch(url)?.repo;
-// A repository name as owner/repo across hosted providers: letters, digits, _, - and . in either part, neither . nor .. nor starting with - or ..
-export const REPO_NAME = /^(?!\.\.?\/)[A-Za-z0-9_][A-Za-z0-9._-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
+// A repository name as owner/repo (or org/project/repo for Azure DevOps Services): letters, digits, _, - and . per segment,
+// no . or .. in any segment, no leading - or . on the first segment, and no trailing .git.
+export const REPO_NAME = /^(?!.*\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$/;
 // The repository and issue providers names picks, as a repository's config gives them, over run: by default each provider's own
 // runner (the watcher's API budget for GitHub, run.of(tool) for other CLI repository providers, HTTP for non-GitHub HTTP providers).
 // A bare Run function is forwarded only to CLI repository providers (github, gitlab) and GitHub issues so CLI runners never reach

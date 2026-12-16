@@ -4,9 +4,40 @@ import { escaped } from '../watcher/policy.mjs';
 
 // An id is the extension's folder name in the store: 2 to 64 chars, one case, no leading dot, no trailing hyphen, never a Windows device name.
 export const ID = /^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
-const NAME = /^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$/;
+export const FULL_SHA = /^[0-9a-f]{40}$|^[0-9a-f]{64}$/;
+export const NAME = /^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$/;
 const VERSION = /^[\x21-\x7e]{1,64}$/;
 const UNSAFE_TEXT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+const UNSAFE_URL = /[\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+const SCP_URL = /^[A-Za-z0-9._][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9.-]*:[^\s]+$/;
+
+export type Scheme = 'https' | 'ssh' | 'file';
+
+// Validates a git remote URL and returns its protocol scheme for GIT_ALLOW_PROTOCOL, or null.
+export function parseUrl(raw: string): { url: string; scheme: Scheme } | null {
+  if (!raw || raw.includes('\\') || UNSAFE_URL.test(raw)) return null;
+  if (/^(?:https|ssh|file):\/\//.test(raw)) {
+    let parsed: URL;
+    try { parsed = new URL(raw); } catch { return null; }
+    if (parsed.protocol === 'https:') {
+      if (!parsed.hostname || parsed.hostname.startsWith('-') || parsed.username || parsed.password) return null;
+      return { url: raw, scheme: 'https' };
+    }
+    if (parsed.protocol === 'ssh:') {
+      // Git scans for / (not ? or #) to end ssh:// authority, so reject ? and # to prevent authority differential bypasses.
+      if (raw.includes('?') || raw.includes('#') || parsed.search || parsed.hash || parsed.pathname.length <= 1) return null;
+      if (!parsed.hostname || parsed.hostname.startsWith('-') || parsed.hostname.includes('%') || parsed.password || parsed.username.startsWith('-') || parsed.username.includes('%')) return null;
+      return { url: raw, scheme: 'ssh' };
+    }
+    if (parsed.protocol === 'file:') {
+      if ((parsed.hostname !== '' && parsed.hostname !== 'localhost') || parsed.username || parsed.password || parsed.pathname.length <= 1) return null;
+      return { url: raw, scheme: 'file' };
+    }
+    return null;
+  }
+  if (SCP_URL.test(raw) && !raw.includes('::')) return { url: raw, scheme: 'ssh' };
+  return null;
+}
 
 const VIEW_KINDS = ['table', 'list', 'stat', 'chart'] as const;
 const FLOW_POINTS = ['ready.before', 'gate.before', 'review.before', 'review.findings', 'pr.before', 'followUp.redCi', 'followUp.conflict', 'merge.before'] as const;
@@ -23,10 +54,10 @@ const POINTS = {
 
 export const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);
-const descriptionRule = (v: unknown) => typeof v === 'string' && v.length > 0 && v.length <= 300 && v.trim().length > 0 && !UNSAFE_TEXT.test(v);
+export const descriptionRule = (v: unknown) => typeof v === 'string' && v.length > 0 && v.length <= 300 && v.trim().length > 0 && !UNSAFE_TEXT.test(v);
 
 // A relative path strictly inside the extension folder: no leading /, no Windows drive, no \, no trailing /, no empty/. /.. segments, no control or bidi chars.
-const inFolder = (v: unknown) =>
+export const inFolder = (v: unknown) =>
   typeof v === 'string'
   && v.length > 0
   && !UNSAFE_TEXT.test(v)
@@ -34,7 +65,7 @@ const inFolder = (v: unknown) =>
   && !v.startsWith('/')
   && !/^[A-Za-z]:/.test(v)
   && !v.endsWith('/')
-  && v.split('/').every((part) => part.length > 0 && part !== '.' && part !== '..');
+  && v.split('/').every((part) => part.length > 0 && part !== '.' && part !== '..' && part.toLowerCase() !== '.git');
 
 const argvRule = (v: unknown) => Array.isArray(v) && v.length > 0 && v.every((s) => typeof s === 'string' && !s.includes('\0')) && inFolder(v[0]);
 const pointsRule = (v: unknown) =>
