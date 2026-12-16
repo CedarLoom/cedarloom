@@ -5,7 +5,7 @@ import { escaped } from '../watcher/policy.mjs';
 // An id is the extension's folder name in the store: 2 to 64 chars, one case, no leading dot, no trailing hyphen, never a Windows device name.
 export const ID = /^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 export const FULL_SHA = /^[0-9a-f]{40}$|^[0-9a-f]{64}$/;
-const NAME = /^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$/;
+export const NAME = /^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$/;
 const VERSION = /^[\x21-\x7e]{1,64}$/;
 const UNSAFE_TEXT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 const UNSAFE_URL = /[\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
@@ -57,7 +57,7 @@ const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn
 export const descriptionRule = (v: unknown) => typeof v === 'string' && v.length > 0 && v.length <= 300 && v.trim().length > 0 && !UNSAFE_TEXT.test(v);
 
 // A relative path strictly inside the extension folder: no leading /, no Windows drive, no \, no trailing /, no empty/. /.. segments, no control or bidi chars.
-const inFolder = (v: unknown) =>
+export const inFolder = (v: unknown) =>
   typeof v === 'string'
   && v.length > 0
   && !UNSAFE_TEXT.test(v)
