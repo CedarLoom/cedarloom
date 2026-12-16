@@ -5,10 +5,12 @@
 // query of the caller's own shape, issues among its fields, goes through the repository provider's graphql. With cached, a read goes
 // by a conditional request, which a 304 answer, uncounted by GitHub, serves. Each operation throws the runner's error, with gh's
 // stderr, on a failed call. A state is OPEN or CLOSED.
-import type { ProviderStatus } from '../../core/registry.mts';
+import type { HostedProvider } from '../../core/registry.mts';
+import { GH_ENV } from '../repository/contract.mts';
 
-// The issue providers by name: whether each is experimental and whether the guard refuses its owner steps (guarded).
-export const ISSUE_PROVIDERS: Record<string, ProviderStatus> = { github: { experimental: false, guarded: true } };
+// The issue providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), and the variables
+// of its CLI.
+export const ISSUE_PROVIDERS: Record<string, HostedProvider> = { github: { experimental: false, guarded: true, env: GH_ENV } };
 
 // A text someone wrote: an issue's or pull request's body, or a comment. author: a login, null for a deleted account; association: the
 // author's tie to the repository (OWNER, MEMBER, COLLABORATOR, CONTRIBUTOR, NONE, ...); body: '' for none; at: when it was written, an
