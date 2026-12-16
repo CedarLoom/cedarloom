@@ -280,7 +280,6 @@ function retriedBranch(comments: Post[], self: string, n: number): string | unde
   const named = post?.body?.slice(RETRY.length).match(new RegExp(`${RETRY_BRANCH} \`([^\`]+)\``))?.[1];
   return named !== undefined && new RegExp(`^(?:feat|fix)/${n}-[a-z0-9-]+$`).test(named) ? named : undefined;
 }
-// A queued issue: its state, text, labels and the pull requests that close it.
 // The open issues that block issue n of repo, as owner/repo#number, read on every read: closing a blocker need not change the issue.
 export const openBlockers = (repo: string, n: number) => trackerOf(repo).blockers(repo, n, true).filter((b) => b.state === 'OPEN')
   .map((b) => `${b.repo}#${b.number}`);
