@@ -765,8 +765,9 @@ function readCredentials(box: SandboxProvider, repo: string, programs: string[],
     // get a token for GitHub's namesake. git exits 2 without an origin and 128 outside a repository; another failure names git's error.
     let url = '';
     try { url = git(repo, 'remote', 'get-url', 'origin'); } catch (e) {
-      const status = (e as { status?: number }).status;
-      if (status !== 2 && status !== 128) throw refuse(`workers.tokens.${name}: git could not read origin's URL: ${(e as Error).message.split('\n')[0] ?? ''}`);
+      const { status, stderr } = e as { status?: number; stderr?: string | Buffer };
+      const why = String(stderr ?? '').trim() || (e as Error).message;
+      if (status !== 2 && status !== 128) throw refuse(`workers.tokens.${name}: git could not read origin's URL: ${why.split('\n')[0] ?? ''}`);
     }
     const origin = url ? originMatch(url) : undefined;
     if (resolved.providers.repository !== 'github' || !origin || origin.links !== links('github')) throw refuse(`workers.tokens.${name}: the origin of ${repo} names no repository on the host gh asks, and the App's token is limited to it`);
