@@ -1,8 +1,8 @@
 // The open network of an srt job (srt.mts): a pass-through HTTP proxy on the host, which srt points the worker at (httpProxyPort), as
 // srt 0.0.83 has no open mode of its own; CedarLoom/cedarloom#1618 drops it once srt has one. It forwards CONNECT tunnels, HTTPS
-// and any other TCP, to any public host on any port, and answers every other request 501: plain HTTP is not forwarded. It resolves each host on the host, refuses one
-// with any address that is not public or lies on a network of this host's own, then connects to the address it checked. It binds
-// 127.0.0.1 alone and logs nothing of the traffic. The job's runner (plain.mts run) hosts it for the job's life; launch's probe gets
+// and any other TCP, to any public host on any port, and answers every other request 501: plain HTTP is not forwarded. It resolves
+// each host on the host, refuses one with any address that is not public or lies on a network of this host's own, then connects to
+// the addresses it checked, in turn. It binds 127.0.0.1 alone and logs nothing of the traffic. The job's runner (plain.mts run) hosts it for the job's life; launch's probe gets
 // one in a thread of its own (proxyThread).
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import { createServer } from 'node:http';
@@ -56,13 +56,13 @@ export function startProxy({ lookup = dnsLookup, blocked = NOT_PUBLIC, interface
     socket.on('error', () => socket.destroy());
     socket.setTimeout(ms, () => socket.destroy());
   };
-  // The address to connect to for host: its first, when every address it has is public; else null.
-  const checked = (host: string) => new Promise<string | null>((done) => {
+  // The addresses to connect to for host, in the resolver's order, when every address it has is public; else null.
+  const checked = (host: string) => new Promise<string[] | null>((done) => {
     lookup(host, { all: true, verbatim: true }, (error, found) => {
       const all = error ? [] : found;
       const own = ownNetworks(interfaces);
       const refused = (a: LookupAddress) => mapped.test(a.address) || [blocked, own].some((list) => list.check(a.address, a.family === 6 ? 'ipv6' : 'ipv4'));
-      done(all.length > 0 && !all.some(refused) ? all[0]!.address : null);
+      done(all.length > 0 && !all.some(refused) ? all.map((a) => a.address) : null);
     });
   });
 
@@ -84,20 +84,28 @@ export function startProxy({ lookup = dnsLookup, blocked = NOT_PUBLIC, interface
     if (!target || port < 1 || port > 65535) return refuse('400 Bad Request');
     const to = await checked((target[1] ?? target[2])!);
     if (!to) return refuse('403 Forbidden');
-    if (client.destroyed) return undefined;
-    const upstream = connect({ host: to, port });
-    keep(upstream, CONNECT_MS);
-    let opened = false;
-    upstream.once('connect', () => {
-      opened = true;
-      upstream.setTimeout(IDLE_MS);
-      client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
-      if (head.length) upstream.write(head);
-      upstream.pipe(client);
-      client.pipe(upstream);
-    });
-    upstream.once('close', () => (opened ? client.destroy() : refuse('502 Bad Gateway')));
-    client.once('close', () => upstream.destroy());
+    // Each checked address in turn, CONNECT_MS each, so a host whose first address this network cannot reach (IPv6 on an IPv4-only
+    // network) still opens on the next.
+    let upstream: Socket | null = null;
+    client.once('close', () => upstream?.destroy());
+    const attempt = (at: number) => {
+      if (client.destroyed) return;
+      const socket = connect({ host: to[at]!, port });
+      upstream = socket;
+      keep(socket, CONNECT_MS);
+      let opened = false;
+      socket.once('connect', () => {
+        opened = true;
+        socket.setTimeout(IDLE_MS);
+        client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+        if (head.length) socket.write(head);
+        socket.pipe(client);
+        client.pipe(socket);
+      });
+      socket.once('close', () => (opened ? client.destroy() : at + 1 < to.length ? attempt(at + 1) : refuse('502 Bad Gateway')));
+    };
+    attempt(0);
+    return undefined;
   });
   return new Promise((resolve, reject) => {
     server.once('error', reject);
