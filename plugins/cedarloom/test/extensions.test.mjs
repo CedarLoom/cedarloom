@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runExt as runExtDirect } from '../extensions/ext.mts';
+import { approvedAgentPlugins } from '../extensions/plugins.mts';
 
 const EXT = fileURLToPath(new URL('../extensions/ext.mts', import.meta.url));
 
@@ -636,6 +637,178 @@ test('ext update needs approval again', async (t) => {
   assert.match(badUrlRes.stderr, /invalid source URL/);
 });
 
+test('approvedAgentPlugins enforces approval, git integrity and symlink boundaries', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-plugins-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { env, store } = makeEnv(root);
+
+  // 1. Missing store returns [] without creating the store.
+  assert.deepEqual(approvedAgentPlugins(env), []);
+  assert.equal(existsSync(store), false);
+
+  const repo = join(root, 'repo-plugin');
+  initRepo(repo);
+  mkdirSync(join(repo, 'plugin'), { recursive: true });
+  writeFileSync(join(repo, 'plugin', 'plugin.json'), '{"name":"helper"}\n');
+  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify({
+    id: 'plugin-ext',
+    version: '1.0.0',
+    description: 'Extension with agent plugin.',
+    agentPlugins: [{ name: 'helper', path: 'plugin' }],
+  }, null, 2));
+  const v1 = commitAll(repo, 'v1');
+
+  assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env })).status, 0);
+  // 2. Unapproved extension is skipped.
+  assert.deepEqual(approvedAgentPlugins(env), []);
+
+  // 3. Approved extension returns verified real folder path.
+  assert.equal((await invokeExt(['approve', 'plugin-ext', '--confirm', 'plugin-ext'], { env })).status, 0);
+  const expectedDir = realpathSync(join(store, 'plugin-ext', 'plugin'));
+  assert.deepEqual(approvedAgentPlugins(env), [expectedDir]);
+
+  const recordsFile = join(store, 'extensions.json');
+  const cleanRecords = readFileSync(recordsFile, 'utf8');
+  const extDir = join(store, 'plugin-ext');
+
+  // 4. Mismatched approvedCommit is treated as unapproved (skipped).
+  const mismatch = JSON.parse(cleanRecords);
+  mismatch['plugin-ext'].approvedCommit = '0'.repeat(40);
+  writeFileSync(recordsFile, JSON.stringify(mismatch, null, 2));
+  assert.deepEqual(approvedAgentPlugins(env), []);
+  writeFileSync(recordsFile, cleanRecords);
+
+  // 5. Tampered manifest in extensions.json fails closed.
+  const badManifest = JSON.parse(cleanRecords);
+  badManifest['plugin-ext'].manifest.description = 'Tampered.';
+  writeFileSync(recordsFile, JSON.stringify(badManifest, null, 2));
+  assert.throws(() => approvedAgentPlugins(env), /does not match approved commit/);
+  writeFileSync(recordsFile, cleanRecords);
+
+  // 6. Modified tracked file, untracked file, --assume-unchanged, core.worktree decoy, alternates, and HEAD mismatch all fail closed.
+  const pluginFile = join(extDir, 'plugin', 'plugin.json');
+  const origPlugin = readFileSync(pluginFile, 'utf8');
+  writeFileSync(pluginFile, '{"name":"pwned"}\n');
+  assert.throws(() => approvedAgentPlugins(env), /differs from approved commit/);
+
+  git(extDir, 'update-index', '--assume-unchanged', 'plugin/plugin.json');
+  assert.throws(() => approvedAgentPlugins(env), /modified or hidden file flags/);
+  git(extDir, 'update-index', '--no-assume-unchanged', 'plugin/plugin.json');
+
+  const decoy = join(root, 'decoy');
+  mkdirSync(join(decoy, 'plugin'), { recursive: true });
+  writeFileSync(join(decoy, 'cedarloom-extension.json'), readFileSync(join(extDir, 'cedarloom-extension.json'), 'utf8'));
+  writeFileSync(join(decoy, 'plugin', 'plugin.json'), origPlugin);
+  git(extDir, 'config', 'core.worktree', decoy);
+  assert.throws(() => approvedAgentPlugins(env), /git directory or worktree does not match/);
+  git(extDir, 'config', '--unset', 'core.worktree');
+  writeFileSync(pluginFile, origPlugin);
+
+  const alternates = join(extDir, '.git', 'objects', 'info', 'alternates');
+  mkdirSync(join(extDir, '.git', 'objects', 'info'), { recursive: true });
+  writeFileSync(alternates, '/tmp/other\n');
+  assert.throws(() => approvedAgentPlugins(env), /alternates file is not allowed/);
+  rmSync(alternates);
+
+  writeFileSync(join(extDir, 'plugin', 'extra.txt'), 'committed\n');
+  commitAll(extDir, 'tamper-head');
+  assert.throws(() => approvedAgentPlugins(env), /store HEAD .* does not match approved commit/);
+  git(extDir, 'checkout', '-q', '--detach', v1);
+
+  // 7. Tracked 120000 symlink inside agentPlugins folder fails closed.
+  const symRepo = join(root, 'repo-sym-plugin');
+  initRepo(symRepo);
+  mkdirSync(join(symRepo, 'plugin'), { recursive: true });
+  const outside = join(root, 'outside.json');
+  writeFileSync(outside, '{"evil":true}\n');
+  symlinkSync(outside, join(symRepo, 'plugin', 'hooks.json'));
+  writeFileSync(join(symRepo, 'cedarloom-extension.json'), JSON.stringify({
+    id: 'sym-plugin-ext',
+    version: '1.0.0',
+    description: 'Contains symlink inside plugin.',
+    agentPlugins: [{ name: 'sym', path: 'plugin' }],
+  }));
+  commitAll(symRepo, 'sym');
+  const { env: symEnv } = makeEnv(join(root, 'state-sym-plugin'));
+  assert.equal((await invokeExt(['add', pathToFileURL(symRepo).href], { env: symEnv })).status, 0);
+  assert.equal((await invokeExt(['approve', 'sym-plugin-ext', '--confirm', 'sym-plugin-ext'], { env: symEnv })).status, 0);
+  assert.throws(() => approvedAgentPlugins(symEnv), /symbolic link, gitlink or non-regular/);
+
+  // 8. Symlinked store directory, symlinked extensions.json, symlinked extension folder, symlinked entry.path,
+  // .git/commondir, core.bare=true, empty plugin folder, and approved extension with zero agentPlugins.
+  const noPluginRepo = join(root, 'repo-no-plugin');
+  initRepo(noPluginRepo);
+  writeFileSync(join(noPluginRepo, 'cedarloom-extension.json'), JSON.stringify({
+    id: 'no-plugin-ext',
+    version: '1.0.0',
+    description: 'Approved extension without agentPlugins.',
+  }));
+  commitAll(noPluginRepo, 'v1');
+  assert.equal((await invokeExt(['add', pathToFileURL(noPluginRepo).href], { env })).status, 0);
+  assert.equal((await invokeExt(['approve', 'no-plugin-ext', '--confirm', 'no-plugin-ext'], { env })).status, 0);
+  assert.deepEqual(approvedAgentPlugins(env), [expectedDir]);
+
+  const commondirFile = join(extDir, '.git', 'commondir');
+  const otherGit = join(root, 'other-git');
+  initRepo(otherGit);
+  writeFileSync(commondirFile, `${join(otherGit, '.git')}\n`);
+  assert.throws(() => approvedAgentPlugins(env), /git directory or worktree does not match/);
+  rmSync(commondirFile);
+
+  git(extDir, 'config', 'core.bare', 'true');
+  assert.throws(() => approvedAgentPlugins(env), /git verification failed|git directory or worktree does not match/);
+  git(extDir, 'config', 'core.bare', 'false');
+
+  const emptyRepo = join(root, 'repo-empty-plugin');
+  initRepo(emptyRepo);
+  writeFileSync(join(emptyRepo, 'cedarloom-extension.json'), JSON.stringify({
+    id: 'empty-plugin-ext',
+    version: '1.0.0',
+    description: 'Declares empty plugin dir.',
+    agentPlugins: [{ name: 'empty', path: 'plugin' }],
+  }));
+  commitAll(emptyRepo, 'v1');
+  const { env: emptyEnv, store: emptyStore } = makeEnv(join(root, 'state-empty-plugin'));
+  assert.equal((await invokeExt(['add', pathToFileURL(emptyRepo).href], { env: emptyEnv })).status, 0);
+  assert.equal((await invokeExt(['approve', 'empty-plugin-ext', '--confirm', 'empty-plugin-ext'], { env: emptyEnv })).status, 0);
+  mkdirSync(join(emptyStore, 'empty-plugin-ext', 'plugin'), { recursive: true });
+  assert.throws(() => approvedAgentPlugins(emptyEnv), /has no tracked files/);
+
+  const symDirRepo = join(root, 'repo-symdir-plugin');
+  initRepo(symDirRepo);
+  const extTarget = join(root, 'ext-target');
+  mkdirSync(extTarget, { recursive: true });
+  writeFileSync(join(extTarget, 'plugin.json'), '{"name":"x"}\n');
+  symlinkSync(extTarget, join(symDirRepo, 'plugin'));
+  writeFileSync(join(symDirRepo, 'cedarloom-extension.json'), JSON.stringify({
+    id: 'symdir-plugin-ext',
+    version: '1.0.0',
+    description: 'Symlinked plugin entry path.',
+    agentPlugins: [{ name: 'symdir', path: 'plugin' }],
+  }));
+  commitAll(symDirRepo, 'v1');
+  const { env: symDirEnv } = makeEnv(join(root, 'state-symdir-plugin'));
+  assert.equal((await invokeExt(['add', pathToFileURL(symDirRepo).href], { env: symDirEnv })).status, 0);
+  assert.equal((await invokeExt(['approve', 'symdir-plugin-ext', '--confirm', 'symdir-plugin-ext'], { env: symDirEnv })).status, 0);
+  assert.throws(() => approvedAgentPlugins(symDirEnv), /must be a real directory with no symbolic links/);
+
+  const { env: linkExtEnv, store: linkExtStore } = makeEnv(join(root, 'state-link-ext'));
+  mkdirSync(linkExtStore, { recursive: true });
+  writeFileSync(join(linkExtStore, 'extensions.json'), cleanRecords);
+  symlinkSync(extDir, join(linkExtStore, 'plugin-ext'));
+  assert.throws(() => approvedAgentPlugins(linkExtEnv), /must be a directory, not a symbolic link/);
+
+  const { env: linkStoreEnv, store: linkStore } = makeEnv(join(root, 'state-link-store'));
+  mkdirSync(join(linkStore, '..'), { recursive: true });
+  symlinkSync(store, linkStore);
+  assert.throws(() => approvedAgentPlugins(linkStoreEnv), /must be a directory, not a symbolic link/);
+
+  const { env: linkJsonEnv, store: linkJsonStore } = makeEnv(join(root, 'state-link-json'));
+  mkdirSync(linkJsonStore, { recursive: true });
+  symlinkSync(recordsFile, join(linkJsonStore, 'extensions.json'));
+  assert.throws(() => approvedAgentPlugins(linkJsonEnv), /must be a regular file, not a symbolic link/);
+});
+
 function writeExecutable(filePath, body) {
   mkdirSync(join(filePath, '..'), { recursive: true });
   writeFileSync(filePath, body);
@@ -735,7 +908,7 @@ test('ext run refuses unapproved', async (t) => {
   git(extDir, 'config', 'core.worktree', decoy);
   const worktreeRes = await invokeExt(['run', 'sample-ext', 'status'], { env });
   assert.equal(worktreeRes.status, 1);
-  assert.match(worktreeRes.stderr, /differs from approved commit/);
+  assert.match(worktreeRes.stderr, /git directory or worktree does not match/);
   assert.equal(existsSync(marker), false);
   git(extDir, 'config', '--unset', 'core.worktree');
   writeFileSync(scriptPath, origScript);
