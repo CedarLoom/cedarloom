@@ -21,6 +21,7 @@ const stagedKey = (path, key) => {
 
 const PLAIN = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
 const PLUGIN = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
+const { runEnv } = await import('../providers/session/plain.mts');
 const { srt, srtSettings } = await import('../providers/sandbox/srt.mts');
 const { startProxy } = await import('../providers/sandbox/proxy.mts');
 const MAC = process.platform === 'darwin';
@@ -371,7 +372,7 @@ test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\
   assert.deepEqual(readdirSync(elsewhere), ['kept']);
 });
 
-test('sandbox: srt forwards JIRA_EMAIL alongside JIRA_URL and configured JIRA_API_TOKEN while dropping host tokens and local config directories', (t) => {
+test('sandbox: Jira worker identity forwards JIRA_EMAIL alongside JIRA_URL and configured JIRA_API_TOKEN while dropping host tokens and local config directories', (t) => {
   const { root, clone, bin, brief, plain } = setup();
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const { id, dir, worktree } = cloneJob(join(root, 'state'), clone);
@@ -400,6 +401,9 @@ test('sandbox: srt forwards JIRA_EMAIL alongside JIRA_URL and configured JIRA_AP
   const empty = srt.wrap({ file: cli, args: [], env: { ...host, JIRA_EMAIL: '' } }, job, WRAP_TOKENS).env;
   assert.equal(Object.hasOwn(empty, 'JIRA_EMAIL'), false);
   assert.equal(Object.hasOwn(empty, 'JIRA_API_TOKEN'), false);
+  // plain.mts runEnv keeps JIRA_URL and JIRA_EMAIL for boxEnv and rejects host tokens and local config directories before srtEnv runs.
+  assert.deepEqual(['JIRA_URL', 'JIRA_EMAIL'].map(runEnv), [true, true]);
+  assert.deepEqual(['JIRA_API_TOKEN', 'GH_CONFIG_DIR', 'GLAB_CONFIG_DIR', 'AZURE_CONFIG_DIR'].map(runEnv), [false, false, false, false]);
   // Through plain.mts start -> runEnv -> boxEnv -> probe -> srt.wrap -> srtEnv end-to-end.
   const probeSrt = fakeSrt(join(root, 'probe-srt'), '0.0.83');
   const probeEnv = join(root, 'probe-env.json');
