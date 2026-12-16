@@ -48,7 +48,7 @@ import { choiceOf, type Taken } from './choices.mts';
 import { areasOf, enabledOf, limitsOf, priorityOf, sessionOf, type OwnerAsk, scopeRoom, startInOrder, type Limits, type Priority, type Scope, type Start, type Watch } from './order.mts';
 import { ENTRY, queued, resolve, type QueueEdit } from './queue.mts';
 import { criticalIssue, filesOf, inAreas, paths, pick, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
-import { runsOf, supervise, took } from './supervisor.mts';
+import { PLANNED_REASONS, runsOf, supervise, took, type PlannedReason } from './supervisor.mts';
 import { load, manager, unload } from './service.mts';
 import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps, VALUE, type Cap, type Caps } from './caps.mts';
 import { CAPS as DEFAULT_CAPS, capsOf, measure as usageOf, NAMES, onOf, stallOf, type Metric, type Metrics } from './metrics.mts';
@@ -179,7 +179,7 @@ const PULLS = join(DIR, 'pulls.json'), RUN_HEADS = join(DIR, 'run-heads.json');
 // The salvage folders (providers/session/salvage.mts), one per job, in the CedarLoom state folder; CLEAN_NOW asks the running watcher
 // for its cleanup at its next poll (clean).
 const SALVAGE = join(DIR, '..', 'salvage'), CLEAN_NOW = join(DIR, 'clean-now');
-const JOBS = join(DIR, 'jobs.json'), WATCHER = join(DIR, 'watcher.json'), ALERTS = join(DIR, 'alerts.json'), SCHEDULES = join(DIR, 'schedules.json'), TASKS = join(DIR, 'tasks.jsonl'), CHOICES = join(DIR, 'choices.jsonl');
+const JOBS = join(DIR, 'jobs.json'), WATCHER = join(DIR, 'watcher.json'), STOP_REASON = join(DIR, 'stop-reason.json'), ALERTS = join(DIR, 'alerts.json'), SCHEDULES = join(DIR, 'schedules.json'), TASKS = join(DIR, 'tasks.jsonl'), CHOICES = join(DIR, 'choices.jsonl');
 const DATA = process.env['XDG_DATA_HOME'];
 const CLONES = join(DATA && isAbsolute(DATA) ? DATA : join(homedir(), '.local', 'share'), 'cedarloom', 'clones');
 
@@ -4274,11 +4274,45 @@ function writePulls(cfg: Config, repos: [string, string | undefined][], polled: 
 // notes.json at a watcher's start, empty, and after each of its polls.
 const writeNotes = () => { try { writeJson(NOTES, [...notes.values()]); } catch (e) { log(`notes.json not written: ${message(e)}`, 'error'); } };
 
+// Planned stop intent written before SIGTERM so the watcher records why a planned run ended (stop, update, restart, handover, shutdown).
+type StopIntent = { reason: PlannedReason; pids: number[]; at: string };
+const isStopIntent = (v: unknown): v is StopIntent =>
+  Boolean(v && typeof v === 'object' && !Array.isArray(v)
+    && (PLANNED_REASONS as readonly string[]).includes(String((v as StopIntent).reason))
+    && Array.isArray((v as StopIntent).pids) && (v as StopIntent).pids.every((p) => typeof p === 'number'));
+const readStopIntent = (pids: number[]): StopIntent | null => {
+  try {
+    const doc = readJson<unknown>(STOP_REASON, null);
+    return isStopIntent(doc) && doc.pids.some((p) => pids.includes(p)) ? doc : null;
+  } catch { return null; }
+};
+const writeStopIntent = (reason: PlannedReason, pids: number[]) => {
+  try { writeJson(STOP_REASON, { reason, pids, at: new Date().toISOString() }); } catch { /* best effort */ }
+};
+const clearStopIntent = (pids: number[]) => {
+  try {
+    if (!readStopIntent(pids)) return;
+    unlinkSync(STOP_REASON);
+  } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+};
+const takeStopIntent = (pids: number[]): PlannedReason | null => {
+  const intent = readStopIntent(pids);
+  if (!intent) return null;
+  try { unlinkSync(STOP_REASON); } catch { /* already gone */ }
+  return intent.reason;
+};
+
 async function run(level: LogLevel) {
   logAt(level);
   // Its supervisor names itself and when it started, and is recorded only while it is still the parent: an orphan's parent is another process.
   const [named = '', supAt = ''] = (process.env[SUPERVISOR] ?? '').split(' ');
   const sup = Number(named);
+  const selfPids = [process.pid, ...(sup === process.ppid ? [sup] : [])];
+  // Drop any leftover stop intent from a previous process while keeping one already targeting this run or its supervisor.
+  try {
+    const existing = readJson<unknown>(STOP_REASON, null);
+    if (existing !== null && (!isStopIntent(existing) || !existing.pids.some((p) => selfPids.includes(p)))) unlinkSync(STOP_REASON);
+  } catch { /* absent or unreadable */ }
   const self: Watcher = { pid: process.pid, started: startTime(process.pid) ?? '', at: new Date().toISOString(), level, ...(sup === process.ppid ? { supervisor: { pid: sup, started: startTime(sup) ?? '', at: supAt } } : {}) };
   // One line for every end the process sees (all but SIGKILL and a power loss), in the log at every level but off and in watcher.json
   // for `status`.
@@ -4292,8 +4326,12 @@ async function run(level: LogLevel) {
   process.on('exit', (code) => end(`exit code ${code}`));
   // Before Node prints the stack and exits; an unhandled rejection arrives here too.
   process.on('uncaughtExceptionMonitor', (e, origin) => end(`${origin === 'unhandledRejection' ? 'unhandled rejection' : 'uncaught exception'}: ${message(e instanceof Error ? e : new Error(String(e)))}`));
-  // The polls run synchronously, so a signal ends the watcher between two of them.
-  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => { end(`signal ${signal}`); process.exit(0); });
+  // The polls run synchronously, so a signal ends the watcher between two of them. Only SIGTERM carries a planned stop intent.
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => {
+    const planned = signal === 'SIGTERM' ? takeStopIntent(selfPids) : null;
+    end(planned ? `planned (${planned})` : `signal ${signal}`);
+    process.exit(0);
+  });
   const wake = waker();
   const probe = prober((repo, numbers) => repositoryOf(repo).pullRequestDigest(repo, numbers), (line) => log(line, 'warn'), budget.paused);
   const memory: Memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), sessionSeen: new Map(), machine: { incident: null } };
@@ -4381,9 +4419,14 @@ async function superviseWatcher(level: LogLevel) {
   };
   process.on('exit', (code) => end(`exit code ${code}`));
   // Set before the watcher starts: until then a signal only keeps it from starting. The supervisor ends once its watcher has.
+  // Under a user service manager (launchd or systemd), an unplanned SIGTERM to the supervisor is a machine shutdown or service stop.
   let stopped = false;
   let stop = () => { stopped = true; };
-  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => { end(`signal ${signal}`); stop(); });
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => {
+    if (signal === 'SIGTERM' && process.env['CEDARLOOM_SERVICE'] && !readStopIntent([process.pid])) writeStopIntent('shutdown', [process.pid]);
+    end(`signal ${signal}`);
+    stop();
+  });
   // A watcher whose supervisor was killed runs on, and the service's manager started this one: two watchers would poll at once.
   const before = readJson<Watcher | null>(WATCHER, null);
   const left = isUp(before) ? before : null;
@@ -4395,18 +4438,24 @@ async function superviseWatcher(level: LogLevel) {
     writeJson(WATCHER, { ...(w?.polled === undefined ? {} : { polled: w.polled }), ...kept, supervisor: { pid: process.pid, started: startTime(process.pid) ?? '', at }, level });
   };
   record();
-  if (left) {
-    log(`supervisor: the watcher ${left.pid} of an ended supervisor runs; it ends after its poll, then this supervisor starts the watcher`, 'error');
-    try { process.kill(left.pid, 'SIGTERM'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e; }
-    while (!stopped && isUp(left)) await new Promise((resolve) => setTimeout(resolve, 1000));
-    if (stopped) return;
-    // Its end wrote watcher.json.
-    record();
+  try {
+    if (left) {
+      log(`supervisor: the watcher ${left.pid} of an ended supervisor runs; it ends after its poll, then this supervisor starts the watcher`, 'error');
+      writeStopIntent('handover', [left.pid]);
+      try { process.kill(left.pid, 'SIGTERM'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e; }
+      while (!stopped && isUp(left)) await new Promise((resolve) => setTimeout(resolve, 1000));
+      clearStopIntent([left.pid]);
+      if (stopped) return;
+      // Its end wrote watcher.json.
+      record();
+    }
+    const s = supervise(process.execPath, [SELF, 'run', level], (line) => log(line, 'error'), undefined, () => `, ${alive()}`);
+    stop = s.stop;
+    const gaveUp = await s.done;
+    if (gaveUp) try { writeJson(WATCHER, { ...readJson<Watcher>(WATCHER, {}), ended: stamp('error', escaped(gaveUp)) }); } catch { /* the log holds it */ }
+  } finally {
+    clearStopIntent([process.pid]);
   }
-  const s = supervise(process.execPath, [SELF, 'run', level], (line) => log(line, 'error'), undefined, () => `, ${alive()}`);
-  stop = s.stop;
-  const gaveUp = await s.done;
-  if (gaveUp) try { writeJson(WATCHER, { ...readJson<Watcher>(WATCHER, {}), ended: stamp('error', escaped(gaveUp)) }); } catch { /* the log holds it */ }
 }
 
 // The permission modes in which a worker runs unattended, asking nobody before it acts.
@@ -4456,13 +4505,15 @@ function start(debug: boolean) {
 // after STOP_WAIT. Without kill a watcher still in its poll is left to end after it (`ending`): a kill mid-poll can leave a worker
 // started but not yet in jobs.json. Unloads the service start wrote (service.mts); a manager that fails it is named in service, and the
 // rest still runs.
-function endWatcher(kill: boolean): { watcher: 'not running' | 'stopped' | 'ending'; service?: string } {
+function endWatcher(kill: boolean, reason: PlannedReason): { watcher: 'not running' | 'stopped' | 'ending'; service?: string } {
   let service: string | undefined;
   const unloaded = () => { try { unload(DIR); } catch (e) { service = `not unloaded: ${message(e)}`; process.exitCode = 1; } };
   const ended = (watcher: 'not running' | 'stopped' | 'ending') => ({ watcher, ...(service === undefined ? {} : { service }) });
   const w = readJson<Watcher | null>(WATCHER, null);
   const first = lead(w);
   if (!w || !first) { unloaded(); return ended('not running'); }
+  const pids = [w.supervisor?.pid, w.pid].filter((p): p is number => typeof p === 'number');
+  writeStopIntent(reason, pids);
   // A watcher that ends between the check and the signal is no error.
   const signal = (pid: number, name: NodeJS.Signals) => { try { process.kill(pid, name); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e; } };
   signal(first.pid, 'SIGTERM');
@@ -4471,26 +4522,35 @@ function endWatcher(kill: boolean): { watcher: 'not running' | 'stopped' | 'endi
   // After the wait, so the manager has no supervisor to signal once the watcher ended; one still waiting for its watcher's poll gets
   // the manager's SIGTERM and SIGKILL, which leave that watcher running. Before a kill, which the manager would answer with a restart.
   unloaded();
-  if (!lead(w)) return ended('stopped');
+  if (!lead(w)) { clearStopIntent(pids); return ended('stopped'); }
   if (!kill) return ended('ending');
   // The supervisor first, so it starts nothing more; the record read again names a watcher that started after the first read.
-  for (const p of [w.supervisor, w, readJson<Watcher | null>(WATCHER, null)]) if (isUp(p)) signal(p.pid, 'SIGKILL');
+  const current = readJson<Watcher | null>(WATCHER, null);
+  const aliveWatcher = isUp(current) ? current : isUp(w) ? w : null;
+  for (const p of [w.supervisor, w, current]) if (isUp(p)) signal(p.pid, 'SIGKILL');
   // Its children (a GitHub call, a `podman machine start`) outlive a killed watcher: they run in the process group of the supervisor,
   // whose id is its process id (start's detached spawn, or the service manager's).
   try { process.kill(-(w.supervisor ?? first).pid, 'SIGTERM'); } catch { /* none left, or no process groups (Windows) */ }
+  clearStopIntent(pids);
+  if (aliveWatcher) {
+    const elapsed = aliveWatcher.at ? Math.max(0, Date.now() - Date.parse(aliveWatcher.at)) : 0;
+    const line = stamp('error', escaped(`ended: planned (${reason}) after ${took(elapsed)}, ${alive()}`));
+    try { appendFileSync(join(DIR, 'watcher.log'), `${line}\n`); } catch { /* best effort */ }
+    try { writeJson(WATCHER, { ...(current ?? w), ended: line }); } catch { /* the log holds it */ }
+  }
   return ended('stopped');
 }
 
-// The watcher alone, for `cedarloom update`: its workers keep running, and the next start reads them from jobs.json. Exits 1 while it
-// still ends its poll, or when the service was not unloaded.
-function end() {
-  const out = endWatcher(false);
+// The watcher alone, for `cedarloom update` and restarts: its workers keep running, and the next start reads them from jobs.json.
+// Exits 1 while it still ends its poll, or when the service was not unloaded.
+function end(reason: PlannedReason = 'restart') {
+  const out = endWatcher(false, reason);
   if (out.watcher === 'ending') process.exitCode = 1;
   return out;
 }
 
 function stop() {
-  const { watcher, service } = endWatcher(true);
+  const { watcher, service } = endWatcher(true, 'stop');
   // A provider that cannot stop a worker (one that names a thread to stop in its app, say) fails: the others still get stopped.
   const notStopped: { job: string; repo: string; pr?: number; message: string }[] = [];
   const { jobs } = readJobs();
@@ -4739,7 +4799,7 @@ function clones(input: string): Record<string, { clone: string; cloned: boolean 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
 if (isMain()) {
   const [command = '', ...rest] = process.argv.slice(2);
-  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | ${CAP_USAGE} | ${QUEUE_USAGE} | ${TAKE_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | clean [--dry-run]`);
+  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end [--reason <restart|update|stop|shutdown>] | status | resources [--since <t>] | list | poll | ${CAP_USAGE} | ${QUEUE_USAGE} | ${TAKE_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | clean [--dry-run]`);
   // The log level start passes on to the supervisor and the supervisor to the watcher; without one, the user config's watch.logLevel.
   const level = () => {
     if (!rest.length) return loader([]).watch.logLevel;
@@ -4747,11 +4807,17 @@ if (isMain()) {
     if (rest.length !== 1 || !(LEVELS as readonly string[]).includes(l)) throw usage;
     return l as LogLevel;
   };
+  const endReason = (): PlannedReason => {
+    if (!rest.length) return 'restart';
+    if (rest.length === 2 && rest[0] === '--reason' && ['restart', 'update', 'stop', 'shutdown'].includes(rest[1] ?? '')) return rest[1] as PlannedReason;
+    throw usage;
+  };
   try {
-    const commands: Record<string, () => unknown> = { stop, end, status, resources, list, poll: wakeNow };
+    const commands: Record<string, () => unknown> = { stop, status, resources, list, poll: wakeNow };
     if (command === 'run') await run(level());
     else if (command === 'supervise') await superviseWatcher(level());
     else if (command === 'start' && (!rest.length || (rest.length === 1 && rest[0] === '--debug'))) console.log(JSON.stringify(start(rest.length === 1)));
+    else if (command === 'end') console.log(JSON.stringify(end(endReason())));
     else if (command === 'cap' && rest.length === 2) console.log(JSON.stringify(capCommand(rest[0] ?? '', rest[1] ?? '')));
     else if (command === 'queue') console.log(JSON.stringify(queueCommand(rest)));
     else if ((command === 'take' || command === 'release') && rest.length === 1) console.log(JSON.stringify(takeCommand(command, rest[0] ?? '')));

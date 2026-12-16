@@ -12,20 +12,37 @@ export const took = (ms: number) => { const s = Math.round(ms / 1000); return s 
 
 // What follows an end's cause in its line: how long the run took, then the workers alive and the restart.
 const AFTER = /^(.*) after \d+(?:\.\d)? (?:s|min|h)(?:, .*)?$/;
+// A planned end's cause: planned (<reason>), written by the watcher before a planned exit.
+const PLANNED = /^planned \(([^)]+)\)$/;
+
+// Planned stop reasons recorded in watcher.log before exit.
+export const PLANNED_REASONS = ['stop', 'update', 'restart', 'handover', 'shutdown', 'no work'] as const;
+export type PlannedReason = (typeof PLANNED_REASONS)[number];
+
+export type WatcherRun = { start: string; end: string | null; cause: string | null; planned: boolean | null };
 
 // The watcher's runs of the 7 days before now in the log text, oldest first: each from its started line to its first end line, its
-// own ended line or the supervisor's watcher ended line, with that end's cause. End and cause are null while it runs (running: the
-// last run), and for a run whose end no line holds (a SIGKILL of both, a power loss), which the window takes as ended at its last line.
-export function runsOf(text: string, now: number, running: boolean) {
-  const runs: { start: string; end: string | null; cause: string | null }[] = [];
+// own ended line or the supervisor's watcher ended line, with that end's cause and whether it was planned. End, cause and planned are
+// null while it runs (running: the last run); a run whose end no line holds (a SIGKILL of both, a power loss) has end and cause null,
+// planned false, and the window takes it as ended at its last line.
+export function runsOf(text: string, now: number, running: boolean): WatcherRun[] {
+  const runs: WatcherRun[] = [];
   const last: string[] = [];
   for (const line of text.split('\n')) {
     const p = parsed(line);
-    if (p?.text === 'started') runs.push({ start: p.at, end: null, cause: null });
+    if (p?.text === 'started') runs.push({ start: p.at, end: null, cause: null, planned: null });
     const run = runs.at(-1);
     if (!p || !run) continue;
     last[runs.length - 1] = p.at;
-    if (run.end === null && (p.key === 'ended' || p.key === 'watcher ended')) Object.assign(run, { end: p.at, cause: AFTER.exec(p.said)?.[1] ?? p.said });
+    if (run.end === null && (p.key === 'ended' || p.key === 'watcher ended')) {
+      const raw = AFTER.exec(p.said)?.[1] ?? p.said;
+      const reason = p.key === 'ended' ? PLANNED.exec(raw)?.[1] : undefined;
+      Object.assign(run, { end: p.at, cause: reason ?? raw, planned: reason !== undefined });
+    }
+  }
+  for (let i = 0; i < runs.length; i++) {
+    const run = runs[i];
+    if (run && run.end === null && !(running && i === runs.length - 1)) run.planned = false;
   }
   const until = (i: number) => (runs[i]?.end ?? (running && i === runs.length - 1 ? null : last[i])) ?? new Date(now).toISOString();
   return runs.filter((_, i) => Date.parse(until(i)) >= now - 7 * 24 * 60 * MINUTE);
