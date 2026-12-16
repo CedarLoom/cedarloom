@@ -3,7 +3,6 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   appendFileSync,
-  chmodSync,
   closeSync,
   constants,
   fstatSync,
@@ -428,13 +427,18 @@ test('journal: recordArtifact enforces O_NOFOLLOW, regular-file check, 5 MiB cap
   assert.equal(res2.artifactPath, res1.artifactPath);
 
   // Existing destination with non-0400 permissions fails closed on EEXIST even with identical content.
-  chmodSync(res1.artifactPath, 0o600);
-  assert.throws(() => recordArtifact(runId, { sourcePath: regular, name: 'note.txt', kind: 'log', id: 'a-mode' }, { env }));
+  const modeSrc = join(root, 'mode.txt');
+  writeFileSync(modeSrc, 'mode check payload\n');
+  const modeSha = createHash('sha256').update('mode check payload\n').digest('hex');
+  writeFileSync(join(artifactsDir(runId, env), `${modeSha}-mode.txt`), 'mode check payload\n', { flag: 'wx', mode: 0o600 });
+  assert.throws(() => recordArtifact(runId, { sourcePath: modeSrc, name: 'mode.txt', kind: 'log', id: 'a-mode' }, { env }));
 
   // Tampered existing artifact at destination fails closed on EEXIST digest check even when 0o400.
-  writeFileSync(res1.artifactPath, 'tampered!\n');
-  chmodSync(res1.artifactPath, 0o400);
-  assert.throws(() => recordArtifact(runId, { sourcePath: regular, name: 'note.txt', kind: 'log', id: 'a3' }, { env }));
+  const tamperSrc = join(root, 'tamper.txt');
+  writeFileSync(tamperSrc, 'expected payload\n');
+  const tamperSha = createHash('sha256').update('expected payload\n').digest('hex');
+  writeFileSync(join(artifactsDir(runId, env), `${tamperSha}-tamper.txt`), 'tampered!\n', { flag: 'wx', mode: 0o400 });
+  assert.throws(() => recordArtifact(runId, { sourcePath: tamperSrc, name: 'tamper.txt', kind: 'log', id: 'a3' }, { env }));
 
   // Ended run refuses recordArtifact without creating new artifact files.
   appendEvent(runId, { event: 'run.ended', outcome: 'done' }, { env });
