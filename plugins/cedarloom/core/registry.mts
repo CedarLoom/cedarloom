@@ -1,5 +1,6 @@
 // The provider registry (docs/decisions/0009-providers-by-capability.md): the core's one lookup of a provider by its capability and
 // name. Each capability's folder in providers/ owns its list of names.
+import { createRequire } from 'node:module';
 import { isAbsolute } from 'node:path';
 import { AGENTS } from '../providers/agent/contract.mts';
 import { ISSUE_PROVIDERS, type IssueProvider } from '../providers/issues/contract.mts';
@@ -52,11 +53,26 @@ export const unguarded = (providers: Record<Hosted, string>) => {
 const LOOKUP = { session: command };
 export const provider = (capability: keyof typeof LOOKUP, name: string) => LOOKUP[capability](name);
 
-// The repository and issue providers by name, each made over a runner of its tool.
-const HOSTS: { repository: Record<string, (run: Run) => RepositoryProvider>; issues: Record<string, (run: Run) => IssueProvider> } = { repository: { github }, issues: { github: githubIssues } };
+// The repository and issue providers by name, each made over a runner of its tool. Experimental issue providers load lazily on demand
+// so commands and hooks on the default GitHub provider do not parse and strip every optional provider module at startup.
+const load = createRequire(import.meta.url);
+const lazyIssues = (file: string, key: string) => (run?: Run): IssueProvider =>
+  (load(file) as Record<string, (run?: Run) => IssueProvider>)[key]!(run);
+const HOSTS: { repository: Record<string, (run?: Run) => RepositoryProvider>; issues: Record<string, (run?: Run) => IssueProvider> } = {
+  repository: { github: (run = budget) => github(run) },
+  issues: {
+    github: (run = budget) => githubIssues(run),
+    linear: lazyIssues('../providers/issues/linear.mts', 'linearIssues'),
+    jira: lazyIssues('../providers/issues/jira.mts', 'jiraIssues'),
+    gitlab: lazyIssues('../providers/issues/gitlab.mts', 'gitlabIssues'),
+    gitea: lazyIssues('../providers/issues/gitea.mts', 'giteaIssues'),
+    forgejo: lazyIssues('../providers/issues/gitea.mts', 'forgejoIssues'),
+    azure: lazyIssues('../providers/issues/azure.mts', 'azureIssues'),
+  },
+};
 const LINKS: Record<string, RepositoryLinks> = { github: githubLinks };
 const PROGRAMS: Record<string, () => string | undefined> = { github: ghProgram };
-const made = <P,>(capability: Hosted, makers: Record<string, (run: Run) => P>, name: string, run: Run) => {
+const made = <P,>(capability: Hosted, makers: Record<string, (run?: Run) => P>, name: string, run?: Run) => {
   status(capability, name);
   const make = Object.hasOwn(makers, name) ? makers[name] : undefined;
   if (!make) throw new Error(`${capability}: ${name} has no provider`);
@@ -74,9 +90,18 @@ export const hostProgram = (capability: Hosted, name: string): string | undefine
   status(capability, name);
   return Object.hasOwn(PROGRAMS, name) ? PROGRAMS[name]!() : undefined;
 };
-// The repository and issue providers names picks, as a repository's config gives them, over run: by default the watcher's one API
-// budget, a script's own runner or a test's otherwise. Throws on a name the capability does not know.
-export const hosted = (names: Record<Hosted, string>, run: Run = budget) => ({ repository: made('repository', HOSTS.repository, names.repository, run), issues: made('issues', HOSTS.issues, names.issues, run) });
+// The repository and issue providers names picks, as a repository's config gives them, over run: by default each provider's own
+// runner (the watcher's API budget for GitHub), a script's own runner or a test's otherwise. A single Run function is shared only
+// when both capabilities use the same provider name; mixed pairs take { repository?, issues? } or default each other capability.
+// Throws on a name the capability does not know.
+export const hosted = (names: Record<Hosted, string>, run?: Run | Partial<Record<Hosted, Run>>) => {
+  const repoRun = typeof run === 'function' ? run : run?.repository;
+  const issueRun = typeof run === 'function' ? (names.issues === names.repository ? run : undefined) : run?.issues;
+  return {
+    repository: made('repository', HOSTS.repository, names.repository, repoRun),
+    issues: made('issues', HOSTS.issues, names.issues, issueRun),
+  };
+};
 // The hosted providers' runners and names: budget, the watcher's API budget that every hosted provider call of its process goes
 // through, paused while a rate limit or a short budget holds calls; calls, its calls this poll by kind; onRateLimit, where its rate
 // limit lines go; REPO_NAME, the repository name they take (owner/repo); runner, a custom runner of the provider's CLI; standalone,

@@ -101,7 +101,8 @@ jobs:
         # 22.18.0 is the lowest Node.js that strips types by default (README Requirements): its bundled stripper is older than the current one's.
         node: ['26.13.0', '22.18.0']
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    # Node.js 22.18.0's older type stripper ran ~7m57s on main after the five guard suites landed; 12m leaves headroom without skipping tests.
+    timeout-minutes: 12
     permissions:
       contents: read
     steps:

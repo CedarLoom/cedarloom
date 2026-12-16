@@ -830,7 +830,7 @@ test('config: a worker credential is named by an absolute file or an absolute pr
     });
   }
   // A token is named by a provider the registry lists.
-  assert.throws(() => resolveConfig(setup({ user: { workers: { tokens: { gitlab: { file: '/s/gl' } } } } })), /workers\.tokens\.gitlab: unknown key, expected one of github/);
+  assert.throws(() => resolveConfig(setup({ user: { workers: { tokens: { bitbucket: { file: '/s/bb' } } } } })), /workers\.tokens\.bitbucket: unknown key, expected one of github/);
 });
 
 test('config: workers.tokens.github takes a GitHub App by its client ID and its key\'s source, and refuses a bad client ID, a missing key and other keys', () => {
