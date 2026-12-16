@@ -28,7 +28,7 @@ const MAC = process.platform === 'darwin';
 // The test tokens, which no file, argv or error of the provider may hold.
 const TOKENS = { claude: 'test-claude-token-XYZ', github: 'test-gh-token-XYZ' };
 // The tokens as plain.mts hands them to wrap, by provider name.
-const WRAP_TOKENS = { claude: TOKENS.claude, providers: { github: TOKENS.github } };
+const WRAP_TOKENS = { agent: { env: 'CLAUDE_CODE_OAUTH_TOKEN', value: TOKENS.claude }, providers: { github: TOKENS.github } };
 // The PATH folders of this test process, and the srt among them: the live tests run it, and no other test sees it.
 const FOLDERS = (process.env.PATH ?? '').split(delimiter).filter((folder) => isAbsolute(folder));
 // A program on PATH, else where its installers put it.
@@ -360,7 +360,7 @@ test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\
   const cloud = srt.wrap({ file: cli, args: [], env: { ...host, GH_HOST: 'acme.ghe.com' } }, job, WRAP_TOKENS).env;
   assert.deepEqual([cloud.GH_TOKEN, cloud.GH_ENTERPRISE_TOKEN], [TOKENS.github, undefined]);
   // A token of a provider the registry does not list, as a stray variable name, starts nothing.
-  assert.throws(() => srt.wrap({ file: cli, args: [], env: host }, job, { claude: TOKENS.claude, providers: { LD_PRELOAD: '/tmp/x.dylib' } }), /LD_PRELOAD is no repository or issue provider/);
+  assert.throws(() => srt.wrap({ file: cli, args: [], env: host }, job, { ...WRAP_TOKENS, providers: { LD_PRELOAD: '/tmp/x.dylib' } }), /LD_PRELOAD is no repository or issue provider/);
   // The job's removal takes srt's temp folder, and a link in its place goes nowhere: the folder it points at stays.
   srt.remove(dir);
   assert.equal(existsSync(srtTemp), false);
@@ -392,7 +392,7 @@ test('sandbox: Jira worker identity forwards JIRA_EMAIL alongside JIRA_URL and c
     GLAB_CONFIG_DIR: '/host/glab-config',
     AZURE_CONFIG_DIR: '/host/azure-config',
   };
-  const wrapped = srt.wrap({ file: cli, args: [], env: host }, job, { claude: TOKENS.claude, providers: { github: TOKENS.github, jira: 'test-jira-token-XYZ' } }).env;
+  const wrapped = srt.wrap({ file: cli, args: [], env: host }, job, { ...WRAP_TOKENS, providers: { github: TOKENS.github, jira: 'test-jira-token-XYZ' } }).env;
   assert.deepEqual([wrapped.JIRA_URL, wrapped.JIRA_EMAIL, wrapped.JIRA_API_TOKEN], ['https://acme.atlassian.net', 'bot@example.com', 'test-jira-token-XYZ']);
   assert.equal(wrapped.GH_CONFIG_DIR, join(dir, 'home', '.config', 'gh'));
   assert.equal(Object.hasOwn(wrapped, 'GLAB_CONFIG_DIR'), false);
@@ -1093,3 +1093,70 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > 
   assert.match(vars, new RegExp(`^CEDARLOOM_SANDBOX=${engine}$`, 'm'));
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'container.json'), 'utf8')), { id: 'container-id', user: 'dev', folder: worktree, arch: 'x64' });
 }
+
+test('sandbox: container sandbox agents: a Codex worker is refused without workers.codexToken, and with it runs its pinned CLI on its key by name, without its own sandbox, with CedarLoom in its CODEX_HOME, and commits', async (t) => {
+  const { root, clone, bin, brief, plain, secrets, sources, configHome } = setup();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const log = join(root, 'engine.log');
+  fakeEngine(bin, log, 'podman');
+  const git = gitAt(clone);
+  git('config', 'user.name', 'Owner Name');
+  git('config', 'user.email', 'owner@example.com');
+  mkdirSync(join(clone, '.devcontainer'));
+  writeFileSync(join(clone, '.devcontainer', 'devcontainer.json'), '{ "image": "docker.io/library/debian:bookworm" }\n');
+  git('add', '-A');
+  git('commit', '-qm', 'dev container');
+  git('push', '-q', 'origin', 'HEAD:main');
+  // A Codex CLI that records its arguments and env, commits, pushes a branch and writes the result.
+  writeFileSync(join(bin, 'codex'), `#!/bin/sh
+printf '%s\\n' "$@" > "$HOME/args.txt"
+env > "$HOME/env.txt"
+echo work > work.txt && git add work.txt && git commit -qm work && git push -q origin HEAD:refs/heads/feature
+mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > .cedarloom/result.json
+printf '{"type":"thread.started","thread_id":"0199a213-81c0-7800-8aa1-bbab2a035a53"}\\n'
+`, { mode: 0o755 });
+  const start = () => plain(['start', '--repo', clone, '--branch', 'main', '--brief-file', brief, '--agent', 'codex', '--permission-mode', 'auto', '--sandbox', 'podman']);
+
+  const refused = start();
+  assert.equal(refused.status, 3, refused.stderr);
+  assert.match(refused.stderr, /^refused start: podman: workers\.codexToken is not set in the user config/);
+  // An agent without a key of its own is refused before any credential is read.
+  const other = plain(['start', '--repo', clone, '--branch', 'main', '--brief-file', brief, '--agent', 'antigravity', '--permission-mode', 'auto', '--sandbox', 'podman']);
+  assert.equal(other.status, 3, other.stderr);
+  assert.match(other.stderr, /^refused start: podman: runs no antigravity worker/);
+
+  const key = 'test-codex-key-XYZ';
+  writeFileSync(join(secrets, 'codex'), `${key}\n`, { mode: 0o600 });
+  writeUser(configHome, { ...sources, codexToken: { file: join(secrets, 'codex') } });
+  const started = start();
+  assert.equal(started.status, 0, started.stderr);
+  const { job, worktree } = JSON.parse(started.stdout);
+  const dir = join(root, 'state', 'cedarloom', 'session', 'plain', job);
+  assert.ok(await waitFor(join(worktree, '.cedarloom', 'result.json')), readFileSync(join(dir, 'worker.log'), 'utf8'));
+  assert.equal(gitAt(join(root, 'origin.git'))('log', '-1', '--format=%an <%ae>', 'feature').toString().trim(), 'Owner Name <owner@example.com>');
+
+  const args = readFileSync(join(dir, 'home', 'args.txt'), 'utf8').split('\n');
+  assert.ok(args.includes('--dangerously-bypass-approvals-and-sandbox') && !args.includes('--approve-for-me'), args.join(' '));
+  const vars = readFileSync(join(dir, 'home', 'env.txt'), 'utf8');
+  const codexHome = join(dir, 'home', '.codex');
+  assert.match(vars, new RegExp(`^CODEX_API_KEY=${key}$`, 'm'));
+  assert.match(vars, new RegExp(`^CODEX_HOME=${codexHome}$`, 'm'));
+  assert.doesNotMatch(vars, /^CLAUDE_CODE_OAUTH_TOKEN=/m);
+  assert.match(vars, /^PATH=\/cedarloom-tools\/codex-0\.178\.0-x64\/vendor\/x86_64-unknown-linux-musl\/bin:/m);
+  const calls = readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  assert.equal(readFileSync(log, 'utf8').includes(key), false, 'the key reached an engine argument');
+  const exec = calls.find(([what, verb, , user]) => what === 'podman' && verb === 'exec' && user === 'dev');
+  assert.ok(exec.includes('CODEX_API_KEY'), JSON.stringify(exec));
+  const [, override] = calls.find(([what]) => what === 'override');
+  const plugin = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
+  assert.ok(override.mounts.includes(`type=bind,source=${plugin},target=${codexHome}/plugins/cache/cedarloom/cedarloom/local,readonly`), JSON.stringify(override.mounts));
+  assert.ok(override.mounts.includes(`type=bind,source=${join(dir, 'codex.toml')},target=${codexHome}/config.toml,readonly`), JSON.stringify(override.mounts));
+  assert.equal(readFileSync(join(dir, 'codex.toml'), 'utf8'), '[plugins."cedarloom@cedarloom"]\nenabled = true\n');
+  // Its mount points in the home are the host user's, made before the container: an engine would make them as root.
+  assert.ok(lstatSync(join(codexHome, 'plugins', 'cache', 'cedarloom', 'cedarloom', 'local')).isDirectory() && lstatSync(join(codexHome, 'config.toml')).isFile());
+  // Its session lives in the container's CODEX_HOME, which the host's Codex cannot resume: status gives no link.
+  let status;
+  for (let i = 0; i < 100 && (status = JSON.parse(plain(['status', job]).stdout)).status === 'running'; i++) await new Promise((r) => setTimeout(r, 50));
+  assert.ok(readFileSync(join(dir, 'output.jsonl'), 'utf8').includes('thread.started'));
+  assert.equal(status.session, null);
+});
