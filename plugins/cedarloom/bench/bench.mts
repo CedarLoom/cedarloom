@@ -26,6 +26,7 @@ import { parseArgs, promisify } from 'node:util';
 import { accountHash } from '../monitor/account.mts';
 import { judgeOf, runChild, type Candidate, type Judge } from '../monitor/score.mts';
 import { agent, runs, AGENTS, workerOf, type Worker, type Agent } from '../providers/agent/contract.mts';
+import { approvedAgentPlugins } from '../extensions/plugins.mts';
 import { CEDARLOOM, composeProject, git, program, refuseFallback, workerEnv, workerSettings } from '../providers/session/plain.mts';
 import { hosted, REPO_NAME, runner } from '../core/registry.mts';
 import type { SolvedIssue } from '../providers/issues/contract.mts';
@@ -40,11 +41,11 @@ import { CHECK } from '../skills/workflow/scripts/text-kinds.mts';
 type Env = Record<string, string | undefined>;
 type Doc = Record<string, unknown>;
 
-// A harness variant switches off one layer of the full harness: ponytail (a worker plugin), the always-loaded working rules, the
+// A harness variant switches off one layer of the full harness: extension agent plugins, the always-loaded working rules, the
 // workflow's review and fix steps, or only the recheck of a fix round.
-export const VARIANTS = ['full', 'no-ponytail', 'no-rules', 'no-review', 'no-recheck'] as const;
+export const VARIANTS = ['full', 'no-plugins', 'no-rules', 'no-review', 'no-recheck'] as const;
 type Variant = (typeof VARIANTS)[number];
-// The variants a run on Codex or Antigravity takes: no-ponytail and no-rules switch off a layer of Claude Code's harness, and a version
+// The variants a run on Codex or Antigravity takes: no-plugins and no-rules switch off a layer of Claude Code's harness, and a version
 // loads through Claude Code's --plugin-dir.
 const ANY_AGENT: Variant[] = ['full', 'no-review', 'no-recheck'];
 // version: the CedarLoom ref the workers run (a tag, a branch, a commit id or pull/<n>); none runs the installed plugin.
@@ -178,13 +179,13 @@ export function withModel(suite: Suite, model: string): Suite {
   return { ...suite, configurations };
 }
 
-// The harness of a run in variant, from the full one: the user config the run's hooks read, the worker plugins (the user config's
-// workers.plugins) and the prompt. Each variant switches off one layer and keeps the rest as full has it. review, the configuration's,
+// The harness of a run in variant, from the full one: the user config the run's hooks read, the extension agent plugin folders
+// and the prompt. Each variant switches off one layer and keeps the rest as full has it. review, the configuration's,
 // becomes the user config's one reviewer.
 export function harness(variant: Variant, base: Doc, plugins: string[], prompt: string, review?: Reviewer): { user: Doc; plugins: string[]; prompt: string } {
   const user = review === undefined ? base : { ...base, models: { ...(isObject(base['models']) ? base['models'] : {}), review: [[review]] } };
   const full = { user, plugins, prompt: `${PREAMBLE}\n\n${prompt}` };
-  if (variant === 'no-ponytail') return { ...full, plugins: plugins.filter((id) => !id.startsWith('ponytail@')) };
+  if (variant === 'no-plugins') return { ...full, plugins: [] };
   if (variant === 'no-rules') return { ...full, user: { ...user, features: { ...(isObject(user['features']) ? user['features'] : {}), rules: false } } };
   if (variant === 'no-review') return { ...full, prompt: `${full.prompt}\n\n${NO_REVIEW}` };
   if (variant === 'no-recheck') return { ...full, prompt: `${full.prompt}\n\n${NO_RECHECK}` };
@@ -628,16 +629,16 @@ type Options = { repo: string; k: number; maxTokens?: number | null; now?: () =>
 
 // The commits of each task's start and merge, after the checks a run would fail on, so a suite that cannot run spends nothing: each
 // configuration as a worker of the user config's workerPermissionMode, a Codex or Antigravity one as the plain provider refuses a
-// worker there and with monitor.scripts on for the usage scan, no-ponytail with a ponytail plugin in workers.plugins, and
+// worker there and with monitor.scripts on for the usage scan, no-plugins with at least one approved extension agent plugin, and
 // no-rules by the loader on the commit's project config under the no-rules user config: refused, or turning features.rules on; and a
 // task whose repo is not origin, the owner/repo of the origin of the repository bench run runs in.
-function preflight(suite: Suite, repo: string, origin: string | null, config: ReturnType<typeof resolveConfig>, env: Env, user: Doc): { start: string; merge?: string }[] {
+function preflight(suite: Suite, repo: string, origin: string | null, config: ReturnType<typeof resolveConfig>, env: Env, user: Doc, extPlugins: string[]): { start: string; merge?: string }[] {
   for (const c of suite.configurations) {
     const w = workerOf({ agent: c.agent, 'permission-mode': config.workerPermissionMode, model: c.model, effort: c.effort });
     if (c.agent !== 'claude' && !config.monitor.scripts) throw new Error(`${labelOf(c)}: its tokens come from the usage scan, which monitor.scripts turns off`);
     agent(c.agent).refuseHooksOff?.();
     refuseFallback(program(agent(c.agent).program), w, repo);
-    if (c.variant === 'no-ponytail' && !config.workers.plugins.some((id) => id.startsWith('ponytail@'))) throw new Error(`${labelOf(c)}: workers.plugins of the user config names no ponytail plugin to switch off`);
+    if (c.variant === 'no-plugins' && !extPlugins.length) throw new Error(`${labelOf(c)}: no approved extension declares an agent plugin to switch off`);
   }
   return suite.tasks.map((t) => {
     if (origin !== null && t.repo !== undefined && t.repo.toLowerCase() !== origin.toLowerCase()) throw new Error(`${t.title}: a task of ${t.repo}, not ${origin}, the repository bench run runs in`);
@@ -760,7 +761,8 @@ export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = 
   const config = resolveConfig({ project: repo, env });
   const user = config.files.user === undefined ? {} : JSON.parse(readFileSync(config.files.user, 'utf8')) as Doc;
   const origin = originRepo(repo) ?? null;
-  const refs = preflight(suite, repo, origin, config, env, user);
+  const extPlugins = suite.configurations.some((c) => c.agent === 'claude') ? approvedAgentPlugins(env) : [];
+  const refs = preflight(suite, repo, origin, config, env, user, extPlugins);
   // The tokens of the final-diff reviews and their judges, which count toward maxTokens with the runs'.
   let reviewed = 0;
   const counted: Judge = (c, prompt) => {
@@ -804,7 +806,7 @@ export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = 
       const plugin = pinned?.folder;
       const loaded = pinned === undefined ? { version: c.agent === 'claude' ? installed : null } : { version: versionAt(pinned.folder), commit: pinned.commit };
       const w = workerOf({ agent: c.agent, 'permission-mode': config.workerPermissionMode, model: c.model, effort: c.effort });
-      const h = harness(c.variant, user, config.workers.plugins, task.prompt, c.review);
+      const h = harness(c.variant, user, extPlugins, task.prompt, c.review);
       const { reviewer, judge } = diffReviewers(config.models, c.agent);
       for (let i = 1; i <= k; i++) {
         if (interrupted) return { runs, stopped: 'interrupted', refused };
@@ -819,8 +821,9 @@ export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = 
           const begun = Date.now();
           let ran: Awaited<ReturnType<typeof work>>;
           if (w.agent === 'claude') {
-            writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(clone, plugin === undefined ? h.plugins : [...h.plugins, INLINE]), null, 2)}\n`);
-            const argv = ['-p', '--output-format', 'stream-json', '--verbose', ...agent(w.agent).flags(w), ...(plugin === undefined ? [] : ['--plugin-dir', plugin]), '--settings', join(dir, 'settings.json'), h.prompt];
+            writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(clone, plugin === undefined ? [] : [INLINE]), null, 2)}\n`);
+            const pluginDirs = [...(plugin === undefined ? [] : [plugin]), ...h.plugins];
+            const argv = ['-p', '--output-format', 'stream-json', '--verbose', ...agent(w.agent).flags(w), ...pluginDirs.flatMap((d) => ['--plugin-dir', d]), '--settings', join(dir, 'settings.json'), h.prompt];
             ran = await work(argv, clone, runEnv, suite.tokenCap, timeoutMs, (s) => { stop = s; });
           } else {
             // The scan matches a session by the working folder its agent records, the resolved path.

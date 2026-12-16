@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { accountsProvider } from '../accounts/contract.mts';
 import { agent } from '../agent/contract.mts';
 import { configDir } from '../agent/opencode.mts';
-import { accountOf, BRIEF, capabilitiesAgent, composeProject, git, PLUGIN, pluginFolder, pluginsOf, program, PROMPT, quoted, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, workerSettings, writeBrief, writeJob, type Result } from './plain.mts';
+import { accountOf, BRIEF, capabilitiesAgent, composeProject, git, PLUGIN, pluginDirs, pluginsOf, program, PROMPT, quoted, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, workerSettings, writeBrief, writeJob, type Result } from './plain.mts';
 import type { Capabilities } from './run.mts';
 import { cleanupMode, readSmall, type Mode } from './salvage.mts';
 
@@ -56,11 +56,10 @@ export function terminalStatus({ alive, state, result, error, writing }: { alive
 const alive = (job: Job) => job.pid !== undefined && startTime(job.pid) === job.started;
 
 function start(argv: string[]) {
+  let dirs: string[] = [];
   let account: string | undefined;
-  let accountDirs: string[] = [];
   return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, gitDir, repo, branch, worker, brief, values }) => {
     const launch = prefix(values['terminal-command']);
-    const plugins = pluginsOf(values['plugins']);
     const [first = '', ...rest] = launch;
     const launcher = isAbsolute(first) ? first : program(first);
     const cli = program(agent(worker.agent).program);
@@ -80,9 +79,10 @@ function start(argv: string[]) {
     };
     // shortcut: Codex, Antigravity and OpenCode sessions get no such hooks, so they read as running until they end; add their hooks once a
     // worker on them waits unseen.
-    // With the deny rules and plugin allowlist of a plain worker.
-    if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify({ ...workerSettings(worktree, plugins, undefined, account), ...settings }, null, 2)}\n`);
-    const extra = worker.agent === 'claude' ? ['--settings', join(dir, 'settings.json'), ...(account ? [PLUGIN, ...accountDirs].flatMap((d) => ['--plugin-dir', d]) : [])] : [];
+    // With the deny rules and plugin allowlist of a plain worker; extension agent plugins (and CedarLoom under cswap --account)
+    // load via --plugin-dir after --settings.
+    if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify({ ...workerSettings(worktree, [], undefined, account), ...settings }, null, 2)}\n`);
+    const extra = worker.agent === 'claude' ? ['--settings', join(dir, 'settings.json'), ...(account ? [PLUGIN, ...dirs] : dirs).flatMap((d) => ['--plugin-dir', d])] : [];
     const cliArgs = agent(worker.agent).args(worker, 'session', PROMPT, extra);
     const execArgv = account ? (() => { const w = accountsProvider('cswap').wrap!(account, cliArgs); return [w.file, ...w.args]; })() : [cli, ...cliArgs];
     const script = join(dir, 'run.sh');
@@ -121,8 +121,9 @@ function start(argv: string[]) {
       Atomics.wait(pause, 0, 0, 250);
     }
   }, ['terminal-command', 'plugins', 'account'], (worker, values) => {
+    const plugins = pluginsOf(values['plugins']);
     account = accountOf(worker, values['account']);
-    accountDirs = account ? pluginsOf(values['plugins']).map((id) => pluginFolder(id, 'cswap')) : [];
+    dirs = worker.agent === 'claude' ? pluginDirs(plugins) : [];
     return false;
   });
 }
@@ -193,7 +194,7 @@ function cleanup(id: string, mode: Mode) {
 
 function capabilities(argv: string[]): Capabilities {
   const a = capabilitiesAgent(argv);
-  return { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: true, needsYou: a === 'claude', limit: false, link: false, account: a === 'claude' };
+  return { permissionMode: true, plugins: a === 'claude', worktreesBesideClone: true, terminalCommand: true, needsYou: a === 'claude', limit: false, link: false, account: a === 'claude' };
 }
 
 function main() {
