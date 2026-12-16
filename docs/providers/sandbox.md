@@ -1,14 +1,14 @@
 # CedarLoom sandbox
 
-A worker in the `srt` sandbox ([The plain provider](session.md#the-plain-provider)) reaches none of your own credentials. Your SSH keys, `~/.config/gh` and Claude login stay out of its reach. It gets narrow credentials of its own, which your user config names. It commits as your git identity, signs with a dedicated bot key and pushes with a repository-scoped token. This page names the backends, the install, the network, the credentials and the [limits](#limits).
+A worker in the `srt` or `podman` sandbox ([The plain provider](session.md#the-plain-provider)) reaches none of your own credentials. Your SSH keys, `~/.config/gh` and Claude login stay out of its reach. It gets narrow credentials of its own, which your user config names. It commits as your git identity, signs with a dedicated bot key and pushes with a repository-scoped token. This page names the backends, the install, the network, the credentials and the [limits](#limits). The `podman` backend has [a section of its own](#the-podman-sandbox).
 
 ## Backends
 
-The user config's `sandbox` picks the backend for every worker. Only one runs today:
+The user config's `sandbox` picks the backend for every worker:
 
 | Session provider | Claude Code | Codex | Antigravity |
 |---|---|---|---|
-| plain | `srt` on macOS and Linux | not yet: srt refuses it, as Codex starts a sandbox of its own; a container backend is planned ([#1442](https://github.com/CedarLoom/cedarloom/issues/1442)) | not yet: srt refuses it, and no backend is planned, as it runs in no container ([#1442](https://github.com/CedarLoom/cedarloom/issues/1442)) |
+| plain | `srt` on macOS and Linux; `podman`, in a container of the repository's dev container image | not yet: srt refuses it, as Codex starts a sandbox of its own; `podman` refuses it until [#1737](https://github.com/CedarLoom/cedarloom/issues/1737) | not yet: srt and `podman` refuse it ([#1738](https://github.com/CedarLoom/cedarloom/issues/1738)) |
 | terminal | not yet ([#1441](https://github.com/CedarLoom/cedarloom/issues/1441)) | not yet ([#1441](https://github.com/CedarLoom/cedarloom/issues/1441)) | not yet ([#1441](https://github.com/CedarLoom/cedarloom/issues/1441)) |
 | orca | not yet, with no issue: Orca starts the agent in its own app | not yet, with no issue | not yet, with no issue |
 
@@ -189,3 +189,47 @@ srt narrows what a worker reads, writes and connects to, through macOS's Seatbel
 - **The per-job clone.** Each job's checkout is a clone of its own, not a linked worktree. `git worktree list` in your clone does not show it. Its branches, stashes and commits not pushed live only there, until cleanup salvages or removes them.
 - **Its disk and start time.** The job clone is a repository of its own, which fetches your clone's remote-tracking refs at its start. It copies every object those refs reach, about one copy of the repository's history. None of your local branches or tags come along. Each job takes that much disk and the time to copy it at its start. In return no `git fetch --prune` or gc in your clone can break it.
 - **Its refs are a copy.** At the start the job clone gets a copy of your clone's remote-tracking refs, with the base fetched just before. They do not follow later fetches in your clone: the worker runs `git fetch origin` for newer ones.
+
+## The podman sandbox
+
+With `"sandbox": "podman"` a Claude Code worker runs in a container of the repository's [shared dev container image](session.md#shared-dev-container-image), on Podman. It uses [the keys](#the-keys) the srt backend uses and is refused for the same reasons ([When a worker starts](#when-a-worker-starts)). Its worktree is a clone of its own, as under srt.
+
+### Install
+
+Install Podman and start it (on macOS, `podman machine init` and `podman machine start`), and the dev container CLI, as for any worker with a dev container. The repository's default branch must hold a dev container config, `.devcontainer/devcontainer.json` or `.devcontainer.json`. Its image must hold `git` and `ssh-keygen` (Debian's `openssh-client`) and glibc, as a Debian or Ubuntu base does.
+
+Before any worktree is made, `start` and `continue` check that `podman` is on `PATH`, outside each folder a worker writes, and that `podman info` answers within 10 seconds; and that `devcontainer` and `tar` are on `PATH`. Each failed check refuses the start with exit 3. Once the worktree is there, the start refuses with exit 3 when the default branch holds no dev container config, or the branch's config differs from it. No probe runs: the image can take minutes to build, so the container starts in the worker's own run.
+
+### When the container starts
+
+The job's first run of the CLI starts its container. A failure here ends the run, with the reason in `worker.log`.
+
+1. The config must still be the default branch's. A config with an `initializeCommand` or Compose is refused, as either would read or run what a branch can change on this host.
+2. `devcontainer.mts up` builds or reuses the shared image and starts a container of the worktree, after removing one a former job left. The dev container CLI and the engine get the engine's variables alone, so the config's `${localEnv:...}` reads none of your tokens.
+3. The worktree is mounted at its own path on the host. So are the job's `home/` and `tmp/`, which the worker writes, and these files, read-only: the job's `settings.json`, the staged signing key, the brief, the plugins and your user config.
+4. CedarLoom installs the pinned Linux builds the worker needs into the engine's `cedarloom-tools` volume, unless it holds them: Claude Code 2.1.345, gh 2.107.0 and Node.js 24.24.0, for x86_64 or aarch64. It downloads each archive on the host, checks it against the SHA-256 pinned in [container.mts](../../plugins/cedarloom/providers/sandbox/container.mts) and copies it into the volume. The container mounts the volume read-only.
+5. The runner keeps the container's id in `container.json` in the job folder. The one resume runs in that container, never in one a changed config would start.
+
+`stop` stops the container after the job's process group; `pause` and `resume` pause and unpause it. The run stops it when the CLI's last run ends. `cleanup` removes it with the job, as it does any container of the job's worktree.
+
+### Inside the container
+
+- The CLI runs as the config's `remoteUser`, in the worktree, with the pinned tools first on `PATH`.
+- Its tokens reach it as the srt backend hands them over ([Inside the sandbox](#inside-the-sandbox)), through `podman exec --env NAME`: the value comes from the runner's environment and never stands in an argument.
+- git signs with the image's `ssh-keygen`, and asks the pinned `gh` for the token. `HOME`, `CLAUDE_CONFIG_DIR`, `GH_CONFIG_DIR` and `TMPDIR` point into the job folder, as under srt.
+- The worker cannot write the brief or the tools volume.
+
+### Its network
+
+The container joins the engine's own network, which is open: no CedarLoom proxy runs, and `sandboxDomains` does not apply. `sandboxNetwork` in your user config names another network, as `"none"`, which cuts the worker off; it replaces any network the config's `runArgs` names. The loader refuses the key with a sandbox that runs no container.
+
+### Its limits
+
+- **The open network.** On the engine's own network the worker reaches your local network, services on this host that listen on its addresses, and cloud metadata at `169.254.169.254`.
+- **The config's reach.** The container gets what the default branch's dev container config gives it: its mounts, `runArgs`, `privileged` and features. A config that mounts the engine's socket or a folder of yours hands it to the worker.
+- **The shared kernel.** A container shares the kernel of Podman's machine or of this Linux host. A bug in it or in Podman lets the worker out.
+- **Shared caches.** Every job of a repository shares its package cache volume, and every job its tools volume, which no worker writes. A worker can leave files in the package cache that a later job of that repository reads.
+- **The container user.** The container's user must write the worktree and the job's `home/` and `tmp/`, and read the staged key, as for any worker in a dev container. On Linux a rootless Podman maps your user to the container's root; the config's `runArgs` or `updateRemoteUserUID` map it to another user.
+- **One image per slot.** The shared image is named after the job's clone, so each slot of the clone builds its own image the first time.
+- **No probe.** A container that does not start fails the worker's run, not its start.
+- **Old tools.** A CedarLoom release with new pins installs them beside the old ones, which stay in the volume until you remove it: `podman volume rm cedarloom-tools`.

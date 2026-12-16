@@ -1,6 +1,8 @@
 // The sandbox providers (docs/decisions/0009-providers-by-capability.md): what a plain session worker's agent CLI runs inside. none runs
-// it as it is; srt runs it under the pinned srt (@anthropic-ai/sandbox-runtime). devcontainer.mts beside this file is the shared dev
-// container image script, no provider of this contract.
+// it as it is; srt runs it under the pinned srt (@anthropic-ai/sandbox-runtime); podman runs it in a container of the repository's
+// shared dev container image (container.mts). devcontainer.mts beside this file is the shared dev container image script, no provider
+// of this contract.
+import { podman } from './container.mts';
 import { none } from './none.mts';
 import { srt } from './srt.mts';
 
@@ -9,10 +11,11 @@ export type Command = { file: string; args: string[]; env: NodeJS.ProcessEnv };
 // What a sandbox needs to know of a job, each path absolute on the host: the job folder, the worktree, the CedarLoom plugin folder,
 // the install folder of each other plugin the worker loads, more folders and files it reads only, and the host's config home
 // (core/config.mts configHome). domains: the user config's sandboxDomains. port: that of the proxy the runner hosts for the job's open
-// network (proxy.mts), when proxied. program: the real file of the sandbox's own program, which check found. git: what a sandboxed
+// network (proxy.mts), when proxied. network: the user config's sandboxNetwork, the engine network a container joins instead of the
+// engine's own. program: the real file of the sandbox's own program, which check found. git: what a sandboxed
 // worker commits and pushes with, none of it a secret: gh, git's credential helper, and the owner's git identity; none under none. It
 // holds no token: its JSON is in the argv of plain.mts run.
-export type SandboxJob = { dir: string; worktree: string; plugin: string; plugins: string[]; read: string[]; configHome: string; domains: string[]; port?: number; program?: string; git?: { gh: string; name: string; email: string } };
+export type SandboxJob = { dir: string; worktree: string; plugin: string; plugins: string[]; read: string[]; configHome: string; domains: string[]; port?: number; network?: string; program?: string; git?: { gh: string; name: string; email: string } };
 // A sandboxed worker's tokens, which reach wrap only: claude from the user config's workers.claudeToken; providers, the token of each
 // repository and issue provider of its repository from workers.tokens, by provider name.
 export type Tokens = { claude: string; providers: Record<string, string> };
@@ -22,11 +25,15 @@ export type Tokens = { claude: string; providers: Record<string, string> };
 // folders and files its worker reads beside its job, for env (its PATH), the programs it runs and the config home, real paths; none
 // for none, whose worker reaches everything. proxied: whether job's network goes through the proxy its runner hosts (job's port).
 // excluded: the paths in the worktree its job's clone keeps out of git (info/exclude), which the sandbox may leave behind. remove: drops
-// what the sandbox keeps for the job in folder dir outside that folder, as the job goes.
-export type SandboxProvider = { name: string; excluded?: string[]; remove?: (dir: string) => void; check: (writable: string[]) => { refused: string } | { program?: string }; wrap: (command: Command, job: SandboxJob, tokens?: Tokens) => Command; reach?: (env: NodeJS.ProcessEnv, programs: string[], configHome: string) => string[]; proxied?: (job: SandboxJob) => boolean };
+// what the sandbox keeps for the job in folder dir outside that folder, as the job goes. engine: the container engine whose container
+// of the job's worktree holds the worker, which stop, pause and resume reach and the start does not probe: its image can take minutes
+// to build, so it starts in the worker's run.
+export type SandboxProvider = { name: string; engine?: string; excluded?: string[]; remove?: (dir: string) => void; check: (writable: string[]) => { refused: string } | { program?: string }; wrap: (command: Command, job: SandboxJob, tokens?: Tokens) => Command; reach?: (env: NodeJS.ProcessEnv, programs: string[], configHome: string) => string[]; proxied?: (job: SandboxJob) => boolean };
 
-export const SANDBOXES = ['none', 'srt'];
-const PROVIDERS: Record<string, SandboxProvider> = { none, srt };
+export const SANDBOXES = ['none', 'srt', 'podman'];
+const PROVIDERS: Record<string, SandboxProvider> = { none, srt, podman };
+// The sandboxes that run a worker in a container, which sandboxNetwork applies to.
+export const CONTAINER_SANDBOXES = SANDBOXES.filter((name) => PROVIDERS[name]?.engine);
 // The provider of a configured name; throws on a name it does not know.
 export const sandbox = (name: string) => {
   const found = SANDBOXES.includes(name) ? PROVIDERS[name] : undefined;

@@ -965,3 +965,112 @@ echo '{"type":"result","session_id":"${SESSION}"}'
   assert.equal(filled.code, 0, 'git credential fill failed inside the sandbox');
   assert.ok(filled.out.split('\n').includes(`password=${TOKENS.github}`), 'git credential fill gave no test token');
 });
+
+// A fake engine and dev container CLI in bin, each recording its argv as a JSON line in log. The engine answers each call a container
+// sandbox makes: the shared image is there, the tools are installed, the container runs on x86_64, and exec runs its command on this
+// host, in its --workdir, with the variables its --env options give, a bare name's value from the engine's own environment. The dev
+// container CLI reads the config it is given and starts a container of the override's workspace folder.
+function fakeEngine(bin, log) {
+  writeFileSync(join(bin, 'podman'), `#!${process.execPath}
+const { appendFileSync } = require('node:fs');
+const { spawnSync } = require('node:child_process');
+const args = process.argv.slice(2);
+appendFileSync(${JSON.stringify(log)}, JSON.stringify(['podman', ...args]) + '\\n');
+if (args[0] === 'inspect') console.log('image-id');
+if (args[0] === 'create') console.log('helper-id');
+if (args[0] !== 'exec') process.exit(0);
+const vars = {}; let workdir = process.cwd(), i = 1;
+for (; args[i]?.startsWith('--'); i += 2) {
+  if (args[i] === '--workdir') workdir = args[i + 1];
+  if (args[i] === '--env') { const [k, ...v] = args[i + 1].split('='); vars[k] = v.length ? v.join('=') : process.env[k]; }
+}
+const [, command, ...rest] = args.slice(i);
+if (command === 'uname') { console.log('x86_64'); process.exit(0); }
+if (command === 'test') process.exit(0);
+const r = spawnSync(command, rest, { cwd: workdir, env: { PATH: process.env.PATH, ...vars }, stdio: 'inherit' });
+process.exit(r.status ?? 1);
+`, { mode: 0o755 });
+  writeFileSync(join(bin, 'devcontainer'), `#!${process.execPath}
+const { appendFileSync, readFileSync } = require('node:fs');
+const args = process.argv.slice(2);
+appendFileSync(${JSON.stringify(log)}, JSON.stringify(['devcontainer', ...args]) + '\\n');
+const value = (name) => args[args.indexOf(name) + 1];
+if (args[0] === 'read-configuration') console.log(JSON.stringify({ configuration: { ...JSON.parse(readFileSync(value('--config'), 'utf8')), configFilePath: { fsPath: value('--config') } } }));
+if (args[0] === 'up') {
+  const override = JSON.parse(readFileSync(value('--override-config'), 'utf8'));
+  appendFileSync(${JSON.stringify(log)}, JSON.stringify(['override', override]) + '\\n');
+  console.log(JSON.stringify({ outcome: 'success', containerId: 'container-id', remoteUser: 'dev', remoteWorkspaceFolder: override.workspaceFolder }));
+}
+`, { mode: 0o755 });
+}
+
+test('sandbox: a container sandbox worker starts in a container of the shared image from the default branch\'s config, commits signed as the owner and pushes, gets its tokens by name only, and a start without that config is refused', async (t) => {
+  const { root, clone, bin, brief, plain, jobs, sources } = setup();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const log = join(root, 'engine.log');
+  fakeEngine(bin, log);
+  const git = gitAt(clone);
+  git('config', 'user.name', 'Owner Name');
+  git('config', 'user.email', 'owner@example.com');
+  // A CLI that commits, pushes a branch, records its env and writes the result.
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh
+case "$1" in --version) echo '2.1.345 (Claude Code)'; exit 0 ;; plugin) echo '[]'; exit 0 ;; esac
+env > "$HOME/env.txt"
+echo work > work.txt && git add work.txt && git commit -qm work && git push -q origin HEAD:refs/heads/feature
+mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > .cedarloom/result.json
+`, { mode: 0o755 });
+  const start = (branch) => plain(['start', '--repo', clone, '--branch', branch, '--brief-file', brief, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'podman']);
+
+  // No dev container config on the default branch: refused, and no job stays.
+  const none = start('main');
+  assert.equal(none.status, 3, none.stderr);
+  assert.match(none.stderr, /^refused start: podman: the default branch holds no dev container config/);
+  assert.deepEqual(jobs(), []);
+
+  const config = '{ "image": "docker.io/library/debian:bookworm" }\n';
+  mkdirSync(join(clone, '.devcontainer'));
+  writeFileSync(join(clone, '.devcontainer', 'devcontainer.json'), config);
+  git('add', '-A');
+  git('commit', '-qm', 'dev container');
+  git('push', '-q', 'origin', 'HEAD:main');
+  // A branch whose config differs from the default branch's: refused.
+  git('checkout', '-qb', 'changed');
+  writeFileSync(join(clone, '.devcontainer', 'devcontainer.json'), '{ "image": "x", "mounts": ["source=/,target=/host,type=bind"] }\n');
+  git('commit', '-qam', 'mount the host');
+  git('push', '-q', 'origin', 'changed');
+  git('checkout', '-q', 'main');
+  const changed = start('changed');
+  assert.equal(changed.status, 3, changed.stderr);
+  assert.match(changed.stderr, /^refused start: podman: \.devcontainer\/devcontainer\.json is not the default branch's/);
+  assert.deepEqual(jobs(), []);
+
+  const started = start('main');
+  assert.equal(started.status, 0, started.stderr);
+  const { job, worktree } = JSON.parse(started.stdout);
+  const dir = join(root, 'state', 'cedarloom', 'session', 'plain', job);
+  assert.ok(await waitFor(join(worktree, '.cedarloom', 'result.json')), readFileSync(join(dir, 'worker.log'), 'utf8'));
+
+  // The commit on the pushed branch is the owner's, signed with the staged key.
+  const signers = join(root, 'allowed');
+  writeFileSync(signers, `owner@example.com ${readFileSync(`${sources.signingKey.file}.pub`, 'utf8')}`);
+  const origin = gitAt(join(root, 'origin.git'));
+  assert.equal(origin('log', '-1', '--format=%an <%ae>', 'feature').toString().trim(), 'Owner Name <owner@example.com>');
+  origin('-c', `gpg.ssh.allowedSignersFile=${signers}`, 'verify-commit', 'feature');
+
+  // The container started once, from the pinned config, with the worktree at its host path, the job's files and the read-only tools
+  // volume mounted; the CLI ran there with its tokens by name only, and its tools first on PATH.
+  const calls = readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  const [, override] = calls.find(([what]) => what === 'override');
+  assert.equal(override.workspaceFolder, worktree);
+  assert.ok(override.mounts.includes(`type=bind,source=${join(dir, 'signing', 'key')},target=${join(dir, 'signing', 'key')},readonly`));
+  assert.ok(override.mounts.includes('type=volume,source=cedarloom-tools,target=/cedarloom-tools,readonly'));
+  const exec = calls.find(([what, verb, , user]) => what === 'podman' && verb === 'exec' && user === 'dev');
+  assert.ok(exec.includes('--env') && exec.includes('CLAUDE_CODE_OAUTH_TOKEN') && exec.includes('GH_TOKEN'), JSON.stringify(exec));
+  for (const token of Object.values(TOKENS)) assert.equal(readFileSync(log, 'utf8').includes(token), false, 'a token reached an engine argument');
+  const vars = readFileSync(join(dir, 'home', 'env.txt'), 'utf8');
+  assert.match(vars, new RegExp(`^CLAUDE_CODE_OAUTH_TOKEN=${TOKENS.claude}$`, 'm'));
+  assert.match(vars, new RegExp(`^GH_TOKEN=${TOKENS.github}$`, 'm'));
+  assert.match(vars, /^PATH=\/cedarloom-tools\/claude-2\.1\.345-x64:\/cedarloom-tools\/gh-2\.107\.0-x64\/bin:\/cedarloom-tools\/node-24\.24\.0-x64\/bin:/m);
+  assert.match(vars, /^CEDARLOOM_SANDBOX=podman$/m);
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'container.json'), 'utf8')), { id: 'container-id', user: 'dev', folder: worktree, arch: 'x64' });
+});

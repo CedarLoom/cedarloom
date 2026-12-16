@@ -1,0 +1,246 @@
+// The container sandbox providers: run a Claude Code worker in a container of its repository's shared dev container image
+// (devcontainer.mts) on a container engine, podman. The container starts once per job, from the job clone's dev container config,
+// which must be the default branch's (pinnedConfig), and mounts the worktree, the job's home and temp folder at their host paths, with
+// its settings, signing key, brief, plugins and user config read-only. The agent's CLI, gh and Node.js are pinned Linux builds that the
+// runner downloads, checks against their SHA-256 and copies into the engine's tools volume, which the container mounts read-only. The
+// container joins the engine's own network, or the one sandboxNetwork names. Its tokens reach it through the engine's exec --env NAME,
+// never in an argument. Usage of the runner, which wrap's command runs: node container.mts run <spec JSON>.
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { posix } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { executable, hookFreeGit } from '../../core/git.mts';
+import type { SandboxProvider } from './contract.mts';
+import { configReads, gitEnv, hostVars, tokenEnv } from './srt.mts';
+
+const { dirname, join } = posix;
+
+const SCRIPT = fileURLToPath(import.meta.url);
+const DEVCONTAINER = fileURLToPath(new URL('devcontainer.mts', import.meta.url));
+// The dev container configs a sandbox container or a regenerate job starts from, by their path in the repository.
+export const DEV_CONFIGS = ['.devcontainer/devcontainer.json', '.devcontainer.json'];
+// The variables the dev container CLI and the engine get: what they need to reach the engine and nothing else, so a config's
+// ${localEnv:...} reads no token, key or proxy password of this machine.
+export const ENGINE_VARS = new Set(['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR', 'COMPOSE_PROJECT_NAME', 'DOCKER_HOST', 'DOCKER_CONTEXT', 'DOCKER_CONFIG', 'DOCKER_CERT_PATH', 'DOCKER_TLS_VERIFY', 'CONTAINER_HOST', 'CONTAINER_CONNECTION', 'CONTAINERS_CONF', 'CONTAINERS_STORAGE_CONF', 'XDG_RUNTIME_DIR', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME', 'SSL_CERT_FILE', 'NODE_EXTRA_CA_CERTS']);
+export const engineEnv = (env: NodeJS.ProcessEnv) => Object.fromEntries(Object.entries(env).filter(([k]) => ENGINE_VARS.has(k)));
+
+// An engine network's name, as sandboxNetwork takes it.
+export const NETWORK = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
+// The engine's volume of pinned tools, where the container mounts it read-only.
+const TOOLS_VOLUME = 'cedarloom-tools';
+const TOOLS_AT = '/cedarloom-tools';
+// The file the runner copies into a tool's folder after the tool: a folder without it is no finished install.
+const INSTALLED = '.cedarloom-installed';
+type Arch = 'x64' | 'arm64';
+// The pinned Linux builds, glibc ones, with the SHA-256 of each archive from the publisher's checksums (Node.js SHASUMS256.txt, gh's
+// checksums.txt, the npm registry's integrity of Claude Code's platform package). Each archive's top folder goes; bin is the folder of
+// its programs in the rest. Bumped by hand, as srt is.
+const TOOLS = {
+  node: { version: '24.24.0', bin: 'bin', url: (a: Arch) => `https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-${a}.tar.gz`, sha256: { x64: 'dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937', arm64: 'b6f6681e3560e4d61ffbcd6686e25640624276f4b6b28015647bbeee0fb9a5a8' } },
+  gh: { version: '2.107.0', bin: 'bin', url: (a: Arch) => `https://github.com/cli/cli/releases/download/v2.107.0/gh_2.107.0_linux_${a === 'x64' ? 'amd64' : 'arm64'}.tar.gz`, sha256: { x64: '3ff57ee1d323cf8ccb836f8fa4e59b9490aec0ebf596478e90f2ddd796bbb270', arm64: '2aa49071b5cc4665ae6f3af7d513f874fa9a648daf0aa4107f0630444ffbca1f' } },
+  claude: { version: '2.1.345', bin: '', url: (a: Arch) => `https://registry.npmjs.org/@anthropic-ai/claude-code-linux-${a}/-/claude-code-linux-${a}-2.1.345.tgz`, sha256: { x64: '3859ab80e9ccf5ac51fd39ec36b61a540c664e06c6b0e518b4b0740c36f1ec49', arm64: 'fe9128735b7bf48acf0871e7b1be3b34db93a8f9728940d9ee8fdb7de622fa04' } },
+} as const;
+type Tool = keyof typeof TOOLS;
+// A tool's folder in the volume, for one processor.
+const toolDir = (tool: Tool, arch: Arch) => `${TOOLS_AT}/${tool}-${TOOLS[tool].version}-${arch}`;
+const toolBin = (tool: Tool, arch: Arch) => join(toolDir(tool, arch), TOOLS[tool].bin).replace(/\/$/, '');
+
+// The agent CLIs a container runs, by the name of the host program wrap is given.
+const AGENTS: Record<string, Tool> = { claude: 'claude' };
+
+// What the runner gets from wrap, none of it a secret: the engine's real file, the job folder, the worktree, the mounts and network
+// of the container, the CLI's variables but its tokens, the names of its tokens, which it takes from its own environment, the tool of
+// the agent and its arguments.
+type Spec = { engine: string; dir: string; worktree: string; mounts: string[]; network?: string; env: Record<string, string>; secrets: string[]; agent: Tool; args: string[] };
+// The job's container, as the first run's start found it, kept in the job folder for the resume: its id, user, folder and processor.
+type Started = { id: string; user: string; folder: string; arch: Arch };
+
+const within = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
+const real = (path: string) => { try { return realpathSync(path); } catch { return null; } };
+const must = (path: string) => {
+  const found = real(path);
+  if (!found) throw new Error(`${path} does not resolve`);
+  return found;
+};
+
+// The bytes of a regular file, opened without following a link or waiting on a FIFO; null for anything else.
+function regular(path: string) {
+  let fd: number;
+  try { fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); } catch { return null; }
+  try { return fstatSync(fd).isFile() ? readFileSync(fd, 'utf8') : null; } finally { closeSync(fd); }
+}
+
+// The dev container config the job's container starts from: the first of DEV_CONFIGS the default branch (the clone's origin/HEAD)
+// holds, which the worktree must hold at its own path, with no link on the way, as the same text. A config a branch changed could
+// mount this host or run a command on it, and the worker writes its branch. Throws when there is none or it differs.
+export function pinnedConfig(worktree: string) {
+  const g = hookFreeGit(worktree);
+  for (const path of DEV_CONFIGS) {
+    let own: string;
+    try { own = g('cat-file', 'blob', `refs/remotes/origin/HEAD:${path}`); } catch { continue; }
+    const file = join(worktree, path);
+    const folder = path.includes('/') ? lstatSync(dirname(file), { throwIfNoEntry: false })?.isDirectory() : true;
+    if (!folder || regular(file) !== own) throw new Error(`${path} is not the default branch's: a container sandbox starts from the default branch's dev container config alone`);
+    return file;
+  }
+  throw new Error(`the default branch holds no dev container config (${DEV_CONFIGS.join(' or ')}), and a container sandbox starts from its shared image`);
+}
+
+// A bind mount of path at the same path in the container, as the engine's --mount takes it. A comma would split it.
+const bind = (path: string, readonly: boolean) => {
+  if (path.includes(',')) throw new Error(`${path} holds a comma, which a mount cannot take`);
+  return `type=bind,source=${path},target=${path}${readonly ? ',readonly' : ''}`;
+};
+
+// The job's folders the worker writes, made in the job folder: the private home, with its .claude (CLAUDE_CONFIG_DIR) and .config/gh
+// (GH_CONFIG_DIR), made at the first wrap only, as the worker writes it after and no host write follows its links; and the temp folder.
+function prepare(dir: string) {
+  let first = true;
+  try { mkdirSync(join(dir, 'home'), { mode: 0o700 }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; first = false; }
+  if (first) for (const sub of ['home/.claude', 'home/.config', 'home/.config/gh']) mkdirSync(join(dir, sub), { mode: 0o700 });
+  mkdirSync(join(dir, 'tmp'), { recursive: true, mode: 0o700 });
+  for (const sub of ['home', 'tmp']) if (!lstatSync(join(dir, sub)).isDirectory()) throw new Error(`${join(dir, sub)} is no folder: the worker replaced it`);
+}
+
+// A container sandbox provider on engine: wrap's command is this script's runner with the job's spec, and the tokens in its
+// environment by name.
+function provider(engine: string): SandboxProvider {
+  return {
+    name: engine,
+    engine,
+    // The engine from PATH, as its real file, which no worker can change, and which answers; the dev container CLI, which starts the
+    // container, and tar, which unpacks the tools, from PATH.
+    check(writable) {
+      if (process.platform !== 'darwin' && process.platform !== 'linux') return { refused: `${engine} runs workers on macOS and Linux only, and this machine runs ${process.platform}` };
+      const found = executable(engine);
+      const file = found ? real(found) : null;
+      if (!file) return { refused: `${engine} is in no absolute folder of PATH: install it` };
+      const shut = writable.find((folder) => within(file, folder) || within(folder, file));
+      if (shut !== undefined) return { refused: `${engine}'s ${file} lies in ${shut}, which a worker can write` };
+      for (const tool of ['devcontainer', 'tar']) if (!executable(tool)) return { refused: `${tool} is in no absolute folder of PATH, and a ${engine} sandbox needs it` };
+      const ran = spawnSync(file, ['info'], { env: engineEnv(process.env), stdio: 'ignore', timeout: 10_000, killSignal: 'SIGKILL' });
+      if (ran.status !== 0) return { refused: `${engine} info ${ran.error ? `failed (${ran.error.message})` : `exited with ${ran.status ?? ran.signal}`}: start the engine` };
+      return { program: file };
+    },
+    // A Claude Code worker on its configured tokens, gh, identity and signing key, which it refuses without, and with an engine that
+    // is no longer the real file check found or a config that is not the default branch's. Its CLI loads each plugin from its install
+    // folder (--plugin-dir), mounted read-only.
+    wrap(command, job, tokens) {
+      if (!job.git || !tokens?.claude || !Object.keys(tokens.providers).length || Object.values(tokens.providers).some((t) => !t)) throw new Error(`${engine}: a worker needs its Claude token, a token for each of its providers, gh and git identity`);
+      if (!job.program || real(job.program) !== job.program) throw new Error(`${engine}: ${job.program ?? 'no program'} is not the real engine file the start checked`);
+      const agent = AGENTS[command.file.split('/').at(-1) ?? ''];
+      if (!agent) throw new Error(`${engine}: runs Claude Code workers only`);
+      const host = command.env['GH_HOST'] || 'github.com';
+      if (!/^[A-Za-z0-9.-]+(:\d+)?$/.test(host)) throw new Error(`${engine}: GH_HOST is no host name`);
+      const dir = must(job.dir), worktree = must(job.worktree);
+      pinnedConfig(worktree);
+      const key = join(dir, 'signing', 'key');
+      if (!lstatSync(key, { throwIfNoEntry: false })?.isFile()) throw new Error(`${engine}: the signing key ${key} is no file`);
+      prepare(dir);
+      const home = join(dir, 'home'), tmp = join(dir, 'tmp');
+      const plugins = [must(job.plugin), ...job.plugins.map(must)];
+      const mounts = [
+        bind(home, false), bind(tmp, false),
+        ...[join(dir, 'settings.json'), key, join(worktree, '.cedarloom', 'brief.md'), ...plugins, ...configReads(job.configHome)].map((p) => bind(p, true)),
+        `type=volume,source=${TOOLS_VOLUME},target=${TOOLS_AT},readonly`,
+      ];
+      // gh's path in the container is known only with its processor: git's helper finds it on PATH, which the runner sets.
+      const git = gitEnv('gh', host, key, job.git, home, 'ssh-keygen');
+      const secrets = tokenEnv(command.env, tokens);
+      const env = {
+        ...hostVars(command.env),
+        HOME: home, TMPDIR: tmp, CLAUDE_CONFIG_DIR: join(home, '.claude'), XDG_CONFIG_HOME: job.configHome,
+        DISABLE_AUTOUPDATER: '1', ...git, CEDARLOOM_SANDBOX: engine,
+      };
+      const spec: Spec = { engine: job.program, dir, worktree, mounts, ...(job.network ? { network: job.network } : {}), env, secrets: Object.keys(secrets), agent, args: [...plugins.flatMap((d) => ['--plugin-dir', d]), ...command.args] };
+      return { file: process.execPath, args: [SCRIPT, 'run', JSON.stringify(spec)], env: { ...engineEnv(command.env), ...secrets } };
+    },
+    reach: (_env, _programs, configHome) => configReads(configHome),
+  };
+}
+
+export const podman = provider('podman');
+
+// The runner's engine calls, with the engine's variables alone; one that fails throws with its stderr's last line.
+const call = (spec: Spec, args: string[], input?: string) => execFileSync(spec.engine, args, { env: engineEnv(process.env), encoding: 'utf8', input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], maxBuffer: 64 << 20 }).trim();
+
+// Starts the job's container: the pinned config's shared image through devcontainer.mts up with the sandbox's mounts and network, a
+// container of the job's worktree that was there before removed, and its tools installed. A config with an initializeCommand or
+// Compose is refused there. up's own output goes to the job's log.
+async function start(spec: Spec): Promise<Started> {
+  const config = pinnedConfig(spec.worktree);
+  const sandbox = join(spec.dir, 'sandbox.json');
+  writeFileSync(sandbox, JSON.stringify({ mounts: spec.mounts, ...(spec.network ? { network: spec.network } : {}) }), { mode: 0o600 });
+  const up = spawnSync(process.execPath, [DEVCONTAINER, 'up', '--workspace-folder', spec.worktree, '--config', config, '--docker-path', spec.engine, '--remove-existing-container', '--sandbox', sandbox], { cwd: spec.worktree, env: engineEnv(process.env), encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 64 << 20 });
+  if (up.status !== 0) throw new Error(`the container did not start: devcontainer.mts up ${up.error ? up.error.message : `exited with ${up.status ?? up.signal}`}`);
+  const out = JSON.parse(up.stdout.trim().split('\n').at(-1) ?? '') as { outcome?: string; containerId?: string; remoteUser?: string; remoteWorkspaceFolder?: string };
+  if (out.outcome !== 'success' || !out.containerId || !out.remoteUser || out.remoteWorkspaceFolder !== spec.worktree) throw new Error(`the container did not start: devcontainer up printed ${up.stdout.trim().slice(-300)}`);
+  const machine = call(spec, ['exec', out.containerId, 'uname', '-m']);
+  const arch = machine === 'x86_64' ? 'x64' : machine === 'aarch64' ? 'arm64' : null;
+  if (!arch) throw new Error(`the container runs on ${machine.slice(0, 40)}, and the pinned tools are for x86_64 and aarch64`);
+  const missing = spawnSync(spec.engine, ['exec', out.containerId, 'sh', '-c', 'for p in git ssh-keygen; do command -v "$p" >/dev/null || echo "$p"; done'], { env: engineEnv(process.env), encoding: 'utf8' });
+  if (missing.status !== 0 || missing.stdout.trim()) throw new Error(`the image lacks ${missing.stdout.trim().split('\n').join(', ') || 'a shell'}, which a sandboxed worker commits and signs with: add git and openssh-client to it`);
+  const image = call(spec, ['inspect', '--type', 'container', '--format', '{{.Image}}', out.containerId]);
+  for (const tool of ['node', 'gh', spec.agent] as Tool[]) await install(spec, out.containerId, image, tool, arch);
+  return { id: out.containerId, user: out.remoteUser, folder: out.remoteWorkspaceFolder, arch };
+}
+
+// Installs tool for arch into the tools volume unless the container finds it there: the archive downloaded and checked against its
+// pin, unpacked on the host in a private folder of the job folder, which no container mounts, then copied into the volume through a
+// container of image that never starts, the INSTALLED file last.
+async function install(spec: Spec, id: string, image: string, tool: Tool, arch: Arch) {
+  const folder = toolDir(tool, arch);
+  if (spawnSync(spec.engine, ['exec', id, 'test', '-f', `${folder}/${INSTALLED}`], { env: engineEnv(process.env), stdio: 'ignore' }).status === 0) return;
+  const url = TOOLS[tool].url(arch);
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const sum = createHash('sha256').update(bytes).digest('hex');
+  if (sum !== TOOLS[tool].sha256[arch]) throw new Error(`${url} has SHA-256 ${sum}, not the pinned ${TOOLS[tool].sha256[arch]}`);
+  const stage = join(spec.dir, `tools-${randomUUID()}`);
+  mkdirSync(stage, { mode: 0o700 });
+  const helper = call(spec, ['create', '--mount', `type=volume,source=${TOOLS_VOLUME},target=${TOOLS_AT}`, image]);
+  try {
+    const unpacked = join(stage, folder.split('/').at(-1) as string);
+    mkdirSync(unpacked, { mode: 0o755 });
+    writeFileSync(join(stage, 'archive'), bytes, { mode: 0o600 });
+    execFileSync(executable('tar') as string, ['-xzf', join(stage, 'archive'), '-C', unpacked, '--strip-components=1'], { stdio: ['ignore', 'ignore', 'pipe'] });
+    writeFileSync(join(stage, INSTALLED), `${url} ${sum}\n`, { mode: 0o644 });
+    call(spec, ['cp', unpacked, `${helper}:${TOOLS_AT}/`]);
+    call(spec, ['cp', join(stage, INSTALLED), `${helper}:${folder}/${INSTALLED}`]);
+  } finally {
+    spawnSync(spec.engine, ['rm', '-f', helper], { env: engineEnv(process.env), stdio: 'ignore' });
+    rmSync(stage, { recursive: true, force: true });
+  }
+}
+
+// The runner: starts the job's container at its first run, kept in container.json in the job folder, then runs the agent's CLI there
+// with the spec's variables, its tokens by name from this process's environment and the pinned tools first on PATH. The resume runs
+// in the container the first run started, never one a changed config would start. Its exit code is the CLI's.
+async function run(spec: Spec) {
+  const file = join(spec.dir, 'container.json');
+  let started: Started;
+  const kept = regular(file);
+  if (kept === null) {
+    started = await start(spec);
+    writeFileSync(file, JSON.stringify(started), { mode: 0o600, flag: 'wx' });
+  } else started = JSON.parse(kept) as Started;
+  const path = [toolBin(spec.agent, started.arch), toolBin('gh', started.arch), toolBin('node', started.arch)].join(':');
+  const vars = [...Object.entries(spec.env).flatMap(([k, v]) => ['--env', `${k}=${v}`]), ...spec.secrets.flatMap((k) => ['--env', k])];
+  const r = spawnSync(spec.engine, ['exec', '--user', started.user, '--workdir', started.folder, ...vars, started.id, '/bin/sh', '-c', 'PATH="$0:$PATH" exec "$@"', path, spec.agent, ...spec.args], { env: { ...engineEnv(process.env), ...Object.fromEntries(spec.secrets.map((k) => [k, process.env[k]])) }, stdio: ['ignore', 'inherit', 'inherit'] });
+  if (r.error) throw r.error;
+  return r.status ?? 1;
+}
+
+const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SCRIPT); } catch { return false; } };
+if (isMain()) {
+  const [command, spec] = process.argv.slice(2);
+  try {
+    if (command !== 'run' || spec === undefined) throw new Error('usage: container.mts run <spec JSON>');
+    process.exitCode = await run(JSON.parse(spec) as Spec);
+  } catch (e) {
+    console.error(`container sandbox: ${String((e as Error).message).trim().split('\n')[0]}`);
+    process.exitCode = 2;
+  }
+}

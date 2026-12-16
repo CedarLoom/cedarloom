@@ -790,6 +790,21 @@ test('config: --json names each instruction layer the working rules hook adds, w
   assert.ok(broken.error.includes('ENOENT'), broken.error);
 });
 
+test('config: sandboxNetwork names the network of a container sandbox alone, user-only', () => {
+  assert.deepEqual([resolveConfig(setup({ user: {} })).sandboxNetwork, resolveConfig(setup({ user: { sandbox: 'podman', sandboxNetwork: 'none' } })).sandboxNetwork], [null, 'none']);
+  const nameRule = /sandboxNetwork: must be the name of an engine network, as none, of letters, digits, \., _ and -/;
+  const boxRule = /sandboxNetwork: only a worker in a container sandbox \(podman\) joins this network/;
+  for (const [user, message] of [
+    [{ sandbox: 'podman', sandboxNetwork: '' }, nameRule],
+    [{ sandbox: 'podman', sandboxNetwork: '--privileged' }, nameRule],
+    [{ sandbox: 'podman', sandboxNetwork: 'a,b' }, nameRule],
+    [{ sandbox: 'podman', sandboxNetwork: ['none'] }, nameRule],
+    [{ sandboxNetwork: 'none' }, boxRule],
+    [{ sandbox: 'srt', sandboxNetwork: 'none' }, boxRule],
+  ]) assert.throws(() => resolveConfig(setup({ user })), message);
+  assert.throws(() => resolveConfig(setup({ project: { sandboxNetwork: 'none' } })), /sandboxNetwork: user-only, set it in the user config/);
+});
+
 test('config: sandbox config refusals', (t) => {
   const platform = Object.getOwnPropertyDescriptor(process, 'platform');
   t.after(() => Object.defineProperty(process, 'platform', platform));
@@ -802,7 +817,7 @@ test('config: sandbox config refusals', (t) => {
   for (const [user, message] of [
     [{ sandbox: 'srt', session: 'orca' }, /sandbox: srt runs the plain session provider's workers only, and session is orca/],
     [{ sandbox: 'srt', session: 'terminal' }, /sandbox: srt runs the plain session provider's workers only, and session is terminal/],
-    [{ sandbox: 'bwrap' }, /sandbox: must be one of none, srt$/],
+    [{ sandbox: 'bwrap' }, /sandbox: must be one of none, srt, podman$/],
     [{ sandbox: 'srt', agents: ['codex'] }, /agents: must be a list of agents from claude, codex, antigravity, opencode, each once, claude among them/],
     ...['https://example.com', 'example.com/path', 'example.com:443', '127.0.0.1', '*', 'localhost', ''].map((domain) => [{ sandboxDomains: [domain] }, domainRule]),
     [{ sandboxDomains: 'example.com' }, domainRule],

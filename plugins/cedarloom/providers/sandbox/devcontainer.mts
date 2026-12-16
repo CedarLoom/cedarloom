@@ -1,5 +1,5 @@
 // A worker's `devcontainer up` with one image per repository and dev container config (docs/providers/session.md#shared-dev-container-image):
-// `node devcontainer.mts up <devcontainer up options>`. The dev container CLI names its build after the workspace folder, so each
+// `node devcontainer.mts up <devcontainer up options> [--sandbox <file>]`. The dev container CLI names its build after the workspace folder, so each
 // worktree would build its own image; this builds the config once as cedarloom-<repo>-<hash>:<key>, a Compose config each service
 // that builds as cedarloom-<repo>-<hash>/<service>:<key>, and starts the worktree's containers from them, with a package cache volume
 // of that repository.
@@ -290,17 +290,30 @@ export function composeBuildConfig(config: Record<string, unknown>, baseImage: s
   return out;
 }
 
+// A container sandbox's container (container.mts), from the file --sandbox names: the engine mounts, as its --mount takes them, and
+// the engine network it joins instead of its own.
+export type Sandbox = { mounts: string[]; network?: string };
+// The engine options that pick a container's network, which a sandbox's network replaces.
+const NETWORK_ARGS = /^--(network|net)(=|$)/;
+
 // The config the container starts from: the workspace's, read and substituted by the dev container CLI, without what the image holds
 // and the initializeCommand, which up ran, with from (the image, or the Compose files that start each service that builds from its
 // shared image), the package cache volume and the variables that point npm and pnpm at it, which `up` merges with the image's. The
 // volume is external: a Compose project would prefix its name with the project's, one volume per worktree; the dev container CLI
-// ignores the key for a single container.
-export function containerConfig(config: Record<string, unknown>, from: Record<string, unknown>, packages: string) {
+// ignores the key for a single container. A sandbox's container adds its mounts, joins its network, and mounts the workspace at its
+// host path, where the worker's job files name it.
+export function containerConfig(config: Record<string, unknown>, from: Record<string, unknown>, packages: string, sandbox?: Sandbox & { workspace: string }) {
+  const runArgs = (Array.isArray(config['runArgs']) ? config['runArgs'] as unknown[] : []).map(String);
   return {
     ...Object.fromEntries(Object.entries(config).filter(([k]) => !BUILT.includes(k) && k !== 'initializeCommand')),
     ...from,
     containerEnv: { npm_config_cache: `${PACKAGES_AT}/npm`, npm_config_store_dir: `${PACKAGES_AT}/pnpm` },
-    mounts: [{ type: 'volume', source: packages, target: PACKAGES_AT, external: true }],
+    mounts: [{ type: 'volume', source: packages, target: PACKAGES_AT, external: true }, ...(sandbox?.mounts ?? [])],
+    ...(sandbox ? {
+      workspaceMount: `type=bind,source=${sandbox.workspace},target=${sandbox.workspace}`,
+      workspaceFolder: sandbox.workspace,
+      ...(sandbox.network ? { runArgs: [...runArgs.filter((a, i) => !NETWORK_ARGS.test(a) && !/^--(network|net)$/.test(runArgs[i - 1] ?? '')), `--network=${sandbox.network}`] } : {}),
+    } : {}),
   };
 }
 
@@ -329,8 +342,12 @@ async function initialize(command: unknown, workspace: string) {
   if (statuses.some((s) => s !== 0)) throw new Error('the initializeCommand in the devcontainer.json failed');
 }
 
-async function up(args: string[]) {
-  if (args.some((a) => a === '--override-config' || a.startsWith('--override-config='))) throw new Error('--override-config is this script\'s: start the container with devcontainer up');
+async function up(given: string[]) {
+  if (given.some((a) => a === '--override-config' || a.startsWith('--override-config='))) throw new Error('--override-config is this script\'s: start the container with devcontainer up');
+  // --sandbox is this script's own: devcontainer up never sees it.
+  const sandboxFile = option(given, '--sandbox');
+  const args = given.filter((a, i) => !(a === '--sandbox' || a.startsWith('--sandbox=') || given[i - 1] === '--sandbox'));
+  const sandbox = sandboxFile === undefined ? undefined : JSON.parse(readFileSync(sandboxFile, 'utf8')) as Sandbox;
   const workspace = resolve(option(args, '--workspace-folder') ?? '.');
   const docker = option(args, '--docker-path') ?? 'docker';
   const engine = isAbsolute(docker) ? docker : program(docker);
@@ -346,6 +363,9 @@ async function up(args: string[]) {
   const shared = [...engineShared, ...(configOpt === undefined ? [] : ['--config', configOpt])];
   const { configuration } = JSON.parse(run(devcontainer, ['read-configuration', ...shared])) as { configuration: Record<string, unknown> & { configFilePath: { fsPath: string } } };
   const configFile = configuration.configFilePath.fsPath;
+  // A sandbox's container runs nothing on this host and reads no Compose file, which may lie outside its pinned config.
+  if (sandbox && configuration['initializeCommand'] !== undefined) throw new Error('the dev container config has an initializeCommand, which would run on this host, and a container sandbox runs nothing there');
+  if (sandbox && configuration['dockerComposeFile'] !== undefined) throw new Error('the dev container config uses Compose, which a container sandbox does not run');
   // Before the key and the builds read what it may write (a .env Compose reads, a file a Dockerfile copies), as devcontainer up runs it
   // before its build; the container's config leaves it out, so it runs once.
   await initialize(configuration['initializeCommand'], workspace);
@@ -479,7 +499,7 @@ async function up(args: string[]) {
   const packages = packagesVolume(repository);
   run(engine, ['run', '--rm', '--user', '0', '--entrypoint', 'chmod', '-v', `${packages}:${PACKAGES_AT}`, image, '1777', PACKAGES_AT]);
   const override = join(gitDir, OVERRIDE);
-  writeFileSync(override, JSON.stringify(containerConfig(configuration, from, packages), null, 2));
+  writeFileSync(override, JSON.stringify(containerConfig(configuration, from, packages, sandbox && { ...sandbox, workspace }), null, 2));
   return pass(devcontainer, ['up', ...args, '--override-config', override]);
 }
 
