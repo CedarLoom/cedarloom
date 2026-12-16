@@ -20,7 +20,8 @@ export type Tokens = { claude: string; github: string };
 // the sandbox. A sandbox other than none signs with <job>/signing/key, which plain.mts writes before the worker runs. reach: the host
 // folders and files its worker reads beside its job, for env (its PATH), the programs it runs and the config home, real paths; none
 // for none, whose worker reaches everything. proxied: whether job's network goes through the proxy its runner hosts (job's port).
-export type SandboxProvider = { name: string; check: (writable: string[]) => { refused: string } | { program?: string }; wrap: (command: Command, job: SandboxJob, tokens?: Tokens) => Command; reach?: (env: NodeJS.ProcessEnv, programs: string[], configHome: string) => string[]; proxied?: (job: SandboxJob) => boolean };
+// excluded: the paths in the worktree its job's clone keeps out of git (info/exclude), which the sandbox may leave behind.
+export type SandboxProvider = { name: string; excluded?: string[]; check: (writable: string[]) => { refused: string } | { program?: string }; wrap: (command: Command, job: SandboxJob, tokens?: Tokens) => Command; reach?: (env: NodeJS.ProcessEnv, programs: string[], configHome: string) => string[]; proxied?: (job: SandboxJob) => boolean };
 
 export const SANDBOXES = ['none', 'srt'];
 const PROVIDERS: Record<string, SandboxProvider> = { none, srt };

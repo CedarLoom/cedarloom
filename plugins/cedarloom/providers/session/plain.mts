@@ -834,7 +834,8 @@ function launch(job: string, dir: string, worktree: string, repo: string, branch
 
 function start(argv: string[]) {
   let boxed: ReturnType<typeof sandboxOf> | undefined;
-  return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, repo, branch, worker, brief, values }) => {
+  const excluded = [RESULT, BRIEF];
+  return startJob(argv, jobsDir(), excluded, ({ job, dir, worktree, repo, branch, worker, brief, values }) => {
     const plugins = pluginsOf(values['plugins']);
     refuseOldClaude(program(agent(worker.agent).program), worker, dir, boxed?.credentials ? VERSION_MS : undefined);
     refuseFallback(program(agent(worker.agent).program), worker, dir);
@@ -844,6 +845,8 @@ function start(argv: string[]) {
     launch(job, dir, worktree, repo, branch, worker, plugins, boxed as ReturnType<typeof sandboxOf>);
   }, ['plugins', 'sandbox'], (worker, values) => {
     boxed = sandboxOf(worker, values['sandbox'], pluginsOf(values['plugins']), values['repo'] as string);
+    // The sandbox's own leftovers stay out of the worker's commits and the salvage, as the result and brief do.
+    excluded.push(...(boxed.box.excluded ?? []));
     return cloned({ sandbox: boxed.box.name });
   });
 }

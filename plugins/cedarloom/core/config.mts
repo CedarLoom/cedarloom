@@ -719,13 +719,13 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
   // A path's file is not checked here: it may come and go. The provider's caller reports it.
   const unknownSession = session === undefined ? null : refusal('session', session);
   if (unknownSession) found.push(unknownSession);
-  // A sandbox wraps the plain session provider's workers only; srt runs on macOS until CedarLoom/cedarloom#1440.
+  // A sandbox wraps the plain session provider's workers only; srt runs on macOS and Linux.
   const box = doc['sandbox'];
   const unknownBox = box === undefined ? null : refusal('sandbox', box);
   if (unknownBox) found.push(unknownBox);
   else if (box !== undefined && box !== 'none') {
     if ((session ?? 'plain') !== 'plain') found.push(`sandbox: ${box as string} runs the plain session provider's workers only, and session is ${shown(String(session))}`);
-    if (box === 'srt' && process.platform !== 'darwin') found.push(`sandbox: srt runs on macOS only for now, and this machine runs ${process.platform}: Linux follows in CedarLoom/cedarloom#1440`);
+    if (box === 'srt' && process.platform !== 'darwin' && process.platform !== 'linux') found.push(`sandbox: srt runs workers on macOS and Linux only, and this machine runs ${process.platform}`);
   }
   const domains = doc['sandboxDomains'];
   // An empty list would read as no hosts and open the network: only a missing key means open.

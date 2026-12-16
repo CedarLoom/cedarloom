@@ -5,7 +5,7 @@
 // hosts (sandboxDomains, else SANDBOX_DOMAINS) only those, through srt's own proxy.
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { closeSync, constants, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { accessSync, closeSync, constants, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { posix } from 'node:path';
 import { executable } from '../../core/git.mts';
@@ -22,16 +22,22 @@ export const SANDBOX_DOMAINS: string[] = [];
 // one, and srt's own wildcard, *., in front at most. No scheme, port, path or IP address.
 export const HOST_NAME = /^(?=.{1,253}$)(?:\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
-// What every worker reads: the system's programs, libraries and settings, and Homebrew's and MacPorts' prefixes, whose tools load from there.
-const SYSTEM = ['/bin', '/sbin', '/usr', '/System', '/Library', '/opt/homebrew', '/opt/local', '/private/etc', '/private/var/db', '/private/var/select'];
-// The top-level links themselves, which programs resolve paths through: srt reads each as the link alone, and none opens
-// /private/tmp or /private/var/folders behind it, as their real paths would.
-const LINKS = ['/var', '/tmp', '/etc'];
-const DEVICES = ['/dev/null', '/dev/zero', '/dev/random', '/dev/urandom', '/dev/fd'];
-// Denied for reading even below an allow that covers them: keys, tokens, the agents' own homes, and the container engines, whose
-// sockets would be a way out. In the home folder, then elsewhere.
-const SECRET_HOME = ['.ssh', '.config/gh', '.codex', '.claude', '.gnupg', '.aws', '.kube', 'Library/Keychains', '.docker', '.colima', '.orbstack', '.lima'];
-const SECRET_PATHS = ['/private/tmp/podman', '/private/var/run/docker.sock'];
+// srt wraps a worker in macOS's Seatbelt or, on Linux, in bubblewrap: the platform picks the read roots and the secret paths.
+const LINUX = process.platform === 'linux';
+// What every worker reads: the system's programs, libraries and settings, on macOS also Homebrew's and MacPorts' prefixes, whose tools
+// load from there. On Linux /bin, /sbin and the /lib folders are links to /usr where /usr is merged.
+const SYSTEM = LINUX ? ['/usr', '/etc', '/bin', '/sbin', '/lib', '/lib32', '/lib64'] : ['/bin', '/sbin', '/usr', '/System', '/Library', '/opt/homebrew', '/opt/local', '/private/etc', '/private/var/db', '/private/var/select'];
+// On macOS the top-level links themselves, which programs resolve paths through: srt reads each as the link alone, and none opens
+// /private/tmp or /private/var/folders behind it, as their real paths would. And the devices; on Linux srt mounts a /dev of its own.
+const LINKS = LINUX ? [] : ['/var', '/tmp', '/etc'];
+const DEVICES = LINUX ? [] : ['/dev/null', '/dev/zero', '/dev/random', '/dev/urandom', '/dev/fd'];
+// Denied for reading even below an allow that covers them: keys, tokens, keyrings and password stores, the agents' own homes, and the
+// container engines, whose sockets would be a way out. In the home folder, then elsewhere.
+const SECRET_HOME = ['.ssh', '.config/gh', '.codex', '.claude', '.gnupg', '.aws', '.kube', '.docker', '.colima', '.lima', ...(LINUX ? ['.local/share/keyrings', '.password-store', '.config/containers', '.local/share/containers'] : ['Library/Keychains', '.orbstack'])];
+const SECRET_PATHS = LINUX ? ['/run/docker.sock', '/var/run/docker.sock', '/run/podman', '/run/user'] : ['/private/tmp/podman', '/private/var/run/docker.sock'];
+// The names srt 0.0.83 denies writes to in the worker's checkout, on both platforms (DANGEROUS_FILES and getDangerousDirectories() of
+// its dist/sandbox/sandbox-utils.js). On Linux it puts a placeholder at each missing one, which a SIGKILL leaves on the host.
+const PROTECTED = ['.gitconfig', '.gitmodules', '.bashrc', '.bash_profile', '.zshrc', '.zprofile', '.profile', '.ripgreprc', '.mcp.json', '.vscode', '.idea', '.claude/commands', '.claude/agents'];
 // The brief the worker reads and must not change, in its checkout (plain.mts BRIEF).
 const BRIEF = '.cedarloom/brief.md';
 
@@ -55,10 +61,14 @@ const must = (path: string) => {
   return found;
 };
 
+// srt's own temp folder for the job in dir: <job>/srt, or on Linux /tmp/cedarloom-srt-<job id>. There srt binds its bridge sockets,
+// and a unix socket path has room for 108 bytes, which a path in the job folder can pass.
+const srtTemp = (dir: string) => (LINUX ? `/tmp/cedarloom-srt-${basename(dir)}` : join(dir, 'srt'));
+
 // The job's paths as the settings take them, each a real path: the job folder, its checkout, the shared git folder, the host's home
-// folder, the paths read beside the system's and the job's own (the toolchain, the plugins, the user config). Then the only hosts the
-// worker reaches, or none for the open network through CedarLoom's proxy at port.
-type Layout = { dir: string; worktree: string; commonDir: string; hostHome: string; read: string[]; domains: string[]; port?: number | undefined };
+// folder, srt's package folder, the paths read beside the system's and the job's own (the toolchain, the plugins, the user config).
+// Then the only hosts the worker reaches, or none for the open network through CedarLoom's proxy at port.
+type Layout = { dir: string; worktree: string; commonDir: string; hostHome: string; srt: string; read: string[]; domains: string[]; port?: number | undefined };
 // The hosts a job's worker is held to: the user config's sandboxDomains, else SANDBOX_DOMAINS; none is the open network.
 const domainsOf = (job: SandboxJob) => (job.domains.length ? job.domains : SANDBOX_DOMAINS);
 
@@ -69,8 +79,11 @@ const domainsOf = (job: SandboxJob) => (job.domains.length ? job.domains : SANDB
 export function srtSettings(l: Layout) {
   const home = join(l.dir, 'home'), tmp = join(l.dir, 'tmp'), signing = join(l.dir, 'signing'), key = join(signing, 'key');
   const write = [l.worktree, home, tmp];
+  // On Linux srt runs its seccomp helper from its package folder inside the sandbox, and its bridge sockets in its temp folder serve
+  // the proxy there. The worker reads both; seccomp keeps it from opening a unix socket.
+  const own = LINUX ? [srtTemp(l.dir), l.srt] : [];
   // Of the shared git folder, only the objects the checkout borrows: its config can hold an origin URL with a credential.
-  const read = [...write, join(l.dir, 'bin'), join(l.dir, 'job.json'), join(l.dir, 'settings.json'), join(l.commonDir, 'objects'), ...l.read];
+  const read = [...write, join(l.dir, 'bin'), join(l.dir, 'job.json'), join(l.dir, 'settings.json'), join(l.commonDir, 'objects'), ...own, ...l.read];
   for (const path of [...SYSTEM, ...read]) if (within(l.hostHome, path) || within(l.dir, path) || within(path, signing)) throw new Error(`srt: ${path} holds the home folder or the job folder, or lies in the signing folder, which no rule opens`);
   if (within(l.commonDir, l.worktree) || within(l.worktree, l.commonDir)) throw new Error(`srt: the checkout ${l.worktree} and the shared git folder ${l.commonDir} overlap`);
   const bad = l.domains.find((domain) => !HOST_NAME.test(domain));
@@ -85,8 +98,8 @@ export function srtSettings(l: Layout) {
       allowWrite: write,
       denyWrite: [join(l.worktree, BRIEF), signing],
     },
-    // gh checks TLS certificates through trustd, which srt closes without it (docs/providers/sandbox.md, Limits).
-    enableWeakerNetworkIsolation: true,
+    // On macOS gh checks TLS certificates through trustd, which srt closes without it (docs/providers/sandbox.md, Limits).
+    ...(LINUX ? {} : { enableWeakerNetworkIsolation: true }),
   };
 }
 
@@ -190,16 +203,17 @@ function gitEnv(gh: string, host: string, key: string, git: NonNullable<SandboxJ
 const KEPT = /^(LANG|LC_[A-Z_]+|TERM|COMPOSE_PROJECT_NAME|GH_HOST)$/;
 
 // The whole environment of srt and, through it, the worker: KEPT of host, the job's bin folder before the PATH entries kept, the
-// private home with Claude Code's config folder in it, and the user's config home. srt's own temp folder, for its proxy socket, is
-// <job>/srt, which the worker cannot reach; srt hands the worker CLAUDE_CODE_TMPDIR, <job>/tmp, as its TMPDIR. xcrun keeps its cache
-// there too, and Node.js fetch goes through srt's proxy only with NODE_USE_ENV_PROXY.
+// private home with Claude Code's config folder in it, and the user's config home. srt's own temp folder (srtTemp), for its proxy
+// sockets: on macOS the worker cannot reach it, on Linux it reads it and opens no socket there. srt hands the worker
+// CLAUDE_CODE_TMPDIR, <job>/tmp, as its TMPDIR. xcrun keeps its cache there too, and Node.js fetch goes through srt's proxy only with
+// NODE_USE_ENV_PROXY.
 function srtEnv(host: NodeJS.ProcessEnv, dir: string, entries: string[], configHome: string, git: Record<string, string>): NodeJS.ProcessEnv {
   const home = join(dir, 'home'), tmp = join(dir, 'tmp');
   return {
     ...Object.fromEntries(Object.entries(host).filter(([k]) => KEPT.test(k))),
     PATH: [join(dir, 'bin'), ...entries].join(':'),
     HOME: home,
-    TMPDIR: join(dir, 'srt'),
+    TMPDIR: srtTemp(dir),
     CLAUDE_CODE_TMPDIR: tmp,
     xcrun_db: join(tmp, 'xcrun_db'),
     CLAUDE_CONFIG_DIR: join(home, '.claude'),
@@ -225,15 +239,21 @@ function writeSettings(dir: string, settings: ReturnType<typeof srtSettings>) {
 
 // The job's folders the worker uses, made in the job folder: the private home, with its .claude (the worker's CLAUDE_CONFIG_DIR) and
 // .config/gh (gh's GH_CONFIG_DIR), made at the first wrap only, as the worker writes it after and no host write follows its links; the
-// temp folder; srt's own temp folder; and bin, with the mktemp shim. srt lets the worker remove or move the home and temp folder: one
-// it replaced with a link or a file refuses the run, so the settings never name a folder the worker chose.
+// temp folder; and bin, with the mktemp shim. srt lets the worker remove or move the home and temp folder: one it replaced with a link
+// or a file refuses the run, so the settings never name a folder the worker chose. Then srt's own temp folder (srtTemp). On Linux it
+// lies in /tmp, where others write: one already there must be this user's own folder, which no one else enters, and no link.
+// shortcut: the empty folder stays after srt ends, until the system clears /tmp; remove it at cleanup if they pile up.
 function prepare(dir: string) {
   let first = true;
   try { mkdirSync(join(dir, 'home'), { mode: 0o700 }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; first = false; }
   if (first) for (const sub of ['home/.claude', 'home/.config', 'home/.config/gh']) mkdirSync(join(dir, sub), { mode: 0o700 });
-  for (const sub of ['tmp', 'srt', 'bin']) mkdirSync(join(dir, sub), { recursive: true, mode: 0o700 });
+  for (const sub of ['tmp', 'bin']) mkdirSync(join(dir, sub), { recursive: true, mode: 0o700 });
   for (const sub of ['home', 'tmp']) if (!lstatSync(join(dir, sub)).isDirectory()) throw new Error(`srt: ${join(dir, sub)} is no folder: the worker replaced it`);
   writeFileSync(join(dir, 'bin', 'mktemp'), MKTEMP, { mode: 0o755 });
+  const temp = srtTemp(dir);
+  try { mkdirSync(temp, { mode: 0o700 }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; }
+  const st = lstatSync(temp);
+  if (!st.isDirectory() || st.uid !== process.getuid?.() || (st.mode & 0o077) !== 0) throw new Error(`srt: ${temp} is no private folder of this user's`);
 }
 
 // The real path of a node_modules folder that exists, and of each package in it, scoped ones included, that is a link.
@@ -248,14 +268,37 @@ function linkedModules(folder: string): string[] {
   return [at, ...links(at)];
 }
 
+// Whether file is an executable regular file.
+const runs = (file: string) => { try { accessSync(file, constants.X_OK); return statSync(file).isFile(); } catch { return false; } };
+
+// Why srt cannot wrap a worker on this Linux machine, or null. srt needs bubblewrap, socat and ripgrep on PATH, git signs with the
+// system's ssh-keygen, and srt's package folder at root holds the seccomp helper for this processor, without which srt only warns
+// and leaves unix sockets open. Last, bubblewrap must make an unprivileged user namespace, as srt has it do.
+function linuxRefusal(root: string) {
+  const bwrap = executable('bwrap');
+  const missing = [bwrap ? '' : 'bwrap', executable('socat') ? '' : 'socat', executable('rg') ? '' : 'rg', runs('/usr/bin/ssh-keygen') ? '' : '/usr/bin/ssh-keygen'].filter(Boolean);
+  if (!bwrap || missing.length) return `srt needs ${missing.join(', ')}, which this machine lacks: install them with sudo apt-get install bubblewrap socat ripgrep openssh-client, or your distribution's packages of those tools`;
+  const arch = process.arch === 'x64' || process.arch === 'arm64' ? process.arch : null;
+  const helper = arch ? join(root, 'vendor', 'seccomp', arch, 'apply-seccomp') : null;
+  if (!helper || !runs(helper)) return `srt has no seccomp helper for this ${process.arch} processor in ${root}, and without one a worker opens unix sockets: install srt again with ${INSTALL}`;
+  const ran = spawnSync(bwrap, ['--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--unshare-net', '--unshare-user', '--unshare-pid', '/usr/bin/true'], { env: {}, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000, killSignal: 'SIGKILL' });
+  if (ran.status === 0) return null;
+  let restricted = false;
+  try { restricted = readFileSync('/proc/sys/kernel/apparmor_restrict_unprivileged_userns', 'utf8').trim() === '1'; } catch { /* no AppArmor setting */ }
+  if (restricted) return 'bubblewrap cannot make a user namespace, as AppArmor restricts them: run sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0, or grant bwrap userns in an AppArmor profile';
+  const out = `${ran.stderr ?? ''}${ran.stdout ?? ''}`.trim();
+  return `bubblewrap cannot make a user namespace (${ran.error?.message ?? (ran.signal ? `signal ${ran.signal}` : `exit code ${ran.status}`)})${out ? `: ${out.slice(-500)}` : ''}`;
+}
+
 // Where root lies in or holds one of folders, the first such folder.
 const overlap = (root: string, folders: string[]) => folders.find((folder) => within(root, folder) || within(folder, root));
 
 export const srt: SandboxProvider = {
   name: 'srt',
+  excluded: PROTECTED,
   // srt from PATH, as its real file, dist/cli.js of its package, which no worker can change: neither it, its package folder nor any
   // node_modules folder Node.js would load a module from overlaps a folder a worker writes, srt's /tmp/claude included. Checked
-  // before srt runs, then its version against the pin. Linux follows in CedarLoom/cedarloom#1440, after these checks.
+  // before srt runs, then its version against the pin, then on Linux what srt needs there (linuxRefusal).
   check(writable) {
     const found = executable('srt');
     if (!found) return { refused: `srt is in no absolute folder of PATH: install it with ${INSTALL}` };
@@ -276,7 +319,10 @@ export const srt: SandboxProvider = {
     const ran = spawnSync(process.execPath, [file, '--version'], { env: {}, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000, killSignal: 'SIGKILL' });
     const version = ran.status === 0 ? ran.stdout.trim() : null;
     if (version !== SRT_VERSION) return { refused: `srt --version ${version === null ? `failed (${ran.error?.message ?? (ran.signal ? `signal ${ran.signal}` : `exit code ${ran.status}`)})` : `prints ${version.slice(0, 100)}`}, and CedarLoom runs srt ${SRT_VERSION} only: ${INSTALL}` };
-    if (process.platform !== 'darwin') return { refused: `srt runs workers on macOS only for now, and this machine runs ${process.platform}: Linux follows in CedarLoom/cedarloom#1440` };
+    if (LINUX) {
+      const why = linuxRefusal(root);
+      if (why) return { refused: why };
+    } else if (process.platform !== 'darwin') return { refused: `srt runs workers on macOS and Linux only, and this machine runs ${process.platform}` };
     return { program: file };
   },
   // A Claude Code worker: its CLI loads the CedarLoom plugin and each other plugin from its install folder (--plugin-dir), as its private
@@ -299,7 +345,7 @@ export const srt: SandboxProvider = {
     const hostHome = must(homedir());
     const reach = reachOf(command.env, [command.file, gh], hostHome, [dir]);
     const read = [must(job.plugin), ...job.plugins.map(must), ...job.read.map(must), ...configReads(job.configHome), ...reach.read];
-    writeSettings(dir, srtSettings({ dir, worktree: must(job.worktree), commonDir: must(job.commonDir), hostHome, read, domains: domainsOf(job), port: job.port }));
+    writeSettings(dir, srtSettings({ dir, worktree: must(job.worktree), commonDir: must(job.commonDir), hostHome, srt: dirname(dirname(job.program)), read, domains: domainsOf(job), port: job.port }));
     const args = [...[job.plugin, ...job.plugins].flatMap((d) => ['--plugin-dir', must(d)]), ...command.args];
     const git = gitEnv(gh, host, key, job.git, join(dir, 'home'), tokens);
     // The CLI runs as its real file, in its install folder: the link PATH found it by can lie in a folder the worker does not read.
