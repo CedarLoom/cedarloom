@@ -248,9 +248,9 @@ async function install(spec: Spec, id: string, image: string, tool: Tool, arch: 
   try {
     const unpacked = join(stage, folder.split('/').at(-1) as string);
     mkdirSync(unpacked, { mode: 0o755 });
-    writeFileSync(join(stage, 'archive'), bytes, { mode: 0o600 });
-    execFileSync(executable('tar') as string, ['-xzf', join(stage, 'archive'), '-C', unpacked, ...('flat' in pin ? [] : ['--strip-components=1'])], { stdio: ['ignore', 'ignore', 'pipe'] });
-    writeFileSync(join(stage, INSTALLED), `${url} ${sum}\n`, { mode: 0o644 });
+    // The checked bytes go to tar on stdin: no file is written from the download, and INSTALLED names the pin it matched.
+    execFileSync(executable('tar') as string, ['-xzf', '-', '-C', unpacked, ...('flat' in pin ? [] : ['--strip-components=1'])], { input: bytes, stdio: ['pipe', 'ignore', 'pipe'], maxBuffer: 64 << 20 });
+    writeFileSync(join(stage, INSTALLED), `${url} ${want}\n`, { mode: 0o644 });
     call(spec, ['cp', unpacked, `${helper}:${TOOLS_AT}/`]);
     call(spec, ['cp', join(stage, INSTALLED), `${helper}:${folder}/${INSTALLED}`]);
   } finally {
