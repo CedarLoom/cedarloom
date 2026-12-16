@@ -166,8 +166,9 @@ test('srt sandbox refuses instead of running unsandboxed', () => {
       ['no user namespace', linux('userns', 'echo \'bwrap: setting up uid map: Permission denied\' >&2; exit 1'), restricted ? 'bubblewrap cannot make a user namespace, as AppArmor restricts them: run sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0, or grant bwrap userns in an AppArmor profile' : 'bubblewrap cannot make a user namespace (exit code 1): bwrap: setting up uid map: Permission denied'],
     ]),
   ];
-  // srt's temp folders on Linux, outside the job folder: a refused start or continue leaves none, the failing probe's included.
-  const temps = () => (MAC ? [] : readdirSync('/tmp').filter((name) => name.startsWith('cedarloom-srt-')).sort());
+  // srt's temp folders on Linux, outside the job folder: a refused start or continue leaves none, the failing probe's included. Only
+  // those of real job ids: proxy.test.mjs, which may run meanwhile, makes one for a job folder named job.
+  const temps = () => (MAC ? [] : readdirSync('/tmp').filter((name) => /^cedarloom-srt-[0-9a-f]{8}-/.test(name)).sort());
   const before = temps();
   for (const [what, PATH, reason] of cases) {
     const started = plain(['start', '--repo', clone, '--branch', 'main', '--brief-file', brief, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'srt'], { PATH });
