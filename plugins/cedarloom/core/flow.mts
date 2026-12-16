@@ -905,7 +905,9 @@ function assertVerifiedParentUnchanged(
   }
 }
 
-function readBoundedFlowFile(file: string): string | null {
+const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+
+function readBoundedFlowBytes(file: string): Buffer | null {
   let fd: number;
   try {
     fd = openSync(file, constants.O_RDONLY | NOFOLLOW | NONBLOCK);
@@ -929,9 +931,28 @@ function readBoundedFlowFile(file: string): string | null {
       if (total > MAX_FLOW_BYTES) throw new FlowValidationError(`${file}: exceeds ${MAX_FLOW_BYTES} byte limit`);
       chunks.push(Buffer.from(scratch.subarray(0, n)));
     }
-    return Buffer.concat(chunks, total).toString('utf8');
+    return Buffer.concat(chunks, total);
   } finally {
     closeSync(fd);
+  }
+}
+
+// Computes the compare-and-write hash of an existing flow file without requiring it to still validate.
+// Structurally valid templates use their canonical planHash (matching load/save/validate); corrupt or invalid files
+// fall back to SHA-256 of their raw bytes so preview and save --expect can still replace them safely under CAS.
+function inspectExistingFlow(existingBytes: Buffer): { template: FlowTemplate | null; planHash: string } {
+  try {
+    const parsed: unknown = JSON.parse(UTF8_DECODER.decode(existingBytes));
+    const template = parseFlowTemplateStructure(parsed);
+    return { template, planHash: planHashOf(template) };
+  } catch (e) {
+    if (e instanceof TypeError || e instanceof SyntaxError || e instanceof FlowValidationError) {
+      return {
+        template: null,
+        planHash: createHash('sha256').update(existingBytes).digest('hex'),
+      };
+    }
+    throw e;
   }
 }
 
@@ -950,12 +971,12 @@ export function loadFlowTemplate(
   const strictGroupWrite = opts.layer === 'user';
   const verified = resolveVerifiedFlowFile(file, { rootDir: opts.rootDir, create: false, strictGroupWrite });
   if (verified === null) throw new FlowValidationError(`${file}: does not exist`);
-  const rawText = readBoundedFlowFile(verified.file);
+  const rawBytes = readBoundedFlowBytes(verified.file);
   assertVerifiedParentUnchanged(file, verified, { rootDir: opts.rootDir, strictGroupWrite });
-  if (rawText === null) throw new FlowValidationError(`${file}: does not exist`);
+  if (rawBytes === null) throw new FlowValidationError(`${file}: does not exist`);
   let parsed: unknown;
   try {
-    parsed = JSON.parse(rawText);
+    parsed = JSON.parse(UTF8_DECODER.decode(rawBytes));
   } catch (e) {
     throw new FlowValidationError(`${file}: invalid JSON (${(e as Error).message})`);
   }
@@ -978,17 +999,12 @@ export function previewFlowTemplate(
     const strictGroupWrite = opts.layer === 'user';
     const verified = resolveVerifiedFlowFile(opts.file, { rootDir: opts.rootDir, create: false, strictGroupWrite });
     if (verified !== null) {
-      const existingText = readBoundedFlowFile(verified.file);
+      const existingBytes = readBoundedFlowBytes(verified.file);
       assertVerifiedParentUnchanged(opts.file, verified, { rootDir: opts.rootDir, strictGroupWrite });
-      if (existingText !== null) {
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(existingText);
-        } catch (e) {
-          throw new FlowValidationError(`${opts.file}: existing file is invalid JSON (${(e as Error).message})`);
-        }
-        previous = parseFlowTemplateStructure(parsed);
-        previousPlanHash = planHashOf(previous);
+      if (existingBytes !== null) {
+        const existing = inspectExistingFlow(existingBytes);
+        previous = existing.template;
+        previousPlanHash = existing.planHash;
       }
     }
   }
@@ -1003,7 +1019,7 @@ export function previewFlowTemplate(
     template,
     previousPlanHash,
     nextPlanHash,
-    changed: previousPlanHash !== nextPlanHash,
+    changed: previous === null || previousPlanHash !== nextPlanHash,
     stepsAdded,
     stepsRemoved,
     stepsChanged,
@@ -1035,18 +1051,8 @@ export function saveFlowTemplate(
 
   return withLock(`${verified.file}.lock`, () => {
     assertVerifiedParentUnchanged(file, verified, { rootDir: opts.rootDir, strictGroupWrite });
-    const existingText = readBoundedFlowFile(verified.file);
-    let currentPlanHash: string | null = null;
-    if (existingText !== null) {
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(existingText);
-      } catch (e) {
-        throw new FlowValidationError(`${file}: existing file is invalid JSON (${(e as Error).message})`);
-      }
-      const existingTemplate = parseFlowTemplateStructure(parsed);
-      currentPlanHash = planHashOf(existingTemplate);
-    }
+    const existingBytes = readBoundedFlowBytes(verified.file);
+    const currentPlanHash = existingBytes === null ? null : inspectExistingFlow(existingBytes).planHash;
 
     if (opts.expectedPlanHash !== currentPlanHash) {
       throw new FlowPlanHashMismatchError(opts.expectedPlanHash, currentPlanHash);

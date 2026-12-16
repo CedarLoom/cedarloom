@@ -574,13 +574,61 @@ test('flow: previewFlowTemplate and saveFlowTemplate enforce CAS, policy upgrade
   assert.throws(() => previewFlowTemplate(oversized, { file: oversizedTarget, rootDir: projectRoot, layer: 'project' }), FlowValidationError);
   assert.throws(() => saveFlowTemplate(oversizedTarget, oversized, { expectedPlanHash: null, rootDir: projectRoot, layer: 'project' }), FlowValidationError);
 
-  // Corrupt existing target fails closed (never treated as missing/null).
-  const corruptFile = join(flowsDir, 'corrupt.flow.json');
-  writeFileSync(corruptFile, '{not-json');
-  assert.throws(
-    () => saveFlowTemplate(corruptFile, tplA, { expectedPlanHash: null, rootDir: projectRoot, layer: 'project' }),
-    FlowValidationError,
-  );
+  // Broken existing targets (invalid JSON, structurally invalid JSON, invalid UTF-8) hash their raw bytes for CAS:
+  // null/wrong expectedPlanHash fails closed with FlowPlanHashMismatchError, while preview + matching hash replaces them.
+  const brokenCases = [
+    {
+      name: 'corrupt.flow.json',
+      content: '{not-json',
+      expectedRawHash: 'f1dec6e9ee608550bd1c39ff2b90134059bac5d02e4e78f6410aed2fbd870bd0',
+    },
+    {
+      name: 'invalid-struct.flow.json',
+      content: JSON.stringify({ schemaVersion: 1, id: 'broken-flow', name: 'Broken', description: 'Broken', entry: 'missing', steps: [] }),
+      expectedRawHash: '37f8ca8d89b0926147282f264a299388e2439d36742e789abd7db8db685cf68c',
+    },
+    {
+      name: 'invalid-utf8.flow.json',
+      content: Buffer.from([0xff, 0xfe, 0x7b]),
+      expectedRawHash: '5f8e3f357eca3664fc07caa7b3d65f601a5941f143c11a3416d5475a805d63d7',
+    },
+  ];
+  for (const bc of brokenCases) {
+    const brokenFile = join(flowsDir, bc.name);
+    writeFileSync(brokenFile, bc.content);
+    assert.throws(
+      () => saveFlowTemplate(brokenFile, tplA, { expectedPlanHash: null, rootDir: projectRoot, layer: 'project' }),
+      FlowPlanHashMismatchError,
+    );
+    assert.throws(
+      () => saveFlowTemplate(brokenFile, tplA, { expectedPlanHash: '0'.repeat(64), rootDir: projectRoot, layer: 'project' }),
+      FlowPlanHashMismatchError,
+    );
+    // An invalid replacement template is still refused without touching the broken file.
+    assert.throws(
+      () => saveFlowTemplate(brokenFile, { schemaVersion: 1, id: 'bad', name: 'Bad', description: 'Bad', entry: 'x', steps: [] }, {
+        expectedPlanHash: bc.expectedRawHash,
+        rootDir: projectRoot,
+        layer: 'project',
+      }),
+      FlowValidationError,
+    );
+    const brokenPreview = previewFlowTemplate(tplA, { file: brokenFile, rootDir: projectRoot, layer: 'project' });
+    assert.equal(brokenPreview.previousPlanHash, bc.expectedRawHash);
+    assert.equal(brokenPreview.changed, true);
+    assert.deepEqual(brokenPreview.stepsAdded, ['list', 'triage', 'done', 'failed']);
+    assert.deepEqual(brokenPreview.stepsRemoved, []);
+    assert.deepEqual(brokenPreview.stepsChanged, []);
+
+    const repaired = saveFlowTemplate(brokenFile, tplA, {
+      expectedPlanHash: bc.expectedRawHash,
+      rootDir: projectRoot,
+      layer: 'project',
+    });
+    assert.equal(repaired.previousPlanHash, bc.expectedRawHash);
+    assert.equal(repaired.planHash, brokenPreview.nextPlanHash);
+    assert.equal(loadFlowTemplate(brokenFile, { rootDir: projectRoot, layer: 'project' }).planHash, repaired.planHash);
+  }
 
   // Live symlink target fails closed EVEN when expectedPlanHash matches the target's real planHash; dangling symlink also fails.
   const outside = join(root, 'outside');
