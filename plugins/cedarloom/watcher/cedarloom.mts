@@ -2809,7 +2809,8 @@ function pollLeftover(poll: Poll, repos: [string, string | undefined][]) {
     }
   }
   const bench = suites.size ? { suites: [...suites].map(([name, s]) => ({ name, runs: s.runs, extra: s.extra })) } : null;
-  const judges = features.judge ? judgesOf() : [];
+  // A leftover run spends a worker agent's usage room; a batch provider's judge (Colab) has none, so cedarloom score runs it.
+  const judges = features.judge ? judgesOf().filter((j) => (WORKERS as string[]).includes(j.agent)) : [];
   const benchAgents = WORKERS.filter((a) => [...suites.values()].some((s) => (s.runs[a] ?? 0) > 0));
   const extraAgents = [...suites.values()].flatMap((s) => Object.values(s.extra).flat());
   const agents = [...new Set([...benchAgents, ...extraAgents, ...judges.map((j) => j.agent as WorkerAgent)])];
