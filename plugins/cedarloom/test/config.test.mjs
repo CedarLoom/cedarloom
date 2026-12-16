@@ -320,7 +320,7 @@ test('config: providers come field by field from the user and local config, gith
   const at = setup({ user: { providers: { issues: 'github' }, repos: { 'owner/repo': { providers: { repository: 'github' } } } } });
   assert.deepEqual(resolveConfig({ ...at, repo: 'owner/repo' }).providers, { repository: 'github', issues: 'github' });
   assert.throws(() => resolveConfig(setup({ project: { providers: { repository: 'github' } } })), /cedarloom\.json: providers:/);
-  assert.throws(() => resolveConfig(setup({ user: { providers: { repository: 'gitlab' } } })), /providers\.repository: must be one of github/);
+  assert.throws(() => resolveConfig(setup({ user: { providers: { repository: 'bitbucket' } } })), /providers\.repository: must be one of github/);
   assert.throws(() => resolveConfig(setup({ user: { providers: { tracker: 'github' } } })), /providers\.tracker: unknown key/);
 });
 
@@ -830,7 +830,7 @@ test('config: a worker credential is named by an absolute file or an absolute pr
     });
   }
   // A token is named by a provider the registry lists.
-  assert.throws(() => resolveConfig(setup({ user: { workers: { tokens: { gitlab: { file: '/s/gl' } } } } })), /workers\.tokens\.gitlab: unknown key, expected one of github/);
+  assert.throws(() => resolveConfig(setup({ user: { workers: { tokens: { bitbucket: { file: '/s/bb' } } } } })), /workers\.tokens\.bitbucket: unknown key, expected one of github/);
 });
 
 test('config: inside a sandbox the reviewer pick leaves out Codex and Antigravity, and the hook line says when none is left', (t) => {

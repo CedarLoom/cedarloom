@@ -6,6 +6,7 @@ import { ISSUE_PROVIDERS, type IssueProvider } from '../providers/issues/contrac
 import { githubIssues } from '../providers/issues/github.mts';
 import { REPOSITORY_PROVIDERS, type RepositoryLinks, type RepositoryProvider, type Run } from '../providers/repository/contract.mts';
 import { budget, ghProgram, github, githubLinks } from '../providers/repository/github.mts';
+import { glabProgram, gitlab, gitlabLinks } from '../providers/repository/gitlab.mts';
 import { SANDBOXES } from '../providers/sandbox/contract.mts';
 import { command, PROVIDERS } from '../providers/session/run.mts';
 
@@ -55,9 +56,9 @@ export const provider = (capability: keyof typeof LOOKUP, name: string) => LOOKU
 
 // The repository and issue providers by name, each made over a runner of its tool, the program of its CLI.
 type Maker<P> = { tool: string; make: (run: Run) => P };
-const HOSTS: { repository: Record<string, Maker<RepositoryProvider>>; issues: Record<string, Maker<IssueProvider>> } = { repository: { github: { tool: 'gh', make: github } }, issues: { github: { tool: 'gh', make: githubIssues } } };
-const LINKS: Record<string, RepositoryLinks> = { github: githubLinks };
-const PROGRAMS: Record<string, () => string | undefined> = { github: ghProgram };
+const HOSTS: { repository: Record<string, Maker<RepositoryProvider>>; issues: Record<string, Maker<IssueProvider>> } = { repository: { github: { tool: 'gh', make: github }, gitlab: { tool: 'glab', make: gitlab } }, issues: { github: { tool: 'gh', make: githubIssues } } };
+const LINKS: Record<string, RepositoryLinks> = { github: githubLinks, gitlab: gitlabLinks };
+const PROGRAMS: Record<string, () => string | undefined> = { github: ghProgram, gitlab: glabProgram };
 const made = <P,>(capability: Hosted, makers: Record<string, Maker<P>>, name: string, run: Run) => {
   status(capability, name);
   const maker = Object.hasOwn(makers, name) ? makers[name] : undefined;

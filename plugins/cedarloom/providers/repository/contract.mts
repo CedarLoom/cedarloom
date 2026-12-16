@@ -1,6 +1,6 @@
 // The repository providers (docs/decisions/0009-providers-by-capability.md): branches, commits, pull requests, reviews and review
-// threads, checks and CI runs, alerts, collaborators and permissions, the authenticated user and the rate limits. GitHub, in
-// github.mts beside this file, is the one implementation, which REPOSITORY_PROVIDERS lists for the registry. A repository is a path
+// threads, checks and CI runs, alerts, collaborators and permissions, the authenticated user and the rate limits. Each is a
+// file beside this one, github.mts or gitlab.mts, which REPOSITORY_PROVIDERS lists for the registry. A repository is a path
 // the provider names and parses (parseRepository): the caller keeps it as it is. Each operation throws the runner's error, with gh's
 // stderr, on a failed call.
 import type { HostedProvider, ProviderEnv } from '../../core/registry.mts';
@@ -20,9 +20,15 @@ export const GH_ENV: ProviderEnv = {
   repo: ['GH_REPO'],
 };
 
+// glab's variables, which GitLab's repository and issue providers share: one token for any host (https://docs.gitlab.com/cli/).
+export const GL_ENV: ProviderEnv = { token: () => 'GITLAB_TOKEN', host: 'GITLAB_HOST', config: ['GLAB_CONFIG_DIR'], repo: ['GITLAB_REPO'] };
+
 // The repository providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), and the
 // variables of its CLI.
-export const REPOSITORY_PROVIDERS: Record<string, HostedProvider> = { github: { experimental: false, guarded: true, env: GH_ENV } };
+export const REPOSITORY_PROVIDERS: Record<string, HostedProvider> = {
+  github: { experimental: false, guarded: true, env: GH_ENV },
+  gitlab: { experimental: true, guarded: true, env: GL_ENV },
+};
 
 // A web page of a repository: an issue, a pull request, a CI run, a commit, the checks of a commit, or a security alert by its kind
 // (dependabot, code-scanning, secret-scanning) and number.

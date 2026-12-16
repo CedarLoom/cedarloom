@@ -11,6 +11,7 @@ Repository providers (branches, pull requests, checks and merges) and issue prov
 | Provider | Status | Repository | Issues | Self-hosted |
 |---|---|---|---|---|
 | GitHub | supported | `github` | `github` | GitHub Enterprise Server through gh's `GH_HOST`; the watcher's links still name github.com |
+| [GitLab](#gitlab) | experimental | `gitlab` | none | GitLab Self-Managed and Dedicated through `GITLAB_HOST` |
 
 The watcher starts and continues no worker in a repository whose repository or issue provider the guard does not cover ([guard](../plugins/github.md#guard)).
 
@@ -37,3 +38,22 @@ The user config's `providers` key picks the repository provider and the issue pr
 ```
 
 `cedarloom config set --scope local providers.issues github`, run in the clone, writes the repository's entry. Without the key both are `github`.
+
+## GitLab
+
+The `gitlab` repository provider reads and merges merge requests through [`glab`](https://docs.gitlab.com/cli/), GitLab's CLI, as `glab api` calls.
+
+1. Install `glab` and log in as the account the watcher acts as: `glab auth login`, with `--hostname <host>` for your own instance. The token needs the `api` scope, and the account a role that may push and merge.
+2. For an instance other than gitlab.com, set `GITLAB_HOST` in the environment the watcher's service is installed from: its host (`gitlab.example.com`) or its base URL (`https://example.com/gitlab`).
+3. Pick the provider for the repository: `cedarloom config set --scope local providers.repository gitlab`, run in the clone.
+
+How it maps GitLab:
+
+- A repository is `group/project`. A project in a subgroup is not supported.
+- A pipeline is a CI run and each of its jobs a check, beside the commit statuses other tools set. A failed job with `allow_failure` is neutral; a manual job that blocks its pipeline needs an action.
+- A merge is a squash merge pinned to the checked head (`sha`). The provider never asks GitLab to merge later (`auto_merge`).
+- A merge request discussion is a review thread. An approval counts for a head only when it came after that head was pushed. GitLab requests reviews of users, not of groups.
+- A line of a description or reply that starts with a [quick action](https://docs.gitlab.com/user/project/quick_actions/), such as `/merge`, is escaped, so GitLab shows it and does not run it.
+- A project with merge trains gets no merge from the watcher: the provider does not add a merge request to a train.
+- Vulnerabilities need GitLab Ultimate. Below it the provider reports none.
+- The guard refuses the owner's steps on GitLab ([GitLab](../plugins/github.md#gitlab)). The `seatbelt` [sandbox](sandbox.md) sets git's login up for GitHub alone, so a sandboxed worker cannot push to GitLab.
