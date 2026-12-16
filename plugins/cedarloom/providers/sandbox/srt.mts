@@ -32,7 +32,7 @@ const LINKS = LINUX ? [] : ['/var', '/tmp', '/etc'];
 const DEVICES = LINUX ? [] : ['/dev/null', '/dev/zero', '/dev/random', '/dev/urandom', '/dev/fd'];
 // Denied for reading even below an allow that covers them: keys, tokens, keyrings and password stores, the agents' own homes, and the
 // container engines, whose sockets would be a way out. In the home folder, then elsewhere.
-const SECRET_HOME = ['.ssh', '.config/gh', '.codex', '.claude', '.gnupg', '.aws', '.kube', '.docker', '.colima', '.lima', '.rd', '.local/share/containers', '.config/containers', ...(LINUX ? ['.local/share/keyrings', '.password-store'] : ['Library/Keychains', '.orbstack'])];
+const SECRET_HOME = ['.ssh', '.config/gh', '.config/glab-cli', '.codex', '.claude', '.gnupg', '.aws', '.kube', '.docker', '.colima', '.lima', '.rd', '.local/share/containers', '.config/containers', ...(LINUX ? ['.local/share/keyrings', '.password-store'] : ['Library/Keychains', 'Library/Application Support/glab-cli', '.orbstack'])];
 const SECRET_PATHS = LINUX ? ['/run/docker.sock', '/var/run/docker.sock', '/run/podman', '/run/user'] : ['/private/tmp/podman', '/private/var/run/docker.sock'];
 // The names srt 0.0.83 denies writes to in the worker's checkout, on both platforms (DANGEROUS_FILES and getDangerousDirectories() of
 // its dist/sandbox/sandbox-utils.js). On Linux it puts a placeholder at each missing one, which a SIGKILL leaves on the host.
@@ -199,7 +199,7 @@ function gitEnv(gh: string, host: string, key: string, git: NonNullable<SandboxJ
 // The host variables a worker keeps, none a secret and no token, as GH_TOKEN or GITHUB_TOKEN would outrank gh's hosts.yml: the locale,
 // the terminal type, the Compose project, and the host variable of each repository and issue provider's CLI, as GH_HOST, when set.
 const KEPT = /^(LANG|LC_[A-Z_]+|TERM|COMPOSE_PROJECT_NAME)$/;
-const PROVIDER_HOSTS = new Set(Object.values(PROVIDER_ENV).map((env) => env.host));
+const PROVIDER_HOSTS = new Set(Object.values(PROVIDER_ENV).flatMap((env) => [env.host, ...(env.extra ?? [])]));
 
 // The host gh asks, from GH_HOST in env, else github.com; one that is no host name with an optional port throws.
 function ghHost(env: NodeJS.ProcessEnv) {

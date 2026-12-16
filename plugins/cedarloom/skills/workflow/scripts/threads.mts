@@ -8,20 +8,23 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolveConfig } from '../../../core/config.mts';
 import { hosted, runner } from '../../../core/registry.mts';
+import type { Run } from '../../../providers/repository/contract.mts';
 import { AGENT_LINE, agentPost } from '../../../watcher/thread.mjs';
 import { help } from '../../../core/help.mts';
 
-const run = runner({ stderr: 'inherit' });
-const repositoryOf = () => hosted(resolveConfig({ project: process.cwd(), skipProject: true }).providers, (args, input) => {
-  try { return run(args, input); } catch (e) {
+const wrap = (r: Run): Run => Object.assign((args: string[], input?: string) => {
+  try { return r(args, input); } catch (e) {
     // The provider CLI already printed its message on the inherited stderr; one that did not run gets the error's.
     if (typeof (e as { status?: unknown }).status !== 'number') console.error((e as Error).message);
     process.exit(1);
   }
-}).repository;
+}, r.of ? { of: (tool: string) => wrap(r.of!(tool)) } : {});
+const run = wrap(runner({ stderr: 'inherit' }));
+const repositoryOf = () => hosted(resolveConfig({ project: process.cwd(), skipProject: true }).providers, run).repository;
 const NUMBER = /^[1-9]\d*$/;
-// GraphQL node ids: the current form and the older base64 one.
+// GitHub GraphQL node ids (current and legacy base64) or GitLab discussion thread paths (no traversal).
 const NODE_ID = /^[\w+/=-]+$/;
+const THREAD_ID = (id: string) => NODE_ID.test(id) || (/^projects\/(?:[A-Za-z0-9_.~%-]+|:fullpath)\/merge_requests\/[1-9]\d*\/discussions\/[A-Za-z0-9]+$/.test(id) && !id.includes('..') && !/%2e/i.test(id));
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
@@ -36,7 +39,7 @@ if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
     if (text.endsWith(AGENT_LINE)) text = text.slice(0, -AGENT_LINE.length);
     if (!text.trim()) { console.error(`${file}: no text to post`); process.exitCode = 2; }
     else console.log(repositoryOf().replyInThread(null, pr, comment, agentPost(text)));
-  } else if (command === 'resolve' && rest.length && rest.every((id) => NODE_ID.test(id))) {
+  } else if (command === 'resolve' && rest.length && rest.every(THREAD_ID)) {
     const repository = repositoryOf();
     for (const id of rest) repository.resolveThread(id);
   } else {

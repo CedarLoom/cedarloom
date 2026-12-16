@@ -11,11 +11,11 @@ Repository providers (branches, pull requests, checks and merges) and issue prov
 | Provider | Status | Repository | Issues | Self-hosted |
 |---|---|---|---|---|
 | GitHub | supported | `github` | `github` | GitHub Enterprise Server through gh's `GH_HOST`; the watcher's links still name github.com |
-| Linear | experimental | none | `linear` | cloud only (`api.linear.app`); `LINEAR_HOST` overrides the API host |
-| Jira | experimental | none | `jira` | Cloud (`*.atlassian.net`, `/rest/api/3`, ADF) and Data Center (`/rest/api/2`, Bearer token) selected by `JIRA_URL` |
-| GitLab | experimental | none | `gitlab` | self-managed GitLab through `GITLAB_HOST` (default `gitlab.com`) |
-| Gitea and Forgejo | experimental | none | `gitea`, `forgejo` | self-hosted instances through `GITEA_HOST` (default `gitea.com`) or `FORGEJO_HOST` (default `codeberg.org`) |
-| Azure DevOps | experimental | none | `azure` | Azure DevOps Services (`dev.azure.com`) and Server through `AZURE_DEVOPS_ORG_URL` |
+| [Linear](#linear) | experimental | none | `linear` | cloud only (`api.linear.app`); `LINEAR_HOST` overrides the API host |
+| [Jira](#jira) | experimental | none | `jira` | Cloud (`*.atlassian.net`, `/rest/api/3`, ADF) and Data Center (`/rest/api/2`, Bearer token) selected by `JIRA_URL` |
+| [GitLab](#gitlab) | experimental | `gitlab` | `gitlab` | GitLab Self-Managed and Dedicated through `GITLAB_HOST` (default `gitlab.com`) and `GITLAB_SUBFOLDER` |
+| [Gitea and Forgejo](#gitea-and-forgejo) | experimental | none | `gitea`, `forgejo` | self-hosted instances through `GITEA_HOST` (default `gitea.com`) or `FORGEJO_HOST` (default `codeberg.org`) |
+| [Azure DevOps](#azure-devops) | experimental | none | `azure` | Azure DevOps Services (`dev.azure.com`) and Server through `AZURE_DEVOPS_ORG_URL` |
 
 The watcher starts and continues no worker in a repository whose repository or issue provider the guard does not cover ([guard](../plugins/github.md#guard)).
 
@@ -65,13 +65,28 @@ cedarloom config set --scope local providers.issues jira
 
 ## GitLab
 
-The `gitlab` issue provider (`experimental`, guarded) talks to GitLab's REST API v4 (`/api/v4`) on `gitlab.com` or the host `GITLAB_HOST` names. Set `GITLAB_TOKEN` to a personal, project or group access token with `api` scope, or configure `workers.tokens.gitlab` for sandboxed workers.
+The `gitlab` repository provider (`experimental`, guarded) reads and merges merge requests through [`glab`](https://docs.gitlab.com/cli/), GitLab's CLI, as `glab api` calls. The `gitlab` issue provider (`experimental`, guarded) talks to GitLab's REST API v4 (`/api/v4`) on `gitlab.com` or the host `GITLAB_HOST` names.
 
-Use the project path (for example `group/project` or `group/sub/project`) as the repository identifier. Closing and reopening use `state_event`, duplicates post the `/duplicate` quick action, closing merge requests come from `closed_by`, blockers use `is_blocked_by` issue links, and events combine `resource_label_events` and `resource_state_events`. Unverified commenters report `association: 'NONE'`, so list trusted GitLab accounts in `trustedAuthors`.
+1. Install `glab` and log in as the account the watcher acts as: `glab auth login`, with `--hostname <host>` for your own instance. Set `GITLAB_TOKEN` to a personal, project or group access token with `api` scope (or configure `workers.tokens.gitlab` for sandboxed workers), and give the account a role that may push and merge.
+2. For an instance other than gitlab.com, set `GITLAB_HOST` in the environment the watcher's service is installed from: its host (`gitlab.example.com`) or its base URL (`https://example.com/gitlab`). Where the instance lives under a subpath (such as `/gitlab`), also set `GITLAB_SUBFOLDER=gitlab` (or run `glab config set subfolder gitlab --host example.com -g`) so `glab api` routes under that prefix.
+3. Pick the providers for the repository in the clone:
 
 ```sh
+cedarloom config set --scope local providers.repository gitlab
 cedarloom config set --scope local providers.issues gitlab
 ```
+
+How it maps GitLab:
+
+- A repository is `group/project`. A project in a subgroup is not supported by the repository provider.
+- A pipeline is a CI run and each of its jobs a check, beside the commit statuses other tools set. A failed job with `allow_failure` is neutral; a manual job that blocks its pipeline needs an action.
+- A merge is a squash merge pinned to the checked head (`sha`). The provider never asks GitLab to merge later (`auto_merge`).
+- A merge request discussion is a review thread. An approval counts for a head only when it came after that head was pushed. GitLab requests reviews of users, not of groups.
+- A line of a description or reply that starts with a [quick action](https://docs.gitlab.com/user/project/quick_actions/), such as `/merge`, is escaped, so GitLab shows it and does not run it.
+- A project with merge trains gets no merge from the watcher: the provider does not add a merge request to a train.
+- Vulnerabilities need GitLab Ultimate. Below it the provider reports none.
+- For issues, closing and reopening use `state_event`, duplicates post the `/duplicate` quick action, closing merge requests come from `closed_by`, blockers use `is_blocked_by` issue links, and events combine `resource_label_events` and `resource_state_events`. Unverified commenters report `association: 'NONE'`, so list trusted GitLab accounts in `trustedAuthors`.
+- The guard refuses the owner's steps on GitLab ([GitLab](../plugins/github.md#gitlab)). The `srt` [sandbox](sandbox.md) sets git's login up for GitHub alone, so a sandboxed worker cannot push to GitLab.
 
 ## Gitea and Forgejo
 

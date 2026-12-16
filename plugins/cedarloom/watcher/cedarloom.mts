@@ -1439,8 +1439,9 @@ type Memory = { open?: Map<string, number>; lists?: Map<string, { prs: Pr[]; ask
 // The label that lifts the usage caps of its task when a writer adds it (uncapped).
 const UNCAPPED = 'cl:uncapped';
 const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner'], [FROM_BACKLOG, "A backlog run's plan: nothing changed. The owner accepts its items or closes it."], [FROM_MAINTAIN, "A maintain run's plan: nothing changed. The owner accepts its items or closes it."], [PLAN_ACCEPTED, 'The owner accepts the plan: its accepted items are filed as issues.']] as const;
-// GitHub reads the first of these that exists.
-const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
+// CODEOWNERS file precedence by repository provider: GitHub checks .github/ first; GitLab checks root and docs/ before .gitlab/.
+const CODEOWNERS_BY_PROVIDER: Record<string, readonly string[]> = { gitlab: ['CODEOWNERS', 'docs/CODEOWNERS', '.gitlab/CODEOWNERS'] };
+const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'] as const;
 
 // The code owners' logins of the CODEOWNERS file on the default branch: @login entries, and the members of @org/team entries. A
 // team that cannot be read is left out and logged, so its members get no follow-up and no merge.
@@ -1666,9 +1667,6 @@ function scopesNow(poll: Poll): Scope[] {
   return [...all.values()].filter((s) => s.name === 'host' || s.workers || s.open);
 }
 
-// The files repoConfig reads at the default branch's head: cedarloom.json and the CODEOWNERS files.
-const FILES = ['cedarloom.json', ...CODEOWNERS];
-
 // The default branch's name, null for a repository with no commits, which GitHub gives no default branch ref.
 export function defaultBranch(ref: { name: string } | null | undefined): string | null {
   if (!ref) return null;
@@ -1687,7 +1685,9 @@ const VERSION = (JSON.parse(readFileSync(fileURLToPath(new URL('../package.json'
 // or a clone's; null for a repository with no commits. No clone is needed. Keys that cedarloom.json holds and this version does not
 // know are ignored and logged.
 function repoConfig(repo: string) {
-  const found = repositoryOf(repo).defaultBranch(repo, FILES);
+  const codeownersPaths = CODEOWNERS_BY_PROVIDER[namesOf(repo).repository] ?? CODEOWNERS;
+  const files = ['cedarloom.json', ...codeownersPaths];
+  const found = repositoryOf(repo).defaultBranch(repo, files);
   const base = defaultBranch(found);
   if (found === null || base === null) return null;
   const target = found.head;
@@ -1698,13 +1698,13 @@ function repoConfig(repo: string) {
   const text = (i: number) => {
     const file = found.files[i];
     if (file === null || file === undefined) return undefined;
-    if (file === false) throw new Error(`${FILES[i]} on ${base} cannot be read as text`);
+    if (file === false) throw new Error(`${files[i]} on ${base} cannot be read as text`);
     return file;
   };
   const committed = text(0);
-  // GitHub reads the first CODEOWNERS file there is, so only that one must be readable.
+  // Each host reads the first CODEOWNERS file there is in its precedence order, so only that one must be readable.
   let codeowners: { file: string; text: string } | undefined;
-  for (const [i, file] of CODEOWNERS.entries()) {
+  for (const [i, file] of codeownersPaths.entries()) {
     const found = text(i + 1);
     if (found !== undefined) { codeowners = { file, text: found }; break; }
   }
