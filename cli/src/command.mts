@@ -151,6 +151,7 @@ export const USAGE = `usage: cedarloom <command>
   proposals file <id> [--json]     file an open local proposal as an issue through its repository's configured issue provider
   proposals dismiss <id> [--reason <text>] [--json]
                                    dismiss a local proposal so its fingerprint stays suppressed across future runs
+  run show <runId> [--json]        print a run of the watcher's run journal: its state and, with --json, its events
   --help | --version`;
 export type Command =
   | { name: 'stop' | 'statusline' | 'poll' | 'update' | 'config compare' | 'help' | 'version' }
@@ -195,6 +196,7 @@ export type Command =
   | { name: 'ext'; args: string[] }
   | { name: 'backlog'; args: string[] }
   | { name: 'proposals'; args: string[] }
+  | { name: 'run'; args: string[] }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 export class Usage extends Error {}
 // The config files config set writes, named as the loader names its layers.
@@ -227,6 +229,7 @@ export function parse(argv: string[]): Command {
   if (first === 'ext') return ext(argv.slice(1));
   if (first === 'backlog') return backlogArgs(argv.slice(1));
   if (first === 'proposals') return proposalsArgs(argv.slice(1));
+  if (first === 'run') return runArgs(argv.slice(1));
   if (first === 'issue') return issueArgs(argv.slice(1));
   if (first === 'kaizen') return kaizenArgs(argv.slice(1));
   if (first === 'ready-check') return readyCheckArgs(argv.slice(1));
@@ -671,6 +674,13 @@ function proposalsArgs(args: string[]): Command {
     return { name: 'proposals', args: ['dismiss', id, ...(reason === undefined ? [] : ['--reason', reason]), ...(json ? ['--json'] : [])] };
   }
   throw new Usage('proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json], proposals file <id> [--json] or proposals dismiss <id> [--reason <text>] [--json]');
+}
+// run's arguments: show <runId> [--json], forwarded to the plugin's watcher/run-show.mts, which checks the run id.
+function runArgs(args: string[]): Command {
+  if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
+  const [sub, id, ...rest] = args;
+  if (sub !== 'show' || !id || id.startsWith('-') || rest.length > 1 || (rest.length === 1 && rest[0] !== '--json')) throw new Usage('run show <runId> [--json]');
+  return { name: 'run', args: ['show', id, ...rest] };
 }
 // issue's arguments: new <owner/repo> <file>, or view|edit|split|block forwarded to the plugin's providers/issues/issue.mts.
 function issueArgs(args: string[]): Command {
