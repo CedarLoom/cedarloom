@@ -23,7 +23,7 @@ import { accountsProvider } from '../accounts/contract.mts';
 import { CSWAP_ACCOUNT, cswapAccount } from '../accounts/cswap.mts';
 import { agent, workerOf, type Worker, type WorkerAgent } from '../agent/contract.mts';
 import { DEV_CONFIGS, ENGINE_VARS } from '../sandbox/container.mts';
-import { sandbox, type SandboxJob, type SandboxProvider, type Tokens } from '../sandbox/contract.mts';
+import { CONTAINER_SANDBOXES, sandbox, type SandboxJob, type SandboxProvider, type Tokens } from '../sandbox/contract.mts';
 import { proxyThread, startProxy } from '../sandbox/proxy.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 import type { Capabilities, SessionLink } from './run.mts';
@@ -1132,9 +1132,10 @@ function continueJob(id: string, argv: string[]) {
 export const quoted = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 
 // The worker's own session id and shell command to open it, from output.jsonl: Claude Code's session_id from its result object,
-// Codex's thread_id from its thread.started event, null for Antigravity, regenerate jobs, or before the output names one.
+// Codex's thread_id from its thread.started event, null for Antigravity, regenerate jobs, or before the output names one. A Codex
+// worker in a container keeps its session and key in the container's CODEX_HOME, which the host's Codex cannot resume: null.
 function sessionOf(id: string, job: Job): SessionLink | null {
-  if ('script' in job || job.agent === 'antigravity') return null;
+  if ('script' in job || job.agent === 'antigravity' || (job.agent === 'codex' && CONTAINER_SANDBOXES.includes(job.sandbox))) return null;
   let output = '';
   try {
     output = readFileSync(join(jobsDir(), id, 'output.jsonl'), 'utf8');

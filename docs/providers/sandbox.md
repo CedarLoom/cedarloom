@@ -123,7 +123,7 @@ Keep each file where no worker reaches it, as in `~/.local/share/cedarloom-secre
 
 ## When a worker starts
 
-`start` and `continue` read the secrets again each time, on the host, before any worktree is made or taken over: the Claude token, the token of the repository's repository and issue providers, which the user config's `providers` sets for it, and the signing key. Each of these refuses the start with exit 3 and a reason that names the key, never a value or a command's output:
+`start` and `continue` read the secrets again each time, on the host, before any worktree is made or taken over: its agent's token (`workers.claudeToken` or `workers.codexToken`), the token of the repository's repository and issue providers, which the user config's `providers` sets for it, and the signing key. Each of these refuses the start with exit 3 and a reason that names the key, never a value or a command's output:
 
 - a key that is not set, or a user config the loader refuses;
 - a file in a folder a worker reads or writes, or a program in a folder a worker writes;
@@ -161,9 +161,9 @@ The `none` sandbox reads none of these keys and adds nothing to the worker's env
 
 ## Risks
 
-- A worker can read its own tokens and key and send them out. It can copy them into its own files, its commits or its result. That is why each token is narrow: the GitHub token reaches only the watched repositories, and the Claude token only Claude.
+- A worker can read its own tokens and key and send them out. It can copy them into its own files, its commits or its result. That is why each token is narrow: the GitHub token reaches only the watched repositories, and the Claude token only Claude. The Codex key reaches every API use of its OpenAI project, so give it a project of its own with a spending limit.
 - A worker that runs git itself can change its settings, as where it pushes, and use the credentials it holds there.
-- The agent's transcripts and the job's `output.jsonl` record what the agent prints, which can be a token.
+- The agent's transcripts and the job's `output.jsonl` record what the agent prints, which can be a token. A Codex worker's `output.jsonl` also holds the output of every command it runs, as `env`, which prints its key and tokens.
 - The signing key is not narrow. Anyone who holds it can sign commits that GitHub shows as Verified for you, in any repository. Keep it for the sandbox alone, and revoke it at once if it leaks.
 
 ## Limits

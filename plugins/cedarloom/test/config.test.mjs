@@ -874,6 +874,8 @@ test('config: inside a sandbox the reviewer pick leaves out Codex and Antigravit
   assert.equal(pickReviewer(graded.models.review[0], 'claude', graded.grades, read, { CEDARLOOM_SANDBOX: 'srt' }).agent, 'claude');
   const codexOnly = resolveConfig(setup({ user: { agents: ['claude', 'codex'], models: { review: [[candidate('codex', 'gpt-6.2-sol', 'high')]] } } }));
   assert.equal(pickReviewer(codexOnly.models.review[0], 'claude', codexOnly.grades, read, { CEDARLOOM_SANDBOX: 'srt' }), null);
+  // A Codex worker in a container reviews on Codex as its own subagent, which starts no sandbox.
+  assert.equal(pickReviewer(codexOnly.models.review[0], 'codex', codexOnly.grades, read, { CEDARLOOM_SANDBOX: 'podman' }).agent, 'codex');
   const was = process.env.CEDARLOOM_SANDBOX;
   t.after(() => { if (was === undefined) delete process.env.CEDARLOOM_SANDBOX; else process.env.CEDARLOOM_SANDBOX = was; });
   process.env.CEDARLOOM_SANDBOX = 'srt';

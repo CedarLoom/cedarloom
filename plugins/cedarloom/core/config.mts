@@ -1178,17 +1178,18 @@ export const described = (c: Candidate) => [c.agent, c.model, c.effort].filter(B
 // A command reviewer by its command line, cut at 100 characters: shown in full it would fill every session's context; its run line is in --json.
 export const commandLabel = (r: { command: string }) => `command \`${shown(r.command.length > 100 ? `${r.command.slice(0, 100)}...` : r.command)}\``;
 
-// Inside a sandbox (CEDARLOOM_SANDBOX, which each sandbox provider but none sets) Codex and Antigravity cannot review: each starts a
-// sandbox of its own, which neither srt nor a container can hold.
+// Inside a sandbox (CEDARLOOM_SANDBOX, which each sandbox provider but none sets) Codex and Antigravity cannot review by a run line:
+// each starts a sandbox of its own, which neither srt nor a container can hold. The session's own agent reviews as its subagent, which
+// starts none.
 const NESTED: string[] = ['codex', 'antigravity'];
 export const SANDBOXED_REVIEW = 'cannot run inside the sandbox, which holds neither Codex\'s nor Antigravity\'s own sandbox';
 
 // The candidate a reviewer runs from a session on agent: a candidate list's first one that runs there, on agent or by its run line. A
 // grade runs its row on agent or another agent's row with a run line; that one takes the review when its usage room (read, only for
 // two or more and a usage reader on agent, roomOf()) is more than the row's, or on equal room, as another vendor than the session's
-// builder. Inside a sandbox (env) the pick leaves out Codex and Antigravity: null when that leaves none.
+// builder. Inside a sandbox (env) the pick leaves out Codex and Antigravity but on the session's agent: null when that leaves none.
 export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agents: UsageCandidate['agent'][]) => AgentUsage[] = readAccounts, env: Env = process.env): Candidate | null | undefined {
-  const runs = (c: Candidate) => !env['CEDARLOOM_SANDBOX'] || !NESTED.includes(c.agent);
+  const runs = (c: Candidate) => !env['CEDARLOOM_SANDBOX'] || !NESTED.includes(c.agent) || c.agent === agent;
   if (r.grade === undefined) {
     const found = r.candidates.filter((c) => c.agent === agent || c.run);
     return found.find(runs) ?? (found.length ? null : undefined);
@@ -2000,7 +2001,7 @@ function configSchema(): Schema {
       ...Object.fromEntries(SECRETS.map((key) => [key, secretSchema(SECRET_DESCRIPTIONS[key])])),
     }, 'The credentials of a sandboxed worker.'),
     session: { ...sessionSchema, default: d.session },
-    sandbox: { enum: [...SANDBOXES], default: d.sandbox, description: 'What a plain session worker runs inside: none, srt (macOS and Linux, Claude workers only), or podman or docker, a container of the repository\'s shared dev container image (Claude workers only).' },
+    sandbox: { enum: [...SANDBOXES], default: d.sandbox, description: 'What a plain session worker runs inside: none, srt (macOS and Linux, Claude workers only), or podman or docker, a container of the repository\'s shared dev container image (Claude or Codex workers).' },
     sandboxDomains: { type: 'array', minItems: 1, items: pattern(HOST_NAME, 'A host name, as api.example.com or *.example.com.'), description: 'The only hosts a worker with sandbox srt reaches; unset, its network stays open.' },
     sandboxNetwork: { ...pattern(NETWORK, 'An engine network name, as none.'), description: 'The engine network a worker in a container sandbox joins, as none; unset, the engine\'s own, which is open.' },
     terminalCommand: { type: 'array', items: strings, minItems: 1, description: 'The command that opens a terminal, the program first; the platform default when unset.' },

@@ -107,6 +107,14 @@ test('container sandbox on a real engine: the pinned Codex runs in the job\'s co
     const files = inside(engine, dir, `test -f '${home}/plugins/cache/cedarloom/cedarloom/local/.codex-plugin/plugin.json' && grep -qx 'enabled = true' '${home}/config.toml' && echo ok`);
     assert.equal(files.stdout, 'ok\n', files.stderr);
     for (const path of [`${home}/config.toml`, `${home}/plugins/cache/cedarloom/cedarloom/local/planted`]) assert.notEqual(inside(engine, dir, `echo x >> '${path}'`).status, 0, path);
+    // Codex itself finds every CedarLoom hook on and enabled there: the worker's --dangerously-bypass-hook-trust then runs them untrusted.
+    const { arch } = JSON.parse(readFileSync(join(dir, 'container.json'), 'utf8'));
+    const codex = `/cedarloom-tools/codex-0.178.0-${arch}/vendor/${arch === 'x64' ? 'x86_64' : 'aarch64'}-unknown-linux-musl/bin/codex`;
+    const rpc = ['{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"test","version":"1"}}}', '{"jsonrpc":"2.0","method":"initialized"}', `{"jsonrpc":"2.0","id":2,"method":"hooks/list","params":{"cwds":["${worktree}"]}}`];
+    const listed = inside(engine, dir, `(printf '%s\\n' ${rpc.map((l) => `'${l}'`).join(' ')}; sleep 10) | CODEX_HOME='${home}' HOME='${join(dir, 'home')}' ${codex} app-server`);
+    const hooks = listed.stdout.split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).find((m) => m?.id === 2)?.result?.data?.[0]?.hooks ?? [];
+    const ours = hooks.filter((h) => h.pluginId === 'cedarloom@cedarloom');
+    assert.ok(ours.some((h) => h.eventName === 'preToolUse') && ours.every((h) => h.enabled), listed.stdout.slice(-4000) + listed.stderr.slice(-2000));
   } finally {
     const left = removeContainers(jobContainers([worktree], [ENGINE]), undefined, new Set());
     rmSync(root, { recursive: true, force: true });

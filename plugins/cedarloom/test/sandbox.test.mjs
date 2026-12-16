@@ -1113,6 +1113,7 @@ printf '%s\\n' "$@" > "$HOME/args.txt"
 env > "$HOME/env.txt"
 echo work > work.txt && git add work.txt && git commit -qm work && git push -q origin HEAD:refs/heads/feature
 mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > .cedarloom/result.json
+printf '{"type":"thread.started","thread_id":"0199a213-81c0-7800-8aa1-bbab2a035a53"}\\n'
 `, { mode: 0o755 });
   const start = () => plain(['start', '--repo', clone, '--branch', 'main', '--brief-file', brief, '--agent', 'codex', '--permission-mode', 'auto', '--sandbox', 'podman']);
 
@@ -1147,4 +1148,9 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > 
   assert.ok(override.mounts.includes(`type=bind,source=${plugin},target=${codexHome}/plugins/cache/cedarloom/cedarloom/local,readonly`), JSON.stringify(override.mounts));
   assert.ok(override.mounts.includes(`type=bind,source=${join(dir, 'codex.toml')},target=${codexHome}/config.toml,readonly`), JSON.stringify(override.mounts));
   assert.equal(readFileSync(join(dir, 'codex.toml'), 'utf8'), '[plugins."cedarloom@cedarloom"]\nenabled = true\n');
+  // Its session lives in the container's CODEX_HOME, which the host's Codex cannot resume: status gives no link.
+  let status;
+  for (let i = 0; i < 100 && (status = JSON.parse(plain(['status', job]).stdout)).status === 'running'; i++) await new Promise((r) => setTimeout(r, 50));
+  assert.ok(readFileSync(join(dir, 'output.jsonl'), 'utf8').includes('thread.started'));
+  assert.equal(status.session, null);
 });
