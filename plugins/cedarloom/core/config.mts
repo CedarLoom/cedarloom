@@ -149,8 +149,6 @@ const NEEDS_OWNER_MAX = 10;
 // The range of each bounded number, which the loader checks and --schema prints: [lowest, highest].
 const RANGE = { review: [0, 1], fixRounds: [0, 5], followUps: [0, 10], minRoom: [0, 100], spacing: [0, 1440], merges: [1, 1000], sample: [0, 100], benchK: [1, 99], daysKept: [0, 365], usageLine: [1, 100], hours: [1, 168], logDays: [7, 365], maxTokens: [1, Number.MAX_SAFE_INTEGER] } as const;
 const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
-// A Claude Code plugin id, <name>@<marketplace>: workers.plugins and the session providers' --plugins take these.
-export const PLUGIN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9._-]*$/;
 // The credentials a sandboxed worker gets (providers/session/plain.mts), each named by a file or a command, never given as the secret:
 // these, and workers.tokens, the token of each repository and issue provider by its name (TOKEN_PROVIDERS).
 export const SECRETS = ['signingKey', 'claudeToken'] as const;
@@ -249,9 +247,9 @@ type Resolved = {
   maxNeedsOwner: number;
   mergeHours: string;
   workerPermissionMode: string;
-  // The plugins a Claude worker loads besides CedarLoom, and the source of each credential of a sandboxed worker, null when unset:
+  // The source of each credential of a sandboxed worker, null when unset:
   // tokens holds the set ones by provider name.
-  workers: { plugins: string[]; tokens: Record<string, Secret> } & Record<typeof SECRETS[number], Secret | null>;
+  workers: { tokens: Record<string, Secret> } & Record<typeof SECRETS[number], Secret | null>;
   session: string;
   // The sandbox a plain session worker's agent CLI runs in (providers/sandbox): none or srt; and the only hosts an srt worker
   // reaches, none for its open network.
@@ -781,10 +779,9 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
   if (mode !== undefined && !WORKER_MODES.includes(mode as string)) found.push(`workerPermissionMode: must be one of ${WORKER_MODES.join(', ')}`);
   const workers = doc['workers'];
   if (workers !== undefined) {
-    const bad = unknownKeys(workers, 'workers', ['plugins', 'tokens', ...SECRETS]);
+    const bad = unknownKeys(workers, 'workers', ['tokens', ...SECRETS]);
     if (bad.length || !isObject(workers)) found.push(...bad);
     else {
-      if (workers['plugins'] !== undefined && !(Array.isArray(workers['plugins']) && workers['plugins'].every((id) => typeof id === 'string' && PLUGIN_ID.test(id)))) found.push('workers.plugins: must be a list of Claude Code plugin ids, each <name>@<marketplace>');
       for (const key of SECRETS) if (workers[key] !== undefined && !isSecret(workers[key])) found.push(`workers.${key}: ${SECRET_RULE}`);
       const tokens = workers['tokens'];
       if (tokens !== undefined) {
@@ -1475,7 +1472,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     maxNeedsOwner: (user['maxNeedsOwner'] as number | undefined) ?? NEEDS_OWNER_MAX,
     mergeHours: (user['mergeHours'] as string | undefined) ?? MERGE_HOURS,
     workerPermissionMode: (user['workerPermissionMode'] as string | undefined) ?? 'auto',
-    workers: { plugins: (user['workers'] as { plugins?: string[] } | undefined)?.plugins ?? [], tokens: Object.fromEntries(entries((user['workers'] as { tokens?: Record<string, Secret> } | undefined)?.tokens ?? {})) as Record<string, Secret>, ...Object.fromEntries(SECRETS.map((key) => [key, (user['workers'] as Record<string, Secret> | undefined)?.[key] ?? null])) as Record<typeof SECRETS[number], Secret | null> },
+    workers: { tokens: Object.fromEntries(entries((user['workers'] as { tokens?: Record<string, Secret> } | undefined)?.tokens ?? {})) as Record<string, Secret>, ...Object.fromEntries(SECRETS.map((key) => [key, (user['workers'] as Record<string, Secret> | undefined)?.[key] ?? null])) as Record<typeof SECRETS[number], Secret | null> },
     session,
     sandbox: (user['sandbox'] as string | undefined) ?? 'none',
     sandboxDomains: (user['sandboxDomains'] as string[] | undefined) ?? [],
@@ -1806,7 +1803,6 @@ function main() {
   console.log(`mergeHours: ${result.mergeHours}`);
   if (result.limits) console.log(`limits: maxWorkers ${result.limits.maxWorkers}, maxOpenPullRequests ${result.limits.maxOpenPullRequests}`);
   console.log(`workerPermissionMode: ${result.workerPermissionMode}`);
-  console.log(`workers.plugins: ${list(result.workers.plugins)}`);
   // The form and its path or program only: a command's arguments stay out.
   const form = (source: Secret | null) => (!source ? 'not set' : 'file' in source ? `file ${shown(source.file)}` : `command ${shown(source.command[0] ?? '')}`);
   for (const key of SECRETS) console.log(`workers.${key}: ${form(result.workers[key])}`);
@@ -1991,10 +1987,9 @@ function configSchema(): Schema {
     mergeHours: { ...pattern(HOURS, 'The daily window of local time, HH:MM-HH:MM, in which a pull request of merge grade medium merges; an end before the start runs across midnight.'), default: d.mergeHours },
     workerPermissionMode: { enum: [...WORKER_MODES], default: d.workerPermissionMode, description: 'The permission mode a Claude worker runs in.' },
     workers: fields({
-      plugins: { type: 'array', items: pattern(PLUGIN_ID, 'A plugin id, <name>@<marketplace>.'), description: 'The plugins a Claude worker loads besides CedarLoom.' },
       tokens: fields(Object.fromEntries(TOKEN_PROVIDERS.map((name) => [name, secretSchema(`A sandboxed worker's token for the ${name} provider, narrowed to the watched repositories.`)])), 'A sandboxed worker\'s token for each repository and issue provider of its repository, by provider name.'),
       ...Object.fromEntries(SECRETS.map((key) => [key, secretSchema(SECRET_DESCRIPTIONS[key])])),
-    }, 'What a worker loads, and the credentials of a sandboxed worker.'),
+    }, 'The credentials of a sandboxed worker.'),
     session: { ...sessionSchema, default: d.session },
     sandbox: { enum: [...SANDBOXES], default: d.sandbox, description: 'What a plain session worker runs inside: none, or srt (macOS and Linux, Claude workers only).' },
     sandboxDomains: { type: 'array', minItems: 1, items: pattern(HOST_NAME, 'A host name, as api.example.com or *.example.com.'), description: 'The only hosts a worker with sandbox srt reaches; unset, its network stays open.' },

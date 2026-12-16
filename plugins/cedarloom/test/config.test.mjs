@@ -824,7 +824,8 @@ test('config: sandbox config refusals', (t) => {
 
 test('config: a worker credential is named by an absolute file or an absolute program, and an inline value is refused without showing it', () => {
   const workers = { tokens: { github: { file: '/s/gh' } }, signingKey: { command: ['/usr/bin/op', 'read', 'op://v/key'] } };
-  assert.deepEqual(resolveConfig(setup({ user: { workers } })).workers, { plugins: [], ...workers, claudeToken: null });
+  assert.deepEqual(resolveConfig(setup({ user: { workers } })).workers, { ...workers, claudeToken: null });
+  assert.throws(() => resolveConfig(setup({ user: { workers: { plugins: ['a@b'] } } })), /workers\.plugins: unknown key/);
   for (const bad of ['test-gh-token-XYZ', { file: 'test-gh-token-XYZ' }, { command: [] }, { command: ['test-gh-token-XYZ'] }, { file: '/s/gh', command: ['/bin/cat'] }]) {
     assert.throws(() => resolveConfig(setup({ user: { workers: { tokens: { github: bad } } } })), (e) => {
       assert.match(e.message, /workers\.tokens\.github/, JSON.stringify(bad));

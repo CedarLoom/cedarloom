@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { cellOf, compared, findingsLeft, harness, labelOf, matrix, ofSplit, report, runSuite, splitOf, suiteOf, withinMargin } from '../bench/bench.mts';
 
 const CLAUDE = { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' };
@@ -155,7 +155,7 @@ test('bench: a Codex or Antigravity configuration takes full, no-review or no-re
   const tasks = [{ title: 'docs', prompt: 'Fix the docs.', successCriteria: ['true'], startingRepoRefs: ['main'] }];
   const gemini = { agent: 'antigravity', model: 'gemini-4-neon-high' };
   assert.deepEqual(suiteOf({ name: 'core', configurations: [gemini, { ...gemini, variant: 'no-review' }], tasks }, 'suite.json').configurations.map(labelOf), ['antigravity/gemini-4-neon-high/full', 'antigravity/gemini-4-neon-high/no-review']);
-  for (const wrong of [{ ...gemini, variant: 'no-rules' }, { ...gemini, variant: 'no-ponytail' }, { ...gemini, version: 'v1' }]) assert.throws(() => suiteOf({ name: 'core', configurations: [wrong], tasks }, 'suite.json'));
+  for (const wrong of [{ ...gemini, variant: 'no-rules' }, { ...gemini, variant: 'no-plugins' }, { ...CLAUDE, variant: 'no-ponytail' }, { ...gemini, version: 'v1' }]) assert.throws(() => suiteOf({ name: 'core', configurations: [wrong], tasks }, 'suite.json'));
   const suite = suiteOf({ name: 'core', configurations: [CLAUDE, gemini], tasks }, 'suite.json');
   assert.deepEqual(compared(suite, 'v1').configurations.map(labelOf), ['claude/opus/high/full', 'claude/opus/high/full@v1', 'antigravity/gemini-4-neon-high/full']);
 });
@@ -174,27 +174,68 @@ test('bench: run takes the bench key: k and the first suite of the user config, 
   assert.deepEqual(lines().map((l) => [l.suite, l.task, l.run, l.planned]), [['core', 'add done', 1, 4], ['core', 'add done', 2, 4], ['core', 'add done again', 1, 4]]);
 });
 
-test('bench: a variant has one layer off, ponytail, the rules or review, and the rest as full', () => {
+test('bench: a variant has one layer off, extension plugins, the rules or review, and the rest as full', () => {
   const user = { features: { judge: true } };
-  const plugins = ['ponytail@ponytail', 'tidy@acme'];
+  const plugins = ['/ext/a/plugin', '/ext/b/plugin'];
   const full = harness('full', user, plugins, 'Fix the parser.');
-  assert.deepEqual([full.user, full.plugins], [{ features: { judge: true } }, ['ponytail@ponytail', 'tidy@acme']]);
-  const noPonytail = harness('no-ponytail', user, plugins, 'Fix the parser.');
-  assert.deepEqual([noPonytail.user, noPonytail.plugins, noPonytail.prompt], [{ features: { judge: true } }, ['tidy@acme'], full.prompt]);
+  assert.deepEqual([full.user, full.plugins], [{ features: { judge: true } }, ['/ext/a/plugin', '/ext/b/plugin']]);
+  const noPlugins = harness('no-plugins', user, plugins, 'Fix the parser.');
+  assert.deepEqual([noPlugins.user, noPlugins.plugins, noPlugins.prompt], [{ features: { judge: true } }, [], full.prompt]);
   const noRules = harness('no-rules', user, plugins, 'Fix the parser.');
-  assert.deepEqual([noRules.user, noRules.plugins, noRules.prompt], [{ features: { judge: true, rules: false } }, ['ponytail@ponytail', 'tidy@acme'], full.prompt]);
+  assert.deepEqual([noRules.user, noRules.plugins, noRules.prompt], [{ features: { judge: true, rules: false } }, ['/ext/a/plugin', '/ext/b/plugin'], full.prompt]);
   const noReview = harness('no-review', user, plugins, 'Fix the parser.');
-  assert.deepEqual([noReview.user, noReview.plugins], [{ features: { judge: true } }, ['ponytail@ponytail', 'tidy@acme']]);
+  assert.deepEqual([noReview.user, noReview.plugins], [{ features: { judge: true } }, ['/ext/a/plugin', '/ext/b/plugin']]);
   assert.ok(noReview.prompt.startsWith(full.prompt) && noReview.prompt.length > full.prompt.length);
 });
 
 test('bench: the no-recheck variant runs the review and no recheck: its prompt skips the recheck alone, and the rest is as full', () => {
   const user = { features: { judge: true } };
-  const full = harness('full', user, ['ponytail@ponytail'], 'Fix the parser.');
-  const noRecheck = harness('no-recheck', user, ['ponytail@ponytail'], 'Fix the parser.');
-  assert.deepEqual([noRecheck.user, noRecheck.plugins], [{ features: { judge: true } }, ['ponytail@ponytail']]);
-  const noReview = harness('no-review', user, ['ponytail@ponytail'], 'Fix the parser.');
+  const full = harness('full', user, ['/ext/a/plugin'], 'Fix the parser.');
+  const noRecheck = harness('no-recheck', user, ['/ext/a/plugin'], 'Fix the parser.');
+  assert.deepEqual([noRecheck.user, noRecheck.plugins], [{ features: { judge: true } }, ['/ext/a/plugin']]);
+  const noReview = harness('no-review', user, ['/ext/a/plugin'], 'Fix the parser.');
   assert.ok(noRecheck.prompt.startsWith(full.prompt) && noRecheck.prompt.length > full.prompt.length && noRecheck.prompt !== noReview.prompt);
+});
+
+test('bench: no-plugins fails preflight without an approved extension plugin and omits --plugin-dir when one is approved', async () => {
+  const { repo, suite } = machine('pass,pass', { configurations: [CLAUDE, { ...CLAUDE, variant: 'no-plugins' }] });
+  const root = join(process.env.XDG_STATE_HOME, '..');
+  const argvLog = join(root, 'argv.jsonl');
+  writeFileSync(argvLog, '');
+  writeFileSync(join(root, 'bin', 'claude'), `#!${process.execPath}
+if (process.argv[2] !== '--version' && !process.argv.includes('plugin') && !process.argv.includes('--no-session-persistence')) {
+  require('node:fs').appendFileSync(${JSON.stringify(argvLog)}, JSON.stringify(process.argv.slice(2)) + '\\n');
+}
+${FAKE}`, { mode: 0o755 });
+
+  // 1. Without any approved extension agentPlugin, preflight refuses no-plugins.
+  await assert.rejects(() => runSuite(suite, { repo, k: 1, log: () => {} }), /no approved extension declares an agent plugin to switch off/);
+  assert.equal(readFileSync(argvLog, 'utf8'), '');
+
+  // 2. With an approved extension declaring an agentPlugin, full receives --plugin-dir and no-plugins omits it.
+  const extStore = join(process.env.XDG_STATE_HOME, 'cedarloom', 'extensions');
+  const extDir = join(extStore, 'bench-ext');
+  mkdirSync(join(extDir, 'plugin'), { recursive: true });
+  const manifest = { id: 'bench-ext', version: '1.0.0', description: 'Bench plugin.', agentPlugins: [{ name: 'p', path: 'plugin' }] };
+  writeFileSync(join(extDir, 'cedarloom-extension.json'), JSON.stringify(manifest, null, 2));
+  writeFileSync(join(extDir, 'plugin', 'plugin.json'), '{"name":"p"}\n');
+  const gitExt = (...args) => execFileSync('git', ['-C', extDir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  gitExt('init', '-q', '-b', 'main');
+  gitExt('add', '.');
+  gitExt('commit', '-q', '-m', 'init');
+  const commit = gitExt('rev-parse', 'HEAD');
+  writeFileSync(join(extStore, 'extensions.json'), JSON.stringify({
+    'bench-ext': { source: pathToFileURL(extDir).href, commit, approved: true, approvedCommit: commit, approvedAt: new Date().toISOString(), added: new Date().toISOString(), manifest },
+  }));
+  const expectedDir = realpathSync(join(extDir, 'plugin'));
+  const origFake = readFileSync(join(root, 'bin', 'claude'), 'utf8');
+  writeFileSync(join(root, 'bin', 'claude'), origFake.replace("readFileSync(process.argv[dir + 1] + '/VERSION', 'utf8')", "existsSync(process.argv[dir + 1] + '/VERSION') ? readFileSync(process.argv[dir + 1] + '/VERSION', 'utf8') : 'ext'").replace('const { appendFileSync, readFileSync', 'const { appendFileSync, existsSync, readFileSync'), { mode: 0o755 });
+
+  await runSuite(suite, { repo, k: 1, log: () => {} });
+  const calls = readFileSync(argvLog, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(calls.length, 2);
+  assert.ok(calls[0].includes('--plugin-dir') && calls[0][calls[0].indexOf('--plugin-dir') + 1] === expectedDir, JSON.stringify(calls[0]));
+  assert.equal(calls[1].includes('--plugin-dir'), false, JSON.stringify(calls[1]));
 });
 
 test('bench: a configuration reviewer is the one reviewer of its runs\' user config, and the label names it', () => {
