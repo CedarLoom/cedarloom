@@ -44,7 +44,7 @@ import { size } from '../skills/workflow/scripts/text.mts';
 import { alertBrief, issueText, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type OpenPr } from './alerts.mts';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, finished, heldPaths, jobsAt, nextCleanup, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepSessions, unlisted, unlistedKept, walk } from './cleanup.mts';
 import { prober, waker, type Pull } from './events.mts';
-import { ANSWERS, readings, step, type Incident } from './machine.mts';
+import { ANSWERS, dockerReadings, readings, step, type Incident } from './machine.mts';
 import { choiceOf, type Taken } from './choices.mts';
 import { areasOf, enabledOf, limitsOf, priorityOf, sessionOf, type OwnerAsk, scopeRoom, startInOrder, type Limits, type Priority, type Scope, type Start, type Watch } from './order.mts';
 import { ENTRY, queued, resolve, type QueueEdit } from './queue.mts';
@@ -3937,18 +3937,19 @@ export function cycle(memory: Memory) {
 }
 
 // The machine checks (machine.mts), before each poll, on the engine the user config names (containerEngine) and no other: an unused
-// Podman holds nothing. Each failed check is logged; a notification goes out at an incident's start and at its recovery, and a Podman
+// engine holds nothing. Each failed check is logged; a notification goes out at an incident's start and at its recovery, and a Podman
 // that does not answer gets one `podman machine start` per incident, which the poll does not wait for.
 export async function checkMachine(machine: { incident: Incident | null }) {
   const cfg = loader([]);
-  if (cfg.containerEngine !== 'podman') {
+  const engine = cfg.containerEngine;
+  if (engine === null) {
     if (machine.incident) log('machine check: no containerEngine, the machine incident ends');
     machine.incident = null;
     return;
   }
-  // A podman on no folder of PATH fails Podman answers.
-  const run = (args: string[]) => execFileSync(program('podman'), args, { encoding: 'utf8', env: watcherEnv(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true });
-  const now = readings(run, process.platform === 'linux');
+  // An engine on no folder of PATH fails its answers check.
+  const run = (args: string[]) => execFileSync(program(engine), args, { encoding: 'utf8', env: watcherEnv(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true });
+  const now = engine === 'docker' ? dockerReadings(run) : readings(run, process.platform === 'linux');
   for (const r of now) if (!r.ok) log(`machine check: ${r.check} failed (${r.value})`, 'warn');
   const { incident, notification } = step(machine.incident, now);
   machine.incident = incident;

@@ -61,6 +61,8 @@ const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 const PLUGIN_VERSION = (JSON.parse(readFileSync(new URL('../.claude-plugin/plugin.json', import.meta.url), 'utf8')) as { version: string }).version;
 const SKILLS_DIR = fileURLToPath(new URL('../skills', import.meta.url));
 const AGENT_RUN = fileURLToPath(new URL('../providers/agent/run.mts', import.meta.url));
+// The container engines containerEngine names, which the machine checks know (watcher/machine.mts).
+const ENGINES = ['podman', 'docker'];
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
 const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'flow'];
 // workerPermissionMode, workers, session, sandbox, sandboxDomains, sandboxNetwork and terminalCommand are user-only: a project config must
@@ -821,7 +823,7 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
     const hours = doc[key];
     if (hours !== undefined && !isWhole(hours, RANGE.hours)) found.push(`${key}: ${wholeRule(RANGE.hours)}`);
   }
-  if (doc['containerEngine'] !== undefined && doc['containerEngine'] !== 'podman') found.push('containerEngine: must be "podman", the only engine the machine checks know');
+  if (doc['containerEngine'] !== undefined && !ENGINES.includes(doc['containerEngine'] as string)) found.push('containerEngine: must be "podman" or "docker", the engines the machine checks know');
   const notify = doc['notify'];
   if (notify !== undefined) {
     const bad = unknownKeys(notify, 'notify', ['ntfy', 'heartbeat', 'command']);
@@ -2003,7 +2005,7 @@ function configSchema(): Schema {
       ...Object.fromEntries(SECRETS.map((key) => [key, secretSchema(SECRET_DESCRIPTIONS[key])])),
     }, 'What a worker loads, and the credentials of a sandboxed worker.'),
     session: { anyOf: [{ enum: [...PROVIDERS] }, pattern(ABSOLUTE, 'The absolute path of a session provider command.')], default: d.session, description: 'Where the watcher runs a worker\'s session.' },
-    sandbox: { enum: [...SANDBOXES], default: d.sandbox, description: 'What a plain session worker runs inside: none, srt (macOS and Linux, Claude workers only), or podman, a container of the repository\'s shared dev container image (Claude workers only).' },
+    sandbox: { enum: [...SANDBOXES], default: d.sandbox, description: 'What a plain session worker runs inside: none, srt (macOS and Linux, Claude workers only), or podman or docker, a container of the repository\'s shared dev container image (Claude workers only).' },
     sandboxDomains: { type: 'array', minItems: 1, items: pattern(HOST_NAME, 'A host name, as api.example.com or *.example.com.'), description: 'The only hosts a worker with sandbox srt reaches; unset, its network stays open.' },
     sandboxNetwork: { ...pattern(NETWORK, 'An engine network name, as none.'), description: 'The engine network a worker in a container sandbox joins, as none; unset, the engine\'s own, which is open.' },
     terminalCommand: { type: 'array', items: strings, minItems: 1, description: 'The command that opens a terminal, the program first; the platform default when unset.' },
@@ -2020,7 +2022,7 @@ function configSchema(): Schema {
       logDays: whole(RANGE.logDays, 'The days the watcher keeps its log and task records.', d.watch.logDays),
     }, 'What the watcher polls and how it logs.'),
     notify: fields({ ntfy: pattern(/^https:\/\//, 'The https URL of an ntfy topic.'), heartbeat: pattern(/^https:\/\//, 'The https ping URL of a heartbeat check.'), command: { type: 'array', minItems: 1, prefixItems: [pattern(ABSOLUTE, 'The absolute path of the program.')], items: strings, description: 'A program and its arguments, run with no shell, that gets each notification as one JSON line on stdin.' } }, 'Where the watcher sends notifications.'),
-    containerEngine: { enum: ['podman'], description: 'The container engine whose failure holds the watcher\'s starts.' },
+    containerEngine: { enum: [...ENGINES], description: 'The container engine whose failure holds the watcher\'s starts.' },
   };
   forms['repos'] = keyed(REPOSITORY, fields(Object.fromEntries(REPO_KEYS.map((k) => [k, forms[k] ?? {}])), 'A repository\'s settings.'), 'The local config: each repository\'s settings, by owner/repo.');
   const effects: Record<string, Effect[]> = {
