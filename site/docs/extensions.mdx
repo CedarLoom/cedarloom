@@ -52,7 +52,7 @@ An extension is a package you approve that adds to CedarLoom: CLI commands, app 
 
 ## The limits of an extension process
 
-`cedarloom ext run <id> <command> [--json]` verifies the extension is approved and that its store folder matches the approved commit with a clean working tree and matching manifest before starting any code. Each call of extension code is one child process (run without a shell, in its own process group):
+`cedarloom ext run <id> <command> [--json]` and extension session providers (`session` set to `"<extension id>/<provider>"`, matching a `providers` entry with `"capability": "session"`) verify the extension is approved and that its store folder matches the approved commit with a clean working tree and matching manifest before starting any code. Each call of extension code is one child process (run without a shell, in its own process group):
 
 - It gets a scrubbed environment allowlist (`PATH`, `HOME`, `USER`, `LOGNAME`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TZ` and `GIT_TERMINAL_PROMPT=0`), with no GitHub, agent or provider token.
 - It receives the extension's validated settings from `$XDG_STATE_HOME/cedarloom/extensions/settings.json` (or `{}`) as JSON on standard input.

@@ -27,7 +27,7 @@ Every model also runs on `openai-compatible`, your own endpoint, under its Huggi
 
 ## Routes
 
-A pick tries the routes in this order and takes the first that is configured, serves the model and takes the key now. It asks each configured route once, all in parallel, within 5 seconds: `GET <base URL>/models` with the key, and on OpenRouter, whose model list answers without a key, `GET <base URL>/key`. An answer other than 2xx, such as a refused key, a rate limit or an outage, or none leaves the route out, and `openai-compatible` must also list the model.
+A pick tries the routes in this order and takes the first that is configured, serves the model and takes the key now. It asks each configured route once, all in parallel, within 5 seconds: `GET <base URL>/models` with the key, and on OpenRouter, whose model list answers without a key, `GET <base URL>/key`. A route with a key requires an `https://` base URL outside loopback (`localhost`, `127.0.0.1`, `[::1]`). An answer other than 2xx, such as a refused key, a rate limit or an outage, or none leaves the route out, and `openai-compatible` must also list the model.
 
 | Provider | OpenCode provider id | Enable it with | Base URL |
 |---|---|---|---|
@@ -43,7 +43,7 @@ A pick tries the routes in this order and takes the first that is configured, se
 ## Enable a provider
 
 1. Set the provider's key variable in the environment OpenCode starts in, such as `export OPENROUTER_API_KEY=...` in your shell profile. OpenCode reads the same variable for its own catalog provider of that id.
-2. For your own endpoint, serve each model under its Hugging Face repo id, which vLLM does by default, and add the provider to OpenCode's config, `~/.config/opencode/opencode.json` ([OpenCode providers](https://opencode.ai/docs/providers)):
+2. For your own endpoint, serve each model under its Hugging Face repo id, which vLLM does by default. Add the provider to `~/.config/opencode/opencode.json`, listing every grade-table model the endpoint serves under `models` ([OpenCode providers](https://opencode.ai/docs/providers)):
 
 ```json
 {
@@ -52,7 +52,10 @@ A pick tries the routes in this order and takes the first that is configured, se
       "name": "Own endpoint",
       "package": "@opencode/ai/providers/openai-compatible",
       "settings": { "baseURL": "{env:OPENAI_COMPATIBLE_BASE_URL}", "apiKey": "{env:OPENAI_COMPATIBLE_API_KEY}" },
-      "models": { "openai/gpt-oss-20b": {} }
+      "models": {
+        "openai/gpt-oss-120b": {},
+        "openai/gpt-oss-20b": {}
+      }
     }
   }
 }

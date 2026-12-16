@@ -1,7 +1,7 @@
 // The provider registry (docs/decisions/0009-providers-by-capability.md): the core's one lookup of a provider by its capability and
 // name. Each capability's folder in providers/ owns its list of names.
 import { createRequire } from 'node:module';
-import { isAbsolute } from 'node:path';
+import { isExtensionProvider } from '../extensions/manifest.mts';
 import { ACCOUNTS_PROVIDERS } from '../providers/accounts/contract.mts';
 import { AGENTS } from '../providers/agent/contract.mts';
 import { ISSUE_PROVIDERS, type IssueProvider } from '../providers/issues/contract.mts';
@@ -35,11 +35,11 @@ type Capability = keyof typeof NAMES;
 // The names a capability takes.
 export const names = (capability: Capability) => NAMES[capability];
 
-// Why a config refuses a provider name of capability, null when it takes it. A session provider may also be the absolute path of a
-// command of your own: its file is not checked here, as it may come and go.
+// Why a config refuses a provider name of capability, null when it takes it. A session provider may also name <extension id>/<provider>,
+// a provider declared by an approved extension; the extension store is verified where the provider runs.
 export const refusal = (capability: Capability, name: unknown) =>
-  typeof name === 'string' && (NAMES[capability].includes(name) || (capability === 'session' && isAbsolute(name))) ? null
-    : `${capability}: must be one of ${NAMES[capability].join(', ')}${capability === 'session' ? ' or the absolute path of a session provider command' : ''}`;
+  typeof name === 'string' && (NAMES[capability].includes(name) || (capability === 'session' && isExtensionProvider(name))) ? null
+    : `${capability}: must be one of ${NAMES[capability].join(', ')}${capability === 'session' ? ' or <extension id>/<provider>' : ''}`;
 
 // The status of a repository or issue provider by its name; throws on a name the capability does not know.
 export const status = (capability: Hosted, name: string): ProviderStatus => {
@@ -55,7 +55,7 @@ export const unguarded = (providers: Record<Hosted, string>) => {
 };
 
 // The provider of capability by its name: a session provider's program and leading arguments. Throws on a name the capability does
-// not know, and on a session provider path that is no file.
+// not know.
 const LOOKUP = { session: command };
 export const provider = (capability: keyof typeof LOOKUP, name: string) => LOOKUP[capability](name);
 

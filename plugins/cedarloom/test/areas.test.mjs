@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { installSessionProvider } from './ext-provider.mjs';
 import { initRepo } from './git-repo.mjs';
 import { SPEC } from './spec.mjs';
 
@@ -18,8 +19,7 @@ Object.assign(process.env, { HOME: join(root, 'no-home'), XDG_DATA_HOME: join(ro
 const clone = join(root, 'mono');
 mkdirSync(clone);
 initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/mono.git');
-const provider = join(root, 'provider.mjs');
-writeFileSync(provider, `const args = process.argv.slice(2);
+const provider = installSessionProvider(`const args = process.argv.slice(2);
 if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false })); process.exit(0); }
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + args[args.indexOf('--branch') + 1].split('-').pop() } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
 `);
@@ -53,7 +53,8 @@ esac
 `, { mode: 0o755 });
 process.env.PATH = `${bin}:${process.env.PATH}`;
 
-const { cycle, logAt } = await import('../watcher/cedarloom.mts');
+const { cycle } = await import('../watcher/cedarloom.mts');
+const { logAt } = await import('../watcher/common.mts');
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 // Ready issues from number first on, each naming one file, the prose words e.g and and/or and a link, the oldest first.
 const issues = (named, first = 1) => writeFileSync(join(root, 'issues.json'), JSON.stringify(named.map((entry, i) => {

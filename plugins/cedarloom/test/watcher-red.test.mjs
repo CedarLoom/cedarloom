@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { installSessionProvider, linkGit } from './ext-provider.mjs';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-red-'));
@@ -86,12 +87,12 @@ case "$*" in
   *) ;;
 esac
 `, { mode: 0o755 });
+linkGit(bin);
 process.env.PATH = bin;
 Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data') });
 
 // A session provider: busy runs, a job whose id starts with rerun has ended asking for a rerun, every other job has ended with its reason.
-const providerScript = join(root, 'provider.mjs');
-writeFileSync(providerScript, `const [cmd, id] = process.argv.slice(2);
+const providerScript = installSessionProvider(`const [cmd, id] = process.argv.slice(2);
 const result = id.startsWith('rerun') ? { question: null, reason: null, rerun: 'The runner lost its network.' } : { question: null, reason: 'The failure is in a third-party service.' };
 console.log(JSON.stringify(cmd === 'status' ? { job: id, status: id === 'busy' ? 'running' : 'done', result } : { job: id, stopped: true }));
 `);
@@ -110,7 +111,8 @@ const run = (red, given) => {
   try { cycle(mem); } finally { console.log = log; }
   return { lines, gh: readFileSync(calls, 'utf8'), mem };
 };
-const { cycle, logAt } = await import('../watcher/cedarloom.mts');
+const { cycle } = await import('../watcher/cedarloom.mts');
+const { logAt } = await import('../watcher/common.mts');
 
 test('watcher red default branch: the fix of a red default branch comes first in the start order, and while its fix waits for room no other worker starts', () => {
   jobs([busy]);

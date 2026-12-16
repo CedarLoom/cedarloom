@@ -18,6 +18,7 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gitProgram, hookFreeGit, program } from './git.mts';
+import { EXTENSION_PROVIDER } from '../extensions/manifest.mts';
 import { PROVIDERS } from '../providers/session/run.mts';
 import { SANDBOXES } from '../providers/sandbox/contract.mts';
 import { HOST_NAME } from '../providers/sandbox/srt.mts';
@@ -823,7 +824,7 @@ function userErrors(doc: unknown): string[] {
     }
   }
   const session = doc['session'];
-  // A path's file is not checked here: it may come and go. The provider's caller reports it.
+  // Extension store approval is verified where the provider runs, not during config load.
   const unknownSession = session === undefined ? null : refusal('session', session);
   if (unknownSession) found.push(unknownSession);
   // A sandbox wraps the plain session provider's workers only; srt runs on macOS and Linux.
@@ -1248,9 +1249,11 @@ function candidate({ agent: name, model, effort }: Candidate, reviews = false): 
   return { agent: name, model, ...(effort === undefined ? {} : { effort }), ...(run ? { run } : {}) };
 }
 
-// The same candidates or command, whether a grade or a list names them.
-const reviewerKey = (r: Reviewer) => JSON.stringify('command' in r ? r.command : r.candidates);
-const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('command' in b) && reviewerKey(a) === reviewerKey(b);
+// The same candidates or command, whether a grade or a list names them; a grade on OpenCode includes its open-model list, which graded leaves out.
+const reviewerKey = (r: Reviewer, agents: Agent[], grades: Grades) =>
+  JSON.stringify('command' in r ? r.command : [r.candidates, r.grade && agents.includes('opencode') ? (grades.opencode?.[r.grade] ?? []).map((row) => row.model) : []]);
+const sameReviewer = (a: Reviewer, b: Reviewer, agents: Agent[], grades: Grades) =>
+  ('command' in a) === ('command' in b) && reviewerKey(a, agents, grades) === reviewerKey(b, agents, grades);
 
 // { files, ignored, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, trustedAuthors, reviewBots, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, maxNeedsOwner, workerPermissionMode, workers, session, terminalCommand,
 // containerEngine, worktreesBesideClone, allowRemovals, scheduleHours, sessionHours, resumeOnReply, readyIssues, priority, ownerAsk, regenerate, schedules, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
@@ -1304,7 +1307,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     const listed = (section as { review?: Grade | (Grade | Candidate[] | { command: string })[] }).review;
     if (listed !== undefined) {
       if (layer === 'default' || layer === 'user') review.length = 0;
-      for (const r of (isGrade(listed) ? [listed] : listed).map((e) => reviewer(e, layer))) if (!review.some((s) => sameReviewer(s, r))) review.push(r);
+      for (const r of (isGrade(listed) ? [listed] : listed).map((e) => reviewer(e, layer))) if (!review.some((s) => sameReviewer(s, r, agents, grades))) review.push(r);
       if (layer === 'default') defaults = claudeOf(review).map(({ c }) => c);
     }
     const lowered: string[] = [];
@@ -1944,7 +1947,7 @@ function configSchema(): Schema {
   const candidates = (extra?: Record<string, Schema>): Schema => ({ type: 'array', minItems: 1, items: candidate(extra) });
   const role: Schema = { anyOf: [grade, candidates()] };
   const limits = { maxWorkers: whole([1, MAX_WORKERS], 'The most workers the watcher runs at once there.'), maxOpenPullRequests: whole([1, MAX_OPEN], 'The most open pull requests there at which the watcher still starts a build.') };
-  const sessionSchema: Schema = { anyOf: [{ enum: [...PROVIDERS] }, pattern(ABSOLUTE, 'The absolute path of a session provider command.')], description: 'Where the watcher runs a worker\'s session.' };
+  const sessionSchema: Schema = { anyOf: [{ enum: [...PROVIDERS] }, pattern(EXTENSION_PROVIDER, 'A session provider of an approved extension, <extension id>/<provider>.')], description: 'Where the watcher runs a worker\'s session.' };
   const entry = { priority: { enum: [...PRIORITY], description: 'Its priority in the watcher\'s start order.' }, ownerAsk: { enum: [...OWNER_ASK], description: 'How much the watcher asks the owner there.' }, enabled: bool('false switches it off.'), session: sessionSchema, ...limits };
   const repoEntry = fields({ path: pattern(ABSOLUTE, 'The absolute path of the repository\'s clone.'), ...entry, areas: { type: 'object', description: 'Areas of the repository, each a list of path globs or { paths, maxWorkers, maxOpenPullRequests }.' } }, 'A watched repository.');
   const forms: Record<string, Schema> = {
@@ -2027,7 +2030,7 @@ function configSchema(): Schema {
       tokens: fields(Object.fromEntries(TOKEN_PROVIDERS.map((name) => [name, secretSchema(`A sandboxed worker's token for the ${name} provider, narrowed to the watched repositories.`)])), 'A sandboxed worker\'s token for each repository and issue provider of its repository, by provider name.'),
       ...Object.fromEntries(SECRETS.map((key) => [key, secretSchema(SECRET_DESCRIPTIONS[key])])),
     }, 'The credentials of a sandboxed worker.'),
-    session: { anyOf: [{ enum: [...PROVIDERS] }, pattern(ABSOLUTE, 'The absolute path of a session provider command.')], default: d.session, description: 'Where the watcher runs a worker\'s session.' },
+    session: { ...sessionSchema, default: d.session },
     sandbox: { enum: [...SANDBOXES], default: d.sandbox, description: 'What a plain session worker runs inside: none, or srt (macOS and Linux, Claude workers only).' },
     sandboxDomains: { type: 'array', minItems: 1, items: pattern(HOST_NAME, 'A host name, as api.example.com or *.example.com.'), description: 'The only hosts a worker with sandbox srt reaches; unset, its network stays open.' },
     terminalCommand: { type: 'array', items: strings, minItems: 1, description: 'The command that opens a terminal, the program first; the platform default when unset.' },

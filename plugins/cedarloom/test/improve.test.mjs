@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { initRepo } from './git-repo.mjs';
 
-const IMPROVE = fileURLToPath(new URL('../skills/kaizen/scripts/improve.mts', import.meta.url));
+const IMPROVE = fileURLToPath(new URL('../monitor/improve.mts', import.meta.url));
 const WINDOW = { since: '2026-11-01T00:00:00.000Z', until: '2026-11-08T00:00:00.000Z' };
 const FAILURES = {
   window: WINDOW,

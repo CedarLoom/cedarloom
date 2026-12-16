@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { installSessionProvider, linkGit } from './ext-provider.mjs';
 import { SPEC } from './spec.mjs';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
@@ -47,12 +48,12 @@ case "$*" in
   *) ;;
 esac
 `, { mode: 0o755 });
+linkGit(bin);
 process.env.PATH = bin;
 Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data') });
 
-const providerScript = join(root, 'provider.mjs');
 // Jobs named crash-* ended failed without a result file; every other job runs.
-writeFileSync(providerScript, `const [cmd, id] = process.argv.slice(2);
+const providerScript = installSessionProvider(`const [cmd, id] = process.argv.slice(2);
 console.log(JSON.stringify(cmd === 'status' ? { job: id, status: id.startsWith('crash-') ? 'failed' : 'running', result: null } : { job: id, stopped: true }));
 `);
 const busy = { job: 'busy', sessionProvider: providerScript, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() };
@@ -69,7 +70,8 @@ const run = () => {
   try { cycle(memory()); } finally { console.log = log; }
   return { lines, gh: readFileSync(calls, 'utf8') };
 };
-const { cycle, logAt } = await import('../watcher/cedarloom.mts');
+const { cycle } = await import('../watcher/cedarloom.mts');
+const { logAt } = await import('../watcher/common.mts');
 
 test('watcher held follow-up: a follow-up for review threads that waits for room says so once per head on the pull request', () => {
   writeFileSync(comments, '');

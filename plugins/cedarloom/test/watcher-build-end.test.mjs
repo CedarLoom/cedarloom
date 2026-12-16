@@ -3,6 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { installSessionProvider } from './ext-provider.mjs';
 
 const state = mkdtempSync(join(tmpdir(), 'watcher-build-end-'));
 process.env.XDG_STATE_HOME = state;
@@ -36,8 +37,7 @@ process.env.PATH = `${bin}:${process.env.PATH}`;
 const { cycle, readPrFiles } = await import('../watcher/cedarloom.mts');
 
 // A fake session provider: each worker's status is the file status-<job>.json.
-const provider = join(state, 'fake-provider.mjs');
-writeFileSync(provider, `import { readFileSync } from 'node:fs';
+const provider = installSessionProvider(`import { readFileSync } from 'node:fs';
 const [cmd, id] = process.argv.slice(2);
 if (cmd === 'stop') console.log(JSON.stringify({ job: id, stopped: true }));
 else console.log(readFileSync(${JSON.stringify(join(state, 'status-'))} + id + '.json', 'utf8'));

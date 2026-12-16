@@ -176,6 +176,7 @@ function antigravityRule() {
 export function files() {
   const models = readJson(join(plugin, 'core/models.json'));
   const manifest = readJson(join(plugin, '.claude-plugin/plugin.json'));
+  const skills = readJson(join(plugin, 'core/skills-version.json'));
   const list = agents();
   // The manifest's agents replace Claude Code's default agents/ scan, which now holds the Antigravity agents.
   const listed = list.map((a) => `./claude-code/agents/${a.name}.md`);
@@ -187,10 +188,56 @@ export function files() {
     ['hooks.json', json(antigravityHooks())],
     ...list.map((a) => [`agents/${a.name}.md`, antigravityAgent(a, models)]),
     ['rules/writing.md', antigravityRule()],
-    ['package.json', json({ name: manifest.name, version: manifest.version, description: AGENT_DESCRIPTION, private: true, exports: { '.': './hooks/opencode.mts' } })],
+    ['package.json', json({ name: manifest.name, version: manifest.version, description: AGENT_DESCRIPTION, private: true, exports: { '.': './hooks/opencode.mts' }, dependencies: { [skills.package]: skills.version } })],
     ['opencode/plugin.json', json(opencodePlugin())],
     ...list.map((a) => [`opencode/agents/cedarloom-${a.name}.md`, opencodeAgent(a, models)]),
   ];
+}
+
+// Parity errors between plugins/cedarloom/core/skills-version.json and every manifest/CLI pin that mirrors it.
+export function skillsVersionIssues(repoRoot = root) {
+  const issues = [];
+  const p = (rel) => join(repoRoot, rel);
+  const skills = readJson(p('plugins/cedarloom/core/skills-version.json'));
+  for (const field of ['package', 'version', 'constraint', 'repo', 'marketplace', 'bundle']) {
+    if (typeof skills[field] !== 'string' || !skills[field]) issues.push(`plugins/cedarloom/core/skills-version.json: missing string field ${field}`);
+  }
+  if (!Array.isArray(skills.skills) || !skills.skills.length) issues.push('plugins/cedarloom/core/skills-version.json: skills must be a non-empty array');
+  const manifest = readJson(p('plugins/cedarloom/.claude-plugin/plugin.json'));
+  const dep = (manifest.dependencies ?? []).find((d) => d.name === skills.bundle && d.marketplace === skills.marketplace);
+  if (!dep || dep.version !== skills.constraint) {
+    issues.push(`plugins/cedarloom/.claude-plugin/plugin.json: dependencies must include { name: ${JSON.stringify(skills.bundle)}, marketplace: ${JSON.stringify(skills.marketplace)}, version: ${JSON.stringify(skills.constraint)} }`);
+  }
+  const marketplace = readJson(p('.claude-plugin/marketplace.json'));
+  if (!(marketplace.allowCrossMarketplaceDependenciesOn ?? []).includes(skills.marketplace)) {
+    issues.push(`.claude-plugin/marketplace.json: allowCrossMarketplaceDependenciesOn must include ${JSON.stringify(skills.marketplace)}`);
+  }
+  const pluginPkg = readJson(p('plugins/cedarloom/package.json'));
+  if (pluginPkg.dependencies?.[skills.package] !== skills.version) {
+    issues.push(`plugins/cedarloom/package.json: dependencies[${JSON.stringify(skills.package)}] must be ${JSON.stringify(skills.version)}`);
+  }
+  const rootPkg = readJson(p('package.json'));
+  if (rootPkg.devDependencies?.[skills.package] !== skills.version) {
+    issues.push(`package.json: devDependencies[${JSON.stringify(skills.package)}] must be ${JSON.stringify(skills.version)}`);
+  }
+  const cli = readFileSync(p('cli/src/plugin.mts'), 'utf8');
+  for (const [name, expected] of [
+    ['SKILLS_REPO', skills.repo],
+    ['SKILLS_MARKETPLACE', skills.marketplace],
+    ['SKILLS_BUNDLE', skills.bundle],
+    ['SKILLS_VERSION_DEFAULT', skills.version],
+  ]) {
+    const match = new RegExp(`\\b${name}\\s*=\\s*'([^']+)'`).exec(cli);
+    if (!match || match[1] !== expected) {
+      issues.push(`cli/src/plugin.mts: ${name} must be ${JSON.stringify(expected)}`);
+    }
+  }
+  const namesMatch = /\bSKILLS_NAMES\s*=\s*\[([^\]]*)\]/.exec(cli);
+  const cliNames = namesMatch ? [...namesMatch[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : null;
+  if (JSON.stringify(cliNames) !== JSON.stringify(skills.skills)) {
+    issues.push(`cli/src/plugin.mts: SKILLS_NAMES must be ${JSON.stringify(skills.skills)}`);
+  }
+  return issues;
 }
 
 if (isMain(import.meta.url)) {
@@ -217,6 +264,12 @@ if (isMain(import.meta.url)) {
       if (made.has(`${dir}/${f.name}`)) continue;
       if (mode === '--check') { console.log(`::error::plugins/cedarloom/${dir}/${f.name} has no source: run node .github/scripts/agent-files.mjs`); stale = true; }
       else rmSync(join(plugin, dir, f.name));
+    }
+  }
+  if (mode === '--check') {
+    for (const issue of skillsVersionIssues()) {
+      console.log(`::error::${issue}`);
+      stale = true;
     }
   }
   if (stale) process.exitCode = 1;

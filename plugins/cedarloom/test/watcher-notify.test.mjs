@@ -24,7 +24,8 @@ test('watcher owner step notifies once: one notice per kind and number to the de
   const posted = [];
   t.mock.method(globalThis, 'fetch', async (url, init) => { posted.push(`${init.method} ${url} ${init.body}`); return new Response('OK'); });
   t.mock.method(console, 'log', () => {});
-  const { ownerStep, sendNotices } = await import('../watcher/cedarloom.mts');
+  const { sendNotices } = await import('../watcher/cedarloom.mts');
+  const { ownerStep } = await import('../watcher/common.mts');
 
   ownerStep('needs-owner', 'acme/widget', 7);
   ownerStep('owner merge', 'acme/widget', 8);

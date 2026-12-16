@@ -30,14 +30,20 @@ export const MODEL_PROVIDERS: ModelProvider[] = [openrouter, deepseek, moonshota
 
 // Each answer within PROBE_MS.
 const PROBE_MS = 5_000;
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 const idOf = (p: ModelProvider, model: string) => (p.ids === 'any' ? model : p.ids[model]);
 
 // What a route takes now: true where its probe answers 2xx, and for a listed route the ids its GET /models answer lists; false where
-// it answers no request or any other status, such as a refused credential, a rate limit or an outage. Never throws.
+// it answers no request or any other status, such as a refused credential, a rate limit or an outage. Sends credentials only over
+// https:// or loopback http://, and follows no redirect. Never throws.
 async function takes(p: ModelProvider, endpoint: { baseUrl: string; key?: string }, fetcher: typeof fetch): Promise<boolean | Set<unknown>> {
   try {
-    const answer = await fetcher(`${endpoint.baseUrl.replace(/\/+$/, '')}${p.listed ? '/models' : (p.probe ?? '/models')}`, { headers: endpoint.key ? { authorization: `Bearer ${endpoint.key}` } : {}, signal: AbortSignal.timeout(PROBE_MS) });
+    const target = new URL(endpoint.baseUrl);
+    if (target.protocol !== 'https:' && target.protocol !== 'http:') return false;
+    if ((endpoint.key || target.username || target.password) && target.protocol !== 'https:' && !LOOPBACK.has(target.hostname)) return false;
+    target.pathname = `${target.pathname.replace(/\/+$/, '')}${p.listed ? '/models' : (p.probe ?? '/models')}`;
+    const answer = await fetcher(target.href, { headers: endpoint.key ? { authorization: `Bearer ${endpoint.key}` } : {}, redirect: 'error', signal: AbortSignal.timeout(PROBE_MS) });
     if (!answer.ok) return false;
     if (!p.listed) return true;
     const body = (await answer.json()) as { data?: { id?: unknown }[] };
