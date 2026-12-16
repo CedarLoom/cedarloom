@@ -11,10 +11,10 @@ type Payload = { headers?: Record<string, string>; body?: string };
 
 const SELF = fileURLToPath(import.meta.url);
 
-// An error carrying an HTTP status and a stderr line matching gh's "HTTP <code>" shape.
-export function httpError(status: number, message: string): Error & { status: number; stderr: string } {
+// An error carrying an HTTP status, response headers, and a stderr line matching gh's "HTTP <code>" shape.
+export function httpError(status: number, message: string, headers: Record<string, string> = {}): Error & { status: number; stderr: string; headers: Record<string, string> } {
   const detail = message.trim() || `HTTP ${status}`;
-  return Object.assign(new Error(`HTTP ${status}: ${detail}`), { status, stderr: `HTTP ${status}: ${detail}` });
+  return Object.assign(new Error(`HTTP ${status}: ${detail}`), { status, stderr: `HTTP ${status}: ${detail}`, headers });
 }
 
 export function isNotFound(error: unknown): boolean {
@@ -99,17 +99,19 @@ function request(
   const res: HttpResponse = { status: parsed.status, headers: lowerHeaders(parsed.headers), body: parsed.body ?? '' };
   if (res.status >= 200 && res.status < 300) return res;
   if (opts.ok?.includes(res.status)) return res;
-  throw httpError(res.status, res.body.slice(0, 500));
+  throw httpError(res.status, res.body.slice(0, 500), res.headers);
 }
 
-// Runs one non-JSON HTTP request and returns its raw text body (for raw files, logs, etc.).
+// Runs one non-JSON HTTP request and returns its raw text body (for raw files, logs, etc.), sending Accept: text/plain by default.
 export function text(
   run: Run,
   method: string,
   url: string,
   opts: { headers?: Record<string, string>; body?: string; ok?: number[] } = {},
 ): { status: number; headers: Record<string, string>; body: string } {
-  return request(run, method, url, opts);
+  const hasAccept = Object.keys(opts.headers ?? {}).some((k) => k.toLowerCase() === 'accept');
+  const headers: Record<string, string> = hasAccept ? { ...opts.headers } : { Accept: 'text/plain', ...opts.headers };
+  return request(run, method, url, { ...opts, headers });
 }
 
 // Runs one JSON HTTP request and parses the JSON body (undefined on 204 or empty body).

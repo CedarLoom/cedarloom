@@ -7,7 +7,7 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolveConfig } from '../../../core/config.mts';
-import { hosted, runner } from '../../../core/registry.mts';
+import { hosted, REPO_NAME, runner } from '../../../core/registry.mts';
 import type { Run } from '../../../providers/repository/contract.mts';
 import { AGENT_LINE, agentPost } from '../../../watcher/thread.mjs';
 import { help } from '../../../core/help.mts';
@@ -22,11 +22,13 @@ const wrap = (r: Run): Run => Object.assign((args: string[], input?: string) => 
 const run = wrap(runner({ stderr: 'inherit' }));
 const repositoryOf = () => hosted(resolveConfig({ project: process.cwd(), skipProject: true }).providers, run).repository;
 const NUMBER = /^[1-9]\d*$/;
-// GitHub GraphQL node ids, GitLab discussion thread paths, or Gitea/Forgejo thread ids (no traversal).
+// GitHub GraphQL node ids, GitLab discussion thread paths, Gitea/Forgejo thread ids, or Azure DevOps thread ids (no traversal).
 const NODE_ID = /^[\w+/=-]+$/;
+const AZURE_THREAD_ID = new RegExp(`^azure:${REPO_NAME.source.slice(1, -1)}#[1-9]\\d*:[1-9]\\d*$`);
 const THREAD_ID = (id: string) => NODE_ID.test(id)
   || (/^projects\/(?:[A-Za-z0-9_.~%-]+|:fullpath)\/merge_requests\/[1-9]\d*\/discussions\/[A-Za-z0-9]+$/.test(id) && !id.includes('..') && !/%2e/i.test(id))
-  || (/^(?:gitea|forgejo):[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+#[1-9]\d*$/.test(id) && !id.includes('..'));
+  || (/^(?:gitea|forgejo):[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+#[1-9]\d*$/.test(id) && !id.includes('..'))
+  || AZURE_THREAD_ID.test(id);
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain() && !help(import.meta.url, process.argv.slice(2))) {

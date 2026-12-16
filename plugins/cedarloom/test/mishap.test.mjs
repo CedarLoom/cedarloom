@@ -53,7 +53,7 @@ test('mishap places: a cause seen twice in a repository and once machine-wide li
   add(join(clone, 'src'));
   add(root);
   add(root, '--repo', 'Acme/Widget');
-  for (const wrong of [['--repo', 'acme/widget/x'], ['--who', '[acme/other] builder']]) {
+  for (const wrong of [['--repo', 'acme/widget/x/y'], ['--who', '[acme/other] builder']]) {
     const refused = run(root, 'add', '--slug', 'flaky-test', '--cost', '1 retry', '--who', 'builder', ...wrong);
     assert.equal(refused.status, 1, wrong.join(' '));
   }
