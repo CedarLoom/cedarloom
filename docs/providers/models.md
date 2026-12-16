@@ -4,7 +4,7 @@ A model provider is one serving route of the open-weight models: a hosted API or
 
 ## Open-weight models
 
-The grade table names each model by its Hugging Face repo id. A grade's list goes first one first: a pick takes the first model that has a route now, and never a model only a lower grade lists.
+The grade table names each model by its Hugging Face repo id. A grade's list goes first one first: a pick takes the first model that has a route now, and never a model only a lower grade lists. Qwen3.8 27B goes first in `fast`: its card reports 73.0 on Terminal-Bench 2.1 and 61.7 on SWE-bench Pro, run by its vendor, and at FP8 it fits one Colab GPU, where the judge runs it as a `colab/` candidate ([Colab](colab.md)).
 
 | Grade | Model | Parameters, total / active | Licence | Routes and their model ids |
 |---|---|---|---|---|
@@ -17,6 +17,7 @@ The grade table names each model by its Hugging Face repo id. A grade's list goe
 | `standard` | [`zai-org/GLM-5.3-Flash`](https://huggingface.co/zai-org/GLM-5.3-Flash) | 320B / 18B | MIT | `openrouter` `z-ai/glm-5.3-flash`, `zai` `glm-5.3-flash` |
 | `standard` | [`MiniMaxAI/MiniMax-M3.1-Flash`](https://huggingface.co/MiniMaxAI/MiniMax-M3.1-Flash) | 428B / 23B | `minimax-community` | `openrouter` `minimax/minimax-m3.1-flash`, `minimax` `MiniMax-M3.1-Flash` |
 | `standard` | [`Qwen/Qwen3-Coder-480B-A35B-Instruct`](https://huggingface.co/Qwen/Qwen3-Coder-480B-A35B-Instruct) | 480B / 35B | Apache 2.0 | `openrouter` `qwen/qwen3-coder` |
+| `fast` | [`Qwen/Qwen3.8-27B`](https://huggingface.co/Qwen/Qwen3.8-27B) | 27B, dense | Apache 2.0 | `openrouter` `qwen/qwen3.8-27b` |
 | `fast` | [`openai/gpt-oss-120b`](https://huggingface.co/openai/gpt-oss-120b) | 117B / 5.1B | Apache 2.0 | `openrouter` `openai/gpt-oss-120b` |
 | `fast` | [`Qwen/Qwen3-Coder-Next`](https://huggingface.co/Qwen/Qwen3-Coder-Next) | 80B / 3B | Apache 2.0 | `openrouter` `qwen/qwen3-coder-next` |
 | `fast` | [`Qwen/Qwen4-35B-A3B`](https://huggingface.co/Qwen/Qwen4-35B-A3B) | 35B / 3B | Apache 2.0 | `openrouter` `qwen/qwen4-35b-a3b`, `alibaba` `qwen4-35b-a3b` |

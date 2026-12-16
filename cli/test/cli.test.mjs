@@ -1933,7 +1933,7 @@ test('cli: scores tokens sums the judge and kaizen group tokens of the window an
 // A machine where acme/app#7 has two ended build jobs with Claude Code transcripts, b1 (of pull request #8) and b2, a follow-up job f1
 // that names only pull request #8, and other/x#7 one build job, o1; the judge
 // switch is on and the one scorer is the user's tiny; a fake claude judge answers good and counts its calls. Returns the setup.
-function scoring(config = { features: { judge: true }, scoring: { scorers: ['tiny'] }, models: { light: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] } }) {
+function scoring(config = { features: { judge: true }, scoring: { scorers: ['tiny'] }, models: { judge: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] } }) {
   const ctx = setup(JSON.stringify(config));
   const { home } = ctx;
   const watcher = join(home, 'state', 'cedarloom', 'watcher');
@@ -1972,7 +1972,7 @@ test('cli: score one task grades its jobs once each, and refuses while features.
   // Graded already: no judge call, no row.
   assert.deepEqual(JSON.parse(run('score', 'acme/app#7', '--json').stdout).rows, []);
   assert.equal(calls(), 3);
-  const off = scoring({ scoring: { scorers: ['tiny'] }, models: { light: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] } });
+  const off = scoring({ scoring: { scorers: ['tiny'] }, models: { judge: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] } });
   // A task with no ended job is refused too.
   const refused = off.run('score', 'acme/app#9');
   assert.equal(refused.status, 1);
