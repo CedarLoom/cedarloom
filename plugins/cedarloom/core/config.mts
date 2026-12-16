@@ -515,7 +515,7 @@ function repoKeyErrors(repos: unknown, path: string, value: (entry: unknown, at:
   for (const [name, entry] of entries(repos)) {
     const at = `${path}[${JSON.stringify(shown(name))}]`;
     // An origin's .git suffix is dropped before the lookup, so a key with one would never match.
-    if (!REPO_NAME.test(name) || /\.git$/i.test(name)) { found.push(`${at}: must name a repository as owner/repo, without .git`); continue; }
+    if (!REPO_NAME.test(name)) { found.push(`${at}: must name a repository as owner/repo, without .git`); continue; }
     const twin = seen.get(name.toLowerCase());
     if (twin !== undefined) found.push(`${at}: names the same repository as ${path}[${JSON.stringify(twin)}]`);
     seen.set(name.toLowerCase(), name);
@@ -899,7 +899,7 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
         }
       }
       const paused = watch['paused'];
-      if (paused !== undefined && !(isStrings(paused) && (paused as string[]).every((r) => REPO_NAME.test(r) && !/\.git$/i.test(r)) && once(paused as string[]))) found.push('watch.paused: must be a list of repositories as owner/repo, without .git, each once');
+      if (paused !== undefined && !(isStrings(paused) && (paused as string[]).every((r) => REPO_NAME.test(r)) && once(paused as string[]))) found.push('watch.paused: must be a list of repositories as owner/repo, without .git, each once');
     }
   }
   if (doc['repos'] === undefined) return found;
@@ -1940,8 +1940,8 @@ const fields = (properties: Record<string, Schema>, description: string): Schema
 // An object whose keys match key, each value of form.
 const keyed = (key: RegExp, form: Schema, description: string): Schema => ({ type: 'object', additionalProperties: false, patternProperties: { '^//': {}, [key.source]: form }, description });
 const ABSOLUTE = /^\//;
-// REPO_NAME without .git at its end, in any case, as repoKeyErrors and watch.paused take it.
-const REPOSITORY = new RegExp(`^(?!.*\\.[Gg][Ii][Tt]$)${REPO_NAME.source.slice(1)}`);
+// REPO_NAME already rejects trailing .git in any case, as repoKeyErrors and watch.paused take it.
+const REPOSITORY = REPO_NAME;
 
 // The JSON Schema --schema prints: every top-level key of USER_KEYS, REPO_KEYS and PROJECT_KEYS, and each features.<name>, with
 // x-scopes, the layers cedarloom config set --scope writes it in, from those lists and FEATURES; x-on-only where a project config may

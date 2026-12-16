@@ -10,7 +10,7 @@ import { escaped } from './policy.mjs';
 import { trusts, writers } from './precheck.mjs';
 import type { Run } from '../providers/repository/contract.mts';
 import { resolveConfig, type Labels, type LabelRole } from '../core/config.mts';
-import { hosted, standalone } from '../core/registry.mts';
+import { hosted, REPO_NAME, standalone } from '../core/registry.mts';
 import { ready } from '../skills/workflow/scripts/text.mts';
 import { PLAN_TITLE } from './watch.mts';
 
@@ -266,7 +266,7 @@ if (isMain()) {
   const usage = 'usage: node watcher/plan.mts accept <owner/repo> <number> [--ready]';
   try {
     const { values, positionals: [command, repo, number] } = parseArgs({ allowPositionals: true, options: { ready: { type: 'boolean' } } });
-    if (command !== 'accept' || !repo || !/^[\w-]+\/[\w.-]+$/.test(repo) || !/^[1-9]\d*$/.test(number ?? '')) { console.error(usage); process.exit(2); }
+    if (command !== 'accept' || !repo || !REPO_NAME.test(repo) || !/^[1-9]\d*$/.test(number ?? '')) { console.error(usage); process.exit(2); }
     // The trustedAuthors of the user and local config: the watcher adds the project config's from the default branch.
     const result = acceptPlan({ repo, n: Number(number), gh: standalone(), ready: values.ready === true, trustedAuthors: configOf(repo).trustedAuthors });
     console.log(JSON.stringify(result, null, 2));

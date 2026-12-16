@@ -14,7 +14,7 @@ import { parseArgs } from 'node:util';
 import { RATE_LIMIT } from '../../../watcher/policy.mjs';
 import { writers as precheckWriters } from '../../../watcher/precheck.mjs';
 import { resolveConfig } from '../../../core/config.mts';
-import { hosted, runner } from '../../../core/registry.mts';
+import { hosted, REPO_NAME, runner } from '../../../core/registry.mts';
 import type { Issue, IssueProvider, Post } from '../../../providers/issues/contract.mts';
 import type { Run } from '../../../providers/repository/contract.mts';
 import { checkItem, filePlan, type Item } from '../../../watcher/plan.mts';
@@ -36,8 +36,8 @@ type LogEntry = { plan: string; repo: string; action: string; kind: Kind; issue:
 type View = Issue & { comments: Post[]; blockedBy?: string[] };
 
 const BASE = '.cedarloom/backlog';
-// No . or .. as the name: the plan's repository and a blocker's go into gh api paths.
-const REPO = /^[\w-]+\/(?!\.\.?$)[\w.-]+$/;
+// No . or .. as a segment: the plan's repository and a blocker's go into API paths.
+const REPO = REPO_NAME;
 const ID = /^[\w.-]+$/;
 const KINDS: Kind[] = ['comment', 'edit', 'labels', 'defer', 'milestone', 'close', 'reopen', 'blocked-by'];
 // The label of an issue the owner parked (labels.deferred); the question queue skips it.
@@ -46,8 +46,8 @@ const deferredOf = (repo: string) => resolveConfig({ project: null, repo }).labe
 const STATUSES = ['not implemented', 'partial', 'on default branch', 'released', 'implemented differently', 'obsolete', 'cannot reproduce', 'unknown'];
 // The spec check's criteria, each scored 1 to 5 (refine.md, Ready); a score under 4 or a confidence under 70 asks for a rewrite.
 const CRITERIA = ['goal', 'checks', 'scope', 'context'];
-// A blocker in another repository: owner/repo#n.
-const REF = /^([\w-]+\/(?!\.\.?#)[\w.-]+)#([1-9]\d*)$/;
+// A blocker in another repository: owner/repo#n (or org/project/repo#n).
+const REF = new RegExp(`^(${REPO_NAME.source.slice(1, -1)})#([1-9]\\d*)$`);
 const REASONS: Reason[] = ['completed', 'not planned', 'duplicate'];
 const STATE_REASON: Record<Reason, string> = { completed: 'COMPLETED', 'not planned': 'NOT_PLANNED', duplicate: 'DUPLICATE' };
 // Closing, reopening, labels and milestones need triage access or higher; anyone signed in can comment on a public issue.

@@ -240,7 +240,7 @@ export const KIND_CHECKS: Record<string, (v: Values) => string[]> = {
     const closes = list(v, 'closes');
     const refs = { closes: closes.length === 1 && closes[0] === 'none' ? [] : closes, related: list(v, 'related') };
     const risk = mergeRisk(`## ${MERGE_RISK}\n\n${bullets(list(v, 'merge'))}`);
-    return [...Object.entries(refs).flatMap(([name, given]) => given.filter((ref) => !/^[\w.-]+\/[\w.-]+#[1-9]\d*$/.test(ref)).map((ref) => `${name}: ${ref} is no owner/repo#number`)), ...('problem' in risk ? [`merge: ${risk.problem}`] : [])];
+    return [...Object.entries(refs).flatMap(([name, given]) => given.filter((ref) => !/^(?!.*\.[Gg][Ii][Tt]#)[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}#[1-9]\d*$/.test(ref)).map((ref) => `${name}: ${ref} is no owner/repo#number`)), ...('problem' in risk ? [`merge: ${risk.problem}`] : [])];
   },
   question: (v) => {
     const ask = `${text(v, 'where')}: ${text(v, 'decision')}`;

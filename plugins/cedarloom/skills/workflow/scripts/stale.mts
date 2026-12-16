@@ -10,10 +10,10 @@ import { fileURLToPath } from 'node:url';
 import { resolveConfig } from '../../../core/config.mts';
 import { hookFreeGit } from '../../../core/git.mts';
 import { help } from '../../../core/help.mts';
-import { hosted, standalone } from '../../../core/registry.mts';
+import { hosted, REPO_NAME, standalone } from '../../../core/registry.mts';
 import type { ClosingPullRequest } from '../../../providers/issues/contract.mts';
 
-const ISSUE = /^([\w.-]+\/[\w.-]+)#([1-9]\d*)$/;
+const ISSUE = new RegExp(`^(${REPO_NAME.source.slice(1, -1)})#([1-9]\\d*)$`);
 
 // Why the issue's work is stale, or null when it is not; undefined for an issue that does not exist. own: whether a pull request is
 // this checkout's.

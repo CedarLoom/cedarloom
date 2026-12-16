@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { LABELS } from '../core/config.mts';
 import { withLock } from '../core/lock.mts';
-import { queued, resolve } from '../watcher/queue.mts';
+import { ENTRY, queued, resolve } from '../watcher/queue.mts';
 
 const WATCHER = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
 
@@ -62,6 +62,8 @@ test('queue: add puts an issue last or at a position, move reorders, remove take
   assert.deepEqual(queued(list, { verb: 'remove', issue: 'o/r#2' }), ['o/r#1', 'o/lib#3']);
   assert.throws(() => queued(list, { verb: 'add', issue: 'o/r#2' }), /queued already, at 2/);
   assert.throws(() => queued(list, { verb: 'remove', issue: 'o/r#7' }), /not queued/);
+  assert.equal(ENTRY.test('acme/web/app#42'), true);
+  for (const bad of ['acme/../app#42', 'acme/web/..#42', 'acme/web/app.git#42', 'o/r.git#1']) assert.equal(ENTRY.test(bad), false, bad);
 });
 
 test('queue: queue edit under lock: an add while the watcher removes a closed entry waits for it, and the queue keeps both', async () => {
