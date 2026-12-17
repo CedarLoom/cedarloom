@@ -33,7 +33,7 @@ const lines = () => readChoices(file).map(({ at, ...line }) => {
   return line;
 });
 
-test('choices record: a defaulted sensitive-path pull request writes a line with risk critical and its comment link, each default its risk class, a red fix merged at bypass a critical line without its worker\'s default, and a failed post none', () => {
+test('choices record: a defaulted sensitive-path pull request writes a line with risk critical and its comment link, each default its risk class, a merge at bypass whose comment fails a line without its link, and a failed post none', () => {
   writeFileSync(file, '');
   const link = 'https://github.com/o/a/pull/10#issuecomment-1';
   defaulted({ repo: 'o/a', n: 10, kind: 'merge', ask: 'bypass', reason: 'sensitive paths a.txt' }, () => `${link}\n`);
@@ -45,11 +45,10 @@ test('choices record: a defaulted sensitive-path pull request writes a line with
   appendFileSync(file, '\n{"at":"2026-12-14T10:00:00.000Z","task":"o/a#9"');
   defaulted({ repo: 'o/a', n: 15, kind: 'worker', ask: 'bypass', reason: 'a question of its worker', choice: 'Merge the critical fix.' }, () => 'https://github.com/o/a/pull/15#issuecomment-5\n');
   assert.throws(() => defaulted({ repo: 'o/a', n: 16, kind: 'close', ask: 'bypass', reason: 'x' }, () => { throw new Error('HTTP 502'); }), /HTTP 502/);
-  // The watcher's own record of a red default branch's fix merged at bypass, with no default of its worker; a merge whose comment
-  // fails is recorded without a link.
+  // A merge at bypass whose comment fails is recorded without a link.
   const failed = [];
-  bypassMerged({ repo: 'o/a', n: 20, kind: 'red fix', ask: 'bypass', reason: 'the fix of red main, critical or not' }, 'took the merge', (e) => failed.push(e));
-  bypassMerged({ repo: 'o/a', n: 21, kind: 'red fix', ask: 'bypass', reason: 'the fix of red main, critical or not' }, 'took the merge', (e) => failed.push(e));
+  bypassMerged({ repo: 'o/a', n: 20, kind: 'merge', ask: 'bypass', reason: 'sensitive paths b.txt' }, 'took the merge', (e) => failed.push(e));
+  bypassMerged({ repo: 'o/a', n: 21, kind: 'merge', ask: 'bypass', reason: 'sensitive paths b.txt' }, 'took the merge', (e) => failed.push(e));
   assert.equal(failed.length, 1);
   assert.deepEqual(lines(), [
     { task: 'o/a#10', reason: 'sensitive paths a.txt', ask: 'bypass', asks: 'auto', choice: 'merge', url: link, risk: 'critical' },
@@ -58,7 +57,7 @@ test('choices record: a defaulted sensitive-path pull request writes a line with
     { task: 'o/a#13', reason: '1 review thread(s) by a person or an app outside trustedAuthors stay open; no worker reads them', ask: 'bypass', asks: 'auto', choice: 'leave the pull request open without the needs-human label', url: null, risk: 'critical' },
     { task: 'o/a#14', reason: 'a question of its worker', ask: 'auto', asks: 'balanced', choice: 'Port 8080.', url: 'https://github.com/o/a/pull/14#issuecomment-4', risk: 'elevated' },
     { task: 'o/a#15', reason: 'a question of its worker', ask: 'bypass', asks: 'auto', choice: 'Merge the critical fix.', url: 'https://github.com/o/a/pull/15#issuecomment-5', risk: 'critical' },
-    { task: 'o/a#20', reason: 'the fix of red main, critical or not', ask: 'bypass', asks: 'auto', choice: 'merge the fix of the red default branch', url: 'https://github.com/o/a/pull/20#issuecomment-6', risk: 'critical' },
-    { task: 'o/a#21', reason: 'the fix of red main, critical or not', ask: 'bypass', asks: 'auto', choice: 'merge the fix of the red default branch', url: null, risk: 'critical' },
+    { task: 'o/a#20', reason: 'sensitive paths b.txt', ask: 'bypass', asks: 'auto', choice: 'merge', url: 'https://github.com/o/a/pull/20#issuecomment-6', risk: 'critical' },
+    { task: 'o/a#21', reason: 'sensitive paths b.txt', ask: 'bypass', asks: 'auto', choice: 'merge', url: null, risk: 'critical' },
   ]);
 });

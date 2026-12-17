@@ -76,10 +76,18 @@ export type MergeStrategy = (typeof MERGE_STRATEGIES)[number];
 export const STEP_ROLES = ['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate', 'triage', 'judge', 'analyze'] as const;
 export type StepRole = (typeof STEP_ROLES)[number];
 
+// The config's model roles (core/models.json) a step may name: the grade or candidates that role resolves to run the step.
+// The monitor's roles: judge (the rubric scorers of score.mts), improve (the kaizen skill's improvement step) and analyze (the watcher's
+// weekly analysis). Each spends this machine's usage, so only the defaults, the user or the local config set one.
+export const MONITOR_ROLES = ['judge', 'improve', 'analyze'] as const;
+export const MODEL_ROLES = ['build', 'review', 'verify', 'light', ...MONITOR_ROLES] as const;
+export type ModelRole = (typeof MODEL_ROLES)[number];
+
 export const GATE_KINDS = ['owner', 'checks', 'review', 'spec'] as const;
 export type GateKind = (typeof GATE_KINDS)[number];
 
-export const TERMINAL_OUTCOMES = ['done', 'merged', 'stopped', 'failed', 'escalated', 'proposals-only'] as const;
+// refine: the issue goes back to shaping.
+export const TERMINAL_OUTCOMES = ['done', 'merged', 'stopped', 'failed', 'escalated', 'proposals-only', 'refine'] as const;
 export type TerminalOutcome = (typeof TERMINAL_OUTCOMES)[number];
 
 const SHIPPING_OUTCOMES: ReadonlySet<TerminalOutcome> = new Set(['done', 'merged']);
@@ -123,6 +131,7 @@ function validateProposalsListArgs(args: readonly string[]): string | null {
 // writeAccess matching its real capability, and validates any template-supplied args.
 export const STATIC_SCRIPTS = Object.freeze({
   'risk-classes': Object.freeze({ scriptPath: 'skills/workflow/scripts/risk-classes.mts', fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: NO_ARGS }),
+  'ready-check': Object.freeze({ scriptPath: 'skills/workflow/scripts/text.mts', fixedArgs: Object.freeze(['ready']), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS }),
   'stale-check': Object.freeze({ scriptPath: 'skills/workflow/scripts/stale.mts', fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS }),
   'behavior-free': Object.freeze({ scriptPath: 'skills/workflow/scripts/behavior-free.mts', fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS }),
   'wait-checks': Object.freeze({ scriptPath: 'skills/workflow/scripts/wait-checks.mts', fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: NO_ARGS }),
@@ -143,6 +152,11 @@ export type AgentFlowStep = {
   kind: 'agent';
   writeAccess: WriteAccess;
   role?: StepRole | undefined;
+  // The config's model role the step runs on, unless the step names its own agent, model and effort, which then win.
+  modelRole?: ModelRole | undefined;
+  agent?: Agent | undefined;
+  model?: string | undefined;
+  effort?: string | undefined;
   skill?: string | undefined;
   prompt?: string | undefined;
   transitions: StepTransitions;
@@ -289,7 +303,8 @@ export class FlowPlanHashMismatchError extends Error {
   }
 }
 
-// The flow templates the plugin ships, as skills/workflow/assets/flows/<name>.flow.json.
+// The shipped flow templates (skills/workflow/assets/flows/<name>.flow.json) a run follows, the ones flow.defaultTemplate may name: the
+// watcher runs builtin/default only, so builtin/shape and builtin/deliver are for cedarloom flow until it runs another.
 export const BUILTIN_TEMPLATES: readonly string[] = ['builtin/default'];
 const TEMPLATE_ID = /^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 const STEP_ID = /^[a-z][a-z0-9-]{0,63}$/;
@@ -299,7 +314,7 @@ const TERMINAL_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'build'
 const PARALLEL_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate']);
 const MERGE_CHECKPOINT_ROLES: ReadonlySet<StepRole> = new Set(['review', 'recheck', 'securityReview']);
 const TOP_KEYS = new Set(['$schema', 'schemaVersion', 'id', 'name', 'description', 'entry', 'gates', 'followUps', 'steps']);
-const AGENT_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'skill', 'prompt', 'transitions']);
+const AGENT_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'modelRole', 'agent', 'model', 'effort', 'skill', 'prompt', 'transitions']);
 const SCRIPT_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'scriptId', 'args', 'transitions']);
 const GATE_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'gateKind', 'transitions']);
 const TERMINAL_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'outcome']);
@@ -496,12 +511,20 @@ function validateStep(raw: unknown, idx: number, prefix: string, depth: number, 
       rejectUnknownKeys(raw, AGENT_KEYS, at);
       if (role === 'gate') throw new FlowValidationError(`${at}.role: agent steps cannot declare role=gate`);
       const sp = validateSkillAndPrompt(raw, at);
+      const modelRole = raw['modelRole'];
+      if (modelRole !== undefined && !(MODEL_ROLES as readonly unknown[]).includes(modelRole)) {
+        throw new FlowValidationError(`${at}.modelRole: must be one of ${MODEL_ROLES.join(', ')}`);
+      }
+      // The step's own model, checked as a fanOut target is.
+      const own = raw['agent'] === undefined && raw['model'] === undefined && raw['effort'] === undefined ? {} : validateFanOutTarget({ agent: raw['agent'], model: raw['model'], ...(raw['effort'] !== undefined ? { effort: raw['effort'] } : {}) }, at);
       const transitions = validateTransitions(raw['transitions'], at);
       return {
         id,
         kind: 'agent',
         writeAccess: writeAccess as WriteAccess,
         ...(role !== undefined ? { role } : {}),
+        ...(modelRole !== undefined ? { modelRole: modelRole as ModelRole } : {}),
+        ...own,
         ...sp,
         transitions,
       };
@@ -1128,6 +1151,17 @@ function verifyWatcherScripts(steps: readonly FlowStep[], prefix: string): void 
   }
 }
 
+// A cloned repository must not send code to an agent the owner did not choose, as in a project config's models: a project template's
+// steps and fanOut targets name Claude models only.
+function verifyClaudeOnly(steps: readonly FlowStep[], prefix: string): void {
+  for (const step of steps) {
+    const agents = step.kind === 'agent' ? [step.agent] : step.kind === 'fanOut' ? step.targets.map((t) => t.agent) : [];
+    const other = agents.find((a) => a !== undefined && a !== 'claude');
+    if (other !== undefined) throw new FlowValidationError(`${prefix}step ${step.id}: a project template names Claude models only, not ${other}`);
+    if (step.kind === 'parallel') for (const b of step.branches) verifyClaudeOnly(b.steps, `${prefix}${step.id}/${b.id}: `);
+  }
+}
+
 // Tighten-only verification: project templates may never loosen gates/followUps against baseFloor, claim builtin/* ids, or
 // run non-watcherSafe commands/args at watcher points.
 export function verifyTightenOnly(
@@ -1143,6 +1177,7 @@ export function verifyTightenOnly(
     throw new FlowValidationError(`followUps ${template.followUps} exceeds floor ${baseFloor.followUps}; a project template may only tighten it`);
   }
   for (const risk of RISKS) effectiveGateFor(template, risk, baseFloor);
+  if (layer === 'project') verifyClaudeOnly(template.steps, '');
   if (layer === 'project' && opts.watcherContext === true) {
     verifyWatcherScripts(template.steps, '');
   }

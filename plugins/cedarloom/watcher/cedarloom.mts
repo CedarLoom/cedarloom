@@ -588,6 +588,15 @@ export function cycle(memory: Memory) {
         continue;
       }
       ends.set(job, s);
+      // A red fix worker that ended done, with no question, reason or rerun in its result, left its worktree's head on its branch:
+      // only that head passes the owner's hold (decide).
+      const clean = s.result !== null && !s.result.question && !s.result.reason && !s.result.rerun;
+      if (job.red !== undefined && job.left === undefined && s.status === 'done' && clean && !job.stopped && !job.outOfTime && !job.cancelled && job.worktree) {
+        try {
+          const head = hookFreeGit(job.worktree)('rev-parse', 'HEAD').trim();
+          if (COMMIT.test(head)) job.left = [head];
+        } catch (e) { log(`${job.repo}: red fix worker ${job.job} head not read: ${message(e)}`, 'warn'); }
+      }
       if (job.schedule) {
         // Nobody answers a scheduled run: one that waits is stopped. Handled before the plan, so a run never files twice.
         if (s.status === 'needs-you') { try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: ${job.schedule} run ${job.job} not stopped: ${message(e)}`, 'warn'); } }

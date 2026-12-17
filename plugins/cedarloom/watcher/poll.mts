@@ -27,7 +27,7 @@ import { brief, isOwnAuthor, BYPASS, conflictedFiles, mergeConflicts, generatedO
 import { ALERTS, branchKey, restarted, restartsOf, type Build, type Candidate, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, key, labelsOf, live, log, message, namesOf, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, syncCancelled, task, TASKS, trackerOf, VERSION, writeJobs, writeJson } from './common.mts';
 import { admitted, ended, endWaits, provider, queue, scopeHeld, startWorker } from './starts.mts';
 import { chose, defaulted, issueState, isTaken, labelEvents, labelTimes, ownerIssue, prOf, settle, texts } from './ends.mts';
-import { closeRed, failedLogs, failedRuns, fixRed, markRed, newestRuns, own, pollWorkflows, rerunAll, rerunLogs, withLogs } from './red.mts';
+import { closeRed, failedLogs, failedRuns, fixRed, holdsRed, markRed, newestRuns, own, pollWorkflows, rerunAll, rerunLogs, withLogs } from './red.mts';
 import { factsOf, pollIssues } from './issues.mts';
 import { pollAnalyze, pollSchedules } from './runs.mts';
 
@@ -594,10 +594,11 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   if (red !== null && !poll.red.get(repo.toLowerCase())?.fixed && !poll.jobs.some((j) => ofRepo(j) && j.red === red)) {
     try { adoptedRed = fixRed(repo, base, red, clone, cfg.models.build, paused, prs, owners, poll); } catch (e) { noteHeld(poll, `${repo} ${base}`, `red at ${red.slice(0, 7)}, merges held, fix not started: ${message(e)}`, 'merges', 'error'); }
   }
-  // The repository's red fix jobs: their branches merge past a red default branch (decide) only while it is red, and each one's pull
-  // request that merges at bypass is recorded as a red fix, red or not by then: its worker took no needs-human for a critical fix.
-  const redJobs = poll.jobs.filter((j) => ofRepo(j) && j.red !== undefined);
-  const redFixes = red === null ? [] : redJobs.map((j) => j.branch);
+  // The repository's red fix jobs, whose branches merge past a red default branch (decide) only while it is red, and the heads the
+  // watcher's own work left on a branch, which alone pass the owner's hold.
+  const redJobs = red === null ? [] : poll.jobs.filter((j) => ofRepo(j) && j.red !== undefined);
+  const redFixes = redJobs.map((j) => j.branch);
+  const redHeads = (branch: string) => redJobs.filter((j) => j.branch === branch).flatMap((j) => j.left ?? []);
 
   // Each base branch's signature rule, read once per poll and only for a pull request that GitHub blocks or a follow-up.
   const signed = new Map<string, boolean>();
@@ -704,7 +705,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         }
         // The build job of the pull request, whose issue names its risk class.
         const built = poll.jobs.find((j) => ofRepo(j) && j.pr === pr.number && j.issue !== undefined && !j.followUp);
-        d = decide(judged, { threads: () => reviewThreads(repo, pr.number), fixBots: () => fixesBots(cfg.reviewBots.fix, builtCritical(poll.jobs, repo, pr), () => (built?.issue === undefined ? null : trackerOf(repo).issue(repo, built.issue)?.body ?? null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict', followUps: cfg.flow.followUps, restarts: restartsOf(repo, pr.number), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
+        d = decide(judged, { threads: () => reviewThreads(repo, pr.number), fixBots: () => fixesBots(cfg.reviewBots.fix, builtCritical(poll.jobs, repo, pr), () => (built?.issue === undefined ? null : trackerOf(repo).issue(repo, built.issue)?.body ?? null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict', followUps: cfg.flow.followUps, redHeads: redHeads(pr.headRefName), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
       }
       // null: the start order logs it (startAll).
       let line: string | null = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
@@ -741,7 +742,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         } else {
           line = null;
           queue(poll, { repo, work: 'follow-up', at, number: pr.number, title: pr.title, age: pr.createdAt }, (hold) => {
-            // A critical fix waits for the owner (needs-human), so a follow-up there is critical work; a reply lifts a label its question set.
+            // A pull request that waits for the owner (needs-human) may be critical, so a follow-up there is critical work; a reply lifts a label its question set.
             // A follow-up on a pull request a critical build worker opened is critical work too.
             const isCritical = (!f.resume && hasLabel(pr, names.needsHuman)) || builtCritical(poll.jobs, repo, pr);
             const builtJob = poll.jobs.findLast((j) => !j.followUp && !j.closed && j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
@@ -804,6 +805,8 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         const again = queue && enqueued.get(at) === pr.headRefOid;
         const ahead = queue && !queued && entries > 0;
         const pushed = queued || ahead || again || holdsTip(clone(), pr, tip) ? undefined : mergeBase(clone(), pr, signs(pr.baseRefName));
+        // The watcher's own merge of the base onto a head its red fix job left is its own work too.
+        if (typeof pushed === 'string') for (const j of redJobs) if (j.branch === pr.headRefName && j.left?.includes(pr.headRefOid)) { j.left.push(pushed); writeJobs(poll.jobs); }
         if (queued) line = `wait: in the merge queue of ${base}`;
         else if (ahead) line = `wait: ${entries} pull request(s) in the merge queue of ${base}, enqueued once it is empty`;
         else if (again) {
@@ -816,16 +819,16 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           const landed = landedFiles(repo, pr, tip);
           const links = typeof landed === 'string' ? landed : baseLinks(repo, tip);
           const files = typeof links === 'string' ? links : landed;
-          const hold = mergeHold(files, typeof links === 'string' ? [] : links, cfg.sensitivePaths, cfg.ownerAsk ?? 'strict');
-          // The fix of a red default branch keeps its own rule (a critical one goes to the owner below bypass): no grade holds the branch red.
-          const red = d.fix === true || redJobs.some((j) => j.pr === pr.number);
-          // A bot's pull request, maybe the App's, waits for its login: graded without it, the App's would read as another author's.
-          if (appUnread(pr) && hold.owner === null && d.fix !== true) throw new NextPoll('not graded: the GitHub App bot login was not read this poll');
-          const graded = hold.owner === null && d.fix !== true ? mergeGrade(repo, pr, poll.jobs, poll.self ?? '', repoBot) : null;
+          const hold = mergeHold(files, typeof links === 'string' ? [] : links, cfg.sensitivePaths, cfg.ownerAsk ?? 'strict', d.pass === true);
+          // No grade holds the default branch red for its own fix; a fix the owner must merge is named as the fix, and its notice says so at once.
+          // A bot's pull request, maybe the App's, waits for its login: graded without it, the App's would read as another author's;
+          // so does a red fix branch's, which may be the App's own fix.
+          if (appUnread(pr) && ((hold.owner === null && d.fix !== 'own') || redFixes.includes(pr.headRefName))) throw new NextPoll('not graded: the GitHub App bot login was not read this poll');
+          const graded = hold.owner === null && d.fix !== 'own' ? mergeGrade(repo, pr, poll.jobs, poll.self ?? '', repoBot) : null;
           const why = graded ? `merge grade ${graded.grade}${graded.reasons.length ? ` (${graded.reasons.join('; ')})` : ''}` : '';
           if (hold.owner !== null) {
-            line = `not merged, labelled ${names.needsHuman}: ${hold.owner}`;
-            ownerTakes(pr, line, 'owner merge');
+            line = `not merged, labelled ${names.needsHuman}: ${d.fix ? `the fix of red ${base}, ` : ''}${hold.owner}`;
+            ownerTakes(pr, line, d.fix ? 'red default branch' : 'owner merge');
           } else if (graded?.grade === 'high' && cfg.ownerAsk !== 'bypass') {
             // The comment first, once per head: one that fails leaves the label off, so the next poll posts it.
             if (!lastPost(all, poll.self ?? '', `${GRADE_HIGH} ${pr.headRefOid}:`)) comment(repo, pr.number, gradeComment(pr.headRefOid, graded, names.needsHuman));
@@ -852,10 +855,10 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
                 line += `; ownerAsk bypass took the merge past ${taken}`;
                 bypassMerged({ repo, n: pr.number, kind: 'merge', ask: 'bypass', reason: taken }, `${BYPASS} the merge instead of asking: ${taken}. Review it yourself.`, (e) => note(poll, `${at} bypass comment`, `not posted: ${message(e)}`, 'warn'));
               }
-              // At bypass the fix of a red default branch merges, a critical one too: recorded whatever its worker wrote.
-              if (red && cfg.ownerAsk === 'bypass') {
-                line += '; ownerAsk bypass took the merge of the red fix';
-                bypassMerged({ repo, n: pr.number, kind: 'red fix', ask: 'bypass', reason: `the fix of red ${base}, critical or not` }, `${BYPASS} the merge of this fix of red \`${base}\` instead of asking: at \`ownerAsk\` bypass a critical fix gets no \`${names.needsHuman}\`. Review it yourself.`, (e) => note(poll, `${at} bypass comment`, `not posted: ${message(e)}`, 'warn'));
+              // The watcher's own red fix past sensitive paths says so once, after the merge.
+              if (hold.passed !== null) {
+                line += `; the fix of red ${base} merged past ${hold.passed}`;
+                try { comment(repo, pr.number, `This fix of red \`${base}\` merged past ${hold.passed}: the watcher's own fix job, green at ${pr.headRefOid} with every check that fails on \`${base}\`. Review it yourself.`); } catch (e) { note(poll, `${at} red fix comment`, `not posted: ${message(e)}`, 'warn'); }
               }
             }
           }

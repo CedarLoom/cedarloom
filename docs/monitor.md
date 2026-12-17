@@ -194,7 +194,7 @@ With no proposal, the step reports each cause's reason and files nothing.
 
 ## Choices
 
-Each default the [watcher](watcher/index.md) takes in place of asking you, at `ownerAsk` `"balanced"`, `"auto"` or `"bypass"` ([Owner asks](watcher/config.md#owner-asks)), adds one JSON line to `choices.jsonl` in its state folder once the comment that says it is posted, written as `tasks.jsonl` is: a line a crash cut off is skipped. A post that fails adds none, and the watcher posts it again on a later poll; only the comments after a merge (past sensitive paths or weakened tests, or of a red default branch's fix), and the count comment of one more conflict follow-up whose merge the watcher pushed itself, are not posted again, and their line has no link. `cedarloom choices [--since <time>] [--json]` ([CLI](../cli/README.md)) lists the lines newest first, those since `--since` (`<number>` and `m`, `h` or `d`, or a date). A line names:
+Each default the [watcher](watcher/index.md) takes in place of asking you, at `ownerAsk` `"balanced"`, `"auto"` or `"bypass"` ([Owner asks](watcher/config.md#owner-asks)), adds one JSON line to `choices.jsonl` in its state folder once the comment that says it is posted, written as `tasks.jsonl` is: a line a crash cut off is skipped. A post that fails adds none, and the watcher posts it again on a later poll; only the comments after a merge past sensitive paths or weakened tests, and the count comment of one more conflict follow-up whose merge the watcher pushed itself, are not posted again, and their line has no link. `cedarloom choices [--since <time>] [--json]` ([CLI](../cli/README.md)) lists the lines newest first, those since `--since` (`<number>` and `m`, `h` or `d`, or a date). A line names:
 
 - `at` (UTC) and `task`, the pull request or issue as `owner/repo#n`;
 - `reason`, why the watcher would have asked, and `choice`, what it took in place of asking: a worker's own text for a worker's default;
@@ -207,7 +207,7 @@ Each default the [watcher](watcher/index.md) takes in place of asking you, at `o
 | A worker stopped past its usage cap without a red check, a failed build run's one retry | `routine` | `strict` |
 | A worker's default, by the most its level lets it decide: a reading of the issue's text at `balanced`, a product choice too at `auto`, anything but work only you can do at `bypass` | `routine`, `elevated`, `critical` | `strict`, `balanced`, `auto` |
 | At `bypass`: one more follow-up past the safety stop, a pull request left open at the stop, any other worker out of time, the issue of a build run left open | `elevated` | `auto` |
-| At `bypass`: a pull request left open for review threads or review bot text no follow-up fixes, a merge past sensitive paths or weakened tests, the merge of a red default branch's fix (critical or not: its worker labels a critical one `cl:needs-human` only below `bypass`), an issue closed as completed | `critical` | `auto` |
+| At `bypass`: a pull request left open for review threads or review bot text no follow-up fixes, a merge past sensitive paths or weakened tests, an issue closed as completed | `critical` | `auto` |
 
 ## Held starts
 

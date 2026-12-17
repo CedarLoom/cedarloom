@@ -18,7 +18,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { projectFolder, resolveConfig } from './config.mts';
-import { type Flow, type FlowLayer, type FlowTemplate, loadFlowTemplate, MAX_FLOW_BYTES, planHashOf, previewFlowTemplate, saveFlowTemplate, validateFlowTemplate } from './flow.mts';
+import { type AgentFlowStep, type Flow, type FlowLayer, type FlowTemplate, loadFlowTemplate, MAX_FLOW_BYTES, planHashOf, previewFlowTemplate, saveFlowTemplate, validateFlowTemplate } from './flow.mts';
 import { gitProgram, hookFreeGit } from './git.mts';
 import { help } from './help.mts';
 import { resolveStepSkill } from './skill-resolve.mts';
@@ -115,6 +115,9 @@ function readTemplateFile(file: string, noFollow = false): unknown {
   try { return JSON.parse(text); } catch (e) { throw new Error(`${file}: invalid JSON (${(e as Error).message})`); }
 }
 
+// What an agent step runs on: its own model, which wins over its model role, else that role.
+const runsOn = (s: AgentFlowStep) => (s.model !== undefined ? `, on ${[s.agent, s.model, s.effort].filter(Boolean).join(' ')}` : s.modelRole !== undefined ? `, on the ${s.modelRole} role` : '');
+
 function idIn(raw: unknown, file: string): string {
   const id = (raw as { id?: unknown } | null)?.id;
   if (typeof id !== 'string') throw new Error(`${file}: flow.id: invalid template id`);
@@ -144,7 +147,7 @@ function main(argv: string[], out: (text: string) => void): number {
     case 'show': {
       const f = findFlow(arg as string, w);
       const { template, planHash } = load(f, w);
-      print({ id: f.id, layer: f.layer, file: f.file, planHash, template }, [`${f.id} (${f.layer}): ${template.name}`, template.description, `file ${f.file}`, `planHash ${planHash}`, `entry ${template.entry}`, ...template.steps.map((s) => `- ${s.id}: ${s.kind}${'role' in s && s.role ? `, ${s.role}` : ''}${'transitions' in s ? ` -> ${Object.entries(s.transitions).map(([k, v]) => `${k} ${v}`).join(', ')}` : ` (${s.outcome})`}`)]);
+      print({ id: f.id, layer: f.layer, file: f.file, planHash, template }, [`${f.id} (${f.layer}): ${template.name}`, template.description, `file ${f.file}`, `planHash ${planHash}`, `entry ${template.entry}`, ...template.steps.map((s) => `- ${s.id}: ${s.kind}${'role' in s && s.role ? `, ${s.role}` : ''}${s.kind === 'agent' ? runsOn(s) : ''}${'transitions' in s ? ` -> ${Object.entries(s.transitions).map(([k, v]) => `${k} ${v}`).join(', ')}` : ` (${s.outcome})`}`)]);
       return 0;
     }
     case 'resolve': {
