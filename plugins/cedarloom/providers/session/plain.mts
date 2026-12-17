@@ -107,7 +107,7 @@ const psBin = () => { try { return program('ps'); } catch (e) { if (existsSync('
 export { startTime };
 export const running = (job: { pid: number; started: string }) => startTime(job.pid) === job.started;
 // The worker leads its own process group (detached), so the group id is its pid. False when the group is gone.
-const signalGroup = (pid: number, signal: NodeJS.Signals | 0) => {
+export const signalGroup = (pid: number, signal: NodeJS.Signals | 0) => {
   try {
     process.kill(-pid, signal);
     return true;
@@ -116,7 +116,7 @@ const signalGroup = (pid: number, signal: NodeJS.Signals | 0) => {
     throw e;
   }
 };
-const groupAlive = (pid: number) => signalGroup(pid, 0);
+export const groupAlive = (pid: number) => signalGroup(pid, 0);
 // Whether a live process other than this one is in process group pgid; a zombie counts as gone. Linux: /proc, which a container
 // image without ps has. Elsewhere: ps.
 const othersInGroup = (pgid: number) => {
@@ -530,7 +530,7 @@ const deniedReads = (output: string) => output.split('\n').some((line) => {
 
 // A start the agent refuses for the worker's mode, its CLI's version or its CedarLoom hooks turned off; main exits 3 with it, so the
 // watcher starts no other worker on that agent.
-const refusal = (reason: string) => Object.assign(new Error(reason), { refused: true });
+export const refusal = (reason: string) => Object.assign(new Error(reason), { refused: true });
 
 // A worker its agent would run without the CedarLoom hooks, the guard among them, is refused.
 function refuseHooksOff(worker: Worker) {
@@ -844,7 +844,7 @@ const scrubbed = (text: string, tokens: string[]) => tokens.reduce((t, token) =>
 // sandbox each agent with a token of its own; either on the credentials the user config names (credentialsOf), as it reaches no other,
 // each plugin needs its install folder, and the sandbox must pass its check here, out of every worker's reach. The none sandbox refuses
 // nothing and reads no credential.
-function sandboxOf(worker: Worker, name: string | undefined, plugins: string[], repo: string, bound?: string): { box: SandboxProvider; dirs: string[]; credentials: Credentials | null; program?: string } {
+export function sandboxOf(worker: Worker, name: string | undefined, plugins: string[], repo: string, bound?: string): { box: SandboxProvider; dirs: string[]; credentials: Credentials | null; program?: string } {
   if (name === undefined) throw new Error('usage: --sandbox is required');
   const box = sandbox(name);
   if (box.name === 'none') return { box, dirs: worker.agent === 'claude' ? pluginDirs(plugins) : [], credentials: null };
@@ -864,7 +864,7 @@ function sandboxOf(worker: Worker, name: string | undefined, plugins: string[], 
 
 // The signing key, written once before run starts to signing/key in the job folder: outside the folders the sandbox writes, read-only,
 // in a new folder and a new file, never through a link.
-function stageKey(dir: string, key: Buffer) {
+export function stageKey(dir: string, key: Buffer) {
   mkdirSync(join(dir, 'signing'), { mode: 0o700 });
   const fd = openSync(join(dir, 'signing', 'key'), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o400);
   try { writeFileSync(fd, key); } finally { closeSync(fd); }
@@ -875,7 +875,7 @@ function stageKey(dir: string, key: Buffer) {
 // so 100 s at most. The probe also stops at START_MS from this process's start, so its rollback runs before the kill, with git's own
 // calls in the rest. Under none, which runs none of the others, both Claude calls keep their own timeouts.
 const VERSION_MS = 10_000;
-const PLUGINS_MS = 20_000;
+export const PLUGINS_MS = 20_000;
 const BEGUN = Date.now();
 const START_MS = 100_000;
 const PROBE_MS = 15_000;
@@ -885,7 +885,7 @@ const PROBE_MS = 15_000;
 // a refusal with srt's output, each token replaced. The caller's catch rolls the worktree back: prepareJob removes it with the job
 // folder, and continueJob puts the old run's brief and result back. First the CLI itself is wrapped, so a CLI whose real file no rule
 // may open (one in the home folder) refuses here, before a job id is out.
-function probe(box: SandboxProvider, boxJob: SandboxJob, cli: string, tokens: Tokens, env: NodeJS.ProcessEnv) {
+export function probe(box: SandboxProvider, boxJob: SandboxJob, cli: string, tokens: Tokens, env: NodeJS.ProcessEnv) {
   let proxy: ReturnType<typeof proxyThread> | null = null;
   try { proxy = box.proxied?.(boxJob) ? proxyThread() : null; } catch (e) { throw refusal(`refused start: ${box.name}: ${(e as Error).message}`); }
   try {
@@ -968,17 +968,8 @@ async function run(output: string, cli: string, json: string, name: string, boxJ
   const account = accountArg ? cswapAccount(accountArg) : undefined;
   let tokens: Tokens | undefined, app: App | undefined;
   if (box.name !== 'none') {
-    // Input JSON.parse refuses leaves no tokens, which wrap refuses, and no error that quotes it.
-    type Input = { agent?: { value?: unknown } | null; providers?: unknown; mint?: Record<string, unknown> | null } | null;
-    const read = ((): Input => { try { return JSON.parse(readFileSync(0, 'utf8') || 'null') as Input; } catch { return null; } })();
+    ({ tokens, app } = tokensOf(readFileSync(0, 'utf8'), worker));
     closeSync(0);
-    const providers = read?.providers;
-    const strings = typeof providers === 'object' && providers !== null && !Array.isArray(providers) && Object.values(providers).every((v) => typeof v === 'string');
-    const value = read?.agent?.value, own = agent(worker.agent).token;
-    const m = read?.mint;
-    const proxy = m?.['proxy'];
-    if (m && ['client', 'key', 'api', 'repo'].every((k) => typeof m[k] === 'string') && typeof m['expires'] === 'number' && typeof proxy === 'object' && proxy !== null && Object.values(proxy).every((v) => typeof v === 'string')) app = m as App;
-    tokens = own && typeof value === 'string' && strings ? { agent: { env: own.env, value }, providers: providers as Record<string, string>, ...(app ? { app: true as const } : {}) } : undefined;
   }
   // A proxied job's open network: the proxy lives in this process, through the resume, and closes once the runs end. A runner that
   // dies takes it along. A container sandbox's container stops once the runs end.
@@ -989,12 +980,28 @@ async function run(output: string, cli: string, json: string, name: string, boxJ
     if (box.engine) for (const line of stopContainers(jobContainers([job.worktree], [box.engine])).kept) console.error(`${new Date().toISOString()} ${line}`);
   }
 }
+// The tokens and a GitHub App's renewal input of worker as launch hands them to its sandboxed runner (credentialsInput), from its JSON
+// text. Input JSON.parse refuses leaves no tokens, which wrap refuses, and no error that quotes it.
+export function tokensOf(text: string, worker: Worker): { tokens: Tokens | undefined; app: App | undefined } {
+  type Input = { agent?: { value?: unknown } | null; providers?: unknown; mint?: Record<string, unknown> | null } | null;
+  const read = ((): Input => { try { return JSON.parse(text || 'null') as Input; } catch { return null; } })();
+  const providers = read?.providers;
+  const strings = typeof providers === 'object' && providers !== null && !Array.isArray(providers) && Object.values(providers).every((v) => typeof v === 'string');
+  const value = read?.agent?.value, own = agent(worker.agent).token;
+  const m = read?.mint;
+  const proxy = m?.['proxy'];
+  const app = m && ['client', 'key', 'api', 'repo'].every((k) => typeof m[k] === 'string') && typeof m['expires'] === 'number' && typeof proxy === 'object' && proxy !== null && Object.values(proxy).every((v) => typeof v === 'string') ? m as App : undefined;
+  return { tokens: own && typeof value === 'string' && strings ? { agent: { env: own.env, value }, providers: providers as Record<string, string>, ...(app ? { app: true as const } : {}) } : undefined, app };
+}
+// What a sandboxed runner gets of credentials, as JSON: its tokens and a GitHub App's renewal input (tokensOf reads it).
+export const credentialsInput = (credentials: Credentials) => JSON.stringify({ ...credentials.tokens, ...(credentials.app ? { mint: credentials.app } : {}) });
+
 // Renews a GitHub App's token while the runs go on: a tick every RENEW_TICK_MS, and one at once, mints a new token once RENEW_MS or
 // less is left before app's expiry, one mint at a time. A new token joins hidden first, then replaces the github one in tokens, the
 // object each later wrap gets, and in the job's token file, which the worker's gh reads (srt.mts writeAppToken), and moves the expiry.
 // A failed mint adds one line to worker.log and waits for the next tick: the worker runs on, and its gh and git fail once the token
 // expires. Returns the stop of the ticks, after which no mint writes.
-function renewal(app: App, dir: string, tokens: Tokens, hidden: string[]) {
+export function renewal(app: App, dir: string, tokens: Tokens, hidden: string[]) {
   let busy = false, over = false;
   const abort = new AbortController();
   const tick = async () => {
@@ -1113,6 +1120,10 @@ async function endLingering(dir: string, hidden: string[]) {
   } catch (e) { log(`group not read, left running: ${(e as Error).message}`); }
 }
 
+// The sandbox job of a job in folder dir, its worktree and clone (repo), with what sandboxOf gave for it. It holds no token.
+export const boxJobOf = (dir: string, worktree: string, repo: string, { dirs, credentials, program: boxProgram }: Pick<ReturnType<typeof sandboxOf>, 'dirs' | 'credentials' | 'program'>): SandboxJob =>
+  ({ dir, worktree, repo, plugin: PLUGIN, plugins: dirs, read: [process.execPath], configHome: configHome(process.env), domains: credentials?.domains ?? [], ...(credentials?.network ? { network: credentials.network } : {}), ...(boxProgram ? { program: boxProgram } : {}), ...(credentials ? { git: credentials.git } : {}) });
+
 // Runs the worker's CLI for job in worktree under a detached run of its own, with TMPDIR in the job's folder, a Claude Code worker
 // with workerSettings in the job's settings.json, inside box (sandboxOf) with its credentials, and writes job.json. The signing key is
 // staged first. A sandboxed run starts in the job folder with the variables runEnv takes and no Node.js options, and gets the tokens,
@@ -1122,7 +1133,7 @@ function launch(job: string, dir: string, worktree: string, gitDir: string, repo
   const cli = program(agent(worker.agent).program);
   if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(worktree, [], credentials ? PLUGINS_MS : undefined, account), null, 2)}\n`);
   if (credentials) stageKey(dir, credentials.key);
-  const boxJob: SandboxJob = { dir, worktree, repo, plugin: PLUGIN, plugins: dirs, read: [process.execPath], configHome: configHome(process.env), domains: credentials?.domains ?? [], ...(credentials?.network ? { network: credentials.network } : {}), ...(boxProgram ? { program: boxProgram } : {}), ...(credentials ? { git: credentials.git } : {}) };
+  const boxJob = boxJobOf(dir, worktree, repo, { dirs, credentials, ...(boxProgram ? { program: boxProgram } : {}) });
   mkdirSync(tempOf(job), { recursive: true, mode: 0o700 });
   const env = { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job), TMPDIR: tempOf(job) };
   const boxEnv = Object.fromEntries(Object.entries(env).filter(([k]) => runEnv(k)));
@@ -1138,7 +1149,7 @@ function launch(job: string, dir: string, worktree: string, gitDir: string, repo
   // A spawn that fails emits 'error' later; the missing pid below reports it now.
   child.on('error', () => {});
   child.stdin?.on('error', () => {});
-  if (credentials) child.stdin?.end(JSON.stringify({ ...credentials.tokens, ...(credentials.app ? { mint: credentials.app } : {}) }));
+  if (credentials) child.stdin?.end(credentialsInput(credentials));
   closeSync(log);
   closeSync(output);
   if (child.pid === undefined) throw new Error(`${agent(worker.agent).program} did not start`);
