@@ -1925,11 +1925,15 @@ msgstr "Keine passenden Befehle."
 
 #. js-lingui-explicit-id
 msgid "ui.palette.group"
-msgstr "{group, select, views {Ansicht} links {GitHub} other {{group}}}"
+msgstr "{group, select, views {Ansicht} links {GitHub} actions {Aktionen} suggested {Vorschläge} other {{group}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.hint"
+msgstr "> eingeben für Aktionen. Pfeiltasten wählen, Enter öffnet."
 
 #. js-lingui-explicit-id
 msgid "ui.palette.keywords"
-msgstr "{link, select, bug {problem issue meldung feedback github} releases {version änderungen hinweise release} org {github organisation} repo {github repository quelltext} other {{link}}}"
+msgstr "{link, select, bug {problem issue meldung feedback github} releases {version änderungen hinweise release} org {github organisation} repo {github repository quelltext} theme {design wechseln farbe dunkel hell} other {{link}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.repo.github"

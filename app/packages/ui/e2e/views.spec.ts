@@ -756,6 +756,47 @@ const compatOk = {
   neededApp: null,
 };
 
+// The palette's groups, its search by > and by the letters of each word, a pick under Suggested and a shortcut hint.
+const checkPalette = async (page: Page, bugHref: string): Promise<void> => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
+  const palette = page.getByRole('dialog', { name: 'Command palette' });
+  const listBefore = await boxOf(palette.locator('.palette-list'));
+  const list = palette.getByRole('listbox', { name: 'Command palette' });
+  const search = palette.getByRole('combobox', { name: 'Search views and actions' });
+  await expect(search).toBeFocused();
+  // Without a query each group shows its first four entries and a row for the rest.
+  const viewGroup = list.getByRole('group', { name: 'View' });
+  await expect(viewGroup.getByRole('option')).toHaveCount(5);
+  await viewGroup.getByRole('option', { name: /Show all \(12\)/ }).click();
+  await expect(viewGroup.getByRole('option')).toHaveCount(12);
+  await search.fill('> bug');
+  expect((await boxOf(palette.locator('.palette-list'))).height).toBe(listBefore.height);
+  await expect(list.getByRole('option')).toHaveCount(1);
+  await accessibleInBoth(page);
+  await page.evaluate(() => {
+    window.open = (href) => {
+      document.body.dataset['opened'] = String(href);
+      return null;
+    };
+  });
+  await page.keyboard.press('Enter');
+  await expect(page.locator('body')).toHaveAttribute('data-opened', bugHref);
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
+  // The letters of each word in order find a view; the pick shows under Suggested next time.
+  await search.fill('brd');
+  await expect(list.getByRole('option').first()).toHaveAccessibleName(/^Board/);
+  await page.keyboard.press('Enter');
+  await expect(palette).toHaveCount(0);
+  await expect(page).toHaveURL(new URL('/board', url).href);
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
+  await expect(list.getByRole('group', { name: 'Suggested' }).getByRole('option')).toHaveText([
+    /^Board/,
+    /^Report a bug/,
+  ]);
+  await expect(list.getByRole('option', { name: /(Dark|Light) theme/ })).toHaveAttribute('aria-keyshortcuts', 't');
+};
+
 test('the sidebar footer and command palette expose GitHub links, version notes and privacy-safe bug reports', async ({
   page,
 }) => {
@@ -785,19 +826,7 @@ test('the sidebar footer and command palette expose GitHub links, version notes 
   const bugBody = bugUrl.searchParams.get('body') ?? '';
   expect(bugBody).toMatch(/- App: 0\.15\.0[\s\S]*- CedarLoom: 0\.41\.0[\s\S]*- OS:[\s\S]*- Watcher: paused/);
   expect(bugBody).not.toContain('acme');
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
-  const palette = page.getByRole('dialog', { name: 'Command palette' });
-  const listBefore = await boxOf(palette.locator('.palette-list'));
-  const search = palette.getByRole('textbox', { name: 'Search views and actions' });
-  await search.fill('bug');
-  expect((await boxOf(palette.locator('.palette-list'))).height).toBe(listBefore.height);
-  await expect(palette.getByRole('link', { name: /Report a bug/ })).toHaveAttribute('href', bugHref);
-  await accessibleInBoth(page);
-  await search.fill('board');
-  await page.keyboard.press('Enter');
-  await expect(palette).toHaveCount(0);
-  await expect(page).toHaveURL(new URL('/board', url).href);
+  await checkPalette(page, bugHref);
 });
 
 test('Home drawer, factory map and board matrix group repositories by collapsible owner headers with GitHub links', async ({

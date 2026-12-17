@@ -1925,11 +1925,15 @@ msgstr "No matching commands."
 
 #. js-lingui-explicit-id
 msgid "ui.palette.group"
-msgstr "{group, select, views {View} links {GitHub} other {{group}}}"
+msgstr "{group, select, views {View} links {GitHub} actions {Actions} suggested {Suggested} other {{group}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.hint"
+msgstr "Type > for actions. Up and down arrows move, Enter opens."
 
 #. js-lingui-explicit-id
 msgid "ui.palette.keywords"
-msgstr "{link, select, bug {issue feedback github} releases {changelog release notes version} org {github organization} repo {github repository source} other {{link}}}"
+msgstr "{link, select, bug {issue feedback github} releases {changelog release notes version} org {github organization} repo {github repository source} theme {switch appearance color mode dark light} other {{link}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.repo.github"

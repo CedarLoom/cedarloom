@@ -296,6 +296,7 @@ export const MESSAGE_IDS = [
   'ui.palette.close',
   'ui.palette.empty',
   'ui.palette.group',
+  'ui.palette.hint',
   'ui.palette.keywords',
   'ui.palette.search',
   'ui.palette.shortcut',
@@ -787,6 +788,7 @@ export interface MessagePlaceholders {
   'ui.palette.close': never;
   'ui.palette.empty': never;
   'ui.palette.group': 'group';
+  'ui.palette.hint': never;
   'ui.palette.keywords': 'link';
   'ui.palette.search': never;
   'ui.palette.shortcut': 'os';

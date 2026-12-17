@@ -58,7 +58,7 @@ import { type Offer, type ScopeSearch, scopeOf, searchOf } from './repo-filter.t
 import { OfferContext, RepoFilter } from './repo-scope.tsx';
 import { isPluginsTab, type PluginsTab } from './plugins-tab.ts';
 import { isSettingsTab, type SettingsTab } from './settings-tab.ts';
-import { ThemeSwitch } from './theme-switch.tsx';
+import { ThemeSwitch, useThemeToggle } from './theme-switch.tsx';
 import { BrandMark } from './brand-mark.tsx';
 import {
   benchSearch,
@@ -425,6 +425,7 @@ const linkCommands = (bugUrl: string, notesUrl: string): PaletteCommand[] => {
       id: 'action:bug',
       label: text('ui.sidebar.link', { link: 'bug' }),
       group,
+      kind: 'action',
       keywords: text('ui.palette.keywords', { link: 'bug' }),
       icon: <Bug size={16} aria-hidden />,
       href: bugUrl,
@@ -433,6 +434,7 @@ const linkCommands = (bugUrl: string, notesUrl: string): PaletteCommand[] => {
       id: 'action:releases',
       label: text('ui.sidebar.link', { link: 'releases' }),
       group,
+      kind: 'view',
       keywords: text('ui.palette.keywords', { link: 'releases' }),
       icon: <Sparkles size={16} aria-hidden />,
       href: notesUrl,
@@ -441,6 +443,7 @@ const linkCommands = (bugUrl: string, notesUrl: string): PaletteCommand[] => {
       id: 'action:org',
       label: text('ui.sidebar.link', { link: 'org' }),
       group,
+      kind: 'view',
       keywords: text('ui.palette.keywords', { link: 'org' }),
       icon: <GitHubMark size={16} />,
       href: APP_ORG_URL,
@@ -449,6 +452,7 @@ const linkCommands = (bugUrl: string, notesUrl: string): PaletteCommand[] => {
       id: 'action:repo',
       label: text('ui.sidebar.link', { link: 'repo' }),
       group,
+      kind: 'view',
       keywords: text('ui.palette.keywords', { link: 'repo' }),
       icon: <GitHubMark size={16} />,
       href: APP_REPO_URL,
@@ -456,13 +460,14 @@ const linkCommands = (bugUrl: string, notesUrl: string): PaletteCommand[] => {
   ];
 };
 
-// Navigation and external GitHub commands shown in the command palette.
+// Navigation, actions and external GitHub commands shown in the command palette.
 const usePaletteCommands = (
   extensions: readonly ExtensionLink[],
   bugUrl: string,
   notesUrl: string,
 ): PaletteCommand[] => {
   const navigate = useNavigate();
+  const theme = useThemeToggle();
   return useMemo(() => {
     const viewGroup = text('ui.palette.group', { group: 'views' });
     const extGroup = text('ui.nav.group', { group: 'extensions' });
@@ -471,6 +476,7 @@ const usePaletteCommands = (
         id: `view:${to}`,
         label: text('ui.view', { view }),
         group: viewGroup,
+        kind: 'view' as const,
         icon,
         run: () => void navigate({ to }),
       })),
@@ -478,12 +484,23 @@ const usePaletteCommands = (
         id: `ext:${id}/${view}`,
         label: `${view} (${id})`,
         group: extGroup,
+        kind: 'view' as const,
         icon: <Puzzle size={16} aria-hidden />,
         run: () => void navigate({ to: '/x/$id/$view', params: { id, view } }),
       })),
+      {
+        id: 'action:theme',
+        label: text('ui.theme', { scheme: theme.other }),
+        group: text('ui.palette.group', { group: 'actions' }),
+        kind: 'action',
+        keywords: text('ui.palette.keywords', { link: 'theme' }),
+        icon: theme.icon,
+        shortcut: 't',
+        run: theme.toggle,
+      },
       ...linkCommands(bugUrl, notesUrl),
     ];
-  }, [bugUrl, extensions, navigate, notesUrl]);
+  }, [bugUrl, extensions, navigate, notesUrl, theme]);
 };
 
 const useFooterLinks = (watched: WatchedRepos): { version: string | null; notesUrl: string; bugUrl: string } => {

@@ -1,31 +1,60 @@
 import { describe, expect, it } from 'vitest';
-import { filterCommands, type PaletteCommand } from './command-palette.ts';
+import { type PaletteCommand, type PaletteSection, paletteSections } from './command-palette.ts';
 
-const commands: PaletteCommand[] = [
-  { id: 'view:/', label: 'Home', group: 'View', icon: null },
-  { id: 'view:/board', label: 'Board', group: 'View', icon: null },
-  {
-    id: 'action:bug',
-    label: 'Report a bug',
-    group: 'GitHub',
-    keywords: 'issue feedback github',
-    icon: null,
-    href: 'https://github.com/CedarLoom/app/issues/new?template=bug.md',
-  },
-];
+const command = (id: string, group: string, kind: PaletteCommand['kind'] = 'view'): PaletteCommand => ({
+  id,
+  label: id,
+  group,
+  kind,
+  icon: null,
+});
 
-describe('filterCommands', () => {
-  it('returns all commands when the query is blank', () => {
-    expect(filterCommands(commands, '   ').map(({ id }) => id)).toEqual(['view:/', 'view:/board', 'action:bug']);
+const views = ['home', 'inbox', 'board', 'changes', 'tasks', 'cost'].map((id) => command(id, 'View'));
+const theme = command('theme', 'Actions', 'action');
+const commands = [...views, theme, command('bug', 'GitHub', 'action')];
+
+const shown = (sections: PaletteSection[]) =>
+  sections.map(({ title, rows }) => [
+    title,
+    rows.map((row) => ('command' in row ? row.command.id : `+${String(row.count)}`)),
+  ]);
+
+const sections = (query: string, expanded: string[] = [], suggested: PaletteCommand[] = []) =>
+  shown(
+    paletteSections({
+      commands,
+      query,
+      suggested,
+      suggestedTitle: 'Suggested',
+      expanded: new Set(expanded),
+      picks: {},
+      now: 0,
+    }),
+  );
+
+describe('paletteSections', () => {
+  it('shows the suggested entries, then each group with its first four and a row for the rest', () => {
+    expect(sections('', [], [theme])).toEqual([
+      ['Suggested', ['theme']],
+      ['View', ['home', 'inbox', 'board', 'changes', '+6']],
+      ['Actions', ['theme']],
+      ['GitHub', ['bug']],
+    ]);
   });
 
-  it('matches case-insensitively across label, group and keywords', () => {
-    expect(filterCommands(commands, 'BUG').map(({ id }) => id)).toEqual(['action:bug']);
-    expect(filterCommands(commands, 'feedback').map(({ id }) => id)).toEqual(['action:bug']);
-    expect(filterCommands(commands, 'view').map(({ id }) => id)).toEqual(['view:/', 'view:/board']);
+  it('shows a whole group once expanded', () => {
+    expect(sections('', ['View'])[0]).toEqual(['View', ['home', 'inbox', 'board', 'changes', 'tasks', 'cost']]);
   });
 
-  it('returns empty when nothing matches', () => {
-    expect(filterCommands(commands, 'nonexistent')).toEqual([]);
+  it('narrows to actions after >, with or without a search', () => {
+    expect(sections('>')).toEqual([
+      ['Actions', ['theme']],
+      ['GitHub', ['bug']],
+    ]);
+    expect(sections('> bg')).toEqual([[null, ['bug']]]);
+  });
+
+  it('ranks a search as one untitled list', () => {
+    expect(sections('ho')).toEqual([[null, ['home']]]);
   });
 });

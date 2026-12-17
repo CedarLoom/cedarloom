@@ -1443,7 +1443,20 @@
     ],
     "ui.palette.close": ["Befehlspalette schließen"],
     "ui.palette.empty": ["Keine passenden Befehle."],
-    "ui.palette.group": [["group", "select", { "views": ["Ansicht"], "links": ["GitHub"], "other": [["group"]] }]],
+    "ui.palette.group": [
+      [
+        "group",
+        "select",
+        {
+          "views": ["Ansicht"],
+          "links": ["GitHub"],
+          "actions": ["Aktionen"],
+          "suggested": ["Vorschläge"],
+          "other": [["group"]]
+        }
+      ]
+    ],
+    "ui.palette.hint": ["> eingeben für Aktionen. Pfeiltasten wählen, Enter öffnet."],
     "ui.palette.keywords": [
       [
         "link",
@@ -1453,6 +1466,7 @@
           "releases": ["version änderungen hinweise release"],
           "org": ["github organisation"],
           "repo": ["github repository quelltext"],
+          "theme": ["design wechseln farbe dunkel hell"],
           "other": [["link"]]
         }
       ]

@@ -1366,7 +1366,20 @@
     ],
     "ui.palette.close": ["Close command palette"],
     "ui.palette.empty": ["No matching commands."],
-    "ui.palette.group": [["group", "select", { "views": ["View"], "links": ["GitHub"], "other": [["group"]] }]],
+    "ui.palette.group": [
+      [
+        "group",
+        "select",
+        {
+          "views": ["View"],
+          "links": ["GitHub"],
+          "actions": ["Actions"],
+          "suggested": ["Suggested"],
+          "other": [["group"]]
+        }
+      ]
+    ],
+    "ui.palette.hint": ["Type > for actions. Up and down arrows move, Enter opens."],
     "ui.palette.keywords": [
       [
         "link",
@@ -1376,6 +1389,7 @@
           "releases": ["changelog release notes version"],
           "org": ["github organization"],
           "repo": ["github repository source"],
+          "theme": ["switch appearance color mode dark light"],
           "other": [["link"]]
         }
       ]

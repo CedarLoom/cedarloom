@@ -1,13 +1,27 @@
-/* Command palette modal: searchable list of views and GitHub actions with fixed height to avoid layout jumps. */
+/* Command palette modal: grouped, searchable entries in a list of fixed height, so no result moves the dialog. */
 .palette-list {
-  display: grid;
-  gap: 2px;
-  align-content: start;
   height: min(22rem, 50vh);
   overflow-y: auto;
   margin: var(--cl-space-sm) 0 0;
+}
+
+.palette-list ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.palette-group {
+  padding: var(--cl-space-sm) var(--cl-space-sm) 2px;
+  color: var(--cl-ink-2);
+  font-size: var(--cl-type-caption-font-size);
+  font-weight: 600;
+}
+
+.palette-hint {
+  margin-top: var(--cl-space-xs);
 }
 
 .palette-item {
@@ -38,6 +52,9 @@
 }
 
 .palette-item-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cl-space-xs);
   color: var(--cl-ink-2);
   font-size: var(--cl-type-caption-font-size);
   font-weight: 400;
@@ -48,11 +65,6 @@
 .palette-item[data-active="true"] {
   background: var(--cl-raised);
   box-shadow: inset 2px 0 0 var(--cl-accent);
-}
-
-.palette-item:focus-visible {
-  outline: 2px solid var(--cl-focus);
-  outline-offset: -2px;
 }
 
 @media (forced-colors: active) {
