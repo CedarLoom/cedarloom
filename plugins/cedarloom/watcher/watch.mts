@@ -511,7 +511,7 @@ export function fixesBots(fix: Record<Risk, boolean>, critical: boolean, issue: 
 // makes a pull request that would merge wait, all but the watcher's own fixes (one by self from redFixes, the branches of the watcher's
 // red fix jobs of the repository), an adopted fix (adoptedRed, by self or a code owner) or one whose head holds the red commit (contains) and whose checks pass every check that fails there (defaultHead.failed); redHeads: the heads the watcher's red fix jobs left; threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed
 // commits and a commit of the pull request has no verified signature; fixBots: whether follow-ups fix the review bots' findings at the
-// pull request's risk class (reviewBots.fix). followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. noTries: the count comments of its follow-ups whose worker ended quickly, by the watcher's own record, null where they cannot be read. ownerAsk: the repository's level, strict where not given. review: reads the review gate of an elevated or critical pull request of the watcher (poll.mts reviewGate), null where none holds it; read only once nothing else holds its merge, never for the fix of a red default branch. The watcher never resolves a
+// pull request's risk class (reviewBots.fix). followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. noTries: the count comments of its follow-ups whose worker ended quickly, by the watcher's own record, null where they cannot be read. ownerAsk: the repository's level, strict where not given. review: reads the review gate of an elevated or critical pull request of the watcher (poll.mts reviewGate), null where none holds it; read only once nothing else holds its merge, never for the watcher's own or adopted fix of a red default branch. The watcher never resolves a
 // review thread itself. At bypass a pull request without needs-human never gets
 // it here: a safety stop gets one more follow-up, and what would go to the owner after it leaves the pull request open (no merge
 // while it holds), said once per head.
@@ -750,14 +750,14 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const fix = !red ? null : workerFix || adopted ? 'own' : covers ? 'checks' : null;
   if (red && !fix) return { action: 'wait', reason: `${c.defaultBranch} is red at ${c.defaultHead?.oid.slice(0, 7)}, only its fix merges` };
   // An elevated or critical pull request of the watcher needs valid verdicts for its head (review), read once nothing else holds its
-  // merge; the fix of a red default branch merges without them. A review follow-up gives them, and its findings start a fix follow-up,
+  // merge; the watcher's own or adopted fix of a red default branch merges without them, a pull request that only covers its checks not. A review follow-up gives them, and its findings start a fix follow-up,
   // at most fixRounds of them. Only the watcher's own comments count: the findings its review worker posted at this head, and its count
   // comments, less those of workers that ended quickly (noTries).
-  const review = fix ? null : c.review?.() ?? null;
+  const review = fix === 'own' ? null : c.review?.() ?? null;
   const gate = review?.standing;
   if (review && gate && !gate.valid) {
     const head = pr.headRefOid;
-    const own = (prefix: string) => c.texts.filter((t) => t.kind === 'comment' && isOwnAuthor(t.author, c.self, c.appBot) && t.body.startsWith(`${prefix} `));
+    const own = (prefix: string) => c.texts.filter((t) => t.kind === 'comment' && isOwnAuthor(t.author, c.self, c.appBot) && t.body.startsWith(`${prefix} `)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
     const tried = (prefix: string) => {
       const left = own(prefix);
       for (const line of (c.noTries ?? []).filter((l) => l.startsWith(`${prefix} `)).slice(0, MAX_NO_TRIES)) {
@@ -776,10 +776,11 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
       // nothing to fix: a review of this head posts them.
       if (findings.length) return { action: 'follow-up', n: fixes + 1, of: review.fixRounds, head, review: true, reasons: [`review findings at ${head}`], failed: [], texts: findings };
     }
-    // A review follow-up that ended without valid verdicts, or without the findings of its fail, gets one more try at the same head.
+    // A review follow-up that ended without valid verdicts, or without the findings of its fail, gets one more try at the same head. A
+    // fail that holds at the head takes a full review: a recheck of another reviewer's files would not post its findings.
     const tries = tried(REVIEW).filter((t) => t.body.startsWith(`${REVIEW} ${head}:`)).length;
     if (tries >= REVIEW_TRIES) return stop(`${tries} review follow-ups ran at ${head} and left no valid verdicts`);
-    return { action: 'review', reason: `no valid verdicts at ${head}: ${gate.recheck ? `a recheck of ${gate.recheck.files.join(', ')}` : 'a full review'}`, head, recheck: gate.recheck, findings: gate.recheck ? findingsAt(gate.recheck.since) : [] };
+    return { action: 'review', reason: `no valid verdicts at ${head}: ${gate.recheck ? `a recheck of ${gate.recheck.files.join(', ')}` : 'a full review'}`, head, ...(gate.recheck && !gate.failed ? { recheck: gate.recheck, findings: findingsAt(gate.recheck.since) } : { recheck: null, findings: [] }) };
   }
   const passed = checks.length ? 'CI green' : 'no checks';
   return { action: 'merge', reason: fix ? `${passed}, the fix of red ${c.defaultBranch}` : passed, ...(fix ? { fix } : {}), ...(workerFix && covers && c.redHeads.includes(pr.headRefOid) ? { pass: true as const } : {}) };

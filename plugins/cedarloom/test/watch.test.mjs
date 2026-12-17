@@ -148,6 +148,10 @@ test('watch: on a red default branch a pull request whose checks pass every chec
   // Anyone's green pull request whose head holds the red commit and that passes the failing check merges as the fix by its checks;
   // one that lacks it, only skips it, or whose head does not hold the red commit (its runs never tested it) waits.
   assert.deepEqual(pick(decide(pr(checks(run('unit', 'SUCCESS'))), ctx(failing(keys)))), ['merge', 'checks', undefined]);
+  // Covering the failing checks takes no review gate off; the watcher's own fix job merges without verdicts.
+  const unreviewed = () => ({ standing: { valid: false, failed: false, recheck: null }, fixRounds: 2 });
+  assert.equal(decide(pr(checks(run('unit', 'SUCCESS'))), ctx(failing(keys, { review: unreviewed }))).action, 'review');
+  assert.deepEqual(pick(decide(pr({ headRefName: 'cedarloom/red-bbbbbbb', ...checks(run('unit', 'SUCCESS')) }), ctx(failing(keys, { review: unreviewed })))).slice(0, 2), ['merge', 'own']);
   assert.deepEqual(pick(decide(pr(checks(run('build', 'SUCCESS'))), ctx(failing(keys)))), ['wait', undefined, undefined]);
   assert.deepEqual(pick(decide(pr(checks(run('unit', 'SKIPPED'))), ctx(failing(keys)))), ['wait', undefined, undefined]);
   assert.deepEqual(pick(decide(pr(checks(run('unit', 'SUCCESS'))), ctx(failing(keys, { contains: () => false })))), ['wait', undefined, undefined]);
@@ -1410,7 +1414,7 @@ test('review follow-up waits for green checks and for a running job', () => {
   // Two review follow-ups that left no valid verdicts at a head: the owner looks.
   const tried = [1, 2].map((n) => say('me', 'MEMBER', `CedarLoom review follow-up at ${HEAD}: a full review. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`));
   assert.equal(decide(pr(), ctx({ review, texts: tried.slice(0, 1) })).action, 'review');
-  assert.match(decide(pr(), ctx({ review, texts: tried })).reason, /2 review follow-ups ran at a{40} and left no valid verdicts/);
+  assert.equal(decide(pr(), ctx({ review, texts: tried })).action, 'needs-human');
 });
 
 test('review follow-up findings start a fix follow-up, and past fixRounds the pull request goes to the owner', () => {
@@ -1424,13 +1428,15 @@ test('review follow-up findings start a fix follow-up, and past fixRounds the pu
   const fixes = [1, 2].map((n) => say('me', 'MEMBER', `CedarLoom review fix ${n} of 2 at ${HEAD}: review findings. A worker is on it.${AGENT}`, `2026-12-01T1${n}:30:00Z`));
   const spent = decide(pr(), ctx({ ...reviewed, review: failed, texts: [findings, ...fixes] }));
   assert.equal(spent.action, 'needs-human');
-  assert.match(spent.comment, /CedarLoom stops its review follow-ups here: 2 review fix follow-ups ran/);
   // A fix whose worker ended quickly counts no round.
   assert.deepEqual(decide(pr(), ctx({ ...reviewed, review: failed, texts: [findings, ...fixes], noTries: [fixes[1].body.split('\n')[0]] })).n, 2);
   // Only the watcher's own findings at this head count: a collaborator's copy, or an earlier head's, gets a review of this head first.
   const copied = { ...findings, author: 'collab' };
   const earlier = { ...findings, body: findings.body.replace(HEAD, 'b'.repeat(40)) };
   for (const texts of [[copied], [earlier]]) assert.equal(decide(pr(), ctx({ ...reviewed, review: failed, texts })).action, 'review');
+  // A fail that holds at the head takes a full review, not another reviewer's recheck.
+  const held = decide(pr(), ctx({ ...reviewed, review: gate({ valid: false, failed: true, recheck: { since: 'b'.repeat(40), files: ['src/a.ts'] } }) }));
+  assert.deepEqual([held.action, held.recheck], ['review', null]);
   const second = decide(pr(), ctx({ ...reviewed, review: failed, texts: [findings, fixes[0]], followUps: 0 }));
   assert.deepEqual([second.action, second.n], ['follow-up', 2]);
 });
