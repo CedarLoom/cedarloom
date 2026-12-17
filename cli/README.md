@@ -607,8 +607,8 @@ Dismisses an open local proposal and appends a `proposal.dismissed` event to `pr
 Lists every flow template (`*.flow.json`, [ADR 0013](../docs/decisions/0013-flow-templates-and-run-journal.md)) with its layer, file and `planHash`, or why it is invalid, and exits 1 when one is. Each `flow` command runs the plugin's `core/flows.mts` as a child process. Templates live in three folders:
 
 - builtin: the plugin's `skills/workflow/assets/flows/<name>.flow.json`, id `builtin/<name>`, read-only;
-- user: `$XDG_CONFIG_HOME/cedarloom/flows/<id>.flow.json` (`~/.config` when the variable is unset or not absolute), checked under the gates it sets; a run holds it to the user and local config's `flow.gates`;
-- project: `.cedarloom/flows/<id>.flow.json` at the top of the current folder's git repository, checked tighten-only against the user and local config's `flow.gates` and, as it runs at the watcher's points, allowed no script step that is not watcher-safe. An id in both the user and the project folder is the project's. Every command refuses a link in place of the project's `.cedarloom` or its `flows` folder; the user folder may be a link.
+- user: `$XDG_CONFIG_HOME/cedarloom/flows/<id>.flow.json` (`~/.config` when the variable is unset or not absolute), its gates no looser than the user config's `flow.gates`;
+- project: `.cedarloom/flows/<id>.flow.json` at the top of the current folder's git repository, checked tighten-only against the user, local and project config's `flow.gates` and, as it runs at the watcher's points, allowed no script step that is not watcher-safe. An id in both the user and the project folder is the project's. Every command refuses a link in place of the project's `.cedarloom` or its `flows` folder; the user folder may be a link.
 
 An invalid template, an unknown id or a failed read or write exits 1; bad arguments exit 2. `--json` prints each result as one JSON object. Control and format characters of template text are escaped in either output.
 
