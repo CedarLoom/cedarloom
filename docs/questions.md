@@ -38,7 +38,7 @@ Recommendation: data folder (Recommended), since the cache holds machine paths; 
 ## Where questions go
 
 1. Where the task brief sends them, else where the project's instruction files send them; the brief wins. A worker's brief sends them to its result file ([result file](providers/session.md#result-file)), and the watcher posts them on the worker's pull request, or on its issue with `cl:needs-human` ([Ready issues](watcher/start-order.md#ready-issues)).
-2. Else, while you answer terminal questions, to you, all open at once in one bulk text by the `docket` skill of [`@cedarloom/skills`](https://github.com/CedarLoom/skills), answered in one reply; through the question tool only when you ask for it.
+2. Else, while you answer terminal questions, to you, all open at once in one bulk text by the `shape` skill of [`@cedarloom/skills`](https://github.com/CedarLoom/skills) (render-only mode), answered in one reply; through the question tool only when you ask for it.
 3. Else into one issue per task in the project's tracker.
 4. Else into the session's report.
 
@@ -83,7 +83,7 @@ Fails when: the plugin has no data folder, so the command cannot keep its state,
 `/cedarloom:away off` asks the queued questions of the current folder's repository, then its local queue. Run it in each project's clone.
 
 1. It lists the repository's open issues labeled `cl:needs-decision` without `cl:deferred`, oldest first, and says how many wait.
-2. It asks up to 5 questions per run in one bulk text by the `docket` skill, which you answer in one reply; it uses the question tool only when you ask for it.
+2. It asks up to 5 questions per run in one bulk text by the `shape` skill (render-only mode), which you answer in one reply; it uses the question tool only when you ask for it.
    - Each question shows the issue's number, title, context, impact and why now, and its recommendation with the reason, source and confidence, condensed from its body, with every number and reference kept.
    - The options are the issue's own, keyed `A`, `B` and on. With one, the command adds `B` for something else you type in the reply, and asks for that text when your `B` has none. An issue without options takes its recommendation as the answer, or your free text. An issue without a recommendation gets the session's pick, marked as such.
    - No option defers: you type "defer" as free text.

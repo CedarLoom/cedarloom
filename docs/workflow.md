@@ -138,7 +138,7 @@ It settles four points:
 
 1. The session first settles what the code, the docs and the conversation settle.
 2. It lists the open questions under the four points. Each question decides one thing, and one whose answer changes nothing built or checked drops.
-3. It asks a round as one bulk text by the `docket` skill of [`@cedarloom/skills`](https://github.com/CedarLoom/skills): a short summary, then every question open at that moment, numbered, each with its context, options and recommended answer with its reason, so you answer all of them in one reply. It uses the question tool only when you ask for it.
+3. It asks a round as one bulk text by the `shape` skill of [`@cedarloom/skills`](https://github.com/CedarLoom/skills) (render-only mode): a short summary, then every question open at that moment, numbered, each with its topic, context, options, recommended answer, reason and confidence, so you answer all of them in one reply. It uses the question tool only when you ask for it.
 4. It notes each decision, strikes the questions it settles and adds the ones it opens. An answer that contradicts an earlier answer, or the code or the docs without asking to change them, comes back in the next round with the conflict shown.
 5. It repeats until the four points are settled or the user ends the interview.
 6. It reports the settled points, each default taken and each open question with its recommendation.
