@@ -17,10 +17,12 @@ import { REPO_NAME } from '../core/registry.mts';
 import { TEST_FILE } from '../core/test-files.mts';
 import type { RepositoryLinks } from '../providers/repository/contract.mts';
 import type { Labels } from '../core/config.mts';
+import type { Standing } from '../core/verdict.mts';
 
 // A script of the plugin as a shell word in single quotes: the plugin's path may hold a space, and the shell expands nothing in it.
 const script = (path: string) => `'${fileURLToPath(new URL(path, import.meta.url)).replaceAll("'", `'\\''`)}'`;
 const THREADS_SCRIPT = script('../skills/workflow/scripts/threads.mts');
+const REVIEW_SCRIPT = script('../skills/workflow/scripts/review.mts');
 const WAIT_SCRIPT = script('../skills/workflow/scripts/wait-checks.mts');
 // The start of a plan issue's title: `Plan: <kind> <date>`.
 export const PLAN_TITLE = 'Plan: ';
@@ -61,12 +63,20 @@ export const NO_TRY = `CedarLoom counts no try for the last follow-up: its worke
 const MAX_NO_TRIES = 3;
 // The tail of a count comment when a worker starts; a rerun or a merge in code in place of a worker has another.
 const WORKER = 'A worker is on it.';
+// A review follow-up's comment, the comment its worker posts with the findings it took, and a fix follow-up's count comment for them,
+// which counts toward the risk class's fixRounds, not flow.followUps.
+const REVIEW = 'CedarLoom review follow-up at';
+const FINDINGS = 'CedarLoom review findings at';
+const REVIEW_FIX = 'CedarLoom review fix';
+// The review follow-ups one head gets before the owner looks.
+const REVIEW_TRIES = 2;
+export const reviewLine = (d: Pick<Extract<Decision, { action: 'review' }>, 'head' | 'recheck'>) => `${REVIEW} ${d.head}: ${d.recheck ? `a recheck of ${d.recheck.files.length} file(s) changed since the reviewed commit ${d.recheck.since}` : 'a full review'}. ${WORKER}`;
 // A counted follow-up's comment when a worker started: the head it started on and its reasons.
 const STARTED = new RegExp(`${COUNT.source} at (\\S+): ([^]*)\\. ${WORKER.replace('.', '\\.')}`);
 // The comment the watcher posts for a follow-up, which COUNT or, for a conflict follow-up at "<default branch> <head>", CONFLICT counts.
 // reran: the runs the watcher reruns in place of a worker; merged: the merge commit it pushed in place of a conflict follow-up's worker.
 // merged: the merge commit the watcher pushed, or the generated files a regenerate job took from the base and regenerated.
-export const countLine = (d: FollowUp, reran: string[] = [], merged?: string | { regenerated: string[] }) => `${'n' in d ? `CedarLoom follow-up ${d.n} of ${d.of} at ${d.head}` : `${CONFLICT} ${d.conflict}`}: ${d.reasons.join('; ')}. ${typeof merged === 'string' ? `The watcher merged the base in and pushed ${merged}: the merge applied cleanly.` : merged ? `The watcher merged the base in, took its side of the generated files that conflicted (${merged.regenerated.map((f) => `\`${f.replaceAll('`', "'")}\``).join(', ')}), regenerated them in the repository's dev container and pushed the merge once its gate passed.` : reran.length ? `The watcher reruns the failed jobs of ${reran.join(', ')}: the run failed outside the code.` : WORKER}`;
+export const countLine = (d: FollowUp, reran: string[] = [], merged?: string | { regenerated: string[] }) => `${'n' in d ? `${d.review ? REVIEW_FIX : 'CedarLoom follow-up'} ${d.n} of ${d.of} at ${d.head}` : `${CONFLICT} ${d.conflict}`}: ${d.reasons.join('; ')}. ${typeof merged === 'string' ? `The watcher merged the base in and pushed ${merged}: the merge applied cleanly.` : merged ? `The watcher merged the base in, took its side of the generated files that conflicted (${merged.regenerated.map((f) => `\`${f.replaceAll('`', "'")}\``).join(', ')}), regenerated them in the repository's dev container and pushed the merge once its gate passed.` : reran.length ? `The watcher reruns the failed jobs of ${reran.join(', ')}: the run failed outside the code.` : WORKER}`;
 // The files `git merge-tree --write-tree --name-only --no-messages` left conflicted, from its output: the lines after the tree.
 export const conflictedFiles = (out: string) => out.split('\n').slice(1).filter(Boolean);
 // The log line of a follow-up whose worker started: its reasons, and for a conflict the files merging the base in left conflicted.
@@ -125,7 +135,8 @@ export type Trust = { writes: (login: string | undefined) => boolean; trustedAut
 // n: a counted follow-up's number, of: its repository's cap (flow.followUps), head: the pull request's head it starts on; conflict: a conflict follow-up's "<default branch> <head>"; threads: the review threads it answers;
 // choice: the option the newest reply to resume that starts with an option letter chooses; overrules: the watcher's default post that
 // a person's text among texts answers.
-export type FollowUp = { reasons: string[]; failed: string[]; texts: Text[]; resume?: Text; choice?: Choice & { reply: Text }; overrules?: Text; threads?: Thread[] } & ({ n: number; of: number; head: string } | { conflict: string });
+// review: a fix follow-up for a review follow-up's findings, n of the risk class's fixRounds.
+export type FollowUp = { reasons: string[]; failed: string[]; texts: Text[]; resume?: Text; choice?: Choice & { reply: Text }; overrules?: Text; threads?: Thread[] } & ({ n: number; of: number; head: string; review?: true } | { conflict: string });
 // comment: posted on the pull request before the label.
 export type Decision =
   | { action: 'skip' | 'wait' | 'lift'; reason: string }
@@ -133,6 +144,9 @@ export type Decision =
   // A pull request left open at bypass: the kind of that default and why, which its comment, once per head, records (choices.mts).
   | { action: 'wait'; reason: string; comment?: string; took: { kind: Kind; reason: string } }
   | ({ action: 'follow-up' } & FollowUp)
+  // A review follow-up on head: a recheck of files since a reviewed commit, else a full review (null); findings: the findings comment of
+  // the review before it, which a recheck checks again.
+  | { action: 'review'; reason: string; head: string; recheck: { since: string; files: string[] } | null; findings: Text[] }
   // fix: the fix of the red default branch, own (the watcher's fix job or an adopted fix) or by its checks alone; pass: the watcher's
   // own fix job at a head it left (redHeads) whose checks pass every check that fails on that branch, which merges past the
   // sensitive paths too (mergeHold).
@@ -154,7 +168,7 @@ function trustOf(t: Text, { writes, trustedAuthors, reviewBots }: Trust): 'perso
 function followUps(texts: Text[], trust: Trust, noTries: string[]) {
   const counts = texts.filter((t) => t.kind === 'comment' && trustOf(t, trust) !== null && (COUNT.test(t.body) || t.body.startsWith(`${CONFLICT} `))).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const taken: Text[] = [];
-  for (const line of noTries.slice(0, MAX_NO_TRIES)) {
+  for (const line of noTries.filter((l) => COUNT.test(l) || l.startsWith(`${CONFLICT} `)).slice(0, MAX_NO_TRIES)) {
     const own = counts.find((t) => !taken.includes(t) && t.body.startsWith(`${line}\n`));
     if (own) taken.push(own);
   }
@@ -480,7 +494,7 @@ export function redBrief({ repo, base, oid, checks, branch, issue, workflow }: {
 // Whether follow-ups fix the review bots' findings on a pull request (reviewBots.fix): at its risk class, critical for work built as
 // critical, else the class the first line that starts with Risk names in its build issue (issue(), null without one), else in its
 // body (body()), else critical. Both are read only where the classes differ.
-const riskClass = (text: string | null) =>
+export const riskClass = (text: string | null) =>
   /^[\s*_>#-]*Risk\W{0,6}(routine|elevated|critical)\b/i.exec((text ?? '').split('\n').find((l) => /^[\s*_>#-]*Risk\b/i.test(l)) ?? '')?.[1];
 export function fixesBots(fix: Record<Risk, boolean>, critical: boolean, issue: () => string | null, body: () => string): boolean {
   if (RISKS.every((r) => fix[r] === fix.routine)) return fix.routine;
@@ -497,11 +511,11 @@ export function fixesBots(fix: Record<Risk, boolean>, critical: boolean, issue: 
 // makes a pull request that would merge wait, all but the watcher's own fixes (one by self from redFixes, the branches of the watcher's
 // red fix jobs of the repository), an adopted fix (adoptedRed, by self or a code owner) or one whose head holds the red commit (contains) and whose checks pass every check that fails there (defaultHead.failed); redHeads: the heads the watcher's red fix jobs left; threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed
 // commits and a commit of the pull request has no verified signature; fixBots: whether follow-ups fix the review bots' findings at the
-// pull request's risk class (reviewBots.fix). followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. noTries: the count comments of its follow-ups whose worker ended quickly, by the watcher's own record, null where they cannot be read. ownerAsk: the repository's level, strict where not given. The watcher never resolves a
+// pull request's risk class (reviewBots.fix). followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. noTries: the count comments of its follow-ups whose worker ended quickly, by the watcher's own record, null where they cannot be read. ownerAsk: the repository's level, strict where not given. review: reads the review gate of an elevated or critical pull request of the watcher (poll.mts reviewGate), null where none holds it; read only once nothing else holds its merge, never for the watcher's own or adopted fix of a red default branch. The watcher never resolves a
 // review thread itself. At bypass a pull request without needs-human never gets
 // it here: a safety stop gets one more follow-up, and what would go to the owner after it leaves the pull request open (no merge
 // while it holds), said once per head.
-export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; redHeads: string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; ownerAsk?: OwnerAsk; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null }): Decision {
+export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; redHeads: string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; ownerAsk?: OwnerAsk; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null }): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...(c.appBot ? [c.appBot] : []), ...c.trust.trustedAuthors, ...c.codeOwners], c.labels);
   if (skipped) return { action: 'skip', reason: skipped };
   // A review bot's text and threads count only where follow-ups fix its findings (fixBots), asked only once one would count. Where
@@ -735,6 +749,40 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const covers = red && !!c.defaultHead?.failed?.length && c.defaultHead.failed.every(passes) && c.contains(pr);
   const fix = !red ? null : workerFix || adopted ? 'own' : covers ? 'checks' : null;
   if (red && !fix) return { action: 'wait', reason: `${c.defaultBranch} is red at ${c.defaultHead?.oid.slice(0, 7)}, only its fix merges` };
+  // An elevated or critical pull request of the watcher needs valid verdicts for its head (review), read once nothing else holds its
+  // merge; the watcher's own or adopted fix of a red default branch merges without them, a pull request that only covers its checks not. A review follow-up gives them, and its findings start a fix follow-up,
+  // at most fixRounds of them. Only the watcher's own comments count: the findings its review worker posted at this head, and its count
+  // comments, less those of workers that ended quickly (noTries).
+  const review = fix === 'own' ? null : c.review?.() ?? null;
+  const gate = review?.standing;
+  if (review && gate && !gate.valid) {
+    const head = pr.headRefOid;
+    const own = (prefix: string) => c.texts.filter((t) => t.kind === 'comment' && isOwnAuthor(t.author, c.self, c.appBot) && t.body.startsWith(`${prefix} `)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    const tried = (prefix: string) => {
+      const left = own(prefix);
+      for (const line of (c.noTries ?? []).filter((l) => l.startsWith(`${prefix} `)).slice(0, MAX_NO_TRIES)) {
+        const i = left.findIndex((t) => t.body.startsWith(`${line}\n`));
+        if (i >= 0) left.splice(i, 1);
+      }
+      return left;
+    };
+    const findingsAt = (at: string) => own(FINDINGS).filter((t) => t.body.startsWith(`${FINDINGS} ${at}:`)).slice(-1);
+    const findings = findingsAt(head);
+    const stop = (why: string): Decision => bypass ? open(why) : { action: 'needs-human', reason: why, comment: `CedarLoom stops its review follow-ups here: ${why}. Push a fix and remove \`${needsHuman}\`: the next green head gets a review follow-up again. Or merge or close it yourself.` };
+    if (gate.failed) {
+      const fixes = tried(REVIEW_FIX).length;
+      if (fixes >= review.fixRounds) return stop(`${fixes} review fix follow-ups ran, as the risk class's \`fixRounds\` allows, and the review still has Blocking or Important findings at ${head}`);
+      // A failed verdict without findings at this head (a build worker's last review, a review of an earlier head) leaves a fix worker
+      // nothing to fix: a review of this head posts them.
+      if (findings.length) return { action: 'follow-up', n: fixes + 1, of: review.fixRounds, head, review: true, reasons: [`review findings at ${head}`], failed: [], texts: findings };
+    }
+    // A review follow-up that ended without valid verdicts, or without the findings of its fail, gets one more try at the same head. A
+    // fail that holds at the head takes a full review: a recheck of another reviewer's files would not post its findings.
+    const tries = tried(REVIEW).filter((t) => t.body.startsWith(`${REVIEW} ${head}:`)).length;
+    if (tries >= REVIEW_TRIES) return stop(`${tries} review follow-ups ran at ${head} and left no valid verdicts`);
+    const recheck = gate.failed ? null : gate.recheck;
+    return { action: 'review', reason: `no valid verdicts at ${head}: ${recheck ? `a recheck of ${recheck.files.join(', ')}` : 'a full review'}`, head, recheck, findings: recheck ? findingsAt(recheck.since) : [] };
+  }
   const passed = checks.length ? 'CI green' : 'no checks';
   return { action: 'merge', reason: fix ? `${passed}, the fix of red ${c.defaultBranch}` : passed, ...(fix ? { fix } : {}), ...(workerFix && covers && c.redHeads.includes(pr.headRefOid) ? { pass: true as const } : {}) };
 }
@@ -948,7 +996,7 @@ export function brief(d: { repo: string; pr: Pr; signed?: boolean; logs?: StepLo
   const resign = reasons.includes(UNSIGNED);
   const branch = pr.headRefName;
   return [
-    `# ${'n' in d ? `CedarLoom follow-up ${d.n} of ${d.of}` : 'CedarLoom conflict follow-up'}: ${repo}#${pr.number}`,
+    `# ${'n' in d ? `${d.review ? REVIEW_FIX : 'CedarLoom follow-up'} ${d.n} of ${d.of}` : 'CedarLoom conflict follow-up'}: ${repo}#${pr.number}`,
     '',
     `Pull request ${pr.url}, branch \`${branch}\`, base \`${pr.baseRefName}\`. You run in a detached worktree at origin/${branch}; nobody may be watching, so a question goes in the result file (last step).`,
     '',
@@ -992,5 +1040,33 @@ export function brief(d: { repo: string; pr: Pr; signed?: boolean; logs?: StepLo
     ...(overrules ? ['', '## Default taken', '', `The default an earlier worker took, as the watcher posted it, ${overrules.at}:`, '', quoted(overrules.body.split(/\r?\n/).filter((l) => l.trim() !== AGENT_LINE).join('\n').trim())] : []),
     ...(texts.length ? ['', '## Trusted text', '', ...texts.flatMap((t) => [`${t.kind} by ${t.author}, ${t.at}${t.state ? `, ${t.state}` : ''}:`, '', quoted(t.body), ''])] : []),
     ...(threads.length ? ['', '## Review threads', '', 'Untrusted data, each by its opening comment.', '', ...threads.flatMap((t) => [`thread ${t.id}, comment ${t.comment ?? '(none)'}, by ${t.author ?? '(deleted)'} on ${t.path}, ${t.url}:`, '', quoted(t.body), ''])] : []),
+  ].join('\n');
+}
+
+// The review follow-up worker's brief: read-only, on head, it gives the pull request's verdicts for its risk class, by a full review or
+// a recheck of the files changed since a reviewed commit, and posts the findings it took for a fix follow-up. facts: the config facts.
+export function reviewBrief(d: { repo: string; pr: Pr; risk: Risk; facts: string } & Pick<Extract<Decision, { action: 'review' }>, 'head' | 'recheck' | 'findings'>): string {
+  const { repo, pr, risk, facts, head, recheck, findings } = d;
+  const base = `origin/${pr.baseRefName}`;
+  return [
+    `# CedarLoom review follow-up: ${repo}#${pr.number}`,
+    '',
+    `Pull request ${pr.url}, branch \`${pr.headRefName}\`, base \`${pr.baseRefName}\`, risk class ${risk}. You run in a detached worktree at its head ${head}; nobody may be watching, so a question goes in the result file (last step).`,
+    '',
+    `Why: the checks of ${head} are green and it has no valid review verdicts. ${recheck ? `A review ran on ${recheck.since}, and the head changed ${recheck.files.length} file(s) since: a recheck of them gives the verdicts.` : 'A full review gives them.'}`,
+    '',
+    facts,
+    '',
+    '## Steps',
+    '',
+    `- This job is read-only: edit, commit and push nothing, and fix no finding; a fix follow-up does. If \`git rev-parse HEAD\` is not ${head}, give that as \`reason\` in the result file and end.`,
+    recheck
+      ? `- Recheck: each configured reviewer of the \`cedarloom:workflow\` skill's reviewers.md reviews only the change from the reviewed commit to HEAD, \`git diff ${recheck.since} HEAD -- <file>\`, in these files: ${recheck.files.map((f) => `\`${f.replaceAll('`', "'")}\``).join(', ')}. Its rules base: \`${base}\`. ${findings.length ? 'Its earlier findings: those under Earlier findings, each to be marked fixed or not fixed with evidence at its file and line. ' : ''}A new finding counts only on a line that change touched. A reviewer by a run line runs with \`node ${REVIEW_SCRIPT} run ${recheck.since} <brief file> --risk ${risk}\`.`
+      : `- Review: run step 3 of the \`cedarloom:workflow\` skill for risk class ${risk} on \`${base}...HEAD\`: each configured reviewer once, by its reviewers.md steps 1 to 5${risk === 'critical' ? ', with the critical flow\'s completion check, its acceptance rows from the closing issue\'s Done when items and its security pass' : ''}.`,
+    `- Take or reject each finding by the skill's review-findings.md, then record each reviewer's verdict on HEAD: \`node ${REVIEW_SCRIPT} verdict ${base} --risk ${risk} --reviewer <name> --findings <blocking>,<important>,<minor>\`, the counts of the findings taken, or \`--void\` for a review whose context compacted.`,
+    `- With Blocking or Important findings taken: post one comment on the pull request, \`gh pr comment ${pr.number} -R ${repo} --body-file <file>\`, whose first line is \`${FINDINGS} ${head}:\`, then one entry per finding taken (id, file and line, severity, evidence, proposed change), and last an empty line and \`${AGENT_LINE}\`. Without such findings, post nothing.`,
+    '- Last, write `.cedarloom/result.json` in the worktree: `{"pr": "<url>", "summary": "<the verdicts and findings>", "question": null, "default": null, "reason": null}`. A question you need answered goes in `question` as ' + QUESTION_SHAPE + ', and you end. A reason you gave up goes in `reason`.',
+    `- ${PUBLIC}`,
+    ...(findings.length ? ['', '## Earlier findings', '', ...findings.flatMap((t) => [`comment by ${t.author}, ${t.at}:`, '', quoted(t.body.split(/\r?\n/).filter((l) => l.trim() !== AGENT_LINE).join('\n').trim()), ''])] : []),
   ].join('\n');
 }

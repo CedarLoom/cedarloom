@@ -18,6 +18,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { modelFloors, projectFolder, resolveConfig } from './config.mts';
+import { extensionChecks } from './point-step.mts';
 import { type AgentFlowStep, type FlowLayer, type FlowTemplate, loadFlowTemplate, MAX_FLOW_BYTES, planHashOf, previewFlowTemplate, saveFlowTemplate, validateFlowTemplate } from './flow.mts';
 import { gitProgram, hookFreeGit } from './git.mts';
 import { help } from './help.mts';
@@ -152,7 +153,9 @@ function main(argv: string[], out: (text: string) => void): number {
     case 'show': {
       const f = findFlow(arg as string, w);
       const { template, planHash } = load(f, w);
-      print({ id: f.id, layer: f.layer, file: f.file, planHash, template }, [`${f.id} (${f.layer}): ${template.name}`, template.description, `file ${f.file}`, `planHash ${planHash}`, `entry ${template.entry}`, ...template.steps.map((s) => `- ${s.id}: ${s.kind}${'role' in s && s.role ? `, ${s.role}` : ''}${s.kind === 'agent' ? runsOn(s) : ''}${'transitions' in s ? ` -> ${Object.entries(s.transitions).map(([k, v]) => `${k} ${v}`).join(', ')}` : ` (${s.outcome})`}`)]);
+      // A template takes no points: the ext steps a run here takes come from the config, whichever template runs.
+      const ext = extensionChecks(resolveConfig(w.project === null ? { project: null, skipProject: true, env: w.env } : { project: w.project, env: w.env }).flow.points, w.env);
+      print({ id: f.id, layer: f.layer, file: f.file, planHash, template, extensionChecks: ext }, [`${f.id} (${f.layer}): ${template.name}`, template.description, `file ${f.file}`, `planHash ${planHash}`, `entry ${template.entry}`, ...template.steps.map((s) => `- ${s.id}: ${s.kind}${'role' in s && s.role ? `, ${s.role}` : ''}${s.kind === 'agent' ? runsOn(s) : ''}${'transitions' in s ? ` -> ${Object.entries(s.transitions).map(([k, v]) => `${k} ${v}`).join(', ')}` : ` (${s.outcome})`}`), ...ext.map((c) => `check ${c.point}: ext ${c.extension}/${c.check} (${c.layer})${c.why === null ? '' : `: runs nothing, ${c.why}`}`)]);
       return 0;
     }
     case 'resolve': {
