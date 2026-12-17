@@ -449,6 +449,10 @@ test('flow: a user or project template with its own per-step models validates; a
   const fanOut = withSteps('codex-fanout', [{ id: 'triage', kind: 'fanOut', writeAccess: 'read-only', role: 'triage', targets: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' }], transitions: { ok: 'done', fail: 'failed' } }]);
   assert.equal(validateFlowTemplate(fanOut, { layer: 'user' }).steps[1].targets.length, 2);
   assert.throws(() => validateFlowTemplate(fanOut, { layer: 'project' }), /step triage: a project template names Claude models only, not codex/);
+  const branch = (id, over) => ({ id, entry: `${id}-run`, steps: [{ id: `${id}-run`, kind: 'agent', writeAccess: 'read-only', role: 'analyze', ...over, transitions: { ok: `${id}-done`, fail: `${id}-fail` } }, { id: `${id}-done`, kind: 'terminal', writeAccess: 'read-only', outcome: 'done' }, { id: `${id}-fail`, kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' }] });
+  const nested = withSteps('nested-codex', [{ id: 'triage', kind: 'parallel', writeAccess: 'read-only', branches: [branch('alpha', {}), branch('beta', { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' })], transitions: { ok: 'done', fail: 'failed' } }]);
+  assert.equal(validateFlowTemplate(nested, { layer: 'user' }).steps[1].branches.length, 2);
+  assert.throws(() => validateFlowTemplate(nested, { layer: 'project' }), /triage\/beta: step beta-run: a project template names Claude models only, not codex/);
   const refused = [
     [{ modelRole: 'planner' }, /steps\[1\]\.modelRole: must be one of build, review, verify, light, judge, improve, analyze/],
     [{ modelRole: 'fableFallback' }, /modelRole: must be one of/],
