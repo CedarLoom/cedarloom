@@ -133,6 +133,11 @@ for (const [name, args, status = 0] of DOCUMENTS) {
     assert.ok(fits(JSON.parse(out.stdout)), `cedarloom ${argv.join(' ')}: ${ajv.errorsText(fits.errors)}`);
     // An unreadable journal still fits, with no run, gate or verdict in it to check.
     if (name === 'run-list') assert.deepEqual(JSON.parse(out.stdout).runs.map((r) => [r.runId, r.risk, r.step, Object.keys(r.gates)]).sort(), [['b3', 'routine', 'build', []], ['b3.gate', 'routine', null, [`owner-${head}`]]]);
-    if (name === 'run-show') assert.deepEqual(((s) => [s.verdicts.length, s.artifacts.map((a) => [a.id, a.step])])(JSON.parse(out.stdout).state), [1, [['art-b3-result', 'build']]]);
+    if (name === 'run-show') {
+      const { state } = JSON.parse(out.stdout);
+      assert.deepEqual([state.verdicts.length, state.artifacts.map((a) => [a.id, a.step])], [1, [['art-b3-result', 'build']]]);
+      // The schema holds the artifacts readers read: one whose bytes are text fails it.
+      assert.equal(fits({ state: { ...state, artifacts: state.artifacts.map((a) => ({ ...a, bytes: String(a.bytes) })) } }), false);
+    }
   });
 }
