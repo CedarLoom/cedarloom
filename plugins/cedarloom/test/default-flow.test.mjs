@@ -125,9 +125,9 @@ test('default flow: builtin/shape and builtin/deliver name a model role on each 
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
-  // A draft that fails the ready check is refined again; only the owner's approval files it.
-  const plan = compileFlow(shape, FLOW, 'routine');
-  assert.deepEqual([graph(plan).ready, graph(plan).approve], [{ ok: 'approve', rejected: 'refine', fail: 'failed' }, { approved: 'file', rejected: 'stopped' }]);
+  // A draft that fails the ready check stays in shaping; only the owner's approval files it.
+  const plan = graph(compileFlow(shape, FLOW, 'routine'));
+  assert.deepEqual([plan.ready, plan.unready, plan.approve], [{ ok: 'approve', rejected: 'unready', fail: 'failed' }, 'refine', { approved: 'file', rejected: 'stopped' }]);
 });
 
 test('default flow: builtin/deliver sends an issue that fails the ready check back to shaping, and a routine issue that passes it starts the spine without the spec', () => {
