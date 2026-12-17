@@ -1736,6 +1736,51 @@ esac
   assert.equal(existsSync(calls), false);
 });
 
+test('cli: update also updates the app from npm\'s global folder, names a linked one, and goes on when its install fails', () => {
+  const { home, cli } = setup('{}\n');
+  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: '0.0.0' }] } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const calls = join(home, 'calls');
+  const app = join(home, 'global', '@cedarloom', 'app');
+  mkdirSync(app, { recursive: true });
+  writeFileSync(join(app, 'package.json'), '{"version":"0.1.0"}');
+  writeFileSync(join(bin, 'claude'), '#!/bin/sh\n', { mode: 0o755 });
+  // npm installs the app at 0.2.0, or fails with FAKE_NPM_FAIL; the command itself is not in the global folder.
+  writeFileSync(join(bin, 'npm'), `#!/bin/sh
+case "$1" in
+  view) echo "0.0.0";;
+  root) echo '${join(home, 'global')}';;
+  install) echo "npm $*" >> '${calls}'; [ -z "$FAKE_NPM_FAIL" ] || { echo 'npm error code E404' >&2; exit 1; }; printf '{"version":"0.2.0"}' > '${join(app, 'package.json')}';;
+esac
+`, { mode: 0o755 });
+  const update = (extra = {}) => cli.env({ PATH: `${bin}:/usr/bin:/bin`, ...extra })('update');
+
+  const updated = update();
+  assert.equal(updated.status, 0, updated.stderr);
+  assert.equal(readFileSync(calls, 'utf8'), 'npm install --global @cedarloom/app@latest\n');
+  assert.match(updated.stdout, /^@cedarloom\/app: updated from 0\.1\.0 to 0\.2\.0$/m);
+  assert.match(update().stdout, /^@cedarloom\/app: 0\.2\.0, the latest$/m);
+
+  // A failed install warns, and the update goes on to its last step: naming the release that still waits for npm.
+  const failed = update({ FAKE_NPM_FAIL: '1', ...released(home, 'v0.0.1') });
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /@cedarloom\/app stays at 0\.2\.0: npm install --global @cedarloom\/app@latest failed:\nnpm error code E404/);
+  assert.match(failed.stdout, /v0\.0\.1 still waits for npm/);
+
+  rmSync(calls);
+  rmSync(app, { recursive: true });
+  symlinkSync(home, app);
+  const linked = update();
+  assert.equal(linked.status, 0, linked.stderr);
+  assert.match(linked.stdout, /^@cedarloom\/app in npm's global folder is a link and stays as it is; to update it: npm install --global @cedarloom\/app@latest$/m);
+  rmSync(app);
+  const none = update();
+  assert.equal(none.status, 0, none.stderr);
+  assert.doesNotMatch(none.stdout, /@cedarloom\/app/);
+  assert.equal(existsSync(calls), false);
+});
+
 test('cli: update installs the npm version across the CLI and every installed host', () => {
   const { home, cli } = setup('{}\n');
   const bin = join(home, 'bin');
