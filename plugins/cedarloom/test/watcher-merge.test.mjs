@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -150,6 +150,7 @@ writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'busy', sessionProv
 
 const { cycle } = await import('../watcher/cedarloom.mts');
 const { merge } = await import('../watcher/poll.mts');
+const { readJournal, reduceRun, runDir } = await import('../core/journal.mts');
 // The result of merging #7 at head abc while GitHub reads the head as current (with queue, enqueuing it at current), and the gh calls it made.
 const run = (current, queue = false) => {
   writeFileSync(calls, '');
@@ -400,6 +401,19 @@ test('watcher merge: merge grade high holds: a one-way door or a body without th
   assert.ok(bot.lines.includes("o/a#10: not merged, labelled cl:needs-human: merge grade high (merge risk lines: not counted on a pull request the watcher's login did not open)"), bot.lines.join('\n'));
   const taken = gate([10], { files: A_TXT, config: { ownerAsk: 'bypass' }, grade: { body: risk(...ONE_WAY) } });
   assert.ok(taken.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; ownerAsk bypass took the merge past merge grade high (merge risk lines high)')), taken.lines.join('\n'));
+});
+
+test('watcher merge: owner gate opened: a merge held at grade high opens one owner gate on its head in the run journal, and the next poll on that head opens none', () => {
+  holdsMain();
+  const head = tip('feat/7-x');
+  try {
+    gate([10], { files: A_TXT, grade: { body: risk(...ONE_WAY) } });
+    gate([10], { files: A_TXT, grade: { body: risk(...ONE_WAY) } });
+    const { events } = readJournal('routine-10.gate');
+    assert.deepEqual(events.filter((e) => e.event === 'gate.opened').map((e) => [e.kind, e.headSha]), [['owner', head]]);
+    const state = reduceRun('routine-10.gate', events);
+    assert.deepEqual([state.repo, state.pr, Object.values(state.gates).map((g) => [g.status, g.headSha])], ['o/a', 10, [['open', head]]]);
+  } finally { rmSync(runDir('routine-10.gate'), { recursive: true, force: true }); }
 });
 
 test('watcher merge: merge grade medium waits for hours: it merges inside mergeHours and waits outside them', () => {

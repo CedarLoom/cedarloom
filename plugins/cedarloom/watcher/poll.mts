@@ -20,7 +20,7 @@ import { alertBrief, issueText, REOPEN_DAYS, reopen, reopenText, retry, todo, tr
 import { type Taken } from './choices.mts';
 import { limitsOf, sessionOf } from './order.mts';
 import { applied, capOf, keysOf } from './caps.mts';
-import { claimRun } from './run-journal.mts';
+import { claimRun, ownerGate } from './run-journal.mts';
 import { holdLine, mergeHolds, MERGE_HELD, verifiedTree, type Hold } from './merge-before.mts';
 import { onOf } from './metrics.mts';
 import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from './grade.mts';
@@ -911,6 +911,9 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             // The comment first, once per head: one that fails leaves the label off, so the next poll posts it.
             if (!lastPost(all, poll.self ?? '', `${GRADE_HIGH} ${pr.headRefOid}:`)) comment(repo, pr.number, gradeComment(pr.headRefOid, graded, names.needsHuman));
             line = `not merged, labelled ${names.needsHuman}: ${why}`;
+            // The owner gate of the head, in the run journal of its build job, where it has one.
+            const built = poll.jobs.findLast((j) => ofRepo(j) && j.pr === pr.number && !j.followUp && !j.regenerate && !j.schedule);
+            if (built) ownerGate(built, pr.number, pr.headRefOid, why, poll.jobs);
             ownerTakes(pr, line, 'owner merge');
           } else if (graded?.grade === 'medium' && !inHours(cfg.mergeHours, new Date())) {
             line = `wait: ${why}, merges within mergeHours ${cfg.mergeHours}`;
