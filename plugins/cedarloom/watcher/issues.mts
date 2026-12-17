@@ -17,6 +17,7 @@ import { fenced, type Pr } from './watch.mts';
 import { addLabel, type Config, dropLabel, key, labelsOf, live, log, message, note, noteHeld, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repositoryOf, type Role, sameLabel, trackerOf, WORKER, writeJson } from './common.mts';
 import { admitted, areaScopes, hostRoom, queue, QUEUE_READ, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
 import { headOf, RETRY, RETRY_BRANCH, retryPost, toOwner, withBot } from './ends.mts';
+import { readyHold } from './start-points.mts';
 
 // The config facts of a worker brief for the build candidate admitted() picked (config.mts configFacts), with the usage reading
 // it picked by, none without one, as startWorker then starts nothing. cfg is the loader's JSON of the whole resolved config, of
@@ -244,13 +245,18 @@ export function pollIssues(repo: string, clone: () => string, base: string, head
       const pushed = retriedBranch(comments, poll.self ?? '', n);
       const kept = pushed !== undefined && headOf({ repo, branch: pushed }) !== null ? pushed : undefined;
       // Verify trust/brief before provisioning any Colab GPU session so untrusted issues never start a VM.
-      if (!workerBrief({ repo, number: n, title: item.title, labels: item.labels.map((l) => l.name), base, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8'), kept, facts: '' })) {
+      const trustedBrief = workerBrief({ repo, number: n, title: item.title, labels: item.labels.map((l) => l.name), base, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8'), kept, facts: '' });
+      if (!trustedBrief) {
         if (appPending(item)) {
           poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
           return hold('not started: its body is by a bot, and the GitHub App bot login was not read this poll');
         }
         return hold(`not started: ${bodyToOwner(repo, n, item, ready, issue.queued !== undefined)}`, null);
       }
+      // The ready.before steps, last before the room is taken (a Colab session provisioned), so they run only for a start that would go
+      // ahead; a held one runs them again at the next read.
+      const stepHeld = readyHold(cfg.flow.points.ready.before, { repo, issue: n, title: item.title, labels: item.labels.map((l) => l.name), risk, branch: trustedBrief.branch });
+      if (stepHeld) return hold(`not started: ${stepHeld}`);
       const resolvedNow = resolveRoomBeforeStart(poll, candidateRoom, effectiveRole);
       if (!resolvedNow.fits) {
         poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
