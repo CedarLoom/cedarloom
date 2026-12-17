@@ -34,7 +34,8 @@ import { type DefaultHead, type Green, headState, isRed, type Pr, type PushOnly,
 import { processCwds } from './resources.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
-// commit a fix worker fixes; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
+// commit a fix worker fixes; left: the heads of a red fix worker's branch that the watcher's own work left, its worktree's at its end
+// and each merge of the base the watcher pushed onto one of them; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
 // ready issue a build worker builds; files: a build worker's, the repository's files that issue names (ready.mts filesOf);
 // closesIssue: its pull request's body was checked for a closing reference to issue (closeLine); outcome: its ended event in tasks.jsonl was written; closed: its pull request's closed event
 // was; worktree: its worktree, as its last status named it, for its tokens; temp: its temporary folder, where it runs external
@@ -62,7 +63,7 @@ import { processCwds } from './resources.mts';
 // follow-up past a hard machine threshold (throttleFollowUps) until readings recover. regenerate: a regenerate job's base tip, the
 // generated files it regenerates and the count comment its push posts (startRegenerate); it runs no agent. cancelled: ended by
 // `cedarloom cancel` alone (distinct from `cedarloom stop`, and preserved across concurrent poll writes of jobs.json).
-export type Job = { job: string; sessionProvider: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; begun?: string; issue?: number; closesIssue?: true; files?: string[]; agent?: Agent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; session?: SessionLink; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run | 'analyze'; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; cancelled?: true; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; prTried?: true; continued?: true; head?: string; requested?: true; version?: string; waitedOut?: true; paused?: true; hours?: number; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string };
+export type Job = { job: string; sessionProvider: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; left?: string[]; followUp?: boolean; conflict?: boolean; begun?: string; issue?: number; closesIssue?: true; files?: string[]; agent?: Agent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; session?: SessionLink; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run | 'analyze'; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; cancelled?: true; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; prTried?: true; continued?: true; head?: string; requested?: true; version?: string; waitedOut?: true; paused?: true; hours?: number; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string };
 // limit: the run stopped at its agent's usage limit, with the reset its output named; refused: the agent refused the worker's work, a
 // failed status that ends as a refused start (docs/providers/session.md#command).
 export type Limit = { agent: Agent; resetsAt: string | null };
@@ -280,7 +281,7 @@ export const SCAN = fileURLToPath(new URL('../monitor/scan.mts', import.meta.url
 export const loader = (args: string[], input?: string) => JSON.parse(exec(process.execPath, [LOADER, ...args, '--json'], input)) as Config;
 export const comment = (repo: string, n: number, body: string) => trackerOf(repo).commentPullRequest(repo, n, agentPost(body));
 // The owner steps that notify: a needs-human label, a green pull request held for the owner's merge, a red default branch's owner
-// issue, and a failed step on a pull request.
+// issue or a fix of it held for the owner's merge, and a failed step on a pull request.
 export type OwnerStep = 'needs-human' | 'owner merge' | 'red default branch' | 'step failed';
 // The notices of this poll, which sendNotices sends after it.
 export const pending: string[] = [];
@@ -381,14 +382,14 @@ function prChecks(repo: string): Set<string> {
 }
 // The rollup state of repo's commit oid that GitHub gives as state, counting only repo's own runs and the checks its pull requests
 // also report (headState): a red state is read again from its own checks; pushOnly: the failed push-only checks. A failed read, of the
-// checks, of a run's head repository or of the pull requests' checks never read before, keeps GitHub's state, with pushOnly null.
-export function ownState(repo: string, oid: string, state: string | null): { state: string | null; pushOnly: PushOnly[] | null } {
-  if (!isRed({ oid, state })) return { state, pushOnly: [] };
+// checks, of a run's head repository or of the pull requests' checks never read before, keeps GitHub's state, with pushOnly and failed null; failed: the checks that count red.
+export function ownState(repo: string, oid: string, state: string | null): { state: string | null; pushOnly: PushOnly[] | null; failed: string[] | null } {
+  if (!isRed({ oid, state })) return { state, pushOnly: [], failed: [] };
   try {
     const unread = () => { throw new Error('a run not read'); };
     const checks = ownChecks(repositoryOf(repo).commitChecks(repo, oid), repo, (id) => runHead(repo, id) ?? unread());
     return headState(checks, prChecks(repo), repo, repositoryOf(repo));
-  } catch { return { state, pushOnly: null }; }
+  } catch { return { state, pushOnly: null, failed: null }; }
 }
 // seen: the last line logged per pull request; green: the head each pull request was last seen with and since when, across polls;
 // labelled: the repositories whose labels the watcher made sure of; alerted: when each repository's alerts were last read; issuesRead:
@@ -496,7 +497,7 @@ export function repoConfig(repo: string) {
   if (found === null || base === null) return null;
   const target = found.head;
   const head = target === null ? null : { oid: target.oid, ...ownState(repo, target.oid, target.state) };
-  const defaultHead: DefaultHead | null = head && { oid: head.oid, state: head.state };
+  const defaultHead: DefaultHead | null = head && { oid: head.oid, state: head.state, failed: head.failed };
   if (defaultHead && !COMMIT.test(defaultHead.oid)) throw new Error(`the head of ${base} has no commit id`);
   // A file that is there but not readable as text must not pass for a missing one: a setting in it would be lost.
   const text = (i: number) => {

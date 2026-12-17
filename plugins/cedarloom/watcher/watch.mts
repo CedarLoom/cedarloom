@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { checkKey, checkStates, FAILED } from './merge.mjs';
 import type { Check, ComparedFile, OpenPullRequest, OwnedRepository, RequiredReviewer, RunJob, RunStep, Thread } from '../providers/repository/contract.mts';
 import { ownerOnly, unsafe } from './merge-checks.mjs';
-import { OWNER_ONLY, OWNER_ONLY_NAMES } from './policy.mjs';
+import { CHECK_DEFINITION_NAMES, CHECK_DEFINITIONS, OWNER_ONLY, OWNER_ONLY_NAMES } from './policy.mjs';
 import { authorLogin, trusts } from './precheck.mjs';
 import { AGENT_LINE, byAgent } from './thread.mjs';
 import { CHECKS, CONTAINER, PUBLIC } from './alerts.mts';
@@ -127,8 +127,10 @@ export type Decision =
   // A pull request left open at bypass: the kind of that default and why, which its comment, once per head, records (choices.mts).
   | { action: 'wait'; reason: string; comment?: string; took: { kind: Kind; reason: string } }
   | ({ action: 'follow-up' } & FollowUp)
-  // fix: the fix of the red default branch, which the watcher's own fix worker holds for the owner below bypass when critical.
-  | { action: 'merge'; reason: string; fix?: true };
+  // fix: the fix of the red default branch, own (the watcher's fix job or an adopted fix) or by its checks alone; pass: the watcher's
+  // own fix job at a head it left (redHeads) whose checks pass every check that fails on that branch, which merges past the
+  // sensitive paths too (mergeHold).
+  | { action: 'merge'; reason: string; fix?: 'own' | 'checks'; pass?: true };
 
 // The trust of a text's author, as the bots decide it (precheck.mjs trusts): 'person' for the repository owner or a member or
 // collaborator with write access, even when also listed; else 'listed' for a trustedAuthors or reviewBots login; else null.
@@ -386,7 +388,8 @@ export function watchable(owner: string, listed: OwnedRepository[]): string[] {
 }
 
 // The newest commit of the default branch and its check rollup state, null without checks. FAILURE or ERROR holds every merge.
-export type DefaultHead = { oid: string; state: string | null };
+// failed: the checks (checkKey) that count red on it, null where they could not be read; only a red head names any.
+export type DefaultHead = { oid: string; state: string | null; failed?: string[] | null };
 export const isRed = (head: DefaultHead | null) => head?.state === 'FAILURE' || head?.state === 'ERROR';
 
 // A failed check of a push-only run on the default branch: its workflow's name (the check's own for a status) and its run's page.
@@ -394,15 +397,19 @@ export type PushOnly = { workflow: string; url: string };
 // The state of the default branch's newest commit from its own checks (own). Only a check the repository's pull requests also report
 // (prChecks, by checkKey) counts: a failed push-only run (release, deploy, pages) holds no merge, as no pull request can fix it. With
 // no pull request check given, every check counts. state: FAILURE for a counted red check, PENDING for a counted pending one, else
-// SUCCESS, null for none; pushOnly: the red checks left out, by their newest run, one per run, whose page links builds.
-export function headState(own: Check[], prChecks: Set<string>, repo: string, links: RepositoryLinks): { state: string | null; pushOnly: PushOnly[] } {
+// SUCCESS, null for none; failed: the counted red checks (checkKey), null while a counted check is pending, which may fail too; pushOnly: the red checks left out, by their newest run, one per run, whose page links builds.
+export function headState(own: Check[], prChecks: Set<string>, repo: string, links: RepositoryLinks): { state: string | null; pushOnly: PushOnly[]; failed: string[] | null } {
   const groups = new Map<string, Check[]>();
   for (const c of own) groups.set(checkKey(c), [...(groups.get(checkKey(c)) ?? []), c]);
   const counted: string[] = [];
+  const failed: string[] = [];
   const pushOnly = new Map<string, PushOnly>();
   for (const [key, group] of groups) {
     const state = checkStates(group)[0]?.state ?? 'pending';
-    if (prChecks.size === 0 || prChecks.has(key)) counted.push(state);
+    if (prChecks.size === 0 || prChecks.has(key)) {
+      counted.push(state);
+      if (state === 'red') failed.push(key);
+    }
     else if (state === 'red') {
       const newest = group.reduce((a, b) => (Date.parse(b.startedAt) > Date.parse(a.startedAt) ? b : a));
       const url = newest.runId === null ? newest.url : links.webUrl(repo, { kind: 'run', number: newest.runId });
@@ -410,7 +417,7 @@ export function headState(own: Check[], prChecks: Set<string>, repo: string, lin
     }
   }
   const state = counted.includes('red') ? 'FAILURE' : counted.includes('pending') ? 'PENDING' : counted.length ? 'SUCCESS' : null;
-  return { state, pushOnly: [...pushOnly.values()] };
+  return { state, pushOnly: [...pushOnly.values()], failed: counted.includes('pending') ? null : failed };
 }
 
 // Whether pr's author is the watcher's login (self), its configured GitHub App's bot (appBot) or a code owner (codeOwners).
@@ -436,7 +443,7 @@ export function adoptRed(prs: Pr[], c: { base: string; self: string; appBot?: st
 
 // The brief of the fix worker for a red default branch (base) at its newest commit oid, whose checks page is checks. workflow: the
 // workflow skill's SKILL.md; issue: the owner issue of the red commit, which the fix closes.
-export function redBrief({ repo, base, oid, checks, branch, issue, workflow, ownerAsk, needsHuman }: { repo: string; base: string; oid: string; checks: string; branch: string; issue: number; workflow: string; ownerAsk: OwnerAsk; needsHuman: string }): string {
+export function redBrief({ repo, base, oid, checks, branch, issue, workflow }: { repo: string; base: string; oid: string; checks: string; branch: string; issue: number; workflow: string }): string {
   return [
     `# CedarLoom red branch fix: ${repo}, ${base} at ${oid.slice(0, 7)}`,
     '',
@@ -452,7 +459,7 @@ export function redBrief({ repo, base, oid, checks, branch, issue, workflow, own
     `- ${CHECKS}`,
     `- ${CONTAINER}`,
     `- Open a pull request into \`${base}\` from \`${branch}\` with \`gh pr create\`, titled by the repository's conventions. Its body names the failed check, the cause, the fix and the risk class, and holds \`Closes #${issue}\`.`,
-    ownerAsk === 'bypass' ? '- Any fix, a critical one too, merges on green through the watcher.' : `- A critical fix: add the label \`${needsHuman}\` to the pull request; the owner merges it. Any other fix merges on green through the watcher.`,
+    `- Any fix, a critical one too, merges on green through the watcher. One on the owner's paths merges without the owner only at the head your worktree holds when you end, with every check that fails on \`${base}\` passing on it: push nothing else.`,
     `- Wait for the checks of your push with \`node ${WAIT_SCRIPT} <number> -R ${repo}\`, which prints only the failed checks, and end once they are green. A check that turns red: give its name as \`reason\` in the result file and end; the watcher follows it up.`,
     `- End the pull request body and each comment you post with an empty line and \`${AGENT_LINE}\`.`,
     `- Last, write \`.cedarloom/result.json\` in the worktree: \`{"pr": "<url>", "summary": "<what you did>", "question": null, "reason": null, "rerun": null}\`. A question you need answered goes in \`question\` as ${QUESTION_SHAPE}, and you end. A reason you gave up goes in \`reason\`.`,
@@ -478,13 +485,13 @@ export function fixesBots(fix: Record<Risk, boolean>, critical: boolean, issue: 
 // waits for an answer; needsOwner: the needs-human label times; resume: resumeOnReply is on; paused: the repository is in watch.paused,
 // so nothing starts or merges and a pull request that would waits; defaultHead: the default branch's newest commit, whose red rollup
 // makes a pull request that would merge wait, all but the watcher's own fixes (one by self from redFixes, the branches of the watcher's
-// red fix jobs of the repository) or an adopted fix (adoptedRed, by self or a code owner); threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed
+// red fix jobs of the repository), an adopted fix (adoptedRed, by self or a code owner) or one whose head holds the red commit (contains) and whose checks pass every check that fails there (defaultHead.failed); redHeads: the heads the watcher's red fix jobs left; threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed
 // commits and a commit of the pull request has no verified signature; fixBots: whether follow-ups fix the review bots' findings at the
 // pull request's risk class (reviewBots.fix). followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. ownerAsk: the repository's level, strict where not given. The watcher never resolves a
 // review thread itself. At bypass a pull request without needs-human never gets
 // it here: a safety stop gets one more follow-up, and what would go to the owner after it leaves the pull request open (no merge
 // while it holds), said once per head.
-export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; ownerAsk?: OwnerAsk; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null }): Decision {
+export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; redHeads: string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; ownerAsk?: OwnerAsk; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null }): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...(c.appBot ? [c.appBot] : []), ...c.trust.trustedAuthors, ...c.codeOwners], c.labels);
   if (skipped) return { action: 'skip', reason: skipped };
   // A review bot's text and threads count only where follow-ups fix its findings (fixBots), asked only once one would count. Where
@@ -697,10 +704,15 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const red = isRed(c.defaultHead);
   const workerFix = c.redFixes.includes(pr.headRefName) && isOwnAuthor(pr.author?.login, c.self, c.appBot);
   const adopted = c.adoptedRed === pr.number && redAuthor(pr, c.self, c.codeOwners, c.appBot);
-  const fix = red && (workerFix || adopted);
+  // Every check that fails on the default branch succeeded at this head (skipped or neutral is no pass), and the head holds the red
+  // commit, so the runs tested it: it fixes the branch, whoever of those the watcher follows opened it. Only a workflow run's check
+  // counts, as a commit status or an app's check run can be written by any token; failed checks unread or pending cover nothing.
+  const passes = (k: string) => /^run\n[^\n]*\n[^\n]+$/.test(k) && checkStates(pr.checks.filter((x) => checkKey(x) === k))[0]?.conclusion === 'SUCCESS';
+  const covers = red && !!c.defaultHead?.failed?.length && c.defaultHead.failed.every(passes) && c.contains(pr);
+  const fix = !red ? null : workerFix || adopted ? 'own' : covers ? 'checks' : null;
   if (red && !fix) return { action: 'wait', reason: `${c.defaultBranch} is red at ${c.defaultHead?.oid.slice(0, 7)}, only its fix merges` };
   const passed = checks.length ? 'CI green' : 'no checks';
-  return { action: 'merge', reason: fix ? `${passed}, the fix of red ${c.defaultBranch}` : passed, ...(fix ? { fix: true as const } : {}) };
+  return { action: 'merge', reason: fix ? `${passed}, the fix of red ${c.defaultBranch}` : passed, ...(fix ? { fix } : {}), ...(workerFix && covers && c.redHeads.includes(pr.headRefOid) ? { pass: true as const } : {}) };
 }
 
 // The files that keep a pull request from merging: the built-in sensitive paths and names of policy.mjs (container and lefthook
@@ -717,17 +729,22 @@ export const ownerFiles = (files: string[], sensitivePaths: string[], ownerAsk: 
 // What a pull request that would merge holds, by the files it lands (a string: why they cannot be judged) and the base's links (tree):
 // owner, the reason it goes to the owner (needs-human), else null; taken, at ownerAsk bypass, the config's sensitive paths and the
 // weakened tests it merges past, else null. The built-in owner-only paths and names and unquotable paths go to the owner at every level.
-export function mergeHold(files: ComparedFile[] | string, tree: [string, () => string][], sensitivePaths: string[], ownerAsk: OwnerAsk): { owner: string | null; taken: string | null } {
-  if (typeof files === 'string') return { owner: files, taken: null };
+// pass: the watcher's own fix of a red default branch whose checks hold every check failing there (decide), which merges past every
+// sensitive path but an unquotable one and one that defines the checks (CHECK_DEFINITIONS, CHECK_DEFINITION_NAMES) at every level, named in passed; weakened
+// tests hold it as any other.
+export function mergeHold(files: ComparedFile[] | string, tree: [string, () => string][], sensitivePaths: string[], ownerAsk: OwnerAsk, pass = false): { owner: string | null; taken: string | null; passed: string | null } {
+  if (typeof files === 'string') return { owner: files, taken: null, passed: null };
   // A renamed file counts by both its paths; each link is read once.
   const names = files.flatMap((f) => f.previousPath === null ? [f.path] : [f.previousPath, f.path]);
   const links = tree.map(([path, read]): [string, () => string] => { let target: string | undefined; return [path, () => (target ??= read())]; });
   const sensitive = sensitiveFiles(names, sensitivePaths, links);
-  const bypass = ownerAsk === 'bypass';
-  if (ownerFiles(names, sensitivePaths, ownerAsk, links).length) return { owner: `sensitive paths ${sensitive.join(', ')}`, taken: null };
+  const paths = sensitive.length ? `sensitive paths ${sensitive.join(', ')}` : null;
+  const checked = () => [...ownerOnly({ merge: { ownerOnlyPaths: CHECK_DEFINITIONS, ownerOnlyNames: CHECK_DEFINITION_NAMES } }, names, links), ...unsafe(names)];
+  if ((pass ? checked() : ownerFiles(names, sensitivePaths, ownerAsk, links)).length) return { owner: paths, taken: null, passed: null };
+  const passed = pass ? paths : null;
   const weakened = weakenedTests(files);
-  const held = [...(sensitive.length ? [`sensitive paths ${sensitive.join(', ')}`] : []), ...(weakened.length ? [`weakened tests ${weakened.join(', ')}`] : [])];
-  return bypass ? { owner: null, taken: held.join('; ') || null } : { owner: held[0] ?? null, taken: null };
+  const held = [...(paths === null || pass ? [] : [paths]), ...(weakened.length ? [`weakened tests ${weakened.join(', ')}`] : [])];
+  return ownerAsk === 'bypass' ? { owner: null, taken: held.join('; ') || null, passed } : { owner: held[0] ?? null, taken: null, passed };
 }
 
 // How the files of a comparison weaken tests, as "<file> <how>": a test file removed or renamed away, an added line in one with
