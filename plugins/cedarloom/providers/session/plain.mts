@@ -327,8 +327,8 @@ export type Started = { job: string; dir: string; worktree: string; gitDir: stri
 // A provider's start: checks the arguments, refuses a Codex worker that could run hooks unreviewed, and prepares the job (prepareJob)
 // with launch, which starts the worker and writes job.json.
 // options: the provider's own string options. refuse: the provider's own refusals of the worker and options, before any git work; it
-// answers whether the job gets a clone of its own (prepareJob), optionally with its repository provider name so SSH aliases rewrite to HTTPS.
-export function startJob(argv: string[], root: string, excluded: string[], launch: (s: Started) => void, options: string[] = [], refuse: (worker: Worker, values: Record<string, string | undefined>) => boolean | { clone: true; provider: string } = () => false) {
+// answers whether the job gets a clone of its own ({ clone: true, provider }) or a linked worktree (false).
+export function startJob(argv: string[], root: string, excluded: string[], launch: (s: Started) => void, options: string[] = [], refuse: (worker: Worker, values: Record<string, string | undefined>) => false | { clone: true; provider: string } = () => false) {
   const strings = Object.fromEntries(['repo', 'branch', 'base', 'merge', 'brief-file', 'agent', 'permission-mode', 'model', 'effort', ...options].map((o) => [o, { type: 'string' as const }]));
   const { values: parsed } = parseArgs({ args: argv, options: { ...strings, 'worktrees-beside-clone': { type: 'boolean' } }, strict: true });
   const { 'worktrees-beside-clone': beside, ...rest } = parsed;
@@ -340,16 +340,14 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
   mergeArg(merge);
   const worker = workerOf(values);
   refuseHooksOff(worker);
-  const mode = refuse(worker, values);
-  const clone = typeof mode === 'boolean' ? mode : mode.clone;
-  const provider = typeof mode === 'boolean' ? undefined : mode.provider;
+  const clone = refuse(worker, values);
   // check-ref-format refuses a name that starts with "-", so no name below becomes an option.
   for (const name of [branch, base]) if (name !== undefined) git(repo, 'check-ref-format', '--branch', name);
   // An existing branch starts at its remote head; a new one at its base's. The worker pushes HEAD:refs/heads/<branch> either way.
   const from = base ?? branch;
   // Read before git, so a missing or blank file leaves no worktree.
   const brief = readBrief(briefFile);
-  const { job, worktree } = prepareJob({ repo, from, merge, beside, root, excluded, clone, ...(provider !== undefined ? { provider } : {}) }, (job, dir, worktree, gitDir) => {
+  const { job, worktree } = prepareJob({ repo, from, merge, beside, root, excluded, clone }, (job, dir, worktree, gitDir) => {
     agent(worker.agent).refuseBranchHooks(worktree, mainCheckout(repo));
     launch({ job, dir, worktree, gitDir, repo, branch, worker, brief, values });
   });
@@ -423,7 +421,7 @@ function claimSlot(parent: string, slot: (n: number) => string) {
 // folder, and the clone is never written. Otherwise it is a linked worktree, which shares the clone's git folder. launch gets the
 // worktree's git folder, read before anything runs in it, for job.json's gitDir (salvage.mts Checkout). A launch that throws takes
 // the worktree and the job folder with it, unless its error sets keepJob.
-function prepareJob({ repo, from, merge, beside, root, excluded, clone, provider }: { repo: string; from: string; merge: string | undefined; beside: boolean | undefined; root: string; excluded: string[]; clone: boolean; provider?: string }, launch: (job: string, dir: string, worktree: string, gitDir: string) => void) {
+function prepareJob({ repo, from, merge, beside, root, excluded, clone }: { repo: string; from: string; merge: string | undefined; beside: boolean | undefined; root: string; excluded: string[]; clone: false | { clone: true; provider: string } }, launch: (job: string, dir: string, worktree: string, gitDir: string) => void) {
   // The explicit refspec updates the remote-tracking ref whatever fetch refspec the clone has, and never takes a tag of that name.
   git(repo, 'fetch', '--quiet', 'origin', `+refs/heads/${from}:refs/remotes/origin/${from}`);
 
@@ -433,7 +431,7 @@ function prepareJob({ repo, from, merge, beside, root, excluded, clone, provider
   // GitHub SSH origin whose ssh -G target matches the gh host is rewritten to its HTTPS clone URL so the job token pushes.
   const rawOrigin = clone ? git(repo, 'remote', 'get-url', 'origin') : '';
   if (credentialed(rawOrigin)) throw refusal('refused start: the origin URL of the clone carries a user name or password, which the sandboxed worker would read: remove it from the URL');
-  const origin = clone && provider !== undefined && !ownerSshCommand(repo) ? cloneOriginUrl(rawOrigin, provider) : rawOrigin;
+  const origin = clone && clone.provider === 'github' && sshDestination(rawOrigin) !== null && !ownerSshCommand(repo) ? cloneOriginUrl(rawOrigin, clone.provider) : rawOrigin;
   // The checkout's top folder as git resolves it, never a subfolder --repo may name.
   const top = git(repo, 'rev-parse', '--show-toplevel');
   // The job folder first, private, before git makes anything in it; then the slot, which git takes as the empty folder it is.
@@ -772,9 +770,11 @@ function resolveSshHost(sshDest: { dest: string; port?: string }, deadline: numb
 }
 
 // Whether the owner's git config sets core.sshCommand (which can override ssh -G's default config).
+// Returns false only when git exits 1 (key unset); other errors fail closed so the rewrite is skipped.
 function ownerSshCommand(repo: string): boolean {
-  const ownConfig = Object.fromEntries(Object.keys(process.env).filter((k) => k.startsWith('GIT_CONFIG')).map((k) => [k, undefined]));
-  try { return hookFreeGit(repo, undefined, undefined, ownConfig)('config', 'core.sshCommand').trim().length > 0; } catch { return false; }
+  try { return git(repo, 'config', 'core.sshCommand').length > 0; } catch (e) {
+    return (e as { status?: number }).status !== 1;
+  }
 }
 
 // Rewrites a GitHub SSH origin (including ~/.ssh/config host aliases such as github-work:owner/repo) to GitHub's HTTPS clone URL
@@ -870,8 +870,8 @@ function stageKey(dir: string, key: Buffer) {
 }
 
 // The watcher kills a start or continue at 120 s (watcher/common.mts exec). The timed calls of a sandboxed one: the credentials, 20 s
-// together (COMMANDS_MS); ssh -G for an SSH origin rewrite, 5 s (COMMAND_MS); srt's version, 10 s; claude --version, VERSION_MS; claude plugin list, PLUGINS_MS; and the probe, 15 s twice,
-// so 95 s at most. The probe also stops at START_MS from this process's start, so its rollback runs before the kill, with git's own
+// together (COMMANDS_MS); ssh -G for an SSH origin rewrite, 10 s (COMMAND_MS); srt's version, 10 s; claude --version, VERSION_MS; claude plugin list, PLUGINS_MS; and the probe, 15 s twice,
+// so 100 s at most. The probe also stops at START_MS from this process's start, so its rollback runs before the kill, with git's own
 // calls in the rest. Under none, which runs none of the others, both Claude calls keep their own timeouts.
 const VERSION_MS = 10_000;
 const PLUGINS_MS = 20_000;
