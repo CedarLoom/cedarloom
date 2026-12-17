@@ -443,28 +443,31 @@ export const note = (poll: Pick<Memory, 'seen'>, at: string, line: string, level
 // A line that says what is held.
 export const noteHeld = (poll: Pick<Memory, 'seen'>, at: string, line: string, hold: Hold = 'start', level: Level = 'info') => note(poll, at, line, level, hold);
 export const key = (repo: string, n: number) => `${repo.toLowerCase()}#${n}`;
-// The pull requests whose last record this watcher run could not write.
-const unrecorded = new Set<string>();
-// The heads the watcher's conflict follow-ups named on pull request n of repo; null where restarts.json cannot be read or its last
-// record for n was not written, so the follow-up counts run over the pull request's life. shortcut: the failed write is kept in
-// memory, so a watcher restart or a later record for n allows one more worker per lost record; keep it on disk if that shows.
+// The records this watcher run could not write yet, by pull request: written with its next record, in their order.
+const unrecorded = new Map<string, Restart[]>();
+// The heads the watcher's conflict follow-ups named on pull request n of repo; null where restarts.json cannot be read or a record
+// for n waits to be written, so the follow-up counts run over the pull request's life. shortcut: the waiting records are kept in
+// memory, so a watcher restart before one is written allows one more worker per lost record; keep them on disk if that shows.
 export function restartsOf(repo: string, n: number): Restart[] | null {
   if (unrecorded.has(key(repo, n))) return null;
   try { return readJson<Record<string, Restart[]>>(RESTARTS, {})[key(repo, n)] ?? []; } catch (e) { log(`restarts.json not read: ${message(e)}`, 'warn'); return null; }
 }
-// Records a head a conflict follow-up names, before its comment: a post that fails keeps it. A write that fails is logged.
+// Records a head a conflict follow-up names, before its comment: a post that fails keeps it. A write that fails is logged, and its
+// record waits for the next.
 export function restarted(repo: string, n: number, named: Omit<Restart, 'at'>) {
+  const k = key(repo, n);
   const since = new Date(Date.now() - 90 * 24 * HOUR).toISOString();
+  // Dated RESTART_SLACK early: GitHub dates the comment, and a clock ahead of it must not leave that comment out of the count.
+  const records = [...(unrecorded.get(k) ?? []), { ...named, at: new Date(Date.now() - RESTART_SLACK).toISOString() }];
   try {
     const all = readJson<Record<string, Restart[]>>(RESTARTS, {});
-    // Dated RESTART_SLACK early: GitHub dates the comment, and a clock ahead of it must not leave that comment out of the count.
-    all[key(repo, n)] = [...(all[key(repo, n)] ?? []), { ...named, at: new Date(Date.now() - RESTART_SLACK).toISOString() }];
-    const kept = Object.fromEntries(Object.entries(all).map(([k, list]) => [k, list.filter((r) => r.at >= since)] as const).filter(([, list]) => list.length));
+    all[k] = [...(all[k] ?? []), ...records];
+    const kept = Object.fromEntries(Object.entries(all).map(([key, list]) => [key, list.filter((r) => r.at >= since)] as const).filter(([, list]) => list.length));
     writeJson(RESTARTS, kept);
-    unrecorded.delete(key(repo, n));
+    unrecorded.delete(k);
   } catch (e) {
-    unrecorded.add(key(repo, n));
-    log(`restarts.json not written, ${key(repo, n)} keeps its count: ${message(e)}`, 'error');
+    unrecorded.set(k, records);
+    log(`restarts.json not written, ${k} keeps its count: ${message(e)}`, 'error');
   }
 }
 // A fix worker without a pull request yet counts under its branch, so no follow-up starts beside it once it opens one.
