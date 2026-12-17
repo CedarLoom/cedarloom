@@ -3,7 +3,7 @@ import { mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { freshness } from '../core/verdict.mts';
+import { freshness, standing } from '../core/verdict.mts';
 import { initRepo } from './git-repo.mjs';
 
 const lines = (n, tag = '') => Array.from({ length: n }, (_, i) => `line ${i + 1}${tag}`).join('\n') + '\n';
@@ -126,4 +126,25 @@ test('verdict: freshness review: a delta over the share, on a sensitive path, or
   const run = (...a) => h.git(...a).toString();
   const gone = freshness(run, { treeSha: '0123456789abcdef0123456789abcdef01234567', baseSha: '0123456789abcdef0123456789abcdef01234567' }, { headSha: h.git('rev-parse', 'HEAD').toString().trim(), baseSha: h.git('rev-parse', 'main').toString().trim() }, { recheckShare: 0.25, sensitive: () => [] });
   assert.equal(gone.result, 'review');
+});
+
+test('verdict: standing: a pass holds on its tree, carried or rechecked; a carried fail keeps its findings', () => {
+  const [t1, t2, head] = ['1', '2', '3'].map((c) => c.repeat(40));
+  const v = (reviewer, verdict, treeSha, at, headSha = 'c'.repeat(40)) => ({ reviewer, verdict, treeSha, baseSha: 'b'.repeat(40), headSha, recordedAt: `2026-12-01T1${at}:00:00.000Z` });
+  // t1 carries to the head, t2 asks for a recheck of x.ts.
+  const fresh = ({ treeSha }) => (treeSha === t1 ? { result: 'carry' } : { result: 'recheck', files: ['x.ts'] });
+  const at = { treeSha: head };
+  assert.deepEqual(standing([v('a', 'pass', head, 1)], at, 1, fresh), { valid: true });
+  assert.deepEqual(standing([v('a', 'pass', t1, 1)], at, 1, fresh), { valid: true });
+  assert.deepEqual(standing([v('a', 'pass', t2, 1)], at, 1, fresh), { valid: false, failed: false, recheck: { since: 'c'.repeat(40), files: ['x.ts'] } });
+  assert.deepEqual(standing([v('a', 'pass', t2, 1), v('verifier', 'pass', head, 2)], at, 1, fresh), { valid: true });
+  // A void verdict is left out; the latest verdict of a reviewer counts.
+  assert.deepEqual(standing([v('a', 'pass', head, 1), v('a', 'void', head, 2)], at, 1, fresh), { valid: true });
+  assert.equal(standing([v('a', 'pass', head, 1), v('a', 'fail', head, 2)], at, 1, fresh).valid, false);
+  // A carried fail outweighs another reviewer's pass.
+  assert.deepEqual(standing([v('a', 'pass', head, 1), v('b', 'fail', t1, 2)], at, 1, fresh), { valid: false, failed: true, recheck: null });
+  // A verdict without its commit cannot ask for a recheck; no verdicts at all ask for a full review.
+  assert.deepEqual(standing([{ ...v('a', 'pass', t2, 1), headSha: undefined }], at, 1, fresh), { valid: false, failed: false, recheck: null });
+  assert.deepEqual(standing([], at, 1, fresh), { valid: false, failed: false, recheck: null });
+  assert.deepEqual(standing([], at, 0, fresh), { valid: true });
 });

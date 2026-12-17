@@ -9,7 +9,7 @@ import { mergeInto } from '../providers/session/plain.mts';
 import { installSessionProvider } from './ext-provider.mjs';
 import { initRepo } from './git-repo.mjs';
 import { SPEC } from './spec.mjs';
-import { adoptRed, brief, namedHead, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { adoptRed, brief, reviewBrief, namedHead, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 import { trusts } from '../watcher/precheck.mjs';
 import { issueChange, PLANS } from '../watcher/schedules.mts';
 import { acceptPlan } from '../watcher/plan.mts';
@@ -1376,4 +1376,52 @@ test('app bot counts as the owner: decide, red-main fixes, precheck issue trust 
   };
   const planResult = acceptPlan({ repo: 'o/r', n: 12, gh: planGh, ready: true, trustedAuthors: [] });
   assert.match(planResult.refused ?? '', /who has no write access/);
+});
+
+// The review gate of an elevated or critical pull request of the watcher (decide's review).
+const gate = (standing, fixRounds = 2) => () => ({ standing, fixRounds });
+const reviewed = { trust: { ...trust, writes: (login) => login === 'me' || login === 'collab' } };
+
+test('review follow-up starts on a green head without valid verdicts, its brief a full review or a recheck of the delta', () => {
+  const full = decide(pr(), ctx({ review: gate({ valid: false, failed: false, recheck: null }) }));
+  assert.deepEqual([full.action, full.head, full.recheck], ['review', HEAD, null]);
+  const since = 'b'.repeat(40);
+  const recheck = decide(pr(), ctx({ review: gate({ valid: false, failed: false, recheck: { since, files: ['src/a.ts'] } }) }));
+  assert.deepEqual([recheck.action, recheck.recheck], ['review', { since, files: ['src/a.ts'] }]);
+  const text = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'critical', facts, head: HEAD, recheck: null, findings: [] });
+  assert.match(text, /run step 3 of the `cedarloom:workflow` skill for risk class critical on `origin\/main\.\.\.HEAD`/);
+  assert.match(text, /edit, commit and push nothing/);
+  const delta = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'elevated', facts, head: HEAD, recheck: recheck.recheck, findings: [] });
+  assert.match(delta, new RegExp(`git diff ${since} HEAD -- <file>\`, in these files: \`src/a\\.ts\``));
+  assert.doesNotMatch(delta, /run step 3/);
+  // Valid verdicts: the gate holds nothing.
+  assert.equal(decide(pr(), ctx({ review: gate({ valid: true }) })).action, 'merge');
+});
+
+test('review follow-up waits for green checks and for a running job', () => {
+  let asked = 0;
+  const review = () => { asked++; return { standing: { valid: false, failed: false, recheck: null }, fixRounds: 2 }; };
+  for (const [over, context] of [
+    [{ checks: [run('checks', null)] }, {}],
+    [red, {}],
+    [{}, { running: true }],
+  ]) assert.notEqual(decide(pr(over), ctx({ review, ...context })).action, 'review', JSON.stringify({ over, context }));
+  // A pending check reads no verdicts.
+  assert.equal(asked, 0);
+});
+
+test('review follow-up findings start a fix follow-up, and past fixRounds the pull request goes to the owner', () => {
+  const findings = say('me', 'MEMBER', `CedarLoom review findings at ${HEAD}:\n- r-1 src/a.ts:3 Blocking${AGENT}`, '2026-12-01T11:00:00Z');
+  const failed = gate({ valid: false, failed: true, recheck: null });
+  const fix = decide(pr(), ctx({ ...reviewed, review: failed, texts: [findings] }));
+  assert.deepEqual([fix.action, fix.review, fix.n, fix.of, fix.texts], ['follow-up', true, 1, 2, [findings]]);
+  assert.match(countLine(fix), new RegExp(`^CedarLoom review fix 1 of 2 at ${HEAD}`));
+  assert.match(brief({ repo: 'o/r', pr: pr(), facts, labels: LABELS, ...fix }), /^# CedarLoom review fix 1 of 2: o\/r#7/);
+  // Fix follow-ups do not count toward flow.followUps, nor ordinary follow-ups toward fixRounds.
+  const fixes = [1, 2].map((n) => say('me', 'MEMBER', `CedarLoom review fix ${n} of 2 at ${HEAD}: review findings. A worker is on it.${AGENT}`, `2026-12-01T1${n}:30:00Z`));
+  const spent = decide(pr(), ctx({ ...reviewed, review: failed, texts: [findings, ...fixes] }));
+  assert.equal(spent.action, 'needs-human');
+  assert.match(spent.comment, /CedarLoom stops its review fixes here: 2 review fix follow-ups ran/);
+  const second = decide(pr(), ctx({ ...reviewed, review: failed, texts: [findings, fixes[0]], followUps: 0 }));
+  assert.deepEqual([second.action, second.n], ['follow-up', 2]);
 });

@@ -188,7 +188,7 @@ function verdicts(job: Job, step: string, say: Say) {
       const why = typeof v === 'string' ? v : unbound(git, head, rules, v, asked);
       if (why !== null || typeof v === 'string') { say(`${job.repo}: job ${job.job}: verdict on line ${i + 1} not recorded: ${why}`, 'warn'); continue; }
       try {
-        appendEvent(job.job, { event: 'verdict.recorded', step, reviewer: v.reviewer, verdict: v.verdict, treeSha: v.treeSha, baseSha: v.baseSha, ruleHash: v.ruleHash, ...(v.findings ? { findings: v.findings } : {}), artifactId: copy.event.id });
+        appendEvent(job.job, { event: 'verdict.recorded', step, reviewer: v.reviewer, verdict: v.verdict, treeSha: v.treeSha, baseSha: v.baseSha, headSha: v.headSha, ruleHash: v.ruleHash, ...(v.findings ? { findings: v.findings } : {}), artifactId: copy.event.id });
       } catch (e) { say(`${job.repo}: job ${job.job}: verdict on line ${i + 1} not recorded: ${message(e)}`, 'warn'); }
     }
   } catch (e) { say(`${job.repo}: job ${job.job}: verdicts not recorded: ${message(e)}`, 'warn'); }
