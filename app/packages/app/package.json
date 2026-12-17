@@ -56,5 +56,8 @@
     "openapi-types": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:"
+  },
+  "cedarloom": {
+    "cli": ">=0.47.0"
   }
 }
