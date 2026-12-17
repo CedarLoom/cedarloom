@@ -10,6 +10,7 @@ import { agent, workerOf, type Worker } from '../agent/contract.mts';
 import { capabilitiesAgent, continuedBrief, git, jobContainers, mergeArg, mergeInto, NUDGE, program, quoted, readBrief, readResult, removeContainers, RESULT, stateDir, workerEnv, workerSettings, type Result } from './plain.mts';
 import type { Capabilities, SessionLink } from './run.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
+import { VERDICTS } from '../../core/verdict.mts';
 
 // nudged: nudge sent the worker its one nudge.
 type Job = { job: string; repo: string; worktreeId: string; worktree: string; gitDir: string; paneKey: string; branch: string; stopped: boolean; nudged?: boolean };
@@ -138,7 +139,7 @@ function excludeFiles(repo: string) {
     }
   }
   const lines = excluded.split(/\r?\n/);
-  const missing = [RESULT, SETTINGS].map((path) => `/${path}`).filter((line) => !lines.includes(line));
+  const missing = [RESULT, SETTINGS, VERDICTS].map((path) => `/${path}`).filter((line) => !lines.includes(line));
   if (!missing.length) return;
   mkdirSync(dirname(exclude), { recursive: true });
   const fd = openSync(exclude, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
