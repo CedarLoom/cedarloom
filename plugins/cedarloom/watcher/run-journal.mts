@@ -226,7 +226,7 @@ function prVerdict(job: Job, pr: PrCheck, copy: NonNullable<ReturnType<typeof co
 // The verdicts the worker's reviews wrote in its worktree during this job (core/verdict.mts), each as a verdict event of step. The file is
 // the worker's: the journal copies it as an artifact first, and each line of that copy written since the job started is checked against
 // the gates the config loader resolves in the worktree, which a project config may only tighten, and the job's head before it is
-// recorded; a line that fails is logged and left out. These checks catch a stale or mistaken line, not a worker that writes one itself.
+// recorded, a review job's against the head it was started on; a line that fails is logged and left out. These checks catch a stale or mistaken line, not a worker that writes one itself.
 function verdicts(job: Job, step: string, say: Say) {
   try {
     const file = own(job, 'verdicts.jsonl');
@@ -248,10 +248,11 @@ function verdicts(job: Job, step: string, say: Say) {
       // A line of an earlier job in the same worktree is not this job's.
       if (typeof v !== 'string' && Date.parse(v.at) < since) continue;
       if (++checked > MAX_VERDICTS) { say(`${job.repo}: job ${job.job}: verdicts from line ${i + 1} on not recorded: past ${MAX_VERDICTS} verdicts`, 'warn'); break; }
-      const why = typeof v === 'string' ? v : unbound(git, head, rules, v, asked);
+      // A review job is read-only: a commit it made is no head it may certify.
+      const why = typeof v === 'string' ? v : job.review && v.headSha !== job.head ? `head ${v.headSha} is not the head the review job was started on` : unbound(git, head, rules, v, asked);
       if (why !== null || typeof v === 'string') { say(`${job.repo}: job ${job.job}: verdict on line ${i + 1} not recorded: ${why}`, 'warn'); continue; }
       try {
-        appendEvent(job.job, { event: 'verdict.recorded', step, reviewer: v.reviewer, verdict: v.verdict, treeSha: v.treeSha, baseSha: v.baseSha, ruleHash: v.ruleHash, ...(v.findings ? { findings: v.findings } : {}), artifactId: copy.event.id });
+        appendEvent(job.job, { event: 'verdict.recorded', step, reviewer: v.reviewer, verdict: v.verdict, treeSha: v.treeSha, baseSha: v.baseSha, headSha: v.headSha, ruleHash: v.ruleHash, ...(v.findings ? { findings: v.findings } : {}), artifactId: copy.event.id });
       } catch (e) { say(`${job.repo}: job ${job.job}: verdict on line ${i + 1} not recorded: ${message(e)}`, 'warn'); }
     }
   } catch (e) { say(`${job.repo}: job ${job.job}: verdicts not recorded: ${message(e)}`, 'warn'); }

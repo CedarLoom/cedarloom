@@ -155,6 +155,12 @@ test("run journal: the verdicts a job's reviews wrote are recorded at its end, e
   assert.equal(refused.length, 9, lines.join('\n'));
   assert.ok(['is not the tree of', "is no commit of the job's head", 'does not match its findings', 'no JSON', 'is the gates of no risk level', 'is no ancestor of', 'without control characters', 'not all blank', 'no change to review'].every((why) => refused.some((l) => l.includes(why))), refused.join('\n'));
   assert.deepEqual(tasks().filter((e) => e.job === 'v').length, 1);
+  // A review job certifies only the head it was started on, never a commit it made itself.
+  const r = job('review', { worktree, started: '2026-12-16T10:00:00.000Z', review: true, head: git('rev-parse', 'main').trim() });
+  runStarted(r, 'build', [r]);
+  console.log = () => {};
+  try { assert.ok(runEnded(r, ended('review'), false)); } finally { console.log = log; }
+  assert.equal(readJournal('review').events.filter((e) => e.event === 'verdict.recorded').length, 0);
 });
 
 test('run journal: a verdicts file the journal cannot copy leaves the job its end and its tasks.jsonl row', () => {

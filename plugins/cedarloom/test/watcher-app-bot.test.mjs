@@ -191,7 +191,8 @@ esac
   //    the same process still merges App PR #12 even though the fake API now fails any second GET /app request.
   failAfterFirst = true;
   writeFileSync(prsFile, JSON.stringify([prObj(10, 'app/cedar-app'), prObj(11, 'app/other-app')]));
-  writeFileSync(join(watcherDir, 'jobs.json'), '[]');
+  // The App's pull requests come from ended routine build jobs, which no review gate holds.
+  writeFileSync(join(watcherDir, 'jobs.json'), JSON.stringify([10, 12].map((n) => ({ job: `b${n}`, sessionProvider: provider, repo: 'o/r', pr: n, branch: `feat/${n}`, started: '2026-12-01T00:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: 'routine' } }))));
   const secondPr = JSON.stringify([prObj(12, 'app/cedar-app')]);
   const first = await runCycle(
     `mem.green.set('o/r#10', { head: ${JSON.stringify(HEAD)}, since: 0 }); mem.alerted.set('o/r', Date.now());`,
@@ -240,10 +241,11 @@ esac
     workers: { tokens: { github: { app: { client: CLIENT, key: { file: keyFile } } } } },
     watch: { repos: { 'o/r': { path: clone } } },
   }));
+  const routine = { build: { candidates: [] }, risk: 'routine' };
   const closing = [
-    { job: 'c10', sessionProvider: provider, repo: 'o/r', pr: 10, issue: 31, branch: 'feat/10', started: '2026-12-01T00:00:00Z', agent: 'claude', handled: true },
-    { job: 'c13', sessionProvider: provider, repo: 'o/r', pr: 13, issue: 32, branch: 'feat/13', started: '2026-12-01T00:00:00Z', agent: 'claude', handled: true },
-    { job: 'c14', sessionProvider: provider, repo: 'o/r', pr: 14, issue: 33, branch: 'feat/14', started: '2026-12-01T00:00:00Z', agent: 'claude', handled: true, closesIssue: true },
+    { job: 'c10', sessionProvider: provider, repo: 'o/r', pr: 10, issue: 31, branch: 'feat/10', started: '2026-12-01T00:00:00Z', agent: 'claude', handled: true, role: routine },
+    { job: 'c13', sessionProvider: provider, repo: 'o/r', pr: 13, issue: 32, branch: 'feat/13', started: '2026-12-01T00:00:00Z', agent: 'claude', handled: true, role: routine },
+    { job: 'c14', sessionProvider: provider, repo: 'o/r', pr: 14, issue: 33, branch: 'feat/14', started: '2026-12-01T00:00:00Z', agent: 'claude', handled: true, closesIssue: true, role: routine },
   ];
   writeFileSync(join(watcherDir, 'jobs.json'), JSON.stringify(closing));
   writeFileSync(prsFile, JSON.stringify([prObj(10, 'app/cedar-app'), prObj(13, 'me'), prObj(14, 'app/cedar-app')]));

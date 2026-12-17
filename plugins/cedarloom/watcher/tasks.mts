@@ -19,7 +19,7 @@ export type Span = { start: string; end: string | null };
 // A wait's time: from its start to its end.
 export type Interval = { from: string; to: string };
 // Only a worker's ended event joins a task: a scheduled run, or a job of any other kind, opens no pull request of its own.
-const KINDS = ['build', 'follow-up', 'conflict', 'fix'] as const;
+const KINDS = ['build', 'follow-up', 'conflict', 'review', 'fix'] as const;
 type Kind = (typeof KINDS)[number];
 type Lead = 'schedule';
 type Findings = { blocking: number; important: number; minor: number };
