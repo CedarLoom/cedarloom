@@ -3,7 +3,7 @@ packages:
 
 # One version per dependency across the workspace; packages refer to it as "catalog:".
 catalog:
-  "@biomejs/biome": 2.6.10
+  "@biomejs/biome": 2.6.11
   "@fastify/helmet": 13.2.1
   "@fastify/swagger": 9.10.0
   "@axe-core/playwright": 4.14.1
@@ -21,7 +21,7 @@ catalog:
   fastify: 5.12.9
   fastify-type-provider-zod: 7.0.0
   jscpd: 5.4.3
-  knip: 6.55.0
+  knip: 6.56.0
   lefthook: 2.3.2
   lucide-react: 1.91.0
   oxlint: 1.97.0

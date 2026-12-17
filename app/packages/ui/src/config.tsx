@@ -33,11 +33,7 @@ type RowStep =
   | { failed: string };
 
 type BatchStep =
-  | 'idle'
-  | 'confirming'
-  | 'sending'
-  | { saved: number; findings: Finding[] }
-  | { failed: string; findings: Finding[] };
+  'idle' | 'confirming' | 'sending' | { saved: number; findings: Finding[] } | { failed: string; findings: Finding[] };
 
 // cedarloom config compare writes a fix as a command of one of these programs, else as what to do in words.
 const PROGRAMS = new Set(['agy', 'cedarloom', 'claude', 'codex', 'git', 'opencode']);
