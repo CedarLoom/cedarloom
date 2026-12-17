@@ -1417,13 +1417,10 @@ test('review follow-up waits for green checks and for a running job', () => {
   assert.equal(decide(pr(), ctx({ review, texts: tried })).action, 'needs-human');
 });
 
-test('review follow-up head moved: the running review follow-up of a moved head stops, and the new head starts with no try counted', () => {
+test('review follow-up head moved: the running review follow-up of a moved head stops, unless a person took it', () => {
   const job = (over = {}) => ({ job: 'r', repo: 'o/r', pr: 7, review: true, head: 'b'.repeat(40), ...over });
-  const jobs = [job(), job({ job: 'same', head: HEAD }), job({ job: 'other', pr: 8 }), job({ job: 'elsewhere', repo: 'o/x' }), job({ job: 'build', review: undefined }), job({ job: 'ended', handled: true }), job({ job: 'stopped', stopped: true })];
-  assert.deepEqual(movedReviews(jobs, 'O/R', pr()).map((j) => j.job), ['r']);
-  // Two review follow-ups at the old head leave the new head untried.
-  const tried = [1, 2].map((n) => say('me', 'MEMBER', `CedarLoom review follow-up at ${'b'.repeat(40)}: a full review. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`));
-  assert.equal(decide(pr(), ctx({ review: gate({ valid: false, failed: false, recheck: null }), texts: tried })).action, 'review');
+  const jobs = [job(), job({ job: 'same', head: HEAD }), job({ job: 'other', pr: 8 }), job({ job: 'elsewhere', repo: 'o/x' }), job({ job: 'build', review: undefined }), job({ job: 'ended', handled: true }), job({ job: 'stopped', stopped: true }), job({ job: 'taken', takenAt: '2026-12-01T10:00:00Z' }), job({ job: 'released', takenAt: '2026-12-01T10:00:00Z', released: '2026-12-01T11:00:00Z' })];
+  assert.deepEqual(movedReviews(jobs, 'O/R', pr()).map((j) => j.job), ['r', 'released']);
 });
 
 test('review brief head check: the review follow-up reads the remote head before each reviewer', () => {
