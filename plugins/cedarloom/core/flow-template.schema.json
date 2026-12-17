@@ -64,6 +64,7 @@
         "risk-classes",
         "ready-check",
         "stale-check",
+        "behavior-free",
         "wait-checks",
         "threads-list",
         "review-prep",

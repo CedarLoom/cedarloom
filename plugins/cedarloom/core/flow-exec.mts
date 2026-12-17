@@ -8,6 +8,7 @@ import {
   FlowValidationError,
   nextStep,
   TRANSITION_OUTCOMES,
+  templateAt,
   validateFlowTemplate,
   type AgentFlowStep,
   type FanOutFlowStep,
@@ -592,7 +593,8 @@ export async function executeFlow(rawTemplate: unknown, opts: ExecuteFlowOptions
   if (opts.limiter !== undefined && opts.maxWorkers !== undefined) {
     throw new FlowValidationError('specify either limiter or maxWorkers, not both');
   }
-  const template = validateFlowTemplate(rawTemplate, opts.validate);
+  // A run follows the steps of its risk class: an approved outcome skips a recheck or a review only where stepAt allows it.
+  const template = templateAt(validateFlowTemplate(rawTemplate, opts.validate), opts.validate?.risk, opts.validate?.baseFloor);
   const limiter = opts.limiter ?? new WorkerLimiter(opts.maxWorkers ?? 16);
   const resources: RunResources = {
     usedWorkspaces: new Set<string>(),

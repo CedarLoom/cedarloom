@@ -4,7 +4,7 @@
 // recheck step at recheck never or without fix rounds. Review 0 also leaves out the security review, fix and recheck, as review.mts refuses
 // them. Each transition to such a step goes to that step's approved target, else its ok target; steps no transition reaches then drop.
 // Every kept step must still reach an end, and the plan is checked as 0010's dominance rule asks for that risk class.
-import { type Flow, FLOW, type FlowStep, type FlowTemplate, FlowValidationError, type Gate, effectiveGateFor, fixAt, planHashOf, type Points, type Risk, verifyWriteDominance } from './flow.mts';
+import { type Flow, FLOW, type FlowStep, type FlowTemplate, FlowValidationError, type Gate, effectiveGateFor, planHashOf, skipsReview, stepAt, type Points, type Risk, verifyWriteDominance } from './flow.mts';
 
 export type FlowPlan = {
   template: string;
@@ -18,8 +18,9 @@ export type FlowPlan = {
   steps: FlowStep[];
 };
 
-// Whether a step runs under gate.
-function runs(step: FlowStep, gate: Gate): boolean {
+// Whether a step runs in a run of risk under gate.
+function runs(step: FlowStep, risk: Risk, gate: Gate): boolean {
+  if (step.kind === 'script' && step.scriptId === 'behavior-free') return skipsReview(risk, gate);
   if (step.role === 'spec' || (step.kind === 'gate' && step.gateKind === 'spec')) return gate.spec;
   if (step.role === 'review') return gate.review > 0;
   if (step.role === 'securityReview') return gate.securityReview;
@@ -33,18 +34,18 @@ function runs(step: FlowStep, gate: Gate): boolean {
 export function compileFlow(template: FlowTemplate, flow: Flow, risk: Risk): FlowPlan {
   const own = effectiveGateFor(template, risk, flow);
   const gate: Gate = own.review === 0 ? { ...own, fixRounds: 0, recheck: 'never', securityReview: false } : own;
-  const byId = new Map(template.steps.map((s) => [s.id, fixAt(s, gate.recheck)]));
+  const byId = new Map(template.steps.map((s) => [s.id, stepAt(s, risk, gate)]));
   // The step a transition to id lands on: id itself when it runs, else where it passes the run on.
   const landing = (id: string, seen: string[] = []): string => {
     const step = byId.get(id);
     if (!step) throw new FlowValidationError(`unknown transition target ${id}`);
-    if (runs(step, gate)) return id;
+    if (runs(step, risk, gate)) return id;
     if (seen.includes(id)) throw new FlowValidationError(`steps ${seen.join(', ')} pass the run on in a circle at ${risk}`);
     const on = step.kind === 'terminal' ? undefined : (step.transitions.approved ?? step.transitions.ok);
     if (on === undefined) throw new FlowValidationError(`step ${id} cannot be left out at ${risk}: it has no approved or ok transition`);
     return landing(on, [...seen, id]);
   };
-  const kept = [...byId.values()].filter((s) => runs(s, gate)).map((s): FlowStep => (s.kind === 'terminal' ? s : { ...s, transitions: Object.fromEntries(Object.entries(s.transitions).map(([outcome, to]) => [outcome, landing(to)])) }));
+  const kept = [...byId.values()].filter((s) => runs(s, risk, gate)).map((s): FlowStep => (s.kind === 'terminal' ? s : { ...s, transitions: Object.fromEntries(Object.entries(s.transitions).map(([outcome, to]) => [outcome, landing(to)])) }));
   const entry = landing(template.entry);
   const reached = new Set([entry]);
   for (const id of reached) {

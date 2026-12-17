@@ -25,4 +25,4 @@ Check, as far as the transcript shows them:
 - no refused tool call retried in another form, and no question asked while away (Safe by default);
 - each check reported as passed, failed or not run (Verify in proportion).
 
-A routine, behavior-free change may skip the review. Name the first rule broken in the reason, by its section or step name.
+A routine change that `behavior-free.mts` passed, without a security review, may skip the review; a code change, comments and renames included, may not. Name the first rule broken in the reason, by its section or step name.
