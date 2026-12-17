@@ -10,7 +10,7 @@
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, statfsSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { appBotLogin, configuredApp, jobContainers, program, readJob, removeContainers, RESULT, running as workerRuns, startTime } from '../providers/session/plain.mts';
@@ -1715,9 +1715,9 @@ function takenRuns(target: string, key: string) {
 }
 
 // The git of job's worktree, with its hooks and command-running config off (hookFreeGit) and pinned to the worktree and its git folder
-// (GIT_DIR, GIT_WORK_TREE), as cleanup's is. Refuses a worktree whose git works elsewhere by a core.worktree, a .git file or a commondir
+// (GIT_DIR, GIT_WORK_TREE), as salvage's is. Refuses a worktree whose git works elsewhere by a core.worktree, a .git file or a commondir
 // a worker wrote: its top folder must be the worktree, and its git folder the worktree's own .git folder or a linked worktree of the
-// repository's clone (cloneDir), whose gitdir file names the worktree back.
+// repository's clone (cloneDir, whose common git folder git names), whose gitdir file names the worktree back, also as a relative path.
 function worktreeGit(job: Job, worktree: string) {
   if (!lstatSync(worktree).isDirectory()) throw new Error(`its worktree ${worktree} is no folder`);
   const top = realpathSync.native(worktree);
@@ -1728,8 +1728,9 @@ function worktreeGit(job: Job, worktree: string) {
   const dir = at('--git-dir'), common = at('--git-common-dir');
   const linked = () => {
     try {
-      const clone = realpathSync.native(join(cloneDir(job.repo, watchEntries(loader([]).watch).get(job.repo.toLowerCase())?.[1]), '.git'));
-      return common === clone && dirname(dir) === join(clone, 'worktrees') && realpathSync.native(readFileSync(join(dir, 'gitdir'), 'utf8').trim()) === own;
+      // The clone's own git names its common folder: a watch path can be a linked worktree or a subfolder of a checkout.
+      const clone = realpathSync.native(hookFreeGit(cloneDir(job.repo, watchEntries(loader([]).watch).get(job.repo.toLowerCase())?.[1]))('rev-parse', '--path-format=absolute', '--git-common-dir').trim());
+      return common === clone && dirname(dir) === join(clone, 'worktrees') && realpathSync.native(resolvePath(dir, readFileSync(join(dir, 'gitdir'), 'utf8').trim())) === own;
     } catch { return false; }
   };
   if (!(dir === own && common === own) && !linked()) throw new Error(`its git folder ${dir} is neither its own .git folder nor a worktree of the repository's clone`);
@@ -1739,7 +1740,7 @@ function worktreeGit(job: Job, worktree: string) {
 // `handback <owner/repo#n> [--push | --discard] [--summary <text>]`: hands a task a person took back to the watcher, which goes on from
 // the job's status: releases every open claim matching its keys (claim.released, reason handback, with the summary). --push first
 // pushes the worktree's head to the job's branch, never forced and without tags; --discard first checks out, detached, the head of that
-// branch origin holds and removes the worktree's untracked files. Either one waits for the take's stop to be confirmed (taken), runs
+// branch origin holds and removes the worktree's untracked files. Either one refuses until the take's stop is confirmed (taken), runs
 // the worktree's own git (worktreeGit), and only once every fetch and push URL of its origin names the job's repository, which it then
 // pushes to or fetches from by URL. Refuses a task not taken; a push or reset that fails leaves the claim.
 function handbackCommand(args: string[]) {

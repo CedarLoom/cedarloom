@@ -2576,9 +2576,10 @@ test('cli: take and handback record generation-fenced claims in the run journal 
 
 // A taken task o/r#5 whose job, of the plain provider with its job folder gone, works in worktree wt on branch feat/5-x. wt's origin
 // git@github.com:o/r.git reaches by ssh (core.sshCommand in GIT_CONFIG_GLOBAL) the bare repository o/r.git in home, whose feat/5-x is
-// wt's first commit (first). released() reads the claim.released events of the take.
-function handedBack() {
-  const { home, cli: plain } = setup('{}\n');
+// wt's first commit (first). released() reads the claim.released events of the take. linked: wt is instead a worktree, detached and with
+// a relative gitdir, of the clone the user config's watch entry names.
+function handedBack(linked = false) {
+  const { home, file, cli: plain } = setup('{}\n');
   const git = (dir, ...args) => {
     const out = spawnSync('git', ['-C', dir, '-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' });
     assert.equal(out.status, 0, out.stderr);
@@ -2586,14 +2587,19 @@ function handedBack() {
   };
   const bare = (name) => { const path = join(home, name); mkdirSync(path, { recursive: true }); git(path, 'init', '-q', '--bare'); return path; };
   const origin = bare('o/r.git');
+  const repo = join(home, linked ? 'clone' : 'wt');
+  mkdirSync(repo);
+  git(repo, 'init', '-q', '-b', 'feat/5-x');
+  writeFileSync(join(repo, 'a.txt'), '1\n');
+  git(repo, 'add', 'a.txt');
+  git(repo, 'commit', '-qm', 'a');
+  git(repo, 'push', '-q', origin, 'feat/5-x');
+  git(repo, 'remote', 'add', 'origin', 'git@github.com:o/r.git');
   const wt = join(home, 'wt');
-  mkdirSync(wt);
-  git(wt, 'init', '-q', '-b', 'feat/5-x');
-  writeFileSync(join(wt, 'a.txt'), '1\n');
-  git(wt, 'add', 'a.txt');
-  git(wt, 'commit', '-qm', 'a');
-  git(wt, 'push', '-q', origin, 'feat/5-x');
-  git(wt, 'remote', 'add', 'origin', 'git@github.com:o/r.git');
+  if (linked) {
+    git(repo, '-c', 'worktree.useRelativePaths=true', 'worktree', 'add', '-q', '--detach', wt, 'feat/5-x');
+    writeFileSync(file, JSON.stringify({ watch: { repos: { 'o/r': { path: repo } } } }));
+  }
   const ssh = join(home, 'ssh');
   writeFileSync(ssh, `#!/bin/sh\nfor last; do :; done\ncd '${home}' && eval "exec git \${last#git-}"\n`, { mode: 0o755 });
   const gitConfig = join(home, 'gitconfig');
@@ -2639,6 +2645,14 @@ test('cli: handback push: handback records its summary and pushes nothing; --pus
   assert.equal(pushed.status, 0, pushed.stderr);
   assert.equal(s.git(s.origin, 'rev-parse', 'feat/5-x'), local);
   assert.equal(s.released().length, 2);
+});
+
+test('cli: handback linked worktree: --discard resets a worktree of the watched clone', () => {
+  const s = handedBack(true);
+  writeFileSync(join(s.wt, 'a.txt'), '2\n');
+  const out = s.cli('handback', 'o/r#5', '--discard');
+  assert.equal(out.status, 0, out.stderr);
+  assert.equal(readFileSync(join(s.wt, 'a.txt'), 'utf8'), '1\n');
 });
 
 test('cli: handback discard: --discard resets the worktree to the head origin holds, and refuses together with --push', () => {
