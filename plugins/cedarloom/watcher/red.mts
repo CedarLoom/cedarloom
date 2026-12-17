@@ -188,7 +188,7 @@ export function fixRed(repo: string, base: string, oid: string, clone: () => str
   // The issue first: the brief names it, so the fix's pull request closes it.
   const n = issue({ branch });
   queue(poll, { repo, work: 'red', at, number: n, title: `${base} red at ${oid.slice(0, 7)}` }, (hold) => {
-    const room = admitted(poll, { build, fix: true });
+    const room = admitted(poll, { build, fix: true, risk: 'critical' });
     if (!room.fits) {
       poll.redWaits.add(repo.toLowerCase());
       return hold(`${red}, the fix waits: ${room.line}`);

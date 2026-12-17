@@ -483,7 +483,7 @@ export function redBrief({ repo, base, oid, checks, branch, issue, workflow }: {
     `- ${CHECKS}`,
     `- ${CONTAINER}`,
     `- Open a pull request into \`${base}\` from \`${branch}\` with \`gh pr create\`, titled by the repository's conventions. Its body names the failed check, the cause, the fix and the risk class, and holds \`Closes #${issue}\`.`,
-    `- Any fix, a critical one too, merges on green through the watcher. One on the owner's paths merges without the owner only at the head your worktree holds when you end, with every check that fails on \`${base}\` passing on it: push nothing else.`,
+    `- The watcher reviews the fix as critical work once it is green, and its fix follow-ups fix the findings; it merges once the review passes. One on the owner's paths merges without the owner only at the head your worktree or those follow-ups leave, with every check that fails on \`${base}\` passing on it: push nothing else.`,
     `- Wait for the checks of your push with \`node ${WAIT_SCRIPT} <number> -R ${repo}\`, which prints only the failed checks, and end once they are green. A check that turns red: give its name as \`reason\` in the result file and end; the watcher follows it up.`,
     `- End the pull request body and each comment you post with an empty line and \`${AGENT_LINE}\`.`,
     `- Last, write \`.cedarloom/result.json\` in the worktree: \`{"pr": "<url>", "summary": "<what you did>", "question": null, "reason": null, "rerun": null}\`. A question you need answered goes in \`question\` as ${QUESTION_SHAPE}, and you end. A reason you gave up goes in \`reason\`.`,
@@ -511,7 +511,7 @@ export function fixesBots(fix: Record<Risk, boolean>, critical: boolean, issue: 
 // makes a pull request that would merge wait, all but the watcher's own fixes (one by self from redFixes, the branches of the watcher's
 // red fix jobs of the repository), an adopted fix (adoptedRed, by self or a code owner) or one whose head holds the red commit (contains) and whose checks pass every check that fails there (defaultHead.failed); redHeads: the heads the watcher's red fix jobs left; threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed
 // commits and a commit of the pull request has no verified signature; fixBots: whether follow-ups fix the review bots' findings at the
-// pull request's risk class (reviewBots.fix). followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. noTries: the count comments of its follow-ups whose worker ended quickly, by the watcher's own record, null where they cannot be read. ownerAsk: the repository's level, strict where not given. review: reads the review gate of an elevated or critical pull request of the watcher (poll.mts reviewGate), null where none holds it; read only once nothing else holds its merge, never for the watcher's own fix job of a red default branch. approved: whether the owner approved the owner gate of a head (`cedarloom gate approve`), which decides a pull request with the needsHuman label at that head as one without it, except that a hold handing it to the owner waits without a word. The watcher never resolves a
+// pull request's risk class (reviewBots.fix). followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. noTries: the count comments of its follow-ups whose worker ended quickly, by the watcher's own record, null where they cannot be read. ownerAsk: the repository's level, strict where not given. review: reads the review gate of an elevated or critical pull request of the watcher (poll.mts reviewGate), null where none holds it; read only once nothing else holds its merge; the watcher's own fix job of a red default branch is critical work, so its gate is the critical one. approved: whether the owner approved the owner gate of a head (`cedarloom gate approve`), which decides a pull request with the needsHuman label at that head as one without it, except that a hold handing it to the owner waits without a word. The watcher never resolves a
 // review thread itself. At bypass a pull request without needs-human never gets
 // it here: a safety stop gets one more follow-up, and what would go to the owner after it leaves the pull request open (no merge
 // while it holds), said once per head.
@@ -769,10 +769,10 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
   const fix = !red ? null : workerFix || adopted ? 'own' : covers ? 'checks' : null;
   if (red && !fix) return { action: 'wait', reason: `${c.defaultBranch} is red at ${c.defaultHead?.oid.slice(0, 7)}, only its fix merges` };
   // An elevated or critical pull request of the watcher needs valid verdicts for its head (review), read once nothing else holds its
-  // merge; the watcher's own fix job of a red default branch merges without them, an adopted fix or one that only covers its checks not. A review follow-up gives them, and its findings start a fix follow-up,
+  // merge, a fix of a red default branch too. A review follow-up gives them, and its findings start a fix follow-up,
   // at most fixRounds of them. Only the watcher's own comments count: the findings its review worker posted at this head, and its count
   // comments, less those of workers that ended quickly (noTries).
-  const review = fix === 'own' && workerFix ? null : c.review?.() ?? null;
+  const review = c.review?.() ?? null;
   const gate = review?.standing;
   if (review && gate && !gate.valid) {
     const head = pr.headRefOid;
