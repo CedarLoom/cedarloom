@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.20.0](https://github.com/CedarLoom/app/compare/v0.19.0...v0.20.0) (2026-12-17)
+
+
+### Features
+
+* **app:** stream run and proposal changes from GET /api/events ([#484](https://github.com/CedarLoom/app/issues/484)) ([aece0ed](https://github.com/CedarLoom/app/commit/aece0ed1552be2230c7ac9e9b3727fef6001b774))
+* **ui:** row actions and action input in extension views ([#489](https://github.com/CedarLoom/app/issues/489)) ([1bafcb7](https://github.com/CedarLoom/app/commit/1bafcb7cd3dc4b7f976d460fccec0a57f2681b5a))
+* **ui:** show the revert rate per period on the flow view ([#481](https://github.com/CedarLoom/app/issues/481)) ([8406491](https://github.com/CedarLoom/app/commit/8406491550682bce0481ab6e22c64e026de16b65))
+
 ## [0.19.0](https://github.com/CedarLoom/app/compare/v0.18.0...v0.19.0) (2026-12-17)
 
 
