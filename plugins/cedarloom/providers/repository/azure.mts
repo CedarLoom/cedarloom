@@ -1383,13 +1383,13 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       const t = targetOf(repo);
       const id = validateId(n, 'pull request');
       const res = reqCachedJson<{ value?: AzureThread[] }>(`${t.gitApi}/pullrequests/${id}/threads?api-version=${API_VERSION}`, cached);
-      const posts: Post[] = [];
+      const posts: (Post & { thread: string })[] = [];
       for (const th of res.value ?? []) {
         if (th.isDeleted) continue;
         const url = `${t.repoWeb}/pullrequest/${id}?_a=overview&discussionId=${th.id}`;
         for (const c of th.comments ?? []) {
           if (c.isDeleted || isSystemComment(c)) continue;
-          posts.push({ author: identityLogin(c.author), association: 'NONE', body: c.content ?? '', at: c.publishedDate ?? th.publishedDate ?? '', url });
+          posts.push({ author: identityLogin(c.author), association: 'NONE', body: c.content ?? '', at: c.publishedDate ?? th.publishedDate ?? '', url, thread: String(th.id) });
         }
       }
       return posts.sort((a, b) => a.at.localeCompare(b.at));
