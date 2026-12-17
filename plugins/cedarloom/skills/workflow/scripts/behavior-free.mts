@@ -10,7 +10,7 @@
 // The verdict holds as far as the checkout does: a runner that must hold against the worker passes a base it read from the provider.
 // A routine change it passes skips the review (skills/workflow/SKILL.md, builtin/default).
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
-import { extname, join } from 'node:path';
+import { extname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveConfig } from '../../../core/config.mts';
 import { hookFreeGit } from '../../../core/git.mts';
@@ -25,20 +25,35 @@ const STEERING_NAMES = [...OWNER_ONLY_NAMES, 'skills', 'agents', 'commands', 're
 const STEERING_FILE = /^(?:agents|claude|gemini|skill|copilot-instructions)(?:[.-][^/]*)?\.[a-z]+$|^(?:changelog|changes|history|news|release[-_ ]?notes|releases?)(?:[-_. ][^/]*)?$/i;
 
 const isProse = (path: string) => PROSE.has(extname(path).toLowerCase());
-const fileName = (path: string) => path.normalize('NFKC').split('/').at(-1) ?? '';
+// One fold for the path tests, as the merge gate folds: a checkout on macOS or Windows opens .Claude and a long s as .claude and s.
+const fold = (path: string) => path.normalize('NFKC').toUpperCase().toLowerCase();
+const fileName = (path: string) => path.split('/').at(-1) ?? '';
+// Text with a NUL or a byte sequence that is no UTF-8 (read as U+FFFD) is no plain prose.
+const plainText = (text: string) => !text.includes('\0') && !text.includes('\uFFFD');
 type Tree = [string, () => string][];
 
 // Whether path is text agents or tools follow, or under sensitivePaths, also through the links of tree ([path, read] pairs).
 function follows(path: string, sensitivePaths: readonly string[], tree: Tree): boolean {
-  return STEERING_FILE.test(fileName(path)) || ownerOnly({ merge: { ownerOnlyPaths: [...OWNER_ONLY, ...sensitivePaths], ownerOnlyNames: STEERING_NAMES } }, [path], tree).length > 0;
+  return STEERING_FILE.test(fileName(path).normalize('NFKC')) || ownerOnly({ merge: { ownerOnlyPaths: [...OWNER_ONLY, ...sensitivePaths], ownerOnlyNames: STEERING_NAMES } }, [path], tree).length > 0;
 }
 
-// Why path, a file the change touches, is not behavior-free, or null. named: whether a file other than plain prose names it.
+// Whether a link of the checkout at link with target leads to path or a folder above it; one leaving the checkout may lead anywhere.
+function reaches(link: string, target: string, path: string): boolean {
+  if (target.startsWith('/')) return true;
+  const at = posix.normalize(posix.join(posix.dirname(link), target)).replace(/\/$/, '');
+  return at === '.' || at === '..' || at.startsWith('../') || fold(path) === fold(at) || fold(path).startsWith(`${fold(at)}/`);
+}
+
+// Why path, a file the change touches, is not behavior-free, or null. named: whether a file other than plain prose names it. tree: the
+// checkout's links, as [path, read target] pairs.
 export function steers(path: string, sensitivePaths: readonly string[], named: (name: string) => boolean, tree: Tree = []): string | null {
-  if (unsafe([path]).length || path.includes('\\') || path.split('/').some((s) => s === '' || s === '.' || s === '..')) return 'a path no command could quote';
+  if (unsafe([path]).length || /[\p{Cf}\\]/u.test(path) || path.split('/').some((s) => s === '' || s === '.' || s === '..')) return 'a path no command could quote';
   if (!isProse(path)) return 'not a prose file';
   if (follows(path, sensitivePaths, tree)) return 'text agents or tools follow, or under sensitivePaths';
-  if (named(fileName(path))) return 'named by another file of the repository, which may read it';
+  const link = tree.find(([at, read]) => reaches(at, read(), path));
+  if (link) return `reached through the link ${escaped(link[0])}`;
+  const name = fileName(path);
+  if ([...new Set([name, name.normalize('NFKC')])].some(named)) return 'named by another file of the repository, which may read it';
   return null;
 }
 
@@ -63,34 +78,42 @@ function main(args: string[]): number {
   const why = new Map<string, string | null>();
   const note = (path: string, reason: string | null) => { if (!why.get(path)) why.set(path, reason); };
   for (const range of [[base, 'HEAD'], ['--cached', base], [base]]) {
-    const raw = git('diff', '--raw', '-z', '--no-renames', '--no-ext-diff', ...range).split('\0');
+    // Every submodule and every file as stored: no ignore setting or diff driver of the checkout hides one.
+    const raw = git('diff', '--raw', '-z', '--no-renames', '--no-ext-diff', '--no-textconv', '--ignore-submodules=none', ...range).split('\0');
     for (let i = 0; i + 1 < raw.length; i += 2) {
       const [oldMode = '', newMode = ''] = (raw[i] ?? '').slice(1).split(' ');
       note(raw[i + 1] ?? '', [oldMode, newMode].every((m) => m === '000000' || m === '100644') ? null : `not a plain file (mode ${oldMode} to ${newMode})`);
     }
-    for (const line of git('diff', '--numstat', '-z', '--no-renames', '--no-ext-diff', ...range).split('\0')) {
+    for (const line of git('diff', '--numstat', '-z', '--no-renames', '--no-ext-diff', '--no-textconv', '--ignore-submodules=none', ...range).split('\0')) {
       const [added, , path] = line.split('\t');
-      if (path) note(path, added === '-' ? 'a binary file' : null);
+      if (path) note(path, added === '-' && isProse(path) ? 'a binary file' : null);
     }
   }
   for (const path of git('ls-files', '-z', '--others', '--exclude-standard').split('\0').filter(Boolean)) {
     const stat = path.endsWith('/') ? undefined : lstatSync(join(top, path));
-    note(path, !stat?.isFile() ? 'not a plain file' : stat.mode & 0o111 ? 'an executable file' : readFileSync(join(top, path)).includes(0) ? 'a binary file' : null);
+    note(path, !stat?.isFile() ? 'not a plain file' : stat.mode & 0o111 ? 'an executable file' : null);
   }
   why.delete('');
+  // Each version a changed file has, committed, staged and in the working tree, must be plain text.
+  for (const [path, kind] of why) {
+    if (kind || !isProse(path)) continue;
+    const versions = [() => git('cat-file', 'blob', `HEAD:${path}`), () => git('cat-file', 'blob', `:${path}`), () => readFileSync(join(top, path), 'utf8')].flatMap((read) => { try { return [read()]; } catch { return []; } });
+    if (!versions.every(plainText)) why.set(path, 'a binary file');
+  }
   if (!why.size) { console.log('no change'); return 1; }
 
   const { sensitivePaths } = resolveConfig({ project: top });
   // The checkout's links, read only when a lookup passes one.
   const tree: Tree = git('ls-files', '-s', '-z').split('\0').filter((e) => e.startsWith('120000 ')).map((e) => {
     const [meta = '', path = ''] = e.split('\t');
-    return [path, () => git('cat-file', 'blob', meta.split(' ')[1] ?? '')];
+    let target: string | undefined;
+    return [path, () => (target ??= git('cat-file', 'blob', meta.split(' ')[1] ?? ''))];
   });
-  // shortcut: names are followed one file deep, and a name another file builds, globs or holds in a binary file is missed; a case seen in a
-// repository asks for a manifest of the files code and instructions read.
+  // shortcut: names are followed one file deep, and a name another file builds or globs is missed; a case seen in a repository asks for a
+  // manifest of the files code and instructions read.
   const named = (name: string) => {
     let out = '';
-    try { out = git('grep', '--untracked', '-I', '-l', '-z', '-i', '-F', '-e', name); } catch (e) { if ((e as { status?: number }).status !== 1) throw e; }
+    try { out = git('grep', '--untracked', '--text', '-l', '-z', '-i', '-F', '-e', name); } catch (e) { if ((e as { status?: number }).status !== 1) throw e; }
     return out.split('\0').some((f) => f && (!isProse(f) || follows(f, sensitivePaths, tree)));
   };
   for (const [path, kind] of why) {

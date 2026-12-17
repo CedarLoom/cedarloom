@@ -41,12 +41,21 @@ test('behavior-free: only plain prose nothing follows, runs or reads is behavior
     ['a\\b.md', /no command could quote/],
     ['docs/a\nb.md', /no command could quote/],
     ["docs/it's.md", /no command could quote/],
+    ['docs/a\u202eb.md', /no command could quote/],
   ];
   for (const [path, why] of refused) assert.match(steers(path, ['docs/private/'], none) ?? '', why, path);
   assert.equal(steers('docs/privateer.md', ['docs/private'], none), null);
   // Through a link of the checkout: CLAUDE.md -> docs/instructions.md.
   assert.match(steers('docs/instructions.md', [], none, [['CLAUDE.md', () => 'docs/instructions.md']]) ?? '', /text agents or tools follow/);
   assert.match(steers('docs/guide.md', [], (name) => name === 'guide.md') ?? '', /named by another file/);
+  // A name as the file system holds it and as NFKC writes it.
+  assert.match(steers('docs/\ufb01le.md', [], (name) => name === '\ufb01le.md') ?? '', /named by another file/);
+  assert.match(steers('docs/\ufb01le.md', [], (name) => name === 'file.md') ?? '', /named by another file/);
+  // Any link of the checkout that leads to the file or a folder above it, or out of the checkout.
+  for (const [link, target] of [['src/entry.mjs', '../docs/guide.md'], ['src/dir', '../docs'], ['CHANGELOG.md', 'docs/guide.md'], ['out', '/etc'], ['up', '../..'], ['root', '.']]) {
+    assert.match(steers('docs/guide.md', [], none, [[link, () => target]]) ?? '', /reached through the link/, link);
+  }
+  assert.equal(steers('docs/guide.md', [], none, [['src/entry.mjs', () => '../docs/other.md']]), null);
 });
 
 test('behavior-free: the script judges every committed, staged, unstaged and untracked change against an ancestor base', (t) => {
@@ -61,11 +70,17 @@ test('behavior-free: the script judges every committed, staged, unstaged and unt
     'src/load.mjs': "import { readFileSync } from 'node:fs';\nreadFileSync('docs/Loaded.md');\n",
     'AGENTS.md': 'Follow @docs/rules.md.\n',
     'cedarloom.json': JSON.stringify({ sensitivePaths: ['docs/secret'] }),
+    // Hides src/load.mjs from a search that skips binary files.
+    '.gitattributes': '*.mjs binary\n',
+    'docs/target.md': '# Target\n',
   };
   for (const [path, text] of Object.entries(files)) writeFileSync(join(repo, path), text);
+  symlinkSync('../docs/target.md', join(repo, 'src', 'entry.mjs'));
   git('add', '-A');
   git('commit', '-qm', 'base');
   git('checkout', '-qb', 'feature');
+  // A checkout setting that would hide a submodule from git diff.
+  git('config', 'diff.ignoreSubmodules', 'all');
   const check = (...args) => { const out = run(repo, '--changed', 'main', ...args); return [out.status, out.stdout]; };
   const reset = () => { git('reset', '-q', '--hard', 'start'); git('clean', '-qfd'); };
 
@@ -92,6 +107,10 @@ test('behavior-free: the script judges every committed, staged, unstaged and unt
     ['docs/run.md: an executable file', () => { writeFileSync(join(repo, 'docs', 'run.md'), 'x\n'); chmodSync(join(repo, 'docs', 'run.md'), 0o755); }],
     ['docs/bin.md: a binary file', () => { writeFileSync(join(repo, 'docs', 'bin.md'), Buffer.from([0x23, 0, 0x01])); git('add', 'docs/bin.md'); git('commit', '-qm', 'bin'); }],
     ['docs/bin.md: a binary file', () => writeFileSync(join(repo, 'docs', 'bin.md'), Buffer.from([0x23, 0, 0x01]))],
+    ['docs/late.md: a binary file', () => { writeFileSync(join(repo, 'docs', 'late.md'), Buffer.concat([Buffer.from('a'.repeat(9000)), Buffer.from([0])])); git('add', 'docs/late.md'); git('commit', '-qm', 'late'); }],
+    ['docs/latin.md: a binary file', () => writeFileSync(join(repo, 'docs', 'latin.md'), Buffer.from([0x41, 0xff, 0xfe, 0x41]))],
+    ['docs/target.md: reached through the link src/entry.mjs', () => writeFileSync(join(repo, 'docs', 'target.md'), 'changed\n')],
+    ['docs/vendor.md: not a plain file (mode 000000 to 160000)', () => { git('update-index', '--add', '--cacheinfo', `160000,${git('rev-parse', 'HEAD').toString().trim()},docs/vendor.md`); git('commit', '-qm', 'submodule'); }],
   ];
   for (const [line, change] of refused) {
     reset();
