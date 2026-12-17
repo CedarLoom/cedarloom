@@ -123,25 +123,24 @@ const jobAt = (job: Job) => `${job.repo}${job.pr === undefined ? ` ${job.branch}
 // Whether job's take is recorded taken, its worker's exit confirmed (stopForTake), by the take runs the poll read.
 const takenStopped = (takes: TakesSnapshot, job: Job, jobs: Job[]) => keysOf(job, jobs).some((k) => Object.hasOwn(takes.claims, k) && takes.runs.some((r) => r.runId === takes.claims[k]!.runId && r.claim.state === 'taken'));
 // Stops the worker of job for its take of generation, and records the claim taken once its exit is confirmed: the stop returned with
-// no container kept running or unread, and its status reads no worker that runs or waits, or its provider no longer knows the job. A claim another caller recorded taken at that
-// generation meanwhile (a poll's finishTake beside `take`) is taken too. Throws while the worker may still run. Returns the worktree its
-// status names, if any.
-function stopForTake(job: Job, generation: number): string | undefined {
-  let worktree: string | undefined;
+// no container kept running or unread, and its status reads no worker that runs or waits, or its provider no longer knows the job. A
+// claim another caller recorded taken at that generation meanwhile (a poll's finishTake beside `take`) is taken too. Throws while the
+// worker may still run. Returns the status it read, if any.
+function stopForTake(job: Job, generation: number): Status | undefined {
+  let s: Status | undefined;
   try {
     const out = provider(job.sessionProvider, 'stop', job.job) as { containers?: { kept?: unknown } };
     const kept = out.containers?.kept;
     if (Array.isArray(kept) && kept.length) throw new Error(`worker ${job.job} stopped, its containers not: ${kept.map(String).join('; ')}`);
-    const s = provider(job.sessionProvider, 'status', job.job) as Status;
+    s = provider(job.sessionProvider, 'status', job.job) as Status;
     if (s.status === 'running' || s.status === 'needs-you') throw new Error(`worker ${job.job} still ${s.status} after its stop`);
-    worktree = s.worktree;
   } catch (e) { if (!missingJob(e)) throw e; }
   const run = claimRun(job.job);
   try { appendEvent(run, { event: 'claim.taken', generation }); } catch (e) {
     const { claim } = reduceRun(run, readJournal(run).events);
     if (claim.state !== 'taken' || claim.generation !== generation) throw e;
   }
-  return worktree;
+  return s;
 }
 // A take that ended between taking and taken, as one that crashed or whose stop failed: its worker stopped and its claim taken now, else
 // tried again on the next poll.
@@ -1667,11 +1666,13 @@ function takeCommand(verb: string, target: string) {
   });
   if ('released' in took) return took;
   // Outside jobs.json's lock: a stop takes up to ten seconds, and the poll that reads the worker's end meanwhile skips it (takeMoved).
-  let worktree: string | undefined;
-  try { worktree = stopForTake(took.job, took.generation); } catch (e) {
+  let s: Status | undefined;
+  try { s = stopForTake(took.job, took.generation); } catch (e) {
     throw new Error(`${target}: taking, worker ${took.job.job} not stopped: ${message(e)}; the watcher stops it at its next poll`);
   }
-  return { task: key, job: took.job.job, state: 'taken', worktree: took.job.worktree ?? worktree ?? null, generation: took.generation };
+  // The session link the provider reports for a worker with its capability link (`take --open` runs its open command).
+  const session = s?.session ?? took.job.session ?? null;
+  return { task: key, job: took.job.job, state: 'taken', worktree: took.job.worktree ?? s?.worktree ?? null, generation: took.generation, session };
 }
 
 const isCancellable = (j: Job) => !j.closed && !j.handled && !j.stopped && !j.outOfTime && !j.ended && !j.stuck;
