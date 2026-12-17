@@ -1918,7 +1918,7 @@ describe('the runs of a task that the CLI cannot show', () => {
   it('task runs: runs no run show for a run id the list printed that a command could take for a flag', async () => {
     const { exec, ran } = fake({
       [LIST]: printed(JSON.stringify({ runs: [listed('--help', { pr: 71 })], unreadable: [] })),
-      'cedarloom --version': printed('0.47.0\n'),
+      'cedarloom capabilities --json': printed('{"version": "0.47.0", "contract": {"major": 1, "minor": 1}}'),
     });
     expect((await taskRuns(exec, task)).ok).toBe(false);
     expect(ran.filter((line) => line.startsWith('cedarloom run show'))).toEqual([]);
