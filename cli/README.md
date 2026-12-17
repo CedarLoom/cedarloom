@@ -20,7 +20,7 @@ A command that needs the plugin while it is not installed names the agent and it
 
 The `--json` documents that CedarLoom/app and the Orca panel read form one contract with a version, `{"major", "minor"}`, which `cedarloom capabilities --json` prints as `contract`. `cli/contract/contract.json` holds the version, and `cli/contract/` a JSON Schema per document, whose `title` names its command. The npm package ships the folder, and the site serves it at `https://cedarloom.github.io/cedarloom/schema/cli/`. A schema lists the fields its readers read; a document may hold more.
 
-- A field removed, renamed or given another type, or an enum that takes fewer values, raises the major.
+- A field removed, renamed or given another type (`null` included), or an enum value added or removed, raises the major: a reader refuses a value its enum lacks.
 - A new document or field raises the minor.
 - A reader accepts a command whose major equals its own and whose minor is at least its own.
 
