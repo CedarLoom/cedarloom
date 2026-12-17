@@ -3,15 +3,14 @@
 // Usage: node scan.mts [--since 24h|7d|30d|all|<n>h|<n>d|<date>] [--agent claude|codex|antigravity] [--project <name>] [--worktree <path>] [--temp <path>] [--hash-projects] [--json] | --help
 import { createHash } from 'node:crypto';
 import { closeSync, constants, createReadStream, type Dirent, fstatSync, openSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { accountHash } from './account.mts';
 import { hookSettings, USAGE_REPO, usageRepo } from '../core/config.mts';
-import { claudeProjects, codexSessions, stateFolder } from '../core/state.mts';
+import { antigravityFolders, claudeProjects, codexSessions, stateFolder } from '../core/state.mts';
 
 const HELP = `Usage scan: counts what your agents used, from the session transcripts of Claude Code in \${CLAUDE_CONFIG_DIR:-~/.claude}/projects,
-each sandboxed job's private home and each cswap session profile's own projects folder, Codex in \${CODEX_HOME:-~/.codex}/sessions and Antigravity in ~/.gemini/antigravity-cli.
+each sandboxed job's private home and each cswap session profile's own projects folder, Codex in \${CODEX_HOME:-~/.codex}/sessions and Antigravity in ~/.gemini/antigravity-cli, both also in each job's private home.
 
 node scan.mts [--since <period>] [--agent <agent>] [--project <name>] [--worktree <path>] [--temp <path>] [--hash-projects] [--json]
   --since          24h, 7d (default), 30d, all, <n>h, <n>d or a date such as 2026-11-01
@@ -79,8 +78,8 @@ const splitSpent = (rows: (Spent | null)[], used: Spent) => {
 };
 const hasTokens = (used: Spent) => TOKENS.some((k) => used[k] > 0);
 
-// Sibling metadata of a Claude Code subagent transcript (agent-<id>.meta.json), read through no link or FIFO.
-function readMeta(file: string): { toolUseId?: unknown; agentType?: unknown } | undefined {
+// A small JSON object file, such as the sibling metadata of a Claude Code subagent transcript (agent-<id>.meta.json), read through no link or FIFO.
+function readObject(file: string): { toolUseId?: unknown; agentType?: unknown; worktree?: unknown } | undefined {
   let fd: number;
   try {
     fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
@@ -474,7 +473,7 @@ async function scan(args: string[], scores: boolean) {
       if (!away.has(session)) {
         for (const { used, tools } of turns.values()) if (used && tools.length) splitSpent(tools, used);
         if (subagent) {
-          const meta = readMeta(`${file.slice(0, -'.jsonl'.length)}.meta.json`);
+          const meta = readObject(`${file.slice(0, -'.jsonl'.length)}.meta.json`);
           if (typeof meta?.toolUseId === 'string') claudeMetaTools.add(meta.toolUseId);
           if (hasTokens(subSpent)) claudeSubagents.push({ session, file, agentId: subAgentId, meta, firstTime: subFirstTime, spent: subSpent });
         }
@@ -640,15 +639,27 @@ async function scan(args: string[], scores: boolean) {
 
   // Antigravity: brain/<conversation>/.system_generated/logs/transcript_full.jsonl, one per conversation, whose database in
   // conversations/ names its workspace. A subagent runs as a conversation of its own and counts as its own session, not marked as a subagent's.
-  const antigravity = join(homedir(), '.gemini', 'antigravity-cli');
-  const conversations = scanned('antigravity') ? entries(join(antigravity, 'brain'), false) : [];
-  const Sqlite = conversations.length ? await sqlite() : undefined;
+  // In each Antigravity folder (antigravityFolders). A job's is read through real folders only (files), as a worker writes it, and its
+  // workspace is the job's worktree, from the host's job record three folders up: the scan opens no database a worker wrote.
+  const [agHome, ...agJobs] = antigravityFolders();
+  const conversations: { root: string; id: string; job: boolean; worktree?: unknown }[] = !scanned('antigravity') ? [] : [
+    ...entries(join(agHome, 'brain'), false).map((id) => ({ root: agHome, id, job: false })),
+    ...agJobs.flatMap((root) => {
+      const worktree = readObject(join(root, '..', '..', '..', 'job.json'))?.worktree;
+      return files(root).sort().flatMap((path) => {
+        const [top, id, ...rest] = path.split(sep);
+        return top === 'brain' && id && rest.join('/') === '.system_generated/logs/transcript_full.jsonl' ? [{ root, id, job: true, worktree }] : [];
+      });
+    }),
+  ];
+  const Sqlite = conversations.some((c) => !c.job) ? await sqlite() : undefined;
+  // By folder and conversation: a job's conversation never stands for the host's of the same id.
   const agTokens = new Map<string, { project: string; session: string; spent: Spent }>();
-  const agSubLinks: { childId: string; row: Usage }[] = [];
-  for (const id of conversations) {
-    const file = join(antigravity, 'brain', id, '.system_generated', 'logs', 'transcript_full.jsonl');
-    if (!Sqlite || !recent(file)) continue;
-    const folder = workspace(Sqlite, join(antigravity, 'conversations', `${id}.db`));
+  const agSubLinks: { child: string; row: Usage }[] = [];
+  for (const { root, id, job, worktree } of conversations) {
+    const file = join(root, 'brain', id, '.system_generated', 'logs', 'transcript_full.jsonl');
+    if (!recent(file)) continue;
+    const folder = job ? (typeof worktree === 'string' ? worktree : undefined) : Sqlite && workspace(Sqlite, join(root, 'conversations', `${id}.db`));
     if (skip('antigravity', folder)) continue;
     const session = name(id);
     const project = folder === undefined ? 'other' : folderOf(folder);
@@ -703,12 +714,12 @@ async function scan(args: string[], scores: boolean) {
           else if (item.skill) activeSkill = item.skill;
           if (item.subagent && typeof step.content === 'string') {
             const child = /"conversationId"\s*:\s*"([\w.:@-]{1,100})"/.exec(step.content)?.[1];
-            if (child) agSubLinks.push({ childId: child, row: item.subagent });
+            if (child) agSubLinks.push({ child: `${root}\0${child}`, row: item.subagent });
           }
         }
       }
     }
-    if (hasTokens(convSpent)) agTokens.set(id, { project, session, spent: convSpent });
+    if (hasTokens(convSpent)) agTokens.set(`${root}\0${id}`, { project, session, spent: convSpent });
   }
 
   // A session's repository: its line in sessions.jsonl, else the one of its last working folder that is still a git work tree.
@@ -726,9 +737,9 @@ async function scan(args: string[], scores: boolean) {
   const shown = (text: string) => (values['hash-projects'] ? createHash('sha256').update(text).digest('hex').slice(0, 12) : text);
   // --project keeps a session whose repository or folder name contains the text, or whose label is the text.
   const kept = (folder: string, repo: string | null) => !filter || [folder, repo].some((n) => n !== null && (n.toLowerCase().includes(filter) || shown(n) === values.project));
-  for (const { childId, row } of agSubLinks) {
-    const child = agTokens.get(childId);
-    if (child && kept(child.project, repoOf(child.session))) addSpent(row, child.spent);
+  for (const { child, row } of agSubLinks) {
+    const found = agTokens.get(child);
+    if (found && kept(found.project, repoOf(found.session))) addSpent(row, found.spent);
   }
   const sorted = <T extends Usage | Tokens>(map: Map<string, T>) => [...map].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).flatMap(([, { agent, project, ...row }]) => {
     const repo = repoOf(row.session);
