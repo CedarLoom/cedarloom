@@ -90,6 +90,7 @@ test('flow: flow-template.schema.json targets real plugin scripts and matches ru
   const expectedScriptIds = [
     'risk-classes',
     'stale-check',
+    'behavior-free',
     'wait-checks',
     'threads-list',
     'review-prep',
@@ -103,6 +104,7 @@ test('flow: flow-template.schema.json targets real plugin scripts and matches ru
   const expectedScripts = {
     'risk-classes': { fixedArgs: [], requiredWriteAccess: 'read-only' },
     'stale-check': { fixedArgs: [], requiredWriteAccess: 'read-only' },
+    'behavior-free': { fixedArgs: [], requiredWriteAccess: 'read-only' },
     'wait-checks': { fixedArgs: [], requiredWriteAccess: 'read-only' },
     'threads-list': { fixedArgs: ['list'], requiredWriteAccess: 'read-only' },
     'review-prep': { fixedArgs: ['run'], requiredWriteAccess: 'read-only' },

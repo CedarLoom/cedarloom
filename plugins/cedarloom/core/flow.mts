@@ -115,6 +115,7 @@ function validateProposalsListArgs(args: readonly string[]): string | null {
 export const STATIC_SCRIPTS = Object.freeze({
   'risk-classes': Object.freeze({ scriptPath: 'skills/workflow/scripts/risk-classes.mts', fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: NO_ARGS }),
   'stale-check': Object.freeze({ scriptPath: 'skills/workflow/scripts/stale.mts', fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS }),
+  'behavior-free': Object.freeze({ scriptPath: 'skills/workflow/scripts/behavior-free.mts', fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS }),
   'wait-checks': Object.freeze({ scriptPath: 'skills/workflow/scripts/wait-checks.mts', fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: NO_ARGS }),
   'threads-list': Object.freeze({ scriptPath: 'skills/workflow/scripts/threads.mts', fixedArgs: Object.freeze(['list']), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: NO_ARGS }),
   'review-prep': Object.freeze({ scriptPath: 'skills/workflow/scripts/review.mts', fixedArgs: Object.freeze(['run']), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS }),
@@ -544,11 +545,19 @@ function isWorkspaceWriter(s: FlowStep): boolean {
   return false;
 }
 
-// A fix step's approved outcome: its round fixed no Blocking finding. Only at recheck blocking may that outcome skip the recheck; at any
-// other recheck it leads where the step's ok outcome leads.
-export function fixAt(step: FlowStep, recheck: Gate['recheck']): FlowStep {
-  if (step.kind === 'terminal' || step.role !== 'fix' || recheck === 'blocking' || step.transitions.approved === undefined || step.transitions.ok === undefined) return step;
-  return { ...step, transitions: { ...step.transitions, approved: step.transitions.ok } };
+// Whether a run of risk under gate may skip its review on the behavior-free script's verdict: a routine run that has a review and no
+// security review, as skills/workflow/SKILL.md step 3 does.
+export const skipsReview = (risk: Risk, gate: Gate): boolean => risk === 'routine' && gate.review > 0 && !gate.securityReview;
+
+const isBehaviorFree = (step: FlowStep): boolean => step.kind === 'script' && step.scriptId === 'behavior-free';
+
+// A step as a run of risk under gate takes it. A fix step's approved outcome means its round fixed no Blocking finding: only at recheck
+// blocking may it skip the recheck. The behavior-free script's approved outcome means the change is behavior-free: only where skipsReview
+// may it skip the review. Elsewhere either outcome leads where the step's ok outcome leads.
+export function stepAt(step: FlowStep, risk: Risk, gate: Gate): FlowStep {
+  if (step.kind === 'terminal' || step.transitions.approved === undefined || step.transitions.ok === undefined) return step;
+  const kept = step.role === 'fix' ? gate.recheck === 'blocking' : isBehaviorFree(step) ? skipsReview(risk, gate) : true;
+  return kept ? step : { ...step, transitions: { ...step.transitions, approved: step.transitions.ok } };
 }
 
 // The gate of risk a run of template gets under floor, the config's flow.gates. A template may only tighten it: a looser value, or routine
@@ -590,8 +599,13 @@ export function verifyWriteDominance(
     }
   }
 
-  const isReview = (s: FlowStep) => s.kind === 'agent' && s.writeAccess === 'read-only' && s.role === 'review';
-  const isRecheck = (s: FlowStep) => s.kind === 'agent' && s.writeAccess === 'read-only' && (s.role === 'recheck' || s.role === 'review');
+  // A behavior-free verdict stands in for the review on its approved outcome only, as a step of its own (VERDICT) between the script and
+  // that outcome's target; it counts as no recheck and no review before a fix.
+  const VERDICT = '#behavior-free';
+  const isVerdict = (s: FlowStep) => s.id.endsWith(VERDICT);
+  const isReview = (s: FlowStep) => s.kind === 'agent' && s.writeAccess === 'read-only' && s.role === 'review' && !isVerdict(s);
+  const isReviewOrVerdict = (s: FlowStep) => isReview(s) || isVerdict(s);
+  const isRecheck = (s: FlowStep) => s.kind === 'agent' && s.writeAccess === 'read-only' && (s.role === 'recheck' || s.role === 'review') && !isVerdict(s);
   const isSecurityReview = (s: FlowStep) => s.kind === 'agent' && s.writeAccess === 'read-only' && s.role === 'securityReview';
   const isGate = (s: FlowStep) => s.kind === 'gate' && s.writeAccess === 'read-only';
 
@@ -599,7 +613,13 @@ export function verifyWriteDominance(
 
   for (const risk of risksToCheck) {
     const gate = effectiveGateFor(template, risk, baseFloor);
-    const view = new Map([...byId].map(([id, s]) => [id, fixAt(s, gate.recheck)]));
+    const view = new Map([...byId].map(([id, s]) => [id, stepAt(s, risk, gate)]));
+    for (const s of [...view.values()]) {
+      if (!isBehaviorFree(s) || s.kind === 'terminal' || s.transitions.approved === undefined || !skipsReview(risk, gate)) continue;
+      const id = `${s.id}${VERDICT}`;
+      view.set(id, { id, kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: s.transitions.approved } });
+      view.set(s.id, { ...s, transitions: { ...s.transitions, approved: id } });
+    }
     for (const w of writers) {
       // Every workspace writer reaching a shipping terminal must pass through a real read-only gate step.
       if (canReach(view, w.id, isShippingTerminal, isGate)) {
@@ -626,7 +646,7 @@ export function verifyWriteDominance(
           throw new FlowValidationError(`dominance (${risk}): fix step ${w.id} can reach a shipping terminal without a read-only recheck step`);
         }
       } else {
-        if (gate.review > 0 && canReach(view, w.id, isShippingTerminal, isReview)) {
+        if (gate.review > 0 && canReach(view, w.id, isShippingTerminal, isReviewOrVerdict)) {
           throw new FlowValidationError(`dominance (${risk}): workspace step ${w.id} can reach a shipping terminal without a read-only review step`);
         }
         if (gate.securityReview && canReach(view, w.id, isShippingTerminal, isSecurityReview)) {

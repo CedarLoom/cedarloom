@@ -70,6 +70,7 @@
       "enum": [
         "risk-classes",
         "stale-check",
+        "behavior-free",
         "wait-checks",
         "threads-list",
         "review-prep",
