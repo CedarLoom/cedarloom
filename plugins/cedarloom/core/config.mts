@@ -39,7 +39,7 @@ import { LEVELS, type LogLevel } from '../watcher/log.mts';
 import { HOURS, MERGE_HOURS } from '../watcher/grade.mts';
 import { HOST_OPEN, limitsOf, OWNER_ASK, ownerAskOf, PRIORITY, sessionOf, SHARED, type Limits, type OwnerAsk, type Priority, type Watch as Watched } from '../watcher/order.mts';
 import { SIZES } from '../skills/workflow/scripts/text-kinds.mts';
-import { FLOW, FLOW_RANGES, GATE_FIELDS, looser, MAX_STEPS, MODEL_ROLES, MONITOR_ROLES, POINT_NAMES, POINTS, RECHECKS, RISKS, POINT_STEP_KINDS, BUILTIN_TEMPLATES, type Conflict, type Flow, type ModelFloor, type PointLayer, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
+import { BYPASSES, FLOW, FLOW_RANGES, GATE_FIELDS, looser, MAX_STEPS, MODEL_ROLES, MONITOR_ROLES, POINT_NAMES, POINTS, RECHECKS, RISKS, POINT_STEP_KINDS, BUILTIN_TEMPLATES, type Conflict, type Flow, type MergeStep, type ModelFloor, type PointLayer, type PointStep, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
 import { configHome, userFolder } from './state.mts';
 
 // A role's grade, weakest first: the grade table maps each to a model and effort per agent.
@@ -144,7 +144,7 @@ const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'extensions', ...REPO_K
 const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
   ...REPO_SETTINGS.filter((k) => !['features', 'readyIssues', 'schedules', 'bench', 'providers', 'labels', 'reviewBots', 'flow'].includes(k)),
-  'flow.followUps', 'flow.defaultTemplate', ...RISKS.flatMap((r) => GATE_FIELDS.map((f) => `flow.gates.${r}.${f}`)),
+  'flow.followUps', 'flow.recheckShare', 'flow.defaultTemplate', ...RISKS.flatMap((r) => GATE_FIELDS.map((f) => `flow.gates.${r}.${f}`)),
   'providers.repository', 'providers.issues', ...Object.keys(LABELS).map((r) => `labels.${r}`), 'reviewBots.logins', ...RISKS.map((r) => `reviewBots.fix.${r}`),
   'bench.suites', 'bench.k', 'bench.maxTokens', 'readyIssues.enabled', 'schedules.enabled', 'schedules.minRoom', 'schedules.spacing', 'schedules.runs',
   ...USER_ONLY, 'priority', ...Object.keys(MONITOR).map((k) => `monitor.${k}`),
@@ -665,9 +665,11 @@ function scheduleErrors(schedules: unknown, path: string, inProject: boolean, ig
 // The errors of flow at path; ignored takes the project config's unknown keys (unknownKeys). Whether a project config's value is
 // tighter is checked against the layers before it on resolving.
 function flowErrors(flow: unknown, path: string, layer: PointLayer, ignored?: string[]): string[] {
-  const bad = unknownKeys(flow, path, ['gates', 'followUps', 'points', 'defaultTemplate'], ignored);
+  const bad = unknownKeys(flow, path, ['gates', 'followUps', 'recheckShare', 'points', 'defaultTemplate'], ignored);
   if (bad.length || !isObject(flow)) return bad;
   const found = flow['followUps'] === undefined || isWhole(flow['followUps'], RANGE.followUps) ? [] : [`${path}.followUps: ${wholeRule(RANGE.followUps)}`];
+  const share = flow['recheckShare'];
+  if (share !== undefined && !(typeof share === 'number' && share >= 0 && share <= 1)) found.push(`${path}.recheckShare: must be a number from 0 to 1`);
   // A cloned repository does not pick the flow its own changes follow.
   const template = flow['defaultTemplate'];
   if (layer === 'project') found.push(...ownerOnly(template, `${path}.defaultTemplate`, true));
@@ -726,11 +728,15 @@ function stepErrors(point: PointName, step: unknown, at: string, layer: PointLay
   const rule: Partial<Record<string, readonly PointLayer[]>> = POINTS[point].kinds;
   if (!rule[kind]?.includes(layer)) return [`${at}.${kind}: ${point} takes no ${kind} step from the ${layer} config${kind === 'run' && layer === 'project' && POINTS[point].runner.startsWith('the watcher') ? '; a cloned repository must not choose a command the watcher runs on this machine' : ''}`];
   if (kind === 'container') return [...unknownKeys(step, at, ['container'], ignored), ...(containerLine(step['container']) ? [] : [`${at}.container: must be ${CONTAINER_RULE}`])];
-  if (kind === 'ext') return [...unknownKeys(step, at, ['ext'], ignored), ...(typeof step['ext'] === 'string' && EXTENSION_PROVIDER.test(step['ext']) ? [] : [`${at}.ext: must be an approved extension's check, <extension id>/<check>`])];
-  const bad = unknownKeys(step, at, ['run', 'files'], ignored);
+  // A merge.before step's own key: its bypass (BYPASSES); only gate.before passes changed files.
+  const merge = point === 'merge.before';
+  const bypass = merge && step['bypass'] !== undefined && !(BYPASSES as readonly unknown[]).includes(step['bypass']) ? [`${at}.bypass: must be one of ${BYPASSES.join(', ')}`] : [];
+  if (kind === 'ext') return [...unknownKeys(step, at, ['ext', ...(merge ? ['bypass'] : [])], ignored), ...bypass, ...(typeof step['ext'] === 'string' && EXTENSION_PROVIDER.test(step['ext']) ? [] : [`${at}.ext: must be an approved extension's check, <extension id>/<check>`])];
+  const bad = unknownKeys(step, at, ['run', ...(point === 'gate.before' ? ['files'] : []), ...(merge ? ['bypass'] : [])], ignored);
   if (bad.length) return bad;
   const { run, files } = step;
   return [
+    ...bypass,
     ...(Array.isArray(run) && typeof run[0] === 'string' && PROGRAM.test(run[0]) && run.every((a) => typeof a === 'string') ? [] : [`${at}.run: must be a list of strings, the first a program's name on PATH`]),
     ...(files === undefined || (isStrings(files) && (files as string[]).length > 0) ? [] : [`${at}.files: must be a non-empty list of git pathspecs`]),
   ];
@@ -758,7 +764,12 @@ function pointsOf(found: { layer: Layer; settings: Record<string, unknown> }[]):
   const before = found.filter(({ layer }) => layer !== 'default').flatMap(({ layer, settings }) => ((at(settings, 'gate', 'before') as RunStep[] | undefined) ?? [])
     .map(({ run, files }) => ({ run, ...(files ? { files } : {}), layer: layer as PointLayer })));
   const conflict = at(found.find(({ layer }) => layer === 'project')?.settings ?? {}, 'followUp', 'conflict') as Conflict | undefined;
-  return { gate: { before }, followUp: { conflict: conflict ? { steps: conflict.steps.map(({ container }) => ({ container })), gate: { container: conflict.gate.container }, layer: 'project' } : null } };
+  const merge = found.filter(({ layer }) => layer !== 'default').flatMap(({ layer, settings }) => ((at(settings, 'merge', 'before') as ({ run?: string[]; ext?: string; bypass?: MergeStep['bypass'] })[] | undefined) ?? [])
+    .map(({ run, ext, bypass }) => ({ ...(run ? { run } : { ext: ext as string }), layer: layer as PointLayer, bypass: bypass ?? 'hold' })));
+  // A run or ext step of step.point from every layer, its fields alone.
+  const steps = (step: string, point: string): PointStep[] => found.filter(({ layer }) => layer !== 'default').flatMap(({ layer, settings }) => ((at(settings, step, point) as ({ run?: string[]; ext?: string })[] | undefined) ?? [])
+    .map(({ run, ext }) => ({ ...(run ? { run } : { ext: ext as string }), layer: layer as PointLayer })));
+  return { gate: { before }, followUp: { conflict: conflict ? { steps: conflict.steps.map(({ container }) => ({ container })), gate: { container: conflict.gate.container }, layer: 'project' } : null }, merge: { before: merge }, review: { before: steps('review', 'before'), findings: steps('review', 'findings') } };
 }
 
 // A checked time's frequency (0 weekly, 1 every 2 weeks, 2 monthly) and its place in its period in minutes, Monday or the 1st first.
@@ -1646,6 +1657,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   };
   const flow: Flow = {
     followUps: flowValue(['followUps'], FLOW.followUps, (value, before) => (value > before ? `is looser than ${String(before)} from the layers before it; a project config may only lower it` : null)),
+    recheckShare: flowValue(['recheckShare'], FLOW.recheckShare, (value, before) => (value > before ? `is looser than ${String(before)} from the layers before it; a project config may only lower it` : null)),
     gates: Object.fromEntries(RISKS.map((risk) => [risk, Object.fromEntries(GATE_FIELDS.map((field) => [field, flowValue(['gates', risk, field], FLOW.gates[risk][field], (value, before) => looser(risk, field, value, before))]))])) as Flow['gates'],
     points: pointsOf(found),
     defaultTemplate: lastOf(owners, ['flow', 'defaultTemplate'], FLOW.defaultTemplate),
@@ -2111,13 +2123,15 @@ function main() {
   console.log(`trustedAuthors: ${list(result.trustedAuthors)}`);
   console.log(`reviewBots: ${list(result.reviewBots.logins)}; fix at ${RISKS.map((r) => `${r} ${result.reviewBots.fix[r] ? 'on' : 'off'}`).join(', ')}`);
   const layerOf = (key: string) => result.sources[`flow.${key}`];
-  console.log(`flow: followUps ${result.flow.followUps} (${layerOf('followUps')})`);
+  console.log(`flow: followUps ${result.flow.followUps} (${layerOf('followUps')}), recheckShare ${result.flow.recheckShare} (${layerOf('recheckShare')})`);
   console.log(`flow.defaultTemplate: ${result.flow.defaultTemplate} (${layerOf('defaultTemplate')})`);
   for (const r of RISKS) console.log(`flow.gates.${r}: ${GATE_FIELDS.map((f) => `${f} ${result.flow.gates[r][f]} (${layerOf(`gates.${r}.${f}`)})`).join(', ')}`);
   const { before } = result.flow.points.gate, { conflict } = result.flow.points.followUp;
   for (const name of POINT_NAMES) {
     const steps = name === 'gate.before' ? before.map((s) => `run ${s.run.map(shown).join(' ')}${s.files ? ` on ${s.files.map(shown).join(' ')}` : ''} (${s.layer})`)
-      : name === 'followUp.conflict' && conflict ? [...conflict.steps.map((s) => `container ${shown(s.container)} (project)`), `gate container ${shown(conflict.gate.container)} (project)`] : [];
+      : name === 'followUp.conflict' && conflict ? [...conflict.steps.map((s) => `container ${shown(s.container)} (project)`), `gate container ${shown(conflict.gate.container)} (project)`]
+      : name === 'merge.before' ? result.flow.points.merge.before.map((s) => `${'run' in s ? `run ${s.run.map(shown).join(' ')}` : `ext ${s.ext}`}, bypass ${s.bypass} (${s.layer})`)
+      : name === 'review.before' || name === 'review.findings' ? result.flow.points.review[name === 'review.before' ? 'before' : 'findings'].map((s) => `${'run' in s ? `run ${s.run.map(shown).join(' ')}` : `ext ${s.ext}`} (${s.layer})`) : [];
     console.log(`flow.points.${name}: ${POINTS[name].wired ? (steps.length ? steps.join('; ') : 'none') : 'not run in this version'}`);
   }
   console.log(`dispatchWorkflows: ${list(result.dispatchWorkflows)}`);
@@ -2288,11 +2302,16 @@ function configSchema(): Schema {
         securityReview: bool('true: a Claude reviewer adds the security review command.', d.flow.gates[r].securityReview),
       }, `The gates of ${r === 'elevated' ? 'an' : 'a'} ${r} change.`)])), 'The review gates per risk class.'),
       followUps: whole(RANGE.followUps, 'The follow-ups a pull request gets before the watcher hands it to you.', d.flow.followUps),
+      recheckShare: { type: 'number', minimum: 0, maximum: 1, default: d.flow.recheckShare, description: 'The most of a pull request\'s changed lines a new head may move and still get a recheck of the moved files in place of a full review.' },
       defaultTemplate: { enum: [...BUILTIN_TEMPLATES], description: 'The flow template a run follows when no rule picks another; the user and local configs set it.', default: d.flow.defaultTemplate },
       points: fields({
         gate: fields({
-          before: { type: 'array', maxItems: MAX_STEPS, items: { ...fields({ run: { type: 'array', minItems: 1, prefixItems: [pattern(PROGRAM, 'A program\'s name on PATH.')], items: { type: 'string' }, description: 'The program and its arguments; the changed files follow.' }, files: { type: 'array', minItems: 1, items: strings, description: 'Git pathspecs of the changed files the step takes; all without it.' } }, 'A run step.'), required: ['run'] }, description: `Checks gate.mts runs in order before the gate on the changed files, the project config's after them; each stops after ${POINTS['gate.before'].timeout} minutes and a failure fails the gate.` },
+          before: { type: 'array', maxItems: MAX_STEPS, items: { ...fields({ run: { type: 'array', minItems: 1, prefixItems: [pattern(PROGRAM, 'A program\'s name on PATH.')], items: { type: 'string' }, description: 'The program and its arguments; the changed files follow.' }, files: { type: 'array', minItems: 1, items: strings, description: 'Git pathspecs of the changed files the step takes; all without it.' } }, 'A run step.'), required: ['run'] }, description: `Checks gate.mts runs in order before the gate on the changed files, the project config's after them; each stops after ${POINTS['gate.before'].timeout / 60} minutes and a failure fails the gate.` },
         }, 'The gate step\'s points.'),
+        merge: fields({
+          before: { type: 'array', maxItems: MAX_STEPS, items: { ...fields({ run: { type: 'array', minItems: 1, prefixItems: [pattern(PROGRAM, 'A program\'s name on PATH.')], items: { type: 'string' }, description: 'The program and its arguments, which reads the merge as JSON on stdin and prints its verdict.' }, ext: pattern(EXTENSION_PROVIDER, 'An approved extension\'s check, <extension id>/<check>.'), bypass: { enum: [...BYPASSES], default: 'hold', description: 'At ownerAsk bypass: hold keeps the pull request open on its hold; merge merges past it and names the step.' } }, 'A run or ext step.'), oneOf: [{ required: ['run'] }, { required: ['ext'] }] }, description: `Checks the watcher runs after its built-in merge checks, the local config's after the user's and the project config's ext steps last; each stops after ${POINTS['merge.before'].timeout} seconds and a failure holds the merge.` },
+        }, 'The merge step\'s points.'),
+        review: fields(Object.fromEntries((['before', 'findings'] as const).map((point) => [point, { type: 'array', maxItems: MAX_STEPS, items: { ...fields({ run: { type: 'array', minItems: 1, prefixItems: [pattern(PROGRAM, 'A program\'s name on PATH.')], items: { type: 'string' }, description: 'The program and its arguments, which reads the review as JSON on stdin and prints its verdict.' }, ext: pattern(EXTENSION_PROVIDER, 'An approved extension\'s check, <extension id>/<check>.') }, 'A run or ext step.'), oneOf: [{ required: ['run'] }, { required: ['ext'] }] }, description: point === 'before' ? `Checks review.mts before runs before the reviewers, whose text goes to them as context; each stops after ${POINTS['review.before'].timeout / 60} minutes. One that fails is a warning, and stops the review of a critical change.` : `Checks review.mts findings runs after the reviewers, which may raise a finding to Important or Blocking, never lower one; each stops after ${POINTS['review.findings'].timeout / 60} minutes. One that fails is a warning, and fails the call for a critical change.` }])), 'The review step\'s points.'),
       }, 'Steps at the flow\'s hook points (core/flow.mts POINTS); followUp.conflict is the project config\'s alone.'),
     }, 'The review gates per risk class, the follow-up cap and the hook points\' steps; a project config may only tighten the gates and add steps.'),
     alerts: bool('false keeps the watcher from reading the repository\'s security alerts.', d.alerts),

@@ -32,7 +32,7 @@ const PASSED = /^\s*(?:\u2714|ok \d|PASS\b)/;
 const SHOWN_LINES = 100;
 // The files whose change a user sees in a view, which call for screenshots (screenshots.md).
 const UI = /\.(?:tsx|jsx|vue|svelte|css|scss|html)$/;
-const GATE_BEFORE_MS = POINTS['gate.before'].timeout * 60_000;
+const GATE_BEFORE_MS = POINTS['gate.before'].timeout * 1000;
 const GATE_MS = 60 * 60_000;
 
 // The whole file behind fd from its start: the gate moved the shared file position to its end.
