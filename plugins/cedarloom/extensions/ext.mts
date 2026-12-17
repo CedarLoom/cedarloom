@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { gitProgram, hookFreeGit } from '../core/git.mts';
+import { POINTS, type PointName } from '../core/flow.mts';
 import { help } from '../core/help.mts';
 import { withLock } from '../core/lock.mts';
 import { stateFolder } from '../core/state.mts';
@@ -903,7 +904,8 @@ async function runExtension(args: string[], rt: Runtime): Promise<void> {
       env: rt.env,
       ...(hasInput ? { hasInput: true, input } : {}),
       ...(point === undefined ? {} : { point }),
-      ...(rt.timeoutMs !== undefined ? { timeoutMs: rt.timeoutMs } : {}),
+      // A check gets its point's timeout (core/flow.mts POINTS); point-step.mts waits longer, so this one kills the check's group.
+      ...(rt.timeoutMs !== undefined ? { timeoutMs: rt.timeoutMs } : point !== undefined && Object.hasOwn(POINTS, point) ? { timeoutMs: POINTS[point as PointName].timeout * 1000 } : {}),
       ...(rt.maxOutputBytes !== undefined ? { maxOutputBytes: rt.maxOutputBytes } : {}),
     });
   } catch (e) {

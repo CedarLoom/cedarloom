@@ -15,6 +15,9 @@ export const MAX_OUTPUT = 64 * 1024;
 // The variables a step keeps; extensions/run.mts keeps the same for extension code.
 const STEP_ENV = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR', 'TZ'];
 const EXT = fileURLToPath(new URL('../extensions/ext.mts', import.meta.url));
+// The time an ext step's runner gets beyond its check's timeout to start and verify the extension: the check's own timeout, which kills
+// its process group, ends first.
+const EXT_MARGIN_MS = 15_000;
 
 export type StepVerdict = { step: string; verdict: 'pass' | 'fail' | 'void'; text: string; ms: number };
 
@@ -61,7 +64,7 @@ export function runStep(point: PointName, step: PointStep, input: unknown, cwd: 
       childEnv = own;
       if (!file) return end('void', `${step.run[0]} not found on PATH`);
     }
-    const r = spawnSync(file, args, { cwd, env: childEnv, input: 'ext' in step ? '' : json, encoding: 'utf8', maxBuffer: MAX_OUTPUT, timeout: POINTS[point].timeout * 1000, killSignal: 'SIGKILL', windowsHide: true });
+    const r = spawnSync(file, args, { cwd, env: childEnv, input: 'ext' in step ? '' : json, encoding: 'utf8', maxBuffer: MAX_OUTPUT, timeout: POINTS[point].timeout * 1000 + ('ext' in step ? EXT_MARGIN_MS : 0), killSignal: 'SIGKILL', windowsHide: true });
     const err = (r.stderr ?? '').trim().split('\n').at(-1) ?? '';
     if (r.error) return end('void', (r.error as NodeJS.ErrnoException).code === 'ETIMEDOUT' ? `ran past ${POINTS[point].timeout} seconds` : (r.error as NodeJS.ErrnoException).code === 'ENOBUFS' ? `printed more than ${MAX_OUTPUT} bytes` : r.error.message);
     if (r.status !== 0) return end('void', `${r.signal ? `ended by ${r.signal}` : `exit ${r.status}`}${err ? `: ${err}` : ''}`);

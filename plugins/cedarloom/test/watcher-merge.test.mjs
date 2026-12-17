@@ -74,6 +74,9 @@ const compared = join(root, 'compared');
 const WORKFLOW = '[{"path":"a.txt","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"},{"path":".github/workflows/ci.yml","previousPath":null,"status":"added","additions":1,"patch":"@@ -0,0 +1 @@\\n+on: push"}]';
 writeFileSync(compared, WORKFLOW);
 const treeFile = join(root, 'tree');
+// #10's comments as the watcher's --jq filter prints them: their count, then one JSON line each; none by default.
+const issueComments = join(root, 'issue-comments');
+writeFileSync(issueComments, '0\n');
 // The tip of o/a's main as GitHub gives it when a merge is decided.
 const baseFile = join(root, 'base');
 writeFileSync(baseFile, MAIN);
@@ -133,6 +136,7 @@ case "$*" in
   "api repos/o/a --jq"*) echo '{"type":"User","id":1}' ;;
   "api repos/o/a/pulls/"*"/requested_reviewers --jq"*) echo '{"users":[],"teams":[]}' ;;
   "api -i repos/o/a/pulls/10/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
+  "api -i repos/o/a/issues/10/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n'; while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${issueComments}' ;;
   *) ;;
 esac
 `, { mode: 0o755 });
@@ -614,28 +618,38 @@ test('watcher merge: merge.before bypass per step: at ownerAsk bypass a step set
   const said = first.gh.indexOf('pr comment 10 -R o/a --body-file -');
   assert.ok(said >= 0 && first.gh[said + 1].startsWith(`input: CedarLoom merge.before held ${head}: run bypass-hold (user): not yet.`), first.gh.join('\n'));
   assert.equal(first.gh.filter((c) => c.startsWith('pr comment')).length, 1, first.gh.join('\n'));
+  // The next poll of the same head reads that comment and posts none.
+  const body = `CedarLoom merge.before held ${head}: run bypass-hold (user): not yet. It stays open while these steps hold, also at ownerAsk bypass.\n\n<!-- cedarloom: agent -->`;
+  writeFileSync(issueComments, `1\n${JSON.stringify({ author: 'me', association: 'OWNER', body, at: new Date().toISOString(), url: 'https://github.com/o/a/pull/10#issuecomment-1' })}\n`);
+  try {
+    const again = gate([10], { files: A_TXT, config });
+    assert.ok(again.lines.includes('o/a#10: not merged: merge.before held by run bypass-hold (user): its hold on this head stands'), again.lines.join('\n'));
+    assert.deepEqual(again.gh.filter((c) => c.startsWith('pr comment')), [], again.gh.join('\n'));
+  } finally { writeFileSync(issueComments, '0\n'); }
   step('bypass-merge', '{"pass":false,"text":"advisory"}');
   const taken = gate([10], { files: A_TXT, config: { ownerAsk: 'bypass', ...points({ run: ['bypass-merge'], bypass: 'merge' }) } });
   assert.ok(taken.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; ownerAsk bypass took the merge past merge.before run bypass-merge (user): advisory')), taken.lines.join('\n'));
 });
 
-test('watcher merge: merge.before cache per head: a verdict is reused for the same head tree, base tip and steps, run again once the steps change, and a step with no verdict holds and runs again', () => {
+test('watcher merge: merge.before cache per head: a verdict is reused for the same head tree, base tip and steps, run again once the steps or the head tree change, and a step with no verdict holds and runs again', () => {
   holdsMain();
   const ran = step('cache-hold', '{"pass":false,"text":"held"}');
-  gate([10], { files: A_TXT, config: points({ run: ['cache-hold'] }) });
-  const held = gate([10], { files: A_TXT, config: points({ run: ['cache-hold'] }) });
-  assert.ok(held.lines.includes('o/a#10: not merged, labelled cl:needs-human: merge.before held by run cache-hold (user): its hold on this head stands'), held.lines.join('\n'));
-  assert.equal(ran().length / 6, 1, ran().join('\n'));
-  gate([10], { files: A_TXT, config: points({ run: ['cache-hold', 'v2'] }) });
-  assert.equal(ran().length / 6, 2, ran().join('\n'));
+  const line = (lines) => lines.find((l) => l.startsWith('o/a#10: not merged'));
+  assert.equal(line(gate([10], { files: A_TXT, config: points({ run: ['cache-hold'] }) }).lines), 'o/a#10: not merged, labelled cl:needs-human: merge.before held by run cache-hold (user): held');
+  assert.equal(line(gate([10], { files: A_TXT, config: points({ run: ['cache-hold'] }) }).lines), 'o/a#10: not merged, labelled cl:needs-human: merge.before held by run cache-hold (user): its hold on this head stands');
+  assert.equal(line(gate([10], { files: A_TXT, config: points({ run: ['cache-hold', 'v2'] }) }).lines), 'o/a#10: not merged, labelled cl:needs-human: merge.before held by run cache-hold v2 (user): held');
   const input = JSON.parse(ran()[0]);
-  assert.deepEqual([input.point, input.repo, input.pr, input.head, input.base, input.files], ['merge.before', 'o/a', 10, tip('feat/7-x'), { ref: 'main', sha: MAIN }, ['a.txt']]);
-  assert.equal(input.tree, git(origin, 'rev-parse', `${tip('feat/7-x')}^{tree}`));
-  const bad = step('cache-bad', 'not json');
-  const once = gate([10], { files: A_TXT, config: points({ run: ['cache-bad'] }) });
-  assert.ok(once.lines.includes('o/a#10: not merged, labelled cl:needs-human: merge.before held by run cache-bad (user): no verdict: its output is no JSON'), once.lines.join('\n'));
-  gate([10], { files: A_TXT, config: points({ run: ['cache-bad'] }) });
-  assert.equal(bad().length / 6, 2, bad().join('\n'));
+  assert.deepEqual(input, { point: 'merge.before', repo: 'o/a', pr: 10, head: tip('feat/7-x'), tree: git(origin, 'rev-parse', `${tip('feat/7-x')}^{tree}`), base: { ref: 'main', sha: MAIN }, files: ['a.txt'] });
+  // A new head with another tree runs the step again.
+  const copy = mkdtempSync(join(root, 'copy-'));
+  git(copy, 'clone', '--quiet', '--branch', 'feat/7-x', origin, '.');
+  writeFileSync(join(copy, 'd.txt'), 'd\n');
+  git(copy, 'add', 'd.txt');
+  git(copy, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '--quiet', '--no-gpg-sign', '-m', 'd');
+  git(copy, 'push', '--quiet', 'origin', 'feat/7-x');
+  assert.equal(line(gate([10], { files: A_TXT, config: points({ run: ['cache-hold'] }) }).lines), 'o/a#10: not merged, labelled cl:needs-human: merge.before held by run cache-hold (user): held');
+  step('cache-bad', 'not json');
+  for (let i = 0; i < 2; i++) assert.equal(line(gate([10], { files: A_TXT, config: points({ run: ['cache-bad'] }) }).lines), 'o/a#10: not merged, labelled cl:needs-human: merge.before held by run cache-bad (user): no verdict: its output is no JSON');
 });
 
 test('watcher merge: step env scrubbed: a merge.before step runs without GH_TOKEN and with an empty gh config folder and no global git config', () => {
