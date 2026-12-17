@@ -491,6 +491,17 @@ test('cli: doctor heartbeat: notes a missing notify.heartbeat, and shows the tim
   assert.equal(row(set, { at: '2026-12-15T10:03:00.000Z', sent: false })[0], 'fail');
 });
 
+test('cli: doctor marks workers.antigravityToken experimental when set and omits the check when unset', () => {
+  const check = (config) => {
+    const { home, cli } = setup(config);
+    return JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.find((x) => x.id === 'sandbox:antigravity');
+  };
+  assert.equal(check('{}'), undefined);
+  const found = check(JSON.stringify({ sandbox: 'podman', workers: { antigravityToken: { file: '/s/gemini' } } }));
+  assert.equal(found?.status, 'pass');
+  assert.match(found?.text ?? '', /Antigravity worker in podman \(workers\.antigravityToken\) \(experimental, untested live\)/);
+});
+
 test('cli: doctor prints each agent\'s usage lines and their source, and fails cswap lines it cannot read', () => {
   const { home, cli } = setup('{ "usage": { "lines": { "codex": { "fiveHour": 80 } } } }');
   const bin = join(home, 'bin');
