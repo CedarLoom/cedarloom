@@ -114,11 +114,12 @@ test('opencode shim: registers @cedarloom/skills bundle alongside own skills and
     const { skills } = await plugin();
     assert.equal(skills.has('cedarloom-workflow'), true);
     assert.notEqual(skills.get('cedarloom-workflow').description, 'Shadow workflow.');
-    assert.equal(skills.get('cedarloom-spec').name, 'spec');
-    assert.equal(skills.get('cedarloom-spec').description, 'Write a spec.');
-    assert.equal(skills.get('cedarloom-spec').content, '# Spec body\n');
-    assert.equal(skills.get('cedarloom-spec').autoinvoke, undefined);
-    assert.equal(skills.get('cedarloom-kaizen').autoinvoke, false);
+    assert.equal(skills.has('cedarloom-spec'), false);
+    assert.equal(skills.get('cl-spec').name, 'spec');
+    assert.equal(skills.get('cl-spec').description, 'Write a spec.');
+    assert.equal(skills.get('cl-spec').content, '# Spec body\n');
+    assert.equal(skills.get('cl-spec').autoinvoke, undefined);
+    assert.equal(skills.get('cl-kaizen').autoinvoke, false);
 
     // Absent package warns non-fatally and still registers own skills.
     process.env.CEDARLOOM_SKILLS_DIR = join(pkg, 'missing');
@@ -128,7 +129,7 @@ test('opencode shim: registers @cedarloom/skills bundle alongside own skills and
     try {
       const missing = await plugin();
       assert.equal(missing.skills.has('cedarloom-workflow'), true);
-      assert.equal(missing.skills.has('cedarloom-spec'), false);
+      assert.equal(missing.skills.has('cl-spec'), false);
     } finally {
       process.stderr.write = origWrite;
     }

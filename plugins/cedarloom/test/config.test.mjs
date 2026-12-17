@@ -861,7 +861,8 @@ test('config: sandbox config refusals', (t) => {
   const domainRule = /sandboxDomains: must be a non-empty list of host names, as api\.example\.com or \*\.example\.com, with no scheme, port or path; leave it out for the open network/;
   for (const [user, message] of [
     [{ sandbox: 'srt', session: 'orca' }, /sandbox: srt runs the plain session provider's workers only, and session is orca/],
-    [{ sandbox: 'srt', session: 'terminal' }, /sandbox: srt runs the plain session provider's workers only, and session is terminal/],
+    [{ sandbox: 'srt', session: 'terminal' }, /sandbox: srt holds a terminal session's worker on Linux only, as on darwin it would reach every terminal of the user: use session plain for a sandboxed worker there, and session is terminal/],
+    [{ sandbox: 'podman', session: 'terminal' }, /sandbox: podman runs the plain session provider's workers only, and the terminal one's under srt on Linux, and session is terminal/],
     [{ sandbox: 'bwrap' }, /sandbox: must be one of none, srt, podman, docker$/],
     [{ sandbox: 'srt', agents: ['codex'] }, /agents: must be a list of agents from claude, codex, antigravity, opencode, each once, claude among them/],
     ...['https://example.com', 'example.com/path', 'example.com:443', '127.0.0.1', '*', 'localhost', ''].map((domain) => [{ sandboxDomains: [domain] }, domainRule]),
@@ -874,6 +875,7 @@ test('config: sandbox config refusals', (t) => {
   assert.throws(() => resolveConfig(setup({ project: { sandboxDomains: ['example.com'] } })), /sandboxDomains: user-only, set it in the user config/);
   on('linux');
   assert.equal(resolveConfig(setup({ user: { sandbox: 'srt' } })).sandbox, 'srt');
+  assert.equal(resolveConfig(setup({ user: { sandbox: 'srt', session: 'terminal' } })).sandbox, 'srt');
   on('win32');
   assert.throws(() => resolveConfig(setup({ user: { sandbox: 'srt' } })), /sandbox: srt runs workers on macOS and Linux only, and this machine runs win32/);
   assert.equal(resolveConfig(setup({ user: { sandbox: 'none', session: 'orca' } })).sandbox, 'none');

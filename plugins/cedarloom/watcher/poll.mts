@@ -227,7 +227,7 @@ const runsRead = new WeakMap<Poll, RunState[]>();
 // (core/verdict.mts), judged in the clone against the tip of its base. A head that moved since the list was read throws, and the pull
 // request waits for the next poll. A recheck since a commit that is no ancestor of the head, as after a force push, takes a full review.
 // shortcut: the head's merge base comes from the clone, which workers share; take it from the repository provider once one offers it.
-function reviewGate(repo: string, clone: string, pr: Pr, cfg: Config, poll: Poll, risk: Risk): { standing: Standing; fixRounds: number } | null {
+function reviewGate(repo: string, clone: () => string, pr: Pr, cfg: Config, poll: Poll, risk: Risk): { standing: Standing; fixRounds: number } | null {
   const gate = cfg.flow.gates[risk];
   if (risk === 'routine' || gate.review === 0) return null;
   if (!runsRead.has(poll)) runsRead.set(poll, listRuns().runs);
@@ -235,7 +235,7 @@ function reviewGate(repo: string, clone: string, pr: Pr, cfg: Config, poll: Poll
   const verdicts = (runsRead.get(poll) ?? []).filter((r) => r.repo?.toLowerCase() === repo.toLowerCase() && (r.pr === null ? r.branch === pr.headRefName : r.pr === pr.number)).flatMap((r) => r.verdicts).filter((v) => rules.has(v.ruleHash));
   if (!verdicts.length) return { standing: { valid: false, failed: false, recheck: null }, fixRounds: gate.fixRounds };
   if (!BRANCH.test(pr.baseRefName) || !BRANCH.test(pr.headRefName)) throw new Error('a branch has no plain name');
-  const git = hookFreeGit(clone);
+  const git = hookFreeGit(clone());
   git('fetch', '--quiet', 'origin', `+refs/heads/${pr.baseRefName}:refs/remotes/origin/${pr.baseRefName}`, `+refs/heads/${pr.headRefName}:refs/remotes/origin/${pr.headRefName}`);
   const tip = (branch: string) => git('rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`).trim();
   const head = tip(pr.headRefName);
@@ -757,7 +757,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         // The build job of the pull request, whose issue names its risk class.
         const built = poll.jobs.find((j) => ofRepo(j) && j.pr === pr.number && j.issue !== undefined && !j.followUp);
         // The review gate holds the watcher's own pull requests (reviewGate), read once its checks are green.
-        const review = isOwnAuthor(pr.author?.login, poll.self ?? '', repoBot) ? () => reviewGate(repo, clone(), pr, cfg, poll, riskOf()) : undefined;
+        const review = isOwnAuthor(pr.author?.login, poll.self ?? '', repoBot) ? () => reviewGate(repo, clone, pr, cfg, poll, riskOf()) : undefined;
         d = decide(judged, { threads: () => reviewThreads(repo, pr.number), fixBots: () => fixesBots(cfg.reviewBots.fix, builtCritical(poll.jobs, repo, pr), () => (built?.issue === undefined ? null : trackerOf(repo).issue(repo, built.issue)?.body ?? null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict', followUps: cfg.flow.followUps, redHeads: redHeads(pr.headRefName), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
       }
       // null: the start order logs it (startAll).
@@ -839,19 +839,22 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         }
       } else if (d.action === 'review') {
         const r = d;
+        // The merge waits for the verdicts the review follow-up gives, with no label; the start order logs the line, once per state.
         line = null;
         queue(poll, { repo, work: 'follow-up', at, number: pr.number, title: pr.title, age: pr.createdAt }, (hold) => {
           const risk = riskOf();
           const role: Role = { build: cfg.models.levels?.build[risk] ?? cfg.models.build, risk, ...(risk === 'critical' ? { critical: true as const } : {}) };
           const admit = admitted(poll, role);
           const why = !admit.fits ? admit.line : scopeHeld(poll, repo, false);
-          if (why) return hold(`review follow-up held: ${why}`);
+          if (why) return hold(`wait: ${r.reason}, review follow-up held: ${why}`);
           const room = resolveRoomBeforeStart(poll, admit, role);
-          if (!room.fits) return hold(`review follow-up held: ${room.line}`);
-          const job = startWorker(clone(), reviewBrief({ repo, pr, risk, facts: factsOf(cfg, room), head: r.head, recheck: r.recheck, findings: r.findings }), { repo, pr: pr.number, followUp: true, review: true, branch: pr.headRefName, count: reviewLine(r), head: pr.headRefOid }, undefined, room, poll);
+          if (!room.fits) return hold(`wait: ${r.reason}, review follow-up held: ${room.line}`);
+          // A start that fails still names the wait it leaves: the start order logs the error.
+          let job: Job;
+          try { job = startWorker(clone(), reviewBrief({ repo, pr, risk, facts: factsOf(cfg, room), head: r.head, recheck: r.recheck, findings: r.findings }), { repo, pr: pr.number, followUp: true, review: true, branch: pr.headRefName, count: reviewLine(r), head: pr.headRefOid }, undefined, room, poll); } catch (e) { throw new Error(`wait: ${r.reason}, review follow-up not started: ${message(e)}`); }
           try { countJob(job, poll.jobs); } catch (e) { log(`${at}: review follow-up comment not posted yet: ${message(e)}`, 'warn'); }
           poll.running.add(key(repo, pr.number));
-          note(poll, at, `review follow-up started: ${r.reason}`);
+          note(poll, at, `wait: ${r.reason}, review follow-up started`);
         });
       } else if (d.action === 'needs-human') {
         if (d.comment) comment(repo, pr.number, d.comment);
