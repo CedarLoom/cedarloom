@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { jobContainers, program, readJob, removeContainers, RESULT, running as workerRuns, startTime } from '../providers/session/plain.mts';
+import { appBotLogin, configuredApp, jobContainers, program, readJob, removeContainers, RESULT, running as workerRuns, startTime } from '../providers/session/plain.mts';
 import { imageRepository } from '../providers/sandbox/devcontainer.mts';
 import { PROVIDERS } from '../providers/session/run.mts';
 import type { Kept as Refused } from '../providers/session/salvage.mts';
@@ -325,6 +325,46 @@ export function throttleFollowUps(
   return changed;
 }
 
+const APP_BOT_TTL = 60 * 60_000;
+const APP_BOT_RETRY = 5 * 60_000;
+const APP_BOT_KEEP = 6 * APP_BOT_TTL;
+// Resolves and caches the configured GitHub App's canonical <slug>[bot] login from GET /app (user config only), refreshed hourly.
+// Null without an App. Fails closed (undefined, which counts as no bot) on any error so no bot login is ever guessed from pull request
+// or issue metadata, and a check that would end for good on a missing login can wait for the next poll. A failed refresh keeps the
+// login GET /app gave for the same App and key up to APP_BOT_KEEP after it was read, and a failed lookup is tried again after
+// APP_BOT_RETRY, not on every poll.
+function resolveAppBot(memory: Memory): string | null | undefined {
+  let app: ReturnType<typeof configuredApp>;
+  try { app = configuredApp(); } catch (e) {
+    delete memory.appBotCache;
+    delete memory.appBotRetry;
+    note(memory, 'github app bot login', `not read: ${message(e)}`, 'warn');
+    return undefined;
+  }
+  if (!app) {
+    delete memory.appBotCache;
+    delete memory.appBotRetry;
+    memory.seen.delete('github app bot login');
+    return null;
+  }
+  const key = `${app.client}\0${process.env['GH_HOST'] || 'github.com'}\0${JSON.stringify(app.key)}`;
+  const cached = memory.appBotCache?.key === key && Date.now() - memory.appBotCache.at < APP_BOT_KEEP ? memory.appBotCache : undefined;
+  if (cached && Date.now() - cached.at < APP_BOT_TTL) return cached.login;
+  if (memory.appBotRetry?.key === key && Date.now() - memory.appBotRetry.at < APP_BOT_RETRY) return cached?.login;
+  try {
+    const login = appBotLogin(app);
+    memory.appBotCache = { key, login, at: Date.now() };
+    delete memory.appBotRetry;
+    memory.seen.delete('github app bot login');
+    return login;
+  } catch (e) {
+    if (!cached) delete memory.appBotCache;
+    memory.appBotRetry = { key, at: Date.now() };
+    note(memory, 'github app bot login', `not read: ${message(e)}${cached ? `, the last one (${cached.login}) kept` : ''}`, 'warn');
+    return cached?.login;
+  }
+}
+
 export function cycle(memory: Memory) {
   Object.assign(calls, { rest: 0, graphql: 0, unchanged: 0 });
   const cfg = loader([]);
@@ -350,6 +390,7 @@ export function cycle(memory: Memory) {
   // The last poll's time: a job it saw running ended since then.
   const before = Math.min(memory.clock?.wall ?? wall, wall);
   if (unwatched(memory, jobs, wall, performance.now())) writeJobs(jobs);
+  const appBot = resolveAppBot(memory);
   const unhandled = jobs.filter((j) => !j.handled);
   for (const job of jobs) {
     try {
@@ -583,7 +624,11 @@ export function cycle(memory: Memory) {
         const done = question || job.stopped || job.outOfTime || job.refused || s.status !== 'done' ? undefined : s.result?.done;
         if (typeof done === 'string') {
           const sha = /^[0-9a-f]{40}$/.test(done) ? done : null;
-          const closed = sha === null ? null : closeDone(job, sha);
+          const closed = sha === null ? null : closeDone(job, sha, appBot);
+          if (closed === undefined) {
+            note(memory, `${job.repo} ${job.branch}`, `worker ${job.job} reports its issue done, by a bot, and the GitHub App bot login was not read this poll: it waits for the next poll`);
+            continue;
+          }
           if (closed === null) settle(job, `The CedarLoom worker for this issue reports every done check already passing on the default branch${sha ? ` at ${sha}` : ', at a commit it did not name in full,'} and built nothing`);
           job.handled = true;
           ended(job, closed === null ? 'question' : 'closed', s);
@@ -715,7 +760,7 @@ export function cycle(memory: Memory) {
   readHeads(repos, memory);
   const queueDue = asked || Date.now() - (memory.issuesRead.get(QUEUE_READ) ?? 0) >= ALERT_POLL;
   if (queueDue) memory.issuesRead.set(QUEUE_READ, Date.now());
-  const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, jobs, caps, takes: taken, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(repos, memory) : new Map(), started: {}, handled: [], pulls: new Map() };
+  const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, jobs, caps, takes: taken, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(repos, memory) : new Map(), started: {}, handled: [], pulls: new Map() };
   // The repositories whose poll failed: the change probe keeps reading their pull requests.
   const unread: string[] = [];
   for (const [repo, path] of repos) {

@@ -6,7 +6,7 @@ import { RISKS } from '../core/flow.mts';
 import { runs } from '../providers/agent/contract.mts';
 import type { Post } from '../providers/issues/contract.mts';
 import { type Usage } from './account-usage.mts';
-import { trusts } from './precheck.mjs';
+import { authorLogin, trusts } from './precheck.mjs';
 import { agentPost } from './thread.mjs';
 import { buildFor, configFacts, type Facts } from '../core/config.mts';
 import { size } from '../skills/workflow/scripts/text.mts';
@@ -15,7 +15,7 @@ import { criticalIssue, filesOf, issueRisk, paths, pick, priority, PRIORITIES, t
 import { fenced, type Pr } from './watch.mts';
 import { addLabel, type Candidate, type Config, dropLabel, key, labelsOf, live, log, message, note, noteHeld, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repositoryOf, sameLabel, trackerOf, WORKER, writeJson } from './common.mts';
 import { admitted, areaScopes, hostRoom, queue, QUEUE_READ, scopeHeld, startWorker } from './starts.mts';
-import { headOf, RETRY, RETRY_BRANCH, retryPost, toOwner } from './ends.mts';
+import { headOf, RETRY, RETRY_BRANCH, retryPost, toOwner, withBot } from './ends.mts';
 
 // The config facts of a worker brief for the build candidate admitted() picked (config.mts configFacts), with the usage reading
 // it picked by, none without one, as startWorker then starts nothing. cfg is the loader's JSON of the whole resolved config, of
@@ -158,8 +158,10 @@ export function pollIssues(repo: string, clone: () => string, base: string, head
     waits(i, tier(i), `${alone(i)} waits for ${alone(i) === 'critical work' ? 'the first build candidate or one within the bench margin' : 'the first build candidate'}: ${(alone(i) === 'critical work' ? criticalRoom : retryRoom)?.line}`);
   }
   const { picked, skipped } = pick(candidates.filter((c) => !held.includes(c.number)), options);
-  const trusted = trusts({ trustedAuthors }, writes);
-  readyComments(repo, issues, skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), { labelled, trusted, ready }, poll);
+  const trusted = trusts({ trustedAuthors: withBot(trustedAuthors, cfg.providers.issues === 'github' ? poll.appBot : null) }, writes);
+  // A bot's body while the App bot login is unread may be the App's: it waits for the next poll, its labels kept.
+  const appPending = (item: Post) => cfg.providers.issues === 'github' && poll.appBot === undefined && authorLogin(item.author).endsWith('[bot]');
+  readyComments(repo, issues, skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), { labelled, trusted, appPending, ready }, poll);
   for (const { number, reason } of skipped) {
     // An area's room (it waits for room under area ...) holds no scheduled run, which counts in no area: its issue is read again at the next read.
     if (reason === `it waits for ${limit.waits}`) waiting(true);
@@ -216,6 +218,10 @@ export function pollIssues(repo: string, clone: () => string, base: string, head
       const pushed = retriedBranch(comments, poll.self ?? '', n);
       const kept = pushed !== undefined && headOf({ repo, branch: pushed }) !== null ? pushed : undefined;
       const brief = workerBrief({ repo, number: n, title: item.title, labels: item.labels.map((l) => l.name), base, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8'), kept, facts: factsOf(cfg, now) });
+      if (!brief && appPending(item)) {
+        poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
+        return hold('not started: its body is by a bot, and the GitHub App bot login was not read this poll');
+      }
       if (!brief) return hold(`not started: ${bodyToOwner(repo, n, item, ready, issue.queued !== undefined)}`, null);
       // Else the issue's branch, continued where an earlier worker pushed it; a new branch starts from the default branch.
       const fresh = kept === undefined && headOf({ repo, branch: brief.branch }) === null;
@@ -239,10 +245,11 @@ function bodyToOwner(repo: string, n: number, item: Post, ready: string, queued:
   return `its body is by ${by}, whose text does not count; labelled ${labelsOf(repo).needsHuman}`;
 }
 // One comment per body version on each issue whose body fails the ready check, its problems fenced: an edited body is checked again on
-// the next read. The issue is read as its start reads it, and one whose body's author is not trusted goes to the owner instead.
+// the next read. The issue is read as its start reads it, and one whose body's author is not trusted goes to the owner instead, unless
+// that author may be the App's bot (appPending): it is read again on the next poll, its labels kept.
 // ready-comments.json keeps the versions commented on across restarts; a labelled read drops the issues it no longer lists. A failed
 // comment is tried again on the next read; an unreadable file starts over, so each failing issue gets its comment again.
-function readyComments(repo: string, issues: { number: number; body: string; queued?: number }[], failing: { number: number; problems: string[] }[], { labelled, trusted, ready }: { labelled: boolean; trusted: (post: Post) => boolean; ready: string }, poll: Poll) {
+function readyComments(repo: string, issues: { number: number; body: string; queued?: number }[], failing: { number: number; problems: string[] }[], { labelled, trusted, appPending, ready }: { labelled: boolean; trusted: (post: Post) => boolean; appPending: (post: Post) => boolean; ready: string }, poll: Poll) {
   let all: Record<string, Record<string, string>> = {};
   try {
     const kept = readJson<unknown>(READY_COMMENTS, {});
@@ -256,6 +263,11 @@ function readyComments(repo: string, issues: { number: number; body: string; que
     const text = `No CedarLoom worker starts for this issue yet: its body fails the ready check.\n\n${fenced(problems.join('\n'))}\n\nEdit the body to fix them, and the watcher checks it again on its next ready read.`;
     try {
       const item = trackerOf(repo).read(repo, number);
+      if (!trusted(item) && appPending(item)) {
+        poll.issuesRead.delete(issue?.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
+        note(poll, `${key(repo, number)} ready check`, 'not commented: its body is by a bot, and the GitHub App bot login was not read this poll');
+        continue;
+      }
       if (!trusted(item)) {
         note(poll, `${key(repo, number)} ready check`, bodyToOwner(repo, number, item, ready, issue?.queued !== undefined));
         continue;

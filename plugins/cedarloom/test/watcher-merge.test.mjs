@@ -232,7 +232,7 @@ test('watcher merge: a conflict follow-up whose clean merge pushes with no worke
   // Counted as the conflict follow-up at this head of main, so a conflict GitHub still reports reaches the safety stop.
   const gh = readFileSync(calls, 'utf8');
   assert.ok(gh.includes('pr comment 7 -R o/a --body-file -'), gh);
-  assert.match(gh, new RegExp(`CedarLoom conflict follow-up at main ${MAIN}: a merge conflict with main\\. The watcher merged the base in and pushed ${pushed}`));
+  assert.match(gh, new RegExp(`CedarLoom conflict follow-up at main ${MAIN}: a merge conflict with main on the (green )?head [0-9a-f]{40}\\. The watcher merged the base in and pushed ${pushed}`));
 });
 
 test('watcher merge: a real conflict starts a worker, its conflict follow-up held only by the full worker cap, and pushes nothing', () => {
@@ -523,7 +523,7 @@ test('watcher merge: generated conflict merge: a conflict in a lockfile alone is
   assert.equal(git(origin, 'show', `${pushed}:pnpm-lock.yaml`), 'lock regenerated');
   const ended = roomy(13, CONFLICT, '[]');
   assert.ok(ended.includes(`o/a#13: conflict follow-up: regenerated pnpm-lock.yaml, gate passed, pushed ${pushed}, no worker`), ended.join('\n'));
-  assert.match(readFileSync(calls, 'utf8'), new RegExp(`pr comment 13 -R o/a --body-file -\\ninput: CedarLoom conflict follow-up at main ${MAIN}: a merge conflict with main\\. The watcher merged the base in, took its side of the generated files that conflicted \\(\`pnpm-lock\\.yaml\`\\)`));
+  assert.match(readFileSync(calls, 'utf8'), new RegExp(`pr comment 13 -R o/a --body-file -\\ninput: CedarLoom conflict follow-up at main ${MAIN}: a merge conflict with main on the (green )?head [0-9a-f]{40}\\. The watcher merged the base in, took its side of the generated files that conflicted \\(\`pnpm-lock\\.yaml\`\\)`));
 });
 
 test('watcher merge: generated conflict no sandbox: without followUp.conflict in the default branch\'s cedarloom.json, or with a head that changes the dev container config, the worker takes the conflict', () => {

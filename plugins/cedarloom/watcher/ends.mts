@@ -9,7 +9,7 @@ import { formatQuestion, quote, type Question } from '../core/question.mts';
 import { unguarded } from '../core/registry.mts';
 import { resetOf } from './account-usage.mts';
 import { measure, readings as hostReadings, reserved } from './capacity.mts';
-import { trusts, writers } from './precheck.mjs';
+import { authorLogin, trusts, writers } from './precheck.mjs';
 import { agentPost, byAgent } from './thread.mjs';
 import { accountsMap } from '../core/config.mts';
 import { issueText, type Handled } from './alerts.mts';
@@ -113,16 +113,22 @@ export function settle(job: Job, why?: string, detail: Question | string | null 
   dropLabel(job.repo, job.issue, job.ready);
   if (why !== undefined) toOwner(job.repo, job.issue, job.stopped ? null : why, job.ready, job.queued === true, detail, self === undefined || job.queued ? undefined : { self, since: job.started });
 }
+// trusted plus the configured GitHub App's bot, when there is one.
+export const withBot = (trusted: string[], bot: string | null | undefined) => (bot ? [...trusted, bot] : trusted);
+
 // At ownerAsk bypass, the issue of a build worker that reports every done check passing at sha (a full commit id) closes as completed,
 // with the commit in its close comment, when sha is on the default branch, the issue is unfinished, not queued by the owner and its
 // body's author trusted. The
 // close's log line, or null, and nothing changed, where the issue goes to the owner. No done check runs here: a reopen undoes it.
-export function closeDone(job: Job, sha: string): string | null {
+// Undefined, nothing decided, where a bot wrote the body while the App bot login is unread: the next poll decides.
+export function closeDone(job: Job, sha: string, appBot: string | null | undefined): string | null | undefined {
   if (job.issue === undefined || job.ready === undefined || job.queued) return null;
   const found = repoConfig(job.repo);
   if (found?.cfg.ownerAsk !== 'bypass' || !unfinished(job.repo, job.issue)) return null;
   const item = trackerOf(job.repo).read(job.repo, job.issue);
-  if (!trusts({ trustedAuthors: found.cfg.trustedAuthors }, writers((login) => repositoryOf(job.repo).permission(job.repo, login)))(item)) return null;
+  if (!trusts({ trustedAuthors: withBot(found.cfg.trustedAuthors, found.cfg.providers.issues === 'github' ? appBot : null) }, writers((login) => repositoryOf(job.repo).permission(job.repo, login)))(item)) {
+    return found.cfg.providers.issues === 'github' && appBot === undefined && authorLogin(item.author).endsWith('[bot]') ? undefined : null;
+  }
   // The default branch holds sha when it is ahead of sha or the same commit; a commit GitHub cannot find goes to the owner.
   let status = '';
   try { status = repositoryOf(job.repo).compareStatus(job.repo, sha, found.base, false); } catch { return null; }

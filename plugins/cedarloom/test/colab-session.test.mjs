@@ -10,12 +10,9 @@ import { fileURLToPath } from 'node:url';
 import { startTime } from '../providers/session/plain.mts';
 import {
   adaptBriefForVm,
-  apiBase,
   assertCleanOriginUrl,
   COLAB_CAPABILITIES,
   DEFAULT_MODEL,
-  mintAppToken,
-  normalizeHost,
   OPENCODE_VERSION,
   parseColabModel,
   prepareInputBundle,
@@ -27,9 +24,9 @@ import {
   vmAgentScript,
   vmUnpackBundleScript,
 } from '../providers/session/colab.mts';
+import { apiBase, mintAppToken, normalizeHost } from '../providers/repository/github-app.mts';
 
 const COLAB_SCRIPT = fileURLToPath(new URL('../providers/session/colab.mts', import.meta.url));
-const PLAIN_SCRIPT = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
 const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const PEM = privateKey.export({ type: 'pkcs1', format: 'pem' }).toString();
 
@@ -601,7 +598,7 @@ test('colab session: H100 fallback to A100, failed agent downloads logs/result, 
   }
 });
 
-test('colab session: CLI contract (capabilities, refusals, interrupted vs completed stopped status, unpublished bundle refusal & --salvage, plain.mts refuses App)', () => {
+test('colab session: CLI contract (capabilities, refusals, interrupted vs completed stopped status, unpublished bundle refusal & --salvage)', () => {
   const s = setupEnv();
   try {
     const cap = spawnSync(process.execPath, [COLAB_SCRIPT, 'capabilities', '--agent', 'opencode'], { env: s.env, encoding: 'utf8' });
@@ -714,26 +711,6 @@ test('colab session: CLI contract (capabilities, refusals, interrupted vs comple
     assert.equal(cleanFail.status, 2);
     assert.equal(existsSync(jobDir2), true);
 
-    // plain.mts refuses GitHub App credentials for local sandboxed workers cleanly.
-    const sPlain = setupEnv();
-    try {
-      const tokFile = join(sPlain.root, 'claude.tok');
-      writeFileSync(tokFile, 'sk-ant-test-token-123456\n', { mode: 0o600 });
-      const plainCfg = {
-        sandbox: 'srt',
-        workers: {
-          claudeToken: { file: tokFile },
-          signingKey: { file: sPlain.keyFile },
-          tokens: { github: { app: { client: 'Iv1.1234567890abcdef', key: { file: sPlain.keyFile } } } },
-        },
-      };
-      writeFileSync(join(sPlain.configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify(plainCfg));
-      const rPlain = spawnSync(process.execPath, [PLAIN_SCRIPT, 'start', '--repo', sPlain.repo, '--branch', 'feat/x', '--brief-file', sPlain.brief, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'srt'], { env: sPlain.env, encoding: 'utf8' });
-      assert.equal(rPlain.status, 3);
-      assert.match(rPlain.stderr, /GitHub App credential/);
-    } finally {
-      rmSync(sPlain.root, { recursive: true, force: true });
-    }
   } finally {
     rmSync(s.root, { recursive: true, force: true });
   }
