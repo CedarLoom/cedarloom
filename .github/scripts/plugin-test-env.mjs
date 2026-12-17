@@ -9,10 +9,14 @@ for (const v of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE',
 delete process.env.GH_HOST;
 
 // Node.js 22 keeps no stripped TypeScript in its compile cache (ts-strip-cache.mjs): the test process and every child it starts read it
-// from one cache. Set before TMPDIR moves, so the test processes of one run share it.
+// from one cache, a private folder the first test process of a run makes and removes on exit.
 if (process.versions.node.startsWith('22.')) {
   const hook = fileURLToPath(new URL('ts-strip-cache.mjs', import.meta.url));
-  process.env.CL_TS_STRIP_CACHE ??= join(process.env.NODE_COMPILE_CACHE ?? tmpdir(), 'cl-ts-strip');
+  if (!process.env.CL_TS_STRIP_CACHE) {
+    const cache = mkdtempSync(join(tmpdir(), 'cl-ts-strip-'));
+    process.env.CL_TS_STRIP_CACHE = cache;
+    process.on('exit', () => rmSync(cache, { recursive: true, force: true }));
+  }
   const option = `--import=${JSON.stringify(hook)}`;
   if (!process.env.NODE_OPTIONS?.includes(option)) {
     await import(hook);
