@@ -1440,7 +1440,9 @@ export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agent
   const base = room(first);
   if (base === null) return first;
   const most = Math.max(base, ...others.flatMap((c) => room(c) ?? []));
-  return others.find((c) => c.agent !== agent && room(c) === most) ?? runnable.find((c) => room(c) === most) ?? first;
+  // Antigravity serves Claude models too, so an equal-room tie only leaves the session's agent for another model vendor.
+  const vendorOf = (c: Candidate) => (c.agent === 'antigravity' && /^claude-/i.test(c.model) ? 'claude' : c.agent);
+  return others.find((c) => c.agent !== agent && vendorOf(c) !== vendorOf(first) && room(c) === most) ?? runnable.find((c) => room(c) === most) ?? first;
 }
 
 // The build role an issue of size (its Size line, text.mts size()) starts on: its size's candidates, else the role itself, whose

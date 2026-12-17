@@ -229,6 +229,10 @@ test('config: reviewer room: an Antigravity session reviews on the frontier mode
   // Gemini's 5-hour window is spent, Claude and GPT models' has 90 left, and the Claude Code account 40.
   const read = (agents) => agents.map((agent) => ({ agent, reader: 'test', state: 'read', accounts: [agent === 'claude' ? account('claude', window(60), {}) : account('antigravity', null, { 'gemini-4-neon-high': { five: window(100), seven: null }, 'claude-opus-5-5-high': { five: window(10), seven: null } })] }));
   assert.equal(pickReviewer(models.review[0], 'antigravity', grades, read).model, 'claude-opus-5-5-high');
+  // A Claude session does not switch to Antigravity's Claude bucket on equal room (same model vendor), only when it has more room.
+  const tied = (agents) => agents.map((agent) => ({ agent, reader: 'test', state: 'read', accounts: [agent === 'claude' ? account('claude', window(60), {}) : account('antigravity', null, { 'gemini-4-neon-high': { five: window(70), seven: null }, 'claude-opus-5-5-high': { five: window(60), seven: null } })] }));
+  assert.equal(pickReviewer(models.review[0], 'claude', grades, tied).agent, 'claude');
+  assert.deepEqual([pickReviewer(models.review[0], 'claude', grades, read).agent, pickReviewer(models.review[0], 'claude', grades, read).model], ['antigravity', 'claude-opus-5-5-high']);
 });
 
 test('config: reviewer order: a candidate list keeps its order whatever the room', () => {

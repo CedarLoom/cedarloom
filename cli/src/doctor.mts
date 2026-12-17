@@ -871,7 +871,7 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
     const own = agent === 'claude-code' ? 'claude' : agent;
     const pair = (r: Resolved, v: Doc) => {
       const graded = typeof v['grade'] === 'string' ? r.grades[own]?.[v['grade']] : undefined;
-      if (Array.isArray(graded)) return graded.length ? graded.map(model).join(', ') : 'default';
+      if (Array.isArray(graded)) return graded.map(model).join(', ');
       return model(graded ?? (v['candidates'] as Doc[]).find((c) => c['agent'] === own));
     };
     // Each reviewer as its grade and row on the agent, its candidate list in order, or a command by its text.
