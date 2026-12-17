@@ -1,5 +1,5 @@
 // Usage: node review.mts before <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed]
-//        node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--agent claude|codex|antigravity|opencode] [--skip <agent>]...
+//        node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--agent claude|codex|antigravity|opencode] [--skip <agent>|<candidate>]...
 //        node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <blocking>,<important>,<minor> | --void)
 //        node review.mts findings <base> <reviews file> --risk routine|elevated|critical [--round <n>]
 // Run in the repository's checkout. --round 0 (the default) is the review of the branch, --round n the recheck of fix round n's diff,
@@ -12,8 +12,9 @@
 // brief file itself without such text. run makes a new folder below the temp folder ($TMPDIR), writes the brief and then
 // `git diff <base>...HEAD` to review.txt there, and runs in it, in parallel, each configured reviewer that runs by a run line (config.mts . --json): a command, and a
 // candidate that pickReviewer() picks on the agent (claude without --agent) from another agent. A reviewer it picks on the agent itself, or
-// none, is a review agent: the session runs it as a subagent, and this script names it. --skip leaves each named agent's candidates
-// out of the pick, so the next candidate takes over from a reviewer that could not run; a reviewer with none left is refused. A
+// none, is a review agent: the session runs it as a subagent, and this script names it. --skip leaves each named agent's candidates,
+// or the one candidate named as this script prints it (codex gpt-x high), out of the pick, so the next candidate takes over from a
+// reviewer that could not run while a reviewer on another candidate of that agent keeps it; a reviewer with none left is refused. A
 // candidate whose run ends at its agent's usage limit, as the agent's own error record says (limitOf), is skipped the same way, and the
 // next one runs; one with none left after such skips runs no review and blocks nothing. Prints the path of review.txt, then each
 // reviewer's name, its exit code, and its review (else its output) and errors, each skipped candidate with its reset time, and last
@@ -42,11 +43,12 @@ import { agent as providerOf, AGENTS, type Agent } from '../../../providers/agen
 import { RISKS, type Gate, type PointStep, type Risk } from '../../../core/flow.mts';
 import { appendTo, fileList, gitOut, keptOut, runStep, writePoint, type StepVerdict } from '../../../core/point-step.mts';
 import { readAccounts } from '../../../providers/accounts/run.mts';
-import { accountsMap, commandLabel, defaultModel, described, gitEnv, pickReviewer, Refused, resolveConfig, SANDBOXED_REVIEW, type Reviewer } from '../../../core/config.mts';
+import { accountsMap, commandLabel, defaultModel, described, gitEnv, GRADES, pickReviewer, Refused, resolveConfig, rowsOn, SANDBOXED_REVIEW, type Reviewer } from '../../../core/config.mts';
+import { openRoutes } from '../../../providers/model/run.mts';
 import { help } from '../../../core/help.mts';
 import { REVIEWER, ruleHashOf, verdictOf, VERDICTS, type Findings } from '../../../core/verdict.mts';
 
-const USAGE = 'usage: node review.mts before <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed]\n       node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--agent claude|codex|antigravity|opencode] [--skip <agent>]...\n       node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <blocking>,<important>,<minor> | --void)\n       node review.mts findings <base> <reviews file> --risk routine|elevated|critical [--round <n>]';
+const USAGE = 'usage: node review.mts before <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed]\n       node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--agent claude|codex|antigravity|opencode] [--skip <agent>|<candidate>]...\n       node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <blocking>,<important>,<minor> | --void)\n       node review.mts findings <base> <reviews file> --risk routine|elevated|critical [--round <n>]';
 // The severities a review.findings raise may take a finding to.
 const RAISES = ['Important', 'Blocking'];
 
@@ -163,14 +165,26 @@ type Run = { name: string; command: string; args: string[]; stdin: boolean; agen
 type Ran = { name: string; code: number | string; stdout: string; stderr: string };
 type Pick = Parameters<typeof pickReviewer>;
 
-// A reviewer as a run, or as the name of a review agent the session runs as a subagent, past the skipped agents.
-function plan(r: Reviewer, agent: Agent, grades: Pick[2], skip: string[], read: Pick[3]): Run | string {
+// A reviewer's effective grade rows on agent, where it is a grade and agent has any (an unlisted session agent, Antigravity's list, or a routed OpenCode model).
+const gradeRows = (r: Reviewer, agent: Agent, grades: Pick[2], routes: NonNullable<Pick[5]>) =>
+  'candidates' in r && r.grade !== undefined ? rowsOn(grades, agent, r.grade, routes) : [];
+
+// A reviewer as a run, or as the name of a review agent the session runs as a subagent, past the skipped agents and candidates.
+function plan(r: Reviewer, agent: Agent, grades: Pick[2], skip: string[], read: Pick[3], routes: NonNullable<Pick[5]>): Run | string {
   if (!('candidates' in r)) return { name: commandLabel(r), command: 'sh', args: ['-c', r.run], stdin: false };
-  const left = r.candidates.filter((x) => !skip.includes(x.agent));
-  // A skipped session agent loses its grade row too, which pickReviewer would otherwise put first.
-  const own = skip.includes(agent) ? Object.fromEntries(Object.entries(grades).filter(([a]) => a !== agent)) : grades;
-  const c = pickReviewer({ ...r, candidates: left }, agent, own, read);
-  if (c === undefined && (skip.includes(agent) || left.length < r.candidates.length)) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')}: no candidate left past --skip ${skip.join(', ')}: no review ran`);
+  const out = (x: (typeof r.candidates)[number]) => skip.includes(x.agent) || skip.includes(described(x));
+  const left = r.candidates.filter((x) => !out(x));
+  const rows = gradeRows(r, agent, grades, routes);
+  const kept = rows.filter((x) => !out(x));
+  // A skipped session agent, or any skipped grade row of its own (listed or synthesized), loses those rows too, which pickReviewer would otherwise put first.
+  const dropOwn = skip.includes(agent) || kept.length < rows.length;
+  const own: Pick[2] = !dropOwn
+    ? grades
+    : kept.length && agent === 'antigravity' && grades.antigravity && r.grade !== undefined
+      ? { ...grades, antigravity: { ...grades.antigravity, [r.grade]: kept.map(({ model }) => ({ model })) } }
+      : Object.fromEntries(Object.entries(grades).filter(([a]) => a !== agent));
+  const c = pickReviewer({ ...r, candidates: left }, agent, own, read, process.env, routes);
+  if (c === undefined && (dropOwn || left.length < r.candidates.length)) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')}: no candidate left past --skip ${skip.join(', ')}: no review ran`);
   if (c === null) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')} ${SANDBOXED_REVIEW}: no review ran`);
   if (c?.run && c.agent !== agent) return { name: described(c), command: c.run[0] as string, args: c.run.slice(1), stdin: true, agent: c.agent };
   return c ? described(c) : `review agent ${defaultModel(agent)}`;
@@ -219,7 +233,7 @@ async function main(): Promise<number> {
   const agent = values.agent as Agent;
   const risk = values.risk as Risk;
   // A base that starts with - would be read as an option of git diff.
-  if (command !== 'run' || positionals.length !== 3 || !base || base.startsWith('-') || !AGENTS.includes(agent) || !RISKS.includes(risk) || !/^\d{1,2}$/.test(values.round) || !values.skip.every((a) => (AGENTS as readonly string[]).includes(a))) throw new Refused(USAGE);
+  if (command !== 'run' || positionals.length !== 3 || !base || base.startsWith('-') || !AGENTS.includes(agent) || !RISKS.includes(risk) || !/^\d{1,2}$/.test(values.round)) throw new Refused(USAGE);
   const config = resolveConfig({ project: '.', listAgents: true });
   const refused = refusal(risk, config.flow.gates[risk], Number(values.round), values['blocking-fixed']);
   if (refused) throw new Refused(refused);
@@ -234,9 +248,18 @@ async function main(): Promise<number> {
     throw new Refused(`git diff ${base}...HEAD failed: ${String((e as { stderr?: unknown }).stderr || (e as Error).message).trim()}`);
   }
   const read: Pick[3] = (list) => readAccounts(list, accountsMap(config.accounts));
+  // OpenCode grade routes, found once for both --skip validation and pickReviewer.
+  let found: Record<string, string | null> | undefined;
+  const routed: NonNullable<Pick[5]> = () => (found ??= openRoutes([...new Set(GRADES.flatMap((g) => (config.grades.opencode?.[g] ?? []).map((row) => row.model)))]));
   const reviewers = config.models.levels?.review?.[risk] ?? config.models.review;
+  const named = reviewers.flatMap((r) => {
+    if (!('candidates' in r)) return [];
+    return [...r.candidates, ...gradeRows(r, agent, config.grades, routed)].map(described);
+  });
+  const unknown = values.skip.find((s) => !(AGENTS as readonly string[]).includes(s) && !named.includes(s));
+  if (unknown !== undefined) throw new Refused(`--skip ${unknown}: names no agent and no candidate of the ${risk} reviewers\n${USAGE}`);
   // Every reviewer is planned before anything runs, so a refused one stops the call first.
-  const first = reviewers.map((r) => plan(r, agent, config.grades, values.skip, read));
+  const first = reviewers.map((r) => plan(r, agent, config.grades, values.skip, read, routed));
   // A new, empty folder below the temp folder, where the watcher counts a worker's reviewer sessions; it stays for them.
   const folder = mkdtempSync(join(tmpdir(), 'cedarloom-review-'));
   writeFileSync(join(folder, 'review.txt'), `${text.trimEnd()}\n\n${diff}`, { flag: 'wx' });
@@ -257,7 +280,7 @@ async function main(): Promise<number> {
         console.log(`== ${run.name}: skipped at its usage limit, ${resets(limit.resetsAt)}`);
         skipped.push(`${run.name} (${resets(limit.resetsAt)})`);
         skip.push(p.agent as Agent);
-        try { p = plan(r, agent, config.grades, skip, read); } catch (e) {
+        try { p = plan(r, agent, config.grades, skip, read, routed); } catch (e) {
           if (!(e instanceof Refused)) throw e;
           console.log(`== ${run.name}: no candidate left past the usage limits: this reviewer runs no review`);
           return 0;
