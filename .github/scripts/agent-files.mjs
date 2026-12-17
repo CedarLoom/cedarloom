@@ -129,11 +129,11 @@ function agents() {
 // A TOML multi-line basic string.
 const tomlText = (s) => `"""\n${s.replace(/\\/g, '\\\\').replace(/"""/g, '""\\"')}"""`;
 
-// The first candidate on agent of a role in the defaults, a grade's row on agent included; review's across its reviewers in order. An
-// OpenCode grade names open models whose route is found at run time, so it gives no candidate here.
+// The first candidate on agent of a role in the defaults, a grade's rows on agent included (Antigravity's grade lists several); review's
+// across its reviewers in order. An OpenCode grade names open models whose route is found at run time, so it gives no candidate here.
 function firstOn({ models, grades }, role, agent) {
   const entries = typeof models[role] === 'string' ? [models[role]] : models[role];
-  const row = (grade) => (agent !== 'opencode' && grades[agent]?.[grade] ? [{ ...grades[agent][grade], agent }] : []);
+  const row = (grade) => (agent === 'opencode' ? [] : [grades[agent]?.[grade] ?? []].flat().map((r) => ({ ...r, agent })));
   return entries.flatMap((e) => (typeof e === 'string' ? row(e) : [e].flat())).find((c) => c.agent === agent);
 }
 

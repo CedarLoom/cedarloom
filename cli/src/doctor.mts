@@ -445,17 +445,45 @@ const directoryCache = () => {
   const xdg = process.env['XDG_CACHE_HOME'];
   return join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.cache'), 'cedarloom', 'directory');
 };
-// A file that fails `valid` is never returned or cached: a cached one is fetched again, a fetched one throws, as does a
-// download over maxBytes, refused before the rest of its body is read.
-async function directoryFile<T>(path: string, maxBytes: number, valid: (doc: unknown) => doc is T): Promise<T> {
+const DIRECTORY_KINDS = ['skill', 'plugin', 'extension'] as const;
+const FLAG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+// An index entry as doctor reads and caches it: id, kind and score, and the GitHub repository and name where the index gives them.
+type IndexItem = { id: string; kind: (typeof DIRECTORY_KINDS)[number]; score: number; owner?: string; repo?: string; name?: string };
+// The index's entries doctor can match, each built anew from its checked fields; undefined when it has none.
+const directoryIndex = (doc: unknown): { items: IndexItem[] } | undefined => {
+  const items = (isObject(doc) && Array.isArray(doc['items']) ? doc['items'] : []).filter(isObject).flatMap((i): IndexItem[] => {
+    const { id, score, owner, repo, name } = i;
+    const kind = DIRECTORY_KINDS.find((k) => k === i['kind']);
+    if (typeof id !== 'string' || !DIRECTORY_ID.test(id) || !kind || typeof score !== 'number' || !Number.isFinite(score)) return [];
+    const github = typeof owner === 'string' && typeof repo === 'string' && GITHUB_REPO.test(`${owner}/${repo}`);
+    return [{ id, kind, score, ...(github ? { owner, repo } : {}), ...(typeof name === 'string' ? { name } : {}) }];
+  });
+  return items.length ? { items } : undefined;
+};
+// A record as doctor reads and caches it: its flags and rated commit, built anew; undefined when a flag is not a flag name. The rated
+// commit is the record's ratedCommit, else, on a record from before it, the default branch head the collector read, unless the
+// marketplace pins the item to a commit or ref.
+type DirectoryRecord = { flags: string[]; ratedCommit: string | null };
+const directoryRecord = (doc: unknown): DirectoryRecord | undefined => {
+  if (!isObject(doc) || !Array.isArray(doc['flags'])) return undefined;
+  const flags = doc['flags'].filter((f): f is string => typeof f === 'string' && FLAG.test(f));
+  if (flags.length !== doc['flags'].length) return undefined;
+  const head = isObject(doc['maintenance']) && (doc['pin'] === undefined || doc['pin'] === 'marketplace-commit' || doc['pin'] === 'none') ? doc['maintenance']['headSha'] : undefined;
+  const rated = doc['ratedCommit'] ?? head;
+  return { flags, ratedCommit: typeof rated === 'string' && SHA.test(rated) ? rated : null };
+};
+// `parse` builds the value doctor uses from a file's checked fields, undefined for a file not in the Directory's format. Only that
+// value is returned or cached, never the downloaded text: a cached file that does not parse is fetched again, a fetched one throws,
+// as does a download over maxBytes, refused before the rest of its body is read.
+async function directoryFile<T>(path: string, maxBytes: number, parse: (doc: unknown) => T | undefined): Promise<T> {
   const file = join(directoryCache(), path);
   // One handle for the age and the text, so both are of the same file.
   let fd: number | undefined;
   try {
     fd = openSync(file, 'r');
     if (Date.now() - fstatSync(fd).mtimeMs < 24 * HOUR) {
-      const cached = JSON.parse(readFileSync(fd, 'utf8')) as unknown;
-      if (valid(cached)) return cached;
+      const cached = parse(JSON.parse(readFileSync(fd, 'utf8')));
+      if (cached !== undefined) return cached;
     }
   } catch { /* fetched below */ } finally { if (fd !== undefined) closeSync(fd); }
   const res = await fetch(new URL(path, DIRECTORY), { signal: AbortSignal.timeout(15_000) });
@@ -467,16 +495,15 @@ async function directoryFile<T>(path: string, maxBytes: number, valid: (doc: unk
     if (size > maxBytes) throw new Error(`${path} is over the ${maxBytes} byte cap`);
     chunks.push(chunk);
   }
-  const text = new TextDecoder().decode(Buffer.concat(chunks));
-  const doc = JSON.parse(text) as unknown;
-  if (!valid(doc)) throw new Error(`${path} is not in the Directory's format`);
+  const value = parse(JSON.parse(new TextDecoder().decode(Buffer.concat(chunks))));
+  if (value === undefined) throw new Error(`${path} is not in the Directory's format`);
   // The cache is best effort: an unwritable one leaves the data read. A rename keeps a concurrent reader off a partial file.
   try {
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-    writeFileSync(`${file}.${process.pid}`, text);
+    writeFileSync(`${file}.${process.pid}`, JSON.stringify(value));
     renameSync(`${file}.${process.pid}`, file);
   } catch { try { rmSync(`${file}.${process.pid}`, { force: true }); } catch { /* best-effort cleanup */ } }
-  return doc;
+  return value;
 }
 // A Directory id segment, as the Directory's collector writes it: `_`, `.` and `/` escaped as `_5f`, `_2e` and `_2f`.
 const idSegment = (part: string) => part.replace(/[._/]/g, (c) => `_${c.charCodeAt(0).toString(16)}`);
@@ -559,32 +586,26 @@ function installedItems(): Installed[] {
   return items;
 }
 type Rating = { id: string; score: number; flags: string[]; ratedCommit: string | null };
-// An item's Directory rating from its index entry and its record. The rated commit is the record's ratedCommit, else, on a record
-// from before it, the default branch head the collector read, unless the marketplace pins the item to a commit or ref.
-async function ratingOf(kind: string, id: string, entry: Doc): Promise<Rating> {
-  if (typeof entry['score'] !== 'number' || !Number.isFinite(entry['score'])) throw new Error('its index entry holds no score');
-  const r = await directoryFile(`records/${kind}/${id}.json`, 2 ** 20, (d): d is Doc & { flags: string[] } =>
-    isObject(d) && Array.isArray(d['flags']) && d['flags'].every((f) => typeof f === 'string'));
-  const head = isObject(r['maintenance']) && (r['pin'] === undefined || r['pin'] === 'marketplace-commit' || r['pin'] === 'none') ? r['maintenance']['headSha'] : undefined;
-  const rated = r['ratedCommit'] ?? head;
-  return { id, score: entry['score'], flags: r.flags, ratedCommit: typeof rated === 'string' && SHA.test(rated) ? rated : null };
+// An item's Directory rating from its index entry and its record.
+async function ratingOf(kind: string, id: string, entry: IndexItem): Promise<Rating> {
+  const r = await directoryFile(`records/${kind}/${id}.json`, 2 ** 20, directoryRecord);
+  return { id, score: entry.score, ...r };
 }
 // Doctor's advice per installed third-party item: its Directory score and safety flags, a note when the installed commit is not
 // the rated one, or that it is unrated. Advice only: a flag fails no check, and a skipped line says what the Directory did not give.
 async function directoryFindings(): Promise<Check[]> {
-  let items: Installed[], listed: Doc[];
+  let items: Installed[], listed: IndexItem[];
   try {
     items = installedItems();
     if (!items.length) return [];
-    const index = await directoryFile('index.json', 32 * 2 ** 20, (d): d is { items: unknown[] } => isObject(d) && Array.isArray(d['items']) && d['items'].some(isObject));
-    listed = index.items.filter(isObject);
+    listed = (await directoryFile('index.json', 32 * 2 ** 20, directoryIndex)).items;
   } catch (e) {
     return [{ id: 'directory', status: 'skipped', text: printable(`Directory ratings not read: ${(e as Error).message}`) }];
   }
   return Promise.all(items.map(async ({ kind, name, agent, source, id, commit }): Promise<Check> => {
     const check = `directory:${kind}:${agent ? `${agent.toLowerCase().replace(' ', '-')}:` : ''}${name}`;
     const label = `Directory: ${name} (${kind}${agent ? ` in ${agent}` : ''}${source ? `, ${source}` : ''})`;
-    const entry = id && DIRECTORY_ID.test(id) ? listed.find((i) => i['kind'] === kind && i['id'] === id) : undefined;
+    const entry = id && DIRECTORY_ID.test(id) ? listed.find((i) => i.kind === kind && i.id === id) : undefined;
     let rating: Rating | null = null;
     try {
       if (id && entry) rating = await ratingOf(kind, id, entry);
@@ -635,10 +656,9 @@ export async function extensionFindings(folder: string, requested: string[]): Pr
   if (catRes.status === 0) {
     try { catalogExts = (JSON.parse(catRes.stdout) as unknown[]).filter(isObject) as unknown as CatRow[]; } catch { /* empty */ }
   }
-  let listed: Doc[] = [];
+  let listed: IndexItem[] = [];
   try {
-    const index = await directoryFile('index.json', 32 * 2 ** 20, (d): d is { items: unknown[] } => isObject(d) && Array.isArray(d['items']) && d['items'].some(isObject));
-    listed = index.items.filter(isObject);
+    listed = (await directoryFile('index.json', 32 * 2 ** 20, directoryIndex)).items;
   } catch { /* offline or uncached Directory leaves extensions with no rating */ }
 
   const checks = await Promise.all(requested.map(async (req): Promise<Check | null> => {
@@ -654,16 +674,13 @@ export async function extensionFindings(folder: string, requested: string[]): Pr
     const ghRepo = githubRepo(sourceUrl) ?? null;
 
     const entry = listed.find((item) => {
-      if (item['kind'] !== 'extension') return false;
-      const owner = typeof item['owner'] === 'string' ? item['owner'] : '';
-      const repo = typeof item['repo'] === 'string' ? item['repo'] : '';
-      const name = typeof item['name'] === 'string' ? item['name'] : '';
-      if (sourceUrl) return Boolean(ghRepo && owner && repo && same(`${owner}/${repo}`, ghRepo));
-      return item['id'] === reqId || same(name, reqId);
+      if (item.kind !== 'extension') return false;
+      if (sourceUrl) return Boolean(ghRepo && item.owner && item.repo && same(`${item.owner}/${item.repo}`, ghRepo));
+      return item.id === reqId || same(item.name ?? '', reqId);
     });
     let rating: Rating | null = null;
-    if (entry && typeof entry['id'] === 'string' && DIRECTORY_ID.test(entry['id'])) {
-      try { rating = await ratingOf('extension', entry['id'], entry); } catch { rating = null; }
+    if (entry) {
+      try { rating = await ratingOf('extension', entry.id, entry); } catch { rating = null; }
     }
     const ratingText = rating ? `score ${rating.score}, ${rating.flags.length ? `flags ${rating.flags.join(', ')}` : 'no flags'}` : 'no rating';
     const text = match
@@ -827,7 +844,7 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
   // The folder of the plugin agent's install, else the first agent's, whose config loader resolves the features and model roles.
   const loader = folders[active === 'claude' ? 'claude-code' : active] ?? Object.values(folders)[0];
   const loaderFile = loader && (loaderOf(loader) ?? new Error(`config not read: ${join(loader, 'hooks', 'claude-code.json')} names no config loader`));
-  type Resolved = { files: Record<string, string>; grades: Record<string, Record<string, Doc>>; models: Record<'build' | 'light', Doc> & { review: Doc[] }; verifier: Doc; features: Record<string, boolean> };
+  type Resolved = { files: Record<string, string>; grades: Record<string, Record<string, Doc | Doc[]>>; models: Record<'build' | 'light', Doc> & { review: Doc[] }; verifier: Doc; features: Record<string, boolean> };
   const resolved = async (file: string, args: string[], options: SpawnOptions & { input?: string } = {}): Promise<Resolved> => {
     const out = await started(process.execPath, [file, ...args, '--json'], { timeout: 60_000, killSignal: 'SIGKILL', ...options });
     if (out.status !== 0) throw new Error(`config not read: ${out.stderr}`);
@@ -865,11 +882,15 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
     }
     // Setup proposes no roles on OpenCode, whose grades pick an open model by route at run time, so its roles have no suggestion to compare.
     if (agent === 'opencode') continue;
-    // A candidate's model and effort; a graded role's row on the agent, else its first candidate there, else the agent's default, as the
-    // loader's session line names build and light; for a graded reviewer, the row on the agent, without the usage room pick.
+    // A candidate's model and effort; a graded role's rows on the agent, else its first candidate there, else the agent's default, as the
+    // loader's session line names build and light; for a graded reviewer, the rows on the agent, without the usage room pick.
     const model = (c: Doc | undefined) => (c ? [c['model'], c['effort']].filter(Boolean).join(' ') : 'default');
     const own = agent === 'claude-code' ? 'claude' : agent;
-    const pair = (r: Resolved, v: Doc) => model((typeof v['grade'] === 'string' ? r.grades[own]?.[v['grade']] : undefined) ?? (v['candidates'] as Doc[]).find((c) => c['agent'] === own));
+    const pair = (r: Resolved, v: Doc) => {
+      const graded = typeof v['grade'] === 'string' ? r.grades[own]?.[v['grade']] : undefined;
+      if (Array.isArray(graded)) return graded.map(model).join(', ');
+      return model(graded ?? (v['candidates'] as Doc[]).find((c) => c['agent'] === own));
+    };
     // Each reviewer as its grade and row on the agent, its candidate list in order, or a command by its text.
     const reviewers = (r: Resolved) => r.models.review.map((v) => (v['command'] !== undefined ? `command ${String(v['command'])}` : typeof v['grade'] === 'string' ? `${v['grade']} ${pair(r, v)}` : (v['candidates'] as Doc[]).map((c) => [c['agent'], c['model'], c['effort']].filter(Boolean).join(' ')).join(' or '))).join('; ');
     const verifier = (r: Resolved) => (agent === 'claude-code' ? model(r.verifier) : 'default');

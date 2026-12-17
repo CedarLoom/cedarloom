@@ -1,8 +1,8 @@
 // Usage: node agents.mts <agent>... (the selected agents: claude, codex, antigravity, opencode)
 // Prints the agents on this machine (version, account switcher, room now) and the model roles setup proposes in each mode, then, after
 // "balanced:" and "strict:", the keys to write into the user config as JSON: the roles it already sets and those that changed.
-// Balanced names each role by its grade, whose row runs on each proposed agent; strict names each role by a candidate list that gains the
-// grade's row on each proposed agent it lacks. The proposed agents are Claude and each other selected agent whose model list reads and
+// Balanced names each role by its grade, whose rows run on each proposed agent; strict names each role by a candidate list that gains the
+// grade's rows on each proposed agent it lacks. The proposed agents are Claude and each other selected agent whose model list reads and
 // holds every model of its grade rows; OpenCode has no list, so setup proposes no roles on it. It reads no sign-in: cswap's accounts are counted by number, never by address.
 // A user config the loader refuses: the agents, then its errors, and exit 1.
 import { execFileSync } from 'node:child_process';
@@ -31,13 +31,17 @@ type Table = Partial<Record<string, Record<Grade, { model: string; effort?: stri
 const described = (c: Candidate) => [c.agent, c.model, c.effort].filter(Boolean).join(' ');
 const plain = ({ agent, model, effort }: { agent: string; model: string; effort?: string | undefined }): Candidate => (effort === undefined ? { agent, model } : { agent, model, effort });
 const isGrade = (v: unknown): v is Grade => GRADES.includes(v as Grade);
-const row = (agent: string, grade: Grade, table: Table) => plain({ ...(table[agent]?.[grade] as { model: string; effort?: string }), agent });
+// A grade's rows on agent as candidates: Antigravity's and OpenCode's list, else its one row.
+const rows = (agent: string, grade: Grade, table: Table) => {
+  const found = table[agent]?.[grade];
+  return (Array.isArray(found) ? found : found ? [found] : []).map((r) => plain({ ...r, agent }));
+};
 
 // The weakest grade whose Claude row ranks at least the list's first Claude candidate without a size, so a list never moves to a
 // weaker model; undefined where no grade does or the list names no such candidate.
 function gradeOf(list: Candidate[], table: Table): Grade | undefined {
   const first = list.find((c) => c.agent === 'claude' && c.size === undefined);
-  return first && GRADES.find((g) => rank(row('claude', g, table)) >= rank(first));
+  return first && GRADES.find((g) => rows('claude', g, table).some((c) => rank(c) >= rank(first)));
 }
 
 // A role in each mode: balanced its grade (a list without one, with a candidate on an agent outside agents or with a size's candidate,
@@ -47,7 +51,7 @@ const balanced = (v: Value, agents: string[], table: Table): Value => (isGrade(v
 function strict(v: Value, agents: string[], table: Table): Candidate[] {
   const list = isGrade(v) ? [] : v;
   const grade = isGrade(v) ? v : gradeOf(v, table);
-  return grade ? [...list, ...agents.filter((h) => h !== 'opencode' && !list.some((c) => c.agent === h && c.size === undefined)).map((h) => row(h, grade, table))] : list;
+  return grade ? [...list, ...agents.filter((h) => h !== 'opencode' && !list.some((c) => c.agent === h && c.size === undefined)).flatMap((h) => rows(h, grade, table))] : list;
 }
 
 // The proposed roles of a mode; command reviewers stay, and a reviewer equal to an earlier one merges with it on reload, so it drops.
@@ -118,7 +122,7 @@ function main() {
   const notProposed: string[] = [];
   const proposable: string[] = [];
   for (const { agent, names } of others) {
-    const missing = GRADES.map((g) => grades[agent as 'codex']?.[g]?.model ?? '').filter((m) => !names?.includes(m));
+    const missing = GRADES.flatMap((g) => rows(agent, g, grades).map((c) => c.model)).filter((m) => !names?.includes(m));
     if (!names) notProposed.push(`${agent} (no model list read)`);
     else if (missing.length) notProposed.push(`${agent} (lists no model ${missing.join(', ')} of its grade rows; set grades.${agent} in the user config)`);
     else proposable.push(agent);
@@ -138,9 +142,9 @@ function main() {
     return { mode, models, doc: { ...(withAgents ? { agents } : {}), ...(Object.keys(written).length ? { models: written } : {}) } };
   });
 
-  const shown = (v: Value) => (isGrade(v) ? [`${v}: ${agents.map((h) => (h === 'opencode' ? `opencode, the first of its ${v} open models a route takes` : described(row(h, v, grades)))).join(', ')}`] : v.map((c, i) => `${i + 1} ${described(c)}`));
+  const shown = (v: Value) => (isGrade(v) ? [`${v}: ${agents.flatMap((h) => (h === 'opencode' ? [`opencode, the first of its ${v} open models a route takes`] : rows(h, v, grades).map(described))).join(', ')}`] : v.map((c, i) => `${i + 1} ${described(c)}`));
   for (const { mode, models, doc } of modes) {
-    lines.push('', mode === 'balanced' ? `Proposed roles, balanced: each role a grade, its row on each agent; a run goes to the agent whose room resets soonest, ties in this order: ${agents.join(', ')}` : 'Proposed roles, strict: each role a candidate list, first with room wins');
+    lines.push('', mode === 'balanced' ? `Proposed roles, balanced: each role a grade, its rows on each agent; a run goes to the agent whose room resets soonest, ties in this order: ${agents.join(', ')}` : 'Proposed roles, strict: each role a candidate list, first with room wins');
     const role = (name: string, v: Value) => shown(v).forEach((line, i) => lines.push(` ${(i ? '' : name).padEnd(10)}${line}`));
     role('build', models.build);
     models.review.forEach((r, i) => {
