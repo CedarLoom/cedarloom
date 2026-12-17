@@ -517,6 +517,11 @@
           "release": ["Last release"],
           "tokens_7d": ["Tokens, 7 days"],
           "links": ["Open"],
+          "step": ["Step"],
+          "ended": ["Ended"],
+          "reviewer": ["Reviewer"],
+          "verdict": ["Verdict"],
+          "freshness": ["Freshness"],
           "other": [["column"]]
         }
       ]
@@ -1756,6 +1761,26 @@
     "ui.resources.used": ["Used machine memory"],
     "ui.resources.vm": ["VM of ", ["amount"]],
     "ui.resources.watcher": ["supervisor ", ["supervisor"], ", run ", ["run"], ", its children ", ["children"]],
+    "ui.runs.freshness": [
+      ["current", "select", { "true": ["Verified @ ", ["tree"]], "false": ["Stale"], "other": ["Head not read"] }]
+    ],
+    "ui.runs.step-status": [
+      [
+        "status",
+        "select",
+        {
+          "running": ["Running"],
+          "ok": ["Done"],
+          "failed": ["Failed"],
+          "skipped": ["Skipped"],
+          "stopped": ["Stopped"],
+          "other": [["status"]]
+        }
+      ]
+    ],
+    "ui.runs.verdict": [
+      ["verdict", "select", { "pass": ["Pass"], "fail": ["Fail"], "void": ["Void"], "other": [["verdict"]] }]
+    ],
     "ui.score.cancel": ["Cancel"],
     "ui.score.confirm": ["Run score"],
     "ui.score.empty": ["Nothing to grade for ", ["task"], ": no due job needs scoring."],
@@ -2041,6 +2066,8 @@
           "trends": ["Trends per week"],
           "phases": ["Time per phase"],
           "owner": ["Owner time, apart from agent time"],
+          "steps": ["Steps of its runs"],
+          "verdicts": ["Review verdicts"],
           "other": [["section"]]
         }
       ]
@@ -2077,7 +2104,13 @@
       [
         "tab",
         "select",
-        { "timeline": ["Timeline"], "scores": ["Scores"], "artifacts": ["Artifacts"], "other": ["Metadata"] }
+        {
+          "timeline": ["Timeline"],
+          "runs": ["Runs"],
+          "scores": ["Scores"],
+          "artifacts": ["Artifacts"],
+          "other": ["Metadata"]
+        }
       ]
     ],
     "ui.tasks.tile": [

@@ -20,6 +20,7 @@ import {
   ChangeList,
   RubricScores,
   RunListResult,
+  TaskRuns,
   SettingsRead,
   SetupChecks,
   WatchedRepos,
@@ -494,6 +495,60 @@ const rowsOf = (story: Story, task: Task): Row[] => {
 };
 
 const tasks = STORIES.map(taskOf);
+
+// The runs of the task the Task view shows: its build and its fix of the red check, each step as its phase spans it, and
+// the reviews of its head, one current and one left stale by the fix.
+const shownTask = tasks.find(({ repo, issue }) => repo === TIDE && issue === 101);
+const shownBuild = shownTask?.phases.build;
+const shownFix = shownTask?.phases.fix[0];
+if (shownBuild === null || shownBuild === undefined || shownFix === undefined)
+  throw new Error('story 101 has no build or fix');
+const stepOf = (step: string, { start, end }: { start: string; end: string | null }) => ({
+  step,
+  status: 'ok',
+  startedAt: start,
+  endedAt: end,
+});
+const taskRuns = TaskRuns.parse({
+  runs: [
+    {
+      runId: 'run-101-build',
+      startedAt: shownBuild.start,
+      steps: [stepOf('build', shownBuild)],
+      verdicts: [
+        {
+          step: 'build',
+          reviewer: 'claude opus',
+          verdict: 'pass',
+          treeSha: '4be1c0a9d3f27e5b8a6c1d0e9f8a7b6c5d4e3f21',
+          current: false,
+        },
+      ],
+    },
+    {
+      runId: 'run-101-fix',
+      startedAt: shownFix.start,
+      steps: [stepOf('fix', shownFix)],
+      verdicts: [
+        {
+          step: 'fix',
+          reviewer: 'claude opus',
+          verdict: 'pass',
+          treeSha: '9c3e7a1b5d2f4e6a8c0b2d4f6e8a0c2e4b6d8f1a',
+          current: true,
+        },
+        {
+          step: 'fix',
+          reviewer: 'antigravity gemini-4-neon-high',
+          verdict: 'pass',
+          treeSha: '9c3e7a1b5d2f4e6a8c0b2d4f6e8a0c2e4b6d8f1a',
+          current: true,
+        },
+      ],
+    },
+  ],
+  findings: [],
+});
 const rows = STORIES.flatMap((story, index) => rowsOf(story, tasks[index] ?? taskOf(story)));
 
 // The last 7 UTC days to NOW, oldest first.
@@ -1232,11 +1287,12 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/usage': UsageResult.parse(usage),
   'GET /api/watcher/runs': WatcherRuns.parse(watcherRuns),
   'GET /api/tasks': TaskList.parse({ tasks }),
+  'GET /api/task-runs': taskRuns,
   // The runs of the overview's two running jobs, each at its job's step.
   'GET /api/journal': RunListResult.parse({
     runs: [
-      { repo: FIELD, issue: 52, pr: null, step: 'build' },
-      { repo: TIDE, issue: null, pr: 106, step: 'follow-up' },
+      { runId: 'run-52', repo: FIELD, issue: 52, pr: null, step: 'build' },
+      { runId: 'run-106', repo: TIDE, issue: null, pr: 106, step: 'follow-up' },
     ],
     findings: [],
   }),

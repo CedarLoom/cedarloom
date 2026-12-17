@@ -396,6 +396,9 @@ export const MESSAGE_IDS = [
   'ui.resources.used',
   'ui.resources.vm',
   'ui.resources.watcher',
+  'ui.runs.freshness',
+  'ui.runs.step-status',
+  'ui.runs.verdict',
   'ui.score.cancel',
   'ui.score.confirm',
   'ui.score.empty',
@@ -925,6 +928,9 @@ export interface MessagePlaceholders {
   'ui.resources.used': never;
   'ui.resources.vm': 'amount';
   'ui.resources.watcher': 'children' | 'run' | 'supervisor';
+  'ui.runs.freshness': 'current' | 'tree';
+  'ui.runs.step-status': 'status';
+  'ui.runs.verdict': 'verdict';
   'ui.score.cancel': never;
   'ui.score.confirm': never;
   'ui.score.empty': 'task';

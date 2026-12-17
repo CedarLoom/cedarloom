@@ -233,7 +233,7 @@ msgstr "{command} stopped with exit code {exitCode} after a warning, so parts of
 
 #. js-lingui-explicit-id
 msgid "journal.unreadable"
-msgstr "{count, plural, one {# run of the watcher's run journal cannot be read, so its task shows where the overview places it} other {# runs of the watcher's run journal cannot be read, so their tasks show where the overview places them}}."
+msgstr "{count, plural, one {# run of the watcher's run journal cannot be read, so this view leaves it out} other {# runs of the watcher's run journal cannot be read, so this view leaves them out}}."
 
 #. js-lingui-explicit-id
 msgid "extension.unknown"

@@ -29,6 +29,7 @@ import {
   tokensOf,
   typicalTimes,
 } from './task-measures.ts';
+import { TaskRuns } from './task-runs.tsx';
 import { type Bar, spansOf, timelineOf } from './task-timeline.ts';
 
 /** A task's status: its outcome, or Running or Waiting for you while it has none. */
@@ -208,7 +209,7 @@ const Metadata = ({ task }: { task: Task }): ReactNode => (
   />
 );
 
-const TABS = ['timeline', 'scores', 'artifacts', 'metadata'] as const;
+const TABS = ['timeline', 'runs', 'scores', 'artifacts', 'metadata'] as const;
 type TaskTab = (typeof TABS)[number];
 type RubricFailure = components['schemas']['RubricScores']['failed'][number];
 
@@ -256,9 +257,33 @@ const TaskHeader = ({ task, back, client }: { task: Task; back: () => void; clie
   );
 };
 
+// A task's score, time to merge, rounds and tokens, its score's parts, and its time per phase against `tasks`.
+const Scores = ({
+  task,
+  tasks,
+  now,
+  rubricFailed,
+}: Pick<Detail, 'task' | 'tasks' | 'now'> & { rubricFailed: readonly RubricFailure[] }): ReactNode => {
+  const hours = hoursToMerge(task);
+  return (
+    <Stack gap="lg">
+      <Text>
+        {text('ui.tasks.summary', {
+          score: numberText(task.score),
+          toMerge: durationText(hours === null ? null : hours * 3_600_000),
+          rounds: String(roundsOf(task)),
+          tokens: tokensText(tokensOf(task)),
+        })}
+      </Text>
+      <ScoreBreakdown task={task} rubricFailed={rubricFailed} />
+      <Phases task={task} tasks={tasks} now={now} />
+    </Stack>
+  );
+};
+
 /**
  * A task's outcome and, for a task of an issue or pull request, the actions to add it to a bench suite or score it,
- * then tabs of its timeline, scores, artifacts and metadata; its phase times compare with those of `tasks`; `back`
+ * then tabs of its timeline, runs, scores, artifacts and metadata; its phase times compare with those of `tasks`; `back`
  * returns to the list.
  */
 export const TaskDetail = ({
@@ -270,7 +295,6 @@ export const TaskDetail = ({
   defaultTab = 'timeline',
   rubricFailed = [],
 }: Detail): ReactNode => {
-  const hours = hoursToMerge(task);
   return (
     <Stack align="flex-start">
       <TaskHeader task={task} back={back} client={client} />
@@ -285,19 +309,11 @@ export const TaskDetail = ({
         <Tabs.Panel value="timeline" pt="md">
           <Lanes task={task} now={now} />
         </Tabs.Panel>
+        <Tabs.Panel value="runs" pt="md">
+          <TaskRuns task={task} client={client} />
+        </Tabs.Panel>
         <Tabs.Panel value="scores" pt="md">
-          <Stack gap="lg">
-            <Text>
-              {text('ui.tasks.summary', {
-                score: numberText(task.score),
-                toMerge: durationText(hours === null ? null : hours * 3_600_000),
-                rounds: String(roundsOf(task)),
-                tokens: tokensText(tokensOf(task)),
-              })}
-            </Text>
-            <ScoreBreakdown task={task} rubricFailed={rubricFailed} />
-            <Phases task={task} tasks={tasks} now={now} />
-          </Stack>
+          <Scores task={task} tasks={tasks} now={now} rubricFailed={rubricFailed} />
         </Tabs.Panel>
         <Tabs.Panel value="artifacts" pt="md">
           <Artifacts task={task} />

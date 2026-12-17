@@ -170,6 +170,7 @@ it('home factory map: places each task, with its repository code, filters, repos
 });
 
 const run = (repo: string, numbers: { issue?: number; pr?: number }, step: string | null) => ({
+  runId: `${repo}-${String(numbers.issue ?? numbers.pr)}`.replace('/', '-'),
   repo,
   issue: numbers.issue ?? null,
   pr: numbers.pr ?? null,

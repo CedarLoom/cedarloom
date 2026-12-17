@@ -469,6 +469,49 @@ describe('the watcher routes that read gh and check their input', () => {
   });
 });
 
+const runOf = (runId: string, pr: number) => ({ runId, repo: 'acme/site', issue: null, pr, step: null });
+
+describe('the runs of a task', () => {
+  const START = '2026-12-11T09:00:00.000Z';
+  const LIST_SINCE = `cedarloom run list --since ${START} --json`;
+
+  it('task runs route: answers the runs of the task the query names', async () => {
+    const show = 'cedarloom run show r-71 --json';
+    const state = { runId: 'r-71', startedAt: '2026-12-11T09:02:00.000Z', steps: [], verdicts: [] };
+    const { send, ran } = await served({
+      [LIST_SINCE]: JSON.stringify({ runs: [runOf('r-71', 71), runOf('r-72', 72)], unreadable: [] }),
+      [show]: JSON.stringify({ state, events: [] }),
+    });
+    expect(await send('GET', `/api/task-runs?repo=acme/site&pr=71&start=${START}`)).toEqual([
+      200,
+      { runs: [state], findings: [] },
+    ]);
+    expect(ran).toEqual([LIST_SINCE, show]);
+  });
+
+  it('task runs route: answers no runs, and runs nothing, for a query that names no issue or pull request or an empty span', async () => {
+    const { send, ran } = await served({});
+    const none = [`repo=acme/site&start=${START}`, `repo=acme/site&pr=71&start=${START}&end=2026-12-11T08:00:00.000Z`];
+    const answers = await Promise.all(none.map((query) => send('GET', `/api/task-runs?${query}`)));
+    expect(answers).toEqual(none.map(() => [200, { runs: [], findings: [] }]));
+    expect(ran).toEqual([]);
+  });
+
+  it('task runs route: runs nothing for a query that a command could take for a flag', async () => {
+    const { send, ran } = await served({});
+    const queries = [
+      `repo=--help/x&pr=71&start=${START}`,
+      `repo=acme/site&pr=0&start=${START}`,
+      `repo=acme/site&pr=--json&start=${START}`,
+      'repo=acme/site&pr=71&start=--json',
+      `repo=acme/site&pr=71&start=${START}&end=7d`,
+    ];
+    const answers = await Promise.all(queries.map(async (query) => (await send('GET', `/api/task-runs?${query}`))[0]));
+    expect(answers).toEqual(queries.map(() => 400));
+    expect(ran).toEqual([]);
+  });
+});
+
 describe('the watcher reads', () => {
   it('reads the watched repositories with cedarloom watch list and answers whether each is paused', async () => {
     const { send, ran } = await served({ [LIST]: watching(true) });

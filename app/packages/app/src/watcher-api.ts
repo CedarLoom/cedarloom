@@ -49,6 +49,8 @@ import {
   ProposalId,
   ProposalList,
   RunListResult,
+  TaskRuns,
+  TaskRunsQuery,
   NeedsOwner,
   Owner,
   OwnerStepsResult,
@@ -108,6 +110,7 @@ import {
   proposalFile,
   proposalList,
   runList,
+  taskRuns,
   choicesMade,
   logLines,
   ownerAskBypass,
@@ -191,6 +194,7 @@ const BODIES = {
   mishaps: MishapLog.meta({ id: 'MishapLog' }),
   proposals: ProposalList.meta({ id: 'ProposalList' }),
   journal: RunListResult.meta({ id: 'RunList' }),
+  taskRuns: TaskRuns.meta({ id: 'TaskRuns' }),
   proposal: z.strictObject({ id: ProposalId }).meta({ id: 'ProposalPick' }),
   filed: ProposalFiled.meta({ id: 'ProposalFiled' }),
   dismissed: ProposalDismissed.meta({ id: 'ProposalDismissed' }),
@@ -660,11 +664,23 @@ const proposalRoutes = (app: FastifyInstance, { exec, version }: Machine): void 
   );
 };
 
-// GET /api/journal: the open runs of the watcher's run journal, each with its task and running step.
+// The issue or pull request number of a task runs query.
+const numberOf = (text: string | undefined): number | null => (text === undefined ? null : Number(text));
+
+// GET /api/journal: the open runs of the watcher's run journal, each with its task and running step; GET /api/task-runs:
+// the runs of one task, each with its steps and verdicts.
 const journalRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
   routes.get('/api/journal', read(BODIES.journal), async (_req, reply) => answer(reply, await runList(exec)));
+  const runs = { schema: { querystring: TaskRunsQuery, response: { 200: BODIES.taskRuns, ...ERRORS } } };
+  routes.get('/api/task-runs', runs, async ({ query }, reply) => {
+    const { repo, issue, pr, start, end } = query;
+    return answer(
+      reply,
+      await taskRuns(exec, { repo, issue: numberOf(issue), pr: numberOf(pr), start, end: end ?? null }),
+    );
+  });
 };
 
 // GET /api/watcher, /api/watcher/logs, /api/watcher/list and /api/watcher/repos: the watcher's status, its last log lines,

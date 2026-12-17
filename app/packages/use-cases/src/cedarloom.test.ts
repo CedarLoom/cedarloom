@@ -58,6 +58,7 @@ import {
   proposalFile,
   proposalList,
   runList,
+  taskRuns,
 } from './cedarloom.ts';
 import type { Exec, Executed } from './command-runner.ts';
 
@@ -1808,11 +1809,119 @@ it('run list: the task and running step of each open run, and a warning that cou
     ok: true,
     value: {
       runs: [
-        { repo: 'acme/site', issue: null, pr: 71, step: 'follow-up' },
-        { repo: 'acme/app', issue: 12, pr: 14, step: null },
+        { runId: '1c968edc-c2d6-4511-a2ff-6b5f32c70743', repo: 'acme/site', issue: null, pr: 71, step: 'follow-up' },
+        { runId: 'build-acme-app-12.gate', repo: 'acme/app', issue: 12, pr: 14, step: null },
       ],
       findings: [{ code: 'journal.unreadable', severity: 'warning', params: { count: 1 } }],
     },
+  });
+});
+
+it('task runs: shows each run of the task that started in its span, in the order they started', async () => {
+  const list = 'cedarloom run list --since 2026-12-11T09:00:00.000Z --json';
+  const show = 'cedarloom run show 1c968edc-c2d6-4511-a2ff-6b5f32c70743 --json';
+  const { exec, ran } = fake({
+    [list]: printed(recorded('run-list.json')),
+    [show]: printed(recorded('run-show.json')),
+  });
+  const task = { repo: 'acme/site', issue: null, pr: 71, start: '2026-12-11T09:00:00.000Z', end: null };
+  const read = await taskRuns(exec, task);
+  expect(ran).toEqual([list, show]);
+  expect(
+    read.ok &&
+      read.value.runs.map(({ runId, steps, verdicts }) => [
+        runId,
+        steps.map(({ step }) => step),
+        verdicts.map(({ current }) => current),
+      ]),
+  ).toEqual([['1c968edc-c2d6-4511-a2ff-6b5f32c70743', ['build', 'follow-up'], [true, false]]]);
+  expect(read.ok && read.value.findings).toEqual([
+    { code: 'journal.unreadable', severity: 'warning', params: { count: 1 } },
+  ]);
+  const ended = await taskRuns(exec, { ...task, end: '2026-12-11T09:01:00.000Z' });
+  expect(ended.ok && ended.value.runs).toEqual([]);
+});
+
+const START = '2026-12-11T09:00:00.000Z';
+const LIST = `cedarloom run list --since ${START} --json`;
+const task = { repo: 'acme/site', issue: 70, pr: 71, start: START, end: null };
+const listed = (runId: string, numbers: { issue?: number; pr?: number }) => ({
+  runId,
+  repo: 'acme/site',
+  issue: numbers.issue ?? null,
+  pr: numbers.pr ?? null,
+  step: null,
+});
+const shown = (runId: string, startedAt: string) =>
+  printed(JSON.stringify({ state: { runId, startedAt, steps: [], verdicts: [] }, events: [] }));
+const show = (runId: string) => `cedarloom run show ${runId} --json`;
+
+describe('the runs of a task', () => {
+  it('task runs: orders the runs of its issue and its pull request by start, not by name, and leaves out earlier ones', async () => {
+    const runs = [
+      listed('a-fix', { pr: 71 }),
+      listed('b-build', { issue: 70 }),
+      listed('c-old', { issue: 70 }),
+      listed('d', { pr: 72 }),
+    ];
+    const { exec, ran } = fake({
+      [LIST]: printed(JSON.stringify({ runs, unreadable: [] })),
+      [show('a-fix')]: shown('a-fix', '2026-12-11T11:00:00.000Z'),
+      [show('b-build')]: shown('b-build', '2026-12-11T09:30:00.000Z'),
+      [show('c-old')]: shown('c-old', '2026-12-10T09:30:00.000Z'),
+    });
+    const read = await taskRuns(exec, task);
+    expect(read).toEqual({
+      ok: true,
+      value: {
+        runs: [
+          { runId: 'b-build', startedAt: '2026-12-11T09:30:00.000Z', steps: [], verdicts: [] },
+          { runId: 'a-fix', startedAt: '2026-12-11T11:00:00.000Z', steps: [], verdicts: [] },
+        ],
+        findings: [],
+      },
+    });
+    expect(ran).not.toContain(show('d'));
+  });
+});
+
+describe('the runs of a task that the CLI cannot show', () => {
+  it('task runs: counts a run that run show cannot read, and keeps the others', async () => {
+    const { exec } = fake({
+      [LIST]: printed(
+        JSON.stringify({ runs: [listed('gone', { pr: 71 }), listed('kept', { pr: 71 })], unreadable: [] }),
+      ),
+      [show('gone')]: { exitCode: 1, stdout: '', stderr: 'no such run\n' },
+      [show('kept')]: shown('kept', '2026-12-11T10:00:00.000Z'),
+    });
+    const read = await taskRuns(exec, task);
+    expect(read.ok && [read.value.runs.map(({ runId }) => runId), read.value.findings]).toEqual([
+      ['kept'],
+      [{ code: 'journal.unreadable', severity: 'warning', params: { count: 1 } }],
+    ]);
+  });
+
+  it('task runs: answers a run show that failed for another reason than an unreadable run', async () => {
+    const { exec } = fake({
+      [LIST]: printed(JSON.stringify({ runs: [listed('kept', { pr: 71 })], unreadable: [] })),
+      [show('kept')]: { exitCode: 2, stdout: '', stderr: 'usage: cedarloom run show <runId> [--json]\n' },
+    });
+    expect(await taskRuns(exec, task)).toEqual({
+      ok: false,
+      refusal: {
+        code: 'command.failed',
+        params: { command: show('kept'), exitCode: 2, message: 'usage: cedarloom run show <runId> [--json]' },
+      },
+    });
+  });
+
+  it('task runs: runs no run show for a run id the list printed that a command could take for a flag', async () => {
+    const { exec, ran } = fake({
+      [LIST]: printed(JSON.stringify({ runs: [listed('--help', { pr: 71 })], unreadable: [] })),
+      'cedarloom --version': printed('0.47.0\n'),
+    });
+    expect((await taskRuns(exec, task)).ok).toBe(false);
+    expect(ran.filter((line) => line.startsWith('cedarloom run show'))).toEqual([]);
   });
 });
 

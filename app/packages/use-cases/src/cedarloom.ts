@@ -43,6 +43,8 @@ import {
   ProposalList,
   RunList,
   type RunListResult,
+  RunShow,
+  type TaskRuns,
   JobRows,
   ChoiceQuery,
   ChoicesDocument,
@@ -545,7 +547,75 @@ export const runList = async (exec: Exec): Promise<Opened<RunListResult>> => {
     ok: true,
     value: {
       runs,
-      findings: count === 0 ? [] : [{ code: 'journal.unreadable', severity: 'warning', params: { count } }],
+      findings: unreadableRuns(count),
+    },
+  };
+};
+
+// A warning that counts the runs the journal could not read, or none.
+const unreadableRuns = (count: number): Finding[] =>
+  count === 0 ? [] : [{ code: 'journal.unreadable', severity: 'warning', params: { count } }];
+
+// Whether `run show` refused a run it cannot read: it exits 1 for a run removed after the list or a journal it cannot read.
+const unreadableShow = (read: Opened<RunShow>): boolean =>
+  !read.ok && read.refusal.code === 'command.failed' && read.refusal.params['exitCode'] === 1;
+
+// How many `cedarloom run show` run at once: each reads its run's journal and runs git for its verdicts.
+const SHOWN_AT_ONCE = 4;
+
+/** A task by its repository, issue and pull request, and the span from its start to its end, open while it runs. */
+export interface TaskSpan {
+  repo: string;
+  issue: number | null;
+  pr: number | null;
+  start: string;
+  end: string | null;
+}
+
+// Whether a run listed since the task's start belongs to its issue or pull request.
+const ofTask =
+  ({ repo, issue, pr }: TaskSpan) =>
+  (run: RunList['runs'][number]): boolean =>
+    run.repo?.toLowerCase() === repo.toLowerCase() &&
+    ((issue !== null && run.issue === issue) || (pr !== null && run.pr === pr));
+
+// A task of no issue or pull request, or one that ended before it started, has no runs to read.
+const hasRuns = ({ issue, pr, start, end }: TaskSpan): boolean =>
+  (issue !== null || pr !== null) && (end === null || Date.parse(end) >= Date.parse(start));
+
+/**
+ * The runs of `task`, each with its steps and verdicts from `cedarloom run show`, in the order they started: those of its
+ * issue or pull request that `cedarloom run list --since` lists and that started in its span; a warning counts the runs
+ * the journal could not read, and those `run show` could not, such as one removed after the list; any other failure of
+ * `run show` is the answer.
+ */
+export const taskRuns = async (exec: Exec, task: TaskSpan): Promise<Opened<TaskRuns>> => {
+  if (!hasRuns(task)) return { ok: true, value: { runs: [], findings: [] } };
+  const listed = await whole(exec, 'cedarloom', ['run', 'list', '--since', task.start, '--json'], RunList);
+  if (!listed.ok) return listed;
+  const ids = listed.value.runs.filter(ofTask(task)).map(({ runId }) => runId);
+  const shown: Opened<RunShow>[] = [];
+  for (let at = 0; at < ids.length; at += SHOWN_AT_ONCE) {
+    const batch = ids
+      .slice(at, at + SHOWN_AT_ONCE)
+      .map((id) => whole(exec, 'cedarloom', ['run', 'show', id, '--json'], RunShow));
+    // oxlint-disable-next-line no-await-in-loop -- one batch at a time bounds the processes a task's page starts
+    shown.push(...(await Promise.all(batch)));
+  }
+  for (const read of shown) if (!read.ok && !unreadableShow(read)) return read;
+  const runs = shown.flatMap((read) => (read.ok ? [read.value.state] : []));
+  const unshown = shown.length - runs.length;
+  const from = Date.parse(task.start);
+  const to = task.end === null ? Number.POSITIVE_INFINITY : Date.parse(task.end);
+  const started = runs.flatMap((run) => {
+    const at = run.startedAt === null ? Number.NaN : Date.parse(run.startedAt);
+    return at >= from && at <= to ? [{ run, at }] : [];
+  });
+  return {
+    ok: true,
+    value: {
+      runs: started.toSorted((a, b) => a.at - b.at).map(({ run }) => run),
+      findings: unreadableRuns(listed.value.unreadable.length + unshown),
     },
   };
 };

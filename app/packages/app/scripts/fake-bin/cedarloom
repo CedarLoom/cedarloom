@@ -58,10 +58,18 @@ const answers = {
   cap: () => `${args[1]}: cap ${args[2]}\n`,
   'proposals list --json': () => recorded('proposals.json'),
   'run list --json': () => recorded('run-list.json'),
+  // run list --since <time> --json: the recorded open runs, whatever the time.
+  'run list --since': () => recorded('run-list.json'),
   // proposals file|dismiss <id> --json: filed as issue 90 of its repository, or dismissed, whatever the id.
   'proposals file': () =>
     JSON.stringify({ id: args[2], repo: 'acme/site', issue: 90, url: 'https://github.com/acme/site/issues/90' }),
   'proposals dismiss': () => JSON.stringify({ id: args[2], status: 'dismissed' }),
+};
+// run show <runId> --json: the recorded run under the id asked for.
+const runShow = () => {
+  const shown = JSON.parse(recorded('run-show.json'));
+  shown.state.runId = args[2];
+  return JSON.stringify(shown);
 };
 // measures --json --since <window>, then nothing, --by day|week or --rows, then any --repo and --owner flags: the window's
 // total serves as its one period, whatever the scope.
@@ -125,6 +133,10 @@ const answer =
     : undefined) ??
   (args[0] === 'logs' && args[1] === '--json' ? logs : undefined) ??
   (args[0] === 'bench' && args[1] === 'add' ? benchAdd : undefined) ??
+  (args[0] === 'run' && args[1] === 'show' && args.length === 4 && args[3] === '--json' ? runShow : undefined) ??
+  (args[0] === 'run' && args[1] === 'list' && args[2] === '--since' && args.length === 5 && args[4] === '--json'
+    ? answers['run list --since']
+    : undefined) ??
   (args[0] === 'score' && args.length >= 2 ? scoreTask : undefined) ??
   (args.length === 2 || args[0] === 'cap' ? answers[args[0]] : undefined) ??
   (args.length === 3 ? answers[args.slice(0, 2).join(' ')] : undefined) ??

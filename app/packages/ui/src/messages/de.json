@@ -531,6 +531,11 @@
           "release": ["Letztes Release"],
           "tokens_7d": ["Tokens, 7 Tage"],
           "links": ["Öffnen"],
+          "step": ["Schritt"],
+          "ended": ["Beendet"],
+          "reviewer": ["Prüfer"],
+          "verdict": ["Urteil"],
+          "freshness": ["Aktualität"],
           "other": [["column"]]
         }
       ]
@@ -1868,6 +1873,34 @@
     "ui.resources.used": ["Belegter Speicher des Rechners"],
     "ui.resources.vm": ["VM mit ", ["amount"]],
     "ui.resources.watcher": ["Supervisor ", ["supervisor"], ", Lauf ", ["run"], ", seine Kindprozesse ", ["children"]],
+    "ui.runs.freshness": [
+      [
+        "current",
+        "select",
+        { "true": ["Geprüft @ ", ["tree"]], "false": ["Veraltet"], "other": ["Kopf nicht gelesen"] }
+      ]
+    ],
+    "ui.runs.step-status": [
+      [
+        "status",
+        "select",
+        {
+          "running": ["Läuft"],
+          "ok": ["Fertig"],
+          "failed": ["Fehlgeschlagen"],
+          "skipped": ["Übersprungen"],
+          "stopped": ["Gestoppt"],
+          "other": [["status"]]
+        }
+      ]
+    ],
+    "ui.runs.verdict": [
+      [
+        "verdict",
+        "select",
+        { "pass": ["Bestanden"], "fail": ["Nicht bestanden"], "void": ["Ungültig"], "other": [["verdict"]] }
+      ]
+    ],
     "ui.score.cancel": ["Abbrechen"],
     "ui.score.confirm": ["Bewertung starten"],
     "ui.score.empty": ["Nichts zu bewerten für ", ["task"], ": kein fälliger Job steht zur Bewertung an."],
@@ -2182,6 +2215,8 @@
           "trends": ["Verlauf je Woche"],
           "phases": ["Zeit je Phase"],
           "owner": ["Ihre Zeit, getrennt von der Zeit der Agenten"],
+          "steps": ["Schritte ihrer Läufe"],
+          "verdicts": ["Urteile der Reviews"],
           "other": [["section"]]
         }
       ]
@@ -2218,7 +2253,13 @@
       [
         "tab",
         "select",
-        { "timeline": ["Zeitachse"], "scores": ["Bewertung"], "artifacts": ["Artefakte"], "other": ["Metadaten"] }
+        {
+          "timeline": ["Zeitachse"],
+          "runs": ["Läufe"],
+          "scores": ["Bewertung"],
+          "artifacts": ["Artefakte"],
+          "other": ["Metadaten"]
+        }
       ]
     ],
     "ui.tasks.tile": [

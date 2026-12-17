@@ -1039,6 +1039,9 @@ export const ProposalList = z.object({
 });
 export type ProposalList = z.infer<typeof ProposalList>;
 
+// A run as the run journal names its folder: never a flag, a path or a space, as it goes to `cedarloom run show`.
+const RunId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/);
+
 /**
  * `cedarloom run list --json`: the task of each open run of the watcher's run journal and the step its agent runs, null
  * while none does (an owner gate's run never runs one), and each run it cannot read.
@@ -1046,6 +1049,7 @@ export type ProposalList = z.infer<typeof ProposalList>;
 export const RunList = z.object({
   runs: z.array(
     z.object({
+      runId: RunId,
       repo: RepoName.nullable(),
       issue: z.int().positive().nullable(),
       pr: z.int().positive().nullable(),
@@ -1059,6 +1063,52 @@ export type RunList = z.infer<typeof RunList>;
 /** The open runs, and a warning that names how many runs the journal could not read. */
 export const RunListResult = RunList.omit({ unreadable: true }).extend({ findings: z.array(Finding) });
 export type RunListResult = z.infer<typeof RunListResult>;
+
+/**
+ * `cedarloom run show <runId> --json`: when the run started, its steps in the order they started, and its verdicts, each
+ * current at its pull request's head, stale, or null where that head cannot be read.
+ */
+export const RunShow = z.object({
+  state: z.object({
+    runId: RunId,
+    startedAt: z.iso.datetime().nullable(),
+    steps: z.array(
+      z.object({
+        step: z.string(),
+        status: z.string(),
+        startedAt: z.iso.datetime(),
+        endedAt: z.iso.datetime().nullable(),
+      }),
+    ),
+    verdicts: z.array(
+      z.object({
+        step: z.string(),
+        reviewer: z.string(),
+        verdict: z.string(),
+        treeSha: z.string().regex(/^[0-9a-f]{40,64}$/),
+        current: z.boolean().nullable(),
+      }),
+    ),
+  }),
+});
+export type RunShow = z.infer<typeof RunShow>;
+
+// An issue or pull request number as a query string carries it.
+const NumberText = z.string().regex(/^[1-9][0-9]{0,9}$/);
+
+/** A task as the runs of its issue or pull request in its repository between its start and its end name it. */
+export const TaskRunsQuery = z.strictObject({
+  repo: RepoName,
+  issue: NumberText.optional(),
+  pr: NumberText.optional(),
+  start: z.iso.datetime(),
+  end: z.iso.datetime().optional(),
+});
+export type TaskRunsQuery = z.infer<typeof TaskRunsQuery>;
+
+/** The runs of a task, in the order they started, and a warning that counts the runs the journal could not read. */
+export const TaskRuns = z.object({ runs: z.array(RunShow.shape.state), findings: z.array(Finding) });
+export type TaskRuns = z.infer<typeof TaskRuns>;
 
 /** `cedarloom proposals file <id> --json`: the issue it opened, its number null where the tracker's URL names none. */
 export const ProposalFiled = z.object({

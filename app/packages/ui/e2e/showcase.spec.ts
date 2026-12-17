@@ -25,6 +25,14 @@ const SHOTS: { name: string; path: string; open?: (page: Page) => Promise<void> 
     path: '/tasks',
     open: (page) => page.getByRole('main').getByRole('button', { name: SHOWN.task }).click(),
   },
+  {
+    name: 'task-runs',
+    path: '/tasks',
+    open: async (page) => {
+      await page.getByRole('main').getByRole('button', { name: SHOWN.task }).click();
+      await page.getByRole('main').getByRole('tab', { name: 'Runs' }).click();
+    },
+  },
   { name: 'cost', path: '/cost' },
   { name: 'flow', path: '/flow' },
   { name: 'bench', path: '/bench' },
