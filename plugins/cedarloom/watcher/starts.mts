@@ -372,7 +372,7 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
     const bucket = bucketKeyOf(usage ?? { state: 'off', why: '' }, candidate);
     if (bucket !== candidate.agent) poll.started[bucket] = (poll.started[bucket] ?? 0) + 1;
     reserved(DIR, begun, record.job);
-    runStarted(record, kindOf(record), poll.jobs);
+    runStarted(record, kindOf(record), poll.jobs, poll.takes);
     return record;
   } catch (e) {
     // Exit 3: the agent refused the worker's mode for its account, its CLI's version or a start without the CedarLoom hooks, or the sandbox cannot run it. The next start takes the next candidate; no attempt was counted.

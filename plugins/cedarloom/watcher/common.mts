@@ -1,5 +1,6 @@
 // What the watcher's modules share (cedarloom.mts runs the watcher): the job and config types, the state files, the log, child
 // processes, the providers of each repository, owner labels and the read of a repository's default branch and config.
+import { type RunState } from '../core/journal.mts';
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -270,7 +271,8 @@ export function writeJobs(jobs: Job[]) {
 }
 // The tasks a person took via open run journals (runs/<runId>/journal.jsonl): owner/repo#n in lower case to claim metadata.
 export type Takes = Record<string, { at: string; runId: string; generation: number }>;
-export type TakesSnapshot = { claims: Takes; partial: boolean; unreadable: string[]; allUnreadable: boolean };
+// runs: every readable take run, released ones too, whose claim generations fence the poll's actions (takeMoved).
+export type TakesSnapshot = { claims: Takes; runs: Pick<RunState, 'claim' | 'taskKeys'>[]; partial: boolean; unreadable: string[]; allUnreadable: boolean };
 // One row per line in tasks.jsonl (tasks.mts) and choices.jsonl (choices.mts), each after a line break: a write a crash cut off stays a
 // line of its own, which rows() skips. A failed write of a row the poll goes on without loses that row, not the poll.
 export const append = (file: string, row: object) => appendFileSync(file, `\n${JSON.stringify(row)}`);

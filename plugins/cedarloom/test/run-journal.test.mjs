@@ -98,7 +98,7 @@ test('run journal: listRuns and activeClaims read only the runs only names', () 
   assert.deepEqual(read.unreadable.map((u) => u.runId), ['bad.take']);
   assert.ok(read.runs.every((r) => take(r.runId)));
   assert.ok(listRuns().runs.some((r) => r.runId === 'r'));
-  assert.deepEqual(activeClaims({ only: (id) => id === 'nothing' }), { claims: {}, runs: [], unreadable: [] });
+  assert.deepEqual(activeClaims({ only: (id) => id === 'nothing' }), { claims: {}, runs: [], all: [], unreadable: [] });
   rmSync(join(dir, 'runs', 'bad.take'), { recursive: true });
 });
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -1376,4 +1376,116 @@ test('app bot counts as the owner: decide, red-main fixes, precheck issue trust 
   };
   const planResult = acceptPlan({ repo: 'o/r', n: 12, gh: planGh, ready: true, trustedAuthors: [] });
   assert.match(planResult.refused ?? '', /who has no write access/);
+});
+
+// One cycle on o/r#7, green or red at its head, with a take of it recorded by the gh call that matches at (a shell case pattern): its
+// log, gh calls and session provider calls. origin is the bare repository o/r.git under root, which ssh to GitHub reaches; #7's head holds main's tip.
+function takeFence(color, at) {
+  const root = mkdtempSync(join(tmpdir(), 'watcher-fence-'));
+  const state = join(root, 'state');
+  const configHome = join(root, 'config');
+  const dir = join(state, 'cedarloom', 'watcher');
+  mkdirSync(dir, { recursive: true });
+  mkdirSync(join(configHome, 'cedarloom'), { recursive: true });
+  const seed = join(root, 'seed');
+  mkdirSync(seed);
+  const git = initRepo(seed);
+  const MAIN = String(git('rev-parse', 'HEAD')).trim();
+  git('switch', '-q', '-c', 'feat/7-x');
+  writeFileSync(join(seed, 'a.txt'), '1\n');
+  git('add', 'a.txt');
+  git('commit', '-qm', 'a');
+  const head = String(git('rev-parse', 'HEAD')).trim();
+  const origin = join(root, 'o', 'r.git');
+  mkdirSync(origin, { recursive: true });
+  spawnSync('git', ['init', '-q', '--bare', origin]);
+  git('push', '-q', origin, 'main', 'feat/7-x');
+  const clone = join(root, 'r');
+  mkdirSync(clone);
+  initRepo(clone)('remote', 'add', 'origin', 'git@github.com:o/r.git');
+  // ssh to github.com runs git's command in root, where o/r.git is.
+  const ssh = join(root, 'ssh');
+  writeFileSync(ssh, `#!/bin/sh\nfor last; do :; done\ncd '${root}' && eval "exec git \${last#git-}"\n`, { mode: 0o755 });
+  const gitConfig = join(root, '.gitconfig');
+  writeFileSync(gitConfig, `[core]\n\tsshCommand = ${ssh}\n[ssh]\n\tvariant = simple\n`);
+  const calls = join(root, 'provider.log');
+  const ghCalls = join(root, 'gh.log');
+  writeFileSync(calls, '');
+  writeFileSync(ghCalls, '');
+  const provider = installSessionProvider(`import { appendFileSync } from 'node:fs';
+const args = process.argv.slice(2);
+appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');
+if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: false, limit: false, link: false, account: false })); process.exit(0); }
+console.log(JSON.stringify(args[0] === 'start' ? { job: 'w', worktree: '/w' } : { job: args[1], status: 'running', result: null }));
+`, { id: `fence-${color}`, provider: 'p', env: { ...process.env, XDG_STATE_HOME: state } });
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, merge: true, caps: { progress: false }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone } } } }));
+  const take = join(root, 'take.mjs');
+  writeFileSync(take, `import { existsSync, writeFileSync } from 'node:fs';
+import { acquireClaim } from ${JSON.stringify(new URL('../core/journal.mts', import.meta.url).href)};
+if (!existsSync(${JSON.stringify(`${take}.done`)})) { acquireClaim('person.take', { holder: 'owner', taskKeys: ['o/r#7'], repo: 'o/r', pr: 7 }); writeFileSync(${JSON.stringify(`${take}.done`)}, ''); }
+`);
+  const conclusion = color === 'green' ? 'SUCCESS' : 'FAILURE';
+  const tipHead = `{"target":{"oid":"${MAIN}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
+  const open = [{ number: 7, url: 'https://github.com/o/r/pull/7', title: 'x', author: { login: 'me' }, headRefName: 'feat/7-x', headRefOid: head, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', status: 'COMPLETED', conclusion }], createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', files: [], changedFiles: 0 }];
+  const body = JSON.stringify('## Merge risk\n\n- Alignment: low - as asked.\n- Impact: low - one file.\n- Verification: low - a test.\n- Door: two-way - a revert.\n- Error detection: low - the test.\n');
+  const view = `{"number":7,"state":"'"$state"'","author":{"login":"me"},"body":${body.replaceAll("'", '')},"headRefName":"feat/7-x","headRefOid":"${head}","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-01T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}`;
+  const MERGE = 'e'.repeat(40);
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+cat > /dev/null
+echo "$*" >> '${ghCalls}'
+case "$*" in ${at}) '${process.execPath}' '${take}' ;; esac
+case "$*" in
+  "api user --jq .login") echo me ;;
+  *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${tipHead}}}}' ;;
+  *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${tipHead.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
+  "pr list -R o/r --state open --limit"*) printf '%s\\n' '${JSON.stringify(open)}' ;;
+  *isMergeQueueEnabled*) echo false; echo false; echo 0 ;;
+  "pr view 7 -R o/r --json closingIssuesReferences "*) echo '[]' ;;
+  "pr view 7 -R o/r --json number,"*) state=OPEN; grep -q '^pr merge 7 -R o/r --squash' '${ghCalls}' && state=MERGED; printf '%s\\n' '${view}' ;;
+  *"-f name=r -f oid="*) echo '{"name":"checks","status":"COMPLETED","conclusion":"${conclusion}","checkSuite":null}' ;;
+  "api repos/o/r/git/ref/heads/main --jq .object.sha") echo ${MAIN} ;;
+  "api repos/o/r/pulls/7 --jq"*) echo ${head}; echo ${MERGE} ;;
+  "api repos/o/r/commits/${MERGE} --jq"*) echo ${MAIN}; echo ${head} ;;
+  "api repos/o/r/compare/${MAIN}...${MERGE} --jq .files"*) echo '[{"path":"a.txt","previousPath":null,"status":"added","additions":1,"patch":"@@ -0,0 +1 @@\\\\n+1"}]' ;;
+  "api repos/o/r/git/trees/${MAIN}?recursive=1 --jq"*) echo '{"truncated":false,"links":[]}' ;;
+  "api repos/o/r/commits/"*) echo 2026-12-01T00:00:00Z ;;
+  "api repos/o/r --jq"*) echo '{"type":"User","id":1}' ;;
+  "api repos/o/r/pulls/"*"/requested_reviewers --jq"*) echo '{"users":[],"teams":[]}' ;;
+  "api -i repos/o/r/pulls/7/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
+  "pr list"*|"issue list"*) echo '[]' ;;
+  *) ;;
+esac
+`, { mode: 0o755 });
+  const env = { ...process.env, HOME: join(root, 'no-home'), GIT_CONFIG_GLOBAL: gitConfig, XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env.PATH}` };
+  const watcher = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
+  const out = spawnSync(process.execPath, ['-e', `
+    const { cycle } = await import(${JSON.stringify(watcher)});
+    cycle({ scoped: new Map(), seen: new Map(), green: new Map([['o/r#7', { head: ${JSON.stringify(head)}, since: 0 }]]), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
+  `], { encoding: 'utf8', env });
+  assert.equal(out.status, 0, out.stderr);
+  const read = (file) => readFileSync(file, 'utf8').trim().split('\n').filter(Boolean);
+  return { log: out.stdout, gh: read(ghCalls), provider: read(calls), taken: existsSync(`${take}.done`) };
+}
+
+test('watcher: take fences merge: a take recorded after the poll read takes and before its merge skips the merge', () => {
+  const merged = takeFence('green', 'never');
+  assert.ok(merged.gh.some((c) => c.startsWith('pr merge 7 ')), merged.log);
+  // Taken while decide read GitHub, and later, while the merge's own checks read it.
+  for (const at of ['"api repos/o/r/commits/"*', '"api repos/o/r/git/trees/"*']) {
+    const held = takeFence('green', at);
+    assert.equal(held.taken, true, at);
+    assert.deepEqual(held.gh.filter((c) => c.startsWith('pr merge')), [], held.log);
+    assert.match(held.log, /o\/r#7: skip: taken/);
+  }
+});
+
+test('watcher: take fences follow-up: a take recorded after the poll queued a follow-up holds its start', () => {
+  const started = takeFence('red', 'never');
+  assert.ok(started.provider.some((c) => c.startsWith('start ')), started.log);
+  const held = takeFence('red', '*"actions/runs"*');
+  assert.equal(held.taken, true);
+  assert.deepEqual(held.provider.filter((c) => c.startsWith('start ')), [], held.log);
+  assert.match(held.log, /o\/r#7: skip: taken/);
 });

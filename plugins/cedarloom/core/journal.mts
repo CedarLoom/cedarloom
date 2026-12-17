@@ -397,6 +397,9 @@ export type JournalOptions = {
   env?: NodeJS.ProcessEnv | undefined;
   at?: string | undefined;
   lockWaitMs?: number | undefined;
+  // appendEvent only: append only while the claim generation of the task (keys) over the runs only names is still generation, and no
+  // such run is unreadable that was not in unreadable (taskGeneration).
+  fence?: { keys: string[]; generation: number; only: (runId: string) => boolean; unreadable: string[] } | undefined;
 };
 
 export type ReadJournalResult = {
@@ -1381,7 +1384,16 @@ export function appendEvent(runId: string, payload: JournalEventPayload, opts: J
   const create = payload.event === 'run.started';
   const dir = assertContainedDir(runsRoot(opts.env), [runId], create);
   if (dir === null) throw new Error(`run ${runId}: ${payload.event} requires run.started first`);
-  return withLock(join(dir, 'journal.jsonl.lock'), () => appendEventLocked(runId, payload, { ...opts, at }).event, opts.lockWaitMs ?? DEFAULT_LOCK_WAIT_MS);
+  return withLock(join(dir, 'journal.jsonl.lock'), () => {
+    const { fence } = opts;
+    if (fence) {
+      const now = readTaskGeneration(fence.keys, opts, fence.only);
+      const lost = now.unreadable.filter((r) => !fence.unreadable.includes(r));
+      if (lost.length) throw new Error(`run ${runId}: ${payload.event} refused: run journal(s) ${lost.join(', ')} unreadable`);
+      if (now.generation !== fence.generation) throw new Error(`run ${runId}: ${payload.event} refused: stale claim generation ${fence.generation} of ${fence.keys.join(', ')}, now ${now.generation}`);
+    }
+    return appendEventLocked(runId, payload, { ...opts, at }).event;
+  }, opts.lockWaitMs ?? DEFAULT_LOCK_WAIT_MS);
 }
 
 // Copies a regular file (O_NOFOLLOW | O_NONBLOCK, <= 5 MiB) into runs/<runId>/artifacts/<sha256>-<name> atomically as 0o400
@@ -1473,6 +1485,34 @@ export function recordArtifact(
 // Returns the normalized task keys governed by a run's active claim, falling back to run.taskKeys when claim.taskKeys is empty.
 export function effectiveClaimKeys(run: Pick<RunState, 'claim' | 'taskKeys'>): string[] {
   return run.claim.taskKeys.length > 0 ? run.claim.taskKeys : run.taskKeys;
+}
+
+// The claim generation of a task, by any of its keys: the sum of the claim generations of the runs whose claims cover one, released
+// ones too, so each new claim of the task, in its own run or another, raises it.
+export function taskGeneration(runs: readonly Pick<RunState, 'claim' | 'taskKeys'>[], keys: readonly string[]): number {
+  return runs.filter((r) => effectiveClaimKeys(r).some((k) => keys.includes(k))).reduce((n, r) => n + r.claim.generation, 0);
+}
+
+// taskGeneration over the runs only names, each read under its journal.jsonl.lock, and the runs that could not be read.
+export function readTaskGeneration(keys: readonly string[], opts: Pick<JournalOptions, 'env' | 'lockWaitMs'>, only: (runId: string) => boolean): { generation: number; unreadable: string[] } {
+  const root = runsRoot(opts.env);
+  const checked = assertContainedDir(root, [], false);
+  if (checked === null) return { generation: 0, unreadable: [] };
+  const runs: RunState[] = [];
+  const unreadable: string[] = [];
+  for (const entry of readdirSync(checked, { withFileTypes: true })) {
+    // As listRuns: a link in a run's place is unreadable, any other entry no run.
+    if (!only(entry.name) || (!entry.isSymbolicLink() && !entry.isDirectory())) continue;
+    try {
+      if (entry.isSymbolicLink()) throw new Error('run directory is a symbolic link');
+      const dir = assertContainedDir(root, [validateRunId(entry.name)], false);
+      if (dir === null) continue;
+      runs.push(withLock(join(dir, 'journal.jsonl.lock'), () => reduceRun(entry.name, readJournal(entry.name, opts).events), opts.lockWaitMs ?? DEFAULT_LOCK_WAIT_MS));
+    } catch {
+      unreadable.push(entry.name);
+    }
+  }
+  return { generation: taskGeneration(runs, keys), unreadable };
 }
 
 export function acquireClaim(
@@ -1616,6 +1656,7 @@ export function listRuns(opts: Pick<JournalOptions, 'env'> & { only?: ((runId: s
 export function activeClaims(opts: Parameters<typeof listRuns>[0] = {}): {
   claims: Record<string, ActiveClaim>;
   runs: RunState[];
+  all: RunState[];
   unreadable: UnreadableRun[];
 } {
   const { runs, unreadable } = listRuns(opts);
@@ -1641,7 +1682,7 @@ export function activeClaims(opts: Parameters<typeof listRuns>[0] = {}): {
       }
     }
   }
-  return { claims, runs: claimedRuns, unreadable };
+  return { claims, runs: claimedRuns, all: runs, unreadable };
 }
 
 function readFoldedMarkers(file: string): FoldedMarkers {

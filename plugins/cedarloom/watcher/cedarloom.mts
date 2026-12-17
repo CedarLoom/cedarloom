@@ -93,16 +93,16 @@ const takeClaims = () => activeClaims({ only: isTakeRun });
 // cannot be read, marks partial: true so previously taken jobs and affected runs fail closed. A job's own run holds no take.
 function readActiveTakes(say: (line: string, level: Level) => void = log): TakesSnapshot {
   try {
-    const { claims, unreadable } = takeClaims();
+    const { claims, all: runs, unreadable } = takeClaims();
     if (unreadable.length > 0) {
       const names = unreadable.map((u) => `${u.runId} (${u.error})`).join('; ');
       say(`runs: unreadable run journal(s), the jobs taken at the last poll stay taken: ${names}`, 'warn');
-      return { claims, partial: true, unreadable: unreadable.map((u) => u.runId), allUnreadable: false };
+      return { claims, runs, partial: true, unreadable: unreadable.map((u) => u.runId), allUnreadable: false };
     }
-    return { claims, partial: false, unreadable: [], allUnreadable: false };
+    return { claims, runs, partial: false, unreadable: [], allUnreadable: false };
   } catch (e) {
     say(`runs: not read, the jobs taken at the last poll stay taken: ${message(e)}`, 'warn');
-    return { claims: {}, partial: true, unreadable: [], allUnreadable: true };
+    return { claims: {}, runs: [], partial: true, unreadable: [], allUnreadable: true };
   }
 }
 // When a person took job's task, by any key of it (keysOf), or null. Honors every readable active claim immediately (with resume: true),
