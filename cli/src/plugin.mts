@@ -237,7 +237,7 @@ export const loaderOf = (plugin: string) => {
   return undefined;
 };
 // The watcher script's JSON answer to command, with its warnings on stderr. stop exits 1 with its JSON when a worker was not stopped,
-// end while the watcher still polls.
+// end while the watcher still polls, and status when its log or user config could not be read.
 export function watcher<T = Record<string, unknown>>(...args: string[]): T {
   return watcherAnswer<T>(args, run(process.execPath, [join(pluginFolder(), 'watcher', 'cedarloom.mts'), ...args]));
 }

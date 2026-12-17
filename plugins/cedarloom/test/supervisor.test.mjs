@@ -315,6 +315,25 @@ test('status runs: each run of the last 7 days from its start line to its first 
   assert.deepEqual([s.running, s.started, s.supervisor, s.runs], [false, null, null, []]);
 });
 
+test('watcher status: exits 1 with a warning and still prints JSON when watcher.log or user config cannot be read', () => {
+  const root = mkdtempSync(join(tmpdir(), 'status-unread-'));
+  const state = join(root, 'state');
+  const dir = join(state, 'cedarloom', 'watcher');
+  mkdirSync(join(dir, 'watcher.log'), { recursive: true });
+  const badLog = spawnSync(process.execPath, [WATCHER, 'status'], { env: { ...process.env, XDG_STATE_HOME: state, XDG_CONFIG_HOME: join(root, 'empty-config') }, encoding: 'utf8' });
+  assert.equal(badLog.status, 1, badLog.stderr);
+  assert.match(badLog.stderr, /^warning: .*watcher\.log not read, no runs:/m);
+  assert.deepEqual(JSON.parse(badLog.stdout).runs, []);
+
+  const config = join(root, 'config');
+  mkdirSync(join(config, 'cedarloom'), { recursive: true });
+  writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), '{');
+  const badConfig = spawnSync(process.execPath, [WATCHER, 'status'], { env: { ...process.env, XDG_STATE_HOME: join(root, 'empty-state'), XDG_CONFIG_HOME: config }, encoding: 'utf8' });
+  assert.equal(badConfig.status, 1, badConfig.stderr);
+  assert.match(badConfig.stderr, /^warning: config not read, no ownerAsk:/m);
+  assert.equal(JSON.parse(badConfig.stdout).ownerAsk, undefined);
+});
+
 test('runsOf: classifies planned stops (stop, update, restart, handover, shutdown, no work) vs unplanned ends (crash, error exit, unknown signal, missing end)', () => {
   const log = [
     '2026-12-17T01:00:00.000Z error started',
