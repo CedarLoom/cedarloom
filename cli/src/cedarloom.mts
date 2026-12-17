@@ -89,12 +89,13 @@ function write(c: Command | Command[], planned?: Buffer | null) {
   // Onto a link's target, so a linked user config (dotfiles, say) stays a link. The project config is replaced in place, through a
   // temporary file that must not exist yet, so a link the clone holds there is never followed.
   let target = file;
-  if (scope !== 'project') try { target = realpathSync(file); } catch { mkdirSync(dirname(file), { recursive: true }); }
+  if (scope !== 'project') try { target = realpathSync(file); } catch { mkdirSync(dirname(file), { recursive: true, mode: 0o700 }); }
   // config set and setup keep the file they replace, as read above, beside it with its mode; a crash leaves the older backup whole.
-  // The new file keeps that mode too, so a config the user made private (it can hold tokens and a signing key) stays private.
+  // The new file keeps that mode too, so a config the user made private (it can hold tokens and a signing key) stays private; a
+  // user config written for the first time is the user's alone, in a folder created for them alone.
   const backup = (!one || one.name === 'config set') && old ? `${target}.bak` : undefined;
   if (backup && old) replaceFile(`${backup}.tmp`, backup, old.bytes, scope === 'project', old.mode);
-  replaceFile(`${target}.tmp`, target, next, scope === 'project', old?.mode);
+  replaceFile(`${target}.tmp`, target, next, scope === 'project', old?.mode ?? (scope === 'project' ? undefined : 0o600));
   console.log(`written: ${file}`);
   if (backup) console.log(`backup: ${backup}`);
   wake();
