@@ -403,14 +403,31 @@ function formatContributionLines(manifest: Record<string, unknown>): string[] {
     lines.push(`  commands: ${escaped(String(own(e, 'name') ?? ''))} (${formatArgv(own(e, 'argv'))}) - ${escaped(String(own(e, 'description') ?? ''))}`);
   }
   for (const e of listOf('views')) {
-    lines.push(`  views: ${escaped(String(own(e, 'name') ?? ''))} (${escaped(String(own(e, 'kind') ?? ''))} -> ${escaped(String(own(e, 'command') ?? ''))})`);
+    const slot = own(e, 'slot');
+    lines.push(`  views: ${escaped(String(own(e, 'name') ?? ''))} (${escaped(String(own(e, 'kind') ?? ''))} -> ${escaped(String(own(e, 'command') ?? ''))}${typeof slot === 'string' ? `, slot ${escaped(slot)}` : ''})`);
   }
   for (const e of listOf('actions')) {
+    const view = own(e, 'view');
+    const slot = own(e, 'slot');
+    const when = own(e, 'when');
     const row = own(e, 'row');
-    lines.push(`  actions: ${escaped(String(own(e, 'name') ?? ''))} (view ${escaped(String(own(e, 'view') ?? ''))}${typeof row === 'string' ? `, row ${escaped(row)}` : ''}, ${formatArgv(own(e, 'argv'))}) - ${escaped(String(own(e, 'description') ?? ''))}`);
+    const target = typeof slot === 'string' ? `slot ${escaped(slot)}` : `view ${escaped(String(view ?? ''))}`;
+    const whenParts = isObject(when)
+      ? Object.entries(when)
+          .filter(([k]) => !k.startsWith('//'))
+          .map(([k, v]) => `${escaped(k)}=${Array.isArray(v) ? v.map((item) => escaped(String(item))).join('|') : escaped(String(v))}`)
+      : [];
+    const meta = [
+      target,
+      ...(whenParts.length ? [`when ${whenParts.join(', ')}`] : []),
+      ...(typeof row === 'string' ? [`row ${escaped(row)}`] : []),
+      formatArgv(own(e, 'argv')),
+    ].join(', ');
+    lines.push(`  actions: ${escaped(String(own(e, 'name') ?? ''))} (${meta}) - ${escaped(String(own(e, 'description') ?? ''))}`);
   }
   for (const e of listOf('settings')) {
-    lines.push(`  settings: ${escaped(String(own(e, 'name') ?? ''))} - ${escaped(String(own(e, 'description') ?? ''))}`);
+    const slot = own(e, 'slot');
+    lines.push(`  settings: ${escaped(String(own(e, 'name') ?? ''))}${typeof slot === 'string' ? ` (slot ${escaped(slot)})` : ''} - ${escaped(String(own(e, 'description') ?? ''))}`);
   }
   for (const e of listOf('providers')) {
     lines.push(`  providers: ${escaped(String(own(e, 'name') ?? ''))} (capability ${escaped(String(own(e, 'capability') ?? ''))}, ${formatArgv(own(e, 'argv'))})`);
@@ -704,21 +721,34 @@ function listExtensions(args: string[], rt: Runtime): void {
       const extSettings = Object.hasOwn(allSettings, id) ? allSettings[id]! : {};
       const rawViews = own(manifest, 'views');
       const views = Array.isArray(rawViews)
-        ? rawViews.filter(isObject).map((v) => ({
-            name: typeof own(v, 'name') === 'string' ? own(v, 'name') as string : '',
-            kind: typeof own(v, 'kind') === 'string' ? own(v, 'kind') as string : '',
-            command: typeof own(v, 'command') === 'string' ? own(v, 'command') as string : '',
-          }))
+        ? rawViews.filter(isObject).map((v) => {
+            const slot = own(v, 'slot');
+            return {
+              name: typeof own(v, 'name') === 'string' ? own(v, 'name') as string : '',
+              kind: typeof own(v, 'kind') === 'string' ? own(v, 'kind') as string : '',
+              command: typeof own(v, 'command') === 'string' ? own(v, 'command') as string : '',
+              ...(typeof slot === 'string' ? { slot } : {}),
+            };
+          })
         : [];
       const rawActions = own(manifest, 'actions');
       const actions = Array.isArray(rawActions)
         ? rawActions.filter(isObject).map((a) => {
+            const view = own(a, 'view');
+            const slot = own(a, 'slot');
+            const rawWhen = own(a, 'when');
+            const whenEntries = isObject(rawWhen)
+              ? Object.entries(rawWhen).filter(([k]) => !k.startsWith('//'))
+              : [];
+            const when = whenEntries.length ? Object.fromEntries(whenEntries) : undefined;
             const input = own(a, 'input');
             const row = own(a, 'row');
             return {
               name: typeof own(a, 'name') === 'string' ? own(a, 'name') as string : '',
               description: typeof own(a, 'description') === 'string' ? own(a, 'description') as string : '',
-              view: typeof own(a, 'view') === 'string' ? own(a, 'view') as string : '',
+              ...(typeof view === 'string' ? { view } : {}),
+              ...(typeof slot === 'string' ? { slot } : {}),
+              ...(when !== undefined ? { when } : {}),
               ...(typeof row === 'string' ? { row } : {}),
               ...(isObject(input) ? { input } : {}),
             };
@@ -729,10 +759,12 @@ function listExtensions(args: string[], rt: Runtime): void {
         ? rawSettings.filter(isObject).map((s) => {
             const name = typeof own(s, 'name') === 'string' ? own(s, 'name') as string : '';
             const schema = own(s, 'schema');
+            const slot = own(s, 'slot');
             return {
               name,
               description: typeof own(s, 'description') === 'string' ? own(s, 'description') as string : '',
               schema: isObject(schema) ? schema : {},
+              ...(typeof slot === 'string' ? { slot } : {}),
               ...(name && Object.hasOwn(extSettings, name) ? { value: extSettings[name] } : {}),
             };
           })

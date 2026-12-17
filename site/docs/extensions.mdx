@@ -6,7 +6,7 @@ description: The cedarloom-extension.json manifest, the pinned store, approval a
 
 # Extensions
 
-An extension is a package you approve that adds to CedarLoom: CLI commands, app views and actions, settings, agent plugins, providers and checks at flow points. Its code runs only as child processes that print JSON. Why it works this way, and what it replaces, is [decision 0011](../../docs/decisions/0011-extensions.md). This page is the contract the `cedarloom ext` commands and the app build to. `cedarloom ext add`, `ext list`, `ext approve`, `ext update`, `ext set`, `ext run` and `ext remove` ship now.
+An extension is a package you approve that adds to CedarLoom: CLI commands, app views and actions (on its own tab or in built-in page slots), settings, agent plugins, providers and checks at flow points. Its code runs only as child processes that print JSON. Why it works this way, and what it replaces, are [decision 0011](../../docs/decisions/0011-extensions.md) and [decision 0015](../../docs/decisions/0015-app-extension-slots.md). This page is the contract the `cedarloom ext` commands and the app build to. `cedarloom ext add`, `ext list`, `ext approve`, `ext update`, `ext set`, `ext run` and `ext remove` ship now.
 
 ## The manifest
 
@@ -21,9 +21,9 @@ An extension is a package you approve that adds to CedarLoom: CLI commands, app 
 | Point | Required keys | What each entry adds |
 |---|---|---|
 | `commands` | `name`, `description`, `argv`, `output` | A command of the `cedarloom` CLI. |
-| `views` | `name`, `kind`, `command` | An app view the app draws from data, of a `kind` `table`, `list`, `stat` or `chart`, naming one of the extension's `commands`. |
-| `actions` | `name`, `description`, `view`, `argv`, `output` (optional: `input`, `row`) | A button in a named `view`; the app asks you before it runs one. Optional `input` is a JSON Schema object validated before running. Optional `row` names the column that keys the rows of a `table` view: the action then acts on one row, and the app shows it on each. Action names must differ from `commands` names. |
-| `settings` | `name`, `description`, `schema` | A setting, with a JSON Schema object the value must pass, set with `cedarloom ext set`. Secret settings (`writeOnly`, `secret`, `x-secret`, `format: "password"`) are refused. |
+| `views` | `name`, `kind`, `command` (optional: `slot`) | An app view the app draws from data, of a `kind` `table`, `list`, `stat` or `chart`, naming one of the extension's `commands`. Optional `slot` mounts it on a built-in app page instead of the extension's own tab. |
+| `actions` | `name`, `description`, `argv`, `output`, and either `view` or `slot` (optional: `when`, `input`, `row`) | A button in a named `view` or a built-in page `slot` (never both); the app asks you before it runs one. Optional `input` is a JSON Schema object validated before running. `row` is optional on a `table` view (naming its key column) and required as `"id"` on `accounts.row`. Optional `when` scopes a `slot` action to matching contexts. Action names must differ from `commands` names. |
+| `settings` | `name`, `description`, `schema` (optional: `slot`) | A setting, with a JSON Schema object the value must pass, set with `cedarloom ext set`. Optional `slot` places it on a built-in app page (`accounts.header`, `accounts.section`, `settings.section`) instead of the extension's own tab. Secret settings (`writeOnly`, `secret`, `x-secret`, `format: "password"`) are refused. |
 | `providers` | `name`, `capability`, `argv`, `output` | A provider of a capability, such as a session provider, that keeps its capability's contract ([0009](../../docs/decisions/0009-providers-by-capability.md)). |
 | `agentPlugins` | `name`, `path` | An agent plugin folder (relative to the extension folder), with its skills and hooks, that workers load. |
 | `checks` | `name`, `points`, `argv`, `output` | A check at the unique [flow points](../../docs/decisions/0010-flow-as-code.md) it names (`ready.before`, `gate.before`, `review.before`, `review.findings`, `pr.before`, `followUp.redCi`, `followUp.conflict`, `merge.before`). |
@@ -31,12 +31,92 @@ An extension is a package you approve that adds to CedarLoom: CLI commands, app 
 - Each entry that runs code names an `argv`: a non-empty list of strings without NUL whose program `argv[0]` is a relative path inside the extension folder (no leading `/`, no Windows drive letter, no `\`, no trailing `/`, no empty, `.` or `..` segments), run without a shell. It names a JSON Schema object for its `output`, too. `agentPlugins[].path` follows the same relative-path rule.
 - A view names the command whose output it draws; the app runs no extension HTML or JavaScript.
 
+## UI slots
+
+Built-in app pages expose a fixed allowlist of named `slot` targets so extensions can extend built-in pages without shipping a separate tab or running HTML/JavaScript in the app ([decision 0015](../../docs/decisions/0015-app-extension-slots.md)). Omitting `slot` keeps a view, action, or setting on the extension's own tab under Extensions.
+
+| Slot | Page | Allowed `views` kinds | `actions` | `settings` | Row key | Allowed `when` keys | Layout rule |
+|---|---|---|---|---|---|---|---|
+| `accounts.header` | Accounts | `stat` | yes | yes | none | `provider`, `agent`, `vendor` | Toolbar actions, `stat` summaries, and popover/dialog global limit controls; collapses when empty. |
+| `accounts.section` | Accounts | `table`, `list`, `stat`, `chart` | yes | yes | none | `provider`, `agent`, `vendor` | Stacked sections below the built-in accounts table; collapses when empty. |
+| `accounts.row` | Accounts | none | yes | no | `id` (required) | `provider`, `agent`, `vendor` | Row action buttons attached to matching account rows in the Accounts table. |
+| `home.widgets` | Home | `table`, `list`, `stat`, `chart` | yes | no | none | none | Fixed-slot dashboard cards on the Home page; collapses when empty. |
+| `board.toolbar` | Board | `stat` | yes | no | none | `repo` | Compact toolbar actions (with dialog inputs) and `stat` chips on the Board header; collapses when empty. |
+| `task.detail` | Task detail | `table`, `list`, `stat`, `chart` | yes | no | none | `repo`, `risk`, `status` | Stacked sections and task actions on the Task detail page; collapses when empty. |
+| `settings.section` | Settings | `table`, `list`, `stat`, `chart` | yes | yes | none | `repo` | Grouped extension settings and optional status views on the Settings page. |
+
+### `when` scoping rules
+
+- `when` is allowed only on `actions` that set `slot` (never on `view`-targeted actions, `views`, `settings`, or slots with no `when` keys).
+- `when` is a non-empty JSON object whose keys must belong to the slot's allowlist (`//` comment keys are ignored; prototype keys such as `__proto__` and `constructor` are rejected).
+- Every key in `when` must match (logical AND). A value is either a single string (exact match, case-insensitive for `repo`) or a list of 1 to 16 unique strings (logical OR). If the current row or page context lacks a field named in `when`, the predicate evaluates to false and the action stays hidden.
+- Evaluation scope: on `accounts.row`, `when` matches each account row (`provider`, `agent`, `vendor`); on `accounts.header` and `accounts.section`, it matches when at least one row on the Accounts page satisfies `when`; on `board.toolbar`, `settings.section`, and `task.detail`, it matches the displayed page's active context.
+- `when` controls UI display only: `cedarloom ext run` does not enforce `when`, so each extension must validate the row key and input it receives.
+- Value formats: `provider` accepts a provider name or `<extension>/<provider>`; `agent`, `vendor`, and `status` accept 1 to 64 lower-case letters, digits and hyphens (starting with a letter, not ending with a hyphen); `risk` accepts `routine`, `elevated`, or `critical`; `repo` accepts an `owner/repo` slug without `..`.
+
+### Provider and UI slot composition
+
+A capability provider (`providers` with `capability: "accounts"` or a built-in provider of [decision 0009](../../docs/decisions/0009-providers-by-capability.md)) supplies the core data rows to a built-in page. `views[].slot`, `actions[].slot` (with optional `when`, and required `"row": "id"` on `accounts.row`), and `settings[].slot` layer provider-specific controls directly onto that page, requiring no fake `view` or standalone tab. Non-row slot actions take only optional `--input <json>` (no implicit page-context payload); views run their command with no arguments.
+
+For example, `cswap` extends the built-in Accounts page by attaching row actions to `cswap` rows and global limit controls to the page header:
+
+```json
+{
+  "id": "cswap",
+  "version": "0.2.0",
+  "description": "Manage cswap Claude accounts directly on the Accounts page.",
+  "actions": [
+    {
+      "name": "use",
+      "description": "Make this account the active Claude login.",
+      "slot": "accounts.row",
+      "row": "id",
+      "when": { "provider": "cswap" },
+      "argv": ["bin/cswap.mts", "use"],
+      "output": { "type": "object", "required": ["done"], "properties": { "done": { "type": "string" } }, "additionalProperties": false }
+    },
+    {
+      "name": "set-limit",
+      "description": "Set this account's own 5-hour switch limit.",
+      "slot": "accounts.row",
+      "row": "id",
+      "when": { "provider": "cswap" },
+      "input": { "type": "number", "minimum": 0, "maximum": 100 },
+      "argv": ["bin/cswap.mts", "set-limit"],
+      "output": { "type": "object", "required": ["done"], "properties": { "done": { "type": "string" } }, "additionalProperties": false }
+    },
+    {
+      "name": "apply-limits",
+      "description": "Write five-hour-limit and weekly-limit to cswap.",
+      "slot": "accounts.header",
+      "when": { "provider": "cswap" },
+      "argv": ["bin/cswap.mts", "apply-limits"],
+      "output": { "type": "object", "required": ["done"], "properties": { "done": { "type": "string" } }, "additionalProperties": false }
+    }
+  ],
+  "settings": [
+    {
+      "name": "five-hour-limit",
+      "description": "Global 5-hour switch limit in percent.",
+      "slot": "accounts.header",
+      "schema": { "type": "number", "minimum": 0, "maximum": 100 }
+    },
+    {
+      "name": "weekly-limit",
+      "description": "Global weekly switch limit in percent.",
+      "slot": "accounts.header",
+      "schema": { "type": "number", "minimum": 0, "maximum": 100 }
+    }
+  ]
+}
+```
+
 ## The store
 
 - `cedarloom ext add <git url | catalog id> [--commit <sha>]` installs an extension in user scope only, in `$XDG_STATE_HOME/cedarloom/extensions/` (`~/.local/state/cedarloom/extensions/`, mode `0700`), one folder per `id`. It reads `cedarloom-extension.json` directly from git's object database (never through a symbolic link, capped at 64 KiB), fetches with hooks, submodules and filters off, and runs nothing from the extension. It follows your git config's `url.<base>.insteadOf` rewrites: an https or ssh source may be fetched over either, with your ssh keys and config, a `file://` source over file alone, and a rewrite to any other transport is refused.
 - Records live in `$XDG_STATE_HOME/cedarloom/extensions/extensions.json` (mode `0600`), storing each extension's `source`, pinned `commit`, `approved` state (`false` on `add` and `update`), `approvedAt`/`approvedCommit` once approved, `added` timestamp and validated `manifest`.
 - Each extension is pinned to one full 40- or 64-character commit id (the catalog entry's commit for a catalog id, or the remote `HEAD` without `--commit`). It never follows a branch. A given commit installs only when a branch or tag of the source holds it, so a commit only a fork holds never installs under the source's name.
-- `cedarloom ext list [--json] [--catalog]` prints each extension's `id`, `version`, `commit`, approval state, catalog status (`match`, `different-commit`, `unlisted`), `source` and contributions from `extensions.json` (plus `views`, `actions` with optional `row` and `input`, and `settings` with stored `value` in `--json`), or the approved catalog entries with `--catalog`.
+- `cedarloom ext list [--json] [--catalog]` prints each extension's `id`, `version`, `commit`, approval state, catalog status (`match`, `different-commit`, `unlisted`), `source` and contributions from `extensions.json` (plus `views` with optional `slot`, `actions` with `view` or `slot` and optional `when`, `row`, and `input`, and `settings` with optional `slot` and stored `value` in `--json`), or the approved catalog entries with `--catalog`.
 - A check runs where a config's `flow.points` names it as an `ext` step ([`flow.points`](../../docs/watcher/config.md#flowpoints)), from the approved commit with the `ext run` limits, its input as its last argument, git without its system or global config and gh with an empty config folder. It prints a verdict, `{ "pass": true | false, "text": "<why>" }`, which its `output` schema must allow. A check that does not name the point, or an extension you have not approved, runs nothing and has no verdict.
 - `cedarloom ext set <id> <key> <value>` parses `<value>` as JSON, checks it against the setting's declared JSON Schema (refusing secret schemas), and stores it in `$XDG_STATE_HOME/cedarloom/extensions/settings.json` (mode `0600`).
 - `cedarloom ext update <id> [--commit <sha>]` fetches the remote `HEAD` (or given commit) from the stored `source`, validates the manifest, swaps the store folder atomically when changed, and clears approval so you approve the new commit again before use.
@@ -54,7 +134,7 @@ An extension is a package you approve that adds to CedarLoom: CLI commands, app 
 
 ## The limits of an extension process
 
-`cedarloom ext run <id> <command> [--row <json>] [--input <json>] [--json]` and extension session providers (`session` set to `"<extension id>/<provider>"`, matching a `providers` entry with `"capability": "session"`) verify the extension is approved and that its store folder matches the approved commit with a clean working tree and matching manifest before starting any code. For an action that declares an `input` schema, `--input <json>` is checked against `input` before spawning and passed as one JSON text argument after `argv`; passing `--input` to a command or an action without `input` fails closed. A row action needs `--row <json>`, the key of its row, a JSON string or finite number, and gets one JSON argument after `argv` instead: `{"row": <key>}`, with `"input"` beside it where it declares one; `--row` for anything else fails closed. Each call of extension code is one child process (run without a shell, in its own process group):
+`cedarloom ext run <id> <command> [--row <json>] [--input <json>] [--json]` and extension session providers (`session` set to `"<extension id>/<provider>"`, matching a `providers` entry with `"capability": "session"`) verify the extension is approved and that its store folder matches the approved commit with a clean working tree and matching manifest before starting any code. For an action that declares an `input` schema, `--input <json>` is checked against `input` before spawning and passed as one JSON text argument after `argv`; passing `--input` to a command or an action without `input` fails closed. A row action (either a `table`-view action with `row` or a row-slot action such as `accounts.row`) needs `--row <json>`, the key of its row, a JSON string or finite number, and gets one JSON argument after `argv` instead: `{"row": <key>}`, with `"input"` beside it where it declares one; `--row` for anything else fails closed. Each call of extension code is one child process (run without a shell, in its own process group):
 
 - It gets a scrubbed environment allowlist (`PATH`, `HOME`, `USER`, `LOGNAME`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TZ` and `GIT_TERMINAL_PROMPT=0`), with no GitHub, agent or provider token.
 - It receives the extension's validated settings from `$XDG_STATE_HOME/cedarloom/extensions/settings.json` (or `{}`) as JSON on standard input.
