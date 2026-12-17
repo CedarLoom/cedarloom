@@ -52,11 +52,13 @@ writeFileSync(join(watcher, 'tasks.jsonl'), jsonl([
 ]));
 writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([{ job: 'b3', sessionProvider: 'plain', repo: REPO, issue: 3, branch: 'feat/3-widget', started: ago(2), agent: 'claude', model: 'm', effort: 'high', worktree: join(home, 'widget-3') }]));
 writeFileSync(join(watcher, 'choices.jsonl'), jsonl([{ at: ago(5), task: `${REPO}#1`, reason: 'which test runner', ask: 'balanced', asks: 'strict', choice: 'the existing one', url: null, risk: 'routine' }]));
-// Run b3's journal, as the watcher writes it (core/journal.mts): started, with its build step running.
+// Run b3's journal, as the watcher writes it (core/journal.mts): started, with its build step running, a review verdict and an open owner gate.
 mkdirSync(join(watcher, 'runs', 'b3'), { recursive: true, mode: 0o700 });
 writeFileSync(join(watcher, 'runs', 'b3', 'journal.jsonl'), jsonl([
   { seq: 1, at: ago(2), event: 'run.started', repo: REPO, template: 'builtin/default', risk: 'routine', issue: 3, pr: null, branch: 'feat/3-widget', taskKeys: [`${REPO}#3`], jobId: 'b3', sessionProvider: 'plain' },
   { seq: 2, at: ago(2), event: 'step.started', step: 'build', kind: 'agent' },
+  { seq: 3, at: ago(1), event: 'verdict.recorded', step: 'review', reviewer: 'claude', verdict: 'pass', treeSha: 'c'.repeat(40), baseSha: 'a'.repeat(40), ruleHash: 'r1' },
+  { seq: 4, at: ago(1), event: 'gate.opened', gateId: 'g1', kind: 'owner', headSha: 'd'.repeat(40) },
 ]), { mode: 0o600 });
 writeFileSync(join(watcher, 'watcher.log'), [`${ago(3)} info ${REPO}#3: claimed`, `${ago(1)} warn ${REPO}#2: checks red`].join('\n') + '\n');
 const input = join(home, 'proposals.json');
@@ -106,6 +108,7 @@ const DOCUMENTS = [
   ['ext-list', () => ['ext', 'list', '--json']],
   ['ext-catalog', () => ['ext', 'list', '--catalog', '--json']],
   ['run-list', () => ['run', 'list', '--json']],
+  ['run-show', () => ['run', 'show', 'b3', '--json']],
 ];
 
 test('contract: every schema in cli/contract/ has a document checked here', () => {
@@ -121,7 +124,8 @@ for (const [name, args, status = 0] of DOCUMENTS) {
     assert.notEqual(out.stdout, '', `cedarloom ${argv.join(' ')} printed nothing: ${out.stderr}`);
     const fits = schema(name);
     assert.ok(fits(JSON.parse(out.stdout)), `cedarloom ${argv.join(' ')}: ${ajv.errorsText(fits.errors)}`);
-    // An unreadable journal still fits, with no run in it to check.
-    if (name === 'run-list') assert.deepEqual(JSON.parse(out.stdout).runs.map((r) => r.runId), ['b3']);
+    // An unreadable journal still fits, with no run, gate or verdict in it to check.
+    if (name === 'run-list') assert.deepEqual(JSON.parse(out.stdout).runs.map((r) => [r.runId, r.risk, Object.keys(r.gates)]), [['b3', 'routine', ['g1']]]);
+    if (name === 'run-show') assert.equal(JSON.parse(out.stdout).state.verdicts.length, 1);
   });
 }
