@@ -20,12 +20,12 @@ import { accountsMap, hookSettings, rowOn, type Grade } from '../core/config.mts
 import { openRoutes } from '../providers/model/run.mts';
 import { areasOf, limitsOf, priorityOf, sessionOf, scopeRoom, startInOrder, type Scope } from './order.mts';
 import { inAreas } from './ready.mts';
-import { applied, capOf, overrides, parse as parseCaps, type Cap, type Caps } from './caps.mts';
+import { applied, capOf, keysOf, overrides, parse as parseCaps, type Cap, type Caps } from './caps.mts';
 import { capsOf, NAMES, onOf, stallOf, type Metric, type Metrics } from './metrics.mts';
 import { read as readTasks, tokensOf, within, type Calls, type Event, type Interval, type Outcome, type Reason, type Tokens, type WaitCause } from './tasks.mts';
 import { benchLines, withinMargin } from '../bench/bench.mts';
 import { CAPPED, hasLabel } from './watch.mts';
-import { type Ended, runEnded, runStarted } from './run-journal.mts';
+import { type Ended, runEnded, runStarted, takeMoved } from './run-journal.mts';
 import { type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, type Hold, type Job, key, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, type Status, TASKS, VERSION, writeJobs, writeJson } from './common.mts';
 
 // An agent whose last this many workers ended without a result and without a pull request gets no start for an hour (noResult).
@@ -316,6 +316,8 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
     const begun = Date.now();
     let started: { job: string; worktree?: unknown; head?: string } | null = null;
     let picked: PickedAccount | null = null;
+    // A take of its task that landed since the poll read the takes holds the start.
+    if (takeMoved(poll.takes, keysOf(job, poll.jobs))) throw new Error('skip: taken');
     if (capped) {
       let cappedCaps: Capabilities | null = null;
       try {

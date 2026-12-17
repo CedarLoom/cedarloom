@@ -814,7 +814,12 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         // shortcut: GitHub reports such a conflict only once it makes a new test merge; start the conflict follow-up here if one waits long.
         const again = queue && enqueued.get(at) === pr.headRefOid;
         const ahead = queue && !queued && entries > 0;
-        const pushed = queued || ahead || again || holdsTip(clone(), pr, tip) ? undefined : mergeBase(clone(), pr, signs(pr.baseRefName));
+        // A take that landed during these reads holds the push, label, comment or merge that follows them.
+        const takenNow = () => takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName));
+        const fence = () => { if (takenNow()) throw new NextPoll('skip: taken'); };
+        const behind = !(queued || ahead || again || holdsTip(clone(), pr, tip));
+        if (behind) fence();
+        const pushed = behind ? mergeBase(clone(), pr, signs(pr.baseRefName)) : undefined;
         // The watcher's own merge of the base onto a head its red fix job left is its own work too.
         if (typeof pushed === 'string') for (const j of redJobs) if (j.branch === pr.headRefName && j.left?.includes(pr.headRefOid)) { j.left.push(pushed); writeJobs(poll.jobs); }
         if (queued) line = `wait: in the merge queue of ${base}`;
@@ -836,6 +841,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           if (appUnread(pr) && ((hold.owner === null && d.fix !== 'own') || redFixes.includes(pr.headRefName))) throw new NextPoll('not graded: the GitHub App bot login was not read this poll');
           const graded = hold.owner === null && d.fix !== 'own' ? mergeGrade(repo, pr, poll.jobs, poll.self ?? '', repoBot) : null;
           const why = graded ? `merge grade ${graded.grade}${graded.reasons.length ? ` (${graded.reasons.join('; ')})` : ''}` : '';
+          fence();
           if (hold.owner !== null) {
             line = `not merged, labelled ${names.needsHuman}: ${d.fix ? `the fix of red ${base}, ` : ''}${hold.owner}`;
             ownerTakes(pr, line, d.fix ? 'red default branch' : 'owner merge');
@@ -850,7 +856,8 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             const taken = [hold.taken, graded?.grade === 'high' ? why : null].filter((s) => s !== null).join('; ') || null;
             // Set first: a merge can land and the read after it fail.
             merged = true;
-            line = merge(repo, pr.number, pr.headRefOid, base, queue, () => takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName)));
+            line = merge(repo, pr.number, pr.headRefOid, base, queue, takenNow);
+            if (line === 'skip: taken') merged = false;
             // Queued, the merge is the queue's: what is said after a merge is said now; the pull request stays open until it lands.
             const entered = line.startsWith('queued ');
             if (entered) enqueued.set(at, pr.headRefOid);
