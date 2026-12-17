@@ -63,7 +63,9 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['cap', 'o/r#5', '250000'], { name: 'cap', task: 'o/r#5', value: '250000' }],
     [['take', 'o/r#5'], { name: 'take', task: 'o/r#5', json: false, open: false }],
     [['take', 'o/r#5', '--open', '--json'], { name: 'take', task: 'o/r#5', json: true, open: true }],
-    [['release', 'o/r#5'], { name: 'release', task: 'o/r#5' }],
+    [['handback', 'o/r#5'], { name: 'handback', task: 'o/r#5', push: false, discard: false, json: false }],
+    [['handback', 'o/r#5', '--summary', 'kept the parser', '--push', '--json'], { name: 'handback', task: 'o/r#5', push: true, discard: false, json: true, summary: 'kept the parser' }],
+    [['handback', 'o/r#5', '--discard'], { name: 'handback', task: 'o/r#5', push: false, discard: true, json: false }],
     [['ready', 'o/r#5'], { name: 'ready', issue: 'o/r#5' }],
     [['answer', 'o/r#5', 'b'], { name: 'answer', target: 'o/r#5', letter: 'B' }],
     [['answer', 'o/r#5', 'A', 'go ahead'], { name: 'answer', target: 'o/r#5', letter: 'A', text: 'go ahead' }],
@@ -114,7 +116,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['ext', 'run', 'sample-ext', 'set-limit', '--row', '"2"', '--input', '80'], { name: 'ext', args: ['run', 'sample-ext', 'set-limit', '--row', '"2"', '--input', '80'] }],
     [['ext', 'remove', 'sample-ext'], { name: 'ext', args: ['remove', 'sample-ext'] }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
-  for (const argv of [[], ['begin'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['todo', '--refresh', '--refresh'], ['todo', '--check', 'merge', 'o/r#1', '--refresh'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['setup', 'a', 'b'], ['setup', '--yes', '--yes'], ['setup', '-y'], ['setup', '--agents'], ['setup', '--agents', 'claude,vim'], ['setup', '--agents', 'claude', '--agents', 'codex'], ['setup', '--apply', 'p.json', '--yes'], ['setup', '--apply', 'p.json', 'repo'], ['setup', '--plan'], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0'], ['take', 'o/r'], ['take', 'o/r#5', 'x'], ['release'], ['ready'], ['ready', 'o/r'], ['ready', 'o/r#5', 'x'], ['answer'], ['answer', 'o/r#5'], ['answer', 'o/r', 'A'], ['answer', 'o/r#5', 'E'], ['answer', 'o/r#5', 'AB'], ['answer', 'o/r#5', 'A', '--dry-run'], ['answer', 'o/r#5', 'A', '--question'], ['answer', 'o/r#5', 'A', '--question', '--dry-run'], ['answer', 'o/r#5', 'A', '--question', '1', '--question', '2'], ['answer', 'o/r#5', 'A', 'one', 'two'], ['ready-check'], ['ready-check', '--red-first'], ['ready-check', 'a.md', 'b.md'], ['ready-check', 'a.md', '--red-first', '--red-first'], ['issue', 'new', 'o/r'], ['issue', 'new', 'o/r#5', 'f'], ['issue', 'add', 'o/r', 'f'], ['issue', 'new', 'o/r', 'f', 'g'], ['issue', 'view'], ['issue', 'edit'], ['issue', 'split'], ['issue', 'block'], ['kaizen'], ['kaizen', 'measures'], ['kaizen', 'improve'], ['kaizen', 'improve', 'unknown'], ['capabilities'], ['capabilities', '--yaml'], ['capabilities', '--json', '--json'], ['ext'], ['ext', 'add'], ['ext', 'add', 'https://example.com/e', '--commit'], ['ext', 'list', '--yaml'], ['ext', 'list', '--catalog', '--catalog'], ['ext', 'approve'], ['ext', 'approve', 'a', '--yes', '--confirm', 'a'], ['ext', 'approve', 'a', '--yes', '--yes'], ['ext', 'approve', 'a', '--confirm'], ['ext', 'approve', 'a', '--confirm', '-x'], ['ext', 'update'], ['ext', 'update', 'a', '--commit'], ['ext', 'set'], ['ext', 'set', 'a', 'k'], ['ext', 'set', '-a', 'k', '1'], ['ext', 'set', 'a', '-k', '1'], ['ext', 'set', 'a', 'k', '1', '2'], ['ext', 'run'], ['ext', 'run', 'a'], ['ext', 'run', 'a', 'b', 'c'], ['ext', 'run', 'a', 'b', '--json', '--json'], ['ext', 'run', 'a', 'b', '--input'], ['ext', 'run', 'a', 'b', '--input', '{}', '--input', '{}'], ['ext', 'run', 'a', 'b', '--row'], ['ext', 'run', 'a', 'b', '--row', '1', '--row', '2'], ['ext', 'run', 'a', 'b', '--yaml'], ['ext', 'remove'], ['ext', 'remove', 'a', 'b']]) {
+  for (const argv of [[], ['begin'], ['release', 'o/r#5'], ['handback', 'o/r#5', '--summary'], ['handback', 'o/r#5', '--push', '--push'], ['handback', 'o/r#5', '--summary', 'a', '--summary', 'b'], ['handback', 'o/r#5', '--force'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['todo', '--refresh', '--refresh'], ['todo', '--check', 'merge', 'o/r#1', '--refresh'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['setup', 'a', 'b'], ['setup', '--yes', '--yes'], ['setup', '-y'], ['setup', '--agents'], ['setup', '--agents', 'claude,vim'], ['setup', '--agents', 'claude', '--agents', 'codex'], ['setup', '--apply', 'p.json', '--yes'], ['setup', '--apply', 'p.json', 'repo'], ['setup', '--plan'], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0'], ['take', 'o/r'], ['take', 'o/r#5', 'x'], ['release'], ['ready'], ['ready', 'o/r'], ['ready', 'o/r#5', 'x'], ['answer'], ['answer', 'o/r#5'], ['answer', 'o/r', 'A'], ['answer', 'o/r#5', 'E'], ['answer', 'o/r#5', 'AB'], ['answer', 'o/r#5', 'A', '--dry-run'], ['answer', 'o/r#5', 'A', '--question'], ['answer', 'o/r#5', 'A', '--question', '--dry-run'], ['answer', 'o/r#5', 'A', '--question', '1', '--question', '2'], ['answer', 'o/r#5', 'A', 'one', 'two'], ['ready-check'], ['ready-check', '--red-first'], ['ready-check', 'a.md', 'b.md'], ['ready-check', 'a.md', '--red-first', '--red-first'], ['issue', 'new', 'o/r'], ['issue', 'new', 'o/r#5', 'f'], ['issue', 'add', 'o/r', 'f'], ['issue', 'new', 'o/r', 'f', 'g'], ['issue', 'view'], ['issue', 'edit'], ['issue', 'split'], ['issue', 'block'], ['kaizen'], ['kaizen', 'measures'], ['kaizen', 'improve'], ['kaizen', 'improve', 'unknown'], ['capabilities'], ['capabilities', '--yaml'], ['capabilities', '--json', '--json'], ['ext'], ['ext', 'add'], ['ext', 'add', 'https://example.com/e', '--commit'], ['ext', 'list', '--yaml'], ['ext', 'list', '--catalog', '--catalog'], ['ext', 'approve'], ['ext', 'approve', 'a', '--yes', '--confirm', 'a'], ['ext', 'approve', 'a', '--yes', '--yes'], ['ext', 'approve', 'a', '--confirm'], ['ext', 'approve', 'a', '--confirm', '-x'], ['ext', 'update'], ['ext', 'update', 'a', '--commit'], ['ext', 'set'], ['ext', 'set', 'a', 'k'], ['ext', 'set', '-a', 'k', '1'], ['ext', 'set', 'a', '-k', '1'], ['ext', 'set', 'a', 'k', '1', '2'], ['ext', 'run'], ['ext', 'run', 'a'], ['ext', 'run', 'a', 'b', 'c'], ['ext', 'run', 'a', 'b', '--json', '--json'], ['ext', 'run', 'a', 'b', '--input'], ['ext', 'run', 'a', 'b', '--input', '{}', '--input', '{}'], ['ext', 'run', 'a', 'b', '--row'], ['ext', 'run', 'a', 'b', '--row', '1', '--row', '2'], ['ext', 'run', 'a', 'b', '--yaml'], ['ext', 'remove'], ['ext', 'remove', 'a', 'b']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
@@ -2534,7 +2536,7 @@ test('cli: clean dry run lists each job folder the cleanup covers with its verdi
   assert.deepEqual(readdirSync(join(home, 'state', 'cedarloom', 'session', 'plain')).sort(), ids);
 });
 
-test('cli: take and release record generation-fenced claims in the run journal through the watcher script', () => {
+test('cli: take and handback record generation-fenced claims in the run journal through the watcher script', () => {
   const { home, cli } = setup('{}\n');
   const dir = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(dir, { recursive: true });
@@ -2552,24 +2554,102 @@ test('cli: take and release record generation-fenced claims in the run journal t
   assert.notEqual(cli('take', 'o/r#9').status, 0);
   assert.notEqual(cli('take', 'o/r#6').status, 0);
   assert.equal(journalEvents().length, afterTake.length);
-  // A release by the pull request's key frees the task and increments no extra generation.
-  const released = cli('release', 'o/r#9');
+  // A handback by the pull request's key frees the task and increments no extra generation.
+  const released = cli('handback', 'o/r#9');
   assert.equal(released.status, 0, released.stderr);
   const afterRelease = journalEvents();
   assert.equal(afterRelease.at(-1).event, 'claim.released');
   assert.equal(afterRelease.at(-1).generation, 1);
-  assert.notEqual(cli('release', 'o/r#5').status, 0);
-  // An unreadable run journal fails closed for release of an active claim and for take, without mutating existing journals.
+  assert.notEqual(cli('handback', 'o/r#5').status, 0);
+  // An unreadable run journal fails closed for the handback of an active claim and for take, without mutating existing journals.
   assert.equal(cli('take', 'o/r#5').status, 0);
   const activeCount = journalEvents().length;
   const corruptDir = join(dir, 'runs', 'corrupt.take');
   mkdirSync(corruptDir, { recursive: true });
   writeFileSync(join(corruptDir, 'journal.jsonl'), '{"seq":1,"event":"invalid"}\n');
-  assert.notEqual(cli('release', 'o/r#5').status, 0);
+  assert.notEqual(cli('handback', 'o/r#5').status, 0);
   assert.notEqual(cli('take', 'o/r#5').status, 0);
   assert.equal(journalEvents().length, activeCount);
   rmSync(corruptDir, { recursive: true, force: true });
-  assert.equal(cli('release', 'o/r#5').status, 0);
+  assert.equal(cli('handback', 'o/r#5').status, 0);
+});
+
+// A taken task o/r#5 whose job, of the plain provider with its job folder gone, works in worktree wt on branch feat/5-x. wt's origin
+// git@github.com:o/r.git reaches by ssh (core.sshCommand in GIT_CONFIG_GLOBAL) the bare repository o/r.git in home, whose feat/5-x is
+// wt's first commit (first). released() reads the claim.released events of the take.
+function handedBack() {
+  const { home, cli: plain } = setup('{}\n');
+  const git = (dir, ...args) => {
+    const out = spawnSync('git', ['-C', dir, '-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' });
+    assert.equal(out.status, 0, out.stderr);
+    return out.stdout.trim();
+  };
+  const bare = (name) => { const path = join(home, name); mkdirSync(path, { recursive: true }); git(path, 'init', '-q', '--bare'); return path; };
+  const origin = bare('o/r.git');
+  const wt = join(home, 'wt');
+  mkdirSync(wt);
+  git(wt, 'init', '-q', '-b', 'feat/5-x');
+  writeFileSync(join(wt, 'a.txt'), '1\n');
+  git(wt, 'add', 'a.txt');
+  git(wt, 'commit', '-qm', 'a');
+  git(wt, 'push', '-q', origin, 'feat/5-x');
+  git(wt, 'remote', 'add', 'origin', 'git@github.com:o/r.git');
+  const ssh = join(home, 'ssh');
+  writeFileSync(ssh, `#!/bin/sh\nfor last; do :; done\ncd '${home}' && eval "exec git \${last#git-}"\n`, { mode: 0o755 });
+  const gitConfig = join(home, 'gitconfig');
+  writeFileSync(gitConfig, `[core]\n\tsshCommand = ${ssh}\n[ssh]\n\tvariant = simple\n`);
+  const dir = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(dir, { recursive: true });
+  const id = '00000000-0000-4000-8000-000000000007';
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: id, sessionProvider: 'plain', repo: 'o/r', branch: 'feat/5-x', issue: 5, started: '2026-12-01T00:00:00Z', worktree: wt }]));
+  const cli = plain.env({ GIT_CONFIG_GLOBAL: gitConfig });
+  const took = cli('take', 'o/r#5');
+  assert.equal(took.status, 0, took.stderr);
+  const released = () => readFileSync(join(dir, 'runs', `${id}.take`, 'journal.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((e) => e.event === 'claim.released');
+  return { cli, git, wt, origin, bare, released, first: git(wt, 'rev-parse', 'HEAD') };
+}
+
+test('cli: handback push: handback records its summary and pushes nothing; --push pushes the worktree head to the job branch, only to the job repository', () => {
+  const s = handedBack();
+  writeFileSync(join(s.wt, 'a.txt'), '2\n');
+  s.git(s.wt, 'commit', '-qam', 'b');
+  const local = s.git(s.wt, 'rev-parse', 'HEAD');
+  const plain = s.cli('handback', 'o/r#5', '--summary', 'kept the parser');
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.equal(s.git(s.origin, 'rev-parse', 'feat/5-x'), s.first);
+  assert.deepEqual(s.released().map((e) => e.summary), ['kept the parser']);
+  assert.equal(s.cli('take', 'o/r#5').status, 0);
+  // A push URL the worker set to another repository is refused, and the claim stays.
+  const other = s.bare('x/r.git');
+  s.git(s.wt, 'remote', 'set-url', '--push', 'origin', 'git@github.com:x/r.git');
+  assert.notEqual(s.cli('handback', 'o/r#5', '--push').status, 0);
+  assert.equal(spawnSync('git', ['-C', other, 'rev-parse', '--verify', '--quiet', 'feat/5-x']).status, 1);
+  assert.equal(s.released().length, 1);
+  s.git(s.wt, 'config', '--unset', 'remote.origin.pushurl');
+  // A summary with a control character is refused before anything is pushed.
+  assert.notEqual(s.cli('handback', 'o/r#5', '--push', '--summary', 'done\u001b[2J').status, 0);
+  assert.equal(s.git(s.origin, 'rev-parse', 'feat/5-x'), s.first);
+  const pushed = s.cli('handback', 'o/r#5', '--push');
+  assert.equal(pushed.status, 0, pushed.stderr);
+  assert.equal(s.git(s.origin, 'rev-parse', 'feat/5-x'), local);
+  assert.equal(s.released().length, 2);
+});
+
+test('cli: handback discard: --discard resets the worktree to the head origin holds, and refuses together with --push', () => {
+  const s = handedBack();
+  writeFileSync(join(s.wt, 'a.txt'), '2\n');
+  s.git(s.wt, 'commit', '-qam', 'b');
+  writeFileSync(join(s.wt, 'a.txt'), '3\n');
+  writeFileSync(join(s.wt, 'new.txt'), 'x\n');
+  assert.equal(s.cli('handback', 'o/r#5', '--discard', '--push').status, 2);
+  assert.equal(readFileSync(join(s.wt, 'a.txt'), 'utf8'), '3\n');
+  assert.equal(s.released().length, 0);
+  const out = s.cli('handback', 'o/r#5', '--discard');
+  assert.equal(out.status, 0, out.stderr);
+  assert.equal(s.git(s.wt, 'rev-parse', 'HEAD'), s.first);
+  assert.equal(readFileSync(join(s.wt, 'a.txt'), 'utf8'), '1\n');
+  assert.equal(existsSync(join(s.wt, 'new.txt')), false);
+  assert.equal(s.released().length, 1);
 });
 
 // A task o/r#5 whose running job, of the plain provider with its job folder gone, has worktree /w/5 and the session link(home) gives.

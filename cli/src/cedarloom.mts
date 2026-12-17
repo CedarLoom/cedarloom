@@ -501,20 +501,29 @@ function cap(task: string, value: string) {
   wake();
 }
 
-// Takes a task's running job from the watcher, its worker stopped, or hands it back, through the watcher's run-journal claims (take and
-// release), and wakes the watcher so its next poll holds the job or goes on with it. open: then runs the open command of the session
-// link the job's provider reports, in this terminal, else names the worktree.
-function take(verb: 'take' | 'release', task: string, json = false, open = false) {
-  const out = watcher<{ task: string; job?: string; state?: string; worktree?: string | null; generation?: number; session?: { open: string } | null; released?: true }>(verb, task);
+// Takes a task's running job from the watcher, its worker stopped, through the watcher's run-journal claim, and wakes the watcher so
+// its next poll holds the job. open: then runs the open command of the session link the job's provider reports, in this terminal, else
+// names the worktree.
+function take(task: string, json: boolean, open: boolean) {
+  const out = watcher<{ task: string; job: string; state: string; worktree: string | null; generation: number; session: { open: string } | null }>('take', task);
   const at = out.worktree ? `its worktree is ${out.worktree}` : 'its provider names no worktree';
   if (json) console.log(JSON.stringify(out));
-  else console.log(out.released ? `${task}: released, the watcher goes on with it from its next poll` : `${task}: job ${out.job} taken, its worker stopped; ${at}, yours until \`cedarloom release ${task}\``);
+  else console.log(`${task}: job ${out.job} taken, its worker stopped; ${at}, yours until \`cedarloom handback ${task}\``);
   wake(json);
   if (!open) return;
   // Under --json, stdout holds the JSON alone.
   if (!out.session?.open) return (json ? console.error : console.log)(`${task}: no session link from its session provider to open; ${at}`);
   const opened = run('/bin/sh', ['-c', out.session.open], { stdio: 'inherit' });
   if (opened.status !== 0) throw new Error(`${task}: the session's open command exited ${opened.status}${opened.stderr ? `: ${opened.stderr}` : ''}`);
+}
+
+// Hands a task taken back to the watcher through its run-journal claim, after the push or reset asked for, and wakes the watcher so
+// its next poll goes on with the job from its status.
+function handback(c: Extract<Command, { name: 'handback' }>) {
+  const out = watcher<{ task: string; released: true; pushed?: string; reset?: string; branch?: string }>('handback', c.task, ...(c.push ? ['--push'] : []), ...(c.discard ? ['--discard'] : []), ...(c.summary === undefined ? [] : [`--summary=${c.summary}`]));
+  if (c.json) console.log(JSON.stringify(out));
+  else console.log(`${c.task}: handed back${out.pushed ? `, ${out.pushed.slice(0, 7)} pushed to ${out.branch}` : out.reset ? `, its worktree reset to ${out.reset.slice(0, 7)} of origin's ${out.branch}` : ''}; the watcher goes on with it from its next poll`);
+  wake(c.json);
 }
 
 // Ends one task's running or waiting job without stopping other workers, records it in tasks.jsonl, and wakes the watcher.
@@ -1140,8 +1149,8 @@ async function main(c: Command) {
     case 'list': return list(c.json);
     case 'resources': return resources(c.json, c.since);
     case 'cap': return cap(c.task, c.value);
-    case 'take': return take('take', c.task, c.json, c.open);
-    case 'release': return take('release', c.task);
+    case 'take': return take(c.task, c.json, c.open);
+    case 'handback': return handback(c);
     case 'cancel': return cancel(c.task);
     case 'ready': return ready(c.issue);
     case 'answer': return answer(c);

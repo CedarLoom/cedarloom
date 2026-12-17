@@ -126,7 +126,7 @@ test('cli cancel: ends running, limit-waiting and set-aside jobs, records run hi
   assert.equal(c10.status, 0, c10.stderr);
   assert.equal(listStatus()['live-10'], 'stopped');
   assert.equal(listStatus()['live-11'], 'taken');
-  assert.notEqual(cli('release', 'acme/app#10').status, 0);
+  assert.notEqual(cli('handback', 'acme/app#10').status, 0);
   assert.equal(listStatus()['refuse-13'], 'running');
   assert.notEqual(cli('cancel', 'acme/app#10').status, 0);
 
