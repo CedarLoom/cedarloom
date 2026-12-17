@@ -922,6 +922,14 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
       { id: `${prefix}-done`, kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
     ],
   });
+  const lookingBranch = (prefix) => ({
+    id: prefix,
+    entry: `${prefix}-look`,
+    steps: [
+      { id: `${prefix}-look`, kind: 'agent', writeAccess: 'read-only', role: 'analyze', transitions: { ok: `${prefix}-done` } },
+      { id: `${prefix}-done`, kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+    ],
+  });
   const unreviewedWritingBranch = {
     id: 'unreviewed',
     entry: 'u-build',
@@ -936,14 +944,14 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
     schemaVersion: 1,
     id: 'parallel-build',
     name: 'Parallel build',
-    description: 'Two reviewed writing branches followed by a gate.',
+    description: 'A reviewed writing branch beside a read-only one, followed by a gate.',
     entry: 'par',
     steps: [
       {
         id: 'par',
         kind: 'parallel',
         writeAccess: 'workspace',
-        branches: [reviewedWritingBranch('fe'), reviewedWritingBranch('be')],
+        branches: [reviewedWritingBranch('fe'), lookingBranch('be')],
         transitions: { ok: 'gate', fail: 'failed' },
       },
       { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done', fail: 'failed' } },
@@ -952,6 +960,11 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
     ],
   }, { maxWorkers: 2 });
   assert.equal(maxConcurrentWorkers(validParallelBuild), 2);
+
+  // Two writing branches would write the one workspace at once.
+  const twoWriters = structuredClone(validParallelBuild);
+  twoWriters.steps[0].branches[1] = reviewedWritingBranch('be');
+  assert.throws(() => validateFlowTemplate(twoWriters), /branches: 2 branches write the workspace; at most one may/);
 
   // Worker limit overflow refused when maxWorkers < branch count.
   assert.throws(
@@ -972,7 +985,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
           id: 'par',
           kind: 'parallel',
           writeAccess: 'workspace',
-          branches: [reviewedWritingBranch('fe'), unreviewedWritingBranch],
+          branches: [lookingBranch('fe'), unreviewedWritingBranch],
           transitions: { ok: 'gate', fail: 'failed' },
         },
         { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done', fail: 'failed' } },
@@ -996,7 +1009,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
           id: 'par',
           kind: 'parallel',
           writeAccess: 'read-only',
-          branches: [reviewedWritingBranch('fe'), reviewedWritingBranch('be')],
+          branches: [reviewedWritingBranch('fe'), lookingBranch('be')],
           transitions: { ok: 'gate' },
         },
         { id: 'gate', kind: 'gate', writeAccess: 'read-only', gateKind: 'checks', transitions: { ok: 'done' } },
@@ -1019,7 +1032,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
           id: 'par',
           kind: 'parallel',
           writeAccess: 'workspace',
-          branches: [reviewedWritingBranch('fe'), reviewedWritingBranch('be')],
+          branches: [reviewedWritingBranch('fe'), lookingBranch('be')],
           transitions: { ok: 'done' },
         },
         { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
@@ -1146,7 +1159,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
             id: 'par',
             kind: 'parallel',
             writeAccess: 'workspace',
-            branches: [reviewedWritingBranch('fe'), failingWriteBranch],
+            branches: [lookingBranch('fe'), failingWriteBranch],
             transitions: { ok: 'gate', fail: failTarget },
           },
           { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done', fail: 'failed' } },

@@ -612,7 +612,7 @@ function validateStep(raw: unknown, idx: number, prefix: string, depth: number, 
       }
       const seenBranchIds = new Set<string>();
       const branches: FlowBranch[] = [];
-      let anyBranchWrites = false;
+      let writingBranches = 0;
       for (let bi = 0; bi < rawBranches.length; bi++) {
         const bRaw = rawBranches[bi];
         const bAt = `${at}.branches[${bi}]`;
@@ -625,12 +625,15 @@ function validateStep(raw: unknown, idx: number, prefix: string, depth: number, 
         const bEntry = bRaw['entry'];
         if (typeof bEntry !== 'string' || !STEP_ID.test(bEntry)) throw new FlowValidationError(`${bAt}.entry: invalid step id`);
         const bSteps = parseStepGraph(bRaw['steps'], bEntry, `${bAt}.`, depth + 1, stepBudget);
-        if (bSteps.some((s) => isWorkspaceWriter(s))) anyBranchWrites = true;
+        if (bSteps.some((s) => isWorkspaceWriter(s))) writingBranches++;
         branches.push({ id: bId, entry: bEntry, steps: bSteps });
       }
-      const requiredAccess: WriteAccess = anyBranchWrites ? 'workspace' : 'read-only';
+      // The branches share the run's one workspace, so at most one writes it; work that writes in several runs as a fanOut, each target in a
+      // workspace of its own.
+      if (writingBranches > 1) throw new FlowValidationError(`${at}.branches: ${writingBranches} branches write the workspace; at most one may`);
+      const requiredAccess: WriteAccess = writingBranches > 0 ? 'workspace' : 'read-only';
       if (writeAccess !== requiredAccess) {
-        throw new FlowValidationError(`${at}.writeAccess: parallel step with ${anyBranchWrites ? 'writing' : 'read-only'} branches requires writeAccess=${requiredAccess}`);
+        throw new FlowValidationError(`${at}.writeAccess: parallel step with ${writingBranches > 0 ? 'writing' : 'read-only'} branches requires writeAccess=${requiredAccess}`);
       }
       const transitions = validateAggregateTransitions(raw['transitions'], at);
       return {
