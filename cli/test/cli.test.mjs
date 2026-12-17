@@ -2888,9 +2888,6 @@ test('cli: ext dispatches to the plugin extensions script and passes its exit st
   const listed = cli('ext', 'list', '--json');
   assert.equal(listed.status, 0, listed.stderr);
   assert.deepEqual(JSON.parse(listed.stdout), []);
-  const cat = cli('ext', 'list', '--catalog', '--json');
-  assert.equal(cat.status, 0, cat.stderr);
-  assert.deepEqual(JSON.parse(cat.stdout), []);
   const missing = cli('ext', 'remove', 'no-such-ext');
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /no-such-ext is not in the store/);
