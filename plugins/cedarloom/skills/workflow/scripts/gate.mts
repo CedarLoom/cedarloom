@@ -29,6 +29,7 @@ import { gitEnv, plainFile, Refused, resolveConfig } from '../../../core/config.
 import { POINTS, RISKS, type PointStep, type Risk } from '../../../core/flow.mts';
 import { fileList, GATE_LOG, runStep, stepsHash, writeKept, writePoint } from '../../../core/point-step.mts';
 import { TEST_FILE } from '../../../core/test-files.mts';
+import { MAX_ARTIFACT_BYTES } from '../../../core/journal.mts';
 import { help } from '../../../core/help.mts';
 
 const USAGE = 'usage: node gate.mts --risk routine|elevated|critical [--changed <base>] [--red-tests] -- <gate command>';
@@ -41,12 +42,14 @@ const UI = /\.(?:tsx|jsx|vue|svelte|css|scss|html)$/;
 const GATE_BEFORE_MS = POINTS['gate.before'].timeout * 1000;
 const GATE_MS = 60 * 60_000;
 
-// The whole file behind fd from its start: the gate moved the shared file position to its end.
-function written(fd: number): string {
-  const bytes = Buffer.alloc(fstatSync(fd).size);
-  for (let at = 0, n = 1; at < bytes.length && n > 0; at += n) n = readSync(fd, bytes, at, bytes.length - at, at);
-  return bytes.toString('utf8');
+// The file behind fd, its last max bytes, raw: the gate moved the shared file position to its end.
+function tail(fd: number, max = Infinity): Buffer {
+  const size = fstatSync(fd).size, from = Math.max(0, size - max);
+  const bytes = Buffer.alloc(size - from);
+  for (let at = 0, n = 1; at < bytes.length && n > 0; at += n) n = readSync(fd, bytes, at, bytes.length - at, from + at);
+  return bytes;
 }
+const written = (fd: number) => tail(fd).toString('utf8');
 
 // A program on PATH, else a refusal; spawned by its file, never by its bare name.
 function found(name: string): string {
@@ -98,12 +101,13 @@ function runGate(command: string, args: string[], cwd: string, log: string, show
     for (const line of (failing.length ? failing : output.slice(-40)).slice(0, SHOWN_LINES)) console.log(line);
     if (failing.length > SHOWN_LINES) console.log(`... ${failing.length - SHOWN_LINES} more failing lines in the log`);
   }
-  // The shown gate's log stays in the checkout for the watcher's run journal; it is a record, so one not kept leaves the gate as it is.
+  // The shown gate's log stays in the checkout for the watcher's run journal, its end where it exceeds what the journal records; it is a
+  // record, so one not kept leaves the gate as it is.
   if (show) {
     try {
       const git = gitProgram();
       if (!git) throw new Error('git is in no absolute folder of PATH');
-      writeKept(git, gitOut(git, ['rev-parse', '--show-toplevel']).trim(), GATE_LOG, written(fd));
+      writeKept(git, gitOut(git, ['rev-parse', '--show-toplevel']).trim(), GATE_LOG, tail(fd, MAX_ARTIFACT_BYTES));
     } catch (e) { console.log(`gate: log not kept at ${GATE_LOG}: ${shown((e as Error).message)}`); }
   }
   closeSync(fd);

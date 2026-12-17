@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -217,6 +217,12 @@ test('run journal: gate log artifact: the gate log the workflow kept in the work
   runStarted(g, 'build', [g]);
   assert.ok(quiet(() => runEnded(g, ended('g'), false)));
   assert.deepEqual(readJournal('g').events.filter((e) => e.event === 'artifact.recorded').map((e) => [e.kind, e.name, e.bytes]), [['gate-log', 'gate.log', 12]]);
+  // A continued job keeps the worktree: a log written before it started is the earlier job's.
+  utimesSync(join(worktree, '.cedarloom', 'gate.log'), new Date('2026-12-15T00:00:00Z'), new Date('2026-12-15T00:00:00Z'));
+  const h = job('h', { worktree });
+  runStarted(h, 'build', [h]);
+  assert.ok(quiet(() => runEnded(h, ended('h'), false)));
+  assert.deepEqual(readJournal('h').events.filter((e) => e.event === 'artifact.recorded').map((e) => e.kind), []);
 });
 
 test('run journal: merge risk artifact: the merge risk section of the pull request body is recorded at the job\'s end as kind merge-risk; a body without one records none', () => {
@@ -232,6 +238,11 @@ test('run journal: merge risk artifact: the merge risk section of the pull reque
     runStarted(m, 'build', [m]);
     assert.ok(quiet(() => runEnded(m, ended('m', { pr: 9 }), false)));
     assert.deepEqual(recorded('m'), ['Alignment: low - the rows pass\nImpact: low - one file\n']);
+    // A follow-up's pull request may be a person's: its body is not the worker's rating.
+    const f = job('f', { pr: 9, followUp: true });
+    runStarted(f, 'review', [f]);
+    assert.ok(quiet(() => runEnded(f, ended('f', { pr: 9, kind: 'follow-up' }), false)));
+    assert.deepEqual(recorded('f'), []);
     writeFileSync(bodyFile, JSON.stringify('## Summary\n\nno risk lines\n'));
     const n = job('n', { pr: 9 });
     runStarted(n, 'build', [n]);

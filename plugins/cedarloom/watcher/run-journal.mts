@@ -1,6 +1,6 @@
 // The run journal of each job the watcher starts (core/journal.mts, ADR 0013): the job's run, under the job's id, on the builtin/default
-// flow. Its start records the run and its step; its end records the step's end, the worker's result file and its point steps' outputs as
-// artifacts, the verdicts of the worker's reviews and pr.before steps and the run's end, which carries the job's ended event, folded from there into tasks.jsonl. A take's claim lives in a run of its own (claimRun), as
+// flow. Its start records the run and its step; its end records the step's end, the worker's result file, its point steps' outputs, its
+// last gate log and its pull request's merge risk lines as artifacts, the verdicts of the worker's reviews and pr.before steps and the run's end, which carries the job's ended event, folded from there into tasks.jsonl. A take's claim lives in a run of its own (claimRun), as
 // a take outlives the job it took. The journal records; it decides nothing, so a failed write is logged and the job goes on.
 import { closeSync, constants, fstatSync, lstatSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -96,8 +96,7 @@ export function runEnded(job: Job, event: Ended, strict: boolean, say: Say = log
       if (!has('result')) result(job, step, say);
       if (!has('verdicts')) verdicts(job, step, say);
       if (!has('gate-log')) gateLog(job, step, say);
-      const pr = event.pr ?? job.pr;
-      if (!has('merge-risk') && pr !== undefined && pr !== null) risk(job, pr, step, say);
+      if (!has('merge-risk') && event.kind === 'build' && event.pr !== null) risk(job, event.pr, step, say);
       points(job, step, say, new Set(state.artifacts.filter((a) => a.kind === 'point').map((a) => a.name)));
       appendEvent(job.job, { event: 'run.ended', outcome: event.outcome ?? 'done', ...(event.reason ? { reason: event.reason.text } : {}), taskEvent: event });
     }
@@ -149,16 +148,17 @@ function result(job: Job, step: string, say: Say) {
   } catch (e) { say(`${job.repo}: job ${job.job}: result file not recorded: ${message(e)}`, 'warn'); }
 }
 
-// The last gate log the workflow's gate.mts kept in the worker's worktree (GATE_LOG) as an artifact of step. A refused file is logged.
+// The last gate log the workflow's gate.mts kept in the worker's worktree (GATE_LOG) as an artifact of step; one written before the job
+// started is an earlier job's, as a continued job keeps its worktree. A refused file is logged.
 function gateLog(job: Job, step: string, say: Say) {
   try {
     const file = own(job, basename(GATE_LOG));
-    if (file) copied(job, file, 'gate-log', step);
+    if (file && (lstatSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0) >= Date.parse(job.started)) copied(job, file, 'gate-log', step);
   } catch (e) { say(`${job.repo}: job ${job.job}: gate log not recorded: ${message(e)}`, 'warn'); }
 }
 
 // The merge risk section of pull request pr's body (grade.mts riskSection) as an artifact of step, as the body reads at the job's end;
-// none for a body without one. A body that cannot be read is logged.
+// none for a body without one. Only a build job's: its worker wrote the body, while a follow-up's may be a person's. A body that cannot be read is logged.
 function risk(job: Job, pr: number, step: string, say: Say) {
   let folder: string | undefined;
   try {

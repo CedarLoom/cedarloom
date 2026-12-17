@@ -459,7 +459,7 @@ export function vmUnpackBundleScript({ branch, merge }: { branch: string; merge?
     'if os.path.islink(os.path.join(cl_dir, "brief.md")): raise RuntimeError("refused: repository .cedarloom/brief.md is a symlink")',
     'if os.path.islink(os.path.join(cl_dir, "result.json")): raise RuntimeError("refused: repository .cedarloom/result.json is a symlink")',
     'with open("/content/repo/.git/info/exclude", "a") as f:',
-    '  f.write("\\n/.cedarloom/brief.md\\n/.cedarloom/result.json\\n/.cedarloom/verdicts.jsonl\\n/.cedarloom/points\\n")',
+    '  f.write("\\n/.cedarloom/brief.md\\n/.cedarloom/result.json\\n/.cedarloom/verdicts.jsonl\\n/.cedarloom/points\\n/.cedarloom/gate.log\\n")',
     '',
   ].join('\n');
 }
