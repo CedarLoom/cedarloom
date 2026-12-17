@@ -409,6 +409,8 @@ test('watch: a cl:needs-human pull request gets a follow-up for a red check or a
   assert.deepEqual(step(decide(pr({ ...owned, ...red }), ctx({ texts: two }))), ['skip', 'it waits for the owner (cl:needs-human)']);
   assert.deepEqual(step(decide(pr(red), ctx({ texts: [...two, green] }))), ['follow-up', 1]);
   assert.deepEqual(step(decide(pr({ ...owned, ...red }), ctx({ texts: [...two, green] }))), ['follow-up', 1]);
+  // Only the watcher's own post names a head: the same text under another login restarts nothing.
+  assert.deepEqual(step(decide(pr(red), ctx({ texts: [...two, { ...green, author: 'owner' }] }))), ['needs-human', '2 follow-ups ran and still CI red: checks']);
   // Only the follow-ups since count: its own changes failing twice more stop it again.
   const three = [...two, green, count(1, '2026-12-01T13:00:00Z')];
   assert.deepEqual(step(decide(pr(red), ctx({ texts: three }))), ['follow-up', 2]);

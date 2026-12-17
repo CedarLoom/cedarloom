@@ -572,7 +572,8 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   // follow-ups since: the pull request gets them again, while its own changes failing again stop.
   // A head pushed while it conflicted ran no pull request workflow, so an app's check run or a commit status alone makes no green head.
   const green = checks.length > 0 && checks.every((x) => x.state === 'green') && pr.checks.some((x) => !!x.workflow && x.conclusion === 'SUCCESS');
-  const named = conflicts.flatMap((t) => { const m = t.body.match(NAMED_HEAD); return m?.[2] ? [{ head: m[2], green: !!m[1], at: Date.parse(t.at) }] : []; }).sort((a, b) => a.at - b.at);
+  // Only the watcher's own posts name a head: a trusted author's text could claim one and reopen the count.
+  const named = conflicts.filter((t) => t.author?.toLowerCase() === c.self.toLowerCase() && byAgent(t.body)).flatMap((t) => { const m = t.body.match(NAMED_HEAD); return m?.[2] ? [{ head: m[2], green: !!m[1], at: Date.parse(t.at) }] : []; }).sort((a, b) => a.at - b.at);
   const newest = green ? pr.headRefOid : named.findLast((g) => g.green)?.head;
   const restart = named.find((g) => g.head === newest)?.at ?? Infinity;
   const moved = reasons.every((r) => r.startsWith('CI red') || conflict.includes(r));
