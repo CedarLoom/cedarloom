@@ -1253,10 +1253,12 @@ async function main(c: Command) {
       return;
     }
     case 'capabilities': {
-      const out = run(process.execPath, [loaderPath(), process.cwd(), '--capabilities'], { stdio: 'inherit', timeout: 15_000, killSignal: 'SIGKILL', windowsHide: true });
-      if (out.stderr) console.error(out.stderr);
+      const out = run(process.execPath, [loaderPath(), process.cwd(), '--capabilities'], { stdio: ['ignore', 'pipe', 'inherit'], timeout: 15_000, killSignal: 'SIGKILL', windowsHide: true });
       process.exitCode = out.status;
-      return;
+      if (out.status !== 0) return process.stdout.write(out.stdout);
+      // The contract version of the --json documents this command prints, which readers check (cli/README.md).
+      const contract: unknown = JSON.parse(readFileSync(new URL('../contract/contract.json', import.meta.url), 'utf8'));
+      return console.log(JSON.stringify({ ...(JSON.parse(out.stdout) as object), contract }, null, 2));
     }
     case 'config compare': return console.log(JSON.stringify({ rows: (await compare()).rows }, null, 2));
     case 'setup': return setupCommand(c);

@@ -16,6 +16,14 @@ It needs Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, and the pl
 
 A command that needs the plugin while it is not installed names the agent and its install command. `cedarloom --help` names the plugin agent (`pluginAgent`). The command and the plugin share one version, since the command runs the plugin's scripts by path. When they differ, each command that runs a plugin script refuses with both versions and exits 1; `cedarloom update` brings both to one. `update`, `doctor`, `stop`, `--version` and `--help` still run.
 
+## JSON contract
+
+The `--json` documents that CedarLoom/app and the Orca panel read form one contract with a version, `{"major", "minor"}`, which `cedarloom capabilities --json` prints as `contract`. `cli/contract/contract.json` holds the version, and `cli/contract/` a JSON Schema per document, whose `title` names its command. The npm package ships the folder, and the site serves it at `https://cedarloom.github.io/cedarloom/schema/cli/`. A schema lists the fields its readers read; a document may hold more.
+
+- A field removed, renamed or given another type, or an enum that takes fewer values, raises the major.
+- A new document or field raises the minor.
+- A reader accepts a command whose major equals its own and whose minor is at least its own.
+
 ## Commands
 
 ### `cedarloom start [--debug]`
@@ -299,7 +307,7 @@ Sets a key of the config file of the scope: `user` (the default) the user config
 
 Verifies the installed CedarLoom plugin in the plugin agent (`pluginAgent`) and prints its resolved capabilities for the current folder as JSON, with zero network or model calls.
 
-- Prints `{"active": true, "version", "features", "providers", "skills"}`: `version` is the installed plugin version, `features` holds each resolved feature switch, `providers` holds the resolved `repository` and `issues` providers, and `skills` lists the plugin's active skills (`away` stays out while `features.away` is off).
+- Prints `{"active": true, "version", "features", "providers", "skills", "contract"}`: `version` is the installed plugin version, `contract` the version of the [JSON contract](#json-contract), `features` holds each resolved feature switch, `providers` holds the resolved `repository` and `issues` providers, and `skills` lists the plugin's active skills (`away` stays out while `features.away` is off).
 - Exits 0 when a matching plugin is installed and readable and the config resolves; exits non-zero otherwise.
 
 ### `cedarloom doctor [--json]`

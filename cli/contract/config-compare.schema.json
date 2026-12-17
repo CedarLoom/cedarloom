@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/config-compare.schema.json",
+  "title": "cedarloom config compare",
+  "type": "object",
+  "properties": {
+    "rows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "suggested": {
+            "allOf": [
+              {},
+              {
+                "$ref": "#/$defs/JsonValue"
+              }
+            ]
+          },
+          "actual": {
+            "allOf": [
+              {},
+              {
+                "$ref": "#/$defs/JsonValue"
+              }
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "match",
+              "differs",
+              "missing"
+            ]
+          },
+          "fix": {
+            "type": "string"
+          },
+          "set": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "user",
+                  "local",
+                  "project"
+                ]
+              },
+              "key": {
+                "type": "string",
+                "minLength": 1
+              },
+              "value": {
+                "allOf": [
+                  {},
+                  {
+                    "$ref": "#/$defs/JsonValue"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "scope",
+              "key",
+              "value"
+            ]
+          }
+        },
+        "required": [
+          "agent",
+          "key",
+          "state"
+        ]
+      }
+    }
+  },
+  "required": [
+    "rows"
+  ],
+  "$defs": {
+    "JsonValue": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        },
+        {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "not": {
+              "const": "__proto__"
+            }
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "not": {
+            "required": [
+              "constructor"
+            ],
+            "properties": {
+              "constructor": {
+                "type": "object",
+                "required": [
+                  "prototype"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

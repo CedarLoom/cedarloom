@@ -1,7 +1,7 @@
 import {themes as prismThemes} from 'prism-react-renderer';
 import type {Config} from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
-import {readFileSync} from 'node:fs';
+import {cpSync, readFileSync} from 'node:fs';
 import {relative, resolve} from 'node:path';
 import {referencePages, repoLinks, repoRef} from './repo-links';
 import {repoFacts} from './scripts/repo-facts.mts';
@@ -79,7 +79,12 @@ export default async (): Promise<Config> => ({
   ],
   // The Skills page links each SKILL.md at the same ref as the docs.
   customFields: {repoBlob: `${repo}/blob/${ref}`},
-  plugins: ['./skills-plugin.ts', './settings-plugin.ts'],
+  plugins: [
+    './skills-plugin.ts',
+    './settings-plugin.ts',
+    // The CLI's JSON contract, cli/contract/ (its version and a schema per --json document), served at schema/cli/: the URL each schema's $id names.
+    () => ({name: 'cli-contract', postBuild: async ({outDir}) => cpSync(resolve(root, 'cli/contract'), resolve(outDir, 'schema/cli'), {recursive: true})}),
+  ],
   themeConfig: {
     image: 'cedarloom-light-1280x640.png',
     colorMode: {respectPrefersColorScheme: true},

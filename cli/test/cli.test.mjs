@@ -2938,13 +2938,16 @@ test('cli: ext dispatches to the plugin extensions script and passes its exit st
   assert.match(missing.stderr, /no-such-ext is not in the store/);
 });
 
-test('cli: capabilities --json prints active plugin version, features, providers and skills with zero network or model calls, and exits non-zero without an installed plugin', () => {
+test('cli: capabilities --json prints active plugin version, features, providers and skills, names the contract version, with zero network or model calls, and exits non-zero without an installed plugin', () => {
   const { home, env } = setup(JSON.stringify({ features: { away: false, kaizen: true }, providers: { issues: 'linear' } }));
   // Empty PATH and isolated cwd prove zero external CLI, network, model or repo-config calls are needed.
   const runCaps = () => spawnSync(process.execPath, [CLI, 'capabilities', '--json'], { cwd: home, env: { ...env, PATH: '' }, encoding: 'utf8' });
   const ok = runCaps();
   assert.equal(ok.status, 0, ok.stderr);
-  assert.deepEqual(JSON.parse(ok.stdout), {
+  const { contract, ...caps } = JSON.parse(ok.stdout);
+  assert.deepEqual(Object.keys(contract), ['major', 'minor']);
+  assert.ok(Number.isInteger(contract.major) && contract.major >= 1 && Number.isInteger(contract.minor) && contract.minor >= 0, JSON.stringify(contract));
+  assert.deepEqual(caps, {
     active: true,
     version: VERSION,
     features: { rules: true, guard: true, away: false, scores: true, judge: false, bench: false, kaizen: true },
