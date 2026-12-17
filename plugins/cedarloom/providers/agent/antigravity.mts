@@ -59,6 +59,8 @@ export const antigravity = {
     const r = lastJson(output, (v) => typeof v['response'] === 'string');
     return typeof r?.['response'] === 'string' ? r['response'] : null;
   },
+  // Its last JSON object's error names a model it does not offer now: agy's list of models changes by itself, so the next candidate runs.
+  unoffered: (output) => /is not recognized as a known model/.test(text(lastJson(output, () => true)?.['error'])),
   // The error object of its last JSON object, a TerminalQuotaError or "exhausted your capacity", with "reset after 2h30m5s"; a
   // RetryableQuotaError, a per-minute limit it retries, is none. Only this error record counts, never the model's own text.
   limitOf: (output, at) => {
