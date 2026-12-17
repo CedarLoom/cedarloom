@@ -24,7 +24,7 @@ import { ticks } from './chart-ticks.ts';
 import { Choice } from './choice.tsx';
 import { CopyLine } from './copy-line.tsx';
 import { ItemLink } from './starts.tsx';
-import { FeatureNotice } from './feature-notice.tsx';
+import { FeatureGate } from './feature-notice.tsx';
 import { WithFindings } from './findings.tsx';
 import { Empty, Listing } from './listing.tsx';
 import { Load } from './load.tsx';
@@ -395,11 +395,10 @@ const Suites = ({ runs, latest }: { runs: readonly BenchRun[]; latest: string })
 
 /**
  * The runs `cedarloom bench run` recorded in bench.jsonl, one suite at a time, from one read, under the filter by each run's
- * repository; a notice while the feature is off.
+ * repository; only a notice while the feature is off.
  */
 export const Bench = ({ client }: { client: Api }): ReactNode => (
-  <>
-    <FeatureNotice client={client} feature="bench" />
+  <FeatureGate client={client} feature="bench">
     <Load queryKey={['bench']} request={() => client.GET('/api/bench')}>
       {({ runs, findings }) =>
         runs.length === 0 ? (
@@ -421,5 +420,5 @@ export const Bench = ({ client }: { client: Api }): ReactNode => (
         )
       }
     </Load>
-  </>
+  </FeatureGate>
 );

@@ -2302,7 +2302,11 @@ test('the Bench view says its feature is off, what it does, and turns it on in t
     if (request.method() === 'POST') sent = request.postDataJSON();
   });
   const notice = page.getByRole('group', { name: 'The bench feature is off' });
+  const empty = page.getByRole('main').getByText('cedarloom bench run', { exact: true });
   await expect(notice.getByText('cedarloom config set', { exact: false })).toBeHidden();
+  // While off, the notice stands alone in place of the view.
+  await expect(notice).toBeVisible();
+  await expect(empty).toHaveCount(0);
   await accessibleIn(page, 'light');
   await accessibleIn(page, 'dark');
   await notice.getByRole('button', { name: 'Enable' }).click();
@@ -2320,6 +2324,7 @@ test('the Bench view says its feature is off, what it does, and turns it on in t
   await notice.getByRole('button', { name: 'Turn it on' }).click();
   await expect(notice).toHaveCount(0);
   await expect(page.getByRole('main').locator(':focus')).toBeVisible();
+  await expect(empty).toBeVisible();
   expect(sent).toEqual({ feature: 'bench', scope: 'local', on: true });
 });
 

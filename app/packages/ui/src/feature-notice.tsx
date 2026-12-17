@@ -11,7 +11,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { WithFindings } from './findings.tsx';
-import { Failed, focused, type Received, received, refusalText, Shown, useAnswer } from './load.tsx';
+import { dataOf, Failed, focused, type Received, received, refusalText, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 
 type Step = 'off' | 'asked' | 'sending' | { failed: string };
@@ -214,11 +214,18 @@ const Off = ({ states, layer, ...change }: Change & { states: FeatureStates; lay
   );
 };
 
-// Nothing while the feature is on; once the change turned it on, a line that says so and takes the focus from the gone button,
-// and the warning of a watcher that was not woken.
-const Notice = ({ client, feature, read }: { client: Api; feature: ShownFeature; read: FeatureStates }): ReactNode => {
+// While the feature is off, its notice; once the change turned it on, a line that says so and takes the focus from the gone
+// button, and the warning of a watcher that was not woken.
+const Notice = ({
+  client,
+  feature,
+  states,
+}: {
+  client: Api;
+  feature: ShownFeature;
+  states: FeatureStates;
+}): ReactNode => {
   const [changed, setChanged] = useState<FeatureSwitched | null>(null);
-  const states = changed ?? read;
   // A cedarloom that lists no such feature has nothing to turn on.
   const state = states.features[feature];
   if (state === undefined) return null;
@@ -238,17 +245,33 @@ const Notice = ({ client, feature, read }: { client: Api; feature: ShownFeature;
 };
 
 /**
- * While a view's feature is off, a notice that says so, what the feature does and what it spends, and the layer that turns it
- * off, with Enable: once confirmed, `cedarloom config set --scope <scope> features.<name> true` in the picked scope, then
- * `cedarloom poll`. Without the cedarloom command, which Enable runs, it shows nothing.
+ * A view of a feature: a loader until the features are read, then while the feature is off only a notice that says so, what
+ * the feature does and what it spends, and the layer that turns it off, with Enable: once confirmed,
+ * `cedarloom config set --scope <scope> features.<name> true` in the picked scope, then `cedarloom poll`, and the view in its
+ * place. Without the cedarloom command, which Enable runs, or when the features cannot be read, the view as it is.
  */
-export const FeatureNotice = ({ client, feature }: { client: Api; feature: ShownFeature }): ReactNode => {
+export const FeatureGate = ({
+  client,
+  feature,
+  children,
+}: {
+  client: Api;
+  feature: ShownFeature;
+  children: ReactNode;
+}): ReactNode => {
   const asked = useAnswer(['features'], () => client.GET('/api/features'));
   const { answered } = asked;
-  if (answered !== null && answered !== 'unreachable' && answered.answer.error?.code === 'command.missing') return null;
+  const missing = answered !== null && answered !== 'unreachable' && answered.answer.error?.code === 'command.missing';
+  const off = dataOf(answered)?.features[feature]?.on === false;
+  // The view keeps one place in the tree, so it keeps its state when the notice above it comes or goes.
   return (
-    <Shown {...asked} pending={null} failed={(alert) => <Box mb="xl">{alert}</Box>}>
-      {(states) => <Notice client={client} feature={feature} read={states} />}
-    </Shown>
+    <>
+      {!missing && (
+        <Shown {...asked} failed={(alert) => <Box mb="xl">{alert}</Box>}>
+          {(states) => <Notice client={client} feature={feature} states={states} />}
+        </Shown>
+      )}
+      {answered !== null && !off && children}
+    </>
   );
 };
