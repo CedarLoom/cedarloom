@@ -1512,7 +1512,7 @@ test('watcher: take fences follow-up: a take recorded after the poll queued a fo
 test('watcher: handback stage: a handback at review starts a review follow-up on a green head, one at merge sends a red head to the owner, and one at build continues the worker, also when no poll saw it taken', () => {
   const reviewed = takeFence('green', 'never', { stage: 'review' });
   assert.deepEqual(reviewed.gh.filter((c) => c.startsWith('pr merge')), [], reviewed.log);
-  assert.match(reviewed.log, /o\/r#7: review follow-up started: no valid verdicts at [0-9a-f]{40}: a full review/);
+  assert.match(reviewed.log, /o\/r#7: .*no valid verdicts at [0-9a-f]{40}: a full review, review follow-up started/);
   const merging = takeFence('red', 'never', { stage: 'merge' });
   assert.deepEqual(merging.provider.filter((c) => c.startsWith('start ')), [], merging.log);
   assert.match(merging.log, /o\/r#7: needs-human: handed back at merge, it needs a follow-up for CI red: checks/);
