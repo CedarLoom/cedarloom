@@ -723,7 +723,7 @@ function validateTaskIndexEvent(v: unknown): TaskIndexEvent {
 }
 
 // The longest handback summary a claim.released event holds.
-export const MAX_SUMMARY = 2000;
+const MAX_SUMMARY = 2000;
 // Throws unless value is a handback summary: text of at most MAX_SUMMARY characters with no control character but newline and tab.
 export function checkSummary(value: unknown): void {
   if (typeof value !== 'string' || value.length > MAX_SUMMARY || /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/.test(value)) {

@@ -2606,7 +2606,7 @@ function handedBack() {
   const took = cli('take', 'o/r#5');
   assert.equal(took.status, 0, took.stderr);
   const released = () => readFileSync(join(dir, 'runs', `${id}.take`, 'journal.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((e) => e.event === 'claim.released');
-  return { cli, git, wt, origin, bare, released, first: git(wt, 'rev-parse', 'HEAD') };
+  return { home, cli, git, wt, origin, bare, released, first: git(wt, 'rev-parse', 'HEAD') };
 }
 
 test('cli: handback push: handback records its summary and pushes nothing; --push pushes the worktree head to the job branch, only to the job repository', () => {
@@ -2626,6 +2626,12 @@ test('cli: handback push: handback records its summary and pushes nothing; --pus
   assert.equal(spawnSync('git', ['-C', other, 'rev-parse', '--verify', '--quiet', 'feat/5-x']).status, 1);
   assert.equal(s.released().length, 1);
   s.git(s.wt, 'config', '--unset', 'remote.origin.pushurl');
+  // So is a second push URL beside the job repository's.
+  s.git(s.wt, 'remote', 'set-url', '--add', '--push', 'origin', 'git@github.com:o/r.git');
+  s.git(s.wt, 'remote', 'set-url', '--add', '--push', 'origin', 'git@github.com:x/r.git');
+  assert.notEqual(s.cli('handback', 'o/r#5', '--push').status, 0);
+  assert.equal(spawnSync('git', ['-C', other, 'rev-parse', '--verify', '--quiet', 'feat/5-x']).status, 1);
+  s.git(s.wt, 'config', '--unset-all', 'remote.origin.pushurl');
   // A summary with a control character is refused before anything is pushed.
   assert.notEqual(s.cli('handback', 'o/r#5', '--push', '--summary', 'done\u001b[2J').status, 0);
   assert.equal(s.git(s.origin, 'rev-parse', 'feat/5-x'), s.first);
@@ -2644,6 +2650,14 @@ test('cli: handback discard: --discard resets the worktree to the head origin ho
   assert.equal(s.cli('handback', 'o/r#5', '--discard', '--push').status, 2);
   assert.equal(readFileSync(join(s.wt, 'a.txt'), 'utf8'), '3\n');
   assert.equal(s.released().length, 0);
+  // A core.worktree the worker set to another folder is refused: nothing there is reset or removed.
+  const victim = join(s.home, 'victim');
+  mkdirSync(victim);
+  writeFileSync(join(victim, 'precious.txt'), 'mine\n');
+  s.git(s.wt, 'config', 'core.worktree', victim);
+  assert.notEqual(s.cli('handback', 'o/r#5', '--discard').status, 0);
+  assert.deepEqual(readdirSync(victim), ['precious.txt']);
+  s.git(s.wt, 'config', '--unset', 'core.worktree');
   const out = s.cli('handback', 'o/r#5', '--discard');
   assert.equal(out.status, 0, out.stderr);
   assert.equal(s.git(s.wt, 'rev-parse', 'HEAD'), s.first);

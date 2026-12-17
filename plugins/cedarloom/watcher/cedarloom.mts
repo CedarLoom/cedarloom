@@ -8,9 +8,9 @@
 // Usage: node cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | cap <owner/repo#n> <tokens|x2|unlimited>
 //   | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json>
 import { execFile, execFileSync, spawn } from 'node:child_process';
-import { appendFileSync, chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, statfsSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, statfsSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { appBotLogin, configuredApp, jobContainers, program, readJob, removeContainers, RESULT, running as workerRuns, startTime } from '../providers/session/plain.mts';
@@ -1714,11 +1714,34 @@ function takenRuns(target: string, key: string) {
   return { jobs, runs: taken };
 }
 
+// The git of job's worktree, with its hooks and command-running config off (hookFreeGit) and pinned to the worktree and its git folder
+// (GIT_DIR, GIT_WORK_TREE), as cleanup's is. Refuses a worktree whose git works elsewhere by a core.worktree, a .git file or a commondir
+// a worker wrote: its top folder must be the worktree, and its git folder the worktree's own .git folder or a linked worktree of the
+// repository's clone (cloneDir), whose gitdir file names the worktree back.
+function worktreeGit(job: Job, worktree: string) {
+  if (!lstatSync(worktree).isDirectory()) throw new Error(`its worktree ${worktree} is no folder`);
+  const top = realpathSync.native(worktree);
+  const own = join(top, '.git');
+  const git = hookFreeGit(top);
+  const at = (...args: string[]) => realpathSync.native(git('rev-parse', '--path-format=absolute', ...args).trim());
+  if (at('--show-toplevel') !== top) throw new Error(`its git config moves its work tree elsewhere (core.worktree)`);
+  const dir = at('--git-dir'), common = at('--git-common-dir');
+  const linked = () => {
+    try {
+      const clone = realpathSync.native(join(cloneDir(job.repo, watchEntries(loader([]).watch).get(job.repo.toLowerCase())?.[1]), '.git'));
+      return common === clone && dirname(dir) === join(clone, 'worktrees') && realpathSync.native(readFileSync(join(dir, 'gitdir'), 'utf8').trim()) === own;
+    } catch { return false; }
+  };
+  if (!(dir === own && common === own) && !linked()) throw new Error(`its git folder ${dir} is neither its own .git folder nor a worktree of the repository's clone`);
+  return hookFreeGit(top, undefined, undefined, { GIT_DIR: dir, GIT_WORK_TREE: top });
+}
+
 // `handback <owner/repo#n> [--push | --discard] [--summary <text>]`: hands a task a person took back to the watcher, which goes on from
 // the job's status: releases every open claim matching its keys (claim.released, reason handback, with the summary). --push first
-// pushes the worktree's head to the job's branch, never forced; --discard first resets the worktree to the head of that branch origin
-// holds and removes its untracked files. Either one runs git with its hooks and command-running config off (hookFreeGit), and only once
-// both URLs of the worktree's origin name the job's repository. Refuses a task not taken; a push or reset that fails leaves the claim.
+// pushes the worktree's head to the job's branch, never forced and without tags; --discard first checks out, detached, the head of that
+// branch origin holds and removes the worktree's untracked files. Either one waits for the take's stop to be confirmed (taken), runs
+// the worktree's own git (worktreeGit), and only once every fetch and push URL of its origin names the job's repository, which it then
+// pushes to or fetches from by URL. Refuses a task not taken; a push or reset that fails leaves the claim.
 function handbackCommand(args: string[]) {
   const { values, positionals } = parseArgs({ args, options: { push: { type: 'boolean' }, discard: { type: 'boolean' }, summary: { type: 'string' } }, allowPositionals: true, strict: true });
   const [target = ''] = positionals;
@@ -1729,29 +1752,40 @@ function handbackCommand(args: string[]) {
   let moved: { branch: string; head: string } | null = null;
   if (values.push || values.discard) {
     const { jobs, runs } = takenRuns(target, key);
+    if (runs.some((r) => r.claim.state !== 'taken')) throw new Error(`${target}: its worker's stop is not confirmed yet (taking), the watcher stops it at its next poll: nothing pushed or reset`);
     const job = jobs.findLast((j) => runs.some((r) => r.jobId === j.job));
     if (!job) throw new Error(`${target}: the job it took has left jobs.json, so its worktree is not known: nothing pushed or reset`);
     let worktree = job.worktree;
     if (!worktree) try { worktree = (provider(job.sessionProvider, 'status', job.job) as Status).worktree; } catch (e) { if (!missingJob(e)) throw e; }
     if (!worktree) throw new Error(`${target}: its session provider names no worktree for job ${job.job}: nothing pushed or reset`);
     if (!BRANCH.test(job.branch)) throw new Error(`${target}: the job's branch ${escaped(job.branch)} has no plain name`);
-    const git = hookFreeGit(worktree);
-    // A worker can point the worktree's origin, or only its push URL, at another repository.
-    for (const url of [['get-url', 'origin'], ['get-url', '--push', 'origin']]) {
-      const named = repositoryOf(job.repo).parseRepository(git('remote', ...url).trim());
-      if (named?.toLowerCase() !== job.repo.toLowerCase()) throw new Error(`${target}: the worktree's origin ${url.length === 3 ? 'push URL' : 'URL'} names ${named ?? 'no repository'}, not ${job.repo}: nothing pushed or reset`);
-    }
-    if (values.push) git('push', '--quiet', 'origin', `HEAD:refs/heads/${job.branch}`);
+    let git: ReturnType<typeof hookFreeGit>;
+    try { git = worktreeGit(job, worktree); } catch (e) { throw new Error(`${target}: ${message(e)}: nothing pushed or reset`); }
+    // A worker can point the worktree's origin at another repository, or add a second URL or push URL to it.
+    const urls = (push: boolean) => {
+      const listed = git('remote', 'get-url', '--all', ...(push ? ['--push'] : []), 'origin').split('\n').map((l) => l.trim()).filter(Boolean);
+      const wrong = listed.map((url) => repositoryOf(job.repo).parseRepository(url)).filter((named) => named?.toLowerCase() !== job.repo.toLowerCase());
+      if (!listed.length || wrong.length) throw new Error(`${target}: a ${push ? 'push URL' : 'URL'} of the worktree's origin names ${wrong[0] ?? 'no repository'}, not ${job.repo}: nothing pushed or reset`);
+      return listed;
+    };
+    const fetchUrl = urls(false)[0] ?? '', pushUrl = urls(true)[0] ?? '';
+    if (values.push) git('-c', 'push.pushOption=', 'push', '--quiet', '--no-follow-tags', '--recurse-submodules=no', pushUrl, `HEAD:refs/heads/${job.branch}`);
     else {
-      try { git('fetch', '--quiet', 'origin', `refs/heads/${job.branch}`); } catch (e) { throw new Error(`${target}: ${job.branch} not fetched from origin, nothing reset: ${message(e)}`); }
-      git('reset', '--quiet', '--hard', 'FETCH_HEAD');
+      try { git('fetch', '--quiet', '--no-tags', fetchUrl, `refs/heads/${job.branch}`); } catch (e) { throw new Error(`${target}: ${job.branch} not fetched from origin, nothing reset: ${message(e)}`); }
+      // Detached, as the worker's start left it: no branch of the clone moves.
+      git('checkout', '--quiet', '--force', '--detach', 'FETCH_HEAD');
       git('clean', '--quiet', '-fd');
     }
     moved = { branch: job.branch, head: git('rev-parse', 'HEAD').trim() };
   }
-  edited(JOBS, () => {
-    for (const run of takenRuns(target, key).runs) releaseClaim(run.runId, { holder: 'owner', generation: run.claim.generation, reason: 'handback', ...(values.summary === undefined ? {} : { summary: values.summary }) });
-  });
+  try {
+    edited(JOBS, () => {
+      for (const run of takenRuns(target, key).runs) releaseClaim(run.runId, { holder: 'owner', generation: run.claim.generation, reason: 'handback', ...(values.summary === undefined ? {} : { summary: values.summary }) });
+    });
+  } catch (e) {
+    if (!moved) throw e;
+    throw new Error(`${message(e)}; the claim stays, though ${moved.branch} was already ${values.push ? 'pushed as' : 'reset to'} ${moved.head}`);
+  }
   return { task: key, released: true as const, ...(moved ? { [values.push ? 'pushed' : 'reset']: moved.head, branch: moved.branch } : {}) };
 }
 
@@ -1897,7 +1931,7 @@ function clones(input: string): Record<string, { clone: string; cloned: boolean 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
 if (isMain()) {
   const [command = '', ...rest] = process.argv.slice(2);
-  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | ${CAP_USAGE} | ${QUEUE_USAGE} | ${TAKE_USAGE} | ${CANCEL_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | clean [--dry-run]`);
+  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | ${CAP_USAGE} | ${QUEUE_USAGE} | ${TAKE_USAGE} | ${HANDBACK_USAGE} | ${CANCEL_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | clean [--dry-run]`);
   // The log level start passes on to the supervisor and the supervisor to the watcher; without one, the user config's watch.logLevel.
   const level = () => {
     if (!rest.length) return loader([]).watch.logLevel;

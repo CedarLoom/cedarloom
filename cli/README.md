@@ -95,9 +95,9 @@ Hands the running job of a task to you, named by its issue, or by its pull reque
 Hands a task you took back to the watcher, prints one line and wakes the watcher. It records the claim released (`claim.released`, reason `handback`) in the take's run journal.
 
 - The next poll goes on from the job's status. Text written on its pull request while you held it counts.
-- Nothing is pushed without `--push`. `--push` first pushes the worktree's head to the job's branch on origin, never forced: a push git refuses exits 1 and keeps the take.
-- `--discard` first resets the worktree to the head of the job's branch that origin holds (`git reset --hard` and `git clean -fd`), dropping your commits, changes and untracked files there. A branch origin does not hold exits 1 and keeps the take. `--discard` with `--push` is a usage error, exit 2, and does nothing.
-- `--push` and `--discard` run git with its hooks and the config that can run a command off, and refuse unless the worktree's origin, its fetch and its push URL, names the job's repository.
+- Nothing is pushed without `--push`. `--push` first pushes the worktree's head to the job's branch on origin, never forced and without tags or push options: a push git refuses exits 1 and keeps the take.
+- `--discard` first checks out, detached as the worker started, the head of the job's branch that origin holds (`git checkout --force --detach` and `git clean -fd`), dropping your changes and untracked files there; no branch moves. A branch origin does not hold exits 1 and keeps the take. `--discard` with `--push` is a usage error, exit 2, and does nothing.
+- `--push` and `--discard` wait for the take's stop to be confirmed (`taken`). They run git with its hooks and the config that can run a command off, in the worktree's own git folder: they refuse a worktree whose git config or `.git` file sends git elsewhere, and an origin with any fetch or push URL that names another repository. Git then pushes to or fetches from that URL.
 - `--summary` records what you did in the release event, at most 2000 characters without control characters but newline and tab.
 - `--json` prints `{"task", "released", "pushed" or "reset", "branch"}`: `pushed` or `reset` is the worktree's head after the push or reset, with the job's `branch`.
 - It refuses a task not taken.
