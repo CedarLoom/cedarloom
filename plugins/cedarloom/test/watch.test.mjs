@@ -9,7 +9,7 @@ import { mergeInto } from '../providers/session/plain.mts';
 import { installSessionProvider } from './ext-provider.mjs';
 import { initRepo } from './git-repo.mjs';
 import { SPEC } from './spec.mjs';
-import { adoptRed, brief, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { adoptRed, brief, namedHead, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 import { trusts } from '../watcher/precheck.mjs';
 import { issueChange, PLANS } from '../watcher/schedules.mts';
 import { acceptPlan } from '../watcher/plan.mts';
@@ -406,35 +406,48 @@ test('watch: a cl:needs-human pull request gets a follow-up for a red check or a
   const two = [count(1, '2026-12-01T10:00:00Z'), count(2, '2026-12-01T11:00:00Z')];
   const moved = (head, at, tail = `The watcher merged the base in and pushed ${HEAD}: the merge applied cleanly.`) => say('me', 'OWNER', `CedarLoom conflict follow-up at main ${'c'.repeat(40)}: a merge conflict with main on the green head ${head}. ${tail}${AGENT}`, at);
   const green = moved('e'.repeat(40), '2026-12-01T12:00:00Z');
+  // The watcher's own record of that conflict follow-up (restarts.json).
+  const restarts = [{ head: 'e'.repeat(40), green: true, at: '2026-12-01T12:00:00Z' }];
   assert.deepEqual(step(decide(pr(red), ctx({ texts: two }))), ['needs-human', '2 follow-ups ran and still CI red: checks']);
   assert.deepEqual(step(decide(pr({ ...owned, ...red }), ctx({ texts: two }))), ['skip', 'it waits for the owner (cl:needs-human)']);
-  assert.deepEqual(step(decide(pr(red), ctx({ texts: [...two, green] }))), ['follow-up', 1]);
-  assert.deepEqual(step(decide(pr({ ...owned, ...red }), ctx({ texts: [...two, green] }))), ['follow-up', 1]);
+  assert.deepEqual(step(decide(pr(red), ctx({ texts: [...two, green], restarts }))), ['follow-up', 1]);
+  assert.deepEqual(step(decide(pr({ ...owned, ...red }), ctx({ texts: [...two, green], restarts }))), ['follow-up', 1]);
+  // The record comes from a conflict follow-up's own reason, never from a check name in a follow-up's text, which a workflow sets.
+  const e = 'e'.repeat(40);
+  assert.deepEqual(namedHead(green.body), { head: e, green: true });
+  assert.equal(namedHead(`CedarLoom follow-up 1 of 2 at ${HEAD}: CI red: a merge conflict with main on the green head ${e}. A worker is on it.`), null);
+  // The comment alone, without the watcher's record, restarts nothing: any agent posting with the watcher's login could write it.
+  assert.deepEqual(step(decide(pr(red), ctx({ texts: [...two, green] }))), ['needs-human', '2 follow-ups ran and still CI red: checks']);
   // Only the follow-ups since count: its own changes failing twice more stop it again.
   const three = [...two, green, count(1, '2026-12-01T13:00:00Z')];
-  assert.deepEqual(step(decide(pr(red), ctx({ texts: three }))), ['follow-up', 2]);
-  assert.deepEqual(step(decide(pr(red), ctx({ texts: [...three, count(2, '2026-12-01T14:00:00Z')] }))), ['needs-human', '2 follow-ups ran and still CI red: checks']);
+  assert.deepEqual(step(decide(pr(red), ctx({ texts: three, restarts }))), ['follow-up', 2]);
+  assert.deepEqual(step(decide(pr(red), ctx({ texts: [...three, count(2, '2026-12-01T14:00:00Z')], restarts }))), ['needs-human', '2 follow-ups ran and still CI red: checks']);
   // A conflict with another base counts toward the 2 as before: a follow-up that left the head stops it.
   const stacked = pr({ baseRefName: 'develop', mergeable: 'CONFLICTING' });
   assert.deepEqual(step(decide(stacked, ctx({ texts: [say('me', 'OWNER', `CedarLoom follow-up 1 of 2 at ${HEAD}: a merge conflict with develop. A worker is on it.${AGENT}`, '2026-12-01T10:00:00Z')] }))), ['needs-human', `a follow-up left the head at ${HEAD}`]);
   // A change request keeps the whole count.
   const asks = say('owner', 'OWNER', 'rename foo', '2026-12-01T12:30:00Z');
-  assert.deepEqual(step(decide(pr(red), ctx({ texts: [...two, green, asks] }))), ['needs-human', '2 follow-ups ran and still CI red: checks; 1 trusted review text(s) asking for changes']);
+  assert.deepEqual(step(decide(pr(red), ctx({ texts: [...two, green, asks], restarts }))), ['needs-human', '2 follow-ups ran and still CI red: checks; 1 trusted review text(s) asking for changes']);
   // Three conflict workers on the head f…f reached their cap. A conflict on a green head no conflict follow-up named yet starts that
   // count again; three workers on that head, the first while its checks were pending, stop it.
   const worker = (c, at, head = 'f'.repeat(40), state = 'green ') => say('me', 'OWNER', `CedarLoom conflict follow-up at main ${c.repeat(40)}: a merge conflict with main on the ${state}head ${head}. A worker is on it.${AGENT}`, at);
+  const record = (head, at, isGreen = true) => ({ head, green: isGreen, at });
   const workers = [worker('a', '2026-12-01T09:00:00Z'), worker('b', '2026-12-01T10:00:00Z'), worker('c', '2026-12-01T11:00:00Z')];
   const conflicting = (over = {}) => pr({ ...red, mergeable: 'CONFLICTING', ...over });
   assert.deepEqual(step(decide(conflicting({ checks: [run('checks', null)] }), ctx({ texts: workers, ...main }))), ['needs-human', '3 conflict follow-up workers ran and still a merge conflict with main']);
   assert.deepEqual(step(decide(conflicting({ checks: [run('checks', 'SUCCESS')] }), ctx({ texts: workers, ...main }))), ['follow-up', `a merge conflict with main on the green head ${HEAD}`]);
+  // Restarts that cannot be read (null) start no count again: the 3 workers stop it.
+  assert.deepEqual(step(decide(conflicting({ checks: [run('checks', 'SUCCESS')] }), ctx({ texts: workers, restarts: null, ...main }))), ['needs-human', '3 conflict follow-up workers ran and still a merge conflict with main']);
   const again = [...workers, worker('e', '2026-12-01T12:00:00Z', HEAD, ''), ...['f', '1'].map((c, i) => worker(c, `2026-12-01T1${3 + i}:00:00Z`, HEAD))];
-  assert.deepEqual(step(decide(conflicting({ checks: [run('checks', 'SUCCESS')] }), ctx({ texts: again, ...main }))), ['needs-human', '3 conflict follow-up workers ran and still a merge conflict with main']);
+  const recorded = [record('f'.repeat(40), '2026-12-01T09:00:00Z'), record(HEAD, '2026-12-01T12:00:00Z', false), record(HEAD, '2026-12-01T13:00:00Z'), record(HEAD, '2026-12-01T14:00:00Z')];
+  assert.deepEqual(step(decide(conflicting({ checks: [run('checks', 'SUCCESS')] }), ctx({ texts: again, restarts: recorded, ...main }))), ['needs-human', '3 conflict follow-up workers ran and still a merge conflict with main']);
 });
 
 test('watch: conflict cap of 3: a fourth conflict worker is not started, and a merge in code or a regenerate job counts none', () => {
   const head = (c) => c.repeat(40);
   const conflict = (c, tail = 'A worker is on it.') => say('me', 'OWNER', `CedarLoom conflict follow-up at main ${head(c)}: a merge conflict with main on the green head ${HEAD}. ${tail}${AGENT}`, '2026-12-01T10:00:00Z');
-  const at = (c) => ({ defaultHead: { oid: head(c), state: 'SUCCESS' } });
+  // The watcher's record of its first conflict follow-up on the green head HEAD: the count runs from there.
+  const at = (c) => ({ defaultHead: { oid: head(c), state: 'SUCCESS' }, restarts: [{ head: HEAD, green: true, at: '2026-12-01T10:00:00Z' }] });
   const conflicting = pr({ mergeable: 'CONFLICTING' });
   const three = ['a', 'b', 'c'].map((c) => conflict(c));
   assert.deepEqual([decide(conflicting, ctx({ texts: three.slice(0, 2), ...at('d') })).action, decide(conflicting, ctx({ texts: three.slice(0, 2), ...at('d') })).conflict], ['follow-up', `main ${head('d')}`]);

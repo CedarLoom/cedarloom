@@ -110,9 +110,9 @@ test('default flow: a template only tightens the config and must keep its plan u
   // The behavior-free verdict stands in for the review only on its approved outcome, only from the behavior-free script, and never as a
   // recheck.
   const withBehavior = (transitions, scriptId = 'behavior-free') => ({ ...DEFAULT, steps: DEFAULT.steps.map((s) => (s.id === 'behavior' ? { ...s, scriptId, transitions } : s)) });
-  assert.throws(() => compileFlow(withBehavior({ approved: 'gate', ok: 'gate', fail: 'review' }), FLOW, 'routine'), /workspace step build can reach a shipping terminal without a read-only review step/);
-  assert.throws(() => compileFlow(withBehavior({ approved: 'gate', ok: 'review', fail: 'gate' }), FLOW, 'routine'), /without a read-only review step/);
-  assert.throws(() => compileFlow(withBehavior({ approved: 'gate', ok: 'review', fail: 'review' }, 'wait-checks'), FLOW, 'routine'), /without a read-only review step/);
+  assert.throws(() => compileFlow(withBehavior({ approved: 'gate', ok: 'gate', fail: 'review' }), FLOW, 'routine'), /workspace step build can reach a shipping terminal without a passing fresh read-only review step/);
+  assert.throws(() => compileFlow(withBehavior({ approved: 'gate', ok: 'review', fail: 'gate' }), FLOW, 'routine'), /without a passing fresh read-only review step/);
+  assert.throws(() => compileFlow(withBehavior({ approved: 'gate', ok: 'review', fail: 'review' }, 'wait-checks'), FLOW, 'routine'), /without a passing fresh read-only review step/);
   assert.throws(() => compileFlow(withFix({ ok: 'behavior', approved: 'stale-again', fail: 'failed' }), FLOW, 'routine'), /fix step fix can reach a shipping terminal without a read-only recheck step/);
   // Elsewhere the verdict skips nothing: its approved outcome leads to the review, so the step drops.
   for (const [risk, flow] of [['elevated', FLOW], ['critical', FLOW], ['routine', flowWith({ routine: { securityReview: true } })]]) {
