@@ -1754,6 +1754,7 @@ test('extension row action run', async (t) => {
     ['--row for an action without row', ['run', 'row-run-ext', 'refresh', '--row', '"2"'], /acts on no row/],
     ['--row for a command', ['run', 'row-run-ext', 'status', '--row', '"2"'], /takes no --row/],
     ['row key of another type', ['run', 'row-run-ext', 'use', '--row', '{"n":2}'], /--row must be a JSON string or finite number/],
+    ['row key past a finite number', ['run', 'row-run-ext', 'use', '--row', '1e309'], /--row must be a JSON string or finite number/],
     ['row key that is not JSON', ['run', 'row-run-ext', 'use', '--row', '{bad'], /--row must be valid JSON/],
     ['row action input past its schema', ['run', 'row-run-ext', 'set-limit', '--row', '2', '--input', '101'], /input failed schema/],
   ]) {

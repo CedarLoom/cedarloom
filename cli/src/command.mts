@@ -535,7 +535,7 @@ function bench(args: string[]): Command {
 }
 // ext's arguments: add <git url | catalog id> [--commit <sha>], list [--json] [--catalog], approve <id> [--yes | --confirm <id>],
 // update <id> [--commit <sha>], set <id> <key> <value>, run <id> <command> [--row <json>] [--input <json>] [--json], remove <id>.
-// ext.mts checks the URL, commit, catalog, command, setting, input and id values.
+// ext.mts checks the URL, commit, catalog, command, setting, row, input and id values.
 function ext(args: string[]): Command {
   const [sub, ...rest] = args;
   if (sub === 'add') {
