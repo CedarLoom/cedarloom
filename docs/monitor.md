@@ -160,7 +160,7 @@ Counts miss judgment failures, so a model grades a sample of finished jobs by ru
 
 ### Kaizen measures
 
-`/kaizen` runs `node monitor/kaizen.mts [--since <time>] [--until <time>]` in the plugin folder, which reads `tasks.jsonl` and `watcher.log` and prints one JSON object for the window, the last 7 days by default. Both options take what `cedarloom tasks --since` takes. `cedarloom measures` ([CLI](../cli/README.md)) runs the same script. It counts the task records that ended in the window (a `limit` end apart), the jobs that ended in it, whatever their outcome, and the [held starts](#held-starts) logged in it. Every measure but `window` (its two times) is a number or an object of numbers, 0 where the window holds nothing to measure:
+`/kaizen` runs `node monitor/kaizen.mts [--since <time>] [--until <time>]` in the plugin folder, which reads `tasks.jsonl`, `watcher.log` and this machine's run journals and prints one JSON object for the window, the last 7 days by default. Both options take what `cedarloom tasks --since` takes. `cedarloom measures` ([CLI](../cli/README.md)) runs the same script. It counts the task records that ended in the window (a `limit` end apart), the jobs that ended in it, whatever their outcome, and the [held starts](#held-starts) logged in it. Every measure but `window` (its two times) is a number or an object of numbers, nested in `flowPoints`, 0 where the window holds nothing to measure:
 
 - `tokensPerMerge`: the input, output and cache write tokens of every job in the window, failed, stopped and conflict jobs included, over the merged tasks; `tokensPerMergeByAgent` splits it by agent, so the agents add up to it, up to rounding;
 - `merges` and `mergesPerDay`;
@@ -172,13 +172,15 @@ Counts miss judgment failures, so a model grades a sample of finished jobs by ru
 - `reverts` and `revertRate`: the merged tasks reverted within 14 days of their merge, and their share of the merges; `revertsByAgent` and `revertsByModel` count them by the agent and the model of the worker that built them;
 - `conflictsPerMerge` and `ciRunsPerMerge`: the conflict jobs, and the red and green CI rounds, per merged task;
 - `runs`: the ended tasks (what `firstTryRate` rests on), the jobs, the jobs whose tokens are unread (missing from the tokens) and the merged tasks with an owner phase (what `prToOwner` and `ownerToMerge` rest on); the other medians and the per-merge measures rest on `merges`;
+- `flowPoints`: per [flow point](watcher/config.md#flowpoints) and step, by the step's name as its verdict in a run journal names it, the step's `runs`, `holds` and `ms` (run time in milliseconds, 0 for a run that recorded none) from this machine's run journals, `{}` where none ran. `merge.before` journals each run; `pr.before` only each job's last gate run, so a hold a later gate run passed is not counted; the other points journal no verdict. A run journal it cannot read is named on stderr and left out;
 - `window`: `since` and `until`.
 
 Further options:
 
 - `--by day` or `--by week` prints an array of these objects, one per UTC day or week from Monday that the window touches, each cut to the window;
 - `--rows` prints an array of one row per job that ended in the window, by its end: `repo`, `issue`, `pr`, `job`, `kind`, `agent`, `start`, `end`, `outcome`, `reason` (as its `ended` event holds it, or `null`), `tokens` (input, output and cache writes; `null` where unread), `calls` (its `failed` and `repeated` tool calls, or `null`), `taskOutcome`, `taskScore` (the [task score](#task-scores), as `cedarloom tasks` gives it) and `scores` (its newest [rubric score](#rubric-scores) per scorer from `scores.jsonl`);
-- `--repo <owner/repo>` and `--owner <owner>`, each repeatable, keep the tasks, jobs and held starts of those repositories, case aside.
+- `--repo <owner/repo>` and `--owner <owner>`, each repeatable, keep the tasks, jobs, held starts and flow point steps of those repositories, case aside;
+- `--propose`, with only `--repo` and `--owner`, prints no measures: it records one local `fence-prune` proposal, which `cedarloom proposals list` shows, for each `merge.before` step that ran in the last `kaizen.unusedFenceDays` days of the user config (30 by default, 1 to 365) without a hold and ran before them too, and prints the `added` and `skipped` ones. A user config step that held in any repository in those days is kept. Its key is `fence-prune <point> <step>`; it files no issue, a proposal already open, filed or dismissed is skipped, and it records nothing while a run journal cannot be read.
 
 ### Improvements
 

@@ -826,6 +826,29 @@ echo $! > '${child}'
   assert.equal(alive(), false);
 });
 
+test('plain provider: leftover group after a failed end: a worker whose CLI exits without a result and leaves a process in its group reads failed, and stop ends that process', async (t) => {
+  const { root, bin, env, start } = withClaude([]);
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh
+if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
+if [ "$1" = plugin ]; then echo '[]'; exit 0; fi
+sleep 300 >/dev/null 2>&1 &
+`, { mode: 0o755 });
+  const r = start();
+  assert.equal(r.status, 0, r.stderr);
+  const { job } = JSON.parse(r.stdout);
+  const { pid } = JSON.parse(readFileSync(join(root, 'state', 'cedarloom', 'session', 'plain', job, 'job.json'), 'utf8'));
+  t.after(() => { try { process.kill(-pid, 'SIGKILL'); } catch { /* gone */ } });
+  const alive = () => { try { process.kill(-pid, 0); return true; } catch { return false; } };
+  let out;
+  for (let i = 0; i < 100 && (out = JSON.parse(spawnSync(process.execPath, [SCRIPT, 'status', job], { env, encoding: 'utf8' }).stdout)).status === 'running'; i++) await sleep(100);
+  assert.equal(out.status, 'failed');
+  assert.equal(alive(), true);
+  const stopped = spawnSync(process.execPath, [SCRIPT, 'stop', job], { env, encoding: 'utf8' });
+  assert.equal(JSON.parse(stopped.stdout || 'null')?.stopped, true, stopped.stderr + String(stopped.signal ?? stopped.status));
+  for (let i = 0; i < 20 && alive(); i++) await sleep(100);
+  assert.equal(alive(), false);
+});
+
 test('plain provider: capabilities reports each flag per agent and refuses an unknown agent', () => {
   const cap = (...args) => spawnSync(process.execPath, [SCRIPT, 'capabilities', ...args], { encoding: 'utf8' });
   assert.deepEqual(JSON.parse(cap('--agent', 'claude').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: true });
