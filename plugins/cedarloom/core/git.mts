@@ -26,6 +26,10 @@ export const executable = (name: string) => (process.env['PATH'] ?? '').split(de
 
 export const gitProgram = () => program('git');
 
+// The git diff ranges of every change a branch makes against base: committed, staged and in the working tree; untracked files are
+// listed apart. A working tree that restores a committed or staged change hides it from the last range only.
+export const branchDiffs = (base: string) => [[base, 'HEAD'], ['--cached', base], [base]];
+
 // Settings of the repository's own config (local or worktree scope, which a worker can write) that run a command or send a fetch elsewhere, but hook.<name>, which -c turns off here.
 const RUNS = /^(?:filter\..*|merge\..*\.driver|diff\.external|diff\..*\.(?:textconv|command)|gpg(?:\..*)?\.program|gpg\.ssh\.defaultkeycommand|url\..*\.(?:insteadof|pushinsteadof)|remote\..*\.(?:uploadpack|receivepack|proxy|vcs)|protocol\.(?:.*\.)?allow|http\.(?:.*\.)?(?:proxy|sslverify|sslcainfo|sslcapath|curloptresolve)|(?:fetch|transfer)\.bundleuri|core\.(?:sshcommand|alternaterefscommand|gitproxy|askpass|pager|editor)|sequence\.editor|credential\..*|include(?:if)?\..*)$/is;
 
