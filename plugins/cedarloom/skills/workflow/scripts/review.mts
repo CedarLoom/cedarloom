@@ -49,6 +49,8 @@ import { REVIEWER, ruleHashOf, verdictOf, VERDICTS, type Findings } from '../../
 const USAGE = 'usage: node review.mts before <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed]\n       node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--agent claude|codex|antigravity|opencode] [--skip <agent>]...\n       node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <blocking>,<important>,<minor> | --void)\n       node review.mts findings <base> <reviews file> --risk routine|elevated|critical [--round <n>]';
 // The severities a review.findings raise may take a finding to.
 const RAISES = ['Important', 'Blocking'];
+// The most changed files a review.before input lists.
+const MAX_FILES = 1000;
 
 // git's output in the checkout, trimmed; a failure is refused with git's own message.
 function gitOut(git: string, args: string[]): string {
@@ -73,22 +75,24 @@ function verdict(base: string, risk: Risk, reviewer: string, round: number, find
   const gate = resolveConfig({ project: top }).flow.gates[risk];
   const headSha = gitOut(git, ['rev-parse', '--verify', 'HEAD^{commit}']);
   const line = { at: new Date().toISOString(), reviewer, round, verdict: verdictOf(findings), headSha, treeSha: gitOut(git, ['rev-parse', '--verify', `${headSha}^{tree}`]), baseSha: gitOut(git, ['merge-base', base, headSha]), ruleHash: ruleHashOf(risk, gate), ...(findings ? { findings } : {}) };
-  kept(git, top, VERDICTS, join(top, dirname(VERDICTS)));
+  kept(git, top, VERDICTS, VERDICTS);
   append(join(top, VERDICTS), `${JSON.stringify(line)}\n`);
   console.log(JSON.stringify(line));
 }
 
-// Keeps path of the checkout top, a file or a folder, out of commits by the repository's info/exclude, and makes folder, the folder that
-// holds what is written there, never through a link. A session provider excludes it before the worker starts, also where the git folder is
-// read-only.
-function kept(git: string, top: string, path: string, folder: string) {
-  const ignored = () => { try { gitOut(git, ['-C', top, 'check-ignore', '-q', '--', path]); return true; } catch { return false; } };
-  if (!ignored()) exclude(git, path);
-  if (!ignored()) throw new Refused(`${path} would enter commits: a .gitignore rule keeps it in; fix that first`);
+// Keeps file, a path of the checkout top, out of commits: makes its folder and the one above, never through a link, then adds rule, file
+// or a folder that holds it, to the repository's info/exclude where git does not ignore file yet. The check runs on file in its made
+// folder, so a .gitignore rule that keeps a folder in counts. A session provider excludes rule before the worker starts, also where the
+// git folder is read-only.
+function kept(git: string, top: string, file: string, rule: string) {
+  const folder = join(top, dirname(file));
   for (const f of [dirname(folder), folder]) {
     mkdirSync(f, { recursive: true });
     if (!lstatSync(f).isDirectory()) throw new Refused(`${f} is no folder`);
   }
+  const ignored = () => { try { gitOut(git, ['-C', top, 'check-ignore', '-q', '--', file]); return true; } catch { return false; } };
+  if (!ignored()) exclude(git, rule);
+  if (!ignored()) throw new Refused(`${file} would enter commits: a .gitignore rule keeps it in; fix that first`);
 }
 
 // Adds path to the repository's info/exclude.
@@ -112,22 +116,42 @@ function exclude(git: string, path: string) {
   } catch (e) { throw new Refused(`${exclude}: ${(e as Error).message}`); }
 }
 
-// Runs steps of point in the checkout top with input, each output written to POINT_FILES as <point>.<round>.<n>.json, and prints a warning
-// for each step that does not pass. Returns the verdicts.
-function runPoint(git: string, top: string, point: 'review.before' | 'review.findings', steps: PointStep[], input: Record<string, unknown>, round: number): StepVerdict[] {
-  if (steps.length) kept(git, top, POINT_FILES, join(top, POINT_FILES));
+// Runs steps of point in the checkout top with input, each output, with what more record gives, written to POINT_FILES as
+// <point>.<round>.<n>.json, and prints a warning for each step that does not pass. Returns the verdicts.
+function runPoint<T extends Record<string, unknown>>(git: string, top: string, point: 'review.before' | 'review.findings', steps: PointStep[], input: Record<string, unknown>, round: number, record: (v: StepVerdict) => T): (StepVerdict & T)[] {
   return steps.map((step, i) => {
-    const v = runStep(point, step, { point, ...input }, top);
-    const file = join(top, POINT_FILES, `${point}.${round}.${i + 1}.json`);
-    const fd = openSync(file, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0), 0o600);
-    try { writeFileSync(fd, `${JSON.stringify({ point, round, step: v.step, verdict: v.verdict, text: v.text, ...(point === 'review.findings' ? { raise: v.data['raise'] ?? [] } : {}) })}\n`); } finally { closeSync(fd); }
-    if (v.verdict !== 'pass') console.log(`${point}: ${v.step}: ${v.verdict === 'void' ? 'no verdict' : 'failed'}: ${shown(v.text) || 'no reason given'}`);
-    return v;
+    const name = `${POINT_FILES}/${point}.${round}.${i + 1}.json`;
+    kept(git, top, name, POINT_FILES);
+    const v = { ...runStep(point, step, { point, ...input }, top) };
+    const more = record(v);
+    const fd = openSync(join(top, name), constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0), 0o600);
+    try { writeFileSync(fd, `${JSON.stringify({ point, round, step: v.step, verdict: v.verdict, text: v.text, ...more })}\n`); } finally { closeSync(fd); }
+    if (v.verdict !== 'pass') console.log(`${point}: ${shown(v.step)}: ${v.verdict === 'void' ? 'no verdict' : 'failed'}: ${shown(v.text) || 'no reason given'}`);
+    return { ...v, ...more };
   });
 }
 
-// Text from a step on its way to the terminal: a control or format character but a line break or a tab becomes a ?.
-const shown = (text: string) => text.replace(/(?![\n\t])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
+// Text from a step on its way to the terminal, one line: a control or format character, a line break too, becomes a ?, so a step prints
+// no line of its own, as a brief: or a raise line.
+const shown = (text: string) => text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
+
+type Raise = { id: string; severity: string; why?: string };
+// Whether reviews names finding id, as a whole word: claude-1 is not named by claude-12.
+const names = (reviews: string, id: string) => new RegExp(`(?<![\\w-])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(reviews);
+// The raises of verdict v of a review.findings step, each upward and of a finding the reviews name, and why each other one is refused.
+function raisesOf(v: StepVerdict, reviews: string): { raise: Raise[]; refused: string[] } {
+  const raise: Raise[] = [];
+  const refused: string[] = [];
+  const given: unknown = v.data['raise'] ?? [];
+  for (const r of Array.isArray(given) ? given : [given]) {
+    const { id, severity, why } = (r ?? {}) as Record<string, unknown>;
+    if (typeof id !== 'string' || !REVIEWER.test(id) || typeof severity !== 'string' || (why !== undefined && typeof why !== 'string')) refused.push('a raise refused: it must be { id, severity, why }');
+    else if (!RAISES.includes(severity)) refused.push(`raise of ${shown(id)} to ${shown(severity)} refused: a raise takes a finding to Important or Blocking, never lower`);
+    else if (!names(reviews, id)) refused.push(`raise of ${shown(id)} refused: the reviews name no such finding`);
+    else raise.push({ id, severity, ...(why ? { why } : {}) });
+  }
+  return { raise, refused };
+}
 
 // The findings command: runs the review.findings steps on the reviews in file and prints each raise they make, upward only.
 function findings(base: string, file: string, risk: Risk, round: number): number {
@@ -138,15 +162,10 @@ function findings(base: string, file: string, risk: Risk, round: number): number
   try { reviews = readFileSync(file, 'utf8'); } catch (e) { throw new Refused(`${file}: ${(e as Error).message}`); }
   const steps = resolveConfig({ project: top }).flow.points.review.findings;
   const head = gitOut(git, ['rev-parse', '--verify', 'HEAD^{commit}']);
-  const ran = runPoint(git, top, 'review.findings', steps, { risk, round, base: gitOut(git, ['merge-base', base, head]), head, reviews }, round);
+  const ran = runPoint(git, top, 'review.findings', steps, { risk, round, base: gitOut(git, ['merge-base', base, head]), head, reviews }, round, (v) => raisesOf(v, reviews));
   for (const v of ran) {
-    const raises: unknown = v.data['raise'] ?? [];
-    for (const r of Array.isArray(raises) ? raises : [raises]) {
-      const { id, severity, why } = (r ?? {}) as Record<string, unknown>;
-      if (typeof id !== 'string' || !REVIEWER.test(id) || typeof severity !== 'string' || (why !== undefined && typeof why !== 'string')) console.log(`review.findings: ${v.step}: a raise refused: it must be { id, severity, why }`);
-      else if (!RAISES.includes(severity)) console.log(`review.findings: ${v.step}: raise of ${shown(id)} to ${shown(severity)} refused: a raise takes a finding to Important or Blocking, never lower`);
-      else console.log(`raise ${shown(id)} to at least ${severity} (${v.step})${why ? `: ${shown(why)}` : ''}`);
-    }
+    for (const why of v.refused) console.log(`review.findings: ${shown(v.step)}: ${why}`);
+    for (const r of v.raise) console.log(`raise ${shown(r.id)} to at least ${r.severity} (${shown(v.step)})${r.why ? `: ${shown(r.why)}` : ''}`);
   }
   const failed = ran.filter((v) => v.verdict !== 'pass').length;
   if (failed && risk === 'critical') console.log(`review.findings: ${failed} of ${ran.length} steps did not pass, which fails a critical change's review`);
@@ -168,11 +187,18 @@ function before(base: string, brief: string, risk: Risk, round: number, blocking
   const steps = config.flow.points.review.before;
   if (!steps.length) { console.log(`brief: ${brief}`); return; }
   const head = gitOut(git, ['rev-parse', '--verify', 'HEAD^{commit}']);
-  const files = gitOut(git, ['diff', '--name-only', '-z', `${base}...HEAD`, '--']).split('\0').filter(Boolean);
-  const ran = runPoint(git, top, 'review.before', steps, { risk, round, base: gitOut(git, ['merge-base', base, head]), head, files }, round);
+  let names: string[];
+  try {
+    names = execFileSync(git, ['-c', 'core.fsmonitor=false', 'diff', '--name-only', '-z', `${base}...HEAD`, '--'], { env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 << 20, timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true }).split('\0').filter(Boolean);
+  } catch (e) {
+    throw new Refused(`git diff ${base}...HEAD failed: ${String((e as { stderr?: unknown }).stderr || (e as Error).message).trim()}`);
+  }
+  // An extension's check takes the input as one argument, so the list stops at MAX_FILES and says how many it leaves out.
+  const files = { files: names.slice(0, MAX_FILES), ...(names.length > MAX_FILES ? { filesLeftOut: names.length - MAX_FILES } : {}) };
+  const ran = runPoint(git, top, 'review.before', steps, { risk, round, base: gitOut(git, ['merge-base', base, head]), head, ...files }, round, () => ({}));
   const failed = ran.filter((v) => v.verdict !== 'pass').length;
   if (failed && risk === 'critical') throw new Refused(`review.before: ${failed} of ${ran.length} steps did not pass, which stops a critical change's review: no review ran`);
-  const context = ran.filter((v) => v.verdict === 'pass' && v.text.trim()).map((v) => `### ${v.step}\n\n${v.text.trim()}`).join('\n\n');
+  const context = ran.filter((v) => v.verdict === 'pass' && v.text.trim()).map((v) => `### ${shown(v.step)}\n\n${v.text.trim()}`).join('\n\n');
   if (!context) { console.log(`brief: ${brief}`); return; }
   const out = join(mkdtempSync(join(tmpdir(), 'cedarloom-brief-')), 'brief.md');
   writeFileSync(out, `${text.trimEnd()}\n\n## Context from review.before\n\n${context}\n`, { flag: 'wx', mode: 0o600 });

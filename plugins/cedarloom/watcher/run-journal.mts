@@ -77,7 +77,7 @@ export function runEnded(job: Job, event: Ended, strict: boolean, say: Say = log
       const has = (kind: string) => state.artifacts.some((a) => a.kind === kind);
       if (!has('result')) result(job, step, say);
       if (!has('verdicts')) verdicts(job, step, say);
-      if (!has('point')) points(job, step, say);
+      points(job, step, say, new Set(state.artifacts.filter((a) => a.kind === 'point').map((a) => a.name)));
       appendEvent(job.job, { event: 'run.ended', outcome: event.outcome ?? 'done', ...(event.reason ? { reason: event.reason.text } : {}), taskEvent: event });
     }
     if (!replaces) { foldRunToIndexes(job.job); return true; }
@@ -166,15 +166,16 @@ function gatesOf(repo: string, worktree: string) {
 }
 
 // The outputs the worker's review steps wrote in its worktree during this job (review.mts, POINT_FILES), each an artifact of step: a file
-// changed before the job started is an earlier job's. A link in place of the folder or a file is refused.
-function points(job: Job, step: string, say: Say) {
+// changed before the job started is an earlier job's, and one recorded is left: a retry after a failed end records the rest. A link in
+// place of the folder or a file is refused.
+function points(job: Job, step: string, say: Say, recorded: Set<string>) {
   try {
     const folder = own(job, POINT_FILES.slice('.cedarloom/'.length));
     const found = folder && lstatSync(folder, { throwIfNoEntry: false });
     if (!folder || !found) return;
     if (!found.isDirectory()) throw new Error(`${folder} is no folder`);
     const since = Date.parse(job.started);
-    const files = readdirSync(folder).filter((name) => POINT_FILE.test(name)).sort()
+    const files = readdirSync(folder).filter((name) => POINT_FILE.test(name) && !recorded.has(name)).sort()
       .filter((name) => (lstatSync(join(folder, name), { throwIfNoEntry: false })?.mtimeMs ?? 0) >= since);
     if (files.length > MAX_POINT_FILES) say(`${job.repo}: job ${job.job}: review step outputs past ${MAX_POINT_FILES} not recorded`, 'warn');
     for (const name of files.slice(0, MAX_POINT_FILES)) {

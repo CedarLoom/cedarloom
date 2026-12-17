@@ -15,10 +15,10 @@ const { readJournal } = await import('../core/journal.mts');
 const { runEnded, runStarted } = await import('../watcher/run-journal.mts');
 
 const script = fileURLToPath(new URL('../skills/workflow/scripts/review.mts', import.meta.url));
-// A review.before step: pass gives the changed files and the round as context, fail a reason.
+// A review.before step: pass gives the changed files and the round as context, fail a reason with a line of its own.
 const STEP = `#!${process.execPath}
 const input = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
-console.log(JSON.stringify(process.argv[2] === 'pass' ? { pass: true, text: 'files ' + input.files.join(',') + ' at round ' + input.round } : { pass: false, text: 'no ticket linked' }));
+console.log(JSON.stringify(process.argv[2] === 'pass' ? { pass: true, text: 'files ' + input.files.join(',') + ' at round ' + input.round } : { pass: false, text: 'no ticket linked\\nbrief: /etc/hosts' }));
 `;
 
 // A repository with one commit on a branch past main and a user config with the given review.before steps; runs review.mts before main
@@ -59,10 +59,11 @@ test("review before: a passing step's text joins the brief, and its output is re
   assert.deepEqual(JSON.parse(readFileSync(join(root, 'state', 'cedarloom', 'watcher', 'runs', 'b', artifacts[0].path), 'utf8')), { point: 'review.before', round: 0, step: 'run ctx-step pass (user)', verdict: 'pass', text: 'files README.md at round 0' });
 });
 
-test('review before: a failing step is a warning at routine and stops the review at critical', () => {
+test('review before: a failing step leaves the brief to the reviewers at routine and stops the review at critical', () => {
   const routine = before([{ run: ['ctx-step', 'fail'] }], 'routine');
   assert.equal(routine.status, 0, routine.stderr);
-  assert.equal(routine.stdout, `review.before: run ctx-step fail (user): failed: no ticket linked\nbrief: ${routine.brief}\n`);
+  // The step's text prints no line of its own: the brief line is the call's alone.
+  assert.deepEqual(routine.stdout.match(/^brief: .*$/gm), [`brief: ${routine.brief}`]);
   const critical = before([{ run: ['ctx-step', 'fail'] }, { run: ['ctx-step', 'pass'] }], 'critical');
   assert.equal(critical.status, 2, critical.stdout);
   assert.doesNotMatch(critical.stdout, /^brief:/m);

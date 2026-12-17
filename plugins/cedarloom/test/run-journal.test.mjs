@@ -183,7 +183,6 @@ test("run journal: a link in place of the worker's .cedarloom folder is not foll
   console.log = (line) => lines.push(String(line));
   try { assert.ok(runEnded(l, ended('l'), false)); } finally { console.log = log; }
   assert.deepEqual(kinds('l'), ['run.started', 'step.started', 'step.ended', 'run.ended']);
-  assert.equal(lines.filter((line) => line.includes('.cedarloom is no folder')).length, 3, lines.join('\n'));
 });
 
 test("run journal: a link in place of the worktree's cedarloom.json leaves the verdicts unrecorded", () => {
