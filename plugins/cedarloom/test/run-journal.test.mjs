@@ -158,7 +158,7 @@ test("run journal: the verdicts a job's reviews wrote are recorded at its end, e
   // A review job certifies only the head it was started on, never a commit it made itself.
   const r = job('review', { worktree, started: '2026-12-16T10:00:00.000Z', review: true, head: git('rev-parse', 'main').trim() });
   runStarted(r, 'build', [r]);
-  console.log = (l) => lines.push(String(l));
+  console.log = () => {};
   try { assert.ok(runEnded(r, ended('review'), false)); } finally { console.log = log; }
   assert.equal(readJournal('review').events.filter((e) => e.event === 'verdict.recorded').length, 0);
 });

@@ -780,7 +780,8 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
     // fail that holds at the head takes a full review: a recheck of another reviewer's files would not post its findings.
     const tries = tried(REVIEW).filter((t) => t.body.startsWith(`${REVIEW} ${head}:`)).length;
     if (tries >= REVIEW_TRIES) return stop(`${tries} review follow-ups ran at ${head} and left no valid verdicts`);
-    return { action: 'review', reason: `no valid verdicts at ${head}: ${gate.recheck ? `a recheck of ${gate.recheck.files.join(', ')}` : 'a full review'}`, head, ...(gate.recheck && !gate.failed ? { recheck: gate.recheck, findings: findingsAt(gate.recheck.since) } : { recheck: null, findings: [] }) };
+    const recheck = gate.failed ? null : gate.recheck;
+    return { action: 'review', reason: `no valid verdicts at ${head}: ${recheck ? `a recheck of ${recheck.files.join(', ')}` : 'a full review'}`, head, recheck, findings: recheck ? findingsAt(recheck.since) : [] };
   }
   const passed = checks.length ? 'CI green' : 'no checks';
   return { action: 'merge', reason: fix ? `${passed}, the fix of red ${c.defaultBranch}` : passed, ...(fix ? { fix } : {}), ...(workerFix && covers && c.redHeads.includes(pr.headRefOid) ? { pass: true as const } : {}) };
