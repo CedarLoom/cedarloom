@@ -52,7 +52,7 @@ test('behavior-free: only plain prose nothing follows, runs or reads is behavior
   assert.match(steers('docs/\ufb01le.md', [], (name) => name === '\ufb01le.md') ?? '', /named by another file/);
   assert.match(steers('docs/\ufb01le.md', [], (name) => name === 'file.md') ?? '', /named by another file/);
   // Any link of the checkout that leads to the file or a folder above it, or out of the checkout.
-  for (const [link, target] of [['src/entry.mjs', '../docs/guide.md'], ['src/dir', '../docs'], ['CHANGELOG.md', 'docs/guide.md'], ['out', '/etc'], ['up', '../..'], ['root', '.'], ['x', 'sub/../guide.md']]) {
+  for (const [link, target] of [['src/entry.mjs', '../docs/guide.md'], ['src/dir', '../docs'], ['CHANGELOG.md', 'docs/guide.md'], ['out', '/etc'], ['up', '../'.repeat(2)], ['root', '.'], ['x', 'sub/../guide.md']]) {
     assert.match(steers('docs/guide.md', [], none, [[link, () => target]]) ?? '', /reached through the link/, link);
   }
   assert.equal(steers('docs/guide.md', [], none, [['src/entry.mjs', () => '../docs/other.md']]), null);
@@ -145,7 +145,8 @@ test('behavior-free: the script judges every committed, staged, unstaged and unt
 });
 
 test('behavior-free: without --changed the script compares with the merge base of origin\'s default branch', (t) => {
-  const clone = clonedRepo(tempDir(t));
+  const root = tempDir(t);
+  const clone = clonedRepo(root);
   const git = gitAt(clone);
   git('checkout', '-qb', 'feature');
   writeFileSync(join(clone, 'docs.md'), 'words\n');
@@ -154,10 +155,10 @@ test('behavior-free: without --changed the script compares with the merge base o
   assert.equal(run(clone).status, 1);
   rmSync(join(clone, 'app.mjs'));
   // Behind origin's default branch: the checkout lacks what the base added.
-  const seed = join(clone, '..', 'seed');
+  const seed = join(root, 'seed');
   writeFileSync(join(seed, 'cedarloom.json'), JSON.stringify({ sensitivePaths: ['docs.md'] }));
   gitAt(seed)('add', '-A');
   gitAt(seed)('commit', '-qm', 'sensitive');
-  gitAt(seed)('push', '-q', join(clone, '..', 'origin.git'), 'main');
+  gitAt(seed)('push', '-q', join(root, 'origin.git'), 'main');
   assert.deepEqual([run(clone).status, run(clone).stdout], [1, "behind origin's default branch: merge it in\n"]);
 });
