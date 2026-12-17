@@ -1,5 +1,5 @@
 // The CLI's JSON contract (cli/README.md#json-contract): each --json document the CLI prints on a test state fits its schema in
-// cli/contract/, and every schema there is checked here. The state holds a merged, a failed and an open task, a running job with its run journal and its pull request's owner gate, a choice,
+// cli/contract/, and every schema there is checked here. The state holds a merged, a failed and an open task, a running job with its run journal, a recorded artifact and its pull request's owner gate, a choice,
 // two proposals and log lines, written in the watcher's formats; GitHub answers through a faked provider and a fake gh. Each command runs in a clone of
 // acme/widget.
 import assert from 'node:assert/strict';
@@ -52,12 +52,13 @@ writeFileSync(join(watcher, 'tasks.jsonl'), jsonl([
 ]));
 writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([{ job: 'b3', sessionProvider: 'plain', repo: REPO, issue: 3, branch: 'feat/3-widget', started: ago(2), agent: 'claude', model: 'm', effort: 'high', worktree: join(home, 'widget-3') }]));
 writeFileSync(join(watcher, 'choices.jsonl'), jsonl([{ at: ago(5), task: `${REPO}#1`, reason: 'which test runner', ask: 'balanced', asks: 'strict', choice: 'the existing one', url: null, risk: 'routine' }]));
-// Run b3's journal, as the watcher writes it (core/journal.mts): started, with its build step running and a review verdict.
+// Run b3's journal, as the watcher writes it (core/journal.mts): started, with its build step running, a review verdict and the build's recorded result.
 mkdirSync(join(watcher, 'runs', 'b3'), { recursive: true, mode: 0o700 });
 writeFileSync(join(watcher, 'runs', 'b3', 'journal.jsonl'), jsonl([
   { seq: 1, at: ago(2), event: 'run.started', repo: REPO, template: 'builtin/default', risk: 'routine', issue: 3, pr: null, branch: 'feat/3-widget', taskKeys: [`${REPO}#3`], jobId: 'b3', sessionProvider: 'plain' },
   { seq: 2, at: ago(2), event: 'step.started', step: 'build', kind: 'agent' },
   { seq: 3, at: ago(1), event: 'verdict.recorded', step: 'review', reviewer: 'claude', verdict: 'pass', treeSha: 'c'.repeat(40), baseSha: 'a'.repeat(40), ruleHash: 'r1' },
+  { seq: 4, at: ago(1), event: 'artifact.recorded', id: 'art-b3-result', name: 'result.json', kind: 'result', sha256: 'e'.repeat(64), bytes: 18, path: `artifacts/${'e'.repeat(64)}-result.json`, step: 'build' },
 ]), { mode: 0o600 });
 // The gate run of b3's pull request (watcher/run-journal.mts ownerGate): no step, an open owner gate at its head.
 const head = 'd'.repeat(40);
@@ -132,6 +133,11 @@ for (const [name, args, status = 0] of DOCUMENTS) {
     assert.ok(fits(JSON.parse(out.stdout)), `cedarloom ${argv.join(' ')}: ${ajv.errorsText(fits.errors)}`);
     // An unreadable journal still fits, with no run, gate or verdict in it to check.
     if (name === 'run-list') assert.deepEqual(JSON.parse(out.stdout).runs.map((r) => [r.runId, r.risk, r.step, Object.keys(r.gates)]).sort(), [['b3', 'routine', 'build', []], ['b3.gate', 'routine', null, [`owner-${head}`]]]);
-    if (name === 'run-show') assert.equal(JSON.parse(out.stdout).state.verdicts.length, 1);
+    if (name === 'run-show') {
+      const { state } = JSON.parse(out.stdout);
+      assert.deepEqual([state.verdicts.length, state.artifacts.map((a) => [a.id, a.step])], [1, [['art-b3-result', 'build']]]);
+      // The schema holds the artifacts readers read: one whose bytes are text fails it.
+      assert.equal(fits({ state: { ...state, artifacts: state.artifacts.map((a) => ({ ...a, bytes: String(a.bytes) })) } }), false);
+    }
   });
 }
