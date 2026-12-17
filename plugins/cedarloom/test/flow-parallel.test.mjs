@@ -253,17 +253,22 @@ test('flow-parallel: counts every branch against WorkerLimiter, avoids deadlock 
   assert.equal(limiter1.peakActive, 1);
   assert.equal(limiter1.inFlight, 0);
 
-  // Cap at 2 workers: deterministic barrier verifies two leaf branches overlap while the third waits for a slot.
+  // Cap at 2 workers: deterministic barrier verifies two distinct handlers actually overlap while the third waits for a slot.
   const limiter2 = new WorkerLimiter(2);
-  const twoInFlight = deferred();
+  const twoRunning = deferred();
+  const activeHandlers = new Set();
   const completedSteps = [];
   let observedMax = 0;
   const res2 = await executeFlow(nested, {
     limiter: limiter2,
     async runStep({ step }) {
-      if (limiter2.inFlight > observedMax) observedMax = limiter2.inFlight;
-      if (limiter2.inFlight === 2) twoInFlight.resolve();
-      if (step.id !== 'r1-work') await twoInFlight.promise;
+      activeHandlers.add(step.id);
+      if (activeHandlers.size > observedMax) observedMax = activeHandlers.size;
+      if (activeHandlers.size === 2) twoRunning.resolve();
+      if (step.id === 'l1-work' || step.id === 'r1-work') {
+        await twoRunning.promise;
+      }
+      activeHandlers.delete(step.id);
       completedSteps.push(step.id);
       return { outcome: 'ok' };
     },

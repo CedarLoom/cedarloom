@@ -396,7 +396,7 @@ test('flow-fanout: handles partial/total/negative outcomes, fails closed on vali
     FlowValidationError,
   );
 
-  // Case-variant aliases on case-insensitive filesystems (macOS/Windows) are refused and cleaned at most once.
+  // Case-variant and Unicode-equivalent aliases on macOS (and case variants on Windows) are refused and cleaned at most once.
   if (process.platform === 'darwin' || process.platform === 'win32') {
     const lowerWs = join(root, 'case-ws');
     const upperWs = join(root, 'CASE-WS');
@@ -420,4 +420,68 @@ test('flow-fanout: handles partial/total/negative outcomes, fails closed on vali
     );
     assert.deepEqual(caseCleaned, [lowerWs]);
   }
+  if (process.platform === 'darwin') {
+    const nfcWs = join(root, 'caf\u00e9');
+    const nfdWs = join(root, 'cafe\u0301');
+    const uniCleaned = [];
+    await assert.rejects(
+      () => executeFlow(fanOutPickBuildTemplate(), {
+        createWorkspace: (_step, _target, index) => (index === 0 ? nfcWs : nfdWs),
+        cleanupWorkspace: (ws) => { uniCleaned.push(ws); },
+        async runStep() {
+          return { outcome: 'ok' };
+        },
+        async runFanOutTarget() {
+          return { outcome: 'ok' };
+        },
+        async runMerge() {
+          return { outcome: 'ok', selectedIndex: 0 };
+        },
+      }),
+      FlowValidationError,
+    );
+    assert.deepEqual(uniCleaned, [nfcWs]);
+  }
+
+  // Relative dangling symlink inside a symlinked directory resolves against real parent directory.
+  const realInner = join(root, 'real', 'inner');
+  const aliasParent = join(root, 'alias');
+  mkdirSync(realInner, { recursive: true });
+  mkdirSync(aliasParent, { recursive: true });
+  symlinkSync(realInner, join(aliasParent, 'sub'));
+  symlinkSync('../rel-target', join(realInner, 'link'));
+  await assert.rejects(
+    () => executeFlow(fanOutPickBuildTemplate(), {
+      createWorkspace: (_step, _target, index) => (index === 0 ? join(root, 'real', 'rel-target') : join(aliasParent, 'sub', 'link')),
+      async runStep() {
+        return { outcome: 'ok' };
+      },
+      async runFanOutTarget() {
+        return { outcome: 'ok' };
+      },
+      async runMerge() {
+        return { outcome: 'ok', selectedIndex: 0 };
+      },
+    }),
+    FlowValidationError,
+  );
+
+  // Ancestor symlink cycle (ELOOP) fails closed with FlowValidationError.
+  const loopLink = join(root, 'loop');
+  symlinkSync(loopLink, loopLink);
+  await assert.rejects(
+    () => executeFlow(fanOutPickBuildTemplate(), {
+      createWorkspace: (_step, _target, index) => (index === 0 ? join(root, 'distinct-ok') : join(loopLink, 'child')),
+      async runStep() {
+        return { outcome: 'ok' };
+      },
+      async runFanOutTarget() {
+        return { outcome: 'ok' };
+      },
+      async runMerge() {
+        return { outcome: 'ok', selectedIndex: 0 };
+      },
+    }),
+    FlowValidationError,
+  );
 });

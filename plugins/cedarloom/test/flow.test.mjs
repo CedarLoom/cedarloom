@@ -1314,7 +1314,8 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
     FlowValidationError,
   );
 
-  // 11. Intervening write invalidates earlier review fanOut before fix (build1 -> rev-fan -> build2 -> rev-merge -> fix).
+  // 11. Intervening writes (direct write OR failed writing parallel step) invalidate earlier review fanOut before fix
+  // even when post-fix runs full review + securityReview.
   assert.throws(
     () => validateFlowTemplate({
       schemaVersion: 1,
@@ -1338,8 +1339,48 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
         { id: 'build2', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev-merge' } },
         { id: 'rev-merge', kind: 'merge', writeAccess: 'read-only', role: 'review', from: 'rev-fan', strategy: 'combine', transitions: { ok: 'sec' } },
         { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix' } },
-        { id: 'fix', kind: 'agent', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'recheck' } },
-        { id: 'recheck', kind: 'agent', writeAccess: 'read-only', role: 'recheck', transitions: { ok: 'gate' } },
+        { id: 'fix', kind: 'agent', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'post-rev' } },
+        { id: 'post-rev', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'post-sec' } },
+        { id: 'post-sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
+        { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done' } },
+        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+        { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+      ],
+    }),
+    FlowValidationError,
+  );
+  assert.throws(
+    () => validateFlowTemplate({
+      schemaVersion: 1,
+      id: 'failed-parallel-stale-fanout',
+      name: 'Failed parallel invalidates stale fanOut',
+      description: 'Routes failed writing parallel between review fanOut and review merge before fix.',
+      entry: 'build1',
+      steps: [
+        { id: 'build1', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev-fan' } },
+        {
+          id: 'rev-fan',
+          kind: 'fanOut',
+          writeAccess: 'read-only',
+          role: 'review',
+          targets: [
+            { agent: 'claude', model: 'opus', effort: 'high' },
+            { agent: 'codex', model: 'gpt-6.3-astra', effort: 'high' },
+          ],
+          transitions: { ok: 'par', fail: 'failed' },
+        },
+        {
+          id: 'par',
+          kind: 'parallel',
+          writeAccess: 'workspace',
+          branches: [failingWriteBranch, readOnlyBranch],
+          transitions: { ok: 'failed', fail: 'rev-merge' },
+        },
+        { id: 'rev-merge', kind: 'merge', writeAccess: 'read-only', role: 'review', from: 'rev-fan', strategy: 'combine', transitions: { ok: 'sec' } },
+        { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix' } },
+        { id: 'fix', kind: 'agent', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'post-rev' } },
+        { id: 'post-rev', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'post-sec' } },
+        { id: 'post-sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
         { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done' } },
         { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
         { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
@@ -1348,7 +1389,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
     FlowValidationError,
   );
 
-  // 12. Earlier passing gate cannot mask a later rejected owner gate shipping to done.
+  // 12. Earlier passing gate cannot mask a later rejected owner gate shipping to done (at root OR inside a parallel branch).
   assert.throws(
     () => validateFlowTemplate({
       schemaVersion: 1,
@@ -1362,6 +1403,42 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
         { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'checks' } },
         { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'owner', fail: 'failed' } },
         { id: 'owner', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'owner', transitions: { approved: 'done', rejected: 'done' } },
+        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+        { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+      ],
+    }),
+    FlowValidationError,
+  );
+  assert.throws(
+    () => validateFlowTemplate({
+      schemaVersion: 1,
+      id: 'branch-chained-gate-owner-rejected',
+      name: 'Branch chained gate owner rejected',
+      description: 'Branch checks gate passes into owner gate whose rejected outcome still completes the branch.',
+      entry: 'par',
+      steps: [
+        {
+          id: 'par',
+          kind: 'parallel',
+          writeAccess: 'workspace',
+          branches: [
+            {
+              id: 'b1',
+              entry: 'b1-build',
+              steps: [
+                { id: 'b1-build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'b1-rev' } },
+                { id: 'b1-rev', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'b1-sec' } },
+                { id: 'b1-sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'b1-checks' } },
+                { id: 'b1-checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'b1-owner', fail: 'b1-fail' } },
+                { id: 'b1-owner', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'owner', transitions: { approved: 'b1-done', rejected: 'b1-done' } },
+                { id: 'b1-done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+                { id: 'b1-fail', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+              ],
+            },
+            readOnlyBranch,
+          ],
+          transitions: { ok: 'done', fail: 'failed' },
+        },
         { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
         { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
       ],

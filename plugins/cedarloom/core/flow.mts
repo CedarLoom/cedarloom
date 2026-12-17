@@ -794,6 +794,9 @@ function hasFixPreDominanceBypass(
       if (step.kind === 'parallel') {
         if (outcome === 'ok' && isGuaranteedNonFixWriter(step)) {
           nextToken = `i:${nextId}`;
+        } else if (isWorkspaceWriter(step)) {
+          // A failing or non-guaranteed writing parallel step may have modified the workspace, invalidating earlier review freshness.
+          nextToken = 'none';
         }
       } else if (isGuaranteedNonFixWriter(step)) {
         // Any intervening non-fix write invalidates earlier fanOut/checkpoint freshness and sets a new boundary.
@@ -955,15 +958,13 @@ function verifyGraphDominance(
     }
   }
 
-  // No reachable gate may route a non-passing outcome (rejected/fail/escalated/etc.) to a shipping terminal without a subsequent passing gate.
-  if (branchPath === null) {
-    for (const s of steps) {
-      if (!reachable.has(s.id) || s.kind !== 'gate') continue;
-      for (const [outcome, nextId] of stepEdges(s)) {
-        if (GATE_PASS_OUTCOMES.has(outcome)) continue;
-        if (canReachInclusive(byId, nextId, isShippingTerminal, undefined, isGatePassEdge)) {
-          throw new FlowValidationError(`${where}: gate step ${s.id} (${outcome} path) can reach a shipping terminal without a passing read-only gate step`);
-        }
+  // No reachable gate may route a non-passing outcome (rejected/fail/escalated/etc.) to a shipping/branch-success terminal without a subsequent passing gate.
+  for (const s of steps) {
+    if (!reachable.has(s.id) || s.kind !== 'gate') continue;
+    for (const [outcome, nextId] of stepEdges(s)) {
+      if (GATE_PASS_OUTCOMES.has(outcome)) continue;
+      if (canReachInclusive(byId, nextId, isEnd, undefined, isGatePassEdge)) {
+        throw new FlowValidationError(`${where}: gate step ${s.id} (${outcome} path) can reach a ${endLabel} terminal without a passing read-only gate step`);
       }
     }
   }

@@ -189,14 +189,23 @@ function assertMergeOutcome(stepId: string, raw: unknown): MergeOutcome {
 }
 
 // Canonicalizes a workspace path (using realpathSync.native for OS canonical casing, and following dangling symlinks
-// via lstatSync/readlinkSync up to MAX_SYMLINK_HOPS so aliased or dangling links cannot bypass isolation).
+// via lstatSync/readlinkSync against the resolved parent directory up to MAX_SYMLINK_HOPS).
 function canonicalWorkspacePath(raw: unknown, stepId: string, index: number): string {
   if (typeof raw !== 'string' || raw.trim().length === 0) {
     throw new FlowValidationError(`step ${stepId}: fanOut target ${index} workspace must be a non-empty path`);
   }
   let cur = resolve(raw);
   for (let hops = 0; ; hops++) {
-    if (existsSync(cur)) return realpathSync.native(cur);
+    if (existsSync(cur)) {
+      try {
+        return realpathSync.native(cur);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === 'ELOOP') {
+          throw new FlowValidationError(`step ${stepId}: fanOut target ${index} workspace symlink loop`);
+        }
+        throw e;
+      }
+    }
     // Resolve any dangling symlink at `cur` or along its missing suffix before falling back to the deepest existing ancestor.
     const tail: string[] = [];
     let probe = cur;
@@ -208,14 +217,19 @@ function canonicalWorkspacePath(raw: unknown, stepId: string, index: number): st
           if (hops >= MAX_SYMLINK_HOPS) {
             throw new FlowValidationError(`step ${stepId}: fanOut target ${index} workspace symlink loop`);
           }
-          const linkTarget = resolve(dirname(probe), readlinkSync(probe));
+          const realParent = realpathSync.native(dirname(probe));
+          const linkTarget = resolve(realParent, readlinkSync(probe));
           followedLink = tail.length > 0 ? join(linkTarget, ...tail) : linkTarget;
           break;
         }
         const realProbe = realpathSync.native(probe);
         return tail.length > 0 ? join(realProbe, ...tail) : realProbe;
       } catch (e) {
-        if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+        const code = (e as NodeJS.ErrnoException).code;
+        if (code === 'ELOOP') {
+          throw new FlowValidationError(`step ${stepId}: fanOut target ${index} workspace symlink loop`);
+        }
+        if (code !== 'ENOENT') throw e;
       }
       const parent = dirname(probe);
       if (parent === probe) return cur;
@@ -227,7 +241,9 @@ function canonicalWorkspacePath(raw: unknown, stepId: string, index: number): st
 }
 
 function workspaceComparisonKey(canonicalPath: string): string {
-  return CASE_INSENSITIVE_FS ? canonicalPath.toLowerCase() : canonicalPath;
+  if (process.platform === 'darwin') return canonicalPath.normalize('NFD').toLowerCase();
+  if (CASE_INSENSITIVE_FS) return canonicalPath.toLowerCase();
+  return canonicalPath;
 }
 
 function pathsOverlap(a: string, b: string): boolean {
