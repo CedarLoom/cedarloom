@@ -13,8 +13,8 @@ export const PLUGIN = 'cedarloom';
 export const REPO_SOURCE = 'CedarLoom/cedarloom';
 export const SKILLS_REPO = 'CedarLoom/skills';
 export const SKILLS_MARKETPLACE = 'cedarloom-skills';
-export const SKILLS_BUNDLE = 'cl';
-export const SKILLS_VERSION_DEFAULT = '0.3.0';
+export const SKILLS_BUNDLE = 'cedarloom-skills';
+export const SKILLS_VERSION_DEFAULT = '0.5.0';
 export const SKILLS_NAMES = ['audit', 'backlog', 'kaizen', 'maintain', 'refine', 'research', 'scout', 'shape', 'spec'] as const;
 // The marketplace source the README installs from, as owner/repo#branch.
 export const SOURCE = `${REPO_SOURCE}#stable`;

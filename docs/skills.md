@@ -2,7 +2,7 @@
 
 A skill is a set of instructions Claude loads for one kind of work. This page lists every CedarLoom skill: what it is for, who starts it, when it runs and what it writes. The quick list: [Skills](https://cedarloom.github.io/cedarloom/skills).
 
-The `cedarloom` plugin ([install](../README.md#install)) brings these skills to Claude Code, Codex, Antigravity and OpenCode. A skill is model-invocable when you ask for its work in plain words and it changes no code or settings without your approval: it writes at most its own output, as `scout` its reports and last-seen state, `research` its notes and `spec` its spec file and, without terminal questions, one issue with the open questions. A session loads it when you ask for its work, and its description sits in every session's listing, so it stays short. `audit` loads this way for a report; its fix mode still asks before each change. A skill is user-only (`disable-model-invocation: true`) when it writes more than its own output, runs long or changes every session: one that "you" start never starts on its own. In Claude Code a skill starts by its bare name, such as `/audit`, or by its namespaced form: `/cedarloom:<name>` for `cedarloom` skills and `/cl:<name>` for `@cedarloom/skills` skills (such as `/cl:audit`), which works even where another plugin has a command of that name; Codex takes `$cedarloom:<name>` or `$cl:<name>` (such as `$cl:audit`; Codex 0.174 requires the prefix for plugin skills), Antigravity lists bare `/audit` (without `/cl:`), OpenCode `@cedarloom-<name>` or `@cl-<name>` (such as `@cl-audit`).
+The `cedarloom` plugin ([install](../README.md#install)) brings these skills to Claude Code, Codex, Antigravity and OpenCode. A skill is model-invocable when you ask for its work in plain words and it changes no code or settings without your approval: it writes at most its own output, as `scout` its reports and last-seen state, `research` its notes and `spec` its spec file and, without terminal questions, one issue with the open questions. A session loads it when you ask for its work, and its description sits in every session's listing, so it stays short. `audit` loads this way for a report; its fix mode still asks before each change. A skill is user-only (`disable-model-invocation: true`) when it writes more than its own output, runs long or changes every session: one that "you" start never starts on its own. In Claude Code a skill starts by its bare name, such as `/audit`, or by its namespaced form: `/cedarloom:<name>` for `cedarloom` skills and `/cedarloom-skills:<name>` for `@cedarloom/skills` skills (such as `/cedarloom-skills:audit`), which works even where another plugin has a command of that name; Codex takes `$cedarloom:<name>` or `$cedarloom-skills:<name>` (such as `$cedarloom-skills:audit`; Codex 0.174 requires the prefix for plugin skills), Antigravity lists bare `/audit` (without `/cedarloom-skills:`), OpenCode `@cedarloom-<name>` or `@cedarloom-skills-<name>` (such as `@cedarloom-skills-audit`).
 
 The table comes from each skill's front matter; CI fails when this page differs from it (`node .github/scripts/skills-doc.mjs` rewrites it).
 
@@ -23,16 +23,16 @@ Kaizen (改善) is Japanese for "change for the better", usually rendered as con
 
 ## Maintenance passes
 
-`/cl:maintain` reads the repository and lists findings; it changes code only for the findings you approve, each through `workflow`. Its arguments set the mode, the strategy (`conservative`, `balanced` or `extensive`) and the budget (`once`, `<n> passes` or `converge`). Without them it asks once and recommends `full balanced converge`; a scheduled or headless run audits only, without asking: it keeps the named mode, fills the other settings with `once` and `conservative`, and covers the whole repository when no mode is named.
+`/cedarloom-skills:maintain` reads the repository and lists findings; it changes code only for the findings you approve, each through `workflow`. Its arguments set the mode, the strategy (`conservative`, `balanced` or `extensive`) and the budget (`once`, `<n> passes` or `converge`). Without them it asks once and recommends `full balanced converge`; a scheduled or headless run audits only, without asking: it keeps the named mode, fills the other settings with `once` and `conservative`, and covers the whole repository when no mode is named.
 
 | Example | What it does |
 |---|---|
-| `/cl:maintain full balanced converge` | Every category over every component, in passes until nothing worth its risk is left. |
-| `/cl:maintain incremental tests performance src/api 2 passes` | Two passes of the named categories over `src/api` only. |
-| `/cl:maintain audit-only` | Every category, findings only: no change, no question about changes. |
-| `/cl:maintain targeted "the test suite takes 9 minutes"` | Measures that problem first, then works only on what bears on it. |
-| `/cl:maintain recurring` | A small conservative pass over what changed since the last pass. |
-| `/cl:maintain resume` | Continues the work the local ledger lists as left, skipping components already inspected. |
+| `/cedarloom-skills:maintain full balanced converge` | Every category over every component, in passes until nothing worth its risk is left. |
+| `/cedarloom-skills:maintain incremental tests performance src/api 2 passes` | Two passes of the named categories over `src/api` only. |
+| `/cedarloom-skills:maintain audit-only` | Every category, findings only: no change, no question about changes. |
+| `/cedarloom-skills:maintain targeted "the test suite takes 9 minutes"` | Measures that problem first, then works only on what bears on it. |
+| `/cedarloom-skills:maintain recurring` | A small conservative pass over what changed since the last pass. |
+| `/cedarloom-skills:maintain resume` | Continues the work the local ledger lists as left, skipping components already inspected. |
 
 The categories are `cleanup`, `architecture`, `dependencies`, `pins`, `debt`, `performance`, `hardening` (security and reliability), `build` (build, tooling and CI), `docs`, `instructions`, `tests` and `hygiene`. The ledger, the baseline and the verdicts stay in `.cedarloom/knowledge/`, which git ignores locally, so a large repository runs across several sessions.
 
