@@ -480,7 +480,12 @@ test('watch: a follow-up that left the head, or two in a row on the same failed 
   assert.equal(decide(fails('abc', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.'), asks] })).action, 'follow-up');
   assert.equal(decide(pr({ headRefOid: 'def', checks: [run('test', 'CANCELLED')] }), ctx({ texts: [count('CI red: test. A worker is on it.')] })).action, 'follow-up');
   const merged = say('me', 'OWNER', `CedarLoom conflict follow-up at main ${'b'.repeat(40)}: a merge conflict with main. A worker is on it.${AGENT}`, '2026-12-01T10:15:00Z');
-  assert.deepEqual(stop(decide(fails('jkl', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.'), merged, second] }))), ['needs-human', '2 follow-ups ran and still CI red: test']);
+  const recorded = [{ head: 'b'.repeat(40), green: false, at: '2026-12-01T10:10:00Z' }];
+  const both = [count('CI red: test. A worker is on it.'), merged, second];
+  assert.deepEqual(stop(decide(fails('jkl', 'test'), ctx({ texts: both, restarts: recorded }))), ['needs-human', '2 follow-ups ran and still CI red: test']);
+  assert.equal(decide(fails('jkl', 'test'), ctx({ texts: both, restarts: recorded, followUps: 6 })).n, 3);
+  // The comment alone, without the watcher's record, leaves the stop on: any agent posting with the watcher's login could write it.
+  assert.deepEqual(stop(decide(fails('jkl', 'test'), ctx({ texts: both, followUps: 6 }))), ['needs-human', 'the same checks failed after two follow-ups in a row']);
   // A rerun in place of a worker changed nothing by design.
   assert.equal(decide(fails('abc', 'test'), ctx({ texts: [count('CI red: test. The watcher reruns the failed jobs of ci: the run failed outside the code.')] })).action, 'follow-up');
   // The comment the watcher posts for a follow-up names its head.
