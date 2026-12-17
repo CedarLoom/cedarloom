@@ -23,7 +23,7 @@ Wave 1 establishes two primitives in `plugins/cedarloom/core/`, landing after Ce
 
 - One append-only event log per run backs live views, Inbox, factory map, gate receipts, take and hand back, proposals, scoring, and bench with one owner per value.
 - Existing repositories keep identical behavior on `builtin/default` while gaining structured run journals in Wave 1.
-- Clean-slate cutover removes `taken.json` and old `preGate`/`regenerate` keys in the Wave 1 breaking release without fallback shims.
+- Clean-slate cutover removes `taken.json` and the old top-level keys for the gate's and the conflict follow-up's commands in the Wave 1 breaking release without fallback shims.
 - Watcher startup scans only open run journals to rebuild active state; closed runs fold into `tasks.jsonl`, `scores.jsonl`, and `proposals.jsonl`.
 
 ## Rejected options

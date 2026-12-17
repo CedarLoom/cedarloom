@@ -115,6 +115,9 @@ test('ext add pins and validates', (t) => {
     ['add', 'ssh://%2doProxyCommand=evil@example.com/repo.git'],
     ['add', 'ssh://example.com?user:pass@evil.com/repo'],
     ['add', 'ssh://example.com#@-oProxyCommand=evil/repo'],
+    ['add', 'https://example.com?@evil.example/repo'],
+    ['add', 'https://example.com#@evil.example/repo'],
+    ['add', 'https://example.com%2e.evil.example/repo'],
     ['add', 'https://token@example.com/repo.git'],
     ['add', 'file://'],
   ]) {
@@ -255,6 +258,37 @@ test('ext add pins and validates', (t) => {
   const sha256Res = runExt(sha256Env, 'add', pathToFileURL(sha256Repo).href);
   assert.equal(sha256Res.status, 0, sha256Res.stderr);
   assert.equal(JSON.parse(readFileSync(join(sha256Store, 'extensions.json'), 'utf8'))['sha256-ext'].commit, sha256Commit);
+});
+
+test('ext add follows an insteadOf rewrite between https and ssh, and refuses one to another transport', (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'cedarloom-ext-insteadof-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const repo = join(root, 'repo');
+  initRepo(repo);
+  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify(validManifest(), null, 2));
+  const head = commitAll(repo, 'v1');
+  // ssh as git runs it for ssh://example.invalid/<path>: its last argument is the upload-pack command, run here on the local repository.
+  const ssh = join(root, 'ssh');
+  writeFileSync(ssh, '#!/bin/sh\nfor last; do :; done\neval "exec git ${last#git-}"\n', { mode: 0o755 });
+  const config = join(root, 'gitconfig');
+  writeFileSync(config, `[url "ssh://example.invalid"]\n\tinsteadOf = https://example.invalid\n[url "file://"]\n\tinsteadOf = https://other.invalid\n[core]\n\tsshCommand = ${ssh}\n[ssh]\n\tvariant = simple\n`);
+  // Only this config: no global or system file, and no ssh command of the environment, decides the transport.
+  const { env, store } = makeEnv(root, { GIT_CONFIG_GLOBAL: config, GIT_CONFIG_NOSYSTEM: '1', GIT_SSH_COMMAND: undefined, GIT_SSH: undefined });
+  const res = runExt(env, 'add', `https://example.invalid${repo}`);
+  assert.equal(res.status, 0, res.stderr);
+  const record = JSON.parse(readFileSync(join(store, 'extensions.json'), 'utf8'))['sample-ext'];
+  assert.deepEqual([record.source, record.commit], [`https://example.invalid${repo}`, head]);
+  // A pinned commit's branch and tag check goes over the rewrite too.
+  assert.equal(runExt(env, 'remove', 'sample-ext').status, 0);
+  const pinned = runExt(env, 'add', `https://example.invalid${repo}`, '--commit', head);
+  assert.equal(pinned.status, 0, pinned.stderr);
+  // A rewrite to file, a transport no https or ssh source may use, is refused and adds nothing.
+  assert.equal(runExt(env, 'remove', 'sample-ext').status, 0);
+  const other = runExt(env, 'add', `https://other.invalid${repo}`);
+  assert.equal(other.status, 1, other.stderr);
+  // git's own refusal, so the rewrite was taken and the transport refused, not the made-up host left unresolved.
+  assert.match(other.stderr, /transport 'file' not allowed/);
+  assert.equal(existsSync(join(store, 'sample-ext')), false);
 });
 
 test('ext add refuses a pinned commit no branch or tag of the source holds', (t) => {

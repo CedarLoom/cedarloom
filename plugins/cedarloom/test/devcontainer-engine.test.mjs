@@ -15,7 +15,7 @@ import { initRepo } from './git-repo.mjs';
 // test env puts stub engines on PATH and moves the config and temp folders Podman finds its machine by.
 const ENGINE = process.env.CEDARLOOM_ENGINE_TEST;
 const skip = ENGINE ? false : 'run it alone against an engine: CEDARLOOM_ENGINE_TEST=docker (or podman) node --test plugins/cedarloom/test/devcontainer-engine.test.mjs';
-const BASE = 'FROM docker.io/library/alpine:3.21\n';
+const BASE = 'FROM mirror.gcr.io/library/alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab\n';
 
 const engine = () => program(ENGINE);
 const sh = (...args) => execFileSync(engine(), args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
