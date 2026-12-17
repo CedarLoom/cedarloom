@@ -69,16 +69,27 @@ test('gate risk floor: a change under a sensitive path makes the floor critical,
     assert.equal(existsSync(join(repo, 'ran')), false);
   }
   assert.equal(gate(repo, ['--changed', 'main', '--', 'node', '-e', ''], 'critical').status, 0);
-  // A committed change, and then a staged one, that the working tree restores still set it.
+  // A committed change that the index and working tree restore, a staged one that the working tree restores, and a committed
+  // submodule bump that diff.ignoreSubmodules hides still set it.
+  const floor = (file) => {
+    const { status, stdout } = gate(repo, ['--changed', 'main', '--', 'node', '-e', '']);
+    assert.equal(status, 1, stdout);
+    assert.match(stdout, new RegExp(`below the floor critical: the branch changes sensitivePaths ${file}`));
+  };
   writeFileSync(join(repo, 'deploy', 'prod.yml'), 'b\n');
   git('commit', '-qam', 'deploy');
-  writeFileSync(join(repo, 'deploy', 'prod.yml'), 'a\n');
-  assert.match(gate(repo, ['--changed', 'main', '--', 'node', '-e', '']).stdout, /below the floor critical: the branch changes sensitivePaths deploy\/prod\.yml/);
+  git('checkout', 'main', '--', 'deploy/prod.yml');
+  floor('deploy/prod\\.yml');
   git('reset', '-q', '--hard', 'main');
   writeFileSync(join(repo, 'deploy', 'prod.yml'), 'b\n');
   git('add', 'deploy/prod.yml');
   writeFileSync(join(repo, 'deploy', 'prod.yml'), 'a\n');
-  assert.match(gate(repo, ['--changed', 'main', '--', 'node', '-e', '']).stdout, /below the floor critical: the branch changes sensitivePaths deploy\/prod\.yml/);
+  floor('deploy/prod\\.yml');
+  git('reset', '-q', '--hard', 'main');
+  git('config', 'diff.ignoreSubmodules', 'all');
+  git('update-index', '--add', '--cacheinfo', `160000,${'1'.repeat(40)},deploy/sub`);
+  git('commit', '-qm', 'submodule');
+  floor('deploy/sub');
   // No risk class is a usage error.
   assert.equal(spawnSync(process.execPath, [script, '--', 'node', '-e', ''], { cwd: repo }).status, 2);
 });

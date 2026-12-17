@@ -55,14 +55,14 @@ function found(name: string): string {
 function changedFiles(git: string, base: string, pathspecs: string[], deleted = false): string[] {
   const names = (args: string[]) => {
     try {
-      return execFileSync(git, ['-c', 'core.fsmonitor=false', ...args, '--', ...pathspecs], { env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true }).split('\0').filter(Boolean);
+      return execFileSync(git, ['--no-replace-objects', '-c', 'core.fsmonitor=false', ...args, '--', ...pathspecs], { env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true }).split('\0').filter(Boolean);
     } catch (e) {
       throw new Refused(`git ${args.join(' ')} failed: ${shown(String((e as { stderr?: unknown }).stderr || (e as Error).message).trim())}`);
     }
   };
   // With deleted, every change of the branch (branchDiffs), so a working tree that restores a committed or staged change cannot hide
-  // it; without, the files of the working tree, those the commands act on.
-  const diffs = deleted ? branchDiffs(base).map((range) => ['--no-renames', ...range]) : [['--diff-filter=d', base]];
+  // it, nor an ignore setting a submodule; without, the files of the working tree, those the commands act on.
+  const diffs = deleted ? branchDiffs(base).map((range) => ['--no-renames', '--ignore-submodules=none', ...range]) : [['--diff-filter=d', base]];
   const files = [...diffs.flatMap((range) => names(['diff', '--name-only', '-z', '--merge-base', ...range])), ...names(['ls-files', '-z', '--others', '--exclude-standard'])];
   return [...new Set(files)].map((f) => (f.startsWith('-') ? `./${f}` : f));
 }
