@@ -4,7 +4,7 @@
 // recheck step at recheck never or without fix rounds. Review 0 also leaves out the security review, fix and recheck, as review.mts refuses
 // them. Each transition to such a step goes to that step's approved target, else its ok target; steps no transition reaches then drop.
 // Every kept step must still reach an end, and the plan is checked as 0010's dominance rule asks for that risk class.
-import { type Flow, FLOW, type FlowStep, type FlowTemplate, FlowValidationError, type Gate, effectiveGateFor, planHashOf, type Points, type Risk, verifyWriteDominance } from './flow.mts';
+import { type Flow, FLOW, type FlowStep, type FlowTemplate, FlowValidationError, type Gate, effectiveGateFor, fixAt, planHashOf, type Points, type Risk, verifyWriteDominance } from './flow.mts';
 
 export type FlowPlan = {
   template: string;
@@ -34,7 +34,7 @@ export function compileFlow(template: FlowTemplate, flow: Flow, risk: Risk): Flo
   // Routine and elevated fix rounds stay the config's, as looser() in core/flow.mts keeps them from a project layer.
   const own = risk === 'critical' ? tightened : { ...tightened, fixRounds: flow.gates[risk].fixRounds };
   const gate: Gate = own.review === 0 ? { ...own, fixRounds: 0, recheck: 'never', securityReview: false } : own;
-  const byId = new Map(template.steps.map((s) => [s.id, s]));
+  const byId = new Map(template.steps.map((s) => [s.id, fixAt(s, gate.recheck)]));
   // The step a transition to id lands on: id itself when it runs, else where it passes the run on.
   const landing = (id: string, seen: string[] = []): string => {
     const step = byId.get(id);
@@ -45,7 +45,7 @@ export function compileFlow(template: FlowTemplate, flow: Flow, risk: Risk): Flo
     if (on === undefined) throw new FlowValidationError(`step ${id} cannot be left out at ${risk}: it has no approved or ok transition`);
     return landing(on, [...seen, id]);
   };
-  const kept = template.steps.filter((s) => runs(s, gate)).map((s): FlowStep => (s.kind === 'terminal' ? s : { ...s, transitions: Object.fromEntries(Object.entries(s.transitions).map(([outcome, to]) => [outcome, landing(to)])) }));
+  const kept = [...byId.values()].filter((s) => runs(s, gate)).map((s): FlowStep => (s.kind === 'terminal' ? s : { ...s, transitions: Object.fromEntries(Object.entries(s.transitions).map(([outcome, to]) => [outcome, landing(to)])) }));
   const entry = landing(template.entry);
   const reached = new Set([entry]);
   for (const id of reached) {

@@ -12,7 +12,7 @@
     {"id": "review", "kind": "agent", "writeAccess": "read-only", "role": "review", "transitions": {"approved": "security", "findings": "security-findings", "fail": "escalated"}},
     {"id": "security", "kind": "agent", "writeAccess": "read-only", "role": "securityReview", "transitions": {"approved": "stale-again", "findings": "fix", "fail": "escalated"}},
     {"id": "security-findings", "kind": "agent", "writeAccess": "read-only", "role": "securityReview", "transitions": {"approved": "fix", "findings": "fix", "fail": "escalated"}},
-    {"id": "fix", "kind": "agent", "writeAccess": "workspace", "role": "fix", "transitions": {"ok": "recheck", "fail": "failed"}},
+    {"id": "fix", "kind": "agent", "writeAccess": "workspace", "role": "fix", "transitions": {"ok": "recheck", "approved": "stale-again", "fail": "failed"}},
     {"id": "recheck", "kind": "agent", "writeAccess": "read-only", "role": "recheck", "transitions": {"approved": "stale-again", "findings": "fix", "escalated": "stale-again", "fail": "escalated"}},
     {"id": "stale-again", "kind": "script", "writeAccess": "read-only", "scriptId": "stale-check", "transitions": {"ok": "gate", "rejected": "already-done", "fail": "failed"}},
     {"id": "gate", "kind": "gate", "writeAccess": "read-only", "role": "gate", "gateKind": "checks", "transitions": {"approved": "merge", "rejected": "failed"}},

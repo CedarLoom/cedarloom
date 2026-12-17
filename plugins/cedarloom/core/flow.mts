@@ -548,6 +548,13 @@ function tighterRecheck(a: Gate['recheck'], b: Gate['recheck']): Gate['recheck']
   return RECHECKS.indexOf(a) >= RECHECKS.indexOf(b) ? a : b;
 }
 
+// A fix step's approved outcome: its round fixed no Blocking finding. Only at recheck blocking may that outcome skip the recheck; at any
+// other recheck it leads where the step's ok outcome leads.
+export function fixAt(step: FlowStep, recheck: Gate['recheck']): FlowStep {
+  if (step.kind === 'terminal' || step.role !== 'fix' || recheck === 'blocking' || step.transitions.approved === undefined || step.transitions.ok === undefined) return step;
+  return { ...step, transitions: { ...step.transitions, approved: step.transitions.ok } };
+}
+
 export function effectiveGateFor(template: FlowTemplate, risk: Risk, baseFloor: FlowFloor, enforceFloor: boolean): Gate {
   const base = baseFloor.gates[risk];
   const over = template.gates?.[risk];
@@ -596,26 +603,35 @@ export function verifyWriteDominance(
 
   for (const risk of risksToCheck) {
     const gate = effectiveGateFor(template, risk, baseFloor, enforceFloor);
+    const view = new Map([...byId].map(([id, s]) => [id, fixAt(s, gate.recheck)]));
     for (const w of writers) {
       // Every workspace writer reaching a shipping terminal must pass through a real read-only gate step.
-      if (canReach(byId, w.id, isShippingTerminal, isGate)) {
+      if (canReach(view, w.id, isShippingTerminal, isGate)) {
         throw new FlowValidationError(`dominance (${risk}): workspace step ${w.id} can reach a shipping terminal without a read-only gate step`);
       }
       if (w.role === 'fix') {
-        if (gate.review > 0 && hasFixPreDominanceBypass(byId, template.entry, w.id, isReview)) {
+        if (gate.review > 0 && hasFixPreDominanceBypass(view, template.entry, w.id, isReview)) {
           throw new FlowValidationError(`dominance (${risk}): fix step ${w.id} is reachable without a prior workspace write followed by a read-only review step`);
         }
-        if (gate.securityReview && hasFixPreDominanceBypass(byId, template.entry, w.id, isSecurityReview)) {
+        if (gate.securityReview && hasFixPreDominanceBypass(view, template.entry, w.id, isSecurityReview)) {
           throw new FlowValidationError(`dominance (${risk}): fix step ${w.id} is reachable without a prior workspace write followed by a read-only securityReview step`);
         }
-        if (gate.recheck !== 'never' && canReach(byId, w.id, isShippingTerminal, isRecheck)) {
+        // Every outcome of a fix round passes a recheck, except at recheck blocking a round that fixed no Blocking finding (approved).
+        const fix = view.get(w.id) ?? w;
+        const rechecked = (fix.kind === 'terminal' ? [] : Object.entries(fix.transitions))
+          .filter(([outcome]) => !(gate.recheck === 'blocking' && outcome === 'approved'))
+          .every(([, to]) => {
+            const next = typeof to === 'string' ? view.get(to) : undefined;
+            return next === undefined || (!isShippingTerminal(next) && (isRecheck(next) || !canReach(view, next.id, isShippingTerminal, isRecheck)));
+          });
+        if (gate.recheck !== 'never' && !rechecked) {
           throw new FlowValidationError(`dominance (${risk}): fix step ${w.id} can reach a shipping terminal without a read-only recheck step`);
         }
       } else {
-        if (gate.review > 0 && canReach(byId, w.id, isShippingTerminal, isReview)) {
+        if (gate.review > 0 && canReach(view, w.id, isShippingTerminal, isReview)) {
           throw new FlowValidationError(`dominance (${risk}): workspace step ${w.id} can reach a shipping terminal without a read-only review step`);
         }
-        if (gate.securityReview && canReach(byId, w.id, isShippingTerminal, isSecurityReview)) {
+        if (gate.securityReview && canReach(view, w.id, isShippingTerminal, isSecurityReview)) {
           throw new FlowValidationError(`dominance (${risk}): workspace step ${w.id} can reach a shipping terminal without a read-only securityReview step`);
         }
       }
