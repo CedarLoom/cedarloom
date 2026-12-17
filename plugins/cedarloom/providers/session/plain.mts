@@ -18,7 +18,7 @@ import { claudeDependencyPluginDirs } from '../../core/skills.mts';
 import { parseQuestion, type Question } from '../../core/question.mts';
 import { stateFolder } from '../../core/state.mts';
 import { PROVIDER_ENV } from '../../watcher/policy.mjs';
-import { originMatch } from '../../core/registry.mts';
+import { links, originMatch } from '../../core/registry.mts';
 import { configHome, containerLine, resolveConfig } from '../../core/config.mts';
 import { MAX_STEPS } from '../../core/flow.mts';
 import { accountsProvider } from '../accounts/contract.mts';
@@ -27,11 +27,14 @@ import { agent, workerOf, type Worker, type Agent, type WorkerProvider } from '.
 import { DEV_CONFIGS, ENGINE_VARS } from '../sandbox/container.mts';
 import { CONTAINER_SANDBOXES, sandbox, type SandboxJob, type SandboxProvider, type Tokens } from '../sandbox/contract.mts';
 import { proxyThread, startProxy } from '../sandbox/proxy.mts';
+import { removeAppToken, writeAppToken } from '../sandbox/srt.mts';
+import { apiBase, appSync, mintInChild, normalizeHost } from '../repository/github-app.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 import type { Capabilities, SessionLink } from './run.mts';
 
 // A worker's job names its agent, the sandbox it runs in and the cswap account slot when isolated; a regenerate job runs regenerate.mts and no agent (script).
-type Job = { job: string; pid: number; started: string; repo: string; worktree: string; gitDir: string; branch: string } & ({ agent: Agent; sandbox: string; account?: string } | { script: true });
+// app: the owner/repo a GitHub App's token was minted for at the start, which a continue mints for alone.
+type Job = { job: string; pid: number; started: string; repo: string; worktree: string; gitDir: string; branch: string } & ({ agent: Agent; sandbox: string; account?: string; app?: string } | { script: true });
 // rerun: why a red fix worker found no cause in the code, asking the watcher to rerun the failed runs; drafts: the watcher's weekly
 // analysis's issue drafts (watcher/analyze.mts checks each) or a scheduled maintain run's plan items (schedules.mts fileRunPlan), only
 // where the file holds them.
@@ -535,8 +538,21 @@ export const PLUGIN = fileURLToPath(new URL('../../', import.meta.url));
 
 // A sandboxed worker's credentials: its tokens and signing key, held in memory only, and gh with the owner's git identity. Read with
 // them from the user config: the hosts its sandboxDomains adds, the network its sandboxNetwork names, and the real folders a worker
-// writes (workerFolders).
-type Credentials = { tokens: Tokens; key: Buffer; git: NonNullable<SandboxJob['git']>; domains: string[]; network: string | null; writable: string[] };
+// writes (workerFolders). app: what run renews a GitHub App's token with, for a workers.tokens.github of the app form.
+type Credentials = { tokens: Tokens; key: Buffer; git: NonNullable<SandboxJob['git']>; domains: string[]; network: string | null; writable: string[]; app?: App };
+// A GitHub App's client ID and private key (PEM), the REST API base it mints at, the owner/repo its tokens are limited to, when the
+// current token expires (ms since the epoch), and the proxy variables of start, which run's own environment (runEnv) leaves out and its
+// renewal mints with. Only start's and run's memory holds it: run gets it on its stdin.
+type App = { client: string; key: string; api: string; repo: string; expires: number; proxy: Record<string, string> };
+const PROXY_VARS = ['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'NO_PROXY', 'no_proxy', 'NODE_USE_ENV_PROXY'];
+// The permissions an App's token asks for, those a fine-grained token gets (docs/providers/sandbox.md): no Workflows, so a worker changes
+// no workflow file.
+const APP_PERMISSIONS = { contents: 'write', pull_requests: 'write' } as const;
+// The time left before a token's expiry at which run renews it, and how often it looks; and the time one renewal's mint may take, its
+// two API calls and the child's start.
+const RENEW_MS = 15 * 60_000;
+const RENEW_CALL_MS = 40_000;
+const RENEW_TICK_MS = 60_000;
 // The user config key of an agent's token and the variable its CLI reads it from (WorkerProvider token).
 type AgentToken = NonNullable<WorkerProvider['token']>;
 // The most bytes a secret's file or command gives.
@@ -570,8 +586,8 @@ function secretFile(path: string) {
   } finally { closeSync(fd); }
 }
 
-// The time one secret command may take, and the time the three may take together: the watcher gives a start 120 seconds
-// (watcher/common.mts exec), and its fetch and launch need the rest.
+// The time one secret command may take, and the time the commands and a GitHub App's mint may take together: the watcher gives a start
+// 120 seconds (watcher/common.mts exec), and its fetch and launch need the rest.
 const COMMAND_MS = 10_000;
 const COMMANDS_MS = 20_000;
 
@@ -607,26 +623,68 @@ function unlockedKey(key: Buffer) {
 }
 
 // The credentials of a worker in box, read again at each start and continue: its agent's token, the token of each repository and issue
-// provider of repo and the signing key, which the user config's workers names, and only the user config with its repos section, which
+// provider of repo, or one a GitHub App mints for it, and the signing key, which the user config's workers names, and only the user config with its repos section, which
 // no worker writes; gh, which git asks for the token; and the identity of the clone repo, which only the owner's own git writes. Any of them missing or failing refuses, naming the key and never a value, and so does any other
 // error on the way. programs: the worker's CLI and the folders it reads besides (plugins).
-function credentialsOf(box: SandboxProvider, own: AgentToken, repo: string, programs: string[], folders: string[]): Credentials {
+// bound: the owner/repo a continued job's App token was minted for, which its new one must be for too.
+function credentialsOf(box: SandboxProvider, own: AgentToken, repo: string, programs: string[], folders: string[], bound: string | undefined): Credentials {
   const refuse = (why: string) => refusal(`refused start: ${box.name}: ${why}`);
-  try { return readCredentials(box, own, repo, programs, folders, refuse); } catch (e) { throw (e as { refused?: unknown }).refused ? e : refuse((e as Error).message); }
+  try { return readCredentials(box, own, repo, programs, folders, bound, refuse); } catch (e) { throw (e as { refused?: unknown }).refused ? e : refuse((e as Error).message); }
 }
 
 // The folders a sandboxed worker reads (readable) and those it or another worker writes (writable), real paths: a secret's file in either,
 // or its command's program in one it writes, would be the worker's to read or swap. watch: the resolved config's, for the watched
-// clones.
-function workerFolders(box: SandboxProvider, repo: string, programs: string[], folders: string[], watch: ReturnType<typeof resolveConfig>['watch']) {
-  const top = git(repo, 'rev-parse', '--show-toplevel');
-  const clones = [top, ...Object.values(watch.repos).map((r) => r.path), ...Object.values(watch.owners).flatMap((o) => Object.values(o.repos ?? {}).map((r) => r.path))].filter((path): path is string => typeof path === 'string');
+// clones, and repo's, where there is one.
+function workerFolders(box: SandboxProvider, repo: string | null, programs: string[], folders: string[], watch: ReturnType<typeof resolveConfig>['watch']) {
+  const clones = [...(repo === null ? [] : [git(repo, 'rev-parse', '--show-toplevel')]), ...Object.values(watch.repos).map((r) => r.path), ...Object.values(watch.owners).flatMap((o) => Object.values(o.repos ?? {}).map((r) => r.path))].filter((path): path is string => typeof path === 'string');
   const writable = [STATE, ...clones.flatMap((clone) => [clone, `${clone}.worktrees`]), join(configHome(process.env), 'cedarloom')].map(realOr);
   const readable = [...(box.reach?.(process.env, programs, configHome(process.env)) ?? []), PLUGIN, ...folders, process.execPath].map(realOr);
   return { readable, writable };
 }
 
-function readCredentials(box: SandboxProvider, own: AgentToken, repo: string, programs: string[], folders: string[], refuse: (why: string) => Error): Credentials {
+// A secret source of the user config's workers, which no worker writes.
+type Source = ReturnType<typeof resolveConfig>['workers']['tokens'][string] | null | undefined;
+// A credential by its key under workers, as workers.claudeToken or workers.tokens.github.app.key, read in the time left before deadline:
+// a file in no folder a worker reads or writes, or a command whose program and configured path lie in none it writes (workerFolders).
+function readSecret(key: string, source: Source, { readable, writable }: { readable: string[]; writable: string[] }, deadline: number, refuse: (why: string) => Error): Buffer {
+  if (!source) throw refuse(`workers.${key} is not set in the user config, and a sandboxed worker reaches no other credential`);
+  if ('app' in source) throw refuse(`workers.${key} is a GitHub App credential, which only workers.tokens.github may be: use a { file } or { command } source`);
+  const [path = '', ...args] = 'file' in source ? [source.file] : source.command;
+  const where = (root: string) => refuse(`workers.${key}: ${path} lies in ${root}, which a sandboxed worker can ${'file' in source ? 'read or ' : ''}write: keep it elsewhere, as in ~/.local/share/cedarloom-secrets`);
+  if ('file' in source) {
+    // A file is no link, which secretFile refuses.
+    const real = join(realOr(dirname(path)), basename(path));
+    const root = [...writable, ...readable].find((r) => inside(real, r));
+    if (root !== undefined) throw where(root);
+  }
+  let program = '';
+  if (!('file' in source)) {
+    // The program runs as its real file, resolved once here; neither it nor the configured path may lie in a folder a worker writes.
+    try { program = realpathSync(path); } catch (e) { throw refuse(`workers.${key}: the command ${path} cannot be found: ${(e as NodeJS.ErrnoException).code ?? 'no error code'}`); }
+    const root = writable.find((r) => inside(resolve(path), r) || inside(program, r));
+    if (root !== undefined) throw where(root);
+  }
+  try { return 'file' in source ? secretFile(path) : secretCommand(path, program, args, Math.min(COMMAND_MS, deadline - Date.now())); } catch (e) { throw refuse(`workers.${key}: ${(e as Error).message}`); }
+}
+
+// The GitHub App of the user config's workers.tokens.github, or null for none or a token. Only the user config, which no worker writes,
+// names it.
+export function configuredApp() {
+  const source = resolveConfig({ project: null, skipProject: true, env: process.env }).workers.tokens['github'];
+  return source && 'app' in source ? source.app : null;
+}
+
+// The bot login of app, <slug>[bot], from GitHub's GET /app on the host gh asks, with the App's key read as a sandboxed worker's start
+// reads it (readSecret). An error names no secret.
+export function appBotLogin(app: NonNullable<ReturnType<typeof configuredApp>>): string {
+  const resolved = resolveConfig({ project: null, skipProject: true, env: process.env });
+  const gh = executable('gh');
+  const deadline = Date.now() + COMMANDS_MS;
+  const pem = readSecret('tokens.github.app.key', app.key, workerFolders(sandbox(resolved.sandbox), null, gh ? [gh] : [], [], resolved.watch), deadline, (why) => new Error(why)).toString('utf8');
+  return appSync('login', { client: app.client, privateKeyPem: pem, api: apiBase(process.env['GH_HOST'] || 'github.com') }, deadline - Date.now());
+}
+
+function readCredentials(box: SandboxProvider, own: AgentToken, repo: string, programs: string[], folders: string[], bound: string | undefined, refuse: (why: string) => Error): Credentials {
   let resolved: ReturnType<typeof resolveConfig>;
   // The repository's providers come from its entry in the user config's repos section, by origin's owner/repo; never from its project config.
   try { resolved = resolveConfig({ project: repo, skipProject: true, env: process.env }); } catch (e) { throw refuse(`the user config: ${(e as Error).message}`); }
@@ -634,37 +692,33 @@ function readCredentials(box: SandboxProvider, own: AgentToken, repo: string, pr
   if (!gh) throw refuse('gh is in no absolute folder of PATH, and a sandboxed worker pushes with it');
   const { readable, writable } = workerFolders(box, repo, [...programs, gh], folders, resolved.watch);
   const deadline = Date.now() + COMMANDS_MS;
-  // A credential by its key under workers, as workers.claudeToken or workers.tokens.github.
-  const secret = (key: string, source: typeof resolved.workers.tokens[string] | null | undefined) => {
-    if (!source) throw refuse(`workers.${key} is not set in the user config, and a sandboxed worker reaches no other credential`);
-    if ('app' in source) throw refuse(`workers.${key} is a GitHub App credential, which local sandboxed workers do not mint: use a { file } or { command } token for local sandboxes`);
-    const [path = '', ...args] = 'file' in source ? [source.file] : source.command;
-    const where = (root: string) => refuse(`workers.${key}: ${path} lies in ${root}, which a sandboxed worker can ${'file' in source ? 'read or ' : ''}write: keep it elsewhere, as in ~/.local/share/cedarloom-secrets`);
-    if ('file' in source) {
-      // A file is no link, which secretFile refuses.
-      const real = join(realOr(dirname(path)), basename(path));
-      const root = [...writable, ...readable].find((r) => inside(real, r));
-      if (root !== undefined) throw where(root);
-    }
-    let program = '';
-    if (!('file' in source)) {
-      // The program runs as its real file, resolved once here; neither it nor the configured path may lie in a folder a worker writes.
-      try { program = realpathSync(path); } catch (e) { throw refuse(`workers.${key}: the command ${path} cannot be found: ${(e as NodeJS.ErrnoException).code ?? 'no error code'}`); }
-      const root = writable.find((r) => inside(resolve(path), r) || inside(program, r));
-      if (root !== undefined) throw where(root);
-    }
-    try { return 'file' in source ? secretFile(path) : secretCommand(path, program, args, Math.min(COMMAND_MS, deadline - Date.now())); } catch (e) { throw refuse(`workers.${key}: ${(e as Error).message}`); }
-  };
-  const token = (key: string, source: typeof resolved.workers.tokens[string] | null | undefined) => {
+  const secret = (key: string, source: Source) => readSecret(key, source, { readable, writable }, deadline, refuse);
+  const token = (key: string, source: Source) => {
     const value = secret(key, source).toString('utf8').trim();
     if (!TOKEN.test(value)) throw refuse(`workers.${key} gives no token: it is empty, or holds a space or a character no token has`);
     return value;
   };
   const value = token(own.key, resolved.workers[own.key]);
-  const providers = Object.fromEntries([...new Set(Object.values(resolved.providers))].map((name) => [name, token(`tokens.${name}`, resolved.workers.tokens[name])]));
-  const tokens: Tokens = { agent: { env: own.env, value }, providers };
+  // The signing key before the provider tokens: a slow App mint, on the same deadline, is then not blamed on workers.signingKey.
   const key = secret('signingKey', resolved.workers.signingKey);
   if (!unlockedKey(key)) throw refuse('workers.signingKey gives no SSH private key without a passphrase: make one with ssh-keygen -N \'\'');
+  let app: App | undefined;
+  // A provider's token from its source, or one a GitHub App mints for origin's repository alone, in this start's time for secrets.
+  const providerToken = (name: string) => {
+    const source = resolved.workers.tokens[name];
+    if (!source || !('app' in source)) return token(`tokens.${name}`, source);
+    const pem = secret(`tokens.${name}.app.key`, source.app.key).toString('utf8');
+    const repository = appRepository(repo, resolved.providers.repository, deadline, (why) => refuse(`workers.tokens.${name}: ${why}`));
+    if (bound !== undefined && repository.toLowerCase() !== bound.toLowerCase()) throw refuse(`workers.tokens.${name}: origin now names ${repository}, and this job started on ${bound}: start a new worker`);
+    try {
+      const api = apiBase(process.env['GH_HOST'] || 'github.com');
+      const minted = appSync('mint', { client: source.app.client, privateKeyPem: pem, api, ownerRepo: repository, permissions: APP_PERMISSIONS }, deadline - Date.now());
+      app = { client: source.app.client, key: pem, api, repo: repository, expires: minted.expiresAt, proxy: Object.fromEntries(PROXY_VARS.flatMap((k) => (process.env[k] ? [[k, process.env[k]]] : []))) };
+      return minted.token;
+    } catch (e) { throw refuse(`workers.tokens.${name}: ${(e as Error).message}`); }
+  };
+  const providers = Object.fromEntries([...new Set(Object.values(resolved.providers))].map((name) => [name, providerToken(name)]));
+  const tokens: Tokens = { agent: { env: own.env, value }, providers, ...(app ? { app: true as const } : {}) };
   // Through the owner's git config alone: no GIT_CONFIG_* variable this process inherited adds to it or replaces a file of it.
   const ownConfig = Object.fromEntries(Object.keys(process.env).filter((k) => k.startsWith('GIT_CONFIG')).map((k) => [k, undefined]));
   const config = (name: string) => {
@@ -673,7 +727,37 @@ function readCredentials(box: SandboxProvider, own: AgentToken, repo: string, pr
   const [name, email] = [config('user.name'), config('user.email')];
   if (!name || !email) throw refuse(`git config user.name and user.email must be set for ${repo}: a sandboxed worker commits as that identity`);
   known = [tokens.agent.value, ...Object.values(tokens.providers)];
-  return { tokens, key, git: { gh, name, email }, domains: resolved.sandboxDomains, network: resolved.sandboxNetwork, writable };
+  return { tokens, key, git: { gh, name, email }, domains: resolved.sandboxDomains, network: resolved.sandboxNetwork, writable, ...(app ? { app } : {}) };
+}
+
+// The owner/repo of repo's origin that a GitHub App's token may be minted for: only a GitHub repository (provider, the repository
+// provider of its repos entry) on the host gh asks. A repository of another host by the same owner/repo, or one behind an SSH alias
+// of another forge, would get a token for GitHub's namesake. git exits 2 without an origin and 128 outside a repository.
+function appRepository(repo: string, provider: string, deadline: number, refuse: (why: string) => Error): string {
+  let url = '';
+  try { url = git(repo, 'remote', 'get-url', 'origin'); } catch (e) {
+    const { status, stderr } = e as { status?: number; stderr?: string | Buffer };
+    if (status !== 2 && status !== 128) throw refuse(`git could not read origin's URL: ${(String(stderr ?? '').trim() || (e as Error).message).split('\n')[0] ?? ''}`);
+  }
+  const origin = url ? originMatch(url) : undefined;
+  if (provider !== 'github' || !origin || origin.links !== links('github')) throw refuse(`the origin of ${repo} names no repository on the host gh asks, and the App's token is limited to it`);
+  // An ssh origin, scp-form or ssh://, counts only where ssh sends it, by ssh -G with git's user, host and port, which connects nowhere:
+  // an alias, or a Match block, may name another forge.
+  const sshUrl = /^(?:ssh|git\+ssh):\/\/((?:[^@/:?#\\\s]*@)?[^@/:?#\\\s]+)(?::(\d*))?\//i.exec(url);
+  if (!sshUrl && /^(?:ssh|git\+ssh):\/\//i.test(url)) throw refuse('origin\'s ssh URL holds a user, host or port ssh -G cannot be given');
+  const dest = sshUrl ? sshUrl[1] : /^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? undefined : /^((?:[^@/:\s]+@)?[^@/:\s]+):/.exec(url)?.[1];
+  if (dest !== undefined) {
+    let want = '';
+    try { want = normalizeHost(process.env['GH_HOST'] || 'github.com').replace(/:\d+$/, ''); } catch (e) { throw refuse((e as Error).message); }
+    const ssh = executable('ssh');
+    if (!ssh) throw refuse(`ssh is in no absolute folder of PATH, and origin's ssh destination ${dest} is ssh's to resolve`);
+    const left = deadline - Date.now();
+    if (left <= 0) throw refuse(`no time was left to resolve origin's ssh destination ${dest}`);
+    let goes = '';
+    try { goes = /^hostname (\S+)$/m.exec(execFileSync(ssh, ['-G', ...(sshUrl?.[2] ? ['-p', sshUrl[2]] : []), '--', dest], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: left, killSignal: 'SIGKILL', windowsHide: true }))?.[1]?.toLowerCase() ?? ''; } catch (e) { throw refuse(`ssh -G could not resolve origin's ssh destination ${dest}: ${(e as Error).message.split('\n')[0] ?? ''}`); }
+    if (goes !== want && !(want === 'github.com' && goes === 'ssh.github.com')) throw refuse(`origin's ssh destination ${dest} goes to ${goes || 'no host'}, not to ${want}, the host gh asks`);
+  }
+  return origin.repo;
 }
 
 // The tokens this process resolved, which no error it prints holds (main).
@@ -687,7 +771,7 @@ const scrubbed = (text: string, tokens: string[]) => tokens.reduce((t, token) =>
 // sandbox each agent with a token of its own; either on the credentials the user config names (credentialsOf), as it reaches no other,
 // each plugin needs its install folder, and the sandbox must pass its check here, out of every worker's reach. The none sandbox refuses
 // nothing and reads no credential.
-function sandboxOf(worker: Worker, name: string | undefined, plugins: string[], repo: string): { box: SandboxProvider; dirs: string[]; credentials: Credentials | null; program?: string } {
+function sandboxOf(worker: Worker, name: string | undefined, plugins: string[], repo: string, bound?: string): { box: SandboxProvider; dirs: string[]; credentials: Credentials | null; program?: string } {
   if (name === undefined) throw new Error('usage: --sandbox is required');
   const box = sandbox(name);
   if (box.name === 'none') return { box, dirs: worker.agent === 'claude' ? pluginDirs(plugins) : [], credentials: null };
@@ -699,7 +783,7 @@ function sandboxOf(worker: Worker, name: string | undefined, plugins: string[], 
   // An agent without a token of its own runs in no sandbox but none, refused before any credential is read.
   const own = agent(worker.agent).token;
   if (!own) throw refusal(`refused start: ${box.name}: runs no ${worker.agent} worker`);
-  const credentials = credentialsOf(box, own, repo, cli ? [cli] : [], dirs);
+  const credentials = credentialsOf(box, own, repo, cli ? [cli] : [], dirs, bound);
   const checked = box.check(credentials.writable);
   if ('refused' in checked) throw refusal(`refused start: ${box.name}: ${checked.refused}`);
   return { box, dirs, credentials, ...(checked.program ? { program: checked.program } : {}) };
@@ -803,44 +887,78 @@ export function refuseFallback(cli: string, worker: Worker, dir: string) {
 // the CLI adds a line to stderr, the job's worker.log, with its exit code or signal. No resume follows an end by a signal, one at the
 // agent's usage limit, or a signal to this process (a stop, whose CLI may exit with a code). Each run of the CLI goes through the
 // sandbox's wrap for the sandbox job (boxJob); a wrap that throws starts nothing. A sandbox other than none gets its tokens on this
-// process's stdin, which launch writes and closes and run reads first; its CLI's stderr reaches worker.log without them.
+// process's stdin, which launch writes and closes and run reads first, with a GitHub App's renewal input (App) where the github token
+// came from one; its CLI's stderr reaches worker.log without them.
 async function run(output: string, cli: string, json: string, name: string, boxJob: string, accountArg = '') {
   const box = sandbox(name), given = JSON.parse(boxJob) as SandboxJob;
   const worker = inBox(JSON.parse(json) as Worker, box);
   const account = accountArg ? cswapAccount(accountArg) : undefined;
-  let tokens: Tokens | undefined;
+  let tokens: Tokens | undefined, app: App | undefined;
   if (box.name !== 'none') {
     // Input JSON.parse refuses leaves no tokens, which wrap refuses, and no error that quotes it.
-    const read = ((): { agent?: { value?: unknown } | null; providers?: unknown } | null => {
-      try { return JSON.parse(readFileSync(0, 'utf8') || 'null') as { agent?: { value?: unknown } | null; providers?: unknown } | null; } catch { return null; }
-    })();
+    type Input = { agent?: { value?: unknown } | null; providers?: unknown; mint?: Record<string, unknown> | null } | null;
+    const read = ((): Input => { try { return JSON.parse(readFileSync(0, 'utf8') || 'null') as Input; } catch { return null; } })();
     closeSync(0);
     const providers = read?.providers;
     const strings = typeof providers === 'object' && providers !== null && !Array.isArray(providers) && Object.values(providers).every((v) => typeof v === 'string');
     const value = read?.agent?.value, own = agent(worker.agent).token;
-    tokens = own && typeof value === 'string' && strings ? { agent: { env: own.env, value }, providers: providers as Record<string, string> } : undefined;
+    const m = read?.mint;
+    const proxy = m?.['proxy'];
+    if (m && ['client', 'key', 'api', 'repo'].every((k) => typeof m[k] === 'string') && typeof m['expires'] === 'number' && typeof proxy === 'object' && proxy !== null && Object.values(proxy).every((v) => typeof v === 'string')) app = m as App;
+    tokens = own && typeof value === 'string' && strings ? { agent: { env: own.env, value }, providers: providers as Record<string, string>, ...(app ? { app: true as const } : {}) } : undefined;
   }
   // A proxied job's open network: the proxy lives in this process, through the resume, and closes once the runs end. A runner that
   // dies takes it along. A container sandbox's container stops once the runs end.
   const proxy = box.proxied?.(given) ? await startProxy() : null;
   const job = proxy ? { ...given, port: proxy.port } : given;
-  try { await runs(output, cli, worker, box, job, tokens, account); } finally {
+  try { await runs(output, cli, worker, box, job, tokens, app, account); } finally {
     proxy?.close();
     if (box.engine) for (const line of stopContainers(jobContainers([job.worktree], [box.engine])).kept) console.error(`${new Date().toISOString()} ${line}`);
   }
 }
-async function runs(output: string, cli: string, worker: Worker, box: SandboxProvider, job: SandboxJob, tokens: Tokens | undefined, account?: string) {
+// Renews a GitHub App's token while the runs go on: a tick every RENEW_TICK_MS, and one at once, mints a new token once RENEW_MS or
+// less is left before app's expiry, one mint at a time. A new token joins hidden first, then replaces the github one in tokens, the
+// object each later wrap gets, and in the job's token file, which the worker's gh reads (srt.mts writeAppToken), and moves the expiry.
+// A failed mint adds one line to worker.log and waits for the next tick: the worker runs on, and its gh and git fail once the token
+// expires. Returns the stop of the ticks, after which no mint writes.
+function renewal(app: App, dir: string, tokens: Tokens, hidden: string[]) {
+  let busy = false, over = false;
+  const abort = new AbortController();
+  const tick = async () => {
+    if (busy || over || Date.now() < app.expires - RENEW_MS) return;
+    busy = true;
+    try {
+      const minted = await mintInChild({ client: app.client, privateKeyPem: app.key, api: app.api, ownerRepo: app.repo, permissions: APP_PERMISSIONS }, { ...process.env, ...app.proxy }, RENEW_CALL_MS, abort.signal);
+      if (over) return;
+      hidden.push(minted.token);
+      tokens.providers['github'] = minted.token;
+      writeAppToken(dir, minted.token);
+      app.expires = minted.expiresAt;
+    } catch (e) {
+      if (!over) console.error(scrubbed(`${new Date().toISOString()} the GitHub App token was not renewed: ${(e as Error).message}; tried again in ${RENEW_TICK_MS / 1000} s`, hidden));
+    } finally { busy = false; }
+  };
+  const timer = setInterval(() => void tick(), RENEW_TICK_MS);
+  timer.unref();
+  void tick();
+  return () => { over = true; abort.abort(); clearInterval(timer); };
+}
+
+async function runs(output: string, cli: string, worker: Worker, box: SandboxProvider, job: SandboxJob, tokens: Tokens | undefined, app: App | undefined, account?: string) {
   const hidden = tokens ? [tokens.agent.value, ...Object.values(tokens.providers)] : [];
+  // An App's token is in the job's token file while the runs go on, renewed (renewal), and leaves the job folder with them.
+  if (app && tokens) writeAppToken(job.dir, tokens.providers['github'] ?? '');
+  const stopRenewal = app && tokens ? renewal(app, job.dir, tokens, hidden) : () => {};
   // A signal to the job's process group (stop, or a kill of the group) reaches the CLI too: this process outlives it to log its end.
+  // It stops the renewal at once, so no mint writes the token file while the group ends.
   let signalled = false;
-  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => { signalled = true; });
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => { signalled = true; stopRenewal(); });
   type Ended = { error?: Error; signal: NodeJS.Signals | null; status: number | null };
   // With tokens, the CLI's stderr goes on to worker.log as it comes, each token replaced. The last characters, one fewer than the
   // longest token, wait for the next chunk, so a token split between two chunks is replaced too. The run ends with the CLI: a process
   // it left that still holds its stderr gets STDERR_GRACE_MS more, then the pipe closes and the tail goes to the log.
   const streamed = (c: { file: string; args: string[]; env: NodeJS.ProcessEnv }) => new Promise<Ended>((done) => {
     const child = spawn(c.file, c.args, { cwd: job.worktree, stdio: ['ignore', 'inherit', 'pipe'], env: c.env, windowsHide: true });
-    const keep = Math.max(...hidden.map((token) => token.length)) - 1;
     let tail = '', ended = false, flushed = false;
     const finish = (r: Ended) => { if (!flushed) { flushed = true; process.stderr.write(scrubbed(tail, hidden), 'latin1'); done(r); } };
     const end = (r: Ended) => {
@@ -851,6 +969,8 @@ async function runs(output: string, cli: string, worker: Worker, box: SandboxPro
       child.stderr.once('close', () => { clearTimeout(timer); finish(r); });
     };
     child.stderr.on('data', (chunk: Buffer) => {
+      // hidden grows with each renewed token.
+      const keep = Math.max(...hidden.map((token) => token.length)) - 1;
       const text = scrubbed(tail + chunk.toString('latin1'), hidden);
       process.stderr.write(text.slice(0, Math.max(0, text.length - keep)), 'latin1');
       tail = text.slice(Math.max(0, text.length - keep));
@@ -878,16 +998,21 @@ async function runs(output: string, cli: string, worker: Worker, box: SandboxPro
   ];
   // A signal that arrived while spawnSync blocked runs its handler only once the event loop turns.
   const turn = () => new Promise((done) => setImmediate(done));
-  const first = await once(agent(worker.agent).args(worker, 'print', PROMPT, extra));
-  await turn();
-  if (worker.agent === 'claude' && !signalled && first.signal === null && !existsSync(join(job.worktree, RESULT))) {
-    const text = readFileSync(output, 'utf8');
-    const last = runsOf(text).at(-1);
-    // The watcher may have switched the Claude account since the first run.
-    if (last?.session && !agent('claude').limitOf(text, Date.now())) {
-      await once(agent(worker.agent).args(worker, 'print', last.stopped ? RESUME : NUDGE, [...extra, '--resume', last.session, '--allow-account-switch']));
-      await turn();
+  try {
+    const first = await once(agent(worker.agent).args(worker, 'print', PROMPT, extra));
+    await turn();
+    if (worker.agent === 'claude' && !signalled && first.signal === null && !existsSync(join(job.worktree, RESULT))) {
+      const text = readFileSync(output, 'utf8');
+      const last = runsOf(text).at(-1);
+      // The watcher may have switched the Claude account since the first run.
+      if (last?.session && !agent('claude').limitOf(text, Date.now())) {
+        await once(agent(worker.agent).args(worker, 'print', last.stopped ? RESUME : NUDGE, [...extra, '--resume', last.session, '--allow-account-switch']));
+        await turn();
+      }
     }
+  } finally {
+    stopRenewal();
+    if (app) removeAppToken(job.dir);
   }
   if (!signalled && existsSync(join(job.worktree, RESULT))) await endLingering(dirname(output), hidden);
 }
@@ -917,8 +1042,9 @@ async function endLingering(dir: string, hidden: string[]) {
 
 // Runs the worker's CLI for job in worktree under a detached run of its own, with TMPDIR in the job's folder, a Claude Code worker
 // with workerSettings in the job's settings.json, inside box (sandboxOf) with its credentials, and writes job.json. The signing key is
-// staged first. A sandboxed run starts in the job folder with the variables runEnv takes and no Node.js options, and gets the tokens on
-// its stdin, never in its argv or env. A sandbox that does not start for this job (probe) refuses the start.
+// staged first. A sandboxed run starts in the job folder with the variables runEnv takes and no Node.js options, and gets the tokens,
+// and a GitHub App's renewal input, on its stdin, never in its argv or env. A sandbox that does not start for this job (probe) refuses
+// the start.
 function launch(job: string, dir: string, worktree: string, gitDir: string, repo: string, branch: string, worker: Worker, { box, dirs, credentials, program: boxProgram }: ReturnType<typeof sandboxOf>, account?: string) {
   const cli = program(agent(worker.agent).program);
   if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(worktree, [], credentials ? PLUGINS_MS : undefined, account), null, 2)}\n`);
@@ -939,7 +1065,7 @@ function launch(job: string, dir: string, worktree: string, gitDir: string, repo
   // A spawn that fails emits 'error' later; the missing pid below reports it now.
   child.on('error', () => {});
   child.stdin?.on('error', () => {});
-  if (credentials) child.stdin?.end(JSON.stringify(credentials.tokens));
+  if (credentials) child.stdin?.end(JSON.stringify({ ...credentials.tokens, ...(credentials.app ? { mint: credentials.app } : {}) }));
   closeSync(log);
   closeSync(output);
   if (child.pid === undefined) throw new Error(`${agent(worker.agent).program} did not start`);
@@ -947,7 +1073,7 @@ function launch(job: string, dir: string, worktree: string, gitDir: string, repo
   child.unref();
   try {
     // A worker that already ended has no start time and reads as ended, which status reports.
-    writeJob(jobsDir(), { job, pid, started: startTime(pid) ?? '', repo, worktree, gitDir, branch, agent: worker.agent, sandbox: box.name, ...(account ? { account } : {}) } satisfies Job);
+    writeJob(jobsDir(), { job, pid, started: startTime(pid) ?? '', repo, worktree, gitDir, branch, agent: worker.agent, sandbox: box.name, ...(account ? { account } : {}), ...(credentials?.app ? { app: credentials.app.repo } : {}) } satisfies Job);
   } catch (e) {
     signalGroup(pid, 'SIGKILL');
     throw e;
@@ -1069,7 +1195,7 @@ function continueJob(id: string, argv: string[]) {
   refuseHooksOff(worker);
   if (values['sandbox'] === undefined) throw new Error('usage: --sandbox is required');
   const account = accountOf(worker, values['account'], sandbox(values['sandbox']).name);
-  const boxed = sandboxOf(worker, values['sandbox'], plugins, old.repo);
+  const boxed = sandboxOf(worker, values['sandbox'], plugins, old.repo, old.app);
   // A sandbox runs in a clone of its own, which a linked worktree is not: a job continues in the form it started in.
   const clone = cloned(old);
   // A job's own clone keeps the origin URL it started with in its config, which its worker reads.
@@ -1202,7 +1328,11 @@ function statusOf(id: string, job: Job) {
 
 function stop(id: string) {
   const job = readJob<Job>(jobsDir(), id);
-  if (!running(job)) return { job: id, stopped: false, reason: 'the worker is not running' };
+  // A runner killed before its own cleanup leaves its App token in the job folder: it goes here too.
+  if (!running(job)) {
+    removeAppToken(join(jobsDir(), id));
+    return { job: id, stopped: false, reason: 'the worker is not running' };
+  }
   // Resume a paused group first so SIGTERM reaches it immediately instead of waiting for SIGKILL.
   signalGroup(job.pid, 'SIGCONT');
   signalGroup(job.pid, 'SIGTERM');
@@ -1210,6 +1340,8 @@ function stop(id: string) {
   const wait = new Int32Array(new SharedArrayBuffer(4));
   for (let i = 0; i < 20 && groupAlive(job.pid); i++) Atomics.wait(wait, 0, 0, 500);
   signalGroup(job.pid, 'SIGKILL');
+  // A runner the kill ended before its cleanup leaves its App token: a killed runner writes no more.
+  removeAppToken(join(jobsDir(), id));
   // The CLI of a container sandbox runs in its container, which no signal to the group reaches; the engine stops no paused container.
   const box = engineOf(job);
   if (!box) return { job: id, stopped: true };
@@ -1235,6 +1367,9 @@ function pauseContainers(job: Job, command: 'pause' | 'unpause') {
 function pause(id: string) {
   const job = readJob<Job>(jobsDir(), id);
   if (!running(job) || !signalGroup(job.pid, 'SIGSTOP')) return { job: id, paused: false, reason: 'the worker is not running' };
+  // The runner of a job with a GitHub App token, the group's leader, goes on alone: it only waits for the CLI and renews the token, which
+  // is then fresh when the worker resumes. A runner that ended meanwhile (ESRCH) leaves nothing to renew.
+  if ('app' in job && job.app) try { process.kill(job.pid, 'SIGCONT'); } catch { /* ended */ }
   return { job: id, paused: true, ...pauseContainers(job, 'pause') };
 }
 

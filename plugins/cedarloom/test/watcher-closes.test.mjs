@@ -28,6 +28,8 @@ case "$*" in
   "pr view 1 -R o/r --json number,"*) echo '{"number":1,"state":"OPEN","author":{"login":"me"},"body":"Fixes the parser.","headRefName":"feat/1-x","headRefOid":"abc","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
   "pr view 2 -R o/r --json number,"*) echo '{"number":2,"state":"OPEN","author":{"login":"me"},"body":"Fixes #5.","headRefName":"feat/2-x","headRefOid":"abc","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
   "pr view 3 -R o/r --json number,"*) echo '{"number":3,"state":"OPEN","author":{"login":"owner"},"body":"Mine.","headRefName":"feat/3-x","headRefOid":"abc","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
+  "pr view 4 -R o/r --json number,"*) echo '{"number":4,"state":"OPEN","author":{"login":"app/cedar-app"},"body":"Built by app.","headRefName":"feat/4-x","headRefOid":"abc","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
+  "pr view 5 -R o/r --json number,"*) echo '{"number":5,"state":"OPEN","author":{"login":"app/other-app"},"body":"Other bot.","headRefName":"feat/5-x","headRefOid":"abc","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
   "pr view 2 -R o/r --json closingIssuesReferences --jq "*) echo '[{"repo":"o/r","number":5}]' ;;
   "pr view "*" -R o/r --json closingIssuesReferences --jq "*) echo '[]' ;;
   "pr edit "*) cat > '${body}' ;;
@@ -68,6 +70,16 @@ test('watcher closing reference: a body that already closes the issue is left as
 test("watcher closing reference: another author's pull request is left as it is", () => {
   reset();
   assert.equal(closeLine('o/r', 3, 5, 'me'), null);
+  assert.deepEqual(edits(), []);
+});
+
+test('app bot counts as the owner: closeLine appends Closes for the configured App bot and leaves another bot alone', () => {
+  reset();
+  assert.notEqual(closeLine('o/r', 4, 9, 'me', 'cedar-app[bot]'), null);
+  assert.deepEqual(edits(), ['pr edit 4 -R o/r --body-file -']);
+  assert.equal(readFileSync(body, 'utf8'), 'Built by app.\n\nCloses o/r#9\n');
+  reset();
+  assert.equal(closeLine('o/r', 5, 9, 'me', 'cedar-app[bot]'), null);
   assert.deepEqual(edits(), []);
 });
 
