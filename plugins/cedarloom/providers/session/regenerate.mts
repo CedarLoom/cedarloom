@@ -13,7 +13,7 @@ import { OVERRIDE, SCRIPT as DEVCONTAINER } from '../sandbox/devcontainer.mts';
 import { git, jobContainers, program, regenerateSpec, RESULT, stopContainers, workerEnv } from './plain.mts';
 
 // Each command, the dev container's start and the gate stop after this long.
-const STEP = POINTS['followUp.conflict'].timeout * 60_000;
+const STEP = POINTS['followUp.conflict'].timeout * 1000;
 // The reason's length at most: the watcher logs it as one line.
 const REASON = 300;
 const engineEnv = () => engineVars(workerEnv());

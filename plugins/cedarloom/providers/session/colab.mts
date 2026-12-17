@@ -5,7 +5,7 @@
 // from the VM (zero tokens) and pushes the branch and opens/reuses the PR from the host with a fresh single-repository write token.
 // Usage: node colab.mts capabilities --agent <agent>
 //   | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> [--model <model>] [--effort <level>] [--session-name <name>] [--keep-session]
-//   | status <job> | stop <job> | cleanup <job> [--dry-run] [--salvage <folder>] | stop-session <session>
+//   | status <job> | stop <job> | cleanup <job> [--dry-run] [--salvage <folder>] | ensure-session <session> | stop-session <session>
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { closeSync, constants, copyFileSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -459,7 +459,7 @@ export function vmUnpackBundleScript({ branch, merge }: { branch: string; merge?
     'if os.path.islink(os.path.join(cl_dir, "brief.md")): raise RuntimeError("refused: repository .cedarloom/brief.md is a symlink")',
     'if os.path.islink(os.path.join(cl_dir, "result.json")): raise RuntimeError("refused: repository .cedarloom/result.json is a symlink")',
     'with open("/content/repo/.git/info/exclude", "a") as f:',
-    '  f.write("\\n/.cedarloom/brief.md\\n/.cedarloom/result.json\\n/.cedarloom/verdicts.jsonl\\n")',
+    '  f.write("\\n/.cedarloom/brief.md\\n/.cedarloom/result.json\\n/.cedarloom/verdicts.jsonl\\n/.cedarloom/points\\n")',
     '',
   ].join('\n');
 }
@@ -1318,6 +1318,44 @@ async function main(): Promise<number> {
     return 0;
   }
 
+  if (sub === 'ensure-session') {
+    const [session] = rest;
+    if (!session || !SESSION_NAME.test(session)) throw new Error('usage: ensure-session <session>');
+    const file = program('colab', env['PATH']);
+    if (!file) throw new Error('colab: the Colab CLI is not on PATH; install google-colab-cli');
+    resolveGitHubApp(env);
+    const colabConfig = sharedSessionConfig(root, session);
+    mkdirSync(dirname(colabConfig), { recursive: true, mode: 0o700 });
+    const callSync = (args: string[], ms: number) =>
+      execFileSync(file, ['--config', colabConfig, ...args], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: ms, killSignal: 'SIGKILL', maxBuffer: 1 << 24, windowsHide: true });
+    const listingSync = () => { try { return callSync(['sessions'], 15_000).trim(); } catch { return null; } };
+    const hasExactSession = (text: string, name: string) => text.split(/\r?\n/).some((line) => line.trim().split(/\s+/)[0] === name);
+    if (existsSync(colabConfig)) {
+      const current = listingSync();
+      if (current === null) throw new Error(`colab: could not verify existing session ${session}; colab sessions failed`);
+      if (hasExactSession(current, session)) {
+        console.log(JSON.stringify({ session, ready: true, reused: true }));
+        return 0;
+      }
+      try { unlinkSync(colabConfig); } catch { /* ignore */ }
+    }
+    const before = listingSync();
+    const errors: string[] = [];
+    for (const gpu of GPUS) {
+      try {
+        callSync(['new', '-s', session, '--gpu', gpu], 45_000);
+        console.log(JSON.stringify({ session, ready: true, reused: false, gpu }));
+        return 0;
+      } catch (e) {
+        errors.push(`${gpu}: ${failureLine(e, [])}`);
+        if (before === null || listingSync() !== before) {
+          throw new Error(`colab: no session started (${errors.join('; ')}), and ${before === null ? 'colab sessions was unreadable before it' : LEFT}`);
+        }
+      }
+    }
+    throw new Error(`colab: no session started (${errors.join('; ')})`);
+  }
+
   if (sub === 'stop-session') {
     const [session, configPath] = rest;
     if (!session || !SESSION_NAME.test(session)) throw new Error('usage: stop-session <session> [<colab-config>]');
@@ -1332,7 +1370,7 @@ async function main(): Promise<number> {
     return 0;
   }
 
-  throw new Error('usage: node colab.mts capabilities|start|status|stop|cleanup|stop-session ...');
+  throw new Error('usage: node colab.mts capabilities|start|status|stop|cleanup|ensure-session|stop-session ...');
 }
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };

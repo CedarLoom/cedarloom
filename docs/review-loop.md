@@ -18,7 +18,7 @@ The flows themselves: [Risk classes and flows](workflow.md).
 
 ## Reviewers
 
-1. **Brief**: each reviewer gets the same brief. It holds the task, its acceptance rows where it has them, the rules (`AGENTS.md`), the diff range, the repository's path and the findings format.
+1. **Brief**: each reviewer gets the same brief. It holds the task, its acceptance rows where it has them, the rules (`AGENTS.md`), the diff range, the repository's path and the findings format. `review.mts before` adds the context of the project's [`review.before`](watcher/config.md#flowpoints) steps to it first; at critical, a step that fails stops the review ([Reviewers](plugins/index.md#reviewers)).
 2. **Run**: independent reviewers run in parallel. A headless session, such as a worker, starts them as foreground subagents in one turn and never ends its turn while one runs: the session ends with the turn and stops them ([The plain provider](providers/session.md#the-plain-provider) resumes such a worker once).
    - A Claude reviewer is a fresh review subagent on the reviewer's model and effort. On the agents that have one ([Agents](plugins/index.md#agents)), its pass over the code is the built-in code review at level `high`, with a security review for a critical change only; it makes no second pass of its own unless its brief asks for one, as a critical brief does for security. Without an `origin` remote and no range in the brief, it skips the built-in review and makes the pass itself. Where the security review cannot cover the brief's range, the reviewer makes that pass itself and says so. An agent without the plugin's agents briefs a general subagent with the agent's lines.
    - Any other reviewer runs its run line in a new, empty temporary folder that holds the brief and then the diff in `review.txt`. The session runs all of them in one call, `review.mts run`, in the same turn as the subagents ([Reviewers](plugins/index.md#reviewers)). A `command` reviewer's run line pipes `review.txt` into `sh -c` with the command. A Claude Code or Codex candidate's run line gets `review.txt` as its stdin; an Antigravity one reads the file. Its output is its findings. The folder keeps the repository's own tool settings out of the run but is no sandbox: a `command` reviewer runs with your permissions.
@@ -76,6 +76,7 @@ The session checks each finding at its file and line before it acts.
 - A nit, a style preference, a "consider" or a rule from an outside style guide is not real.
 - Duplicates (the same defect at the same file and line) drop; the first reviewer's entry stays.
 - The session takes or rejects each finding with a one-line reason.
+- `review.mts findings` runs the project's [`review.findings`](watcher/config.md#flowpoints) steps on the findings taken: each may raise a finding to Important or Blocking, never lower one, and the session takes the raise.
 - The report and the pull request body list the findings taken and rejected, per reviewer.
 
 Example: a reviewer reports "the parser accepts an empty name". The session finds the check at the cited line, writes an input that passes it, and takes the finding. The session rejects a second finding, "consider a map instead of a switch", since it has no failure scenario.
@@ -91,6 +92,16 @@ Example: a reviewer reports "the parser accepts an empty name". The session find
 - A verdict or finding it did not verify by running or reading the code carries a confidence.
 - The recheck runs on the verifier ([Model map](plugins/index.md#model-map)).
 - A watcher follow-up worker runs one recheck on its own commits in place of this loop, on the agent file's model; a critical fix runs the critical flow instead ([Follow-ups](watcher/follow-ups.md#follow-ups)).
+
+## Verdict freshness
+
+Each review records a verdict on the tree it reviewed ([Reviewers](plugins/index.md#reviewers)). For a new head of the pull request, `core/verdict.mts` decides what that verdict is worth. It merges the default branch's moves since the review into the reviewed tree (`git merge-tree`, the review's merge base as the merge base) and compares the result with the head's tree. The merge and the comparison run without the tree's attributes and with fixed merge and diff settings, so neither a merge driver, the repository's git config nor its `.gitmodules` can change them; a repository with its own attributes file (`.git/info/attributes`) gets a review.
+
+- **carry**: the merge had no conflict and the trees are the same, so the head only merged the default branch. The verdict holds for the head.
+- **recheck**: some files differ, by a new commit or a conflict resolution. A recheck of those files suffices when every conflicted file is among them, their changed lines are at most `flow.recheckShare` (0.25 by default) of the pull request's changed lines, none of them is a sensitive path ([Sensitive paths](watcher/follow-ups.md#sensitive-paths)), and each is a text file whose mode stayed: a binary file, a mode change, a link or a submodule needs a review.
+- **review**: any other case, also at `flow.recheckShare` 0 and when the clone cannot read the reviewed tree or the head. The head needs a full review.
+
+A project config may only lower `flow.recheckShare` ([Keys](watcher/config.md#keys)).
 
 ## Once
 

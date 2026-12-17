@@ -2,7 +2,8 @@
 // a process-group timeout and output cap, extension settings on stdin, and JSON Schema validation on stdout.
 // These limits are not a sandbox: the process runs as the user with their files and network.
 import { spawn } from 'node:child_process';
-import { lstatSync, readdirSync, realpathSync } from 'node:fs';
+import { lstatSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import { devNull, tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { program } from '../core/git.mts';
 import { escaped } from '../watcher/policy.mjs';
@@ -22,6 +23,10 @@ export type RunOptions = {
   env?: NodeJS.ProcessEnv;
   hasInput?: boolean;
   input?: unknown;
+  // A flow point: runs the extension's check of that name, which must name the point, with input as its last argument.
+  point?: string;
+  // The key of the table row a row action acts on.
+  row?: string | number;
 };
 
 export type ProviderRunResult =
@@ -184,8 +189,8 @@ function readExtensionSettings(realStore: string, id: string, manifest: Record<s
   return out;
 }
 
-function buildScrubbedEnv(sourceEnv: NodeJS.ProcessEnv): Record<string, string> {
-  const env: Record<string, string> = {};
+function buildScrubbedEnv(sourceEnv: NodeJS.ProcessEnv, extra: Record<string, string> = {}): Record<string, string> {
+  const env: Record<string, string> = { ...extra };
   for (const name of EXT_ENV_ALLOWLIST) {
     const val = sourceEnv[name];
     if (val !== undefined) env[name] = val;
@@ -201,10 +206,10 @@ function spawnExtensionProcess(
   realProgram: string,
   args: string[],
   settings: Record<string, unknown>,
-  opts: { timeoutMs: number; maxOutputBytes: number; env: NodeJS.ProcessEnv },
+  opts: { timeoutMs: number; maxOutputBytes: number; env: NodeJS.ProcessEnv; extraEnv?: Record<string, string> },
 ): Promise<RawProcessResult> {
   return new Promise((resolveRun, rejectRun) => {
-    const env = buildScrubbedEnv(opts.env);
+    const env = buildScrubbedEnv(opts.env, opts.extraEnv);
     const child = spawn(realProgram, args, {
       cwd: realFolder,
       env,
@@ -305,6 +310,7 @@ export async function runExtensionCommand(store: string, id: string, commandName
 
   const { timeoutMs, maxOutputBytes, env, git } = resolveLimits(opts);
   const verified = verifyApprovedExtension(store, id, git);
+  if (opts.point !== undefined) return runCheck(verified, id, commandName, opts.point, opts, { timeoutMs, maxOutputBytes, env });
   const rawCommands = own(verified.manifest, 'commands');
   const rawActions = own(verified.manifest, 'actions');
   const commandEntry = Array.isArray(rawCommands)
@@ -334,9 +340,13 @@ export async function runExtensionCommand(store: string, id: string, commandName
 
   const extraArgs: string[] = [];
   const hasInput = opts.hasInput === true || opts.input !== undefined;
+  const rowColumn = kind === 'action' ? own(entry, 'row') : undefined;
   if (kind === 'command') {
     if (hasInput) throw new Error(`extension ${id} command ${commandName} takes no --input`);
+    if (opts.row !== undefined) throw new Error(`extension ${id} command ${commandName} takes no --row`);
   } else {
+    if (rowColumn === undefined && opts.row !== undefined) throw new Error(`extension ${id} action ${commandName} acts on no row`);
+    if (rowColumn !== undefined && opts.row === undefined) throw new Error(`extension ${id} action ${commandName} requires --row`);
     const inputSchema = own(entry, 'input');
     if (inputSchema === undefined) {
       if (hasInput) throw new Error(`extension ${id} action ${commandName} declares no input schema`);
@@ -351,12 +361,13 @@ export async function runExtensionCommand(store: string, id: string, commandName
       if (inErrors.length) {
         throw new Error(`extension ${id} action ${commandName} input failed schema:\n${inErrors.map((e) => `  ${e}`).join('\n')}`);
       }
-      const serialized = JSON.stringify(opts.input);
-      if (serialized === undefined) {
+      if (JSON.stringify(opts.input) === undefined) {
         throw new Error(`extension ${id} action ${commandName} input could not be serialized as JSON`);
       }
-      extraArgs.push(serialized);
+      // A row action gets its row key beside its input, in the same one JSON argument.
+      extraArgs.push(JSON.stringify(opts.row === undefined ? opts.input : { row: opts.row, input: opts.input }));
     }
+    if (inputSchema === undefined && opts.row !== undefined) extraArgs.push(JSON.stringify({ row: opts.row }));
   }
 
   const realProgram = verifyExecutableInFolder(verified.realFolder, verified.commit, verified.localGit, argv[0]!);
@@ -380,6 +391,37 @@ export async function runExtensionCommand(store: string, id: string, commandName
   if (errs.length) {
     throw new Error(`${label} output failed schema:\n${errs.map((e) => `  ${e}`).join('\n')}`);
   }
+  return parsed;
+}
+
+// Runs the check of an approved extension (verified) that names point, with input as its last argument, in a step environment: git
+// without the system or global config and gh with an empty config folder, so no token of this machine reaches it (core/point-step.mts).
+async function runCheck(verified: VerifiedWithStore, id: string, name: string, point: string, opts: RunOptions, limits: { timeoutMs: number; maxOutputBytes: number; env: NodeJS.ProcessEnv }): Promise<unknown> {
+  const rawChecks = own(verified.manifest, 'checks');
+  const entry = Array.isArray(rawChecks) ? rawChecks.find((c) => isObject(c) && own(c, 'name') === name) : undefined;
+  if (!isObject(entry)) throw new Error(`${id} has no check ${escaped(name)}`);
+  const points = own(entry, 'points');
+  if (!Array.isArray(points) || !points.includes(point)) throw new Error(`extension ${id} check ${name} does not run at ${escaped(point)}`);
+  const argv = own(entry, 'argv');
+  const outputSchema = own(entry, 'output');
+  if (!isStringArray(argv) || argv.length === 0 || !isObject(outputSchema)) throw new Error(`${id} check ${name} has an invalid manifest entry`);
+  const sErrors = schemaErrors(outputSchema);
+  if (sErrors.length) throw new Error(`extension ${id} check ${name} output schema is invalid:\n${sErrors.map((e) => `  ${e}`).join('\n')}`);
+  const serialized = JSON.stringify(opts.input);
+  if (serialized === undefined) throw new Error(`extension ${id} check ${name} takes --input`);
+  const realProgram = verifyExecutableInFolder(verified.realFolder, verified.commit, verified.localGit, argv[0]!);
+  const settings = readExtensionSettings(verified.realStore, id, verified.manifest);
+  const label = `extension ${id} check ${name}`;
+  const gh = mkdtempSync(join(tmpdir(), 'cedarloom-check-'));
+  let res: RawProcessResult;
+  try {
+    res = await spawnExtensionProcess(label, verified.realFolder, realProgram, [...argv.slice(1), serialized], settings, { ...limits, extraEnv: { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: devNull, GH_CONFIG_DIR: gh } });
+  } finally { rmSync(gh, { recursive: true, force: true }); }
+  if (res.signal !== null || res.code !== 0) throw new Error(`${label} failed (${res.signal ? `signal ${res.signal}` : `exit ${res.code}`})${res.stderr ? `: ${escaped(res.stderr)}` : ''}`);
+  let parsed: unknown;
+  try { parsed = JSON.parse(res.stdout); } catch (e) { throw new Error(`${label} output is not valid JSON: ${escaped((e as Error).message)}`); }
+  const errs = validateSchema(outputSchema, parsed);
+  if (errs.length) throw new Error(`${label} output failed schema:\n${errs.map((e) => `  ${e}`).join('\n')}`);
   return parsed;
 }
 

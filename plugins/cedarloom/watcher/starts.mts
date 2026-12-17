@@ -4,7 +4,8 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync }
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { pickAccount, type PickedAccount } from '../providers/accounts/contract.mts';
-import { runs, type Agent } from '../providers/agent/contract.mts';
+import { agent, runs, type Agent } from '../providers/agent/contract.mts';
+import { CONTAINER_SANDBOXES } from '../providers/sandbox/contract.mts';
 import { isExtensionProvider } from '../extensions/manifest.mts';
 import { parseCapabilities, type Capabilities } from '../providers/session/run.mts';
 import { approvedAgentPlugins } from '../extensions/plugins.mts';
@@ -12,6 +13,7 @@ import { budget, provider as registered } from '../core/registry.mts';
 import { RISKS, type Risk } from '../core/flow.mts';
 import { claudeProjects } from '../core/state.mts';
 import { roomOf, routed, unpaused, type Usage } from './account-usage.mts';
+import { nonColabCandidates, planColabRoutine, provisionColabRoutine, sessionProviderForJob, type AnyCandidate } from './colab-routing.mts';
 import { bucketKeyOf, pickModel } from './model-pick.mts';
 import { capacity, measure, readings as hostReadings, reserved } from './capacity.mts';
 import { escaped } from './policy.mjs';
@@ -180,15 +182,30 @@ function withOpen(build: Build, cfg: Config): Candidate[] {
   return [...build.candidates.slice(0, at), { agent: 'opencode', model: row.model }, ...build.candidates.slice(at)];
 }
 export function hostRoom(poll: Poll, role: Role) {
-  const { build, risk = role.critical ? 'critical' : 'elevated', claude = false, fix = false, critical = false, retry = false, judge = false } = role;
+  const { build, risk = role.critical ? 'critical' : 'elevated', session: repoSession, disallowColab = false, claude = false, fix = false, critical = false, retry = false, judge = false } = role;
   const alone = critical || retry;
   if (poll.machine.incident) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: 'machine incident', candidate: null, room: null, role };
   const { cfg, running } = poll;
   if (poll.redWaits.size && !fix) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: `the fix of red ${[...poll.redWaits].join(', ')} goes first`, candidate: null, room: null, role };
+  // Pure eligibility check (no VM started here): routine jobs prefer Colab while available; elevated and critical jobs never run
+  // on Colab. Actual `ensure-session` provisioning runs right before startWorker in resolveRoomBeforeStart().
+  const hasRunningColab = poll.jobs.some((j) => j.sessionProvider === 'colab' && !j.handled && running.has(live(j)));
+  const colabPlan = planColabRoutine({
+    risk,
+    candidates: build.candidates,
+    sessionProvider: repoSession ?? cfg.session,
+    pool: poll.colabPool,
+    hasRunningColabJob: hasRunningColab,
+    disallowColab: Boolean(disallowColab || claude || fix || critical || retry || judge),
+  });
+  if (colabPlan.eligible) {
+    return { limit: 1, fits: true, limitedBy: null, line: 'colab routine candidate eligible', candidate: colabPlan.candidate, colabPlan, room: null, role };
+  }
+  const hostedCandidates = nonColabCandidates(build.candidates);
   // An agent that refused a worker's start or work since the watcher started gets none (startWorker, continueLimited, cycle).
   // Per-risk build lists spread across every listed model of that risk level; a flat list keeps critical on the first candidate or
   // one within CRITICAL_MARGIN of it (withinMargin), and a retry keeps the first alone.
-  const pool = claude || (!judge && !runs('opencode', cfg.workerPermissionMode)) ? build.candidates : withOpen(build, cfg);
+  const pool = claude || (!judge && !runs('opencode', cfg.workerPermissionMode)) ? hostedCandidates : withOpen({ ...build, candidates: hostedCandidates }, cfg);
   const usable = pool.filter((c) => (claude ? c.agent === 'claude' : judge || runs(c.agent, cfg.workerPermissionMode)));
   const candidates = (retry ? usable.slice(0, 1) : critical && !build.byRisk ? criticalCandidates(usable) : usable).filter((c) => !poll.refused.has(c.agent));
   const refused = poll.refused.size ? `, as ${[...poll.refused].map(([agent, why]) => `${agent} (${why})`).join(', ')} refused a worker since the watcher started, until it restarts` : '';
@@ -202,7 +219,7 @@ export function hostRoom(poll: Poll, role: Role) {
   // The running workers on each agent. Jobs are kept in start order: a follow-up that replaced a stopped worker on the same pull
   // request counts under its own agent. A job that waits after its usage limit runs on no agent.
   const held = new Map<string, Agent>();
-  for (const j of poll.jobs) if (!j.handled && !j.limited && j.agent && running.has(live(j))) held.set(live(j), j.agent);
+  for (const j of poll.jobs) if (!j.handled && !j.limited && j.agent && j.sessionProvider !== 'colab' && running.has(live(j))) held.set(live(j), j.agent);
   const byAgent: Partial<Record<Agent, number>> = {};
   for (const h of held.values()) byAgent[h] = (byAgent[h] ?? 0) + 1;
   const now = Date.now();
@@ -213,7 +230,7 @@ export function hostRoom(poll: Poll, role: Role) {
   const hasFable = candidates.some((c) => c.agent === 'claude' && c.model.toLowerCase() === 'fable');
   if (build.byRisk || hasFable) {
     const allowed = candidates.filter((c) => quiet(c.agent) <= now);
-    const levelsMap = Object.fromEntries(RISKS.map((r) => [r, r === risk ? allowed : (cfg.models.levels?.build[r]?.candidates ?? [])])) as Record<Risk, Candidate[]>;
+    const levelsMap = Object.fromEntries(RISKS.map((r) => [r, r === risk ? allowed : nonColabCandidates(cfg.models.levels?.build[r]?.candidates ?? [])])) as Record<Risk, Candidate[]>;
     const runningMap: Partial<Record<Agent, Record<string, number>>> = {};
     for (const a of agentsToMeasure) runningMap[a] = runningByAccount(poll, a);
     const picked = pickModel({ risk, levels: levelsMap, usage: measured.usage, lines: cfg.usage.lines, paused, fableFallback: fallback ?? 'wait', started: poll.started as Record<string, number>, runningByAccount: runningMap, now });
@@ -231,6 +248,31 @@ export function hostRoom(poll: Poll, role: Role) {
   const decision = capacity({ folder: DIR, working: running.size, byAgent, lines: cfg.usage.lines, diskFloor: DISK_FLOOR, candidates: order, jobs }, { ...measured, config });
   return { ...decision, room: decision.candidate ? roomOf(measured.usage, decision.candidate) : null, role, usage: measured.usage };
 }
+// Called right before startWorker (after scope, label, trust, regenerate and fresh risk checks pass) to provision the planned Colab
+// session or fall back immediately to the routine level's next non-Colab model if `colab new` fails or no GPU is free.
+export function resolveRoomBeforeStart(poll: Poll, room: ReturnType<typeof hostRoom>, role: Role): { fits: boolean; line: string; candidate: AnyCandidate | null; role: Role; usage?: Usage; colabSession?: string } {
+  if (!('colabPlan' in room) || !room.colabPlan) return room;
+  if (role.risk !== 'routine' || role.disallowColab) {
+    return admitted(poll, { ...role, disallowColab: true });
+  }
+  const provisioned = provisionColabRoutine({
+    plan: room.colabPlan,
+    pool: poll.colabPool,
+    ensureSession: (sessionName) => {
+      try {
+        const out = provider('colab', 'ensure-session', sessionName) as { session?: string; reused?: boolean };
+        return { ok: true, session: out.session ?? sessionName, reused: Boolean(out.reused) };
+      } catch (e) {
+        log(`colab: session ${sessionName} unavailable, falling back to next routine model: ${message(e)}`, 'warn');
+        return { ok: false, reason: message(e) };
+      }
+    },
+  });
+  if (provisioned.ok) {
+    return { fits: true, line: 'colab routine session ready', candidate: provisioned.candidate, colabSession: provisioned.session, role };
+  }
+  return admitted(poll, { ...role, disallowColab: true });
+}
 // Capabilities per session provider and agent, read once per watcher run; a provider that does not answer fails its starts.
 const capabilities = new Map<string, Capabilities>();
 export function capabilitiesOf(name: string, agent: Agent): Capabilities {
@@ -246,7 +288,7 @@ export function capabilitiesOf(name: string, agent: Agent): Capabilities {
   }
 }
 // The worker options of a start or continue: --permission-mode only when the provider's capabilities allow it.
-export const workerArgs = (candidate: Candidate, mode: string, caps: Capabilities) => ['--agent', candidate.agent, ...(caps.permissionMode ? ['--permission-mode', mode] : []), '--model', candidate.model, ...(candidate.effort === undefined ? [] : ['--effort', candidate.effort])];
+export const workerArgs = (candidate: AnyCandidate, mode: string, caps: Capabilities) => ['--agent', candidate.agent, ...(caps.permissionMode ? ['--permission-mode', mode] : []), '--model', candidate.model, ...(candidate.effort === undefined ? [] : ['--effort', candidate.effort])];
 // The --plugins option of a start or continue: verified agent plugin folders from approved extensions, or none where capabilities disallow it.
 export function pluginArgs(caps: Capabilities): string[] {
   if (!caps.plugins) return [];
@@ -286,6 +328,8 @@ export const accountArgs = (picked: PickedAccount | null) => (picked && !picked.
 // capped run's, so its recheck also reads the commits that run pushed before its own review. merge: the base commit a conflict's new
 // worktree would start mid-merge of, which continue does not merge in.
 const continuesCapped = (branch: string, capped: Pick<Job, 'head' | 'waitedOut'>, merge?: { base: string; commit: string }) => `## ${capped.waitedOut ? 'Set-aside' : 'Capped'} run\n\nYou do not run at \`origin/${branch}\`: you continue in the worktree of the earlier run on this pull request, which the watcher ${capped.waitedOut ? 'set aside past its wait limit' : 'stopped at its usage cap'}. It holds that run's commits not yet pushed and its uncommitted edits, and may be behind \`origin/${branch}\`, which the watcher fetched. Keep that work: finish and commit it, merge \`origin/${branch}\` in when it moved (never rebase), and go on with the steps above. ${merge ? `The watcher merged nothing into this worktree, so it need not be mid-merge as the Merge conflict step says, and that step's "merge nothing more" does not hold for this one merge: once that run's work is committed, merge ${merge.commit} (\`origin/${merge.base}\`) in when \`git merge-base --is-ancestor ${merge.commit} HEAD\` fails, resolve its conflicts and commit the merge as that step says. The files under Merge conflicts come from \`origin/${branch}\`, not this worktree: take this merge's conflicts from \`git status\`. ` : ''}${capped.head ? `Your start head is ${capped.head}, the earlier run's.` : 'Your start head stays the one the steps name.'}`;
+// The experimental container sandbox lines this watcher process logged, once each.
+const experimentalSandboxLogged = new Set<string>();
 // Starts a worker through the user config's session provider with text and its limits (limitsBlock) as its brief, passing the start
 // options the provider's capabilities allow (permissionMode, terminalCommand, worktreesBesideClone, plugins) on the build candidate admitted() picked (room), and records it with its
 // agent, role and own usage caps in jobs.json; the brief names the caps in force, the owner's cap of its task applied (caps.mts). With
@@ -293,7 +337,7 @@ const continuesCapped = (branch: string, capped: Pick<Job, 'head' | 'waitedOut'>
 // its brief; a continue that fails (a provider without it, say), other than a refusal (exit 3), is logged and the worker starts from
 // origin, while the capped run keeps its worktree. merge: the commit of origin's base branch that the provider's start merges into the
 // new worktree (--merge); a continued run merges it in itself.
-export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'sessionProvider'>, base: string | undefined, { candidate, role, usage }: { candidate: Candidate | null; role: Role; usage?: Usage }, poll: Poll, capped: Job | null = null, merge?: { base: string; commit: string }): Job {
+export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'sessionProvider'>, base: string | undefined, { candidate, role, usage, colabSession }: { candidate: AnyCandidate | null; role: Role; usage?: Usage; colabSession?: string }, poll: Poll, capped: Job | null = null, merge?: { base: string; commit: string }): Job {
   if (!candidate) throw new Error('no build candidate has room');
   mkdirSync(join(DIR, 'briefs'), { recursive: true, mode: 0o700 });
   const file = join(DIR, 'briefs', `${job.repo.replace('/', '-')}-${job.branch.replaceAll('/', '-')}.md`);
@@ -311,12 +355,12 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
   write(capped);
   try {
     const { terminalCommand, worktreesBesideClone } = poll.cfg;
-    let sessionProvider = sessionOf(poll.cfg.watch, job.repo, poll.cfg.session);
+    let sessionProvider = sessionProviderForJob(sessionOf(poll.cfg.watch, job.repo, poll.cfg.session), colabSession);
     // A session tree first sampled from here on can be this worker's (reserved).
     const begun = Date.now();
     let started: { job: string; worktree?: unknown; head?: string } | null = null;
     let picked: PickedAccount | null = null;
-    if (capped) {
+    if (capped && !colabSession) {
       let cappedCaps: Capabilities | null = null;
       try {
         cappedCaps = capabilitiesOf(capped.sessionProvider, candidate.agent);
@@ -345,13 +389,20 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
     }
     if (!started) {
       const caps = capabilitiesOf(sessionProvider, candidate.agent);
-      picked = pickedAccountOf(poll, candidate, usage, caps);
+      picked = sessionProvider === 'colab' ? null : pickedAccountOf(poll, candidate, usage, caps);
+      const colabArgs = colabSession ? ['--session-name', colabSession, '--keep-session'] : [];
+      const effectiveSandbox = sessionProvider === 'colab' ? 'none' : poll.cfg.sandbox;
       started = provider(sessionProvider, 'start', '--repo', clone, '--branch', job.branch, ...(base === undefined ? [] : ['--base', base]), ...(merge === undefined ? [] : ['--merge', merge.commit]), '--brief-file', file, ...workerArgs(candidate, poll.cfg.workerPermissionMode, caps),
+        ...colabArgs,
         ...(caps.terminalCommand && terminalCommand ? ['--terminal-command', JSON.stringify(terminalCommand)] : []),
         ...(caps.worktreesBesideClone && worktreesBesideClone ? ['--worktrees-beside-clone'] : []),
-        ...pluginArgs(caps), ...accountArgs(picked), ...sandboxArgs(sessionProvider, poll.cfg.sandbox)) as { job: string; worktree?: unknown };
+        ...pluginArgs(caps), ...accountArgs(picked), ...sandboxArgs(sessionProvider, effectiveSandbox)) as { job: string; worktree?: unknown };
     }
-    const record: Job = { ...job, job: started.job, sessionProvider, agent: candidate.agent, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), ...(picked ? { account: picked.id } : {}), role, started: new Date().toISOString(), version: VERSION, ...(Object.keys(caps).length ? { caps } : {}), ...(stall === undefined ? {} : { stall }), ...(overrides(owner, on) ? { overridden: true as const } : {}), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}), ...(started.head === undefined ? {} : { head: started.head }) };
+    if (sessionProvider === 'plain' && CONTAINER_SANDBOXES.includes(poll.cfg.sandbox) && agent(candidate.agent).token?.experimental) {
+      const marked = `${poll.cfg.sandbox}: ${candidate.agent} workers in a container sandbox are experimental, untested live to a commit`;
+      if (!experimentalSandboxLogged.has(marked)) { log(marked, 'warn'); experimentalSandboxLogged.add(marked); }
+    }
+    const record: Job = { ...job, job: started.job, sessionProvider, ...(colabSession ? { colabSession } : {}), agent: candidate.agent, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), ...(picked ? { account: picked.id } : {}), role, started: new Date().toISOString(), version: VERSION, ...(Object.keys(caps).length ? { caps } : {}), ...(stall === undefined ? {} : { stall }), ...(overrides(owner, on) ? { overridden: true as const } : {}), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}), ...(started.head === undefined ? {} : { head: started.head }) };
     if (capped?.waitedOut) {
       if (!commitWaitedOutContinuation(poll.jobs, capped, record, () => { capped.handled = true; endWaits(capped, Date.now()); })) {
         delete capped.continued;
@@ -368,15 +419,18 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
       poll.jobs.push(record);
       writeJobs(poll.jobs);
     }
+    if (colabSession) poll.colabPool.activeJob = record.job;
     poll.started[candidate.agent] = (poll.started[candidate.agent] ?? 0) + 1;
-    const bucket = bucketKeyOf(usage ?? { state: 'off', why: '' }, candidate);
-    if (bucket !== candidate.agent) poll.started[bucket] = (poll.started[bucket] ?? 0) + 1;
+    if (sessionProvider !== 'colab') {
+      const bucket = bucketKeyOf(usage ?? { state: 'off', why: '' }, candidate);
+      if (bucket !== candidate.agent) poll.started[bucket] = (poll.started[bucket] ?? 0) + 1;
+    }
     reserved(DIR, begun, record.job);
     runStarted(record, kindOf(record), poll.jobs);
     return record;
   } catch (e) {
     // Exit 3: the agent refused the worker's mode for its account, its CLI's version or a start without the CedarLoom hooks, or the sandbox cannot run it. The next start takes the next candidate; no attempt was counted.
-    if ((e as { status?: unknown }).status === 3) poll.refused.set(candidate.agent, message(e));
+    if ((e as { status?: unknown }).status === 3 && !colabSession) poll.refused.set(candidate.agent, message(e));
     throw e;
   } finally {
     rmSync(file, { force: true });

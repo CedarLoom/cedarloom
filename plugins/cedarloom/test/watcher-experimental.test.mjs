@@ -30,7 +30,7 @@ if (realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url
   const args = process.argv.slice(2);
   appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');
   const [cmd, id] = args;
-  console.log(JSON.stringify(cmd === 'start' || cmd === 'continue' ? { job: 'started', worktree: '/w/started' } : cmd === 'status' ? { job: id, status: 'running', result: null, worktree: '/w/' + id } : { job: id, stopped: true, removed: true, kept: [] }));
+  console.log(JSON.stringify(cmd === 'capabilities' ? { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: false, account: false } : cmd === 'start' || cmd === 'continue' ? { job: 'started', worktree: '/w/started' } : cmd === 'status' ? { job: id, status: 'running', result: null, worktree: '/w/' + id } : { job: id, stopped: true, removed: true, kept: [] }));
 }
 `);
 // The copy's GitHub issue provider is experimental.
@@ -102,4 +102,22 @@ test('watcher experimental: a repository with an experimental provider is logged
   const marked = lines.filter((l) => l.includes('o/a') && l.includes('experimental'));
   assert.equal(marked.length, 1, lines.join('\n'));
   assert.match(marked[0], /issues github/);
+});
+
+test('watcher experimental: starting an Antigravity worker in a container sandbox logs once per watcher process', () => {
+  writeFileSync(red, '1');
+  writeFileSync(userConfig, JSON.stringify({
+    ...settings,
+    sandbox: 'podman',
+    workerPermissionMode: 'auto',
+    models: { build: [{ agent: 'antigravity', model: 'gemini-4-neon-high' }] },
+    watch: { repos: { 'o/a': { path: clone } } },
+  }));
+  const first = poll([]);
+  const second = poll([]);
+  assert.equal(first.length, 1, lines.join('\n'));
+  assert.equal(second.length, 1, lines.join('\n'));
+  const marked = lines.filter((l) => l.includes('podman:') && l.includes('antigravity') && l.includes('experimental'));
+  assert.equal(marked.length, 1, lines.join('\n'));
+  assert.match(marked[0], /\bwarn\b.*podman: antigravity workers in a container sandbox are experimental, untested live to a commit/);
 });
