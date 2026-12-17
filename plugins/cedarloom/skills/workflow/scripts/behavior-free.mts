@@ -1,34 +1,44 @@
 // Usage: node behavior-free.mts [--changed <base>]
-// Run in the task branch's checkout. Exit 0 when the branch's change is behavior-free: every file it changes, committed, uncommitted
-// or untracked, is prose (.md, .mdx, .markdown, .txt, .rst, .adoc) that nothing runs or reads. Prose that steers agents or tools
-// is not: a file under a skills, agents, commands, references, instructions, rules, prompts, templates, .claude, .github or other
-// agent folder, an AGENTS.md, CLAUDE.md, GEMINI.md or SKILL.md, a changelog or release notes, a path under the config's sensitivePaths,
-// and a file whose name the repository's other files name, as code or a template reading it would. Exit 1 with the first such file
-// otherwise, or when nothing changed. Compares with --changed <base>, else the merge base with origin's default branch, fetched.
-// Exit 2 on a usage error or a failed git call. A routine change it passes skips the review (skills/workflow/SKILL.md, builtin/default).
-import { realpathSync } from 'node:fs';
-import { extname } from 'node:path';
+// Run in the task branch's checkout. Exit 0 when the branch's change is behavior-free: every file it changes, committed, staged,
+// unstaged or untracked, is a plain prose file (.md, .markdown, .rst, .adoc, mode 100644, not binary) that nothing follows, runs or
+// reads. Not so: text agents or tools follow (a path the merge gate keeps for the owner, a skills, agents, commands, references,
+// instructions, rules, prompts, templates, hooks, scorers or agent tool folder, an AGENTS, CLAUDE, GEMINI or SKILL file in any variant,
+// a changelog or release notes), a path under the config's sensitivePaths, each also through the checkout's links, and a file another
+// file names unless that one is plain prose too. Exit 1 with the first such file otherwise, or when nothing changed. Compares with
+// --changed <base>, an ancestor of HEAD, else the one merge base with origin's default branch, fetched. Exit 2 on a usage error, a
+// base that is no ancestor or several merge bases, or a failed git call. A flow step maps exit 0 to approved, 1 to ok and 2 to fail.
+// The verdict holds as far as the checkout does: a runner that must hold against the worker passes a base it read from the provider.
+// A routine change it passes skips the review (skills/workflow/SKILL.md, builtin/default).
+import { lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveConfig } from '../../../core/config.mts';
 import { hookFreeGit } from '../../../core/git.mts';
 import { help } from '../../../core/help.mts';
+import { ownerOnly, unsafe } from '../../../watcher/merge-checks.mjs';
+import { escaped, OWNER_ONLY, OWNER_ONLY_NAMES } from '../../../watcher/policy.mjs';
 
-const PROSE = new Set(['.md', '.mdx', '.markdown', '.txt', '.rst', '.adoc']);
-// Folders whose text agents or tools follow, matched as any segment of the path, case ignored.
-const STEERING_FOLDERS = new Set(['skills', 'agents', 'commands', 'references', 'instructions', 'rules', 'prompts', 'templates', 'hooks', '.claude', '.github', '.gitlab', '.gemini', '.codex', '.cursor', '.opencode', '.agents', '.cedarloom']);
-const STEERING_NAMES = /^(?:agents|claude|gemini|skill|copilot-instructions)\.md$|^(?:changelog|changes|history|release[-_ ]?notes|releases?)(?:\.[a-z]+)?$/i;
+const PROSE = new Set(['.md', '.markdown', '.rst', '.adoc']);
+// Path segments whose text agents or tools follow, beside the merge gate's own: compared folded, as the merge gate compares them.
+const STEERING_NAMES = [...OWNER_ONLY_NAMES, 'skills', 'agents', 'commands', 'references', 'instructions', 'rules', 'prompts', 'templates', 'hooks', 'scorers', '.github', '.gitlab', '.gitea', '.forgejo', '.windsurf', '.cline', '.clinerules', '.roo', '.copilot', '.aider', '.continue', '.kiro', '.junie', 'agents.md', 'agents.override.md', 'claude.md', 'claude.local.md', 'gemini.md', 'skill.md', 'copilot-instructions.md'];
+// Instruction and release text by file name, in any variant: AGENTS.override.md, CLAUDE.local.md, CHANGELOG-2026.md, release-notes-1.0.md.
+const STEERING_FILE = /^(?:agents|claude|gemini|skill|copilot-instructions)(?:[.-][^/]*)?\.[a-z]+$|^(?:changelog|changes|history|news|release[-_ ]?notes|releases?)(?:[-_. ][^/]*)?$/i;
 
 const isProse = (path: string) => PROSE.has(extname(path).toLowerCase());
+const fileName = (path: string) => path.normalize('NFKC').split('/').at(-1) ?? '';
+type Tree = [string, () => string][];
 
-// Why path, a prose file the change touches, is not behavior-free, or null. named: whether another file of the repository names it.
-export function steers(path: string, sensitivePaths: readonly string[], named: (name: string) => boolean): string | null {
+// Whether path is text agents or tools follow, or under sensitivePaths, also through the links of tree ([path, read] pairs).
+function follows(path: string, sensitivePaths: readonly string[], tree: Tree): boolean {
+  return STEERING_FILE.test(fileName(path)) || ownerOnly({ merge: { ownerOnlyPaths: [...OWNER_ONLY, ...sensitivePaths], ownerOnlyNames: STEERING_NAMES } }, [path], tree).length > 0;
+}
+
+// Why path, a file the change touches, is not behavior-free, or null. named: whether a file other than plain prose names it.
+export function steers(path: string, sensitivePaths: readonly string[], named: (name: string) => boolean, tree: Tree = []): string | null {
+  if (unsafe([path]).length || path.includes('\\') || path.split('/').some((s) => s === '' || s === '.' || s === '..')) return 'a path no command could quote';
   if (!isProse(path)) return 'not a prose file';
-  const segments = path.split('/');
-  if (segments.slice(0, -1).some((s) => STEERING_FOLDERS.has(s.toLowerCase()))) return 'in a folder agents or tools follow';
-  const name = segments.at(-1) ?? '';
-  if (STEERING_NAMES.test(name)) return 'instructions, a changelog or release notes';
-  if (sensitivePaths.some((p) => { const at = p.replace(/\/$/, ''); return path === at || path.startsWith(`${at}/`); })) return 'under sensitivePaths';
-  if (named(name)) return 'named by another file of the repository, which may read it';
+  if (follows(path, sensitivePaths, tree)) return 'text agents or tools follow, or under sensitivePaths';
+  if (named(fileName(path))) return 'named by another file of the repository, which may read it';
   return null;
 }
 
@@ -36,32 +46,64 @@ function main(args: string[]): number {
   const given = args[0] === '--changed' && args.length === 2 && args[1] && !args[1].startsWith('-') ? args[1] : undefined;
   if (args.length && !given) { console.error('usage: node behavior-free.mts [--changed <base>]'); return 2; }
   // Literal pathspecs: a changed file named like pathspec magic means itself.
-  const git = hookFreeGit(process.cwd(), undefined, 120_000, { GIT_LITERAL_PATHSPECS: '1' });
-  const top = git('rev-parse', '--show-toplevel').trim();
-  const at = hookFreeGit(top, undefined, 120_000, { GIT_LITERAL_PATHSPECS: '1' });
-  if (!given) at('fetch', '--quiet', 'origin', 'HEAD');
-  const base = at('merge-base', 'HEAD', given ?? 'FETCH_HEAD').trim();
-  // Both sides of a rename or copy count: --no-renames lists them as a deletion and an addition.
-  const files = [...new Set([...at('diff', '--name-only', '-z', '--no-renames', base).split('\0'), ...at('ls-files', '-z', '--others', '--exclude-standard').split('\0')].filter(Boolean))];
-  if (!files.length) { console.log('no change'); return 1; }
+  const top = hookFreeGit(process.cwd(), undefined, 120_000)('rev-parse', '--show-toplevel').replace(/\n$/, '');
+  const git = hookFreeGit(top, undefined, 120_000, { GIT_LITERAL_PATHSPECS: '1' });
+  let base: string;
+  if (given) {
+    base = git('rev-parse', '--verify', '--quiet', `${given}^{commit}`).trim();
+    try { git('merge-base', '--is-ancestor', base, 'HEAD'); } catch { throw new Error(`${given} is not an ancestor of HEAD`); }
+  } else {
+    git('fetch', '--quiet', 'origin', 'HEAD');
+    const bases = git('merge-base', '--all', 'HEAD', 'FETCH_HEAD').trim().split('\n').filter(Boolean);
+    if (bases.length !== 1) throw new Error(`HEAD and origin's default branch have ${bases.length} merge bases; pass --changed <base>`);
+    base = bases[0] as string;
+  }
+
+  // Each file the branch changes against base, committed, staged or in the working tree, with the first reason its kind gives.
+  const why = new Map<string, string | null>();
+  const note = (path: string, reason: string | null) => { if (!why.get(path)) why.set(path, reason); };
+  for (const range of [[base, 'HEAD'], ['--cached', base], [base]]) {
+    const raw = git('diff', '--raw', '-z', '--no-renames', '--no-ext-diff', ...range).split('\0');
+    for (let i = 0; i + 1 < raw.length; i += 2) {
+      const [oldMode = '', newMode = ''] = (raw[i] ?? '').slice(1).split(' ');
+      note(raw[i + 1] ?? '', [oldMode, newMode].every((m) => m === '000000' || m === '100644') ? null : `not a plain file (mode ${oldMode} to ${newMode})`);
+    }
+    for (const line of git('diff', '--numstat', '-z', '--no-renames', '--no-ext-diff', ...range).split('\0')) {
+      const [added, , path] = line.split('\t');
+      if (path) note(path, added === '-' ? 'a binary file' : null);
+    }
+  }
+  for (const path of git('ls-files', '-z', '--others', '--exclude-standard').split('\0').filter(Boolean)) {
+    const stat = path.endsWith('/') ? undefined : lstatSync(join(top, path));
+    note(path, !stat?.isFile() ? 'not a plain file' : stat.mode & 0o111 ? 'an executable file' : readFileSync(join(top, path)).includes(0) ? 'a binary file' : null);
+  }
+  why.delete('');
+  if (!why.size) { console.log('no change'); return 1; }
+
   const { sensitivePaths } = resolveConfig({ project: top });
+  // The checkout's links, read only when a lookup passes one.
+  const tree: Tree = git('ls-files', '-s', '-z').split('\0').filter((e) => e.startsWith('120000 ')).map((e) => {
+    const [meta = '', path = ''] = e.split('\t');
+    return [path, () => git('cat-file', 'blob', meta.split(' ')[1] ?? '')];
+  });
+  // shortcut: a name another file builds, globs or holds in a binary file is missed; a case seen in a repository asks for a manifest of read files.
   const named = (name: string) => {
     let out = '';
-    try { out = at('grep', '--untracked', '-I', '-l', '-z', '-i', '-F', '-e', name); } catch (e) { if ((e as { status?: number }).status !== 1) throw e; }
-    return out.split('\0').some((f) => f && !isProse(f));
+    try { out = git('grep', '--untracked', '-I', '-l', '-z', '-i', '-F', '-e', name); } catch (e) { if ((e as { status?: number }).status !== 1) throw e; }
+    return out.split('\0').some((f) => f && (!isProse(f) || follows(f, sensitivePaths, tree)));
   };
-  for (const file of files) {
-    const why = steers(file, sensitivePaths, named);
-    if (why) { console.log(`${file}: ${why}`); return 1; }
+  for (const [path, kind] of why) {
+    const reason = kind ?? steers(path, sensitivePaths, named, tree);
+    if (reason) { console.log(`${escaped(path)}: ${reason}`); return 1; }
   }
-  console.log(`behavior-free: ${files.length} prose file${files.length === 1 ? '' : 's'}`);
+  console.log(`behavior-free: ${why.size} prose file${why.size === 1 ? '' : 's'}`);
   return 0;
 }
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
   try { process.exitCode = main(process.argv.slice(2)); } catch (e) {
-    console.error(String((e as { stderr?: unknown }).stderr || (e as Error).message).trim());
+    console.error(escaped(String((e as { stderr?: unknown }).stderr || (e as Error).message).trim()));
     process.exitCode = 2;
   }
 }

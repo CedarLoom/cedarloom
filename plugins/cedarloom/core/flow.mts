@@ -862,6 +862,17 @@ export function stepAt(step: FlowStep, risk: Risk, gate: Gate): FlowStep {
   return kept ? step : { ...step, transitions: { ...step.transitions, approved: step.transitions.ok } };
 }
 
+// The steps a run of risk under floor follows, as stepAt gives them, in parallel branches too. Without a risk class, no approved outcome
+// skips a recheck or a review.
+export function templateAt(template: FlowTemplate, risk: Risk | undefined, floor: FlowFloor = FLOW): FlowTemplate {
+  const gate = risk === undefined ? FLOW.gates.critical : effectiveGateFor(template, risk, floor);
+  const at = (steps: readonly FlowStep[]): FlowStep[] => steps.map((s) => {
+    const step = stepAt(s, risk ?? 'critical', gate);
+    return step.kind === 'parallel' ? { ...step, branches: step.branches.map((b) => ({ ...b, steps: at(b.steps) })) } : step;
+  });
+  return { ...template, steps: at(template.steps) };
+}
+
 // The gate of risk a run of template gets under floor, the config's flow.gates. A template may only tighten it: a looser value, or routine
 // and elevated fix rounds other than the config's, is refused.
 export function effectiveGateFor(template: FlowTemplate, risk: Risk, floor: FlowFloor): Gate {
@@ -1041,7 +1052,8 @@ function verifyGraphDominance(
       // never as a recheck or a review before a fix.
       const review = checkpointEdgeFor(w.id, false, ['review']);
       const verdict = branchPath === null && skipsReview(risk, gate);
-      const reviewOrVerdict = (from: FlowStep, outcome: TransitionOutcome) => review(from, outcome) || (verdict && isBehaviorFree(from) && outcome === 'approved');
+      // The verdict needs an ok outcome beside it, for a change it does not pass.
+      const reviewOrVerdict = (from: FlowStep, outcome: TransitionOutcome) => review(from, outcome) || (verdict && isBehaviorFree(from) && outcome === 'approved' && from.kind !== 'terminal' && from.transitions.ok !== undefined);
       if (gate.review > 0 && canReach(byId, w.id, isEnd, undefined, reviewOrVerdict)) {
         throw new FlowValidationError(`${where}: workspace step ${w.id} can reach a ${endLabel} terminal without a passing fresh read-only review step`);
       }

@@ -37,7 +37,7 @@ In depth: [The risk line](../../docs/workflow.md#the-risk-line)
 
 The session you talk to plans, builds and fixes the change itself. Checks go to helper agents: subagents that start without your session's history and judge the work only by what they can read in the code.
 
-- **Default flow** (routine and elevated): one review, then one fix round, re-reviewed by the reviewers that raised its findings when it fixed a Blocking one, then the pull request. The session ends once the pull request is open: the watcher's follow-ups take over red checks and review threads. Findings left over: a Blocking one keeps the pull request open for you, an Important one becomes a follow-up issue, and nits are dropped. A change with no behavior (docs, comments, renames) skips the review.
+- **Default flow** (routine and elevated): one review, then one fix round, re-reviewed by the reviewers that raised its findings when it fixed a Blocking one, then the pull request. The session ends once the pull request is open: the watcher's follow-ups take over red checks and review threads. Findings left over: a Blocking one keeps the pull request open for you, an Important one becomes a follow-up issue, and nits are dropped. A routine change of plain docs text that nothing reads, as a script decides, skips the review; comments and renames keep it.
 - **Critical flow**: a spec with an acceptance table; after the build, one completion check where the review marks each row met or not met, with up to 2 rounds and a security review.
 
 These are the defaults of the `flow` key ([Settings](/settings#flow)); a repository's `cedarloom.json` may only tighten them.

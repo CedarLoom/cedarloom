@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { BUILTIN_TEMPLATES, FLOW, validateFlowTemplate } from '../core/flow.mts';
 import { compileFlow } from '../core/flow-plan.mts';
+import { executeFlow } from '../core/flow-exec.mts';
 
 const TERMINALS = ['merged', 'stopped', 'failed', 'escalated'];
 const FLOWS = new URL('../skills/workflow/assets/flows/', import.meta.url);
@@ -113,6 +114,8 @@ test('default flow: a template only tightens the config and must keep its plan u
   assert.throws(() => compileFlow(withBehavior({ approved: 'gate', ok: 'gate', fail: 'review' }), FLOW, 'routine'), /workspace step build can reach a shipping terminal without a passing fresh read-only review step/);
   assert.throws(() => compileFlow(withBehavior({ approved: 'gate', ok: 'review', fail: 'gate' }), FLOW, 'routine'), /without a passing fresh read-only review step/);
   assert.throws(() => compileFlow(withBehavior({ approved: 'gate', ok: 'review', fail: 'review' }, 'wait-checks'), FLOW, 'routine'), /without a passing fresh read-only review step/);
+  // Without an ok outcome beside it, a change the script does not pass would have no way on.
+  assert.throws(() => compileFlow(withBehavior({ approved: 'gate', fail: 'review' }), FLOW, 'routine'), /without a passing fresh read-only review step/);
   assert.throws(() => compileFlow(withFix({ ok: 'behavior', approved: 'stale-again', fail: 'failed' }), FLOW, 'routine'), /fix step fix can reach a shipping terminal without a read-only recheck step/);
   // Elsewhere the verdict skips nothing: its approved outcome leads to the review, so the step drops.
   for (const [risk, flow] of [['elevated', FLOW], ['critical', FLOW], ['routine', flowWith({ routine: { securityReview: true } })]]) {
@@ -121,4 +124,62 @@ test('default flow: a template only tightens the config and must keep its plan u
   // A plan whose fix rounds skip the gate breaks the dominance rule.
   const ungated = { ...DEFAULT, steps: DEFAULT.steps.map((s) => (s.id === 'recheck' ? { ...s, transitions: { ...s.transitions, approved: 'merged' } } : s)) };
   assert.throws(() => compileFlow(ungated, FLOW, 'routine'), /dominance \(routine\)/);
+});
+
+test('default flow: a run follows the steps of its risk class, so the verdict skips a review only at routine', async () => {
+  const raw = JSON.parse(readFileSync(new URL('default.flow.json', FLOWS), 'utf8'));
+  const OUTCOME = { classify: 'ok', build: 'ok', stale: 'ok', behavior: 'approved', 'stale-again': 'ok', review: 'approved', security: 'approved', gate: 'approved', merge: 'approved' };
+  const path = async (risk) => {
+    const ran = [];
+    const result = await executeFlow(raw, { validate: { risk }, maxWorkers: 1, async runStep({ step }) { ran.push(step.id); return { outcome: OUTCOME[step.id] ?? 'ok' }; } });
+    assert.equal(result.terminalStepId, 'merged', risk);
+    return ran;
+  };
+  assert.deepEqual(await path('routine'), ['classify', 'spec', 'build', 'stale', 'behavior', 'gate', 'merge']);
+  for (const risk of ['elevated', 'critical']) assert.ok((await path(risk)).includes('review'), risk);
+});
+
+test('default flow: the verdict stands in for no review inside a parallel branch', () => {
+  const branch = (behaviorApproved) => ({
+    schemaVersion: 1,
+    id: 'branch-verdict',
+    name: 'Branch verdict',
+    description: 'A writing branch that would skip its review on the behavior-free verdict.',
+    entry: 'work',
+    steps: [
+      {
+        id: 'work',
+        kind: 'parallel',
+        writeAccess: 'workspace',
+        branches: [
+          {
+            id: 'a',
+            entry: 'a-build',
+            steps: [
+              { id: 'a-build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'a-behavior', fail: 'a-fail' } },
+              { id: 'a-behavior', kind: 'script', writeAccess: 'read-only', scriptId: 'behavior-free', transitions: { approved: behaviorApproved, ok: 'a-review', fail: 'a-review' } },
+              { id: 'a-review', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { approved: 'a-done', findings: 'a-fail', fail: 'a-fail' } },
+              { id: 'a-done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+              { id: 'a-fail', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+            ],
+          },
+          {
+            id: 'b',
+            entry: 'b-run',
+            steps: [
+              { id: 'b-run', kind: 'agent', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 'b-done', fail: 'b-fail' } },
+              { id: 'b-done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+              { id: 'b-fail', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+            ],
+          },
+        ],
+        transitions: { ok: 'gate', fail: 'failed' },
+      },
+      { id: 'gate', kind: 'gate', writeAccess: 'read-only', gateKind: 'checks', transitions: { approved: 'merged', rejected: 'failed' } },
+      { id: 'merged', kind: 'terminal', writeAccess: 'read-only', outcome: 'merged' },
+      { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+    ],
+  });
+  validateFlowTemplate(branch('a-review'), { risk: 'routine' });
+  assert.throws(() => validateFlowTemplate(branch('a-done'), { risk: 'routine' }), /writing branch work\/a: workspace step a-build can reach a branch-success terminal without a passing fresh read-only review step/);
 });

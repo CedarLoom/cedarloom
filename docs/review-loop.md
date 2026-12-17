@@ -10,7 +10,7 @@ The skill text is what agents load: [reviewers.md](../plugins/cedarloom/skills/w
 |---|---|---|---|
 | default (routine, elevated) | once, each reviewer | 1 round | each reviewer that raised a finding, only after the round fixed a Blocking finding |
 | critical | once, each reviewer, deeper and with a security pass | up to 2 rounds | one scoped recheck per round, always |
-| routine that `behavior-free.mts` passes (prose nothing reads) | skipped | skipped | skipped |
+| routine that `behavior-free.mts` passes (plain prose nothing follows, runs or reads), without a security review | skipped | skipped | skipped |
 
 The table shows the defaults: `flow.gates` sets the review, fix rounds and recheck of each risk class ([Keys](watcher/config.md#keys)).
 
