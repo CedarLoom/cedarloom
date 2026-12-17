@@ -259,6 +259,21 @@ The job's first run of the CLI starts its container. A failure here ends the run
 - Antigravity runs with `--dangerously-skip-permissions`, under `workerPermissionMode` `auto` too: its auto mode needs its own terminal sandbox, which a container does not offer. `AGY_CLI_DISABLE_AUTO_UPDATE` keeps it at its pin. It runs the CedarLoom hooks from the mounted plugin.
 - The worker cannot write the brief or the tools volume.
 
+### A real Antigravity run
+
+An opt-in real-engine test in [container-engine.test.mjs](../../plugins/cedarloom/test/container-engine.test.mjs) runs a headless Antigravity worker on a real Gemini API key, which Google bills:
+
+- `container antigravity headless run` runs the job's runner as `start` hands it the job, without the start's probe, with the key as the worker's token, on a brief that has the worker commit one file. It passes when the CLI exits 0 and the commit is on the worker's branch.
+- In the container `XDG_CONFIG_HOME` is your user config folder, of which only CedarLoom's config files are mounted, read-only. The same test fails when the CLI changed anything else under that folder, by the engine's diff of the stopped container: a pass shows that the pinned CLI writes nothing there.
+- `container antigravity key stays private` then checks that the key is in no file of the job folder, whose `worker.log` and `output.jsonl` hold the run's log lines, nor in the worktree or any of its git objects. No failure message shows the key.
+
+Both tests skip without `CEDARLOOM_ENGINE_TEST`, which names the engine, or without the key in `CEDARLOOM_TEST_GEMINI_KEY`. Run them with the key of [Set them up](#set-them-up), step 4, read from its file so it stays out of your shell history. Set both on the command, never export them: under `CEDARLOOM_ENGINE_TEST` the test env leaves the engines and your config, data and temp folders as they are, which the other tests need isolated.
+
+```sh
+CEDARLOOM_ENGINE_TEST=podman CEDARLOOM_TEST_GEMINI_KEY="$(cat ~/.local/share/cedarloom-secrets/gemini-key)" \
+  node --import ./.github/scripts/plugin-test-env.mjs --test --test-name-pattern 'container antigravity' plugins/cedarloom/test/container-engine.test.mjs
+```
+
 ### Its network
 
 The container joins the engine's own network, which is open: no CedarLoom proxy runs, and `sandboxDomains` does not apply. `sandboxNetwork` in your user config names another network, as `"none"`, which cuts the worker off; it replaces any network the config's `runArgs` names. The loader refuses the key with a sandbox that runs no container.
