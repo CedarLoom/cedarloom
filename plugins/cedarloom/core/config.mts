@@ -28,7 +28,7 @@ import { RULES, styleBody } from '../hooks/hook-config.mts';
 import { roomOf, urgencyOf, type Usage } from '../watcher/account-usage.mts';
 import { onlyInLowerLevel } from '../watcher/model-pick.mts';
 import { CODEX_EFFORTS } from '../providers/agent/codex.mts';
-import { EFFORTS, MODELS, WORKER_MODES } from '../providers/agent/claude.mts';
+import { EFFORTS, MODELS, rank, WORKER_MODES } from '../providers/agent/claude.mts';
 import { AGENT_ACCOUNTS_PROVIDERS, pickAccountsProvider, type AccountProviderName, type AccountsConfig } from '../providers/accounts/contract.mts';
 import { readAccounts } from '../providers/accounts/run.mts';
 import { openRoutes } from '../providers/model/run.mts';
@@ -39,7 +39,7 @@ import { LEVELS, type LogLevel } from '../watcher/log.mts';
 import { HOURS, MERGE_HOURS } from '../watcher/grade.mts';
 import { HOST_OPEN, limitsOf, OWNER_ASK, ownerAskOf, PRIORITY, sessionOf, SHARED, type Limits, type OwnerAsk, type Priority, type Watch as Watched } from '../watcher/order.mts';
 import { SIZES } from '../skills/workflow/scripts/text-kinds.mts';
-import { FLOW, FLOW_RANGES, GATE_FIELDS, looser, MAX_STEPS, MODEL_ROLES, MONITOR_ROLES, POINT_NAMES, POINTS, RECHECKS, RISKS, POINT_STEP_KINDS, BUILTIN_TEMPLATES, type Conflict, type Flow, type PointLayer, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
+import { FLOW, FLOW_RANGES, GATE_FIELDS, looser, MAX_STEPS, MODEL_ROLES, MONITOR_ROLES, POINT_NAMES, POINTS, RECHECKS, RISKS, POINT_STEP_KINDS, BUILTIN_TEMPLATES, type Conflict, type Flow, type ModelFloor, type PointLayer, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
 import { configHome, userFolder } from './state.mts';
 
 // A role's grade, weakest first: the grade table maps each to a model and effort per agent.
@@ -1355,8 +1355,21 @@ function layers({ project, repository: given, text, repo, env, skipUser, skipPro
   return found;
 }
 
-export const rank = (c: { model: string; effort?: string }) => MODELS.indexOf(c.model) * EFFORTS.length + EFFORTS.indexOf(c.effort ?? '');
 const firstClaude = (list: Candidate[]) => list.find((c) => c.agent === 'claude');
+// The floor of each model role a project flow template's step may run on (core/flow.mts verifyProjectModels): the role's strongest Claude
+// candidate over the risk classes, a review role's over its reviewers, as a template's step runs in every class. A role with no Claude
+// candidate has none.
+export function modelFloors(models: Resolved['models']): ModelFloor {
+  const strongest = (list: (Candidate | undefined)[]) => list.reduce<Candidate | undefined>((a, b) => (b === undefined || (a !== undefined && rank(a) >= rank(b)) ? a : b), undefined);
+  const claudeOf = (reviewers: Reviewer[]) => reviewers.flatMap((r) => ('candidates' in r ? r.candidates.filter((c) => c.agent === 'claude') : []));
+  const floors = {
+    build: strongest(RISKS.map((risk) => firstClaude(models.levels.build[risk].candidates))),
+    review: strongest(RISKS.flatMap((risk) => claudeOf(models.levels.review[risk]))),
+    verify: strongest(RISKS.map((risk) => firstClaude(models.levels.verify[risk].candidates))),
+    light: firstClaude(models.light.candidates),
+  };
+  return Object.fromEntries(Object.entries(floors).filter(([, c]) => c !== undefined)) as ModelFloor;
+}
 export const described = (c: Candidate) => [c.agent, c.model, c.effort].filter(Boolean).join(' ');
 // A command reviewer by its command line, cut at 100 characters: shown in full it would fill every session's context; its run line is in --json.
 export const commandLabel = (r: { command: string }) => `command \`${shown(r.command.length > 100 ? `${r.command.slice(0, 100)}...` : r.command)}\``;

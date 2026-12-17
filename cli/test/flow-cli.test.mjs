@@ -156,3 +156,26 @@ test('cli flow: a template may not loosen flow.gates: a user template the user c
   assert.equal(validate({ routine: { recheck: 'always' }, elevated: { securityReview: false } }, 'user')[0], 0);
   assert.match(validate({ routine: { recheck: 'always' }, elevated: { securityReview: false } }, 'project')[1], /gates\.elevated\.securityReview: false is looser than true/);
 });
+
+test('cli flow: a project template runs no step below the config\'s model of its role; a user template may', () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'cli-flow-models-')));
+  mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
+  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
+  const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data') };
+  delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
+  const repo = join(home, 'repo');
+  mkdirSync(repo);
+  execFileSync(GIT, ['-C', repo, 'init', '-q']);
+  const file = join(home, 't.flow.json');
+  const validate = (over, scope) => {
+    const t = template();
+    t.steps[1] = { ...t.steps[1], ...over };
+    writeFileSync(file, JSON.stringify(t));
+    const out = spawnSync(process.execPath, [CLI, 'flow', 'validate', file, '--scope', scope], { cwd: repo, env, encoding: 'utf8' });
+    return [out.status, out.stderr];
+  };
+  const haikuReview = { role: 'review', agent: 'claude', model: 'haiku', effort: 'medium' };
+  assert.equal(validate(haikuReview, 'user')[0], 0);
+  assert.deepEqual(validate(haikuReview, 'project'), [1, "step triage: a project template runs a step on claude haiku medium, below the owner's review role\n"]);
+  assert.equal(validate({ role: 'review', agent: 'claude', model: 'fable', effort: 'max' }, 'project')[0], 0);
+});
