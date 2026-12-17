@@ -536,6 +536,7 @@
           "reviewer": ["Prüfer"],
           "verdict": ["Urteil"],
           "freshness": ["Aktualität"],
+          "head": ["Head"],
           "other": [["column"]]
         }
       ]
@@ -1093,6 +1094,22 @@
       ["limit"],
       " am Nutzungslimit."
     ],
+    "ui.gates.act": [["decision", "select", { "approve": ["Freigeben"], "other": ["Ablehnen"] }]],
+    "ui.gates.ask": [
+      [
+        "decision",
+        "select",
+        {
+          "approve": ["Der Watcher darf ", ["task"], " dann mergen, solange dieser Commit sein Head ist:"],
+          "other": ["Der Watcher lässt ", ["task"], " dann bei diesem Head ungemergt:"]
+        }
+      ]
+    ],
+    "ui.gates.confirm-title": [
+      ["decision", "select", { "approve": ["Diese Freigabe erteilen?"], "other": ["Diese Freigabe ablehnen?"] }]
+    ],
+    "ui.gates.decided": [["decision", "select", { "approve": ["Freigegeben"], "other": ["Abgelehnt"] }]],
+    "ui.gates.title": ["Freigaben des Owners"],
     "ui.health.cap": [
       [
         "cap",

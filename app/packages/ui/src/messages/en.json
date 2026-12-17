@@ -522,6 +522,7 @@
           "reviewer": ["Reviewer"],
           "verdict": ["Verdict"],
           "freshness": ["Freshness"],
+          "head": ["Head"],
           "other": [["column"]]
         }
       ]
@@ -1048,6 +1049,22 @@
       ["limit"],
       " on usage limit."
     ],
+    "ui.gates.act": [["decision", "select", { "approve": ["Approve"], "other": ["Reject"] }]],
+    "ui.gates.ask": [
+      [
+        "decision",
+        "select",
+        {
+          "approve": ["The watcher may then merge ", ["task"], " while this commit is its head:"],
+          "other": ["The watcher then leaves ", ["task"], " unmerged at this head:"]
+        }
+      ]
+    ],
+    "ui.gates.confirm-title": [
+      ["decision", "select", { "approve": ["Approve this owner gate?"], "other": ["Reject this owner gate?"] }]
+    ],
+    "ui.gates.decided": [["decision", "select", { "approve": ["Approved"], "other": ["Rejected"] }]],
+    "ui.gates.title": ["Owner gates"],
     "ui.health.cap": [
       [
         "cap",

@@ -1446,7 +1446,7 @@ describe('cli compatibility use cases', () => {
       status: 'cli-too-old',
       version: '0.46.0',
       contract: null,
-      required: '1.1',
+      required: '1.2',
       app: '0.12.0',
     });
     expect(await cliUpdate(exec)).toEqual({ ok: true, value: 'updated to 0.47.0\n' });
@@ -1460,7 +1460,7 @@ describe('cli compatibility use cases', () => {
       status: 'cli-too-old',
       version: '0.41.0',
       contract: null,
-      required: '1.1',
+      required: '1.2',
       app: '0.12.0',
     });
     expect(await compatOf(printed('not json'))).toMatchObject({ status: 'unknown', contract: null });
@@ -1469,7 +1469,7 @@ describe('cli compatibility use cases', () => {
       status: 'app-too-old',
       version: '1.0.0',
       contract: '2.0',
-      required: '1.1',
+      required: '1.2',
       app: '0.12.0',
     });
   });
@@ -1809,8 +1809,31 @@ it('run list: the task and running step of each open run, and a warning that cou
     ok: true,
     value: {
       runs: [
-        { runId: '1c968edc-c2d6-4511-a2ff-6b5f32c70743', repo: 'acme/site', issue: null, pr: 71, step: 'follow-up' },
-        { runId: 'build-acme-app-12.gate', repo: 'acme/app', issue: 12, pr: 14, step: null },
+        {
+          runId: '1c968edc-c2d6-4511-a2ff-6b5f32c70743',
+          repo: 'acme/site',
+          issue: null,
+          pr: 71,
+          risk: 'elevated',
+          step: 'follow-up',
+          gates: {},
+        },
+        {
+          runId: 'build-acme-app-12.gate',
+          repo: 'acme/app',
+          issue: 12,
+          pr: 14,
+          risk: 'routine',
+          step: null,
+          gates: {
+            'owner-0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d': {
+              kind: 'owner',
+              status: 'open',
+              headSha: '0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d',
+              openedAt: '2026-12-17T08:19:00.000Z',
+            },
+          },
+        },
       ],
       findings: [{ code: 'journal.unreadable', severity: 'warning', params: { count: 1 } }],
     },
@@ -1850,7 +1873,9 @@ const listed = (runId: string, numbers: { issue?: number; pr?: number }) => ({
   repo: 'acme/site',
   issue: numbers.issue ?? null,
   pr: numbers.pr ?? null,
+  risk: 'elevated',
   step: null,
+  gates: {},
 });
 const shown = (runId: string, startedAt: string) =>
   printed(JSON.stringify({ state: { runId, startedAt, steps: [], verdicts: [] }, events: [] }));
@@ -1918,7 +1943,7 @@ describe('the runs of a task that the CLI cannot show', () => {
   it('task runs: runs no run show for a run id the list printed that a command could take for a flag', async () => {
     const { exec, ran } = fake({
       [LIST]: printed(JSON.stringify({ runs: [listed('--help', { pr: 71 })], unreadable: [] })),
-      'cedarloom capabilities --json': printed('{"version": "0.47.0", "contract": {"major": 1, "minor": 1}}'),
+      'cedarloom capabilities --json': printed('{"version": "0.47.0", "contract": {"major": 1, "minor": 2}}'),
     });
     expect((await taskRuns(exec, task)).ok).toBe(false);
     expect(ran.filter((line) => line.startsWith('cedarloom run show'))).toEqual([]);
@@ -1951,7 +1976,7 @@ describe('the local proposals', () => {
   it('proposal file: an issue URL that is not https is refused', async () => {
     const { exec } = fake({
       [FILE]: printed(filed('javascript:alert(1)')),
-      'cedarloom capabilities --json': printed('{"version": "0.47.0", "contract": {"major": 1, "minor": 1}}'),
+      'cedarloom capabilities --json': printed('{"version": "0.47.0", "contract": {"major": 1, "minor": 2}}'),
     });
     const done = await proposalFile(exec, ID);
     expect(!done.ok && done.refusal.code).toBe('command.shape');

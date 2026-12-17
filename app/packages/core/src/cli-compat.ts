@@ -5,7 +5,7 @@ import type { Refusal } from './finding.ts';
  * The JSON contract of the `cedarloom` command (`capabilities --json`) the parsers in `cedarloom.ts` read: a command of the same
  * major and at least this minor fits. Keep in step with the command schemas in `cedarloom.ts`.
  */
-const CONTRACT = { major: 1, minor: 1 } as const;
+const CONTRACT = { major: 1, minor: 2 } as const;
 
 const APP_ORG_URL = 'https://github.com/CedarLoom';
 

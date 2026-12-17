@@ -149,8 +149,8 @@ const changesWith = async (page: Page, answers: Answers, path = '/changes?clone=
       {
         status: 'ok',
         version: '0.47.0',
-        contract: '1.1',
-        required: '1.1',
+        contract: '1.2',
+        required: '1.2',
         app: '0.12.0',
       },
     ],
@@ -313,6 +313,7 @@ const machine: Answers = {
   'GET /api/watcher/logs': () => [200, { output: 'polled acme/site\n' }],
   'GET /api/watcher/list': () => [200, { output: 'no workers\n' }],
   'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', paused: true }], findings: [] }],
+  'GET /api/journal': () => [200, { runs: [], findings: [] }],
 };
 
 const start = (number: number, title: string, source: string, held: string | null = null) => ({
@@ -809,8 +810,8 @@ test('the inbox lists each group by owner and repository with counts as filters,
 const compatOk = {
   status: 'ok',
   version: '0.47.0',
-  contract: '1.1',
-  required: '1.1',
+  contract: '1.2',
+  required: '1.2',
   app: '0.15.0',
 };
 
@@ -4377,7 +4378,7 @@ const compatAnswer = (status: 'ok' | 'cli-too-old' | 'app-too-old', version: str
   status,
   version,
   contract,
-  required: '1.1',
+  required: '1.2',
   app: '0.12.0',
 });
 
@@ -4388,7 +4389,7 @@ test('cli compat banner: old CLI offers Update CedarLoom and reloads after updat
     {
       'GET /api/cli/compat': () => [
         200,
-        updated ? compatAnswer('ok', '0.47.0', '1.1') : compatAnswer('cli-too-old', '0.46.0', null),
+        updated ? compatAnswer('ok', '0.47.0', '1.2') : compatAnswer('cli-too-old', '0.46.0', null),
       ],
       'POST /api/cli/update': () => {
         updated = true;
@@ -4401,7 +4402,7 @@ test('cli compat banner: old CLI offers Update CedarLoom and reloads after updat
               502,
               {
                 code: 'cli.too-old',
-                params: { version: '0.46.0', contract: null, required: '1.1', app: '0.12.0' },
+                params: { version: '0.46.0', contract: null, required: '1.2', app: '0.12.0' },
               },
             ],
     },
@@ -4409,7 +4410,7 @@ test('cli compat banner: old CLI offers Update CedarLoom and reloads after updat
   );
   const alerts = page.getByRole('alert');
   await expect(alerts.first()).toContainText('0.46.0');
-  await expect(alerts.first()).toContainText('1.1');
+  await expect(alerts.first()).toContainText('1.2');
   await expect(alerts.first()).not.toContainText('$.0.');
   await accessibleInBoth(page);
   await alerts.first().getByRole('button', { name: 'Update CedarLoom' }).click();
@@ -4428,7 +4429,7 @@ test('cli compat banner: old app names the newer contract and links releases wit
         502,
         {
           code: 'app.too-old',
-          params: { version: '1.0.0', contract: '2.0', required: '1.1', app: '0.12.0' },
+          params: { version: '1.0.0', contract: '2.0', required: '1.2', app: '0.12.0' },
         },
       ],
     },

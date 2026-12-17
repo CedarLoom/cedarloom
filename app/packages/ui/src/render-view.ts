@@ -39,3 +39,9 @@ export const renderView = async (
     ),
   );
 };
+
+/** An answer of `data` that arrived with status 200, as a view's query holds it. */
+export const okAnswer = <T>(data: T) => ({
+  answer: { response: new Response(null, { status: 200 }), data },
+  kept: null,
+});

@@ -78,6 +78,7 @@ type Column =
   | 'wall'
   | 'runs'
   | 'scope'
+  | 'head'
   | 'workers'
   | 'open_pulls'
   | 'held'

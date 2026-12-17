@@ -18,6 +18,7 @@ import {
   ownerRepoGroups,
 } from './inbox-rows.ts';
 import { LatestLogLines } from './latest-logs.tsx';
+import { InboxGates, useInboxJournal } from './inbox-gates.tsx';
 import { Empty, HeaderCell, None } from './listing.tsx';
 import { text } from './message.ts';
 import { OwnerHeader, OwnerRepoList, useClosedOwners } from './owner-list.tsx';
@@ -258,31 +259,45 @@ const shownOf = (
   };
 };
 
-// The shown groups' sections, the problems as cards on top, the log's warnings where asked.
-const Groups = ({
-  attention,
-  rows,
+// The loader until the Inbox's reads arrive, then that nothing waits where nothing shows.
+const Waiting = ({
+  loading,
+  shown,
   picked,
-  client,
 }: {
+  loading: boolean;
+  shown: number;
+  picked: InboxPick | undefined;
+}): ReactNode =>
+  loading ? (
+    <Loader role="status" aria-label={text('ui.loading')} />
+  ) : (
+    picked !== 'logs' &&
+    shown === 0 && <Empty>{text('ui.inbox.none', { picked: picked === undefined ? 'all' : 'group' })}</Empty>
+  );
+
+// The shown groups' sections, the problems as cards on top, the log's warnings where asked.
+interface GroupsProps {
   attention: Attention;
   rows: readonly InboxRow[];
   picked: InboxPick | undefined;
   client: Api;
-}): ReactNode => {
+  journal: ReturnType<typeof useInboxJournal>;
+  keep: (repo: string | null) => boolean;
+}
+
+const Groups = ({ attention, rows, picked, client, journal, keep }: GroupsProps): ReactNode => {
   const [order, setOrder] = useState<InboxOrder>('oldest');
   const reorder = (): void => setOrder(order === 'oldest' ? 'newest' : 'oldest');
   const area = useRowKeys();
-  const { problems, groups } = shownOf(attention, rows, picked);
-  const none = picked !== 'logs' && problems.length === 0 && groups.length === 0;
+  const { problems, groups } = shownOf(attention, journal.held ? [] : rows, picked);
+  const gated = journal.gated(keep);
+  const shown = problems.length + groups.length + Number(gated);
   return (
     <div className="inbox-rows" ref={area}>
       <ProposalsWaiting client={client} />
-      {attention.verdict === null ? (
-        <Loader role="status" aria-label={text('ui.loading')} />
-      ) : (
-        none && <Empty>{text('ui.inbox.none', { picked: picked === undefined ? 'all' : 'group' })}</Empty>
-      )}
+      {gated && <InboxGates client={client} answered={journal.answered} keep={keep} />}
+      <Waiting loading={attention.verdict === null || journal.held} shown={shown} picked={picked} />
       {problems.length > 0 && (
         <Section title={groupText('problems')}>
           <Problems items={problems} reads={attention.reads} client={client} />
@@ -317,8 +332,9 @@ const Groups = ({
 export const InboxView = ({ client, picked }: { client: Api; picked: InboxPick | undefined }): ReactNode => {
   const attention = useAttention(client, true);
   const all = inboxRows(attention.layout, attention.reads);
+  const journal = useInboxJournal(client, picked === undefined);
   return (
-    <Scoped refs={all.map(({ repo }) => repo)}>
+    <Scoped refs={[...all.map(({ repo }) => repo), ...journal.repos]}>
       {(keep) => {
         const rows = all.filter(({ repo }) => keep(repo));
         const count = (group: InboxGroup): number => rows.filter((row) => row.group === group).length;
@@ -336,7 +352,7 @@ export const InboxView = ({ client, picked }: { client: Api; picked: InboxPick |
               />
               <OwnerRepoList owners={ownerRepoGroups(rows)} />
             </div>
-            <Groups attention={attention} rows={rows} picked={picked} client={client} />
+            <Groups attention={attention} rows={rows} picked={picked} client={client} journal={journal} keep={keep} />
           </div>
         );
       }}

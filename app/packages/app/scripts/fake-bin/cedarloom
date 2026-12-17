@@ -16,7 +16,7 @@ const configShow = () => {
 };
 const args = process.argv.slice(2);
 const answers = {
-  'capabilities --json': () => JSON.stringify({ version: '0.47.0', contract: { major: 1, minor: 1 } }),
+  'capabilities --json': () => JSON.stringify({ version: '0.47.0', contract: { major: 1, minor: 2 } }),
   update: () => 'cedarloom updated\n',
   'config compare': () => recorded('config-compare.json'),
   'config show --json': configShow,
@@ -118,8 +118,23 @@ const isConfigSet =
   args[0] === 'config' &&
   args[1] === 'set' &&
   ((args[2] === '--scope' && args.length === 6) || args.length === 4);
+// gate approve|reject <owner/repo#n> --head <sha> --json: resolved at that head, whatever the task.
+const isGate =
+  args.length === 6 &&
+  args[0] === 'gate' &&
+  (args[1] === 'approve' || args[1] === 'reject') &&
+  args[3] === '--head' &&
+  args[5] === '--json';
+const gate = () =>
+  JSON.stringify({
+    task: args[2],
+    pr: Number(args[2].split('#')[1]),
+    head: args[4],
+    decision: args[1] === 'approve' ? 'approved' : 'rejected',
+  });
 const answer =
   answers[args.join(' ')] ??
+  (isGate ? gate : undefined) ??
   (isConfigSet ? configSet : undefined) ??
   (isExtRun ? extRun : undefined) ??
   (isExtSet ? () => `cswap: ${args[3]} set\n` : undefined) ??

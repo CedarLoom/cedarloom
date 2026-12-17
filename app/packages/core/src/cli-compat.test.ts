@@ -15,10 +15,11 @@ const shape = (version: string | null, contract?: string | null, program = 'ceda
 
 describe('cli compat contract', () => {
   it('accepts the contract major the app reads at its minor or later, and names a command without a contract too old', () => {
+    expect(cliCompat({ version: '0.47.0', contract: { major: 1, minor: 1 } }, '0.12.0').status).toBe('cli-too-old');
     expect(cliCompat({ version: '0.47.0', contract: { major: 1, minor: 0 } }, '0.12.0').status).toBe('cli-too-old');
     expect(cliCompat({ version: '0.47.0', contract: { major: 0, minor: 9 } }, '0.12.0').status).toBe('cli-too-old');
     expect(cliCompat({ version: '0.46.0' }, '0.12.0').status).toBe('cli-too-old');
-    expect(cliCompat({ version: '0.47.0', contract: { major: 1, minor: 1 } }, '0.12.0').status).toBe('ok');
+    expect(cliCompat({ version: '0.47.0', contract: { major: 1, minor: 2 } }, '0.12.0').status).toBe('ok');
     expect(cliCompat({ version: '0.52.0', contract: { major: 1, minor: 7 } }, '0.12.0').status).toBe('ok');
     expect(cliCompat({ version: '1.0.0', contract: { major: 2, minor: 0 } }, '0.12.0').status).toBe('app-too-old');
     expect(cliCompat('missing', '0.12.0').status).toBe('missing');
@@ -41,18 +42,18 @@ describe('cli compat contract too old', () => {
       status: 'cli-too-old',
       version: '0.47.0',
       contract: '1.0',
-      required: '1.1',
+      required: '1.2',
       app: '0.12.0',
     });
     const refusal = classifyShapeRefusal(shape('0.47.0', '1.0'), '0.12.0');
     expect(refusal).toEqual({
       code: 'cli.too-old',
-      params: { version: '0.47.0', contract: '1.0', required: '1.1', app: '0.12.0' },
+      params: { version: '0.47.0', contract: '1.0', required: '1.2', app: '0.12.0' },
     });
     expect(compatRefusal(compat)).toEqual(refusal);
     expect(classifyShapeRefusal(shape('0.46.0', null), '0.12.0')).toEqual({
       code: 'cli.too-old',
-      params: { version: '0.46.0', contract: null, required: '1.1', app: '0.12.0' },
+      params: { version: '0.46.0', contract: null, required: '1.2', app: '0.12.0' },
     });
   });
 });
@@ -64,13 +65,13 @@ describe('cli compat contract app too old', () => {
       status: 'app-too-old',
       version: '1.0.0',
       contract: '2.0',
-      required: '1.1',
+      required: '1.2',
       app: '0.12.0',
     });
     const refusal = classifyShapeRefusal(shape('1.0.0', '2.0'), '0.12.0');
     expect(refusal).toEqual({
       code: 'app.too-old',
-      params: { version: '1.0.0', contract: '2.0', required: '1.1', app: '0.12.0' },
+      params: { version: '1.0.0', contract: '2.0', required: '1.2', app: '0.12.0' },
     });
     expect(compatRefusal(compat)).toEqual(refusal);
   });
@@ -78,14 +79,14 @@ describe('cli compat contract app too old', () => {
 
 describe('cli compat contract fits', () => {
   it('keeps command.shape with the version when the contract fits, another program failed or the contract is unknown', () => {
-    expect(compatRefusal(cliCompat({ version: '0.47.0', contract: { major: 1, minor: 1 } }, '0.12.0'))).toBeNull();
+    expect(compatRefusal(cliCompat({ version: '0.47.0', contract: { major: 1, minor: 2 } }, '0.12.0'))).toBeNull();
     const params = {
       command: 'cedarloom tasks --json',
       program: 'cedarloom',
       field: '$.0.jobs.0.agent',
       app: '0.12.0',
     };
-    expect(classifyShapeRefusal(shape('0.47.0', '1.1'), '0.12.0')).toEqual({
+    expect(classifyShapeRefusal(shape('0.47.0', '1.2'), '0.12.0')).toEqual({
       code: 'command.shape',
       params: { ...params, version: '0.47.0' },
     });

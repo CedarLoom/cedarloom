@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { JsonValue } from './canonical-json.ts';
+import { ChoiceRisk } from './choices.ts';
 import { Finding, type Refusal } from './finding.ts';
 
 // The JSON of the cedarloom command as its README documents it; z.object drops keys a newer command adds.
@@ -1043,8 +1044,19 @@ export type ProposalList = z.infer<typeof ProposalList>;
 const RunId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/);
 
 /**
- * `cedarloom run list --json`: the task of each open run of the watcher's run journal and the step its agent runs, null
- * while none does (an owner gate's run never runs one), and each run it cannot read.
+ * A gate of a run: an owner gate holds the merge of its pull request at one head until the owner approves or rejects it;
+ * one on an older head stays open and no longer matches.
+ */
+const RunGate = z.object({
+  kind: z.string(),
+  status: z.enum(['open', 'resolved']),
+  headSha: z.string(),
+  openedAt: z.iso.datetime(),
+});
+
+/**
+ * `cedarloom run list --json`: the task and risk of each open run of the watcher's run journal, the step its agent runs,
+ * null while none does (an owner gate's run never runs one), its gates by id, and each run it cannot read.
  */
 export const RunList = z.object({
   runs: z.array(
@@ -1053,7 +1065,9 @@ export const RunList = z.object({
       repo: RepoName.nullable(),
       issue: z.int().positive().nullable(),
       pr: z.int().positive().nullable(),
+      risk: ChoiceRisk.nullable(),
       step: z.string().nullable(),
+      gates: z.record(z.string(), RunGate),
     }),
   ),
   unreadable: z.array(z.object({ runId: z.string() })),
@@ -1063,6 +1077,24 @@ export type RunList = z.infer<typeof RunList>;
 /** The open runs, and a warning that names how many runs the journal could not read. */
 export const RunListResult = RunList.omit({ unreadable: true }).extend({ findings: z.array(Finding) });
 export type RunListResult = z.infer<typeof RunListResult>;
+
+/** The owner's decision on the open owner gate of a pull request at the head the app showed: a full commit hash. */
+export const GateDecision = z.strictObject({
+  repo: RepoName,
+  pr: z.int().positive(),
+  head: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
+  decision: z.enum(['approve', 'reject']),
+});
+export type GateDecision = z.infer<typeof GateDecision>;
+
+/** `cedarloom gate approve|reject <owner/repo#n> --json`: the gate it resolved, by pull request and head. */
+export const GateDecided = z.object({
+  task: z.string(),
+  pr: z.int().positive(),
+  head: z.string(),
+  decision: z.enum(['approved', 'rejected']),
+});
+export type GateDecided = z.infer<typeof GateDecided>;
 
 /**
  * `cedarloom run show <runId> --json`: when the run started, its steps in the order they started, and its verdicts, each

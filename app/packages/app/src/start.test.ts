@@ -443,7 +443,7 @@ describe('start CLI compatibility check', () => {
       {
         code: 'cli.too-old',
         severity: 'warning',
-        params: { version: '0.46.0', contract: null, required: '1.1', app: '0.12.0' },
+        params: { version: '0.46.0', contract: null, required: '1.2', app: '0.12.0' },
       },
     ]);
   });

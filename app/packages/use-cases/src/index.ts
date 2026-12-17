@@ -29,6 +29,7 @@ export {
   featureSwitch,
   flow,
   improvements,
+  gateDecide,
   proposalDismiss,
   proposalFile,
   proposalList,

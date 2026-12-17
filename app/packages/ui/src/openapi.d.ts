@@ -3033,6 +3033,63 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/gate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['GateDecisionInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['GateDecided'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/task-runs': {
     parameters: {
       query?: never;
@@ -6276,7 +6333,18 @@ export interface components {
         repo: string | null;
         issue: number | null;
         pr: number | null;
+        risk: ('routine' | 'elevated' | 'critical') | null;
         step: string | null;
+        gates: {
+          [key: string]: {
+            kind: string;
+            /** @enum {string} */
+            status: 'open' | 'resolved';
+            headSha: string;
+            /** Format: date-time */
+            openedAt: string;
+          };
+        };
       }[];
       findings: {
         /** @enum {string} */
@@ -6383,6 +6451,20 @@ export interface components {
           [key: string]: string | number | boolean | null | string[];
         };
       }[];
+    };
+    GateDecisionInput: {
+      repo: string;
+      pr: number;
+      head: string;
+      /** @enum {string} */
+      decision: 'approve' | 'reject';
+    };
+    GateDecidedInput: {
+      task: string;
+      pr: number;
+      head: string;
+      /** @enum {string} */
+      decision: 'approved' | 'rejected';
     };
     TaskRunsInput: {
       runs: {
@@ -9687,7 +9769,18 @@ export interface components {
         repo: string | null;
         issue: number | null;
         pr: number | null;
+        risk: ('routine' | 'elevated' | 'critical') | null;
         step: string | null;
+        gates: {
+          [key: string]: {
+            kind: string;
+            /** @enum {string} */
+            status: 'open' | 'resolved';
+            headSha: string;
+            /** Format: date-time */
+            openedAt: string;
+          };
+        };
       }[];
       findings: {
         /** @enum {string} */
@@ -9794,6 +9887,20 @@ export interface components {
           [key: string]: string | number | boolean | null | string[];
         };
       }[];
+    };
+    GateDecision: {
+      repo: string;
+      pr: number;
+      head: string;
+      /** @enum {string} */
+      decision: 'approve' | 'reject';
+    };
+    GateDecided: {
+      task: string;
+      pr: number;
+      head: string;
+      /** @enum {string} */
+      decision: 'approved' | 'rejected';
     };
     TaskRuns: {
       runs: {

@@ -239,6 +239,11 @@ export const MESSAGE_IDS = [
   'ui.flow.section',
   'ui.flow.tile',
   'ui.flow.waits.totals',
+  'ui.gates.act',
+  'ui.gates.ask',
+  'ui.gates.confirm-title',
+  'ui.gates.decided',
+  'ui.gates.title',
   'ui.health.cap',
   'ui.health.checks',
   'ui.health.folded',
@@ -771,6 +776,11 @@ export interface MessagePlaceholders {
   'ui.flow.section': 'section';
   'ui.flow.tile': 'tile';
   'ui.flow.waits.totals': 'active' | 'ci' | 'limit' | 'owner' | 'queue' | 'total';
+  'ui.gates.act': 'decision';
+  'ui.gates.ask': 'decision' | 'task';
+  'ui.gates.confirm-title': 'decision';
+  'ui.gates.decided': 'decision';
+  'ui.gates.title': never;
   'ui.health.cap': 'cap' | 'used';
   'ui.health.checks': 'failed' | 'warned';
   'ui.health.folded': 'count';

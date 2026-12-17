@@ -4254,9 +4254,30 @@
                     { "type": "null" }
                   ]
                 },
-                "step": { "type": ["string", "null"] }
+                "risk": {
+                  "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
+                },
+                "step": { "type": ["string", "null"] },
+                "gates": {
+                  "type": "object",
+                  "propertyNames": { "type": "string" },
+                  "additionalProperties": {
+                    "type": "object",
+                    "properties": {
+                      "kind": { "type": "string" },
+                      "status": { "type": "string", "enum": ["open", "resolved"] },
+                      "headSha": { "type": "string" },
+                      "openedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      }
+                    },
+                    "required": ["kind", "status", "headSha", "openedAt"]
+                  }
+                }
               },
-              "required": ["runId", "repo", "issue", "pr", "step"]
+              "required": ["runId", "repo", "issue", "pr", "risk", "step", "gates"]
             }
           },
           "findings": {
@@ -4386,6 +4407,27 @@
           }
         },
         "required": ["runs", "findings"]
+      },
+      "GateDecisionInput": {
+        "type": "object",
+        "properties": {
+          "repo": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+          "pr": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+          "head": { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" },
+          "decision": { "type": "string", "enum": ["approve", "reject"] }
+        },
+        "required": ["repo", "pr", "head", "decision"],
+        "additionalProperties": false
+      },
+      "GateDecidedInput": {
+        "type": "object",
+        "properties": {
+          "task": { "type": "string" },
+          "pr": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+          "head": { "type": "string" },
+          "decision": { "type": "string", "enum": ["approved", "rejected"] }
+        },
+        "required": ["task", "pr", "head", "decision"]
       },
       "TaskRunsInput": {
         "type": "object",
@@ -10520,9 +10562,31 @@
                     { "type": "null" }
                   ]
                 },
-                "step": { "type": ["string", "null"] }
+                "risk": {
+                  "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
+                },
+                "step": { "type": ["string", "null"] },
+                "gates": {
+                  "type": "object",
+                  "propertyNames": { "type": "string" },
+                  "additionalProperties": {
+                    "type": "object",
+                    "properties": {
+                      "kind": { "type": "string" },
+                      "status": { "type": "string", "enum": ["open", "resolved"] },
+                      "headSha": { "type": "string" },
+                      "openedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      }
+                    },
+                    "required": ["kind", "status", "headSha", "openedAt"],
+                    "additionalProperties": false
+                  }
+                }
               },
-              "required": ["runId", "repo", "issue", "pr", "step"],
+              "required": ["runId", "repo", "issue", "pr", "risk", "step", "gates"],
               "additionalProperties": false
             }
           },
@@ -10653,6 +10717,28 @@
           }
         },
         "required": ["runs", "findings"],
+        "additionalProperties": false
+      },
+      "GateDecision": {
+        "type": "object",
+        "properties": {
+          "repo": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+          "pr": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+          "head": { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" },
+          "decision": { "type": "string", "enum": ["approve", "reject"] }
+        },
+        "required": ["repo", "pr", "head", "decision"],
+        "additionalProperties": false
+      },
+      "GateDecided": {
+        "type": "object",
+        "properties": {
+          "task": { "type": "string" },
+          "pr": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+          "head": { "type": "string" },
+          "decision": { "type": "string", "enum": ["approved", "rejected"] }
+        },
+        "required": ["task", "pr", "head", "decision"],
         "additionalProperties": false
       },
       "TaskRuns": {
@@ -13869,6 +13955,28 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RunList" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/gate": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GateDecisionInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GateDecided" } } }
           },
           "4XX": {
             "description": "Default Response",

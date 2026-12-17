@@ -240,7 +240,7 @@ describe('a command output of another shape', () => {
   it('cli compat contract fits: answers 502 naming the field and both versions when cedarloom of a fitting contract prints a document of another shape', async () => {
     const { send } = await served({
       'cedarloom config show --json': JSON.stringify({ models: { build: { layer: 'user' } } }),
-      'cedarloom capabilities --json': '{"version": "0.47.0", "contract": {"major": 1, "minor": 1}}',
+      'cedarloom capabilities --json': '{"version": "0.47.0", "contract": {"major": 1, "minor": 2}}',
     });
     const command = 'cedarloom config show --json';
     const params = {
@@ -263,11 +263,11 @@ describe('CLI compatibility routes', () => {
     });
     expect(await send('GET', '/api/cli/compat')).toEqual([
       200,
-      { status: 'cli-too-old', version: '0.47.0', contract: '1.0', required: '1.1', app: '0.9.0' },
+      { status: 'cli-too-old', version: '0.47.0', contract: '1.0', required: '1.2', app: '0.9.0' },
     ]);
     expect(await send('GET', '/api/agents')).toEqual([
       502,
-      { code: 'cli.too-old', params: { version: '0.47.0', contract: '1.0', required: '1.1', app: '0.9.0' } },
+      { code: 'cli.too-old', params: { version: '0.47.0', contract: '1.0', required: '1.2', app: '0.9.0' } },
     ]);
     expect(await post('/api/cli/update', {}, { host: HOST, cookie: 'cedarloom_session_0=secret-1' })).toEqual([
       403,
@@ -347,11 +347,11 @@ describe('CLI compatibility when the app is older than the CLI', () => {
     });
     expect(await send('GET', '/api/cli/compat')).toEqual([
       200,
-      { status: 'app-too-old', version: '1.0.0', contract: '2.0', required: '1.1', app: '0.9.0' },
+      { status: 'app-too-old', version: '1.0.0', contract: '2.0', required: '1.2', app: '0.9.0' },
     ]);
     expect(await send('GET', '/api/agents')).toEqual([
       502,
-      { code: 'app.too-old', params: { version: '1.0.0', contract: '2.0', required: '1.1', app: '0.9.0' } },
+      { code: 'app.too-old', params: { version: '1.0.0', contract: '2.0', required: '1.2', app: '0.9.0' } },
     ]);
   });
 });
@@ -469,7 +469,15 @@ describe('the watcher routes that read gh and check their input', () => {
   });
 });
 
-const runOf = (runId: string, pr: number) => ({ runId, repo: 'acme/site', issue: null, pr, step: null });
+const runOf = (runId: string, pr: number) => ({
+  runId,
+  repo: 'acme/site',
+  issue: null,
+  pr,
+  risk: 'elevated',
+  step: null,
+  gates: {},
+});
 
 describe('the runs of a task', () => {
   const START = '2026-12-11T09:00:00.000Z';
@@ -624,6 +632,41 @@ describe('the proposal routes', () => {
     const { send } = await served({ [FILE]: '' });
     const [status, body] = await send('POST', '/api/proposals/file', { id: ID });
     expect([status, body.code]).toEqual([502, 'command.failed']);
+  });
+});
+
+describe('the gate route', () => {
+  const HEAD = '0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d';
+  const APPROVE = `cedarloom gate approve acme/app#14 --head ${HEAD} --json`;
+  const REJECT = `cedarloom gate reject acme/app#14 --head ${HEAD} --json`;
+  const BODY = { repo: 'acme/app', pr: 14, head: HEAD, decision: 'approve' };
+
+  it("gate route guard: runs only with the session and CSRF value, with the row's head as --head", async () => {
+    const decided = (decision: string) => JSON.stringify({ task: 'acme/app#14', pr: 14, head: HEAD, decision });
+    const { send, post, ran } = await served({ [APPROVE]: decided('approved'), [REJECT]: decided('rejected') });
+    const cookie = { host: HOST, cookie: 'cedarloom_session_0=secret-1' };
+    expect(await Promise.all([post('/api/gate', BODY, { host: HOST }), post('/api/gate', BODY, cookie)])).toEqual([
+      [401, { code: 'session.cookie', params: {} }],
+      [403, { code: 'session.csrf', params: {} }],
+    ]);
+    expect(ran).toEqual([]);
+    expect(await send('POST', '/api/gate', BODY)).toEqual([
+      200,
+      { task: 'acme/app#14', pr: 14, head: HEAD, decision: 'approved' },
+    ]);
+    expect(await send('POST', '/api/gate', { ...BODY, decision: 'reject' })).toEqual([
+      200,
+      { task: 'acme/app#14', pr: 14, head: HEAD, decision: 'rejected' },
+    ]);
+    const heads = ['--json', HEAD.slice(0, 7), HEAD.toUpperCase(), `${HEAD} --reason x`, null];
+    expect(await Promise.all(heads.map((head) => send('POST', '/api/gate', { ...BODY, head })))).toEqual(
+      heads.map(() => [400, { code: 'api.bad-fields', params: { issues: ['head'] } }]),
+    );
+    const decisions = ['merge', '--help', 'approved'];
+    expect(await Promise.all(decisions.map((decision) => send('POST', '/api/gate', { ...BODY, decision })))).toEqual(
+      decisions.map(() => [400, { code: 'api.bad-fields', params: { issues: ['decision'] } }]),
+    );
+    expect(ran).toEqual([APPROVE, REJECT]);
   });
 });
 
@@ -839,7 +882,7 @@ describe('the mishaps route', () => {
     };
     const { send } = await served({
       'cedarloom mishaps --json': [JSON.stringify(log), JSON.stringify({ ...log, schema_version: 2 })],
-      'cedarloom capabilities --json': '{"version": "0.47.0", "contract": {"major": 1, "minor": 1}}',
+      'cedarloom capabilities --json': '{"version": "0.47.0", "contract": {"major": 1, "minor": 2}}',
     });
     expect(await send('GET', '/api/mishaps')).toEqual([200, log]);
     expect(await send('GET', '/api/mishaps')).toEqual([

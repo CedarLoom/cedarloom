@@ -9,6 +9,12 @@ const served = appServer();
 const SHOTS: { name: string; path: string; open?: (page: Page) => Promise<void> }[] = [
   { name: 'home', path: '/' },
   { name: 'inbox', path: '/inbox' },
+  {
+    name: 'inbox-gate',
+    path: '/inbox',
+    // A critical owner gate asks before it approves.
+    open: (page) => page.getByRole('main').getByRole('button', { name: 'Approve' }).click(),
+  },
   { name: 'board', path: '/board' },
   { name: 'board-filtered', path: `/board?repo=${SHOWN.repo}` },
   { name: 'projects', path: '/projects' },

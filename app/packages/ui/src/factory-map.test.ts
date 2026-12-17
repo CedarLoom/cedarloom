@@ -174,7 +174,9 @@ const run = (repo: string, numbers: { issue?: number; pr?: number }, step: strin
   repo,
   issue: numbers.issue ?? null,
   pr: numbers.pr ?? null,
+  risk: null,
   step,
+  gates: {},
 });
 
 it('run state cell: an open run with an agent at work places its task in working, unless it waits on you or merged', () => {

@@ -81,6 +81,8 @@ export {
   FeatureSwitch,
   FeatureSwitched,
   Flow,
+  GateDecided,
+  GateDecision,
   Improvements,
   ProposalDismissed,
   ProposalFiled,

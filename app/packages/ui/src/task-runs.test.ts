@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { expect, it } from 'vitest';
 import { api } from './api.ts';
 import type { components } from './openapi.d.ts';
-import { renderView } from './render-view.ts';
+import { okAnswer, renderView } from './render-view.ts';
 import type { Task } from './task-measures.ts';
 import { TaskRuns, taskRunsKey } from './task-runs.tsx';
 import { followEvents } from './watcher-events.tsx';
@@ -42,13 +42,13 @@ const run = (steps: Run['steps'], verdicts: Run['verdicts'] = []): Run => ({
   verdicts,
 });
 
-const answered = (runs: Run[]) => ({
-  answer: { response: new Response(null, { status: 200 }), data: { runs, findings: [] } },
-  kept: null,
-});
-
 const shown = (runs: Run[]): Promise<string> =>
-  renderView('/', () => createElement(TaskRuns, { task, client: api() }), [[taskRunsKey(task), answered(runs)]], NOW);
+  renderView(
+    '/',
+    () => createElement(TaskRuns, { task, client: api() }),
+    [[taskRunsKey(task), okAnswer({ runs, findings: [] })]],
+    NOW,
+  );
 
 it('task run steps: lists the steps of the task runs in order, and a run.changed event reads them again', async () => {
   const html = await shown([run([build, followUp])]);
@@ -57,7 +57,7 @@ it('task run steps: lists the steps of the task runs in order, and a run.changed
 
   const queries = new QueryClient();
   let steps: Run['steps'] = [build];
-  const read = async () => answered([run(steps)]);
+  const read = async () => okAnswer({ runs: [run(steps)], findings: [] });
   await queries.fetchQuery({ queryKey: taskRunsKey(task), queryFn: read });
   const observer = new QueryObserver(queries, { queryKey: taskRunsKey(task), queryFn: read });
   const moved = Promise.withResolvers<void>();

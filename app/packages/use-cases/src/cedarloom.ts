@@ -36,6 +36,8 @@ import {
   flowWaits,
   formatCandidates,
   type JsonValue,
+  GateDecided,
+  type GateDecision,
   Improvements,
   ProposalDismissed,
   ProposalFiled,
@@ -619,6 +621,13 @@ export const taskRuns = async (exec: Exec, task: TaskSpan): Promise<Opened<TaskR
     },
   };
 };
+
+/**
+ * Approves or rejects the open owner gate of a pull request with `cedarloom gate approve|reject`, bound to the head the
+ * owner saw: the command refuses a gate on another head, and says why.
+ */
+export const gateDecide = (exec: Exec, { repo, pr, head, decision }: GateDecision): Promise<Opened<GateDecided>> =>
+  whole(exec, 'cedarloom', ['gate', decision, `${repo}#${String(pr)}`, '--head', head, '--json'], GateDecided);
 
 /** Files an open proposal as an issue in its repository with `cedarloom proposals file`, and answers that issue. */
 export const proposalFile = (exec: Exec, id: ProposalId): Promise<Opened<ProposalFiled>> =>

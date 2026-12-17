@@ -51,6 +51,8 @@ const FIELD = 'larkspur-studio/field-notes';
 const TIDE = 'larkspur-studio/tidepool-api';
 const APP = 'larkspur-studio/tidepool-web';
 const CLI = 'larkspur-studio/survey-cli';
+// The head of tidepool-web pull request 89, which its owner gate holds.
+const GATE_HEAD = 'c4f1a9e07b3d52e8916f0a4c7d2b5e8f1a3c6d90';
 
 type Job = { kind: string; agent: string; model: string; tokens: number; reason?: Task['jobs'][number]['reason'] };
 type Story = {
@@ -1288,11 +1290,22 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/watcher/runs': WatcherRuns.parse(watcherRuns),
   'GET /api/tasks': TaskList.parse({ tasks }),
   'GET /api/task-runs': taskRuns,
-  // The runs of the overview's two running jobs, each at its job's step.
+  // The runs of the overview's two running jobs, each at its job's step, and the owner gate of the green pull request 89.
   'GET /api/journal': RunListResult.parse({
     runs: [
-      { runId: 'run-52', repo: FIELD, issue: 52, pr: null, step: 'build' },
-      { runId: 'run-106', repo: TIDE, issue: null, pr: 106, step: 'follow-up' },
+      { runId: 'run-52', repo: FIELD, issue: 52, pr: null, risk: 'elevated', step: 'build', gates: {} },
+      { runId: 'run-106', repo: TIDE, issue: null, pr: 106, risk: 'routine', step: 'follow-up', gates: {} },
+      {
+        runId: 'run-89.gate',
+        repo: APP,
+        issue: null,
+        pr: 89,
+        risk: 'critical',
+        step: null,
+        gates: {
+          [`owner-${GATE_HEAD}`]: { kind: 'owner', status: 'open', headSha: GATE_HEAD, openedAt: minutesBefore(35) },
+        },
+      },
     ],
     findings: [],
   }),
@@ -1314,8 +1327,8 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/cli/compat': CliCompat.parse({
     status: 'ok',
     version: '0.47.0',
-    contract: '1.1',
-    required: '1.1',
+    contract: '1.2',
+    required: '1.2',
     app: '0.12.0',
   }),
   'GET /api/bench': BenchRuns.parse({ runs: benchRuns, findings: [] }),
