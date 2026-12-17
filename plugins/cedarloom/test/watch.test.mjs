@@ -515,6 +515,14 @@ test('watch: conflict cap of 3: a fourth conflict worker is not started, and a m
   assert.equal(decide(conflicting, ctx({ texts: three, ...at('d'), ...bypass })).action, 'follow-up');
   const more = conflict('d', 'CedarLoom bypass: took one more follow-up instead of asking (3 conflict follow-up workers ran and still a merge conflict with main). A worker is on it.');
   assert.equal(decide(conflicting, ctx({ texts: [...three, more], ...at('e'), ...bypass })).action, 'wait');
+  // Taken with any count of workers: one more comment saying a worker is on it makes its reason name 4, not a second one more.
+  const more4 = conflict('d', 'CedarLoom bypass: took one more follow-up instead of asking (4 conflict follow-up workers ran and still a merge conflict with main). A worker is on it.');
+  assert.equal(decide(conflicting, ctx({ texts: [...three, more4], ...at('f'), ...bypass })).action, 'wait');
+  // Two workers, the second the one more at this head of the default branch, after a merge in code there: left open. A comment that
+  // says a worker is on it, reaching the cap, cannot trade that spent one more for the cap's.
+  const atD = [conflict('a'), conflict('d', `The watcher merged the base in and pushed ${head('9')}: the merge applied cleanly.`), conflict('d', `CedarLoom bypass: took one more follow-up instead of asking (a conflict follow-up ran at main ${head('d')} and still a merge conflict with main). A worker is on it.`)];
+  assert.equal(decide(conflicting, ctx({ texts: atD, ...at('d'), ...bypass })).action, 'wait');
+  assert.equal(decide(conflicting, ctx({ texts: [...atD, conflict('x')], ...at('d'), ...bypass })).action, 'wait');
 });
 
 test('watch: a follow-up that left the head, or two in a row on the same failed checks, hands the pull request to the owner', () => {
@@ -524,6 +532,8 @@ test('watch: a follow-up that left the head, or two in a row on the same failed 
   const stop = (d) => [d.action, d.reason];
   assert.deepEqual(stop(decide(fails('abc', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.')] }))), ['needs-human', 'a follow-up left the head at abc']);
   assert.equal(decide(fails('def', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.')] })).n, 2);
+  // The second follow-up's worker ended at once: the watcher's record takes back its own count, not the first, which left the head.
+  assert.deepEqual(stop(decide(fails('abc', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.'), second], noTries: ['CedarLoom follow-up 2 of 6 at def: CI red: test. A worker is on it.'] }))), ['needs-human', 'a follow-up left the head at abc']);
   assert.deepEqual(stop(decide(fails('ghi', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.'), second] }))), ['needs-human', 'the same checks failed after two follow-ups in a row']);
   // Two follow-ups on other checks reach the cap, not the stop for the same checks.
   assert.deepEqual(stop(decide(fails('ghi', 'test'), ctx({ texts: [count('CI red: lint. A worker is on it.'), second] }))), ['needs-human', '2 follow-ups ran and still CI red: test']);
@@ -542,6 +552,12 @@ test('watch: a follow-up that left the head, or two in a row on the same failed 
   // So does a record from before the earlier of the two follow-ups.
   const before = [{ head: 'b'.repeat(40), green: false, at: '2026-12-01T09:50:00Z' }];
   assert.deepEqual(stop(decide(fails('jkl', 'test'), ctx({ texts: both, restarts: before, followUps: 6 }))), ['needs-human', 'the same checks failed after two follow-ups in a row']);
+  // So does a record whose conflict follow-up's worker ended quickly, as its no-try record says, which made no head, also with a copy
+  // of its comment, which the no-try record does not take back.
+  const line = `CedarLoom conflict follow-up at main ${'c'.repeat(40)}: a merge conflict with main on the head ${'b'.repeat(40)}. A worker is on it.`;
+  const copy = say('me', 'OWNER', `${line}${AGENT}`, '2026-12-01T10:20:00Z');
+  assert.deepEqual(stop(decide(fails('jkl', 'test'), ctx({ texts: [...both, copy], restarts: recorded, noTries: [line], followUps: 6 }))), ['needs-human', 'the same checks failed after two follow-ups in a row']);
+  assert.deepEqual(stop(decide(fails('jkl', 'test'), ctx({ texts: both, restarts: recorded, noTries: null, followUps: 6 }))), ['needs-human', 'the same checks failed after two follow-ups in a row']);
   // A rerun in place of a worker changed nothing by design.
   assert.equal(decide(fails('abc', 'test'), ctx({ texts: [count('CI red: test. The watcher reruns the failed jobs of ci: the run failed outside the code.')] })).action, 'follow-up');
   // The comment the watcher posts for a follow-up names its head.
@@ -1306,7 +1322,13 @@ test('app bot counts as the owner: decide, red-main fixes, precheck issue trust 
   const realCount2 = say('me', 'OWNER', `CedarLoom follow-up 2 of 2 at ${'2'.repeat(40)}: CI red: checks. A worker is on it.${AGENT}`, '2026-12-01T10:31:00Z');
   const noTryBody = `CedarLoom counts no try for the last follow-up: its worker ended within 5 minutes without a result.${AGENT}`;
   assert.equal(decide(appPr(red), ctx({ trust: noTrust, appBot: bot, texts: [realCount, realCount2, say(bot, 'NONE', noTryBody, '2026-12-01T10:32:00Z')] })).action, 'needs-human');
-  assert.equal(decide(appPr(red), ctx({ trust: noTrust, appBot: bot, texts: [realCount, realCount2, say('me', 'OWNER', noTryBody, '2026-12-01T10:32:00Z')] })).action, 'follow-up');
+  // Nor does self's: only the watcher's own no-try record takes a try back, as any agent posting with its login could write the comment.
+  assert.equal(decide(appPr(red), ctx({ trust: noTrust, appBot: bot, texts: [realCount, realCount2, say('me', 'OWNER', noTryBody, '2026-12-01T10:32:00Z')] })).action, 'needs-human');
+  const line2 = `CedarLoom follow-up 2 of 2 at ${'2'.repeat(40)}: CI red: checks. A worker is on it.`;
+  assert.equal(decide(appPr(red), ctx({ trust: noTrust, appBot: bot, texts: [realCount, realCount2], noTries: [line2] })).action, 'follow-up');
+  // Each record takes back one count: a forged copy of the record's count comment changes which, never how many.
+  const copy2 = say('me', 'OWNER', `${line2}${AGENT}`, '2026-12-01T10:30:30Z');
+  assert.equal(decide(appPr(red), ctx({ trust: noTrust, appBot: bot, texts: [realCount, copy2, realCount2], noTries: [line2] })).action, 'needs-human');
 
   const conflictPr = appPr({ mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' });
   const conflictHead = 'b'.repeat(40);
