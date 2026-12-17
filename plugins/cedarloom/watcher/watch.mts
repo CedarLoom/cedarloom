@@ -40,7 +40,16 @@ const CONFLICT = 'CedarLoom conflict follow-up at';
 // A conflict follow-up names the pull request's head in its reason, and whether its checks all passed then: the base moved under a
 // green head.
 const ON_HEAD = (green: boolean, head: string) => `on the ${green ? 'green ' : ''}head ${head}`;
-const NAMED_HEAD = /: a merge conflict with \S+ on the (green )?head ([0-9a-f]{40})\b/;
+// Only a conflict follow-up's own first reason: other reasons carry check names, which the pull request's workflows set.
+const NAMED_HEAD = new RegExp(`^${CONFLICT} \\S+ [0-9a-f]{40}: a merge conflict with \\S+ on the (green )?head ([0-9a-f]{40})[.;]`);
+// A head a conflict follow-up of the watcher named, whether green then, and when (ISO): its own record (restarts.json), never text on
+// the pull request, which any agent posting with the watcher's login could write.
+export type Restart = { head: string; green: boolean; at: string };
+// The head a count comment's body names, or null.
+export function namedHead(body: string): Omit<Restart, 'at'> | null {
+  const m = body.match(NAMED_HEAD);
+  return m?.[2] ? { head: m[2], green: !!m[1] } : null;
+}
 // A follow-up whose worker ended within this many minutes without a result costs no try: the watcher posts NO_TRY for it.
 export const QUICK_MINUTES = 5;
 export const NO_TRY = `CedarLoom counts no try for the last follow-up: its worker ended within ${QUICK_MINUTES} minutes without a result.`;
@@ -471,11 +480,11 @@ export function fixesBots(fix: Record<Risk, boolean>, critical: boolean, issue: 
 // makes a pull request that would merge wait, all but the watcher's own fixes (one by self from redFixes, the branches of the watcher's
 // red fix jobs of the repository) or an adopted fix (adoptedRed, by self or a code owner); threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed
 // commits and a commit of the pull request has no verified signature; fixBots: whether follow-ups fix the review bots' findings at the
-// pull request's risk class (reviewBots.fix). followUps: the repository's cap (flow.followUps). ownerAsk: the repository's level, strict where not given. The watcher never resolves a
+// pull request's risk class (reviewBots.fix). followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. ownerAsk: the repository's level, strict where not given. The watcher never resolves a
 // review thread itself. At bypass a pull request without needs-human never gets
 // it here: a safety stop gets one more follow-up, and what would go to the owner after it leaves the pull request open (no merge
 // while it holds), said once per head.
-export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; ownerAsk?: OwnerAsk; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string } }): Decision {
+export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; ownerAsk?: OwnerAsk; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null }): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...(c.appBot ? [c.appBot] : []), ...c.trust.trustedAuthors, ...c.codeOwners], c.labels);
   if (skipped) return { action: 'skip', reason: skipped };
   // A review bot's text and threads count only where follow-ups fix its findings (fixBots), asked only once one would count. Where
@@ -572,11 +581,12 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   // follow-ups since: the pull request gets them again, while its own changes failing again stop.
   // A head pushed while it conflicted ran no pull request workflow, so an app's check run or a commit status alone makes no green head.
   const green = checks.length > 0 && checks.every((x) => x.state === 'green') && pr.checks.some((x) => !!x.workflow && x.conclusion === 'SUCCESS');
-  const named = conflicts.flatMap((t) => { const m = t.body.match(NAMED_HEAD); return m?.[2] ? [{ head: m[2], green: !!m[1], at: Date.parse(t.at) }] : []; }).sort((a, b) => a.at - b.at);
+  const named = (c.restarts ?? []).map((r) => ({ ...r, at: Date.parse(r.at) })).sort((a, b) => a.at - b.at);
   const newest = green ? pr.headRefOid : named.findLast((g) => g.green)?.head;
   const restart = named.find((g) => g.head === newest)?.at ?? Infinity;
   const moved = reasons.every((r) => r.startsWith('CI red') || conflict.includes(r));
-  const fresh = (list: Text[]) => (moved && newest !== undefined ? list.filter((t) => !(Date.parse(t.at) < restart)) : list);
+  // Restarts that cannot be read (null) start no count again.
+  const fresh = (list: Text[]) => (moved && newest !== undefined && c.restarts !== null ? list.filter((t) => !(Date.parse(t.at) < restart)) : list);
   if (reasons.length > conflict.length && !asking) {
     // The last counted follow-up's worker changed nothing: it left the head, or the last two workers' heads fail the checks both
     // started on. New trusted text (a change request, a reply to a question) and a cap the owner set again go on; so does a head that
