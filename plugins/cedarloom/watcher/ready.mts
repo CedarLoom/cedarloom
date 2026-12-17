@@ -139,7 +139,7 @@ export function workerBrief({ repo, number, title, labels, base, issue, comments
     'owner/repo': repo, number: String(number), title, branch, base,
     'sibling issues, earlier attempts, the owner\'s answer; or none': 'none', 'devcontainer.mts': SCRIPT, thread: [...quoted, `Comments left out: ${left}`].join('\n\n'),
     'config facts': facts,
-    'review step': reviewAfter ? ` At the issue's risk class, ${reviewAfter}, skip its review and fix steps (3 and 4, in the critical flow its review and fix rounds) and open the pull request after the gate: the watcher's review follow-up reviews it once its checks are green. A class you find higher runs them.` : '',
+    review: reviewAfter ? ` At the issue's risk class, ${reviewAfter}, skip its review and fix steps (3 and 4, in the critical flow its review and fix rounds) and open the pull request after the gate: the watcher's review follow-up reviews it once its checks are green. A class you find higher runs them.` : '',
   };
   return { branch, text: template.replace(/^(# [^\n]*\n\n)[^\n]*\n\n/, '$1').replace(/\{([^{}\n]+)\}/g, (m, k: string) => values[k] ?? m) };
 }

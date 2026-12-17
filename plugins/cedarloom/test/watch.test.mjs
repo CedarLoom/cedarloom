@@ -697,7 +697,7 @@ test('build brief review after ci: an elevated or critical build worker skips it
   const text = (reviewAfter) => workerBrief({ repo: 'o/r', number: 7, title: 'Add a flag', labels: [], base: 'main', issue: item, comments: [], trusted: () => true, template, facts, reviewAfter }).text;
   for (const risk of ['elevated', 'critical']) assert.match(text(risk), new RegExp(`At the issue's risk class, ${risk}, skip its review and fix steps`));
   assert.doesNotMatch(text(null), /skip its review/);
-  assert.doesNotMatch(text(null), /\{review step\}/);
+  assert.doesNotMatch(text(null), /\{review\}/);
 });
 
 test('watch: the owner\'s change request before a conflict follow-up still counts once the owner removes cl:needs-human', () => {
