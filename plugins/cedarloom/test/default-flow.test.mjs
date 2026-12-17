@@ -183,6 +183,9 @@ test('deliver flow: an issue failing the ready check goes back with the refineme
   assert.deepEqual(criticalExec.executed, ['ready-check', 'classify', 'spec', 'build', 'stale', 'review', 'security', 'stale-again', 'gate', 'merge']);
 
   // Malformed or loosened FlowPlans cannot bypass 0010 dominance or caller validate floors/risks.
+  const passStep = async ({ step }) => ({
+    outcome: step.kind === 'gate' || step.role === 'review' || step.role === 'securityReview' ? 'approved' : 'ok',
+  });
   const forgedSteps = [
     { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'gate', fail: 'failed' } },
     { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'merged', rejected: 'failed' } },
@@ -190,34 +193,45 @@ test('deliver flow: an issue failing the ready check goes back with the refineme
     { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
   ];
   await assert.rejects(
-    executeFlow({ template: 'bypass-flow', planHash: 'a'.repeat(64), risk: 'critical', gate: {}, followUps: 0, entry: 'build', steps: forgedSteps }, { runStep: async () => ({ outcome: 'ok' }) }),
-    FlowValidationError,
+    executeFlow({ template: 'bypass-flow', planHash: 'a'.repeat(64), risk: 'critical', gate: {}, followUps: 0, entry: 'build', steps: forgedSteps }, { runStep: passStep }),
+    (err) => err instanceof FlowValidationError && /plan\.gate\.review/.test(err.message),
   );
   const zeroGate = { review: 0, fixRounds: 0, recheck: 'never', spec: false, securityReview: false };
   const loosenedPlan = { template: 'bypass-flow', planHash: 'a'.repeat(64), risk: 'routine', gate: zeroGate, followUps: 0, entry: 'build', steps: forgedSteps };
   await assert.rejects(
-    executeFlow(loosenedPlan, { validate: { layer: 'project', risk: 'critical', baseFloor: FLOW }, runStep: async () => ({ outcome: 'ok' }) }),
-    FlowValidationError,
+    executeFlow(loosenedPlan, { validate: { layer: 'project', risk: 'critical', baseFloor: FLOW }, runStep: passStep }),
+    (err) => err instanceof FlowValidationError && /does not match validate\.risk/.test(err.message),
   );
   await assert.rejects(
-    executeFlow({ ...loosenedPlan, risk: 'critical' }, { validate: { layer: 'project', risk: 'critical', baseFloor: FLOW }, runStep: async () => ({ outcome: 'ok' }) }),
-    FlowValidationError,
+    executeFlow({ ...loosenedPlan, risk: 'critical' }, { validate: { layer: 'project', risk: 'critical', baseFloor: FLOW }, runStep: passStep }),
+    (err) => err instanceof FlowValidationError && /gates\.critical\.review/.test(err.message),
   );
   await assert.rejects(
-    executeFlow({ ...loosenedPlan, risk: 'critical' }, { validate: { baseFloor: FLOW }, runStep: async () => ({ outcome: 'ok' }) }),
-    FlowValidationError,
+    executeFlow({ ...loosenedPlan, risk: 'critical' }, { validate: { baseFloor: FLOW }, runStep: passStep }),
+    (err) => err instanceof FlowValidationError && /gates\.critical\.review/.test(err.message),
   );
   // Project layer without explicit baseFloor enforces FLOW floor; review=0 floor only zeroes when plan.gate.review is also 0.
   await assert.rejects(
-    executeFlow({ ...loosenedPlan, risk: 'critical', followUps: 10 }, { validate: { layer: 'project' }, runStep: async () => ({ outcome: 'ok' }) }),
-    FlowValidationError,
+    executeFlow({ ...loosenedPlan, risk: 'critical', followUps: 10 }, { validate: { layer: 'project' }, runStep: passStep }),
+    (err) => err instanceof FlowValidationError && /followUps 10 exceeds floor 2/.test(err.message),
   );
+  const reviewedSteps = [
+    { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'review', fail: 'failed' } },
+    { id: 'review', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { approved: 'gate', fail: 'failed' } },
+    { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'merged', rejected: 'failed' } },
+    { id: 'merged', kind: 'terminal', writeAccess: 'read-only', outcome: 'merged' },
+    { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+  ];
   const critZeroReviewFloor = flowWith({ critical: { review: 0 } });
   await assert.rejects(
     executeFlow(
-      { ...loosenedPlan, risk: 'critical', gate: { review: 1, fixRounds: 0, recheck: 'never', spec: true, securityReview: false } },
-      { validate: { layer: 'project', baseFloor: critZeroReviewFloor }, runStep: async () => ({ outcome: 'ok' }) },
+      { template: 'bypass-flow', planHash: 'a'.repeat(64), risk: 'critical', gate: { review: 1, fixRounds: 0, recheck: 'never', spec: true, securityReview: false }, followUps: 0, entry: 'build', steps: reviewedSteps },
+      { validate: { layer: 'project', baseFloor: critZeroReviewFloor }, runStep: passStep },
     ),
-    FlowValidationError,
+    (err) => err instanceof FlowValidationError && /gates\.critical\.fixRounds/.test(err.message),
   );
+  const routineZeroReviewFloor = flowWith({ routine: { review: 0 } });
+  const tightenedRoutine = compileFlow({ ...DEFAULT, id: 'tight-routine', gates: { routine: { review: 1 } } }, routineZeroReviewFloor, 'routine');
+  const tightenedExec = await executeFlow(tightenedRoutine, { validate: { layer: 'project', baseFloor: routineZeroReviewFloor }, runStep: passStep });
+  assert.equal(tightenedExec.terminalOutcome, 'merged');
 });
