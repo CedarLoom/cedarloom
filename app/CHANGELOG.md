@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.21.0](https://github.com/CedarLoom/app/compare/v0.20.0...v0.21.0) (2026-12-17)
+
+
+### Features
+
+* read the CedarLoom CLI 0.45 ([#492](https://github.com/CedarLoom/app/issues/492)) ([fcc37b0](https://github.com/CedarLoom/app/commit/fcc37b0310d875cf0e32ac5f99e496c1aaa43fa4))
+* **ui:** run watcher, repository, feature and ownerAsk actions from the command palette ([#477](https://github.com/CedarLoom/app/issues/477)) ([2b011ef](https://github.com/CedarLoom/app/commit/2b011ef78e1622548d45c11e8675870f9c12e6a4))
+
 ## [0.20.0](https://github.com/CedarLoom/app/compare/v0.19.0...v0.20.0) (2026-12-17)
 
 
