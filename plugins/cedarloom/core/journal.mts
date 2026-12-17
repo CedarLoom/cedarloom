@@ -135,6 +135,8 @@ export type JournalEventPayload =
       vendor?: string | undefined;
       findings?: FindingsCount | undefined;
       artifactId?: string | undefined;
+      // The step's run time, where a flow point step ran in the watcher (merge.before).
+      durationMs?: number | undefined;
     }
   | {
       event: 'gate.opened';
@@ -288,6 +290,7 @@ export type VerdictState = {
   vendor?: string | undefined;
   findings?: FindingsCount | undefined;
   artifactId?: string | undefined;
+  durationMs?: number | undefined;
 };
 
 export type GateState = {
@@ -793,6 +796,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       if (!isNonEmptyString(raw['ruleHash'])) throw new Error('verdict.recorded.ruleHash must be non-empty');
       checkOptionalString(raw, 'vendor', true);
       checkOptionalString(raw, 'artifactId', true);
+      if (raw['durationMs'] !== undefined && !isNonNegInt(raw['durationMs'])) throw new Error('verdict.recorded.durationMs must be a non-negative integer');
       if (raw['findings'] !== undefined) {
         const f = raw['findings'];
         if (!isObject(f) || !isNonNegInt(f['blocking']) || !isNonNegInt(f['important']) || !isNonNegInt(f['minor'])) {
@@ -1085,6 +1089,7 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
         ...(event.vendor !== undefined ? { vendor: event.vendor } : {}),
         ...(event.findings !== undefined ? { findings: { ...event.findings } } : {}),
         ...(event.artifactId !== undefined ? { artifactId: event.artifactId } : {}),
+        ...(event.durationMs !== undefined ? { durationMs: event.durationMs } : {}),
       };
       return { ...state, lastSeq: event.seq, verdicts: [...state.verdicts, verdict] };
     }
