@@ -477,6 +477,20 @@ test('watch: a cl:needs-human pull request gets a follow-up for a red check or a
   // A record lost (an upgrade, the 90-day prune) reopens nothing: the watcher's comments naming the green head keep its 3 workers.
   const lost = ['a', 'b', 'c'].map((c, i) => worker(c, `2026-12-01T0${i + 1}:00:00Z`, HEAD));
   assert.deepEqual(step(decide(conflicting({ checks: [run('checks', 'SUCCESS')] }), ctx({ texts: lost, restarts: [], ...main }))), ['needs-human', '3 conflict follow-up workers ran and still a merge conflict with main']);
+  // A record lost to a failed write reopens nothing either. Workers ran on green a…, then green b…, then a force push back to a…, whose
+  // record was lost: the comment naming a… after the newest record keeps a…'s count from its first worker.
+  const [a, b] = ['1'.repeat(40), '2'.repeat(40)];
+  const back = [worker('a', '2026-12-01T10:00:00Z', a), worker('b', '2026-12-01T11:00:00Z', b), worker('c', '2026-12-01T12:00:00Z', a)];
+  const pending = conflicting({ checks: [run('checks', null)] });
+  assert.deepEqual(step(decide(pending, ctx({ texts: back, restarts: [record(a, '2026-12-01T09:55:00Z'), record(b, '2026-12-01T10:55:00Z')], ...main }))), ['needs-human', '3 conflict follow-up workers ran and still a merge conflict with main']);
+  // So with a later record that is not green: a merge in code on green b…, a worker on a… again (record lost), then one on the pending c….
+  const c3 = '3'.repeat(40);
+  const after = [worker('a', '2026-12-01T10:00:00Z', a), moved(b, '2026-12-01T11:00:00Z'), worker('c', '2026-12-01T12:00:00Z', a), worker('e', '2026-12-01T13:00:00Z', c3, '')];
+  assert.deepEqual(step(decide(pending, ctx({ texts: after, restarts: [record(a, '2026-12-01T09:55:00Z'), record(b, '2026-12-01T10:55:00Z'), record(c3, '2026-12-01T12:55:00Z', false)], ...main }))), ['needs-human', '3 conflict follow-up workers ran and still a merge conflict with main']);
+  // A comment reads as early as its record would have: a late post for the old head (11:58) before the green head's first worker
+  // (12:00, record lost) counts with that worker's.
+  const late = [worker('a', '2026-12-01T08:00:00Z', b), worker('b', '2026-12-01T09:00:00Z', b), worker('c', '2026-12-01T11:58:00Z', b), worker('e', '2026-12-01T12:00:00Z', HEAD), worker('f', '2026-12-01T13:00:00Z', HEAD)];
+  assert.deepEqual(step(decide(conflicting({ checks: [run('checks', 'SUCCESS')] }), ctx({ texts: late, restarts: [record(b, '2026-12-01T07:55:00Z'), record(b, '2026-12-01T08:55:00Z'), record(b, '2026-12-01T11:53:00Z'), record(HEAD, '2026-12-01T12:55:00Z')], ...main }))), ['needs-human', '3 conflict follow-up workers ran and still a merge conflict with main']);
   const again = [...workers, worker('e', '2026-12-01T12:00:00Z', HEAD, ''), ...['f', '1'].map((c, i) => worker(c, `2026-12-01T1${3 + i}:00:00Z`, HEAD))];
   const recorded = [record('f'.repeat(40), '2026-12-01T09:00:00Z'), record(HEAD, '2026-12-01T12:00:00Z', false), record(HEAD, '2026-12-01T13:00:00Z'), record(HEAD, '2026-12-01T14:00:00Z')];
   assert.deepEqual(step(decide(conflicting({ checks: [run('checks', 'SUCCESS')] }), ctx({ texts: again, restarts: recorded, ...main }))), ['needs-human', '3 conflict follow-up workers ran and still a merge conflict with main']);

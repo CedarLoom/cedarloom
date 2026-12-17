@@ -30,7 +30,7 @@ import { type FableFallback } from './model-pick.mts';
 import { type Metric, type Metrics } from './metrics.mts';
 import { type Event, type WaitCause } from './tasks.mts';
 import { type Run, type Schedules } from './schedules.mts';
-import { type DefaultHead, type Green, headState, isRed, type Pr, type PushOnly, type Restart, watchable } from './watch.mts';
+import { type DefaultHead, type Green, headState, isRed, type Pr, type PushOnly, type Restart, RESTART_SLACK, watchable } from './watch.mts';
 import { processCwds } from './resources.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
@@ -113,7 +113,6 @@ export const NOTES = join(DIR, 'notes.json'), HEARTBEAT = join(DIR, 'heartbeat.j
 const OWNED = join(DIR, 'owner.json'), NOTICES = join(DIR, 'notices.json');
 // restarts.json: the heads the watcher's conflict follow-ups named (Restart), by key(repo, n), for 90 days.
 const RESTARTS = join(DIR, 'restarts.json');
-const RESTART_SLACK = 5 * 60_000;
 // pulls.json: per watched repository its poll time and config, and per open pull request (owner/repo#n) its listed fields, its
 // checks in the provider's Check shape and updatedAt, written after each poll; cedarloom todo reads it while younger than two polls.
 // run-heads.json: the head repository of each GitHub Actions run by run id, kept 30 days, shared with cedarloom todo.
@@ -443,34 +442,28 @@ export const note = (poll: Pick<Memory, 'seen'>, at: string, line: string, level
 // A line that says what is held.
 export const noteHeld = (poll: Pick<Memory, 'seen'>, at: string, line: string, hold: Hold = 'start', level: Level = 'info') => note(poll, at, line, level, hold);
 export const key = (repo: string, n: number) => `${repo.toLowerCase()}#${n}`;
-// The records this watcher run could not write yet, by pull request: written with its next record, in their order.
-const unrecorded = new Map<string, Restart[]>();
-// The heads the watcher's conflict follow-ups named on pull request n of repo; null where restarts.json cannot be read or a record
-// for n waits to be written, so the follow-up counts run over the pull request's life. shortcut: the waiting records are kept in
-// memory, so a watcher restart before one is written allows one more worker per lost record; keep them on disk if that shows.
+// The heads the watcher's conflict follow-ups named on pull request n of repo; null where restarts.json cannot be read, so the
+// follow-up counts run over the pull request's life.
 export function restartsOf(repo: string, n: number): Restart[] | null {
-  if (unrecorded.has(key(repo, n))) return null;
   try { return readJson<Record<string, Restart[]>>(RESTARTS, {})[key(repo, n)] ?? []; } catch (e) { log(`restarts.json not read: ${message(e)}`, 'warn'); return null; }
 }
-// Records a head a conflict follow-up names, before its comment: a post that fails keeps it. A write that fails is logged, and its
-// record waits for the next.
+// Records a head a conflict follow-up names, before its comment: a post that fails keeps it. A write that fails loses the record and
+// is logged: decide reads the comment, once posted, as the same restart or an earlier one, and a follow-up whose comment failed too
+// is one no count reads.
 export function restarted(repo: string, n: number, named: Omit<Restart, 'at'>) {
   const k = key(repo, n);
   const since = new Date(Date.now() - 90 * 24 * HOUR).toISOString();
-  // Dated RESTART_SLACK early: GitHub dates the comment, and a clock ahead of it must not leave that comment out of the count.
-  const records = [...(unrecorded.get(k) ?? []), { ...named, at: new Date(Date.now() - RESTART_SLACK).toISOString() }];
+  const record = { ...named, at: new Date(Date.now() - RESTART_SLACK).toISOString() };
   try {
     // Under its lock: one file holds every pull request's records, and a second watcher's write must not drop this one's.
     edited(RESTARTS, () => {
       const all = readJson<Record<string, Restart[]>>(RESTARTS, {});
-      all[k] = [...(all[k] ?? []), ...records];
+      all[k] = [...(all[k] ?? []), record];
       const kept = Object.fromEntries(Object.entries(all).map(([id, list]) => [id, list.filter((r) => r.at >= since)] as const).filter(([, list]) => list.length));
       writeJson(RESTARTS, kept);
     });
-    unrecorded.delete(k);
   } catch (e) {
-    unrecorded.set(k, records);
-    log(`restarts.json not written, ${k} keeps its count: ${message(e)}`, 'error');
+    log(`restarts.json not written, ${k} lost a restart record: ${message(e)}`, 'error');
   }
 }
 // A fix worker without a pull request yet counts under its branch, so no follow-up starts beside it once it opens one.
