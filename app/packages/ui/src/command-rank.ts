@@ -3,11 +3,17 @@ export type Picks = Readonly<Record<string, { count: number; last: number }>>;
 
 const DAY_MS = 86_400_000;
 
-// A letter that starts a word scores more than one inside it, and one right after the last matched letter more again.
+// A letter that starts a word scores more than one inside it, and one right after the last matched letter more again; a
+// skip over letters costs, so one run beats letters strewn over several words.
 const WORD_START = 3;
 const RUN = 2;
+const GAP = 2;
 
 const startsWord = (text: string, index: number): boolean => index === 0 || /[\s\-_/#.:([]/.test(text[index - 1] ?? '');
+
+// Mid-word, only the whole word unbroken starts a match, as the tail of a compound such as Systemzustand.
+const startsMatch = (word: string, text: string, index: number): boolean =>
+  startsWord(text, index) || text.startsWith(word, index);
 
 // The larger score, where any is.
 const larger = (a: number | null, b: number | null): number | null => {
@@ -24,9 +30,10 @@ const wordScore = (word: string, text: string): number | null => {
     let gap: number | null = null;
     last = Array.from(text, (char, j) => {
       const previous = last[j - 1] ?? null;
-      const from = at === 0 ? 0 : larger(gap, previous === null ? null : previous + RUN);
+      const from = at === 0 ? 0 : larger(gap === null ? null : gap - GAP, previous === null ? null : previous + RUN);
       gap = larger(gap, previous);
-      return char === letter && from !== null ? from + 1 + (startsWord(text, j) ? WORD_START : 0) : null;
+      if (char !== letter || from === null || (at === 0 && !startsMatch(word, text, j))) return null;
+      return from + 1 + (startsWord(text, j) ? WORD_START : 0);
     });
   }
   return last.reduce(larger, null);

@@ -19,6 +19,16 @@ describe('rankEntries', () => {
     expect(rankEntries(near, 'rm', {}, NOW).map(({ id }) => id)).toEqual(['remote', 'rome']);
   });
 
+  it('ranks one run above letters strewn over words, and starts each word of the query at a word start', () => {
+    const actions = [
+      entry('owner', 'Set ownerAsk to strict in the project config', 'Settings'),
+      entry('stop', 'Stop the watcher', 'Actions'),
+    ];
+    expect(rankEntries(actions, 'stop', {}, NOW).map(({ id }) => id)).toEqual(['stop', 'owner']);
+    expect(rankEntries(actions, 'watcher', {}, NOW).map(({ id }) => id)).toEqual(['stop']);
+    expect(rankEntries([entry('health', 'Systemzustand')], 'zustand', {}, NOW).map(({ id }) => id)).toEqual(['health']);
+  });
+
   it('matches the group and keywords below the label', () => {
     expect(rankEntries(entries, 'feedback', {}, NOW).map(({ id }) => id)).toEqual(['bug']);
     const named = [entry('tagged', 'Report', 'GitHub', 'bug'), entry('named', 'Report a bug')];
