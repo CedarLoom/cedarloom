@@ -358,7 +358,7 @@ function stepModel(raw: Record<string, unknown>, at: string): { agent?: string; 
   if (agent === undefined || model === undefined) throw new FlowValidationError(`${at}: agent and model go together`);
   if (typeof agent !== 'string' || typeof model !== 'string' || (effort !== undefined && typeof effort !== 'string')) throw new FlowValidationError(`${at}: agent, model and effort must be strings`);
   try {
-    return workerOf({ agent, model, effort }) as { agent: string; model: string; effort?: string };
+    return workerOf({ agent, model, effort });
   } catch (e) {
     throw new FlowValidationError(`${at}: ${(e as Error).message.replace(/^usage: --/, '')}`);
   }
