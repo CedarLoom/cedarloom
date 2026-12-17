@@ -706,6 +706,23 @@ test('cli: config compare names a user grade row as the fix of a default role, a
   assert.deepEqual(row('models.review').set, { scope: 'user', key: 'models.review', value: null });
 });
 
+test('cli: config compare formats Antigravity grade lists and reports drift when a grade row is changed', () => {
+  const { home, cli } = setup(JSON.stringify({ grades: { antigravity: { frontier: [{ model: 'gemini-4-neon-high' }] } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const pluginJson = JSON.stringify([{ name: 'cedarloom', version: '9.9.0', enabled: true, path: join(PLUGINS, 'cedarloom') }]);
+  writeFileSync(join(bin, 'agy'), `#!/bin/sh\nif [ "$1" = plugin ]; then printf '%s\\n' '${pluginJson}'; elif [ "$1" = models ]; then printf 'gemini-4-neon-high\\tGemini 4 Neon (High)\\nclaude-opus-5-5-high\\tClaude Opus 5.5 (High)\\ngemini-4-hydrogen-high\\tGemini 4 Hydrogen (High)\\nclaude-sonnet-5-5-high\\tClaude Sonnet 5.5 (High)\\ngemini-4-hydrogen-medium\\tGemini 4 Hydrogen (Medium)\\n'; else echo 1.0.0; fi\n`, { mode: 0o755 });
+  const out = cli.env({ ...released(home, 'v9.9.0'), PATH: bin })('config', 'compare');
+  assert.equal(out.status, 0, out.stderr);
+  const row = (key) => JSON.parse(out.stdout).rows.find((r) => r.agent === 'antigravity' && r.key === key);
+  assert.deepEqual(row('models.build'), { agent: 'antigravity', key: 'models.build', suggested: 'gemini-4-neon-high, claude-opus-5-5-high', actual: 'gemini-4-neon-high', state: 'differs', fix: 'cedarloom config set grades.antigravity.frontier null', set: { scope: 'user', key: 'grades.antigravity.frontier', value: null } });
+  assert.deepEqual(row('models.light'), { agent: 'antigravity', key: 'models.light', suggested: 'gemini-4-hydrogen-high, claude-sonnet-5-5-high', actual: 'gemini-4-hydrogen-high, claude-sonnet-5-5-high', state: 'match' });
+  assert.equal(row('models.review').suggested, 'frontier gemini-4-neon-high, claude-opus-5-5-high');
+  assert.equal(row('models.review').actual, 'frontier gemini-4-neon-high');
+  assert.equal(row('models.review').state, 'differs');
+  assert.equal(row('models.review').fix, 'cedarloom config set grades.antigravity.frontier null');
+});
+
 test('cli: config compare structured set covers CedarLoom rows and omits matching, verifier, and vendor rows', () => {
   const { home, cli } = setup(JSON.stringify({
     features: { guard: false },
