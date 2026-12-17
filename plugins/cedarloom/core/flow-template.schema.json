@@ -46,14 +46,7 @@
       "type": "array",
       "minItems": 1,
       "maxItems": 128,
-      "items": {
-        "oneOf": [
-          { "$ref": "#/$defs/agentStep" },
-          { "$ref": "#/$defs/scriptStep" },
-          { "$ref": "#/$defs/gateStep" },
-          { "$ref": "#/$defs/terminalStep" }
-        ]
-      }
+      "items": { "$ref": "#/$defs/flowStep" }
     }
   },
   "$defs": {
@@ -178,6 +171,127 @@
           "type": "string",
           "enum": ["done", "merged", "stopped", "failed", "escalated", "proposals-only"]
         }
+      }
+    },
+    "flowStep": {
+      "oneOf": [
+        { "$ref": "#/$defs/agentStep" },
+        { "$ref": "#/$defs/scriptStep" },
+        { "$ref": "#/$defs/gateStep" },
+        { "$ref": "#/$defs/terminalStep" },
+        { "$ref": "#/$defs/parallelStep" },
+        { "$ref": "#/$defs/fanOutStep" },
+        { "$ref": "#/$defs/mergeStep" }
+      ]
+    },
+    "flowBranch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "entry", "steps"],
+      "properties": {
+        "id": { "$ref": "#/$defs/stepId" },
+        "entry": { "$ref": "#/$defs/stepId" },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 128,
+          "items": { "$ref": "#/$defs/flowStep" }
+        }
+      }
+    },
+    "parallelStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "writeAccess", "branches", "transitions"],
+      "properties": {
+        "id": { "$ref": "#/$defs/stepId" },
+        "kind": { "const": "parallel" },
+        "writeAccess": { "$ref": "#/$defs/writeAccess" },
+        "role": {
+          "type": "string",
+          "enum": ["triage", "judge", "analyze"]
+        },
+        "branches": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/flowBranch" }
+        },
+        "transitions": { "$ref": "#/$defs/transitions" }
+      }
+    },
+    "fanOutTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agent", "model"],
+      "properties": {
+        "agent": {
+          "type": "string",
+          "enum": ["claude", "codex", "antigravity", "opencode"]
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 192,
+          "pattern": "^\\S+$"
+        },
+        "effort": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^\\S+$"
+        }
+      }
+    },
+    "fanOutStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "writeAccess", "targets", "transitions"],
+      "properties": {
+        "id": { "$ref": "#/$defs/stepId" },
+        "kind": { "const": "fanOut" },
+        "writeAccess": { "$ref": "#/$defs/writeAccess" },
+        "role": {
+          "type": "string",
+          "enum": ["spec", "build", "review", "recheck", "securityReview", "fix", "triage", "judge", "analyze"]
+        },
+        "skill": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "prompt": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "targets": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/fanOutTarget" }
+        },
+        "transitions": { "$ref": "#/$defs/transitions" }
+      }
+    },
+    "mergeStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "writeAccess", "from", "strategy", "transitions"],
+      "properties": {
+        "id": { "$ref": "#/$defs/stepId" },
+        "kind": { "const": "merge" },
+        "writeAccess": { "$ref": "#/$defs/writeAccess" },
+        "role": {
+          "type": "string",
+          "enum": ["spec", "build", "review", "recheck", "securityReview", "fix", "triage", "judge", "analyze"]
+        },
+        "from": { "$ref": "#/$defs/stepId" },
+        "strategy": {
+          "type": "string",
+          "enum": ["pick", "combine"]
+        },
+        "skill": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "prompt": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "transitions": { "$ref": "#/$defs/transitions" }
       }
     }
   }
