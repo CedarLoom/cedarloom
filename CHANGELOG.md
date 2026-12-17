@@ -1,5 +1,75 @@
 # Changelog
 
+## [0.44.0](https://github.com/CedarLoom/cedarloom/compare/v0.43.0...v0.44.0) (2026-12-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** a flow template's writes ship only through a passing checks gate ([#1839](https://github.com/CedarLoom/cedarloom/issues/1839))
+* **core:** a flow template's findings reach the gate only through a fix step ([#1843](https://github.com/CedarLoom/cedarloom/issues/1843))
+* **core:** a project flow template's step models never rank below the owner's ([#1849](https://github.com/CedarLoom/cedarloom/issues/1849))
+* **core:** a flow template's parallel step has at most one writing branch ([#1846](https://github.com/CedarLoom/cedarloom/issues/1846))
+* **watcher:** record each job as a builtin/default run with review verdicts ([#1809](https://github.com/CedarLoom/cedarloom/issues/1809))
+* **core:** append-only run journal replacing taken.json ([#1796](https://github.com/CedarLoom/cedarloom/issues/1796))
+* **config:** hook points under flow.points, with preGate and regenerate moved there ([#1777](https://github.com/CedarLoom/cedarloom/issues/1777))
+* **agents:** run OpenCode as the worker agent for open-weight models ([#1781](https://github.com/CedarLoom/cedarloom/issues/1781))
+* **models:** default each role and grade by vendor guidance, monitor roles by their work ([#1782](https://github.com/CedarLoom/cedarloom/issues/1782))
+
+### Features
+
+* **agents:** run OpenCode as the worker agent for open-weight models ([#1781](https://github.com/CedarLoom/cedarloom/issues/1781)) ([02eeefa](https://github.com/CedarLoom/cedarloom/commit/02eeefa2cc9b1073cf976dce7c8ea7c521a2a77d))
+* **cli:** cancel one watcher job without stopping the others ([#1808](https://github.com/CedarLoom/cedarloom/issues/1808)) ([166fb78](https://github.com/CedarLoom/cedarloom/commit/166fb787fbb60bce1dcaf646be1f10dded055ba3))
+* **cli:** cedarloom flow lists, shows, checks and saves flow templates ([#1812](https://github.com/CedarLoom/cedarloom/issues/1812)) ([521278b](https://github.com/CedarLoom/cedarloom/commit/521278bd2ad1921add0e53bf1af3ae817e78f2e8))
+* **cli:** cedarloom run show prints a run of the run journal ([#1811](https://github.com/CedarLoom/cedarloom/issues/1811)) ([99c12be](https://github.com/CedarLoom/cedarloom/commit/99c12bea8a39ad50689b81379684d50f1cd76303))
+* **cli:** extension settings, action inputs and core batch fixes ([#1776](https://github.com/CedarLoom/cedarloom/issues/1776)) ([88fe6a0](https://github.com/CedarLoom/cedarloom/commit/88fe6a09aa8c35a7264c9bdd9133fae7ad982974))
+* **config:** hook points under flow.points, with preGate and regenerate moved there ([#1777](https://github.com/CedarLoom/cedarloom/issues/1777)) ([e4800c8](https://github.com/CedarLoom/cedarloom/commit/e4800c84b330c7b9eeb2e17301a14a509ff0687a))
+* **core:** add flow template schema, flow engine and step skill resolver ([#1805](https://github.com/CedarLoom/cedarloom/issues/1805)) ([bee2aad](https://github.com/CedarLoom/cedarloom/commit/bee2aad94634756164df9ce5b887e5884e24f637))
+* **core:** append-only run journal replacing taken.json ([#1796](https://github.com/CedarLoom/cedarloom/issues/1796)) ([faec48c](https://github.com/CedarLoom/cedarloom/commit/faec48c3354b6d6637c5e801847242114498494c))
+* **extensions:** add Slack owner-step answers extension ([#1795](https://github.com/CedarLoom/cedarloom/issues/1795)) ([9a2f67e](https://github.com/CedarLoom/cedarloom/commit/9a2f67ef2c5147bb06f6f65c1a71b29c853af0c4))
+* **models:** default each role and grade by vendor guidance, monitor roles by their work ([#1782](https://github.com/CedarLoom/cedarloom/issues/1782)) ([692afde](https://github.com/CedarLoom/cedarloom/commit/692afdec18f7023ebcedc17ebde23ebdeec8d71d))
+* **monitor:** usage scan counts container Antigravity sessions ([#1845](https://github.com/CedarLoom/cedarloom/issues/1845)) ([617113e](https://github.com/CedarLoom/cedarloom/commit/617113ed353b5710b9bf1b41400d94a1b1bb6a75))
+* **sandbox:** Antigravity workers in the container sandboxes ([#1789](https://github.com/CedarLoom/cedarloom/issues/1789)) ([116ce08](https://github.com/CedarLoom/cedarloom/commit/116ce08d49155e5942fb2d9959357248a9a834fa))
+* **sandbox:** podman and docker sandbox providers for Claude Code workers ([#1743](https://github.com/CedarLoom/cedarloom/issues/1743)) ([4cb83c0](https://github.com/CedarLoom/cedarloom/commit/4cb83c053ca24fe3eed0745c45589f67b3934b3a))
+* **sandbox:** sandboxed workers push with short-lived GitHub App tokens ([#1810](https://github.com/CedarLoom/cedarloom/issues/1810)) ([6878636](https://github.com/CedarLoom/cedarloom/commit/6878636aadc6b45e788b95e9c34b1ec747f933d1))
+* **session:** add experimental colab session provider ([#1780](https://github.com/CedarLoom/cedarloom/issues/1780)) ([445c42d](https://github.com/CedarLoom/cedarloom/commit/445c42d35e80bad2b411a38cc86dda4ddc0f8f15))
+* **watcher:** a fix of a red default branch that passes its failed checks merges first ([#1823](https://github.com/CedarLoom/cedarloom/issues/1823)) ([dbd07da](https://github.com/CedarLoom/cedarloom/commit/dbd07dad81b999b7c2d657cb732b51d025097682))
+* **watcher:** keep needs-owner pull requests green and conflict-free ([#1817](https://github.com/CedarLoom/cedarloom/issues/1817)) ([35f77ed](https://github.com/CedarLoom/cedarloom/commit/35f77edfe33283e889408d9f52fb503a26487aee))
+* **watcher:** pick the model and account by room per hour until reset within the job's risk level ([#1772](https://github.com/CedarLoom/cedarloom/issues/1772)) ([fc70d35](https://github.com/CedarLoom/cedarloom/commit/fc70d352c6759c9ec1a932d864a63feb70f0d1ba))
+* **watcher:** record each job as a builtin/default run with review verdicts ([#1809](https://github.com/CedarLoom/cedarloom/issues/1809)) ([7e9182d](https://github.com/CedarLoom/cedarloom/commit/7e9182d9fd2e57147dc78f5afe8c43fe46746243))
+* **workflow:** builtin/shape and builtin/deliver flows with per-step model roles ([#1829](https://github.com/CedarLoom/cedarloom/issues/1829)) ([9592c9d](https://github.com/CedarLoom/cedarloom/commit/9592c9da40ba5a4272f1c66c7873fa08503d6718))
+* **workflow:** decide behavior-free changes by script and skip only their review ([#1836](https://github.com/CedarLoom/cedarloom/issues/1836)) ([69563af](https://github.com/CedarLoom/cedarloom/commit/69563af82e1cddc5ed151fab837a2a576d97fd1b))
+* **workflow:** parallel steps, multi-agent fan-out and merge steps in flow templates ([#1822](https://github.com/CedarLoom/cedarloom/issues/1822)) ([7ee8bb1](https://github.com/CedarLoom/cedarloom/commit/7ee8bb1028549a1031fb665826c4cba40e181169))
+* **workflow:** ship today's flow as builtin/default and compile it with the flow config ([#1820](https://github.com/CedarLoom/cedarloom/issues/1820)) ([0cc08ac](https://github.com/CedarLoom/cedarloom/commit/0cc08acba1c9f30f6994b3556f9a5aa095079edd))
+
+
+### Bug fixes
+
+* **accounts:** skip cswap accounts at or past their 5-hour line ([#1797](https://github.com/CedarLoom/cedarloom/issues/1797)) ([08ae509](https://github.com/CedarLoom/cedarloom/commit/08ae509b425a4d83f0908d6a481e21f63a5b946a))
+* **ci:** remove Docker Hub pulls from workflows, devcontainer, and engine tests ([#1804](https://github.com/CedarLoom/cedarloom/issues/1804)) ([aef7eff](https://github.com/CedarLoom/cedarloom/commit/aef7efff8d6ed5e8a4bbd625edf0771771cdf7ae))
+* **cli:** clean up doctor cache temp files, drop unused exports and update ADR 0012 ([#1807](https://github.com/CedarLoom/cedarloom/issues/1807)) ([12ae9c3](https://github.com/CedarLoom/cedarloom/commit/12ae9c382c8f54eebd8820d012c3845c25ce529f))
+* **cli:** ext add and update follow a git insteadOf rewrite between https and ssh ([#1786](https://github.com/CedarLoom/cedarloom/issues/1786)) ([c9c3153](https://github.com/CedarLoom/cedarloom/commit/c9c3153302435bb8fc4621a908e90cdfa67ea2f9))
+* **cli:** ext add and update refuse a pinned commit no branch or tag of the source holds ([#1787](https://github.com/CedarLoom/cedarloom/issues/1787)) ([18d3713](https://github.com/CedarLoom/cedarloom/commit/18d371362a0a251ffc62cdf1fc392c0e64b11f28))
+* **cli:** refresh Claude marketplaces via marketplace update when in extraKnownMarketplaces ([#1803](https://github.com/CedarLoom/cedarloom/issues/1803)) ([e555389](https://github.com/CedarLoom/cedarloom/commit/e555389d12b187476e65f564d5f6d48251c65a56))
+* **core:** a flow run ends escalated once its fix rounds are spent, and no cycle hides behind recheck to fix ([#1841](https://github.com/CedarLoom/cedarloom/issues/1841)) ([ba9268f](https://github.com/CedarLoom/cedarloom/commit/ba9268f497fcee9bc994530caab8e27f55218a16))
+* **core:** a flow template's findings reach the gate only through a fix step ([#1843](https://github.com/CedarLoom/cedarloom/issues/1843)) ([007d728](https://github.com/CedarLoom/cedarloom/commit/007d7281dbc695fc55be3c085a0d42506a08a653))
+* **core:** a flow template's parallel step has at most one writing branch ([#1846](https://github.com/CedarLoom/cedarloom/issues/1846)) ([3915332](https://github.com/CedarLoom/cedarloom/commit/3915332bf28ee5afc87ac27bba832996969cc4ae))
+* **core:** a flow template's writes ship only through a passing checks gate ([#1839](https://github.com/CedarLoom/cedarloom/issues/1839)) ([082d9ab](https://github.com/CedarLoom/cedarloom/commit/082d9abae1c36660adfcdd2aaf41e841f48ee87b))
+* **core:** a project flow template's step models never rank below the owner's ([#1849](https://github.com/CedarLoom/cedarloom/issues/1849)) ([a0dc006](https://github.com/CedarLoom/cedarloom/commit/a0dc00628bd2e03c5092bdfffb76b97f6ebaee70))
+* **core:** hold every flow template to the config's gates ([#1826](https://github.com/CedarLoom/cedarloom/issues/1826)) ([16d989a](https://github.com/CedarLoom/cedarloom/commit/16d989af6dac447508081519abdffb69629ea7ff))
+* **review:** the Gemini reviewer reads its brief when it runs headless ([#1853](https://github.com/CedarLoom/cedarloom/issues/1853)) ([6034f25](https://github.com/CedarLoom/cedarloom/commit/6034f25426b831ab60c10b336a4d95210d924cbc))
+* **session:** rewrite verified GitHub SSH alias origins to https in job clones ([#1835](https://github.com/CedarLoom/cedarloom/issues/1835)) ([fd9e3f4](https://github.com/CedarLoom/cedarloom/commit/fd9e3f4a3b4eb8b91190fa106b506c6a4e2e5e91))
+* **watcher:** Dependabot settings are not owner-only ([#1816](https://github.com/CedarLoom/cedarloom/issues/1816)) ([b7bad23](https://github.com/CedarLoom/cedarloom/commit/b7bad23f420fbedd508730ff9c7492a1746abfaf))
+* **watcher:** keep a lost restart record's count and lock restarts.json ([#1825](https://github.com/CedarLoom/cedarloom/issues/1825)) ([8ea6d2f](https://github.com/CedarLoom/cedarloom/commit/8ea6d2ffb4ee1212826f931bc02456efa7279261))
+* **watcher:** keep no restart records waiting in memory; a lost record loosens no count ([#1834](https://github.com/CedarLoom/cedarloom/issues/1834)) ([8ca6fc7](https://github.com/CedarLoom/cedarloom/commit/8ca6fc7876bab67bebf1c40972c248e8a234bc4a))
+* **watcher:** keep restart heads in the watcher's own state, not in comments ([#1821](https://github.com/CedarLoom/cedarloom/issues/1821)) ([0a33e35](https://github.com/CedarLoom/cedarloom/commit/0a33e353315f38d58b2a088b0a4fea2cc8bb3822))
+* **watcher:** only the watcher's own record of a conflict follow-up clears the same-checks stop ([#1833](https://github.com/CedarLoom/cedarloom/issues/1833)) ([662dbc6](https://github.com/CedarLoom/cedarloom/commit/662dbc6bf9958c1316bae658d6482413a3ce4eb1))
+* **watcher:** trust the watcher's own records, not comments, for the bypass extra conflict worker and no-tries ([#1848](https://github.com/CedarLoom/cedarloom/issues/1848)) ([86c23a1](https://github.com/CedarLoom/cedarloom/commit/86c23a115279be8c87fb6a3289f0be430dfc98a8))
+
+
+### Performance
+
+* **ci:** run guard and ask hook test suites in-process and cache V8 bytecode ([#1788](https://github.com/CedarLoom/cedarloom/issues/1788)) ([fe78494](https://github.com/CedarLoom/cedarloom/commit/fe7849437973cd9ca00a6ebd8fa77f0e47675466))
+
 ## [0.43.0](https://github.com/CedarLoom/cedarloom/compare/v0.42.0...v0.43.0) (2026-12-16)
 
 
