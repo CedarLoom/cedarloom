@@ -48,6 +48,7 @@ import {
   ProposalFiled,
   ProposalId,
   ProposalList,
+  RunListResult,
   NeedsOwner,
   Owner,
   OwnerStepsResult,
@@ -106,6 +107,7 @@ import {
   proposalDismiss,
   proposalFile,
   proposalList,
+  runList,
   choicesMade,
   logLines,
   ownerAskBypass,
@@ -188,6 +190,7 @@ const BODIES = {
   improvements: Improvements.meta({ id: 'Improvements' }),
   mishaps: MishapLog.meta({ id: 'MishapLog' }),
   proposals: ProposalList.meta({ id: 'ProposalList' }),
+  journal: RunListResult.meta({ id: 'RunList' }),
   proposal: z.strictObject({ id: ProposalId }).meta({ id: 'ProposalPick' }),
   filed: ProposalFiled.meta({ id: 'ProposalFiled' }),
   dismissed: ProposalDismissed.meta({ id: 'ProposalDismissed' }),
@@ -657,6 +660,13 @@ const proposalRoutes = (app: FastifyInstance, { exec, version }: Machine): void 
   );
 };
 
+// GET /api/journal: the open runs of the watcher's run journal, each with its task and running step.
+const journalRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
+  const { answer } = replies(version);
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  routes.get('/api/journal', read(BODIES.journal), async (_req, reply) => answer(reply, await runList(exec)));
+};
+
 // GET /api/watcher, /api/watcher/logs, /api/watcher/list and /api/watcher/repos: the watcher's status, its last log lines,
 // its workers and its repositories, each read on its own; the repositories wait for a fresh read when the last one is older
 // than the request's Cache-Control: max-age. GET /api/needs-owner: the needs-owner pull requests of owners.
@@ -832,6 +842,7 @@ export const watcherRoutes = (
   measureRoutes(app, machine, reset);
   kaizenRoutes(app, machine);
   proposalRoutes(app, machine);
+  journalRoutes(app, machine);
   benchRoutes(app, machine, lists);
   featureRoutes(app, machine, clones);
   settingsRoutes(app, machine, clones);

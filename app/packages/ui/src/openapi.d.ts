@@ -2980,6 +2980,59 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/journal': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['RunList'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/bench': {
     parameters: {
       query?: never;
@@ -3923,6 +3976,7 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -4189,6 +4243,7 @@ export interface components {
             | 'extension.setting-unknown'
             | 'extension.unapproved'
             | 'extension.unknown'
+            | 'journal.unreadable'
             | 'node.version-unsupported'
             | 'plan.file-changed'
             | 'plan.folder-denied'
@@ -4294,6 +4349,7 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -4396,6 +4452,7 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -4529,6 +4586,7 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -4635,6 +4693,7 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -4740,6 +4799,7 @@ export interface components {
         | 'extension.setting-unknown'
         | 'extension.unapproved'
         | 'extension.unknown'
+        | 'journal.unreadable'
         | 'node.version-unsupported'
         | 'plan.file-changed'
         | 'plan.folder-denied'
@@ -4842,6 +4902,7 @@ export interface components {
         | 'extension.setting-unknown'
         | 'extension.unapproved'
         | 'extension.unknown'
+        | 'journal.unreadable'
         | 'node.version-unsupported'
         | 'plan.file-changed'
         | 'plan.folder-denied'
@@ -5043,6 +5104,7 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -5163,6 +5225,7 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -5280,6 +5343,7 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -5528,6 +5592,7 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -5644,6 +5709,7 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -6145,6 +6211,119 @@ export interface components {
         createdAt: string;
       }[];
     };
+    RunListInput: {
+      runs: {
+        repo: string | null;
+        issue: number | null;
+        pr: number | null;
+        step: string | null;
+      }[];
+      findings: {
+        /** @enum {string} */
+        code:
+          | 'api.bad-fields'
+          | 'api.bad-request'
+          | 'api.internal'
+          | 'api.not-found'
+          | 'app.too-old'
+          | 'apply.backup-failed'
+          | 'apply.no-hard-links'
+          | 'apply.recovered'
+          | 'apply.unsettled'
+          | 'apply.write-mismatch'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
+          | 'attention.clear'
+          | 'attention.job-capped'
+          | 'attention.job-set-aside'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.task-gave-up'
+          | 'attention.usage-near'
+          | 'attention.verdict'
+          | 'attention.watcher-restarted'
+          | 'attention.watcher-stopped'
+          | 'bench.truncated'
+          | 'bench.unreadable'
+          | 'change.already-undone'
+          | 'change.not-found'
+          | 'cli.bad-value'
+          | 'cli.flag-conflict'
+          | 'cli.internal'
+          | 'cli.missing-argument'
+          | 'cli.surplus-argument'
+          | 'cli.too-old'
+          | 'cli.unknown-flag'
+          | 'command.failed'
+          | 'command.missing'
+          | 'command.partial'
+          | 'command.shape'
+          | 'command.stopped'
+          | 'command.unreadable'
+          | 'config.feature'
+          | 'config.refused'
+          | 'config.scope'
+          | 'extension.action-size'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
+          | 'extension.catalog-unknown'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
+          | 'extension.data'
+          | 'extension.id-mismatch'
+          | 'extension.id-mismatch-kept'
+          | 'extension.installed'
+          | 'extension.kind'
+          | 'extension.not-installed'
+          | 'extension.setting-unknown'
+          | 'extension.unapproved'
+          | 'extension.unknown'
+          | 'journal.unreadable'
+          | 'node.version-unsupported'
+          | 'plan.file-changed'
+          | 'plan.folder-denied'
+          | 'plan.name-not-portable'
+          | 'plan.name-too-long'
+          | 'plan.not-text'
+          | 'plan.path-nested'
+          | 'plan.path-outside-roots'
+          | 'plan.path-through-file'
+          | 'plan.spelling-clash'
+          | 'plan.stale'
+          | 'plan.symlink'
+          | 'plan.text-mismatch'
+          | 'project.clone-unknown'
+          | 'project.path-unresolvable'
+          | 'recovery.skipped'
+          | 'server.listen-failed'
+          | 'server.port-in-use'
+          | 'session.cookie'
+          | 'session.csrf'
+          | 'session.host'
+          | 'session.origin'
+          | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
+          | 'store.locked'
+          | 'store.unreadable'
+          | 'store.version-unsupported'
+          | 'undo.backup-changed'
+          | 'undo.backup-missing'
+          | 'undo.file-changed'
+          | 'undo.replaced'
+          | 'undo.result-kept'
+          | 'undo.unsettled';
+        /** @enum {string} */
+        severity: 'error' | 'warning' | 'info';
+        params: {
+          [key: string]: string | number | boolean | null | string[];
+        };
+      }[];
+    };
     ProposalPickInput: {
       id: string;
     };
@@ -6251,6 +6430,7 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -6368,6 +6548,7 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -6541,6 +6722,7 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -7080,6 +7262,7 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -7346,6 +7529,7 @@ export interface components {
             | 'extension.setting-unknown'
             | 'extension.unapproved'
             | 'extension.unknown'
+            | 'journal.unreadable'
             | 'node.version-unsupported'
             | 'plan.file-changed'
             | 'plan.folder-denied'
@@ -7451,6 +7635,7 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -7553,6 +7738,7 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -7686,6 +7872,7 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -7792,6 +7979,7 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -7897,6 +8085,7 @@ export interface components {
         | 'extension.setting-unknown'
         | 'extension.unapproved'
         | 'extension.unknown'
+        | 'journal.unreadable'
         | 'node.version-unsupported'
         | 'plan.file-changed'
         | 'plan.folder-denied'
@@ -7999,6 +8188,7 @@ export interface components {
         | 'extension.setting-unknown'
         | 'extension.unapproved'
         | 'extension.unknown'
+        | 'journal.unreadable'
         | 'node.version-unsupported'
         | 'plan.file-changed'
         | 'plan.folder-denied'
@@ -8200,6 +8390,7 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -8320,6 +8511,7 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -8437,6 +8629,7 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -8685,6 +8878,7 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -8801,6 +8995,7 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -9302,6 +9497,119 @@ export interface components {
         createdAt: string;
       }[];
     };
+    RunList: {
+      runs: {
+        repo: string | null;
+        issue: number | null;
+        pr: number | null;
+        step: string | null;
+      }[];
+      findings: {
+        /** @enum {string} */
+        code:
+          | 'api.bad-fields'
+          | 'api.bad-request'
+          | 'api.internal'
+          | 'api.not-found'
+          | 'app.too-old'
+          | 'apply.backup-failed'
+          | 'apply.no-hard-links'
+          | 'apply.recovered'
+          | 'apply.unsettled'
+          | 'apply.write-mismatch'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
+          | 'attention.clear'
+          | 'attention.job-capped'
+          | 'attention.job-set-aside'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.task-gave-up'
+          | 'attention.usage-near'
+          | 'attention.verdict'
+          | 'attention.watcher-restarted'
+          | 'attention.watcher-stopped'
+          | 'bench.truncated'
+          | 'bench.unreadable'
+          | 'change.already-undone'
+          | 'change.not-found'
+          | 'cli.bad-value'
+          | 'cli.flag-conflict'
+          | 'cli.internal'
+          | 'cli.missing-argument'
+          | 'cli.surplus-argument'
+          | 'cli.too-old'
+          | 'cli.unknown-flag'
+          | 'command.failed'
+          | 'command.missing'
+          | 'command.partial'
+          | 'command.shape'
+          | 'command.stopped'
+          | 'command.unreadable'
+          | 'config.feature'
+          | 'config.refused'
+          | 'config.scope'
+          | 'extension.action-size'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
+          | 'extension.catalog-unknown'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
+          | 'extension.data'
+          | 'extension.id-mismatch'
+          | 'extension.id-mismatch-kept'
+          | 'extension.installed'
+          | 'extension.kind'
+          | 'extension.not-installed'
+          | 'extension.setting-unknown'
+          | 'extension.unapproved'
+          | 'extension.unknown'
+          | 'journal.unreadable'
+          | 'node.version-unsupported'
+          | 'plan.file-changed'
+          | 'plan.folder-denied'
+          | 'plan.name-not-portable'
+          | 'plan.name-too-long'
+          | 'plan.not-text'
+          | 'plan.path-nested'
+          | 'plan.path-outside-roots'
+          | 'plan.path-through-file'
+          | 'plan.spelling-clash'
+          | 'plan.stale'
+          | 'plan.symlink'
+          | 'plan.text-mismatch'
+          | 'project.clone-unknown'
+          | 'project.path-unresolvable'
+          | 'recovery.skipped'
+          | 'server.listen-failed'
+          | 'server.port-in-use'
+          | 'session.cookie'
+          | 'session.csrf'
+          | 'session.host'
+          | 'session.origin'
+          | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
+          | 'store.locked'
+          | 'store.unreadable'
+          | 'store.version-unsupported'
+          | 'undo.backup-changed'
+          | 'undo.backup-missing'
+          | 'undo.file-changed'
+          | 'undo.replaced'
+          | 'undo.result-kept'
+          | 'undo.unsettled';
+        /** @enum {string} */
+        severity: 'error' | 'warning' | 'info';
+        params: {
+          [key: string]: string | number | boolean | null | string[];
+        };
+      }[];
+    };
     ProposalPick: {
       id: string;
     };
@@ -9408,6 +9716,7 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -9525,6 +9834,7 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -9704,6 +10014,7 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'

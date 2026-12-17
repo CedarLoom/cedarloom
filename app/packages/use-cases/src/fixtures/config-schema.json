@@ -2564,6 +2564,21 @@
               },
               "description": "The model of each role: a grade, candidates { agent, model, effort }, or a per-risk-level map for build, review and verify; a reviewer may also be a command. The loader checks each model and effort for its agent."
             },
+            "rules": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^//": {}
+              },
+              "properties": {
+                "extra": {
+                  "type": "string",
+                  "pattern": "^\\/",
+                  "description": "The absolute path of a rules file outside any clone: in the user config the organization's, added to each session; in a repos section that repository's local one, added to its sessions alone."
+                }
+              },
+              "description": "The organization's or a repository's local rules."
+            },
             "features": {
               "type": "object",
               "additionalProperties": false,
@@ -3644,11 +3659,11 @@
         "extra": {
           "type": "string",
           "pattern": "^\\/",
-          "description": "The absolute path of the organization's rules file, added to each session."
+          "description": "The absolute path of a rules file outside any clone: in the user config the organization's, added to each session; in a repos section that repository's local one, added to its sessions alone."
         }
       },
-      "description": "The organization's rules.",
-      "x-scopes": ["user"],
+      "description": "The organization's or a repository's local rules.",
+      "x-scopes": ["user", "local"],
       "x-effect": ["security"]
     },
     "ownerAsk": {

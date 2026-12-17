@@ -57,6 +57,7 @@ import {
   proposalDismiss,
   proposalFile,
   proposalList,
+  runList,
 } from './cedarloom.ts';
 import type { Exec, Executed } from './command-runner.ts';
 
@@ -1427,18 +1428,18 @@ const stoppedRun: Exec = async () => {
 describe('cli compatibility use cases', () => {
   it('cli compat cli too old: reads --version and runs cedarloom update', async () => {
     const { exec, ran } = fake({
-      'cedarloom --version': printed('0.45.0\n'),
-      'cedarloom update': printed('updated to 0.46.0\n'),
+      'cedarloom --version': printed('0.46.0\n'),
+      'cedarloom update': printed('updated to 0.47.0\n'),
     });
     expect(await cliCompatibility(exec, '0.12.0')).toEqual({
       status: 'cli-too-old',
-      installed: '0.45.0',
-      required: '>=0.46.0 <0.47.0',
-      minCli: '0.46.0',
+      installed: '0.46.0',
+      required: '>=0.47.0 <0.48.0',
+      minCli: '0.47.0',
       app: '0.12.0',
       neededApp: null,
     });
-    expect(await cliUpdate(exec)).toEqual({ ok: true, value: 'updated to 0.46.0\n' });
+    expect(await cliUpdate(exec)).toEqual({ ok: true, value: 'updated to 0.47.0\n' });
     expect(ran).toEqual(['cedarloom --version', 'cedarloom update']);
   });
 
@@ -1452,11 +1453,11 @@ describe('cli compatibility use cases', () => {
       installed: null,
     });
     expect(await cliCompatibility(stoppedRun, '0.12.0')).toMatchObject({ status: 'unknown', installed: null });
-    expect(await cliCompatibility(fake({ 'cedarloom --version': printed('0.47.0\n') }).exec, '0.12.0')).toEqual({
+    expect(await cliCompatibility(fake({ 'cedarloom --version': printed('0.48.0\n') }).exec, '0.12.0')).toEqual({
       status: 'app-too-old',
-      installed: '0.47.0',
-      required: '>=0.46.0 <0.47.0',
-      minCli: '0.46.0',
+      installed: '0.48.0',
+      required: '>=0.47.0 <0.48.0',
+      minCli: '0.47.0',
       app: '0.12.0',
       neededApp: '0.13.0',
     });
@@ -1791,6 +1792,20 @@ describe('plugins page installed lifecycle', () => {
   });
 });
 
+it('run list: the task and running step of each open run, and a warning that counts the runs it cannot read', async () => {
+  const { exec } = fake({ 'cedarloom run list --json': printed(recorded('run-list.json')) });
+  expect(await runList(exec)).toEqual({
+    ok: true,
+    value: {
+      runs: [
+        { repo: 'acme/site', issue: null, pr: 71, step: 'follow-up' },
+        { repo: 'acme/app', issue: 12, pr: 14, step: null },
+      ],
+      findings: [{ code: 'journal.unreadable', severity: 'warning', params: { count: 1 } }],
+    },
+  });
+});
+
 describe('the local proposals', () => {
   const ID = '3f9a1c0b7d2e';
   const FILE = `cedarloom proposals file ${ID} --json`;
@@ -1817,7 +1832,7 @@ describe('the local proposals', () => {
   it('proposal file: an issue URL that is not https is refused', async () => {
     const { exec } = fake({
       [FILE]: printed(filed('javascript:alert(1)')),
-      'cedarloom --version': printed('0.46.0\n'),
+      'cedarloom --version': printed('0.47.0\n'),
     });
     const done = await proposalFile(exec, ID);
     expect(!done.ok && done.refusal.code).toBe('command.shape');

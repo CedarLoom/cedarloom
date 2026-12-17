@@ -16,7 +16,7 @@ const configShow = () => {
 };
 const args = process.argv.slice(2);
 const answers = {
-  '--version': () => '0.46.0\n',
+  '--version': () => '0.47.0\n',
   update: () => 'cedarloom updated\n',
   'config compare': () => recorded('config-compare.json'),
   'config show --json': configShow,
@@ -57,6 +57,7 @@ const answers = {
   resume: () => `resumed ${args[1]}\n`,
   cap: () => `${args[1]}: cap ${args[2]}\n`,
   'proposals list --json': () => recorded('proposals.json'),
+  'run list --json': () => recorded('run-list.json'),
   // proposals file|dismiss <id> --json: filed as issue 90 of its repository, or dismissed, whatever the id.
   'proposals file': () =>
     JSON.stringify({ id: args[2], repo: 'acme/site', issue: 90, url: 'https://github.com/acme/site/issues/90' }),

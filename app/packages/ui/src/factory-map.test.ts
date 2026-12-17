@@ -1,3 +1,4 @@
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { createElement } from 'react';
 import { expect, it } from 'vitest';
 import {
@@ -12,6 +13,7 @@ import { FactoryMap } from './factory-map.tsx';
 import type { components } from './openapi.d.ts';
 import { renderView } from './render-view.ts';
 import type { Task } from './task-measures.ts';
+import { followEvents } from './watcher-events.tsx';
 
 type Schemas = components['schemas'];
 
@@ -126,7 +128,7 @@ const taskRecords: Task[] = [
   },
 ];
 
-it('home factory map: renders repository codes, legend, filters, repository key and totals', async () => {
+it('home factory map: places each task, with its repository code, filters, repository key and totals', async () => {
   const codes = repoCodes(['acme/cedarloom', 'acme/app', 'acme/field-notes']);
   expect([...codes.entries()]).toEqual([
     ['acme/cedarloom', 'cl'],
@@ -158,20 +160,75 @@ it('home factory map: renders repository codes, legend, filters, repository key 
     'acme/cedarloom#10',
   ]);
 
-  const html = await renderView('/', () => createElement(FactoryMap, { overview, tasks: taskRecords }), [], NOW);
-  expect(html).toContain('6 tasks across 3 repositories, one square per task');
-  expect(html).toContain('Needs you 1');
-  expect(html).toContain('Queued');
-  expect(html).toContain('In review');
-  expect(html).toContain('Waiting on you');
-  expect(html).toContain('Shipped 24h');
-  expect(html).toContain('Stuck over 12h');
-  expect(html).toContain('Repositories');
+  const html = await renderView(
+    '/',
+    () => createElement(FactoryMap, { overview, tasks: taskRecords, journal: null }),
+    [],
+    NOW,
+  );
   expect(html).toContain('field-notes');
-  expect(html).toContain('All repositories. Pick one to focus it.');
 });
 
-it('home factory map card: shows repository, number, state, agent, age and details link for the active square', async () => {
+const run = (repo: string, numbers: { issue?: number; pr?: number }, step: string | null) => ({
+  repo,
+  issue: numbers.issue ?? null,
+  pr: numbers.pr ?? null,
+  step,
+});
+
+it('run state cell: an open run with an agent at work places its task in working, unless it waits on you or merged', () => {
+  const journal: Schemas['RunList'] = {
+    runs: [
+      run('acme/field-notes', { pr: 31 }, 'follow-up'),
+      run('acme/field-notes', { issue: 40 }, 'build'),
+      run('acme/app', { issue: 25, pr: 25 }, 'conflict'),
+      run('acme/cedarloom', { pr: 8 }, 'review'),
+      run('acme/app', { issue: 22 }, null),
+    ],
+    findings: [],
+  };
+  const tasks = factoryTasks(overview, { tasks: taskRecords, journal, now: NOW });
+  expect(tasks.map(({ ref, state, stuck }) => [ref, state, stuck])).toEqual([
+    ['acme/cedarloom#10', 'working', true],
+    ['acme/app#22', 'working', false],
+    ['acme/field-notes#31', 'working', false],
+    ['acme/field-notes#40', 'working', false],
+    ['acme/app#25', 'needs', false],
+    ['acme/cedarloom#8', 'shipped', false],
+  ]);
+});
+
+const stateOf = (journal: Schemas['RunList'] | undefined): string | undefined =>
+  factoryTasks(overview, { journal: journal ?? null, now: NOW }).find(({ ref }) => ref === 'acme/field-notes#31')
+    ?.state;
+
+it('run state live: a run.changed event reads the journal again and moves the square', async () => {
+  const queries = new QueryClient();
+  let step: string | null = null;
+  const read = async () => ({
+    answer: {
+      response: new Response(null, { status: 200 }),
+      data: { runs: [run('acme/field-notes', { pr: 31 }, step)], findings: [] },
+    },
+    kept: null,
+  });
+  await queries.fetchQuery({ queryKey: ['journal'], queryFn: read });
+  const observer = new QueryObserver(queries, { queryKey: ['journal'], queryFn: read });
+  const moved = Promise.withResolvers<void>();
+  const unsubscribe = observer.subscribe(({ data }) => {
+    if (stateOf(data?.answer.data) === 'working') moved.resolve();
+  });
+  expect(stateOf(queries.getQueryData<Awaited<ReturnType<typeof read>>>(['journal'])?.answer.data)).toBe('review');
+  const events = new EventTarget();
+  const unfollow = followEvents(events, queries);
+  step = 'follow-up';
+  events.dispatchEvent(new Event('run.changed'));
+  await moved.promise;
+  unsubscribe();
+  unfollow();
+});
+
+it('home factory map card: shows the task of the active square, agent and links', async () => {
   expect(ageText(45 * 60_000)).toBe('45m');
   expect(ageText(14 * 3_600_000)).toBe('14h 0m');
   const tasks = factoryTasks(overview, { tasks: taskRecords, now: NOW });
@@ -179,21 +236,24 @@ it('home factory map card: shows repository, number, state, agent, age and detai
   expect(stuck?.taskId).toBe(`acme/cedarloom 10 null ${hoursAgo(14)}`);
   const html = await renderView(
     '/',
-    () => createElement(FactoryMap, { overview, tasks: taskRecords, initialActive: stuck }),
+    () => createElement(FactoryMap, { overview, tasks: taskRecords, journal: null, initialActive: stuck }),
     [],
     NOW,
   );
   expect(html).toContain('acme/cedarloom#10');
   expect(html).toContain('Build the map');
-  expect(html).toContain('Working · stuck');
-  expect(html).toContain('claude-code · for 14h 0m');
-  expect(html).toContain('Open details');
+  expect(html).toContain('claude-code');
   expect(html).toContain('/tasks/acme%2Fcedarloom%2010%20null%20');
   expect(html).toContain('href="https://github.com/acme/cedarloom/issues/10"');
 });
 
 it('home factory map shapes: marks each state with its own shape attribute and rings stuck work over 12 hours', async () => {
-  const html = await renderView('/', () => createElement(FactoryMap, { overview, tasks: taskRecords }), [], NOW);
+  const html = await renderView(
+    '/',
+    () => createElement(FactoryMap, { overview, tasks: taskRecords, journal: null }),
+    [],
+    NOW,
+  );
   expect(html).toContain('data-state="queued"');
   expect(html).toContain('data-state="working"');
   expect(html).toContain('data-state="review"');

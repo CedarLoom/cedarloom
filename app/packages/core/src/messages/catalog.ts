@@ -65,6 +65,7 @@ export const MESSAGE_IDS = [
   'extension.setting-unknown',
   'extension.unapproved',
   'extension.unknown',
+  'journal.unreadable',
   'node.version-unsupported',
   'plan.file-changed',
   'plan.folder-denied',
@@ -167,6 +168,7 @@ export interface MessagePlaceholders {
   'extension.setting-unknown': 'id' | 'setting';
   'extension.unapproved': 'id';
   'extension.unknown': 'id' | 'view';
+  'journal.unreadable': 'count';
   'node.version-unsupported': 'found' | 'required';
   'plan.file-changed': 'path';
   'plan.folder-denied': 'denied' | 'path';

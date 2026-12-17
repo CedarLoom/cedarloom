@@ -6,6 +6,7 @@ import { recentDone } from './work-board.ts';
 
 type Watched = components['schemas']['WatcherOverview'];
 type Queued = components['schemas']['StartQueue'];
+type Journal = components['schemas']['RunList'];
 
 /** Task states shared across the Home factory map and the Board matrix, in display order. */
 export const TASK_STATES = ['queued', 'working', 'review', 'needs', 'shipped'] as const;
@@ -124,6 +125,18 @@ const indexTasks = (tasks: readonly Task[] | null): Map<string, Task> => {
   return map;
 };
 
+// The issues and pull requests, by repo#number, whose open run has an agent at work; a run between steps, or an owner
+// gate's, places none.
+const indexRuns = (journal: Journal | null): Set<string> => {
+  const working = new Set<string>();
+  if (journal === null) return working;
+  for (const { repo, issue, pr, step } of journal.runs) {
+    if (repo === null || step === null) continue;
+    for (const number of [issue, pr]) if (number !== null) working.add(refKey(repo, number));
+  }
+  return working;
+};
+
 const latestAgent = (task: Task | undefined): string | null => {
   if (task === undefined) return null;
   for (let index = task.jobs.length - 1; index >= 0; index -= 1) {
@@ -138,8 +151,19 @@ interface Collector {
   seen: Set<string>;
   codes: Map<string, string>;
   records: Map<string, Task>;
+  runs: Set<string>;
   now: number;
 }
+
+// Working where an open run has an agent at work on the task, else its own state; a task waiting on the owner or
+// merged keeps that, as an agent may still run.
+const stateOf = (
+  collector: Collector,
+  { repo, number, state }: Pick<FactoryTask, 'repo' | 'number' | 'state'>,
+): TaskState =>
+  number !== null && state !== 'needs' && state !== 'shipped' && collector.runs.has(refKey(repo, number))
+    ? 'working'
+    : state;
 
 const pushTask = (collector: Collector, item: Omit<FactoryTask, 'shortRepo' | 'code' | 'taskId'>): void => {
   if (item.number !== null) {
@@ -148,8 +172,10 @@ const pushTask = (collector: Collector, item: Omit<FactoryTask, 'shortRepo' | 'c
     collector.seen.add(id);
   }
   const record = item.number === null ? undefined : collector.records.get(refKey(item.repo, item.number));
+  const state = stateOf(collector, item);
   collector.items.push({
     ...item,
+    state,
     shortRepo: shortRepoOf(item.repo),
     code: collector.codes.get(item.repo) ?? baseCodeOf(shortRepoOf(item.repo)),
     agent: item.agent ?? latestAgent(record),
@@ -305,11 +331,12 @@ const collectShipped = (overview: Watched, collector: Collector): void => {
 
 /**
  * Every task of `overview` (and `queue` when provided) at `now`, in milliseconds, with each task appearing in
- * exactly one state and carrying its repository's two-letter code, matched agent and task detail key.
+ * exactly one state, working where an open run in `journal` has an agent at work on it, and carrying its repository's
+ * two-letter code, matched agent and task detail key.
  */
 export const factoryTasks = (
   overview: Watched,
-  options: { queue?: Queued | null; tasks?: readonly Task[] | null; now: number },
+  options: { queue?: Queued | null; tasks?: readonly Task[] | null; journal?: Journal | null; now: number },
 ): FactoryTask[] => {
   const repos = [
     ...overview.inProgress.map(({ repo }) => repo),
@@ -323,6 +350,7 @@ export const factoryTasks = (
     seen: new Set(),
     codes: repoCodes(repos),
     records: indexTasks(options.tasks ?? null),
+    runs: indexRuns(options.journal ?? null),
     now: options.now,
   };
   collectNeedsAndReview(overview, collector);

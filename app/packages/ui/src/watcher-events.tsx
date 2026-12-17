@@ -1,20 +1,31 @@
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect } from 'react';
 
-const TYPES = ['open', 'proposals.changed'];
+// The reads each of the watcher's events changes; the stream's opening changes all, as no event tells of a change while
+// it was closed.
+const READS: Record<string, string[][]> = {
+  open: [['proposals'], ['journal']],
+  'proposals.changed': [['proposals']],
+  'run.changed': [['journal']],
+};
+const TYPES = Object.keys(READS);
 
-/**
- * Reads the proposals again each time `source`, the watcher's events, says they changed, and each time the stream opens,
- * as no event tells of a change while it was closed; returns how to stop.
- */
+/** Reads the proposals and the run journal again each time `source`, the watcher's events, says they changed; returns how to stop. */
 export const followEvents = (source: EventTarget, queries: QueryClient): (() => void) => {
-  const queryKey = ['proposals'];
   // A first read in flight would take the invalidation as its own and keep what it read before the change.
-  const proposals = (): void =>
-    void queries.cancelQueries({ queryKey }).then(() => queries.invalidateQueries({ queryKey }));
-  for (const type of TYPES) source.addEventListener(type, proposals);
+  const listeners = Object.entries(READS).map(
+    ([type, keys]) =>
+      [
+        type,
+        () => {
+          for (const queryKey of keys)
+            void queries.cancelQueries({ queryKey }).then(() => queries.invalidateQueries({ queryKey }));
+        },
+      ] as const,
+  );
+  for (const [type, listener] of listeners) source.addEventListener(type, listener);
   return () => {
-    for (const type of TYPES) source.removeEventListener(type, proposals);
+    for (const [type, listener] of listeners) source.removeEventListener(type, listener);
   };
 };
 

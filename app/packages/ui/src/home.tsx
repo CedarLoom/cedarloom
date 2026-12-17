@@ -13,7 +13,7 @@ import { checkList } from './health-measures.ts';
 import { endedWithin, type Trends, trendsOf } from './home-trends.ts';
 import { Empty, Listing } from './listing.tsx';
 import { AttentionSummary, useAttention } from './attention.tsx';
-import { dataOf, Shown } from './load.tsx';
+import { dataOf, Shown, useAnswer } from './load.tsx';
 import { Scoped } from './repo-scope.tsx';
 import { Section } from './section.tsx';
 import { Sparkline } from './spark-line.tsx';
@@ -43,6 +43,7 @@ const OTHER_COLORS = [1, 3, 4, 5].map(chartColor);
 
 // The rows of the merged and held lists before Show all.
 const FIRST = 10;
+const REFRESH_MS = 60_000;
 
 // A tile: its count, what it compares the count with, and the section it leads to.
 const Tile = ({
@@ -342,6 +343,7 @@ export const Home = ({ client }: { client: Api }): ReactNode => {
   const { overview } = answers;
   const now = useNow();
   const tasks = dataOf(answers.tasks.answered);
+  const journal = dataOf(useAnswer(['journal'], () => client.GET('/api/journal'), REFRESH_MS).answered);
   // The filter offers and counts the repositories of the tasks the tiles and the chart count.
   const ended = tasks === null ? null : endedWithin(tasks.tasks, now);
   return (
@@ -361,6 +363,7 @@ export const Home = ({ client }: { client: Api }): ReactNode => {
                 allTasks={tasks?.tasks.filter(({ repo }) => keep(repo)) ?? null}
                 checks={dataOf(answers.setup.answered)}
                 started={dataOf(answers.runs.answered)?.started ?? null}
+                journal={journal}
               />
             )}
           </Scoped>
@@ -431,6 +434,7 @@ const Watcher = ({
   allTasks,
   checks,
   started,
+  journal,
 }: {
   client: Api;
   overview: Watched;
@@ -439,12 +443,13 @@ const Watcher = ({
   allTasks: Task[] | null;
   checks: SetupChecks | null;
   started: string | null;
+  journal: components['schemas']['RunList'] | null;
 }): ReactNode => {
   const { since, health, inProgress, pullRequests, merged, held, next, findings } = overview;
   const now = useNow();
   const trends = tasks === null ? null : trendsOf(tasks, now);
   return (
-    <WithFindings findings={findings}>
+    <WithFindings findings={[...findings, ...(journal?.findings ?? [])]}>
       <Tiles
         // A set-aside job holds no worker slot, so it does not count against the cap.
         progress={inProgress.filter(({ status }) => status !== 'waited out').length}
@@ -452,7 +457,7 @@ const Watcher = ({
         waits={pullRequests.filter(({ needsOwner }) => needsOwner !== null).length}
         trends={trends}
       />
-      <FactoryMap overview={overview} tasks={allTasks} />
+      <FactoryMap overview={overview} tasks={allTasks} journal={journal} />
       <Health client={client} health={health} checks={checks} started={started} />
       <InProgress jobs={inProgress} />
       <PullRequests pulls={pullRequests} client={client} />

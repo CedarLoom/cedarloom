@@ -1039,6 +1039,27 @@ export const ProposalList = z.object({
 });
 export type ProposalList = z.infer<typeof ProposalList>;
 
+/**
+ * `cedarloom run list --json`: the task of each open run of the watcher's run journal and the step its agent runs, null
+ * while none does (an owner gate's run never runs one), and each run it cannot read.
+ */
+export const RunList = z.object({
+  runs: z.array(
+    z.object({
+      repo: RepoName.nullable(),
+      issue: z.int().positive().nullable(),
+      pr: z.int().positive().nullable(),
+      step: z.string().nullable(),
+    }),
+  ),
+  unreadable: z.array(z.object({ runId: z.string() })),
+});
+export type RunList = z.infer<typeof RunList>;
+
+/** The open runs, and a warning that names how many runs the journal could not read. */
+export const RunListResult = RunList.omit({ unreadable: true }).extend({ findings: z.array(Finding) });
+export type RunListResult = z.infer<typeof RunListResult>;
+
 /** `cedarloom proposals file <id> --json`: the issue it opened, its number null where the tracker's URL names none. */
 export const ProposalFiled = z.object({
   id: ProposalId,

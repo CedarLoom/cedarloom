@@ -334,6 +334,23 @@
       ["view"],
       ". Run cedarloom ext list to see the views."
     ],
+    "journal.unreadable": [
+      [
+        "count",
+        "plural",
+        {
+          "one": [
+            "#",
+            " run of the watcher's run journal cannot be read, so its task shows where the overview places it"
+          ],
+          "other": [
+            "#",
+            " runs of the watcher's run journal cannot be read, so their tasks show where the overview places them"
+          ]
+        }
+      ],
+      "."
+    ],
     "node.version-unsupported": ["Node.js ", ["found"], " is running; CedarLoom needs Node.js ", ["required"], "."],
     "plan.file-changed": [
       ["path"],

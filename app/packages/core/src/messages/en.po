@@ -232,6 +232,10 @@ msgid "command.partial"
 msgstr "{command} stopped with exit code {exitCode} after a warning, so parts of this view may be missing. Run it in a terminal to see the warning."
 
 #. js-lingui-explicit-id
+msgid "journal.unreadable"
+msgstr "{count, plural, one {# run of the watcher's run journal cannot be read, so its task shows where the overview places it} other {# runs of the watcher's run journal cannot be read, so their tasks show where the overview places them}}."
+
+#. js-lingui-explicit-id
 msgid "extension.unknown"
 msgstr "No installed extension {id} has a view {view}. Run cedarloom ext list to see the views."
 

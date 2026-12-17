@@ -7,6 +7,7 @@ import { recentDone, type Usage } from './work-board.ts';
 
 type Watched = components['schemas']['WatcherOverview'];
 type Queued = components['schemas']['StartQueue'];
+type Journal = components['schemas']['RunList'];
 type ReadyIssue = Watched['ready'][number]['issues'][number];
 
 /** Filters offered above the Board repository-by-state matrix. */
@@ -244,13 +245,24 @@ export const boardRefs = (
 /** Builds the Board repository-by-state matrix in scope at `now`, with every task appearing in exactly one cell. */
 export const boardMatrix = (
   overview: Watched,
-  options: { queue: Queued; tasks?: readonly Task[] | null; now: number; keep?: (ref: string) => boolean },
+  options: {
+    queue: Queued;
+    tasks?: readonly Task[] | null;
+    journal?: Journal | null;
+    now: number;
+    keep?: (ref: string) => boolean;
+  },
 ): BoardMatrixData => {
   const keep = options.keep ?? (() => true);
   const jobs = indexJobs(overview);
   const pulls = indexPulls(overview);
   const ready = indexReady(overview);
-  const scoped = factoryTasks(overview, { queue: options.queue, tasks: options.tasks ?? null, now: options.now })
+  const scoped = factoryTasks(overview, {
+    queue: options.queue,
+    tasks: options.tasks ?? null,
+    journal: options.journal ?? null,
+    now: options.now,
+  })
     .filter(({ repo }) => keep(repo))
     .map((task) => enrichTask(task, jobs, pulls, ready));
   const rows = groupByRepo(scoped);

@@ -86,6 +86,8 @@ export {
   ProposalFiled,
   ProposalId,
   ProposalList,
+  RunList,
+  RunListResult,
   IssueRef,
   JOB_KINDS,
   type JobKind,

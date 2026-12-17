@@ -292,6 +292,7 @@ const FactoryGrid = ({
 interface FactoryMapProps {
   overview: Watched;
   tasks: readonly Task[] | null;
+  journal: components['schemas']['RunList'] | null;
   initialActive?: FactoryTask | null;
 }
 
@@ -307,13 +308,17 @@ const useOpenTask = () => {
  * Factory map of every task on Home: one square per task with its two-letter monospace repository code, state
  * filters, legend, repository key, totals and hover/focus task card.
  */
-export const FactoryMap = ({ overview, tasks, initialActive = null }: FactoryMapProps): ReactNode => {
+export const FactoryMap = ({ overview, tasks, journal, initialActive = null }: FactoryMapProps): ReactNode => {
   const now = useNow();
   const open = useOpenTask();
   const [filter, setFilter] = useState<FactoryFilter>('all');
   const [pin, setPin] = useState<string | null>(null);
-  const [hover, setHover] = useState<FactoryTask | null>(initialActive);
-  const all = factoryTasks(overview, { tasks, now });
+  // The card reads the hovered task from the current tasks, so a run that moves it moves the card's state too.
+  const [hoverKey, setHoverKey] = useState<string | null>(initialActive?.key ?? null);
+  const all = factoryTasks(overview, { tasks, journal, now });
+  const hover = all.find(({ key }) => key === hoverKey) ?? null;
+  // Clear the key when its task leaves, so the card does not reopen if the task returns.
+  if (hoverKey !== null && hover === null) setHoverKey(null);
   const repos = factoryRepoKeys(all);
   const totals = factoryTotals(all, pin);
   const needsAll = all.filter(({ state }) => state === 'needs').length;
@@ -334,7 +339,13 @@ export const FactoryMap = ({ overview, tasks, initialActive = null }: FactoryMap
         needsCount={needsAll}
         choose={setFilter}
       />
-      <FactoryGrid tasks={all} focusedRepo={hover?.repo ?? pin} filter={filter} onHover={setHover} onOpen={open} />
+      <FactoryGrid
+        tasks={all}
+        focusedRepo={hover?.repo ?? pin}
+        filter={filter}
+        onHover={(task) => setHoverKey(task?.key ?? null)}
+        onOpen={open}
+      />
       <FactoryLegend />
       <div className="factory-footer">
         <RepoKey repos={repos} pin={pin} toggle={(repo) => setPin((current) => (current === repo ? null : repo))} />

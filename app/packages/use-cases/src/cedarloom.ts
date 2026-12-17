@@ -39,6 +39,8 @@ import {
   ProposalFiled,
   type ProposalId,
   ProposalList,
+  RunList,
+  type RunListResult,
   JobRows,
   ChoiceQuery,
   ChoicesDocument,
@@ -519,6 +521,21 @@ export const improvements = (exec: Exec, since: MeasureWindow): Promise<Opened<I
 /** The watcher's open local proposals, from `cedarloom proposals list --json`. */
 export const proposalList = (exec: Exec): Promise<Opened<ProposalList>> =>
   whole(exec, 'cedarloom', ['proposals', 'list', '--json'], ProposalList);
+
+/** `cedarloom run list --json`: the open runs of the watcher's run journal, each with its task and running step. */
+export const runList = async (exec: Exec): Promise<Opened<RunListResult>> => {
+  const read = await whole(exec, 'cedarloom', ['run', 'list', '--json'], RunList);
+  if (!read.ok) return read;
+  const { runs, unreadable } = read.value;
+  const count = unreadable.length;
+  return {
+    ok: true,
+    value: {
+      runs,
+      findings: count === 0 ? [] : [{ code: 'journal.unreadable', severity: 'warning', params: { count } }],
+    },
+  };
+};
 
 /** Files an open proposal as an issue in its repository with `cedarloom proposals file`, and answers that issue. */
 export const proposalFile = (exec: Exec, id: ProposalId): Promise<Opened<ProposalFiled>> =>

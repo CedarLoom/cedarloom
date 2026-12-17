@@ -81,6 +81,7 @@ export const Board = ({ client }: { client: Api }): ReactNode => {
   const queueRead = useAnswer(['queue'], () => client.GET('/api/queue'), REFRESH_MS);
   const todoRead = useAnswer(['todo'], () => client.GET('/api/todo'), REFRESH_MS);
   const tasksRead = useAnswer(['tasks'], () => client.GET('/api/tasks'), REFRESH_MS);
+  const journal = dataOf(useAnswer(['journal'], () => client.GET('/api/journal'), REFRESH_MS).answered);
   const now = useNow();
   const again = (): void => {
     overviewRead.again();
@@ -95,9 +96,16 @@ export const Board = ({ client }: { client: Api }): ReactNode => {
       {({ overview, queue }) => (
         <Scoped refs={boardRefs(overview, queue, steps)}>
           {(keep) => {
-            const data = boardMatrix(overview, { queue, tasks, now, keep });
+            const data = boardMatrix(overview, { queue, tasks, journal, now, keep });
             return (
-              <WithFindings findings={[...(todo?.findings ?? []), ...overview.findings, ...queue.findings]}>
+              <WithFindings
+                findings={[
+                  ...(todo?.findings ?? []),
+                  ...overview.findings,
+                  ...queue.findings,
+                  ...(journal?.findings ?? []),
+                ]}
+              >
                 <Slots data={data} steps={stepsSlot(todo, todoFailure, keep, todoRead.again)} />
                 <BoardMatrix data={data} client={client} />
               </WithFindings>

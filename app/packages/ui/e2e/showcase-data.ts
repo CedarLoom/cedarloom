@@ -19,6 +19,7 @@ import {
   ChangeDiff,
   ChangeList,
   RubricScores,
+  RunListResult,
   SettingsRead,
   SetupChecks,
   WatchedRepos,
@@ -1231,6 +1232,14 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/usage': UsageResult.parse(usage),
   'GET /api/watcher/runs': WatcherRuns.parse(watcherRuns),
   'GET /api/tasks': TaskList.parse({ tasks }),
+  // The runs of the overview's two running jobs, each at its job's step.
+  'GET /api/journal': RunListResult.parse({
+    runs: [
+      { repo: FIELD, issue: 52, pr: null, step: 'build' },
+      { repo: TIDE, issue: null, pr: 106, step: 'follow-up' },
+    ],
+    findings: [],
+  }),
   'GET /api/cost': CostReport.parse({
     periods: DAYS.map(periodOf),
     rows,

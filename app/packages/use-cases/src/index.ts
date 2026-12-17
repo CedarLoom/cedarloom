@@ -32,6 +32,7 @@ export {
   proposalDismiss,
   proposalFile,
   proposalList,
+  runList,
   mishapLog,
   logLines,
   needsOwner,
