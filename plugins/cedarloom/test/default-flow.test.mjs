@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { BUILTIN_TEMPLATES, FLOW, validateFlowTemplate } from '../core/flow.mts';
 import { compileFlow } from '../core/flow-plan.mts';
+import { resolveConfig } from '../core/config.mts';
 
 const TERMINALS = ['merged', 'stopped', 'failed', 'escalated'];
 const FLOWS = new URL('../skills/workflow/assets/flows/', import.meta.url);
-const DEFAULT = validateFlowTemplate(JSON.parse(readFileSync(new URL('default.flow.json', FLOWS), 'utf8')), { layer: 'builtin' });
+const builtin = (name) => validateFlowTemplate(JSON.parse(readFileSync(new URL(`${name}.flow.json`, FLOWS), 'utf8')), { layer: 'builtin' });
+const DEFAULT = builtin('default');
 
 // The plan's graph as step id -> its transitions, a terminal as its outcome.
 const graph = (plan) => Object.fromEntries(plan.steps.map((s) => [s.id, s.kind === 'terminal' ? s.outcome : s.transitions]));
@@ -108,4 +112,30 @@ test('default flow: a template only tightens the config and must keep its plan u
   // A plan whose fix rounds skip the gate breaks the dominance rule.
   const ungated = { ...DEFAULT, steps: DEFAULT.steps.map((s) => (s.id === 'recheck' ? { ...s, transitions: { ...s.transitions, approved: 'merged' } } : s)) };
   assert.throws(() => compileFlow(ungated, FLOW, 'routine'), /dominance \(routine\)/);
+});
+
+test('default flow: builtin/shape and builtin/deliver name a model role on each agent step; shape runs on the frontier grade until the owner approves the ticket', () => {
+  const shape = builtin('shape');
+  const deliver = builtin('deliver');
+  for (const t of [shape, deliver]) for (const s of t.steps.filter((s) => s.kind === 'agent')) assert.ok(s.modelRole, `${t.id} ${s.id}`);
+  const home = mkdtempSync(join(tmpdir(), 'cedarloom-shape-'));
+  try {
+    const { models } = resolveConfig({ project: home, skipProject: true, env: { HOME: home, XDG_CONFIG_HOME: join(home, 'config') } });
+    assert.deepEqual(shape.steps.filter((s) => s.kind === 'agent').map((s) => [s.id, models[s.modelRole].grade]), [['plan', 'frontier'], ['refine', 'frontier'], ['file', 'frontier']]);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+  // A draft that fails the ready check is refined again; only the owner's approval files it.
+  const plan = compileFlow(shape, FLOW, 'routine');
+  assert.deepEqual([graph(plan).ready, graph(plan).approve], [{ ok: 'approve', rejected: 'refine', fail: 'failed' }, { approved: 'file', rejected: 'stopped' }]);
+});
+
+test('default flow: builtin/deliver sends an issue that fails the ready check back to shaping, and a routine issue that passes it starts the spine without the spec', () => {
+  const deliver = builtin('deliver');
+  const routine = graph(compileFlow(deliver, FLOW, 'routine'));
+  assert.deepEqual([routine.ready, routine.refine], [{ ok: 'classify', rejected: 'refine', fail: 'failed' }, 'refine']);
+  const { ready: _r, refine: _f, ...spine } = routine;
+  assert.deepEqual(spine, SPINE);
+  // A critical issue is specified first.
+  assert.equal(graph(compileFlow(deliver, FLOW, 'critical')).classify.ok, 'spec');
 });

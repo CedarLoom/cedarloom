@@ -18,6 +18,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { workerOf } from '../providers/agent/contract.mts';
 import { withLock } from './lock.mts';
 import { SKILL_NAME } from './skills.mts';
 
@@ -68,10 +69,15 @@ export type StepKind = (typeof STEP_KINDS)[number];
 export const STEP_ROLES = ['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate', 'triage', 'judge', 'analyze'] as const;
 export type StepRole = (typeof STEP_ROLES)[number];
 
+// The config's model roles (core/models.json) a step may name: the grade or candidates that role resolves to run the step.
+export const MODEL_ROLES = ['build', 'review', 'verify', 'light', 'judge', 'improve', 'analyze'] as const;
+export type ModelRole = (typeof MODEL_ROLES)[number];
+
 export const GATE_KINDS = ['owner', 'checks', 'review', 'spec'] as const;
 export type GateKind = (typeof GATE_KINDS)[number];
 
-export const TERMINAL_OUTCOMES = ['done', 'merged', 'stopped', 'failed', 'escalated', 'proposals-only'] as const;
+// refine: the issue goes back to shaping, under the triage label.
+export const TERMINAL_OUTCOMES = ['done', 'merged', 'stopped', 'failed', 'escalated', 'proposals-only', 'refine'] as const;
 export type TerminalOutcome = (typeof TERMINAL_OUTCOMES)[number];
 
 const SHIPPING_OUTCOMES: ReadonlySet<TerminalOutcome> = new Set(['done', 'merged']);
@@ -114,6 +120,7 @@ function validateProposalsListArgs(args: readonly string[]): string | null {
 // writeAccess matching its real capability, and validates any template-supplied args.
 export const STATIC_SCRIPTS = Object.freeze({
   'risk-classes': Object.freeze({ scriptPath: 'skills/workflow/scripts/risk-classes.mts', fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: NO_ARGS }),
+  'ready-check': Object.freeze({ scriptPath: 'skills/workflow/scripts/text.mts', fixedArgs: Object.freeze(['ready']), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS }),
   'stale-check': Object.freeze({ scriptPath: 'skills/workflow/scripts/stale.mts', fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS }),
   'wait-checks': Object.freeze({ scriptPath: 'skills/workflow/scripts/wait-checks.mts', fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: NO_ARGS }),
   'threads-list': Object.freeze({ scriptPath: 'skills/workflow/scripts/threads.mts', fixedArgs: Object.freeze(['list']), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: NO_ARGS }),
@@ -133,6 +140,11 @@ export type AgentFlowStep = {
   kind: 'agent';
   writeAccess: WriteAccess;
   role?: StepRole | undefined;
+  // The config's model role the step runs on, unless the step names its own agent, model and effort, which then win.
+  modelRole?: ModelRole | undefined;
+  agent?: string | undefined;
+  model?: string | undefined;
+  effort?: string | undefined;
   skill?: string | undefined;
   prompt?: string | undefined;
   transitions: StepTransitions;
@@ -228,14 +240,14 @@ export class FlowPlanHashMismatchError extends Error {
 }
 
 // The flow templates the plugin ships, as skills/workflow/assets/flows/<name>.flow.json.
-export const BUILTIN_TEMPLATES: readonly string[] = ['builtin/default'];
+export const BUILTIN_TEMPLATES: readonly string[] = ['builtin/default', 'builtin/deliver', 'builtin/shape'];
 const TEMPLATE_ID = /^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 const STEP_ID = /^[a-z][a-z0-9-]{0,63}$/;
 const SINGLE_LINE = /^[^\r\n]+$/;
 const SCRIPT_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate']);
 const TERMINAL_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate']);
 const TOP_KEYS = new Set(['$schema', 'schemaVersion', 'id', 'name', 'description', 'entry', 'gates', 'followUps', 'steps']);
-const AGENT_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'skill', 'prompt', 'transitions']);
+const AGENT_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'modelRole', 'agent', 'model', 'effort', 'skill', 'prompt', 'transitions']);
 const SCRIPT_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'scriptId', 'args', 'transitions']);
 const GATE_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'gateKind', 'transitions']);
 const TERMINAL_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'outcome']);
@@ -339,6 +351,19 @@ function validatePartialGate(raw: unknown, at: string): PartialGate {
   return out;
 }
 
+// A step's own model: agent and model together, effort beside them, each as that agent's workers take it (workerOf).
+function stepModel(raw: Record<string, unknown>, at: string): { agent?: string; model?: string; effort?: string } {
+  const { agent, model, effort } = raw;
+  if (agent === undefined && model === undefined && effort === undefined) return {};
+  if (agent === undefined || model === undefined) throw new FlowValidationError(`${at}: agent and model go together`);
+  if (typeof agent !== 'string' || typeof model !== 'string' || (effort !== undefined && typeof effort !== 'string')) throw new FlowValidationError(`${at}: agent, model and effort must be strings`);
+  try {
+    return workerOf({ agent, model, effort }) as { agent: string; model: string; effort?: string };
+  } catch (e) {
+    throw new FlowValidationError(`${at}: ${(e as Error).message.replace(/^usage: --/, '')}`);
+  }
+}
+
 function validateStep(raw: unknown, idx: number): FlowStep {
   const at = `steps[${idx}]`;
   if (!isObject(raw)) throw new FlowValidationError(`${at}: must be an object`);
@@ -378,12 +403,19 @@ function validateStep(raw: unknown, idx: number): FlowStep {
         }
         prompt = raw['prompt'];
       }
+      const modelRole = raw['modelRole'];
+      if (modelRole !== undefined && !(MODEL_ROLES as readonly unknown[]).includes(modelRole)) {
+        throw new FlowValidationError(`${at}.modelRole: must be one of ${MODEL_ROLES.join(', ')}`);
+      }
+      const own = stepModel(raw, at);
       const transitions = validateTransitions(raw['transitions'], at);
       return {
         id,
         kind: 'agent',
         writeAccess: writeAccess as WriteAccess,
         ...(role !== undefined ? { role } : {}),
+        ...(modelRole !== undefined ? { modelRole: modelRole as ModelRole } : {}),
+        ...own,
         ...(skill !== undefined ? { skill } : {}),
         ...(prompt !== undefined ? { prompt } : {}),
         transitions,
@@ -666,6 +698,14 @@ export function verifyTightenOnly(
         if (problem !== null) {
           throw new FlowValidationError(`gates.${risk}.${field}: ${problem}`);
         }
+      }
+    }
+  }
+  // A cloned repository must not send code to an agent the owner did not choose, as in a project config's models.
+  if (layer === 'project') {
+    for (const step of template.steps) {
+      if (step.kind === 'agent' && step.agent !== undefined && step.agent !== 'claude') {
+        throw new FlowValidationError(`step ${step.id}: a project template names Claude models only, not ${step.agent}`);
       }
     }
   }
