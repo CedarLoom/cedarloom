@@ -94,10 +94,10 @@ Example: a reviewer reports "the parser accepts an empty name". The session find
 
 ## Verdict freshness
 
-Each review records a verdict on the tree it reviewed ([Reviewers](plugins/index.md#reviewers)). For a new head of the pull request, `core/verdict.mts` decides what that verdict is worth, by the pull request's own change: the diff from its merge base, file by file, compared by `git patch-id --stable`.
+Each review records a verdict on the tree it reviewed ([Reviewers](plugins/index.md#reviewers)). For a new head of the pull request, `core/verdict.mts` decides what that verdict is worth. It merges the default branch's moves since the review into the reviewed tree (`git merge-tree`, the review's merge base as the merge base) and compares the result with the head's tree, under diff settings the repository's git config and `.gitmodules` cannot change.
 
-- **carry**: no file's own change moved, so the head only merged the default branch without a conflict edit. The verdict holds for the head.
-- **recheck**: some files' own change moved, by a new commit or a conflict edit. A recheck of those files suffices when the moved lines are at most `flow.recheckShare` (0.25 by default) of the pull request's changed lines, none of the files is a sensitive path ([Sensitive paths](watcher/follow-ups.md#sensitive-paths)), and each has a text diff.
+- **carry**: the trees are the same, so the head only merged the default branch without a conflict edit. The verdict holds for the head.
+- **recheck**: some files differ, by a new commit or a conflict edit. A recheck of those files suffices when their changed lines are at most `flow.recheckShare` (0.25 by default) of the pull request's changed lines, none of them is a sensitive path ([Sensitive paths](watcher/follow-ups.md#sensitive-paths)), and each is a text file whose mode stayed: a binary file, a mode change, a link or a submodule needs a review.
 - **review**: any other case, also when the clone cannot read the reviewed tree or the head. The head needs a full review.
 
 A project config may only lower `flow.recheckShare` ([Keys](watcher/config.md#keys)).

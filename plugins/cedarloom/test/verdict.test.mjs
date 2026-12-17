@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -55,6 +55,26 @@ test('verdict: freshness recheck: a new commit or a conflict edit asks for a rec
   f.write('b.txt', lines(40).replace('line 30\n', 'line 30 pr again\n'));
   f.git('commit', '-qam', 'more');
   assert.deepEqual(f.check(), { result: 'recheck', files: ['b.txt'] });
+  // Whitespace alone moves the change too: it can change what code does.
+  f.write('b.txt', lines(40).replace('line 30\n', '  line 30 pr again\n'));
+  f.git('commit', '-qam', 'indent');
+  assert.deepEqual(f.check(), { result: 'recheck', files: ['b.txt'] });
+
+  // The same added line, moved to another place with the same context lines: no carry.
+  const r = fixture();
+  const block = 'def h(u):\n    a\n    b\n    c\n\n\n\n';
+  r.write('c.py', block + block);
+  r.git('add', 'c.py');
+  r.git('commit', '-qm', 'blocks');
+  const checked = 'def h(u):\n    a\n    require_admin(u)\n    b\n    c\n\n\n\n';
+  r.write('c.py', checked + block);
+  r.git('commit', '-qam', 'guard first');
+  const reviewed = { treeSha: r.git('rev-parse', 'HEAD^{tree}').toString().trim(), baseSha: r.git('rev-parse', 'HEAD~1').toString().trim() };
+  r.write('c.py', block + checked);
+  r.git('commit', '-qam', 'guard second');
+  const run = (...a) => r.git(...a).toString();
+  const moved = freshness(run, reviewed, { headSha: r.git('rev-parse', 'HEAD').toString().trim(), baseSha: reviewed.baseSha }, { recheckShare: 1, sensitive: () => [] });
+  assert.notEqual(moved.result, 'carry');
 
   const g = fixture();
   // main changes the line pr changed; the merge resolves the conflict with an edit of its own.
@@ -75,6 +95,15 @@ test('verdict: freshness review: a delta over the share, on a sensitive path, or
   const sensitive = g.check((files) => files.filter((file) => file === 'b.txt'));
   assert.equal(sensitive.result, 'review');
   assert.match(sensitive.reason, /b\.txt/);
+
+  // A link added by a new commit: no text diff to recheck.
+  const l = fixture();
+  symlinkSync('a.txt', join(l.dir, 'link'));
+  l.git('add', 'link');
+  l.git('commit', '-qm', 'link');
+  const linked = l.check();
+  assert.equal(linked.result, 'review');
+  assert.match(linked.reason, /a link/);
 
   const h = fixture();
   const run = (...a) => h.git(...a).toString();

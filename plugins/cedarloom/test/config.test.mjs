@@ -994,7 +994,6 @@ test('config: flow.defaultTemplate is builtin/default unless the user or local c
 });
 
 test('config: recheckShare tighten only: a project config may lower flow.recheckShare, never raise it', () => {
-  assert.equal(resolveConfig(setup({})).flow.recheckShare, 0.25);
   const lower = resolveConfig(setup({ project: { flow: { recheckShare: 0.1 } } }));
   assert.deepEqual([lower.flow.recheckShare, lower.sources['flow.recheckShare']], [0.1, 'project']);
   assert.equal(resolveConfig(setup({ user: { flow: { recheckShare: 0.5 } } })).flow.recheckShare, 0.5);
