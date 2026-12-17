@@ -319,7 +319,8 @@ test('watcher red default branch: adopts a green fix pull request containing the
     assert.ok(adopted.lines.includes('o/r main: red at bbbbbbb, merges held, adopted #3 as the fix, owner issue #5'), adopted.lines.join('\n'));
     const created = adopted.gh.split('\n').find((l) => l.startsWith('issue create -R o/r --title Main red at bbbbbbb '));
     assert.match(created, /adopted #3 as the fix/);
-    assert.ok(adopted.lines.includes('o/r#3: wait: green, merges once its head was first seen 3 minutes ago'), adopted.lines.join('\n'));
+    // It passes the red hold, and as a pull request of the watcher it merges once its head has valid verdicts.
+    assert.ok(adopted.lines.some((l) => l.startsWith(`o/r#3: wait: no valid verdicts at ${FIX_HEAD}: a full review, review follow-up `)), adopted.lines.join('\n'));
     assert.ok(adopted.lines.includes('o/r#2: wait: main is red at bbbbbbb, only its fix merges'), adopted.lines.join('\n'));
     assert.ok(!adopted.lines.some((l) => l.includes('the fix of red')), adopted.lines.join('\n'));
 

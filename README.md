@@ -128,7 +128,7 @@ codex plugin marketplace add CedarLoom/skills@stable
 codex plugin add cl@cedarloom-skills
 ```
 
-In Codex you type `$cedarloom:<name>` for `cedarloom` skills (such as `$cedarloom:setup`) and `$cl:<name>` for `@cedarloom/skills` skills (such as `$cl:refine`).
+In Codex you type `$cedarloom:<name>` for `cedarloom` skills (such as `$cedarloom:setup`) and `$cl:<name>` for `@cedarloom/skills` skills (such as `$cl:refine`); Codex 0.174 requires the prefix for plugin skills (not `/cl:` or bare `/<name>`).
 
 ### Antigravity
 
@@ -139,7 +139,7 @@ agy plugin install https://github.com/CedarLoom/cedarloom/tree/stable/plugins/ce
 agy plugin install https://github.com/CedarLoom/skills/tree/stable
 ```
 
-You type `/` and the name, such as `/spec`. Settings come from `cedarloom.json` (`features`, `mode`) as on the other agents. Away mode refuses the question tool but not plan mode ([Agents](docs/plugins/index.md#agents)).
+You type bare `/<name>`, such as `/setup` or `/spec` (Antigravity lists bare `/<name>` without `/cl:` or `/cedarloom:`). Settings come from `cedarloom.json` (`features`, `mode`) as on the other agents. Away mode refuses the question tool but not plan mode ([Agents](docs/plugins/index.md#agents)).
 
 ### OpenCode
 
@@ -154,7 +154,7 @@ node <folder>/cedarloom/plugins/cedarloom/opencode/install.mts
 { "plugins": ["<folder>/cedarloom/plugins/cedarloom"] }
 ```
 
-After each `git pull`, run `install.mts` again to refresh the agents. You load a skill with `@cedarloom-` and the name, such as `@cedarloom-spec`. Away mode refuses the question tool but not the plan agent ([Agents](docs/plugins/index.md#agents)).
+After each `git pull`, run `install.mts` again to refresh the agents. You load a skill with `@cedarloom-<name>` for `cedarloom` skills (such as `@cedarloom-setup`) and `@cl-<name>` for `@cedarloom/skills` skills (such as `@cl-spec`). Away mode refuses the question tool but not the plan agent ([Agents](docs/plugins/index.md#agents)).
 
 ## All commands
 
