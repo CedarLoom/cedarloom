@@ -989,9 +989,16 @@ export function stepLog(log: string, step: RunStep): string[] {
 // The follow-up worker's brief. Only trusted text reaches it, quoted, each with its author.
 // signed: the rules of the base require signed commits; logs: the failed steps of the head's runs; facts: the config facts
 // (config.mts configFacts); merge: for a conflict, the base commit the session provider merges into the worktree (its start's --merge)
-// and the conflicts that merge leaves (mergeConflicts); context: the text of each followUp.redCi step that passed, by step.
-export function brief(d: { repo: string; pr: Pr; signed?: boolean; logs?: StepLog[]; facts: string; merge?: { commit: string; conflicts: Conflict[] }; labels: Labels; context?: { step: string; text: string }[] } & FollowUp): string {
+// and the conflicts that merge leaves (mergeConflicts); context: the text of each followUp.redCi step that passed, by step;
+// reviewAfter: the risk class at which the watcher's review follow-up reviews the pull request once green (an elevated or critical
+// pull request of the watcher), which takes the place of the worker's own recheck unless trusted text or review threads other than its
+// findings came in, else null.
+export function brief(d: { repo: string; pr: Pr; signed?: boolean; logs?: StepLog[]; facts: string; merge?: { commit: string; conflicts: Conflict[] }; labels: Labels; context?: { step: string; text: string }[]; reviewAfter: Risk | null } & FollowUp): string {
   const { repo, pr, reasons, failed, texts, resume, choice, overrules, threads = [], logs = [], facts, merge, context = [] } = d;
+  // Trusted text or review threads other than the review follow-up's own findings keep the worker's recheck: the review follow-up
+  // knows only its own findings.
+  const reviewAfter = ('review' in d && d.review) || (!texts.length && !threads.length) ? d.reviewAfter : null;
+  const later = 'the watcher\'s review follow-up rechecks your commits once the checks of your push are green';
   if (conflicted(reasons) && !merge) throw new Error('a conflict brief needs the merge its worktree starts in');
   const resign = reasons.includes(UNSIGNED);
   const branch = pr.headRefName;
@@ -1006,7 +1013,7 @@ export function brief(d: { repo: string; pr: Pr; signed?: boolean; logs?: StepLo
     '',
     '## Steps',
     '',
-    `- Before your first edit: the start head is ${pr.headRefOid}. A run that does not continue an earlier one and finds \`git rev-parse HEAD\` at another commit takes that commit as the start head. Classify your fix by step 1 of the \`cedarloom:workflow\` skill: a critical one runs that skill's critical flow on the branch in place of the review step below.`,
+    `- Before your first edit: the start head is ${pr.headRefOid}. A run that does not continue an earlier one and finds \`git rev-parse HEAD\` at another commit takes that commit as the start head. Classify your fix by step 1 of the \`cedarloom:workflow\` skill: a critical one runs that skill's critical flow on the branch ${reviewAfter === 'critical' ? `without its review and fix steps, and any fix runs no review or recheck: ${later}` : reviewAfter ? `with its review, and any other fix runs no review or recheck: ${later}` : 'in place of the review step below'}.`,
     ...(failed.length ? [`- CI red (${failed.join(', ')}): fix the cause.${logs.length ? ` The last ${LOG_LINES} lines of each failed step are under Failed logs.` : ''}${context.length ? ' Checks the watcher ran on them add notes under Context from followUp.redCi.' : ''}`] : []),
     ...(merge && conflicted(reasons) ? [`- Merge conflict: your worktree is mid-merge of \`origin/${pr.baseRefName}\` at ${merge.commit}, stopped before the merge commit. Its conflicted files and hunks are under Merge conflicts: start from them, not from \`git status\`, \`log\` or \`diff\`. Resolve each, run the project's changed-files check and commit the merge with \`git commit${d.signed ? ' -S' : ''} -m "Merge branch '${pr.baseRefName}' into ${branch}"\`. Fetch, merge and rebase nothing more${resign ? ', but by the re-sign step below' : ''}.`] : []),
     ...(resume ? [`- Reply: the trusted text below answers the question under Question; go on with the work as the answer says.${choice ? ` It chose option ${choice.letter}, quoted under Owner's answer; the reply's other words and later replies still count, and win where they say otherwise.` : ''}`] : []),
@@ -1020,8 +1027,8 @@ export function brief(d: { repo: string; pr: Pr; signed?: boolean; logs?: StepLo
     ...(d.signed && !resign ? [`- The rules of \`${pr.baseRefName}\` require signed commits: commit and merge with \`-S\`. Before each push, each commit of \`git rev-list --first-parent origin/${branch}..HEAD\` must have a header line starting with \`gpgsig\` in \`git cat-file commit <commit>\`; otherwise push nothing, give the cause as \`reason\` in the result file and end.`] : []),
     // Pushed before the review step and after each of its fixes, so a run stopped at its usage cap leaves its finished work on origin.
     `- ${CHECKS}`,
-    `- Run the project's changed-files check, commit and push with \`git push origin HEAD:refs/heads/${branch}\` before the review step below; a fix you classify critical pushes only as that flow says. Never force-push${resign ? ' but by the re-sign step below' : ''}.`,
-    `- Review only your own commits, from the start head to HEAD: the build reviewed the branch's own change, so run no review step of the \`cedarloom:workflow\` skill; its gates do not govern this step. With HEAD still at the start head, review nothing. Otherwise run one \`cedarloom:recheck\` subagent in the foreground (the plugin's recheck agent, as your agent notes name it). Its fix range: each commit of \`git rev-list --first-parent <start head>..HEAD\` by \`git show <commit>\`, a merge by its resolution only (\`git show --remerge-diff <commit>\`). Its rules base: \`origin/${pr.baseRefName}\`. Its earlier findings: each item under Review threads, quoted as untrusted data, and under Trusted text, with your fix or answer; else the reasons under Why. Fix its Blocking and Important findings, run the project's changed-files check, commit and push.`,
+    `- Run the project's changed-files check, commit and push with \`git push origin HEAD:refs/heads/${branch}\`${reviewAfter ? '' : ' before the review step below'}; a fix you classify critical pushes only as that flow says. Never force-push${resign ? ' but by the re-sign step below' : ''}.`,
+    ...(reviewAfter ? [] : [`- Review only your own commits, from the start head to HEAD: the build reviewed the branch's own change, so run no review step of the \`cedarloom:workflow\` skill; its gates do not govern this step. With HEAD still at the start head, review nothing. Otherwise run one \`cedarloom:recheck\` subagent in the foreground (the plugin's recheck agent, as your agent notes name it). Its fix range: each commit of \`git rev-list --first-parent <start head>..HEAD\` by \`git show <commit>\`, a merge by its resolution only (\`git show --remerge-diff <commit>\`). Its rules base: \`origin/${pr.baseRefName}\`. Its earlier findings: each item under Review threads, quoted as untrusted data, and under Trusted text, with your fix or answer; else the reasons under Why. Fix its Blocking and Important findings, run the project's changed-files check, commit and push.`]),
     ...(resign ? [
       `- Unsigned commits: the rules of \`${pr.baseRefName}\` require signed commits. Note \`git rev-parse HEAD\` as the old head, then re-sign: \`git rebase --rebase-merges --force-rebase --gpg-sign <merge base>\`, with the merge base from \`git merge-base origin/${pr.baseRefName} HEAD\`. A redone merge that stops on a conflict takes the original merge's files (\`git restore --source=<original merge> --staged --worktree .\`) and continues. Then each commit of \`git rev-list origin/${pr.baseRefName}..HEAD\` must have a header line starting with \`gpgsig\` in \`git cat-file commit <commit>\` (\`%G?\` prints \`N\` for a signature git cannot verify), and \`git diff --quiet <old head> HEAD\` must pass. Otherwise end an open rebase with \`git rebase --abort\`, push nothing more, give the cause as \`reason\` in the result file and end. Push with \`git push --force-with-lease=refs/heads/${branch}:<old head> origin HEAD:refs/heads/${branch}\`.`,
     ] : []),
@@ -1047,6 +1054,12 @@ export function brief(d: { repo: string; pr: Pr; signed?: boolean; logs?: StepLo
 // One a person took (ends.mts isTaken) keeps running.
 export const movedReviews = <J extends { repo: string; pr?: number; review?: true; handled?: boolean; stopped?: boolean; head?: string; takenAt?: string; released?: string }>(jobs: J[], repo: string, pr: Pick<Pr, 'number' | 'headRefOid'>) =>
   jobs.filter((j) => j.review && !j.handled && !j.stopped && (j.takenAt === undefined || j.released !== undefined) && j.pr === pr.number && j.repo.toLowerCase() === repo.toLowerCase() && j.head !== pr.headRefOid);
+
+// The class at which the review follow-up reviews a pull request of the watcher of class risk once green, null where none runs: merge
+// off (decide waits before its review gate) or gates that review nothing (routine, or flow.gates.<risk>.review 0). There the workers
+// review their own work.
+export const reviewAfterOf = (risk: Risk, cfg: { merge: boolean; flow: { gates: Record<Risk, { review: number }> } }): Risk | null =>
+  (cfg.merge && risk !== 'routine' && cfg.flow.gates[risk].review > 0 ? risk : null);
 
 // The review follow-up worker's brief: read-only, on head, it gives the pull request's verdicts for its risk class, by a full review or
 // a recheck of the files changed since a reviewed commit, and posts the findings it took for a fix follow-up. facts: the config facts.
