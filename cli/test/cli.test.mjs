@@ -2642,18 +2642,18 @@ test('cli: gate refusals: gate refuses, exit 2, a task with no open gate, a gate
   const cli = plain.env({ PATH: `${bin}:${process.env.PATH}` });
   const refused = (r, text) => { assert.equal(r.status, 2, r.stderr); assert.match(r.stderr, text); };
   writeFileSync(join(home, 'head.txt'), `${a}\n`);
-  let events = gates('srt');
+  gates('srt');
   refused(cli('gate', 'approve', 'o/r#6'), /no open owner gate/);
   refused(cli('gate', 'approve', 'o/r#9', '--head', b), new RegExp(`--head ${b} is not the head of its gate, ${a}`));
   writeFileSync(join(home, 'head.txt'), `${b}\n`);
   refused(cli('gate', 'approve', 'o/r#5'), new RegExp(`its gate is on ${a}, an older head than ${b}`));
   writeFileSync(join(home, 'head.txt'), `${a}\n`);
-  events = gates(undefined);
+  gates(undefined);
   refused(cli('gate', 'approve', 'o/r#5'), /worker j1 ran without a sandbox/);
-  events = gates('srt', 'none');
+  gates('srt', 'none');
   refused(cli('gate', 'reject', 'o/r#5'), /worker j2 ran without a sandbox/);
   // A worker of another task outside a sandbox could write this run journal too.
-  events = gates('srt', 'srt', 'none');
+  let events = gates('srt', 'srt', 'none');
   refused(cli('gate', 'approve', 'o/r#5'), /worker j3 ran without a sandbox/);
   assert.equal(events().length, 2);
   events = gates('srt');
