@@ -57,10 +57,10 @@ export function looser<K extends keyof Gate>(risk: Risk, field: K, value: Gate[K
 
 export const MAX_FLOW_BYTES = 256 * 1024;
 export const DEFAULT_FLOW_LOCK_WAIT_MS = 5_000;
-export const MAX_FLOW_STEPS = 128;
-export const MAX_PARALLEL_BRANCHES = 16;
-export const MAX_FANOUT_TARGETS = 16;
-export const MAX_PARALLEL_DEPTH = 4;
+const MAX_FLOW_STEPS = 128;
+const MAX_PARALLEL_BRANCHES = 16;
+const MAX_FANOUT_TARGETS = 16;
+const MAX_PARALLEL_DEPTH = 4;
 
 export const WRITE_ACCESS_MODES = ['read-only', 'workspace'] as const;
 export type WriteAccess = (typeof WRITE_ACCESS_MODES)[number];
@@ -68,7 +68,7 @@ export type WriteAccess = (typeof WRITE_ACCESS_MODES)[number];
 export const STEP_KINDS = ['agent', 'script', 'gate', 'terminal', 'parallel', 'fanOut', 'merge'] as const;
 export type StepKind = (typeof STEP_KINDS)[number];
 
-export const MERGE_STRATEGIES = ['pick', 'combine'] as const;
+const MERGE_STRATEGIES = ['pick', 'combine'] as const;
 export type MergeStrategy = (typeof MERGE_STRATEGIES)[number];
 
 export const STEP_ROLES = ['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate', 'triage', 'judge', 'analyze'] as const;
@@ -403,6 +403,22 @@ function validatePartialGate(raw: unknown, at: string): PartialGate {
   return out;
 }
 
+const AGGREGATE_TRANSITION_SET: ReadonlySet<string> = new Set(['ok', 'fail']);
+const GATE_PASS_OUTCOMES: ReadonlySet<TransitionOutcome> = new Set(['ok', 'approved']);
+
+function validateAggregateTransitions(raw: unknown, at: string): StepTransitions {
+  const transitions = validateTransitions(raw, at);
+  for (const k of Object.keys(transitions)) {
+    if (!AGGREGATE_TRANSITION_SET.has(k)) {
+      throw new FlowValidationError(`${at}.transitions: aggregate step only supports ok and fail transitions, got ${k}`);
+    }
+  }
+  if (transitions.ok === undefined) {
+    throw new FlowValidationError(`${at}.transitions: aggregate step must define an ok transition`);
+  }
+  return transitions;
+}
+
 function validateSkillAndPrompt(raw: Record<string, unknown>, at: string): { skill?: string; prompt?: string } {
   let skill: string | undefined;
   if (raw['skill'] !== undefined) {
@@ -587,7 +603,7 @@ function validateStep(raw: unknown, idx: number, prefix: string, depth: number, 
       if (writeAccess !== requiredAccess) {
         throw new FlowValidationError(`${at}.writeAccess: parallel step with ${anyBranchWrites ? 'writing' : 'read-only'} branches requires writeAccess=${requiredAccess}`);
       }
-      const transitions = validateTransitions(raw['transitions'], at);
+      const transitions = validateAggregateTransitions(raw['transitions'], at);
       return {
         id,
         kind: 'parallel',
@@ -606,7 +622,7 @@ function validateStep(raw: unknown, idx: number, prefix: string, depth: number, 
         throw new FlowValidationError(`${at}.targets: must be an array of 2..${MAX_FANOUT_TARGETS} agent/model targets`);
       }
       const targets = rawTargets.map((t, ti) => validateFanOutTarget(t, `${at}.targets[${ti}]`));
-      const transitions = validateTransitions(raw['transitions'], at);
+      const transitions = validateAggregateTransitions(raw['transitions'], at);
       return {
         id,
         kind: 'fanOut',
@@ -646,8 +662,17 @@ function validateStep(raw: unknown, idx: number, prefix: string, depth: number, 
   }
 }
 
+function stepEdges(step: FlowStep): [TransitionOutcome, string][] {
+  if (step.kind === 'terminal') return [];
+  const edges: [TransitionOutcome, string][] = [];
+  for (const [outcome, target] of Object.entries(step.transitions)) {
+    if (typeof target === 'string') edges.push([outcome as TransitionOutcome, target]);
+  }
+  return edges;
+}
+
 function stepOutgoing(step: FlowStep): string[] {
-  return step.kind === 'terminal' ? [] : Object.values(step.transitions).filter((t): t is string => typeof t === 'string');
+  return stepEdges(step).map(([, target]) => target);
 }
 
 function isShippingTerminal(step: FlowStep): boolean {
@@ -658,12 +683,17 @@ function isBranchSuccessTerminal(step: FlowStep): boolean {
   return step.kind === 'terminal' && BRANCH_SUCCESS_OUTCOMES.has(step.outcome);
 }
 
-// Reachability from startId in the step graph, skipping any step matching blocked(step).
+function isGatePassEdge(from: FlowStep, outcome: TransitionOutcome): boolean {
+  return from.kind === 'gate' && from.writeAccess === 'read-only' && GATE_PASS_OUTCOMES.has(outcome);
+}
+
+// Reachability from startId in the step graph, skipping blocked edges and nodes matching blocked(step).
 function canReach(
   byId: ReadonlyMap<string, FlowStep>,
   startId: string,
   target: (step: FlowStep) => boolean,
   blocked: (step: FlowStep) => boolean = () => false,
+  blockedEdge: (from: FlowStep, outcome: TransitionOutcome, to: FlowStep) => boolean = () => false,
 ): boolean {
   const visited = new Set<string>([startId]);
   const queue: string[] = [startId];
@@ -671,12 +701,13 @@ function canReach(
     const curId = queue.shift()!;
     const step = byId.get(curId);
     if (!step) continue;
-    for (const nextId of stepOutgoing(step)) {
-      if (visited.has(nextId)) continue;
+    for (const [outcome, nextId] of stepEdges(step)) {
       const next = byId.get(nextId);
       if (!next) continue;
+      if (blockedEdge(step, outcome, next)) continue;
       if (target(next)) return true;
       if (blocked(next)) continue;
+      if (visited.has(nextId)) continue;
       visited.add(nextId);
       queue.push(nextId);
     }
@@ -684,42 +715,116 @@ function canReach(
   return false;
 }
 
-// Checks whether ANY path from entry to targetId fails to satisfy: visit a non-fix workspace writer strictly BEFORE visiting checkpoint.
+// Same as canReach, but also checks startId itself as a target or blocker.
+function canReachInclusive(
+  byId: ReadonlyMap<string, FlowStep>,
+  startId: string,
+  target: (step: FlowStep) => boolean,
+  blocked: (step: FlowStep) => boolean = () => false,
+  blockedEdge: (from: FlowStep, outcome: TransitionOutcome, to: FlowStep) => boolean = () => false,
+): boolean {
+  const start = byId.get(startId);
+  if (!start) return false;
+  if (target(start)) return true;
+  if (blocked(start)) return false;
+  return canReach(byId, startId, target, blocked, blockedEdge);
+}
+
+// Returns true iff every path from branch.entry to any branch-success terminal executes a guaranteed non-fix workspace writer.
+function branchAlwaysWritesNonFix(branch: FlowBranch): boolean {
+  const byId = new Map(branch.steps.map((s) => [s.id, s]));
+  if (!canReachInclusive(byId, branch.entry, isBranchSuccessTerminal)) return false;
+  // A branch with no success path that avoids a guaranteed non-fix writer always writes before succeeding.
+  const visited = new Set<string>();
+  const dfsCanSucceedWithoutWrite = (id: string): boolean => {
+    if (visited.has(id)) return false;
+    visited.add(id);
+    const step = byId.get(id);
+    if (!step) return false;
+    if (isBranchSuccessTerminal(step)) return true;
+    if (step.kind !== 'parallel' && isGuaranteedNonFixWriter(step)) return false;
+    for (const [outcome, nextId] of stepEdges(step)) {
+      if (step.kind === 'parallel' && outcome === 'ok' && isGuaranteedNonFixWriter(step)) continue;
+      if (dfsCanSucceedWithoutWrite(nextId)) return true;
+    }
+    return false;
+  };
+  return !dfsCanSucceedWithoutWrite(branch.entry);
+}
+
+function isGuaranteedNonFixWriter(s: FlowStep): boolean {
+  if (s.role === 'fix') return false;
+  if (s.kind === 'parallel') return s.branches.some((b) => branchAlwaysWritesNonFix(b));
+  return isWorkspaceWriter(s);
+}
+
+// Checks whether ANY path from entry to targetId fails to satisfy: visit a guaranteed non-fix workspace writer strictly
+// BEFORE visiting a fresh checkpoint (agent checkpoint, or merge checkpoint whose fanOut also ran after that write).
 // Returns true if there exists a bypassing path (violation).
 function hasFixPreDominanceBypass(
   byId: ReadonlyMap<string, FlowStep>,
   entryId: string,
   targetId: string,
-  isCheckpoint: (step: FlowStep) => boolean,
+  roles: readonly StepRole[],
 ): boolean {
-  // State: (stepId, stage):
-  //   0 = no non-fix workspace write yet
-  //   1 = saw non-fix workspace write, no checkpoint after it yet
-  //   2 = saw non-fix workspace write followed by checkpoint (satisfied!)
+  // State: (stepId, stage, freshFanOutMask):
+  //   stage 0 = no guaranteed non-fix workspace write yet (mask = 0)
+  //   stage 1 = saw guaranteed non-fix write; mask tracks checkpoint fanOuts visited strictly after that write
+  //   stage 2 = saw guaranteed non-fix write followed by a fresh checkpoint (satisfied!)
   const startStep = byId.get(entryId);
   if (!startStep) return true;
-  const isNonFixWrite = (s: FlowStep) => isWorkspaceWriter(s) && s.role !== 'fix';
-  const initStage = isNonFixWrite(startStep) ? 1 : 0;
-  const visited = new Set<string>([`${entryId}:${initStage}`]);
-  const queue: [string, number][] = [[entryId, initStage]];
+
+  const fanOutBit = new Map<string, bigint>();
+  for (const s of byId.values()) {
+    if (isMergeCheckpoint(s, byId, roles) && !fanOutBit.has(s.from)) {
+      fanOutBit.set(s.from, 1n << BigInt(fanOutBit.size));
+    }
+  }
+
+  const initStage = startStep.kind !== 'parallel' && isGuaranteedNonFixWriter(startStep) ? 1 : 0;
+  const visited = new Set<string>([`${entryId}:${initStage}:0`]);
+  const queue: [string, number, bigint][] = [[entryId, initStage, 0n]];
 
   while (queue.length > 0) {
-    const [curId, stage] = queue.shift()!;
+    const [curId, stage, mask] = queue.shift()!;
     if (curId === targetId && stage < 2) return true;
     const step = byId.get(curId);
     if (!step) continue;
-    for (const nextId of stepOutgoing(step)) {
+    for (const [outcome, nextId] of stepEdges(step)) {
       const next = byId.get(nextId);
       if (!next) continue;
-      let nextStage = stage;
-      if (nextId !== targetId) {
-        if (stage === 0 && isNonFixWrite(next)) nextStage = 1;
-        else if (stage === 1 && isCheckpoint(next)) nextStage = 2;
+      // A parallel step only guarantees its non-fix write along its `ok` outcome (never along `fail`).
+      let edgeStage = stage;
+      let edgeMask = mask;
+      if (step.kind === 'parallel' && outcome === 'ok' && edgeStage === 0 && isGuaranteedNonFixWriter(step)) {
+        edgeStage = 1;
+        edgeMask = 0n;
       }
-      const key = `${nextId}:${nextStage}`;
+      if (nextId !== targetId) {
+        if (edgeStage === 0) {
+          if (next.kind !== 'parallel' && isGuaranteedNonFixWriter(next)) {
+            edgeStage = 1;
+            edgeMask = 0n;
+          }
+        } else if (edgeStage === 1) {
+          const bit = fanOutBit.get(next.id);
+          if (bit !== undefined) edgeMask |= bit;
+          if (isAgentCheckpoint(next, roles)) {
+            edgeStage = 2;
+            edgeMask = 0n;
+          } else if (isMergeCheckpoint(next, byId, roles)) {
+            const reqBit = fanOutBit.get(next.from) ?? 0n;
+            if ((edgeMask & reqBit) !== 0n) {
+              edgeStage = 2;
+              edgeMask = 0n;
+            }
+          }
+        }
+      }
+      const key = `${nextId}:${edgeStage}:${edgeMask}`;
       if (visited.has(key)) continue;
       visited.add(key);
-      queue.push([nextId, nextStage]);
+      queue.push([nextId, edgeStage, edgeMask]);
     }
   }
   return false;
@@ -770,14 +875,34 @@ function isAgentCheckpoint(s: FlowStep, roles: readonly StepRole[]): boolean {
   return s.kind === 'agent' && s.writeAccess === 'read-only' && s.role !== undefined && roles.includes(s.role);
 }
 
-function isMergeCheckpoint(s: FlowStep, byId: ReadonlyMap<string, FlowStep>, roles: readonly StepRole[]): boolean {
+function isMergeCheckpoint(s: FlowStep, byId: ReadonlyMap<string, FlowStep>, roles: readonly StepRole[]): s is MergeFlowStep {
   if (s.kind !== 'merge' || s.writeAccess !== 'read-only' || s.role === undefined || !roles.includes(s.role)) return false;
   const src = byId.get(s.from);
   return src !== undefined && src.kind === 'fanOut' && src.writeAccess === 'read-only' && src.role === s.role;
 }
 
+// A merge checkpoint `m` is fresh after writer `writerId` (or inclusive start `startId`) iff `m.from` executes
+// after that write and every path from that write to `m` passes through `m.from`.
+function isFreshMergeAfter(
+  byId: ReadonlyMap<string, FlowStep>,
+  startId: string,
+  inclusiveStart: boolean,
+  candidate: FlowStep,
+  roles: readonly StepRole[],
+): boolean {
+  if (!isMergeCheckpoint(candidate, byId, roles)) return false;
+  if (candidate.id === startId) return false;
+  const reachesFanOut = inclusiveStart
+    ? canReachInclusive(byId, startId, (n) => n.id === candidate.from)
+    : canReach(byId, startId, (n) => n.id === candidate.from);
+  if (!reachesFanOut) return false;
+  const bypassesFanOut = inclusiveStart
+    ? canReachInclusive(byId, startId, (n) => n.id === candidate.id, (n) => n.id === candidate.from)
+    : canReach(byId, startId, (n) => n.id === candidate.id, (n) => n.id === candidate.from);
+  return !bypassesFanOut;
+}
+
 function allWritingBranchesGated(step: ParallelFlowStep): boolean {
-  const isGate = (s: FlowStep) => s.kind === 'gate' && s.writeAccess === 'read-only';
   for (const branch of step.branches) {
     const byId = new Map(branch.steps.map((s) => [s.id, s]));
     const reachable = reachableIds(byId, branch.entry);
@@ -785,8 +910,14 @@ function allWritingBranchesGated(step: ParallelFlowStep): boolean {
       if (!reachable.has(s.id) || !isWorkspaceWriter(s)) continue;
       if (!canReach(byId, s.id, isBranchSuccessTerminal)) continue;
       if (s.kind === 'parallel') {
-        if (!allWritingBranchesGated(s) && canReach(byId, s.id, isBranchSuccessTerminal, isGate)) return false;
-      } else if (canReach(byId, s.id, isBranchSuccessTerminal, isGate)) {
+        if (s.transitions.ok !== undefined && !allWritingBranchesGated(s) && canReachInclusive(byId, s.transitions.ok, isBranchSuccessTerminal, undefined, isGatePassEdge)) {
+          return false;
+        }
+        for (const [outcome, nextId] of stepEdges(s)) {
+          if (outcome === 'ok') continue;
+          if (canReachInclusive(byId, nextId, isBranchSuccessTerminal, undefined, isGatePassEdge)) return false;
+        }
+      } else if (canReach(byId, s.id, isBranchSuccessTerminal, undefined, isGatePassEdge)) {
         return false;
       }
     }
@@ -803,12 +934,12 @@ function verifyGraphDominance(
 ): void {
   const byId = new Map(steps.map((s) => [s.id, s]));
   const reachable = reachableIds(byId, entry);
-  const isReview = (s: FlowStep) => isAgentCheckpoint(s, ['review']) || isMergeCheckpoint(s, byId, ['review']);
-  const isRecheck = (s: FlowStep) => isAgentCheckpoint(s, ['recheck', 'review']) || isMergeCheckpoint(s, byId, ['recheck', 'review']);
-  const isSecurityReview = (s: FlowStep) => isAgentCheckpoint(s, ['securityReview']) || isMergeCheckpoint(s, byId, ['securityReview']);
-  const isGate = (s: FlowStep) => s.kind === 'gate' && s.writeAccess === 'read-only';
   const isEnd = branchPath === null ? isShippingTerminal : isBranchSuccessTerminal;
+  const endLabel = branchPath === null ? 'shipping' : 'branch-success';
   const where = branchPath === null ? `dominance (${risk})` : `dominance (${risk}): writing branch ${branchPath}`;
+
+  const checkpointFor = (startId: string, inclusiveStart: boolean, roles: readonly StepRole[]) => (s: FlowStep) =>
+    isAgentCheckpoint(s, roles) || isFreshMergeAfter(byId, startId, inclusiveStart, s, roles);
 
   // Recursively verify every reachable parallel step's branches first.
   for (const s of steps) {
@@ -823,38 +954,55 @@ function verifyGraphDominance(
   const writers = steps.filter((s) => reachable.has(s.id) && isWorkspaceWriter(s) && canReach(byId, s.id, isEnd));
   for (const w of writers) {
     if (w.kind === 'parallel') {
-      // Every writing branch inside `w` was verified for review/securityReview/recheck above; ensure shipping is still gated.
-      if (branchPath === null && !allWritingBranchesGated(w) && canReach(byId, w.id, isShippingTerminal, isGate)) {
-        throw new FlowValidationError(`${where}: parallel step ${w.id} can reach a shipping terminal without a read-only gate step`);
+      // Branch-internal checkpoints only apply along `ok` (where every branch completed at a branch-success terminal).
+      if (branchPath === null && w.transitions.ok !== undefined && !allWritingBranchesGated(w)) {
+        if (canReachInclusive(byId, w.transitions.ok, isShippingTerminal, undefined, isGatePassEdge)) {
+          throw new FlowValidationError(`${where}: parallel step ${w.id} can reach a shipping terminal without a passing read-only gate step`);
+        }
+      }
+      // On any non-`ok` transition (e.g. `fail`), a writing branch may have modified the workspace before failing/throwing,
+      // so the failure path must pass full review, securityReview, and gate checkpoints before reaching a shipping/success terminal.
+      for (const [outcome, nextId] of stepEdges(w)) {
+        if (outcome === 'ok') continue;
+        if (!canReachInclusive(byId, nextId, isEnd)) continue;
+        if (branchPath === null && canReachInclusive(byId, nextId, isShippingTerminal, undefined, isGatePassEdge)) {
+          throw new FlowValidationError(`${where}: parallel step ${w.id} (${outcome} path) can reach a shipping terminal without a passing read-only gate step`);
+        }
+        if (gate.review > 0 && canReachInclusive(byId, nextId, isEnd, checkpointFor(nextId, true, ['review']))) {
+          throw new FlowValidationError(`${where}: parallel step ${w.id} (${outcome} path) can reach a ${endLabel} terminal without a fresh read-only review step`);
+        }
+        if (gate.securityReview && canReachInclusive(byId, nextId, isEnd, checkpointFor(nextId, true, ['securityReview']))) {
+          throw new FlowValidationError(`${where}: parallel step ${w.id} (${outcome} path) can reach a ${endLabel} terminal without a fresh read-only securityReview step`);
+        }
       }
       continue;
     }
-    if (branchPath === null && canReach(byId, w.id, isShippingTerminal, isGate)) {
-      throw new FlowValidationError(`${where}: workspace step ${w.id} can reach a shipping terminal without a read-only gate step`);
+    if (branchPath === null && canReach(byId, w.id, isShippingTerminal, undefined, isGatePassEdge)) {
+      throw new FlowValidationError(`${where}: workspace step ${w.id} can reach a shipping terminal without a passing read-only gate step`);
     }
     if (w.role === 'fix') {
-      if (gate.review > 0 && hasFixPreDominanceBypass(byId, entry, w.id, isReview)) {
-        throw new FlowValidationError(`${where}: fix step ${w.id} is reachable without a prior workspace write followed by a read-only review step`);
+      if (gate.review > 0 && hasFixPreDominanceBypass(byId, entry, w.id, ['review'])) {
+        throw new FlowValidationError(`${where}: fix step ${w.id} is reachable without a prior guaranteed workspace write followed by a fresh read-only review step`);
       }
-      if (gate.securityReview && hasFixPreDominanceBypass(byId, entry, w.id, isSecurityReview)) {
-        throw new FlowValidationError(`${where}: fix step ${w.id} is reachable without a prior workspace write followed by a read-only securityReview step`);
+      if (gate.securityReview && hasFixPreDominanceBypass(byId, entry, w.id, ['securityReview'])) {
+        throw new FlowValidationError(`${where}: fix step ${w.id} is reachable without a prior guaranteed workspace write followed by a fresh read-only securityReview step`);
       }
-      if (gate.recheck !== 'never' && canReach(byId, w.id, isEnd, isRecheck)) {
-        throw new FlowValidationError(`${where}: fix step ${w.id} can reach a ${branchPath === null ? 'shipping' : 'branch-success'} terminal without a read-only recheck step`);
+      if (gate.recheck !== 'never' && canReach(byId, w.id, isEnd, checkpointFor(w.id, false, ['recheck', 'review']))) {
+        throw new FlowValidationError(`${where}: fix step ${w.id} can reach a ${endLabel} terminal without a fresh read-only recheck step`);
       }
     } else {
-      if (gate.review > 0 && canReach(byId, w.id, isEnd, isReview)) {
-        throw new FlowValidationError(`${where}: workspace step ${w.id} can reach a ${branchPath === null ? 'shipping' : 'branch-success'} terminal without a read-only review step`);
+      if (gate.review > 0 && canReach(byId, w.id, isEnd, checkpointFor(w.id, false, ['review']))) {
+        throw new FlowValidationError(`${where}: workspace step ${w.id} can reach a ${endLabel} terminal without a fresh read-only review step`);
       }
-      if (gate.securityReview && canReach(byId, w.id, isEnd, isSecurityReview)) {
-        throw new FlowValidationError(`${where}: workspace step ${w.id} can reach a ${branchPath === null ? 'shipping' : 'branch-success'} terminal without a read-only securityReview step`);
+      if (gate.securityReview && canReach(byId, w.id, isEnd, checkpointFor(w.id, false, ['securityReview']))) {
+        throw new FlowValidationError(`${where}: workspace step ${w.id} can reach a ${endLabel} terminal without a fresh read-only securityReview step`);
       }
     }
   }
 }
 
 // 0010 post-write dominance verification: no workspace-writing path (including any writing parallel branch, fanOut or merge)
-// can reach a shipping/branch-success terminal bypassing read-only review, recheck (after fix), securityReview, or a gate step.
+// can reach a shipping/branch-success terminal bypassing read-only review, recheck (after fix), securityReview, or a passing gate step.
 export function verifyWriteDominance(
   template: FlowTemplate,
   opts: { risk?: Risk | undefined; baseFloor?: FlowFloor | undefined; enforceFloor?: boolean | undefined } = {},
@@ -870,7 +1018,7 @@ export function verifyWriteDominance(
 }
 
 // Peak concurrent worker slots demanded by a step or step graph (every parallel branch and fanOut target counts).
-export function stepWorkerDemand(step: FlowStep): number {
+function stepWorkerDemand(step: FlowStep): number {
   switch (step.kind) {
     case 'agent':
     case 'merge':
@@ -1020,6 +1168,9 @@ function parseStepGraph(
     if (s.role !== undefined && MERGE_CHECKPOINT_ROLES.has(s.role)) {
       if (s.writeAccess !== 'read-only' || src.writeAccess !== 'read-only' || src.role !== s.role) {
         throw new FlowValidationError(`${prefix}step ${s.id}: merge step with role=${s.role} must be read-only and merge a read-only fanOut with role=${s.role}`);
+      }
+      if (src.transitions.fail !== undefined && canReachInclusive(byId, src.transitions.fail, (n) => n.id === s.id)) {
+        throw new FlowValidationError(`${prefix}step ${s.id}: checkpoint merge step cannot be reached from ${s.from}.fail`);
       }
     }
   }

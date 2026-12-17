@@ -199,6 +199,15 @@
         }
       }
     },
+    "aggregateTransitions": {
+      "type": "object",
+      "required": ["ok"],
+      "additionalProperties": false,
+      "properties": {
+        "ok": { "$ref": "#/$defs/stepId" },
+        "fail": { "$ref": "#/$defs/stepId" }
+      }
+    },
     "parallelStep": {
       "type": "object",
       "additionalProperties": false,
@@ -217,7 +226,7 @@
           "maxItems": 16,
           "items": { "$ref": "#/$defs/flowBranch" }
         },
-        "transitions": { "$ref": "#/$defs/transitions" }
+        "transitions": { "$ref": "#/$defs/aggregateTransitions" }
       }
     },
     "fanOutTarget": {
@@ -232,7 +241,7 @@
         "model": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 192,
+          "maxLength": 193,
           "pattern": "^\\S+$"
         },
         "effort": {
@@ -266,7 +275,7 @@
           "maxItems": 16,
           "items": { "$ref": "#/$defs/fanOutTarget" }
         },
-        "transitions": { "$ref": "#/$defs/transitions" }
+        "transitions": { "$ref": "#/$defs/aggregateTransitions" }
       }
     },
     "mergeStep": {

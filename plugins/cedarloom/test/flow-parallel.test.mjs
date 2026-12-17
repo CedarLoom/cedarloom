@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { FlowValidationError } from '../core/flow.mts';
 import { executeFlow, WorkerLimiter } from '../core/flow-exec.mts';
+
+function deferred() {
+  let resolve;
+  const promise = new Promise((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
 
 function parallelReadOnlyTemplate(overrides = {}) {
   return {
@@ -47,26 +56,29 @@ function parallelReadOnlyTemplate(overrides = {}) {
 test('flow-parallel: runs branches concurrently and waits for all branches before starting the next step', async () => {
   const started = [];
   const finished = [];
-  let releaseBoth;
-  const bothStarted = new Promise((resolve) => {
-    releaseBoth = resolve;
-  });
+  const bothStarted = deferred();
 
   const result = await executeFlow(parallelReadOnlyTemplate(), {
     maxWorkers: 4,
     async runStep({ step, branchId }) {
       if (step.id === 'summary') {
-        // Next step must only run after EVERY branch has finished.
         assert.deepEqual([...finished].sort(), ['alpha', 'beta']);
         return { outcome: 'ok', output: 'summarized' };
       }
       started.push(branchId);
-      if (started.length === 2) releaseBoth();
-      // Both branches must reach this barrier simultaneously; sequential execution would hang.
-      await Promise.race([
-        bothStarted,
-        new Promise((_, reject) => setTimeout(() => reject(new Error('branches did not run concurrently')), 2000)),
-      ]);
+      if (started.length === 2) bothStarted.resolve();
+      // Both branches must reach this barrier simultaneously; sequential execution would stall.
+      let timer;
+      try {
+        await Promise.race([
+          bothStarted.promise,
+          new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error('branches did not run concurrently')), 2000);
+          }),
+        ]);
+      } finally {
+        clearTimeout(timer);
+      }
       finished.push(branchId);
       return { outcome: 'ok', output: `${branchId}-ok` };
     },
@@ -88,44 +100,59 @@ test('flow-parallel: runs branches concurrently and waits for all branches befor
 });
 
 test('flow-parallel: waits for sibling branches to settle and fails the group when any branch fails or throws', async () => {
-  // Case 1: branch returns fail -> terminal failed outcome.
+  // Case 1: branch returns fail -> terminal failed outcome; sibling finishes deterministically via gate.
+  const alphaDone = deferred();
+  const betaStarted = deferred();
   let betaSettled = false;
   let summaryRan = false;
-  const res1 = await executeFlow(parallelReadOnlyTemplate(), {
+  const run1 = executeFlow(parallelReadOnlyTemplate(), {
     maxWorkers: 4,
     async runStep({ step, branchId }) {
       if (step.id === 'summary') {
         summaryRan = true;
         return { outcome: 'ok' };
       }
-      if (branchId === 'alpha') return { outcome: 'fail' };
-      await new Promise((r) => setTimeout(r, 30));
+      if (branchId === 'alpha') {
+        await betaStarted.promise;
+        alphaDone.resolve();
+        return { outcome: 'fail' };
+      }
+      betaStarted.resolve();
+      await alphaDone.promise;
+      await Promise.resolve();
       betaSettled = true;
       return { outcome: 'ok' };
     },
   });
+  const res1 = await run1;
 
   assert.equal(betaSettled, true);
   assert.equal(summaryRan, false);
   assert.equal(res1.terminalOutcome, 'failed');
   assert.deepEqual(res1.stepsExecuted, ['audit', 'failed']);
-  const branches1 = res1.trace[0].branches;
   assert.deepEqual(
-    branches1.map((b) => ({ id: b.branchId, status: b.status })),
+    res1.trace[0].branches.map((b) => ({ id: b.branchId, status: b.status })),
     [
       { id: 'alpha', status: 'fail' },
       { id: 'beta', status: 'ok' },
     ],
   );
 
-  // Case 2: branch throws an exception.
+  // Case 2: branch throws a runtime exception; sibling settles before group fails.
+  const betaStarted2 = deferred();
+  const releaseBeta2 = deferred();
   let betaSettled2 = false;
   const res2 = await executeFlow(parallelReadOnlyTemplate(), {
     maxWorkers: 4,
     async runStep({ step, branchId }) {
       if (step.id === 'summary') throw new Error('summary must not run after branch throw');
-      if (branchId === 'alpha') throw new Error('alpha crashed');
-      await new Promise((r) => setTimeout(r, 20));
+      if (branchId === 'alpha') {
+        await betaStarted2.promise;
+        releaseBeta2.resolve();
+        throw new Error('alpha crashed');
+      }
+      betaStarted2.resolve();
+      await releaseBeta2.promise;
       betaSettled2 = true;
       return { outcome: 'ok' };
     },
@@ -136,9 +163,21 @@ test('flow-parallel: waits for sibling branches to settle and fails the group wh
   assert.equal(res2.trace[0].branches[0].status, 'fail');
   assert.equal(res2.trace[0].branches[0].error, 'alpha crashed');
   assert.equal(res2.trace[0].branches[1].status, 'ok');
+
+  // Case 3: FlowValidationError inside a branch (e.g. invalid handler return) fails closed instead of soft branch fail.
+  await assert.rejects(
+    () => executeFlow(parallelReadOnlyTemplate(), {
+      maxWorkers: 4,
+      async runStep({ branchId }) {
+        if (branchId === 'alpha') return null;
+        return { outcome: 'ok' };
+      },
+    }),
+    FlowValidationError,
+  );
 });
 
-test('flow-parallel: counts every branch against WorkerLimiter and avoids deadlock on nested parallel at maxWorkers=1', async () => {
+test('flow-parallel: counts every branch against WorkerLimiter, avoids deadlock at maxWorkers=1, and rejects conflicting limiter/maxWorkers', async () => {
   const nested = {
     schemaVersion: 1,
     id: 'nested-parallel',
@@ -199,12 +238,24 @@ test('flow-parallel: counts every branch against WorkerLimiter and avoids deadlo
     ],
   };
 
-  // Cap at 1 worker: nested parallel must serialize cleanly without deadlocking and never exceed peakActive=1.
+  // Conflicting limiter + maxWorkers options fail closed.
+  await assert.rejects(
+    () => executeFlow(nested, {
+      limiter: new WorkerLimiter(2),
+      maxWorkers: 1,
+      async runStep() {
+        return { outcome: 'ok' };
+      },
+    }),
+    FlowValidationError,
+  );
+
+  // Cap at 1 worker: nested parallel serializes cleanly without deadlocking and never exceeds peakActive=1.
   const limiter1 = new WorkerLimiter(1);
   const res1 = await executeFlow(nested, {
     limiter: limiter1,
     async runStep() {
-      await new Promise((r) => setTimeout(r, 10));
+      await Promise.resolve();
       return { outcome: 'ok' };
     },
   });
@@ -212,18 +263,23 @@ test('flow-parallel: counts every branch against WorkerLimiter and avoids deadlo
   assert.equal(limiter1.peakActive, 1);
   assert.equal(limiter1.inFlight, 0);
 
-  // Cap at 2 workers: at most 2 concurrent branches run at once across the 3 leaf branches.
+  // Cap at 2 workers: deterministic barrier verifies two leaf branches overlap while the third waits for a slot.
   const limiter2 = new WorkerLimiter(2);
+  const twoInFlight = deferred();
+  let entered = 0;
   let observedMax = 0;
   const res2 = await executeFlow(nested, {
     limiter: limiter2,
     async runStep() {
+      entered++;
       if (limiter2.inFlight > observedMax) observedMax = limiter2.inFlight;
-      await new Promise((r) => setTimeout(r, 20));
+      if (entered === 2) twoInFlight.resolve();
+      if (entered <= 2) await twoInFlight.promise;
       return { outcome: 'ok' };
     },
   });
   assert.equal(res2.terminalOutcome, 'proposals-only');
+  assert.equal(entered, 3);
   assert.equal(observedMax, 2);
   assert.equal(limiter2.peakActive, 2);
   assert.equal(limiter2.inFlight, 0);

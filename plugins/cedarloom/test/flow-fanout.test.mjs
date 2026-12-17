@@ -1,10 +1,18 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { FlowValidationError } from '../core/flow.mts';
 import { executeFlow, WorkerLimiter } from '../core/flow-exec.mts';
+
+function deferred() {
+  let resolve;
+  const promise = new Promise((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
 
 function multiVendorReviewTemplate() {
   return {
@@ -88,6 +96,8 @@ test('flow-fanout: runs each agent/model target in its own isolated workspace an
 
   const seenWorkspaces = [];
   const mergedFindings = [];
+  const allThreeIn = deferred();
+  const markers = ['marker-claude-opus', 'marker-codex-astra', 'marker-antigravity-neon'];
 
   const result = await executeFlow(multiVendorReviewTemplate(), {
     maxWorkers: 3,
@@ -98,10 +108,9 @@ test('flow-fanout: runs each agent/model target in its own isolated workspace an
     },
     async runFanOutTarget({ target, index, workspace }) {
       seenWorkspaces.push(workspace);
-      // Write a target-specific marker file inside its workspace to verify true isolation.
-      writeFileSync(join(workspace, 'marker.txt'), `${target.agent}:${target.model}:${index}`);
-      await new Promise((r) => setTimeout(r, 15));
-      assert.equal(readFileSync(join(workspace, 'marker.txt'), 'utf8'), `${target.agent}:${target.model}:${index}`);
+      writeFileSync(join(workspace, 'marker.txt'), markers[index]);
+      if (seenWorkspaces.length === 3) allThreeIn.resolve();
+      await allThreeIn.promise;
       return {
         outcome: index === 1 ? 'findings' : 'ok',
         output: { reviewer: `${target.agent}/${target.model}`, findings: index === 1 ? ['I1: race'] : [] },
@@ -118,12 +127,12 @@ test('flow-fanout: runs each agent/model target in its own isolated workspace an
           ['antigravity', 'gemini-4-neon-high', null, 'ok'],
         ],
       );
-      // Every target workspace is still readable during merge and distinct.
       assert.equal(new Set(results.map((r) => r.workspace)).size, 3);
-      for (const r of results) {
-        assert.equal(readFileSync(join(r.workspace, 'marker.txt'), 'utf8'), `${r.agent}:${r.model}:${r.index}`);
-        mergedFindings.push(...r.output.findings);
-      }
+      assert.deepEqual(
+        results.map((r) => readFileSync(join(r.workspace, 'marker.txt'), 'utf8')),
+        ['marker-claude-opus', 'marker-codex-astra', 'marker-antigravity-neon'],
+      );
+      for (const r of results) mergedFindings.push(...r.output.findings);
       return { outcome: mergedFindings.length > 0 ? 'findings' : 'ok', output: { combined: mergedFindings } };
     },
   });
@@ -133,13 +142,29 @@ test('flow-fanout: runs each agent/model target in its own isolated workspace an
   assert.deepEqual(mergedFindings, ['I1: race']);
   assert.equal(result.limiter.peakActive, 3);
   assert.equal(result.limiter.inFlight, 0);
-  // Auto-created workspaces are cleaned up once executeFlow completes.
   for (const ws of seenWorkspaces) {
     assert.equal(existsSync(ws), false);
   }
+
+  // combine merge rejects a stray selectedIndex.
+  await assert.rejects(
+    () => executeFlow(multiVendorReviewTemplate(), {
+      workspaceRoot: root,
+      async runStep() {
+        return { outcome: 'ok' };
+      },
+      async runFanOutTarget() {
+        return { outcome: 'ok' };
+      },
+      async runMerge() {
+        return { outcome: 'ok', selectedIndex: 0 };
+      },
+    }),
+    FlowValidationError,
+  );
 });
 
-test('flow-fanout: merge strategy pick selects one target workspace result and rejects out-of-range selectedIndex', async (t) => {
+test('flow-fanout: pick merge requires a valid successful selectedIndex and rejects missing, failed, or out-of-range picks', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-fanout-pick-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
 
@@ -150,24 +175,39 @@ test('flow-fanout: merge strategy pick selects one target workspace result and r
     async runStep() {
       return { outcome: 'ok' };
     },
-    async runFanOutTarget({ target, index, workspace }) {
-      writeFileSync(join(workspace, 'patch.txt'), `patch-from-${target.agent}`);
-      return { outcome: 'ok', output: { score: index === 0 ? 7 : 9, agent: target.agent } };
+    async runFanOutTarget({ index, workspace }) {
+      writeFileSync(join(workspace, 'patch.txt'), index === 0 ? 'patch-from-claude' : 'patch-from-antigravity');
+      return { outcome: 'ok', output: { score: index === 0 ? 7 : 9 } };
     },
     async runMerge({ strategy, results }) {
       assert.equal(strategy, 'pick');
       assert.equal(results.length, 2);
-      const best = results[1];
-      assert.equal(readFileSync(join(best.workspace, 'patch.txt'), 'utf8'), 'patch-from-antigravity');
-      return { outcome: 'ok', selectedIndex: 1, output: { winner: best.agent, model: best.model } };
+      assert.equal(readFileSync(join(results[1].workspace, 'patch.txt'), 'utf8'), 'patch-from-antigravity');
+      return { outcome: 'ok', selectedIndex: 1, output: { winner: results[1].agent, model: results[1].model } };
     },
   });
 
   assert.equal(result.terminalOutcome, 'done');
   assert.deepEqual(result.outputs.get('pick-winner'), { winner: 'antigravity', model: 'gemini-4-neon-high' });
-  const mergeTrace = result.trace.find((tr) => tr.stepId === 'pick-winner');
-  assert.equal(mergeTrace.selectedIndex, 1);
+  assert.equal(result.trace.find((tr) => tr.stepId === 'pick-winner').selectedIndex, 1);
   assert.equal(limiter.peakActive, 2);
+
+  // Missing selectedIndex on successful pick fails closed.
+  await assert.rejects(
+    () => executeFlow(fanOutPickBuildTemplate(), {
+      workspaceRoot: root,
+      async runStep() {
+        return { outcome: 'ok' };
+      },
+      async runFanOutTarget() {
+        return { outcome: 'ok' };
+      },
+      async runMerge() {
+        return { outcome: 'ok' };
+      },
+    }),
+    FlowValidationError,
+  );
 
   // Out-of-range selectedIndex fails closed.
   await assert.rejects(
@@ -177,7 +217,7 @@ test('flow-fanout: merge strategy pick selects one target workspace result and r
         return { outcome: 'ok' };
       },
       async runFanOutTarget() {
-        return { outcome: 'ok', output: {} };
+        return { outcome: 'ok' };
       },
       async runMerge() {
         return { outcome: 'ok', selectedIndex: 5 };
@@ -185,14 +225,33 @@ test('flow-fanout: merge strategy pick selects one target workspace result and r
     }),
     FlowValidationError,
   );
+
+  // Selecting a failed target on successful pick fails closed.
+  await assert.rejects(
+    () => executeFlow(fanOutPickBuildTemplate(), {
+      workspaceRoot: root,
+      async runStep() {
+        return { outcome: 'ok' };
+      },
+      async runFanOutTarget({ index }) {
+        return { outcome: index === 0 ? 'fail' : 'ok' };
+      },
+      async runMerge() {
+        return { outcome: 'ok', selectedIndex: 0 };
+      },
+    }),
+    FlowValidationError,
+  );
 });
 
-test('flow-fanout: handles partial failure, fails when all targets fail, enforces worker limits and rejects shared workspaces', async (t) => {
+test('flow-fanout: handles partial/total/negative outcomes, fails closed on validation errors, and rejects aliased or overlapping workspaces', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-fanout-err-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
 
-  // Partial failure: 1 of 3 targets throws (e.g., vendor usage limit), remaining 2 succeed and merge sees all 3 results.
+  // Partial failure with deterministic 2-worker limiter: 1 of 3 targets throws, remaining 2 succeed and merge sees all 3.
   const limiter = new WorkerLimiter(2);
+  const twoStarted = deferred();
+  let started = 0;
   const partial = await executeFlow(multiVendorReviewTemplate(), {
     limiter,
     workspaceRoot: root,
@@ -200,7 +259,9 @@ test('flow-fanout: handles partial failure, fails when all targets fail, enforce
       return { outcome: 'ok' };
     },
     async runFanOutTarget({ target }) {
-      await new Promise((r) => setTimeout(r, 15));
+      started++;
+      if (started === 2) twoStarted.resolve();
+      if (started <= 2) await twoStarted.promise;
       if (target.agent === 'codex') throw new Error('codex usage limit');
       return { outcome: 'ok', output: `${target.agent}-clean` };
     },
@@ -216,30 +277,54 @@ test('flow-fanout: handles partial failure, fails when all targets fail, enforce
   assert.equal(partial.terminalOutcome, 'done');
   assert.equal(limiter.peakActive, 2);
 
-  // All targets fail: routes to fail without invoking merge.
-  let mergeCalled = false;
-  const allFailed = await executeFlow(multiVendorReviewTemplate(), {
-    workspaceRoot: root,
-    async runStep() {
-      return { outcome: 'ok' };
-    },
-    async runFanOutTarget() {
-      throw new Error('vendor down');
-    },
-    async runMerge() {
-      mergeCalled = true;
-      return { outcome: 'ok' };
-    },
-  });
-  assert.equal(mergeCalled, false);
-  assert.equal(allFailed.terminalOutcome, 'failed');
-  assert.deepEqual(allFailed.stepsExecuted, ['build', 'review-fanout', 'failed']);
+  // All targets returning negative outcomes (rejected / escalated / retry) produce aggregate fail without invoking merge.
+  for (const negOutcome of ['rejected', 'escalated', 'retry']) {
+    let mergeCalled = false;
+    const negRes = await executeFlow(multiVendorReviewTemplate(), {
+      workspaceRoot: root,
+      async runStep() {
+        return { outcome: 'ok' };
+      },
+      async runFanOutTarget() {
+        return { outcome: negOutcome };
+      },
+      async runMerge() {
+        mergeCalled = true;
+        return { outcome: 'ok' };
+      },
+    });
+    assert.equal(mergeCalled, false, negOutcome);
+    assert.equal(negRes.terminalOutcome, 'failed', negOutcome);
+    assert.deepEqual(negRes.stepsExecuted, ['build', 'review-fanout', 'failed'], negOutcome);
+  }
 
-  // Duplicate workspace returned by custom createWorkspace is refused.
-  const shared = join(root, 'shared');
+  // Invalid target outcome fails closed with FlowValidationError rather than collapsing into partial failure.
+  await assert.rejects(
+    () => executeFlow(multiVendorReviewTemplate(), {
+      workspaceRoot: root,
+      async runStep() {
+        return { outcome: 'ok' };
+      },
+      async runFanOutTarget({ index }) {
+        return { outcome: index === 0 ? 'NOT_VALID' : 'ok' };
+      },
+      async runMerge() {
+        return { outcome: 'ok' };
+      },
+    }),
+    FlowValidationError,
+  );
+
+  // Symlink-aliased custom workspace is refused and cleanupWorkspace is called at most once for the unique first path.
+  const realWs = join(root, 'ws-real');
+  const symWs = join(root, 'ws-sym');
+  mkdirSync(realWs, { recursive: true });
+  symlinkSync(realWs, symWs);
+  const cleaned = [];
   await assert.rejects(
     () => executeFlow(fanOutPickBuildTemplate(), {
-      createWorkspace: () => shared,
+      createWorkspace: (_step, _target, index) => (index === 0 ? realWs : symWs),
+      cleanupWorkspace: (ws) => { cleaned.push(ws); },
       async runStep() {
         return { outcome: 'ok' };
       },
@@ -247,7 +332,27 @@ test('flow-fanout: handles partial failure, fails when all targets fail, enforce
         return { outcome: 'ok' };
       },
       async runMerge() {
+        return { outcome: 'ok', selectedIndex: 0 };
+      },
+    }),
+    FlowValidationError,
+  );
+  assert.deepEqual(cleaned, [realWs]);
+
+  // Nested/overlapping custom workspaces (parent and child) are refused.
+  const nestedWs = join(realWs, 'child');
+  mkdirSync(nestedWs, { recursive: true });
+  await assert.rejects(
+    () => executeFlow(fanOutPickBuildTemplate(), {
+      createWorkspace: (_step, _target, index) => (index === 0 ? realWs : nestedWs),
+      async runStep() {
         return { outcome: 'ok' };
+      },
+      async runFanOutTarget() {
+        return { outcome: 'ok' };
+      },
+      async runMerge() {
+        return { outcome: 'ok', selectedIndex: 0 };
       },
     }),
     FlowValidationError,
