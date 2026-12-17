@@ -18,7 +18,8 @@ export const startTime = (pid: number, { excludeExited = false } = {}): string |
       if (excludeExited && (fields?.[0] === 'Z' || fields?.[0] === 'X')) return null;
       return fields?.[19] ?? null;
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code === 'ENOENT' || code === 'ESRCH') return null;
       throw e;
     }
   }

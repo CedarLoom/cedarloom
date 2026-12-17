@@ -48,44 +48,39 @@ test('model pick: a level with two models spreads starts by remaining quota per 
   assert.deepEqual(second.picked?.account, { id: '1', active: true });
 });
 
-test('model pick: Antigravity model families (Gemini vs Claude and GPT) act as separate quota buckets', () => {
-  const usageJson = JSON.stringify({
-    status: 'SUCCESS',
-    command: {
-      name: 'usage',
-      data: {
-        groups: [
-          { name: 'Gemini Models', description: 'Models within this group: Gemini 4 Neon, Gemini 4 Hydrogen', buckets: [{ window: 'weekly', remaining_fraction: 0.45, reset_time: '2026-12-20T12:00:00Z' }, { window: '5h', remaining_fraction: 0.9, reset_time: '2026-12-16T16:00:00Z' }] },
-          { name: 'Claude and GPT models', description: 'Models within this group: Claude Opus 5.5, Claude Sonnet 5.5', buckets: [{ window: 'weekly', remaining_fraction: 0.9, reset_time: '2026-12-18T12:00:00Z' }, { window: '5h', remaining_fraction: 1.0, reset_time: '2026-12-16T17:00:00Z' }] },
-        ],
-      },
-    },
-  });
-  const modelsText = 'gemini-4-neon-high\tGemini 4 Neon (High)\nclaude-opus-5-5-high\tClaude Opus 5.5 (High)\n';
-  const agyAccount = parseAgyUsage(usageJson, modelsText);
-  const usage = { state: 'on', agents: [{ agent: 'antigravity', reader: 'agy usage', state: 'read', accounts: [agyAccount] }] };
-  assert.notEqual(bucketKeyOf(usage, NEON), bucketKeyOf(usage, AGY_OPUS));
-  const levels = { critical: [NEON, AGY_OPUS] };
-  const started = {};
-  // Claude-and-GPT bucket has 85 points / 48h (1.77/h) vs Gemini 40 points / 96h (0.42/h): picks claude-opus-5-5-high first.
-  const first = pickModel({ risk: 'critical', levels, usage, lines: LINES, started, now: NOW });
-  assert.equal(first.picked?.candidate.model, 'claude-opus-5-5-high');
-  // When Claude-and-GPT 5h bucket is exhausted (0% remaining), it is skipped and Gemini Neon runs.
-  const exhaustedJson = JSON.stringify({
-    status: 'SUCCESS',
-    command: {
-      name: 'usage',
-      data: {
-        groups: [
-          { name: 'Gemini Models', description: 'Models within this group: Gemini 4 Neon', buckets: [{ window: 'weekly', remaining_fraction: 0.45, reset_time: '2026-12-20T12:00:00Z' }, { window: '5h', remaining_fraction: 0.9, reset_time: '2026-12-16T16:00:00Z' }] },
-          { name: 'Claude and GPT models', description: 'Models within this group: Claude Opus 5.5', buckets: [{ window: 'weekly', remaining_fraction: 0.5, reset_time: '2026-12-23T12:00:00Z' }, { window: '5h', remaining_fraction: 0, reset_time: '2026-12-16T13:00:00Z' }] },
-        ],
-      },
-    },
-  });
-  const usageExhausted = { state: 'on', agents: [{ agent: 'antigravity', reader: 'agy usage', state: 'read', accounts: [parseAgyUsage(exhaustedJson, modelsText)] }] };
-  const second = pickModel({ risk: 'critical', levels, usage: usageExhausted, lines: LINES, now: NOW });
-  assert.equal(second.picked?.candidate.model, 'gemini-4-neon-high');
+test('model pick: Antigravity\'s grades list its Claude models beside Gemini, each scored against its own agy usage bucket', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'model-pick-agy-'));
+  try {
+    mkdirSync(join(dir, 'config', 'cedarloom'), { recursive: true });
+    writeFileSync(join(dir, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ agents: ['claude', 'antigravity'] }));
+    const { models } = resolveConfig({ project: null, env: { HOME: dir, XDG_CONFIG_HOME: join(dir, 'config'), PATH: '' } });
+    // By default build runs the frontier grade, light standard and judge fast.
+    const onAgy = (role) => models[role].candidates.filter((c) => c.agent === 'antigravity');
+    const levels = { critical: onAgy('build'), elevated: onAgy('light'), routine: onAgy('judge') };
+    const bucket = (window, remaining_fraction, reset_time) => ({ window, remaining_fraction, reset_time });
+    const group = (name, listed, weekly, five) => ({ name, description: `Models within this group: ${listed}`, buckets: [bucket('weekly', ...weekly), bucket('5h', ...five)] });
+    const modelsText = ['gemini-4-neon-high\tGemini 4 Neon (High)', 'gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)', 'gemini-4-hydrogen-medium\tGemini 4 Hydrogen (Medium)', 'claude-opus-5-5-high\tClaude Opus 5.5 (High)', 'claude-sonnet-5-5-high\tClaude Sonnet 5.5 (High)'].join('\n');
+    const usage = (gemini, claude) => {
+      const groups = [group('Gemini Models', 'Gemini 4 Neon, Gemini 4 Hydrogen', ...gemini), group('Claude and GPT models', 'Claude Opus 5.5, Claude Sonnet 5.5', ...claude)];
+      return { state: 'on', agents: [{ agent: 'antigravity', reader: 'agy usage', state: 'read', accounts: [parseAgyUsage(JSON.stringify({ status: 'SUCCESS', command: { name: 'usage', data: { groups } } }), modelsText)] }] };
+    };
+    const picked = (risk, u) => pickModel({ risk, levels, usage: u, lines: LINES, now: NOW }).picked?.candidate.model;
+    // Weekly room under the 95 line over the hours to its reset: low 40 points over 96 hours (0.42/h), high 85 over 48 (1.77/h), with
+    // its 5-hour window unused (reset 1970). spent: the 5-hour window at 0% remaining.
+    const low = [[0.45, '2026-12-20T12:00:00Z'], [0.9, '2026-12-16T16:00:00Z']];
+    const high = [[0.9, '2026-12-18T12:00:00Z'], [1, '1970-01-01T00:00:00Z']];
+    const spent = ([weekly]) => [weekly, [0, '2026-12-16T13:00:00Z']];
+    assert.notEqual(bucketKeyOf(usage(low, high), NEON), bucketKeyOf(usage(low, high), AGY_OPUS));
+    assert.equal(picked('critical', usage(low, high)), 'claude-opus-5-5-high');
+    assert.equal(picked('elevated', usage(low, high)), 'claude-sonnet-5-5-high');
+    assert.equal(picked('critical', usage(high, low)), 'gemini-4-neon-high');
+    assert.equal(picked('elevated', usage(high, low)), 'gemini-4-hydrogen-high');
+    // A spent 5-hour window skips its group, however much weekly room it has left.
+    assert.equal(picked('critical', usage(spent(high), low)), 'claude-opus-5-5-high');
+    assert.equal(picked('critical', usage(low, spent(high))), 'gemini-4-neon-high');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('model pick: multi-account cswap picks the best non-active account even when the active account is full', () => {
