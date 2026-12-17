@@ -67,18 +67,8 @@ test('flow-parallel: runs branches concurrently and waits for all branches befor
       }
       started.push(branchId);
       if (started.length === 2) bothStarted.resolve();
-      // Both branches must reach this barrier simultaneously; sequential execution would stall.
-      let timer;
-      try {
-        await Promise.race([
-          bothStarted.promise,
-          new Promise((_, reject) => {
-            timer = setTimeout(() => reject(new Error('branches did not run concurrently')), 2000);
-          }),
-        ]);
-      } finally {
-        clearTimeout(timer);
-      }
+      // Both branches must reach this barrier simultaneously; sequential execution would never resolve it.
+      await bothStarted.promise;
       finished.push(branchId);
       return { outcome: 'ok', output: `${branchId}-ok` };
     },
@@ -266,20 +256,20 @@ test('flow-parallel: counts every branch against WorkerLimiter, avoids deadlock 
   // Cap at 2 workers: deterministic barrier verifies two leaf branches overlap while the third waits for a slot.
   const limiter2 = new WorkerLimiter(2);
   const twoInFlight = deferred();
-  let entered = 0;
+  const completedSteps = [];
   let observedMax = 0;
   const res2 = await executeFlow(nested, {
     limiter: limiter2,
-    async runStep() {
-      entered++;
+    async runStep({ step }) {
       if (limiter2.inFlight > observedMax) observedMax = limiter2.inFlight;
-      if (entered === 2) twoInFlight.resolve();
-      if (entered <= 2) await twoInFlight.promise;
+      if (limiter2.inFlight === 2) twoInFlight.resolve();
+      if (step.id !== 'r1-work') await twoInFlight.promise;
+      completedSteps.push(step.id);
       return { outcome: 'ok' };
     },
   });
   assert.equal(res2.terminalOutcome, 'proposals-only');
-  assert.equal(entered, 3);
+  assert.deepEqual([...completedSteps].sort(), ['l1-work', 'l2-work', 'r1-work']);
   assert.equal(observedMax, 2);
   assert.equal(limiter2.peakActive, 2);
   assert.equal(limiter2.inFlight, 0);

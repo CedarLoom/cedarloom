@@ -1,5 +1,5 @@
 // Runtime execution engine for flow templates with parallel branches, multi-agent fan-out, merge steps, and worker-limit accounting.
-import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, lstatSync, mkdtempSync, readlinkSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import {
@@ -29,8 +29,10 @@ import type { Agent } from '../providers/agent/contract.mts';
 
 const TRANSITION_SET = new Set<string>(TRANSITION_OUTCOMES);
 const FANOUT_TARGET_SUCCESS_OUTCOMES: ReadonlySet<TransitionOutcome> = new Set(['ok', 'approved', 'findings']);
-const MERGE_FAILURE_OUTCOMES: ReadonlySet<TransitionOutcome> = new Set(['fail', 'rejected', 'escalated']);
+const MERGE_PICK_SUCCESS_OUTCOMES: ReadonlySet<TransitionOutcome> = new Set(['ok', 'approved', 'findings']);
 const MERGE_CHECKPOINT_ROLES: ReadonlySet<StepRole> = new Set(['review', 'recheck', 'securityReview']);
+const MAX_SYMLINK_HOPS = 40;
+const CASE_INSENSITIVE_FS = process.platform === 'darwin' || process.platform === 'win32';
 
 // Bounded concurrency pool counting every parallel branch and fan-out target against worker limits.
 export class WorkerLimiter {
@@ -186,35 +188,61 @@ function assertMergeOutcome(stepId: string, raw: unknown): MergeOutcome {
   return { ...base, ...(selectedIndex !== undefined ? { selectedIndex } : {}) };
 }
 
-// Canonicalizes a workspace path (resolving symlinks on the path or its deepest existing ancestor, handling /tmp -> /private/tmp).
+// Canonicalizes a workspace path (using realpathSync.native for OS canonical casing, and following dangling symlinks
+// via lstatSync/readlinkSync up to MAX_SYMLINK_HOPS so aliased or dangling links cannot bypass isolation).
 function canonicalWorkspacePath(raw: unknown, stepId: string, index: number): string {
   if (typeof raw !== 'string' || raw.trim().length === 0) {
     throw new FlowValidationError(`step ${stepId}: fanOut target ${index} workspace must be a non-empty path`);
   }
-  const abs = resolve(raw);
-  if (existsSync(abs)) return realpathSync(abs);
-  const tail: string[] = [];
-  let cur = abs;
-  for (;;) {
-    const parent = dirname(cur);
-    if (parent === cur) return abs;
-    tail.unshift(basename(cur));
-    cur = parent;
-    if (existsSync(cur)) return join(realpathSync(cur), ...tail);
+  let cur = resolve(raw);
+  for (let hops = 0; ; hops++) {
+    if (existsSync(cur)) return realpathSync.native(cur);
+    // Resolve any dangling symlink at `cur` or along its missing suffix before falling back to the deepest existing ancestor.
+    const tail: string[] = [];
+    let probe = cur;
+    let followedLink: string | null = null;
+    for (;;) {
+      try {
+        const st = lstatSync(probe);
+        if (st.isSymbolicLink()) {
+          if (hops >= MAX_SYMLINK_HOPS) {
+            throw new FlowValidationError(`step ${stepId}: fanOut target ${index} workspace symlink loop`);
+          }
+          const linkTarget = resolve(dirname(probe), readlinkSync(probe));
+          followedLink = tail.length > 0 ? join(linkTarget, ...tail) : linkTarget;
+          break;
+        }
+        const realProbe = realpathSync.native(probe);
+        return tail.length > 0 ? join(realProbe, ...tail) : realProbe;
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+      }
+      const parent = dirname(probe);
+      if (parent === probe) return cur;
+      tail.unshift(basename(probe));
+      probe = parent;
+    }
+    cur = followedLink;
   }
 }
 
+function workspaceComparisonKey(canonicalPath: string): string {
+  return CASE_INSENSITIVE_FS ? canonicalPath.toLowerCase() : canonicalPath;
+}
+
 function pathsOverlap(a: string, b: string): boolean {
-  if (a === b) return true;
-  const aPrefix = a.endsWith(sep) ? a : `${a}${sep}`;
-  const bPrefix = b.endsWith(sep) ? b : `${b}${sep}`;
-  return a.startsWith(bPrefix) || b.startsWith(aPrefix);
+  const ka = workspaceComparisonKey(a);
+  const kb = workspaceComparisonKey(b);
+  if (ka === kb) return true;
+  const aPrefix = ka.endsWith(sep) ? ka : `${ka}${sep}`;
+  const bPrefix = kb.endsWith(sep) ? kb : `${kb}${sep}`;
+  return ka.startsWith(bPrefix) || kb.startsWith(aPrefix);
 }
 
 function defaultCreateWorkspace(step: FanOutFlowStep, index: number, root?: string): string {
   const base = root ?? tmpdir();
   const dir = mkdtempSync(join(base, `cedarloom-fanout-${step.id}-${index}-`));
-  return realpathSync(dir);
+  return realpathSync.native(dir);
 }
 
 type RunResources = {
@@ -326,15 +354,15 @@ async function runGraph(
             throw new FlowValidationError(`step ${cur.id}: combine merge must not set selectedIndex`);
           }
         } else {
-          const isFailure = MERGE_FAILURE_OUTCOMES.has(outcome);
-          if (!isFailure && res.selectedIndex === undefined) {
+          const requiresWinner = MERGE_PICK_SUCCESS_OUTCOMES.has(outcome);
+          if (requiresWinner && res.selectedIndex === undefined) {
             throw new FlowValidationError(`step ${cur.id}: pick merge must return a selectedIndex on ${outcome}`);
           }
           if (res.selectedIndex !== undefined) {
             if (!Number.isSafeInteger(res.selectedIndex) || res.selectedIndex < 0 || res.selectedIndex >= entry.results.length) {
               throw new FlowValidationError(`step ${cur.id}: selectedIndex ${String(res.selectedIndex)} out of range 0..${entry.results.length - 1}`);
             }
-            if (!isFailure && entry.results[res.selectedIndex]!.status !== 'ok') {
+            if (requiresWinner && entry.results[res.selectedIndex]!.status !== 'ok') {
               throw new FlowValidationError(`step ${cur.id}: pick merge cannot select failed target ${res.selectedIndex}`);
             }
           }

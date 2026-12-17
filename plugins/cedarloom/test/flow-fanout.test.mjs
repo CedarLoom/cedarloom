@@ -242,6 +242,24 @@ test('flow-fanout: pick merge requires a valid successful selectedIndex and reje
     }),
     FlowValidationError,
   );
+
+  // pick.retry transitions to fallback cleanly without requiring a selectedIndex.
+  const retryPick = fanOutPickBuildTemplate();
+  retryPick.steps[1] = { ...retryPick.steps[1], transitions: { ok: 'review', retry: 'failed', fail: 'failed' } };
+  const retryRes = await executeFlow(retryPick, {
+    workspaceRoot: root,
+    async runStep() {
+      return { outcome: 'ok' };
+    },
+    async runFanOutTarget() {
+      return { outcome: 'ok' };
+    },
+    async runMerge() {
+      return { outcome: 'retry', output: 'no winner yet' };
+    },
+  });
+  assert.equal(retryRes.terminalOutcome, 'failed');
+  assert.deepEqual(retryRes.stepsExecuted, ['build-fanout', 'pick-winner', 'failed']);
 });
 
 test('flow-fanout: handles partial/total/negative outcomes, fails closed on validation errors, and rejects aliased or overlapping workspaces', async (t) => {
@@ -357,4 +375,49 @@ test('flow-fanout: handles partial/total/negative outcomes, fails closed on vali
     }),
     FlowValidationError,
   );
+
+  // Dangling symlink pointing to another target's not-yet-created workspace is refused.
+  const missingTarget = join(root, 'not-created-yet');
+  const danglingSym = join(root, 'dangling-ws');
+  symlinkSync(missingTarget, danglingSym);
+  await assert.rejects(
+    () => executeFlow(fanOutPickBuildTemplate(), {
+      createWorkspace: (_step, _target, index) => (index === 0 ? missingTarget : danglingSym),
+      async runStep() {
+        return { outcome: 'ok' };
+      },
+      async runFanOutTarget() {
+        return { outcome: 'ok' };
+      },
+      async runMerge() {
+        return { outcome: 'ok', selectedIndex: 0 };
+      },
+    }),
+    FlowValidationError,
+  );
+
+  // Case-variant aliases on case-insensitive filesystems (macOS/Windows) are refused and cleaned at most once.
+  if (process.platform === 'darwin' || process.platform === 'win32') {
+    const lowerWs = join(root, 'case-ws');
+    const upperWs = join(root, 'CASE-WS');
+    mkdirSync(lowerWs, { recursive: true });
+    const caseCleaned = [];
+    await assert.rejects(
+      () => executeFlow(fanOutPickBuildTemplate(), {
+        createWorkspace: (_step, _target, index) => (index === 0 ? lowerWs : upperWs),
+        cleanupWorkspace: (ws) => { caseCleaned.push(ws); },
+        async runStep() {
+          return { outcome: 'ok' };
+        },
+        async runFanOutTarget() {
+          return { outcome: 'ok' };
+        },
+        async runMerge() {
+          return { outcome: 'ok', selectedIndex: 0 };
+        },
+      }),
+      FlowValidationError,
+    );
+    assert.deepEqual(caseCleaned, [lowerWs]);
+  }
 });

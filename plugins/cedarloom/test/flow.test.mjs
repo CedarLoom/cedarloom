@@ -1241,4 +1241,174 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
     }),
     FlowValidationError,
   );
+
+  // 9. Failed parallel fix branch cannot ship via parallel.fail -> gate -> done without recheck.
+  const failingFixBranch = {
+    id: 'fix-fail',
+    entry: 'ff-fix',
+    steps: [
+      { id: 'ff-fix', kind: 'agent', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'ff-failed' } },
+      { id: 'ff-failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+    ],
+  };
+  assert.throws(
+    () => validateFlowTemplate({
+      schemaVersion: 1,
+      id: 'parallel-fix-fail-skip-recheck',
+      name: 'Parallel fix fail skips recheck',
+      description: 'Routes failed fix branch to gate without recheck when review=0, recheck=always.',
+      entry: 'par',
+      gates: { routine: { review: 0, recheck: 'always', securityReview: false } },
+      steps: [
+        {
+          id: 'par',
+          kind: 'parallel',
+          writeAccess: 'workspace',
+          branches: [failingFixBranch, readOnlyBranch],
+          transitions: { ok: 'gate', fail: 'gate' },
+        },
+        { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done', fail: 'failed' } },
+        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+        { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+      ],
+    }, { risk: 'routine', layer: 'user' }),
+    FlowValidationError,
+  );
+
+  // 10. Failed review merge (merge.fail -> sec -> gate -> done) does not satisfy review dominance.
+  assert.throws(
+    () => validateFlowTemplate({
+      schemaVersion: 1,
+      id: 'failed-merge-checkpoint',
+      name: 'Failed review merge ships',
+      description: 'Routes failed review merge to securityReview and done.',
+      entry: 'build',
+      steps: [
+        { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev-fan' } },
+        {
+          id: 'rev-fan',
+          kind: 'fanOut',
+          writeAccess: 'read-only',
+          role: 'review',
+          targets: [
+            { agent: 'claude', model: 'opus', effort: 'high' },
+            { agent: 'codex', model: 'gpt-6.3-astra', effort: 'high' },
+          ],
+          transitions: { ok: 'rev-merge', fail: 'failed' },
+        },
+        {
+          id: 'rev-merge',
+          kind: 'merge',
+          writeAccess: 'read-only',
+          role: 'review',
+          from: 'rev-fan',
+          strategy: 'pick',
+          transitions: { ok: 'sec', fail: 'sec' },
+        },
+        { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
+        { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done' } },
+        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+        { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+      ],
+    }),
+    FlowValidationError,
+  );
+
+  // 11. Intervening write invalidates earlier review fanOut before fix (build1 -> rev-fan -> build2 -> rev-merge -> fix).
+  assert.throws(
+    () => validateFlowTemplate({
+      schemaVersion: 1,
+      id: 'intervening-write-stale-fanout',
+      name: 'Intervening write stale fanOut',
+      description: 'Writes again between review fanOut and review merge before fix.',
+      entry: 'build1',
+      steps: [
+        { id: 'build1', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev-fan' } },
+        {
+          id: 'rev-fan',
+          kind: 'fanOut',
+          writeAccess: 'read-only',
+          role: 'review',
+          targets: [
+            { agent: 'claude', model: 'opus', effort: 'high' },
+            { agent: 'codex', model: 'gpt-6.3-astra', effort: 'high' },
+          ],
+          transitions: { ok: 'build2', fail: 'failed' },
+        },
+        { id: 'build2', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev-merge' } },
+        { id: 'rev-merge', kind: 'merge', writeAccess: 'read-only', role: 'review', from: 'rev-fan', strategy: 'combine', transitions: { ok: 'sec' } },
+        { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix' } },
+        { id: 'fix', kind: 'agent', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'recheck' } },
+        { id: 'recheck', kind: 'agent', writeAccess: 'read-only', role: 'recheck', transitions: { ok: 'gate' } },
+        { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done' } },
+        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+        { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+      ],
+    }),
+    FlowValidationError,
+  );
+
+  // 12. Earlier passing gate cannot mask a later rejected owner gate shipping to done.
+  assert.throws(
+    () => validateFlowTemplate({
+      schemaVersion: 1,
+      id: 'chained-gate-owner-rejected',
+      name: 'Chained gate owner rejected',
+      description: 'Checks gate passes into owner gate whose rejected outcome still ships.',
+      entry: 'build',
+      steps: [
+        { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev' } },
+        { id: 'rev', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'sec' } },
+        { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'checks' } },
+        { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'owner', fail: 'failed' } },
+        { id: 'owner', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'owner', transitions: { approved: 'done', rejected: 'done' } },
+        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+        { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+      ],
+    }),
+    FlowValidationError,
+  );
+
+  // 13. Polynomial validation on 25 optional review fanOut/merge diamonds (108 steps, no exponential blowup).
+  const diamondSteps = [
+    { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 's0' } },
+  ];
+  const diamondCount = 25;
+  for (let i = 0; i < diamondCount; i++) {
+    const next = i + 1 < diamondCount ? `s${i + 1}` : 'rev-final';
+    diamondSteps.push(
+      { id: `s${i}`, kind: 'script', writeAccess: 'read-only', scriptId: 'risk-classes', transitions: { ok: `f${i}`, fail: next } },
+      {
+        id: `f${i}`,
+        kind: 'fanOut',
+        writeAccess: 'read-only',
+        role: 'review',
+        targets: [
+          { agent: 'claude', model: 'opus', effort: 'high' },
+          { agent: 'codex', model: 'gpt-6.3-astra', effort: 'high' },
+        ],
+        transitions: { ok: `d${i}`, fail: 'failed' },
+      },
+      { id: `d${i}`, kind: 'script', writeAccess: 'read-only', scriptId: 'risk-classes', transitions: { ok: `m${i}`, fail: next } },
+      { id: `m${i}`, kind: 'merge', writeAccess: 'read-only', role: 'review', from: `f${i}`, strategy: 'combine', transitions: { ok: next } },
+    );
+  }
+  diamondSteps.push(
+    { id: 'rev-final', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'sec' } },
+    { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix' } },
+    { id: 'fix', kind: 'agent', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'recheck' } },
+    { id: 'recheck', kind: 'agent', writeAccess: 'read-only', role: 'recheck', transitions: { ok: 'gate' } },
+    { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done', fail: 'failed' } },
+    { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+    { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+  );
+  const validatedDiamonds = validateFlowTemplate({
+    schemaVersion: 1,
+    id: 'twenty-five-diamonds',
+    name: 'Twenty-five optional review diamonds',
+    description: 'Verifies polynomial fix pre-dominance validation with 25 optional fanOut/merge diamonds.',
+    entry: 'build',
+    steps: diamondSteps,
+  });
+  assert.equal(validatedDiamonds.steps.length, 108);
 });
