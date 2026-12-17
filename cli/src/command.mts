@@ -33,6 +33,9 @@ export const USAGE = `usage: cedarloom <command>
                                    slot and does not stop, follow up, continue or merge it
   release <owner/repo#n>           hand a task you took back to the watcher, which goes on from the job's status
   cancel <owner/repo#n>            end a task's running or waiting watcher job without stopping the others
+  gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>] [--json]
+                                   resolve the open owner gate of a task's pull request at its current head; refused when a
+                                   worker of the task ran without a sandbox
   poll                             wake the watcher for a poll now
   clean [--dry-run] [--json]       ask the running watcher for its daily cleanup now; --dry-run lists each job folder it covers
                                    with its age, size, verdict and reason, and changes nothing
@@ -176,6 +179,7 @@ export type Command =
   | { name: 'resources'; json: boolean; since?: string }
   | { name: 'cap'; task: string; value: string }
   | { name: 'take' | 'release' | 'cancel'; task: string }
+  | { name: 'gate'; args: string[]; json?: true }
   | { name: 'ready'; issue: string }
   | { name: 'answer'; target: string; letter: string; text?: string; question?: string }
   | { name: 'ready-check'; file: string; redFirst: boolean }
@@ -235,6 +239,19 @@ function scoresArgs(first: 'scores' | 'improvements', argv: string[]): Command {
   }
   return c;
 }
+// gate: approve or reject, the task, then --head, --reason and --json, each once.
+function gateArgs(argv: string[]): Command {
+  const [verb = '', task = '', ...flags] = argv, args = [verb, task], seen = new Set<string>(), usage = 'gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>] [--json]';
+  if (!['approve', 'reject'].includes(verb) || !ISSUE.test(task)) throw new Usage(usage);
+  for (let i = 0; i < flags.length; i++) {
+    const flag = flags[i] ?? '', value = flags[i + 1];
+    if (seen.has(flag)) throw new Usage(`gate: ${flag} given twice`);
+    seen.add(flag);
+    if ((flag === '--head' || flag === '--reason') && value !== undefined && !value.startsWith('--')) args.push(flag, flags[++i] ?? '');
+    else if (flag !== '--json') throw new Usage(usage);
+  }
+  return { name: 'gate', args, ...(seen.has('--json') ? { json: true as const } : {}) };
+}
 // The command line, checked; throws Usage.
 export function parse(argv: string[]): Command {
   const [first = '', second, third, fourth, ...extra] = argv;
@@ -254,6 +271,7 @@ export function parse(argv: string[]): Command {
   if (first === 'setup') return setupArgs(argv.slice(1));
   if (first === 'todo') return todoArgs(argv.slice(1));
   if (first === 'answer') return answerArgs(argv.slice(1));
+  if (first === 'gate') return gateArgs(argv.slice(1));
   if (first === 'scores' || first === 'improvements') return scoresArgs(first, argv.slice(1));
   if (first === 'score') {
     const flags = argv.slice(2);
