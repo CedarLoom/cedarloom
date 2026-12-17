@@ -199,15 +199,16 @@ test('cli: config set keeps the file it replaces as cedarloom.json.bak with its 
   assert.equal(first.status, 0, first.stderr);
   assert.equal(statSync(dirname(file)).mode & 0o777, 0o700);
   assert.equal(existsSync(`${file}.bak`), false);
-  // One descriptor reads the new file's mode and sets the one the next set keeps.
+  // One descriptor reads the new file's mode and text, and sets the mode the next set keeps.
   const fd = openSync(file, 'r');
+  let replaced;
   try {
     assert.equal(fstatSync(fd).mode & 0o777, 0o600);
     fchmodSync(fd, 0o604);
+    replaced = readFileSync(fd, 'utf8');
   } finally {
     closeSync(fd);
   }
-  const replaced = readFileSync(file, 'utf8');
   const second = cli('config', 'set', 'maxWorkers', '3');
   assert.equal(second.status, 0, second.stderr);
   assert.ok(second.stdout.includes(`${realpathSync(file)}.bak`), second.stdout);
