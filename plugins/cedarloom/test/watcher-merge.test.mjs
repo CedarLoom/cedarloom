@@ -690,8 +690,9 @@ const reviewed = (head, cycles = 1) => {
 test('watcher merge: valid verdicts merge an elevated pull request of the watcher; without them it waits for its review follow-up, unlabelled', () => {
   holdsMain();
   const head = tip('feat/7-x');
+  // Whether its review follow-up then starts, is held or fails to start depends on this host: the wait it names does not.
   const [none] = reviewed(null);
-  assert.ok(none.lines.some((l) => l.startsWith(`o/a#10: wait: no valid verdicts at ${head}: a full review, review follow-up held: `)), none.lines.join('\n'));
+  assert.ok(none.lines.some((l) => l.startsWith(`o/a#10: wait: no valid verdicts at ${head}: a full review, review follow-up `)), none.lines.join('\n'));
   assert.deepEqual(none.gh.filter((c) => c.startsWith('pr merge') || c.includes('--add-label')), []);
   const [valid] = reviewed(head);
   assert.ok(valid.lines.some((l) => l.startsWith('o/a#10: merged ')), valid.lines.join('\n'));

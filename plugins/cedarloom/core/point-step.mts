@@ -11,7 +11,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gitEnv, Refused } from './config.mts';
 import { program } from './git.mts';
-import { POINTS, type PointName, type PointStep } from './flow.mts';
+import { checkNotAt } from '../extensions/run.mts';
+import { POINT_NAMES, POINTS, type PointName, type Points, type PointStep } from './flow.mts';
 
 export const MAX_OUTPUT = 64 * 1024;
 // The variables a step keeps; extensions/run.mts keeps the same for extension code.
@@ -36,6 +37,21 @@ export const stepsHash = (steps: PointStep[]) => createHash('sha256').update(JSO
 
 // A step's name in logs, comments and journal events.
 export const stepName = (s: PointStep) => ('ext' in s ? `ext ${s.ext}` : `run ${s.run.join(' ')}`) + ` (${s.layer})`;
+
+// Each ext step of points, in POINTS order: its point, extension id, check and layer, whether it is attached (ext run would start its
+// check there: extensions/run.mts checkNotAt), and why not (null where it is).
+export function extensionChecks(points: Points, env: NodeJS.ProcessEnv = process.env) {
+  return POINT_NAMES.flatMap((point) => {
+    const [step = '', at = ''] = point.split('.');
+    const steps = (points as unknown as Record<string, Record<string, unknown>>)[step]?.[at];
+    return (Array.isArray(steps) ? (steps as PointStep[]) : []).flatMap((s) => {
+      if (!('ext' in s)) return [];
+      const [extension = '', check = ''] = s.ext.split('/');
+      const why = checkNotAt(s.ext, point, env);
+      return [{ point, extension, check, layer: s.layer, attached: why === null, why }];
+    });
+  });
+}
 
 // The environment a step runs in: STEP_ENV from env, git with no system or global config and no prompt, gh with the empty folder gh as
 // its config, so no token of this machine reaches the step.
