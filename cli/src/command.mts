@@ -152,6 +152,15 @@ export const USAGE = `usage: cedarloom <command>
   proposals file <id> [--json]     file an open local proposal as an issue through its repository's configured issue provider
   proposals dismiss <id> [--reason <text>] [--json]
                                    dismiss a local proposal so its fingerprint stays suppressed across future runs
+  flow list [--json]               list the flow templates: builtin, user and project, each with its planHash or why it is invalid
+  flow show <id> [--json]          print a flow template: its steps and transitions
+  flow validate <file> [--scope user|project] [--json]
+                                   check a flow template file for the user or project folder (project by default)
+  flow resolve <id> [--json]       print the skill each agent step of a flow template resolves to
+  flow preview <file> [--scope user|project] [--json]
+                                   compare a flow template file with the saved template of its id: planHash and steps changed
+  flow save <file> --expect <planHash|none> [--scope user|project] [--json]
+                                   save a flow template to the user or project folder while the saved one has the expected planHash
   --help | --version`;
 export type Command =
   | { name: 'stop' | 'statusline' | 'poll' | 'update' | 'config compare' | 'help' | 'version' }
@@ -196,6 +205,7 @@ export type Command =
   | { name: 'ext'; args: string[] }
   | { name: 'backlog'; args: string[] }
   | { name: 'proposals'; args: string[] }
+  | { name: 'flow'; args: string[] }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 export class Usage extends Error {}
 // The config files config set writes, named as the loader names its layers.
@@ -228,6 +238,7 @@ export function parse(argv: string[]): Command {
   if (first === 'ext') return ext(argv.slice(1));
   if (first === 'backlog') return backlogArgs(argv.slice(1));
   if (first === 'proposals') return proposalsArgs(argv.slice(1));
+  if (first === 'flow') return flowArgs(argv.slice(1));
   if (first === 'issue') return issueArgs(argv.slice(1));
   if (first === 'kaizen') return kaizenArgs(argv.slice(1));
   if (first === 'ready-check') return readyCheckArgs(argv.slice(1));
@@ -672,6 +683,30 @@ function proposalsArgs(args: string[]): Command {
     return { name: 'proposals', args: ['dismiss', id, ...(reason === undefined ? [] : ['--reason', reason]), ...(json ? ['--json'] : [])] };
   }
   throw new Usage('proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json], proposals file <id> [--json] or proposals dismiss <id> [--reason <text>] [--json]');
+}
+const FLOW_USAGE = 'flow list [--json], flow show|resolve <id> [--json], flow validate|preview <file> [--scope user|project] [--json] or flow save <file> --expect <planHash|none> [--scope user|project] [--json]';
+// flow's arguments, forwarded to the plugin's core/flows.mts, which checks the ids, files and templates: a file as an absolute path.
+function flowArgs(args: string[]): Command {
+  if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
+  const [sub = '', ...rest] = args;
+  const positional: string[] = [], options: string[] = [];
+  let json = false;
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i] ?? '', value = rest[i + 1];
+    if (arg === '--json' && !json) json = true;
+    else if ((arg === '--scope' || arg === '--expect') && !options.includes(arg) && value && !value.startsWith('-')) { options.push(arg, value); i++; }
+    else if (arg && !arg.startsWith('-')) positional.push(arg);
+    else throw new Usage(FLOW_USAGE);
+  }
+  const named = (o: string) => options.includes(o);
+  const ok = sub === 'list' ? !positional.length && !options.length
+    : sub === 'show' || sub === 'resolve' ? positional.length === 1 && !options.length
+    : sub === 'validate' || sub === 'preview' ? positional.length === 1 && !named('--expect')
+    : sub === 'save' ? positional.length === 1 && named('--expect')
+    : false;
+  if (!ok) throw new Usage(FLOW_USAGE);
+  const target = positional.map((p) => (sub === 'show' || sub === 'resolve' ? p : resolve(p)));
+  return { name: 'flow', args: [sub, ...target, ...options, ...(json ? ['--json'] : [])] };
 }
 // issue's arguments: new <owner/repo> <file>, or view|edit|split|block forwarded to the plugin's providers/issues/issue.mts.
 function issueArgs(args: string[]): Command {
