@@ -40,7 +40,7 @@ import { parseArgs } from 'node:util';
 import { gitProgram, program } from '../../../core/git.mts';
 import { agent as providerOf, AGENTS, type Agent } from '../../../providers/agent/contract.mts';
 import { RISKS, type Gate, type PointStep, type Risk } from '../../../core/flow.mts';
-import { POINT_FILES, runStep, type StepVerdict } from '../../../core/point-step.mts';
+import { MAX_EXT_INPUT, POINT_FILES, runStep, type StepVerdict } from '../../../core/point-step.mts';
 import { readAccounts } from '../../../providers/accounts/run.mts';
 import { accountsMap, commandLabel, defaultModel, described, gitEnv, pickReviewer, Refused, resolveConfig, SANDBOXED_REVIEW, type Reviewer } from '../../../core/config.mts';
 import { help } from '../../../core/help.mts';
@@ -49,8 +49,9 @@ import { REVIEWER, ruleHashOf, verdictOf, VERDICTS, type Findings } from '../../
 const USAGE = 'usage: node review.mts before <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed]\n       node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--agent claude|codex|antigravity|opencode] [--skip <agent>]...\n       node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <blocking>,<important>,<minor> | --void)\n       node review.mts findings <base> <reviews file> --risk routine|elevated|critical [--round <n>]';
 // The severities a review.findings raise may take a finding to.
 const RAISES = ['Important', 'Blocking'];
-// The most changed files a review.before input lists.
-const MAX_FILES = 1000;
+// The bytes of changed file names a review.before input holds at most: an extension's check takes the input as one argument, which
+// leaves room for the input's other fields.
+const MAX_FILES_BYTES = MAX_EXT_INPUT - 4096;
 
 // git's output in the checkout, trimmed; a failure is refused with git's own message.
 function gitOut(git: string, args: string[]): string {
@@ -193,8 +194,9 @@ function before(base: string, brief: string, risk: Risk, round: number, blocking
   } catch (e) {
     throw new Refused(`git diff ${base}...HEAD failed: ${String((e as { stderr?: unknown }).stderr || (e as Error).message).trim()}`);
   }
-  // An extension's check takes the input as one argument, so the list stops at MAX_FILES and says how many it leaves out.
-  const files = { files: names.slice(0, MAX_FILES), ...(names.length > MAX_FILES ? { filesLeftOut: names.length - MAX_FILES } : {}) };
+  let bytes = 2, listed = 0;
+  while (listed < names.length && (bytes += Buffer.byteLength(JSON.stringify(names[listed])) + 1) <= MAX_FILES_BYTES) listed++;
+  const files = { files: names.slice(0, listed), ...(listed < names.length ? { filesLeftOut: names.length - listed } : {}) };
   const ran = runPoint(git, top, 'review.before', steps, { risk, round, base: gitOut(git, ['merge-base', base, head]), head, ...files }, round, () => ({}));
   const failed = ran.filter((v) => v.verdict !== 'pass').length;
   if (failed && risk === 'critical') throw new Refused(`review.before: ${failed} of ${ran.length} steps did not pass, which stops a critical change's review: no review ran`);

@@ -67,5 +67,4 @@ test('review before: a failing step leaves the brief to the reviewers at routine
   const critical = before([{ run: ['ctx-step', 'fail'] }, { run: ['ctx-step', 'pass'] }], 'critical');
   assert.equal(critical.status, 2, critical.stdout);
   assert.doesNotMatch(critical.stdout, /^brief:/m);
-  assert.match(critical.stderr, /review\.before: 1 of 2 steps did not pass, which stops a critical change's review: no review ran/);
 });

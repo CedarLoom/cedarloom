@@ -19,7 +19,7 @@ const EXT = fileURLToPath(new URL('../extensions/ext.mts', import.meta.url));
 // its process group, ends first.
 const EXT_MARGIN_MS = 15_000;
 // The most bytes of input an ext step takes: it goes as one argument, which Linux caps at 128 KiB, past the runner's other arguments.
-const MAX_EXT_INPUT = 120_000;
+export const MAX_EXT_INPUT = 120_000;
 
 // data: the verdict's whole object, where a point reads more of it (review.findings its raise).
 export type StepVerdict = { step: string; verdict: 'pass' | 'fail' | 'void'; text: string; ms: number; data: Record<string, unknown> };
