@@ -127,8 +127,8 @@ const RAISED = 'the owner set its usage cap again after its worker stopped past 
 // An open pull request (the repository provider's), with its files and their count where a read gave them.
 export type Pr = OpenPullRequest & { files?: { path: string }[]; changedFiles?: number };
 // An issue comment, a review or a review (inline) comment, as the REST API gives it; author null for a deleted account.
-// url: its page on GitHub.
-export type Text = { kind: 'comment' | 'review' | 'review comment'; author: string | null; association: string; body: string; at: string; state?: string; url: string };
+// url: its page on GitHub; thread: a review comment's thread, by the id of its opening comment (Thread's comment).
+export type Text = { kind: 'comment' | 'review' | 'review comment'; author: string | null; association: string; body: string; at: string; state?: string; url: string; thread?: string };
 // writes(login): write access to the repository (precheck.mjs writers); trustedAuthors: the config's list; reviewBots: the config's
 // reviewBots.logins, the bots whose threads and texts follow-ups fix.
 export type Trust = { writes: (login: string | undefined) => boolean; trustedAuthors: string[]; reviewBots: string[] };
@@ -584,10 +584,21 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
   // Trusted text after base, and the text written while a person held the pull request (taken), which the head or the session end
   // would cover: they counted from the take, not from what the person did.
   const window = c.taken !== undefined && !answered.some((a) => a > Date.parse(c.taken?.to ?? '')) ? c.taken : undefined;
+  // A review bot's comment in a thread resolved at this read was answered there; a person's text counts wherever it stands. Read only
+  // for such a comment. A thread whose opening comment is unreadable, or names no review comment's thread, leaves every one counted.
+  let unresolved: Set<string> | null | undefined;
+  const resolved = (t: Text) => {
+    if (t.kind !== 'review comment' || t.thread === undefined || trustOf(t, c.trust) !== 'listed' || !listed(t.author)) return false;
+    if (unresolved === undefined) {
+      const ids = c.threads().map((th) => th.comment);
+      unresolved = ids.every((id) => id !== null && c.texts.some((x) => x.thread === id)) ? new Set(ids as string[]) : null;
+    }
+    return unresolved !== null && !unresolved.has(t.thread);
+  };
   const since = (trust: Trust, base: number) => {
     const after = requests(c.texts, trust, base);
     const during = window ? requests(c.texts, trust, Date.parse(window.from)).filter((t) => Date.parse(t.at) <= Date.parse(window.to)) : [];
-    return c.texts.filter((t) => after.includes(t) || during.includes(t));
+    return c.texts.filter((t) => (after.includes(t) || during.includes(t)) && !resolved(t));
   };
   const full = since(c.trust, baseline);
   const requested = full.some((t) => listed(t.author)) && !fixing() ? since(unfixed, baseline) : full;

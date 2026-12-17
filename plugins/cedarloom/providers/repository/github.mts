@@ -390,7 +390,8 @@ export const github = (run: Run): RepositoryProvider => {
     reviewersAt: (repo, n, head) => listed(gh('api', '--paginate', `repos/${repo}/pulls/${n}/reviews?per_page=100`, '--jq', `.[] | select(.commit_id == "${head}" and (.state == "APPROVED" or .state == "CHANGES_REQUESTED")) | .user.login // empty`)),
     requestReviewers: (repo, n, { users, teams }) => { gh('api', '-X', 'POST', `repos/${repo}/pulls/${n}/requested_reviewers`, ...users.flatMap((u) => ['-f', `reviewers[]=${u}`]), ...teams.flatMap((t) => ['-f', `team_reviewers[]=${t}`])); },
     reviews: (repo, n, cached) => texts(repo, n, 'reviews', `.[] | ${POST('.submitted_at')} + {state}`, cached),
-    reviewComments: (repo, n, cached) => texts(repo, n, 'comments', `.[] | ${POST('.created_at')}`, cached),
+    // A reply names its thread's opening comment as in_reply_to_id.
+    reviewComments: (repo, n, cached) => texts(repo, n, 'comments', `.[] | ${POST('.created_at')} + {thread: ((.in_reply_to_id // .id) | tostring)}`, cached),
     unresolvedThreads: (repo, n) => {
       const { owner, name } = ownerName(repo ?? HERE);
       return parsed(gh('api', 'graphql', '--paginate', '-f', `query=${THREADS}`, ...(repo ? ['-f', `owner=${owner}`, '-f', `name=${name}`] : ['-F', `owner=${owner}`, '-F', `name=${name}`]), '-F', `n=${n}`, '--jq', UNRESOLVED));

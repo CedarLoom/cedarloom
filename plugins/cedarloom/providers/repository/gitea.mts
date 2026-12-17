@@ -33,6 +33,8 @@ type GtReviewComment = {
   id: number; user?: GtUser; body: string; path?: string; position?: number; original_position?: number; diff_hunk?: string;
   commit_id?: string; original_commit_id?: string; created_at: string; html_url?: string; resolver?: GtUser;
 };
+// A review comment's thread, which Gitea does not name: the comments at one place of one diff hunk.
+const threadKey = (c: GtReviewComment) => `${c.path ?? ''}\0${c.original_position ?? c.position ?? 0}\0${c.diff_hunk ?? ''}`;
 type GtActionRun = {
   id: number; name?: string; display_title?: string; path?: string; workflow_id?: string | number; event?: string; status?: string; conclusion?: string | null;
   run_attempt?: number; head_sha?: string; head_branch?: string; created_at?: string; updated_at?: string; html_url?: string;
@@ -632,10 +634,14 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
     reviewComments: (repo, n) => {
       const num = positiveId(n, 'pull request number');
       const rp = repoPath(repo);
-      return getReviews(repo, n).flatMap((r) => all<GtReviewComment>(`/repos/${rp}/pulls/${num}/reviews/${r.id}/comments`).map((c) => ({
+      const comments = getReviews(repo, n).flatMap((r) => all<GtReviewComment>(`/repos/${rp}/pulls/${num}/reviews/${r.id}/comments`));
+      // Each thread by its opening comment, the lowest id, as unresolvedThreads names it.
+      const opening = new Map<string, number>();
+      for (const c of comments) opening.set(threadKey(c), Math.min(opening.get(threadKey(c)) ?? c.id, c.id));
+      return comments.map((c) => ({
         author: c.user?.login ?? null, association: associationOf(repo, c.user?.login), body: c.body,
-        at: c.created_at, url: c.html_url || links.webUrl(repo, { kind: 'pullRequest', number: n }),
-      })));
+        at: c.created_at, url: c.html_url || links.webUrl(repo, { kind: 'pullRequest', number: n }), thread: String(opening.get(threadKey(c))),
+      }));
     },
     unresolvedThreads: (repo, n) => {
       const own = resolveRepo(repo);
@@ -646,7 +652,7 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
       const comments = getReviews(own, n).flatMap((r) => all<GtReviewComment>(`/repos/${rp}/pulls/${num}/reviews/${r.id}/comments`));
       const groups = new Map<string, GtReviewComment[]>();
       for (const c of comments) {
-        const key = `${c.path ?? ''}\0${c.original_position ?? c.position ?? 0}\0${c.diff_hunk ?? ''}`;
+        const key = threadKey(c);
         const list = groups.get(key) ?? [];
         list.push(c);
         groups.set(key, list);

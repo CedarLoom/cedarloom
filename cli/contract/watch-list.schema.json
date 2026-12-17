@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/watch-list.schema.json",
+  "title": "cedarloom watch list --json",
+  "type": "object",
+  "properties": {
+    "repos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$"
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "clone": {
+            "type": "string"
+          },
+          "cloned": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "repo",
+          "paused",
+          "clone",
+          "cloned"
+        ]
+      }
+    }
+  },
+  "required": [
+    "repos"
+  ]
+}
