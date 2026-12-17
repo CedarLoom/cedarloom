@@ -483,6 +483,10 @@ test('watch: a cl:needs-human pull request gets a follow-up for a red check or a
   const back = [worker('a', '2026-12-01T10:00:00Z', a), worker('b', '2026-12-01T11:00:00Z', b), worker('c', '2026-12-01T12:00:00Z', a)];
   const pending = conflicting({ checks: [run('checks', null)] });
   assert.deepEqual(step(decide(pending, ctx({ texts: back, restarts: [record(a, '2026-12-01T09:55:00Z'), record(b, '2026-12-01T10:55:00Z')], ...main }))), ['needs-human', '3 conflict follow-up workers ran and still a merge conflict with main']);
+  // So with a later record that is not green: a merge in code on green b…, a worker on a… again (record lost), then one on the pending c….
+  const c3 = '3'.repeat(40);
+  const after = [worker('a', '2026-12-01T10:00:00Z', a), moved(b, '2026-12-01T11:00:00Z'), worker('c', '2026-12-01T12:00:00Z', a), worker('e', '2026-12-01T13:00:00Z', c3, '')];
+  assert.deepEqual(step(decide(pending, ctx({ texts: after, restarts: [record(a, '2026-12-01T09:55:00Z'), record(b, '2026-12-01T10:55:00Z'), record(c3, '2026-12-01T12:55:00Z', false)], ...main }))), ['needs-human', '3 conflict follow-up workers ran and still a merge conflict with main']);
   // A comment reads as early as its record would have: a late post for the old head (11:58) before the green head's first worker
   // (12:00, record lost) counts with that worker's.
   const late = [worker('a', '2026-12-01T08:00:00Z', b), worker('b', '2026-12-01T09:00:00Z', b), worker('c', '2026-12-01T11:58:00Z', b), worker('e', '2026-12-01T12:00:00Z', HEAD), worker('f', '2026-12-01T13:00:00Z', HEAD)];

@@ -595,9 +595,11 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const newest = green ? pr.headRefOid : named.findLast((g) => g.green)?.head;
   // The conflict follow-up comments, dated as records are, can only move the restart earlier, so more workers count: a record lost (a
   // failed write, an upgrade, the 90-day prune) reopens no budget, and no comment widens it. They add the newest head's times, and a
-  // head they name green after the newest record, which a lost record may have made the newest (a force push back to it, say).
+  // head they name green after the newest green record, which a lost record may have made the newest (a force push back to it, say).
+  // shortcut: a host clock off GitHub's by s moves a lost record's stand-in by s, so a post within s of it counts on the wrong side;
+  // widen the margin if a skewed host shows.
   const said = conflicts.flatMap((t) => { const n = namedHead(t.body); return n ? [{ ...n, at: Date.parse(t.at) - RESTART_SLACK }] : []; });
-  const last = named.at(-1)?.at ?? -Infinity;
+  const last = named.findLast((g) => g.green)?.at ?? -Infinity;
   const heads = new Set([newest, ...(green ? [] : said.filter((g) => g.green && g.at > last).map((g) => g.head))]);
   const restart = Math.min(...[...named, ...said].filter((g) => heads.has(g.head)).map((g) => g.at), Infinity);
   const moved = reasons.every((r) => r.startsWith('CI red') || conflict.includes(r));
