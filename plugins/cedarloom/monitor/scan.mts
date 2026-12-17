@@ -79,7 +79,7 @@ const splitSpent = (rows: (Spent | null)[], used: Spent) => {
 const hasTokens = (used: Spent) => TOKENS.some((k) => used[k] > 0);
 
 // A small JSON object file, such as the sibling metadata of a Claude Code subagent transcript (agent-<id>.meta.json), read through no link or FIFO.
-function readObject(file: string): Record<string, unknown> | undefined {
+function readObject(file: string): { toolUseId?: unknown; agentType?: unknown; worktree?: unknown } | undefined {
   let fd: number;
   try {
     fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
@@ -645,7 +645,7 @@ async function scan(args: string[], scores: boolean) {
   const conversations: { root: string; id: string; job: boolean; worktree?: unknown }[] = !scanned('antigravity') ? [] : [
     ...entries(join(agHome, 'brain'), false).map((id) => ({ root: agHome, id, job: false })),
     ...agJobs.flatMap((root) => {
-      const worktree = readObject(join(root, '..', '..', '..', 'job.json'))?.['worktree'];
+      const worktree = readObject(join(root, '..', '..', '..', 'job.json'))?.worktree;
       return files(root).sort().flatMap((path) => {
         const [top, id, ...rest] = path.split(sep);
         return top === 'brain' && id && rest.join('/') === '.system_generated/logs/transcript_full.jsonl' ? [{ root, id, job: true, worktree }] : [];
