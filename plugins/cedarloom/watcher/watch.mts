@@ -608,11 +608,12 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   if (reasons.length > conflict.length && !asking) {
     // The last counted follow-up's worker changed nothing: it left the head, or the last two workers' heads fail the checks both
     // started on. New trusted text (a change request, a reply to a question) and a cap the owner set again go on; so does a head that
-    // a conflict follow-up made since.
+    // a conflict follow-up made since, by the watcher's own record (restarts), never a comment: any agent posts with the watcher's login.
     const halt = (counts: Text[]) => {
       const last = counts.at(-1);
       const [, head] = (!asked.length && !raised && last?.body.match(STARTED)) || [];
-      const merged = conflicts.some((t) => Date.parse(t.at) > Date.parse(counts.at(-2)?.at ?? ''));
+      // A record is dated RESTART_SLACK before its comment, so one within that of the count's comment leaves the stop on, the safe side.
+      const merged = (c.restarts ?? []).some((r) => Date.parse(r.at) > Date.parse(counts.at(-2)?.at ?? ''));
       // shortcut: only a cancelled check counts as outside the code, so the caller can rerun it; a lost runner's failure counts as the
       // same failure. Pass the head's runs to decide once that sends too many pull requests to the owner.
       const cancelled = checks.some((x) => x.state === 'red' && x.conclusion === 'CANCELLED');
