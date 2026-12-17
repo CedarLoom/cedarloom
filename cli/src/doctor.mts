@@ -74,8 +74,10 @@ export async function doctor(json: boolean) {
   const line = (id: string, ok: boolean | null, text: string): Check => ({ id, status: ok === null ? 'skipped' : ok ? 'pass' : 'fail', text });
   const first: Check[] = [];
   let own: Install | undefined;
+  let active: string | undefined;
   try {
     const agent = pluginAgent(), name = PLUGIN_AGENTS[agent].name;
+    active = agent;
     own = installOf(agent);
     if (!own) first.push(line('plugin', false, `${PLUGIN}@${MARKETPLACE} is not installed in ${name}, the plugin agent: ${PLUGIN_AGENTS[agent].install}`));
     else first.push(line('plugin', own.version === VERSION, `${PLUGIN} ${own.version} in ${name}, the plugin agent${own.version === VERSION ? '' : `, cedarloom is ${VERSION}`}`));
@@ -85,6 +87,8 @@ export async function doctor(json: boolean) {
   let usageOff = false;
   try { usageOff = JSON.parse(readFileSync(join(stateFolder(), 'host.json'), 'utf8'))?.usage?.enabled === false; } catch { /* the watcher reads accounts */ }
   const cfgPromise = own ? started(process.execPath, [loaderPath(), '--json'], { timeout: 60_000, killSignal: 'SIGKILL' }) : undefined;
+  // The loader's resolved config, or undefined where it failed or printed no JSON; the config check reports why.
+  const resolving = cfgPromise?.then((cfg): Resolved | undefined => { try { return cfg.status === 0 ? JSON.parse(cfg.stdout) as Resolved : undefined; } catch { return undefined; } });
 
   const login = async () => {
     try { return [line('login', true, `logged in to the repository host as ${await host<string>('repository', 'login', null)}`)]; } catch (e) { return [line('login', false, (e as Error).message)]; }
@@ -92,11 +96,7 @@ export async function doctor(json: boolean) {
   const accounts = async () => {
     if (usageOff) return [line('cswap', null, 'usage check off: usage.enabled is false in host.json')];
     if (!own) return [line('cswap', null, 'plugin is not installed')];
-    let resolved: Resolved | undefined;
-    if (cfgPromise) {
-      const cfg = await cfgPromise;
-      if (cfg.status === 0) try { resolved = JSON.parse(cfg.stdout) as Resolved; } catch { /* handled below */ }
-    }
+    const resolved = await resolving;
     const claudeAccount = resolved?.accounts?.['claude'];
     if (claudeAccount?.layer === 'user' && claudeAccount.provider === 'signed-in') return [line('cswap', null, 'accounts.claude is signed-in')];
     const out = await started(process.execPath, [join(own.folder, 'providers', 'accounts', 'run.mts'), 'check', '--provider', 'claude=cswap', 'claude'], { timeout: 15_000, killSignal: 'SIGKILL' });
@@ -198,10 +198,13 @@ export async function doctor(json: boolean) {
     });
   };
   // Each agent's hooks: registered and trusted as config compare reads them, and run once with planted input; the agents at once.
+  // An agent the user config's agents leave out, other than the plugin agent, runs no worker: its hooks are skipped, not failed.
   const hooks = async (): Promise<Check[]> => {
     try {
-      const { rows, folders } = await compare();
+      const [{ rows, folders }, listed] = await Promise.all([compare(), resolving?.then((r) => r?.agents)]);
       return await Promise.all((Object.entries(folders) as [AgentName, string][]).map(async ([agent, folder]) => {
+        const name = agent === 'claude-code' ? 'claude' : agent;
+        if (Array.isArray(listed) && !listed.includes(name) && name !== active) return line(`hooks:${agent}`, null, `${agent} hooks not checked: ${name} is not in the user config's agents`);
         const on = (key: string) => rows.find((r) => r.agent === agent && r.key === `features.${key}`)?.actual === true;
         const off = rows.filter((r) => r.agent === agent && (r.key === 'enabled' || r.key === 'hooks') && r.state !== 'match').map((r) => `${r.key} ${JSON.stringify(r.actual)}: ${r.fix}`);
         let ran: string[];

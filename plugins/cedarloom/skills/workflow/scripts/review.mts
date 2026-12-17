@@ -1,10 +1,16 @@
-// Usage: node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--agent claude|codex|antigravity|opencode] [--skip <agent>]...
+// Usage: node review.mts before <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed]
+//        node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--agent claude|codex|antigravity|opencode] [--skip <agent>]...
 //        node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <blocking>,<important>,<minor> | --void)
+//        node review.mts findings <base> <reviews file> --risk routine|elevated|critical [--round <n>]
 // Run in the repository's checkout. --round 0 (the default) is the review of the branch, --round n the recheck of fix round n's diff,
 // which the config's flow.gates allow per risk class: any round where review is 0, a round past fixRounds, or a recheck the recheck rule
 // leaves out (at blocking, one after a round that fixed no Blocking finding, which --blocking-fixed says it did), is refused with exit 2
-// before anything runs. Makes a new folder below the temp folder ($TMPDIR), writes the brief and then `git diff <base>...HEAD` to
-// review.txt there, and runs in it, in parallel, each configured reviewer that runs by a run line (config.mts . --json): a command, and a
+// before anything runs. before, which the session runs first, checks the same gates, then runs each flow.points.review.before step
+// (core/point-step.mts) in the checkout with { point, risk, round, base, head, files } (the merge base, HEAD and the changed files): a step
+// that does not pass prints a warning, and at critical stops the call with exit 2. It prints `brief: <file>`, the brief every reviewer gets:
+// the brief with each passing step's text under `## Context from review.before`, written to a new folder below the temp folder, or the
+// brief file itself without such text. run makes a new folder below the temp folder ($TMPDIR), writes the brief and then
+// `git diff <base>...HEAD` to review.txt there, and runs in it, in parallel, each configured reviewer that runs by a run line (config.mts . --json): a command, and a
 // candidate that pickReviewer() picks on the agent (claude without --agent) from another agent. A reviewer it picks on the agent itself, or
 // none, is a review agent: the session runs it as a subagent, and this script names it. --skip leaves each named agent's candidates
 // out of the pick, so the next candidate takes over from a reviewer that could not run; a reviewer with none left is refused. A
@@ -19,36 +25,30 @@
 // (its context compacted), else fail on any Blocking or Important finding taken, else pass, bound to HEAD, its tree, the merge base of
 // <base> and HEAD, and the hash of the risk class's flow.gates. It keeps the file out of commits by the repository's info/exclude,
 // prints the line, and exits 2 on a usage error, a refused config or a failed git call. The watcher records each line at a job's end.
+// findings runs each flow.points.review.findings step on the reviews in <reviews file>, after the session merged them, with { point, risk,
+// round, base, head, reviews }. A step's verdict may hold raise: [{ id, severity, why }], each taking finding id to at least severity,
+// Important or Blocking: it prints `raise <id> to at least <severity>`; a raise to another severity is refused, so no finding goes down.
+// A step that does not pass prints a warning, and at critical the call exits 1. Each step's output, of before and findings alike, goes to
+// .cedarloom/points/<point>.<round>.<n>.json in the checkout, kept out of commits, which the watcher records in the job's run journal.
+// Both run steps the project config may set, as the gate does: they run as the repository's code.
 import { execFileSync, spawn } from 'node:child_process';
-import { appendFileSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdtempSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gitProgram, program } from '../../../core/git.mts';
 import { agent as providerOf, AGENTS, type Agent } from '../../../providers/agent/contract.mts';
-import { RISKS, type Gate, type Risk } from '../../../core/flow.mts';
+import { RISKS, type Gate, type PointStep, type Risk } from '../../../core/flow.mts';
+import { appendTo, fileList, gitOut, keptOut, runStep, writePoint, type StepVerdict } from '../../../core/point-step.mts';
 import { readAccounts } from '../../../providers/accounts/run.mts';
 import { accountsMap, commandLabel, defaultModel, described, gitEnv, pickReviewer, Refused, resolveConfig, SANDBOXED_REVIEW, type Reviewer } from '../../../core/config.mts';
 import { help } from '../../../core/help.mts';
 import { REVIEWER, ruleHashOf, verdictOf, VERDICTS, type Findings } from '../../../core/verdict.mts';
 
-const USAGE = 'usage: node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--agent claude|codex|antigravity|opencode] [--skip <agent>]...\n       node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <blocking>,<important>,<minor> | --void)';
-
-// git's output in the checkout, trimmed; a failure is refused with git's own message.
-function gitOut(git: string, args: string[]): string {
-  try {
-    return execFileSync(git, ['-c', 'core.fsmonitor=false', ...args], { env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true }).trim();
-  } catch (e) {
-    throw new Refused(`git ${args.join(' ')} failed: ${String((e as { stderr?: unknown }).stderr || (e as Error).message).trim()}`);
-  }
-}
-
-// Appends text to file, never through a link or into a FIFO.
-function append(file: string, text: string) {
-  const fd = openSync(file, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0), 0o600);
-  try { appendFileSync(fd, text); } finally { closeSync(fd); }
-}
+const USAGE = 'usage: node review.mts before <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed]\n       node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--agent claude|codex|antigravity|opencode] [--skip <agent>]...\n       node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <blocking>,<important>,<minor> | --void)\n       node review.mts findings <base> <reviews file> --risk routine|elevated|critical [--round <n>]';
+// The severities a review.findings raise may take a finding to.
+const RAISES = ['Important', 'Blocking'];
 
 // The verdict command: one line for reviewer on HEAD.
 function verdict(base: string, risk: Risk, reviewer: string, round: number, findings: Findings | null): void {
@@ -58,36 +58,93 @@ function verdict(base: string, risk: Risk, reviewer: string, round: number, find
   const gate = resolveConfig({ project: top }).flow.gates[risk];
   const headSha = gitOut(git, ['rev-parse', '--verify', 'HEAD^{commit}']);
   const line = { at: new Date().toISOString(), reviewer, round, verdict: verdictOf(findings), headSha, treeSha: gitOut(git, ['rev-parse', '--verify', `${headSha}^{tree}`]), baseSha: gitOut(git, ['merge-base', base, headSha]), ruleHash: ruleHashOf(risk, gate), ...(findings ? { findings } : {}) };
-  const ignored = () => { try { gitOut(git, ['-C', top, 'check-ignore', '-q', '--', VERDICTS]); return true; } catch { return false; } };
-  // A session provider excludes the file before the worker starts, also where the git folder is read-only.
-  if (!ignored()) excludeVerdicts(git);
-  if (!ignored()) throw new Refused(`${VERDICTS} would enter commits: a .gitignore rule keeps it in; fix that first`);
-  const folder = join(top, dirname(VERDICTS));
-  mkdirSync(folder, { recursive: true });
-  if (!lstatSync(folder).isDirectory()) throw new Refused(`${folder} is no folder`);
-  append(join(top, VERDICTS), `${JSON.stringify(line)}\n`);
+  keptOut(git, top, VERDICTS, VERDICTS);
+  appendTo(join(top, VERDICTS), `${JSON.stringify(line)}\n`);
   console.log(JSON.stringify(line));
 }
 
-// Adds the verdicts file to the repository's info/exclude.
-function excludeVerdicts(git: string) {
-  const exclude = resolve(gitOut(git, ['rev-parse', '--git-path', 'info/exclude']));
-  let listed = '';
-  // The workers share this git directory: a FIFO in its place must not make the read wait.
-  let fd: number | undefined;
-  try { fd = openSync(exclude, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Refused(`${exclude}: ${(e as Error).message}`); }
-  if (fd !== undefined) {
-    try {
-      if (!fstatSync(fd).isFile()) throw new Refused(`${exclude} is no regular file`);
-      listed = readFileSync(fd, 'utf8');
-    } finally { closeSync(fd); }
+// Runs steps of point in the checkout top with input, each output, with what more record gives, written to POINT_FILES as
+// <point>.<round>.<n>.json, and prints a warning for each step that does not pass. Returns the verdicts.
+function runPoint<T extends Record<string, unknown>>(git: string, top: string, point: 'review.before' | 'review.findings', steps: PointStep[], input: Record<string, unknown>, round: number, record: (v: StepVerdict) => T): (StepVerdict & T)[] {
+  return steps.map((step, i) => {
+    const v = { ...runStep(point, step, { point, ...input }, top) };
+    const more = record(v);
+    writePoint(git, top, `${point}.${round}.${i + 1}.json`, { point, round, step: v.step, verdict: v.verdict, text: v.text, ...more });
+    if (v.verdict !== 'pass') console.log(`${point}: ${shown(v.step)}: ${v.verdict === 'void' ? 'no verdict' : 'failed'}: ${shown(v.text) || 'no reason given'}`);
+    return { ...v, ...more };
+  });
+}
+
+// Text from a step on its way to the terminal, one line: a control or format character, a line break too, becomes a ?, so a step prints
+// no line of its own, as a brief: or a raise line.
+const shown = (text: string) => text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
+
+type Raise = { id: string; severity: string; why?: string };
+// Whether reviews names finding id, as a whole word: claude-1 is not named by claude-12.
+const names = (reviews: string, id: string) => new RegExp(`(?<![\\w-])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(reviews);
+// The raises of verdict v of a review.findings step, each upward and of a finding the reviews name, and why each other one is refused.
+function raisesOf(v: StepVerdict, reviews: string): { raise: Raise[]; refused: string[] } {
+  const raise: Raise[] = [];
+  const refused: string[] = [];
+  const given: unknown = v.data['raise'] ?? [];
+  for (const r of Array.isArray(given) ? given : [given]) {
+    const { id, severity, why } = (r ?? {}) as Record<string, unknown>;
+    if (typeof id !== 'string' || !REVIEWER.test(id) || typeof severity !== 'string' || (why !== undefined && typeof why !== 'string')) refused.push('a raise refused: it must be { id, severity, why }');
+    else if (!RAISES.includes(severity)) refused.push(`raise of ${shown(id)} to ${shown(severity)} refused: a raise takes a finding to Important or Blocking, never lower`);
+    else if (!names(reviews, id)) refused.push(`raise of ${shown(id)} refused: the reviews name no such finding`);
+    else raise.push({ id, severity, ...(why ? { why } : {}) });
   }
-  const rule = `/${VERDICTS}`;
-  if (listed.split(/\r?\n/).includes(rule)) return;
+  return { raise, refused };
+}
+
+// The findings command: runs the review.findings steps on the reviews in file and prints each raise they make, upward only.
+function findings(base: string, file: string, risk: Risk, round: number): number {
+  const git = gitProgram();
+  if (!git) throw new Refused('git not found on PATH');
+  const top = gitOut(git, ['rev-parse', '--show-toplevel']);
+  let reviews: string;
+  try { reviews = readFileSync(file, 'utf8'); } catch (e) { throw new Refused(`${file}: ${(e as Error).message}`); }
+  const steps = resolveConfig({ project: top }).flow.points.review.findings;
+  const head = gitOut(git, ['rev-parse', '--verify', 'HEAD^{commit}']);
+  const ran = runPoint(git, top, 'review.findings', steps, { risk, round, base: gitOut(git, ['merge-base', base, head]), head, reviews }, round, (v) => raisesOf(v, reviews));
+  for (const v of ran) {
+    for (const why of v.refused) console.log(`review.findings: ${shown(v.step)}: ${why}`);
+    for (const r of v.raise) console.log(`raise ${shown(r.id)} to at least ${r.severity} (${shown(v.step)})${r.why ? `: ${shown(r.why)}` : ''}`);
+  }
+  const failed = ran.filter((v) => v.verdict !== 'pass').length;
+  if (failed && risk === 'critical') console.log(`review.findings: ${failed} of ${ran.length} steps did not pass, which fails a critical change's review`);
+  return failed && risk === 'critical' ? 1 : 0;
+}
+
+// The before command: checks the gates as run does, runs the review.before steps and prints the brief every reviewer gets: brief with
+// the text of each step that passed under `## Context from review.before`, in a new folder below the temp folder, or brief itself
+// without such text. A step that does not pass stops a critical change's review.
+function before(base: string, brief: string, risk: Risk, round: number, blockingFixed: boolean) {
+  const git = gitProgram();
+  if (!git) throw new Refused('git not found on PATH');
+  const top = gitOut(git, ['rev-parse', '--show-toplevel']);
+  const config = resolveConfig({ project: top });
+  const refused = refusal(risk, config.flow.gates[risk], round, blockingFixed);
+  if (refused) throw new Refused(refused);
+  let text: string;
+  try { text = readFileSync(brief, 'utf8'); } catch (e) { throw new Refused(`${brief}: ${(e as Error).message}`); }
+  const steps = config.flow.points.review.before;
+  if (!steps.length) { console.log(`brief: ${brief}`); return; }
+  const head = gitOut(git, ['rev-parse', '--verify', 'HEAD^{commit}']);
+  let names: string[];
   try {
-    mkdirSync(dirname(exclude), { recursive: true });
-    append(exclude, `${listed && !listed.endsWith('\n') ? '\n' : ''}${rule}\n`);
-  } catch (e) { throw new Refused(`${exclude}: ${(e as Error).message}`); }
+    names = execFileSync(git, ['-c', 'core.fsmonitor=false', 'diff', '--name-only', '-z', `${base}...HEAD`, '--'], { env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 << 20, timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true }).split('\0').filter(Boolean);
+  } catch (e) {
+    throw new Refused(`git diff ${base}...HEAD failed: ${String((e as { stderr?: unknown }).stderr || (e as Error).message).trim()}`);
+  }
+  const ran = runPoint(git, top, 'review.before', steps, { risk, round, base: gitOut(git, ['merge-base', base, head]), head, ...fileList(names) }, round, () => ({}));
+  const failed = ran.filter((v) => v.verdict !== 'pass').length;
+  if (failed && risk === 'critical') throw new Refused(`review.before: ${failed} of ${ran.length} steps did not pass, which stops a critical change's review: no review ran`);
+  const context = ran.filter((v) => v.verdict === 'pass' && v.text.trim()).map((v) => `### ${shown(v.step)}\n\n${v.text.trim()}`).join('\n\n');
+  if (!context) { console.log(`brief: ${brief}`); return; }
+  const out = join(mkdtempSync(join(tmpdir(), 'cedarloom-brief-')), 'brief.md');
+  writeFileSync(out, `${text.trimEnd()}\n\n## Context from review.before\n\n${context}\n`, { flag: 'wx', mode: 0o600 });
+  console.log(`brief: ${out}`);
 }
 
 // Why gate, the flow.gates of risk, refuses the review run of round (0: the review; n: the recheck of fix round n), or null.
@@ -143,6 +200,15 @@ function start(run: Run, folder: string): Promise<Ran> {
 async function main(): Promise<number> {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: { agent: { type: 'string', default: 'claude' }, risk: { type: 'string' }, round: { type: 'string', default: '0' }, 'blocking-fixed': { type: 'boolean', default: false }, skip: { type: 'string', multiple: true, default: [] }, reviewer: { type: 'string' }, findings: { type: 'string' }, void: { type: 'boolean', default: false } } });
   const [command, base = '', brief = ''] = positionals;
+  if (command === 'findings') {
+    if (positionals.length !== 3 || !base || base.startsWith('-') || !RISKS.includes(values.risk as Risk) || !/^\d{1,2}$/.test(values.round)) throw new Refused(USAGE);
+    return findings(base, brief, values.risk as Risk, Number(values.round));
+  }
+  if (command === 'before') {
+    if (positionals.length !== 3 || !base || base.startsWith('-') || !RISKS.includes(values.risk as Risk) || !/^\d{1,2}$/.test(values.round)) throw new Refused(USAGE);
+    before(base, brief, values.risk as Risk, Number(values.round), values['blocking-fixed']);
+    return 0;
+  }
   if (command === 'verdict') {
     const counts = /^(\d{1,4}),(\d{1,4}),(\d{1,4})$/.exec(values.findings ?? '');
     const reviewer = values.reviewer ?? '';
