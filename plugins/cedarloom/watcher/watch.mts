@@ -148,7 +148,7 @@ export type Decision =
   // the review before it, which a recheck checks again.
   | { action: 'review'; reason: string; head: string; recheck: { since: string; files: string[] } | null; findings: Text[] }
   // fix: the fix of the red default branch, own (the watcher's fix job or an adopted fix) or by its checks alone; pass: the watcher's
-  // own fix job at a head it left (redHeads) whose checks pass every check that fails on that branch, which merges past the
+  // own fix job at a head of its own (redHeads) whose checks pass every check that fails on that branch, which merges past the
   // sensitive paths too (mergeHold).
   | { action: 'merge'; reason: string; fix?: 'own' | 'checks'; pass?: true };
 
@@ -483,7 +483,7 @@ export function redBrief({ repo, base, oid, checks, branch, issue, workflow }: {
     `- ${CHECKS}`,
     `- ${CONTAINER}`,
     `- Open a pull request into \`${base}\` from \`${branch}\` with \`gh pr create\`, titled by the repository's conventions. Its body names the failed check, the cause, the fix and the risk class, and holds \`Closes #${issue}\`.`,
-    `- Any fix, a critical one too, merges on green through the watcher. One on the owner's paths merges without the owner only at the head your worktree holds when you end, with every check that fails on \`${base}\` passing on it: push nothing else.`,
+    `- Once your pull request is green, the watcher reviews it by the critical gates and its fix follow-ups fix the findings; it merges once that review passes. One on the owner's paths merges without the owner only at the head your worktree or those follow-ups leave, with every check that fails on \`${base}\` passing on it: push nothing else.`,
     `- Wait for the checks of your push with \`node ${WAIT_SCRIPT} <number> -R ${repo}\`, which prints only the failed checks, and end once they are green. A check that turns red: give its name as \`reason\` in the result file and end; the watcher follows it up.`,
     `- End the pull request body and each comment you post with an empty line and \`${AGENT_LINE}\`.`,
     `- Last, write \`.cedarloom/result.json\` in the worktree: \`{"pr": "<url>", "summary": "<what you did>", "question": null, "reason": null, "rerun": null}\`. A question you need answered goes in \`question\` as ${QUESTION_SHAPE}, and you end. A reason you gave up goes in \`reason\`.`,
@@ -509,9 +509,9 @@ export function fixesBots(fix: Record<Risk, boolean>, critical: boolean, issue: 
 // waits for an answer; needsOwner: the needs-human label times; resume: resumeOnReply is on; paused: the repository is in watch.paused,
 // so nothing starts or merges and a pull request that would waits; defaultHead: the default branch's newest commit, whose red rollup
 // makes a pull request that would merge wait, all but the watcher's own fixes (one by self from redFixes, the branches of the watcher's
-// red fix jobs of the repository), an adopted fix (adoptedRed, by self or a code owner) or one whose head holds the red commit (contains) and whose checks pass every check that fails there (defaultHead.failed); redHeads: the heads the watcher's red fix jobs left; threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed
+// red fix jobs of the repository), an adopted fix (adoptedRed, by self or a code owner) or one whose head holds the red commit (contains) and whose checks pass every check that fails there (defaultHead.failed); redHeads: reads the heads of the watcher's own on the branches of its red fix jobs (poll.mts redHeads); threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed
 // commits and a commit of the pull request has no verified signature; fixBots: whether follow-ups fix the review bots' findings at the
-// pull request's risk class (reviewBots.fix). followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. noTries: the count comments of its follow-ups whose worker ended quickly, by the watcher's own record, null where they cannot be read. ownerAsk: the repository's level, strict where not given. review: reads the review gate of an elevated or critical pull request of the watcher (poll.mts reviewGate), null where none holds it; read only once nothing else holds its merge, never for the watcher's own fix job of a red default branch. approved: whether the owner approved the owner gate of a head (`cedarloom gate approve`), which decides a pull request with the needsHuman label at that head as one without it, except that a hold handing it to the owner waits without a word. The watcher never resolves a
+// pull request's risk class (reviewBots.fix). followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. noTries: the count comments of its follow-ups whose worker ended quickly, by the watcher's own record, null where they cannot be read. ownerAsk: the repository's level, strict where not given. review: reads the review gate of an elevated or critical pull request of the watcher (poll.mts reviewGate), null where none holds it; read only once nothing else holds its merge; the pull request of the watcher's own fix job of a red default branch is critical work (poll.mts builtCritical), so its gate is the critical one. approved: whether the owner approved the owner gate of a head (`cedarloom gate approve`), which decides a pull request with the needsHuman label at that head as one without it, except that a hold handing it to the owner waits without a word. The watcher never resolves a
 // review thread itself. At bypass a pull request without needs-human never gets
 // it here: a safety stop gets one more follow-up, and what would go to the owner after it leaves the pull request open (no merge
 // while it holds), said once per head.
@@ -522,7 +522,7 @@ export function decide(pr: Pr, c: Parameters<typeof decided>[1]): Decision {
   return d.action === 'needs-human' && hasLabel(pr, c.labels.needsHuman) && c.approved?.(pr.headRefOid) ? { action: 'skip', reason: `it waits for the owner (${c.labels.needsHuman}): ${d.reason}` } : d;
 }
 // decide's rules, before an approved head's label (decide).
-function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; redHeads: string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; ownerAsk?: OwnerAsk; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; approved?: (head: string) => boolean }): Decision {
+function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; redHeads: () => string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; ownerAsk?: OwnerAsk; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; approved?: (head: string) => boolean }): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...(c.appBot ? [c.appBot] : []), ...c.trust.trustedAuthors, ...c.codeOwners], c.labels);
   if (skipped) return { action: 'skip', reason: skipped };
   // A review bot's text and threads count only where follow-ups fix its findings (fixBots), asked only once one would count. Where
@@ -769,10 +769,10 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
   const fix = !red ? null : workerFix || adopted ? 'own' : covers ? 'checks' : null;
   if (red && !fix) return { action: 'wait', reason: `${c.defaultBranch} is red at ${c.defaultHead?.oid.slice(0, 7)}, only its fix merges` };
   // An elevated or critical pull request of the watcher needs valid verdicts for its head (review), read once nothing else holds its
-  // merge; the watcher's own fix job of a red default branch merges without them, an adopted fix or one that only covers its checks not. A review follow-up gives them, and its findings start a fix follow-up,
+  // merge, a fix of a red default branch too. A review follow-up gives them, and its findings start a fix follow-up,
   // at most fixRounds of them. Only the watcher's own comments count: the findings its review worker posted at this head, and its count
   // comments, less those of workers that ended quickly (noTries).
-  const review = fix === 'own' && workerFix ? null : c.review?.() ?? null;
+  const review = c.review?.() ?? null;
   const gate = review?.standing;
   if (review && gate && !gate.valid) {
     const head = pr.headRefOid;
@@ -803,7 +803,7 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
     return { action: 'review', reason: `no valid verdicts at ${head}: ${recheck ? `a recheck of ${recheck.files.join(', ')}` : 'a full review'}`, head, recheck, findings: recheck ? findingsAt(recheck.since) : [] };
   }
   const passed = checks.length ? 'CI green' : 'no checks';
-  return { action: 'merge', reason: fix ? `${passed}, the fix of red ${c.defaultBranch}` : passed, ...(fix ? { fix } : {}), ...(workerFix && covers && c.redHeads.includes(pr.headRefOid) ? { pass: true as const } : {}) };
+  return { action: 'merge', reason: fix ? `${passed}, the fix of red ${c.defaultBranch}` : passed, ...(fix ? { fix } : {}), ...(workerFix && covers && c.redHeads().includes(pr.headRefOid) ? { pass: true as const } : {}) };
 }
 
 // The files that keep a pull request from merging: the built-in sensitive paths and names of policy.mjs (container and lefthook
