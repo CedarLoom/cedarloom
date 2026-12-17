@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { isAbsolute, join, parse, sep } from 'node:path';
 import {
   BRANCH_SUCCESS_OUTCOMES,
+  effectiveGateFor,
+  FLOW,
   FlowAccessError,
   FlowValidationError,
   nextStep,
@@ -304,6 +306,8 @@ function defaultCreateWorkspace(step: FanOutFlowStep, index: number, root?: stri
 }
 
 type RunResources = {
+  // The fix rounds the run's gate leaves: entering a fix step past them ends the run escalated.
+  fixRoundsLeft: number;
   readonly usedWorkspaces: Set<string>;
   readonly createdWorkspaces: string[];
   readonly customWorkspaces: string[];
@@ -350,6 +354,10 @@ async function runGraph(
     if (!cur) throw new FlowValidationError(`unknown entry step: ${graph.entry}`);
 
     for (;;) {
+      if (cur.kind !== 'terminal' && cur.role === 'fix' && resources.fixRoundsLeft-- <= 0) {
+        trace.push({ stepId: cur.id, kind: cur.kind, outcome: 'escalated' });
+        return { terminalStepId: cur.id, terminalOutcome: 'escalated', stepsExecuted, trace, outputs };
+      }
       stepsExecuted.push(cur.id);
       if (cur.kind === 'terminal') {
         trace.push({ stepId: cur.id, kind: 'terminal', outcome: cur.outcome });
@@ -597,6 +605,7 @@ export async function executeFlow(rawTemplate: unknown, opts: ExecuteFlowOptions
   const template = templateAt(validateFlowTemplate(rawTemplate, opts.validate), opts.validate?.risk, opts.validate?.baseFloor);
   const limiter = opts.limiter ?? new WorkerLimiter(opts.maxWorkers ?? 16);
   const resources: RunResources = {
+    fixRoundsLeft: effectiveGateFor(template, opts.validate?.risk ?? 'critical', opts.validate?.baseFloor ?? FLOW).fixRounds,
     usedWorkspaces: new Set<string>(),
     createdWorkspaces: [],
     customWorkspaces: [],

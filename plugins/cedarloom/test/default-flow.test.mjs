@@ -138,6 +138,17 @@ test('default flow: a run follows the steps of its risk class, so the verdict sk
   for (const risk of ['elevated', 'critical']) assert.ok((await path(risk)).includes('review'), risk);
 });
 
+test('default flow: a run ends escalated once its fix rounds are spent, however often the recheck finds more', async () => {
+  const raw = JSON.parse(readFileSync(new URL('default.flow.json', FLOWS), 'utf8'));
+  const OUTCOME = { review: 'approved', security: 'findings', recheck: 'findings' };
+  for (const [risk, rounds] of [['elevated', 1], ['critical', 2]]) {
+    const ran = [];
+    const result = await executeFlow(raw, { validate: { risk }, maxWorkers: 1, async runStep({ step }) { if (ran.push(step.id) > 40) throw new Error('the fix rounds never end'); return { outcome: OUTCOME[step.id] ?? 'ok' }; } });
+    assert.equal(result.terminalOutcome, 'escalated', risk);
+    assert.equal(ran.filter((id) => id === 'fix').length, rounds, risk);
+  }
+});
+
 test('default flow: the verdict stands in for no review inside a parallel branch', () => {
   const branch = (behaviorApproved) => ({
     schemaVersion: 1,

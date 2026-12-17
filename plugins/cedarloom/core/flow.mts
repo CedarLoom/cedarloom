@@ -1185,7 +1185,8 @@ export function verifyTightenOnly(
 
 function assertAcyclic(byId: ReadonlyMap<string, FlowStep>, entry: string, prefix: string): void {
   // 0 = unvisited, 1 = visiting (on stack), 2 = done.
-  // Allow only the bounded fix-recheck retry edge (read-only recheck --findings--> fix), bounded by flow.gates.<risk>.fixRounds.
+  // Allow only the bounded fix-recheck retry edge (read-only recheck --findings--> workspace fix), bounded by flow.gates.<risk>.fixRounds,
+  // which executeFlow counts. Every step is a start, so a cycle behind that edge is found too.
   const color = new Map<string, number>();
   const dfs = (id: string): void => {
     color.set(id, 1);
@@ -1193,7 +1194,7 @@ function assertAcyclic(byId: ReadonlyMap<string, FlowStep>, entry: string, prefi
     if (step) {
       for (const [outcome, nextId] of stepEdges(step)) {
         const next = byId.get(nextId);
-        if (step.writeAccess === 'read-only' && step.role === 'recheck' && outcome === 'findings' && next?.role === 'fix') {
+        if (step.writeAccess === 'read-only' && step.role === 'recheck' && outcome === 'findings' && next?.role === 'fix' && isWorkspaceWriter(next)) {
           continue;
         }
         const c = color.get(nextId) ?? 0;
@@ -1203,7 +1204,7 @@ function assertAcyclic(byId: ReadonlyMap<string, FlowStep>, entry: string, prefi
     }
     color.set(id, 2);
   };
-  dfs(entry);
+  for (const id of [entry, ...byId.keys()]) if (!color.has(id)) dfs(id);
 }
 
 function parseStepGraph(

@@ -784,6 +784,23 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
     FlowValidationError,
   );
 
+  // A cycle behind the recheck -> fix edge, and that edge to a read-only fix, which bounds no fix round.
+  const recheckTo = (fix, more = []) => readOnlyTriageTemplate({
+    id: `cycle-behind-${fix.writeAccess}-fix`,
+    entry: 'rec',
+    steps: [
+      { id: 'rec', kind: 'agent', writeAccess: 'read-only', role: 'recheck', transitions: { ok: 'done', findings: 'fix' } },
+      { id: 'fix', kind: 'agent', role: 'fix', ...fix },
+      ...more,
+      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+    ],
+  });
+  assert.throws(() => validateFlowTemplate(recheckTo({ writeAccess: 'workspace', transitions: { ok: 'loop-a', fail: 'done' } }, [
+    { id: 'loop-a', kind: 'agent', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 'loop-b', fail: 'done' } },
+    { id: 'loop-b', kind: 'agent', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 'loop-a', fail: 'done' } },
+  ])), /cycle detected/);
+  assert.throws(() => validateFlowTemplate(recheckTo({ writeAccess: 'read-only', transitions: { ok: 'rec', fail: 'done' } })), /cycle detected/);
+
   // 2. Merge without a fanOut: unknown `from`, non-fanOut `from`, and bypassable fanOut -> merge.
   assert.throws(
     () => validateFlowTemplate({
