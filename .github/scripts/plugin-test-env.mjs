@@ -10,13 +10,12 @@ delete process.env.GH_HOST;
 // Tests leave their mkdtemp folders behind: each test process (and its children) gets its own temp folder, removed on exit.
 const dir = mkdtempSync(join(tmpdir(), 'cl-plugin-test-'));
 delete process.env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
+// A real-engine test, asked for with CEDARLOOM_ENGINE_TEST on its own command: the engines, and the config, data and temp folders Podman
+// finds its machine and its storage by, stay as they are. Never export it for other tests: they need the isolation below.
+const engineTest = Boolean(process.env.CEDARLOOM_ENGINE_TEST);
 // The user config of the developer would switch the hooks' features, XDG_DATA_HOME could point at host cswap profiles, and host plugin dirs or node_modules/@cedarloom/skills would diverge from CI's no-install plugin-tests job: each test process starts isolated.
 Object.assign(process.env, {
-  TMPDIR: dir,
-  TEMP: dir,
-  TMP: dir,
-  XDG_CONFIG_HOME: join(dir, 'config'),
-  XDG_DATA_HOME: join(dir, 'data'),
+  ...(engineTest ? {} : { TMPDIR: dir, TEMP: dir, TMP: dir, XDG_CONFIG_HOME: join(dir, 'config'), XDG_DATA_HOME: join(dir, 'data') }),
   CLAUDE_CONFIG_DIR: join(dir, 'claude'),
   CEDARLOOM_SKILLS_DIR: join(dir, 'absent-skills'),
   CODEX_HOME: join(dir, 'codex'),
@@ -24,8 +23,8 @@ Object.assign(process.env, {
   ANTIGRAVITY_HOME: join(dir, 'antigravity'),
 });
 // A session provider's cleanup lists and removes the containers of a job's worktree: Podman and Docker on PATH list none, so no test reads or
-// removes a container of this machine. A real-engine test, asked for with CEDARLOOM_ENGINE_TEST, keeps the engines.
-if (!process.env.CEDARLOOM_ENGINE_TEST) {
+// removes a container of this machine.
+if (!engineTest) {
   const engines = join(dir, 'engines');
   mkdirSync(engines);
   for (const name of ['podman', 'docker']) writeFileSync(join(engines, name), '#!/bin/sh\nexit 0\n', { mode: 0o755 });

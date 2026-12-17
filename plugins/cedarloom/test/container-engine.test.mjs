@@ -7,12 +7,12 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { sandbox } from '../providers/sandbox/contract.mts';
 import { jobContainers, program, removeContainers, runEnv, stopContainers, workerEnv } from '../providers/session/plain.mts';
+import { hookFreeGit } from '../core/git.mts';
 import { initRepo } from './git-repo.mjs';
 
 // The container sandbox against a real engine, Podman here and Docker Engine in CI's devcontainer.yml: the shared image of a pinned config, the pinned tools downloaded into the engine's
 // tools volume, the CLI run in the job's container, and its stop and removal. It downloads the pinned Claude Code, Codex, gh and Node.js the
-// first time, starts a container of its own and removes it; the tools volume and the shared image stay for the next run. It runs only when asked:
-// the plugin test env then leaves the engines on PATH, and on macOS Podman finds its machine through CONTAINER_HOST, as that env moves its config folder.
+// first time, starts a container of its own and removes it; the tools volume and the shared image stay for the next run. It runs only when asked.
 const ENGINE = process.env.CEDARLOOM_ENGINE_TEST;
 const skip = ENGINE ? false : 'run it alone against an engine: CEDARLOOM_ENGINE_TEST=podman node --test plugins/cedarloom/test/container-engine.test.mjs';
 const PLUGIN = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
@@ -148,58 +148,75 @@ test('container sandbox on a real engine: the pinned Antigravity CLI runs in the
   }
 });
 
-// An opt-in headless Antigravity worker on a real Gemini API key, which it bills: the key comes from CEDARLOOM_TEST_GEMINI_KEY, and no
-// assertion or message ever prints it. Both tests share the one run, which the first of them to run starts.
-const KEY = process.env.CEDARLOOM_TEST_GEMINI_KEY;
+// An opt-in headless Antigravity worker on a real Gemini API key, which it bills: the key comes from CEDARLOOM_TEST_GEMINI_KEY, and every
+// failure message passes through hide. Both tests share the one run, which the first of them to run starts.
+const KEY = process.env.CEDARLOOM_TEST_GEMINI_KEY?.trim();
 const keySkip = skip || (KEY ? false : 'set CEDARLOOM_TEST_GEMINI_KEY to a Gemini API key for workers, beside CEDARLOOM_ENGINE_TEST, to run it');
 const PLAIN = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
 const BRIEF = 'Create the file hello.txt in this folder holding the single line hello. Then commit it on the current branch: git add hello.txt, then git commit -m "Add hello". Do not push, and change nothing else.\n';
+const hide = (text) => String(text).replaceAll(KEY, '<key>');
 let headless;
 
-// The job's runner as plain.mts launch starts it: in the job folder, with the variables it passes, the tokens on its stdin, the CLI's
-// output in output.jsonl and its stderr in worker.log, where the runner logs how the CLI ended: its last such line. The worker's branch head before it.
+// The job's runner as plain.mts launch hands it the job, without the start's probe: in the job folder, with the variables launch passes,
+// the tokens on its stdin, the CLI's output in output.jsonl and its stderr in worker.log, where the runner logs how the CLI ended (ended,
+// its last such line; runner, how the runner itself ended). The worker's branch head before it.
 function headlessRun() {
   if (headless?.error) throw headless.error;
   if (headless) return headless;
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'container-')));
   headless = { root };
-  let job;
-  try { ({ job } = jobIn(root)); } catch (error) { headless.error = error; throw error; }
-  writeFileSync(join(job.worktree, '.cedarloom', 'brief.md'), BRIEF);
-  const before = execFileSync('git', ['-C', job.worktree, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-  const output = openSync(join(job.dir, 'output.jsonl'), 'a', 0o600), log = openSync(join(job.dir, 'worker.log'), 'a', 0o600);
   try {
-    const env = Object.fromEntries(Object.entries(workerEnv()).filter(([k]) => runEnv(k)));
-    spawnSync(process.execPath, [PLAIN, 'run', join(job.dir, 'output.jsonl'), '/usr/local/bin/agy', JSON.stringify({ agent: 'antigravity' }), ENGINE, JSON.stringify(job)], { cwd: job.dir, env, input: JSON.stringify({ agent: { value: KEY }, providers: { github: 'test-gh-token' } }), stdio: ['pipe', output, log], timeout: 840_000, killSignal: 'SIGKILL' });
-  } finally {
-    closeSync(output);
-    closeSync(log);
+    const { job, program: engine } = jobIn(root);
+    writeFileSync(join(job.worktree, '.cedarloom', 'brief.md'), BRIEF);
+    const before = execFileSync('git', ['-C', job.worktree, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    const output = openSync(join(job.dir, 'output.jsonl'), 'a', 0o600), log = openSync(join(job.dir, 'worker.log'), 'a', 0o600);
+    let ran;
+    try {
+      const env = Object.fromEntries(Object.entries(workerEnv()).filter(([k]) => runEnv(k)));
+      ran = spawnSync(process.execPath, [PLAIN, 'run', join(job.dir, 'output.jsonl'), '/usr/local/bin/agy', JSON.stringify({ agent: 'antigravity' }), ENGINE, JSON.stringify(job)], { cwd: job.dir, env, input: JSON.stringify({ agent: { value: KEY }, providers: { github: 'test-gh-token' } }), stdio: ['pipe', output, log], timeout: 840_000, killSignal: 'SIGKILL' });
+    } finally {
+      closeSync(output);
+      closeSync(log);
+    }
+    const ended = hide(readFileSync(join(job.dir, 'worker.log'), 'utf8').split('\n').filter((l) => l.includes(' worker ended: ')).at(-1) ?? '');
+    return Object.assign(headless, { job, engine, before, ended, runner: ran.error ? hide(ran.error.message) : `exit ${ran.status ?? ran.signal}` });
+  } catch (error) {
+    headless.error = new Error(hide(error.message));
+    throw headless.error;
   }
-  const ended = readFileSync(join(job.dir, 'worker.log'), 'utf8').split('\n').filter((l) => l.includes(' worker ended: ')).at(-1) ?? '';
-  return Object.assign(headless, { job, before, ended });
 }
 
-// Text for a failure message, the key replaced; the end of the worker's log.
-const hide = (text) => text.replaceAll(KEY, '<key>');
-const logTail = ({ job }) => hide(readFileSync(join(job.dir, 'worker.log'), 'utf8')).slice(-4000);
+// The end of the worker's log, the key hidden, and how the runner ended, for a failure message.
+const logTail = (run) => `${hide(readFileSync(join(run.job.dir, 'worker.log'), 'utf8')).slice(-4000)}\nrunner: ${run.runner}`;
+// git in the worker's worktree, whose config the worker wrote: through hookFreeGit, with its errors' key hidden.
+const workerGit = (run, ...args) => {
+  try { return hookFreeGit(run.job.worktree)(...args).trim(); } catch (error) { throw new Error(hide(error.message)); }
+};
 
 after(() => {
   if (!headless) return;
-  const left = removeContainers(jobContainers([join(headless.root, 'worktree')], [ENGINE]), undefined, new Set());
-  rmSync(headless.root, { recursive: true, force: true });
-  assert.deepEqual(left.kept, []);
+  try {
+    assert.deepEqual(removeContainers(jobContainers([join(headless.root, 'worktree')], [ENGINE]), undefined, new Set()).kept, []);
+  } finally {
+    rmSync(headless.root, { recursive: true, force: true });
+  }
 });
 
-test('container antigravity headless run: a container Antigravity worker on a Gemini API key runs its brief headless, from start to a commit on its branch', { skip: keySkip, timeout: 900_000 }, () => {
+test('container antigravity headless run: a container Antigravity worker on a Gemini API key runs its brief headless, from start to a commit on its branch, and writes nothing under its config folder', { skip: keySkip, timeout: 900_000 }, () => {
   const run = headlessRun();
   assert.match(run.ended, / worker ended: exit code 0$/, logTail(run));
-  const g = (...args) => execFileSync('git', ['-C', run.job.worktree, ...args], { encoding: 'utf8' }).trim();
-  assert.ok(Number(g('rev-list', '--count', `${run.before}..HEAD`)) >= 1, logTail(run));
-  assert.equal(hide(g('show', 'HEAD:hello.txt')), 'hello');
-  assert.equal(g('status', '--porcelain', '--', 'hello.txt'), '');
+  assert.ok(Number(workerGit(run, 'rev-list', '--count', `${run.before}..HEAD`)) >= 1, logTail(run));
+  assert.equal(hide(workerGit(run, 'show', 'HEAD:hello.txt')), 'hello');
+  assert.equal(workerGit(run, 'status', '--porcelain', '--', 'hello.txt'), '');
+  // What the CLI changed under its config folder, by the engine's diff of the stopped container: all but the mount points of jobIn's config file.
+  const { id } = JSON.parse(readFileSync(join(run.job.dir, 'container.json'), 'utf8'));
+  const { configHome } = run.job;
+  const mounted = [join(configHome, 'cedarloom'), join(configHome, 'cedarloom', 'cedarloom.json')];
+  const written = execFileSync(run.engine, ['diff', id], { encoding: 'utf8' }).split('\n').map((l) => l.slice(2)).filter((p) => p.startsWith(`${configHome}/`) && !mounted.includes(p));
+  assert.deepEqual(written.map(hide), []);
 });
 
-test('container antigravity key stays private: after the headless run the key is in no file of the job folder, the worktree or the branch\'s history, nor in a log line', { skip: keySkip, timeout: 900_000 }, () => {
+test('container antigravity key stays private: after the headless run the key is in no file of the job folder, the worktree or any of its git objects, nor in a log line', { skip: keySkip, timeout: 900_000 }, () => {
   const run = headlessRun();
   // A run that never reached the CLI proves nothing.
   assert.match(run.ended, / worker ended: exit code 0$/, logTail(run));
@@ -207,8 +224,8 @@ test('container antigravity key stays private: after the headless run the key is
   // Each regular file below folder, through no link: a worker's FIFO or link out of its job is never opened.
   const files = (folder) => readdirSync(folder, { withFileTypes: true }).flatMap((d) => d.isDirectory() ? files(join(folder, d.name)) : d.isFile() ? [join(folder, d.name)] : []);
   // worker.log and output.jsonl, the run's log lines, are files of the job folder.
-  const holding = [run.job.dir, run.job.worktree].flatMap(files).filter((f) => readFileSync(f).includes(key)).map((f) => relative(run.root, f));
+  const holding = [run.job.dir, run.job.worktree].flatMap(files).filter((f) => readFileSync(f).includes(key)).map((f) => hide(relative(run.root, f)));
   assert.deepEqual(holding, []);
-  const history = execFileSync('git', ['-C', run.job.worktree, 'log', '-p', '--all'], { maxBuffer: 64 << 20 });
-  assert.ok(!history.includes(key), 'the branch\'s history holds the key');
+  // Each object of the worktree's repository, unpacked, those no branch reaches too.
+  assert.ok(!workerGit(run, 'cat-file', '--batch-all-objects', '--batch').includes(KEY), 'a git object of the worktree holds the key');
 });
