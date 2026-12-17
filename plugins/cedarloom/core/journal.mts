@@ -108,6 +108,10 @@ export type JournalEventPayload =
       reason?: string | undefined;
     }
   | {
+      event: 'claim.taken';
+      generation: number;
+    }
+  | {
       event: 'claim.released';
       generation: number;
       holder?: string | undefined;
@@ -254,8 +258,10 @@ export type StepState = {
   skill?: string | undefined;
 };
 
+// state: taking from claim.acquired until claim.taken, which records the confirmed exit of the job's worker.
 export type ClaimState = {
   active: boolean;
+  state: 'taking' | 'taken' | null;
   holder: string | null;
   generation: number;
   acquiredAt: string | null;
@@ -766,6 +772,10 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       checkOptionalString(raw, 'reason');
       return (taskKeys !== undefined ? { ...raw, taskKeys } : raw) as JournalEvent;
     }
+    case 'claim.taken': {
+      if (!isPosInt(raw['generation'])) throw new Error('claim.taken.generation must be a positive safe integer');
+      return raw as JournalEvent;
+    }
     case 'claim.released': {
       if (!isPosInt(raw['generation'])) throw new Error('claim.released.generation must be a positive safe integer');
       checkOptionalString(raw, 'holder', true);
@@ -940,7 +950,7 @@ export function initialRunState(runId: string): RunState {
     outcome: null,
     reason: null,
     steps: [],
-    claim: { active: false, holder: null, generation: 0, acquiredAt: null, releasedAt: null, taskKeys: [] },
+    claim: { active: false, state: null, holder: null, generation: 0, acquiredAt: null, releasedAt: null, taskKeys: [] },
     artifacts: [],
     verdicts: [],
     gates: {},
@@ -1035,6 +1045,7 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
         taskKeys: mergedTaskKeys,
         claim: {
           active: true,
+          state: 'taking',
           holder: event.holder,
           generation: event.generation,
           acquiredAt: event.at,
@@ -1042,6 +1053,13 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
           taskKeys: claimKeys,
         },
       };
+    }
+    case 'claim.taken': {
+      if (!state.claim.active || state.claim.state !== 'taking') throw new Error(`run ${state.runId}: no claim taking to record taken`);
+      if (event.generation !== state.claim.generation) {
+        throw new Error(`run ${state.runId}: stale claim taken generation ${event.generation}, current is ${state.claim.generation}`);
+      }
+      return { ...state, lastSeq: event.seq, claim: { ...state.claim, state: 'taken' } };
     }
     case 'claim.released': {
       if (!state.claim.active) throw new Error(`run ${state.runId}: no active claim to release`);

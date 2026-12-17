@@ -61,7 +61,8 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['list', '--json'], { name: 'list', json: true }],
     [['cap', 'o/r#5', 'x2'], { name: 'cap', task: 'o/r#5', value: 'x2' }],
     [['cap', 'o/r#5', '250000'], { name: 'cap', task: 'o/r#5', value: '250000' }],
-    [['take', 'o/r#5'], { name: 'take', task: 'o/r#5' }],
+    [['take', 'o/r#5'], { name: 'take', task: 'o/r#5', json: false }],
+    [['take', 'o/r#5', '--json'], { name: 'take', task: 'o/r#5', json: true }],
     [['release', 'o/r#5'], { name: 'release', task: 'o/r#5' }],
     [['ready', 'o/r#5'], { name: 'ready', issue: 'o/r#5' }],
     [['answer', 'o/r#5', 'b'], { name: 'answer', target: 'o/r#5', letter: 'B' }],
@@ -2521,15 +2522,16 @@ test('cli: take and release record generation-fenced claims in the run journal t
   const { home, cli } = setup('{}\n');
   const dir = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'j1', sessionProvider: 'plain', repo: 'o/r', branch: 'feat/5-x', issue: 5, pr: 9, started: '2026-12-01T00:00:00Z' }]));
-  const journalEvents = () => readFileSync(join(dir, 'runs', 'j1.take', 'journal.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  // A job of the plain provider whose job folder is gone: its worker no longer runs, so the take's stop is confirmed at once.
+  const id = '00000000-0000-4000-8000-000000000001';
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: id, sessionProvider: 'plain', repo: 'o/r', branch: 'feat/5-x', issue: 5, pr: 9, started: '2026-12-01T00:00:00Z' }]));
+  const journalEvents = () => readFileSync(join(dir, 'runs', `${id}.take`, 'journal.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
   const took = cli('take', 'o/r#5');
   assert.equal(took.status, 0, took.stderr);
   assert.deepEqual(readdirSync(dir).sort(), ['jobs.json', 'runs']);
   const afterTake = journalEvents();
-  assert.equal(afterTake.at(-1).event, 'claim.acquired');
-  assert.equal(afterTake.at(-1).generation, 1);
-  assert.deepEqual(afterTake.at(-1).taskKeys, ['o/r#5', 'o/r#9']);
+  assert.deepEqual(afterTake.slice(-2).map((e) => [e.event, e.generation]), [['claim.acquired', 1], ['claim.taken', 1]]);
+  assert.deepEqual(afterTake.at(-2).taskKeys, ['o/r#5', 'o/r#9']);
   // A second take by another key of the same task, and a task with no job, are refused and change nothing.
   assert.notEqual(cli('take', 'o/r#9').status, 0);
   assert.notEqual(cli('take', 'o/r#6').status, 0);
