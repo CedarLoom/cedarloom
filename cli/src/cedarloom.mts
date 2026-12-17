@@ -121,9 +121,10 @@ function replaceFile(temporary: string, target: string, data: string | Buffer, e
 }
 
 // Wakes an installed watcher for a poll; the file is written, so a failed wake only delays the change to its next poll.
-function wake() {
+// log: where its line goes, stderr beside a --json answer.
+function wake(log = console.log) {
   if (!pluginInstall()) return;
-  try { console.log(`watcher: ${String(watcher('poll')['watcher'])}`); } catch (e) { console.error(`warning: the watcher was not woken, it reads the change on its next poll: ${(e as Error).message}`); }
+  try { log(`watcher: ${String(watcher('poll')['watcher'])}`); } catch (e) { console.error(`warning: the watcher was not woken, it reads the change on its next poll: ${(e as Error).message}`); }
 }
 
 // Whether the user answers yes in the terminal.
@@ -501,6 +502,21 @@ function take(verb: 'take' | 'release', task: string) {
   const out = watcher<{ task: string; job?: string; taken?: string; released?: true }>(verb, task);
   console.log(out.released ? `${task}: released, the watcher goes on with it from its next poll` : `${task}: job ${out.job} taken at ${out.taken}, held from the watcher's next poll until \`cedarloom release ${task}\``);
   wake();
+}
+
+// Resolves a task's open owner gate through the watcher's gate command and wakes the watcher, so its next poll merges an approved
+// pull request. A refusal exits 2.
+function gate(args: string[], json: boolean) {
+  let out: { task: string; pr: number; head: string; decision: string };
+  try {
+    out = watcher('gate', ...args);
+  } catch (e) {
+    console.error((e as Error).message.trim());
+    process.exitCode = 2;
+    return;
+  }
+  console.log(json ? JSON.stringify(out) : `${out.task}: owner gate of #${out.pr} ${out.decision} at ${out.head}`);
+  wake(json ? console.error : console.log);
 }
 
 // Ends one task's running or waiting job without stopping other workers, records it in tasks.jsonl, and wakes the watcher.
@@ -1119,6 +1135,7 @@ async function main(c: Command) {
     case 'resources': return resources(c.json, c.since);
     case 'cap': return cap(c.task, c.value);
     case 'take': case 'release': return take(c.name, c.task);
+    case 'gate': return gate(c.args, c.json === true);
     case 'cancel': return cancel(c.task);
     case 'ready': return ready(c.issue);
     case 'answer': return answer(c);
