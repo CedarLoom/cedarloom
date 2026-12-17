@@ -510,6 +510,164 @@ test('sandbox: renewal: with 14 minutes left run mints a new token at once, whic
   assert.match(failed.stderr, /the GitHub App token was not renewed: the token request answered HTTP 500/);
 });
 
+test('sandbox: a job clone of a repository with an SSH alias origin rewrites origin to https and pushes with the job token', async (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'sandbox-ssh-alias-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const execPath = execFileSync('/usr/bin/git', ['--exec-path'], { encoding: 'utf8' }).trim();
+  const httpBackend = join(execPath, 'git-http-backend');
+  const projectRoot = join(root, 'srv');
+  const bare = join(projectRoot, 'acme', 'widgets.git');
+  mkdirSync(bare, { recursive: true });
+  gitAt(bare)('init', '-q', '--bare', '-b', 'main');
+  gitAt(bare)('config', 'http.receivepack', 'true');
+  const hostClone = join(root, 'host-clone');
+  gitAt(root)('clone', '-q', bare, hostClone);
+  gitAt(hostClone)('config', 'user.email', 'owner@example.com');
+  gitAt(hostClone)('config', 'user.name', 'Owner');
+  gitAt(hostClone)('config', 'commit.gpgsign', 'false');
+  writeFileSync(join(hostClone, 'README.md'), 'init\n');
+  gitAt(hostClone)('add', 'README.md');
+  gitAt(hostClone)('commit', '-qm', 'init');
+  gitAt(hostClone)('push', '-q', 'origin', 'HEAD:refs/heads/main');
+  gitAt(hostClone)('remote', 'set-url', 'origin', 'gh-test:acme/widgets.git');
+
+  // Local HTTPS git server backed by git-http-backend, capturing the Basic auth token on push.
+  const tls = join(root, 'tls');
+  mkdirSync(tls);
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(tls, 'key.pem'), '-out', join(tls, 'cert.pem'), '-days', '1', '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1'], { stdio: 'ignore' });
+  const authSeen = [];
+  const sockets = new Set();
+  const server = createHttpsServer({ key: readFileSync(join(tls, 'key.pem')), cert: readFileSync(join(tls, 'cert.pem')) }, (req, res) => {
+    const auth = req.headers.authorization;
+    if (!auth || !auth.startsWith('Basic ')) {
+      res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="git"' }).end('auth required');
+      return;
+    }
+    const decoded = Buffer.from(auth.slice(6), 'base64').toString('utf8');
+    authSeen.push(decoded);
+    const [pathInfo, query = ''] = (req.url ?? '/').split('?');
+    const cgi = spawn(httpBackend, [], {
+      env: {
+        PATH: process.env.PATH,
+        GIT_PROJECT_ROOT: projectRoot,
+        GIT_HTTP_EXPORT_ALL: '1',
+        PATH_INFO: pathInfo,
+        QUERY_STRING: query,
+        REQUEST_METHOD: req.method ?? 'GET',
+        CONTENT_TYPE: req.headers['content-type'] ?? '',
+        REMOTE_USER: decoded.split(':')[0] ?? 'x-access-token',
+      },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    req.pipe(cgi.stdin);
+    const chunks = [];
+    cgi.stdout.on('data', (c) => chunks.push(c));
+    cgi.on('close', () => {
+      const buf = Buffer.concat(chunks);
+      const sep = buf.indexOf('\r\n\r\n');
+      const headerText = (sep >= 0 ? buf.subarray(0, sep) : buf).toString('utf8');
+      const body = sep >= 0 ? buf.subarray(sep + 4) : Buffer.alloc(0);
+      let status = 200;
+      const headers = {};
+      for (const line of headerText.split('\r\n')) {
+        const idx = line.indexOf(':');
+        if (idx < 0) continue;
+        const k = line.slice(0, idx).trim();
+        const v = line.slice(idx + 1).trim();
+        if (k.toLowerCase() === 'status') status = Number(v.split(' ')[0]) || 200;
+        else headers[k] = v;
+      }
+      res.writeHead(status, headers).end(body);
+    });
+  });
+  server.on('connection', (s) => { sockets.add(s); s.on('close', () => sockets.delete(s)); });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => { server.close(); for (const s of sockets) s.destroy(); });
+  const host = `127.0.0.1:${server.address().port}`;
+
+  // Fake ssh resolves gh-test to 127.0.0.1 for -G, and serves git-upload-pack from bare for the host checkout's fetch.
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'ssh'), `#!/bin/sh
+if [ "$1" = '-G' ]; then
+  shift
+  if [ "$1" = '-p' ]; then shift 2; fi
+  [ "$1" = '--' ] || exit 2
+  case "$2" in gh-test|*@gh-test) echo 'hostname 127.0.0.1' ;; *) echo "hostname $2" ;; esac
+  exit 0
+fi
+exec /usr/bin/git upload-pack '${bare}'
+`, { mode: 0o755 });
+  // Fake gh answers `gh auth git-credential get` with the job token from GH_ENTERPRISE_TOKEN.
+  const gh = join(bin, 'gh');
+  writeFileSync(gh, `#!/bin/sh
+if [ "$1 $2 $3" = 'auth git-credential get' ]; then
+  cat >/dev/null
+  printf 'protocol=https\\nhost=%s\\nusername=x-access-token\\npassword=%s\\n' "$GH_HOST" "$GH_ENTERPRISE_TOKEN"
+  exit 0
+fi
+exit 1
+`, { mode: 0o755 });
+
+  const prevPath = process.env.PATH;
+  const prevGhHost = process.env.GH_HOST;
+  process.env.PATH = `${bin}:${prevPath ?? ''}`;
+  process.env.GH_HOST = host;
+  t.after(() => {
+    process.env.PATH = prevPath;
+    if (prevGhHost === undefined) delete process.env.GH_HOST; else process.env.GH_HOST = prevGhHost;
+  });
+
+  const { startJob } = await import('../providers/session/plain.mts');
+  const state = join(root, 'state');
+  const brief = join(root, 'brief.md');
+  writeFileSync(brief, 'brief\n');
+  let started;
+  startJob(
+    ['--repo', hostClone, '--branch', 'feat-alias', '--base', 'main', '--brief-file', brief, '--agent', 'claude', '--permission-mode', 'auto'],
+    join(state, 'cedarloom', 'session', 'plain'),
+    [],
+    (s) => { started = s; },
+    [],
+    () => ({ clone: true, provider: 'github' }),
+  );
+  // The host clone keeps its SSH alias; the job clone gets the provider's HTTPS clone URL.
+  assert.equal(gitAt(hostClone)('remote', 'get-url', 'origin').toString().trim(), 'gh-test:acme/widgets.git');
+  assert.equal(gitAt(started.worktree)('remote', 'get-url', 'origin').toString().trim(), `https://${host}/acme/widgets.git`);
+
+  // Push a commit from the job clone using srt.wrap's exact GIT_CONFIG_* credential helper and job token (no ~/.ssh).
+  const fake = fakeSrt(join(root, 'srt'), '0.0.83');
+  const cli = join(bin, 'claude');
+  writeFileSync(cli, '#!/bin/sh\n', { mode: 0o755 });
+  mkdirSync(join(started.dir, 'signing'), { recursive: true });
+  writeFileSync(join(started.dir, 'signing', 'key'), 'key\n', { mode: 0o400 });
+  const srtTemp = MAC ? join(started.dir, 'srt') : srtTempOf(started.job);
+  t.after(() => rmSync(srtTemp, { recursive: true, force: true }));
+  const configHome = join(root, 'config');
+  mkdirSync(join(configHome, 'cedarloom'), { recursive: true });
+  const wrapped = srt.wrap(
+    { file: cli, args: [], env: { PATH: `${bin}:/usr/bin:/bin`, GH_HOST: host } },
+    { dir: started.dir, worktree: started.worktree, plugin: PLUGIN, plugins: [], read: [], configHome, domains: ['example.org'], program: fake.cli, git: { gh, name: 'Owner', email: 'owner@example.com' } },
+    { ...WRAP_TOKENS, providers: { github: MINTED } },
+  );
+  writeFileSync(join(started.worktree, 'change.txt'), 'pushed via https\n');
+  gitAt(started.worktree)('add', 'change.txt');
+  gitAt(started.worktree)('-c', 'user.name=Owner', '-c', 'user.email=owner@example.com', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'alias push');
+  const pushedSha = gitAt(started.worktree)('rev-parse', 'HEAD').toString().trim();
+  const push = await new Promise((resolve) => {
+    const child = spawn('/usr/bin/git', ['-C', started.worktree, '-c', `http.sslCAInfo=${join(tls, 'cert.pem')}`, 'push', 'origin', 'HEAD:refs/heads/feat-alias'], {
+      env: { ...wrapped.env, PATH: `${bin}:/usr/bin:/bin` },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stderr = '';
+    child.stderr.on('data', (b) => { stderr += b; });
+    child.on('close', (status) => resolve({ status, stderr }));
+  });
+  assert.equal(push.status, 0, push.stderr);
+  assert.ok(authSeen.includes(`x-access-token:${MINTED}`), JSON.stringify(authSeen));
+  assert.equal(gitAt(bare)('rev-parse', 'refs/heads/feat-alias').toString().trim(), pushedSha);
+});
+
 test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\'s settings file, the plugin folders and an env allowlist', (t) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'sandbox-')));
   const clone = clonedRepo(root);
