@@ -7,11 +7,12 @@ export interface VendorUsage {
   tone: 'ok' | 'near' | 'limited';
   /** When the first account is free again, by the resets of its windows at their lines; null unless limited or unknown. */
   until: string | null;
+  /** Every account, the most room first. */
   accounts: AccountUsage[];
 }
 
-// The room an account has left: the smaller gap of its two windows to their lines.
-const room = ({ fiveHour, sevenDay }: AccountUsage): number =>
+/** The room an account has left: the smaller gap of its two windows to their lines; none at or past a line. */
+export const room = ({ fiveHour, sevenDay }: AccountUsage): number =>
   Math.min(fiveHour.line - fiveHour.pct, sevenDay.line - sevenDay.pct);
 
 // When the first account is free again: the later reset of its windows at their lines; null where none is known. Each
@@ -28,8 +29,8 @@ const freeAt = (accounts: readonly AccountUsage[]): string | null => {
 export const vendorUsage = (report: UsageReport, nearPoints: number, now: number): VendorUsage[] => {
   const meters = usageMeters(report, nearPoints, now);
   return report.agents.flatMap(({ agent }) => {
-    const accounts = meters.filter((meter) => meter.agent === agent);
-    const best = accounts.toSorted((a, b) => room(b) - room(a))[0];
+    const accounts = meters.filter((meter) => meter.agent === agent).toSorted((a, b) => room(b) - room(a));
+    const best = accounts[0];
     if (best === undefined) return [];
     let tone: VendorUsage['tone'] = 'ok';
     if (room(best) <= 0) tone = 'limited';

@@ -1180,6 +1180,18 @@ msgid "ui.usage.value"
 msgstr "{pct} %, Linie {line} %"
 
 #. js-lingui-explicit-id
+msgid "ui.usage.account"
+msgstr "Konto {account}"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.window"
+msgstr "{window, select, fiveHour {5 h} other {7 T}}"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.tag"
+msgstr "{tag, select, active {Aktiv} other {An der Linie}}"
+
+#. js-lingui-explicit-id
 msgid "ui.usage.resets"
 msgstr "{when, select, null {Keine Nutzung in diesem Fenster} other {Setzt {when} zurück}}"
 

@@ -16,6 +16,7 @@ import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { OwnerRepoList } from './owner-list.tsx';
 import { clockText } from './task-format.ts';
+import { type ShownVendor, USAGE_TONE, UsageCard } from './usage-card.tsx';
 import { useUsage } from './usage-lines.tsx';
 import { type VendorUsage, vendorUsage } from './vendor-usage.ts';
 import type { WatchedRepos } from './watched-repos.ts';
@@ -139,6 +140,9 @@ const WatcherHint = ({ client, watched }: { client: Api; watched: WatchedRepos }
   );
 };
 
+// Agent names are proper nouns in every language.
+const nameOf = (agent: string): string => `${agent.charAt(0).toUpperCase()}${agent.slice(1)}`;
+
 // The free state's argument: no while the agent may run, near close to a line, else its reset time, or limited
 // without one.
 const untilOf = (tone: VendorUsage['tone'], until: string | null, now: number): string => {
@@ -146,47 +150,59 @@ const untilOf = (tone: VendorUsage['tone'], until: string | null, now: number): 
   return until === null ? 'limited' : clockText(until, now);
 };
 
-/** Each agent's usage gauge; its tooltip lists every account. */
-const UsageGauges = ({ client }: { client: Api }): ReactNode => {
+// Agents by their tone, the most constrained first.
+const RANK: Record<VendorUsage['tone'], number> = { limited: 0, near: 1, ok: 2 };
+
+/**
+ * One usage chip of a fixed width for every agent: the most constrained agent, the first on a tie; its tooltip holds a
+ * section per agent, and screen readers hear each agent's state and its accounts' use.
+ */
+const UsageGauge = ({ client }: { client: Api }): ReactNode => {
   const now = useNow();
   const usage = dataOf(useUsage(client).answered);
   const thresholds = dataOf(useAnswer(['thresholds'], () => client.GET('/api/thresholds')).answered);
-  if (usage === null || thresholds === null) return null;
-  return vendorUsage(usage, thresholds.usageNearPoints, now).map(({ agent, best, tone, until, accounts }) => {
-    // Agent names are proper nouns in every language.
-    const name = `${agent.charAt(0).toUpperCase()}${agent.slice(1)}`;
-    const shown = IN_NUMBERS.has(agent)
-      ? text('ui.top.usage', { name, five: best.fiveHour.pct, week: best.sevenDay.pct })
-      : text('ui.top.free', { name, until: untilOf(tone, until, now) });
-    const lines = accounts.flatMap(({ account, fiveHour, sevenDay }) =>
+  const vendors: ShownVendor[] =
+    usage === null || thresholds === null
+      ? []
+      : vendorUsage(usage, thresholds.usageNearPoints, now).map((vendor) =>
+          Object.assign(vendor, {
+            state: text('ui.top.free', { name: nameOf(vendor.agent), until: untilOf(vendor.tone, vendor.until, now) }),
+            numbers: IN_NUMBERS.has(vendor.agent),
+          }),
+        );
+  const shown = vendors.toSorted((a, b) => RANK[a.tone] - RANK[b.tone])[0];
+  if (shown === undefined) return <span className="top-usage" aria-hidden />;
+  const { agent, best, tone, state, numbers } = shown;
+  const lines = vendors.flatMap((vendor) => [
+    vendor.state,
+    ...vendor.accounts.flatMap(({ account, fiveHour, sevenDay }) =>
       (['fiveHour', 'sevenDay'] as const).map((window) => {
         const { pct, line } = window === 'fiveHour' ? fiveHour : sevenDay;
-        return `${text('ui.usage.meter', { agent, account, window })}: ${text('ui.usage.value', { pct, line })}`;
+        return `${text('ui.usage.meter', { agent: vendor.agent, account, window })}: ${text('ui.usage.value', { pct, line })}`;
       }),
-    );
-    const details = (
-      <Stack gap={2}>
-        {lines.map((line) => (
-          <Text key={line} size="xs">
-            {line}
-          </Text>
-        ))}
-      </Stack>
-    );
-    return (
-      <Tooltip key={agent} label={details} multiline w={300} position="bottom-end" events={FOCUS_TOO}>
-        <Link
-          to="/cost"
-          search={{ tab: 'usage' }}
-          className="top-usage"
-          data-tone={{ ok: 'ok', near: 'warn', limited: 'bad' }[tone]}
-        >
-          {shown}
-          <VisuallyHidden>{details}</VisuallyHidden>
-        </Link>
-      </Tooltip>
-    );
-  });
+    ),
+  ]);
+  return (
+    <Tooltip
+      label={<UsageCard vendors={vendors} />}
+      multiline
+      w={480}
+      position="bottom-end"
+      events={FOCUS_TOO}
+      classNames={{ tooltip: 'usage-card' }}
+    >
+      <Link to="/cost" search={{ tab: 'usage' }} className="top-usage" data-tone={USAGE_TONE[tone]}>
+        {numbers
+          ? text('ui.top.usage', { name: nameOf(agent), five: best.fiveHour.pct, week: best.sevenDay.pct })
+          : state}
+        <VisuallyHidden>
+          {lines.map((line) => (
+            <span key={line}>{`${line}. `}</span>
+          ))}
+        </VisuallyHidden>
+      </Link>
+    </Tooltip>
+  );
 };
 
 // The Inbox at a glance: summary and Open inbox, problem cards, group tiles, repositories by owner, failed reads last.
@@ -293,7 +309,7 @@ export const TopBar = ({
     <WatcherHint client={client} watched={watched} />
     <BypassBanner client={client} />
     <div className="top-usages">
-      <UsageGauges client={client} />
+      <UsageGauge client={client} />
     </div>
     <button
       type="button"

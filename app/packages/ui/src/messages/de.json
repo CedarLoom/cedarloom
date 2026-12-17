@@ -2245,6 +2245,7 @@
     ],
     "ui.uptime.tile": [["tile", "select", { "down": ["Ausfallzeit"], "restarts": ["Neustarts"], "other": [["tile"]] }]],
     "ui.uptime.title": ["Läufe des Watchers, letzte 7 Tage"],
+    "ui.usage.account": ["Konto ", ["account"]],
     "ui.usage.ago": [["hours", "plural", { "0": ["jetzt"], "other": ["vor ", "#", " Std."] }]],
     "ui.usage.calls-sort": [
       [
@@ -2290,6 +2291,7 @@
     "ui.usage.since": [
       "Das Diagramm enthält die Messwerte, die diese App gelesen hat, während Home oder Health offen war."
     ],
+    "ui.usage.tag": [["tag", "select", { "active": ["Aktiv"], "other": ["An der Linie"] }]],
     "ui.usage.tile": [
       [
         "tile",
@@ -2307,6 +2309,7 @@
     ],
     "ui.usage.title": ["Nutzung gegen die Linien"],
     "ui.usage.value": [["pct"], " %, Linie ", ["line"], " %"],
+    "ui.usage.window": [["window", "select", { "fiveHour": ["5 h"], "other": ["7 T"] }]],
     "ui.view": [
       [
         "view",

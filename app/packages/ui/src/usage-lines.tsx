@@ -20,8 +20,8 @@ const HOURS = 24;
 /** Readings further apart than this many hours left a gap nobody read, where a chart's line breaks. */
 export const GAP_HOURS = 0.5;
 
-// When a window resets, as how long until then, with the time itself on hover and for screen readers.
-const Resets = ({ at }: { at: string | null }): ReactNode => {
+/** When a window resets, as how long until then, with the time itself on hover and for screen readers. */
+export const Resets = ({ at }: { at: string | null }): ReactNode => {
   const now = useNow();
   if (at === null) return text('ui.usage.resets', { when: null });
   const absolute = timeText(at);
@@ -33,27 +33,31 @@ const Resets = ({ at }: { at: string | null }): ReactNode => {
   );
 };
 
-// An account's use of a window as a meter up to 100 percent with a tick at its line, amber once near it; its use, line
-// and reset beside it.
-const UsageBar = ({ label, meter: { pct, line, resetsAt, near } }: { label: string; meter: UsageMeter }): ReactNode => {
-  const value = text('ui.usage.value', { pct, line });
+/** An account's use of a window as a meter up to 100 percent with a tick at its line, amber once near it. */
+export const UsageBar = ({ label, meter: { pct, line, near } }: { label: string; meter: UsageMeter }): ReactNode => (
+  <div
+    className="usage-bar"
+    role="meter"
+    aria-label={label}
+    aria-valuemin={0}
+    aria-valuemax={100}
+    aria-valuenow={Math.min(pct, 100)}
+    aria-valuetext={text('ui.usage.value', { pct, line })}
+    data-near={near}
+  >
+    <div className="usage-bar-fill" style={{ width: `${String(Math.min(pct, 100))}%` }} />
+    <div className="usage-bar-line" style={{ left: `${String(Math.min(line, 100))}%` }} />
+  </div>
+);
+
+// The meter with its use, line and reset beside it.
+const UsageWindow = ({ label, meter }: { label: string; meter: UsageMeter }): ReactNode => {
+  const { pct, line, resetsAt } = meter;
   return (
     <Group gap="xs" wrap="nowrap">
-      <div
-        className="usage-bar"
-        role="meter"
-        aria-label={label}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.min(pct, 100)}
-        aria-valuetext={value}
-        data-near={near}
-      >
-        <div className="usage-bar-fill" style={{ width: `${String(Math.min(pct, 100))}%` }} />
-        <div className="usage-bar-line" style={{ left: `${String(Math.min(line, 100))}%` }} />
-      </div>
+      <UsageBar label={label} meter={meter} />
       <Stack gap={0}>
-        <Text size="sm">{value}</Text>
+        <Text size="sm">{text('ui.usage.value', { pct, line })}</Text>
         <Text size="xs" c="dimmed">
           <Resets at={resetsAt} />
         </Text>
@@ -70,8 +74,8 @@ const Meters = ({ accounts }: { accounts: readonly AccountUsage[] }): ReactNode 
       `${agent} ${String(account)}`,
       agent,
       String(account),
-      <UsageBar label={text('ui.usage.meter', { agent, account, window: 'fiveHour' })} meter={fiveHour} />,
-      <UsageBar label={text('ui.usage.meter', { agent, account, window: 'sevenDay' })} meter={sevenDay} />,
+      <UsageWindow label={text('ui.usage.meter', { agent, account, window: 'fiveHour' })} meter={fiveHour} />,
+      <UsageWindow label={text('ui.usage.meter', { agent, account, window: 'sevenDay' })} meter={sevenDay} />,
     ])}
   />
 );

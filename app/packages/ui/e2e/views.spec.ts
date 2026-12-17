@@ -638,12 +638,37 @@ const limitedUsage = {
   past: [],
 };
 
+test.describe('the usage chip in UTC', () => {
+  test.use({ timezoneId: 'UTC' });
+
+  test('the top bar has one usage chip for every agent, whose card meters each account', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+    await changesWith(page, { ...machine, ...dashboards, 'GET /api/usage': () => [200, limitedUsage] }, '/');
+    const bar = page.getByRole('region', { name: 'Status' });
+    // The chip names the most constrained agent; its card meters each account of Claude, its section after Codex's.
+    const usageChip = bar.getByRole('link', { name: /^Codex limited until 7:30 AM/ });
+    await expect(usageChip).toHaveAttribute('href', '/cost?tab=usage');
+    await expect(usageChip).toHaveAttribute('data-tone', 'bad');
+    await expect(usageChip).toContainText(/Claude OK.*40%, line 95%.*60%, line 95%.*Codex.*97%, line 95%/);
+    await usageChip.focus();
+    const card = page.getByRole('tooltip');
+    await expect(card.getByRole('meter', { name: 'claude account 1: 5-hour use' })).toHaveAttribute(
+      'aria-valuetext',
+      '40%, line 95%',
+    );
+    await expect(card.getByRole('meter', { name: 'claude account 1: 7-day use' })).toHaveAttribute(
+      'aria-valuetext',
+      '60%, line 95%',
+    );
+    await expect(card).toContainText(/Claude OK.*Codex limited until 7:30 AM/);
+    await accessibleInBoth(page);
+  });
+});
+
 test.describe('in UTC', () => {
   test.use({ timezoneId: 'UTC' });
 
-  test('the top bar shows the watcher, the usage of each agent and what waits for you on every view', async ({
-    page,
-  }) => {
+  test('the top bar shows the watcher and what waits for you on every view', async ({ page }) => {
     await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
     await changesWith(
       page,
@@ -661,10 +686,6 @@ test.describe('in UTC', () => {
     await expect(watcher).toHaveAttribute('data-tone', 'warn');
     await expect(watcher).toContainText('disk');
     await expect(page.locator('#overview-watcher')).toContainText(/disk.*12 GiB.*20 GiB/);
-    await expect(bar.getByRole('link', { name: /Claude.*40%.*60%/ })).toHaveAttribute('href', '/cost?tab=usage');
-    const codex = bar.getByRole('link', { name: /Codex.*7:30 AM/ });
-    await expect(codex).toHaveAttribute('data-tone', 'bad');
-    await expect(codex).toContainText(/97%.*95%/);
     const bell = bar.getByRole('button', { name: /^5 / });
     await expect(bell).toHaveText('5');
     await expect(page.getByRole('link', { name: 'Inbox 5' })).toBeVisible();

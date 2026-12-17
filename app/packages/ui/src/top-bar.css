@@ -41,19 +41,19 @@
   background: var(--cl-ink-2);
 }
 
-.top-watcher[data-tone="ok"] .top-dot {
+[data-tone="ok"] > .top-dot {
   background: var(--cl-success);
 }
 
-.top-watcher[data-tone="warn"] .top-dot {
+[data-tone="warn"] > .top-dot {
   background: var(--cl-warn-line);
 }
 
-.top-watcher[data-tone="bad"] .top-dot {
+[data-tone="bad"] > .top-dot {
   background: var(--cl-danger-text);
 }
 
-/* The gauges scroll where the bar is narrow, so the bell stays in view. */
+/* The usage chip scrolls where the bar is narrow, so the bell stays in view. */
 .top-usages {
   display: flex;
   flex: 0 1 auto;
@@ -70,6 +70,12 @@
   padding: 0 var(--cl-space-xs);
   border: 1px solid var(--cl-line);
   color: var(--cl-ink-2);
+}
+
+/* The chip's place while no usage shows: its width without its outline. */
+.top-usage:empty {
+  border-color: transparent;
+  pointer-events: none;
 }
 
 .top-usage[data-tone="warn"] {

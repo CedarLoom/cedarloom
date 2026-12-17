@@ -479,6 +479,7 @@ export const MESSAGE_IDS = [
   'ui.uptime.state',
   'ui.uptime.tile',
   'ui.uptime.title',
+  'ui.usage.account',
   'ui.usage.ago',
   'ui.usage.calls-sort',
   'ui.usage.chart',
@@ -491,9 +492,11 @@ export const MESSAGE_IDS = [
   'ui.usage.section',
   'ui.usage.series',
   'ui.usage.since',
+  'ui.usage.tag',
   'ui.usage.tile',
   'ui.usage.title',
   'ui.usage.value',
+  'ui.usage.window',
   'ui.view',
   'ui.view.failed',
   'ui.work',
@@ -978,6 +981,7 @@ export interface MessagePlaceholders {
   'ui.uptime.state': 'state';
   'ui.uptime.tile': 'tile';
   'ui.uptime.title': never;
+  'ui.usage.account': 'account';
   'ui.usage.ago': 'hours';
   'ui.usage.calls-sort': 'sort';
   'ui.usage.chart': never;
@@ -990,9 +994,11 @@ export interface MessagePlaceholders {
   'ui.usage.section': 'section';
   'ui.usage.series': 'account' | 'agent';
   'ui.usage.since': never;
+  'ui.usage.tag': 'tag';
   'ui.usage.tile': 'tile';
   'ui.usage.title': never;
   'ui.usage.value': 'line' | 'pct';
+  'ui.usage.window': 'window';
   'ui.view': 'view';
   'ui.view.failed': never;
   'ui.work': 'key' | 'work';

@@ -966,13 +966,14 @@ const logs = {
 const HALF_HOUR = 30 * MINUTE;
 const DAY = 24 * 60;
 
-// The 5-hour use of two accounts every half hour of the last day, each climbing through its window until it resets.
+// The 5-hour use of three accounts every half hour of the last day, each climbing through its window until it resets.
 const usagePast = Array.from({ length: 48 }, (_, index) => ({
   agent: 'claude',
   at: iso(NOW.getTime() - (47 - index) * HALF_HOUR - 4 * MINUTE),
   fiveHour: [
     { account: 1, pct: ((index + 5) * 7) % 80 },
     { account: 2, pct: ((index + 9) * 3) % 45 },
+    { account: 3, pct: ((index + 2) * 2) % 30 },
   ],
 }));
 
@@ -983,13 +984,19 @@ const usageAccount = (account: number, fiveHour: number, sevenDay: number) => ({
   lines: { fiveHour: 90, weekly: 95 },
 });
 
+// Claude with a third account at its 7-day line; three more agents, which show whether they may run.
 const usage = {
   agents: [
     {
       agent: 'claude',
       readAt: usagePast.at(-1)?.at,
-      accounts: [usageAccount(1, 44, 62), usageAccount(2, 33, 38)],
+      accounts: [usageAccount(1, 44, 62), usageAccount(2, 33, 38), usageAccount(3, 12, 97)],
     },
+    ...['codex', 'antigravity', 'opencode'].map((agent, index) => ({
+      agent,
+      readAt: usagePast.at(-1)?.at,
+      accounts: [usageAccount(1, 20 + index * 15, 30 + index * 10)],
+    })),
   ],
   past: usagePast,
 };
