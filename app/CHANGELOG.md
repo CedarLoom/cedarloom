@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.19.0](https://github.com/CedarLoom/app/compare/v0.18.0...v0.19.0) (2026-12-17)
+
+
+### Features
+
+* **ui:** apply structured config compare set targets on the Settings Config tab ([#456](https://github.com/CedarLoom/app/issues/456)) ([e222b3f](https://github.com/CedarLoom/app/commit/e222b3f63807d303c212b03c4828a3178ad1787c))
+* **ui:** rank command palette entries with fuzzy match, recent picks and groups ([#468](https://github.com/CedarLoom/app/issues/468)) ([0ad25f1](https://github.com/CedarLoom/app/commit/0ad25f1aa76b3a46a70f63dce7b17f6402b041bb))
+* **ui:** redesign the Inbox drawer with problem cards, count tiles and aligned repository counts ([#466](https://github.com/CedarLoom/app/issues/466)) ([862d4e7](https://github.com/CedarLoom/app/commit/862d4e78e6c31363290de465f29ce01971900999))
+* **ui:** show only the notice while a page's feature is off ([#463](https://github.com/CedarLoom/app/issues/463)) ([cb5903d](https://github.com/CedarLoom/app/commit/cb5903def25d9ac6d657b868a5f540fb3d720164))
+
+
+### Bug fixes
+
+* **ui:** pin sidebar footer, scroll nav area, and simplify GitHub link ([#465](https://github.com/CedarLoom/app/issues/465)) ([94aa7fe](https://github.com/CedarLoom/app/commit/94aa7fe948f38802e6cb756cf9107d47ee156bc5))
+* **ui:** rank a palette query's run of letters above letters strewn over words ([#482](https://github.com/CedarLoom/app/issues/482)) ([24646c6](https://github.com/CedarLoom/app/commit/24646c6b0b7a89d8dd6956650c996db53859dec6))
+
 ## [0.18.0](https://github.com/CedarLoom/app/compare/v0.17.0...v0.18.0) (2026-12-17)
 
 
