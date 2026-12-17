@@ -795,8 +795,8 @@ function hasFixPreDominanceBypass(
         if (outcome === 'ok' && isGuaranteedNonFixWriter(step)) {
           nextToken = `i:${nextId}`;
         } else if (isWorkspaceWriter(step)) {
-          // A failing or non-guaranteed writing parallel step may have modified the workspace, invalidating earlier review freshness.
-          nextToken = 'none';
+          // Invalidate earlier review/fanOut freshness while preserving a guaranteed prior write (if any).
+          nextToken = token === 'none' ? 'none' : `i:${nextId}`;
         }
       } else if (isGuaranteedNonFixWriter(step)) {
         // Any intervening non-fix write invalidates earlier fanOut/checkpoint freshness and sets a new boundary.

@@ -1,7 +1,7 @@
 // Runtime execution engine for flow templates with parallel branches, multi-agent fan-out, merge steps, and worker-limit accounting.
-import { existsSync, lstatSync, mkdtempSync, readlinkSync, realpathSync, rmSync } from 'node:fs';
+import { lstatSync, mkdtempSync, readlinkSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, resolve, sep } from 'node:path';
+import { isAbsolute, join, parse, sep } from 'node:path';
 import {
   BRANCH_SUCCESS_OUTCOMES,
   FlowAccessError,
@@ -188,56 +188,97 @@ function assertMergeOutcome(stepId: string, raw: unknown): MergeOutcome {
   return { ...base, ...(selectedIndex !== undefined ? { selectedIndex } : {}) };
 }
 
-// Canonicalizes a workspace path (using realpathSync.native for OS canonical casing, and following dangling symlinks
-// via lstatSync/readlinkSync against the resolved parent directory up to MAX_SYMLINK_HOPS).
+function splitPathSegments(p: string): { root: string; segments: string[] } {
+  const parsed = parse(p);
+  const rest = p.slice(parsed.root.length);
+  const segments = rest.split(/[\\/]+/).filter((s) => s.length > 0);
+  return { root: parsed.root, segments };
+}
+
+// Canonicalizes a workspace path in true left-to-right filesystem order: follows every existing or dangling symlink
+// before collapsing `..` segments, preserves OS canonical casing via realpathSync.native, and rejects symlink loops.
 function canonicalWorkspacePath(raw: unknown, stepId: string, index: number): string {
   if (typeof raw !== 'string' || raw.trim().length === 0) {
     throw new FlowValidationError(`step ${stepId}: fanOut target ${index} workspace must be a non-empty path`);
   }
-  let cur = resolve(raw);
-  for (let hops = 0; ; hops++) {
-    if (existsSync(cur)) {
-      try {
-        return realpathSync.native(cur);
-      } catch (e) {
-        if ((e as NodeJS.ErrnoException).code === 'ELOOP') {
-          throw new FlowValidationError(`step ${stepId}: fanOut target ${index} workspace symlink loop`);
-        }
-        throw e;
-      }
-    }
-    // Resolve any dangling symlink at `cur` or along its missing suffix before falling back to the deepest existing ancestor.
-    const tail: string[] = [];
-    let probe = cur;
-    let followedLink: string | null = null;
-    for (;;) {
-      try {
-        const st = lstatSync(probe);
-        if (st.isSymbolicLink()) {
-          if (hops >= MAX_SYMLINK_HOPS) {
-            throw new FlowValidationError(`step ${stepId}: fanOut target ${index} workspace symlink loop`);
-          }
-          const realParent = realpathSync.native(dirname(probe));
-          const linkTarget = resolve(realParent, readlinkSync(probe));
-          followedLink = tail.length > 0 ? join(linkTarget, ...tail) : linkTarget;
-          break;
-        }
-        const realProbe = realpathSync.native(probe);
-        return tail.length > 0 ? join(realProbe, ...tail) : realProbe;
-      } catch (e) {
-        const code = (e as NodeJS.ErrnoException).code;
-        if (code === 'ELOOP') {
-          throw new FlowValidationError(`step ${stepId}: fanOut target ${index} workspace symlink loop`);
-        }
-        if (code !== 'ENOENT') throw e;
-      }
-      const parent = dirname(probe);
-      if (parent === probe) return cur;
-      tail.unshift(basename(probe));
-      probe = parent;
-    }
-    cur = followedLink;
+  let curRoot: string;
+  let resolvedSegs: string[];
+  const queue: string[] = [];
+
+  if (isAbsolute(raw)) {
+    const { root, segments } = splitPathSegments(raw);
+    curRoot = root;
+    resolvedSegs = [];
+    queue.push(...segments);
+  } else {
+    const cwd = realpathSync.native(process.cwd());
+    const { root, segments: cwdSegs } = splitPathSegments(cwd);
+    const { segments: relSegs } = splitPathSegments(raw);
+    curRoot = root;
+    resolvedSegs = [...cwdSegs];
+    queue.push(...relSegs);
   }
+
+  let hops = 0;
+  let missingPrefix = false;
+  while (queue.length > 0) {
+    const seg = queue.shift()!;
+    if (seg === '.') continue;
+    if (seg === '..') {
+      if (resolvedSegs.length > 0) resolvedSegs.pop();
+      if (missingPrefix) {
+        // Re-check whether the popped parent exists on disk.
+        const parentPath = resolvedSegs.length > 0 ? join(curRoot, ...resolvedSegs) : curRoot;
+        try {
+          lstatSync(parentPath);
+          missingPrefix = false;
+        } catch {
+          /* still missing */
+        }
+      }
+      continue;
+    }
+    resolvedSegs.push(seg);
+    if (missingPrefix) continue;
+    const candidate = join(curRoot, ...resolvedSegs);
+    try {
+      const st = lstatSync(candidate);
+      if (st.isSymbolicLink()) {
+        hops++;
+        if (hops > MAX_SYMLINK_HOPS) {
+          throw new FlowValidationError(`step ${stepId}: fanOut target ${index} workspace symlink loop`);
+        }
+        const linkTarget = readlinkSync(candidate);
+        if (isAbsolute(linkTarget)) {
+          const { root, segments } = splitPathSegments(linkTarget);
+          curRoot = root;
+          resolvedSegs = [];
+          queue.unshift(...segments);
+        } else {
+          resolvedSegs.pop();
+          const { segments } = splitPathSegments(linkTarget);
+          queue.unshift(...segments);
+        }
+        continue;
+      }
+      const nativePath = realpathSync.native(candidate);
+      const { root, segments } = splitPathSegments(nativePath);
+      curRoot = root;
+      resolvedSegs = segments;
+    } catch (e) {
+      if (e instanceof FlowValidationError) throw e;
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code === 'ELOOP') {
+        throw new FlowValidationError(`step ${stepId}: fanOut target ${index} workspace symlink loop`);
+      }
+      if (code === 'ENOENT' || code === 'ENOTDIR') {
+        missingPrefix = true;
+        continue;
+      }
+      throw e;
+    }
+  }
+  return resolvedSegs.length > 0 ? join(curRoot, ...resolvedSegs) : curRoot;
 }
 
 function workspaceComparisonKey(canonicalPath: string): string {

@@ -466,6 +466,25 @@ test('flow-fanout: handles partial/total/negative outcomes, fails closed on vali
     FlowValidationError,
   );
 
+  // Relative symlink target with `..` after a symlink hop (hop -> real/inner, link -> hop/../new) resolves in POSIX order.
+  symlinkSync(realInner, join(root, 'hop'));
+  symlinkSync('hop/../hop-target', join(root, 'hop-link'));
+  await assert.rejects(
+    () => executeFlow(fanOutPickBuildTemplate(), {
+      createWorkspace: (_step, _target, index) => (index === 0 ? join(root, 'real', 'hop-target') : join(root, 'hop-link')),
+      async runStep() {
+        return { outcome: 'ok' };
+      },
+      async runFanOutTarget() {
+        return { outcome: 'ok' };
+      },
+      async runMerge() {
+        return { outcome: 'ok', selectedIndex: 0 };
+      },
+    }),
+    FlowValidationError,
+  );
+
   // Ancestor symlink cycle (ELOOP) fails closed with FlowValidationError.
   const loopLink = join(root, 'loop');
   symlinkSync(loopLink, loopLink);

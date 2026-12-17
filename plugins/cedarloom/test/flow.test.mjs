@@ -1388,6 +1388,33 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
     }),
     FlowValidationError,
   );
+  // Valid recovery: build1 -> par(fail) -> fresh-rev -> fresh-sec -> fix -> post-rev -> post-sec -> gate -> done passes.
+  const validParallelRecovery = validateFlowTemplate({
+    schemaVersion: 1,
+    id: 'failed-parallel-fresh-review-fix',
+    name: 'Failed parallel recovery with fresh review',
+    description: 'Preserves build1 write guarantee across par.fail when fresh reviews run before fix.',
+    entry: 'build1',
+    steps: [
+      { id: 'build1', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'par' } },
+      {
+        id: 'par',
+        kind: 'parallel',
+        writeAccess: 'workspace',
+        branches: [failingWriteBranch, readOnlyBranch],
+        transitions: { ok: 'failed', fail: 'fresh-rev' },
+      },
+      { id: 'fresh-rev', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'fresh-sec' } },
+      { id: 'fresh-sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix' } },
+      { id: 'fix', kind: 'agent', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'post-rev' } },
+      { id: 'post-rev', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'post-sec' } },
+      { id: 'post-sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
+      { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done' } },
+      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+      { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+    ],
+  });
+  assert.equal(validParallelRecovery.id, 'failed-parallel-fresh-review-fix');
 
   // 12. Earlier passing gate cannot mask a later rejected owner gate shipping to done (at root OR inside a parallel branch).
   assert.throws(
