@@ -21,6 +21,9 @@ test('gate exit code: a gate that fails behind its output exits with its code an
   assert.equal(readFileSync(log, 'utf8'), 'PASS  lint\nFAIL  tests\ndone\n');
   assert.match(stdout, /^FAIL {2}tests$/m);
   assert.doesNotMatch(stdout, /PASS|done/);
+  // The log stays in the checkout for the watcher's run journal, out of commits.
+  assert.equal(readFileSync(join(repo, '.cedarloom', 'gate.log'), 'utf8'), 'PASS  lint\nFAIL  tests\ndone\n');
+  assert.equal(String(gitAt(repo)('status', '--porcelain', '--untracked-files=all')), '');
 });
 
 test('gate.before steps: each project flow.points.gate.before step runs before the gate on the changed files its pathspecs match', () => {
