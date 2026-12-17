@@ -75,6 +75,7 @@ test('kaizen: the measures of a window with merged, failed and stopped tasks and
     revertsByAgent: {},
     revertsByModel: {},
     runs: { tasks: 4, jobs: 6, tokensUnread: 1, withOwner: 1 },
+    flowPoints: {},
     window: { since: '2026-11-01T00:00:00.000Z', until: '2026-11-03T00:00:00.000Z' },
   });
 });
@@ -163,6 +164,7 @@ test('kaizen: an empty window prints zeros, no null', () => {
     revertsByAgent: {},
     revertsByModel: {},
     runs: { tasks: 0, jobs: 0, tokensUnread: 0, withOwner: 0 },
+    flowPoints: {},
     window: { since: '2026-11-01T00:00:00.000Z', until: '2026-11-03T00:00:00.000Z' },
   });
 });
