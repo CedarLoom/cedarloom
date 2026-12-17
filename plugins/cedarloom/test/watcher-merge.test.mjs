@@ -148,7 +148,7 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', resu
 `);
 writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'busy', sessionProvider: providerScript, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() }]));
 
-const { cycle } = await import('../watcher/cedarloom.mts');
+const { cycle, gateCommand } = await import('../watcher/cedarloom.mts');
 const { merge } = await import('../watcher/poll.mts');
 const { readJournal, reduceRun, runDir } = await import('../core/journal.mts');
 // The result of merging #7 at head abc while GitHub reads the head as current (with queue, enqueuing it at current), and the gh calls it made.
@@ -414,6 +414,30 @@ test('watcher merge: owner gate opened: a merge held at grade high opens one own
     const state = reduceRun('routine-10.gate', events);
     assert.deepEqual([state.repo, state.pr, Object.values(state.gates).map((g) => [g.status, g.headSha])], ['o/a', 10, [['open', head]]]);
   } finally { rmSync(runDir('routine-10.gate'), { recursive: true, force: true }); }
+});
+
+test('watcher merge: gate approve head: approve on the open owner gate appends gate.resolved, the next poll merges that head, and a moved head does not merge', () => {
+  holdsMain();
+  const head = tip('feat/7-x'), jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
+  const held = { files: A_TXT, grade: { body: risk(...ONE_WAY) } };
+  // #10's build worker ran in the srt sandbox, so it could not write the run journal.
+  writeFileSync(jobsFile, JSON.stringify([...JSON.parse(before), { job: 'boxed-10', sessionProvider: providerScript, repo: 'o/a', pr: 10, branch: 'feat/7-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true, sandbox: 'srt', role: { build: { candidates: [] }, risk: 'routine' } }]));
+  try {
+    gate([10], held);
+    writeFileSync(headFile, `${head}\n`);
+    assert.deepEqual(gateCommand(['approve', 'o/a#10']), { task: 'o/a#10', pr: 10, head, decision: 'approved' });
+    assert.deepEqual(readJournal('boxed-10.gate').events.filter((e) => e.event === 'gate.resolved').map((e) => [e.decision, e.headSha, e.authenticated]), [['approved', head, true]]);
+    const merged = gate([10], held);
+    assert.ok(merged.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith(`; the owner approved its gate at ${head} past merge grade high (merge risk lines high)`)), merged.lines.join('\n'));
+    // A new head is graded again: the approval of the old one does not carry.
+    git(origin, 'update-ref', 'refs/heads/feat/7-x', git(origin, 'commit-tree', `${head}^{tree}`, '-p', head, '-m', 'moved'));
+    const moved = gate([10], held);
+    assert.ok(moved.lines.includes('o/a#10: not merged, labelled cl:needs-human: merge grade high (merge risk lines high)'), moved.lines.join('\n'));
+  } finally {
+    git(origin, 'update-ref', 'refs/heads/feat/7-x', head);
+    writeFileSync(jobsFile, before);
+    rmSync(runDir('boxed-10.gate'), { recursive: true, force: true });
+  }
 });
 
 test('watcher merge: merge grade medium waits for hours: it merges inside mergeHours and waits outside them', () => {

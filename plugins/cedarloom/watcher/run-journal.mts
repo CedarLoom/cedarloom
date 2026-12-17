@@ -4,7 +4,7 @@
 // a take outlives the job it took. The journal records; it decides nothing, so a failed write is logged and the job goes on.
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { appendEvent, foldRunToIndexes, readJournal, recordArtifact, reduceRun, type StepOutcome } from '../core/journal.mts';
+import { appendEvent, foldRunToIndexes, readJournal, recordArtifact, reduceRun, type GateDecision, type StepOutcome } from '../core/journal.mts';
 import { RISKS, type PointStep, type Risk } from '../core/flow.mts';
 import { resolveConfig } from '../core/config.mts';
 import { hookFreeGit } from '../core/git.mts';
@@ -64,6 +64,18 @@ export function ownerGate(job: Job, pr: number, head: string, summary: string, j
     if (!events.length) appendEvent(runId, { event: 'run.started', repo: job.repo, template: TEMPLATE, risk: riskOf(job), issue: job.issue ?? null, pr, branch: job.branch, taskKeys: keysOf(job, jobs), jobId: job.job });
     appendEvent(runId, { event: 'gate.opened', gateId, kind: 'owner', headSha: head, summary });
   } catch (e) { log(`${job.repo}#${pr}: owner gate at ${head} not recorded: ${message(e)}`, 'warn'); }
+}
+
+// Why the owner gates of pull request pr of repo, at branch, are not the owner's alone, or null: a worker of the watcher on it that ran
+// outside a sandbox could write the run journal, a gate's decision too. A regenerate job runs no agent.
+export function unsandboxed(jobs: Job[], repo: string, pr: number, branch: string): string | null {
+  const open = jobs.find((j) => j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === undefined ? j.branch === branch : j.pr === pr) && !j.regenerate && (j.sandbox ?? 'none') === 'none');
+  return open ? `worker ${open.job} ran without a sandbox` : null;
+}
+// The decision on the owner gate of head in the gate run of job (gateRun), null while it is open or missing; an unreadable run throws.
+export function gateDecision(job: string, head: string): GateDecision | null {
+  const { events } = readJournal(gateRun(job));
+  return events.length ? reduceRun(gateRun(job), events).gates[`owner-${head}`]?.decision ?? null : null;
 }
 
 // A job's outcome as its step's.
