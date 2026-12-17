@@ -327,6 +327,7 @@ export const WatcherRuns = z.object({
   ),
 });
 export type WatcherRuns = z.infer<typeof WatcherRuns>;
+export const WatcherRunsResult = WatcherRuns.extend({ findings: z.array(Finding) });
 
 // The macOS memory pressure level, null where none is read.
 const Pressure = z.enum(['normal', 'warn', 'critical']).nullable();

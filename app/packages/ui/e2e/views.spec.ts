@@ -437,6 +437,7 @@ const watcherRuns = {
     { start: '2026-11-12T06:00:00.000Z', end: '2026-11-15T05:00:00.000Z', cause: 'signal SIGTERM' },
     { start: '2026-11-15T06:00:00.000Z', end: null, cause: null },
   ],
+  findings: [],
 };
 const dashboards: Answers = {
   'GET /api/doctor': () => [200, doctor],
@@ -1545,6 +1546,7 @@ test('health shows planned watcher stops in neutral style with their reason and 
       { start: '2026-11-15T06:00:00.000Z', end: '2026-11-16T04:00:00.000Z', cause: 'update', planned: true },
       { start: '2026-11-16T06:00:00.000Z', end: null, cause: null, planned: null },
     ],
+    findings: [],
   };
   await changesWith(page, { ...dashboards, 'GET /api/watcher/runs': () => [200, plannedRuns] }, '/health');
   const panel = page.getByRole('main');

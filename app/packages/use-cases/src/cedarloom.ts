@@ -139,10 +139,25 @@ const failed = (
 };
 
 // What a command printed on stdout and stderr, or why it did not run to exit code 0.
-const printed = async (exec: Exec, command: Command, args: readonly string[]): Promise<Opened<string>> => {
+// warns: exit code 1 with printed lines and only `warning:` lines on stderr is a read that warned about a part it did not read,
+// and its output stands.
+const printed = async (
+  exec: Exec,
+  command: Command,
+  args: readonly string[],
+  warns = false,
+): Promise<Opened<string>> => {
   const done = await exec(command, args);
   if (done === null) return { ok: false, refusal: { code: 'command.missing', params: { command } } };
-  if (done.exitCode !== 0) return failed(command, args, done);
+  const warned =
+    warns &&
+    done.exitCode === 1 &&
+    done.stdout !== '' &&
+    done.stderr
+      .split('\n')
+      .filter(Boolean)
+      .every((line) => line.startsWith('warning: '));
+  if (done.exitCode !== 0 && !warned) return failed(command, args, done);
   return { ok: true, value: `${done.stdout}${done.stderr}` };
 };
 
@@ -946,9 +961,12 @@ export const setupChecks = async (exec: Exec): Promise<Opened<SetupChecks>> => {
 export const usageReport = (exec: Exec): Promise<Opened<UsageReport>> =>
   whole(exec, 'cedarloom', ['usage', '--json'], UsageReport);
 
-/** Whether the watcher runs, since when, and its runs of the last 7 days, from `cedarloom status --json`. */
-export const watcherRuns = (exec: Exec): Promise<Opened<WatcherRuns>> =>
-  whole(exec, 'cedarloom', ['status', '--json'], WatcherRuns);
+/**
+ * Whether the watcher runs, since when, and its runs of the last 7 days, from `cedarloom status --json`; a warning when
+ * it could not read a part.
+ */
+export const watcherRuns = (exec: Exec): Promise<Opened<WatcherRuns & { findings: Finding[] }>> =>
+  partial(exec, ['status', '--json'], WatcherRuns);
 
 /** What CedarLoom uses on the machine, in total and by component, from `cedarloom resources --json`. */
 export const resources = (exec: Exec): Promise<Opened<Resources>> =>
@@ -999,9 +1017,12 @@ const SearchedPulls = z.array(
 
 const WATCHER_STATE = { status: ['status'], logs: ['logs', '-n', '20'], list: ['list'] } as const;
 
-/** The watcher's status, its last 20 log lines or its workers and scheduled runs (`cedarloom list`), as cedarloom printed it. */
+/**
+ * The watcher's status, its last 20 log lines or its workers and scheduled runs (`cedarloom list`), as cedarloom printed
+ * it; a status that warned shows with its warning.
+ */
 export const watcherState = async (exec: Exec, part: keyof typeof WATCHER_STATE): Promise<Opened<CommandOutput>> => {
-  const done = await printed(exec, 'cedarloom', WATCHER_STATE[part]);
+  const done = await printed(exec, 'cedarloom', WATCHER_STATE[part], part === 'status');
   return done.ok ? { ok: true, value: { output: done.value } } : done;
 };
 

@@ -141,6 +141,7 @@ export {
   WatcherOverview,
   WatcherOverviewResult,
   WatcherRuns,
+  WatcherRunsResult,
 } from './cedarloom.ts';
 export { JsonValue } from './canonical-json.ts';
 export {

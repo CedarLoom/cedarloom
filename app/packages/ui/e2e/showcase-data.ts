@@ -29,7 +29,7 @@ import {
   UndoPreview,
   UsageResult,
   WatcherOverviewResult,
-  WatcherRuns,
+  WatcherRunsResult,
   BenchRuns,
 } from '@cedarloom/core';
 
@@ -1123,6 +1123,7 @@ const watcherRuns = {
     { start: minutesBefore(3 * DAY), end: minutesBefore(2 * DAY), cause: 'update', planned: true },
     { start: minutesBefore(2 * DAY - 1), end: null, cause: null, planned: null },
   ],
+  findings: [],
 };
 
 // The rubric scores, ranked causes and mishap log of the invented week up to NOW.
@@ -1303,7 +1304,7 @@ export const ANSWERS: Record<string, unknown> = {
   }),
   'GET /api/thresholds': AttentionThresholds.parse({ stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 }),
   'GET /api/usage': UsageResult.parse(usage),
-  'GET /api/watcher/runs': WatcherRuns.parse(watcherRuns),
+  'GET /api/watcher/runs': WatcherRunsResult.parse(watcherRuns),
   'GET /api/tasks': TaskList.parse({ tasks }),
   'GET /api/task-runs': taskRuns,
   // A text answer goes out as text/plain, as the server sends a text artifact.

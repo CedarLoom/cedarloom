@@ -6,6 +6,7 @@ import type { Api } from './api.ts';
 import { Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { Section } from './section.tsx';
+import { WithFindings } from './findings.tsx';
 import { durationText } from './task-format.ts';
 import { Tiles } from './tiles.tsx';
 import { useNow } from './when.tsx';
@@ -143,15 +144,17 @@ export const Uptime = ({ client }: { client: Api }): ReactNode => {
         {(status) => {
           const week = uptimeOf(status, now);
           return (
-            <>
-              <Tiles
-                tiles={[
-                  { name: text('ui.uptime.tile', { tile: 'down' }), value: durationText(week.down) },
-                  { name: text('ui.uptime.tile', { tile: 'restarts' }), value: String(week.restarts.length) },
-                ]}
-              />
-              <Band week={week} now={now} />
-            </>
+            <WithFindings findings={status.findings}>
+              <Stack gap="xs">
+                <Tiles
+                  tiles={[
+                    { name: text('ui.uptime.tile', { tile: 'down' }), value: durationText(week.down) },
+                    { name: text('ui.uptime.tile', { tile: 'restarts' }), value: String(week.restarts.length) },
+                  ]}
+                />
+                <Band week={week} now={now} />
+              </Stack>
+            </WithFindings>
           );
         }}
       </Shown>

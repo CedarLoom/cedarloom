@@ -75,7 +75,7 @@ import {
   usagePast,
   WatchedRepos,
   WatcherOverviewResult,
-  WatcherRuns,
+  WatcherRunsResult,
 } from '@cedarloom/core';
 import {
   agentRoleSet,
@@ -221,7 +221,7 @@ const BODIES = {
   fix: CliFix.meta({ id: 'CliFix' }),
   logs: LogRead.meta({ id: 'LogRead' }),
   usage: UsageResult.meta({ id: 'Usage' }),
-  runs: WatcherRuns.meta({ id: 'WatcherRuns' }),
+  runs: WatcherRunsResult.meta({ id: 'WatcherRuns' }),
   resources: Resources.meta({ id: 'Resources' }),
   resourcesPast: ResourcesPast.meta({ id: 'ResourcesPast' }),
   choices: ChoicesMade.meta({ id: 'ChoicesMade' }),

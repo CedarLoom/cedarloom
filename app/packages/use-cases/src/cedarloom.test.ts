@@ -329,6 +329,24 @@ describe('the watcher reads', () => {
   });
 });
 
+describe('the watcher status that warned', () => {
+  it('watcher status warned: its lines with exit code 1 show with the warning; without lines, or with an error line, it fails', async () => {
+    const warned = { exitCode: 1, stdout: 'watcher: running, process 4\n', stderr: 'warning: counts: gh failed\n' };
+    expect(await watcherState(fake({ 'cedarloom status': warned }).exec, 'status')).toEqual({
+      ok: true,
+      value: { output: 'watcher: running, process 4\nwarning: counts: gh failed\n' },
+    });
+    const none = { exitCode: 1, stdout: '', stderr: 'warning: counts: gh failed\n' };
+    expect((await watcherState(fake({ 'cedarloom status': none }).exec, 'status')).ok).toBe(false);
+    const crashed = {
+      exitCode: 1,
+      stdout: 'watcher: running, process 4\n',
+      stderr: 'cedarloom: plugin not readable\n',
+    };
+    expect((await watcherState(fake({ 'cedarloom status': crashed }).exec, 'status')).ok).toBe(false);
+  });
+});
+
 const LOGS = 'cedarloom logs --json --since 24h --level info -n 5001';
 
 // A warning `second` seconds into 2026-12-14.
@@ -1312,6 +1330,14 @@ describe('the usage and runs of the watcher', () => {
         params: { agent: 'claude', account: 2, window: 'fiveHour', pct: 93, line: 95, over: false },
       },
     ]);
+  });
+
+  it('watcher runs warned: status --json with exit code 1 gives its runs and a partial warning', async () => {
+    const read = await watcherRuns(fake({ 'cedarloom status --json': printed(recorded('status.json'), 1) }).exec);
+    expect(read.ok && read.value.findings).toEqual([
+      { code: 'command.partial', severity: 'warning', params: { command: 'cedarloom status --json', exitCode: 1 } },
+    ]);
+    expect(read.ok && read.value.runs).toHaveLength(2);
   });
 
   it('watcher runs: two runs give their band, the 48 seconds down between them and a restart row', async () => {
