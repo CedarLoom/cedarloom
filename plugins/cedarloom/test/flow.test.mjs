@@ -130,8 +130,9 @@ test('flow: flow-template.schema.json targets real plugin scripts and matches ru
   // Every schema gateKind and terminal outcome is accepted by validateFlowTemplate, and arbitrary/mutation scripts are refused.
   for (const gateKind of schema.$defs.gateStep.properties.gateKind.enum) {
     const g = canonicalDefaultTemplate({ id: `gate-${gateKind}` });
-    g.steps[5] = { ...g.steps[5], gateKind };
-    assert.equal(validateFlowTemplate(g, { layer: 'user' }).steps[5].gateKind, gateKind);
+    g.steps[5] = { ...g.steps[5], transitions: { ok: 'other-gate', fail: 'failed' } };
+    g.steps.push({ id: 'other-gate', kind: 'gate', writeAccess: 'read-only', gateKind, transitions: { ok: 'done', fail: 'failed' } });
+    assert.equal(validateFlowTemplate(g, { layer: 'user' }).steps.at(-1).gateKind, gateKind);
   }
   for (const outcome of schema.$defs.terminalStep.properties.outcome.enum) {
     const t = readOnlyTriageTemplate({ id: `term-${outcome}` });
@@ -1320,6 +1321,18 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
       FlowValidationError,
     );
   }
+
+  // An owner, review or spec gate is no changed-files check: a write behind it alone does not ship.
+  for (const gateKind of ['owner', 'review', 'spec']) {
+    const g = canonicalDefaultTemplate({ id: `only-${gateKind}-gate` });
+    g.steps[5] = { ...g.steps[5], gateKind };
+    assert.throws(() => validateFlowTemplate(g, { layer: 'project' }), /without a passing read-only gate step/);
+  }
+  // A rejecting owner is not overruled by a later checks gate.
+  const overruled = canonicalDefaultTemplate({ id: 'owner-overruled' });
+  overruled.steps[2] = { ...overruled.steps[2], transitions: { ok: 'owner', findings: 'fix' } };
+  overruled.steps.push({ id: 'owner', kind: 'gate', writeAccess: 'read-only', gateKind: 'owner', transitions: { approved: 'gate', rejected: 'gate' } });
+  assert.throws(() => validateFlowTemplate(overruled, { layer: 'project' }), /owner \(rejected path\) can reach a shipping terminal without a passing read-only owner gate step/);
 
   // 8. Aggregate steps (parallel / fanOut) refuse impossible transition keys or missing ok transition.
   assert.throws(

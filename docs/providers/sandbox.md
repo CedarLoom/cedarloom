@@ -265,7 +265,7 @@ An opt-in real-engine test in [container-engine.test.mjs](../../plugins/cedarloo
 
 - `container antigravity headless run` runs the job's runner as `start` hands it the job, without the start's probe, with the key as the worker's token, on a brief that has the worker commit one file. It passes when the CLI exits 0 and the commit is on the worker's branch.
 - In the container `XDG_CONFIG_HOME` is your user config folder, of which only CedarLoom's config files are mounted, read-only. The same test fails when the CLI changed anything else under that folder, by the engine's diff of the stopped container: a pass shows that the pinned CLI writes nothing there.
-- `container antigravity key stays private` then checks that the key is in no file of the job folder, whose `worker.log` and `output.jsonl` hold the run's log lines, nor in the worktree or any of its git objects. No failure message shows the key.
+- `container antigravity key stays private` then checks, whatever the CLI's exit once its container started, that the key is in no file of the job folder, whose `worker.log` and `output.jsonl` hold the run's log lines, nor in the worktree or any of its git objects. No failure message shows the key.
 
 Both tests skip without `CEDARLOOM_ENGINE_TEST`, which names the engine, or without the key in `CEDARLOOM_TEST_GEMINI_KEY`. Run them with the key of [Set them up](#set-them-up), step 4, read from its file so it stays out of your shell history. Set both on the command, never export them: under `CEDARLOOM_ENGINE_TEST` the test env leaves the engines and your config, data and temp folders as they are, which the other tests need isolated.
 
