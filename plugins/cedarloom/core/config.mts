@@ -916,14 +916,24 @@ const oneOf = (value: unknown, list: readonly string[], path: string) => (value 
 // The errors of a repository's ownerAsk at path: one of OWNER_ASK; bypass only at the user config's top level.
 const askErrors = (value: unknown, path: string) => (value === 'bypass' ? [`${path}: "bypass" is set only as the user config's top-level ownerAsk`] : oneOf(value, OWNER_ASK, path));
 
+// Why sandbox cannot hold the workers of session (unset: plain), or null where it can: every sandbox holds the plain provider's, and
+// srt the terminal provider's on Linux only, where bubblewrap gives the worker a terminal of its own; on macOS it would need srt's
+// allowPty, which opens every terminal of the user to the worker.
+export function sandboxSessionWhy(sandbox: string, session: string | undefined, platform: string = process.platform): string | null {
+  const name = session ?? 'plain';
+  if (sandbox === 'none' || name === 'plain') return null;
+  if (name === 'terminal' && sandbox === 'srt') return platform === 'linux' ? null : `srt holds a terminal session's worker on Linux only, as on ${platform} it would reach every terminal of the user: use session plain for a sandboxed worker there`;
+  return `${sandbox} runs the plain session provider's workers only${name === 'terminal' ? ', and the terminal one\'s under srt on Linux' : ''}`;
+}
+
 // The errors of a watch entry at path: only the keys allowed, a priority of PRIORITY, an ownerAsk of OWNER_ASK, enabled true or false,
 // a session provider, its limits, and a repository's path absolute.
 function watchEntryErrors(entry: unknown, path: string, allowed: string[], sandbox?: string): string[] {
   const bad = unknownKeys(entry, path, allowed);
   if (bad.length || !isObject(entry)) return bad;
   const sessionWhy = entry['session'] === undefined ? null : refusal('session', entry['session']);
-  const sandboxWhy = !sessionWhy && sandbox !== undefined && sandbox !== 'none' && entry['session'] !== undefined && entry['session'] !== 'plain'
-    ? `sandbox: ${sandbox} runs the plain session provider's workers only, and ${path}.session is ${shown(String(entry['session']))}` : null;
+  const why = !sessionWhy && sandbox !== undefined && entry['session'] !== undefined ? sandboxSessionWhy(sandbox, String(entry['session'])) : null;
+  const sandboxWhy = why ? `sandbox: ${why}, and ${path}.session is ${shown(String(entry['session']))}` : null;
   return [
     ...oneOf(entry['priority'], PRIORITY, `${path}.priority`),
     ...askErrors(entry['ownerAsk'], `${path}.ownerAsk`),
@@ -1018,12 +1028,14 @@ function userErrors(doc: unknown): string[] {
   // Extension store approval is verified where the provider runs, not during config load.
   const unknownSession = session === undefined ? null : refusal('session', session);
   if (unknownSession) found.push(unknownSession);
-  // A sandbox wraps the plain session provider's workers only; srt runs on macOS and Linux.
+  // A sandbox wraps the plain session provider's workers, srt the terminal one's on Linux too (sandboxSessionWhy); srt runs on macOS and
+  // Linux.
   const box = doc['sandbox'];
   const unknownBox = box === undefined ? null : refusal('sandbox', box);
   if (unknownBox) found.push(unknownBox);
   else if (box !== undefined && box !== 'none') {
-    if ((session ?? 'plain') !== 'plain') found.push(`sandbox: ${box as string} runs the plain session provider's workers only, and session is ${shown(String(session))}`);
+    const why = sandboxSessionWhy(box as string, session === undefined ? undefined : String(session));
+    if (why) found.push(`sandbox: ${why}, and session is ${shown(String(session))}`);
     if (box === 'srt' && process.platform !== 'darwin' && process.platform !== 'linux') found.push(`sandbox: srt runs workers on macOS and Linux only, and this machine runs ${process.platform}`);
   }
   const domains = doc['sandboxDomains'];
