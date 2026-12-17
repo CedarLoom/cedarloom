@@ -4,7 +4,7 @@
   "description": "TypeScript toolchain for the plugin scripts, for development and CI only; the plugin installs nothing.",
   "packageManager": "pnpm@12.28.0",
   "devDependencies": {
-    "@cedarloom/skills": "0.1.0",
+    "@cedarloom/skills": "0.2.0",
     "@types/node": "22.20.8",
     "oxlint": "1.97.0",
     "oxlint-tsgolint": "7.0.2009",

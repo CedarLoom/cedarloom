@@ -14,8 +14,8 @@ export const REPO_SOURCE = 'CedarLoom/cedarloom';
 export const SKILLS_REPO = 'CedarLoom/skills';
 export const SKILLS_MARKETPLACE = 'cedarloom-skills';
 export const SKILLS_BUNDLE = 'cedarloom-skills';
-export const SKILLS_VERSION_DEFAULT = '0.1.0';
-export const SKILLS_NAMES = ['audit', 'backlog', 'kaizen', 'maintain', 'refine', 'research', 'scout', 'spec'] as const;
+export const SKILLS_VERSION_DEFAULT = '0.2.0';
+export const SKILLS_NAMES = ['audit', 'backlog', 'docket', 'kaizen', 'maintain', 'refine', 'research', 'scout', 'spec'] as const;
 // The marketplace source the README installs from, as owner/repo#branch.
 export const SOURCE = `${REPO_SOURCE}#stable`;
 // Antigravity installs the plugin folder of a git ref; the same command again replaces the installed copy.

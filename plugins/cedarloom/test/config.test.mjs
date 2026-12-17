@@ -1058,7 +1058,7 @@ test('config: gate.before steps from every layer in order, each with its layer; 
   assert.deepEqual(merge, [{ run: ['licenses', '--all'], layer: 'user', bypass: 'merge' }, { ext: 'acme/check', layer: 'project', bypass: 'hold' }]);
   const review = resolveConfig(setup({ user: { flow: { points: { review: { findings: [{ ext: 'acme/hazards' }] } } } }, project: { flow: { points: { review: { before: [{ run: ['ticket-context'] }], findings: [{ run: ['auth-hazards', '--strict'] }] } } } } })).flow.points.review;
   assert.deepEqual(review, { before: [{ run: ['ticket-context'], layer: 'project' }], findings: [{ ext: 'acme/hazards', layer: 'user' }, { run: ['auth-hazards', '--strict'], layer: 'project' }] });
-  assert.deepEqual(resolveConfig(setup({})).flow.points, { gate: { before: [] }, followUp: { conflict: null }, merge: { before: [] }, review: { before: [], findings: [] } });
+  assert.deepEqual(resolveConfig(setup({})).flow.points, { gate: { before: [] }, followUp: { conflict: null }, merge: { before: [] }, review: { before: [], findings: [] }, pr: { before: [] } });
   const run = spawnSync(process.execPath, [script, at.project], { encoding: 'utf8', env: { ...process.env, ...at.env } });
   assert.equal(run.status, 0, run.stderr);
   assert.ok(run.stdout.includes('flow.points.gate.before: run oxlint on *.mts (user); run prettier --write (local); run knip (project)'), run.stdout);

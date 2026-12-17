@@ -530,9 +530,33 @@
                 }
               },
               "description": "The review step's points."
+            },
+            "pr": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": { "^//": {} },
+              "properties": {
+                "before": {
+                  "type": "array",
+                  "maxItems": 5,
+                  "items": {
+                    "title": "{ run } or { ext }",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "patternProperties": { "^//": {} },
+                    "oneOf": [{ "required": ["run"] }, { "required": ["ext"] }],
+                    "properties": {
+                      "run": { "type": "array", "minItems": 1, "prefixItems": [{ "type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$" }], "items": { "type": "string" }, "description": "The program's name, which is looked up on PATH, then its arguments. No shell runs it." },
+                      "ext": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]/(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$", "description": "An approved extension's check, <extension id>/<check>, that names this point among its points." }
+                    }
+                  },
+                  "description": "Checks the workflow's gate.mts runs after the gate passed, on the committed head, after those of your user and local config, each without tokens and stopped after 5 minutes. Each reads the branch as JSON on stdin and prints { \"pass\", \"text\" }. A step that does not pass fails the gate, so the session opens no pull request."
+                }
+              },
+              "description": "The pull request step's points."
             }
           },
-          "description": "Checks at the flow's hook points: gate.before before the gate, followUp.conflict for a conflict in generated files only, merge.before before the watcher's merge, review.before and review.findings around the reviews. Steps here add to those of your user and local config; this file sets no other point."
+          "description": "Checks at the flow's hook points: gate.before before the gate, followUp.conflict for a conflict in generated files only, merge.before before the watcher's merge, review.before and review.findings around the reviews, pr.before before the pull request. Steps here add to those of your user and local config; this file sets no other point."
         }
       },
       "description": "The review gates per risk class, the follow-up cap and the steps at the hook points. This file may only tighten the gates against your user and local config: a looser value refuses the file on that machine.",
