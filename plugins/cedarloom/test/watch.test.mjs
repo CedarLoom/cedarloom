@@ -1424,7 +1424,7 @@ appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');
 if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: false, limit: false, link: false, account: false })); process.exit(0); }
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'w', worktree: '/w' } : { job: args[1], status: 'running', result: null }));
 `, { id: `fence-${color}`, provider: 'p', env: { ...process.env, XDG_STATE_HOME: state } });
-  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, merge: true, caps: { progress: false }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone } } } }));
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, merge: true, caps: { progress: false }, flow: { gates: { critical: { review: 0 } } }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone } } } }));
   const take = join(root, 'take.mjs');
   writeFileSync(take, `import { existsSync, writeFileSync } from 'node:fs';
 import { acquireClaim } from ${JSON.stringify(new URL('../core/journal.mts', import.meta.url).href)};
