@@ -132,6 +132,8 @@ test('watch: a pull request that would merge waits while the default branch is r
   assert.equal(decide(pr({ ...fix, labels: [{ name: 'cl:needs-human' }] }), ctx(head('FAILURE'))).action, 'skip');
   // An adopted pull request by self or a code owner passes the red hold; another author or cl:needs-human still holds.
   assert.equal(decide(pr(), ctx({ ...head('FAILURE'), adoptedRed: 7 })).action, 'merge');
+  // An adopted fix of the watcher's still needs valid verdicts: adoption asks for no pass of the failing checks.
+  assert.equal(decide(pr(), ctx({ ...head('FAILURE'), adoptedRed: 7, review: () => ({ standing: { valid: false, failed: false, recheck: null }, fixRounds: 2 }) })).action, 'review');
   assert.equal(decide(pr({ author: { login: 'lead' } }), ctx({ ...head('FAILURE'), codeOwners: ['Lead'], adoptedRed: 7 })).action, 'merge');
   assert.equal(decide(pr({ author: { login: 'app/rabbit' } }), ctx({ ...head('FAILURE'), adoptedRed: 7 })).action, 'wait');
   assert.equal(decide(pr({ labels: [{ name: 'cl:needs-human' }] }), ctx({ ...head('FAILURE'), adoptedRed: 7 })).action, 'skip');
