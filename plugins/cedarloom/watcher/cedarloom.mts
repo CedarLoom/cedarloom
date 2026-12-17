@@ -44,6 +44,7 @@ import { CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLO
 import { ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, SERVER_ERROR, spent, startAll, timesOf } from './starts.mts';
 import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, late, limitEnd, openAfter5xx, prOf, retryOnce, setAside, settle, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
 import { endRed, markRed } from './red.mts';
+import { COLAB_POOL_SESSION, emptyColabPool, reapIdleColabSession, syncColabPool } from './colab-routing.mts';
 import { openBlockers } from './issues.mts';
 import { endAnalysis, endRun, pollLeftover, stopLeftover } from './runs.mts';
 import { ALERT_POLL, counted, countJob, pollRepo, retireClosed } from './poll.mts';
@@ -549,7 +550,7 @@ export function cycle(memory: Memory) {
       // pull request withPr reads as done below did work.
       if (s.refused) {
         job.refused = true;
-        if (job.agent && (job.pr === undefined || job.followUp)) memory.refused.set(job.agent, escaped(s.reason ?? 'refused its work'));
+        if (job.agent && job.sessionProvider !== 'colab' && (job.pr === undefined || job.followUp)) memory.refused.set(job.agent, escaped(s.reason ?? 'refused its work'));
       }
       // A running worker's usage of each metric switched on, for list; it is capped once one passes its cap in force. Unreadable tokens
       // never do, and keep the last usage read; minutes is its active time. The owner's cap marks only a job it applies to while it runs.
@@ -792,7 +793,7 @@ export function cycle(memory: Memory) {
   // row; any other end clears them. The NO_RESULT_ENDS-th holds the agent's starts for an hour (admitted).
   const noResult = (memory.noResult ??= new Map());
   for (const [job, s] of ends) {
-    if (!job.handled || !job.agent) continue;
+    if (!job.handled || !job.agent || job.sessionProvider === 'colab') continue;
     const was = noResult.get(job.agent) ?? { ends: 0, until: 0 };
     const count = crashed(job, s) && (job.pr === undefined || job.followUp === true) ? was.ends + 1 : 0;
     if (count < NO_RESULT_ENDS) { noResult.set(job.agent, { ...was, ends: count }); continue; }
@@ -815,7 +816,17 @@ export function cycle(memory: Memory) {
   readHeads(repos, memory);
   const queueDue = asked || Date.now() - (memory.issuesRead.get(QUEUE_READ) ?? 0) >= ALERT_POLL;
   if (queueDue) memory.issuesRead.set(QUEUE_READ, Date.now());
-  const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, jobs, caps, takes, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(repos, memory) : new Map(), started: {}, handled: [], pulls: new Map() };
+  const sharedColabConfig = join(DIR, '..', 'session', 'colab', 'sessions', `${COLAB_POOL_SESSION}.json`);
+  memory.colabPool ??= emptyColabPool(existsSync(sharedColabConfig) ? COLAB_POOL_SESSION : null);
+  const endedColab = [...ends.entries()].filter(([j]) => j.handled && j.sessionProvider === 'colab');
+  const endedColabSessions = endedColab.map(([j]) => j.colabSession ?? '').filter(Boolean);
+  syncColabPool(memory.colabPool, jobs, (j) => running.has(live(j as Job)), endedColabSessions, existsSync(sharedColabConfig));
+  // When a Colab job finishes cleanly leaving a warm session, clear issuesRead so waiting routine issues are picked on this poll.
+  if (endedColab.some(([, s]) => s.status === 'done') && memory.colabPool.session) {
+    for (const [repo] of repos) memory.issuesRead.delete(repo.toLowerCase());
+    memory.issuesRead.delete(QUEUE_READ);
+  }
+  const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, jobs, caps, takes, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(repos, memory) : new Map(), started: {}, handled: [], pulls: new Map(), colabPool: memory.colabPool, waitingRoutine: 0 };
   // The repositories whose poll failed: the change probe keeps reading their pull requests.
   const unread: string[] = [];
   for (const [repo, path] of repos) {
@@ -841,6 +852,17 @@ export function cycle(memory: Memory) {
   continueLimited(poll);
   startAll(poll);
   try { pollLeftover(poll, repos); } catch (e) { note(poll, 'leftover run', message(e), 'error'); }
+  const runningColabJobs = jobs.filter((j) => j.sessionProvider === 'colab' && !j.handled && running.has(live(j))).length;
+  const reaped = reapIdleColabSession({
+    pool: memory.colabPool,
+    runningColabJobs,
+    waitingRoutineJobs: poll.waitingRoutine,
+    stopSession: (name) => {
+      try { provider('colab', 'stop-session', name); return { ok: true }; } catch (e) { return { ok: false, reason: message(e) }; }
+    },
+  });
+  if (reaped.action === 'stopped') log(`colab: stopped idle routine session ${reaped.session}`);
+  else if (reaped.action === 'stop-failed') log(`colab: could not stop idle routine session ${reaped.session}: ${reaped.reason}`, 'warn');
   writeJobs(jobs);
   writePulls(cfg, repos, poll.pulls, memory.discovered);
   try { pruneCaps(jobs); } catch (e) { note(poll, 'caps', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
@@ -1493,6 +1515,13 @@ function stop() {
   const active = jobs.filter((j) => !j.handled && !kept.includes(j));
   const workers = active.map(stopOne);
   if (active.length) writeJobs(jobs);
+  // Stop any warm idle pooled Colab session so `cedarloom stop` never leaves a GPU VM burning units.
+  const sharedColabConfig = join(DIR, '..', 'session', 'colab', 'sessions', `${COLAB_POOL_SESSION}.json`);
+  if (existsSync(sharedColabConfig)) {
+    try { provider('colab', 'stop-session', COLAB_POOL_SESSION); } catch (e) {
+      notStopped.push({ job: COLAB_POOL_SESSION, repo: 'colab', message: message(e) });
+    }
+  }
   if (notStopped.length) process.exitCode = 1;
   const leftover = stopLeftover('cedarloom stop');
   return { watcher, ...(service === undefined ? {} : { service }), workers, notStopped, kept: kept.map((j) => ({ job: j.job, repo: j.repo, ...(j.pr === undefined ? {} : { pr: j.pr }) })), ...(leftover ? { leftover } : {}) };

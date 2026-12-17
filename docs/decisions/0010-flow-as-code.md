@@ -20,7 +20,7 @@ The path is a fixed spine, and one `flow` key of `cedarloom.json` sets what vari
 | `gate.before` | `gate.mts`, before the gate command | closed |
 | `review.before` | `review.mts`, before the reviewers | open, closed at critical |
 | `review.findings` | `review.mts`, after the reviewers | open, closed at critical |
-| `pr.before` | `text.mts pr` | closed |
+| `pr.before` | `gate.mts`, after the gate passed | closed |
 | `followUp.redCi` | the watcher, on a red check | open |
 | `followUp.conflict` | the watcher, in the dev container | open |
 | `merge.before` | the watcher, after the built-in merge checks | closed, with a `bypass` setting per step |

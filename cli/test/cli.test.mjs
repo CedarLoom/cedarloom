@@ -1501,11 +1501,11 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
     assert.equal(out.status, 0, out.stderr);
     assert.equal(out.calls, [
       'claude plugin marketplace add CedarLoom/cedarloom#v9.11.0',
-      'claude plugin marketplace add CedarLoom/skills#v0.1.0',
+      'claude plugin marketplace add CedarLoom/skills#v0.2.0',
       'claude plugin update cedarloom@cedarloom --scope user',
       'claude plugin update cedarloom-skills@cedarloom-skills --scope user',
       'agy plugin install https://github.com/CedarLoom/cedarloom/tree/v9.11.0/plugins/cedarloom',
-      'agy plugin install https://github.com/CedarLoom/skills/tree/v0.1.0',
+      'agy plugin install https://github.com/CedarLoom/skills/tree/v0.2.0',
       '',
     ].join('\n'));
   }
@@ -1532,10 +1532,10 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
     'codex plugin marketplace add CedarLoom/cedarloom@v9.11.0',
     'codex plugin add cedarloom@cedarloom',
     'codex plugin marketplace remove cedarloom-skills',
-    'codex plugin marketplace add CedarLoom/skills@v0.1.0',
+    'codex plugin marketplace add CedarLoom/skills@v0.2.0',
     'codex plugin add cedarloom-skills@cedarloom-skills',
     'agy plugin install https://github.com/CedarLoom/cedarloom/tree/v9.11.0/plugins/cedarloom',
-    'agy plugin install https://github.com/CedarLoom/skills/tree/v0.1.0',
+    'agy plugin install https://github.com/CedarLoom/skills/tree/v0.2.0',
     '',
   ].join('\n'));
   const agyUpdate = run('antigravity', 'update', noClaude);
@@ -1545,10 +1545,10 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
     'codex plugin marketplace add CedarLoom/cedarloom@v9.11.0',
     'codex plugin add cedarloom@cedarloom',
     'codex plugin marketplace remove cedarloom-skills',
-    'codex plugin marketplace add CedarLoom/skills@v0.1.0',
+    'codex plugin marketplace add CedarLoom/skills@v0.2.0',
     'codex plugin add cedarloom-skills@cedarloom-skills',
     'agy plugin install https://github.com/CedarLoom/cedarloom/tree/v9.11.0/plugins/cedarloom',
-    'agy plugin install https://github.com/CedarLoom/skills/tree/v0.1.0',
+    'agy plugin install https://github.com/CedarLoom/skills/tree/v0.2.0',
     '',
   ].join('\n'));
 
@@ -1733,15 +1733,15 @@ esac
   assert.equal(out.status, 0, out.stderr);
   const log = readFileSync(calls, 'utf8').trim().split('\n');
   assert.equal(log[0], 'npm view @cedarloom/cli version');
-  assert.ok(log.includes('claude plugin marketplace add CedarLoom/skills#v0.1.0'));
+  assert.ok(log.includes('claude plugin marketplace add CedarLoom/skills#v0.2.0'));
   assert.ok(log.includes('claude plugin marketplace add CedarLoom/cedarloom#v0.2.0'));
   assert.ok(log.includes('claude plugin update cedarloom@cedarloom --scope user'));
   assert.ok(log.includes('codex plugin marketplace add CedarLoom/cedarloom@v0.2.0'));
   assert.ok(log.includes('codex plugin add cedarloom@cedarloom'));
-  assert.ok(log.includes('codex plugin marketplace add CedarLoom/skills@v0.1.0'));
+  assert.ok(log.includes('codex plugin marketplace add CedarLoom/skills@v0.2.0'));
   assert.ok(log.includes('codex plugin add cedarloom-skills@cedarloom-skills'));
   assert.ok(log.includes('agy plugin install https://github.com/CedarLoom/cedarloom/tree/v0.2.0/plugins/cedarloom'));
-  assert.ok(log.includes('agy plugin install https://github.com/CedarLoom/skills/tree/v0.1.0'));
+  assert.ok(log.includes('agy plugin install https://github.com/CedarLoom/skills/tree/v0.2.0'));
   assert.ok(log.includes('npm install --global @cedarloom/cli@0.2.0'));
   assert.ok(!log.some((l) => l.includes('0.3.0') || l.includes('stable')));
 });
@@ -3277,8 +3277,8 @@ if [ "$2" = list ]; then echo "$FAKE_AGY_PLUGINS"; else echo "agy $*" >> '${call
   assert.ok(indivLog.includes('claude plugin update cedarloom-skills@cedarloom-skills --scope user'));
   assert.ok(indivLog.includes('codex plugin add cedarloom-spec@cedarloom-skills'));
   assert.ok(!indivLog.includes('codex plugin add cedarloom-skills@cedarloom-skills'));
-  assert.ok(indivLog.includes('agy plugin install https://github.com/CedarLoom/skills/tree/v0.1.0/plugins/cedarloom-audit'));
-  assert.ok(!indivLog.includes('agy plugin install https://github.com/CedarLoom/skills/tree/v0.1.0'));
+  assert.ok(indivLog.includes('agy plugin install https://github.com/CedarLoom/skills/tree/v0.2.0/plugins/cedarloom-audit'));
+  assert.ok(!indivLog.includes('agy plugin install https://github.com/CedarLoom/skills/tree/v0.2.0'));
   assert.ok(!indivLog.some((l) => l.startsWith('copilot ')));
 });
 

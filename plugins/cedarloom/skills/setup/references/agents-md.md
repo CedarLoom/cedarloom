@@ -21,5 +21,5 @@ The plan keeps a project skill on how to run the app (a UI, a CLI, a service). W
 
 A repository that has an `AGENTS.md`: merge nothing into it unasked, and leave `CLAUDE.md` as it is.
 - Compare the layout above and the lines of `assets/project.md` with the file's own text: sections it lacks, commands that fail or changed, lines that say something else. Show the user those differences.
-- Ask with the question tool which of them to merge: multiSelect, one option per difference. Each option says what merging it changes for the repository's other contributors.
+- Ask which of them to merge in the setup's docket: one yes-or-no question per difference, its context what merging it changes for the repository's other contributors.
 - Write only what the user picks, as items of the plan. With uncommitted changes in `AGENTS.md`, ask the user to commit them first, so `git restore AGENTS.md` undoes only the picked parts before a commit.
