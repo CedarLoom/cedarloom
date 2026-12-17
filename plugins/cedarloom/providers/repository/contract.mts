@@ -216,9 +216,10 @@ export type RepositoryProvider = RepositoryLinks & {
   reviewersAt(repo: string, n: number, head: string): string[];
   requestReviewers(repo: string, n: number, who: { users: string[]; teams: string[] }): void;
   // Its reviews, each with its state (APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED, PENDING) and at when it was submitted, and its
-  // review comments; cached: by a conditional request, which a 304 answer, uncounted by GitHub, serves.
+  // review comments, each with its thread: the id of the thread's opening comment, as Thread names it; cached: by a conditional
+  // request, which a 304 answer, uncounted by GitHub, serves.
   reviews(repo: string, n: number, cached: boolean): (Post & { state: string })[];
-  reviewComments(repo: string, n: number, cached: boolean): Post[];
+  reviewComments(repo: string, n: number, cached: boolean): (Post & { thread: string })[];
   // Its unresolved review threads, each by its opening comment; a reply in a comment's thread, returning the reply's link; and a
   // thread's resolve. repo null: the current folder's repository.
   unresolvedThreads(repo: string | null, n: number | string): Thread[];
