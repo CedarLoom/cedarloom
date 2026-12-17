@@ -38,11 +38,11 @@ import { CAPS as DEFAULT_CAPS, measure as usageOf, NAMES, onOf, type Metric } fr
 import { since as sinceOf, within, type Outcome } from './tasks.mts';
 import { type Run } from './schedules.mts';
 import { BYPASS, capDefault, defaultComment, capStopped, labelComment, NO_TRY, OUT_OF_TIME, POLL, questionComment, QUICK_MINUTES, ownerFiles, pace, workerEnd, type Budget, type Pr } from './watch.mts';
-import { acquireClaim, activeClaims, appendEvent, checkSummary, effectiveClaimKeys, listRuns, readJournal, reduceRun, releaseClaim, runsRoot, type RunState } from '../core/journal.mts';
+import { acquireClaim, activeClaims, appendEvent, checkSummary, effectiveClaimKeys, isStage, listRuns, readJournal, reduceRun, releaseClaim, runsRoot, type RunState } from '../core/journal.mts';
 import { withLock } from '../core/lock.mts';
 import { claimRun, isTakeRun, takeMoved } from './run-journal.mts';
 import { CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserProviders, type Status, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson } from './common.mts';
-import { ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, SERVER_ERROR, spent, startAll, timesOf } from './starts.mts';
+import { capabilitiesOf, ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, SERVER_ERROR, spent, startAll, timesOf } from './starts.mts';
 import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, late, limitEnd, openAfter5xx, prOf, retryOnce, setAside, settle, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
 import { endRed, markRed } from './red.mts';
 import { COLAB_POOL_SESSION, emptyColabPool, reapIdleColabSession, syncColabPool } from './colab-routing.mts';
@@ -60,7 +60,7 @@ const START_WAIT = 30_000;
 const CAP_USAGE = 'cap <owner/repo#n> <tokens|x2|unlimited>';
 const QUEUE_USAGE = 'queue add|move|remove <owner/repo#n> [<position>]';
 const TAKE_USAGE = 'take <owner/repo#n>';
-const HANDBACK_USAGE = 'handback <owner/repo#n> [--push | --discard] [--summary <text>]';
+const HANDBACK_USAGE = 'handback <owner/repo#n> [--push | --discard] [--stage build|review|merge] [--summary <text>]';
 const CANCEL_USAGE = 'cancel <owner/repo#n>';
 const SELF = fileURLToPath(import.meta.url);
 onRateLimit((line) => log(line, 'warn'));
@@ -172,14 +172,27 @@ function finishTake(run: RunState, jobs: Job[]) {
     log(`${jobAt(job)}: worker ${job.job} stopped for its take, taken`);
   } catch (e) { log(`${jobAt(job)}: worker ${job.job} not stopped for its take, tried again next poll: ${message(e)}`, 'warn'); }
 }
-// Marks job for the take at (null: none): a new take sets takenAt and clears the last release, and a follow-up the machine's limits
-// paused is paused no more once its take is recorded taken (stopped), as the take stopped its worker; the end of a take is marked once
-// (released), which ends its owner wait. True when job changed.
-function markTaken(job: Job, take: string | null, stopped: boolean, now: number): boolean {
+// The released claim of job's own take run (runs/<job>.take, which take and handback write) the poll read, else undefined.
+const releaseOf = (takes: TakesSnapshot, job: Job) => {
+  const claim = takes.runs.find((r) => r.runId === claimRun(job.job))?.claim;
+  return claim && !claim.active && claim.acquiredAt !== null && claim.releasedAt !== null ? (claim as typeof claim & { acquiredAt: string; releasedAt: string }) : undefined;
+};
+// Marks job for the take at (null: none): a new take sets takenAt and clears the last release and its stage, and a follow-up the
+// machine's limits paused is paused no more once its take is recorded taken (stopped), as the take stopped its worker. The end of a
+// take is marked once (released), with the stage its release names, which ends its owner wait; so is a take of the job's run that
+// was taken and released between two polls, which no poll saw taken. True when job changed.
+function markTaken(job: Job, take: string | null, stopped: boolean, now: number, release: ReturnType<typeof releaseOf>): boolean {
   let changed = false;
-  if (take !== null && (job.takenAt !== take || job.released !== undefined)) { job.takenAt = take; delete job.released; changed = true; }
+  if (take !== null && (job.takenAt !== take || job.released !== undefined)) { job.takenAt = take; delete job.released; delete job.stage; changed = true; }
   if (stopped && job.paused) { delete job.paused; endWaits(job, now, 'unwatched'); changed = true; }
-  if (take === null && isTaken(job)) { job.released = new Date(now).toISOString(); endWaits(job, now, 'owner'); changed = true; }
+  if (take === null && (isTaken(job) || (release !== undefined && !(Date.parse(release.releasedAt) <= Date.parse(job.released ?? ''))))) {
+    if (release !== undefined) job.takenAt = release.acquiredAt;
+    job.released = new Date(now).toISOString();
+    if (release?.stage) job.stage = release.stage;
+    else delete job.stage;
+    endWaits(job, now, 'owner');
+    changed = true;
+  }
   return changed;
 }
 // The outcome of a worker that ended. One with a pull request has none, the merge or close of that pull request decides, unless it
@@ -421,7 +434,7 @@ export function cycle(memory: Memory) {
   uncapped(memory, jobs, caps);
   const takes = readActiveTakes();
   for (const run of takes.runs) if (run.status === 'open' && run.claim.active && run.claim.state === 'taking') finishTake(run, jobs);
-  if (jobs.filter((j) => !j.handled).map((j) => markTaken(j, takenOf(takes, j, jobs), takenStopped(takes, j, jobs), Date.now())).includes(true)) writeJobs(jobs);
+  if (jobs.filter((j) => !j.handled).map((j) => markTaken(j, takenOf(takes, j, jobs), takenStopped(takes, j, jobs), Date.now(), releaseOf(takes, j))).includes(true)) writeJobs(jobs);
   const dropped = new Set<Job>();
   const running = new Set<string>();
   const waiting = new Map<string, Job>();
@@ -458,6 +471,13 @@ export function cycle(memory: Memory) {
         running.add(live(job));
         if (job.conflict) merging.add(job.repo.toLowerCase());
         continue;
+      }
+      // A job handed back at build ends its stopped run and waits to continue its worker (continueLimited), as one stopped at its usage
+      // limit does.
+      if (job.stage === 'build' && !job.limited && !job.stopped && !job.closed) {
+        ended(job, 'stopped', { status: 'stopped', result: null, reason: 'taken, handed back at build' });
+        job.limited = true;
+        writeJobs(jobs);
       }
       // A job that waits to continue after its usage limit keeps its slots (and a conflict follow-up its repository's merge), so no
       // follow-up or second worker starts on its pull request or branch; it has no time limit while it waits. Past the wait limit it is
@@ -701,7 +721,9 @@ export function cycle(memory: Memory) {
           continue;
         }
         // A run that failed outside its work (no result file, a stall, a GitHub 5xx): above strict, one retry from its pushed branch.
-        const failure = question || job.stopped || job.closed || job.refused || dropped.has(job) ? null
+        // A task handed back at review or merge has no worker to retry: it goes to the owner.
+        const onward = job.stage === 'review' || job.stage === 'merge' ? job.stage : undefined;
+        const failure = question || job.stopped || job.closed || job.refused || onward || dropped.has(job) ? null
           : s.status === 'failed' && s.result === null && !job.outOfTime ? 'ended without a result file'
           : job.outOfTime && job.stalled && job.capped === undefined ? 'stalled'
           : [s.result?.reason, s.reason].some((t) => t && SERVER_ERROR.test(t)) ? 'met a GitHub 5xx' : null;
@@ -713,7 +735,7 @@ export function cycle(memory: Memory) {
           log(`${job.repo} ${job.branch}: worker ${job.job} ${failure} without a pull request, retried once by ownerAsk ${ask}`);
           continue;
         }
-        settle(job, `The CedarLoom worker for this issue ${question ? 'asked a question' : job.outOfTime ? `ran out of time (${limitOf(job)})` : s.status === 'failed' ? 'failed' : `ended (${s.status})`} without a pull request`, question || s.result?.reason || null, ask === 'bypass' ? (memory.self ||= ownRepository().login()) : undefined);
+        settle(job, `The CedarLoom worker for this issue ${question ? 'asked a question' : onward ? `was handed back at ${onward}` : job.outOfTime ? `ran out of time (${limitOf(job)})` : s.status === 'failed' ? 'failed' : `ended (${s.status})`} without a pull request`, question || s.result?.reason || null, ask === 'bypass' ? (memory.self ||= ownRepository().login()) : undefined);
         // Nobody would answer a waiting one with no pull request to ask on.
         if (s.status === 'needs-you') provider(job.sessionProvider, 'stop', job.job);
         job.handled = true;
@@ -1753,16 +1775,24 @@ function worktreeGit(job: Job, worktree: string) {
 // the worktree's own git (worktreeGit), and only once every fetch and push URL of its origin names the job's repository, which it then
 // pushes to or fetches from by URL. Refuses a task not taken; a push or reset that fails leaves the claim.
 function handbackCommand(args: string[]) {
-  const { values, positionals } = parseArgs({ args, options: { push: { type: 'boolean' }, discard: { type: 'boolean' }, summary: { type: 'string' } }, allowPositionals: true, strict: true });
+  const { values, positionals } = parseArgs({ args, options: { push: { type: 'boolean' }, discard: { type: 'boolean' }, stage: { type: 'string' }, summary: { type: 'string' } }, allowPositionals: true, strict: true });
   const [target = ''] = positionals;
   const [, repo = '', n = ''] = ENTRY.exec(target) ?? [];
-  if (!repo || positionals.length !== 1 || (values.push && values.discard)) throw new Error(`usage: cedarloom.mts ${HANDBACK_USAGE}`);
+  if (!repo || positionals.length !== 1 || (values.push && values.discard) || (values.stage !== undefined && !isStage(values.stage))) throw new Error(`usage: cedarloom.mts ${HANDBACK_USAGE}`);
+  const stage = values.stage;
   if (values.summary !== undefined) checkSummary(values.summary);
   const key = `${repo.toLowerCase()}#${n}`;
   let moved: { branch: string; head: string } | null = null;
-  if (values.push || values.discard) {
-    const { jobs, runs } = takenRuns(target, key);
-    if (runs.some((r) => r.claim.state !== 'taken')) throw new Error(`${target}: its worker's stop is not confirmed yet (taking), the watcher stops it at its next poll: nothing pushed or reset`);
+  // A stage, a push and a reset each wait for the worker's confirmed stop: a worker that still runs would race them.
+  const held = values.push || values.discard || stage !== undefined ? takenRuns(target, key) : null;
+  if (held?.runs.some((r) => r.claim.state !== 'taken')) throw new Error(`${target}: its worker's stop is not confirmed yet (taking), the watcher stops it at its next poll: nothing pushed, reset or handed back`);
+  if (held && stage === 'build') {
+    const job = held.jobs.findLast((j) => held.runs.some((r) => r.jobId === j.job));
+    // Only a provider that reports usage limits has continue.
+    if (!job?.agent || !capabilitiesOf(job.sessionProvider, job.agent).limit) throw new Error(`${target}: --stage build continues the worker, which ${job ? `its session provider ${escaped(job.sessionProvider)} cannot` : 'a job that left jobs.json cannot'}: nothing handed back`);
+  }
+  if (held && (values.push || values.discard)) {
+    const { jobs, runs } = held;
     const job = jobs.findLast((j) => runs.some((r) => r.jobId === j.job));
     if (!job) throw new Error(`${target}: the job it took has left jobs.json, so its worktree is not known: nothing pushed or reset`);
     let worktree = job.worktree;
@@ -1790,7 +1820,7 @@ function handbackCommand(args: string[]) {
   }
   try {
     edited(JOBS, () => {
-      for (const run of takenRuns(target, key).runs) releaseClaim(run.runId, { holder: 'owner', generation: run.claim.generation, reason: 'handback', ...(values.summary === undefined ? {} : { summary: values.summary }) });
+      for (const run of takenRuns(target, key).runs) releaseClaim(run.runId, { holder: 'owner', generation: run.claim.generation, reason: 'handback', ...(values.summary === undefined ? {} : { summary: values.summary }), ...(stage === undefined ? {} : { stage }) });
     });
   } catch (e) {
     if (!moved) throw e;
@@ -1844,6 +1874,7 @@ function cancelCommand(target: string) {
     delete job.paused;
     if (job.limited || job.waitedOut) delete job.outcome;
     delete job.limited;
+    delete job.stage;
     delete job.waitedOut;
     writeJson(JOBS, jobs);
     // Release matching active run-journal claims inside the same JOBS -> run-journal lock order; an unreadable journal warns rather than failing a committed cancel.
