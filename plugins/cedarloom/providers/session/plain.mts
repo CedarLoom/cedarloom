@@ -106,13 +106,15 @@ export function mergeInto(worktree: string, commit: string) {
 const psBin = () => { try { return program('ps'); } catch (e) { if (existsSync('/bin/ps')) return '/bin/ps'; throw e; } };
 export { startTime };
 export const running = (job: { pid: number; started: string }) => startTime(job.pid) === job.started;
-// The worker leads its own process group (detached), so the group id is its pid. False when the group is gone.
+// The worker leads its own process group (detached), so the group id is its pid. False when the group is gone: macOS answers EPERM for a
+// group of zombies only.
 const signalGroup = (pid: number, signal: NodeJS.Signals | 0) => {
   try {
     process.kill(-pid, signal);
     return true;
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ESRCH') return false;
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === 'ESRCH' || (code === 'EPERM' && !othersInGroup(pid))) return false;
     throw e;
   }
 };
@@ -1403,7 +1405,9 @@ function stop(id: string) {
   const job = readJob<Job>(jobsDir(), id);
   // A runner killed before its own cleanup leaves its App token in the job folder: it goes here too. A container a stop before left
   // running is stopped again: the runner's end does not end it.
-  if (!running(job)) {
+  // A runner that ended without a result left the processes its CLI started in its group (endLingering runs after a result only). With no
+  // process at the runner's pid, which is never reused while its group lives, a group still alive is the worker's: stopped as well.
+  if (!running(job) && !(startTime(job.pid, { excludeExited: true }) === null && othersInGroup(job.pid))) {
     removeAppToken(join(jobsDir(), id));
     return { job: id, stopped: false, reason: 'the worker is not running', ...containersOf(job) };
   }
