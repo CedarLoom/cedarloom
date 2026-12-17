@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.45.0](https://github.com/CedarLoom/cedarloom/compare/v0.44.0...v0.45.0) (2026-12-17)
+
+
+### Features
+
+* **cli:** emit structured config set targets on config compare rows ([#1798](https://github.com/CedarLoom/cedarloom/issues/1798)) ([d526361](https://github.com/CedarLoom/cedarloom/commit/d5263613822861e450938ad54367bcceb33ec093))
+* **core:** a new head keeps its verdicts, asks for a recheck of its delta, or asks for a review ([#1884](https://github.com/CedarLoom/cedarloom/issues/1884)) ([ef16c5e](https://github.com/CedarLoom/cedarloom/commit/ef16c5e846cb59ecd5650ee2d27645594ad58803))
+* **extensions:** row actions: an action acts on one row of a table view ([#1879](https://github.com/CedarLoom/cedarloom/issues/1879)) ([04d3731](https://github.com/CedarLoom/cedarloom/commit/04d373116bd38ab92a1050c546e044199e59a091))
+* **sandbox:** mark container Antigravity workers experimental ([#1868](https://github.com/CedarLoom/cedarloom/issues/1868)) ([6b20ef0](https://github.com/CedarLoom/cedarloom/commit/6b20ef04aa8e042f7561c6368f48d9fb3e5daf03))
+* **watcher:** merge.before steps can hold a merge, each with its own bypass setting ([#1881](https://github.com/CedarLoom/cedarloom/issues/1881)) ([1afc412](https://github.com/CedarLoom/cedarloom/commit/1afc4124b9637948a2c51d7cf67d7e99512ecfa4))
+* **workflow:** review.before steps add context to every reviewer, and review.findings steps raise findings ([#1886](https://github.com/CedarLoom/cedarloom/issues/1886)) ([084b713](https://github.com/CedarLoom/cedarloom/commit/084b713173f2a5f7449914edd204c4df9c428467))
+
+
+### Bug fixes
+
+* **cli:** skip the hooks check of an agent the user config does not list ([#1857](https://github.com/CedarLoom/cedarloom/issues/1857)) ([1a7c72f](https://github.com/CedarLoom/cedarloom/commit/1a7c72f41a63594a87fa9e746f65c6de16a57a96))
+* **workflow:** gate.mts judges committed, staged and working-tree changes ([#1869](https://github.com/CedarLoom/cedarloom/issues/1869)) ([7ec663b](https://github.com/CedarLoom/cedarloom/commit/7ec663b151f658b8791bb0487f0a959d4ef93d26))
+
 ## [0.44.0](https://github.com/CedarLoom/cedarloom/compare/v0.43.0...v0.44.0) (2026-12-17)
 
 

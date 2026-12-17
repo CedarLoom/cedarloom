@@ -19,6 +19,7 @@ import { type Taken } from './choices.mts';
 import { limitsOf, sessionOf } from './order.mts';
 import { applied, capOf, keysOf } from './caps.mts';
 import { claimRun } from './run-journal.mts';
+import { holdLine, mergeHolds, MERGE_HELD, verifiedTree, type Hold } from './merge-before.mts';
 import { onOf } from './metrics.mts';
 import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from './grade.mts';
 import { closing, fold, read as readTasks, REVERT_DAYS, reverts, type Event } from './tasks.mts';
@@ -827,6 +828,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           if (appUnread(pr) && ((hold.owner === null && d.fix !== 'own') || redFixes.includes(pr.headRefName))) throw new NextPoll('not graded: the GitHub App bot login was not read this poll');
           const graded = hold.owner === null && d.fix !== 'own' ? mergeGrade(repo, pr, poll.jobs, poll.self ?? '', repoBot) : null;
           const why = graded ? `merge grade ${graded.grade}${graded.reasons.length ? ` (${graded.reasons.join('; ')})` : ''}` : '';
+          let holds: Hold[] = [];
           if (hold.owner !== null) {
             line = `not merged, labelled ${names.needsHuman}: ${d.fix ? `the fix of red ${base}, ` : ''}${hold.owner}`;
             ownerTakes(pr, line, d.fix ? 'red default branch' : 'owner merge');
@@ -837,8 +839,18 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             ownerTakes(pr, line, 'owner merge');
           } else if (graded?.grade === 'medium' && !inHours(cfg.mergeHours, new Date())) {
             line = `wait: ${why}, merges within mergeHours ${cfg.mergeHours}`;
+          } else if ((holds = mergeHolds(cfg.flow.points.merge.before, { repo, pr: pr.number, head: pr.headRefOid, tree: () => verifiedTree(clone(), pr.headRefOid), base: { ref: base, sha: tip }, files: (files as ComparedFile[]).map((f) => f.path) }, (text) => note(poll, `${at} merge.before`, text, 'warn'))).length && (cfg.ownerAsk !== 'bypass' || holds.some((h) => h.step.bypass === 'hold'))) {
+            // At bypass only the steps set to hold keep it open, with one comment per head; elsewhere the owner takes it.
+            const named = (cfg.ownerAsk === 'bypass' ? holds.filter((h) => h.step.bypass === 'hold') : holds).map(holdLine).join('; ');
+            if (cfg.ownerAsk === 'bypass') {
+              if (!lastPost(all, poll.self ?? '', `${MERGE_HELD} ${pr.headRefOid}:`)) comment(repo, pr.number, `${MERGE_HELD} ${pr.headRefOid}: ${named}. It stays open while these steps hold, also at ownerAsk bypass.`);
+              line = `not merged: merge.before held by ${named}`;
+            } else {
+              line = `not merged, labelled ${names.needsHuman}: merge.before held by ${named}`;
+              ownerTakes(pr, line, 'owner merge');
+            }
           } else {
-            const taken = [hold.taken, graded?.grade === 'high' ? why : null].filter((s) => s !== null).join('; ') || null;
+            const taken = [hold.taken, graded?.grade === 'high' ? why : null, holds.length ? `merge.before ${holds.map(holdLine).join('; ')}` : null].filter((s) => s !== null).join('; ') || null;
             // Set first: a merge can land and the read after it fail.
             merged = true;
             line = merge(repo, pr.number, pr.headRefOid, base, queue);

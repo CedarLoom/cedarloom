@@ -1,13 +1,14 @@
 // The run journal of each job the watcher starts (core/journal.mts, ADR 0013): the job's run, under the job's id, on the builtin/default
-// flow. Its start records the run and its step; its end records the step's end, the worker's result file as an artifact, the verdicts of
-// the worker's reviews and the run's end, which carries the job's ended event, folded from there into tasks.jsonl. A take's claim lives in a run of its own (claimRun), as
+// flow. Its start records the run and its step; its end records the step's end, the worker's result file and its review steps' outputs as
+// artifacts, the verdicts of the worker's reviews and the run's end, which carries the job's ended event, folded from there into tasks.jsonl. A take's claim lives in a run of its own (claimRun), as
 // a take outlives the job it took. The journal records; it decides nothing, so a failed write is logged and the job goes on.
-import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { appendEvent, foldRunToIndexes, readJournal, recordArtifact, reduceRun, type StepOutcome } from '../core/journal.mts';
 import { RISKS, type Risk } from '../core/flow.mts';
 import { resolveConfig } from '../core/config.mts';
 import { hookFreeGit } from '../core/git.mts';
+import { POINT_FILES } from '../core/point-step.mts';
 import { parseVerdict, ruleHashOf, type Verdict } from '../core/verdict.mts';
 import { keysOf } from './caps.mts';
 import { type Job, log, message, task, TASKS } from './common.mts';
@@ -29,6 +30,9 @@ const MAX_LINES = 1000;
 const MAX_CONFIG_BYTES = 1 << 20;
 const MAX_VERDICTS = 50;
 const VERDICTS_MS = 30_000;
+// The most review step outputs of a job the watcher records, and the names it takes: review.mts writes <point>.<round>.<n>.json.
+const MAX_POINT_FILES = 50;
+const POINT_FILE = /^review\.(?:before|findings)\.\d{1,2}\.\d{1,2}\.json$/;
 
 // The risk level the job started at (Role.risk); a role without one is critical where it says so, else routine, until a later wave
 // records the worker's own class.
@@ -73,6 +77,7 @@ export function runEnded(job: Job, event: Ended, strict: boolean, say: Say = log
       const has = (kind: string) => state.artifacts.some((a) => a.kind === kind);
       if (!has('result')) result(job, step, say);
       if (!has('verdicts')) verdicts(job, step, say);
+      points(job, step, say, new Set(state.artifacts.filter((a) => a.kind === 'point').map((a) => a.name)));
       appendEvent(job.job, { event: 'run.ended', outcome: event.outcome ?? 'done', ...(event.reason ? { reason: event.reason.text } : {}), taskEvent: event });
     }
     if (!replaces) { foldRunToIndexes(job.job); return true; }
@@ -158,6 +163,25 @@ function gatesOf(repo: string, worktree: string) {
     if (!found.isFile() || found.size > MAX_CONFIG_BYTES) throw new Error(`${path} is no regular file of at most ${MAX_CONFIG_BYTES} bytes`);
     return resolveConfig({ project: null, repo, repository: path, text: readFileSync(fd, 'utf8') }).flow.gates;
   } finally { closeSync(fd); }
+}
+
+// The outputs the worker's review steps wrote in its worktree during this job (review.mts, POINT_FILES), each an artifact of step: a file
+// changed before the job started is an earlier job's, and one recorded is left: a retry after a failed end records the rest. A link in
+// place of the folder or a file is refused.
+function points(job: Job, step: string, say: Say, recorded: Set<string>) {
+  try {
+    const folder = own(job, POINT_FILES.slice('.cedarloom/'.length));
+    const found = folder && lstatSync(folder, { throwIfNoEntry: false });
+    if (!folder || !found) return;
+    if (!found.isDirectory()) throw new Error(`${folder} is no folder`);
+    const since = Date.parse(job.started);
+    const files = readdirSync(folder).filter((name) => POINT_FILE.test(name) && !recorded.has(name)).sort()
+      .filter((name) => (lstatSync(join(folder, name), { throwIfNoEntry: false })?.mtimeMs ?? 0) >= since);
+    if (files.length > MAX_POINT_FILES) say(`${job.repo}: job ${job.job}: review step outputs past ${MAX_POINT_FILES} not recorded`, 'warn');
+    for (const name of files.slice(0, MAX_POINT_FILES)) {
+      try { copied(job, join(folder, name), 'point', step); } catch (e) { say(`${job.repo}: job ${job.job}: review step output ${name} not recorded: ${message(e)}`, 'warn'); }
+    }
+  } catch (e) { say(`${job.repo}: job ${job.job}: review step outputs not recorded: ${message(e)}`, 'warn'); }
 }
 
 // The verdicts the worker's reviews wrote in its worktree during this job (core/verdict.mts), each as a verdict event of step. The file is
