@@ -40,17 +40,19 @@
     {
       "start": "2026-12-14T14:16:19.544Z",
       "end": "2026-12-14T14:29:15.075Z",
-      "cause": "signal SIGTERM"
+      "cause": "signal SIGTERM",
+      "planned": false
     },
     {
       "start": "2026-12-14T14:30:03.183Z",
       "end": null,
-      "cause": null
+      "cause": null,
+      "planned": null
     }
   ],
-  "version": "0.38.0",
+  "version": "0.47.0",
   "plugin": {
     "agent": "claude",
-    "version": "0.38.0"
+    "version": "0.47.0"
   }
 }

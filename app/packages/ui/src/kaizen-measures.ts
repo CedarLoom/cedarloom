@@ -22,10 +22,9 @@ export interface TokenFigure {
   unread: number;
 }
 
-/** Scorer (judge) and tune (kaizen) run tokens of the window, or null when the command printed none. */
-export const scoreTokens = ({ tokens }: Scores): { scorer: TokenFigure; tune: TokenFigure } | null => {
-  if (tokens === undefined) return null;
-  const figure = ({ input, output, cacheWrite, unread }: NonNullable<Scores['tokens']>['judge']): TokenFigure => ({
+/** Scorer (judge) and tune (kaizen) run tokens of the window. */
+export const scoreTokens = ({ tokens }: Scores): { scorer: TokenFigure; tune: TokenFigure } => {
+  const figure = ({ input, output, cacheWrite, unread }: Scores['tokens']['judge']): TokenFigure => ({
     total: input + output + cacheWrite,
     input,
     output,

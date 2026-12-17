@@ -1,3 +1,4 @@
+import { NO_WAITS, QUIET_COUNTS } from './task-samples.ts';
 import { describe, expect, it } from 'vitest';
 import {
   type FeatureStates,
@@ -85,13 +86,14 @@ it('null agent tasks: parses task jobs whose agent is null or omitted as null', 
       start: '2026-12-09T10:24:25.000Z',
       end: '2026-12-09T11:49:50.000Z',
       phases: emptyPhases,
-      counts: { followUps: 0, conflicts: 0 },
+      counts: QUIET_COUNTS,
       jobs: [
-        { kind: 'follow-up', tokens: null },
-        { kind: 'build', agent: null, tokens: null },
+        { kind: 'follow-up', outcome: null, tokens: null, reason: null },
+        { kind: 'build', agent: null, outcome: null, tokens: null, reason: null },
       ],
       score: 83,
       shares: { time: { fix: 1 }, tokens: null },
+      waits: NO_WAITS,
     },
   ]);
   expect(tasks[0]?.jobs.map(({ agent }) => agent)).toEqual([null, null]);

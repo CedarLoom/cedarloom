@@ -1,3 +1,4 @@
+import { NO_WAITS, QUIET_COUNTS } from '@cedarloom/core/task-samples';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { createElement } from 'react';
 import { expect, it } from 'vitest';
@@ -20,11 +21,11 @@ const task: Task = {
   start: '2026-12-11T09:00:00.000Z',
   end: null,
   phases: { queued: null, claimed: null, build: null, push: null, ci: [], review: [], fix: [], owner: [], merge: null },
-  counts: { ciRed: null, ciGreen: null, findings: null, followUps: 1, conflicts: 0, questions: null },
+  counts: { ...QUIET_COUNTS, followUps: 1 },
   jobs: [],
   score: null,
   shares: { time: {}, tokens: null },
-  waits: null,
+  waits: NO_WAITS,
 };
 
 const build = {

@@ -10,7 +10,7 @@ const readingOf = ({ at, machine, components }: Resources): ResourceReading => (
   machine: {
     usedBytes: machine.usedBytes,
     compressedBytes: machine.compressedBytes,
-    ...(machine.freeBytes === undefined ? {} : { freeBytes: machine.freeBytes }),
+    freeBytes: machine.freeBytes,
     pressure: machine.pressure,
   },
   components: Object.fromEntries(components.map(({ id, rssBytes, cpuPercent }) => [id, { rssBytes, cpuPercent }])),

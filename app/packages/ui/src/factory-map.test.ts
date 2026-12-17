@@ -1,3 +1,4 @@
+import { NO_WAITS, QUIET_COUNTS } from '@cedarloom/core/task-samples';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { createElement } from 'react';
 import { expect, it } from 'vitest';
@@ -23,7 +24,7 @@ const hoursAgo = (hours: number): string => new Date(NOW - hours * 3_600_000).to
 const overview: Schemas['WatcherOverview'] = {
   since: hoursAgo(24),
   health: { running: true, pid: 42, polled: hoursAgo(0.05), ended: null, sessionProvider: 'plain', maxWorkers: 4 },
-  limits: [{ name: 'host', workers: 2 }],
+  limits: [{ name: 'host', workers: 2, open: 0, starting: 0, maxOpenPullRequests: 10 }],
   inProgress: [
     {
       kind: 'worker',
@@ -34,6 +35,7 @@ const overview: Schemas['WatcherOverview'] = {
       started: hoursAgo(14),
       status: 'running',
       job: 'w1',
+      metrics: {},
     },
     {
       kind: 'worker',
@@ -44,6 +46,7 @@ const overview: Schemas['WatcherOverview'] = {
       started: hoursAgo(2),
       status: 'running',
       job: 'w2',
+      metrics: {},
     },
   ],
   pullRequests: [
@@ -120,11 +123,11 @@ const taskRecords: Task[] = [
     start: hoursAgo(14),
     end: null,
     phases: emptyPhases,
-    counts: { ciRed: null, ciGreen: null, findings: null, followUps: 0, conflicts: 0, questions: null },
+    counts: QUIET_COUNTS,
     jobs: [{ kind: 'build', agent: 'claude-code', outcome: null, tokens: null, calls: null, reason: null }],
     score: null,
     shares: { time: {}, tokens: null },
-    waits: null,
+    waits: NO_WAITS,
   },
 ];
 

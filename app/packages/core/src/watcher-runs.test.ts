@@ -47,12 +47,12 @@ it('keeps an ongoing planned stop out of down time when the watcher is stopped',
   });
 });
 
-it('counts unplanned, legacy and missing-end runs as down and restarts while excluding planned stops', () => {
+it('counts unplanned and missing-end runs as down and restarts while excluding planned stops', () => {
   const status = {
     running: true,
     started: iso('11:01'),
     runs: [
-      { start: iso('07:00'), end: iso('08:00'), cause: 'signal SIGTERM' },
+      { start: iso('07:00'), end: iso('08:00'), cause: 'signal SIGTERM', planned: false },
       { start: iso('08:05'), end: iso('09:00'), cause: 'signal SIGKILL', planned: false },
       { start: iso('09:10'), end: null, cause: null, planned: false },
       { start: iso('10:00'), end: iso('11:00'), cause: 'update', planned: true },

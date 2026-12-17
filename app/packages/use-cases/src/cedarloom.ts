@@ -828,7 +828,7 @@ type UsageGroup = {
   days: Map<string, { count: number; errors: number }>;
 };
 
-const callTokens = (call: NonNullable<ReportData['scan']['calls']>[number]): number =>
+const callTokens = (call: ReportData['scan']['calls'][number]): number =>
   call.input_tokens + call.output_tokens + call.cache_creation_input_tokens;
 
 const usageGroups = (usage: ReportData['scan']['usage']): Map<string, UsageGroup> => {
@@ -847,21 +847,19 @@ const usageGroups = (usage: ReportData['scan']['usage']): Map<string, UsageGroup
     group.errors += row.errors;
     group.repeats += row.repeats ?? 0;
     group.sessions.add(row.session);
-    if (row.day !== undefined) {
-      const day = group.days.get(row.day) ?? { count: 0, errors: 0 };
-      day.count += row.count;
-      day.errors += row.errors;
-      group.days.set(row.day, day);
-    }
+    const day = group.days.get(row.day) ?? { count: 0, errors: 0 };
+    day.count += row.count;
+    day.errors += row.errors;
+    group.days.set(row.day, day);
     groups.set(key, group);
   }
   return groups;
 };
 
-// Per repository and call: totals, distinct sessions, repeats, daily counts and (when scan.calls is present) attributed tokens and last use.
+// Per repository and call: totals, distinct sessions, repeats, daily counts and (when scan.calls holds the call) attributed tokens and last use.
 const callSummaries = (scan: ReportData['scan']): Report['calls'] => {
   const byKey = new Map(
-    (scan.calls ?? []).map((call) => [JSON.stringify([call.repo, call.kind, call.name, call.agent]), call] as const),
+    scan.calls.map((call) => [JSON.stringify([call.repo, call.kind, call.name, call.agent]), call] as const),
   );
   const rows: Report['calls'] = [...usageGroups(scan.usage).entries()].map(([key, group]) => {
     const { repo, kind, name, agent } = group.row;

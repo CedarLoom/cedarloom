@@ -3,7 +3,6 @@ import {
   type AttentionReads,
   attentionItems,
   ConfigThresholds,
-  RubricScores,
   TaskRecords,
   uptimeOf,
   usageMeters,
@@ -88,19 +87,23 @@ const USER_BUILD = [
   { agent: 'claude', model: 'opus', effort: 'high' },
   { agent: 'antigravity', model: 'gemini-4-neon-high', effort: null },
 ];
+// The monitor roles of config-show.json at the default layer: judge on the fast grade, as light, the others on frontier.
+const sonnet = { agent: 'claude', model: 'sonnet', effort: 'medium' };
+const opus = { agent: 'claude', model: 'opus', effort: 'high' };
+const MONITOR_ROLES = (
+  [
+    ['judge', sonnet],
+    ['improve', opus],
+    ['analyze', opus],
+  ] as const
+).map(([role, candidate]) => ({ role, reviewer: null, candidates: [candidate], command: null, layer: 'default' }));
 
 describe('the agent setup of cedarloom config show', () => {
   it('agents roles with the scope names: a group per role with its ordered candidates and layer, a command reviewer by its command', async () => {
     const read = await agents();
     expect(read.ok && read.value.roles).toEqual([
       { role: 'build', reviewer: null, candidates: USER_BUILD, command: null, layer: 'user' },
-      {
-        role: 'light',
-        reviewer: null,
-        candidates: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }],
-        command: null,
-        layer: 'default',
-      },
+      { role: 'light', reviewer: null, candidates: [sonnet], command: null, layer: 'default' },
       {
         role: 'review',
         reviewer: 0,
@@ -115,11 +118,12 @@ describe('the agent setup of cedarloom config show', () => {
         command: 'review-bot --diff "$(cat)"',
         layer: 'project',
       },
+      ...MONITOR_ROLES,
     ]);
     expect(read.ok && read.value.verifier).toEqual({ agent: 'claude', model: 'opus', effort: 'max' });
   });
 
-  it('reads the whole output of cedarloom config show, its layers named user and project and optional roles', async () => {
+  it('reads the whole output of cedarloom config show, its layers named user and project and the monitor roles', async () => {
     const { exec } = fake({ 'cedarloom config show --json': printed(recorded('config-show-full.json')) });
     const read = await agentSetup(exec);
     expect(read.ok && read.value.roles.map(({ role, layer, candidates }) => [role, layer, candidates.length])).toEqual([
@@ -1130,7 +1134,7 @@ const waitedTasks = (): TaskRecords => {
 };
 
 describe('the waits of flow', () => {
-  it('flow waits: fixture tasks give the hardcoded hours per cause, per day and longest waits, none without waits', async () => {
+  it('flow waits: fixture tasks give the hardcoded hours per cause, per day and longest waits', async () => {
     const read = await flowOf();
     const zero = { active: 0, queue: 0, owner: 0, ci: 0, limit: 0 };
     expect(read.ok && read.value.waits).toEqual({
@@ -1147,10 +1151,6 @@ describe('the waits of flow', () => {
       ],
       longest: [{ repo: 'acme/site', issue: 7, pr: 9, wait: 5.75, waits: { queue: 0, owner: 5, ci: 0.75, limit: 0 } }],
     });
-    // Older cedarloom without waits omits the waits section.
-    const withoutWaits = parsedTasks().map(({ waits: _waits, ...rest }) => rest);
-    const legacy = await flowOf(recorded('measures.json'), EVERY, JSON.stringify(withoutWaits));
-    expect(legacy.ok && legacy.value.waits).toBeUndefined();
   });
 
   it('flow waits: keeps only the five longest waits and clamps active hours at zero when waits overlap', async () => {
@@ -1211,19 +1211,13 @@ describe('the kaizen reads', () => {
 });
 
 describe('score tokens and confirmation', () => {
-  it('score tokens: reads judge and kaizen run tokens from cedarloom scores, and accepts scores without tokens', async () => {
-    const { tokens: _tokens, ...legacy } = RubricScores.parse(JSON.parse(recorded('scores.json')));
-    const { exec } = fake({
-      'cedarloom scores --json --since 7d': printed(recorded('scores.json')),
-      'cedarloom scores --json --since 30d': printed(JSON.stringify(legacy)),
-    });
+  it('score tokens: reads judge and kaizen run tokens from cedarloom scores', async () => {
+    const { exec } = fake({ 'cedarloom scores --json --since 7d': printed(recorded('scores.json')) });
     const current = await rubricScores(exec, '7d', EVERY);
     expect(current.ok && current.value.tokens).toEqual({
       judge: { input: 48_200, output: 1_350, cacheWrite: 6_400, unread: 1 },
       kaizen: { input: 19_500, output: 2_100, cacheWrite: 1_800, unread: 0 },
     });
-    const older = await rubricScores(exec, '30d', EVERY);
-    expect(older.ok && older.value.tokens).toBeUndefined();
   });
 
   it('score confirmation: estimates a task with --dry-run --json without grading, and grades only when scored', async () => {
@@ -1366,25 +1360,17 @@ it('resources past: the reading now and the watcher readings of the day, oldest 
       watcher: { rssBytes: 516099364, cpuPercent: 2 },
     },
   });
-  // Older cedarloom without freeBytes, holds or per-reading compressor and free figures still parses.
-  const { holds: _holds, machine: fullMachine, past: fullPast, ...olderBase } = read.value;
-  const { freeBytes: _free, ...olderMachine } = fullMachine;
-  const olderPast = fullPast.map(({ at, machine: { usedBytes, pressure }, components }) => ({
+  // A reading of resources.jsonl written before the compressor and free figures still parses.
+  const olderPast = read.value.past.map(({ at, machine: { usedBytes, pressure }, components }) => ({
     at,
     machine: { usedBytes, pressure },
     components,
   }));
   const older = await resourcesPast(
-    fake({
-      'cedarloom resources --json --since 24h': printed(
-        JSON.stringify({ ...olderBase, machine: olderMachine, past: olderPast }),
-      ),
-    }).exec,
+    fake({ 'cedarloom resources --json --since 24h': printed(JSON.stringify({ ...read.value, past: olderPast })) })
+      .exec,
   );
-  expect(older.ok).toBe(true);
-  if (!older.ok) throw new Error('older resources not read');
-  expect(older.value.machine.freeBytes).toBeUndefined();
-  expect(older.value.holds).toBeUndefined();
+  if (!older.ok) throw new Error('older readings not read');
   expect(older.value.past[0]?.machine).toEqual({ usedBytes: 21334479423, pressure: 'normal' });
 });
 

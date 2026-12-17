@@ -21,6 +21,21 @@
       "candidates": [{ "agent": "claude", "model": "sonnet", "effort": "medium" }],
       "layer": "default"
     },
+    "judge": {
+      "grade": "fast",
+      "candidates": [{ "agent": "claude", "model": "sonnet", "effort": "medium" }],
+      "layer": "default"
+    },
+    "improve": {
+      "grade": "frontier",
+      "candidates": [{ "agent": "claude", "model": "opus", "effort": "high" }],
+      "layer": "default"
+    },
+    "analyze": {
+      "grade": "frontier",
+      "candidates": [{ "agent": "claude", "model": "opus", "effort": "high" }],
+      "layer": "default"
+    },
     "review": [
       {
         "candidates": [{ "agent": "codex", "model": "gpt-6", "effort": "xhigh", "run": ["codex", "exec", "-"] }],

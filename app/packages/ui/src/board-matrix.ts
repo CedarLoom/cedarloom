@@ -87,7 +87,7 @@ const indexJobs = (overview: Watched): Map<string, JobMeta> => {
     if (first === undefined) continue;
     const jobLabel = `${job.repo}${job.numbers.map((number) => ` #${String(number)}`).join('')}`;
     map.set(refKey(job.repo, first), {
-      tokens: job.metrics?.tokens ?? null,
+      tokens: job.metrics.tokens ?? null,
       capTask: `${job.repo}#${String(first)}`,
       jobLabel,
     });

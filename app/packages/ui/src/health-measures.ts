@@ -37,11 +37,11 @@ export interface Gauge {
   cap: number | string | null;
 }
 
-/** A scope's workers and, where it has them, its open pull requests, each against its cap. */
+/** A scope's workers and its open pull requests, each against its cap. */
 export interface ScopeLimits {
   scope: string;
   workers: Gauge;
-  pulls: Gauge | null;
+  pulls: Gauge;
 }
 
 /**
@@ -52,10 +52,7 @@ export const scopeLimits = ({ health, limits }: Pick<Watched, 'health' | 'limits
   limits.map(({ name, workers, maxWorkers, open, starting, maxOpenPullRequests }) => ({
     scope: name,
     workers: { used: workers, cap: maxWorkers ?? (name === 'host' ? health.maxWorkers : null) },
-    pulls:
-      open === undefined && maxOpenPullRequests === undefined
-        ? null
-        : { used: (open ?? 0) + (starting ?? 0), cap: maxOpenPullRequests ?? null },
+    pulls: { used: open + starting, cap: maxOpenPullRequests },
   }));
 
 /** The held starts by the class of their reason, most first, then by class; a bar's share is its count of the most. */

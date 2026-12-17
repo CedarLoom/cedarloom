@@ -77,6 +77,7 @@ it('extracts repository, number and start time for capped jobs and places unnumb
           started: '2026-11-19T04:00:00.000Z',
           status: 'capped',
           job: 'job-2',
+          metrics: {},
         },
       ],
     },

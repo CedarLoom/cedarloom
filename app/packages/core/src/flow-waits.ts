@@ -4,11 +4,11 @@ const HOUR_MS = 3_600_000;
 const LONGEST_WAITS = 5;
 const roundHours = (hours: number): number => Math.round(hours * 100) / 100;
 
-type WaitsTask = TaskRecords[number] & { end: string; waits: NonNullable<TaskRecords[number]['waits']> };
+type EndedTask = TaskRecords[number] & { end: string };
 type CauseHours = NonNullable<Flow['waits']>['totals'];
 
 // One task's wall hours split into active work and each wait cause; active stays at least 0 when waits overlap.
-const hoursOf = ({ start, end, waits }: WaitsTask): CauseHours => {
+const hoursOf = ({ start, end, waits }: EndedTask): CauseHours => {
   const wall = Math.max(0, (Date.parse(end) - Date.parse(start)) / HOUR_MS);
   const { queue, owner, ci, limit } = waits;
   return { active: Math.max(0, wall - queue - owner - ci - limit), queue, owner, ci, limit };
@@ -24,16 +24,16 @@ const sumHours = (items: readonly CauseHours[]): CauseHours => ({
 
 /**
  * Where task time went across `windows` (one per UTC day): total hours by cause, hours per day by cause and the five
- * tasks with the longest waits; undefined when no ended task in the windows carries `waits`.
+ * tasks with the longest waits; undefined when no task ended in the windows.
  */
 export const flowWaits = (
   tasks: readonly TaskRecords[number][],
   windows: readonly Measures['window'][],
 ): Flow['waits'] => {
-  const withWaits = tasks.filter((task): task is WaitsTask => task.end !== null && task.waits !== null);
+  const ended = tasks.filter((task): task is EndedTask => task.end !== null);
   const perDay = windows.map(({ since, until }) => ({
     day: since.slice(0, 10),
-    tasks: withWaits.filter(({ end }) => end >= since && end < until),
+    tasks: ended.filter(({ end }) => end >= since && end < until),
   }));
   const inWindow = perDay.flatMap(({ tasks: dayTasks }) => dayTasks);
   if (inWindow.length === 0) return undefined;

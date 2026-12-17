@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { mishapRanking, proposalCounts, scoreTimelines, scoreTokens, withNamesOf } from './kaizen-measures.ts';
 
 const window = { since: '2026-12-07T14:57:24.364Z', until: '2026-12-10T14:57:24.363Z' };
+const none = { input: 0, output: 0, cacheWrite: 0, unread: 0 };
 
 describe('kaizen scores', () => {
   it('gives each scorer a pass rate per UTC day of the window, none on a day without a graded run, and its totals', () => {
     const scores = {
       window,
+      tokens: { judge: none, kaizen: none },
       scorers: [
         {
           scorer: 'efficiency',
@@ -44,12 +46,12 @@ describe('kaizen scores', () => {
 });
 
 describe('score tokens', () => {
-  it('sums scorer and tune run tokens with their breakdown and unread counts, or null without tokens', () => {
-    const base = { window, scorers: [], failed: [] };
-    expect(scoreTokens(base)).toBeNull();
+  it('sums scorer and tune run tokens with their breakdown and unread counts', () => {
     expect(
       scoreTokens({
-        ...base,
+        window,
+        scorers: [],
+        failed: [],
         tokens: {
           judge: { input: 48_200, output: 1_350, cacheWrite: 6_400, unread: 1 },
           kaizen: { input: 19_500, output: 2_100, cacheWrite: 1_800, unread: 0 },

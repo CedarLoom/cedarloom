@@ -1,3 +1,4 @@
+import { NO_WAITS, QUIET_COUNTS } from '@cedarloom/core/task-samples';
 import { createElement } from 'react';
 import { expect, it } from 'vitest';
 import { api } from './api.ts';
@@ -18,7 +19,7 @@ const pullBase = { checks: 'pending', mergeState: 'blocked', watcher: null };
 const overview: Schemas['WatcherOverview'] = {
   since: hoursAgo(24),
   health: { running: true, pid: 4242, polled: null, ended: null, sessionProvider: 'plain', maxWorkers: 5 },
-  limits: [{ name: 'host', workers: 2 }],
+  limits: [{ name: 'host', workers: 2, open: 0, starting: 0, maxOpenPullRequests: 10 }],
   inProgress: [
     {
       kind: 'worker',
@@ -129,11 +130,11 @@ const taskRecord = (repo: string, issue: number, started: string, agent: string)
   start: started,
   end: null,
   phases: { queued: null, claimed: null, build: null, push: null, ci: [], review: [], fix: [], owner: [], merge: null },
-  counts: { ciRed: null, ciGreen: null, findings: null, followUps: 0, conflicts: 0, questions: null },
+  counts: QUIET_COUNTS,
   jobs: [{ kind: 'build', agent, outcome: null, tokens: null, calls: null, reason: null }],
   score: null,
   shares: { time: {}, tokens: null },
-  waits: null,
+  waits: NO_WAITS,
 });
 
 const taskRecords: Task[] = [taskRecord('acme/cedarloom', 10, hoursAgo(14), 'claude-code')];

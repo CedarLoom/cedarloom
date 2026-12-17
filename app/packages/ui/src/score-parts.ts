@@ -41,28 +41,26 @@ const outcomePart = (task: Task): ScorePart => {
 };
 
 const ciCounts = (task: Task): { ciRed: number; ciGreen: number } => ({
-  ciRed: task.counts.ciRed ?? task.phases.ci.filter(({ result }) => result === 'red').length,
-  ciGreen: task.counts.ciGreen ?? task.phases.ci.filter(({ result }) => result === 'green').length,
+  ciRed: task.counts.ciRed,
+  ciGreen: task.counts.ciGreen,
 });
 
 const findingsSum = (findings: Task['counts']['findings']): number =>
-  findings === null ? 0 : findings.blocking + findings.important + findings.minor;
+  findings.blocking + findings.important + findings.minor;
 
 const roundsReasons = (ciRed: number, ciGreen: number, counts: Task['counts']): ScoreReason[] => {
-  const { findings, followUps, conflicts } = counts;
-  const questions = counts.questions ?? 0;
+  const { findings, followUps, conflicts, questions } = counts;
   const reasons: ScoreReason[] = [];
   if (ciRed + ciGreen > 0) reasons.push({ code: 'ci_red', count: ciRed, green: ciGreen });
-  if (findings !== null && findingsSum(findings) > 0) reasons.push({ code: 'findings', ...findings });
+  if (findingsSum(findings) > 0) reasons.push({ code: 'findings', ...findings });
   if (followUps + conflicts + questions > 0) reasons.push({ code: 'follow_ups', followUps, conflicts, questions });
   return reasons;
 };
 
 const roundsPart = (task: Task): ScorePart => {
   const { ciRed, ciGreen } = ciCounts(task);
-  const { findings, followUps, conflicts } = task.counts;
-  const questions = task.counts.questions ?? 0;
-  const severeFindings = (findings?.blocking ?? 0) + (findings?.important ?? 0);
+  const { findings, followUps, conflicts, questions } = task.counts;
+  const severeFindings = findings.blocking + findings.important;
   const deducted = ciRed + followUps + conflicts + questions + severeFindings > 0;
   return { part: 'rounds', status: deducted ? 'deducted' : 'ok', reasons: roundsReasons(ciRed, ciGreen, task.counts) };
 };
@@ -72,7 +70,7 @@ const timePart = (task: Task): ScorePart => {
   const hours = hoursToMerge(task);
   const reasons: ScoreReason[] = [{ code: 'time_cost', phases: costPhases, hours }];
   const { waits } = task;
-  if (waits !== null && (waits.queue > 0 || waits.owner > 0 || waits.ci > 0 || waits.limit > 0)) {
+  if (waits.queue > 0 || waits.owner > 0 || waits.ci > 0 || waits.limit > 0) {
     reasons.push({ code: 'time_waits', ...waits });
   }
   let status: ScorePartStatus = 'ok';

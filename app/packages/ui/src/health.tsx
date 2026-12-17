@@ -127,7 +127,7 @@ const Limits = ({ overview }: { overview: Schemas['WatcherOverview'] }): ReactNo
       scope,
       scope,
       <GaugeCell scope={scope} cap="workers" gauge={workers} />,
-      pulls === null ? text('ui.tasks.none') : <GaugeCell scope={scope} cap="pulls" gauge={pulls} />,
+      <GaugeCell scope={scope} cap="pulls" gauge={pulls} />,
     ])}
   />
 );

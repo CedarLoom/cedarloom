@@ -199,11 +199,12 @@ export const WatcherOverview = z.object({
     z.object({
       name: z.string(),
       workers: z.int(),
+      // None for the host, whose capacity check counts its workers.
       maxWorkers: z.int().optional(),
-      maxOpenPullRequests: z.int().optional(),
-      open: z.int().optional(),
+      maxOpenPullRequests: z.int(),
+      open: z.int(),
       // Its workers without a pull request yet, which count as open.
-      starting: z.int().optional(),
+      starting: z.int(),
     }),
   ),
   inProgress: z.array(
@@ -212,14 +213,14 @@ export const WatcherOverview = z.object({
       repo: z.string(),
       numbers: z.array(z.int()),
       titles: z.array(z.string()),
+      // Only a scheduled run's job, and a job that fixes security alerts.
       schedule: z.string().optional(),
       alerts: z.array(z.string()).optional(),
       sessionProvider: z.string(),
       started: z.string(),
       status: z.string(),
       job: z.string(),
-      // Since cedarloom 0.37.0.
-      metrics: z.object({ tokens: CappedUse.optional() }).optional(),
+      metrics: z.object({ tokens: CappedUse.optional() }),
     }),
   ),
   pullRequests: z.array(
@@ -231,8 +232,8 @@ export const WatcherOverview = z.object({
       // null when the pull request has more comments than the command reads.
       followUps: z.int().nullable(),
       needsOwner: z.string().nullable(),
-      // Whether a usage cap stopped its last job; cedarloom before 0.37.0 prints none.
-      capped: z.boolean().default(false),
+      // Whether a usage cap stopped its last job.
+      capped: z.boolean(),
     }),
   ),
   merged: z.array(z.object({ ...PullRequest, mergedAt: z.string() })),
@@ -275,7 +276,7 @@ export type SetupChecks = z.infer<typeof SetupChecks>;
 const UsageWindow = z.object({ pct: z.number().min(0), resetsAt: z.iso.datetime().nullable() });
 
 /**
- * `cedarloom usage --json` (0.38.0 or later): each agent's accounts by number with their 5-hour and 7-day use and the usage
+ * `cedarloom usage --json`: each agent's accounts by number with their 5-hour and 7-day use and the usage
  * lines in force, in percent, from the watcher's last reading of the agent at readAt.
  */
 export const UsageReport = z.object({
@@ -309,9 +310,9 @@ export const UsageResult = UsageReport.extend({ past: z.array(UsageReading) });
 export type UsageResult = z.infer<typeof UsageResult>;
 
 /**
- * `cedarloom status --json` (0.38.0 or later): whether the watcher runs, when its run started, and its runs of the last 7
- * days, oldest first; a run's end and cause are null while it runs and where its log holds no end. `planned` says whether
- * the end was planned, null while running, and absent on older cedarloom.
+ * `cedarloom status --json`: whether the watcher runs, when its run started, and its runs of the last 7 days, oldest
+ * first; a run's end and cause are null while it runs and where its log holds no end. `planned` says whether the end was
+ * planned, null while running.
  */
 export const WatcherRuns = z.object({
   running: z.boolean(),
@@ -321,7 +322,7 @@ export const WatcherRuns = z.object({
       start: z.iso.datetime(),
       end: z.iso.datetime().nullable(),
       cause: z.string().nullable(),
-      planned: z.boolean().nullable().optional(),
+      planned: z.boolean().nullable(),
     }),
   ),
 });
@@ -337,7 +338,7 @@ const ResourceUse = {
 };
 /**
  * What CedarLoom uses on the machine, from `cedarloom resources --json`: the machine's memory and load, the memory
- * gate's start-hold thresholds (null when host.json cannot be read, absent on older cedarloom), CedarLoom's total, and
+ * gate's start-hold thresholds (null when host.json cannot be read), CedarLoom's total, and
  * each component with its parts: per worker its job, per watcher its supervisor, run and their children.
  */
 export const Resources = z.object({
@@ -346,15 +347,12 @@ export const Resources = z.object({
     totalBytes: z.number().positive(),
     usedBytes: z.number().nonnegative(),
     compressedBytes: z.number().nonnegative().nullable(),
-    freeBytes: z.number().nonnegative().optional(),
+    freeBytes: z.number().nonnegative(),
     pressure: Pressure,
     load: z.number().nonnegative(),
     cores: z.int().positive(),
   }),
-  holds: z
-    .object({ compressedBytes: z.number().nonnegative(), freeBytes: z.number().nonnegative() })
-    .nullable()
-    .optional(),
+  holds: z.object({ compressedBytes: z.number().nonnegative(), freeBytes: z.number().nonnegative() }).nullable(),
   total: z.object(ResourceUse),
   components: z.array(
     z.discriminatedUnion('id', [
@@ -401,6 +399,7 @@ export const ResourcesPast = Resources.extend({
       at: z.iso.datetime(),
       machine: z.object({
         usedBytes: z.number().nonnegative(),
+        // A reading of resources.jsonl written before the compressor and free figures has neither.
         compressedBytes: z.number().nonnegative().nullable().optional(),
         freeBytes: z.number().nonnegative().optional(),
         pressure: Pressure,
@@ -433,7 +432,7 @@ export type QueueMove = z.infer<typeof QueueMove>;
 // Times as toISOString writes them, so they order as text.
 const Span = z.object({ start: z.iso.datetime(), end: z.iso.datetime().nullable() });
 const Ended = z.object({ start: z.iso.datetime(), end: z.iso.datetime() });
-// A task's waits by cause in hours, as cedarloom tasks --json prints them; an older cedarloom prints none.
+// A task's waits by cause in hours, as cedarloom tasks --json prints them.
 const WAIT_FIELDS = {
   queue: z.number().nonnegative(),
   owner: z.number().nonnegative(),
@@ -467,19 +466,19 @@ export const TaskRecords = z.array(
       merge: Span.nullable(),
     }),
     counts: z.object({
-      ciRed: z.int().nullable().default(null),
-      ciGreen: z.int().nullable().default(null),
-      findings: z.object({ blocking: z.int(), important: z.int(), minor: z.int() }).nullable().default(null),
+      ciRed: z.int(),
+      ciGreen: z.int(),
+      findings: z.object({ blocking: z.int(), important: z.int(), minor: z.int() }),
       followUps: z.int(),
       conflicts: z.int(),
-      questions: z.int().nullable().default(null),
+      questions: z.int(),
     }),
     jobs: z.array(
       z.object({
         kind: z.string(),
-        // Jobs without a recorded agent omit the key in cedarloom 0.40.0 and later.
+        // An ended event of tasks.jsonl written before the agent field has none.
         agent: z.string().nullable().default(null),
-        outcome: z.string().nullable().default(null),
+        outcome: z.string().nullable(),
         tokens: z
           .array(
             z.object({
@@ -491,9 +490,10 @@ export const TaskRecords = z.array(
             }),
           )
           .nullable(),
+        // An ended event of tasks.jsonl written before the watcher counted tool calls has none.
         calls: z.object({ failed: z.int(), repeated: z.int() }).nullable().default(null),
-        // Why it ended failed, timed out, stalled, stopped or capped: its class and the text the watcher logs; since cedarloom 0.38.0.
-        reason: z.object({ class: z.string(), text: z.string() }).nullable().default(null),
+        // Why it ended failed, timed out, stalled, stopped or capped: its class and the text the watcher logs.
+        reason: z.object({ class: z.string(), text: z.string() }).nullable(),
       }),
     ),
     score: z.number().nullable(),
@@ -501,8 +501,7 @@ export const TaskRecords = z.array(
       time: z.record(z.string(), z.number()),
       tokens: z.record(z.string(), z.number()).nullable(),
     }),
-    // An older cedarloom prints no waits key.
-    waits: TaskWaits.nullable().default(null),
+    waits: TaskWaits,
   }),
 );
 export type TaskRecords = z.infer<typeof TaskRecords>;
@@ -640,7 +639,7 @@ export const JobRows = z.array(
     pr: z.int().positive().nullable(),
     job: z.string(),
     kind: z.string(),
-    // Jobs without a recorded agent omit the key in cedarloom 0.40.0 and later.
+    // An ended event of tasks.jsonl written before the agent field has none.
     agent: z.string().nullable().default(null),
     start: z.iso.datetime(),
     end: z.iso.datetime(),
@@ -673,13 +672,14 @@ export type CostReport = z.infer<typeof CostReport>;
  */
 export const BenchRun = z.object({
   at: z.iso.datetime(),
-  // The origin of the folder the run ran in, null without a GitHub one; a line before cedarloom 0.38 has none.
+  // The origin of the folder the run ran in, null without a GitHub one; a line written before the repo field has none.
   repo: RepoName.nullable().default(null),
   suite: z.string(),
   task: z.string(),
   configuration: z.object({
     agent: z.string(),
     model: z.string(),
+    // None for an agent without effort levels.
     effort: z.string().optional(),
     variant: z.string(),
     // The CedarLoom version the run's workers ran; none for the installed plugin.
@@ -746,10 +746,10 @@ const REPORT_TASK = {
   score: z.number(),
   issue: z.int().positive().nullable(),
   pr: z.int().positive().nullable(),
-  hours: z.number().nullable().optional(),
-  rounds: z.int().nullable().optional(),
-  agent: z.string().nullable().optional(),
-  model: z.string().nullable().optional(),
+  hours: z.number().nullable(),
+  rounds: z.int().nullable(),
+  agent: z.string().nullable(),
+  model: z.string().nullable(),
 };
 
 const REPORT_CALL = {
@@ -762,7 +762,7 @@ const REPORT_CALL = {
 };
 
 /**
- * `cedarloom report --json` (0.37.0 or later): the usage report's data, the fields the Usage view reads. The scan's
+ * `cedarloom report --json`: the usage report's data, the fields the Usage view reads. The scan's
  * tool, skill and subagent calls and its tokens per session, model and day, the mishap causes, the finished tasks of the
  * period (before: of the period before it) and the held starts by reason.
  */
@@ -774,29 +774,27 @@ export const ReportData = z.object({
       z.object({
         repo: ReportRepo,
         session: z.string(),
-        day: z.iso.date().optional(),
+        day: z.iso.date(),
         kind: z.string(),
         name: z.string(),
         agent: z.string(),
         count: z.int(),
         errors: z.int(),
+        // Only a tool row of a scan with the scores feature on.
         repeats: z.int().optional(),
       }),
     ),
-    // Added in scan schema_version 10; absent on older cedarloom reports.
-    calls: z
-      .array(
-        z.object({
-          ...REPORT_CALL,
-          sessions: z.int(),
-          last_used: z.iso.datetime(),
-          input_tokens: z.int(),
-          output_tokens: z.int(),
-          cache_creation_input_tokens: z.int(),
-          cache_read_input_tokens: z.int(),
-        }),
-      )
-      .optional(),
+    calls: z.array(
+      z.object({
+        ...REPORT_CALL,
+        sessions: z.int(),
+        last_used: z.iso.datetime(),
+        input_tokens: z.int(),
+        output_tokens: z.int(),
+        cache_creation_input_tokens: z.int(),
+        cache_read_input_tokens: z.int(),
+      }),
+    ),
     tokens: z.array(
       z.object({
         repo: ReportRepo,
@@ -879,7 +877,7 @@ export type ShownFeature = z.infer<typeof ShownFeature>;
 const USER_ONLY_FEATURES: ReadonlySet<string> = new Set(['kaizen']);
 
 /**
- * The features of `cedarloom config show --json` (cedarloom 0.39.0 and later), whose featureDetails gives each feature's
+ * The features of `cedarloom config show --json`, whose featureDetails gives each feature's
  * value, default, the layer that set it and whether it calls a model, and the repository of the local layer.
  */
 export const ConfigFeatures = z
@@ -951,12 +949,12 @@ const TokenTotals = z.object({
 
 /**
  * `cedarloom scores --json`: each rubric scorer's graded and passed runs per UTC day with a run, the judge and kaizen
- * run tokens of the window (since cedarloom 0.40.0), and the failed runs, newest first, each with the judge's reason
+ * run tokens of the window, and the failed runs, newest first, each with the judge's reason
  * and its repository, issue and pull request (null for a local session).
  */
 export const RubricScores = z.object({
   window: Window,
-  tokens: z.object({ judge: TokenTotals, kaizen: TokenTotals }).optional(),
+  tokens: z.object({ judge: TokenTotals, kaizen: TokenTotals }),
   scorers: z.array(
     z.object({
       scorer: z.string(),
@@ -1028,7 +1026,7 @@ export const ProposalId = z.string().regex(/^[a-f0-9]{12}$/);
 export type ProposalId = z.infer<typeof ProposalId>;
 
 /**
- * `cedarloom proposals list --json` (0.42.0 and later): the open local proposals of the watcher, each a change it suggests
+ * `cedarloom proposals list --json`: the open local proposals of the watcher, each a change it suggests
  * for a repository with why, its impact and evidence, the issue body File posts, and whether it drops scope.
  */
 export const ProposalList = z.object({

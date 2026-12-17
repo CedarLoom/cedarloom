@@ -1,3 +1,4 @@
+import { NO_WAITS, QUIET_COUNTS } from '@cedarloom/core/task-samples';
 import { describe, expect, it } from 'vitest';
 import { filtered, outliersOf, scoreCosts, type Task, tasksTiles, typicalTimes } from './task-measures.ts';
 import { timelineOf } from './task-timeline.ts';
@@ -27,11 +28,11 @@ const task: Task = {
     owner: [span(7.5, 9)],
     merge: { start: at(7.5), end: null },
   },
-  counts: { ciRed: null, ciGreen: null, findings: null, followUps: 1, conflicts: 0, questions: null },
+  counts: { ...QUIET_COUNTS, followUps: 1 },
   jobs: [],
   score: 90,
   shares: { time: {}, tokens: null },
-  waits: null,
+  waits: NO_WAITS,
 };
 
 describe('task timeline', () => {
@@ -130,10 +131,9 @@ describe('task score costs', () => {
     ]);
   });
 
-  it('cost the score: none within the free hour, for a task that did not merge, or without waits', () => {
+  it('cost the score: none within the free hour, or for a task that did not merge', () => {
     expect(scoreCosts(waited(6))).toEqual([]);
     expect(scoreCosts({ ...waited(3), outcome: 'failed' })).toEqual([]);
-    expect(scoreCosts({ ...waited(3), waits: null })).toEqual([]);
   });
 });
 

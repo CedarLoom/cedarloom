@@ -19,7 +19,7 @@ export interface Uptime {
   down: number;
 }
 
-// Only a run with a logged end marked planned is excluded from downtime and restarts; old runs without `planned` stay unplanned.
+// Only a run with a logged end marked planned is excluded from downtime and restarts.
 const isPlanned = (run: WatcherRuns['runs'][number]): boolean => run.end !== null && run.planned === true;
 
 /**

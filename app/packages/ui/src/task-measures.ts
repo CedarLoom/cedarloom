@@ -219,7 +219,7 @@ const coveredMs = (spans: readonly { start: string; end: string | null }[], from
  * CI rounds, overlaps counted once, and its jobs' owner waits beyond those spans.
  */
 export const scoreCosts = (task: Task): Phase[] => {
-  if (task.outcome !== 'merged' || task.end === null || task.waits === null) return [];
+  if (task.outcome !== 'merged' || task.end === null) return [];
   const from = Date.parse(task.phases.claimed?.start ?? task.phases.build?.start ?? task.start);
   const to = Date.parse(task.end);
   const { owner, ci } = task.phases;

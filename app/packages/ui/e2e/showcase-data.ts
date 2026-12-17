@@ -450,7 +450,7 @@ const taskOf = (story: Story): Task => {
     counts: {
       ciRed: phases.ci.filter(({ result }) => result === 'red').length,
       ciGreen: phases.ci.filter(({ result }) => result === 'green').length,
-      findings: null,
+      findings: { blocking: 0, important: 0, minor: 0 },
       followUps: story.jobs.filter(({ kind }) => kind === 'follow-up').length,
       conflicts: story.jobs.filter(({ kind }) => kind === 'conflict').length,
       questions: 0,
@@ -761,6 +761,7 @@ const overview = {
       watcher: null,
       followUps: 0,
       needsOwner: 'question: keep the old week start on Sunday for US locales?',
+      capped: false,
     },
     {
       repo: TIDE,
@@ -772,6 +773,7 @@ const overview = {
       watcher: 'follow-up worker runs',
       followUps: 1,
       needsOwner: null,
+      capped: false,
     },
     {
       repo: CLI,
@@ -783,6 +785,7 @@ const overview = {
       watcher: 'waits for checks',
       followUps: 0,
       needsOwner: null,
+      capped: false,
     },
   ],
   merged: [

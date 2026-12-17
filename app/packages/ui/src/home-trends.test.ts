@@ -1,3 +1,4 @@
+import { NO_WAITS, QUIET_COUNTS } from '@cedarloom/core/task-samples';
 import { describe, expect, it } from 'vitest';
 import { trendsOf } from './home-trends.ts';
 import type { Task } from './task-measures.ts';
@@ -24,10 +25,10 @@ const task: Task = {
     merge: null,
   },
   shares: { time: {}, tokens: null },
-  waits: null,
+  waits: NO_WAITS,
   jobs: [],
   score: null,
-  counts: { followUps: 0, conflicts: 0, ciRed: null, ciGreen: null, findings: null, questions: null },
+  counts: QUIET_COUNTS,
 };
 
 // A task of `outcome` that ended `hours` before NOW.

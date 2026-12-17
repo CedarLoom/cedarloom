@@ -13,7 +13,16 @@ const use = (rssBytes: number, cpuPercent = 0, processes = 1) => ({ rssBytes, cp
 // 100 bytes of RAM, 60 used: CedarLoom 40, of it the sandbox 30, the workers 9.5 and the watcher 0.5.
 const resources = {
   at: '2026-12-15T19:42:00.300Z',
-  machine: { totalBytes: 100, usedBytes: 60, compressedBytes: null, pressure: null, load: 2.5, cores: 4 },
+  machine: {
+    totalBytes: 100,
+    usedBytes: 60,
+    compressedBytes: null,
+    freeBytes: 10,
+    pressure: null,
+    load: 2.5,
+    cores: 4,
+  },
+  holds: null,
   total: use(40, 120, 9),
   components: [
     { id: 'watcher' as const, ...use(0.5, 4, 2), children: [] },

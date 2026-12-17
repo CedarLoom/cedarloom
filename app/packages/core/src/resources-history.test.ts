@@ -17,17 +17,18 @@ const sample = (
   components: { sandbox: { rssBytes: 100, cpuPercent: 5 } },
 });
 
-const live = (at: string, usedBytes: number, compressedBytes: number | null, freeBytes?: number) => ({
+const live = (at: string, usedBytes: number, compressedBytes: number | null, freeBytes: number) => ({
   at,
   machine: {
     totalBytes: 1000,
     usedBytes,
     compressedBytes,
-    ...(freeBytes === undefined ? {} : { freeBytes }),
+    freeBytes,
     pressure: 'normal' as const,
     load: 1,
     cores: 4,
   },
+  holds: null,
   total: { rssBytes: 150, cpuPercent: 12, processes: 3 },
   components: [
     { id: 'sandbox' as const, rssBytes: 100, cpuPercent: 10, processes: 1, vmBytes: null, shared: null },
@@ -55,12 +56,12 @@ it('resources history line merges kept, watcher and live readings oldest first, 
   ]);
 });
 
-it('resources history line returns empty when no samples exist and omits absent freeBytes', () => {
+it('resources history line returns empty when no samples exist, and the live reading alone without them', () => {
   expect(mergeResourceHistory([], [])).toEqual([]);
-  expect(mergeResourceHistory([], [], live('2026-12-15T12:00:00.000Z', 250, null))).toEqual([
+  expect(mergeResourceHistory([], [], live('2026-12-15T12:00:00.000Z', 250, null, 30))).toEqual([
     {
       at: '2026-12-15T12:00:00.000Z',
-      machine: { usedBytes: 250, compressedBytes: null, pressure: 'normal' },
+      machine: { usedBytes: 250, compressedBytes: null, freeBytes: 30, pressure: 'normal' },
       components: {
         sandbox: { rssBytes: 100, cpuPercent: 10 },
         app: { rssBytes: 50, cpuPercent: 2 },

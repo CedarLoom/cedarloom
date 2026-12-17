@@ -346,6 +346,7 @@ const overview = {
       started: '2026-11-19T05:40:00.000Z',
       status: 'running',
       job: 'coordinator-acme-app-12',
+      metrics: {},
     },
   ],
   pullRequests: [
@@ -359,6 +360,7 @@ const overview = {
       watcher: 'skip: its follow-up worker runs',
       followUps: 0,
       needsOwner: null,
+      capped: false,
     },
   ],
   merged: [
@@ -2952,6 +2954,8 @@ const kaizenAnswers: Answers = {
 
 // The open proposals of the fixture, the first with markup in its title, less each one an answer named, and the POSTs the Proposals tab sends.
 const proposalsOn = async (page: Page, answers: Answers = {}) => {
+  // Fixed clock so each proposal's relative age matches the committed baselines across runs.
+  await page.clock.setFixedTime(new Date('2026-12-17T12:00:00.000Z'));
   const { proposals } = ProposalList.parse(recordedRead('proposals.json'));
   const [first, ...rest] = proposals;
   const listed = [{ ...first, title: 'Retry the <b>flaky</b> checkout test' }, ...rest];

@@ -1,3 +1,4 @@
+import { NO_WAITS, QUIET_COUNTS } from './task-samples.ts';
 import { describe, expect, it } from 'vitest';
 import { type AttentionReads, attentionItems, attentionVerdict } from './attention.ts';
 import { ConfigThresholds } from './cedarloom.ts';
@@ -27,6 +28,7 @@ const job = {
   started: ago(30),
   status: 'running',
   job: 'job-1',
+  metrics: {},
 };
 const task = {
   repo: 'acme/app',
@@ -36,15 +38,19 @@ const task = {
   start: ago(120),
   end: ago(60),
   phases: { queued: null, claimed: null, build: null, push: null, ci: [], review: [], fix: [], owner: [], merge: null },
-  counts: { ciRed: null, ciGreen: null, findings: null, followUps: 0, conflicts: 0, questions: null },
+  counts: QUIET_COUNTS,
   jobs: [],
   score: null,
   shares: { time: {}, tokens: null },
-  waits: null,
+  waits: NO_WAITS,
 };
 const thresholds = { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 };
 // The watcher in one run since two days, and an account well under its lines.
-const runs = { running: true, started: ago(48 * 60), runs: [{ start: ago(48 * 60), end: null, cause: null }] };
+const runs = {
+  running: true,
+  started: ago(48 * 60),
+  runs: [{ start: ago(48 * 60), end: null, cause: null, planned: null }],
+};
 const account = (fiveHour: number, sevenDay: number) => ({
   account: 1,
   fiveHour: { pct: fiveHour, resetsAt: ago(-60) },

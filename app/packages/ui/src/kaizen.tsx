@@ -132,7 +132,6 @@ const tokenDetail = ({ input, output, cacheWrite, unread }: TokenFigure): string
 // Scorer (judge) and tune (kaizen) run tokens as their own figure, separate from task tokens.
 const RunTokens = ({ scores }: { scores: Scores }): ReactNode => {
   const figures = scoreTokens(scores);
-  if (figures === null) return null;
   return (
     <Section title={text('ui.kaizen.section', { section: 'tokens' })}>
       <Tiles

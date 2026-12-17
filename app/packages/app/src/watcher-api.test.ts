@@ -1,3 +1,4 @@
+import { NO_WAITS, QUIET_COUNTS } from '@cedarloom/core/task-samples';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -256,7 +257,7 @@ describe('a command output of another shape', () => {
     const params = {
       command,
       program: 'cedarloom',
-      field: '$.models.build.candidates',
+      field: '$.repo',
       version: '0.47.0',
       app: '0.9.0',
     };
@@ -860,11 +861,11 @@ const taskOf = (issue: number, outcome: string | null, end: string | null) => ({
   start: '2026-12-01T00:00:00.000Z',
   end,
   phases: PHASES,
-  counts: { followUps: 0, conflicts: 0 },
+  counts: QUIET_COUNTS,
   jobs: [],
   score: null,
   shares: { time: {}, tokens: null },
-  waits: null,
+  waits: NO_WAITS,
 });
 // Before the window, at its start, inside it, at its end and running: the second and third ended in it.
 const TASKS = [
@@ -937,6 +938,10 @@ describe('the kaizen routes', () => {
   it('kaizen scores: reads the scores and the ranked causes of the window the query names, and runs nothing for another', async () => {
     const scores = {
       window: { since: '2026-12-07T00:00:00.000Z', until: '2026-12-14T00:00:00.000Z' },
+      tokens: {
+        judge: { input: 0, output: 0, cacheWrite: 0, unread: 0 },
+        kaizen: { input: 0, output: 0, cacheWrite: 0, unread: 0 },
+      },
       scorers: [{ scorer: 'efficiency', days: [{ day: '2026-12-08', graded: 2, passed: 1 }] }],
       failed: [],
     };
@@ -1064,7 +1069,12 @@ describe('the queue move', () => {
 
 describe('the usage report', () => {
   it('reads the window cedarloom report covers, and answers it again at once while a fresh read runs', async () => {
-    const data = { scan: { since: null, usage: [], tokens: [] }, mishaps: { causes: [] }, tasks: [], held: [] };
+    const data = {
+      scan: { since: null, usage: [], calls: [], tokens: [] },
+      mishaps: { causes: [] },
+      tasks: [],
+      held: [],
+    };
     const line = 'cedarloom report --json --since 30d';
     const answers: Record<string, string | Promise<string>> = { [line]: JSON.stringify(data) };
     const { get, ran, later } = await served(answers);
@@ -1388,6 +1398,7 @@ const resourceSnapshot = (at: string, usedBytes: number, past: unknown[] = []) =
       load: 1,
       cores: 4,
     },
+    holds: null,
     total: { rssBytes: 100, cpuPercent: 10, processes: 2 },
     components: [{ id: 'app', rssBytes: 100, cpuPercent: 10, processes: 2 }],
     past,

@@ -474,7 +474,7 @@ const gateChart = ({ machine, holds }: ResourcesPast, runs: GatePoint[][]) => {
     ...(freeRuns.length > 0 ? [{ key: 'free' as const, runs: freeRuns }] : []),
   ];
   const rules: HoldRule[] =
-    holds === null || holds === undefined
+    holds === null
       ? []
       : series.map(({ key }) => {
           const bytes = key === 'compressed' ? holds.compressedBytes : holds.freeBytes;
@@ -494,9 +494,7 @@ const gateChart = ({ machine, holds }: ResourcesPast, runs: GatePoint[][]) => {
     ...(compressedRuns.length > 0 && machine.compressedBytes !== null
       ? [`${gateName('compressed')} ${gib(machine.compressedBytes)}`]
       : []),
-    ...(freeRuns.length > 0 && machine.freeBytes !== undefined
-      ? [`${gateName('free')} ${gib(machine.freeBytes)}`]
-      : []),
+    ...(freeRuns.length > 0 ? [`${gateName('free')} ${gib(machine.freeBytes)}`] : []),
     ...rules.map(({ name }) => name),
   ];
   return { series, rules, top, now };

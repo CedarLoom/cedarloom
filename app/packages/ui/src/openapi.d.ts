@@ -5616,10 +5616,10 @@ export interface components {
         score: number;
         issue: number | null;
         pr: number | null;
-        hours?: number | null;
-        rounds?: number | null;
-        agent?: string | null;
-        model?: string | null;
+        hours: number | null;
+        rounds: number | null;
+        agent: string | null;
+        model: string | null;
       }[];
       held: {
         reason: string;
@@ -5646,9 +5646,9 @@ export interface components {
         name: string;
         workers: number;
         maxWorkers?: number;
-        maxOpenPullRequests?: number;
-        open?: number;
-        starting?: number;
+        maxOpenPullRequests: number;
+        open: number;
+        starting: number;
       }[];
       inProgress: {
         kind: string;
@@ -5661,7 +5661,7 @@ export interface components {
         started: string;
         status: string;
         job: string;
-        metrics?: {
+        metrics: {
           tokens?: {
             used: number | null;
             cap: number | null;
@@ -5679,7 +5679,6 @@ export interface components {
         watcher: string | null;
         followUps: number | null;
         needsOwner: string | null;
-        /** @default false */
         capped: boolean;
       }[];
       merged: {
@@ -6009,26 +6008,21 @@ export interface components {
           } | null;
         };
         counts: {
-          /** @default null */
-          ciRed: number | null;
-          /** @default null */
-          ciGreen: number | null;
-          /** @default null */
+          ciRed: number;
+          ciGreen: number;
           findings: {
             blocking: number;
             important: number;
             minor: number;
-          } | null;
+          };
           followUps: number;
           conflicts: number;
-          /** @default null */
-          questions: number | null;
+          questions: number;
         };
         jobs: {
           kind: string;
           /** @default null */
           agent: string | null;
-          /** @default null */
           outcome: string | null;
           tokens:
             | {
@@ -6044,7 +6038,6 @@ export interface components {
             failed: number;
             repeated: number;
           } | null;
-          /** @default null */
           reason: {
             class: string;
             text: string;
@@ -6059,13 +6052,12 @@ export interface components {
             [key: string]: number;
           } | null;
         };
-        /** @default null */
         waits: {
           queue: number;
           owner: number;
           ci: number;
           limit: number;
-        } | null;
+        };
       }[];
     };
     CostReportInput: {
@@ -6169,26 +6161,21 @@ export interface components {
           } | null;
         };
         counts: {
-          /** @default null */
-          ciRed: number | null;
-          /** @default null */
-          ciGreen: number | null;
-          /** @default null */
+          ciRed: number;
+          ciGreen: number;
           findings: {
             blocking: number;
             important: number;
             minor: number;
-          } | null;
+          };
           followUps: number;
           conflicts: number;
-          /** @default null */
-          questions: number | null;
+          questions: number;
         };
         jobs: {
           kind: string;
           /** @default null */
           agent: string | null;
-          /** @default null */
           outcome: string | null;
           tokens:
             | {
@@ -6204,7 +6191,6 @@ export interface components {
             failed: number;
             repeated: number;
           } | null;
-          /** @default null */
           reason: {
             class: string;
             text: string;
@@ -6219,13 +6205,12 @@ export interface components {
             [key: string]: number;
           } | null;
         };
-        /** @default null */
         waits: {
           queue: number;
           owner: number;
           ci: number;
           limit: number;
-        } | null;
+        };
       }[];
       repos: string[];
     };
@@ -6294,7 +6279,7 @@ export interface components {
         /** Format: date-time */
         until: string;
       };
-      tokens?: {
+      tokens: {
         judge: {
           input: number;
           output: number;
@@ -7211,7 +7196,7 @@ export interface components {
         start: string;
         end: string | null;
         cause: string | null;
-        planned?: boolean | null;
+        planned: boolean | null;
       }[];
     };
     ResourcesInput: {
@@ -7221,12 +7206,12 @@ export interface components {
         totalBytes: number;
         usedBytes: number;
         compressedBytes: number | null;
-        freeBytes?: number;
+        freeBytes: number;
         pressure: ('normal' | 'warn' | 'critical') | null;
         load: number;
         cores: number;
       };
-      holds?: {
+      holds: {
         compressedBytes: number;
         freeBytes: number;
       } | null;
@@ -7294,12 +7279,12 @@ export interface components {
         totalBytes: number;
         usedBytes: number;
         compressedBytes: number | null;
-        freeBytes?: number;
+        freeBytes: number;
         pressure: ('normal' | 'warn' | 'critical') | null;
         load: number;
         cores: number;
       };
-      holds?: {
+      holds: {
         compressedBytes: number;
         freeBytes: number;
       } | null;
@@ -9077,10 +9062,10 @@ export interface components {
         score: number;
         issue: number | null;
         pr: number | null;
-        hours?: number | null;
-        rounds?: number | null;
-        agent?: string | null;
-        model?: string | null;
+        hours: number | null;
+        rounds: number | null;
+        agent: string | null;
+        model: string | null;
       }[];
       held: {
         reason: string;
@@ -9107,9 +9092,9 @@ export interface components {
         name: string;
         workers: number;
         maxWorkers?: number;
-        maxOpenPullRequests?: number;
-        open?: number;
-        starting?: number;
+        maxOpenPullRequests: number;
+        open: number;
+        starting: number;
       }[];
       inProgress: {
         kind: string;
@@ -9122,7 +9107,7 @@ export interface components {
         started: string;
         status: string;
         job: string;
-        metrics?: {
+        metrics: {
           tokens?: {
             used: number | null;
             cap: number | null;
@@ -9140,7 +9125,6 @@ export interface components {
         watcher: string | null;
         followUps: number | null;
         needsOwner: string | null;
-        /** @default false */
         capped: boolean;
       }[];
       merged: {
@@ -9470,26 +9454,21 @@ export interface components {
           } | null;
         };
         counts: {
-          /** @default null */
-          ciRed: number | null;
-          /** @default null */
-          ciGreen: number | null;
-          /** @default null */
+          ciRed: number;
+          ciGreen: number;
           findings: {
             blocking: number;
             important: number;
             minor: number;
-          } | null;
+          };
           followUps: number;
           conflicts: number;
-          /** @default null */
-          questions: number | null;
+          questions: number;
         };
         jobs: {
           kind: string;
           /** @default null */
           agent: string | null;
-          /** @default null */
           outcome: string | null;
           tokens:
             | {
@@ -9505,7 +9484,6 @@ export interface components {
             failed: number;
             repeated: number;
           } | null;
-          /** @default null */
           reason: {
             class: string;
             text: string;
@@ -9520,13 +9498,12 @@ export interface components {
             [key: string]: number;
           } | null;
         };
-        /** @default null */
         waits: {
           queue: number;
           owner: number;
           ci: number;
           limit: number;
-        } | null;
+        };
       }[];
     };
     CostReport: {
@@ -9630,26 +9607,21 @@ export interface components {
           } | null;
         };
         counts: {
-          /** @default null */
-          ciRed: number | null;
-          /** @default null */
-          ciGreen: number | null;
-          /** @default null */
+          ciRed: number;
+          ciGreen: number;
           findings: {
             blocking: number;
             important: number;
             minor: number;
-          } | null;
+          };
           followUps: number;
           conflicts: number;
-          /** @default null */
-          questions: number | null;
+          questions: number;
         };
         jobs: {
           kind: string;
           /** @default null */
           agent: string | null;
-          /** @default null */
           outcome: string | null;
           tokens:
             | {
@@ -9665,7 +9637,6 @@ export interface components {
             failed: number;
             repeated: number;
           } | null;
-          /** @default null */
           reason: {
             class: string;
             text: string;
@@ -9680,13 +9651,12 @@ export interface components {
             [key: string]: number;
           } | null;
         };
-        /** @default null */
         waits: {
           queue: number;
           owner: number;
           ci: number;
           limit: number;
-        } | null;
+        };
       }[];
       repos: string[];
     };
@@ -9755,7 +9725,7 @@ export interface components {
         /** Format: date-time */
         until: string;
       };
-      tokens?: {
+      tokens: {
         judge: {
           input: number;
           output: number;
@@ -10678,7 +10648,7 @@ export interface components {
         start: string;
         end: string | null;
         cause: string | null;
-        planned?: boolean | null;
+        planned: boolean | null;
       }[];
     };
     Resources: {
@@ -10688,12 +10658,12 @@ export interface components {
         totalBytes: number;
         usedBytes: number;
         compressedBytes: number | null;
-        freeBytes?: number;
+        freeBytes: number;
         pressure: ('normal' | 'warn' | 'critical') | null;
         load: number;
         cores: number;
       };
-      holds?: {
+      holds: {
         compressedBytes: number;
         freeBytes: number;
       } | null;
@@ -10761,12 +10731,12 @@ export interface components {
         totalBytes: number;
         usedBytes: number;
         compressedBytes: number | null;
-        freeBytes?: number;
+        freeBytes: number;
         pressure: ('normal' | 'warn' | 'critical') | null;
         load: number;
         cores: number;
       };
-      holds?: {
+      holds: {
         compressedBytes: number;
         freeBytes: number;
       } | null;

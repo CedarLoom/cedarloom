@@ -105,7 +105,8 @@
         "cache_read_input_tokens": 0,
         "reviewer": false
       }
-    ]
+    ],
+    "calls": []
   },
   "mishaps": {
     "schema_version": 1,

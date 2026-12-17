@@ -68,6 +68,7 @@ const RoleCandidate = z.strictObject({
   effort: EffortId.nullable(),
 });
 
+// effort: none for an agent without effort levels.
 const ShowCandidate = z.object({ agent: z.string(), model: z.string(), effort: z.string().optional() });
 const ShowRole = z.object({ candidates: z.array(ShowCandidate), layer: ConfigLayer });
 const ShowRow = z.object({ model: z.string(), effort: z.string().optional() });
@@ -76,16 +77,16 @@ const ShowGrade = z.union([ShowRow, z.array(ShowRow)]);
 
 /** `cedarloom config show --json`: model roles with layers, grades, verifier, repo and scheduled runs. */
 export const ConfigShow = z.object({
-  repo: z.string().nullable().default(null),
-  agents: z.array(z.string()).default([]),
-  grades: z.record(z.string(), z.record(z.string(), ShowGrade)).default({}),
+  repo: z.string().nullable(),
+  agents: z.array(z.string()),
+  grades: z.record(z.string(), z.record(z.string(), ShowGrade)),
   models: z.object({
     build: ShowRole,
     light: ShowRole,
     review: z.array(z.union([ShowRole, z.object({ command: z.string(), layer: ConfigLayer })])),
-    judge: ShowRole.optional(),
-    improve: ShowRole.optional(),
-    analyze: ShowRole.optional(),
+    judge: ShowRole,
+    improve: ShowRole,
+    analyze: ShowRole,
   }),
   verifier: ShowCandidate,
   schedules: z.object({
@@ -200,13 +201,9 @@ const knownOf = (
   };
 };
 
-const singleRole = (
-  role: Exclude<ModelRoleName, 'review'>,
-  entry: z.infer<typeof ShowRole> | undefined,
-): RoleGroup[] =>
-  entry === undefined
-    ? []
-    : [{ role, reviewer: null, candidates: entry.candidates.map(toCandidate), command: null, layer: entry.layer }];
+const singleRole = (role: Exclude<ModelRoleName, 'review'>, entry: z.infer<typeof ShowRole>): RoleGroup[] => [
+  { role, reviewer: null, candidates: entry.candidates.map(toCandidate), command: null, layer: entry.layer },
+];
 
 const rolesOf = (models: ConfigShow['models']): RoleGroup[] => {
   const reviews: RoleGroup[] = models.review.map((entry, index) =>
