@@ -29,7 +29,7 @@ The other capabilities:
 | accounts | `cswap`, `signed-in` | `accounts` ([Accounts providers](accounts.md)) |
 | model | `openrouter`, `deepseek`, `moonshotai`, `zai`, `minimax`, `alibaba`, `mistral`, `openai-compatible`, all experimental | each one's key or endpoint variable ([Model providers](models.md)) |
 | session | `plain`, `terminal`, `orca`, `colab` (experimental) or `<extension id>/<provider>` from an approved extension | `session` ([Session providers](session.md), [Colab](colab.md)) |
-| sandbox | `none`, `srt`, `podman`, `docker` | `sandbox` ([Sandbox](sandbox.md)) |
+| sandbox | `none`, `srt`, `podman`, `docker` (Antigravity worker experimental) | `sandbox` ([Sandbox](sandbox.md)) |
 | notify | `desktop`, `ntfy`, `command` | `notify` ([Config](../watcher/config.md#keys)) |
 | batch | `colab` (experimental) | a `models.judge` candidate `{ "agent": "opencode", "model": "colab/<repo id>" }` ([Colab](colab.md)) |
 

@@ -881,6 +881,20 @@ test('config: agent credential keys: workers.codexToken is a user-only secret na
     return true;
   });
   assert.throws(() => resolveConfig(setup({ project: { workers: { antigravityToken: { file: '/s/gemini' } } } })), /workers: user-only, set it in the user config/);
+  // config show marks workers.antigravityToken experimental when set, not when unset, and --schema notes it.
+  const setEnv = setup({ user: { workers: { antigravityToken: { file: '/s/gemini' } } } });
+  const shownSet = spawnSync(process.execPath, [script, setEnv.project], { env: { ...process.env, ...setEnv.env }, encoding: 'utf8' });
+  assert.equal(shownSet.status, 0, shownSet.stderr);
+  assert.match(shownSet.stdout, /^workers\.antigravityToken: file \/s\/gemini \(experimental\)$/m);
+  const unsetEnv = setup({ user: {} });
+  const shownUnset = spawnSync(process.execPath, [script, unsetEnv.project], { env: { ...process.env, ...unsetEnv.env }, encoding: 'utf8' });
+  assert.equal(shownUnset.status, 0, shownUnset.stderr);
+  assert.match(shownUnset.stdout, /^workers\.antigravityToken: not set$/m);
+  const schemaOut = spawnSync(process.execPath, [script, '--schema'], { encoding: 'utf8' });
+  assert.equal(schemaOut.status, 0, schemaOut.stderr);
+  const schema = JSON.parse(schemaOut.stdout);
+  assert.match(schema.properties.workers.properties.antigravityToken.description, /experimental, untested live/);
+  assert.match(schema.properties.sandbox.description, /experimental Antigravity workers/);
 });
 
 test('config: a worker credential is named by an absolute file or an absolute program, and an inline value is refused without showing it', () => {

@@ -4,7 +4,8 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync }
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { pickAccount, type PickedAccount } from '../providers/accounts/contract.mts';
-import { runs, type Agent } from '../providers/agent/contract.mts';
+import { agent, runs, type Agent } from '../providers/agent/contract.mts';
+import { CONTAINER_SANDBOXES } from '../providers/sandbox/contract.mts';
 import { isExtensionProvider } from '../extensions/manifest.mts';
 import { parseCapabilities, type Capabilities } from '../providers/session/run.mts';
 import { approvedAgentPlugins } from '../extensions/plugins.mts';
@@ -286,6 +287,8 @@ export const accountArgs = (picked: PickedAccount | null) => (picked && !picked.
 // capped run's, so its recheck also reads the commits that run pushed before its own review. merge: the base commit a conflict's new
 // worktree would start mid-merge of, which continue does not merge in.
 const continuesCapped = (branch: string, capped: Pick<Job, 'head' | 'waitedOut'>, merge?: { base: string; commit: string }) => `## ${capped.waitedOut ? 'Set-aside' : 'Capped'} run\n\nYou do not run at \`origin/${branch}\`: you continue in the worktree of the earlier run on this pull request, which the watcher ${capped.waitedOut ? 'set aside past its wait limit' : 'stopped at its usage cap'}. It holds that run's commits not yet pushed and its uncommitted edits, and may be behind \`origin/${branch}\`, which the watcher fetched. Keep that work: finish and commit it, merge \`origin/${branch}\` in when it moved (never rebase), and go on with the steps above. ${merge ? `The watcher merged nothing into this worktree, so it need not be mid-merge as the Merge conflict step says, and that step's "merge nothing more" does not hold for this one merge: once that run's work is committed, merge ${merge.commit} (\`origin/${merge.base}\`) in when \`git merge-base --is-ancestor ${merge.commit} HEAD\` fails, resolve its conflicts and commit the merge as that step says. The files under Merge conflicts come from \`origin/${branch}\`, not this worktree: take this merge's conflicts from \`git status\`. ` : ''}${capped.head ? `Your start head is ${capped.head}, the earlier run's.` : 'Your start head stays the one the steps name.'}`;
+// The experimental container sandbox lines this watcher process logged, once each.
+const experimentalSandboxLogged = new Set<string>();
 // Starts a worker through the user config's session provider with text and its limits (limitsBlock) as its brief, passing the start
 // options the provider's capabilities allow (permissionMode, terminalCommand, worktreesBesideClone, plugins) on the build candidate admitted() picked (room), and records it with its
 // agent, role and own usage caps in jobs.json; the brief names the caps in force, the owner's cap of its task applied (caps.mts). With
@@ -350,6 +353,10 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
         ...(caps.terminalCommand && terminalCommand ? ['--terminal-command', JSON.stringify(terminalCommand)] : []),
         ...(caps.worktreesBesideClone && worktreesBesideClone ? ['--worktrees-beside-clone'] : []),
         ...pluginArgs(caps), ...accountArgs(picked), ...sandboxArgs(sessionProvider, poll.cfg.sandbox)) as { job: string; worktree?: unknown };
+    }
+    if (sessionProvider === 'plain' && CONTAINER_SANDBOXES.includes(poll.cfg.sandbox) && agent(candidate.agent).token?.experimental) {
+      const marked = `${poll.cfg.sandbox}: ${candidate.agent} workers in a container sandbox are experimental, untested live to a commit`;
+      if (!experimentalSandboxLogged.has(marked)) { log(marked, 'warn'); experimentalSandboxLogged.add(marked); }
     }
     const record: Job = { ...job, job: started.job, sessionProvider, agent: candidate.agent, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), ...(picked ? { account: picked.id } : {}), role, started: new Date().toISOString(), version: VERSION, ...(Object.keys(caps).length ? { caps } : {}), ...(stall === undefined ? {} : { stall }), ...(overrides(owner, on) ? { overridden: true as const } : {}), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}), ...(started.head === undefined ? {} : { head: started.head }) };
     if (capped?.waitedOut) {

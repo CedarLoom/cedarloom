@@ -1,4 +1,4 @@
-// The container sandbox providers: run a Claude Code, Codex or Antigravity worker in a container of its repository's shared dev container image
+// The container sandbox providers: run a Claude Code, Codex or Antigravity (experimental, untested live) worker in a container of its repository's shared dev container image
 // (devcontainer.mts) on a container engine, podman or docker. The container starts once per job, from the default branch's dev container config
 // (defaultConfig), and mounts the worktree, the job's home and temp folder at the paths the worker is given, with its settings, signing
 // key, brief, plugins and user config read-only. The agent's CLI, gh and Node.js are pinned Linux builds that the runner downloads,
