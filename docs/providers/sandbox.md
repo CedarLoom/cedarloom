@@ -8,7 +8,7 @@ The user config's `sandbox` picks the backend for every worker:
 
 | Session provider | Claude Code | Codex | Antigravity |
 |---|---|---|---|
-| plain | `srt` on macOS and Linux; `podman` or `docker`, in a container of the repository's dev container image | `podman` or `docker`; srt refuses it, as Codex starts a sandbox of its own | `podman` or `docker`; srt refuses it, as Antigravity starts a sandbox of its own |
+| plain | `srt` on macOS and Linux; `podman` or `docker`, in a container of the repository's dev container image | `podman` or `docker`; srt refuses it, as Codex starts a sandbox of its own | `podman` or `docker` (experimental, untested live); srt refuses it, as Antigravity starts a sandbox of its own |
 | terminal | not yet ([#1441](https://github.com/CedarLoom/cedarloom/issues/1441)) | not yet ([#1441](https://github.com/CedarLoom/cedarloom/issues/1441)) | not yet ([#1441](https://github.com/CedarLoom/cedarloom/issues/1441)) |
 | orca | not yet, with no issue: Orca starts the agent in its own app | not yet, with no issue | not yet, with no issue |
 
@@ -80,7 +80,7 @@ These keys of `workers` in the user config, each read only for a worker whose sa
 |---|---|
 | `workers.claudeToken` | the token its Claude Code runs on, from `claude setup-token` |
 | `workers.codexToken` | the OpenAI API key a Codex worker in a container runs on, billed at API rates; Claude workers do not need it |
-| `workers.antigravityToken` | the Gemini API key an Antigravity worker in a container runs on, billed at API rates; Claude workers do not need it |
+| `workers.antigravityToken` | the Gemini API key an Antigravity worker in a container runs on, billed at API rates (experimental, untested live); Claude workers do not need it |
 | `workers.tokens.<provider>` | the token of a repository or issue provider, by its name in `providers` ([config](../watcher/config.md)); a worker gets the one of each provider its repository uses. `workers.tokens.github` is a fine-grained GitHub token, or a [GitHub App](#a-github-app) the host mints a token from for each job. `gh` and git push with it |
 | `workers.signingKey` | the private SSH key it signs commits and tags with, without a passphrase |
 
@@ -139,7 +139,7 @@ The watcher resolves the App's `<slug>[bot]` login from `GET /app` with the conf
 1. **The folder.** Make it private: `mkdir -m 700 -p ~/.local/share/cedarloom-secrets`.
 2. **The Claude token**, for Claude workers. Run `claude setup-token`. Save the token it prints in `claude-token` in that folder, with mode `600`.
 3. **The Codex key**, for Codex workers in a container. Create a [project API key](https://platform.openai.com/api-keys) for workers alone, and save it in `codex-key` in that folder, with mode `600`. Name it as `"codexToken": { "file": "/Users/me/.local/share/cedarloom-secrets/codex-key" }`.
-4. **The Gemini key**, for Antigravity workers in a container. Create a [Gemini API key](https://aistudio.google.com/apikey) in a Google Cloud project for workers alone, and save it in `gemini-key` in that folder, with mode `600`. Name it as `"antigravityToken": { "file": "/Users/me/.local/share/cedarloom-secrets/gemini-key" }`.
+4. **The Gemini key**, for Antigravity workers in a container (experimental, untested live). Create a [Gemini API key](https://aistudio.google.com/apikey) in a Google Cloud project for workers alone, and save it in `gemini-key` in that folder, with mode `600`. Name it as `"antigravityToken": { "file": "/Users/me/.local/share/cedarloom-secrets/gemini-key" }`.
 5. **The GitHub token**, `workers.tokens.github`. Make a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new). Give it only the repositories the watcher works on. Grant Contents and Pull requests, each read and write. Save it in `github-token` in that folder, with mode `600`. Or set up [a GitHub App](#a-github-app) instead.
 6. **The signing key.** Make a key for the sandbox alone, never one of your own:
 
@@ -225,11 +225,11 @@ srt narrows what a worker reads, writes and connects to, through macOS's Seatbel
 
 ## The container sandboxes
 
-With `"sandbox": "podman"` or `"docker"` a Claude Code, Codex or Antigravity worker runs in a container of the repository's [shared dev container image](session.md#shared-dev-container-image), on that engine. It uses [the keys](#the-keys) the srt backend uses, a Codex worker `workers.codexToken` and an Antigravity worker `workers.antigravityToken` in place of `workers.claudeToken`, and is refused for the same reasons ([When a worker starts](#when-a-worker-starts)). An OpenCode worker, with no key of its own here, is refused. Its worktree is a clone of its own, as under srt.
+With `"sandbox": "podman"` or `"docker"` a Claude Code, Codex or Antigravity (experimental, untested live) worker runs in a container of the repository's [shared dev container image](session.md#shared-dev-container-image), on that engine. It uses [the keys](#the-keys) the srt backend uses, a Codex worker `workers.codexToken` and an Antigravity worker `workers.antigravityToken` in place of `workers.claudeToken`, and is refused for the same reasons ([When a worker starts](#when-a-worker-starts)). An OpenCode worker, with no key of its own here, is refused. Its worktree is a clone of its own, as under srt.
 
 A Codex worker signs in with an OpenAI API key, which OpenAI bills per use at API rates, not with your ChatGPT login: parallel workers on one login file would break each other's sign-in and yours. Create a key for workers alone in the OpenAI platform and keep it as [Set them up](#set-them-up) says.
 
-An Antigravity worker signs in with a Gemini API key, which Google bills per use at API rates, not with your Google sign-in, for the same reason. CedarLoom starts it with the session setting `modelProvider` `"gemini"`, which reads the key from `GEMINI_API_KEY` and is never saved.
+An Antigravity worker in a container is experimental and untested live. It signs in with a Gemini API key, which Google bills per use at API rates, not with your Google sign-in, for the same reason. CedarLoom starts it with the session setting `modelProvider` `"gemini"`, which reads the key from `GEMINI_API_KEY` and is never saved. While `workers.antigravityToken` is configured, `cedarloom config show` and `cedarloom doctor` mark it `(experimental)`, `cedarloom setup` warns about it, and the watcher logs one `warn` line per watcher start when it starts a container Antigravity worker.
 
 ### Install
 
@@ -261,7 +261,9 @@ The job's first run of the CLI starts its container. A failure here ends the run
 
 ### A real Antigravity run
 
-An opt-in real-engine test in [container-engine.test.mjs](../../plugins/cedarloom/test/container-engine.test.mjs) runs a headless Antigravity worker on a real Gemini API key, which Google bills:
+Container-sandboxed Antigravity workers are experimental and untested live. A live run reached Gemini and kept the key private, but the full headless run to a commit was never confirmed because it needs a billed Gemini API key (the free tier allows no requests for the model it uses).
+
+For anyone with a billed key, an opt-in real-engine test in [container-engine.test.mjs](../../plugins/cedarloom/test/container-engine.test.mjs) runs a headless Antigravity worker on a real Gemini API key:
 
 - `container antigravity headless run` runs the job's runner as `start` hands it the job, without the start's probe, with the key as the worker's token, on a brief that has the worker commit one file. It passes when the CLI exits 0 and the commit is on the worker's branch.
 - In the container `XDG_CONFIG_HOME` is your user config folder, of which only CedarLoom's config files are mounted, read-only. The same test fails when the CLI changed anything else under that folder, by the engine's diff of the stopped container: a pass shows that the pinned CLI writes nothing there.
