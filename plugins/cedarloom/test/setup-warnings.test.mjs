@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { rosettaWarnings, warnings } from '../skills/setup/scripts/warnings.mts';
+import { rosettaWarnings, sandboxWarnings, warnings } from '../skills/setup/scripts/warnings.mts';
 
 const ruleset = (target, include, types, extra = {}) => ({ target, active: true, bypassed: false, include, exclude: [], rules: types, ...extra });
 const base = { repo: 'acme/app', admin: false, defaultBranch: 'main', rulesets: [], stable: true, tag: 'app-v1.2.0' };
@@ -51,4 +51,11 @@ test('setup warnings: a Podman machine without Rosetta names the missing Rosetta
   assert.equal(lines.length, 1);
   assert.match(lines[0], /podman-machine-default runs without Rosetta/);
   assert.match(lines[0], /rosetta = true under \[machine\]/);
+});
+
+test('setup warnings: workers.antigravityToken warns that container Antigravity workers are experimental, and stays quiet when unset', () => {
+  assert.deepEqual(sandboxWarnings({ sandbox: 'podman', workers: { antigravityToken: null } }), []);
+  const lines = sandboxWarnings({ sandbox: 'podman', workers: { antigravityToken: { file: '/s/gemini' } } });
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /podman sandbox \(workers\.antigravityToken\) are experimental/);
 });
