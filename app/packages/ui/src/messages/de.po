@@ -1932,6 +1932,14 @@ msgid "ui.inbox.keys"
 msgstr "Mit j und k wechseln Sie die Zeile, mit Enter öffnen Sie sie."
 
 #. js-lingui-explicit-id
+msgid "ui.inbox.proposals"
+msgstr "{count, plural, one {# Vorschlag wartet} other {# Vorschläge warten}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.proposals-failed"
+msgstr "Vorschläge nicht gelesen"
+
+#. js-lingui-explicit-id
 msgid "ui.inbox.none"
 msgstr "{picked, select, group {In dieser Gruppe ist gerade nichts.} other {Nichts wartet auf Sie. Genießen Sie die Ruhe.}}"
 

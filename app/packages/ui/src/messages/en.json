@@ -1157,6 +1157,10 @@
     ],
     "ui.inbox.open": ["Open inbox"],
     "ui.inbox.owner": [["owner"], " on GitHub"],
+    "ui.inbox.proposals": [
+      ["count", "plural", { "one": ["#", " proposal waiting"], "other": ["#", " proposals waiting"] }]
+    ],
+    "ui.inbox.proposals-failed": ["Proposals could not be read"],
     "ui.job.status": [
       [
         "key",

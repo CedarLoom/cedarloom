@@ -80,6 +80,7 @@ import {
 import type { BoardTab } from './board-tabs.tsx';
 import { TopBar, useWatcherState } from './top-bar.tsx';
 import { useWatchedRepos, type WatchedRepos } from './watched-repos.ts';
+import { WatcherEvents } from './watcher-events.tsx';
 import { Clock } from './when.tsx';
 
 // Each view's path, in its group of the navigation; a change's path falls under its view. The filter applies to a view
@@ -619,6 +620,7 @@ const Shell = (): ReactNode => {
         <Skip main={main} />
         <Sidebar narrow={narrow} nav={sideNav} footer={footer} main={main} />
         <div className="column">
+          {opened.client !== null && <WatcherEvents />}
           {opened.client !== null && (
             <TopBar
               client={opened.client}

@@ -1932,6 +1932,14 @@ msgid "ui.inbox.keys"
 msgstr "Press j and k to move between rows and Enter to open one."
 
 #. js-lingui-explicit-id
+msgid "ui.inbox.proposals"
+msgstr "{count, plural, one {# proposal waiting} other {# proposals waiting}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.proposals-failed"
+msgstr "Proposals could not be read"
+
+#. js-lingui-explicit-id
 msgid "ui.inbox.none"
 msgstr "{picked, select, group {Nothing in this group right now.} other {Nothing waits for you. Enjoy the quiet.}}"
 

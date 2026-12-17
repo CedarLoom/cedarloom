@@ -21,6 +21,7 @@ import { LatestLogLines } from './latest-logs.tsx';
 import { Empty, HeaderCell, None } from './listing.tsx';
 import { text } from './message.ts';
 import { OwnerHeader, OwnerRepoList, useClosedOwners } from './owner-list.tsx';
+import { ProposalsWaiting } from './proposals-waiting.tsx';
 import { Scoped } from './repo-scope.tsx';
 import { RowAction } from './row-action.tsx';
 import { attentionFix } from './row-actions.ts';
@@ -276,6 +277,7 @@ const Groups = ({
   const none = picked !== 'logs' && problems.length === 0 && groups.length === 0;
   return (
     <div className="inbox-rows" ref={area}>
+      <ProposalsWaiting client={client} />
       {attention.verdict === null ? (
         <Loader role="status" aria-label={text('ui.loading')} />
       ) : (

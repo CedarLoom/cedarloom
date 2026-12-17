@@ -1206,6 +1206,10 @@
     ],
     "ui.inbox.open": ["Eingang öffnen"],
     "ui.inbox.owner": [["owner"], " auf GitHub"],
+    "ui.inbox.proposals": [
+      ["count", "plural", { "one": ["#", " Vorschlag wartet"], "other": ["#", " Vorschläge warten"] }]
+    ],
+    "ui.inbox.proposals-failed": ["Vorschläge nicht gelesen"],
     "ui.job.status": [
       [
         "key",

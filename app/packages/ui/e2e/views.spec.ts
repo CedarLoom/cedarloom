@@ -143,6 +143,7 @@ const changesWith = async (page: Page, answers: Answers, path = '/changes?clone=
     'GET /api/logs': () => [200, { lines: [], cut: false }],
     'GET /api/choices': () => [200, { choices: [] }],
     'GET /api/bypass': () => [200, { bypass: false }],
+    'GET /api/proposals': () => [200, { proposals: [] }],
     'GET /api/cli/compat': () => [
       200,
       {
@@ -731,6 +732,35 @@ const manySteps = {
   ],
   findings: [],
 };
+
+test('the inbox keeps the proposals link hidden while none wait, and shows it when they cannot be read', async ({
+  page,
+}) => {
+  let refused = false;
+  const failed = {
+    code: 'command.failed',
+    params: { command: 'cedarloom proposals list --json', exitCode: 1, message: 'x' },
+  };
+  await changesWith(
+    page,
+    {
+      ...machine,
+      ...dashboards,
+      'GET /api/proposals': () => (refused ? [502, failed] : [200, { proposals: [] }]),
+    },
+    '/inbox',
+  );
+  const panel = page.getByRole('main');
+  await expect(panel.getByRole('navigation', { name: 'Groups' })).toBeVisible();
+  await expect(panel.getByText('0 proposals waiting')).toHaveCount(1);
+  await expect(panel.getByText('0 proposals waiting')).toBeHidden();
+  refused = true;
+  await page.reload();
+  await expect(panel.getByRole('link', { name: 'Proposals could not be read' })).toHaveAttribute(
+    'href',
+    '/kaizen?tab=proposals',
+  );
+});
 
 test('the inbox lists each group by owner and repository with counts as filters, and j and k move along its rows', async ({
   page,

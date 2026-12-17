@@ -30,6 +30,15 @@
   min-width: 0;
 }
 
+/* The proposals link keeps its line while hidden, so the rows below never move. */
+.inbox-proposals {
+  justify-self: start;
+}
+
+.inbox-proposals[data-none] {
+  visibility: hidden;
+}
+
 .inbox-count {
   display: inline-block;
   min-width: 3ch;
