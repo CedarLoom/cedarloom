@@ -128,12 +128,14 @@ export const SUITE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 // repository line and the watcher's daily mishap detectors; mishaps adds the mishap line to each session; analyze runs the watcher's
 // weekly analysis, which spends this machine's usage and files issues from its logs.
 const MONITOR = { scripts: true, mishaps: false, analyze: false };
+// The days a flow point step runs without a hold before kaizen.mts --propose proposes its removal (kaizen.unusedFenceDays).
+const UNUSED_FENCE_DAYS = 30;
 // How a session starts: here (the user answers its questions) or away.
 const MODES = ['here', 'away'];
 // The user config's keys; `monitor` holds the monitor's switches and the mishap log's folder, which mishap.mts reads and checks alone, and `rules` the
 // organization's rules file (organizationRules). A project config holds neither: it must not add instructions to every session.
 // ownerAsk at its top level takes only bypass, which overrides every repository's level (watch entries and project configs take the others).
-const USER_KEYS = ['$schema', 'models', 'monitor', 'repos', 'rules', 'ownerAsk', ...REPO_SETTINGS, ...USER_ONLY];
+const USER_KEYS = ['$schema', 'models', 'monitor', 'repos', 'rules', 'ownerAsk', 'kaizen', ...REPO_SETTINGS, ...USER_ONLY];
 const REPO_KEYS = ['models', ...REPO_SETTINGS];
 // The keys the user config refuses, each with the key to set instead; the loader never reads them.
 const REPLACED = { runtime: 'session', hosts: 'agents', pluginHost: 'pluginAgent' };
@@ -172,7 +174,7 @@ const MAX_OPEN = 1000;
 // The default maxNeedsOwner: the watcher's open pull requests with the needs-human label at which no ready issue starts.
 const NEEDS_OWNER_MAX = 10;
 // The range of each bounded number, which the loader checks and --schema prints: [lowest, highest].
-const RANGE = { ...FLOW_RANGES, minRoom: [0, 100], spacing: [0, 1440], merges: [1, 1000], sample: [0, 100], benchK: [1, 99], daysKept: [0, 365], usageLine: [1, 100], hours: [1, 168], logDays: [7, 365], maxTokens: [1, Number.MAX_SAFE_INTEGER] } as const;
+const RANGE = { ...FLOW_RANGES, unusedFenceDays: [1, 365], minRoom: [0, 100], spacing: [0, 1440], merges: [1, 1000], sample: [0, 100], benchK: [1, 99], daysKept: [0, 365], usageLine: [1, 100], hours: [1, 168], logDays: [7, 365], maxTokens: [1, Number.MAX_SAFE_INTEGER] } as const;
 const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 // The credentials a sandboxed worker gets (providers/session/plain.mts), each named by a file or a command, never given as the secret:
 // these, and workers.tokens, the token of each repository and issue provider by its name (TOKEN_PROVIDERS).
@@ -264,6 +266,8 @@ type Resolved = {
   verifier: Candidate;
   features: Features;
   monitor: Monitor;
+  // kaizen.mts's settings, from the user config alone.
+  kaizen: { unusedFenceDays: number };
   mode: string;
   merge: boolean;
   sensitivePaths: string[];
@@ -943,6 +947,12 @@ function userErrors(doc: unknown): string[] {
     const bad = unknownKeys(monitor, 'monitor', ['folder', ...Object.keys(MONITOR)]);
     if (bad.length || !isObject(monitor)) found.push(...bad);
     else for (const key of Object.keys(MONITOR)) if (monitor[key] !== undefined && typeof monitor[key] !== 'boolean') found.push(`monitor.${key}: must be true or false`);
+  }
+  const kaizen = doc['kaizen'];
+  if (kaizen !== undefined) {
+    const bad = unknownKeys(kaizen, 'kaizen', ['unusedFenceDays']);
+    if (bad.length || !isObject(kaizen)) found.push(...bad);
+    else if (kaizen['unusedFenceDays'] !== undefined && !isWhole(kaizen['unusedFenceDays'], RANGE.unusedFenceDays)) found.push(`kaizen.unusedFenceDays: ${wholeRule(RANGE.unusedFenceDays)}`);
   }
   if (doc['pluginAgent'] !== undefined && !PLUGIN_AGENTS.includes(doc['pluginAgent'] as string)) found.push(`pluginAgent: must be one of ${PLUGIN_AGENTS.join(', ')}`);
   const accounts = doc['accounts'];
@@ -1698,6 +1708,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   }
   const monitorSet = user['monitor'] as Partial<Monitor> | undefined;
   const monitor = Object.fromEntries(Object.entries(MONITOR).map(([key, on]) => [key, monitorSet?.[key as keyof Monitor] ?? on])) as Monitor;
+  const kaizen = { unusedFenceDays: (user['kaizen'] as { unusedFenceDays?: number } | undefined)?.unusedFenceDays ?? UNUSED_FENCE_DAYS };
   const mode = (found.findLast(({ settings }) => settings['mode'] !== undefined)?.settings['mode'] as string | undefined) ?? 'here';
   const sensitivePaths = [...new Set(found.flatMap(({ settings }) => (settings['sensitivePaths'] as string[] | undefined) ?? []))];
   const trustedAuthors = [...new Set(found.flatMap(({ settings }) => (settings['trustedAuthors'] as string[] | undefined) ?? []))];
@@ -1756,6 +1767,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     verifier: candidate(verifier),
     features,
     monitor,
+    kaizen,
     mode,
     merge,
     sensitivePaths,
@@ -2117,6 +2129,7 @@ function main() {
   const list = (values: string[]) => (values.length ? values.map(shown).join(', ') : 'none');
   console.log(`features: ${Object.entries(result.features).map(([key, on]) => `${key} ${on ? 'on' : 'off'}`).join(', ')}`);
   console.log(`monitor: ${Object.entries(result.monitor).map(([key, on]) => `${key} ${on ? 'on' : 'off'}`).join(', ')}`);
+  console.log(`kaizen: unusedFenceDays ${result.kaizen.unusedFenceDays}`);
   console.log(`mode: ${result.mode}`);
   console.log(`merge: ${result.merge ? 'on' : 'off'}`);
   console.log(`sensitivePaths, besides the built-in list: ${list(result.sensitivePaths)}`);
@@ -2277,6 +2290,7 @@ function configSchema(): Schema {
       folder: pattern(ABSOLUTE, 'The absolute path of the mishap log\'s folder.'),
       ...Object.fromEntries(Object.keys(MONITOR).map((k) => [k, bool(`The monitor's ${k} switch.`, d.monitor[k as keyof Monitor])])),
     }, 'The monitor\'s switches and the mishap log\'s folder.'),
+    kaizen: fields({ unusedFenceDays: whole(RANGE.unusedFenceDays, 'The days a flow point step runs without a hold before kaizen.mts --propose proposes its removal.', d.kaizen.unusedFenceDays) }, 'kaizen.mts\'s settings.'),
     rules: fields({ extra: pattern(ABSOLUTE, 'The absolute path of the organization\'s rules file, added to each session.') }, 'The organization\'s rules.'),
     ownerAsk: { enum: ['bypass'], description: 'bypass overrides every repository\'s ownerAsk level; a repository\'s level goes on its watch entry or in its project config.' },
     features: fields(Object.fromEntries(Object.entries(FEATURES).map(([name, f]) => [name, {

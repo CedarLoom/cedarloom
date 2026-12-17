@@ -1,12 +1,18 @@
-// The plan's measures of one window, as JSON, from the watcher's tasks.jsonl and watcher.log (docs/monitor.md#kaizen-measures). Reads
-// only; every measure but the window's two times is a number or an object of numbers, 0 where the window holds nothing to measure.
+// The plan's measures of one window, as JSON, from the watcher's tasks.jsonl, watcher.log and run journals (docs/monitor.md#kaizen-measures).
+// Reads only; every measure but the window's two times is a number or an object of numbers, 0 where the window holds nothing to measure.
 // --by prints them per UTC day or week, --rows one row per job instead; --repo and --owner narrow either to those repositories.
+// --propose instead records a local fence-prune proposal (watcher/proposals.mts) for each flow point step that ran in the last
+// kaizen.unusedFenceDays days without a hold, and ran before them too; it files no issue.
 // Usage: node kaizen.mts [--since <n>m|h|d | <date>] [--until <n>m|h|d | <date>] [--by day|week | --rows] [--repo <owner/repo>]...
 //        [--owner <owner>]...   (default: the last 7 days)
+//        node kaizen.mts --propose [--repo <owner/repo>]... [--owner <owner>]...
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { hookSettings } from '../core/config.mts';
+import { hookSettings, resolveConfig } from '../core/config.mts';
+import { POINT_NAMES } from '../core/flow.mts';
+import { listRuns } from '../core/journal.mts';
+import { recordProposals, type ProposalInput } from '../watcher/proposals.mts';
 import { holds, readLog } from '../watcher/log.mts';
 import { builder } from '../watcher/grade.mts';
 import { firstTry, fold, medians, read, scope, score, since, tasksFile, total, type Task } from '../watcher/tasks.mts';
@@ -23,9 +29,60 @@ const median = (n: number[]) => {
 const hours = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / HOUR;
 type Held = ReturnType<typeof holds>;
 
+// A flow point step's verdict in a run journal (merge.before's, pr.before's): its repository, point and step, by its name without its
+// place in the list, when, whether it held and its run time (0 where its run did not record one).
+type PointRun = { repo: string; point: string; step: string; at: string; held: boolean; ms: number };
+function pointRuns(inScope: (repo: string | null) => boolean): PointRun[] {
+  return listRuns().runs.flatMap((run) => (run.repo !== null && inScope(run.repo) ? run.verdicts
+    .filter((v) => (POINT_NAMES as string[]).includes(v.step))
+    .map((v) => ({ repo: run.repo!, point: v.step, step: v.reviewer.replace(/^\d+\. /, ''), at: v.recordedAt, held: v.verdict === 'fail', ms: v.durationMs ?? 0 })) : []));
+}
+
+// Per point and step, its runs, holds and run time in milliseconds in [from, until).
+function flowPoints(points: PointRun[], from: string, until: string) {
+  const out: Record<string, Record<string, { runs: number; holds: number; ms: number }>> = {};
+  for (const p of points.filter((p) => p.at >= from && p.at < until).sort((a, b) => a.point.localeCompare(b.point) || a.step.localeCompare(b.step))) {
+    const m = ((out[p.point] ??= {})[p.step] ??= { runs: 0, holds: 0, ms: 0 });
+    m.runs++;
+    m.holds += p.held ? 1 : 0;
+    m.ms += p.ms;
+  }
+  return out;
+}
+
+// A fence-prune proposal per repository for each step that ran in the last days days without a hold and has a run before them: a
+// check that never catches a failure adds run time and nothing else.
+function fences(points: PointRun[], days: number, now: number): Map<string, ProposalInput[]> {
+  const since = new Date(now - days * DAY).toISOString();
+  const steps = new Map<string, PointRun[]>();
+  for (const p of points) {
+    const key = JSON.stringify([p.repo.toLowerCase(), p.point, p.step]);
+    steps.set(key, [...(steps.get(key) ?? []), p]);
+  }
+  const out = new Map<string, ProposalInput[]>();
+  for (const runs of steps.values()) {
+    const recent = runs.filter((p) => p.at >= since);
+    if (!recent.length || recent.some((p) => p.held) || !runs.some((p) => p.at < since)) continue;
+    const { repo, point, step: full } = runs[0]!;
+    // A proposal's key, title and fields are one line of at most 200 or 500 characters (proposals.mts).
+    const step = full.length > 120 ? `${full.slice(0, 117)}...` : full;
+    const seconds = Math.round(recent.reduce((s, p) => s + p.ms, 0) / 1000);
+    out.set(repo, [...(out.get(repo) ?? []), {
+      key: `fence-prune ${point} ${full.slice(0, 400)}`,
+      title: `Remove the ${point} step ${step}: no hold in ${days} days`,
+      why: `It ran ${recent.length} times in the last ${days} days and held none.`,
+      impact: `Its removal saves ${seconds} s of run time per ${days} days.`,
+      evidence: `${recent.length} runs, 0 holds and ${seconds} s since ${since}, in this machine's run journals.`,
+      removal: true,
+      body: `The flow.points ${point} step ${step} ran ${recent.length} times on ${repo} since ${since} without a hold, ${seconds} s in all. A check that never catches a failure adds run time and nothing else: remove it from the config that sets it, or dismiss this proposal to keep it.\n`,
+    }]);
+  }
+  return out;
+}
+
 // The measures of the tasks that ended and the jobs that ended in [from, until), and of the starts the log held then. A job counts
 // whatever its outcome: a failed, stopped or conflict job's tokens are part of what a merged change costs.
-function measures(tasks: Task[], log: Held, from: string, until: string) {
+function measures(tasks: Task[], log: Held, points: PointRun[], from: string, until: string) {
   const inWindow = (t: string | null) => t !== null && t >= from && t < until;
   const ended = tasks.filter((t) => t.outcome !== null && t.outcome !== 'limit' && inWindow(t.end));
   const merged = ended.filter((t) => t.outcome === 'merged');
@@ -74,6 +131,7 @@ function measures(tasks: Task[], log: Held, from: string, until: string) {
     revertsByAgent: tally((t) => builder(t)?.agent ?? 'unknown'),
     revertsByModel: tally((t) => builder(t)?.model ?? 'unknown'),
     runs: { tasks: ended.length, jobs: jobs.length, tokensUnread: jobs.filter((j) => !j.tokens).length, withOwner: owned.length },
+    flowPoints: flowPoints(points, from, until),
     window: { since: from, until },
   };
 }
@@ -123,7 +181,14 @@ function rows(tasks: Task[], all: Task[], from: string, until: string) {
 }
 
 function main(args: string[]) {
-  const { values } = parseArgs({ args, options: { since: { type: 'string' }, until: { type: 'string' }, by: { type: 'string' }, rows: { type: 'boolean' }, repo: { type: 'string', multiple: true }, owner: { type: 'string', multiple: true } } });
+  const { values } = parseArgs({ args, options: { since: { type: 'string' }, until: { type: 'string' }, by: { type: 'string' }, rows: { type: 'boolean' }, propose: { type: 'boolean' }, repo: { type: 'string', multiple: true }, owner: { type: 'string', multiple: true } } });
+  if (values.propose) {
+    if (values.since !== undefined || values.until !== undefined || values.by !== undefined || values.rows) throw new Error('--propose takes only --repo and --owner: its window is kaizen.unusedFenceDays');
+    const days = resolveConfig({ project: null, skipProject: true }).kaizen.unusedFenceDays;
+    const proposed = [...fences(pointRuns(scope(values.repo ?? [], values.owner ?? [])), days, Date.now())].map(([repo, items]) => ({ repo, ...recordProposals({ origin: 'kaizen', repo, items }) }));
+    console.log(JSON.stringify({ added: proposed.flatMap((p) => p.added.map((a) => ({ repo: p.repo, ...a }))), skipped: proposed.flatMap((p) => p.skipped.map((s) => ({ repo: p.repo, ...s }))) }, null, 2));
+    return;
+  }
   const from = since(values.since ?? '7d');
   const until = values.until === undefined ? new Date().toISOString() : since(values.until);
   if (from >= until) throw new Error(`--since ${from} is not before --until ${until}`);
@@ -140,7 +205,8 @@ function main(args: string[]) {
     const log = readLog(dirname(file), from);
     // A held start's key names its repository as its first owner/repo word: owner/repo#n, queue owner/repo#n, owner/repo ready issues.
     const held = holds(log).filter((h) => inScope(/(?:^|\s)([^\s#]+\/[^\s#]+)/.exec(h.key)?.[1] ?? ''));
-    out = by ? periods(from, until, by).map(([a, b]) => measures(tasks, held, a, b)) : measures(tasks, held, from, until);
+    const points = pointRuns(inScope);
+    out = by ? periods(from, until, by).map(([a, b]) => measures(tasks, held, points, a, b)) : measures(tasks, held, points, from, until);
   }
   console.log(JSON.stringify(out, null, 2));
 }
