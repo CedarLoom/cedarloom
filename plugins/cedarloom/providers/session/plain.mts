@@ -328,7 +328,7 @@ export type Started = { job: string; dir: string; worktree: string; gitDir: stri
 // with launch, which starts the worker and writes job.json.
 // options: the provider's own string options. refuse: the provider's own refusals of the worker and options, before any git work; it
 // answers whether the job gets a clone of its own (prepareJob), optionally with its repository provider name so SSH aliases rewrite to HTTPS.
-export function startJob(argv: string[], root: string, excluded: string[], launch: (s: Started) => void, options: string[] = [], refuse: (worker: Worker, values: Record<string, string | undefined>) => boolean | { clone: boolean; provider?: string } = () => false) {
+export function startJob(argv: string[], root: string, excluded: string[], launch: (s: Started) => void, options: string[] = [], refuse: (worker: Worker, values: Record<string, string | undefined>) => boolean | { clone: true; provider: string } = () => false) {
   const strings = Object.fromEntries(['repo', 'branch', 'base', 'merge', 'brief-file', 'agent', 'permission-mode', 'model', 'effort', ...options].map((o) => [o, { type: 'string' as const }]));
   const { values: parsed } = parseArgs({ args: argv, options: { ...strings, 'worktrees-beside-clone': { type: 'boolean' } }, strict: true });
   const { 'worktrees-beside-clone': beside, ...rest } = parsed;
@@ -429,11 +429,11 @@ function prepareJob({ repo, from, merge, beside, root, excluded, clone, provider
 
   const job = randomUUID();
   const dir = join(root, job);
-  // The job's own clone takes origin's URL into its config, which its worker reads: one that carries a credential is refused, and an
-  // SSH origin whose ssh -G target matches the repository provider's host is rewritten to its HTTPS clone URL so the job token pushes.
+  // The job's own clone takes origin's URL into its config, which its worker reads: one that carries a credential is refused, and a
+  // GitHub SSH origin whose ssh -G target matches the gh host is rewritten to its HTTPS clone URL so the job token pushes.
   const rawOrigin = clone ? git(repo, 'remote', 'get-url', 'origin') : '';
   if (credentialed(rawOrigin)) throw refusal('refused start: the origin URL of the clone carries a user name or password, which the sandboxed worker would read: remove it from the URL');
-  const origin = clone ? cloneOriginUrl(rawOrigin, provider !== undefined ? { provider } : {}) : '';
+  const origin = clone && provider !== undefined && !ownerSshCommand(repo) ? cloneOriginUrl(rawOrigin, provider) : rawOrigin;
   // The checkout's top folder as git resolves it, never a subfolder --repo may name.
   const top = git(repo, 'rev-parse', '--show-toplevel');
   // The job folder first, private, before git makes anything in it; then the slot, which git takes as the empty folder it is.
@@ -735,20 +735,22 @@ function readCredentials(box: SandboxProvider, own: AgentToken, repo: string, pr
   return { tokens, key, git: { gh, name, email }, domains: resolved.sandboxDomains, network: resolved.sandboxNetwork, writable, provider: resolved.providers.repository, ...(app ? { app } : {}) };
 }
 
-type SshDestination = { dest: string; user: string; host: string; port?: string; path: string; scheme: boolean };
+type SshDestination = { dest: string; user: string; port?: string; path: string };
 
+// Extracts the [user@]host destination, optional port and repository path from an ssh://, git+ssh:// or scp-style remote URL.
 function sshDestination(url: string): SshDestination | null {
   if (/^(?:ssh|git\+ssh):\/\//i.test(url)) {
-    const m = /^(?:ssh|git\+ssh):\/\/(([^@/:?#\\\s]*@)?([^@/:?#\\\s]+))(?::(\d*))?\/(.*)$/i.exec(url);
+    const m = /^(?:ssh|git\+ssh):\/\/(([^@/:?#\\\s]*@)?[^@/:?#\\\s]+)(?::(\d*))?\/(.*)$/i.exec(url);
     if (!m) return null;
-    return { dest: m[1]!, user: m[2] ?? '', host: m[3]!.toLowerCase(), ...(m[4] ? { port: m[4] } : {}), path: m[5]!, scheme: true };
+    return { dest: m[1]!, user: m[2] ?? '', ...(m[3] ? { port: m[3] } : {}), path: m[4]! };
   }
   if (/^[a-z][a-z0-9+.-]*:\/\/|^[a-z]:[\\/]/i.test(url)) return null;
-  const scp = /^(([^@/:\s]+@)?([^@/:\s]+)):(.*)$/.exec(url);
+  const scp = /^(([^@/:\s]+@)?[^@/:\s]+):(.*)$/.exec(url);
   if (!scp) return null;
-  return { dest: scp[1]!, user: scp[2] ?? '', host: scp[3]!.toLowerCase(), path: scp[4]!, scheme: false };
+  return { dest: scp[1]!, user: scp[2] ?? '', path: scp[3]! };
 }
 
+// Resolves an SSH destination's target hostname via `ssh -G` (connecting nowhere) within deadline.
 function resolveSshHost(sshDest: { dest: string; port?: string }, deadline: number, refuse: (why: string) => Error): string {
   const ssh = executable('ssh');
   if (!ssh) throw refuse(`ssh is in no absolute folder of PATH, and origin's ssh destination ${sshDest.dest} is ssh's to resolve`);
@@ -769,46 +771,34 @@ function resolveSshHost(sshDest: { dest: string; port?: string }, deadline: numb
   }
 }
 
-// Rewrites an SSH origin (including ~/.ssh/config host aliases such as github-work:owner/repo) to the repository provider's HTTPS
-// clone URL once ssh -G confirms the destination resolves to that provider's host, so a sandboxed job clone pushes with its token.
-export function cloneOriginUrl(url: string, opts: { provider?: string; deadline?: number } = {}): string {
+// Whether the owner's git config sets core.sshCommand (which can override ssh -G's default config).
+function ownerSshCommand(repo: string): boolean {
+  const ownConfig = Object.fromEntries(Object.keys(process.env).filter((k) => k.startsWith('GIT_CONFIG')).map((k) => [k, undefined]));
+  try { return hookFreeGit(repo, undefined, undefined, ownConfig)('config', 'core.sshCommand').trim().length > 0; } catch { return false; }
+}
+
+// Rewrites a GitHub SSH origin (including ~/.ssh/config host aliases such as github-work:owner/repo) to GitHub's HTTPS clone URL
+// once ssh -G confirms the destination resolves to the gh host, so a sandboxed job clone pushes with its job token.
+export function cloneOriginUrl(url: string, provider: string): string {
+  if (provider !== 'github' || process.env['GIT_SSH_COMMAND'] || process.env['GIT_SSH']) return url;
   const sshDest = sshDestination(url);
   if (!sshDest) return url;
+  let want = '';
   let goes = '';
   try {
-    goes = resolveSshHost(sshDest, opts.deadline ?? Date.now() + COMMANDS_MS, (why) => new Error(why));
+    want = normalizeHost(process.env['GH_HOST'] || 'github.com').replace(/:\d+$/, '');
+    goes = resolveSshHost(sshDest, Date.now() + COMMAND_MS, (why) => new Error(why));
   } catch {
     return url;
   }
-  if (!goes || /[/?#@\\\s]/.test(goes)) return url;
-  const resolvedUrl = sshDest.scheme ? `ssh://${sshDest.user}${goes}/${sshDest.path}` : `${sshDest.user}${goes}:${sshDest.path}`;
-  let providerLinks: ReturnType<typeof links> | undefined;
-  let repo: string | undefined;
+  if (!goes || (goes !== want && !(want === 'github.com' && goes === 'ssh.github.com'))) return url;
+  const gh = links('github');
+  const repo = gh.parseRepository(`${sshDest.user}gh-alias:${sshDest.path}`);
+  if (!repo) return url;
   try {
-    if (opts.provider !== undefined) {
-      providerLinks = links(opts.provider);
-      repo = providerLinks.parseRepository(url) ?? providerLinks.parseRepository(resolvedUrl);
-      if (!repo && opts.provider === 'github' && sshDest.scheme && process.env['GH_HOST']?.includes(':')) {
-        repo = providerLinks.parseRepository(`gh-alias:${sshDest.path}`);
-      }
-    } else {
-      const matched = originMatch(resolvedUrl) ?? originMatch(url);
-      if (matched) {
-        providerLinks = matched.links;
-        repo = matched.repo;
-      } else if (sshDest.scheme && process.env['GH_HOST']?.includes(':')) {
-        const gh = links('github');
-        const parsed = gh.parseRepository(`gh-alias:${sshDest.path}`);
-        if (parsed) { providerLinks = gh; repo = parsed; }
-      }
-    }
-    if (!providerLinks || !repo) return url;
-    const httpsUrl = providerLinks.cloneUrl(repo);
-    const want = new URL(httpsUrl).hostname.toLowerCase();
-    const matches = goes === want
-      || (providerLinks === links('github') && want === 'github.com' && goes === 'ssh.github.com')
-      || (providerLinks === links('azure') && want === 'dev.azure.com' && goes === 'ssh.dev.azure.com');
-    return matches ? httpsUrl : url;
+    const httpsUrl = gh.cloneUrl(repo);
+    const parsed = new URL(httpsUrl);
+    return parsed.protocol === 'https:' && !credentialed(httpsUrl) ? httpsUrl : url;
   } catch {
     return url;
   }
@@ -823,8 +813,7 @@ function appRepository(repo: string, provider: string, deadline: number, refuse:
     const { status, stderr } = e as { status?: number; stderr?: string | Buffer };
     if (status !== 2 && status !== 128) throw refuse(`git could not read origin's URL: ${(String(stderr ?? '').trim() || (e as Error).message).split('\n')[0] ?? ''}`);
   }
-  const origin = url ? originMatch(url) : undefined;
-  if (provider !== 'github' || !origin || origin.links !== links('github')) throw refuse(`the origin of ${repo} names no repository on the host gh asks, and the App's token is limited to it`);
+  if (provider !== 'github' || !url) throw refuse(`the origin of ${repo} names no repository on the host gh asks, and the App's token is limited to it`);
   // An ssh origin, scp-form or ssh://, counts only where ssh sends it, by ssh -G with git's user, host and port, which connects nowhere:
   // an alias, or a Match block, may name another forge.
   const sshDest = sshDestination(url);
@@ -834,7 +823,12 @@ function appRepository(repo: string, provider: string, deadline: number, refuse:
     try { want = normalizeHost(process.env['GH_HOST'] || 'github.com').replace(/:\d+$/, ''); } catch (e) { throw refuse((e as Error).message); }
     const goes = resolveSshHost(sshDest, deadline, refuse);
     if (goes !== want && !(want === 'github.com' && goes === 'ssh.github.com')) throw refuse(`origin's ssh destination ${sshDest.dest} goes to ${goes || 'no host'}, not to ${want}, the host gh asks`);
+    const parsed = links('github').parseRepository(`${sshDest.user}gh-alias:${sshDest.path}`);
+    if (!parsed) throw refuse(`the origin of ${repo} names no repository on the host gh asks, and the App's token is limited to it`);
+    return parsed;
   }
+  const origin = originMatch(url);
+  if (!origin || origin.links !== links('github')) throw refuse(`the origin of ${repo} names no repository on the host gh asks, and the App's token is limited to it`);
   return origin.repo;
 }
 
@@ -876,8 +870,8 @@ function stageKey(dir: string, key: Buffer) {
 }
 
 // The watcher kills a start or continue at 120 s (watcher/common.mts exec). The timed calls of a sandboxed one: the credentials, 20 s
-// together (COMMANDS_MS); srt's version, 10 s; claude --version, VERSION_MS; claude plugin list, PLUGINS_MS; and the probe, 15 s twice,
-// so 90 s at most. The probe also stops at START_MS from this process's start, so its rollback runs before the kill, with git's own
+// together (COMMANDS_MS); ssh -G for an SSH origin rewrite, 5 s (COMMAND_MS); srt's version, 10 s; claude --version, VERSION_MS; claude plugin list, PLUGINS_MS; and the probe, 15 s twice,
+// so 95 s at most. The probe also stops at START_MS from this process's start, so its rollback runs before the kill, with git's own
 // calls in the rest. Under none, which runs none of the others, both Claude calls keep their own timeouts.
 const VERSION_MS = 10_000;
 const PLUGINS_MS = 20_000;
@@ -1183,7 +1177,7 @@ function start(argv: string[]) {
     boxed = sandboxOf(worker, values['sandbox'], plugins, values['repo'] as string);
     // The sandbox's own leftovers stay out of the worker's commits and the salvage, as the result and brief do.
     excluded.push(...(boxed.box.excluded ?? []));
-    return cloned({ sandbox: boxed.box.name }) ? { clone: true, ...(boxed.credentials ? { provider: boxed.credentials.provider } : {}) } : false;
+    return cloned({ sandbox: boxed.box.name }) ? { clone: true, provider: boxed.credentials!.provider } : false;
   });
 }
 
