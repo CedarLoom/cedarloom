@@ -1675,3 +1675,99 @@ test('ext run passes action input', async (t) => {
   assert.equal(okNoInput.status, 0, okNoInput.stderr);
   assert.deepEqual(JSON.parse(okNoInput.stdout), { argv: ['--refresh'] });
 });
+
+test('extension row action manifest', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-row-manifest-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { env } = makeEnv(root);
+  const manifest = (actions) => ({
+    id: 'row-ext',
+    version: '1.0.0',
+    description: 'Row action test.',
+    commands: [{ name: 'status', description: 'Status.', argv: ['bin/run.mjs'], output: { type: 'object' } }],
+    views: [{ name: 'accounts', kind: 'table', command: 'status' }, { name: 'summary', kind: 'stat', command: 'status' }],
+    actions,
+  });
+  const percent = { type: 'number', minimum: 0, maximum: 100 };
+
+  // 1. A row action on a table view is accepted and listed with its row.
+  const repo = join(root, 'repo-valid');
+  initRepo(repo);
+  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify(manifest([
+    { name: 'use', description: 'Use this account.', view: 'accounts', row: 'Account', argv: ['bin/run.mjs', '--use'], output: { type: 'object' } },
+    { name: 'set-limit', description: 'Set its limit.', view: 'accounts', row: 'Account', input: percent, argv: ['bin/run.mjs', '--set'], output: { type: 'object' } },
+  ])));
+  commitAll(repo, 'init');
+  const added = await invokeExt(['add', pathToFileURL(repo).href], { env });
+  assert.equal(added.status, 0, added.stderr);
+  const listed = await invokeExt(['list', '--json'], { env });
+  assert.equal(listed.status, 0, listed.stderr);
+  assert.deepEqual(JSON.parse(listed.stdout)[0].actions, [
+    { name: 'use', description: 'Use this account.', view: 'accounts', row: 'Account' },
+    { name: 'set-limit', description: 'Set its limit.', view: 'accounts', row: 'Account', input: percent },
+  ]);
+
+  // 2. A row on another view kind, an empty row and a non-string row fail ext add.
+  for (const [label, action, expectErr] of [
+    ['row on a stat view', { view: 'summary', row: 'Account' }, /actions\[0\]\.row: must name a column of a table view/],
+    ['empty row', { view: 'accounts', row: '' }, /actions\[0\]\.row: must name a column of a table view/],
+    ['non-string row', { view: 'accounts', row: 1 }, /actions\[0\]\.row: must name a column of a table view/],
+  ]) {
+    const badRepo = join(root, `bad-${label.replaceAll(' ', '-')}`);
+    initRepo(badRepo);
+    writeFileSync(join(badRepo, 'cedarloom-extension.json'), JSON.stringify(manifest([
+      { name: 'use', description: 'Use.', argv: ['bin/run.mjs'], output: { type: 'object' }, ...action },
+    ])));
+    commitAll(badRepo, 'bad');
+    const res = await invokeExt(['add', pathToFileURL(badRepo).href], { env });
+    assert.equal(res.status, 1, label);
+    assert.match(res.stderr, expectErr, label);
+  }
+});
+
+test('extension row action run', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-row-run-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { env } = makeEnv(root);
+  const marker = join(root, 'ran-marker');
+  const output = { type: 'object', required: ['argv'] };
+  const repo = makeRunnableExtension(
+    root,
+    'row-run-ext',
+    `#!${process.execPath}\nimport { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(marker)}, 'ran');\nconsole.log(JSON.stringify({ argv: process.argv.slice(2) }));\n`,
+    {
+      commands: [{ name: 'status', description: 'Status.', argv: ['bin/run.mjs', '--status'], output }],
+      views: [{ name: 'accounts', kind: 'table', command: 'status' }],
+      actions: [
+        { name: 'use', description: 'Use.', view: 'accounts', row: 'Account', argv: ['bin/run.mjs', '--use'], output },
+        { name: 'set-limit', description: 'Set limit.', view: 'accounts', row: 'Account', input: { type: 'number', minimum: 0, maximum: 100 }, argv: ['bin/run.mjs', '--set'], output },
+        { name: 'refresh', description: 'Refresh.', view: 'accounts', argv: ['bin/run.mjs', '--refresh'], output },
+      ],
+    },
+  );
+  assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env })).status, 0);
+  assert.equal((await invokeExt(['approve', 'row-run-ext', '--confirm', 'row-run-ext'], { env })).status, 0);
+
+  // 1. Refused rows fail closed before any extension code runs.
+  for (const [label, args, pattern] of [
+    ['row action without --row', ['run', 'row-run-ext', 'use'], /requires --row/],
+    ['--row for an action without row', ['run', 'row-run-ext', 'refresh', '--row', '"2"'], /acts on no row/],
+    ['--row for a command', ['run', 'row-run-ext', 'status', '--row', '"2"'], /takes no --row/],
+    ['row key of another type', ['run', 'row-run-ext', 'use', '--row', '{"n":2}'], /--row must be a JSON string or finite number/],
+    ['row key that is not JSON', ['run', 'row-run-ext', 'use', '--row', '{bad'], /--row must be valid JSON/],
+    ['row action input past its schema', ['run', 'row-run-ext', 'set-limit', '--row', '2', '--input', '101'], /input failed schema/],
+  ]) {
+    const res = await invokeExt(args, { env });
+    assert.equal(res.status, 1, label);
+    assert.match(res.stderr, pattern, label);
+    assert.equal(existsSync(marker), false, `${label} must not execute extension code`);
+  }
+
+  // 2. The row key, with the input where the action declares one, reaches the process as one JSON argument after its argv.
+  const used = await invokeExt(['run', 'row-run-ext', 'use', '--row', '"2"', '--json'], { env });
+  assert.equal(used.status, 0, used.stderr);
+  assert.deepEqual(JSON.parse(used.stdout), { argv: ['--use', '{"row":"2"}'] });
+  const set = await invokeExt(['run', 'row-run-ext', 'set-limit', '--row', '2', '--input', '85.5', '--json'], { env });
+  assert.equal(set.status, 0, set.stderr);
+  assert.deepEqual(JSON.parse(set.stdout), { argv: ['--set', '{"row":2,"input":85.5}'] });
+});

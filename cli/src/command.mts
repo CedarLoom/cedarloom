@@ -138,7 +138,7 @@ export const USAGE = `usage: cedarloom <command>
                                    (--yes only for an exact catalog match; unlisted or different commits require typing the id or --confirm <id>)
   ext update <id> [--commit <sha>] fetch a new commit for an installed extension, check its manifest and reset approval when changed
   ext set <id> <key> <value>       validate a JSON setting value against an installed extension's settings schema and store it in the user-scope store
-  ext run <id> <command> [--input <json>] [--json]
+  ext run <id> <command> [--row <json>] [--input <json>] [--json]
                                    run a declared command or action of an approved extension from its approved commit, with a scrubbed environment, timeout, output cap and JSON Schema check (not a sandbox)
   ext remove <id>                  delete an extension's folder and record from the user-scope store
   backlog fetch <owner/repo> [--state open|closed|all] [--trusted-only]
@@ -534,7 +534,7 @@ function bench(args: string[]): Command {
   return c;
 }
 // ext's arguments: add <git url | catalog id> [--commit <sha>], list [--json] [--catalog], approve <id> [--yes | --confirm <id>],
-// update <id> [--commit <sha>], set <id> <key> <value>, run <id> <command> [--input <json>] [--json], remove <id>.
+// update <id> [--commit <sha>], set <id> <key> <value>, run <id> <command> [--row <json>] [--input <json>] [--json], remove <id>.
 // ext.mts checks the URL, commit, catalog, command, setting, input and id values.
 function ext(args: string[]): Command {
   const [sub, ...rest] = args;
@@ -588,23 +588,24 @@ function ext(args: string[]): Command {
     return { name: 'ext', args };
   }
   if (sub === 'run') {
-    let id = false, command = false, json = false, input = false;
+    let id = false, command = false, json = false, input = false, row = false;
     for (let i = 0; i < rest.length; i++) {
       const arg = rest[i] ?? '';
       if (arg === '--json' && !json) json = true;
       else if (arg === '--input' && !input && rest[i + 1] !== undefined) { input = true; i++; }
+      else if (arg === '--row' && !row && rest[i + 1] !== undefined) { row = true; i++; }
       else if (!id && arg && !arg.startsWith('-')) id = true;
       else if (!command && arg && !arg.startsWith('-')) command = true;
-      else throw new Usage('ext run <id> <command> [--input <json>] [--json]');
+      else throw new Usage('ext run <id> <command> [--row <json>] [--input <json>] [--json]');
     }
-    if (!id || !command) throw new Usage('ext run <id> <command> [--input <json>] [--json]');
+    if (!id || !command) throw new Usage('ext run <id> <command> [--row <json>] [--input <json>] [--json]');
     return { name: 'ext', args };
   }
   if (sub === 'remove') {
     if (rest.length !== 1 || !rest[0] || rest[0].startsWith('-')) throw new Usage('ext remove <id>');
     return { name: 'ext', args };
   }
-  throw new Usage('ext add <git url | catalog id> [--commit <sha>], ext list [--json] [--catalog], ext approve <id> [--yes | --confirm <id>], ext update <id> [--commit <sha>], ext set <id> <key> <value>, ext run <id> <command> [--input <json>] [--json] or ext remove <id>');
+  throw new Usage('ext add <git url | catalog id> [--commit <sha>], ext list [--json] [--catalog], ext approve <id> [--yes | --confirm <id>], ext update <id> [--commit <sha>], ext set <id> <key> <value>, ext run <id> <command> [--row <json>] [--input <json>] [--json] or ext remove <id>');
 }
 // backlog's arguments: fetch <owner/repo> [--state open|closed|all] [--trusted-only], apply --plan <file> [--apply], propose <file> [--dry-run].
 function backlogArgs(args: string[]): Command {
