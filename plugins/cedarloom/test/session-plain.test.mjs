@@ -10,7 +10,7 @@ import { codexHome } from './codex-home.mjs';
 import { clonedRepo, gitAt, initRepo, plainJob } from './git-repo.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
-const { pluginDirs, readResult, startTime } = await import(SCRIPT);
+const { cloneOriginUrl, pluginDirs, readResult, startTime } = await import(SCRIPT);
 
 // A stand-in for each agent's CLI: it prints Claude Code's lowest version a worker takes and the plugins of $FAKE_PLUGINS (none when unset), else its arguments and its Compose project to its output and a line to stderr, reads the brief from the worktree, commits a file when the brief says so, and writes the result file.
 const FAKE_CLAUDE = `#!/bin/sh
@@ -881,4 +881,63 @@ printf '{"status":"SUCCESS"}\\n'
   for (let i = 0; i < 100 && (out = JSON.parse(spawnSync(process.execPath, [SCRIPT, 'status', ajob], { env, encoding: 'utf8' }).stdout)).status === 'running'; i++) await sleep(50);
   assert.equal(out.status, 'done');
   assert.equal(out.session, null);
+});
+
+test('plain provider: cloneOriginUrl rewrites verified GitHub SSH aliases to HTTPS and leaves mismatched, non-GitHub or custom-SSH origins alone', (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'clone-origin-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'ssh'), `#!/bin/sh
+[ "$1" = '-G' ] || exit 2
+shift
+if [ "$1" = '-p' ]; then shift 2; fi
+[ "$1" = '--' ] || exit 2
+case "$2" in
+  github-work|git@github-work|git@github.com-work|git@work.gh) echo 'hostname github.com' ;;
+  gh-443|git@gh-443) echo 'hostname ssh.github.com' ;;
+  gh-test|git@gh-test|git@work.ghe|git@ghe.example.com) echo 'hostname 127.0.0.1' ;;
+  forge@gh-test|gh-other|git@gh-other|gitlab-work|git@gitlab-work) echo 'hostname gitlab.com' ;;
+  *) echo "hostname $2" ;;
+esac
+`, { mode: 0o755 });
+  const prevPath = process.env.PATH;
+  const prevGhHost = process.env.GH_HOST;
+  const prevGitSshCmd = process.env.GIT_SSH_COMMAND;
+  process.env.PATH = `${bin}${delimiter}${prevPath ?? ''}`;
+  delete process.env.GH_HOST;
+  delete process.env.GIT_SSH_COMMAND;
+  t.after(() => {
+    process.env.PATH = prevPath;
+    if (prevGhHost === undefined) delete process.env.GH_HOST; else process.env.GH_HOST = prevGhHost;
+    if (prevGitSshCmd === undefined) delete process.env.GIT_SSH_COMMAND; else process.env.GIT_SSH_COMMAND = prevGitSshCmd;
+  });
+
+  // Verified GitHub SSH aliases (dotless scp, dotted scp, suffixed scp, ssh://, ssh.github.com on 443) rewrite to https.
+  assert.equal(cloneOriginUrl('github-work:acme/widgets.git', 'github'), 'https://github.com/acme/widgets.git');
+  assert.equal(cloneOriginUrl('git@github-work:acme/widgets', 'github'), 'https://github.com/acme/widgets.git');
+  assert.equal(cloneOriginUrl('git@work.gh:acme/widgets.git', 'github'), 'https://github.com/acme/widgets.git');
+  assert.equal(cloneOriginUrl('git@github.com-work:acme/widgets.git', 'github'), 'https://github.com/acme/widgets.git');
+  assert.equal(cloneOriginUrl('ssh://git@github-work/acme/widgets.git', 'github'), 'https://github.com/acme/widgets.git');
+  assert.equal(cloneOriginUrl('ssh://git@gh-443:443/acme/widgets.git', 'github'), 'https://github.com/acme/widgets.git');
+
+  // Non-GitHub providers have no sandbox credential helper yet and stay untouched.
+  assert.equal(cloneOriginUrl('gitlab-work:group/proj.git', 'gitlab'), 'gitlab-work:group/proj.git');
+
+  // GH_HOST with port: dotless scp, dotted scp, direct scp, and ssh:// aliases all rewrite to https://<GH_HOST>/owner/repo.git.
+  process.env.GH_HOST = '127.0.0.1:8443';
+  assert.equal(cloneOriginUrl('gh-test:acme/widgets.git', 'github'), 'https://127.0.0.1:8443/acme/widgets.git');
+  assert.equal(cloneOriginUrl('git@work.ghe:acme/widgets.git', 'github'), 'https://127.0.0.1:8443/acme/widgets.git');
+  assert.equal(cloneOriginUrl('git@ghe.example.com:acme/widgets.git', 'github'), 'https://127.0.0.1:8443/acme/widgets.git');
+  assert.equal(cloneOriginUrl('ssh://git@gh-test/acme/widgets.git', 'github'), 'https://127.0.0.1:8443/acme/widgets.git');
+
+  // Security: mismatched hosts, Match user redirects, unconfigured aliases, GIT_SSH_COMMAND, and non-SSH URLs stay untouched.
+  assert.equal(cloneOriginUrl('gh-other:acme/widgets.git', 'github'), 'gh-other:acme/widgets.git');
+  assert.equal(cloneOriginUrl('forge@gh-test:acme/widgets.git', 'github'), 'forge@gh-test:acme/widgets.git');
+  delete process.env.GH_HOST;
+  assert.equal(cloneOriginUrl('unconfigured-alias:acme/widgets.git', 'github'), 'unconfigured-alias:acme/widgets.git');
+  assert.equal(cloneOriginUrl('https://github.com/acme/widgets.git', 'github'), 'https://github.com/acme/widgets.git');
+  assert.equal(cloneOriginUrl('/tmp/local-origin.git', 'github'), '/tmp/local-origin.git');
+  process.env.GIT_SSH_COMMAND = 'ssh -F /tmp/custom_config';
+  assert.equal(cloneOriginUrl('github-work:acme/widgets.git', 'github'), 'github-work:acme/widgets.git');
 });
