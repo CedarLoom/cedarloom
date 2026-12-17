@@ -41,6 +41,7 @@ import {
   ChoicesMade,
   ConfigBypass,
   type ExtensionActionPath,
+  type ExtensionActionRun,
   type ExtensionApprove,
   ExtensionCatalog,
   ExtensionId,
@@ -79,6 +80,7 @@ import {
   type SettingsRead,
   type SettingValues,
   settingRefusal,
+  VALUE_MAX,
   valueRefusal,
   SetupChecks,
   scopeRefusal,
@@ -1070,16 +1072,26 @@ export const extensionView = async (exec: Exec, path: ExtensionViewPath): Promis
 };
 
 /**
- * Runs an action of an approved extension with `cedarloom ext run`, which the owner confirmed in the app, and answers with
- * the JSON it printed, as text.
+ * Runs an action of an approved extension with `cedarloom ext run`, which the owner confirmed in the app, with the row key
+ * and the input the confirmation carries as JSON arguments, and answers with the JSON it printed, as text.
  */
-export const extensionAction = async (exec: Exec, { id, action }: ExtensionActionPath): Promise<Opened<string>> => {
+export const extensionAction = async (
+  exec: Exec,
+  { id, action }: ExtensionActionPath,
+  { row, input }: ExtensionActionRun,
+): Promise<Opened<string>> => {
+  if (JSON.stringify([row ?? null, input ?? null]).length > VALUE_MAX)
+    return { ok: false, refusal: { code: 'extension.action-size', params: { id, action, max: VALUE_MAX } } };
   const list = await extensionList(exec);
   if (!list.ok) return list;
   const unknown: Refusal = { code: 'extension.action-unknown', params: { id, action } };
   const declared = approvedEntry(list.value, id, ({ actions }) => actions.find(({ name }) => name === action), unknown);
   if (!declared.ok) return declared;
-  const ran = await whole(exec, 'cedarloom', ['ext', 'run', id, action, '--json'], z.json());
+  const args = [
+    ...(row === undefined ? [] : ['--row', JSON.stringify(row)]),
+    ...(input === undefined ? [] : ['--input', JSON.stringify(input)]),
+  ];
+  const ran = await whole(exec, 'cedarloom', ['ext', 'run', id, action, ...args, '--json'], z.json());
   return ran.ok ? { ok: true, value: JSON.stringify(ran.value, null, 2) } : ran;
 };
 

@@ -1,9 +1,10 @@
-import { type JsonValue, SchemaNode, type SettingField } from '@cedarloom/core';
+import type { JsonValue, SettingField } from '@cedarloom/core';
 import { Button, Code, Group, Paper, Stack, Text, Title } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
+import { extensionField } from './extension-field.ts';
 import { inTurn } from './in-turn.ts';
 import { Empty } from './listing.tsx';
 import { Failed, focused, Load, received, refusalText } from './load.tsx';
@@ -16,17 +17,6 @@ const listed = (client: Api) => client.GET('/api/extensions');
 // An extension as the client reads it, whose schemas and values are any JSON.
 type Extension = NonNullable<Awaited<ReturnType<typeof listed>>['data']>[number];
 type Step = 'idle' | 'sending' | 'saved' | { failed: string };
-
-// A setting as the setting controls take it: its name, its schema with the extension's description, its stored value. A
-// schema the controls do not read, such as one with boolean subschemas, takes the JSON control; ext set checks it whole.
-const fieldOf = ({ name, description, schema, value }: Extension['settings'][number]): SettingField => ({
-  path: [name],
-  node: { ...SchemaNode.safeParse(schema).data, description },
-  value,
-  hidden: false,
-  effects: [],
-  source: undefined,
-});
 
 // A setting's typed control from its schema, and Save once the value changed; the extensions it answers replace the list,
 // in the order the saves ran.
@@ -96,7 +86,17 @@ const ExtensionSection = ({ client, extension }: { client: Api; extension: Exten
           )}
         </Group>
         {settings.map((setting) => (
-          <ExtensionSetting key={setting.name} client={client} id={id} field={fieldOf(setting)} />
+          <ExtensionSetting
+            key={setting.name}
+            client={client}
+            id={id}
+            field={extensionField({
+              name: setting.name,
+              description: setting.description,
+              schema: setting['schema'],
+              value: setting['value'],
+            })}
+          />
         ))}
       </Stack>
     </Paper>

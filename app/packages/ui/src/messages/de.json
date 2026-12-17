@@ -795,9 +795,20 @@
       " ausführen? Sie führt den Code der Erweiterung als Sie aus, mit Ihren Dateien und Ihrem Netzwerk."
     ],
     "ui.extension.ask.label": ["Aktion ", ["action"], " bestätigen"],
+    "ui.extension.ask.row": [
+      "Die Aktion ",
+      ["action"],
+      " der Erweiterung ",
+      ["id"],
+      " für ",
+      ["row"],
+      " ausführen? Sie führt den Code der Erweiterung als Sie aus, mit Ihren Dateien und Ihrem Netzwerk."
+    ],
+    "ui.extension.ask.row-label": ["Aktion ", ["action"], " für ", ["row"], " bestätigen"],
     "ui.extension.empty": ["Diese Ansicht enthält noch nichts."],
     "ui.extension.from": ["Von der Erweiterung ", ["id"], ", von der App aus den ausgegebenen Daten gezeichnet."],
     "ui.extension.no-settings": ["Keine installierte Erweiterung hat Einstellungen."],
+    "ui.extension.row-action": [["action"], " für ", ["row"]],
     "ui.extension.run": ["Ausführen"],
     "ui.extension.saved": [["setting"], " gespeichert."],
     "ui.extension.settings": [

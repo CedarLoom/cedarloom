@@ -272,6 +272,10 @@ msgid "extension.action-unknown"
 msgstr "Keine installierte Erweiterung {id} hat eine Aktion {action}. Führen Sie cedarloom ext list aus, um die Aktionen zu sehen."
 
 #. js-lingui-explicit-id
+msgid "extension.action-size"
+msgstr "Zeile und Eingabe der Aktion {action} der Erweiterung {id} umfassen als JSON mehr als {max} Zeichen."
+
+#. js-lingui-explicit-id
 msgid "extension.setting-unknown"
 msgstr "Keine installierte Erweiterung {id} hat eine Einstellung {setting}. Führen Sie cedarloom ext list aus, um die Einstellungen zu sehen."
 

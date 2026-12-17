@@ -6,7 +6,7 @@ import { chartColor } from './chart-color.ts';
 import { ChartLine } from './chart-line.tsx';
 import { ticks } from './chart-ticks.ts';
 import { Empty, None } from './listing.tsx';
-import { ExtensionActions } from './extension-actions.tsx';
+import { ExtensionActions, ExtensionRowActions } from './extension-actions.tsx';
 import { dataOf, Load, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
@@ -24,22 +24,50 @@ const CellText = ({ cell }: { cell: Cell }): ReactNode => {
   return typeof cell === 'number' ? numberText(cell) : cell;
 };
 
-// A row's cells, each aligned as its column.
-const Row = ({ row, align }: { row: readonly Cell[]; align: (at: number) => { ta?: 'right' } }): ReactNode => (
+// The row actions a table draws on each row, given the row, and the key of a row: its cells in the columns the actions
+// name, so an open confirmation stays with its row when the data comes back in another order.
+type RowActions = { draw: (row: readonly Cell[]) => ReactNode; key: (row: readonly Cell[]) => string } | null;
+
+// A row's cells, each aligned as its column, and its row actions after them.
+const Row = ({
+  row,
+  align,
+  actions,
+}: {
+  row: readonly Cell[];
+  align: (at: number) => { ta?: 'right' };
+  actions: RowActions;
+}): ReactNode => (
   <Table.Tr>
     {row.map((cell, at) => (
       <Table.Td key={at} {...align(at)}>
         <CellText cell={cell} />
       </Table.Td>
     ))}
+    {actions && <Table.Td>{actions.draw(row)}</Table.Td>}
   </Table.Tr>
 );
 
-// Rows under their columns; a column of numbers aligns right.
-const ExtensionTable = ({ data: { columns, rows } }: { data: Of<'table'> }): ReactNode => {
+// Rows under their columns, with a column of row actions where the view has any; a column of numbers aligns right.
+const ExtensionTable = ({
+  data: { columns, rows },
+  actions,
+}: {
+  data: Of<'table'>;
+  actions: RowActions;
+}): ReactNode => {
   const numeric = columns.map((_, at) => rows.every((row) => row[at] === null || typeof row[at] === 'number'));
   const align = (at: number) => (numeric[at] === true ? { ta: 'right' as const } : {});
   if (rows.length === 0) return <Empty>{text('ui.extension.empty')}</Empty>;
+  // A repeated key gets its occurrence after it: React keys must differ, whatever cells the extension prints.
+  const seen = new Map<string, number>();
+  const keyOf = (row: readonly Cell[], index: number): string | number => {
+    if (!actions) return index;
+    const key = actions.key(row);
+    const before = seen.get(key) ?? 0;
+    seen.set(key, before + 1);
+    return before === 0 ? key : `${key}#${before}`;
+  };
   return (
     <Table.ScrollContainer minWidth={480}>
       <Table style={{ fontVariantNumeric: 'tabular-nums' }}>
@@ -50,11 +78,12 @@ const ExtensionTable = ({ data: { columns, rows } }: { data: Of<'table'> }): Rea
                 {column}
               </Table.Th>
             ))}
+            {actions && <Table.Th>{text('ui.extension.actions')}</Table.Th>}
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
           {rows.map((row, index) => (
-            <Row key={index} row={row} align={align} />
+            <Row key={keyOf(row, index)} row={row} align={align} actions={actions} />
           ))}
         </Table.Tbody>
       </Table>
@@ -120,8 +149,8 @@ const ExtensionChart = ({ name, data: { labels, series } }: { name: string; data
 };
 
 // The view's data drawn by its kind with the app's own components.
-const Drawing = ({ name, drawn }: { name: string; drawn: Drawn }): ReactNode => {
-  if (drawn.kind === 'table') return <ExtensionTable data={drawn.data} />;
+const Drawing = ({ name, drawn, actions }: { name: string; drawn: Drawn; actions: RowActions }): ReactNode => {
+  if (drawn.kind === 'table') return <ExtensionTable data={drawn.data} actions={actions} />;
   if (drawn.kind === 'list') return <ExtensionList data={drawn.data} />;
   if (drawn.kind === 'stat')
     return (
@@ -138,11 +167,13 @@ const Drawing = ({ name, drawn }: { name: string; drawn: Drawn }): ReactNode => 
 
 /**
  * The view `view` of the extension `id`: the data its command printed, drawn by the view's kind, and the actions it declares
- * for the view. The app runs no code of the extension; a refusal of its data shows alone.
+ * for the view, a row action on each row of a table. The app runs no code of the extension; a refusal of its data shows alone.
  */
 export const ExtensionView = ({ client, id, view }: { client: Api; id: string; view: string }): ReactNode => {
   const listed = dataOf(useAnswer(['extensions'], () => client.GET('/api/extensions')).answered);
-  const actions = listed?.find((one) => one.id === id)?.actions.filter((action) => action.view === view) ?? [];
+  const declared = listed?.find((one) => one.id === id)?.actions.filter((action) => action.view === view) ?? [];
+  const actions = declared.filter((action) => action.row === undefined);
+  const onRows = declared.filter((action) => action.row !== undefined);
   return (
     <Load
       queryKey={['extensions', id, view]}
@@ -151,7 +182,32 @@ export const ExtensionView = ({ client, id, view }: { client: Api; id: string; v
       {(drawn) => (
         <Stack gap="md">
           <Text c="dimmed">{text('ui.extension.from', { id })}</Text>
-          <Drawing name={view} drawn={drawn} />
+          <Drawing
+            name={view}
+            drawn={drawn}
+            actions={
+              onRows.length > 0 && drawn.kind === 'table'
+                ? {
+                    draw: (row) => (
+                      <ExtensionRowActions
+                        client={client}
+                        id={id}
+                        view={view}
+                        actions={onRows}
+                        columns={drawn.data.columns}
+                        row={row}
+                      />
+                    ),
+                    key: (row) =>
+                      JSON.stringify(
+                        [...new Set(onRows.map((action) => action.row))].map(
+                          (column) => row[drawn.data.columns.indexOf(column ?? '')] ?? null,
+                        ),
+                      ),
+                  }
+                : null
+            }
+          />
           <ExtensionActions client={client} id={id} view={view} actions={actions} />
         </Stack>
       )}

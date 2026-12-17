@@ -165,6 +165,7 @@ export {
   settingFields,
   settingRefusal,
   valueRefusal,
+  VALUE_MAX,
   settingSection,
   SettingSet,
   SettingsRead,

@@ -179,9 +179,12 @@ export const MESSAGE_IDS = [
   'ui.extension.actions',
   'ui.extension.ask',
   'ui.extension.ask.label',
+  'ui.extension.ask.row',
+  'ui.extension.ask.row-label',
   'ui.extension.empty',
   'ui.extension.from',
   'ui.extension.no-settings',
+  'ui.extension.row-action',
   'ui.extension.run',
   'ui.extension.saved',
   'ui.extension.settings',
@@ -675,9 +678,12 @@ export interface MessagePlaceholders {
   'ui.extension.actions': never;
   'ui.extension.ask': 'action' | 'id';
   'ui.extension.ask.label': 'action';
+  'ui.extension.ask.row': 'action' | 'id' | 'row';
+  'ui.extension.ask.row-label': 'action' | 'row';
   'ui.extension.empty': never;
   'ui.extension.from': 'id';
   'ui.extension.no-settings': never;
+  'ui.extension.row-action': 'action' | 'row';
   'ui.extension.run': never;
   'ui.extension.saved': 'setting';
   'ui.extension.settings': never;

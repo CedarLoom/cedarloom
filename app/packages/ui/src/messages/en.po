@@ -684,8 +684,20 @@ msgid "ui.extension.ask.label"
 msgstr "Confirm the action {action}"
 
 #. js-lingui-explicit-id
+msgid "ui.extension.ask.row-label"
+msgstr "Confirm the action {action} for {row}"
+
+#. js-lingui-explicit-id
 msgid "ui.extension.ask"
 msgstr "Run the action {action} of the extension {id}? It runs the extension's code as you, with your files and network."
+
+#. js-lingui-explicit-id
+msgid "ui.extension.ask.row"
+msgstr "Run the action {action} of the extension {id} for {row}? It runs the extension's code as you, with your files and network."
+
+#. js-lingui-explicit-id
+msgid "ui.extension.row-action"
+msgstr "{action} for {row}"
 
 #. js-lingui-explicit-id
 msgid "ui.extension.run"

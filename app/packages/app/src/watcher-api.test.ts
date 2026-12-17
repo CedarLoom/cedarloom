@@ -1424,6 +1424,42 @@ describe('extension action asks first', () => {
   });
 });
 
+describe('extension row action', () => {
+  it('runs a confirmed row action with its row key and its input as JSON arguments of ext run', async () => {
+    const percent = { type: 'number', minimum: 0, maximum: 100 };
+    const actions = [
+      { name: 'use', description: 'Use this account.', view: 'accounts', row: 'Account' },
+      { name: 'set-limit', description: 'Set its 5-hour limit.', view: 'accounts', row: 'Account', input: percent },
+    ];
+    const listed = [{ id: 'cswap', version: '1.0.0', approved: true, views: [], actions, settings: [] }];
+    const use = 'cedarloom ext run cswap use --row "2" --json';
+    const set = 'cedarloom ext run cswap set-limit --row "2" --input 85.5 --json';
+    const { send, ran } = await served({
+      'cedarloom ext list --json': JSON.stringify(listed),
+      [use]: JSON.stringify({ active: '2' }),
+      [set]: JSON.stringify({ limit: 85.5 }),
+    });
+    expect(await send('POST', '/api/extensions/cswap/actions/use', { confirm: true, row: '2' })).toEqual([
+      200,
+      { output: '{\n  "active": "2"\n}' },
+    ]);
+    expect(
+      await send('POST', '/api/extensions/cswap/actions/set-limit', { confirm: true, row: '2', input: 85.5 }),
+    ).toEqual([200, { output: '{\n  "limit": 85.5\n}' }]);
+    expect(ran).toEqual(['cedarloom ext list --json', use, 'cedarloom ext list --json', set]);
+  });
+
+  it('refuses a row and input longer than the app passes with 409 and runs nothing', async () => {
+    const { send, ran } = await served({});
+    const payload = { confirm: true, row: '2', input: 'x'.repeat(8187) };
+    expect(await send('POST', '/api/extensions/cswap/actions/set-limit', payload)).toEqual([
+      409,
+      { code: 'extension.action-size', params: { id: 'cswap', action: 'set-limit', max: 8192 } },
+    ]);
+    expect(ran).toEqual([]);
+  });
+});
+
 describe('extension settings form', () => {
   it('saves a value through ext set as one JSON argument and answers with the settings after it', async () => {
     const percent = { type: 'number', minimum: 0, maximum: 100 };

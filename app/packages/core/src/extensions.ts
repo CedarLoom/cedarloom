@@ -28,8 +28,17 @@ const ExtensionCatalogStatus = z.enum(['match', 'different-commit', 'unlisted'])
 /** A view an extension declares: the command whose output the app draws, by its kind, which the list keeps as given. */
 const ExtensionView = z.object({ name: ExtensionName, kind: z.string(), command: ExtensionName });
 
-/** An action an extension declares: a button in the view it names, which runs only after the owner confirms it. */
-const ExtensionAction = z.object({ name: ExtensionName, description: z.string(), view: ExtensionName });
+/**
+ * An action an extension declares: a button in the view it names, which runs only after the owner confirms it; with a row,
+ * the column that keys the rows of its table view, a button on each row; with an input, the JSON Schema of the value it asks.
+ */
+const ExtensionAction = z.object({
+  name: ExtensionName,
+  description: z.string(),
+  view: ExtensionName,
+  row: z.string().optional(),
+  input: JsonValue.optional(),
+});
 
 /**
  * A setting an extension declares, with the JSON Schema its value must pass, whole, as `cedarloom ext set` checks it, and its
@@ -121,8 +130,16 @@ export type ExtensionViewPath = z.infer<typeof ExtensionViewPath>;
 export const ExtensionActionPath = z.strictObject({ id: ExtensionId, action: ExtensionName });
 export type ExtensionActionPath = z.infer<typeof ExtensionActionPath>;
 
-/** The owner's confirmation an action carries: the server runs none without it. */
-export const ExtensionActionRun = z.strictObject({ confirm: z.literal(true) });
+/**
+ * The owner's confirmation an action carries, which the server runs none without, with the key of the row a row action acts
+ * on and the value an action with an input takes; `ext run` checks both against the action.
+ */
+export const ExtensionActionRun = z.strictObject({
+  confirm: z.literal(true),
+  row: z.union([z.string(), z.number()]).optional(),
+  input: JsonValue.optional(),
+});
+export type ExtensionActionRun = z.infer<typeof ExtensionActionRun>;
 
 /** The path of an extension's setting. */
 export const ExtensionSettingPath = z.strictObject({ id: ExtensionId, setting: ExtensionName });

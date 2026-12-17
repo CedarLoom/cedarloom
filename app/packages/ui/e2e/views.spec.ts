@@ -3756,6 +3756,75 @@ test('extension action asks first: Run sends the confirmed action, Cancel sends 
   await expect(page.getByRole('main').getByRole('row').nth(2).getByRole('cell').nth(1)).toHaveText('Yes');
 });
 
+// The cswap extension with two row actions on its accounts view, read as the fixture's accounts, then after a switch in
+// another order.
+const withRowActions = async (page: Page): Promise<void> => {
+  const after = {
+    columns: ['Account', 'Active', '5-hour usage', 'Weekly usage', '5-hour limit'],
+    rows: [
+      ['2', true, '18%', '27%', '85%'],
+      ['3', false, '0%', '9%', 'uses global'],
+      ['1', false, '62%', '41%', 'uses global'],
+    ],
+  };
+  const reads = [extensionFixture('ext-run-accounts.json'), after];
+  const listed = extensionFixture('ext-list.json');
+  if (!Array.isArray(listed)) throw new Error('ext-list.json holds no list');
+  const actions = [
+    { name: 'use', description: 'Make this account the active one.', view: 'accounts', row: 'Account' },
+    {
+      name: 'set-limit',
+      description: "This account's own 5-hour limit, in percent.",
+      view: 'accounts',
+      row: 'Account',
+      input: { type: 'number', minimum: 0, maximum: 100 },
+    },
+  ];
+  await changesWith(
+    page,
+    {
+      ...extensions,
+      'GET /api/extensions': () => [200, [{ ...listed[0], actions }, ...listed.slice(1)]],
+      'GET /api/extensions/cswap/views/accounts': () => [200, { kind: 'table', data: reads.shift() ?? after }],
+      'POST /api/extensions/cswap/actions/use': () => [200, { output: '{\n  "active": "2"\n}' }],
+      'POST /api/extensions/cswap/actions/set-limit': () => [200, { output: '{\n  "limit": 80\n}' }],
+    },
+    '/x/cswap/accounts',
+  );
+};
+
+test('extension row action asks first: each row runs it for its own key, with the value its confirmation asks for', async ({
+  page,
+}) => {
+  const sent = postsOf(page);
+  await withRowActions(page);
+  const main = page.getByRole('main');
+  // The view's own actions section shows none of them: each sits on its row.
+  await expect(main.getByRole('heading', { name: 'Actions' })).toHaveCount(0);
+  await main.getByRole('button', { name: 'use for 2' }).click();
+  const use = main.getByRole('group', { name: 'Confirm the action use for 2' });
+  await expect(use).toContainText(`cedarloom ext run cswap use --row '"2"' --json`);
+  await use.getByRole('button', { name: 'Cancel' }).click();
+  expect(sent).toEqual([]);
+  await main.getByRole('button', { name: 'set-limit for 3' }).click();
+  const limit = main.getByRole('group', { name: 'Confirm the action set-limit for 3' });
+  await expect(limit.getByRole('button', { name: 'Run' })).toBeDisabled();
+  await limit.getByRole('spinbutton', { name: 'set-limit' }).fill('80');
+  await expect(limit).toContainText(`cedarloom ext run cswap set-limit --row '"3"' --input '80' --json`);
+  await inBothSchemes(page, 'extension-row-action');
+  // Another row's action reads the view again in another order; the open confirmation stays with account 3.
+  await main.getByRole('button', { name: 'use for 2' }).click();
+  await main.getByRole('group', { name: 'Confirm the action use for 2' }).getByRole('button', { name: 'Run' }).click();
+  await expect(main.getByRole('row').nth(1).getByRole('cell').first()).toHaveText('2');
+  await expect(limit).toContainText(`cedarloom ext run cswap set-limit --row '"3"' --input '80' --json`);
+  await limit.getByRole('button', { name: 'Run' }).click();
+  await expect(main.locator(':focus')).toContainText('"limit": 80');
+  expect(sent).toEqual([
+    ['/api/extensions/cswap/actions/use', { confirm: true, row: '2' }],
+    ['/api/extensions/cswap/actions/set-limit', { confirm: true, row: '3', input: 80 }],
+  ]);
+});
+
 test('extension settings form: each setting by its schema, Save sends the value through ext set', async ({ page }) => {
   const sent = postsOf(page);
   await changesWith(

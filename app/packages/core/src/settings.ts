@@ -108,7 +108,7 @@ const SettingPath = z
   .max(12);
 
 // The most characters a value takes as JSON, far below the length of a command line argument.
-const VALUE_MAX = 8192;
+export const VALUE_MAX = 8192;
 
 // A JSON value as the API document describes it: the server's JSON parser refuses a "__proto__" member, so the schema names
 // that limit; JsonValue refuses it in the value itself.

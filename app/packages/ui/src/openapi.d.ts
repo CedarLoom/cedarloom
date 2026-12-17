@@ -3664,6 +3664,7 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
@@ -3933,6 +3934,7 @@ export interface components {
             | 'config.feature'
             | 'config.refused'
             | 'config.scope'
+            | 'extension.action-size'
             | 'extension.action-unknown'
             | 'extension.ambiguous'
             | 'extension.catalog-unknown'
@@ -4041,6 +4043,7 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
@@ -4146,6 +4149,7 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
@@ -4282,6 +4286,7 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
@@ -4391,6 +4396,7 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
@@ -4499,6 +4505,7 @@ export interface components {
         | 'config.feature'
         | 'config.refused'
         | 'config.scope'
+        | 'extension.action-size'
         | 'extension.action-unknown'
         | 'extension.ambiguous'
         | 'extension.catalog-unknown'
@@ -4604,6 +4611,7 @@ export interface components {
         | 'config.feature'
         | 'config.refused'
         | 'config.scope'
+        | 'extension.action-size'
         | 'extension.action-unknown'
         | 'extension.ambiguous'
         | 'extension.catalog-unknown'
@@ -4808,6 +4816,7 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
@@ -4931,6 +4940,7 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
@@ -5182,6 +5192,7 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
@@ -5301,6 +5312,7 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
@@ -5881,6 +5893,7 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
@@ -6001,6 +6014,7 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
@@ -6178,6 +6192,7 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
@@ -6531,6 +6546,8 @@ export interface components {
         name: string;
         description: string;
         view: string;
+        row?: string;
+        input?: unknown;
       }[];
       settings: {
         name: string;
@@ -6589,6 +6606,8 @@ export interface components {
     ExtensionActionRunInput: {
       /** @constant */
       confirm: true;
+      row?: string | number;
+      input?: unknown;
     };
     ExtensionSettingSetInput: {
       value: unknown;
@@ -6729,6 +6748,7 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
@@ -6998,6 +7018,7 @@ export interface components {
             | 'config.feature'
             | 'config.refused'
             | 'config.scope'
+            | 'extension.action-size'
             | 'extension.action-unknown'
             | 'extension.ambiguous'
             | 'extension.catalog-unknown'
@@ -7106,6 +7127,7 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
@@ -7211,6 +7233,7 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
@@ -7347,6 +7370,7 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
@@ -7456,6 +7480,7 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
@@ -7564,6 +7589,7 @@ export interface components {
         | 'config.feature'
         | 'config.refused'
         | 'config.scope'
+        | 'extension.action-size'
         | 'extension.action-unknown'
         | 'extension.ambiguous'
         | 'extension.catalog-unknown'
@@ -7669,6 +7695,7 @@ export interface components {
         | 'config.feature'
         | 'config.refused'
         | 'config.scope'
+        | 'extension.action-size'
         | 'extension.action-unknown'
         | 'extension.ambiguous'
         | 'extension.catalog-unknown'
@@ -7873,6 +7900,7 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
@@ -7996,6 +8024,7 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
@@ -8247,6 +8276,7 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
@@ -8366,6 +8396,7 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
@@ -8946,6 +8977,7 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
@@ -9066,6 +9098,7 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
@@ -9249,6 +9282,7 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
@@ -9602,6 +9636,8 @@ export interface components {
         name: string;
         description: string;
         view: string;
+        row?: string;
+        input?: components['schemas']['__shared']['$defs']['schema0'];
       }[];
       settings: {
         name: string;
@@ -9660,6 +9696,8 @@ export interface components {
     ExtensionActionRun: {
       /** @constant */
       confirm: true;
+      row?: string | number;
+      input?: components['schemas']['__shared']['$defs']['schema0'];
     };
     ExtensionSettingSet: {
       value: components['schemas']['__shared']['$defs']['schema3'];

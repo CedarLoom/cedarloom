@@ -230,6 +230,15 @@
         }
       ]
     ],
+    "extension.action-size": [
+      "The row and input of the action ",
+      ["action"],
+      " of the extension ",
+      ["id"],
+      " take more than ",
+      ["max"],
+      " characters as JSON."
+    ],
     "extension.action-unknown": [
       "No installed extension ",
       ["id"],

@@ -50,6 +50,7 @@ export const MESSAGE_IDS = [
   'config.feature',
   'config.refused',
   'config.scope',
+  'extension.action-size',
   'extension.action-unknown',
   'extension.ambiguous',
   'extension.catalog-unknown',
@@ -155,6 +156,7 @@ export interface MessagePlaceholders {
   'config.feature': 'key';
   'config.refused': 'key' | 'reason';
   'config.scope': 'key' | 'layer' | 'reason' | 'scope';
+  'extension.action-size': 'action' | 'id' | 'max';
   'extension.action-unknown': 'action' | 'id';
   'extension.ambiguous': 'command' | 'id' | 'view';
   'extension.catalog-unknown': 'id';

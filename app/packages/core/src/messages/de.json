@@ -278,6 +278,15 @@
         }
       ]
     ],
+    "extension.action-size": [
+      "Zeile und Eingabe der Aktion ",
+      ["action"],
+      " der Erweiterung ",
+      ["id"],
+      " umfassen als JSON mehr als ",
+      ["max"],
+      " Zeichen."
+    ],
     "extension.action-unknown": [
       "Keine installierte Erweiterung ",
       ["id"],

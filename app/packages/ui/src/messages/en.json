@@ -772,9 +772,20 @@
       "? It runs the extension's code as you, with your files and network."
     ],
     "ui.extension.ask.label": ["Confirm the action ", ["action"]],
+    "ui.extension.ask.row": [
+      "Run the action ",
+      ["action"],
+      " of the extension ",
+      ["id"],
+      " for ",
+      ["row"],
+      "? It runs the extension's code as you, with your files and network."
+    ],
+    "ui.extension.ask.row-label": ["Confirm the action ", ["action"], " for ", ["row"]],
     "ui.extension.empty": ["This view holds nothing yet."],
     "ui.extension.from": ["From the extension ", ["id"], ", drawn by the app from the data it printed."],
     "ui.extension.no-settings": ["No installed extension has settings."],
+    "ui.extension.row-action": [["action"], " for ", ["row"]],
     "ui.extension.run": ["Run"],
     "ui.extension.saved": ["Saved ", ["setting"], "."],
     "ui.extension.settings": [

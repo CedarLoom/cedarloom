@@ -356,8 +356,8 @@ const extensionRoutes = (app: FastifyInstance, machine: Machine): void => {
   const run = {
     schema: { params: ExtensionActionPath, body: BODIES.extensionRun, response: { 200: BODIES.output, ...ERRORS } },
   };
-  routes.post('/api/extensions/:id/actions/:action', run, async ({ params }, reply) =>
-    output(reply, await extensionAction(exec, params)),
+  routes.post('/api/extensions/:id/actions/:action', run, async ({ params, body }, reply) =>
+    output(reply, await extensionAction(exec, params, body)),
   );
   // Only a setting the list names and a JSON value reach the command line.
   const set = {
