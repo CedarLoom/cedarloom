@@ -1913,7 +1913,7 @@ msgstr "Close inbox"
 
 #. js-lingui-explicit-id
 msgid "ui.sidebar.link"
-msgstr "{link, select, org {CedarLoom} repo {CedarLoom/app} releases {What's new} bug {Report a bug} other {{link}}}"
+msgstr "{link, select, repo {GitHub} releases {What's new} bug {Report a bug} other {{link}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.palette.title"
@@ -1949,7 +1949,7 @@ msgstr "Type > for actions. Up and down arrows move, Enter opens."
 
 #. js-lingui-explicit-id
 msgid "ui.palette.keywords"
-msgstr "{link, select, bug {issue feedback github} releases {changelog release notes version} org {github organization} repo {github repository source} theme {switch appearance color mode dark light} other {{link}}}"
+msgstr "{link, select, bug {issue feedback github} releases {changelog release notes version} repo {github repository source cedarloom} theme {switch appearance color mode dark light} other {{link}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.repo.github"

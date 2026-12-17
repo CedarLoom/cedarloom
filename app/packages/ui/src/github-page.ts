@@ -1,9 +1,9 @@
-import { APP_ISSUES_URL, APP_ORG_URL, APP_RELEASES_URL, APP_REPO_URL } from '@cedarloom/core';
+import { APP_ISSUES_URL, APP_RELEASES_URL, APP_REPO_URL } from '@cedarloom/core';
 
 /** GitHub, where the watched repositories live. */
 export const GITHUB = 'https://github.com';
 
-export { APP_ORG_URL, APP_RELEASES_URL, APP_REPO_URL };
+export { APP_RELEASES_URL, APP_REPO_URL };
 
 /** The owner (organization or user) segment of `owner/repo`, or the whole name when no slash is present. */
 export const ownerOf = (repo: string): string => {

@@ -49,7 +49,7 @@ import type { PaletteCommand } from './command-palette.ts';
 import { CommandPalette } from './command-palette.tsx';
 import { CountBadge } from './count-badge.tsx';
 import { ClientContext, useClient } from './client-context.ts';
-import { APP_ORG_URL, APP_REPO_URL, bugReportInfo, bugReportUrl, detectOs, releaseNotesUrl } from './github-page.ts';
+import { APP_REPO_URL, bugReportInfo, bugReportUrl, detectOs, releaseNotesUrl } from './github-page.ts';
 import { GitHubMark } from './github-mark.tsx';
 import { type Answer, dataOf, Failed, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
@@ -313,7 +313,7 @@ const PageHeader = ({ title }: { title: string | undefined }): ReactNode =>
     </div>
   );
 
-// Sidebar footer: GitHub org and repo icon links, installed version next to What's new, and Report a bug.
+// Sidebar footer links: single GitHub repo link, installed version next to What's new, and Report a bug.
 const SideLinks = ({
   version,
   notesUrl,
@@ -323,50 +323,32 @@ const SideLinks = ({
   notesUrl: string;
   bugUrl: string;
 }): ReactNode => (
-  <nav className="nav side-links" aria-labelledby="nav-links">
-    <div className="nav-group">
-      <span id="nav-links" className="nav-label">
-        {text('ui.nav.group', { group: 'links' })}
-      </span>
-      <ul>
-        <li>
-          <a href={APP_ORG_URL} target="_blank" rel="noreferrer">
-            <GitHubMark size={16} />
-            {text('ui.sidebar.link', { link: 'org' })}
-          </a>
-        </li>
-        <li>
-          <a href={APP_REPO_URL} target="_blank" rel="noreferrer">
-            <GitHubMark size={16} />
-            {text('ui.sidebar.link', { link: 'repo' })}
-          </a>
-        </li>
-      </ul>
-      <div className="side-version">
-        <span className="side-version-num">{version === null ? '\u00a0' : `v${version.replace(/^v/, '')}`}</span>
-        <a href={notesUrl} target="_blank" rel="noreferrer" className="side-whats-new">
-          <Sparkles size={14} aria-hidden />
-          {text('ui.sidebar.link', { link: 'releases' })}
-        </a>
-      </div>
-      <a href={bugUrl} target="_blank" rel="noreferrer" className="side-bug-btn">
-        <Bug size={16} aria-hidden />
-        {text('ui.sidebar.link', { link: 'bug' })}
+  <nav className="side-links" aria-label={text('ui.nav.group', { group: 'links' })}>
+    <a href={APP_REPO_URL} target="_blank" rel="noreferrer" className="side-link">
+      <GitHubMark size={16} />
+      {text('ui.sidebar.link', { link: 'repo' })}
+    </a>
+    <div className="side-version">
+      <span className="side-version-num">{version === null ? '\u00a0' : `v${version.replace(/^v/, '')}`}</span>
+      <a href={notesUrl} target="_blank" rel="noreferrer" className="side-whats-new">
+        <Sparkles size={14} aria-hidden />
+        {text('ui.sidebar.link', { link: 'releases' })}
       </a>
     </div>
+    <a href={bugUrl} target="_blank" rel="noreferrer" className="side-action">
+      <Bug size={16} aria-hidden />
+      {text('ui.sidebar.link', { link: 'bug' })}
+    </a>
   </nav>
 );
 
-// The views, filter and GitHub footer shared by the desktop sidebar and the phone drawer.
-const SideContent = ({
+// The views and repository filter shared by the desktop sidebar scroll area and the phone drawer.
+const SideNavigation = ({
   client,
   extensions,
   offer,
   repos,
   filtered,
-  version,
-  notesUrl,
-  bugUrl,
   picked,
 }: {
   client: Api | null;
@@ -374,15 +356,11 @@ const SideContent = ({
   offer: Offer | null;
   repos: readonly string[];
   filtered: boolean;
-  version: string | null;
-  notesUrl: string;
-  bugUrl: string;
   picked?: (() => void) | undefined;
 }): ReactNode => (
   <>
     <Nav client={client} extensions={extensions} picked={picked} />
     <RepoFilter offer={{ refs: offer?.refs ?? null, names: [...repos, ...(offer?.names ?? [])] }} applies={filtered} />
-    <SideLinks version={version} notesUrl={notesUrl} bugUrl={bugUrl} />
   </>
 );
 
@@ -438,15 +416,6 @@ const linkCommands = (bugUrl: string, notesUrl: string): PaletteCommand[] => {
       keywords: text('ui.palette.keywords', { link: 'releases' }),
       icon: <Sparkles size={16} aria-hidden />,
       href: notesUrl,
-    },
-    {
-      id: 'action:org',
-      label: text('ui.sidebar.link', { link: 'org' }),
-      group,
-      kind: 'view',
-      keywords: text('ui.palette.keywords', { link: 'org' }),
-      icon: <GitHubMark size={16} />,
-      href: APP_ORG_URL,
     },
     {
       id: 'action:repo',
@@ -531,6 +500,48 @@ const usePaletteControl = (extensions: readonly ExtensionLink[], footer: { bugUr
   return { opened, open: () => setOpened(true), close: () => setOpened(false), commands };
 };
 
+// The sidebar: desktop renders a pinned brand, scrollable nav/filter and pinned footer; a phone uses a top bar and drawer.
+const Sidebar = ({
+  narrow,
+  nav,
+  footer,
+  main,
+}: {
+  narrow: boolean;
+  nav: (picked?: () => void) => ReactNode;
+  footer: { version: string | null; notesUrl: string; bugUrl: string };
+  main: RefObject<HTMLElement | null>;
+}): ReactNode => {
+  const links = <SideLinks {...footer} />;
+  return (
+    <header className="side">
+      <Brand />
+      {narrow ? (
+        <>
+          <ThemeSwitch className="theme" />
+          <PhoneMenu
+            side={(picked) => (
+              <>
+                {nav(picked)}
+                <div className="drawer-footer">{links}</div>
+              </>
+            )}
+            main={main}
+          />
+        </>
+      ) : (
+        <>
+          <div className="side-scroll">{nav()}</div>
+          <div className="side-footer">
+            {links}
+            <ThemeSwitch className="theme" />
+          </div>
+        </>
+      )}
+    </header>
+  );
+};
+
 // The shell: the sidebar with views, filter and GitHub footer, the top bar, command palette, and the active view.
 const Shell = (): ReactNode => {
   const opened = useSession(root.useRouteContext({ select: (context) => context.session }));
@@ -540,14 +551,13 @@ const Shell = (): ReactNode => {
   const extensions = useExtensionLinks(opened.client);
   const footer = useFooterLinks(opened.watched);
   const palette = usePaletteControl(extensions, footer);
-  const side = (picked?: () => void): ReactNode => (
-    <SideContent
+  const sideNav = (picked?: () => void): ReactNode => (
+    <SideNavigation
       client={opened.client}
       extensions={extensions}
       offer={offer}
       repos={opened.repos}
       filtered={filtered}
-      {...footer}
       picked={picked}
     />
   );
@@ -555,12 +565,7 @@ const Shell = (): ReactNode => {
     <Clock now={Date.now}>
       <div className="shell">
         <Skip main={main} />
-        <header className="side">
-          <Brand />
-          {!narrow && side()}
-          <ThemeSwitch className="theme" />
-          {narrow && <PhoneMenu side={side} main={main} />}
-        </header>
+        <Sidebar narrow={narrow} nav={sideNav} footer={footer} main={main} />
         <div className="column">
           {opened.client !== null && (
             <TopBar

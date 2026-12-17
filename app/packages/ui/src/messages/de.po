@@ -1913,7 +1913,7 @@ msgstr "Eingang schließen"
 
 #. js-lingui-explicit-id
 msgid "ui.sidebar.link"
-msgstr "{link, select, org {CedarLoom} repo {CedarLoom/app} releases {Neuigkeiten} bug {Fehler melden} other {{link}}}"
+msgstr "{link, select, repo {GitHub} releases {Neuigkeiten} bug {Fehler melden} other {{link}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.palette.title"
@@ -1949,7 +1949,7 @@ msgstr "> eingeben für Aktionen. Pfeiltasten wählen, Enter öffnet."
 
 #. js-lingui-explicit-id
 msgid "ui.palette.keywords"
-msgstr "{link, select, bug {problem issue meldung feedback github} releases {version änderungen hinweise release} org {github organisation} repo {github repository quelltext} theme {design wechseln farbe dunkel hell} other {{link}}}"
+msgstr "{link, select, bug {problem issue meldung feedback github} releases {version änderungen hinweise release} repo {github repository quelltext cedarloom} theme {design wechseln farbe dunkel hell} other {{link}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.repo.github"

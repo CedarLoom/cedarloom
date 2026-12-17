@@ -14,21 +14,36 @@ html {
   position: sticky;
   top: 0;
   height: 100vh;
+  height: 100dvh;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: var(--cl-space-lg);
-  padding: var(--cl-space-lg) var(--cl-space-sm-md);
   border-right: 1px solid var(--cl-line);
 }
 
 .brand {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--cl-space-xs);
-  padding: 0 var(--cl-space-xs);
+  min-height: 2.75rem;
+  padding: 0 calc(var(--cl-space-sm-md) + var(--cl-space-xs));
   font-size: 1.0625rem;
   font-weight: 650;
+}
+
+/* The navigation and filter scroll independently so the brand and footer stay pinned at any height. */
+.side-scroll {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--cl-space-md);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  padding: var(--cl-space-xs) var(--cl-space-sm-md) var(--cl-space-md);
 }
 
 /* A fixed box, so the mark never moves the name. */
@@ -56,7 +71,7 @@ html {
 .nav {
   display: flex;
   flex-direction: column;
-  gap: var(--cl-space-lg);
+  gap: var(--cl-space-md);
 }
 
 .nav-label {
@@ -78,14 +93,18 @@ html {
   list-style: none;
 }
 
-.nav a {
+.nav a,
+.side-link,
+.side-whats-new,
+.side-action {
   display: flex;
   align-items: center;
   gap: var(--cl-space-xs);
-  min-height: 2.125rem;
+  min-height: 2rem;
   padding: 0 var(--cl-space-xs);
   border-radius: var(--cl-radius-md);
   color: var(--cl-ink-2);
+  font-size: var(--cl-type-small-font-size);
   font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
@@ -100,7 +119,10 @@ html {
 }
 
 .nav a:hover,
-.nav a[aria-current="page"] {
+.nav a[aria-current="page"],
+.side-link:hover,
+.side-whats-new:hover,
+.side-action:hover {
   background: var(--cl-raised);
   color: var(--cl-ink);
 }
@@ -128,8 +150,23 @@ html {
   outline-offset: 2px;
 }
 
-.theme {
-  margin-top: auto;
+.side-footer {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--cl-space-2xs);
+  padding: var(--cl-space-xs) var(--cl-space-sm-md) var(--cl-space-sm-md);
+  border-top: 1px solid var(--cl-line);
+}
+
+.side-links {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-2xs);
+}
+
+.side-link {
+  min-height: 1.75rem;
 }
 
 .side-version {
@@ -137,8 +174,8 @@ html {
   align-items: center;
   justify-content: space-between;
   gap: var(--cl-space-xs);
-  min-height: 2.125rem;
-  padding: 0 var(--cl-space-xs);
+  min-height: 1.75rem;
+  padding: 0 0 0 var(--cl-space-xs);
   font-size: var(--cl-type-caption-font-size);
 }
 
@@ -149,26 +186,55 @@ html {
   white-space: nowrap;
 }
 
-.nav a.side-whats-new {
+.side-whats-new {
+  display: inline-flex;
+  gap: var(--cl-space-2xs);
   min-height: 1.75rem;
-  padding: 0 var(--cl-space-xs);
   font-size: var(--cl-type-caption-font-size);
 }
 
-.nav a.side-bug-btn {
-  margin-top: var(--cl-space-xs);
-  padding: 0 var(--cl-space-sm);
+/* Report a bug and the theme switch share one control box in the sidebar footer. */
+.side-action {
+  width: 100%;
+  margin-top: var(--cl-space-2xs);
   border: 1px solid var(--cl-line);
   background: var(--cl-surface);
   color: var(--cl-ink);
 }
 
-.nav a.side-bug-btn:hover {
+.side-footer .theme {
+  width: 100%;
+  min-height: 2rem;
+  --button-height: 2rem;
+  --button-padding-x: var(--cl-space-xs);
+  --button-radius: var(--cl-radius-md);
+  --button-fz: var(--cl-type-small-font-size);
+  border: 1px solid var(--cl-line);
+  background: var(--cl-surface);
+  color: var(--cl-ink);
+  font-weight: 500;
+}
+
+.side-footer .theme:hover {
   background: var(--cl-raised);
+  color: var(--cl-ink);
+}
+
+.side-footer .theme .mantine-Button-inner {
+  width: 100%;
+  justify-content: flex-start;
+}
+
+.side-footer .theme .mantine-Button-section[data-position="left"] {
+  margin-inline-end: var(--cl-space-xs);
+}
+
+.side-footer .theme .mantine-Button-section[data-position="right"] {
+  margin-inline-start: auto;
 }
 
 /* The repository filter under the navigation, and the note of a view it narrows. */
-.filter {
+.filter-fields {
   padding: 0 var(--cl-space-xs);
 }
 
@@ -279,11 +345,16 @@ main:focus {
   inset-inline-start: 0;
 }
 
-/* The navigation and the filter in the drawer a phone opens. */
+/* The navigation, filter and footer links in the drawer a phone opens. */
 .drawer-side {
   display: flex;
   flex-direction: column;
-  gap: var(--cl-space-lg);
+  gap: var(--cl-space-md);
+}
+
+.drawer-footer {
+  padding-top: var(--cl-space-sm);
+  border-top: 1px solid var(--cl-line);
 }
 
 /* On a phone one top bar holds the brand, the theme switch and the menu button. */
@@ -296,12 +367,18 @@ main:focus {
   .side {
     position: static;
     height: auto;
+    overflow: visible;
     flex-direction: row;
     align-items: center;
     gap: var(--cl-space-xs);
     padding: var(--cl-space-xs) var(--cl-space-md);
     border-right: 0;
     border-bottom: 1px solid var(--cl-line);
+  }
+
+  .brand {
+    min-height: 0;
+    padding: 0;
   }
 
   .theme {
@@ -351,13 +428,19 @@ main:focus {
   .shell td .mantine-Anchor-root,
   .shell .mantine-Anchor-root[type="button"],
   .nav a,
-  .nav a.side-whats-new,
+  .side-link,
+  .side-whats-new,
+  .side-action,
   .shell .mantine-Button-root,
   .shell .mantine-Input-input,
   .shell .mantine-Tabs-tab,
   .shell .mantine-Radio-label,
   [data-combobox-option] {
     min-height: var(--cl-size-target-coarse);
+  }
+
+  .side-footer .theme {
+    --button-height: var(--cl-size-target-coarse);
   }
 
   .shell .mantine-Radio-body,

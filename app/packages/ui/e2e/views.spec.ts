@@ -764,6 +764,27 @@ const compatOk = {
   neededApp: null,
 };
 
+const checkPinnedSidebar = async (page: Page, width: number, height: number): Promise<void> => {
+  await page.setViewportSize({ width, height });
+  const brand = page.locator('.brand');
+  const footer = page.locator('.side-footer');
+  const brandBefore = await boxOf(brand);
+  const footerBox = await boxOf(footer);
+  const bugBox = await boxOf(footer.getByRole('link', { name: 'Report a bug' }));
+  const themeBox = await boxOf(footer.getByRole('button', { name: /theme$/ }));
+  expect(footerBox.y + footerBox.height).toBeLessThanOrEqual(height);
+  expect(themeBox.y + themeBox.height).toBeLessThanOrEqual(height);
+  expect(Math.abs(bugBox.height - themeBox.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(bugBox.width - themeBox.width)).toBeLessThanOrEqual(1);
+  const overflows = await page.locator('.side-scroll').evaluate((el) => el.scrollHeight > el.clientHeight);
+  expect(overflows).toBe(true);
+  await viewLink(page, 'Settings').scrollIntoViewIfNeeded();
+  const settingsBox = await boxOf(viewLink(page, 'Settings'));
+  expect(settingsBox.y + settingsBox.height).toBeLessThanOrEqual(footerBox.y + 1);
+  expect((await boxOf(brand)).y).toBe(brandBefore.y);
+  expect((await boxOf(footer)).y).toBe(footerBox.y);
+};
+
 // The palette's groups, its search by > and by the letters of each word, a pick under Suggested and a shortcut hint.
 const checkPalette = async (page: Page, bugHref: string): Promise<void> => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -805,18 +826,15 @@ const checkPalette = async (page: Page, bugHref: string): Promise<void> => {
   await expect(list.getByRole('option', { name: /(Dark|Light) theme/ })).toHaveAttribute('aria-keyshortcuts', 't');
 };
 
-test('the sidebar footer and command palette expose GitHub links, version notes and privacy-safe bug reports', async ({
+test('the sidebar footer stays pinned at short heights and exposes the GitHub link, version notes and privacy-safe bug reports', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await changesWith(page, { ...machine, ...dashboards, 'GET /api/cli/compat': () => [200, compatOk] }, '/');
   expect((await page.getByRole('heading', { name: 'Factory' }).boundingBox())?.y).toBeLessThan(900);
   const links = page.getByRole('navigation', { name: 'GitHub' });
-  await expect(links.getByRole('link', { name: 'CedarLoom', exact: true })).toHaveAttribute(
-    'href',
-    'https://github.com/CedarLoom',
-  );
-  await expect(links.getByRole('link', { name: 'CedarLoom/app', exact: true })).toHaveAttribute(
+  await expect(links.getByRole('link')).toHaveText(['GitHub', "What's new", 'Report a bug']);
+  await expect(links.getByRole('link', { name: 'GitHub', exact: true })).toHaveAttribute(
     'href',
     'https://github.com/CedarLoom/app',
   );
@@ -834,6 +852,11 @@ test('the sidebar footer and command palette expose GitHub links, version notes 
   const bugBody = bugUrl.searchParams.get('body') ?? '';
   expect(bugBody).toMatch(/- App: 0\.15\.0[\s\S]*- CedarLoom: 0\.41\.0[\s\S]*- OS:[\s\S]*- Watcher: paused/);
   expect(bugBody).not.toContain('acme');
+  await checkPinnedSidebar(page, 780, 700);
+  await checkPinnedSidebar(page, 1280, 600);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await accessibleInBoth(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
   await checkPalette(page, bugHref);
 });
 
@@ -3503,8 +3526,7 @@ test('at phone width a top bar opens the views in a drawer, and the views read i
     'Kaizen',
     'Plugins',
     'Settings',
-    'CedarLoom',
-    'CedarLoom/app',
+    'GitHub',
     "What's new",
     'Report a bug',
   ]);

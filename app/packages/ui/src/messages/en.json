@@ -1402,8 +1402,7 @@
         {
           "bug": ["issue feedback github"],
           "releases": ["changelog release notes version"],
-          "org": ["github organization"],
-          "repo": ["github repository source"],
+          "repo": ["github repository source cedarloom"],
           "theme": ["switch appearance color mode dark light"],
           "other": [["link"]]
         }
@@ -1845,13 +1844,7 @@
       [
         "link",
         "select",
-        {
-          "org": ["CedarLoom"],
-          "repo": ["CedarLoom/app"],
-          "releases": ["What's new"],
-          "bug": ["Report a bug"],
-          "other": [["link"]]
-        }
+        { "repo": ["GitHub"], "releases": ["What's new"], "bug": ["Report a bug"], "other": [["link"]] }
       ]
     ],
     "ui.skip": ["Skip to the main content"],

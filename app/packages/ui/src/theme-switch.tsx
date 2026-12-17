@@ -57,7 +57,11 @@ export const ThemeSwitch = ({ className }: { className: string }): ReactNode => 
       color="gray"
       justify="flex-start"
       leftSection={icon}
-      rightSection={<Kbd aria-hidden>t</Kbd>}
+      rightSection={
+        <Kbd size="xs" aria-hidden>
+          t
+        </Kbd>
+      }
       aria-keyshortcuts="t"
       onClick={toggle}
     >

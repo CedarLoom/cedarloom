@@ -234,7 +234,7 @@ export const RepoFilter = ({ offer, applies }: { offer: Offer; applies: boolean 
       <span id="filter-label" className="nav-label">
         {text('ui.filter')}
       </span>
-      <Stack gap="xs">
+      <Stack className="filter-fields" gap="xs">
         {applies ? (
           <>
             <FilterOf
