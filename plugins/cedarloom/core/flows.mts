@@ -16,8 +16,8 @@ import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, read
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { projectFolder, resolveConfig } from './config.mts';
-import { type Flow, type FlowLayer, type FlowTemplate, loadFlowTemplate, MAX_FLOW_BYTES, planHashOf, previewFlowTemplate, saveFlowTemplate, validateFlowTemplate } from './flow.mts';
+import { GRADES, projectFolder, resolveConfig } from './config.mts';
+import { type Flow, type FlowLayer, type FlowTemplate, type KnownModelsByAgent, loadFlowTemplate, MAX_FLOW_BYTES, planHashOf, previewFlowTemplate, resolveStepModel, saveFlowTemplate, validateFlowTemplate } from './flow.mts';
 import { gitProgram, hookFreeGit } from './git.mts';
 import { help } from './help.mts';
 import { resolveStepSkill } from './skill-resolve.mts';
@@ -69,10 +69,17 @@ function templateFiles(w: Where): Found[] {
   });
 }
 
+// User-configured grade models (grades is user-only, so project is null and never touches the git checkout).
+function knownModelsOf(w: Where): KnownModelsByAgent {
+  const grades = resolveConfig({ project: null, skipProject: true, env: w.env }).grades;
+  const of = (a: 'codex' | 'antigravity') => [...new Set(GRADES.map((g) => grades[a]?.[g]?.model).filter((m): m is string => Boolean(m)))];
+  const oc = [...new Set(GRADES.flatMap((g) => (grades.opencode?.[g] ?? []).map((r) => r.model)))];
+  return { codex: of('codex'), antigravity: of('antigravity'), opencode: oc };
+}
 // The user and local config's flow, the floor a project template may only tighten.
 const floorOf = (w: Where): Flow => resolveConfig({ project: w.project ?? '.', skipProject: true, env: w.env }).flow;
 // A project template runs at the watcher's points, so it is held to their rule too: no command beyond a watcher-safe script.
-const checks = (layer: FlowLayer, w: Where) => ({ layer, ...(layer === 'project' ? { baseFloor: floorOf(w), watcherContext: true } : {}) });
+const checks = (layer: FlowLayer, w: Where) => ({ layer, knownModels: knownModelsOf(w), ...(layer === 'project' ? { baseFloor: floorOf(w), watcherContext: true } : {}) });
 
 // A template file loaded and checked for its layer; its id must be the one its file name gives. A builtin one is the plugin's install,
 // trusted as the plugin is: its folder may belong to another account (a system-wide install), which the folder checks would refuse.
@@ -148,12 +155,14 @@ function main(argv: string[], out: (text: string) => void): number {
     case 'resolve': {
       const f = findFlow(arg as string, w);
       const { template } = load(f, w);
+      const grades = resolveConfig({ project: null, skipProject: true, env: w.env }).grades;
       const steps = template.steps.flatMap((s) => {
         if (s.kind !== 'agent') return [];
         const r = resolveStepSkill(s.skill, { ...(w.project === null ? {} : { projectRoot: w.project }), env: w.env });
-        return [{ step: s.id, skill: r.skill, layer: r.layer, path: r.path, sha256: r.sha256 }];
+        const model = resolveStepModel(s, { grades });
+        return [{ step: s.id, skill: r.skill, layer: r.layer, path: r.path, sha256: r.sha256, model }];
       });
-      print({ id: f.id, steps }, steps.map((s) => `${s.step}: ${s.skill} (${s.layer}) ${s.path}`));
+      print({ id: f.id, steps }, steps.map((s) => `${s.step}: ${s.skill} (${s.layer}) ${s.path} [${s.model.agent}:${s.model.model}${s.model.effort ? ` ${s.model.effort}` : ''}]`));
       return 0;
     }
     case 'validate': case 'preview': case 'save': {

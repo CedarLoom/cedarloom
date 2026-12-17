@@ -10,6 +10,7 @@ import {
   lstatSync,
   mkdirSync,
   openSync,
+  readFileSync,
   readSync,
   realpathSync,
   renameSync,
@@ -18,6 +19,10 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { EFFORTS, MODELS } from '../providers/agent/claude.mts';
+import { CODEX_EFFORTS } from '../providers/agent/codex.mts';
+import { AGENTS, LOW, VENDOR_MODEL, type Agent } from '../providers/agent/contract.mts';
+import { OPENCODE_MODEL } from '../providers/agent/opencode.mts';
 import { withLock } from './lock.mts';
 import { SKILL_NAME } from './skills.mts';
 
@@ -67,6 +72,30 @@ export type StepKind = (typeof STEP_KINDS)[number];
 
 export const STEP_ROLES = ['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate', 'triage', 'judge', 'analyze'] as const;
 export type StepRole = (typeof STEP_ROLES)[number];
+
+export const MODEL_ROLES = ['shape', 'build', 'review', 'verify', 'light', 'judge', 'improve', 'analyze'] as const;
+export type ModelRole = (typeof MODEL_ROLES)[number];
+export type ModelGrade = 'fast' | 'standard' | 'frontier';
+export const DEFAULT_MODEL_ROLE_GRADES: Readonly<Record<ModelRole, ModelGrade>> = Object.freeze({
+  shape: 'frontier',
+  build: 'frontier',
+  review: 'frontier',
+  verify: 'frontier',
+  light: 'standard',
+  judge: 'fast',
+  improve: 'frontier',
+  analyze: 'frontier',
+});
+
+type GradeRow = { model: string; effort?: string | undefined };
+type DefaultGrades = {
+  claude: Record<ModelGrade, GradeRow>;
+  codex: Record<ModelGrade, GradeRow>;
+  antigravity: Record<ModelGrade, GradeRow>;
+  opencode: Record<ModelGrade, GradeRow[]>;
+};
+const DEFAULT_GRADES: DefaultGrades = (JSON.parse(readFileSync(new URL('./models.json', import.meta.url), 'utf8')) as { grades: DefaultGrades }).grades;
+const MODEL_GRADE_LIST: readonly ModelGrade[] = ['fast', 'standard', 'frontier'];
 
 export const GATE_KINDS = ['owner', 'checks', 'review', 'spec'] as const;
 export type GateKind = (typeof GATE_KINDS)[number];
@@ -121,6 +150,7 @@ export const STATIC_SCRIPTS = Object.freeze({
   'backlog-fetch': Object.freeze({ scriptPath: 'watcher/backlog.mts', fixedArgs: Object.freeze(['fetch']), requiredWriteAccess: 'workspace', watcherSafe: false, validateArgs: NO_ARGS }),
   'backlog-propose': Object.freeze({ scriptPath: 'watcher/backlog.mts', fixedArgs: Object.freeze(['propose']), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS }),
   'proposals-list': Object.freeze({ scriptPath: 'watcher/proposals.mts', fixedArgs: Object.freeze(['list']), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: validateProposalsListArgs }),
+  'ready-check': Object.freeze({ scriptPath: 'skills/workflow/scripts/text.mts', fixedArgs: Object.freeze(['ready']), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: NO_ARGS }),
 } satisfies Record<string, StaticScriptDescriptor>);
 
 export type StaticScriptId = keyof typeof STATIC_SCRIPTS;
@@ -133,6 +163,10 @@ export type AgentFlowStep = {
   kind: 'agent';
   writeAccess: WriteAccess;
   role?: StepRole | undefined;
+  modelRole?: ModelRole | undefined;
+  agent?: Agent | undefined;
+  model?: string | undefined;
+  effort?: string | undefined;
   skill?: string | undefined;
   prompt?: string | undefined;
   transitions: StepTransitions;
@@ -184,11 +218,28 @@ export type FlowTemplate = {
 
 export type FlowFloor = Pick<Flow, 'followUps' | 'gates'>;
 
+export type KnownModelsByAgent = Partial<Record<Agent, readonly string[]>>;
+
 export type ValidateFlowOptions = {
   risk?: Risk | undefined;
   baseFloor?: FlowFloor | undefined;
   layer?: FlowLayer | undefined;
   watcherContext?: boolean | undefined;
+  knownModels?: KnownModelsByAgent | undefined;
+};
+
+export type ResolvedStepModel = {
+  modelRole: ModelRole | null;
+  grade: ModelGrade | null;
+  agent: Agent;
+  model: string;
+  effort?: string | undefined;
+};
+
+export type ResolveStepModelOptions = {
+  agent?: Agent | undefined;
+  roleGrades?: Partial<Record<ModelRole, ModelGrade>> | undefined;
+  grades?: Partial<Record<Agent, Partial<Record<ModelGrade, GradeRow | readonly GradeRow[]>>>> | undefined;
 };
 
 export type FlowPreview = {
@@ -228,14 +279,14 @@ export class FlowPlanHashMismatchError extends Error {
 }
 
 // The flow templates the plugin ships, as skills/workflow/assets/flows/<name>.flow.json.
-export const BUILTIN_TEMPLATES: readonly string[] = ['builtin/default'];
+export const BUILTIN_TEMPLATES: readonly string[] = ['builtin/default', 'builtin/deliver', 'builtin/shape'];
 const TEMPLATE_ID = /^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 const STEP_ID = /^[a-z][a-z0-9-]{0,63}$/;
 const SINGLE_LINE = /^[^\r\n]+$/;
 const SCRIPT_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate']);
 const TERMINAL_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate']);
 const TOP_KEYS = new Set(['$schema', 'schemaVersion', 'id', 'name', 'description', 'entry', 'gates', 'followUps', 'steps']);
-const AGENT_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'skill', 'prompt', 'transitions']);
+const AGENT_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'modelRole', 'agent', 'model', 'effort', 'skill', 'prompt', 'transitions']);
 const SCRIPT_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'scriptId', 'args', 'transitions']);
 const GATE_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'gateKind', 'transitions']);
 const TERMINAL_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'outcome']);
@@ -339,7 +390,83 @@ function validatePartialGate(raw: unknown, at: string): PartialGate {
   return out;
 }
 
-function validateStep(raw: unknown, idx: number): FlowStep {
+function defaultGradeModels(agent: Agent): string[] {
+  if (agent === 'claude') return [...MODELS];
+  if (agent === 'opencode') {
+    return [...new Set(MODEL_GRADE_LIST.flatMap((g) => DEFAULT_GRADES.opencode[g].map((r) => r.model)))];
+  }
+  return [...new Set(MODEL_GRADE_LIST.map((g) => DEFAULT_GRADES[agent][g].model))];
+}
+
+function knownModelSet(agent: Agent, knownModels?: KnownModelsByAgent): Set<string> {
+  if (agent === 'claude') return new Set(MODELS);
+  const set = new Set(defaultGradeModels(agent));
+  const extra = knownModels?.[agent];
+  if (extra) {
+    for (const m of extra) {
+      if (typeof m !== 'string') continue;
+      if (agent === 'codex' && VENDOR_MODEL.test(m)) set.add(m);
+      else if (agent === 'antigravity' && VENDOR_MODEL.test(m) && !LOW.test(m)) set.add(m);
+      else if (agent === 'opencode' && OPENCODE_MODEL.test(m)) set.add(m);
+    }
+  }
+  return set;
+}
+
+function validateStepModel(
+  agent: Agent,
+  model: string | undefined,
+  effort: string | undefined,
+  at: string,
+  knownModels?: KnownModelsByAgent,
+): void {
+  if (model !== undefined) {
+    if (agent === 'antigravity' && LOW.test(model)) {
+      throw new FlowValidationError(`${at}.model: ${model} names an effort below medium`);
+    }
+    const known = knownModelSet(agent, knownModels);
+    if (!known.has(model)) {
+      throw new FlowValidationError(`${at}.model: unknown model ${model} for ${agent}`);
+    }
+  }
+  if (effort !== undefined) {
+    if (agent === 'claude' && !EFFORTS.includes(effort)) {
+      throw new FlowValidationError(`${at}.effort: must be one of ${EFFORTS.join(', ')} for claude`);
+    }
+    if (agent === 'codex' && !CODEX_EFFORTS.includes(effort)) {
+      throw new FlowValidationError(`${at}.effort: must be one of ${CODEX_EFFORTS.join(', ')} for codex`);
+    }
+    if (agent === 'antigravity') {
+      throw new FlowValidationError(`${at}.effort: antigravity encodes effort in the model name`);
+    }
+    if (agent === 'opencode' && !(VENDOR_MODEL.test(effort) && !LOW.test(effort))) {
+      throw new FlowValidationError(`${at}.effort: must be a valid non-low variant for opencode`);
+    }
+  }
+}
+
+export function resolveStepModel(step: AgentFlowStep, opts: ResolveStepModelOptions = {}): ResolvedStepModel {
+  const modelRole: ModelRole | null = step.modelRole ?? null;
+  const agent: Agent = step.agent ?? (step.model !== undefined || step.effort !== undefined ? 'claude' : (opts.agent ?? 'claude'));
+  const grade: ModelGrade | null = modelRole !== null
+    ? (opts.roleGrades?.[modelRole] ?? DEFAULT_MODEL_ROLE_GRADES[modelRole])
+    : (step.model === undefined ? 'frontier' : null);
+  const lookupGrade: ModelGrade = grade ?? 'frontier';
+  const rawRow = opts.grades?.[agent]?.[lookupGrade] ?? DEFAULT_GRADES[agent][lookupGrade];
+  const row: GradeRow | undefined = Array.isArray(rawRow) ? rawRow[0] : rawRow;
+  if (!row) throw new FlowValidationError(`step ${step.id}: no default model for ${agent} grade ${lookupGrade}`);
+  const model = step.model ?? row.model;
+  const effort = agent === 'antigravity' ? undefined : (step.effort ?? row.effort);
+  return {
+    modelRole,
+    grade,
+    agent,
+    model,
+    ...(effort !== undefined ? { effort } : {}),
+  };
+}
+
+function validateStep(raw: unknown, idx: number, knownModels?: KnownModelsByAgent): FlowStep {
   const at = `steps[${idx}]`;
   if (!isObject(raw)) throw new FlowValidationError(`${at}: must be an object`);
   const id = raw['id'];
@@ -364,6 +491,35 @@ function validateStep(raw: unknown, idx: number): FlowStep {
     case 'agent': {
       rejectUnknownKeys(raw, AGENT_KEYS, at);
       if (role === 'gate') throw new FlowValidationError(`${at}.role: agent steps cannot declare role=gate`);
+      let modelRole: ModelRole | undefined;
+      if (raw['modelRole'] !== undefined) {
+        if (typeof raw['modelRole'] !== 'string' || !(MODEL_ROLES as readonly string[]).includes(raw['modelRole'])) {
+          throw new FlowValidationError(`${at}.modelRole: unknown model role ${String(raw['modelRole'])}`);
+        }
+        modelRole = raw['modelRole'] as ModelRole;
+      }
+      let agent: Agent | undefined;
+      if (raw['agent'] !== undefined) {
+        if (typeof raw['agent'] !== 'string' || !(AGENTS as readonly string[]).includes(raw['agent'])) {
+          throw new FlowValidationError(`${at}.agent: unknown agent ${String(raw['agent'])}`);
+        }
+        agent = raw['agent'] as Agent;
+      }
+      let model: string | undefined;
+      if (raw['model'] !== undefined) {
+        if (typeof raw['model'] !== 'string' || raw['model'].trim().length === 0 || raw['model'].length > 192) {
+          throw new FlowValidationError(`${at}.model: must be a non-empty string`);
+        }
+        model = raw['model'];
+      }
+      let effort: string | undefined;
+      if (raw['effort'] !== undefined) {
+        if (typeof raw['effort'] !== 'string' || raw['effort'].trim().length === 0 || raw['effort'].length > 64) {
+          throw new FlowValidationError(`${at}.effort: must be a non-empty string`);
+        }
+        effort = raw['effort'];
+      }
+      validateStepModel(agent ?? 'claude', model, effort, at, knownModels);
       let skill: string | undefined;
       if (raw['skill'] !== undefined) {
         if (typeof raw['skill'] !== 'string' || !SKILL_NAME.test(raw['skill'])) {
@@ -384,6 +540,10 @@ function validateStep(raw: unknown, idx: number): FlowStep {
         kind: 'agent',
         writeAccess: writeAccess as WriteAccess,
         ...(role !== undefined ? { role } : {}),
+        ...(modelRole !== undefined ? { modelRole } : {}),
+        ...(agent !== undefined ? { agent } : {}),
+        ...(model !== undefined ? { model } : {}),
+        ...(effort !== undefined ? { effort } : {}),
         ...(skill !== undefined ? { skill } : {}),
         ...(prompt !== undefined ? { prompt } : {}),
         transitions,
@@ -669,15 +829,19 @@ export function verifyTightenOnly(
       }
     }
   }
-  if (layer === 'project' && opts.watcherContext === true) {
+  if (layer === 'project') {
     for (const step of template.steps) {
-      if (step.kind !== 'script') continue;
-      const desc = resolveStaticScript(step.scriptId);
-      if (!desc.watcherSafe) {
-        throw new FlowValidationError(`step ${step.id}: project template cannot run script ${step.scriptId} at a watcher point`);
+      if (step.kind === 'agent' && step.agent !== undefined && step.agent !== 'claude') {
+        throw new FlowValidationError(`step ${step.id}: project template may only target claude, not ${step.agent}`);
       }
-      if (step.args && step.args.length > 0) {
-        throw new FlowValidationError(`step ${step.id}: project template cannot pass custom args to script ${step.scriptId} at a watcher point`);
+      if (opts.watcherContext === true && step.kind === 'script') {
+        const desc = resolveStaticScript(step.scriptId);
+        if (!desc.watcherSafe) {
+          throw new FlowValidationError(`step ${step.id}: project template cannot run script ${step.scriptId} at a watcher point`);
+        }
+        if (step.args && step.args.length > 0) {
+          throw new FlowValidationError(`step ${step.id}: project template cannot pass custom args to script ${step.scriptId} at a watcher point`);
+        }
       }
     }
   }
@@ -685,7 +849,7 @@ export function verifyTightenOnly(
 
 // Structural and graph validation (independent of layer policy/baseFloor), used both by validateFlowTemplate and when reading
 // an existing on-disk template for compare-and-write preview/save so policy tightening never deadlocks template upgrades.
-function parseFlowTemplateStructure(raw: unknown): FlowTemplate {
+function parseFlowTemplateStructure(raw: unknown, knownModels?: KnownModelsByAgent): FlowTemplate {
   if (!isObject(raw)) throw new FlowValidationError('flow template must be a JSON object');
   rejectUnknownKeys(raw, TOP_KEYS, 'flow');
   if (raw['$schema'] !== undefined && (typeof raw['$schema'] !== 'string' || raw['$schema'].length === 0)) {
@@ -722,7 +886,7 @@ function parseFlowTemplateStructure(raw: unknown): FlowTemplate {
   if (!Array.isArray(raw['steps']) || raw['steps'].length === 0 || raw['steps'].length > 128) {
     throw new FlowValidationError('flow.steps: must be a non-empty array of 1..128 steps');
   }
-  const steps = raw['steps'].map((s, i) => validateStep(s, i));
+  const steps = raw['steps'].map((s, i) => validateStep(s, i, knownModels));
   const byId = new Map<string, FlowStep>();
   for (const s of steps) {
     if (byId.has(s.id)) throw new FlowValidationError(`duplicate step id: ${s.id}`);
@@ -772,7 +936,7 @@ function parseFlowTemplateStructure(raw: unknown): FlowTemplate {
 
 // Validates canonical schema, step graph structure, 0010 post-write dominance, and (for project layer) tighten-only floors.
 export function validateFlowTemplate(raw: unknown, opts: ValidateFlowOptions = {}): FlowTemplate {
-  const template = parseFlowTemplateStructure(raw);
+  const template = parseFlowTemplateStructure(raw, opts.knownModels);
   const effectiveFloor = opts.baseFloor ?? FLOW;
   const checkProjectTighten = opts.layer === 'project' || (opts.layer === undefined && opts.baseFloor !== undefined);
   if (checkProjectTighten) {
@@ -965,10 +1129,10 @@ function readBoundedFlowBytes(file: string): Buffer | null {
 // Computes the compare-and-write hash of an existing flow file without requiring it to still validate.
 // Structurally valid templates use their canonical planHash (matching load/save/validate); corrupt or invalid files
 // fall back to SHA-256 of their raw bytes so preview and save --expect can still replace them safely under CAS.
-function inspectExistingFlow(existingBytes: Buffer): { template: FlowTemplate | null; planHash: string } {
+function inspectExistingFlow(existingBytes: Buffer, knownModels?: KnownModelsByAgent): { template: FlowTemplate | null; planHash: string } {
   try {
     const parsed: unknown = JSON.parse(UTF8_DECODER.decode(existingBytes));
-    const template = parseFlowTemplateStructure(parsed);
+    const template = parseFlowTemplateStructure(parsed, knownModels);
     return { template, planHash: planHashOf(template) };
   } catch (e) {
     if (e instanceof TypeError || e instanceof SyntaxError || e instanceof FlowValidationError) {
@@ -1027,7 +1191,7 @@ export function previewFlowTemplate(
       const existingBytes = readBoundedFlowBytes(verified.file);
       assertVerifiedParentUnchanged(opts.file, verified, { rootDir: opts.rootDir, strictGroupWrite });
       if (existingBytes !== null) {
-        const existing = inspectExistingFlow(existingBytes);
+        const existing = inspectExistingFlow(existingBytes, opts.knownModels);
         previous = existing.template;
         previousPlanHash = existing.planHash;
       }
@@ -1077,7 +1241,7 @@ export function saveFlowTemplate(
   return withLock(`${verified.file}.lock`, () => {
     assertVerifiedParentUnchanged(file, verified, { rootDir: opts.rootDir, strictGroupWrite });
     const existingBytes = readBoundedFlowBytes(verified.file);
-    const currentPlanHash = existingBytes === null ? null : inspectExistingFlow(existingBytes).planHash;
+    const currentPlanHash = existingBytes === null ? null : inspectExistingFlow(existingBytes, opts.knownModels).planHash;
 
     if (opts.expectedPlanHash !== currentPlanHash) {
       throw new FlowPlanHashMismatchError(opts.expectedPlanHash, currentPlanHash);

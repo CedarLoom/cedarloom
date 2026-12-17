@@ -75,8 +75,17 @@
         "review-prep",
         "backlog-fetch",
         "backlog-propose",
-        "proposals-list"
+        "proposals-list",
+        "ready-check"
       ]
+    },
+    "modelRole": {
+      "type": "string",
+      "enum": ["shape", "build", "review", "verify", "light", "judge", "improve", "analyze"]
+    },
+    "agent": {
+      "type": "string",
+      "enum": ["claude", "codex", "antigravity", "opencode"]
     },
     "partialGate": {
       "type": "object",
@@ -115,6 +124,10 @@
           "type": "string",
           "enum": ["spec", "build", "review", "recheck", "securityReview", "fix", "triage", "judge", "analyze"]
         },
+        "modelRole": { "$ref": "#/$defs/modelRole" },
+        "agent": { "$ref": "#/$defs/agent" },
+        "model": { "type": "string", "minLength": 1, "maxLength": 192 },
+        "effort": { "type": "string", "minLength": 1, "maxLength": 64 },
         "skill": {
           "type": "string",
           "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"

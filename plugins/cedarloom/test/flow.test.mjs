@@ -92,6 +92,7 @@ test('flow: flow-template.schema.json targets real plugin scripts and matches ru
     'backlog-fetch',
     'backlog-propose',
     'proposals-list',
+    'ready-check',
   ];
   assert.equal(schema.properties.schemaVersion.const, 1);
   assert.deepEqual(schema.$defs.staticScriptId.enum, expectedScriptIds);
@@ -105,6 +106,7 @@ test('flow: flow-template.schema.json targets real plugin scripts and matches ru
     'backlog-fetch': { fixedArgs: ['fetch'], requiredWriteAccess: 'workspace' },
     'backlog-propose': { fixedArgs: ['propose'], requiredWriteAccess: 'read-only' },
     'proposals-list': { fixedArgs: ['list'], requiredWriteAccess: 'read-only' },
+    'ready-check': { fixedArgs: ['ready'], requiredWriteAccess: 'read-only' },
   };
   for (const id of expectedScriptIds) {
     const desc = resolveStaticScript(id);

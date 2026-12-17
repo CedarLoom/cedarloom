@@ -112,6 +112,7 @@ An unused-export check before each gate, in `cedarloom.json`. knip checks the wh
 | Role | Default | Marks |
 |---|---|---|
 | `ready` | `cl:ready-for-agent` | An issue a build worker may start ([Ready issues](start-order.md#ready-issues)). |
+| `refinement` | `cl:needs-refinement` | An issue sent back from delivery because its body failed the ready check. |
 | `session` | `cl:session` | An issue or pull request a session works on. |
 | `needsHuman` | `cl:needs-human` | An issue or pull request that waits for the owner. |
 | `decision` | `cl:needs-decision` | An issue whose question waits for the owner's answer. |

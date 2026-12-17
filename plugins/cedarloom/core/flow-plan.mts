@@ -4,7 +4,10 @@
 // recheck step at recheck never or without fix rounds. Review 0 also leaves out the security review, fix and recheck, as review.mts refuses
 // them. Each transition to such a step goes to that step's approved target, else its ok target; steps no transition reaches then drop.
 // Every kept step must still reach an end, and the plan is checked as 0010's dominance rule asks for that risk class.
-import { type Flow, FLOW, type FlowStep, type FlowTemplate, FlowValidationError, type Gate, effectiveGateFor, fixAt, planHashOf, type Points, type Risk, verifyWriteDominance } from './flow.mts';
+import { readFileSync } from 'node:fs';
+import { LABELS } from './config.mts';
+import { BUILTIN_TEMPLATES, type Flow, FLOW, type FlowStep, type FlowTemplate, FlowValidationError, type Gate, effectiveGateFor, fixAt, nextStep, planHashOf, type Points, type Risk, validateFlowTemplate, verifyWriteDominance } from './flow.mts';
+import { ready } from '../skills/workflow/scripts/text.mts';
 
 export type FlowPlan = {
   template: string;
@@ -74,5 +77,64 @@ export function compileFlow(template: FlowTemplate, flow: Flow, risk: Risk): Flo
     points: flow.points,
     entry,
     steps,
+  };
+}
+
+export type DeliverRoute =
+  | {
+      action: 'send-back';
+      template: 'builtin/deliver';
+      terminal: string;
+      addLabel: string;
+      dropLabel: string;
+      problems: string[];
+    }
+  | {
+      action: 'deliver';
+      template: 'builtin/deliver';
+      skipsShape: boolean;
+      plan: FlowPlan;
+    };
+
+export function loadBuiltinFlow(id: string): FlowTemplate {
+  if (!BUILTIN_TEMPLATES.includes(id)) throw new FlowValidationError(`unknown builtin flow template: ${id}`);
+  const name = id.slice('builtin/'.length);
+  const raw: unknown = JSON.parse(readFileSync(new URL(`../skills/workflow/assets/flows/${name}.flow.json`, import.meta.url), 'utf8'));
+  const template = validateFlowTemplate(raw, { layer: 'builtin' });
+  if (template.id !== id) throw new FlowValidationError(`builtin flow template ${id}: file declares id ${template.id}`);
+  return template;
+}
+
+// Routes an issue entering builtin/deliver: a body that fails the ready check stops at needs-refinement and is sent back with the
+// refinement label; a passing body compiles builtin/deliver for its risk class, skipping shape (spec) at routine and elevated gates.
+export function routeDeliverIssue(
+  issue: { body: string; risk: Risk },
+  opts: {
+    flow?: Flow | undefined;
+    labels?: { ready: string; refinement: string } | undefined;
+    template?: FlowTemplate | undefined;
+  } = {},
+): DeliverRoute {
+  const template = opts.template ?? loadBuiltinFlow('builtin/deliver');
+  const problems = ready(issue.body);
+  if (problems.length > 0) {
+    const labels = opts.labels ?? LABELS;
+    const stop = nextStep(template, template.entry, 'rejected');
+    return {
+      action: 'send-back',
+      template: 'builtin/deliver',
+      terminal: stop.id,
+      addLabel: labels.refinement,
+      dropLabel: labels.ready,
+      problems,
+    };
+  }
+  const plan = compileFlow(template, opts.flow ?? FLOW, issue.risk);
+  const skipsShape = !plan.steps.some((s) => s.role === 'spec' || (s.kind === 'agent' && s.modelRole === 'shape'));
+  return {
+    action: 'deliver',
+    template: 'builtin/deliver',
+    skipsShape,
+    plan,
   };
 }

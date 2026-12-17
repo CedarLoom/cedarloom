@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "builtin/shape",
+  "name": "Shape ticket",
+  "description": "Plan, refine and file an issue that passes the ready check, with owner approval before filing.",
+  "entry": "plan",
+  "steps": [
+    {"id": "plan", "kind": "agent", "writeAccess": "read-only", "role": "analyze", "modelRole": "shape", "skill": "spec", "transitions": {"ok": "refine", "fail": "failed"}},
+    {"id": "refine", "kind": "agent", "writeAccess": "read-only", "role": "triage", "modelRole": "shape", "skill": "refine", "transitions": {"ok": "ready-check", "fail": "failed"}},
+    {"id": "ready-check", "kind": "script", "writeAccess": "read-only", "scriptId": "ready-check", "transitions": {"ok": "approve", "rejected": "needs-refinement", "fail": "failed"}},
+    {"id": "approve", "kind": "gate", "writeAccess": "read-only", "role": "gate", "gateKind": "owner", "transitions": {"approved": "file", "rejected": "stopped"}},
+    {"id": "file", "kind": "agent", "writeAccess": "read-only", "role": "triage", "modelRole": "shape", "skill": "backlog", "transitions": {"ok": "done", "fail": "failed"}},
+    {"id": "done", "kind": "terminal", "writeAccess": "read-only", "outcome": "proposals-only"},
+    {"id": "needs-refinement", "kind": "terminal", "writeAccess": "read-only", "outcome": "escalated"},
+    {"id": "stopped", "kind": "terminal", "writeAccess": "read-only", "outcome": "stopped"},
+    {"id": "failed", "kind": "terminal", "writeAccess": "read-only", "outcome": "failed"}
+  ]
+}

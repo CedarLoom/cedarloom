@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { BUILTIN_TEMPLATES, FLOW, validateFlowTemplate } from '../core/flow.mts';
-import { compileFlow } from '../core/flow-plan.mts';
+import { compileFlow, routeDeliverIssue } from '../core/flow-plan.mts';
 
 const TERMINALS = ['merged', 'stopped', 'failed', 'escalated'];
 const FLOWS = new URL('../skills/workflow/assets/flows/', import.meta.url);
@@ -108,4 +108,58 @@ test('default flow: a template only tightens the config and must keep its plan u
   // A plan whose fix rounds skip the gate breaks the dominance rule.
   const ungated = { ...DEFAULT, steps: DEFAULT.steps.map((s) => (s.id === 'recheck' ? { ...s, transitions: { ...s.transitions, approved: 'merged' } } : s)) };
   assert.throws(() => compileFlow(ungated, FLOW, 'routine'), /dominance \(routine\)/);
+});
+
+test('deliver flow: an issue failing the ready check goes back with the refinement label, and a passing routine issue skips shape', () => {
+  const unreadyBody = [
+    '**Goal:** Add a feature.',
+    '',
+    '**Size:** L',
+    '',
+    '**Risk:** routine',
+  ].join('\n');
+  const sentBack = routeDeliverIssue({ body: unreadyBody, risk: 'routine' });
+  assert.equal(sentBack.action, 'send-back');
+  assert.equal(sentBack.template, 'builtin/deliver');
+  assert.equal(sentBack.terminal, 'needs-refinement');
+  assert.equal(sentBack.addLabel, 'cl:needs-refinement');
+  assert.equal(sentBack.dropLabel, 'cl:ready-for-agent');
+  assert.ok(sentBack.problems.length > 0);
+
+  // Custom configured refinement label is respected.
+  const customBack = routeDeliverIssue(
+    { body: unreadyBody, risk: 'routine' },
+    { labels: { ready: 'ready-custom', refinement: 'refine-me' } },
+  );
+  assert.equal(customBack.action, 'send-back');
+  assert.equal(customBack.addLabel, 'refine-me');
+  assert.equal(customBack.dropLabel, 'ready-custom');
+
+  // A routine issue that passes the ready check compiles builtin/deliver and skips shape (spec).
+  const readyBody = [
+    '**Goal:** Add per-step model validation for starter flows.',
+    '',
+    '**Done when:**',
+    '- Starter flows validate and resolve models. Check: `node --test plugins/cedarloom/test/flow-templates.test.mjs`',
+    '',
+    '**Size:** S',
+    '',
+    '**Risk:** routine',
+  ].join('\n');
+  const routineDeliver = routeDeliverIssue({ body: readyBody, risk: 'routine' });
+  assert.equal(routineDeliver.action, 'deliver');
+  assert.equal(routineDeliver.template, 'builtin/deliver');
+  assert.equal(routineDeliver.skipsShape, true);
+  assert.equal(routineDeliver.plan.entry, 'ready-check');
+  assert.equal(routineDeliver.plan.steps.some((s) => s.id === 'spec'), false);
+  const routineGraph = graph(routineDeliver.plan);
+  assert.deepEqual(routineGraph['ready-check'], { ok: 'classify', rejected: 'needs-refinement', fail: 'failed' });
+  assert.equal(routineGraph.classify.ok, 'build');
+
+  // A critical issue passing the ready check keeps the spec step.
+  const criticalDeliver = routeDeliverIssue({ body: readyBody.replace('**Risk:** routine', '**Risk:** critical'), risk: 'critical' });
+  assert.equal(criticalDeliver.action, 'deliver');
+  assert.equal(criticalDeliver.skipsShape, false);
+  assert.equal(criticalDeliver.plan.steps.some((s) => s.id === 'spec'), true);
+  assert.equal(graph(criticalDeliver.plan).classify.ok, 'spec');
 });
