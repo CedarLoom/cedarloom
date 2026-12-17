@@ -511,7 +511,7 @@ export function fixesBots(fix: Record<Risk, boolean>, critical: boolean, issue: 
 // makes a pull request that would merge wait, all but the watcher's own fixes (one by self from redFixes, the branches of the watcher's
 // red fix jobs of the repository), an adopted fix (adoptedRed, by self or a code owner) or one whose head holds the red commit (contains) and whose checks pass every check that fails there (defaultHead.failed); redHeads: the heads the watcher's red fix jobs left; threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed
 // commits and a commit of the pull request has no verified signature; fixBots: whether follow-ups fix the review bots' findings at the
-// pull request's risk class (reviewBots.fix). followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. noTries: the count comments of its follow-ups whose worker ended quickly, by the watcher's own record, null where they cannot be read. ownerAsk: the repository's level, strict where not given. review: reads the review gate of an elevated or critical pull request of the watcher (poll.mts reviewGate), null where none holds it; read only once nothing else holds its merge, never for the watcher's own or adopted fix of a red default branch. The watcher never resolves a
+// pull request's risk class (reviewBots.fix). followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. noTries: the count comments of its follow-ups whose worker ended quickly, by the watcher's own record, null where they cannot be read. ownerAsk: the repository's level, strict where not given. review: reads the review gate of an elevated or critical pull request of the watcher (poll.mts reviewGate), null where none holds it; read only once nothing else holds its merge, never for the watcher's own fix job of a red default branch. The watcher never resolves a
 // review thread itself. At bypass a pull request without needs-human never gets
 // it here: a safety stop gets one more follow-up, and what would go to the owner after it leaves the pull request open (no merge
 // while it holds), said once per head.
@@ -750,10 +750,10 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const fix = !red ? null : workerFix || adopted ? 'own' : covers ? 'checks' : null;
   if (red && !fix) return { action: 'wait', reason: `${c.defaultBranch} is red at ${c.defaultHead?.oid.slice(0, 7)}, only its fix merges` };
   // An elevated or critical pull request of the watcher needs valid verdicts for its head (review), read once nothing else holds its
-  // merge; the watcher's own or adopted fix of a red default branch merges without them, a pull request that only covers its checks not. A review follow-up gives them, and its findings start a fix follow-up,
+  // merge; the watcher's own fix job of a red default branch merges without them, an adopted fix or one that only covers its checks not. A review follow-up gives them, and its findings start a fix follow-up,
   // at most fixRounds of them. Only the watcher's own comments count: the findings its review worker posted at this head, and its count
   // comments, less those of workers that ended quickly (noTries).
-  const review = fix === 'own' ? null : c.review?.() ?? null;
+  const review = fix === 'own' && workerFix ? null : c.review?.() ?? null;
   const gate = review?.standing;
   if (review && gate && !gate.valid) {
     const head = pr.headRefOid;
@@ -1043,6 +1043,11 @@ export function brief(d: { repo: string; pr: Pr; signed?: boolean; logs?: StepLo
   ].join('\n');
 }
 
+// The running review follow-ups of pr whose head moved since they started: they review a head that is gone (poll.mts stops them).
+// One a person took (ends.mts isTaken) keeps running.
+export const movedReviews = <J extends { repo: string; pr?: number; review?: true; handled?: boolean; stopped?: boolean; head?: string; takenAt?: string; released?: string }>(jobs: J[], repo: string, pr: Pick<Pr, 'number' | 'headRefOid'>) =>
+  jobs.filter((j) => j.review && !j.handled && !j.stopped && (j.takenAt === undefined || j.released !== undefined) && j.pr === pr.number && j.repo.toLowerCase() === repo.toLowerCase() && j.head !== pr.headRefOid);
+
 // The review follow-up worker's brief: read-only, on head, it gives the pull request's verdicts for its risk class, by a full review or
 // a recheck of the files changed since a reviewed commit, and posts the findings it took for a fix follow-up. facts: the config facts.
 export function reviewBrief(d: { repo: string; pr: Pr; risk: Risk; facts: string } & Pick<Extract<Decision, { action: 'review' }>, 'head' | 'recheck' | 'findings'>): string {
@@ -1060,6 +1065,7 @@ export function reviewBrief(d: { repo: string; pr: Pr; risk: Risk; facts: string
     '## Steps',
     '',
     `- This job is read-only: edit, commit and push nothing, and fix no finding; a fix follow-up does. If \`git rev-parse HEAD\` is not ${head}, give that as \`reason\` in the result file and end.`,
+    `- Head check: before each reviewer starts and before each verdict, run \`git ls-remote origin refs/heads/${pr.headRefName}\`. Where it exits 0 and prints a commit other than ${head}, or nothing, the head moved: record no verdict, post nothing, give \`the head moved\` as \`reason\` in the result file and end. The new head gets its own review follow-up. Where it fails, the review goes on: a verdict counts only at the head it names.`,
     recheck
       ? `- Recheck: each configured reviewer of the \`cedarloom:workflow\` skill's reviewers.md reviews only the change from the reviewed commit to HEAD, \`git diff ${recheck.since} HEAD -- <file>\`, in these files: ${recheck.files.map((f) => `\`${f.replaceAll('`', "'")}\``).join(', ')}. Its rules base: \`${base}\`. ${findings.length ? 'Its earlier findings: those under Earlier findings, each to be marked fixed or not fixed with evidence at its file and line. ' : ''}A new finding counts only on a line that change touched. A reviewer by a run line runs with \`node ${REVIEW_SCRIPT} run ${recheck.since} <brief file> --risk ${risk}\`.`
       : `- Review: run step 3 of the \`cedarloom:workflow\` skill for risk class ${risk} on \`${base}...HEAD\`: each configured reviewer once, by its reviewers.md steps 1 to 5${risk === 'critical' ? ', with the critical flow\'s completion check, its acceptance rows from the closing issue\'s Done when items and its security pass' : ''}.`,
