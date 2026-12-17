@@ -210,7 +210,8 @@ function mergeGrade(repo: string, pr: Pr, jobs: Job[], self: string, appBot?: st
         return { ref, body: null };
       }
     }),
-    critical: builtCritical(jobs, repo, pr),
+    // A red fix's build ran on any candidate: only a build that ran as critical work grades high for it.
+    critical: builtCritical(jobs.filter((j) => j.red === undefined), repo, pr),
     revert: built?.agent === undefined ? null : revertOf(built.agent),
   });
 }
@@ -934,8 +935,9 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         const again = queue && enqueued.get(at) === pr.headRefOid;
         const ahead = queue && !queued && entries > 0;
         const pushed = queued || ahead || again || holdsTip(clone(), pr, tip) ? undefined : mergeBase(clone(), pr, signs(pr.baseRefName));
-        // The watcher's own merge of the base onto a head its red fix job left is its own work too.
-        if (typeof pushed === 'string') for (const j of redJobs) if (j.branch === pr.headRefName && j.left?.includes(pr.headRefOid)) { j.left.push(pushed); writeJobs(poll.jobs); }
+        // The watcher's own merge of the base onto a head of its own on a red fix branch (redHeads) is its own work too.
+        const fixJob = typeof pushed === 'string' ? redJobs.findLast((j) => j.branch === pr.headRefName) : undefined;
+        if (fixJob && typeof pushed === 'string' && redHeads(pr.headRefName, pr.headRefOid).includes(pr.headRefOid)) { fixJob.left = [...(fixJob.left ?? []), pushed]; writeJobs(poll.jobs); }
         if (queued) line = `wait: in the merge queue of ${base}`;
         else if (ahead) line = `wait: ${entries} pull request(s) in the merge queue of ${base}, enqueued once it is empty`;
         else if (again) {
