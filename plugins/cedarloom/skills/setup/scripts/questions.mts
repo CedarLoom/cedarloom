@@ -18,7 +18,8 @@ type Option = string | { text: string; agents?: string[] };
 type When = Record<string, string[]>;
 // A list of recommendations takes the first option the selected agents keep.
 type Pick = string | string[];
-type Ask = { id: string; area: string; also?: { areas: string[]; recommended: Pick; reason: string }; question: string; context: string; options?: Record<string, Option>; recommended: Pick; reason: string; when?: When; unless?: string; from?: string; present?: { fact: string; option: Pick; reason: string } };
+// also: other areas that open the question; with none of its own area chosen and its needs fact empty, it offers only also's recommendation.
+type Ask = { id: string; area: string; also?: { areas: string[]; recommended: Pick; reason: string; needs?: string }; question: string; context: string; options?: Record<string, Option>; recommended: Pick; reason: string; when?: When; unless?: string; from?: string; present?: { fact: string; option: Pick; reason: string } };
 type Note = { id: string; area: string; title: string; decision: string; reason: string; when?: When; missing?: string };
 type Area = { title: string; text: string; keys?: string[]; scopes?: string[]; scope?: string; missing?: string; recommend?: boolean };
 type Data = { areas: Record<string, Area>; questions: Ask[]; notes: Note[] };
@@ -89,19 +90,20 @@ function round(data: Data, facts: Record<string, unknown>, given: Answers) {
     level[q.id] = levelOf(q.when);
     if (!opens([q.area, ...(q.also?.areas ?? [])], q.when) || (q.unless && !empty(fact(facts, q.unless)))) continue;
     const selected = list(answers['agents']);
-    const options = q.options && Object.fromEntries(Object.entries(q.options).filter(([, o]) => typeof o === 'string' || !o.agents || o.agents.some((a) => selected.includes(a))).map(([k, o]) => [k, text(o)]));
+    const alone = q.also && !chosen(q.area);
+    const bare = alone && q.also!.needs !== undefined && empty(fact(facts, q.also!.needs));
+    const options = q.options && Object.fromEntries(Object.entries(q.options).filter(([k, o]) => (!bare || [q.also!.recommended].flat().includes(k)) && (typeof o === 'string' || !o.agents || o.agents.some((a) => selected.includes(a)))).map(([k, o]) => [k, text(o)]));
     const topic = data.areas[q.area]!.title;
     if (options && Object.keys(options).length < 2) {
       const only = Object.keys(options)[0]!;
       answers[q.id] = settled[q.id] = only;
-      decide(level[q.id]!, q.id, topic, q.question, options[only]!, 'The only answer the selected agents take.');
+      decide(level[q.id]!, q.id, topic, q.question, options[only]!, bare ? q.also!.reason : 'The only answer the selected agents take.');
       continue;
     }
     const current = q.from ? fact(facts, q.from) : undefined;
     const fromValue = Array.isArray(current) ? current.join(', ') : typeof current === 'string' ? current : undefined;
     const first = (pick: Pick) => [pick].flat().find((o) => !options || o in options);
     const presentPick = q.present && !empty(fact(facts, q.present.fact)) ? first(q.present.option) : undefined;
-    const alone = q.also && !chosen(q.area);
     const [recommended, reason, confidence] = fromValue && !empty(current) && (!options || fromValue in options) ? [fromValue, 'Your current setting.', 'high' as const]
       : presentPick ? [presentPick, q.present!.reason, 'high' as const]
       : alone ? [first(q.also!.recommended), q.also!.reason, 'medium' as const]

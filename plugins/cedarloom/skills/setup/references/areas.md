@@ -34,7 +34,7 @@ What each area of `assets/areas.json` compares in Read only and applies, by the 
 
 ## devcontainer
 
-The `devcontainer` and `agents-md` areas ask it: `AGENTS.md` writes each command as it runs. Commands in `AGENTS.md` that already run through `devcontainer exec`, or an agent already running in the container, answer the question. The watcher, the `cedarloom` command and the app run on the host in every answer.
+The `devcontainer` and `agents-md` areas ask it: `AGENTS.md` writes each command as it runs. `agents-md` alone in a repository without a dev container configuration settles `host`. Commands in `AGENTS.md` that already run through `devcontainer exec`, or an agent already running in the container, answer the question. The watcher, the `cedarloom` command and the app run on the host in every answer.
 - `host`: no container.
 - `container`: the agent and the project commands run in the dev container.
 - `host-agent`: the agent on the host, project commands in the dev container.

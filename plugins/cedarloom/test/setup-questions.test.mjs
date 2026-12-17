@@ -70,8 +70,10 @@ test('setup questions: each tracker, models choice and review bot answer opens i
 
 test('setup questions: AGENTS.md alone asks where the commands run; Antigravity alone is never offered the container', () => {
   const agy = { ...FACTS, agents: { claude: true, codex: false, agy: true, opencode: false }, containers: { ...FACTS.containers, config: '.devcontainer/devcontainer.json' } };
+  // Without a config, AGENTS.md alone settles the host; with one, it asks.
   const md = next({ areas: 'agents-md', agents: 'claude' });
-  assert.deepEqual([md.ids, md.recommended], ['1 devcontainer\n', ['host']]);
+  assert.deepEqual([md.ids, md.decided], ['no question left\n', ['agents-md.scope', 'devcontainer']]);
+  assert.deepEqual(next({ areas: 'agents-md', agents: 'claude' }, agy).asks, [['host', 'container', 'host-agent']]);
   const r = next({ areas: 'devcontainer', agents: 'agy' }, agy);
   assert.deepEqual([r.asks, r.recommended], [[['host', 'host-agent']], ['host-agent']]);
   // The dev container area without a config: the container, and the offer of one.
