@@ -87,14 +87,19 @@ Hands the running job of a task to you, named by its issue, or by its pull reque
 - `--json` prints `{"task", "job", "state", "worktree", "generation", "session"}`: `state` is `taken`, `worktree` the job's worktree or `null` where its provider names none, `session` the worker's session link (`{"id", "open"}`) or `null`.
 - `--open` then runs the `open` command of the worker's session link in this terminal, as `cedarloom list` prints it under the worker's row: a session provider with the `link` capability reports one ([Session providers](https://github.com/CedarLoom/cedarloom/blob/main/docs/providers/session.md#command)). Without a link it prints a line that names the worktree and exits 0. An `open` command that fails exits 1, the take kept.
 - A stop that fails leaves the claim `taking` and exits 1; the watcher's next poll stops the worker and records `taken`.
-- Until `release`, the watcher does not follow up, continue or merge the task, also once its job ended. The job keeps its slot and its worktree, and its time counts as an owner wait.
+- Until `handback`, the watcher does not follow up, continue or merge the task, also once its job ended. The job keeps its slot and its worktree, and its time counts as an owner wait.
 - It refuses a task with no running job of the watcher (one stopped, out of time, set aside or waiting after its usage limit, or a regenerate job, which runs no agent, is not running), and a task already taken by its issue or pull request.
 
-### `cedarloom release <owner/repo#n>`
+### `cedarloom handback <owner/repo#n> [--push | --discard] [--summary <text>] [--json]`
 
-Hands a task you took back to the watcher, prints one line and wakes the watcher.
+Hands a task you took back to the watcher, prints one line and wakes the watcher. It records the claim released (`claim.released`, reason `handback`) in the take's run journal.
 
 - The next poll goes on from the job's status. Text written on its pull request while you held it counts.
+- Nothing is pushed without `--push`. `--push` first pushes the worktree's head to the job's branch on origin, never forced and without tags or push options: a push git refuses exits 1 and keeps the take.
+- `--discard` first checks out, detached as the worker started, the head of the job's branch that origin holds (`git checkout --force --detach` and `git clean -fd`), dropping your changes and untracked files there; no branch moves. A branch origin does not hold exits 1 and keeps the take. `--discard` with `--push` is a usage error, exit 2, and does nothing.
+- `--push` and `--discard` refuse, exit 1, until the take's stop is confirmed (`taken`). They run git with its hooks and the config that can run a command off, in the worktree's own git folder: they refuse a worktree whose git config or `.git` file sends git elsewhere, and an origin with any fetch or push URL that names another repository. Git then pushes to or fetches from that URL.
+- `--summary` records what you did in the release event, at most 2000 characters without control characters but newline and tab.
+- `--json` prints `{"task", "released", "pushed" or "reset", "branch"}`: `pushed` or `reset` is the worktree's head after the push or reset, with the job's `branch`.
 - It refuses a task not taken.
 
 ### `cedarloom cancel <owner/repo#n>`

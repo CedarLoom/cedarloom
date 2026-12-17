@@ -8,9 +8,9 @@
 // Usage: node cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | cap <owner/repo#n> <tokens|x2|unlimited>
 //   | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json>
 import { execFile, execFileSync, spawn } from 'node:child_process';
-import { appendFileSync, chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, statfsSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, statfsSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { appBotLogin, configuredApp, jobContainers, program, readJob, removeContainers, RESULT, running as workerRuns, startTime } from '../providers/session/plain.mts';
@@ -22,7 +22,7 @@ import { parseQuestion, QUESTION } from '../core/question.mts';
 import { budget, calls, onRateLimit } from '../core/registry.mts';
 import { endContainers, followUpThrottle, measureMachine, readMachine, type HostConfig, type Machine } from './capacity.mts';
 import { keepPoll, pastReadings, readResources, type Resources } from './resources.mts';
-import { escaped, watcherEnv } from './policy.mjs';
+import { BRANCH, escaped, watcherEnv } from './policy.mjs';
 import { LEVELS, logLines, readLog, rotate, stamp, type Level, type LogLevel } from './log.mts';
 import { notify } from '../providers/notify/contract.mts';
 import { notifyUrl, send } from '../providers/notify/url.mts';
@@ -38,7 +38,7 @@ import { CAPS as DEFAULT_CAPS, measure as usageOf, NAMES, onOf, type Metric } fr
 import { since as sinceOf, within, type Outcome } from './tasks.mts';
 import { type Run } from './schedules.mts';
 import { BYPASS, capDefault, defaultComment, capStopped, labelComment, NO_TRY, OUT_OF_TIME, POLL, questionComment, QUICK_MINUTES, ownerFiles, pace, workerEnd, type Budget, type Pr } from './watch.mts';
-import { acquireClaim, activeClaims, appendEvent, effectiveClaimKeys, listRuns, readJournal, reduceRun, releaseClaim, runsRoot, type RunState } from '../core/journal.mts';
+import { acquireClaim, activeClaims, appendEvent, checkSummary, effectiveClaimKeys, listRuns, readJournal, reduceRun, releaseClaim, runsRoot, type RunState } from '../core/journal.mts';
 import { withLock } from '../core/lock.mts';
 import { claimRun, isTakeRun, takeMoved } from './run-journal.mts';
 import { CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserProviders, type Status, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson } from './common.mts';
@@ -59,7 +59,8 @@ const STOP_WAIT = 10 * 60_000;
 const START_WAIT = 30_000;
 const CAP_USAGE = 'cap <owner/repo#n> <tokens|x2|unlimited>';
 const QUEUE_USAGE = 'queue add|move|remove <owner/repo#n> [<position>]';
-const TAKE_USAGE = 'take|release <owner/repo#n>';
+const TAKE_USAGE = 'take <owner/repo#n>';
+const HANDBACK_USAGE = 'handback <owner/repo#n> [--push | --discard] [--summary <text>]';
 const CANCEL_USAGE = 'cancel <owner/repo#n>';
 const SELF = fileURLToPath(import.meta.url);
 onRateLimit((line) => log(line, 'warn'));
@@ -451,7 +452,7 @@ export function cycle(memory: Memory) {
       // Handled jobs have already ended; polling their provider again is wasted work and leaks slots if their state folder is gone.
       if (job.handled) continue;
       // A task a person took (`take`) holds its slot and its pull request or branch, its time an owner wait, and the watcher leaves it
-      // alone, status unread, until its release: no stop, nudge, continue, question, label or end.
+      // alone, status unread, until its handback: no stop, nudge, continue, question, label or end.
       if (isTaken(job)) {
         wait(job, 'owner', Date.now());
         running.add(live(job));
@@ -1666,34 +1667,25 @@ function capCommand(target: string, value: string) {
   }
 }
 
-// `take|release <owner/repo#n>`: a person takes the live job of a task, its issue or pull request, from the watcher, or hands it back
-// through the run journal (runs/<runId>/journal.jsonl under journal.jsonl.lock): take stops the job's worker (stopForTake) and hands
-// over its worktree, and until the release the watcher holds the job's slot and its pull request or branch and does not follow up,
-// continue or merge it (cycle). take refuses a task
-// with no running job of the watcher (not handled, stopped, out of time, set aside, waiting after its usage limit, ended or a regenerate
-// job) and a task taken by any of its keys (keysOf); release refuses a task not taken, and releases every active claim matching its keys.
-function takeCommand(verb: string, target: string) {
+// `take <owner/repo#n>`: a person takes the live job of a task, its issue or pull request, from the watcher through the run journal
+// (runs/<runId>/journal.jsonl under journal.jsonl.lock): take stops the job's worker (stopForTake) and hands over its worktree, and until
+// its handback the watcher holds the job's slot and its pull request or branch and does not follow up, continue or merge it (cycle).
+// take refuses a task with no running job of the watcher (not handled, stopped, out of time, set aside, waiting after its usage limit,
+// ended or a regenerate job) and a task taken by any of its keys (keysOf).
+function takeCommand(target: string) {
   const [, repo = '', n = ''] = ENTRY.exec(target) ?? [];
-  if (!repo || !['take', 'release'].includes(verb)) throw new Error(`usage: cedarloom.mts ${TAKE_USAGE}`);
+  if (!repo) throw new Error(`usage: cedarloom.mts ${TAKE_USAGE}`);
   const key = `${repo.toLowerCase()}#${n}`;
   // Canonical JOBS -> run-journal lock order prevents a concurrent `take` from reading a pre-cancel jobs.json snapshot.
   const took = edited(JOBS, () => {
     const { jobs } = readJobs();
     const mine = jobs.filter((j) => !j.closed && keysOf(j, jobs).includes(key));
     const keys = [...new Set([key, ...mine.flatMap((j) => keysOf(j, jobs))])];
-    const { claims, runs, unreadable } = takeClaims();
+    const { claims, unreadable } = takeClaims();
     if (unreadable.length > 0) {
       throw new Error(`runs/${unreadable.map((u) => u.runId).join(', ')}: unreadable run journal, fix or remove it first`);
     }
     const held = keys.filter((k) => Object.hasOwn(claims, k));
-    if (verb === 'release') {
-      const matchingRuns = runs.filter((r) => r.status === 'open' && r.claim.active && effectiveClaimKeys(r).some((k) => keys.includes(k)));
-      if (!matchingRuns.length) throw new Error(`${target}: not taken`);
-      for (const run of matchingRuns) {
-        releaseClaim(run.runId, { holder: 'owner', generation: run.claim.generation, reason: 'released' });
-      }
-      return { task: key, released: true as const };
-    }
     const job = mine.findLast((j) => !j.handled && !j.stopped && !j.outOfTime && !j.waitedOut && !j.limited && !j.ended && !j.regenerate);
     if (!job) throw new Error(`${target}: no running job of the watcher works on it`);
     if (held.length) throw new Error(`${target}: already taken, as ${held.join(', ')}`);
@@ -1708,7 +1700,6 @@ function takeCommand(verb: string, target: string) {
     });
     return { job, generation: ev.generation };
   });
-  if ('released' in took) return took;
   // Outside jobs.json's lock: a stop takes up to ten seconds, and the poll that reads the worker's end meanwhile skips it (takeMoved).
   let s: Status | undefined;
   try { s = stopForTake(took.job, took.generation); } catch (e) {
@@ -1718,6 +1709,94 @@ function takeCommand(verb: string, target: string) {
   // after the stop, which drops a link the stop closed, else, where the provider no longer knows the job, the last one jobs.json kept.
   const session = linkOf(s ? s.session : took.job.session);
   return { task: key, job: took.job.job, state: 'taken', worktree: took.job.worktree ?? s?.worktree ?? null, generation: took.generation, session };
+}
+
+// The jobs of jobs.json and the open take runs whose claim names a key of the task key, by any key of its jobs (keysOf); refuses a
+// task not taken, and fails closed on an unreadable run journal.
+function takenRuns(target: string, key: string) {
+  const { jobs } = readJobs();
+  const keys = [...new Set([key, ...jobs.filter((j) => !j.closed && keysOf(j, jobs).includes(key)).flatMap((j) => keysOf(j, jobs))])];
+  const { runs, unreadable } = takeClaims();
+  if (unreadable.length > 0) throw new Error(`runs/${unreadable.map((u) => u.runId).join(', ')}: unreadable run journal, fix or remove it first`);
+  const taken = runs.filter((r) => r.status === 'open' && r.claim.active && effectiveClaimKeys(r).some((k) => keys.includes(k)));
+  if (!taken.length) throw new Error(`${target}: not taken`);
+  return { jobs, runs: taken };
+}
+
+// The git of job's worktree, with its hooks and command-running config off (hookFreeGit) and pinned to the worktree and its git folder
+// (GIT_DIR, GIT_WORK_TREE), as salvage's is. Refuses a worktree whose git works elsewhere by a core.worktree, a .git file or a commondir
+// a worker wrote: its top folder must be the worktree, and its git folder the worktree's own .git folder or a linked worktree of the
+// repository's clone (cloneDir, whose common git folder git names), whose gitdir file names the worktree back, also as a relative path.
+function worktreeGit(job: Job, worktree: string) {
+  if (!lstatSync(worktree).isDirectory()) throw new Error(`its worktree ${worktree} is no folder`);
+  const top = realpathSync.native(worktree);
+  const own = join(top, '.git');
+  const git = hookFreeGit(top);
+  const at = (...args: string[]) => realpathSync.native(git('rev-parse', '--path-format=absolute', ...args).trim());
+  if (at('--show-toplevel') !== top) throw new Error(`its git config moves its work tree elsewhere (core.worktree)`);
+  const dir = at('--git-dir'), common = at('--git-common-dir');
+  const linked = () => {
+    try {
+      // The clone's own git names its common folder: a watch path can be a linked worktree or a subfolder of a checkout.
+      const clone = realpathSync.native(hookFreeGit(cloneDir(job.repo, watchEntries(loader([]).watch).get(job.repo.toLowerCase())?.[1]))('rev-parse', '--path-format=absolute', '--git-common-dir').trim());
+      return common === clone && dirname(dir) === join(clone, 'worktrees') && realpathSync.native(resolvePath(dir, readFileSync(join(dir, 'gitdir'), 'utf8').trim())) === own;
+    } catch { return false; }
+  };
+  if (!(dir === own && common === own) && !linked()) throw new Error(`its git folder ${dir} is neither its own .git folder nor a worktree of the repository's clone`);
+  return hookFreeGit(top, undefined, undefined, { GIT_DIR: dir, GIT_WORK_TREE: top });
+}
+
+// `handback <owner/repo#n> [--push | --discard] [--summary <text>]`: hands a task a person took back to the watcher, which goes on from
+// the job's status: releases every open claim matching its keys (claim.released, reason handback, with the summary). --push first
+// pushes the worktree's head to the job's branch, never forced and without tags; --discard first checks out, detached, the head of that
+// branch origin holds and removes the worktree's untracked files. Either one refuses until the take's stop is confirmed (taken), runs
+// the worktree's own git (worktreeGit), and only once every fetch and push URL of its origin names the job's repository, which it then
+// pushes to or fetches from by URL. Refuses a task not taken; a push or reset that fails leaves the claim.
+function handbackCommand(args: string[]) {
+  const { values, positionals } = parseArgs({ args, options: { push: { type: 'boolean' }, discard: { type: 'boolean' }, summary: { type: 'string' } }, allowPositionals: true, strict: true });
+  const [target = ''] = positionals;
+  const [, repo = '', n = ''] = ENTRY.exec(target) ?? [];
+  if (!repo || positionals.length !== 1 || (values.push && values.discard)) throw new Error(`usage: cedarloom.mts ${HANDBACK_USAGE}`);
+  if (values.summary !== undefined) checkSummary(values.summary);
+  const key = `${repo.toLowerCase()}#${n}`;
+  let moved: { branch: string; head: string } | null = null;
+  if (values.push || values.discard) {
+    const { jobs, runs } = takenRuns(target, key);
+    if (runs.some((r) => r.claim.state !== 'taken')) throw new Error(`${target}: its worker's stop is not confirmed yet (taking), the watcher stops it at its next poll: nothing pushed or reset`);
+    const job = jobs.findLast((j) => runs.some((r) => r.jobId === j.job));
+    if (!job) throw new Error(`${target}: the job it took has left jobs.json, so its worktree is not known: nothing pushed or reset`);
+    let worktree = job.worktree;
+    if (!worktree) try { worktree = (provider(job.sessionProvider, 'status', job.job) as Status).worktree; } catch (e) { if (!missingJob(e)) throw e; }
+    if (!worktree) throw new Error(`${target}: its session provider names no worktree for job ${job.job}: nothing pushed or reset`);
+    if (!BRANCH.test(job.branch)) throw new Error(`${target}: the job's branch ${escaped(job.branch)} has no plain name`);
+    let git: ReturnType<typeof hookFreeGit>;
+    try { git = worktreeGit(job, worktree); } catch (e) { throw new Error(`${target}: ${message(e)}: nothing pushed or reset`); }
+    // A worker can point the worktree's origin at another repository, or add a second URL or push URL to it.
+    const urls = (push: boolean) => {
+      const listed = git('remote', 'get-url', '--all', ...(push ? ['--push'] : []), 'origin').split('\n').map((l) => l.trim()).filter(Boolean);
+      const wrong = listed.map((url) => repositoryOf(job.repo).parseRepository(url)).filter((named) => named?.toLowerCase() !== job.repo.toLowerCase());
+      if (!listed.length || wrong.length) throw new Error(`${target}: a ${push ? 'push URL' : 'URL'} of the worktree's origin names ${wrong[0] ?? 'no repository'}, not ${job.repo}: nothing pushed or reset`);
+      return listed;
+    };
+    const fetchUrl = urls(false)[0] ?? '', pushUrl = urls(true)[0] ?? '';
+    if (values.push) git('-c', 'push.pushOption=', 'push', '--quiet', '--no-follow-tags', '--recurse-submodules=no', pushUrl, `HEAD:refs/heads/${job.branch}`);
+    else {
+      try { git('fetch', '--quiet', '--no-tags', fetchUrl, `refs/heads/${job.branch}`); } catch (e) { throw new Error(`${target}: ${job.branch} not fetched from origin, nothing reset: ${message(e)}`); }
+      // Detached, as the worker's start left it: no branch of the clone moves.
+      git('checkout', '--quiet', '--force', '--detach', 'FETCH_HEAD');
+      git('clean', '--quiet', '-fd');
+    }
+    moved = { branch: job.branch, head: git('rev-parse', 'HEAD').trim() };
+  }
+  try {
+    edited(JOBS, () => {
+      for (const run of takenRuns(target, key).runs) releaseClaim(run.runId, { holder: 'owner', generation: run.claim.generation, reason: 'handback', ...(values.summary === undefined ? {} : { summary: values.summary }) });
+    });
+  } catch (e) {
+    if (!moved) throw e;
+    throw new Error(`${message(e)}; the claim stays, though ${moved.branch} was already ${values.push ? 'pushed as' : 'reset to'} ${moved.head}`);
+  }
+  return { task: key, released: true as const, ...(moved ? { [values.push ? 'pushed' : 'reset']: moved.head, branch: moved.branch } : {}) };
 }
 
 const isCancellable = (j: Job) => !j.closed && !j.handled && !j.stopped && !j.outOfTime && !j.ended && !j.stuck;
@@ -1862,7 +1941,7 @@ function clones(input: string): Record<string, { clone: string; cloned: boolean 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
 if (isMain()) {
   const [command = '', ...rest] = process.argv.slice(2);
-  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | ${CAP_USAGE} | ${QUEUE_USAGE} | ${TAKE_USAGE} | ${CANCEL_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | clean [--dry-run]`);
+  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | ${CAP_USAGE} | ${QUEUE_USAGE} | ${TAKE_USAGE} | ${HANDBACK_USAGE} | ${CANCEL_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | clean [--dry-run]`);
   // The log level start passes on to the supervisor and the supervisor to the watcher; without one, the user config's watch.logLevel.
   const level = () => {
     if (!rest.length) return loader([]).watch.logLevel;
@@ -1877,7 +1956,8 @@ if (isMain()) {
     else if (command === 'start' && (!rest.length || (rest.length === 1 && rest[0] === '--debug'))) console.log(JSON.stringify(start(rest.length === 1)));
     else if (command === 'cap' && rest.length === 2) console.log(JSON.stringify(capCommand(rest[0] ?? '', rest[1] ?? '')));
     else if (command === 'queue') console.log(JSON.stringify(queueCommand(rest)));
-    else if ((command === 'take' || command === 'release') && rest.length === 1) console.log(JSON.stringify(takeCommand(command, rest[0] ?? '')));
+    else if (command === 'take' && rest.length === 1) console.log(JSON.stringify(takeCommand(rest[0] ?? '')));
+    else if (command === 'handback') console.log(JSON.stringify(handbackCommand(rest)));
     else if (command === 'cancel' && rest.length === 1) console.log(JSON.stringify(cancelCommand(rest[0] ?? '')));
     else if (command === 'logs') console.log(JSON.stringify(logs(rest)));
     else if (command === 'resources' && rest.length === 2 && rest[0] === '--since') console.log(JSON.stringify({ ...resources(), past: pastReadings(RESOURCES, sinceOf(rest[1] ?? '')) }));

@@ -116,6 +116,7 @@ export type JournalEventPayload =
       generation: number;
       holder?: string | undefined;
       reason?: string | undefined;
+      summary?: string | undefined;
     }
   | {
       event: 'artifact.recorded';
@@ -727,6 +728,15 @@ function validateTaskIndexEvent(v: unknown): TaskIndexEvent {
   throw new Error(`unknown taskEvent.event: ${String(kind)}`);
 }
 
+// The longest handback summary a claim.released event holds.
+const MAX_SUMMARY = 2000;
+// Throws unless value is a handback summary: text of at most MAX_SUMMARY characters with no control character but newline and tab.
+export function checkSummary(value: unknown): void {
+  if (typeof value !== 'string' || value.length > MAX_SUMMARY || /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/.test(value)) {
+    throw new Error(`summary must be text of at most ${MAX_SUMMARY} characters, without control characters but newline and tab`);
+  }
+}
+
 function checkOptionalString(obj: Record<string, unknown>, key: string, nonEmpty = false): void {
   const val = obj[key];
   if (val === undefined) return;
@@ -786,6 +796,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       if (!isPosInt(raw['generation'])) throw new Error('claim.released.generation must be a positive safe integer');
       checkOptionalString(raw, 'holder', true);
       checkOptionalString(raw, 'reason');
+      if (raw['summary'] !== undefined) checkSummary(raw['summary']);
       return raw as JournalEvent;
     }
     case 'artifact.recorded': {
@@ -1614,6 +1625,7 @@ export function releaseClaim(
     holder?: string | undefined;
     generation?: number | undefined;
     reason?: string | undefined;
+    summary?: string | undefined;
     endRun?: boolean | undefined;
     outcome?: string | undefined;
   } = {},
@@ -1637,6 +1649,7 @@ export function releaseClaim(
         generation: state.claim.generation,
         ...(input.holder !== undefined ? { holder: input.holder } : {}),
         ...(input.reason !== undefined ? { reason: input.reason } : {}),
+        ...(input.summary !== undefined ? { summary: input.summary } : {}),
       },
       opts,
     );

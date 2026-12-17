@@ -31,9 +31,12 @@ export const USAGE = `usage: cedarloom <command>
                                    unlimited removes them
   take <owner/repo#n> [--json] [--open]
                                    take a task's running job from the watcher: stops its worker and hands you its worktree; until
-                                   release the watcher holds the job's slot and does not follow up, continue or merge it;
+                                   its handback the watcher holds the job's slot and does not follow up, continue or merge it;
                                    --open then opens the worker's session where its session provider links one
-  release <owner/repo#n>           hand a task you took back to the watcher, which goes on from the job's status
+  handback <owner/repo#n> [--push | --discard] [--summary <text>] [--json]
+                                   hand a task you took back to the watcher, which goes on from the job's status; --push first
+                                   pushes the worktree's head to the job's branch, --discard first resets the worktree to the
+                                   head origin holds; --summary records what you did
   cancel <owner/repo#n>            end a task's running or waiting watcher job without stopping the others
   poll                             wake the watcher for a poll now
   clean [--dry-run] [--json]       ask the running watcher for its daily cleanup now; --dry-run lists each job folder it covers
@@ -173,7 +176,8 @@ export type Command =
   | { name: 'resources'; json: boolean; since?: string }
   | { name: 'cap'; task: string; value: string }
   | { name: 'take'; task: string; json: boolean; open: boolean }
-  | { name: 'release' | 'cancel'; task: string }
+  | { name: 'handback'; task: string; push: boolean; discard: boolean; json: boolean; summary?: string }
+  | { name: 'cancel'; task: string }
   | { name: 'ready'; issue: string }
   | { name: 'answer'; target: string; letter: string; text?: string; question?: string }
   | { name: 'ready-check'; file: string; redFirst: boolean }
@@ -258,6 +262,24 @@ export function parse(argv: string[]): Command {
     if (!second || !ISSUE.test(second) || flags.some((f, i) => !['--dry-run', '--json'].includes(f) || flags.indexOf(f) !== i)) throw new Usage('score <owner/repo#n> [--dry-run] [--json]');
     return { name: 'score', target: second, dryRun: flags.includes('--dry-run'), json: flags.includes('--json') };
   }
+  if (first === 'handback') {
+    const usage = 'handback <owner/repo#n> [--push | --discard] [--summary <text>] [--json]';
+    const flags = argv.slice(2);
+    let summary: string | undefined;
+    const seen: string[] = [];
+    for (let i = 0; i < flags.length; i++) {
+      const f = flags[i] ?? '';
+      if (!['--push', '--discard', '--json', '--summary'].includes(f) || seen.includes(f)) throw new Usage(usage);
+      seen.push(f);
+      if (f === '--summary') {
+        summary = flags[++i];
+        if (summary === undefined) throw new Usage(usage);
+      }
+    }
+    if (seen.includes('--push') && seen.includes('--discard')) throw new Usage(`--push and --discard exclude each other: ${usage}`);
+    if (!second || !ISSUE.test(second)) throw new Usage(`not a task as owner/repo#number: ${second ?? '(none)'}`);
+    return { name: 'handback', task: second, push: seen.includes('--push'), discard: seen.includes('--discard'), json: seen.includes('--json'), ...(summary === undefined ? {} : { summary }) };
+  }
   const count = (n: number) => { if (argv.length !== n) throw new Usage(`${first}: wrong number of arguments`); };
   if (extra.length) throw new Usage('too many arguments');
   switch (first) {
@@ -285,10 +307,10 @@ export function parse(argv: string[]): Command {
       if (!second || !ISSUE.test(second)) throw new Usage(`not a task as owner/repo#number: ${second ?? '(none)'}`);
       return { name: 'take', task: second, json: flags.includes('--json'), open: flags.includes('--open') };
     }
-    case 'release': case 'cancel':
+    case 'cancel':
       count(2);
       if (!second || !ISSUE.test(second)) throw new Usage(`not a task as owner/repo#number: ${second ?? '(none)'}`);
-      return { name: first, task: second };
+      return { name: 'cancel', task: second };
     case 'ready':
       count(2);
       if (!second || !ISSUE.test(second)) throw new Usage(`not an issue as owner/repo#number: ${second}`);
