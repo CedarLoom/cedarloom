@@ -2,6 +2,8 @@
 
 The rule that no app ships is superseded by [0011](0011-extensions.md): the optional CedarLoom app is the view layer for the project, the watcher and extensions. The rest of this record holds.
 
+The rejection of a GitHub App is amended by [0014](0014-github-app-tokens.md): a sandboxed worker may push with a token the host mints from an App you own, with no endpoint.
+
 ## Context
 
 CedarLoom runs agent sessions through an issue's whole path: brief, build, review, pull request, follow-up and merge. That work needs a place to run sessions, a place to keep state and a way for you to steer it.

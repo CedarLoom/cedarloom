@@ -19,8 +19,9 @@ export type Command = { file: string; args: string[]; env: NodeJS.ProcessEnv };
 export type SandboxJob = { dir: string; worktree: string; repo: string; plugin: string; plugins: string[]; read: string[]; configHome: string; domains: string[]; port?: number; network?: string; program?: string; git?: { gh: string; name: string; email: string } };
 // A sandboxed worker's tokens, which reach wrap only: agent, its agent's token from the user config key the agent names
 // (workers.claudeToken, workers.codexToken) with the variable its CLI reads it from; providers, the token of each repository and issue
-// provider of its repository from workers.tokens, by provider name.
-export type Tokens = { agent: { env: string; value: string }; providers: Record<string, string> };
+// provider of its repository from workers.tokens, by provider name; app, set where the github one is a GitHub App's, which the runner
+// renews in the job's token file (srt.mts appGh): the worker's gh reads it there at each call.
+export type Tokens = { agent: { env: string; value: string }; providers: Record<string, string>; app?: true };
 // check: why the sandbox cannot run here, given the real folders a worker writes, or else the real file of its program, if it has one.
 // wrap: the command to run in place of command, for job, with tokens; it throws rather than return a command that would run outside
 // the sandbox. A sandbox other than none signs with <job>/signing/key, which plain.mts writes before the worker runs. reach: the host
