@@ -9,7 +9,7 @@ import { mergeInto } from '../providers/session/plain.mts';
 import { installSessionProvider } from './ext-provider.mjs';
 import { initRepo } from './git-repo.mjs';
 import { SPEC } from './spec.mjs';
-import { adoptRed, brief, reviewBrief, namedHead, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { adoptRed, brief, movedReviews, reviewBrief, namedHead, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 import { trusts } from '../watcher/precheck.mjs';
 import { issueChange, PLANS } from '../watcher/schedules.mts';
 import { acceptPlan } from '../watcher/plan.mts';
@@ -1623,6 +1623,17 @@ test('review follow-up waits for green checks and for a running job', () => {
   const tried = [1, 2].map((n) => say('me', 'MEMBER', `CedarLoom review follow-up at ${HEAD}: a full review. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`));
   assert.equal(decide(pr(), ctx({ review, texts: tried.slice(0, 1) })).action, 'review');
   assert.equal(decide(pr(), ctx({ review, texts: tried })).action, 'needs-human');
+});
+
+test('review follow-up head moved: the running review follow-up of a moved head stops, unless a person took it', () => {
+  const job = (over = {}) => ({ job: 'r', repo: 'o/r', pr: 7, review: true, head: 'b'.repeat(40), ...over });
+  const jobs = [job(), job({ job: 'same', head: HEAD }), job({ job: 'other', pr: 8 }), job({ job: 'elsewhere', repo: 'o/x' }), job({ job: 'build', review: undefined }), job({ job: 'ended', handled: true }), job({ job: 'stopped', stopped: true }), job({ job: 'taken', takenAt: '2026-12-01T10:00:00Z' }), job({ job: 'released', takenAt: '2026-12-01T10:00:00Z', released: '2026-12-01T11:00:00Z' })];
+  assert.deepEqual(movedReviews(jobs, 'O/R', pr()).map((j) => j.job), ['r', 'released']);
+});
+
+test('review brief head check: the review follow-up reads the remote head before each reviewer', () => {
+  const text = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'elevated', facts, head: HEAD, recheck: null, findings: [] });
+  assert.match(text, new RegExp(`before each reviewer starts[^\\n]*\`git ls-remote origin refs/heads/feat/x\`[^\\n]*${HEAD}`));
 });
 
 test('review follow-up findings start a fix follow-up, and past fixRounds the pull request goes to the owner', () => {
