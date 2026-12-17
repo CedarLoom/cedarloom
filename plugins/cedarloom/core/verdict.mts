@@ -66,8 +66,8 @@ export function parseVerdict(line: string): Verdict | string {
 // so the head only merged the default branch; recheck, of the files where the head differs from it (a new commit, a conflict
 // resolution), when those files' changed lines are at most recheckShare of the pull request's changed lines, each is a regular text file
 // with its mode kept, every conflicted file is among them and sensitive names none of them; review, in any other case, also at
-// recheckShare 0, with a repository's own attributes file, or where git cannot read a commit or tree. git runs git in a clone that holds all four (core/git.mts hookFreeGit), and may throw
-// with the output on its error's stdout, as execFileSync does.
+// recheckShare 0, with a repository's own attributes file, or where git cannot read a commit or tree. git runs git in a clone that
+// holds all four (core/git.mts hookFreeGit) and throws as execFileSync does, with status and stdout on its error.
 export type Freshness = { result: 'carry' } | { result: 'recheck'; files: string[] } | { result: 'review'; reason: string };
 export function freshness(git: (...args: string[]) => string, reviewed: Pick<Verdict, 'treeSha' | 'baseSha'>, head: Pick<Verdict, 'headSha' | 'baseSha'>, rule: { recheckShare: number; sensitive: (files: string[]) => string[] }): Freshness {
   const ids = [reviewed.treeSha, reviewed.baseSha, head.headSha, head.baseSha];
@@ -76,14 +76,18 @@ export function freshness(git: (...args: string[]) => string, reviewed: Pick<Ver
   try {
     const types = ids.map((id) => git('cat-file', '-t', id).trim()).join(' ');
     if (types !== 'tree commit commit commit') return { result: 'review', reason: `the reviewed tree, its base, the head and its base are ${types}` };
-    // Attributes come from the empty tree and no attributes file, but git always reads the repository's own one.
+    // Attributes come from the empty tree and no user attributes file; git still reads the repository's own one, and the host's.
     const attributes = git('rev-parse', '--path-format=absolute', '--git-path', 'info/attributes').trim();
     if (existsSync(attributes) && statSync(attributes).size > 0) return { result: 'review', reason: `${attributes} sets attributes, which can shape the merge` };
     const plain = [`--attr-source=${git('hash-object', '-t', 'tree', devNull).trim()}`, '-c', `core.attributesFile=${devNull}`];
-    const merged = mergedTree(git, plain, reviewed.baseSha, reviewed.treeSha, head.baseSha);
+    // The merge settings a worker sharing the clone could write in its config, fixed for the merge.
+    const merge = ['-c', 'merge.default=text', '-c', 'merge.renormalize=false', '-c', 'merge.renames=true', '-c', 'merge.directoryRenames=conflict'];
+    const merged = mergedTree(git, [...plain, ...merge], reviewed.baseSha, reviewed.treeSha, head.baseSha);
     conflicts = merged.conflicts;
     files = git(...plain, ...DIFF, '--name-only', '-z', merged.tree, head.headSha, '--').split('\0').filter(Boolean).sort();
     if (!files.length && !conflicts.length) return { result: 'carry' };
+    // A path git prints with bytes no UTF-8 decodes reads as U+FFFD, so two such paths could pass for one.
+    if ([...files, ...conflicts].some((f) => f.includes('\uFFFD'))) return { result: 'review', reason: 'a changed path is no UTF-8' };
     raw = git(...plain, ...DIFF, '--raw', '-z', '--no-abbrev', merged.tree, head.headSha, '--').split('\0');
     own = numstat(git, plain, head.baseSha, head.headSha);
     before = numstat(git, plain, reviewed.baseSha, reviewed.treeSha);
