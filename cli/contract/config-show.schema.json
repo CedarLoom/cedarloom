@@ -1,0 +1,580 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/config-show.schema.json",
+  "title": "cedarloom config show --json",
+  "allOf": [
+    {
+      "type": "object",
+      "properties": {
+        "repo": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "agents": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "grades": {
+          "default": {},
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "model": {
+                      "type": "string"
+                    },
+                    "effort": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "model"
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "model": {
+                        "type": "string"
+                      },
+                      "effort": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "model"
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "models": {
+          "type": "object",
+          "properties": {
+            "build": {
+              "type": "object",
+              "properties": {
+                "candidates": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "agent": {
+                        "type": "string"
+                      },
+                      "model": {
+                        "type": "string"
+                      },
+                      "effort": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "agent",
+                      "model"
+                    ]
+                  }
+                },
+                "layer": {
+                  "type": "string",
+                  "enum": [
+                    "default",
+                    "user",
+                    "local",
+                    "project"
+                  ]
+                }
+              },
+              "required": [
+                "candidates",
+                "layer"
+              ]
+            },
+            "light": {
+              "type": "object",
+              "properties": {
+                "candidates": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "agent": {
+                        "type": "string"
+                      },
+                      "model": {
+                        "type": "string"
+                      },
+                      "effort": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "agent",
+                      "model"
+                    ]
+                  }
+                },
+                "layer": {
+                  "type": "string",
+                  "enum": [
+                    "default",
+                    "user",
+                    "local",
+                    "project"
+                  ]
+                }
+              },
+              "required": [
+                "candidates",
+                "layer"
+              ]
+            },
+            "review": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "candidates": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "agent": {
+                              "type": "string"
+                            },
+                            "model": {
+                              "type": "string"
+                            },
+                            "effort": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "agent",
+                            "model"
+                          ]
+                        }
+                      },
+                      "layer": {
+                        "type": "string",
+                        "enum": [
+                          "default",
+                          "user",
+                          "local",
+                          "project"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "candidates",
+                      "layer"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "command": {
+                        "type": "string"
+                      },
+                      "layer": {
+                        "type": "string",
+                        "enum": [
+                          "default",
+                          "user",
+                          "local",
+                          "project"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "command",
+                      "layer"
+                    ]
+                  }
+                ]
+              }
+            },
+            "judge": {
+              "type": "object",
+              "properties": {
+                "candidates": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "agent": {
+                        "type": "string"
+                      },
+                      "model": {
+                        "type": "string"
+                      },
+                      "effort": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "agent",
+                      "model"
+                    ]
+                  }
+                },
+                "layer": {
+                  "type": "string",
+                  "enum": [
+                    "default",
+                    "user",
+                    "local",
+                    "project"
+                  ]
+                }
+              },
+              "required": [
+                "candidates",
+                "layer"
+              ]
+            },
+            "improve": {
+              "type": "object",
+              "properties": {
+                "candidates": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "agent": {
+                        "type": "string"
+                      },
+                      "model": {
+                        "type": "string"
+                      },
+                      "effort": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "agent",
+                      "model"
+                    ]
+                  }
+                },
+                "layer": {
+                  "type": "string",
+                  "enum": [
+                    "default",
+                    "user",
+                    "local",
+                    "project"
+                  ]
+                }
+              },
+              "required": [
+                "candidates",
+                "layer"
+              ]
+            },
+            "analyze": {
+              "type": "object",
+              "properties": {
+                "candidates": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "agent": {
+                        "type": "string"
+                      },
+                      "model": {
+                        "type": "string"
+                      },
+                      "effort": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "agent",
+                      "model"
+                    ]
+                  }
+                },
+                "layer": {
+                  "type": "string",
+                  "enum": [
+                    "default",
+                    "user",
+                    "local",
+                    "project"
+                  ]
+                }
+              },
+              "required": [
+                "candidates",
+                "layer"
+              ]
+            }
+          },
+          "required": [
+            "build",
+            "light",
+            "review"
+          ]
+        },
+        "verifier": {
+          "type": "object",
+          "properties": {
+            "agent": {
+              "type": "string"
+            },
+            "model": {
+              "type": "string"
+            },
+            "effort": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "agent",
+            "model"
+          ]
+        },
+        "schedules": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "runs": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "time": {
+                    "type": "object",
+                    "properties": {
+                      "on": {
+                        "type": "boolean"
+                      },
+                      "at": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "on",
+                      "at"
+                    ]
+                  },
+                  "merges": {
+                    "type": "object",
+                    "properties": {
+                      "on": {
+                        "type": "boolean"
+                      },
+                      "count": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "on",
+                      "count"
+                    ]
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "time",
+                  "merges"
+                ]
+              }
+            }
+          },
+          "required": [
+            "enabled",
+            "runs"
+          ]
+        }
+      },
+      "required": [
+        "models",
+        "verifier",
+        "schedules"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "object",
+          "properties": {
+            "user": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "user"
+          ]
+        },
+        "featureDetails": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][A-Za-z]{0,31}$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "boolean"
+              },
+              "default": {
+                "type": "boolean"
+              },
+              "layer": {
+                "type": "string",
+                "enum": [
+                  "default",
+                  "user",
+                  "local",
+                  "project"
+                ]
+              },
+              "model": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "value",
+              "default",
+              "layer",
+              "model"
+            ]
+          }
+        },
+        "repo": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "files",
+        "featureDetails",
+        "repo"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "object",
+          "properties": {
+            "user": {
+              "type": "string"
+            },
+            "project": {
+              "type": "string"
+            }
+          }
+        },
+        "repo": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sources": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "enum": [
+              "default",
+              "user",
+              "local",
+              "project"
+            ]
+          }
+        }
+      },
+      "required": [
+        "files",
+        "repo",
+        "sources"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "app": {
+          "default": {
+            "stalePollMinutes": 10,
+            "failedTaskHours": 24,
+            "usageNearPoints": 5
+          },
+          "type": "object",
+          "properties": {
+            "stalePollMinutes": {
+              "default": 10,
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "failedTaskHours": {
+              "default": 24,
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "usageNearPoints": {
+              "default": 5,
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "properties": {
+        "ownerAsk": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    }
+  ]
+}

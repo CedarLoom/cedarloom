@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/list.schema.json",
+  "title": "cedarloom list --json",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "properties": {
+      "job": {
+        "type": "string"
+      },
+      "sessionProvider": {
+        "type": "string"
+      },
+      "repo": {
+        "type": "string"
+      },
+      "started": {
+        "type": "string"
+      },
+      "status": {
+        "type": "string"
+      },
+      "issue": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+      },
+      "pr": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+      },
+      "followUp": {
+        "type": "boolean",
+        "const": true
+      },
+      "alerts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "red": {},
+      "schedule": {
+        "type": "string"
+      },
+      "metrics": {
+        "type": "object",
+        "properties": {
+          "tokens": {
+            "type": "object",
+            "properties": {
+              "used": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "cap": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "used",
+              "cap"
+            ]
+          }
+        }
+      }
+    },
+    "required": [
+      "job",
+      "sessionProvider",
+      "repo",
+      "started",
+      "status"
+    ]
+  }
+}

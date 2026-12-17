@@ -1,0 +1,456 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/resources-since.schema.json",
+  "title": "cedarloom resources --json --since <window>",
+  "type": "object",
+  "properties": {
+    "at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+    },
+    "machine": {
+      "type": "object",
+      "properties": {
+        "totalBytes": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "usedBytes": {
+          "type": "number",
+          "minimum": 0
+        },
+        "compressedBytes": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "freeBytes": {
+          "type": "number",
+          "minimum": 0
+        },
+        "pressure": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "normal",
+                "warn",
+                "critical"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "load": {
+          "type": "number",
+          "minimum": 0
+        },
+        "cores": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "totalBytes",
+        "usedBytes",
+        "compressedBytes",
+        "pressure",
+        "load",
+        "cores"
+      ]
+    },
+    "holds": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "compressedBytes": {
+              "type": "number",
+              "minimum": 0
+            },
+            "freeBytes": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "compressedBytes",
+            "freeBytes"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "total": {
+      "type": "object",
+      "properties": {
+        "rssBytes": {
+          "type": "number",
+          "minimum": 0
+        },
+        "cpuPercent": {
+          "type": "number",
+          "minimum": 0
+        },
+        "processes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "rssBytes",
+        "cpuPercent",
+        "processes"
+      ]
+    },
+    "components": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "const": "workers"
+              },
+              "rssBytes": {
+                "type": "number",
+                "minimum": 0
+              },
+              "cpuPercent": {
+                "type": "number",
+                "minimum": 0
+              },
+              "processes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "children": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "job": {
+                      "type": "string"
+                    },
+                    "repo": {
+                      "type": "string"
+                    },
+                    "number": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "agent": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "model": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "started": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "rssBytes": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "cpuPercent": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "processes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "job",
+                    "repo",
+                    "number",
+                    "agent",
+                    "model",
+                    "started",
+                    "rssBytes",
+                    "cpuPercent",
+                    "processes"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "id",
+              "rssBytes",
+              "cpuPercent",
+              "processes",
+              "children"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "const": "watcher"
+              },
+              "rssBytes": {
+                "type": "number",
+                "minimum": 0
+              },
+              "cpuPercent": {
+                "type": "number",
+                "minimum": 0
+              },
+              "processes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "children": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "enum": [
+                        "supervisor",
+                        "run",
+                        "children"
+                      ]
+                    },
+                    "rssBytes": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "cpuPercent": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "processes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "rssBytes",
+                    "cpuPercent",
+                    "processes"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "id",
+              "rssBytes",
+              "cpuPercent",
+              "processes",
+              "children"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "enum": [
+                  "app",
+                  "other"
+                ]
+              },
+              "rssBytes": {
+                "type": "number",
+                "minimum": 0
+              },
+              "cpuPercent": {
+                "type": "number",
+                "minimum": 0
+              },
+              "processes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "id",
+              "rssBytes",
+              "cpuPercent",
+              "processes"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "const": "sandbox"
+              },
+              "rssBytes": {
+                "type": "number",
+                "minimum": 0
+              },
+              "cpuPercent": {
+                "type": "number",
+                "minimum": 0
+              },
+              "processes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "vmBytes": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "shared": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "rssBytes",
+              "cpuPercent",
+              "processes",
+              "vmBytes",
+              "shared"
+            ]
+          }
+        ]
+      }
+    },
+    "past": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "machine": {
+            "type": "object",
+            "properties": {
+              "usedBytes": {
+                "type": "number",
+                "minimum": 0
+              },
+              "compressedBytes": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "freeBytes": {
+                "type": "number",
+                "minimum": 0
+              },
+              "pressure": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "normal",
+                      "warn",
+                      "critical"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "usedBytes",
+              "pressure"
+            ]
+          },
+          "components": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "rssBytes": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "cpuPercent": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "rssBytes",
+                "cpuPercent"
+              ]
+            }
+          }
+        },
+        "required": [
+          "at",
+          "machine",
+          "components"
+        ]
+      }
+    }
+  },
+  "required": [
+    "at",
+    "machine",
+    "total",
+    "components",
+    "past"
+  ]
+}

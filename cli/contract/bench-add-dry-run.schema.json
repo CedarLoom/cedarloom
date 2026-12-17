@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/bench-add-dry-run.schema.json",
+  "title": "cedarloom bench add <issue> --dry-run --json",
+  "type": "object",
+  "properties": {
+    "file": {
+      "type": "string"
+    },
+    "task": {
+      "type": "object",
+      "properties": {
+        "successCriteria": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "successCriteria",
+        "tags"
+      ]
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "file",
+    "task",
+    "reason"
+  ]
+}

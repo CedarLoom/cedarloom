@@ -1,0 +1,176 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/config-schema.schema.json",
+  "title": "cedarloom config schema --json",
+  "type": "object",
+  "properties": {
+    "type": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "enum": {
+      "type": "array",
+      "items": {
+        "allOf": [
+          {},
+          {
+            "$ref": "#/$defs/JsonValue"
+          }
+        ]
+      }
+    },
+    "properties": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "$ref": "#"
+      }
+    },
+    "patternProperties": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "$ref": "#"
+      }
+    },
+    "items": {
+      "$ref": "#"
+    },
+    "default": {
+      "allOf": [
+        {},
+        {
+          "$ref": "#/$defs/JsonValue"
+        }
+      ]
+    },
+    "description": {
+      "type": "string"
+    },
+    "oneOf": {
+      "type": "array",
+      "items": {
+        "$ref": "#"
+      }
+    },
+    "anyOf": {
+      "type": "array",
+      "items": {
+        "$ref": "#"
+      }
+    },
+    "$ref": {
+      "type": "string"
+    },
+    "$defs": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "$ref": "#"
+      }
+    },
+    "x-scopes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "user",
+          "local",
+          "project"
+        ]
+      }
+    },
+    "x-effect": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "security",
+          "merging"
+        ]
+      }
+    },
+    "x-project": {
+      "$ref": "#"
+    },
+    "x-on-only": {
+      "type": "boolean"
+    },
+    "minimum": {
+      "type": "number"
+    },
+    "maximum": {
+      "type": "number"
+    },
+    "minLength": {
+      "type": "number"
+    },
+    "pattern": {
+      "type": "string"
+    }
+  },
+  "$defs": {
+    "JsonValue": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        },
+        {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "not": {
+              "const": "__proto__"
+            }
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "not": {
+            "required": [
+              "constructor"
+            ],
+            "properties": {
+              "constructor": {
+                "type": "object",
+                "required": [
+                  "prototype"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -8,6 +8,7 @@
     "cedarloom": "dist/cedarloom.mjs"
   },
   "files": [
+    "contract",
     "dist"
   ],
   "engines": {
