@@ -24,7 +24,7 @@ import { NETWORK } from '../providers/sandbox/container.mts';
 import { CONTAINER_SANDBOXES, SANDBOXES } from '../providers/sandbox/contract.mts';
 import { HOST_NAME } from '../providers/sandbox/srt.mts';
 import { HOSTED, names, originRepository, refusal, REPO_NAME, status, type Hosted } from './registry.mts';
-import { RULES, styleBody } from '../hooks/hook-config.mts';
+import { RULES, styleBody, withSharedRiskClasses } from '../hooks/hook-config.mts';
 import { roomOf, urgencyOf, type Usage } from '../watcher/account-usage.mts';
 import { onlyInLowerLevel } from '../watcher/model-pick.mts';
 import { CODEX_EFFORTS } from '../providers/agent/codex.mts';
@@ -1108,7 +1108,7 @@ function userErrors(doc: unknown): string[] {
   })];
 }
 
-// The errors of the user config's rules: { extra }, the absolute path of the organization's rules file.
+// The errors of rules in the user config or a repos section: { extra }, the absolute path of the organization's or that repository's rules file.
 function rulesErrors(rules: unknown): string[] {
   const bad = unknownKeys(rules, 'rules', ['extra']);
   if (bad.length || !isObject(rules)) return bad;
@@ -1317,11 +1317,11 @@ function rulesText(file: string, room: number): RulesLayer {
   return { file, text };
 }
 
-// The room in the session context for the rules files and their headings: the cap less the working rules and Write for the reader,
-// which the hook adds wherever Claude Code's settings select no output style.
+// The room in the session context for the rules files and their headings: the cap less the working rules as the hook adds them (with
+// the shared risk classes) and Write for the reader, which the hook adds wherever Claude Code's settings select no output style.
 function rulesRoom(): number {
   let room = CONTEXT_CAP - 1;
-  try { room -= readFileSync(RULES).length + 1 + Buffer.byteLength(styleBody()); } catch { /* the working rules hook warns of its own files */ }
+  try { room -= Buffer.byteLength(withSharedRiskClasses(readFileSync(RULES, 'utf8'))) + 1 + Buffer.byteLength(styleBody()); } catch { /* the working rules hook warns of its own files */ }
   return room;
 }
 
@@ -1347,16 +1347,25 @@ export function organizationRules(env: Env = process.env): RulesLayer {
   return file === undefined ? undefined : rulesText(file, rulesRoom() - Buffer.byteLength(ORGANIZATION_HEADING));
 }
 
-// The local layer: rules.extra of the user config's repos section for repo (owner/repo, matched without case, as the local config
-// is), for sessions in that repository alone. None without a repository, a user config, a section or the key; a user config that
-// cannot be read is the organization layer's error. Its room is what the working rules and the organization file leave.
-export function localRules(repo: string | undefined, env: Env = process.env): RulesLayer {
-  if (!repo) return undefined;
+// The local layer: rules.extra of the user config's repos section for the repository repo() names (owner/repo, matched without case,
+// as the local config is), for sessions in that repository alone. repo runs only where a section sets rules, so a session elsewhere
+// reads no git; a repo() that throws is this layer's error, as a section's rules may be the ones it keeps out. None without a
+// repository, a user config, a section or the key; a user config that cannot be read is the organization layer's error. Its room is
+// what the working rules and the organization file leave.
+export function localRules(repo: () => string | undefined, env: Env = process.env): RulesLayer {
   const user = userFile(env);
   const read = userRulesDoc(user);
   if (!read || 'error' in read || !isObject(read.doc) || !isObject(read.doc['repos'])) return undefined;
   const repos = read.doc['repos'];
-  const key = Object.keys(repos).find((k) => !k.startsWith('//') && k.toLowerCase() === repo.toLowerCase());
+  if (!Object.entries(repos).some(([k, entry]) => !k.startsWith('//') && isObject(entry) && entry['rules'] !== undefined)) return undefined;
+  let name: string | undefined;
+  try {
+    name = repo();
+  } catch (error) {
+    return { file: user, error: `the repository's origin could not be read, so its local rules file cannot be picked: ${(error as Error).message.split('\n')[0] ?? ''}` };
+  }
+  if (!name) return undefined;
+  const key = Object.keys(repos).find((k) => !k.startsWith('//') && k.toLowerCase() === name.toLowerCase());
   const entry = key === undefined ? undefined : repos[key];
   const rules = isObject(entry) ? entry['rules'] : undefined;
   if (rules === undefined) return undefined;
@@ -1374,7 +1383,7 @@ export function localRules(repo: string | undefined, env: Env = process.env): Ru
 // keeps it out; none with the rules feature off.
 function instructionLayers(features: Features, env: Env, repo: string | undefined): { name: string; file: string; error?: string }[] {
   if (!features.rules) return [];
-  const extra = ([['organization', organizationRules(env)], ['local', localRules(repo, env)]] as const).filter(([, layer]) => layer);
+  const extra = ([['organization', organizationRules(env)], ['local', localRules(() => repo, env)]] as const).filter(([, layer]) => layer);
   return [{ name: 'working rules', file: fileURLToPath(RULES) }, ...extra.map(([name, layer]) => ({ name, file: layer!.file, ...('error' in layer! ? { error: layer.error } : {}) }))];
 }
 
@@ -2356,7 +2365,7 @@ function configSchema(): Schema {
       ...Object.fromEntries(Object.keys(MONITOR).map((k) => [k, bool(`The monitor's ${k} switch.`, d.monitor[k as keyof Monitor])])),
     }, 'The monitor\'s switches and the mishap log\'s folder.'),
     kaizen: fields({ unusedFenceDays: whole(RANGE.unusedFenceDays, 'The days a flow point step runs without a hold before kaizen.mts --propose proposes its removal.', d.kaizen.unusedFenceDays) }, 'kaizen.mts\'s settings.'),
-    rules: fields({ extra: pattern(ABSOLUTE, 'The absolute path of the organization\'s rules file, added to each session.') }, 'The organization\'s rules.'),
+    rules: fields({ extra: pattern(ABSOLUTE, 'The absolute path of a rules file outside any clone: in the user config the organization\'s, added to each session; in a repos section that repository\'s local one, added to its sessions alone.') }, 'The organization\'s or a repository\'s local rules.'),
     ownerAsk: { enum: ['bypass'], description: 'bypass overrides every repository\'s ownerAsk level; a repository\'s level goes on its watch entry or in its project config.' },
     features: fields(Object.fromEntries(Object.entries(FEATURES).map(([name, f]) => [name, {
       ...bool(`The ${name} feature.`, f.default),

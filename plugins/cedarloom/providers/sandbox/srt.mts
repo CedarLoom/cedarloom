@@ -198,11 +198,20 @@ export const configFiles = (configHome: string) => {
   return config ? [{ real: config, at }, ...rulesIn(config)] : [];
 };
 export const configReads = (configHome: string) => configFiles(configHome).map((f) => f.real);
+// The rules files the user config names in its own folder, each once: the organization's (rules.extra) and each repository's local
+// one (repos[*].rules.extra), which the working rules hook adds in a sandboxed session too. The job names no owner/repo, so every
+// repository's local file is readable, as the user config that names them is.
 function rulesIn(config: string) {
-  let extra: unknown;
-  try { extra = (JSON.parse(readFileSync(config, 'utf8')) as { rules?: { extra?: unknown } } | null)?.rules?.extra; } catch { return []; }
-  const file = typeof extra === 'string' ? real(extra) : null;
-  return file && within(file, dirname(config)) ? [{ real: file, at: extra as string }] : [];
+  type Rules = { rules?: { extra?: unknown } } | null;
+  let doc: (Rules & { repos?: Record<string, Rules> }) | null;
+  try { doc = JSON.parse(readFileSync(config, 'utf8')) as typeof doc; } catch { return []; }
+  const named = [doc?.rules?.extra, ...Object.values(doc?.repos && typeof doc.repos === 'object' ? doc.repos : {}).map((r) => r?.rules?.extra)];
+  const found = new Map<string, string>();
+  for (const extra of named) {
+    const file = typeof extra === 'string' ? real(extra) : null;
+    if (file && within(file, dirname(config)) && !found.has(file)) found.set(file, extra as string);
+  }
+  return [...found].map(([file, at]) => ({ real: file, at }));
 }
 
 // GIT_CONFIG_COUNT, GIT_CONFIG_KEY_<n> and GIT_CONFIG_VALUE_<n> for pairs: they outrank every config file and its includes.

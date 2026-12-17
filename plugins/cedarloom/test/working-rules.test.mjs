@@ -124,13 +124,13 @@ test('working rules hook: an organization rules file that is missing or too long
   }
 });
 
-// A user config whose repos section for acme/app names a local rules file with text when given, and a git repository whose origin is origin.
+// A user config whose repos section for Acme/App (matched without case) names a local rules file with text when given, and a git repository whose origin is origin.
 const local = (text, origin) => {
   const home = mkdtempSync(join(tmpdir(), 'working-rules-local-'));
   mkdirSync(join(home, 'cedarloom'));
   const file = join(home, 'app-rules.md');
   if (text !== undefined) writeFileSync(file, text);
-  writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ repos: { 'acme/app': { rules: { extra: file } } } }));
+  writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ repos: { 'Acme/App': { rules: { extra: file } } } }));
   const repo = mkdtempSync(join(tmpdir(), 'working-rules-repo-'));
   for (const args of [['init', '--quiet'], ['remote', 'add', 'origin', origin]]) assert.equal(spawnSync('git', ['-C', repo, ...args]).status, 0);
   const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ ...SESSION, cwd: repo }), cwd: repo, env: { ...ENV, XDG_CONFIG_HOME: home }, encoding: 'utf8' });

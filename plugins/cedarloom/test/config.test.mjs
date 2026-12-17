@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { buildFor, configFacts, localRules, modelLine, pickReviewer, resolveConfig } from '../core/config.mts';
+import { buildFor, configFacts, modelLine, pickReviewer, resolveConfig } from '../core/config.mts';
 
 const script = fileURLToPath(new URL('../core/config.mts', import.meta.url));
 
@@ -300,8 +300,6 @@ test('config: a file is refused for a key outside the model roles, a value off t
     [{ user: { startLabel: 'ready', models: {} } }, /cedarloom\.json: startLabel: unknown key, expected one of \$schema, models, monitor, repos/],
     [{ user: { repos: { 'owner/repo': { monitor: {} } } } }, /repos\["owner\/repo"\]\.monitor: unknown key, expected one of models/],
     [{ user: { monitor: { scripts: 'yes' } } }, /monitor\.scripts: must be true or false/],
-    [{ project: { rules: { extra: '/etc/org-rules.md' } } }, /cedarloom\.json: rules: user config only, set it there/],
-    [{ user: { repos: { 'owner/repo': { rules: { extra: '/etc/org-rules.md' } } } } }, /repos\["owner\/repo"\]\.rules: unknown key/],
     [{ user: { rules: { extra: 'org-rules.md' } } }, /rules\.extra: must be the absolute path of a rules file/],
     [{ user: { repos: { 'owner/repo': { models: { review: [pair('opus', 'top')] } } } } }, /repos\["owner\/repo"\]\.models\.review\[0\]\[0\]\.effort: must be one of/],
     [{ user: { repos: { 'https://github.com/owner/repo': {} } } }, /repos\["https:\/\/github\.com\/owner\/repo"\]: must name a repository as owner\/repo/],
@@ -355,17 +353,6 @@ test('config: rules.extra in a repos section is that repository\'s local rules f
   assert.doesNotThrow(() => resolveConfig({ ...at, repo: 'owner/repo' }));
   assert.throws(() => resolveConfig(setup({ project: { rules: { extra: '/etc/acme/repo-rules.md' } } })), /cedarloom\.json: rules: set it in the user or local config/);
   assert.throws(() => resolveConfig(setup({ user: { repos: { 'owner/repo': { rules: { extra: 'repo-rules.md' } } } } })), /repos\["owner\/repo"\]\.rules\.extra: must be the absolute path of a rules file/);
-});
-
-test('config: localRules reads the local rules file of the repository named, ignoring case, and none for another', () => {
-  const home = mkdtempSync(join(tmpdir(), 'config-local-rules-'));
-  const file = join(home, 'repo-rules.md');
-  writeFileSync(file, 'Local rule: run the e2e suite before a push.\n');
-  const { env } = setup({ user: { repos: { 'Owner/Repo': { rules: { extra: file } }, 'owner/other': { rules: { extra: join(home, 'missing.md') } } } } });
-  assert.deepEqual(localRules('owner/repo', env), { file, text: 'Local rule: run the e2e suite before a push.\n' });
-  assert.equal(localRules('owner/elsewhere', env), undefined);
-  assert.equal(localRules(undefined, env), undefined);
-  assert.match(localRules('owner/other', env).error, /missing\.md: cannot be read: ENOENT/);
 });
 
 test('config: dispatchWorkflows adds up over the user and local config; a project config or a path is refused', () => {

@@ -8,8 +8,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadRiskClasses } from '../core/skills.mts';
-import { hookConfig, RULES, STYLE, styleBody } from './hook-config.mts';
+import { hookConfig, RULES, STYLE, styleBody, withSharedRiskClasses } from './hook-config.mts';
 
 const { hook_event_name: event, agent_type: agent, cwd } = JSON.parse(readFileSync(0, 'utf8'));
 const subagent = event === 'SubagentStart';
@@ -37,16 +36,6 @@ function styleSelected(): boolean {
 const loaded = await hookConfig('working rules');
 // A config that cannot load leaves the rules on, their default, so an unattended worker keeps them.
 if (!('warning' in loaded) && !loaded.settings.features.rules) process.exit(0);
-
-// Replaces ## Classify the risk in global.md with the canonical classes and escalation rules from @cedarloom/skills when installed.
-function withSharedRiskClasses(rules: string): string {
-  const shared = loadRiskClasses();
-  if (!shared) return rules;
-  const trimmed = shared.text.replace(/^# .*\r?\n+/, '').split(/^## Care by class\b/m)[0]?.trim();
-  if (!trimmed) return rules;
-  const body = trimmed.replace(/^## /gm, '### ');
-  return rules.replace(/^## Classify the risk\r?\n[\s\S]*?(?=\r?\n## )/m, () => `## Classify the risk\n\n${body}\n`);
-}
 
 // The rules as context, and a warning shown to the user when the config or the rules file cannot be read, so the session still starts.
 // The session start already showed a config warning, so a subagent start does not repeat it.
@@ -78,11 +67,9 @@ if (loaded.notice && !subagent) context.push(loaded.notice);
 // file's path, to do no work.
 const { config } = loaded;
 if (config && !subagent) {
-  let repo: string | undefined;
-  try { repo = config.originRepo(cwd || '.'); } catch { /* no origin git can read: no local layer */ }
   const layers = [
     { layer: config.organizationRules(), heading: config.ORGANIZATION_HEADING, what: 'organization rules file (rules.extra)', key: 'rules.extra' },
-    { layer: config.localRules(repo), heading: config.LOCAL_HEADING, what: 'local rules file of this repository (repos section, rules.extra)', key: `rules.extra in the repos section of ${repo ?? 'this repository'}` },
+    { layer: config.localRules(() => config.originRepo(cwd || '.')), heading: config.LOCAL_HEADING, what: 'local rules file of this repository (rules.extra of its repos section)', key: "rules.extra of this repository's repos section" },
   ];
   for (const { layer, heading, what, key } of layers) {
     if (layer && 'error' in layer) {

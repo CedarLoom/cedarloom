@@ -702,12 +702,13 @@ test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\
   for (const file of [gh, cli]) writeFileSync(file, '#!/bin/sh\n', { mode: 0o755 });
   const other = realpathSync(mkdtempSync(join(tmpdir(), 'plugin-')));
   const host = { PATH: join(root, 'tools'), LANG: 'C.UTF-8', TERM: 'xterm', GH_TOKEN: 'gh', GITHUB_TOKEN: 'gh', SSH_AUTH_SOCK: '/tmp/agent', AWS_SECRET_ACCESS_KEY: 'k', SOME_HOST_VAR: 'x', CLAUDE_CODE_OAUTH_TOKEN: 'oauth', COMPOSE_PROJECT_NAME: 'p', NODE_OPTIONS: '--inspect' };
-  // A user config whose organization rules file lies beside it, in the config folder.
+  // A user config whose organization rules file and a repository's local rules file lie beside it, in the config folder.
   const configHome = join(root, 'config');
-  const config = join(configHome, 'cedarloom', 'cedarloom.json'), rules = join(configHome, 'cedarloom', 'organization.md');
+  const config = join(configHome, 'cedarloom', 'cedarloom.json'), rules = join(configHome, 'cedarloom', 'organization.md'), local = join(configHome, 'cedarloom', 'acme-app.md');
   mkdirSync(join(configHome, 'cedarloom'), { recursive: true });
   writeFileSync(rules, '# Rules\n');
-  writeFileSync(config, JSON.stringify({ rules: { extra: rules } }));
+  writeFileSync(local, '# Local\n');
+  writeFileSync(config, JSON.stringify({ rules: { extra: rules }, repos: { 'acme/app': { rules: { extra: local } } } }));
   const job = { dir, worktree, plugin: PLUGIN, plugins: [other], read: [], configHome, domains: ['models.example.com'], program: fake.cli, git: { gh, name: 'Owner Name', email: 'owner@example.com' } };
   assert.throws(() => srt.wrap({ file: cli, args: [], env: host }, job), /needs its Claude token/);
   // srt by its link, which a change of the link would send elsewhere, and no srt at all.
@@ -733,7 +734,7 @@ test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\
   assert.equal(mode, 0o600);
   const secrets = ['.ssh', '.config/gh', '.config/glab-cli', '.config/tea', '.config/gt', '.config/gitea', '.config/gitea-cli', '.config/forgejo-cli', '.local/share/forgejo-cli', '.azure', '.codex', '.claude', '.gnupg', '.aws', '.kube', '.docker', '.colima', '.lima', '.rd', '.local/share/containers', '.config/containers', ...(MAC ? ['Library/Keychains', 'Library/Application Support/glab-cli', 'Library/Application Support/tea', 'Library/Application Support/gt', 'Library/Application Support/gitea', 'Library/Application Support/gitea-cli', 'Library/Application Support/forgejo-cli', 'Library/Application Support/Cyborus.forgejo-cli', '.orbstack'] : ['.local/share/keyrings', '.password-store'])];
   const own = [join(dir, 'signing', 'key'), worktree, home, tmp, join(dir, 'bin'), join(dir, 'job.json'), join(dir, 'settings.json')];
-  const beside = [PLUGIN, other, config, rules, join(root, 'tools'), dirname(realpathSync(process.execPath))];
+  const beside = [PLUGIN, other, config, rules, local, join(root, 'tools'), dirname(realpathSync(process.execPath))];
   assert.deepEqual(settings, {
     network: { allowedDomains: ['models.example.com'], deniedDomains: [], strictAllowlist: true },
     filesystem: {
