@@ -13,7 +13,7 @@ import { size } from '../skills/workflow/scripts/text.mts';
 import { areasOf, scopeRoom, sessionOf } from './order.mts';
 import { isColabCandidate, planColabRoutine, type AnyCandidate } from './colab-routing.mts';
 import { criticalIssue, filesOf, issueRisk, paths, pick, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
-import { fenced, type Pr } from './watch.mts';
+import { fenced, reviewAfterOf, type Pr } from './watch.mts';
 import { addLabel, type Config, dropLabel, key, labelsOf, live, log, message, note, noteHeld, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repositoryOf, type Role, sameLabel, trackerOf, WORKER, writeJson } from './common.mts';
 import { admitted, areaScopes, hostRoom, queue, QUEUE_READ, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
 import { headOf, RETRY, RETRY_BRANCH, retryPost, toOwner, withBot } from './ends.mts';
@@ -234,6 +234,8 @@ export function pollIssues(repo: string, clone: () => string, base: string, head
       const freshRisky = freshRisk === 'critical';
       const freshLevelBuild = cfg.models.levels?.build[freshRisk] ?? build;
       const freshOwn = freshRisky || retry ? freshLevelBuild : buildFor(freshLevelBuild, size(item.body));
+      // The review follow-up reviews the pull request at the issue's class once green, so the worker skips its own review there.
+      const reviewAfter = reviewAfterOf(freshRisk, cfg);
       const effectiveRole: Role = { build: freshOwn, risk: freshRisk, session: repoSession, ...(freshRisky ? { critical: true } : {}), ...(retry ? { retry: true } : {}) };
       const candidateRoom = freshRisk === risk ? now : (freshRisky || retry ? hostRoom : admitted)(poll, effectiveRole);
       if (!candidateRoom.fits) {
@@ -245,7 +247,7 @@ export function pollIssues(repo: string, clone: () => string, base: string, head
       const pushed = retriedBranch(comments, poll.self ?? '', n);
       const kept = pushed !== undefined && headOf({ repo, branch: pushed }) !== null ? pushed : undefined;
       // Verify trust/brief before provisioning any Colab GPU session so untrusted issues never start a VM.
-      const trustedBrief = workerBrief({ repo, number: n, title: item.title, labels: item.labels.map((l) => l.name), base, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8'), kept, facts: '' });
+      const trustedBrief = workerBrief({ repo, number: n, title: item.title, labels: item.labels.map((l) => l.name), base, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8'), kept, facts: '', reviewAfter });
       if (!trustedBrief) {
         if (appPending(item)) {
           poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
@@ -262,7 +264,7 @@ export function pollIssues(repo: string, clone: () => string, base: string, head
         poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
         return hold(`not picked: it waits for room under the worker cap`);
       }
-      const brief = workerBrief({ repo, number: n, title: item.title, labels: item.labels.map((l) => l.name), base, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8'), kept, facts: factsOf(cfg, resolvedNow) });
+      const brief = workerBrief({ repo, number: n, title: item.title, labels: item.labels.map((l) => l.name), base, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8'), kept, facts: factsOf(cfg, resolvedNow), reviewAfter });
       if (!brief) return hold(`not started: ${bodyToOwner(repo, n, item, ready, issue.queued !== undefined)}`, null);
       // Else the issue's branch, continued where an earlier worker pushed it; a new branch starts from the default branch.
       const fresh = kept === undefined && headOf({ repo, branch: brief.branch }) === null;

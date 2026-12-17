@@ -22,7 +22,7 @@ import {
   type Stats,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join, sep } from 'node:path';
+import { basename, dirname, join, sep } from 'node:path';
 import { RISKS, type Risk } from './flow.mts';
 import { withLock } from './lock.mts';
 import { REPO_NAME } from './registry.mts';
@@ -1478,6 +1478,24 @@ export function recordArtifact(
     );
     return { event: event as Extract<JournalEvent, { event: 'artifact.recorded' }>, artifactPath: dest };
   }, opts.lockWaitMs ?? DEFAULT_LOCK_WAIT_MS);
+}
+
+// readArtifact's refusal of an artifact: an unknown run or id, a file that is gone, a link or not a regular file, or one whose size or
+// digest is not the recorded one.
+export class ArtifactRefused extends Error {}
+// The bytes of the artifact the run's journal records under id, read from the run's artifacts folder without following a link; throws
+// ArtifactRefused, or another error where the journal or folder cannot be read.
+export function readArtifact(runId: string, id: string, opts: Pick<JournalOptions, 'env'> = {}): Buffer {
+  const { events } = readJournal(runId, opts);
+  if (!events.length) throw new ArtifactRefused(`run ${runId}: not found`);
+  const artifact = reduceRun(runId, events).artifacts.find((a) => a.id === id);
+  if (!artifact) throw new ArtifactRefused(`run ${runId}: no artifact ${id}`);
+  const dir = assertContainedDir(runsRoot(opts.env), [runId, 'artifacts'], false);
+  const file = dir === null ? null : join(dir, basename(artifact.path));
+  if (file === null || !lstatSync(file, { throwIfNoEntry: false })?.isFile()) throw new ArtifactRefused(`run ${runId}: artifact ${id} is gone, a link or not a regular file`);
+  const { buf } = readBoundedRegularFile(file, MAX_ARTIFACT_BYTES);
+  if (buf.length !== artifact.bytes || createHash('sha256').update(buf).digest('hex') !== artifact.sha256) throw new ArtifactRefused(`run ${runId}: artifact ${id} changed since it was recorded`);
+  return buf;
 }
 
 // Returns the normalized task keys governed by a run's active claim, falling back to run.taskKeys when claim.taskKeys is empty.
