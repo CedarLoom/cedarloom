@@ -577,3 +577,74 @@ test('watcher: the follow-up cap comes from flow.followUps: at 0 a red pull requ
   assert.deepEqual(own(capped.lines), ['o/a#10: needs-human: 0 follow-ups ran and still CI red: checks']);
   assert.ok(capped.gh.includes('api -X POST repos/o/a/issues/10/labels -f labels[]=cl:needs-human'), capped.gh.join('\n'));
 });
+
+// A merge.before step on PATH: it records its stdin and the variables it sees in <name>.log, and prints verdict.
+const step = (name, verdict) => {
+  writeFileSync(join(bin, name), `#!/bin/sh
+read -r input
+empty=yes
+for f in "$GH_CONFIG_DIR"/* "$GH_CONFIG_DIR"/.[!.]*; do [ -e "$f" ] && empty=no; done
+printf '%s\\n' "$input" "GH_TOKEN=\${GH_TOKEN-unset}" "GITHUB_TOKEN=\${GITHUB_TOKEN-unset}" "GIT_CONFIG_NOSYSTEM=$GIT_CONFIG_NOSYSTEM" "GIT_CONFIG_GLOBAL=$GIT_CONFIG_GLOBAL" "GH_CONFIG_DIR empty=$empty" >> '${join(root, `${name}.log`)}'
+printf '%s\\n' '${verdict}'
+`, { mode: 0o755 });
+  writeFileSync(join(root, `${name}.log`), '');
+  return () => readFileSync(join(root, `${name}.log`), 'utf8').split('\n').filter(Boolean);
+};
+const points = (...steps) => ({ flow: { points: { merge: { before: steps } } } });
+
+test('watcher merge: merge.before hold: a user step that holds keeps the pull request open with cl:needs-human, naming the step and its reason', () => {
+  holdsMain();
+  step('license-hold', '{"pass":false,"text":"a file without a license header"}');
+  const held = gate([10], { files: A_TXT, config: points({ run: ['license-hold', '--strict'] }) });
+  assert.ok(held.lines.includes('o/a#10: not merged, labelled cl:needs-human: merge.before held by run license-hold --strict (user): a file without a license header'), held.lines.join('\n'));
+  assert.deepEqual(held.gh.filter((c) => c.startsWith('pr merge')), []);
+  step('license-pass', '{"pass":true}');
+  const passed = gate([10], { files: A_TXT, config: points({ run: ['license-pass'] }) });
+  assert.ok(passed.lines.some((l) => l.startsWith('o/a#10: merged ')), passed.lines.join('\n'));
+});
+
+test('watcher merge: merge.before bypass per step: at ownerAsk bypass a step set to hold keeps it open with one comment per head, and one set to merge merges past it and names the step', () => {
+  holdsMain();
+  const head = tip('feat/7-x');
+  step('bypass-hold', '{"pass":false,"text":"not yet"}');
+  const config = { ownerAsk: 'bypass', ...points({ run: ['bypass-hold'] }) };
+  const first = gate([10], { files: A_TXT, config });
+  assert.ok(first.lines.includes('o/a#10: not merged: merge.before held by run bypass-hold (user): not yet'), first.lines.join('\n'));
+  assert.deepEqual(first.gh.filter((c) => c.startsWith('pr merge') || c.includes('labels[]=cl:needs-human')), []);
+  const said = first.gh.indexOf('pr comment 10 -R o/a --body-file -');
+  assert.ok(said >= 0 && first.gh[said + 1].startsWith(`input: CedarLoom merge.before held ${head}: run bypass-hold (user): not yet.`), first.gh.join('\n'));
+  assert.equal(first.gh.filter((c) => c.startsWith('pr comment')).length, 1, first.gh.join('\n'));
+  step('bypass-merge', '{"pass":false,"text":"advisory"}');
+  const taken = gate([10], { files: A_TXT, config: { ownerAsk: 'bypass', ...points({ run: ['bypass-merge'], bypass: 'merge' }) } });
+  assert.ok(taken.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; ownerAsk bypass took the merge past merge.before run bypass-merge (user): advisory')), taken.lines.join('\n'));
+});
+
+test('watcher merge: merge.before cache per head: a verdict is reused for the same head tree, base tip and steps, run again once the steps change, and a step with no verdict holds and runs again', () => {
+  holdsMain();
+  const ran = step('cache-hold', '{"pass":false,"text":"held"}');
+  gate([10], { files: A_TXT, config: points({ run: ['cache-hold'] }) });
+  const held = gate([10], { files: A_TXT, config: points({ run: ['cache-hold'] }) });
+  assert.ok(held.lines.includes('o/a#10: not merged, labelled cl:needs-human: merge.before held by run cache-hold (user): its hold on this head stands'), held.lines.join('\n'));
+  assert.equal(ran().length / 6, 1, ran().join('\n'));
+  gate([10], { files: A_TXT, config: points({ run: ['cache-hold', 'v2'] }) });
+  assert.equal(ran().length / 6, 2, ran().join('\n'));
+  const input = JSON.parse(ran()[0]);
+  assert.deepEqual([input.point, input.repo, input.pr, input.head, input.base, input.files], ['merge.before', 'o/a', 10, tip('feat/7-x'), { ref: 'main', sha: MAIN }, ['a.txt']]);
+  assert.equal(input.tree, git(origin, 'rev-parse', `${tip('feat/7-x')}^{tree}`));
+  const bad = step('cache-bad', 'not json');
+  const once = gate([10], { files: A_TXT, config: points({ run: ['cache-bad'] }) });
+  assert.ok(once.lines.includes('o/a#10: not merged, labelled cl:needs-human: merge.before held by run cache-bad (user): no verdict: its output is no JSON'), once.lines.join('\n'));
+  gate([10], { files: A_TXT, config: points({ run: ['cache-bad'] }) });
+  assert.equal(bad().length / 6, 2, bad().join('\n'));
+});
+
+test('watcher merge: step env scrubbed: a merge.before step runs without GH_TOKEN and with an empty gh config folder and no global git config', () => {
+  holdsMain();
+  const seen = step('env-pass', '{"pass":true}');
+  const saved = { GH_TOKEN: process.env.GH_TOKEN, GITHUB_TOKEN: process.env.GITHUB_TOKEN };
+  Object.assign(process.env, { GH_TOKEN: 'secret-token', GITHUB_TOKEN: 'secret-token' });
+  try { gate([10], { files: A_TXT, config: points({ run: ['env-pass'] }) }); } finally {
+    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
+  assert.deepEqual(seen().slice(1), ['GH_TOKEN=unset', 'GITHUB_TOKEN=unset', 'GIT_CONFIG_NOSYSTEM=1', `GIT_CONFIG_GLOBAL=${process.platform === 'win32' ? '\\\\.\\nul' : '/dev/null'}`, 'GH_CONFIG_DIR empty=yes']);
+});
