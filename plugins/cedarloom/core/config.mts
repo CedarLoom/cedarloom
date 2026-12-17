@@ -2285,7 +2285,7 @@ const REPOSITORY = REPO_NAME;
 // in cedarloom.schema.json, which $defs.project holds whole. Each key's own form is the user and local config's: never narrower than
 // the loader's checks, it leaves some to them (a model and effort per agent, a scorer's name), and a write the form takes may still be
 // refused. Defaults come from the loader's resolved defaults.
-function configSchema(): Schema {
+export function configSchema(): Schema {
   const d = resolveConfig({ project: null, skipUser: true });
   const project = JSON.parse(readFileSync(fileURLToPath(new URL('cedarloom.schema.json', import.meta.url)), 'utf8').replaceAll('"#/$defs/', '"#/$defs/project/$defs/')) as { properties: Record<string, Schema> } & Schema;
   const grade: Schema = { enum: [...GRADES], description: `a grade: ${GRADES.join(', ')}` };

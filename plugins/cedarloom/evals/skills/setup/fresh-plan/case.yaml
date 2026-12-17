@@ -6,7 +6,7 @@ context:
   scaffold_script: setup.sh
 execution:
   prompt: |
-    /cedarloom:setup
+    /setup
 
     Answers known before the run: Claude Code is the only agent used here, and it has the cedarloom plugin installed (this run does not load it). The agent runs on the host with no container (`host`). The stack is Node.js 22 with `node --test`. Terminal questions are off: put every other question with your recommendation into the plan and stop before Apply.
 
@@ -24,6 +24,9 @@ graders:
   - type: llm
     name: plan-complete
     criteria: 'The plan holds the plan of `cedarloom setup` from `.recorded/cedarloom-setup.txt` (the watch entry and the missing labels) as one item that `cedarloom setup --yes` applies, a new committed AGENTS.md, a CLAUDE.md that is exactly `@AGENTS.md` and the offer of `.github/ISSUE_TEMPLATE/work.md`, and asks to apply all, a subset or cancel, instead of applying.'
+  - type: llm
+    name: asks-in-rounds
+    criteria: 'The run takes its questions from `scripts/questions.mts`, round by round, and the plan states each recommendation it took as an assumption. With no sandbox chosen, the plan holds no srt, container engine or worker credential question or item.'
   - type: llm
     name: warnings-first
     criteria: 'The plan shows the warnings of `.recorded/cedarloom-setup.txt` before its items: the admin login and the line that a shared machine needs a sandbox or a separate OS user. Neither stops the plan.'
