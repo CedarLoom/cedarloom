@@ -14,7 +14,7 @@ import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { extname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveConfig } from '../../../core/config.mts';
-import { hookFreeGit } from '../../../core/git.mts';
+import { branchDiffs, hookFreeGit } from '../../../core/git.mts';
 import { help } from '../../../core/help.mts';
 import { ownerOnly, unsafe } from '../../../watcher/merge-checks.mjs';
 import { escaped, OWNER_ONLY, OWNER_ONLY_NAMES } from '../../../watcher/policy.mjs';
@@ -83,7 +83,7 @@ function main(args: string[]): number {
   // Each file the branch changes against base, committed, staged or in the working tree, with the first reason its kind gives.
   const why = new Map<string, string | null>();
   const note = (path: string, reason: string | null) => { if (!why.get(path)) why.set(path, reason); };
-  for (const range of [[base, 'HEAD'], ['--cached', base], [base]]) {
+  for (const range of branchDiffs(base)) {
     // Every submodule and every file as stored: no ignore setting or diff driver of the checkout hides one.
     const raw = git('diff', '--raw', '-z', '--no-renames', '--no-ext-diff', '--no-textconv', '--ignore-submodules=none', ...range).split('\0');
     for (let i = 0; i + 1 < raw.length; i += 2) {
