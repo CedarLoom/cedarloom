@@ -12,7 +12,7 @@ import { executable } from '../../core/git.mts';
 import { PROVIDER_ENV } from '../../watcher/policy.mjs';
 import type { SandboxJob, SandboxProvider, Tokens } from './contract.mts';
 
-const { basename, dirname, join } = posix;
+const { basename, dirname, isAbsolute, join, normalize } = posix;
 
 // The one srt release CedarLoom runs, and how to install it.
 const SRT_VERSION = '0.0.83';
@@ -189,20 +189,33 @@ function reachOf(env: NodeJS.ProcessEnv, programs: string[], home: string, out: 
   return { read: [...new Set(read)], entries };
 }
 
-// The user config's file under configHome, and the organization's rules file it names (rules.extra) when that lies in the config's own
-// folder, each as its real file and the path the worker opens it at: the working rules hook reads it inside, and stops the session's
-// work without it. None when there is no user config.
+// The user config's file under configHome, and the rules files it names that lie in the config's own folder (rulesIn), each as its
+// real file and the path the worker opens it at: the working rules hook reads them inside, and stops the session's work without one.
+// None when there is no user config.
 export const configFiles = (configHome: string) => {
   const at = join(configHome, 'cedarloom', 'cedarloom.json');
   const config = real(at);
-  return config ? [{ real: config, at }, ...rulesIn(config)] : [];
+  return config ? [{ real: config, at }, ...rulesIn(config, at)] : [];
 };
 export const configReads = (configHome: string) => configFiles(configHome).map((f) => f.real);
-function rulesIn(config: string) {
-  let extra: unknown;
-  try { extra = (JSON.parse(readFileSync(config, 'utf8')) as { rules?: { extra?: unknown } } | null)?.rules?.extra; } catch { return []; }
-  const file = typeof extra === 'string' ? real(extra) : null;
-  return file && within(file, dirname(config)) ? [{ real: file, at: extra as string }] : [];
+// The rules files the user config names in its own folder, each absolute path once as normalized (a container refuses two mounts at
+// one target) and none at the config's own path at: the organization's
+// (rules.extra) and each repository's local one (rules.extra of a repos section but a // comment key), which the working rules hook
+// adds in a sandboxed session too. Keyed on the path the config writes, as a container mounts each file there. The job names no
+// owner/repo, so every repository's local file is readable, as the user config that names them is.
+function rulesIn(config: string, at: string) {
+  type Rules = { rules?: { extra?: unknown } } | null;
+  let doc: (Rules & { repos?: unknown }) | null;
+  try { doc = JSON.parse(readFileSync(config, 'utf8')) as typeof doc; } catch { return []; }
+  const repos = doc?.repos && typeof doc.repos === 'object' && !Array.isArray(doc.repos) ? Object.entries(doc.repos as Record<string, Rules>) : [];
+  const named = [doc?.rules?.extra, ...repos.filter(([key]) => !key.startsWith('//')).map(([, r]) => r?.rules?.extra)];
+  const found = new Map<string, string>();
+  for (const extra of named) {
+    const path = typeof extra === 'string' && isAbsolute(extra) ? normalize(extra) : null;
+    const file = path && path !== at ? real(path) : null;
+    if (path && file && within(file, dirname(config)) && !found.has(path)) found.set(path, file);
+  }
+  return [...found].map(([path, file]) => ({ real: file, at: path }));
 }
 
 // GIT_CONFIG_COUNT, GIT_CONFIG_KEY_<n> and GIT_CONFIG_VALUE_<n> for pairs: they outrank every config file and its includes.
