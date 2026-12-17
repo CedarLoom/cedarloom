@@ -132,7 +132,7 @@ test('opencode shim: registers @cedarloom/skills bundle alongside own skills and
     } finally {
       process.stderr.write = origWrite;
     }
-    assert.match(stderr, /@cedarloom\/skills@0\.1\.0 is not installed/);
+    assert.match(stderr, /@cedarloom\/skills@0\.2\.0 is not installed/);
   } finally {
     if (prevDir === undefined) delete process.env.CEDARLOOM_SKILLS_DIR;
     else process.env.CEDARLOOM_SKILLS_DIR = prevDir;
