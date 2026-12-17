@@ -565,10 +565,8 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   if (red !== null && !poll.red.get(repo.toLowerCase())?.fixed && !poll.jobs.some((j) => ofRepo(j) && j.red === red)) {
     try { adoptedRed = fixRed(repo, base, red, clone, cfg.models.build, paused, prs, owners, poll); } catch (e) { noteHeld(poll, `${repo} ${base}`, `red at ${red.slice(0, 7)}, merges held, fix not started: ${message(e)}`, 'merges', 'error'); }
   }
-  // The repository's red fix jobs: their branches merge past a red default branch (decide) only while it is red, and each one's pull
-  // request that merges at bypass is recorded as a red fix, red or not by then: its worker took no needs-human for a critical fix.
-  const redJobs = poll.jobs.filter((j) => ofRepo(j) && j.red !== undefined);
-  const redFixes = red === null ? [] : redJobs.map((j) => j.branch);
+  // The branches of the repository's red fix jobs, which merge past a red default branch (decide) only while it is red.
+  const redFixes = red === null ? [] : poll.jobs.filter((j) => ofRepo(j) && j.red !== undefined).map((j) => j.branch);
 
   // Each base branch's signature rule, read once per poll and only for a pull request that GitHub blocks or a follow-up.
   const signed = new Map<string, boolean>();
@@ -784,14 +782,13 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           const landed = landedFiles(repo, pr, tip);
           const links = typeof landed === 'string' ? landed : baseLinks(repo, tip);
           const files = typeof links === 'string' ? links : landed;
-          const hold = mergeHold(files, typeof links === 'string' ? [] : links, cfg.sensitivePaths, cfg.ownerAsk ?? 'strict');
-          // The fix of a red default branch keeps its own rule (a critical one goes to the owner below bypass): no grade holds the branch red.
-          const red = d.fix === true || redJobs.some((j) => j.pr === pr.number);
-          const graded = hold.owner === null && d.fix !== true ? mergeGrade(repo, pr, poll.jobs, poll.self ?? '') : null;
+          const hold = mergeHold(files, typeof links === 'string' ? [] : links, cfg.sensitivePaths, cfg.ownerAsk ?? 'strict', d.pass === true);
+          // No grade holds the default branch red for its own fix; a fix the owner must merge is named as the fix, and its notice says so at once.
+          const graded = hold.owner === null && d.fix !== 'own' ? mergeGrade(repo, pr, poll.jobs, poll.self ?? '') : null;
           const why = graded ? `merge grade ${graded.grade}${graded.reasons.length ? ` (${graded.reasons.join('; ')})` : ''}` : '';
           if (hold.owner !== null) {
-            line = `not merged, labelled ${names.needsHuman}: ${hold.owner}`;
-            ownerTakes(pr, line, 'owner merge');
+            line = `not merged, labelled ${names.needsHuman}: ${d.fix ? `the fix of red ${base}, ` : ''}${hold.owner}`;
+            ownerTakes(pr, line, d.fix ? 'red default branch' : 'owner merge');
           } else if (graded?.grade === 'high' && cfg.ownerAsk !== 'bypass') {
             // The comment first, once per head: one that fails leaves the label off, so the next poll posts it.
             if (!lastPost(all, poll.self ?? '', `${GRADE_HIGH} ${pr.headRefOid}:`)) comment(repo, pr.number, gradeComment(pr.headRefOid, graded, names.needsHuman));
@@ -818,10 +815,10 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
                 line += `; ownerAsk bypass took the merge past ${taken}`;
                 bypassMerged({ repo, n: pr.number, kind: 'merge', ask: 'bypass', reason: taken }, `${BYPASS} the merge instead of asking: ${taken}. Review it yourself.`, (e) => note(poll, `${at} bypass comment`, `not posted: ${message(e)}`, 'warn'));
               }
-              // At bypass the fix of a red default branch merges, a critical one too: recorded whatever its worker wrote.
-              if (red && cfg.ownerAsk === 'bypass') {
-                line += '; ownerAsk bypass took the merge of the red fix';
-                bypassMerged({ repo, n: pr.number, kind: 'red fix', ask: 'bypass', reason: `the fix of red ${base}, critical or not` }, `${BYPASS} the merge of this fix of red \`${base}\` instead of asking: at \`ownerAsk\` bypass a critical fix gets no \`${names.needsHuman}\`. Review it yourself.`, (e) => note(poll, `${at} bypass comment`, `not posted: ${message(e)}`, 'warn'));
+              // The watcher's own red fix past sensitive paths says so once, after the merge.
+              if (hold.passed !== null) {
+                line += `; the fix of red ${base} merged past ${hold.passed}`;
+                try { comment(repo, pr.number, `This fix of red \`${base}\` merged past ${hold.passed}: the watcher's own fix job, green at ${pr.headRefOid} with every check that fails on \`${base}\`. Review it yourself.`); } catch (e) { note(poll, `${at} red fix comment`, `not posted: ${message(e)}`, 'warn'); }
               }
             }
           }

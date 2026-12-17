@@ -182,7 +182,7 @@ export function fixRed(repo: string, base: string, oid: string, clone: () => str
     const limit = scopeHeld(poll, repo, false);
     if (limit) return hold(`${red}, the fix waits: ${limit}`);
     try {
-      const job = startWorker(clone(), redBrief({ repo, base, oid, checks: repositoryOf(repo).webUrl(repo, { kind: 'checks', sha: oid }), branch, issue: n, workflow: WORKFLOW, ownerAsk: poll.cfg.ownerAsk ?? 'strict', needsHuman: labelsOf(repo).needsHuman }), { repo, branch, red: oid, issue: n }, base, room, poll);
+      const job = startWorker(clone(), redBrief({ repo, base, oid, checks: repositoryOf(repo).webUrl(repo, { kind: 'checks', sha: oid }), branch, issue: n, workflow: WORKFLOW }), { repo, branch, red: oid, issue: n }, base, room, poll);
       poll.running.add(live(job));
       mark.fixed = true;
       noteHeld(poll, at, `${red}, fix worker ${job.job} started on ${branch}, owner issue #${n}`, 'merges');

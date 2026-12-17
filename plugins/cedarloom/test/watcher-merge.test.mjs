@@ -91,6 +91,10 @@ merging();
 const repoFile = join(root, 'repo.json');
 const repoAnswer = (config) => writeFileSync(repoFile, `${JSON.stringify({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: MAIN, statusCheckRollup: { state: 'SUCCESS' } } }, f0: config ? { text: JSON.stringify(config), isTruncated: false } : null, f1: null, f2: null, f3: null } } })}\n`);
 repoAnswer(null);
+// The checks of o/a's main at MAIN, one JSON line each: green by default; every other commit's are green.
+const mainChecks = join(root, 'main-checks');
+const GREEN_MAIN = '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","checkSuite":null}\n';
+writeFileSync(mainChecks, GREEN_MAIN);
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 input=''
 while IFS= read -r line || [ -n "$line" ]; do input="$input $line"; done
@@ -120,7 +124,9 @@ case "$*" in
   "api repos/o/a/git/trees/${MAIN}?recursive=1 --jq"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${treeFile}' ;;
   "api repos/o/a/git/blobs/b1 --jq .content") printf '%s\\n' 'Li4v' 'Y2k=' ;;
   "pr view 10 -R o/a --json number,"*) state=OPEN; grep -q '^pr merge 10 -R o/a --squash' '${calls}' && state=MERGED; read -r body < '${bodyFile}'; printf '%s\\n' '{"number":10,"state":"'"$state"'","author":{"login":"me"},"body":'"$body"',"headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
+  *"-f name=a -f oid=${MAIN}"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${mainChecks}' ;;
   *"-f name=a -f oid="*) echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","checkSuite":null}' ;;
+  "api repos/o/a/actions/runs/31 "*) echo o/a ;;
   "pr comment 10 -R o/a --body-file -") echo 'https://github.com/o/a/pull/10#issuecomment-1' ;;
   "api repos/o/a/commits/"*) echo 2026-12-08T00:00:00Z ;;
   "api repos/o/a --jq"*) echo '{"type":"User","id":1}' ;;
@@ -416,23 +422,21 @@ test('watcher merge: merge grade takes the highest: low merge risk lines with a 
   assert.ok(reverted.lines.includes('o/a#10: not merged, labelled cl:needs-human: merge grade high (revert rate of codex 2 of 5 merged)'), reverted.lines.join('\n'));
 });
 
-test('watcher merge: at ownerAsk bypass the pull request of a red fix job that merges once its default branch is green again is still recorded as a red fix, and another pull request of its branch is not', () => {
-  const files = '[{"path":"a.txt","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
-  const jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
-  // The ended fix job of a red commit of main, which turned green before its pull request (pr) merged, on #10's branch.
-  const fixJob = (pr) => writeFileSync(jobsFile, JSON.stringify([{ job: 'fix', sessionProvider: providerScript, repo: 'o/a', red: 'f'.repeat(40), pr, branch: 'feat/7-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true }]));
-  let other, taken;
+test('watcher merge: on a red main a pull request that passes its failed check merges first, and another author\'s on a sensitive path is labelled as the fix of red main', () => {
+  // main is red at MAIN: ci's checks failed in run 31, which the pull requests' checks hold too.
+  const red = { name: 'main', target: { oid: MAIN, statusCheckRollup: { state: 'FAILURE' } } };
+  writeFileSync(repoFile, `${JSON.stringify({ data: { repository: { defaultBranchRef: red, f0: null, f1: null, f2: null, f3: null } } })}\n`);
+  writeFileSync(mainChecks, `${JSON.stringify({ name: 'checks', status: 'COMPLETED', conclusion: 'FAILURE', startedAt: '2026-12-08T00:00:00Z', detailsUrl: 'https://github.com/o/a/actions/runs/31/job/1', checkSuite: { workflowRun: { databaseId: 31, workflow: { name: 'ci' } } } })}\n`);
+  holdsMain();
+  let plain, held;
   try {
-    fixJob(9);
-    other = gate([10], { files, config: { ownerAsk: 'bypass' } });
-    fixJob(10);
-    taken = gate([10], { files, config: { ownerAsk: 'bypass' } });
-  } finally { writeFileSync(jobsFile, before); }
-  assert.ok(other.lines.some((l) => l.startsWith('o/a#10: merged ') && !l.includes('red fix')), other.lines.join('\n'));
-  assert.ok(taken.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; ownerAsk bypass took the merge of the red fix')), taken.lines.join('\n'));
-  const { at, ...recorded } = JSON.parse(readFileSync(join(dir, 'choices.jsonl'), 'utf8').trim().split('\n').at(-1));
-  assert.ok(Date.parse(at) > 0, at);
-  assert.deepEqual(recorded, { task: 'o/a#10', reason: 'the fix of red main, critical or not', ask: 'bypass', asks: 'auto', choice: 'merge the fix of the red default branch', url: 'https://github.com/o/a/pull/10#issuecomment-1', risk: 'critical' });
+    // Not a red fix job's branch: it merges by the usual rules, its merge grade too.
+    plain = gate([10], { files: A_TXT });
+    held = gate([10], { config: { trustedAuthors: ['renovate[bot]'] }, author: 'renovate[bot]' });
+  } finally { repoAnswer(null); writeFileSync(mainChecks, GREEN_MAIN); }
+  assert.ok(plain.lines.some((l) => l.startsWith('o/a#10: merged ')), plain.lines.join('\n'));
+  assert.ok(held.lines.includes('o/a#10: not merged, labelled cl:needs-human: the fix of red main, sensitive paths .github/workflows/ci.yml'), held.lines.join('\n'));
+  assert.deepEqual(held.gh.filter((c) => c.startsWith('pr merge')), []);
 });
 
 test('watcher merge: a head seen with pending checks 3 minutes before it turns green merges on its first green poll', () => {

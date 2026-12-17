@@ -278,7 +278,7 @@ export const SCAN = fileURLToPath(new URL('../monitor/scan.mts', import.meta.url
 export const loader = (args: string[], input?: string) => JSON.parse(exec(process.execPath, [LOADER, ...args, '--json'], input)) as Config;
 export const comment = (repo: string, n: number, body: string) => trackerOf(repo).commentPullRequest(repo, n, agentPost(body));
 // The owner steps that notify: a needs-human label, a green pull request held for the owner's merge, a red default branch's owner
-// issue, and a failed step on a pull request.
+// issue or a fix of it held for the owner's merge, and a failed step on a pull request.
 export type OwnerStep = 'needs-human' | 'owner merge' | 'red default branch' | 'step failed';
 // The notices of this poll, which sendNotices sends after it.
 export const pending: string[] = [];
@@ -379,14 +379,14 @@ function prChecks(repo: string): Set<string> {
 }
 // The rollup state of repo's commit oid that GitHub gives as state, counting only repo's own runs and the checks its pull requests
 // also report (headState): a red state is read again from its own checks; pushOnly: the failed push-only checks. A failed read, of the
-// checks, of a run's head repository or of the pull requests' checks never read before, keeps GitHub's state, with pushOnly null.
-export function ownState(repo: string, oid: string, state: string | null): { state: string | null; pushOnly: PushOnly[] | null } {
-  if (!isRed({ oid, state })) return { state, pushOnly: [] };
+// checks, of a run's head repository or of the pull requests' checks never read before, keeps GitHub's state, with pushOnly and failed null; failed: the checks that count red.
+export function ownState(repo: string, oid: string, state: string | null): { state: string | null; pushOnly: PushOnly[] | null; failed: string[] | null } {
+  if (!isRed({ oid, state })) return { state, pushOnly: [], failed: [] };
   try {
     const unread = () => { throw new Error('a run not read'); };
     const checks = ownChecks(repositoryOf(repo).commitChecks(repo, oid), repo, (id) => runHead(repo, id) ?? unread());
     return headState(checks, prChecks(repo), repo, repositoryOf(repo));
-  } catch { return { state, pushOnly: null }; }
+  } catch { return { state, pushOnly: null, failed: null }; }
 }
 // seen: the last line logged per pull request; green: the head each pull request was last seen with and since when, across polls;
 // labelled: the repositories whose labels the watcher made sure of; alerted: when each repository's alerts were last read; issuesRead:
@@ -464,7 +464,7 @@ export function repoConfig(repo: string) {
   if (found === null || base === null) return null;
   const target = found.head;
   const head = target === null ? null : { oid: target.oid, ...ownState(repo, target.oid, target.state) };
-  const defaultHead: DefaultHead | null = head && { oid: head.oid, state: head.state };
+  const defaultHead: DefaultHead | null = head && { oid: head.oid, state: head.state, failed: head.failed };
   if (defaultHead && !COMMIT.test(defaultHead.oid)) throw new Error(`the head of ${base} has no commit id`);
   // A file that is there but not readable as text must not pass for a missing one: a setting in it would be lost.
   const text = (i: number) => {

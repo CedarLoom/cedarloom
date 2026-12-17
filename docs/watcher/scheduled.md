@@ -118,7 +118,7 @@ The watcher sends one notice, after the poll, through the same notifications as 
 
 - **needs-human**: it labels a pull request or issue `cl:needs-human`, an owner issue of a failed workflow or a security alert too.
 - **owner merge**: it holds a green pull request for your merge, as its files are on the [sensitive paths](follow-ups.md#sensitive-paths) or it weakens tests.
-- **red default branch**: it opens or updates the owner issue of a red default branch.
+- **red default branch**: it opens or updates the owner issue of a red default branch, or holds a fix of that branch for your merge.
 - **step failed**: its step on a pull request fails with an error, other than one the next poll handles: a default branch that moved during the poll, or GitHub calls paused after a rate limit.
 
 A notice holds the step's kind, `owner/repo#n` and its GitHub link, and no other repository text. Each step notifies once per pull request or issue: `notices.json` in the state folder remembers it for 90 days.
