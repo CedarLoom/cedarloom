@@ -36,10 +36,13 @@ async function readUsage(): Promise<AgentUsage> {
   return agy ? reading('antigravity', 'agy usage', async () => { const [usage, models] = await Promise.all([call(agy, ['usage', '--json']), call(agy, ['models'])]); return [parseAgyUsage(usage, models)]; }) : unknown('antigravity', 'agy usage', 'agy not on PATH');
 }
 
-const REVIEW_PROMPT = 'Read the file review.txt in the current folder in full with your file read tool, not a shell command. It holds a review brief and then the diff to review. Do what the brief asks and reply with the review as text: write no plan or other file.';
+// Headless, agy denies each tool a permission prompt would ask for, as a read outside its folder or a command, and then ends with an empty
+// response: the prompt keeps the reviewer to review.txt, which it may read, whatever the brief asks.
+const REVIEW_PROMPT = 'Read the file review.txt in the current folder in full with your file read tool, not a shell command. It holds a review brief and then the diff to review, which is all this run gets: it denies every other tool, and a denied tool ends it with no review. So read no other file and run no command, even where the brief asks for one, and name in the review what you could not check. Do what the brief asks and reply with the review as text: write no plan or other file.';
 
 export const antigravity = {
   program: 'agy',
+  token: { key: 'antigravityToken', env: 'GEMINI_API_KEY', experimental: true },
   models: async (file) => {
     const out = execFileSync(file, ['models'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: LIST_MS, killSignal: 'SIGKILL', windowsHide: true });
     return out.split('\n').flatMap((line) => /^(\S+)\t/.exec(line)?.[1] ?? []);

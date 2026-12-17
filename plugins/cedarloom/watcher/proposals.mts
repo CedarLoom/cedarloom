@@ -15,7 +15,7 @@ import { withLock } from '../core/lock.mts';
 import { hosted, REPO_NAME, standalone, type Hosted } from '../core/registry.mts';
 import { stateFolder } from '../core/state.mts';
 import type { Run } from '../providers/repository/contract.mts';
-import { escaped } from './policy.mjs';
+import { escaped, printableJson } from './policy.mjs';
 
 export const ORIGINS = ['backlog', 'kaizen', 'maintain'] as const;
 export type ProposalOrigin = (typeof ORIGINS)[number];
@@ -68,7 +68,30 @@ export type ProposalFiledEvent = {
   at: string;
 };
 
-export type ProposalEvent = ProposalCreatedEvent | ProposalDismissedEvent | ProposalFiledEvent;
+export type ProposalUndismissedEvent = {
+  event: 'proposal.undismissed';
+  id: string;
+  fingerprint: string;
+  reason?: string;
+  at: string;
+};
+
+export type ProposalLinkedEvent = {
+  event: 'proposal.linked';
+  id: string;
+  fingerprint: string;
+  repo: string;
+  issue: number;
+  url?: string;
+  at: string;
+};
+
+export type ProposalEvent =
+  | ProposalCreatedEvent
+  | ProposalDismissedEvent
+  | ProposalUndismissedEvent
+  | ProposalFiledEvent
+  | ProposalLinkedEvent;
 
 export type Proposal = {
   id: string;
@@ -229,6 +252,11 @@ export function readProposalEvents(file: string = proposalsFile()): ProposalEven
         throw new Error(`${file}:${i + 1}: invalid proposal.dismissed event`);
       }
       events.push(parsed as ProposalDismissedEvent);
+    } else if (kind === 'proposal.undismissed') {
+      if (parsed['reason'] !== undefined && typeof parsed['reason'] !== 'string') {
+        throw new Error(`${file}:${i + 1}: invalid proposal.undismissed event`);
+      }
+      events.push(parsed as ProposalUndismissedEvent);
     } else if (kind === 'proposal.filed') {
       const issue = parsed['issue'];
       if (
@@ -241,6 +269,19 @@ export function readProposalEvents(file: string = proposalsFile()): ProposalEven
         throw new Error(`${file}:${i + 1}: invalid proposal.filed event`);
       }
       events.push(parsed as ProposalFiledEvent);
+    } else if (kind === 'proposal.linked') {
+      const issue = parsed['issue'];
+      const url = parsed['url'];
+      if (
+        typeof parsed['repo'] !== 'string' ||
+        !REPO_NAME.test(parsed['repo']) ||
+        !Number.isSafeInteger(issue) ||
+        (issue as number) < 1 ||
+        (url !== undefined && (typeof url !== 'string' || !url))
+      ) {
+        throw new Error(`${file}:${i + 1}: invalid proposal.linked event`);
+      }
+      events.push(parsed as ProposalLinkedEvent);
     } else {
       throw new Error(`${file}:${i + 1}: unknown proposal event ${kind}`);
     }
@@ -282,6 +323,15 @@ export function foldProposalEvents(events: ProposalEvent[]) {
       } else {
         dismissedOnly.add(e.fingerprint);
       }
+    } else if (e.event === 'proposal.undismissed') {
+      dismissedOnly.delete(e.fingerprint);
+      const existing = byFingerprint.get(e.fingerprint);
+      if (existing && existing.status === 'dismissed') {
+        existing.status = 'open';
+        delete existing.dismissedAt;
+        delete existing.dismissReason;
+        existing.updatedAt = e.at;
+      }
     } else if (e.event === 'proposal.filed') {
       const existing = byFingerprint.get(e.fingerprint);
       if (existing) {
@@ -290,6 +340,13 @@ export function foldProposalEvents(events: ProposalEvent[]) {
         existing.updatedAt = e.at;
         existing.issue = e.issue;
         existing.url = e.url;
+      }
+    } else if (e.event === 'proposal.linked') {
+      const existing = byFingerprint.get(e.fingerprint);
+      if (existing) {
+        existing.issue = e.issue;
+        if (e.url !== undefined) existing.url = e.url;
+        existing.updatedAt = e.at;
       }
     }
   }
@@ -462,7 +519,6 @@ export function fileProposal({
 }
 
 // Issue text reaches the terminal: JSON escapes C0 controls, this DEL, C1 controls and bidirectional marks.
-const printableJson = (value: unknown) => JSON.stringify(value, null, 2).replace(/[\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
 function runCli(argv: string[], print: (s: string) => void): number {
   const usage = 'usage: node watcher/proposals.mts list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json] | file <id> [--json] | dismiss <id> [--reason <text>] [--json]';
@@ -504,7 +560,7 @@ function runCli(argv: string[], print: (s: string) => void): number {
       ...(values.origin !== undefined ? { origin: values.origin as ProposalOrigin } : {}),
     });
     if (json) {
-      print(printableJson({ proposals }));
+      print(printableJson({ proposals }, 2));
       return 0;
     }
     if (!proposals.length) {
@@ -520,14 +576,14 @@ function runCli(argv: string[], print: (s: string) => void): number {
 
   if (command === 'file' && rest.length === 1 && values.status === undefined && values.repo === undefined && values.origin === undefined && values.reason === undefined) {
     const result = fileProposal({ id: rest[0] ?? '' });
-    if (json) print(printableJson(result));
+    if (json) print(printableJson(result, 2));
     else print(`${result.id} filed: ${result.issue !== null ? `${result.repo}#${result.issue} ` : ''}${escaped(result.url)}`);
     return 0;
   }
 
   if (command === 'dismiss' && rest.length === 1 && values.status === undefined && values.repo === undefined && values.origin === undefined) {
     const result = dismissProposal({ id: rest[0] ?? '', ...(values.reason !== undefined ? { reason: values.reason } : {}) });
-    if (json) print(printableJson(result));
+    if (json) print(printableJson(result, 2));
     else print(`${result.id} dismissed`);
     return 0;
   }

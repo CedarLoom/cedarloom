@@ -1,13 +1,65 @@
 // One holder at a time across processes: the scoring run's lock (monitor/score.mts) and the watcher's state files that the cedarloom
 // command edits too (queue.json, caps.json).
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { linkSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
-import { startTime } from '../providers/session/plain.mts';
+import { closeSync, constants, existsSync, fstatSync, linkSync, openSync, readFileSync, readSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { executable } from './git.mts';
+
+const NOFOLLOW = constants.O_NOFOLLOW ?? 0;
+const NONBLOCK = constants.O_NONBLOCK ?? 0;
+const MAX_LOCK_BYTES = 4096;
+
+// The start time of pid, or null when it is absent. excludeExited also treats a zombie as absent, even before its parent reaps it.
+// Linux: ticks since boot from /proc, which a clock step does not move. Elsewhere: the time ps reports.
+export const startTime = (pid: number, { excludeExited = false } = {}): string | null => {
+  if (process.platform === 'linux') {
+    try {
+      const fields = readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1)?.split(' ');
+      if (excludeExited && (fields?.[0] === 'Z' || fields?.[0] === 'X')) return null;
+      return fields?.[19] ?? null;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw e;
+    }
+  }
+  const ps = executable('ps') ?? (existsSync('/bin/ps') ? '/bin/ps' : null);
+  if (!ps) throw new Error('ps is in no absolute folder of PATH');
+  try {
+    const line = execFileSync(ps, ['-o', 'state=', '-o', 'lstart=', '-p', String(pid)], { env: { TZ: 'UTC', LC_ALL: 'C' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true }).trim();
+    const [, state, started] = /^(\S+)\s+(.+)$/.exec(line) ?? [];
+    return excludeExited && state?.startsWith('Z') ? null : started ?? null;
+  } catch (e) {
+    if ((e as { status?: number }).status === 1) return null;
+    throw e;
+  }
+};
 
 const pause = new Int32Array(new SharedArrayBuffer(4));
 
 const readLock = (lock: string): string | null => {
-  try { return readFileSync(lock, 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; }
+  let fd: number;
+  try {
+    fd = openSync(lock, constants.O_RDONLY | NOFOLLOW | NONBLOCK);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw e;
+  }
+  try {
+    const st = fstatSync(fd);
+    if (!st.isFile()) throw new Error(`${lock}: not a regular file`);
+    if (st.size > MAX_LOCK_BYTES) throw new Error(`${lock}: invalid lock holder record`);
+    const buf = Buffer.allocUnsafe(MAX_LOCK_BYTES + 1);
+    let total = 0;
+    for (;;) {
+      const n = readSync(fd, buf, total, buf.length - total, null);
+      if (n === 0) break;
+      total += n;
+      if (total > MAX_LOCK_BYTES) throw new Error(`${lock}: invalid lock holder record`);
+    }
+    return buf.subarray(0, total).toString('utf8');
+  } finally {
+    closeSync(fd);
+  }
 };
 
 // Runs fn holding lock, a file that names its holder's process id, start time and a token of its own, published in one exclusive link,
@@ -32,7 +84,11 @@ function held<T>(lock: string, staged: string, until: number, fn: () => T): T {
     try { linkSync(staged, lock); } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
       const owner = readLock(lock);
-      if (owner === null) continue;
+      if (owner === null) {
+        if (Date.now() >= until) throw new Error(`${lock}: could not acquire lock before timeout`);
+        Atomics.wait(pause, 0, 0, 5);
+        continue;
+      }
       const [pidText, started] = owner.split('\n');
       const pid = Number(pidText);
       if (!Number.isSafeInteger(pid) || pid <= 0 || !started) throw new Error(`${lock}: invalid lock holder record`);

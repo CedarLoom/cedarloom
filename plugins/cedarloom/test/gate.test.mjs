@@ -23,7 +23,7 @@ test('gate exit code: a gate that fails behind its output exits with its code an
   assert.doesNotMatch(stdout, /PASS|done/);
 });
 
-test('pre-gate changed files: each preGate command runs before the gate on the changed files its pathspecs match', () => {
+test('gate.before steps: each project flow.points.gate.before step runs before the gate on the changed files its pathspecs match', () => {
   const repo = mkdtempSync(join(tmpdir(), 'gate-repo-'));
   const git = initRepo(repo);
   for (const f of ['a.mts', 'b.mts', 'gone.mts']) writeFileSync(join(repo, f), 'x\n');
@@ -37,18 +37,19 @@ test('pre-gate changed files: each preGate command runs before the gate on the c
   writeFileSync(join(repo, 'notes.md'), 'n\n');
   // Each command records its arguments and rewrites b.mts, as a formatter does.
   const record = (name) => ({ run: ['node', '-e', `const fs = require('fs'); fs.writeFileSync('${name}', JSON.stringify(process.argv.slice(1))); fs.writeFileSync('b.mts', 'formatted\\n')`] });
-  writeFileSync(join(repo, 'cedarloom.json'), JSON.stringify({ preGate: [{ ...record('mts.json'), files: ['*.mts'] }, { ...record('py.json'), files: ['*.py'] }] }));
+  writeFileSync(join(repo, 'cedarloom.json'), JSON.stringify({ flow: { points: { gate: { before: [{ ...record('mts.json'), files: ['*.mts'] }, { ...record('py.json'), files: ['*.py'] }] } } } }));
   const { status, stdout } = gate(repo, ['--changed', 'main', '--', 'node', '-e', "process.exit(require('fs').existsSync('mts.json') ? 0 : 5)"]);
   assert.equal(status, 0, stdout);
   assert.deepEqual(JSON.parse(readFileSync(join(repo, 'mts.json'), 'utf8')), ['b.mts', './-c.mts']);
   assert.equal(existsSync(join(repo, 'py.json')), false);
+  assert.match(stdout, /^gate\.before \(project\): node -e .*: 2 files, exit 0$/m);
   assert.match(stdout, /\bb\.mts\b/);
 });
 
 test('gate risk floor: a change under a sensitive path makes the floor critical, so --risk routine exits 1 naming it before any command runs', () => {
   const repo = mkdtempSync(join(tmpdir(), 'gate-repo-'));
   const git = initRepo(repo);
-  writeFileSync(join(repo, 'cedarloom.json'), JSON.stringify({ sensitivePaths: ['deploy'], preGate: [{ run: ['node', '-e', "require('fs').writeFileSync('ran', '')"], files: ['*'] }] }));
+  writeFileSync(join(repo, 'cedarloom.json'), JSON.stringify({ sensitivePaths: ['deploy'], flow: { points: { gate: { before: [{ run: ['node', '-e', "require('fs').writeFileSync('ran', '')"], files: ['*'] }] } } } }));
   mkdirSync(join(repo, 'deploy'));
   writeFileSync(join(repo, 'deploy', 'prod.yml'), 'a\n');
   writeFileSync(join(repo, 'deployment.md'), 'x\n');
@@ -68,6 +69,27 @@ test('gate risk floor: a change under a sensitive path makes the floor critical,
     assert.equal(existsSync(join(repo, 'ran')), false);
   }
   assert.equal(gate(repo, ['--changed', 'main', '--', 'node', '-e', ''], 'critical').status, 0);
+  // A committed change that the index and working tree restore, a staged one that the working tree restores, and a committed
+  // submodule bump that diff.ignoreSubmodules hides still set it.
+  const floor = (file) => {
+    const { status, stdout } = gate(repo, ['--changed', 'main', '--', 'node', '-e', '']);
+    assert.equal(status, 1, stdout);
+    assert.match(stdout, new RegExp(`below the floor critical: the branch changes sensitivePaths ${file}`));
+  };
+  writeFileSync(join(repo, 'deploy', 'prod.yml'), 'b\n');
+  git('commit', '-qam', 'deploy');
+  git('checkout', 'main', '--', 'deploy/prod.yml');
+  floor('deploy/prod\\.yml');
+  git('reset', '-q', '--hard', 'main');
+  writeFileSync(join(repo, 'deploy', 'prod.yml'), 'b\n');
+  git('add', 'deploy/prod.yml');
+  writeFileSync(join(repo, 'deploy', 'prod.yml'), 'a\n');
+  floor('deploy/prod\\.yml');
+  git('reset', '-q', '--hard', 'main');
+  git('config', 'diff.ignoreSubmodules', 'all');
+  git('update-index', '--add', '--cacheinfo', `160000,${'1'.repeat(40)},deploy/sub`);
+  git('commit', '-qm', 'submodule');
+  floor('deploy/sub');
   // No risk class is a usage error.
   assert.equal(spawnSync(process.execPath, [script, '--', 'node', '-e', ''], { cwd: repo }).status, 2);
 });

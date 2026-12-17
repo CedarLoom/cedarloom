@@ -11,7 +11,7 @@ Workers run on several agents. The build role already picks its agent by usage r
 - The `review` role defaults to one reviewer on the grade `frontier`.
 - Its candidates come from every enabled agent. The pick follows the build role's rule: the candidate with the most usage room. On equal room it prefers a vendor other than the builder's.
 - A candidate list pins a specific reviewer. A list with several entries is opt-in multi-review: each entry reviews.
-- The review stays mandatory, except for a behavior-free change such as docs text, comments, copy or a rename.
+- The review stays mandatory, except for a routine change of plain docs text that `behavior-free.mts` passes ([Risk classes and flows](../workflow.md)).
 
 ## Consequences
 

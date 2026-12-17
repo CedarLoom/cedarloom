@@ -1,18 +1,19 @@
 // A regenerate job (docs/providers/session.md#regenerate-jobs): `node regenerate.mts <job folder> <branch>`, which plain.mts regenerate
 // runs in the job's worktree, mid-merge. It takes the base's side of each conflicting generated file, runs the project config's
-// regenerate commands and its gate in the worktree's dev container, then commits the merge and pushes it to the branch. No agent runs,
-// and no command of the repository runs on this host: only git, node, the dev container CLI and the container engine do. Its result
-// goes to <job folder>/.cedarloom/result.json, out of the container's reach.
+// flow.points.followUp.conflict steps and its gate in the worktree's dev container, then commits the merge and pushes it to the branch.
+// No agent runs, and no command of the repository runs on this host: only git, node, the dev container CLI and the container engine
+// do. Its result goes to <job folder>/.cedarloom/result.json, out of the container's reach.
 import { spawnSync } from 'node:child_process';
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { POINTS } from '../../core/flow.mts';
 import { hookFreeGit } from '../../core/git.mts';
 import { engineEnv as engineVars } from '../sandbox/container.mts';
 import { OVERRIDE, SCRIPT as DEVCONTAINER } from '../sandbox/devcontainer.mts';
 import { git, jobContainers, program, regenerateSpec, RESULT, stopContainers, workerEnv } from './plain.mts';
 
 // Each command, the dev container's start and the gate stop after this long.
-const STEP = 30 * 60_000;
+const STEP = POINTS['followUp.conflict'].timeout * 1000;
 // The reason's length at most: the watcher logs it as one line.
 const REASON = 300;
 const engineEnv = () => engineVars(workerEnv());

@@ -74,6 +74,9 @@ const compared = join(root, 'compared');
 const WORKFLOW = '[{"path":"a.txt","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"},{"path":".github/workflows/ci.yml","previousPath":null,"status":"added","additions":1,"patch":"@@ -0,0 +1 @@\\n+on: push"}]';
 writeFileSync(compared, WORKFLOW);
 const treeFile = join(root, 'tree');
+// #10's comments as the watcher's --jq filter prints them: their count, then one JSON line each; none by default.
+const issueComments = join(root, 'issue-comments');
+writeFileSync(issueComments, '0\n');
 // The tip of o/a's main as GitHub gives it when a merge is decided.
 const baseFile = join(root, 'base');
 writeFileSync(baseFile, MAIN);
@@ -91,6 +94,10 @@ merging();
 const repoFile = join(root, 'repo.json');
 const repoAnswer = (config) => writeFileSync(repoFile, `${JSON.stringify({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: MAIN, statusCheckRollup: { state: 'SUCCESS' } } }, f0: config ? { text: JSON.stringify(config), isTruncated: false } : null, f1: null, f2: null, f3: null } } })}\n`);
 repoAnswer(null);
+// The checks of o/a's main at MAIN, one JSON line each: green by default; every other commit's are green.
+const mainChecks = join(root, 'main-checks');
+const GREEN_MAIN = '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","checkSuite":null}\n';
+writeFileSync(mainChecks, GREEN_MAIN);
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 input=''
 while IFS= read -r line || [ -n "$line" ]; do input="$input $line"; done
@@ -120,12 +127,16 @@ case "$*" in
   "api repos/o/a/git/trees/${MAIN}?recursive=1 --jq"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${treeFile}' ;;
   "api repos/o/a/git/blobs/b1 --jq .content") printf '%s\\n' 'Li4v' 'Y2k=' ;;
   "pr view 10 -R o/a --json number,"*) state=OPEN; grep -q '^pr merge 10 -R o/a --squash' '${calls}' && state=MERGED; read -r body < '${bodyFile}'; printf '%s\\n' '{"number":10,"state":"'"$state"'","author":{"login":"me"},"body":'"$body"',"headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
+  *"-f name=a -f oid=${MAIN}"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${mainChecks}' ;;
   *"-f name=a -f oid="*) echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","checkSuite":null}' ;;
+  "api repos/o/a/actions/runs/31 "*) echo o/a ;;
+  "api repos/o/a/compare/${MAIN}..."*"?per_page=1 --jq .status") echo ahead ;;
   "pr comment 10 -R o/a --body-file -") echo 'https://github.com/o/a/pull/10#issuecomment-1' ;;
   "api repos/o/a/commits/"*) echo 2026-12-08T00:00:00Z ;;
   "api repos/o/a --jq"*) echo '{"type":"User","id":1}' ;;
   "api repos/o/a/pulls/"*"/requested_reviewers --jq"*) echo '{"users":[],"teams":[]}' ;;
   "api -i repos/o/a/pulls/10/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
+  "api -i repos/o/a/issues/10/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n'; while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${issueComments}' ;;
   *) ;;
 esac
 `, { mode: 0o755 });
@@ -232,7 +243,10 @@ test('watcher merge: a conflict follow-up whose clean merge pushes with no worke
   // Counted as the conflict follow-up at this head of main, so a conflict GitHub still reports reaches the safety stop.
   const gh = readFileSync(calls, 'utf8');
   assert.ok(gh.includes('pr comment 7 -R o/a --body-file -'), gh);
-  assert.match(gh, new RegExp(`CedarLoom conflict follow-up at main ${MAIN}: a merge conflict with main\\. The watcher merged the base in and pushed ${pushed}`));
+  assert.match(gh, new RegExp(`CedarLoom conflict follow-up at main ${MAIN}: a merge conflict with main on the (green )?head [0-9a-f]{40}\\. The watcher merged the base in and pushed ${pushed}`));
+  // The head it names is the watcher's own record (restarts.json), which decide reads in place of the comment.
+  const [record] = JSON.parse(readFileSync(join(dir, 'restarts.json'), 'utf8'))['o/a#7'];
+  assert.deepEqual([record.head, record.green], [head, false]);
 });
 
 test('watcher merge: a real conflict starts a worker, its conflict follow-up held only by the full worker cap, and pushes nothing', () => {
@@ -416,23 +430,34 @@ test('watcher merge: merge grade takes the highest: low merge risk lines with a 
   assert.ok(reverted.lines.includes('o/a#10: not merged, labelled cl:needs-human: merge grade high (revert rate of codex 2 of 5 merged)'), reverted.lines.join('\n'));
 });
 
-test('watcher merge: at ownerAsk bypass the pull request of a red fix job that merges once its default branch is green again is still recorded as a red fix, and another pull request of its branch is not', () => {
-  const files = '[{"path":"a.txt","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
+test('watcher merge: on a red main a pull request that passes its failed check merges first, another author\'s on a sensitive path is labelled as the fix of red main, and the watcher\'s own fix job at the head it left merges past it', () => {
+  // main is red at MAIN: ci's checks failed in run 31, which the pull requests' checks hold too.
+  const red = { name: 'main', target: { oid: MAIN, statusCheckRollup: { state: 'FAILURE' } } };
+  writeFileSync(repoFile, `${JSON.stringify({ data: { repository: { defaultBranchRef: red, f0: null, f1: null, f2: null, f3: null } } })}\n`);
+  writeFileSync(mainChecks, `${JSON.stringify({ name: 'checks', status: 'COMPLETED', conclusion: 'FAILURE', startedAt: '2026-12-08T00:00:00Z', detailsUrl: 'https://github.com/o/a/actions/runs/31/job/1', checkSuite: { workflowRun: { databaseId: 31, workflow: { name: 'ci' } } } })}\n`);
+  holdsMain();
+  const head = tip('feat/7-x');
+  const owners = '[{"path":".github/CODEOWNERS","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
   const jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
-  // The ended fix job of a red commit of main, which turned green before its pull request (pr) merged, on #10's branch.
-  const fixJob = (pr) => writeFileSync(jobsFile, JSON.stringify([{ job: 'fix', sessionProvider: providerScript, repo: 'o/a', red: 'f'.repeat(40), pr, branch: 'feat/7-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true }]));
-  let other, taken;
+  // The ended fix job of MAIN on #10's branch, and the heads its own work left there.
+  const fixJob = (left) => writeFileSync(jobsFile, JSON.stringify([{ job: 'fix', sessionProvider: providerScript, repo: 'o/a', red: MAIN, pr: 10, branch: 'feat/7-x', left, started: '2026-12-08T10:00:00Z', handled: true, outcome: true }]));
+  let plain, held, passed, pushed;
   try {
-    fixJob(9);
-    other = gate([10], { files, config: { ownerAsk: 'bypass' } });
-    fixJob(10);
-    taken = gate([10], { files, config: { ownerAsk: 'bypass' } });
-  } finally { writeFileSync(jobsFile, before); }
-  assert.ok(other.lines.some((l) => l.startsWith('o/a#10: merged ') && !l.includes('red fix')), other.lines.join('\n'));
-  assert.ok(taken.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; ownerAsk bypass took the merge of the red fix')), taken.lines.join('\n'));
-  const { at, ...recorded } = JSON.parse(readFileSync(join(dir, 'choices.jsonl'), 'utf8').trim().split('\n').at(-1));
-  assert.ok(Date.parse(at) > 0, at);
-  assert.deepEqual(recorded, { task: 'o/a#10', reason: 'the fix of red main, critical or not', ask: 'bypass', asks: 'auto', choice: 'merge the fix of the red default branch', url: 'https://github.com/o/a/pull/10#issuecomment-1', risk: 'critical' });
+    // Not a red fix job's branch: it merges by the usual rules, its merge grade too.
+    plain = gate([10], { files: A_TXT });
+    held = gate([10], { config: { trustedAuthors: ['renovate[bot]'] }, author: 'renovate[bot]' });
+    fixJob([head]);
+    passed = gate([10], { files: owners });
+    // A head another push left on the fix branch passes no sensitive path.
+    fixJob(['e'.repeat(40)]);
+    pushed = gate([10], { files: owners });
+  } finally { repoAnswer(null); writeFileSync(mainChecks, GREEN_MAIN); writeFileSync(jobsFile, before); }
+  assert.ok(plain.lines.some((l) => l.startsWith('o/a#10: merged ')), plain.lines.join('\n'));
+  assert.ok(held.lines.includes('o/a#10: not merged, labelled cl:needs-human: the fix of red main, sensitive paths .github/workflows/ci.yml'), held.lines.join('\n'));
+  assert.deepEqual(held.gh.filter((c) => c.startsWith('pr merge')), []);
+  assert.ok(passed.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; the fix of red main merged past sensitive paths .github/CODEOWNERS')), passed.lines.join('\n'));
+  assert.ok(passed.gh.includes('pr comment 10 -R o/a --body-file -'), passed.gh.join('\n'));
+  assert.ok(pushed.lines.includes('o/a#10: not merged, labelled cl:needs-human: the fix of red main, sensitive paths .github/CODEOWNERS'), pushed.lines.join('\n'));
 });
 
 test('watcher merge: a head seen with pending checks 3 minutes before it turns green merges on its first green poll', () => {
@@ -485,7 +510,8 @@ if (cmd === 'exec') process.exitCode = spawnSync('/bin/sh', rest.slice(rest.inde
 if (process.platform !== 'linux') symlinkSync('/bin/ps', join(bin, 'ps'));
 writeFileSync(join(bin, 'docker'), `#!/bin/sh\n[ "$1 $2" = 'context show' ] && echo default\nexit 0\n`, { mode: 0o755 });
 // A comment key stays out of the job's spec.
-const REGENERATE = { '//': 'the lockfile from package.json', commands: ["printf 'lock regenerated\\n' > pnpm-lock.yaml"], gate: 'test -f pnpm-lock.yaml' };
+const conflictPoint = (gate) => ({ flow: { points: { followUp: { conflict: { '//': 'the lockfile from package.json', steps: [{ container: "printf 'lock regenerated\\n' > pnpm-lock.yaml" }], gate: { container: gate } } } } } });
+const CONFLICT = conflictPoint('test -f pnpm-lock.yaml');
 const plainJobs = join(root, 'state', 'cedarloom', 'session', 'plain');
 
 // One cycle on conflicting pull request n with room for a worker (a home that does not exist: the host check cannot read the machine;
@@ -512,7 +538,7 @@ const workerTried = (lines, n) => lines.some((l) => l.startsWith(`o/a#${n}: `) &
 test('watcher merge: generated conflict merge: a conflict in a lockfile alone is regenerated in the dev container, gated and pushed by a regenerate job, no worker', async () => {
   writeFileSync(join(dir, 'jobs.json'), '[]');
   const head = tip('feat/13-x');
-  const lines = roomy(13, { regenerate: REGENERATE });
+  const lines = roomy(13, CONFLICT);
   assert.ok(lines.some((l) => /^o\/a#13: conflict follow-up: regenerate job \S+ started for pnpm-lock\.yaml, no worker$/.test(l)), lines.join('\n'));
   assert.ok(!workerTried(lines, 13), lines.join('\n'));
   const { result, log } = await regenerated(13);
@@ -520,16 +546,16 @@ test('watcher merge: generated conflict merge: a conflict in a lockfile alone is
   assert.deepEqual(result, { summary: `regenerated pnpm-lock.yaml, gate passed, pushed ${pushed}`, reason: null }, log);
   assert.equal(git(origin, 'log', '-1', '--format=%P%n%s', pushed), `${head} ${MAIN}\nMerge branch 'main' into feat/13-x`);
   assert.equal(git(origin, 'show', `${pushed}:pnpm-lock.yaml`), 'lock regenerated');
-  const ended = roomy(13, { regenerate: REGENERATE }, '[]');
+  const ended = roomy(13, CONFLICT, '[]');
   assert.ok(ended.includes(`o/a#13: conflict follow-up: regenerated pnpm-lock.yaml, gate passed, pushed ${pushed}, no worker`), ended.join('\n'));
-  assert.match(readFileSync(calls, 'utf8'), new RegExp(`pr comment 13 -R o/a --body-file -\\ninput: CedarLoom conflict follow-up at main ${MAIN}: a merge conflict with main\\. The watcher merged the base in, took its side of the generated files that conflicted \\(\`pnpm-lock\\.yaml\`\\)`));
+  assert.match(readFileSync(calls, 'utf8'), new RegExp(`pr comment 13 -R o/a --body-file -\\ninput: CedarLoom conflict follow-up at main ${MAIN}: a merge conflict with main on the (green )?head [0-9a-f]{40}\\. The watcher merged the base in, took its side of the generated files that conflicted \\(\`pnpm-lock\\.yaml\`\\)`));
 });
 
-test('watcher merge: generated conflict no sandbox: without regenerate in the default branch\'s cedarloom.json, or with a head that changes the dev container config, the worker takes the conflict', () => {
+test('watcher merge: generated conflict no sandbox: without followUp.conflict in the default branch\'s cedarloom.json, or with a head that changes the dev container config, the worker takes the conflict', () => {
   writeFileSync(join(dir, 'jobs.json'), '[]');
   const unset = roomy(14, null);
   assert.ok(workerTried(unset, 14), unset.join('\n'));
-  const changed = roomy(15, { regenerate: REGENERATE });
+  const changed = roomy(15, CONFLICT);
   assert.ok(workerTried(changed, 15), changed.join('\n'));
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.regenerate), []);
 });
@@ -537,12 +563,12 @@ test('watcher merge: generated conflict no sandbox: without regenerate in the de
 test('watcher merge: generated conflict red gate: a gate that fails pushes nothing, and the next cycle starts the conflict worker', async () => {
   writeFileSync(join(dir, 'jobs.json'), '[]');
   const head = tip('feat/14-x');
-  const lines = roomy(14, { regenerate: { ...REGENERATE, gate: 'exit 1' } });
+  const lines = roomy(14, conflictPoint('exit 1'));
   assert.ok(lines.some((l) => l.startsWith('o/a#14: conflict follow-up: regenerate job ')), lines.join('\n'));
   const { job, result, log } = await regenerated(14);
   assert.deepEqual(result, { reason: 'the gate failed: exit 1' }, log);
   assert.equal(tip('feat/14-x'), head);
-  const next = roomy(14, { regenerate: { ...REGENERATE, gate: 'exit 1' } });
+  const next = roomy(14, conflictPoint('exit 1'));
   assert.ok(next.includes(`o/a#14: conflict follow-up: regenerate job ${job.job} failed: the gate failed: exit 1`), next.join('\n'));
   assert.ok(workerTried(next, 14), next.join('\n'));
   assert.ok(!next.some((l) => l.includes('regenerate job') && l.includes('started')), next.join('\n'));
@@ -554,4 +580,85 @@ test('watcher: the follow-up cap comes from flow.followUps: at 0 a red pull requ
   const capped = gate([10], { conclusion: 'FAILURE', files, config: { flow: { followUps: 0 } } });
   assert.deepEqual(own(capped.lines), ['o/a#10: needs-human: 0 follow-ups ran and still CI red: checks']);
   assert.ok(capped.gh.includes('api -X POST repos/o/a/issues/10/labels -f labels[]=cl:needs-human'), capped.gh.join('\n'));
+});
+
+// A merge.before step on PATH: it records its stdin and the variables it sees in <name>.log, and prints verdict.
+const step = (name, verdict) => {
+  writeFileSync(join(bin, name), `#!/bin/sh
+read -r input
+empty=yes
+for f in "$GH_CONFIG_DIR"/* "$GH_CONFIG_DIR"/.[!.]*; do [ -e "$f" ] && empty=no; done
+printf '%s\\n' "$input" "GH_TOKEN=\${GH_TOKEN-unset}" "GITHUB_TOKEN=\${GITHUB_TOKEN-unset}" "GIT_CONFIG_NOSYSTEM=$GIT_CONFIG_NOSYSTEM" "GIT_CONFIG_GLOBAL=$GIT_CONFIG_GLOBAL" "GH_CONFIG_DIR empty=$empty" >> '${join(root, `${name}.log`)}'
+printf '%s\\n' '${verdict}'
+`, { mode: 0o755 });
+  writeFileSync(join(root, `${name}.log`), '');
+  return () => readFileSync(join(root, `${name}.log`), 'utf8').split('\n').filter(Boolean);
+};
+const points = (...steps) => ({ flow: { points: { merge: { before: steps } } } });
+
+test('watcher merge: merge.before hold: a user step that holds keeps the pull request open with cl:needs-human, naming the step and its reason', () => {
+  holdsMain();
+  step('license-hold', '{"pass":false,"text":"a file without a license header"}');
+  const held = gate([10], { files: A_TXT, config: points({ run: ['license-hold', '--strict'] }) });
+  assert.ok(held.lines.includes('o/a#10: not merged, labelled cl:needs-human: merge.before held by run license-hold --strict (user): a file without a license header'), held.lines.join('\n'));
+  assert.deepEqual(held.gh.filter((c) => c.startsWith('pr merge')), []);
+  step('license-pass', '{"pass":true}');
+  const passed = gate([10], { files: A_TXT, config: points({ run: ['license-pass'] }) });
+  assert.ok(passed.lines.some((l) => l.startsWith('o/a#10: merged ')), passed.lines.join('\n'));
+});
+
+test('watcher merge: merge.before bypass per step: at ownerAsk bypass a step set to hold keeps it open with one comment per head, and one set to merge merges past it and names the step', () => {
+  holdsMain();
+  const head = tip('feat/7-x');
+  step('bypass-hold', '{"pass":false,"text":"not yet"}');
+  const config = { ownerAsk: 'bypass', ...points({ run: ['bypass-hold'] }) };
+  const first = gate([10], { files: A_TXT, config });
+  assert.ok(first.lines.includes('o/a#10: not merged: merge.before held by run bypass-hold (user): not yet'), first.lines.join('\n'));
+  assert.deepEqual(first.gh.filter((c) => c.startsWith('pr merge') || c.includes('labels[]=cl:needs-human')), []);
+  const said = first.gh.indexOf('pr comment 10 -R o/a --body-file -');
+  assert.ok(said >= 0 && first.gh[said + 1].startsWith(`input: CedarLoom merge.before held ${head}: run bypass-hold (user): not yet.`), first.gh.join('\n'));
+  assert.equal(first.gh.filter((c) => c.startsWith('pr comment')).length, 1, first.gh.join('\n'));
+  // The next poll of the same head reads that comment and posts none.
+  const body = `CedarLoom merge.before held ${head}: run bypass-hold (user): not yet. It stays open while these steps hold, also at ownerAsk bypass.\n\n<!-- cedarloom: agent -->`;
+  writeFileSync(issueComments, `1\n${JSON.stringify({ author: 'me', association: 'OWNER', body, at: new Date().toISOString(), url: 'https://github.com/o/a/pull/10#issuecomment-1' })}\n`);
+  try {
+    const again = gate([10], { files: A_TXT, config });
+    assert.ok(again.lines.includes('o/a#10: not merged: merge.before held by run bypass-hold (user): its hold on this head stands'), again.lines.join('\n'));
+    assert.deepEqual(again.gh.filter((c) => c.startsWith('pr comment')), [], again.gh.join('\n'));
+  } finally { writeFileSync(issueComments, '0\n'); }
+  step('bypass-merge', '{"pass":false,"text":"advisory"}');
+  const taken = gate([10], { files: A_TXT, config: { ownerAsk: 'bypass', ...points({ run: ['bypass-merge'], bypass: 'merge' }) } });
+  assert.ok(taken.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; ownerAsk bypass took the merge past merge.before run bypass-merge (user): advisory')), taken.lines.join('\n'));
+});
+
+test('watcher merge: merge.before cache per head: a verdict is reused for the same head tree, base tip and steps, run again once the steps or the head tree change, and a step with no verdict holds and runs again', () => {
+  holdsMain();
+  const ran = step('cache-hold', '{"pass":false,"text":"held"}');
+  const line = (lines) => lines.find((l) => l.startsWith('o/a#10: not merged'));
+  assert.equal(line(gate([10], { files: A_TXT, config: points({ run: ['cache-hold'] }) }).lines), 'o/a#10: not merged, labelled cl:needs-human: merge.before held by run cache-hold (user): held');
+  assert.equal(line(gate([10], { files: A_TXT, config: points({ run: ['cache-hold'] }) }).lines), 'o/a#10: not merged, labelled cl:needs-human: merge.before held by run cache-hold (user): its hold on this head stands');
+  assert.equal(line(gate([10], { files: A_TXT, config: points({ run: ['cache-hold', 'v2'] }) }).lines), 'o/a#10: not merged, labelled cl:needs-human: merge.before held by run cache-hold v2 (user): held');
+  const input = JSON.parse(ran()[0]);
+  assert.deepEqual(input, { point: 'merge.before', repo: 'o/a', pr: 10, head: tip('feat/7-x'), tree: git(origin, 'rev-parse', `${tip('feat/7-x')}^{tree}`), base: { ref: 'main', sha: MAIN }, files: ['a.txt'] });
+  // A new head with another tree runs the step again.
+  const copy = mkdtempSync(join(root, 'copy-'));
+  git(copy, 'clone', '--quiet', '--branch', 'feat/7-x', origin, '.');
+  writeFileSync(join(copy, 'd.txt'), 'd\n');
+  git(copy, 'add', 'd.txt');
+  git(copy, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '--quiet', '--no-gpg-sign', '-m', 'd');
+  git(copy, 'push', '--quiet', 'origin', 'feat/7-x');
+  assert.equal(line(gate([10], { files: A_TXT, config: points({ run: ['cache-hold'] }) }).lines), 'o/a#10: not merged, labelled cl:needs-human: merge.before held by run cache-hold (user): held');
+  step('cache-bad', 'not json');
+  for (let i = 0; i < 2; i++) assert.equal(line(gate([10], { files: A_TXT, config: points({ run: ['cache-bad'] }) }).lines), 'o/a#10: not merged, labelled cl:needs-human: merge.before held by run cache-bad (user): no verdict: its output is no JSON');
+});
+
+test('watcher merge: step env scrubbed: a merge.before step runs without GH_TOKEN and with an empty gh config folder and no global git config', () => {
+  holdsMain();
+  const seen = step('env-pass', '{"pass":true}');
+  const saved = { GH_TOKEN: process.env.GH_TOKEN, GITHUB_TOKEN: process.env.GITHUB_TOKEN };
+  Object.assign(process.env, { GH_TOKEN: 'secret-token', GITHUB_TOKEN: 'secret-token' });
+  try { gate([10], { files: A_TXT, config: points({ run: ['env-pass'] }) }); } finally {
+    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
+  assert.deepEqual(seen().slice(1), ['GH_TOKEN=unset', 'GITHUB_TOKEN=unset', 'GIT_CONFIG_NOSYSTEM=1', `GIT_CONFIG_GLOBAL=${process.platform === 'win32' ? '\\\\.\\nul' : '/dev/null'}`, 'GH_CONFIG_DIR empty=yes']);
 });

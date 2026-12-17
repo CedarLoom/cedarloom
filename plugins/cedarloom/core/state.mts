@@ -8,6 +8,11 @@ export const stateFolder = (env: NodeJS.ProcessEnv = process.env) => {
   return join(set && isAbsolute(set) ? set : join(env['HOME'] || homedir(), '.local', 'state'), 'cedarloom');
 };
 
+// The user's CedarLoom config folder by the XDG base directory spec: $XDG_CONFIG_HOME when it is an absolute path, else ~/.config.
+export const configHome = (env: Record<string, string | undefined> = process.env) =>
+  (env['XDG_CONFIG_HOME'] && isAbsolute(env['XDG_CONFIG_HOME']) ? env['XDG_CONFIG_HOME'] : join(env['HOME'] || homedir(), '.config'));
+export const userFolder = (env: Record<string, string | undefined> = process.env) => join(configHome(env), 'cedarloom');
+
 const real = (path: string) => { try { return realpathSync(path); } catch { return null; } };
 const isDir = (path: string) => { try { return lstatSync(path).isDirectory(); } catch { return false; } };
 
@@ -64,5 +69,14 @@ export const codexSessions = (env: NodeJS.ProcessEnv = process.env): [config: st
   const config = join(env['CODEX_HOME'] || join(env['HOME'] || homedir(), '.codex'), 'sessions');
   const { folders, add } = realFolders(config);
   for (const chain of jobChains(env, ['home', '.codex', 'sessions'])) add(chain);
+  return [config, ...folders];
+};
+
+// Antigravity's CLI folders: first HOME's, then each plain job's private home's, where a container worker's HOME puts its
+// conversations (providers/sandbox/container.mts), each checked as claudeProjects checks a job's.
+export const antigravityFolders = (env: NodeJS.ProcessEnv = process.env): [config: string, ...jobs: string[]] => {
+  const config = join(env['HOME'] || homedir(), '.gemini', 'antigravity-cli');
+  const { folders, add } = realFolders(config);
+  for (const chain of jobChains(env, ['home', '.gemini', 'antigravity-cli'])) add(chain);
   return [config, ...folders];
 };

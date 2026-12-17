@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "builtin/default",
+  "name": "Default delivery",
+  "description": "Classify, spec, build, review, fix, gate and merge, as flow.gates, flow.followUps and flow.points set them per risk class; a task found done elsewhere ends without a pull request, and a routine change the behavior-free script passes skips its review.",
+  "entry": "classify",
+  "steps": [
+    {"id": "classify", "kind": "script", "writeAccess": "read-only", "scriptId": "risk-classes", "transitions": {"ok": "spec", "fail": "failed"}},
+    {"id": "spec", "kind": "agent", "writeAccess": "read-only", "role": "spec", "skill": "spec", "transitions": {"ok": "build", "fail": "failed"}},
+    {"id": "build", "kind": "agent", "writeAccess": "workspace", "role": "build", "transitions": {"ok": "stale", "fail": "failed"}},
+    {"id": "stale", "kind": "script", "writeAccess": "read-only", "scriptId": "stale-check", "transitions": {"ok": "behavior", "rejected": "already-done", "fail": "failed"}},
+    {"id": "behavior", "kind": "script", "writeAccess": "read-only", "scriptId": "behavior-free", "transitions": {"approved": "gate", "ok": "review", "fail": "review"}},
+    {"id": "review", "kind": "agent", "writeAccess": "read-only", "role": "review", "transitions": {"approved": "security", "findings": "security-findings", "fail": "escalated"}},
+    {"id": "security", "kind": "agent", "writeAccess": "read-only", "role": "securityReview", "transitions": {"approved": "stale-again", "findings": "fix", "fail": "escalated"}},
+    {"id": "security-findings", "kind": "agent", "writeAccess": "read-only", "role": "securityReview", "transitions": {"approved": "fix", "findings": "fix", "fail": "escalated"}},
+    {"id": "fix", "kind": "agent", "writeAccess": "workspace", "role": "fix", "transitions": {"ok": "recheck", "approved": "stale-again", "fail": "failed"}},
+    {"id": "recheck", "kind": "agent", "writeAccess": "read-only", "role": "recheck", "transitions": {"approved": "stale-again", "findings": "fix", "escalated": "stale-again", "fail": "escalated"}},
+    {"id": "stale-again", "kind": "script", "writeAccess": "read-only", "scriptId": "stale-check", "transitions": {"ok": "gate", "rejected": "already-done", "fail": "failed"}},
+    {"id": "gate", "kind": "gate", "writeAccess": "read-only", "role": "gate", "gateKind": "checks", "transitions": {"approved": "merge", "rejected": "failed"}},
+    {"id": "merge", "kind": "gate", "writeAccess": "read-only", "role": "gate", "gateKind": "owner", "transitions": {"approved": "merged", "rejected": "stopped"}},
+    {"id": "merged", "kind": "terminal", "writeAccess": "read-only", "outcome": "merged"},
+    {"id": "stopped", "kind": "terminal", "writeAccess": "read-only", "outcome": "stopped"},
+    {"id": "failed", "kind": "terminal", "writeAccess": "read-only", "outcome": "failed"},
+    {"id": "escalated", "kind": "terminal", "writeAccess": "read-only", "outcome": "escalated"},
+    {"id": "already-done", "kind": "terminal", "writeAccess": "read-only", "outcome": "stopped"}
+  ]
+}

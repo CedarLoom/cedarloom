@@ -94,6 +94,13 @@ Hands a task you took back to the watcher, prints one line and wakes the watcher
 - The next poll goes on from the job's status. Text written on its pull request while you held it counts.
 - It refuses a task not taken.
 
+### `cedarloom cancel <owner/repo#n>`
+
+Ends one task's running or waiting watcher job without stopping the other workers, records its `stopped` outcome in `tasks.jsonl`, releases any active take claim in the run journal for it, and wakes the watcher.
+
+- Works on running jobs, jobs waiting on an answer or a usage limit, and set-aside jobs; refuses unknown tasks and already-ended jobs (preserving the outcome of a live worker that already exited).
+- If the job's session provider refuses to stop a live worker, exits non-zero and leaves `jobs.json` and `tasks.jsonl` unchanged.
+
 ### `cedarloom overview [--json] [--since <time>]`
 
 What the watcher does, as plain tables for an 80-column terminal: long titles cut, the URL last, and the titles or the watcher's reason on an indented line under each row.
@@ -247,7 +254,7 @@ Takes an issue out of the queue and wakes the watcher.
 
 Reads the latest published version of `@cedarloom/cli` with `npm view @cedarloom/cli version`, then installs that one release tag (`v<version>`) everywhere: every installed host plugin (`claude`, `codex`, `antigravity`), this command, and a running watcher. A newer GitHub release that npm does not serve yet is never installed anywhere: if everything installed is already at the npm version, `cedarloom update` installs nothing and says the release waits for npm.
 
-- It updates every installed host plugin from the same tag `v<version>`: `claude plugin marketplace add CedarLoom/cedarloom#v<version>` and `claude plugin update cedarloom@cedarloom --scope user`, `codex plugin marketplace remove cedarloom`, `codex plugin marketplace add CedarLoom/cedarloom@v<version>` and `codex plugin add cedarloom@cedarloom`, and `agy plugin install https://github.com/CedarLoom/cedarloom/tree/v<version>/plugins/cedarloom`.
+- It updates every installed host plugin from the same tag `v<version>`: `claude plugin marketplace add CedarLoom/cedarloom#v<version>` (or `claude plugin marketplace update cedarloom` when Claude Code's user or managed settings declare a registered `cedarloom` marketplace under `extraKnownMarketplaces`, warning if that ref installs a version other than `<version>`) and `claude plugin update cedarloom@cedarloom --scope user`, `codex plugin marketplace remove cedarloom`, `codex plugin marketplace add CedarLoom/cedarloom@v<version>` and `codex plugin add cedarloom@cedarloom`, and `agy plugin install https://github.com/CedarLoom/cedarloom/tree/v<version>/plugins/cedarloom`.
 - It first reads the config with the new version's loader: where that refuses the config, the old watcher keeps running, the update prints the refusal with its key and exits 1, and `cedarloom update` after the fix restarts it.
 - It names each worker or scheduled run that `list` shows as `running`, `paused` or `needs-you`: they keep running, and the restarted watcher picks them up from its state.
 - A watcher still in its poll after 10 minutes is not restarted: it ends after that poll, and `cedarloom start` starts it again.
@@ -272,6 +279,7 @@ The config for the current folder, as the loader resolves it: the files it read,
 Compares each agent's CedarLoom setup (Claude Code, Codex, Antigravity, OpenCode) with CedarLoom's suggestions and prints one JSON document, `{"rows": [...]}`.
 
 - Each row has the `agent` (`claude-code`, `codex`, `antigravity`, `opencode`), the `key`, the `suggested` and the `actual` value, the `state` (`match`, `differs`, or `missing` where a value is not set or not read) and, unless it matches, the `fix`: a command, or the setting to change.
+- Each differing CedarLoom-owned row (`features.*`, `models.build`, `models.light`, `models.review`) also carries `set`: `{"scope": "user" | "local" | "project", "key": "<dotted key>", "value": <JSON value>}` matching its `cedarloom config set` command; matching rows, `verifier`, and vendor rows omit `set`.
 - An agent without the plugin is one row, `installed`, `missing`, with the install command.
 - OpenCode counts as installed where `opencode` is on the PATH and the `plugins` list of `$XDG_CONFIG_HOME/opencode/opencode.json` (`~/.config` when the variable is unset or not absolute) names the plugin folder; `enabled` is false where a later entry of that list, such as `-cedarloom`, turns it off; OpenCode has no `models.*` or `verifier` rows.
 - An installed agent has `installed`, `version` (against the latest release, read from GitHub's REST API without a login), `source` (Claude Code and Codex: the marketplace, suggested `CedarLoom/cedarloom#stable`), `enabled`, `hooks` (Claude Code: not turned off by `disableAllHooks` in the user settings; Codex: each CedarLoom hook trusted in `/hooks` for the plugin folder as it is now, since Codex runs a plugin hook only while the folder's contents match the ones you trusted, with the plugin enabled and Codex's `hooks` and `plugins` features on; the plugin's own check, which Orca runs before a Codex worker starts), each `features.<name>`, `models.build`, `models.light`, `models.review` and `verifier`, as that agent runs them.
@@ -307,11 +315,12 @@ Checks the plugin's install, its setup on this machine and each agent's hooks, t
   - the user config;
   - the heartbeat: a `note` line while the user config sets no `notify.heartbeat`; else the time of the watcher's last ping and whether it was sent, from `heartbeat.json` in its state folder, which fails when it was not sent, with `watcher.log` saying why and is skipped before the first ([Heartbeat](../docs/watcher/scheduled.md#heartbeat));
   - the repository and issue providers of the user config, and of each repository whose `repos` entry names its own, each marked `(experimental)` where it is ([Config](../docs/watcher/config.md#keys)); a repository's line fails when the loader refuses its config, and the first line when the installed plugin's loader prints no providers;
+  - when the user config sets `workers.antigravityToken`, a passing line marking container-sandboxed Antigravity workers `(experimental, untested live)` ([Sandbox](../docs/providers/sandbox.md#the-container-sandboxes));
   - each agent's usage lines with their source (Claude's per cswap account from the plugin's accounts provider while `accounts.claude` resolves to `cswap`, which fails when they cannot be read, as the watcher then holds Claude starts; else the user config's `usage.lines` or the default; skipped while `host.json` sets `usage.enabled` to `false`);
   - a `note` line naming each worker agent (`claude`, `codex`, `antigravity`) that the plugin's usage reader finds signed in (an active account read ok) but the user config's `agents` lacks, where no graded role runs, with the `config set agents` command that adds it (none while `usage.enabled` is `false`);
   - a ruleset in each repository the user config names, read for all of them at once (a `note` line where a private repository answers with GitHub's 403 upgrade message: GitHub Free shows no rulesets of a private repository);
   - the watcher;
-  - the hooks of each agent with the plugin.
+  - the hooks of each agent with the plugin that the user config's `agents` lists, and of the plugin agent; another agent's hooks get a `skip` line.
 - It runs these reads at once, and prints its lines in a fixed order once all are read.
 - For the hooks, an agent fails where `config compare` finds the plugin or its hooks off or untrusted there (its `enabled` and `hooks` rows).
 - Doctor then runs each hook the agent starts at a session's startup and before its shell tool once, those of one event at once and the startup's first, from the agent's hook file, with planted input, a temporary state folder and a temporary `CLAUDE_PLUGIN_DATA`.
@@ -508,13 +517,14 @@ Fetches one commit of an extension repository into the user-scope store (`$XDG_S
 - Accepts `https://`, `ssh://`, `file://` or scp-like URLs without embedded credentials, or an extension `id` from the approved catalog (`plugins/cedarloom/core/extension-catalog.json`).
 - Without `--commit`, pins the catalog entry's commit (for a catalog id) or the remote `HEAD` (for a URL); with `--commit`, requires a full 40- or 64-character hex commit id. A given commit, the catalog's included, installs only when a branch or tag of the source holds it: GitHub serves any commit of a repository's fork network by its id, and a commit only a fork holds is refused with exit 1. A commit that is no branch or tag tip has the source's branches and tags fetched once, with their whole history, into a temporary repository in the store that is removed after.
 - Fetches and checks out with hooks, submodules and filters off; nothing from the extension runs at `add`.
+- Follows your git config's `url.<base>.insteadOf` rewrites: an https or ssh URL may be fetched over either, a `file://` URL over file alone, and a rewrite to any other transport is refused. `extensions.json` records the URL as typed.
 - Refuses an extension id already in the store, a catalog id whose manifest `id` does not match, a symbolic-link or oversized manifest, or any manifest contract error, leaving nothing behind.
 
 ### `cedarloom ext list [--json] [--catalog]`
 
 Prints each installed extension from `extensions.json` (`id`, `version`, `commit`, approval state, catalog status, `source` and contributions), or `No extensions.` when none are installed.
 
-- `--json` prints an array of `{ id, version, source, commit, approved, catalog, contributions, views, actions, settings }`, sorted by `id`, where `catalog` is `match`, `different-commit` or `unlisted`, each action carries optional `input` when declared, and each setting carries `value` when stored.
+- `--json` prints an array of `{ id, version, source, commit, approved, catalog, contributions, views, actions, settings }`, sorted by `id`, where `catalog` is `match`, `different-commit` or `unlisted`, each action carries optional `row` and `input` when declared, and each setting carries `value` when stored.
 - `--catalog` prints the approved catalog entries sorted by `id` (as JSON with `--json`), or `No catalog extensions.` when empty.
 
 ### `cedarloom ext approve <id> [--yes | --confirm <id>]`
@@ -537,11 +547,12 @@ Validates the JSON text `<value>` against the JSON Schema of `<key>` in the inst
 
 - Refuses undeclared keys, invalid JSON, values that fail the setting's schema, or settings whose schema marks them secret (`writeOnly`, `secret`, `x-secret`, or `format: "password"`), writing nothing.
 
-### `cedarloom ext run <id> <command> [--input <json>] [--json]`
+### `cedarloom ext run <id> <command> [--row <json>] [--input <json>] [--json]`
 
 Runs a command or action declared in the approved extension's `cedarloom-extension.json` as a child process without a shell, verifies its stdout is JSON matching the entry's `output` schema, and prints the validated JSON.
 
 - When an action declares an `input` JSON Schema, `--input <json>` is required and validated against `input` before any code runs; valid input is passed as one JSON text argument after the action's `argv`. Passing `--input` to a command or an action without `input` is refused before any code runs.
+- When an action declares a `row` (the column that keys its table view's rows), `--row <json>`, the row's key as a JSON string or finite number, is required, and the action gets one JSON text argument after its `argv` instead of the bare input: `{"row": <key>}`, plus `"input"` when it declares one. Passing `--row` to a command or an action without `row` is refused before any code runs.
 - Refuses unapproved extensions, mismatched `approvedCommit`, modified or untracked store folders, tampered manifests, or symlinked executables before running any code.
 - Passes only an allowlist of environment variables (`PATH`, `HOME`, `USER`, `LOGNAME`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TZ`, plus `GIT_TERMINAL_PROMPT=0`); no GitHub, agent or provider tokens are forwarded.
 - Passes the extension's validated settings from `$XDG_STATE_HOME/cedarloom/extensions/settings.json` (or `{}` when unset) as JSON on stdin.
@@ -593,6 +604,44 @@ Files an open local proposal as an issue through its repository's configured iss
 Dismisses an open local proposal and appends a `proposal.dismissed` event to `proposals.jsonl` so its fingerprint stays suppressed across future `backlog propose` runs.
 
 - Refuses unknown, filed or already dismissed proposals and exits 1.
+
+### `cedarloom flow list [--json]`
+
+Lists every flow template (`*.flow.json`, [ADR 0013](../docs/decisions/0013-flow-templates-and-run-journal.md)) with its layer, file and `planHash`, or why it is invalid, and exits 1 when one is. Each `flow` command runs the plugin's `core/flows.mts` as a child process. Templates live in three folders:
+
+- builtin: the plugin's `skills/workflow/assets/flows/<name>.flow.json`, id `builtin/<name>`, read-only;
+- user: `$XDG_CONFIG_HOME/cedarloom/flows/<id>.flow.json` (`~/.config` when the variable is unset or not absolute), its gates no looser than the user config's `flow.gates`, and a run in a repository holds it to that repository's local and project `flow.gates` too;
+- project: `.cedarloom/flows/<id>.flow.json` at the top of the current folder's git repository, checked tighten-only against the user, local and project config's `flow.gates` and, as it runs at the watcher's points, allowed no script step that is not watcher-safe. An id in both the user and the project folder is the project's. Every command refuses a link in place of the project's `.cedarloom` or its `flows` folder; the user folder may be a link.
+
+An invalid template, an unknown id or a failed read or write exits 1; bad arguments exit 2. `--json` prints each result as one JSON object. Control and format characters of template text are escaped in either output.
+
+### `cedarloom flow show <id> [--json]`
+
+Prints the template, its file and `planHash`.
+
+### `cedarloom flow validate <file> [--scope user|project] [--json]`
+
+Checks a template file for that folder (project by default) and prints its `planHash`; it needs no repository.
+
+### `cedarloom flow resolve <id> [--json]`
+
+Prints the skill file each agent step resolves to, with its layer and SHA-256.
+
+### `cedarloom flow preview <file> [--scope user|project] [--json]`
+
+Compares the file with the saved template of its id in that folder: both `planHash` values and the steps added, removed and changed.
+
+### `cedarloom flow save <file> --expect <planHash|none> [--scope user|project] [--json]`
+
+Writes the file to that folder only while the saved template's `planHash` is the one expected (`none`: no template yet); a stale `--expect` or an invalid template exits 1 and makes no folder.
+
+### `cedarloom run show <runId> [--json]`
+
+Prints one run of the watcher's run journal, `$XDG_STATE_HOME/cedarloom/watcher/runs/<runId>/journal.jsonl`, by its run ID: a take records its claim in a run under the job's ID.
+
+- Without `--json`: its status and outcome, template, risk, task, start and end, steps, claim, verdicts and artifact count.
+- `--json` prints `{"state": ..., "events": [...], "recoveredTail": ...}`: the run's state as the journal reduces its events, the events in order, and whether a torn last line was left out. Control and format characters in either output are escaped.
+- An unknown run, a journal with only a torn line, or one it cannot read, exits 1; a run ID outside `[A-Za-z0-9][A-Za-z0-9._-]{0,127}` exits 2.
 
 ## Files the commands write and read
 

@@ -32,6 +32,7 @@ export const USAGE = `usage: cedarloom <command>
   take <owner/repo#n>              take a task's running job from the watcher: from its next poll until release it holds the job's
                                    slot and does not stop, follow up, continue or merge it
   release <owner/repo#n>           hand a task you took back to the watcher, which goes on from the job's status
+  cancel <owner/repo#n>            end a task's running or waiting watcher job without stopping the others
   poll                             wake the watcher for a poll now
   clean [--dry-run] [--json]       ask the running watcher for its daily cleanup now; --dry-run lists each job folder it covers
                                    with its age, size, verdict and reason, and changes nothing
@@ -137,7 +138,7 @@ export const USAGE = `usage: cedarloom <command>
                                    (--yes only for an exact catalog match; unlisted or different commits require typing the id or --confirm <id>)
   ext update <id> [--commit <sha>] fetch a new commit for an installed extension, check its manifest and reset approval when changed
   ext set <id> <key> <value>       validate a JSON setting value against an installed extension's settings schema and store it in the user-scope store
-  ext run <id> <command> [--input <json>] [--json]
+  ext run <id> <command> [--row <json>] [--input <json>] [--json]
                                    run a declared command or action of an approved extension from its approved commit, with a scrubbed environment, timeout, output cap and JSON Schema check (not a sandbox)
   ext remove <id>                  delete an extension's folder and record from the user-scope store
   backlog fetch <owner/repo> [--state open|closed|all] [--trusted-only]
@@ -151,6 +152,16 @@ export const USAGE = `usage: cedarloom <command>
   proposals file <id> [--json]     file an open local proposal as an issue through its repository's configured issue provider
   proposals dismiss <id> [--reason <text>] [--json]
                                    dismiss a local proposal so its fingerprint stays suppressed across future runs
+  flow list [--json]               list the flow templates: builtin, user and project, each with its planHash or why it is invalid
+  flow show <id> [--json]          print a flow template: its steps and transitions
+  flow validate <file> [--scope user|project] [--json]
+                                   check a flow template file for the user or project folder (project by default)
+  flow resolve <id> [--json]       print the skill each agent step of a flow template resolves to
+  flow preview <file> [--scope user|project] [--json]
+                                   compare a flow template file with the saved template of its id: planHash and steps changed
+  flow save <file> --expect <planHash|none> [--scope user|project] [--json]
+                                   save a flow template to the user or project folder while the saved one has the expected planHash
+  run show <runId> [--json]        print a run of the watcher's run journal: its state and, with --json, its events
   --help | --version`;
 export type Command =
   | { name: 'stop' | 'statusline' | 'poll' | 'update' | 'config compare' | 'help' | 'version' }
@@ -159,7 +170,7 @@ export type Command =
   | { name: 'list'; json: boolean }
   | { name: 'resources'; json: boolean; since?: string }
   | { name: 'cap'; task: string; value: string }
-  | { name: 'take' | 'release'; task: string }
+  | { name: 'take' | 'release' | 'cancel'; task: string }
   | { name: 'ready'; issue: string }
   | { name: 'answer'; target: string; letter: string; text?: string; question?: string }
   | { name: 'ready-check'; file: string; redFirst: boolean }
@@ -195,6 +206,8 @@ export type Command =
   | { name: 'ext'; args: string[] }
   | { name: 'backlog'; args: string[] }
   | { name: 'proposals'; args: string[] }
+  | { name: 'flow'; args: string[] }
+  | { name: 'run'; args: string[] }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 export class Usage extends Error {}
 // The config files config set writes, named as the loader names its layers.
@@ -227,6 +240,8 @@ export function parse(argv: string[]): Command {
   if (first === 'ext') return ext(argv.slice(1));
   if (first === 'backlog') return backlogArgs(argv.slice(1));
   if (first === 'proposals') return proposalsArgs(argv.slice(1));
+  if (first === 'flow') return flowArgs(argv.slice(1));
+  if (first === 'run') return runArgs(argv.slice(1));
   if (first === 'issue') return issueArgs(argv.slice(1));
   if (first === 'kaizen') return kaizenArgs(argv.slice(1));
   if (first === 'ready-check') return readyCheckArgs(argv.slice(1));
@@ -261,7 +276,7 @@ export function parse(argv: string[]): Command {
       if (!second || !ISSUE.test(second)) throw new Usage(`not a task as owner/repo#number: ${second ?? '(none)'}`);
       if (!/^([1-9]\d{0,11}|x2|unlimited)$/.test(third ?? '')) throw new Usage(`not tokens, x2 or unlimited: ${third ?? '(none)'}`);
       return { name: 'cap', task: second, value: third ?? '' };
-    case 'take': case 'release':
+    case 'take': case 'release': case 'cancel':
       count(2);
       if (!second || !ISSUE.test(second)) throw new Usage(`not a task as owner/repo#number: ${second ?? '(none)'}`);
       return { name: first, task: second };
@@ -519,8 +534,8 @@ function bench(args: string[]): Command {
   return c;
 }
 // ext's arguments: add <git url | catalog id> [--commit <sha>], list [--json] [--catalog], approve <id> [--yes | --confirm <id>],
-// update <id> [--commit <sha>], set <id> <key> <value>, run <id> <command> [--input <json>] [--json], remove <id>.
-// ext.mts checks the URL, commit, catalog, command, setting, input and id values.
+// update <id> [--commit <sha>], set <id> <key> <value>, run <id> <command> [--row <json>] [--input <json>] [--json], remove <id>.
+// ext.mts checks the URL, commit, catalog, command, setting, row, input and id values.
 function ext(args: string[]): Command {
   const [sub, ...rest] = args;
   if (sub === 'add') {
@@ -573,23 +588,24 @@ function ext(args: string[]): Command {
     return { name: 'ext', args };
   }
   if (sub === 'run') {
-    let id = false, command = false, json = false, input = false;
+    let id = false, command = false, json = false, input = false, row = false;
     for (let i = 0; i < rest.length; i++) {
       const arg = rest[i] ?? '';
       if (arg === '--json' && !json) json = true;
       else if (arg === '--input' && !input && rest[i + 1] !== undefined) { input = true; i++; }
+      else if (arg === '--row' && !row && rest[i + 1] !== undefined) { row = true; i++; }
       else if (!id && arg && !arg.startsWith('-')) id = true;
       else if (!command && arg && !arg.startsWith('-')) command = true;
-      else throw new Usage('ext run <id> <command> [--input <json>] [--json]');
+      else throw new Usage('ext run <id> <command> [--row <json>] [--input <json>] [--json]');
     }
-    if (!id || !command) throw new Usage('ext run <id> <command> [--input <json>] [--json]');
+    if (!id || !command) throw new Usage('ext run <id> <command> [--row <json>] [--input <json>] [--json]');
     return { name: 'ext', args };
   }
   if (sub === 'remove') {
     if (rest.length !== 1 || !rest[0] || rest[0].startsWith('-')) throw new Usage('ext remove <id>');
     return { name: 'ext', args };
   }
-  throw new Usage('ext add <git url | catalog id> [--commit <sha>], ext list [--json] [--catalog], ext approve <id> [--yes | --confirm <id>], ext update <id> [--commit <sha>], ext set <id> <key> <value>, ext run <id> <command> [--input <json>] [--json] or ext remove <id>');
+  throw new Usage('ext add <git url | catalog id> [--commit <sha>], ext list [--json] [--catalog], ext approve <id> [--yes | --confirm <id>], ext update <id> [--commit <sha>], ext set <id> <key> <value>, ext run <id> <command> [--row <json>] [--input <json>] [--json] or ext remove <id>');
 }
 // backlog's arguments: fetch <owner/repo> [--state open|closed|all] [--trusted-only], apply --plan <file> [--apply], propose <file> [--dry-run].
 function backlogArgs(args: string[]): Command {
@@ -671,6 +687,38 @@ function proposalsArgs(args: string[]): Command {
     return { name: 'proposals', args: ['dismiss', id, ...(reason === undefined ? [] : ['--reason', reason]), ...(json ? ['--json'] : [])] };
   }
   throw new Usage('proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json], proposals file <id> [--json] or proposals dismiss <id> [--reason <text>] [--json]');
+}
+const FLOW_USAGE = 'flow list [--json], flow show|resolve <id> [--json], flow validate|preview <file> [--scope user|project] [--json] or flow save <file> --expect <planHash|none> [--scope user|project] [--json]';
+// flow's arguments, forwarded to the plugin's core/flows.mts, which checks the ids, files and templates: a file as an absolute path.
+function flowArgs(args: string[]): Command {
+  if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
+  const [sub = '', ...rest] = args;
+  const positional: string[] = [], options: string[] = [];
+  let json = false;
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i] ?? '', value = rest[i + 1];
+    if (arg === '--json' && !json) json = true;
+    else if ((arg === '--scope' || arg === '--expect') && !options.includes(arg) && value && !value.startsWith('-')) { options.push(arg, value); i++; }
+    else if (arg && !arg.startsWith('-')) positional.push(arg);
+    else throw new Usage(FLOW_USAGE);
+  }
+  const named = (o: string) => options.includes(o);
+  const ok = sub === 'list' ? !positional.length && !options.length
+    : sub === 'show' || sub === 'resolve' ? positional.length === 1 && !options.length
+    : sub === 'validate' || sub === 'preview' ? positional.length === 1 && !named('--expect')
+    : sub === 'save' ? positional.length === 1 && named('--expect')
+    : false;
+  if (!ok) throw new Usage(FLOW_USAGE);
+  const target = positional.map((p) => (sub === 'show' || sub === 'resolve' ? p : resolve(p)));
+  return { name: 'flow', args: [sub, ...target, ...options, ...(json ? ['--json'] : [])] };
+}
+
+// run's arguments: show <runId> [--json], forwarded to the plugin's watcher/run-show.mts, which checks the run id.
+function runArgs(args: string[]): Command {
+  if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
+  const [sub, id, ...rest] = args;
+  if (sub !== 'show' || !id || id.startsWith('-') || rest.length > 1 || (rest.length === 1 && rest[0] !== '--json')) throw new Usage('run show <runId> [--json]');
+  return { name: 'run', args: ['show', id, ...rest] };
 }
 // issue's arguments: new <owner/repo> <file>, or view|edit|split|block forwarded to the plugin's providers/issues/issue.mts.
 function issueArgs(args: string[]): Command {

@@ -74,8 +74,10 @@ export async function doctor(json: boolean) {
   const line = (id: string, ok: boolean | null, text: string): Check => ({ id, status: ok === null ? 'skipped' : ok ? 'pass' : 'fail', text });
   const first: Check[] = [];
   let own: Install | undefined;
+  let active: string | undefined;
   try {
     const agent = pluginAgent(), name = PLUGIN_AGENTS[agent].name;
+    active = agent;
     own = installOf(agent);
     if (!own) first.push(line('plugin', false, `${PLUGIN}@${MARKETPLACE} is not installed in ${name}, the plugin agent: ${PLUGIN_AGENTS[agent].install}`));
     else first.push(line('plugin', own.version === VERSION, `${PLUGIN} ${own.version} in ${name}, the plugin agent${own.version === VERSION ? '' : `, cedarloom is ${VERSION}`}`));
@@ -85,6 +87,8 @@ export async function doctor(json: boolean) {
   let usageOff = false;
   try { usageOff = JSON.parse(readFileSync(join(stateFolder(), 'host.json'), 'utf8'))?.usage?.enabled === false; } catch { /* the watcher reads accounts */ }
   const cfgPromise = own ? started(process.execPath, [loaderPath(), '--json'], { timeout: 60_000, killSignal: 'SIGKILL' }) : undefined;
+  // The loader's resolved config, or undefined where it failed or printed no JSON; the config check reports why.
+  const resolving = cfgPromise?.then((cfg): Resolved | undefined => { try { return cfg.status === 0 ? JSON.parse(cfg.stdout) as Resolved : undefined; } catch { return undefined; } });
 
   const login = async () => {
     try { return [line('login', true, `logged in to the repository host as ${await host<string>('repository', 'login', null)}`)]; } catch (e) { return [line('login', false, (e as Error).message)]; }
@@ -92,11 +96,7 @@ export async function doctor(json: boolean) {
   const accounts = async () => {
     if (usageOff) return [line('cswap', null, 'usage check off: usage.enabled is false in host.json')];
     if (!own) return [line('cswap', null, 'plugin is not installed')];
-    let resolved: Resolved | undefined;
-    if (cfgPromise) {
-      const cfg = await cfgPromise;
-      if (cfg.status === 0) try { resolved = JSON.parse(cfg.stdout) as Resolved; } catch { /* handled below */ }
-    }
+    const resolved = await resolving;
     const claudeAccount = resolved?.accounts?.['claude'];
     if (claudeAccount?.layer === 'user' && claudeAccount.provider === 'signed-in') return [line('cswap', null, 'accounts.claude is signed-in')];
     const out = await started(process.execPath, [join(own.folder, 'providers', 'accounts', 'run.mts'), 'check', '--provider', 'claude=cswap', 'claude'], { timeout: 15_000, killSignal: 'SIGKILL' });
@@ -140,7 +140,10 @@ export async function doctor(json: boolean) {
       const repos = [...new Set([...entryNames(resolved), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))];
       const local = Object.entries(doc.repos ?? {}).filter(([r, entry]) => !r.startsWith('//') && isObject(entry) && entry['providers'] !== undefined).map(([r]) => r);
       const [usage, rulesets, unlisted, hosts] = await Promise.all([usageLines(plugin, resolved), rulesetChecks(repos), unlistedAgents(plugin, resolved), providerChecks(resolved, local)]);
-      checks.push(...hosts, ...usage, ...unlisted, ...rulesets);
+      const sandbox = resolved.workers?.antigravityToken
+        ? [line('sandbox:antigravity', true, `sandbox: Antigravity worker in ${resolved.sandbox === 'podman' || resolved.sandbox === 'docker' ? resolved.sandbox : 'a container'} (workers.antigravityToken) (experimental, untested live)`)]
+        : [];
+      checks.push(...hosts, ...sandbox, ...usage, ...unlisted, ...rulesets);
     }
     return [...checks, watching];
   };
@@ -195,10 +198,13 @@ export async function doctor(json: boolean) {
     });
   };
   // Each agent's hooks: registered and trusted as config compare reads them, and run once with planted input; the agents at once.
+  // An agent the user config's agents leave out, other than the plugin agent, runs no worker: its hooks are skipped, not failed.
   const hooks = async (): Promise<Check[]> => {
     try {
-      const { rows, folders } = await compare();
+      const [{ rows, folders }, listed] = await Promise.all([compare(), resolving?.then((r) => r?.agents)]);
       return await Promise.all((Object.entries(folders) as [AgentName, string][]).map(async ([agent, folder]) => {
+        const name = agent === 'claude-code' ? 'claude' : agent;
+        if (Array.isArray(listed) && !listed.includes(name) && name !== active) return line(`hooks:${agent}`, null, `${agent} hooks not checked: ${name} is not in the user config's agents`);
         const on = (key: string) => rows.find((r) => r.agent === agent && r.key === `features.${key}`)?.actual === true;
         const off = rows.filter((r) => r.agent === agent && (r.key === 'enabled' || r.key === 'hooks') && r.state !== 'match').map((r) => `${r.key} ${JSON.stringify(r.actual)}: ${r.fix}`);
         let ran: string[];
@@ -257,7 +263,7 @@ async function usageScan(plugin: Install | undefined): Promise<Doc[] | string> {
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
     writeFileSync(`${file}.${process.pid}`, JSON.stringify({ day, version: plugin.version, usage }), { mode: 0o600 });
     renameSync(`${file}.${process.pid}`, file);
-  } catch (e) { console.error(`warning: ${file}: not written: ${(e as Error).message}`); }
+  } catch (e) { try { rmSync(`${file}.${process.pid}`, { force: true }); } catch { /* best-effort cleanup */ } console.error(`warning: ${file}: not written: ${(e as Error).message}`); }
   return usage;
 }
 // Claude Code loads the first 200 lines or 25 KB of a project's auto memory MEMORY.md at session start, whichever comes first.
@@ -469,7 +475,7 @@ async function directoryFile<T>(path: string, maxBytes: number, valid: (doc: unk
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
     writeFileSync(`${file}.${process.pid}`, text);
     renameSync(`${file}.${process.pid}`, file);
-  } catch { /* read again next time */ }
+  } catch { try { rmSync(`${file}.${process.pid}`, { force: true }); } catch { /* best-effort cleanup */ } }
   return doc;
 }
 // A Directory id segment, as the Directory's collector writes it: `_`, `.` and `/` escaped as `_5f`, `_2e` and `_2f`.
@@ -673,13 +679,17 @@ export async function extensionFindings(folder: string, requested: string[]): Pr
   return checks.filter((c): c is Check => c !== null);
 }
 type AgentName = 'claude-code' | 'codex' | 'antigravity' | 'opencode';
-// A row of config compare: CedarLoom's suggested value of an agent's key, the machine's, and for a difference the fix. missing: a
-// value is not set or not read (null), or the agent is not installed.
-type Row = { agent: AgentName; key: string; suggested: unknown; actual: unknown; state: 'match' | 'differs' | 'missing'; fix?: string };
-const compared = (agent: AgentName, key: string, suggested: unknown, actual: unknown, fix: string): Row => {
+type CompareScope = 'user' | 'local' | 'project';
+type SetTarget = { scope: CompareScope; key: string; value: unknown };
+// A row of config compare: CedarLoom's suggested value of an agent's key, the machine's, and for a difference the fix (plus the
+// structured `set` target for CedarLoom-owned settings). missing: a value is not set or not read (null), or the agent is not installed.
+type Row = { agent: AgentName; key: string; suggested: unknown; actual: unknown; state: 'match' | 'differs' | 'missing'; fix?: string; set?: SetTarget };
+const compared = (agent: AgentName, key: string, suggested: unknown, actual: unknown, fix: string, set?: SetTarget): Row => {
   const state = suggested === null || actual === null ? 'missing' : JSON.stringify(suggested) === JSON.stringify(actual) ? 'match' : 'differs';
-  return { agent, key, suggested, actual, state, ...(state === 'match' ? {} : { fix }) };
+  return { agent, key, suggested, actual, state, ...(state === 'match' ? {} : { fix, ...(state === 'differs' && set !== undefined ? { set } : {}) }) };
 };
+const setCommand = ({ scope, key, value }: SetTarget) =>
+  `cedarloom config set${scope === 'user' ? '' : ` --scope ${scope}`} ${key} ${JSON.stringify(value)}`;
 // A source as owner/repo#branch where it is a GitHub repository, else its URL or path. GitHub names ignore case, so CedarLoom's
 // repository keeps its own spelling.
 const sourceOf = (url: string | undefined, ref: string | undefined) => {
@@ -840,16 +850,19 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
   // repos section (files.local names it as <user config> repos["<owner/repo>"]), else the user config.
   const projectFile = actual.files['project'];
   const localRepo = /repos\[(".*")\]$/.exec(actual.files['local'] ?? '')?.[1];
-  const featureFix = (key: string, on: boolean) => {
+  const featureTarget = (key: string, on: boolean): SetTarget => {
     const setIn = (doc: unknown) => isObject(doc) && isObject(doc['features']) && typeof doc['features'][key] === 'boolean';
-    if (projectFile && setIn(readJson(projectFile))) return `edit features.${key} in ${projectFile}`;
+    if (projectFile && setIn(readJson(projectFile))) return { scope: 'project', key: `features.${key}`, value: on ? true : null };
     const repo = localRepo === undefined ? undefined : String(JSON.parse(localRepo));
     const repos = (readJson(userFile()) as { repos?: Doc } | undefined)?.repos;
-    if (repo !== undefined && setIn(repos?.[repo])) return `cedarloom config set --scope local features.${key} ${on}`;
-    return `cedarloom config set features.${key} ${on}`;
+    if (repo !== undefined && setIn(repos?.[repo])) return { scope: 'local', key: `features.${key}`, value: on };
+    return { scope: 'user', key: `features.${key}`, value: on };
   };
   for (const agent of installedAgents) {
-    for (const [key, on] of Object.entries(suggested.features)) rows.push(compared(agent, `features.${key}`, on, actual.features[key] ?? null, featureFix(key, on)));
+    for (const [key, on] of Object.entries(suggested.features)) {
+      const target = featureTarget(key, on);
+      rows.push(compared(agent, `features.${key}`, on, actual.features[key] ?? null, setCommand(target), target));
+    }
     // Setup proposes no roles on OpenCode, whose grades pick an open model by route at run time, so its roles have no suggestion to compare.
     if (agent === 'opencode') continue;
     // A candidate's model and effort; a graded role's row on the agent, else its first candidate there, else the agent's default, as the
@@ -860,15 +873,24 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
     // Each reviewer as its grade and row on the agent, its candidate list in order, or a command by its text.
     const reviewers = (r: Resolved) => r.models.review.map((v) => (v['command'] !== undefined ? `command ${String(v['command'])}` : typeof v['grade'] === 'string' ? `${v['grade']} ${pair(r, v)}` : (v['candidates'] as Doc[]).map((c) => [c['agent'], c['model'], c['effort']].filter(Boolean).join(' ')).join(' or '))).join('; ');
     const verifier = (r: Resolved) => (agent === 'claude-code' ? model(r.verifier) : 'default');
-    // A default role differs only by the user config's row of its grade.
-    const fix = (role: string, v: Doc | undefined) => {
+    // A role set in user, local or project scope resets via models.<role> = null; a default role differs only by the user config's grade row.
+    const modelTarget = (role: string, v: Doc | undefined): SetTarget | undefined => {
       const layer = v?.['layer'];
-      if (layer === 'user') return `cedarloom config set models.${role} null`;
-      if ((layer === 'default' || layer === undefined) && typeof v?.['grade'] === 'string') return `cedarloom config set grades.${own}.${v['grade']} null`;
-      return `edit models.${role} in ${actual.files[String(layer)] ?? 'the layer cedarloom config show names'}`;
+      if (layer === 'user' || layer === 'local' || layer === 'project') return { scope: layer, key: `models.${role}`, value: null };
+      if ((layer === 'default' || layer === undefined) && typeof v?.['grade'] === 'string') return { scope: 'user', key: `grades.${own}.${v['grade']}`, value: null };
+      return undefined;
     };
-    for (const role of ['build', 'light'] as const) rows.push(compared(agent, `models.${role}`, pair(suggested, suggested.models[role]), pair(actual, actual.models[role]), fix(role, actual.models[role])));
-    rows.push(compared(agent, 'models.review', reviewers(suggested), reviewers(actual), fix('review', actual.models.review.find((r) => r['layer'] !== 'default') ?? actual.models.review[0])));
+    const modelFix = (role: string, v: Doc | undefined, target: SetTarget | undefined) =>
+      target ? setCommand(target) : `edit models.${role} in ${actual.files[String(v?.['layer'])] ?? 'the layer cedarloom config show names'}`;
+    for (const role of ['build', 'light'] as const) {
+      const target = modelTarget(role, actual.models[role]);
+      rows.push(compared(agent, `models.${role}`, pair(suggested, suggested.models[role]), pair(actual, actual.models[role]), modelFix(role, actual.models[role], target), target));
+    }
+    const reviewEntry = actual.models.review.find((r) => r['layer'] !== 'default')
+      ?? actual.models.review.find((r, i) => typeof r['grade'] === 'string' && pair(actual, r) !== pair(suggested, suggested.models.review[i] ?? r))
+      ?? actual.models.review[0];
+    const reviewTarget = modelTarget('review', reviewEntry);
+    rows.push(compared(agent, 'models.review', reviewers(suggested), reviewers(actual), modelFix('review', reviewEntry, reviewTarget), reviewTarget));
     rows.push(compared(agent, 'verifier', verifier(suggested), verifier(actual), 'follows models.review: its strongest Claude candidate'));
   }
   const order: AgentName[] = ['claude-code', 'codex', 'antigravity', 'opencode'];

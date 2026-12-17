@@ -1,9 +1,11 @@
 // Shared trust-boundary verification for approved extensions in the user-scope store ($XDG_STATE_HOME/cedarloom/extensions/).
 // Used by both extension command execution (run.mts) and worker agent plugin discovery (plugins.mts).
+import { createHash } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
 import { devNull } from 'node:os';
 import { join } from 'node:path';
 import { hookFreeGit } from '../core/git.mts';
+import { stateFolder } from '../core/state.mts';
 import { escaped } from '../watcher/policy.mjs';
 
 export const MAX_JSON_FILE_BYTES = 1024 * 1024;
@@ -232,4 +234,19 @@ export function verifyApprovedFolder(
   }
 
   return { realFolder, commit: approvedCommit, manifest, localGit };
+}
+
+// What a cached verdict of extension id's check is bound to: the commit it is approved at in the user-scope store and the hash of its
+// settings there, or null where it is not installed or not approved (or the store or its records cannot be read).
+export function approvalOf(id: string, env: NodeJS.ProcessEnv = process.env): string | null {
+  try {
+    const store = join(stateFolder(env), 'extensions');
+    if (!verifyStoreDir(store)) return null;
+    const own = (o: unknown, key: string): unknown => (o !== null && typeof o === 'object' && Object.hasOwn(o, key) ? (o as Record<string, unknown>)[key] : undefined);
+    const record = own(readRegularJsonFile(join(store, 'extensions.json'), 'extensions.json'), id);
+    const approvedCommit = own(record, 'approvedCommit');
+    if (own(record, 'approved') !== true || typeof approvedCommit !== 'string' || approvedCommit !== own(record, 'commit')) return null;
+    const settings = own(readRegularJsonFile(join(store, 'settings.json'), 'settings.json'), id) ?? null;
+    return `${approvedCommit} ${createHash('sha256').update(JSON.stringify(settings)).digest('hex')}`;
+  } catch { return null; }
 }

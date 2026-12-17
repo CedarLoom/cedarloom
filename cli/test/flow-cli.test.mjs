@@ -1,0 +1,181 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { parse } from '../src/command.mts';
+
+const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
+const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
+const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+// planHashOf of template() and of it with the description below, fixed so a change of the hash fails here.
+const HASH = 'd7c93062d520f3f72f6b8b670710a0605b9bf1f980583b724340012c7a1081f5';
+const HASH2 = '51c1ec0d24d4e8712bd129576b038a422198cac067d3c85241d08b9baa7867fd';
+const GIT = ['/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find((p) => existsSync(p));
+
+// A read-only template whose one agent step runs the core workflow skill.
+const template = (over = {}) => ({
+  schemaVersion: 1,
+  id: 'triage-proposals',
+  name: 'Read-only triage',
+  description: 'Analyze backlog and emit local proposals only.',
+  entry: 'list',
+  steps: [
+    { id: 'list', kind: 'script', writeAccess: 'read-only', scriptId: 'proposals-list', transitions: { ok: 'triage', fail: 'failed' } },
+    { id: 'triage', kind: 'agent', writeAccess: 'read-only', role: 'triage', skill: 'workflow', transitions: { ok: 'done', fail: 'failed' } },
+    { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+    { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+  ],
+  ...over,
+});
+
+test('cli flow: parses each subcommand, a file as an absolute path, and refuses anything else', () => {
+  assert.deepEqual(parse(['flow', 'list', '--json']), { name: 'flow', args: ['list', '--json'] });
+  assert.deepEqual(parse(['flow', 'show', 'builtin/default']), { name: 'flow', args: ['show', 'builtin/default'] });
+  assert.deepEqual(parse(['flow', 'validate', 't.flow.json', '--scope', 'user']), { name: 'flow', args: ['validate', resolve('t.flow.json'), '--scope', 'user'] });
+  assert.deepEqual(parse(['flow', 'save', 't.flow.json', '--expect', 'none', '--json']), { name: 'flow', args: ['save', resolve('t.flow.json'), '--expect', 'none', '--json'] });
+  assert.deepEqual(parse(['flow', '--help']), { name: 'help' });
+  for (const argv of [['flow'], ['flow', 'list', 'x'], ['flow', 'show'], ['flow', 'save', 't.json'], ['flow', 'preview', 't.json', '--expect', 'none'], ['flow', 'show', 'a', '--scope', 'user'], ['flow', 'list', '--yaml'], ['flow', 'run'], ['flow', 'validate', '']]) {
+    assert.throws(() => parse(argv), /flow list \[--json\]/, argv.join(' '));
+  }
+});
+
+test('cli flow: saves, previews, lists, shows and resolves templates in the project and user folders; a stale planHash or an invalid template fails', () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'cli-flow-')));
+  mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
+  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
+  const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data') };
+  delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
+  const repo = join(home, 'repo');
+  mkdirSync(repo);
+  execFileSync(GIT, ['-C', repo, 'init', '-q']);
+  const cli = (...args) => spawnSync(process.execPath, [CLI, 'flow', ...args], { cwd: repo, env, encoding: 'utf8' });
+  const json = (...args) => {
+    const out = cli(...args, '--json');
+    assert.equal(out.status, 0, `${args.join(' ')}: ${out.stderr}`);
+    return JSON.parse(out.stdout);
+  };
+  const file = join(home, 't.flow.json');
+  writeFileSync(file, JSON.stringify(template()));
+
+  assert.deepEqual(json('validate', file), { valid: true, id: 'triage-proposals', scope: 'project', planHash: HASH });
+  // A stale or invalid save leaves no folder behind.
+  assert.equal(cli('save', file, '--expect', HASH2).status, 1);
+  writeFileSync(file, JSON.stringify(template({ entry: 'missing' })));
+  assert.equal(cli('save', file, '--expect', 'none').status, 1);
+  assert.equal(existsSync(join(repo, '.cedarloom')), false);
+  writeFileSync(file, JSON.stringify(template()));
+  const first = json('save', file, '--expect', 'none');
+  assert.deepEqual([first.file, first.previousPlanHash, first.planHash], [join(repo, '.cedarloom', 'flows', 'triage-proposals.flow.json'), null, HASH]);
+  // A second save from the same start is stale.
+  assert.equal(cli('save', file, '--expect', 'none').status, 1);
+
+  writeFileSync(file, JSON.stringify(template({ description: 'Triage the backlog into local proposals.' })));
+  const preview = json('preview', file);
+  assert.deepEqual([preview.previousPlanHash, preview.nextPlanHash, preview.changed, preview.stepsChanged], [HASH, HASH2, true, []]);
+  assert.equal(json('save', file, '--expect', HASH).previousPlanHash, HASH);
+  assert.equal(json('save', file, '--expect', 'none', '--scope', 'user').file, join(home, 'config', 'cedarloom', 'flows', 'triage-proposals.flow.json'));
+
+  const listed = json('list').templates.filter((t) => t.id === 'triage-proposals');
+  assert.deepEqual(listed.map((t) => t.layer), ['user', 'project']);
+  const shown = json('show', 'triage-proposals');
+  assert.deepEqual([shown.layer, shown.template.description, shown.planHash], ['project', 'Triage the backlog into local proposals.', HASH2]);
+  const resolved = json('resolve', 'triage-proposals');
+  assert.deepEqual(resolved.steps.map((s) => [s.step, s.skill, s.layer]), [['triage', 'workflow', 'core']]);
+
+  assert.equal(cli('show', 'nothing-here').status, 1);
+  // A saved template broken by hand is replaced by the planHash preview gives for its bytes.
+  const saved = join(repo, '.cedarloom', 'flows', 'triage-proposals.flow.json');
+  writeFileSync(saved, '{"broken":');
+  const broken = json('preview', file).previousPlanHash;
+  assert.match(broken, /^[0-9a-f]{64}$/);
+  assert.equal(json('save', file, '--expect', broken).previousPlanHash, broken);
+  // Template text reaches the terminal escaped, as text and as JSON.
+  writeFileSync(file, JSON.stringify(template({ id: 'loud', name: 'x\u001b[2Ky', description: 'z\u009b\u202e' })));
+  json('save', file, '--expect', 'none');
+  for (const out of [cli('show', 'loud').stdout, cli('show', 'loud', '--json').stdout, cli('list').stdout]) assert.doesNotMatch(out, /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202e]/);
+  assert.equal(json('show', 'loud').template.description, 'z\u009b\u202e');
+  // validate needs no repository; a repository config git runs refused fails the project's commands instead of hiding its templates.
+  assert.equal(spawnSync(process.execPath, [CLI, 'flow', 'validate', file, '--scope', 'user'], { cwd: home, env, encoding: 'utf8' }).status, 0);
+  const refused = join(home, 'refused');
+  mkdirSync(refused);
+  execFileSync(GIT, ['-C', refused, 'init', '-q']);
+  execFileSync(GIT, ['-C', refused, 'config', 'core.pager', 'cat']);
+  const inRefused = (...args) => spawnSync(process.execPath, [CLI, 'flow', ...args], { cwd: refused, env, encoding: 'utf8' }).status;
+  assert.deepEqual([inRefused('validate', file, '--scope', 'user'), inRefused('list')], [0, 1]);
+  writeFileSync(file, JSON.stringify(template({ entry: 'missing' })));
+  assert.equal(cli('validate', file).status, 1);
+  writeFileSync(file, JSON.stringify(template({ id: 'builtin/mine' })));
+  assert.equal(cli('save', file, '--expect', 'none').status, 1);
+  assert.equal(cli('save', file, '--expect', 'abc').status, 2);
+
+  // A cloned repository's .cedarloom linked out of it: reads and saves refuse, and save makes nothing there.
+  const other = join(home, 'other');
+  mkdirSync(other);
+  execFileSync(GIT, ['-C', other, 'init', '-q']);
+  const outside = join(home, 'outside');
+  mkdirSync(outside);
+  symlinkSync(outside, join(other, '.cedarloom'));
+  writeFileSync(file, JSON.stringify(template()));
+  assert.equal(spawnSync(process.execPath, [CLI, 'flow', 'save', file, '--expect', 'none'], { cwd: other, env, encoding: 'utf8' }).status, 1);
+  assert.deepEqual(readdirSync(outside), []);
+  // --scope user never looks at the project's .cedarloom.
+  assert.equal(spawnSync(process.execPath, [CLI, 'flow', 'preview', file, '--scope', 'user'], { cwd: other, env, encoding: 'utf8' }).status, 0);
+  mkdirSync(join(outside, 'flows'), { mode: 0o700 });
+  writeFileSync(join(outside, 'flows', 'triage-proposals.flow.json'), JSON.stringify(template()), { mode: 0o600 });
+  for (const args of [['list'], ['show', 'triage-proposals']]) assert.equal(spawnSync(process.execPath, [CLI, 'flow', ...args], { cwd: other, env, encoding: 'utf8' }).status, 1, args.join(' '));
+});
+
+test('cli flow: a template may not loosen flow.gates: a user template the user config\'s, a project template the project config\'s too', () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'cli-flow-gates-')));
+  mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
+  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
+  const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data') };
+  delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
+  mkdirSync(join(home, 'config', 'cedarloom'), { recursive: true });
+  writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ flow: { gates: { routine: { recheck: 'always' } } } }));
+  const repo = join(home, 'repo');
+  mkdirSync(repo);
+  execFileSync(GIT, ['-C', repo, 'init', '-q']);
+  writeFileSync(join(repo, 'cedarloom.json'), JSON.stringify({ flow: { gates: { elevated: { securityReview: true } } } }));
+  const file = join(home, 't.flow.json');
+  const validate = (gates, scope) => {
+    writeFileSync(file, JSON.stringify(template({ gates })));
+    const out = spawnSync(process.execPath, [CLI, 'flow', 'validate', file, '--scope', scope], { cwd: repo, env, encoding: 'utf8' });
+    return [out.status, out.stderr];
+  };
+  for (const scope of ['user', 'project']) {
+    const [status, stderr] = validate({ routine: { recheck: 'blocking' } }, scope);
+    assert.equal(status, 1, scope);
+    assert.match(stderr, /gates\.routine\.recheck: blocking is looser than always/, scope);
+    assert.equal(validate({ routine: { recheck: 'always' } }, scope)[0], 0, scope);
+  }
+  // The project config's own tightening holds a project template, not a user one.
+  assert.equal(validate({ routine: { recheck: 'always' }, elevated: { securityReview: false } }, 'user')[0], 0);
+  assert.match(validate({ routine: { recheck: 'always' }, elevated: { securityReview: false } }, 'project')[1], /gates\.elevated\.securityReview: false is looser than true/);
+});
+
+test('cli flow: a project template runs no step below the config\'s model of its role; a user template may', () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'cli-flow-models-')));
+  mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
+  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
+  const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data') };
+  delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
+  const repo = join(home, 'repo');
+  mkdirSync(repo);
+  execFileSync(GIT, ['-C', repo, 'init', '-q']);
+  const file = join(home, 't.flow.json');
+  const validate = (over, scope) => {
+    const t = template();
+    t.steps[1] = { ...t.steps[1], ...over };
+    writeFileSync(file, JSON.stringify(t));
+    const out = spawnSync(process.execPath, [CLI, 'flow', 'validate', file, '--scope', scope], { cwd: repo, env, encoding: 'utf8' });
+    return [out.status, out.stderr];
+  };
+  const haikuReview = { role: 'review', agent: 'claude', model: 'haiku', effort: 'medium' };
+  assert.equal(validate(haikuReview, 'user')[0], 0);
+  assert.deepEqual(validate(haikuReview, 'project'), [1, "step triage: a project template runs a step on claude haiku medium, below the owner's review role\n"]);
+  assert.equal(validate({ role: 'review', agent: 'claude', model: 'fable', effort: 'max' }, 'project')[0], 0);
+});

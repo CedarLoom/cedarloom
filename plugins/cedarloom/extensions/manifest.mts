@@ -27,13 +27,17 @@ const SCP_URL = /^[A-Za-z0-9._][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9.-]*:[^\s]+$
 
 export type Scheme = 'https' | 'ssh' | 'file';
 
-// Validates a git remote URL and returns its protocol scheme for GIT_ALLOW_PROTOCOL, or null.
+// Validates a git remote URL and returns its protocol scheme, or null. An https or ssh URL may go over either transport (ext.mts
+// transports), after the user's url.<base>.insteadOf rewrites: each must hold for ssh's reading of its authority too.
 export function parseUrl(raw: string): { url: string; scheme: Scheme } | null {
   if (!raw || raw.includes('\\') || UNSAFE_URL.test(raw)) return null;
   if (/^(?:https|ssh|file):\/\//.test(raw)) {
     let parsed: URL;
     try { parsed = new URL(raw); } catch { return null; }
     if (parsed.protocol === 'https:') {
+      // A rewrite to ssh hands git's ssh the text up to the first / undecoded, so ? and # would move the host past the one checked
+      // here, and % would differ from it.
+      if (raw.includes('?') || raw.includes('#') || (raw.slice('https://'.length).split('/')[0] ?? '').includes('%')) return null;
       if (!parsed.hostname || parsed.hostname.startsWith('-') || parsed.username || parsed.password) return null;
       return { url: raw, scheme: 'https' };
     }
@@ -67,7 +71,7 @@ const POINTS = {
 } as const;
 
 const OPTIONAL_POINTS: Partial<Record<keyof typeof POINTS, readonly string[]>> = {
-  actions: ['input'],
+  actions: ['input', 'row'],
 };
 
 const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);
@@ -102,7 +106,13 @@ const validNames = (list: unknown): Set<string> => {
   return out;
 };
 
-type Rule = (v: unknown, manifest: Record<string, unknown>) => boolean;
+// The names of the manifest's table views: a row action acts on a row of one.
+const tableViews = (manifest: Record<string, unknown>): Set<string> => {
+  const views = own(manifest, 'views');
+  return new Set(Array.isArray(views) ? views.flatMap((v) => (isObject(v) && own(v, 'kind') === 'table' && typeof own(v, 'name') === 'string' ? [own(v, 'name') as string] : [])) : []);
+};
+
+type Rule = (v: unknown, manifest: Record<string, unknown>, entry: Record<string, unknown>) => boolean;
 const RULES: Record<string, [Rule, string]> = {
   description: [descriptionRule, 'must be one non-blank line of 1 to 300 characters with no control or format characters'],
   argv: [argvRule, 'must be a program in the extension folder (a relative path with no . or .. segment) and its arguments'],
@@ -115,6 +125,7 @@ const RULES: Record<string, [Rule, string]> = {
   capability: [(v) => typeof v === 'string' && NAME.test(v), 'must be a capability name (1 to 64 lower-case letters, digits and hyphens, starting with a letter and not ending with a hyphen)'],
   path: [inFolder, 'must be a folder in the extension folder (a relative path with no . or .. segment)'],
   points: [pointsRule, `must be a non-empty list of unique flow point names (${FLOW_POINTS.join(', ')})`],
+  row: [(v, m, e) => descriptionRule(v) && tableViews(m).has(own(e, 'view') as string), 'must name a column of a table view: the action\'s view must be of kind table, and the column 1 to 300 characters with no control or format characters'],
 };
 
 const shown = (key: string) => escaped(key.length > 60 ? `${key.slice(0, 60)}...` : key);
@@ -151,7 +162,7 @@ export function manifestErrors(manifest: unknown): string[] {
       for (const key of keys) {
         const [valid, rule] = RULES[key]!;
         const value = own(entry, key);
-        if (!valid(value, manifest)) {
+        if (!valid(value, manifest, entry)) {
           errors.push(`${at}${key}: ${value === undefined ? 'missing' : rule}`);
         } else if (point === 'settings' && key === 'schema') {
           if (hasSecretSchema(value)) errors.push(`${at}schema: secret settings are not allowed: tokens stay out of extensions`);
@@ -162,7 +173,7 @@ export function manifestErrors(manifest: unknown): string[] {
         const value = own(entry, key);
         if (value === undefined) continue;
         const [valid, rule] = RULES[key]!;
-        if (!valid(value, manifest)) {
+        if (!valid(value, manifest, entry)) {
           errors.push(`${at}${key}: ${rule}`);
         } else if (point === 'actions' && key === 'input') {
           for (const err of schemaErrors(value)) errors.push(`${at}input: ${err}`);

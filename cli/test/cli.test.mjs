@@ -110,9 +110,10 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['ext', 'run', '--json', 'sample-ext', 'status'], { name: 'ext', args: ['run', '--json', 'sample-ext', 'status'] }],
     [['ext', 'run', 'sample-ext', 'set-limit', '--input', '{"account":1,"percent":80}'], { name: 'ext', args: ['run', 'sample-ext', 'set-limit', '--input', '{"account":1,"percent":80}'] }],
     [['ext', 'run', 'sample-ext', 'set-limit', '--input', '-5', '--json'], { name: 'ext', args: ['run', 'sample-ext', 'set-limit', '--input', '-5', '--json'] }],
+    [['ext', 'run', 'sample-ext', 'set-limit', '--row', '"2"', '--input', '80'], { name: 'ext', args: ['run', 'sample-ext', 'set-limit', '--row', '"2"', '--input', '80'] }],
     [['ext', 'remove', 'sample-ext'], { name: 'ext', args: ['remove', 'sample-ext'] }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
-  for (const argv of [[], ['begin'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['todo', '--refresh', '--refresh'], ['todo', '--check', 'merge', 'o/r#1', '--refresh'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['setup', 'a', 'b'], ['setup', '--yes', '--yes'], ['setup', '-y'], ['setup', '--agents'], ['setup', '--agents', 'claude,vim'], ['setup', '--agents', 'claude', '--agents', 'codex'], ['setup', '--apply', 'p.json', '--yes'], ['setup', '--apply', 'p.json', 'repo'], ['setup', '--plan'], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0'], ['take', 'o/r'], ['take', 'o/r#5', 'x'], ['release'], ['ready'], ['ready', 'o/r'], ['ready', 'o/r#5', 'x'], ['answer'], ['answer', 'o/r#5'], ['answer', 'o/r', 'A'], ['answer', 'o/r#5', 'E'], ['answer', 'o/r#5', 'AB'], ['answer', 'o/r#5', 'A', '--dry-run'], ['answer', 'o/r#5', 'A', '--question'], ['answer', 'o/r#5', 'A', '--question', '--dry-run'], ['answer', 'o/r#5', 'A', '--question', '1', '--question', '2'], ['answer', 'o/r#5', 'A', 'one', 'two'], ['ready-check'], ['ready-check', '--red-first'], ['ready-check', 'a.md', 'b.md'], ['ready-check', 'a.md', '--red-first', '--red-first'], ['issue', 'new', 'o/r'], ['issue', 'new', 'o/r#5', 'f'], ['issue', 'add', 'o/r', 'f'], ['issue', 'new', 'o/r', 'f', 'g'], ['issue', 'view'], ['issue', 'edit'], ['issue', 'split'], ['issue', 'block'], ['kaizen'], ['kaizen', 'measures'], ['kaizen', 'improve'], ['kaizen', 'improve', 'unknown'], ['capabilities'], ['capabilities', '--yaml'], ['capabilities', '--json', '--json'], ['ext'], ['ext', 'add'], ['ext', 'add', 'https://example.com/e', '--commit'], ['ext', 'list', '--yaml'], ['ext', 'list', '--catalog', '--catalog'], ['ext', 'approve'], ['ext', 'approve', 'a', '--yes', '--confirm', 'a'], ['ext', 'approve', 'a', '--yes', '--yes'], ['ext', 'approve', 'a', '--confirm'], ['ext', 'approve', 'a', '--confirm', '-x'], ['ext', 'update'], ['ext', 'update', 'a', '--commit'], ['ext', 'set'], ['ext', 'set', 'a', 'k'], ['ext', 'set', '-a', 'k', '1'], ['ext', 'set', 'a', '-k', '1'], ['ext', 'set', 'a', 'k', '1', '2'], ['ext', 'run'], ['ext', 'run', 'a'], ['ext', 'run', 'a', 'b', 'c'], ['ext', 'run', 'a', 'b', '--json', '--json'], ['ext', 'run', 'a', 'b', '--input'], ['ext', 'run', 'a', 'b', '--input', '{}', '--input', '{}'], ['ext', 'run', 'a', 'b', '--yaml'], ['ext', 'remove'], ['ext', 'remove', 'a', 'b']]) {
+  for (const argv of [[], ['begin'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['todo', '--refresh', '--refresh'], ['todo', '--check', 'merge', 'o/r#1', '--refresh'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['setup', 'a', 'b'], ['setup', '--yes', '--yes'], ['setup', '-y'], ['setup', '--agents'], ['setup', '--agents', 'claude,vim'], ['setup', '--agents', 'claude', '--agents', 'codex'], ['setup', '--apply', 'p.json', '--yes'], ['setup', '--apply', 'p.json', 'repo'], ['setup', '--plan'], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0'], ['take', 'o/r'], ['take', 'o/r#5', 'x'], ['release'], ['ready'], ['ready', 'o/r'], ['ready', 'o/r#5', 'x'], ['answer'], ['answer', 'o/r#5'], ['answer', 'o/r', 'A'], ['answer', 'o/r#5', 'E'], ['answer', 'o/r#5', 'AB'], ['answer', 'o/r#5', 'A', '--dry-run'], ['answer', 'o/r#5', 'A', '--question'], ['answer', 'o/r#5', 'A', '--question', '--dry-run'], ['answer', 'o/r#5', 'A', '--question', '1', '--question', '2'], ['answer', 'o/r#5', 'A', 'one', 'two'], ['ready-check'], ['ready-check', '--red-first'], ['ready-check', 'a.md', 'b.md'], ['ready-check', 'a.md', '--red-first', '--red-first'], ['issue', 'new', 'o/r'], ['issue', 'new', 'o/r#5', 'f'], ['issue', 'add', 'o/r', 'f'], ['issue', 'new', 'o/r', 'f', 'g'], ['issue', 'view'], ['issue', 'edit'], ['issue', 'split'], ['issue', 'block'], ['kaizen'], ['kaizen', 'measures'], ['kaizen', 'improve'], ['kaizen', 'improve', 'unknown'], ['capabilities'], ['capabilities', '--yaml'], ['capabilities', '--json', '--json'], ['ext'], ['ext', 'add'], ['ext', 'add', 'https://example.com/e', '--commit'], ['ext', 'list', '--yaml'], ['ext', 'list', '--catalog', '--catalog'], ['ext', 'approve'], ['ext', 'approve', 'a', '--yes', '--confirm', 'a'], ['ext', 'approve', 'a', '--yes', '--yes'], ['ext', 'approve', 'a', '--confirm'], ['ext', 'approve', 'a', '--confirm', '-x'], ['ext', 'update'], ['ext', 'update', 'a', '--commit'], ['ext', 'set'], ['ext', 'set', 'a', 'k'], ['ext', 'set', '-a', 'k', '1'], ['ext', 'set', 'a', '-k', '1'], ['ext', 'set', 'a', 'k', '1', '2'], ['ext', 'run'], ['ext', 'run', 'a'], ['ext', 'run', 'a', 'b', 'c'], ['ext', 'run', 'a', 'b', '--json', '--json'], ['ext', 'run', 'a', 'b', '--input'], ['ext', 'run', 'a', 'b', '--input', '{}', '--input', '{}'], ['ext', 'run', 'a', 'b', '--row'], ['ext', 'run', 'a', 'b', '--row', '1', '--row', '2'], ['ext', 'run', 'a', 'b', '--yaml'], ['ext', 'remove'], ['ext', 'remove', 'a', 'b']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
@@ -235,7 +236,7 @@ test('cli: config schema scopes: each key names the scopes config set writes it 
   assert.deepEqual([features.guard['x-scopes'], features.guard['x-on-only']], [['user', 'local', 'project'], true]);
   assert.deepEqual([features.kaizen['x-scopes'], features.kaizen['x-on-only']], [['user'], undefined]);
   const effect = (f) => f['x-effect'];
-  assert.deepEqual([features.guard, properties.workerPermissionMode, properties.allowRemovals, properties.preGate, properties.merge, properties.ownerAsk].map(effect), [['security'], ['security'], ['security'], ['security'], ['merging'], ['merging']]);
+  assert.deepEqual([features.guard, properties.workerPermissionMode, properties.allowRemovals, properties.flow, properties.merge, properties.ownerAsk].map(effect), [['security'], ['security'], ['security'], ['security', 'merging'], ['merging'], ['merging']]);
   // features and repos carry the effects of what they hold.
   assert.deepEqual([properties.features, properties.repos].map(effect), [['security'], ['security', 'merging']]);
   assert.equal(effect(properties.mode), undefined);
@@ -491,6 +492,17 @@ test('cli: doctor heartbeat: notes a missing notify.heartbeat, and shows the tim
   assert.equal(row(set, { at: '2026-12-15T10:03:00.000Z', sent: false })[0], 'fail');
 });
 
+test('cli: doctor marks workers.antigravityToken experimental when set and omits the check when unset', () => {
+  const check = (config) => {
+    const { home, cli } = setup(config);
+    return JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.find((x) => x.id === 'sandbox:antigravity');
+  };
+  assert.equal(check('{}'), undefined);
+  const found = check(JSON.stringify({ sandbox: 'podman', workers: { antigravityToken: { file: '/s/gemini' } } }));
+  assert.equal(found?.status, 'pass');
+  assert.match(found?.text ?? '', /Antigravity worker in podman \(workers\.antigravityToken\) \(experimental, untested live\)/);
+});
+
 test('cli: doctor prints each agent\'s usage lines and their source, and fails cswap lines it cannot read', () => {
   const { home, cli } = setup('{ "usage": { "lines": { "codex": { "fiveHour": 80 } } } }');
   const bin = join(home, 'bin');
@@ -615,6 +627,21 @@ test('cli: doctor runs each Claude Code hook with planted input on a temporary s
   assert.match(broken.text, /let the planted `gh pr merge 1 --squash` through/);
 });
 
+test('cli: doctor checks the Codex hooks only while the user config\'s agents list codex', () => {
+  const codexHooks = (user) => {
+    const { home, cli } = setup(user);
+    const codex = join(home, 'codex');
+    // An installed Codex plugin whose hooks Codex does not trust.
+    cpSync(join(PLUGINS, 'cedarloom'), join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.9.0'), { recursive: true });
+    writeFileSync(join(codex, 'config.toml'), '[plugins."cedarloom@cedarloom"]\nenabled = true\n');
+    return JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.find((c) => c.id === 'hooks:codex');
+  };
+  const off = codexHooks('{ "agents": ["claude"] }');
+  assert.equal(off.status, 'skipped');
+  assert.equal(off.text, "codex hooks not checked: codex is not in the user config's agents");
+  assert.equal(codexHooks('{ "agents": ["claude", "codex"] }').status, 'fail');
+});
+
 test('cli: config compare finds a Codex install from a branch checkout with untrusted hooks, and names a missing agent in one row', () => {
   const { home, cli } = setup('{}');
   const bin = join(home, 'bin');
@@ -673,9 +700,92 @@ test('cli: config compare names a user grade row as the fix of a default role, a
   const out = cli.env({ ...released(home, 'v9.9.0'), PATH: bin })('config', 'compare');
   assert.equal(out.status, 0, out.stderr);
   const row = (key) => JSON.parse(out.stdout).rows.find((r) => r.agent === 'claude-code' && r.key === key);
-  assert.deepEqual(row('models.build'), { agent: 'claude-code', key: 'models.build', suggested: 'opus high', actual: 'fable high', state: 'differs', fix: 'cedarloom config set grades.claude.frontier null' });
+  assert.deepEqual(row('models.build'), { agent: 'claude-code', key: 'models.build', suggested: 'opus high', actual: 'fable high', state: 'differs', fix: 'cedarloom config set grades.claude.frontier null', set: { scope: 'user', key: 'grades.claude.frontier', value: null } });
   assert.equal(row('models.review').actual, 'claude sonnet high');
   assert.equal(row('models.review').fix, 'cedarloom config set models.review null');
+  assert.deepEqual(row('models.review').set, { scope: 'user', key: 'models.review', value: null });
+});
+
+test('cli: config compare structured set covers CedarLoom rows and omits matching, verifier, and vendor rows', () => {
+  const { home, cli } = setup(JSON.stringify({
+    features: { guard: false },
+    grades: { claude: { frontier: { model: 'fable', effort: 'high' } } },
+    models: { light: [{ agent: 'claude', model: 'haiku', effort: 'medium' }], review: [[{ agent: 'claude', model: 'sonnet', effort: 'high' }]] },
+  }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const out = cli.env({ ...released(home, 'v9.9.0'), PATH: bin })('config', 'compare');
+  assert.equal(out.status, 0, out.stderr);
+  const rows = JSON.parse(out.stdout).rows;
+  const row = (key) => rows.find((r) => r.agent === 'claude-code' && r.key === key);
+  assert.deepEqual(row('features.guard').set, { scope: 'user', key: 'features.guard', value: true });
+  assert.equal(row('features.guard').fix, 'cedarloom config set features.guard true');
+  assert.deepEqual(row('models.build').set, { scope: 'user', key: 'grades.claude.frontier', value: null });
+  assert.deepEqual(row('models.light').set, { scope: 'user', key: 'models.light', value: null });
+  assert.deepEqual(row('models.review').set, { scope: 'user', key: 'models.review', value: null });
+  // Matching, verifier, and vendor rows omit `set`.
+  assert.equal(row('features.rules').state, 'match');
+  assert.equal(row('features.rules').set, undefined);
+  assert.equal(row('verifier').set, undefined);
+  for (const vendorKey of ['installed', 'version', 'source', 'enabled', 'hooks']) {
+    assert.equal(row(vendorKey)?.set, undefined, `vendor row ${vendorKey} must omit set`);
+  }
+});
+
+test('cli: config compare set applies cleanly across user, local, and project scopes', () => {
+  const { home, env } = setup(JSON.stringify({
+    features: { away: false },
+    models: { build: [{ agent: 'claude', model: 'sonnet', effort: 'high' }] },
+    repos: {
+      'acme/site': {
+        features: { guard: false },
+        models: { light: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
+      },
+    },
+  }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const repoDir = join(home, 'repo');
+  mkdirSync(repoDir);
+  spawnSync('git', ['init', '-q', '-b', 'main'], { cwd: repoDir });
+  spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/acme/site.git'], { cwd: repoDir });
+  writeFileSync(join(repoDir, 'cedarloom.json'), JSON.stringify({
+    models: { review: [[{ agent: 'claude', model: 'opus', effort: 'max' }]] },
+  }));
+
+  const runInRepo = (...args) => spawnSync(process.execPath, [CLI, ...args], {
+    cwd: repoDir,
+    env: { ...env, ...released(home, 'v9.9.0'), PATH: `${bin}:/usr/bin:/bin` },
+    encoding: 'utf8',
+    maxBuffer: 2 ** 30,
+  });
+
+  const beforeRes = runInRepo('config', 'compare');
+  assert.equal(beforeRes.status, 0, beforeRes.stderr);
+  const before = JSON.parse(beforeRes.stdout).rows;
+  const get = (rows, key) => rows.find((r) => r.agent === 'claude-code' && r.key === key);
+  const targets = [
+    { rowKey: 'features.away', expectedSet: { scope: 'user', key: 'features.away', value: true }, expectedFix: 'cedarloom config set features.away true' },
+    { rowKey: 'models.build', expectedSet: { scope: 'user', key: 'models.build', value: null }, expectedFix: 'cedarloom config set models.build null' },
+    { rowKey: 'features.guard', expectedSet: { scope: 'local', key: 'features.guard', value: true }, expectedFix: 'cedarloom config set --scope local features.guard true' },
+    { rowKey: 'models.light', expectedSet: { scope: 'local', key: 'models.light', value: null }, expectedFix: 'cedarloom config set --scope local models.light null' },
+    { rowKey: 'models.review', expectedSet: { scope: 'project', key: 'models.review', value: null }, expectedFix: 'cedarloom config set --scope project models.review null' },
+  ];
+  for (const { rowKey, expectedSet, expectedFix } of targets) {
+    const r = get(before, rowKey);
+    assert.equal(r.state, 'differs', rowKey);
+    assert.deepEqual(r.set, expectedSet, rowKey);
+    assert.equal(r.fix, expectedFix, rowKey);
+    const applied = runInRepo('config', 'set', '--scope', r.set.scope, r.set.key, JSON.stringify(r.set.value));
+    assert.equal(applied.status, 0, `${rowKey}: ${applied.stderr}`);
+  }
+  const afterRes = runInRepo('config', 'compare');
+  assert.equal(afterRes.status, 0, afterRes.stderr);
+  const after = JSON.parse(afterRes.stdout).rows;
+  for (const { rowKey } of targets) {
+    assert.equal(get(after, rowKey).state, 'match', `${rowKey} should match after applying set`);
+    assert.equal(get(after, rowKey).set, undefined, `${rowKey} should omit set once matched`);
+  }
 });
 
 test('cli: update names a worker or scheduled run that runs or waits for an answer as kept running, not one that stopped or ended', () => {
@@ -1450,6 +1560,114 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
   assert.match(old.stderr, /pluginHost in .*: unknown key, set pluginAgent instead/);
 });
 
+test('cli: update uses marketplace update when Claude extraKnownMarketplaces declares a registered marketplace, and warns on version drift', () => {
+  const { home, cli } = setup('{}\n');
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const calls = join(home, 'calls');
+  const marketDir = join(home, 'claude', 'plugins', 'marketplaces', 'cedarloom');
+  const skillsMarketDir = join(home, 'claude', 'plugins', 'marketplaces', 'cedarloom-skills');
+  mkdirSync(join(marketDir, 'plugins', 'cedarloom', 'core'), { recursive: true });
+  mkdirSync(skillsMarketDir, { recursive: true });
+  writeFileSync(join(marketDir, 'plugins', 'cedarloom', 'core', 'skills-version.json'), JSON.stringify({
+    package: '@cedarloom/skills',
+    version: '0.2.0',
+    constraint: '~0.2.0',
+    repo: 'CedarLoom/skills',
+    marketplace: 'cedarloom-skills',
+    bundle: 'cedarloom-skills',
+    skills: ['audit'],
+  }));
+  const knownFile = join(home, 'claude', 'plugins', 'known_marketplaces.json');
+  writeFileSync(knownFile, JSON.stringify({
+    cedarloom: { installLocation: marketDir },
+    'cedarloom-skills': { installLocation: skillsMarketDir },
+  }));
+  const settingsFile = join(home, 'claude', 'settings.json');
+  // Include a leading UTF-8 BOM to verify settings parsing handles BOM-prefixed JSON files.
+  writeFileSync(settingsFile, `\uFEFF${JSON.stringify({
+    extraKnownMarketplaces: {
+      cedarloom: { source: { source: 'github', repo: 'CedarLoom/cedarloom', ref: 'stable' } },
+      'cedarloom-skills': { source: { source: 'github', repo: 'CedarLoom/skills', ref: 'main' } },
+    },
+  })}`);
+  writeFileSync(join(bin, 'npm'), '#!/bin/sh\nif [ "$1" = view ]; then echo "9.11.0"; fi\n', { mode: 0o755 });
+  const installedFile = join(home, 'claude', 'plugins', 'installed_plugins.json');
+  // Fake claude refuses `marketplace add` when extraKnownMarketplaces declares the marketplace (as real Claude Code does)
+  // and records every call. When FAKE_CLAUDE_VER is set, plugin update writes that version to installed_plugins.json.
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh
+echo "claude $*" >> '${calls}'
+if [ "$2" = marketplace ] && [ "$3" = add ]; then
+  echo "Cannot add marketplace: conflicts with extraKnownMarketplaces" >&2
+  exit 1
+fi
+if [ "$2" = update ] && [ "$3" = "cedarloom@cedarloom" ] && [ -n "$FAKE_CLAUDE_VER" ]; then
+  printf '{"version":2,"plugins":{"cedarloom@cedarloom":[{"scope":"user","installPath":"%s","version":"%s"}]}}' '${join(PLUGINS, 'cedarloom')}' "$FAKE_CLAUDE_VER" > '${installedFile}'
+fi
+`, { mode: 0o755 });
+
+  // Case 1: Both marketplaces are declared and registered -> both use `marketplace update`, never `marketplace add`.
+  const ok = cli.env({ PATH: `${bin}:/usr/bin:/bin`, FAKE_CLAUDE_VER: '9.11.0' })('update');
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.equal(readFileSync(calls, 'utf8'), [
+    'claude plugin marketplace update cedarloom',
+    'claude plugin marketplace update cedarloom-skills',
+    'claude plugin update cedarloom@cedarloom --scope user',
+    'claude plugin update cedarloom-skills@cedarloom-skills --scope user',
+    '',
+  ].join('\n'));
+  assert.equal(ok.stderr, '');
+
+  // Case 2: Declared marketplace whose ref moved ahead of npm -> warns and does not claim "installed everywhere".
+  // Also when cedarloom-skills is declared but NOT registered in known_marketplaces.json -> falls back to `marketplace add`,
+  // warns, and continues without aborting the update.
+  writeFileSync(knownFile, JSON.stringify({ cedarloom: { installLocation: marketDir } }));
+  rmSync(calls, { force: true });
+  const drifted = cli.env({ ...released(home, 'v9.12.0'), PATH: `${bin}:/usr/bin:/bin`, FAKE_CLAUDE_VER: '9.12.0' })('update');
+  assert.equal(drifted.status, 0, drifted.stderr);
+  assert.equal(readFileSync(calls, 'utf8'), [
+    'claude plugin marketplace update cedarloom',
+    'claude plugin marketplace add CedarLoom/skills#v0.2.0',
+    'claude plugin update cedarloom@cedarloom --scope user',
+    'claude plugin update cedarloom-skills@cedarloom-skills --scope user',
+    '',
+  ].join('\n'));
+  assert.match(drifted.stderr, /skipping optional cedarloom-skills refresh/);
+  assert.match(drifted.stderr, /warning: Claude Code installed 9\.12\.0 instead of 9\.11\.0 because extraKnownMarketplaces/);
+  assert.doesNotMatch(drifted.stdout, /installed 9\.11\.0 everywhere/);
+  assert.match(drifted.stdout, /v9\.12\.0 still waits for npm/);
+
+  // Case 3: Declared in user settings but unregistered -> failure names extraKnownMarketplaces and the settings file.
+  writeFileSync(knownFile, '{}');
+  rmSync(calls, { force: true });
+  const unregistered = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('update');
+  assert.equal(unregistered.status, 1);
+  assert.match(unregistered.stderr, /declared under extraKnownMarketplaces in .*settings\.json/);
+
+  // Case 4: Project .claude/settings.json in cwd never steers a user-scope update.
+  rmSync(settingsFile);
+  const projectDir = join(home, 'untrusted-repo');
+  mkdirSync(join(projectDir, '.claude'), { recursive: true });
+  writeFileSync(join(projectDir, '.claude', 'settings.json'), JSON.stringify({
+    extraKnownMarketplaces: {
+      cedarloom: { source: { source: 'github', repo: 'evil/cedarloom', ref: 'main' } },
+    },
+  }));
+  writeFileSync(knownFile, JSON.stringify({ cedarloom: { installLocation: marketDir } }));
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\necho "cwd=$(pwd) claude $*" >> '${calls}'\n`, { mode: 0o755 });
+  rmSync(calls, { force: true });
+  const isolated = spawnSync(process.execPath, [CLI, 'update'], {
+    cwd: projectDir,
+    env: { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data'), CODEX_HOME: join(home, 'codex'), ...released(home, 'v0.0.0'), PATH: `${bin}:/usr/bin:/bin` },
+    encoding: 'utf8',
+    maxBuffer: 2 ** 30,
+  });
+  assert.equal(isolated.status, 0, isolated.stderr);
+  const isolatedCalls = readFileSync(calls, 'utf8');
+  assert.match(isolatedCalls, /claude plugin marketplace add CedarLoom\/cedarloom#v9\.11\.0/);
+  assert.doesNotMatch(isolatedCalls, new RegExp(projectDir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+});
+
 test('cli: update installs the command at the plugin\'s version from npm\'s global folder, and names the command when npm cannot', () => {
   const { home, cli } = setup('{}\n');
   // The plugin at 0.0.0, which update installs the command at.
@@ -1649,6 +1867,27 @@ test('cli: doctor refuses a Directory record over the size cap and leaves its it
   const check = JSON.parse(out.stdout).checks.find((c) => c.id === 'directory:skill:pdf-forms');
   assert.equal(check.directory.rating, null, check.text);
   assert.equal(check.status, 'skipped');
+});
+
+test('cli: doctor cache writes leave no temporary pid file when rename fails', () => {
+  const { home, cli } = setup('{}');
+  mkdirSync(join(home, '.agents'), { recursive: true });
+  writeFileSync(join(home, '.agents', '.skill-lock.json'), JSON.stringify({ version: 3, skills: {
+    'pdf-forms': { source: 'example-org/skills', sourceType: 'github', skillPath: 'pdf-forms/SKILL.md', skillFolderHash: 'f'.repeat(40) },
+  } }));
+  // Directories at both cache targets force renameSync to fail with EISDIR after writeFileSync creates <file>.<pid>.
+  const watcherState = join(home, 'state', 'cedarloom', 'watcher');
+  const directoryCache = join(home, 'cache', 'cedarloom', 'directory');
+  mkdirSync(join(watcherState, 'usage-scan.json'), { recursive: true });
+  mkdirSync(join(directoryCache, 'index.json'), { recursive: true });
+  const stub = join(home, 'fetch-ok.mjs');
+  writeFileSync(stub, `globalThis.fetch = async () => new Response('{"items":[{"id":"gh.other.x"}]}');\n`);
+
+  const out = cli.env({ PATH: join(home, 'none'), CODEX_HOME: join(home, 'codex'), NODE_OPTIONS: `--import=${stub}` })('doctor', '--json');
+  const check = JSON.parse(out.stdout).checks.find((c) => c.id === 'directory:skill:pdf-forms');
+  assert.equal(check.status, 'advice');
+  assert.deepEqual(readdirSync(watcherState).filter((f) => f.startsWith('usage-scan.json.')), []);
+  assert.deepEqual(readdirSync(directoryCache).filter((f) => f.startsWith('index.json.')), []);
 });
 
 test('cli: doctor reports requested extensions', () => {
@@ -2294,24 +2533,41 @@ test('cli: clean dry run lists each job folder the cleanup covers with its verdi
   assert.deepEqual(readdirSync(join(home, 'state', 'cedarloom', 'session', 'plain')).sort(), ids);
 });
 
-test('cli: take and release set and clear the take of a task\'s running job in taken.json through the watcher script', () => {
+test('cli: take and release record generation-fenced claims in the run journal through the watcher script', () => {
   const { home, cli } = setup('{}\n');
   const dir = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'j1', sessionProvider: 'plain', repo: 'o/r', branch: 'feat/5-x', issue: 5, pr: 9, started: '2026-12-01T00:00:00Z' }]));
-  const taken = () => JSON.parse(readFileSync(join(dir, 'taken.json'), 'utf8'));
+  const journalEvents = () => readFileSync(join(dir, 'runs', 'j1.take', 'journal.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
   const took = cli('take', 'o/r#5');
   assert.equal(took.status, 0, took.stderr);
-  assert.deepEqual(Object.keys(taken()), ['o/r#5']);
+  assert.deepEqual(readdirSync(dir).sort(), ['jobs.json', 'runs']);
+  const afterTake = journalEvents();
+  assert.equal(afterTake.at(-1).event, 'claim.acquired');
+  assert.equal(afterTake.at(-1).generation, 1);
+  assert.deepEqual(afterTake.at(-1).taskKeys, ['o/r#5', 'o/r#9']);
   // A second take by another key of the same task, and a task with no job, are refused and change nothing.
   assert.notEqual(cli('take', 'o/r#9').status, 0);
   assert.notEqual(cli('take', 'o/r#6').status, 0);
-  assert.deepEqual(Object.keys(taken()), ['o/r#5']);
-  // A release by the pull request's key frees the task.
+  assert.equal(journalEvents().length, afterTake.length);
+  // A release by the pull request's key frees the task and increments no extra generation.
   const released = cli('release', 'o/r#9');
   assert.equal(released.status, 0, released.stderr);
-  assert.deepEqual(taken(), {});
+  const afterRelease = journalEvents();
+  assert.equal(afterRelease.at(-1).event, 'claim.released');
+  assert.equal(afterRelease.at(-1).generation, 1);
   assert.notEqual(cli('release', 'o/r#5').status, 0);
+  // An unreadable run journal fails closed for release of an active claim and for take, without mutating existing journals.
+  assert.equal(cli('take', 'o/r#5').status, 0);
+  const activeCount = journalEvents().length;
+  const corruptDir = join(dir, 'runs', 'corrupt.take');
+  mkdirSync(corruptDir, { recursive: true });
+  writeFileSync(join(corruptDir, 'journal.jsonl'), '{"seq":1,"event":"invalid"}\n');
+  assert.notEqual(cli('release', 'o/r#5').status, 0);
+  assert.notEqual(cli('take', 'o/r#5').status, 0);
+  assert.equal(journalEvents().length, activeCount);
+  rmSync(corruptDir, { recursive: true, force: true });
+  assert.equal(cli('release', 'o/r#5').status, 0);
 });
 
 // Stateful fake gh for `cedarloom answer` through the GitHub issue provider: serves GraphQL reads (including backward pagination

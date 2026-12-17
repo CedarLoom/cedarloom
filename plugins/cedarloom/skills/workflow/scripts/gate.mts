@@ -1,15 +1,15 @@
 // Usage: node gate.mts --risk routine|elevated|critical [--changed <base>] [--red-tests] -- <gate command>
-// Run at the repository's checkout root. First the risk floor: a file changed since the merge base with <base>, deleted, uncommitted
-// and untracked ones too, at or under a path of the config's sensitivePaths makes the floor critical, and a --risk below it exits 1,
+// Run at the repository's checkout root. First the risk floor: a file changed since the merge base with <base>, committed, staged or
+// in the working tree, deleted and untracked ones too, at or under a path of the config's sensitivePaths makes the floor critical, and a --risk below it exits 1,
 // naming those files, before any command runs. Then prints `Screenshots: required` with the changed UI files (UI), else
-// `Screenshots: not required`. Then runs each preGate command of the project config (cedarloom.json) in order on the files changed
+// `Screenshots: not required`. Then runs each flow.points.gate.before step of the user, local and project config, in that order, on the files changed
 // since the merge base with <base> (HEAD without --changed), uncommitted and untracked ones too, deleted ones not, that its files
-// pathspecs match, appended as arguments, and names the files it rewrote, to be committed; a command no changed file matches is
-// skipped. A failed pre-gate command prints its output and ends the call with its exit code, before the gate. Then runs the gate
+// pathspecs match, appended as arguments, and names the files it rewrote, to be committed; a step no changed file matches is
+// skipped. A failed step prints its output and ends the call with its exit code, before the gate. Then runs the gate
 // command, a program on PATH or a path from the checkout, with its output to gate.log in a new folder below the temp folder, whose
 // path it prints first, prints the gate's failing lines (those naming an error or a failure, else its last 40 lines) and exits with
 // the gate's exit code. With --red-tests, a gate that passed runs once more in a detached worktree of the merge base with <base> that holds
-// the branch's added and changed test files (core/test-files.mts) and nothing else of it, without the preGate commands; when that run
+// the branch's added and changed test files (core/test-files.mts) and nothing else of it, without the gate.before steps; when that run
 // passes too, it exits 1 naming those files, as they catch nothing. When it fails, the gate runs once more on the bare merge base, and
 // exits 3 when that fails too: the worktree cannot run the gate (it lacks ignored files such as installed dependencies), so it cannot
 // judge the tests. A branch without such a file runs the gate once. git runs hook-free in the worktree, which goes after the run.
@@ -19,9 +19,9 @@ import { closeSync, copyFileSync, fstatSync, mkdirSync, mkdtempSync, openSync, r
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { gitProgram, hookFreeGit, program } from '../../../core/git.mts';
-import { gitEnv, plainFile, preGateOf, Refused, resolveConfig } from '../../../core/config.mts';
-import { RISKS, type Risk } from '../../../core/flow.mts';
+import { branchDiffs, gitProgram, hookFreeGit, program } from '../../../core/git.mts';
+import { gitEnv, plainFile, Refused, resolveConfig } from '../../../core/config.mts';
+import { POINTS, RISKS, type Risk } from '../../../core/flow.mts';
 import { TEST_FILE } from '../../../core/test-files.mts';
 import { help } from '../../../core/help.mts';
 
@@ -32,7 +32,7 @@ const PASSED = /^\s*(?:\u2714|ok \d|PASS\b)/;
 const SHOWN_LINES = 100;
 // The files whose change a user sees in a view, which call for screenshots (screenshots.md).
 const UI = /\.(?:tsx|jsx|vue|svelte|css|scss|html)$/;
-const PRE_GATE_MS = 5 * 60_000;
+const GATE_BEFORE_MS = POINTS['gate.before'].timeout * 1000;
 const GATE_MS = 60 * 60_000;
 
 // The whole file behind fd from its start: the gate moved the shared file position to its end.
@@ -55,13 +55,16 @@ function found(name: string): string {
 function changedFiles(git: string, base: string, pathspecs: string[], deleted = false): string[] {
   const names = (args: string[]) => {
     try {
-      return execFileSync(git, ['-c', 'core.fsmonitor=false', ...args, '--', ...pathspecs], { env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true }).split('\0').filter(Boolean);
+      return execFileSync(git, ['--no-replace-objects', '-c', 'core.fsmonitor=false', ...args, '--', ...pathspecs], { env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true }).split('\0').filter(Boolean);
     } catch (e) {
       throw new Refused(`git ${args.join(' ')} failed: ${shown(String((e as { stderr?: unknown }).stderr || (e as Error).message).trim())}`);
     }
   };
-  const files = [...names(['diff', '--name-only', '-z', ...(deleted ? ['--no-renames'] : ['--diff-filter=d']), '--merge-base', base]), ...names(['ls-files', '-z', '--others', '--exclude-standard'])];
-  return files.map((f) => (f.startsWith('-') ? `./${f}` : f));
+  // With deleted, every change of the branch (branchDiffs), so a working tree that restores a committed or staged change cannot hide
+  // it, nor an ignore setting a submodule; without, the files of the working tree, those the commands act on.
+  const diffs = deleted ? branchDiffs(base).map((range) => ['--no-renames', '--ignore-submodules=none', ...range]) : [['--diff-filter=d', base]];
+  const files = [...diffs.flatMap((range) => names(['diff', '--name-only', '-z', '--merge-base', ...range])), ...names(['ls-files', '-z', '--others', '--exclude-standard'])];
+  return [...new Set(files)].map((f) => (f.startsWith('-') ? `./${f}` : f));
 }
 
 // The output of a git call in the checkout, else a refusal.
@@ -110,8 +113,9 @@ function main(): number {
   const git = gitProgram();
   if (!git) throw new Refused('git not found on PATH');
   const touched = changedFiles(git, base, [], true).map((f) => f.replace(/^\.\//, ''));
+  const cfg = resolveConfig({ project: '.' });
   if (risk !== 'critical') {
-    const sensitive = resolveConfig({ project: '.' }).sensitivePaths.map((p) => p.replace(/\/$/, ''));
+    const sensitive = cfg.sensitivePaths.map((p) => p.replace(/\/$/, ''));
     const floor = touched.filter((f) => sensitive.some((p) => f === p || f.startsWith(`${p}/`)));
     if (floor.length) {
       console.log(`gate: risk ${risk} is below the floor critical: the branch changes sensitivePaths ${floor.map(shown).join(', ')}; run the critical flow`);
@@ -121,13 +125,13 @@ function main(): number {
   const ui = touched.filter((f) => UI.test(f));
   console.log(ui.length ? `Screenshots: required: ${ui.map(shown).join(', ')}` : 'Screenshots: not required');
   // shortcut: all of a command's files go in one call; split them once a change passes the system's argument length limit.
-  for (const { run, files } of preGateOf('.')) {
+  for (const { run, files, layer } of cfg.flow.points.gate.before) {
     const [name = '', ...args] = run;
     const changed = changedFiles(git, base, files ?? []);
-    const label = `pre-gate: ${run.map(shown).join(' ')}`;
+    const label = `gate.before (${layer}): ${run.map(shown).join(' ')}`;
     if (!changed.length) { console.log(`${label}: no changed file, skipped`); continue; }
     const before = changed.map(text);
-    const r = spawnSync(found(name), [...args, ...changed], { env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: PRE_GATE_MS, killSignal: 'SIGKILL', windowsHide: true });
+    const r = spawnSync(found(name), [...args, ...changed], { env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: GATE_BEFORE_MS, killSignal: 'SIGKILL', windowsHide: true });
     const code = r.status ?? 1;
     console.log(`${label}: ${changed.length} files, ${ended(r)}`);
     // A formatter's writes are not committed yet: the gate checks them, the push would leave them out.

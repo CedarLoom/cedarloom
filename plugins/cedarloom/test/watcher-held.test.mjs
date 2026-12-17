@@ -98,14 +98,15 @@ test('watcher held follow-up: a no-result pause holds an agent whose last three 
 
 test('watcher held follow-up: a quick crash of a follow-up worker costs no try', () => {
   writeFileSync(comments, '');
-  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy, { job: 'crash-quick', sessionProvider: providerScript, repo: 'o/a', pr: 1, followUp: true, branch: 'feat/1-x', agent: 'claude', model: 'opus', started: new Date(Date.now() - 60_000).toISOString() }]));
+  const line = `CedarLoom follow-up 1 of 6 at ${HEAD}: 1 unresolved review thread(s) at ${HEAD}. A worker is on it.`;
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy, { job: 'crash-quick', sessionProvider: providerScript, repo: 'o/a', pr: 1, followUp: true, branch: 'feat/1-x', agent: 'claude', model: 'opus', count: line, started: new Date(Date.now() - 60_000).toISOString() }]));
   const first = run();
   assert.ok(first.gh.split('\n').some((l) => l.startsWith('pr comment 1 -R o/a ') && l.includes('CedarLoom counts no try for the last follow-up: its worker ended within 5 minutes without a result.')), first.gh);
 
-  // GitHub now holds its count comment and the no-try comment: the review threads at the head get their follow-up again, not the owner.
-  const count = `CedarLoom follow-up 1 of 6 at ${HEAD}: 1 unresolved review thread(s) at ${HEAD}. A worker is on it.\n\n<!-- cedarloom: agent -->`;
+  // GitHub now holds its count comment and the no-try comment: the watcher's record of the crash takes the count back, so the review
+  // threads at the head get their follow-up again, not the owner.
   const noTry = 'CedarLoom counts no try for the last follow-up: its worker ended within 5 minutes without a result.\n\n<!-- cedarloom: agent -->';
-  writeFileSync(comments, [{ body: count, at: '2026-12-09T00:01:00Z' }, { body: noTry, at: '2026-12-09T00:03:00Z' }].map((c) => JSON.stringify({ author: 'me', association: 'OWNER', ...c })).join('\n') + '\n');
+  writeFileSync(comments, [{ body: `${line}\n\n<!-- cedarloom: agent -->`, at: '2026-12-09T00:01:00Z' }, { body: noTry, at: '2026-12-09T00:03:00Z' }].map((c) => JSON.stringify({ author: 'me', association: 'OWNER', ...c })).join('\n') + '\n');
   const second = run();
   assert.ok(second.lines.some((l) => l.startsWith('o/a#1: follow-up held: ')), second.lines.join('\n'));
   assert.ok(!second.gh.includes('labels[]=cl:needs-human'), second.gh);

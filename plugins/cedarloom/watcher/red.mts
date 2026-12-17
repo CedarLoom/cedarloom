@@ -5,9 +5,10 @@ import { type Check, type CiRun } from '../providers/repository/contract.mts';
 import { formatQuestion, quote, type Question } from '../core/question.mts';
 import { budget } from '../core/registry.mts';
 import { ownChecks } from './merge.mjs';
+import { authorLogin } from './precheck.mjs';
 import { agentPost, byAgent } from './thread.mjs';
 import { adoptRed, failedStep, fenced, infraReruns, isRed, PAUSED, redBrief, NOT_PASSED, stepLog, type DefaultHead, type Pr, type StepLog, type WorkflowRun } from './watch.mts';
-import { type Build, COMMIT, type Job, labelsOf, live, log, type Memory, message, note, noteHeld, type Poll, repositoryOf, runHead, type Status, trackerOf, WORKFLOW } from './common.mts';
+import { type Build, COMMIT, type Job, labelsOf, live, log, type Memory, message, namesOf, note, noteHeld, type Poll, repositoryOf, runHead, type Status, trackerOf, WORKFLOW } from './common.mts';
 import { nonColabCandidates } from './colab-routing.mts';
 import { admitted, limitOf, provider, queue, scopeHeld, startWorker } from './starts.mts';
 import { ownerIssue, prOf } from './ends.mts';
@@ -56,7 +57,7 @@ const MAIN_RED = 'Main red at';
 type RedState = { paused: true } | { none: string } | { adopted: number } | { branch: string; pr?: number; end?: { question: Question | string | null; reason: string | null; rerun?: { cause: string; reran: string[] } } };
 function redText(repo: string, oid: string, state: RedState) {
   const { needsHuman } = labelsOf(repo);
-  const rules = `merges on green by the usual rules, unless a merge check of its \`ownerAsk\` level holds it or its worker labels it \`${needsHuman}\` as critical`;
+  const rules = `merges on green by the usual rules, unless a merge check of its \`ownerAsk\` level holds it: then it gets \`${needsHuman}\` and you merge it`;
   let what: string;
   if ('paused' in state) what = 'The repository is paused (`watch.paused`), so no fix worker starts: fix it yourself.';
   else if ('none' in state) what = `No fix worker can start (${state.none}): fix it yourself.`;
@@ -96,6 +97,23 @@ export const markRed = (red: Memory['red'], repo: string, head: DefaultHead | nu
   if (head && isRed(head)) { if (red.get(k)?.oid !== head.oid) red.set(k, { oid: head.oid }); }
   else if (head?.state !== 'PENDING' || red.get(k)?.oid !== head.oid) red.delete(k);
 };
+// Whether pr's head holds the red commit oid of repo (is ahead of it), cached per head in the repository's red mark of poll; null
+// where the comparison failed, which a rate limit throws.
+export function holdsRed(repo: string, oid: string, pr: Pr, poll: Poll): boolean | null {
+  if (!COMMIT.test(pr.headRefOid) || pr.headRefOid === oid) return false;
+  const mark = poll.red.get(repo.toLowerCase());
+  const cached = mark?.oid === oid ? mark.contains?.get(pr.headRefOid) : undefined;
+  if (cached !== undefined) return cached;
+  try {
+    const has = repositoryOf(repo).compareStatus(repo, oid, pr.headRefOid, true) === 'ahead';
+    if (mark?.oid === oid) (mark.contains ??= new Map()).set(pr.headRefOid, has);
+    return has;
+  } catch (e) {
+    if (budget.paused()) throw e;
+    note(poll, `${repo}#${pr.number} compare`, `not compared with ${oid.slice(0, 7)}: ${message(e)}`);
+    return null;
+  }
+}
 // The fix of repo's default branch base, red at oid (its entry in poll.red). Runs that failed outside the code only are rerun once:
 // the runs are read until that is decided, and a rerun still running decides whether the commit stays red. Then the owner issue,
 // written again only when its text changes: while the repository is paused, it is all; when an open pull request already fixes oid
@@ -134,26 +152,22 @@ export function fixRed(repo: string, base: string, oid: string, clone: () => str
   // Whether a pull request's head was not compared with oid in this poll: not known to contain it, nor known not to.
   let unknown = false;
   const contains = (pr: Pr) => {
-    if (!COMMIT.test(pr.headRefOid) || pr.headRefOid === oid) return false;
-    const cached = mark.contains?.get(pr.headRefOid);
-    if (cached !== undefined) return cached;
-    try {
-      const status = repositoryOf(repo).compareStatus(repo, oid, pr.headRefOid, true);
-      const has = status === 'ahead';
-      (mark.contains ??= new Map()).set(pr.headRefOid, has);
-      return has;
-    } catch (e) {
-      if (budget.paused()) throw e;
-      note(poll, `${repo}#${pr.number} compare`, `not compared with ${oid.slice(0, 7)}: ${message(e)}`);
-      unknown = true;
-      return false;
-    }
+    const has = holdsRed(repo, oid, pr, poll);
+    if (has === null) unknown = true;
+    return has === true;
   };
-  const adopted = adoptRed(prs, { base, self: poll.self ?? '', codeOwners: owners, ...(mark.adopted === undefined ? {} : { current: mark.adopted }), contains, own: (pr) => own(repo, pr.checks) });
+  const github = namesOf(repo).repository === 'github';
+  const adoptOf = (appBot: string | null) => adoptRed(prs, { base, self: poll.self ?? '', appBot, codeOwners: owners, ...(mark.adopted === undefined ? {} : { current: mark.adopted }), contains, own: (pr) => own(repo, pr.checks) });
+  const adopted = adoptOf(github ? poll.appBot ?? null : null);
   if (adopted) {
     mark.adopted = adopted.number;
     noteHeld(poll, at, `${red}, adopted #${adopted.number} as the fix, owner issue #${issue({ adopted: adopted.number })}`, 'merges');
     return adopted.number;
+  }
+  // While the App bot login is unread, a bot's pull request the App's login would adopt may be the App's fix: the fix waits for it.
+  if (github && poll.appBot === undefined && [...new Set(prs.map((pr) => authorLogin(pr.author?.login)))].some((login) => login.endsWith('[bot]') && adoptOf(login))) {
+    noteHeld(poll, at, `${red}, the fix waits: a bot's pull request may be the fix, and the GitHub App bot login was not read this poll`, 'merges', 'warn');
+    return null;
   }
   if (unknown) {
     noteHeld(poll, at, `${red}, the fix waits: a pull request's head was not compared with ${oid.slice(0, 7)}`, 'merges', 'warn');
@@ -183,7 +197,7 @@ export function fixRed(repo: string, base: string, oid: string, clone: () => str
     const limit = scopeHeld(poll, repo, false);
     if (limit) return hold(`${red}, the fix waits: ${limit}`);
     try {
-      const job = startWorker(clone(), redBrief({ repo, base, oid, checks: repositoryOf(repo).webUrl(repo, { kind: 'checks', sha: oid }), branch, issue: n, workflow: WORKFLOW, ownerAsk: poll.cfg.ownerAsk ?? 'strict', needsHuman: labelsOf(repo).needsHuman }), { repo, branch, red: oid, issue: n }, base, room, poll);
+      const job = startWorker(clone(), redBrief({ repo, base, oid, checks: repositoryOf(repo).webUrl(repo, { kind: 'checks', sha: oid }), branch, issue: n, workflow: WORKFLOW }), { repo, branch, red: oid, issue: n }, base, room, poll);
       poll.running.add(live(job));
       mark.fixed = true;
       noteHeld(poll, at, `${red}, fix worker ${job.job} started on ${branch}, owner issue #${n}`, 'merges');
@@ -202,7 +216,7 @@ const newestOid = (repo: string) => repositoryOf(repo).defaultBranchHead(repo);
 export function endRed(job: Job & { red: string; issue: number }, s: Status, memory: Pick<Memory, 'seen'>): string {
   const opened = prOf(job);
   if (!opened && s.status === 'needs-you') provider(job.sessionProvider, 'stop', job.job);
-  const end = { question: job.stopped ? null : s.result?.question ?? (s.status === 'needs-you' ? s.reason || null : null), reason: job.stopped ? 'It was stopped by `cedarloom stop`.' : job.outOfTime ? `It ran out of time (${limitOf(job)}).` : s.result?.reason || null };
+  const end = { question: job.stopped ? null : s.result?.question ?? (s.status === 'needs-you' ? s.reason || null : null), reason: job.cancelled ? 'It was cancelled by `cedarloom cancel`.' : job.stopped ? 'It was stopped by `cedarloom stop`.' : job.outOfTime ? `It ran out of time (${limitOf(job)}).` : s.result?.reason || null };
   const cause = opened || job.stopped || job.outOfTime || end.question ? null : s.result?.rerun || null;
   let reran: string[] = [];
   if (cause) {

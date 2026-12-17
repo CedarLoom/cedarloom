@@ -1,6 +1,6 @@
 // What setup warns about: on GitHub, a gh login that is an admin of the repository, and no active ruleset that blocks deleting or
-// moving the release tags, or force pushes to and deletion of the branch stable. An experimental provider the user or local config
-// picks for the repository. On an Apple silicon Mac, a Podman machine without Rosetta. A warning blocks nothing.
+// moving the release tags, or force pushes to and deletion of the branch stable. An experimental provider or container-sandboxed
+// Antigravity worker the user or local config picks. On an Apple silicon Mac, a Podman machine without Rosetta. A warning blocks nothing.
 // Usage: node warnings.mts <owner/repo>
 // Exit 0 with one warning per line (no line: nothing found), 2 usage error.
 import { execFileSync } from 'node:child_process';
@@ -63,6 +63,10 @@ export function warnings(facts: Facts): string[] {
 export const providerWarnings = ({ providers, experimental }: { providers: Record<string, string>; experimental: string[] }) =>
   experimental.map((c) => `The ${c} provider ${providers[c]} is experimental: CedarLoom has not run it against a live account.`);
 
+// One warning when the user config configures a container-sandboxed Antigravity worker (workers.antigravityToken).
+export const sandboxWarnings = ({ sandbox, workers }: { sandbox?: string; workers?: { antigravityToken?: unknown } }) =>
+  workers?.antigravityToken ? [`Antigravity workers in a ${sandbox === 'podman' || sandbox === 'docker' ? sandbox : 'podman or docker'} sandbox (workers.antigravityToken) are experimental: CedarLoom has not confirmed a full headless run to a commit against a billed Gemini API key.`] : [];
+
 // What `podman machine inspect` says about a machine.
 export type Machine = { Name?: string; Rosetta?: boolean };
 
@@ -101,7 +105,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
     try {
       const config = resolveConfig({ project: null, repo });
       providers = config.providers;
-      hosts.push(...providerWarnings(config));
+      hosts.push(...providerWarnings(config), ...sandboxWarnings(config));
     } catch (e) { hosts.push(`Could not read the providers of ${repo} (${firstLine(e)}): run cedarloom config show.`); }
     const bin = hostProgram('repository', providers.repository);
     if (!bin) {

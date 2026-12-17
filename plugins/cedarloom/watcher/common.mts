@@ -31,15 +31,16 @@ import { type FableFallback } from './model-pick.mts';
 import { type Metric, type Metrics } from './metrics.mts';
 import { type Event, type WaitCause } from './tasks.mts';
 import { type Run, type Schedules } from './schedules.mts';
-import { type DefaultHead, type Green, headState, isRed, type Pr, type PushOnly, watchable } from './watch.mts';
+import { type DefaultHead, type Green, headState, isRed, type Pr, type PushOnly, type Restart, RESTART_SLACK, watchable } from './watch.mts';
 import { processCwds } from './resources.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
-// commit a fix worker fixes; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
+// commit a fix worker fixes; left: the heads of a red fix worker's branch that the watcher's own work left, its worktree's at its end
+// and each merge of the base the watcher pushed onto one of them; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
 // ready issue a build worker builds; files: a build worker's, the repository's files that issue names (ready.mts filesOf);
 // closesIssue: its pull request's body was checked for a closing reference to issue (closeLine); outcome: its ended event in tasks.jsonl was written; closed: its pull request's closed event
 // was; worktree: its worktree, as its last status named it, for its tokens; temp: its temporary folder, where it runs external
-// reviewers, as its last status named it, for their tokens; started: when the watcher started it (ISO); count: its count comment while not yet posted;
+// reviewers, as its last status named it, for their tokens; started: when the watcher started it (ISO); count: its count comment while not yet posted; counted: once posted;
 // handled: its end was dealt with; asked: its needs-you was posted; waited: its waits (Wait), which its active time leaves out; stopped: `stop` ended it;
 // ended: `stop` found it already not running, keeping its result for the next poll;
 // sessionProvider: the session provider it started in, which status, stop and cleanup use; ready: a build worker's ready label (labels.ready), which marks a
@@ -61,8 +62,9 @@ import { processCwds } from './resources.mts';
 // stalls (metrics.mts stallOf); state: what the last read of its progress read (progressOf); lastProgress: when a poll last saw
 // progress (ISO); maxGap: its longest active minutes without progress up to that poll. paused: the watcher paused this running
 // follow-up past a hard machine threshold (throttleFollowUps) until readings recover. regenerate: a regenerate job's base tip, the
-// generated files it regenerates and the count comment its push posts (startRegenerate); it runs no agent.
-export type Job = { job: string; sessionProvider: string; colabSession?: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; begun?: string; issue?: number; closesIssue?: true; files?: string[]; agent?: Agent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; session?: SessionLink; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run | 'analyze'; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; prTried?: true; continued?: true; head?: string; requested?: true; version?: string; waitedOut?: true; paused?: true; hours?: number; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string };
+// generated files it regenerates and the count comment its push posts (startRegenerate); it runs no agent. cancelled: ended by
+// `cedarloom cancel` alone (distinct from `cedarloom stop`, and preserved across concurrent poll writes of jobs.json).
+export type Job = { job: string; sessionProvider: string; colabSession?: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; left?: string[]; followUp?: boolean; conflict?: boolean; begun?: string; issue?: number; closesIssue?: true; files?: string[]; agent?: Agent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; session?: SessionLink; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run | 'analyze'; branch: string; started: string; count?: string; counted?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; cancelled?: true; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; prTried?: true; continued?: true; head?: string; requested?: true; version?: string; waitedOut?: true; paused?: true; hours?: number; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string };
 // limit: the run stopped at its agent's usage limit, with the reset its output named; refused: the agent refused the worker's work, a
 // failed status that ends as a refused start (docs/providers/session.md#command).
 export type Limit = { agent: Agent; resetsAt: string | null };
@@ -78,7 +80,7 @@ export type Build = { grade?: string; candidates: AnyCandidate[]; sized?: (AnyCa
 // alone (claude), is a red default branch's fix (fix), critical work (critical) or the retry of a failed build worker's issue (retry).
 // judge: a scoring batch's judge, which runs in print mode rather than as a worker, so workerPermissionMode does not hold its agent.
 export type Role = { build: Build; risk?: Risk; session?: string; disallowColab?: true; claude?: true; fix?: true; critical?: true; retry?: true; judge?: true };
-export type Config = { files: { user?: string }; agents: Agent[]; grades: Grades; bench: { suites: string[] }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[]; levels?: { build: Record<Risk, Build> }; fableFallback?: FableFallback }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; reviewBots: { logins: string[]; fix: Record<Risk, boolean> }; flow: Flow; regenerate: { commands: string[]; gate: string } | null; providers: Record<Hosted, string>; experimental: Hosted[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean }; labels: Labels; priority: Priority | null; ownerAsk: OwnerAsk | null; schedules: Schedules; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; accounts?: Record<Agent, { provider: AccountProviderName; layer: 'user' | 'default' }>; usage: { lines: Record<Agent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; maxNeedsOwner: number; mergeHours: string; limits: Limits | null; workerPermissionMode: string; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number } };
+export type Config = { files: { user?: string }; agents: Agent[]; grades: Grades; bench: { suites: string[] }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[]; levels?: { build: Record<Risk, Build> }; fableFallback?: FableFallback }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; reviewBots: { logins: string[]; fix: Record<Risk, boolean> }; flow: Flow; providers: Record<Hosted, string>; experimental: Hosted[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean }; labels: Labels; priority: Priority | null; ownerAsk: OwnerAsk | null; schedules: Schedules; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; accounts?: Record<Agent, { provider: AccountProviderName; layer: 'user' | 'default' }>; usage: { lines: Record<Agent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; maxNeedsOwner: number; mergeHours: string; limits: Limits | null; workerPermissionMode: string; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number } };
 // A paused repository stays watched, but nothing new starts or merges there.
 export const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => r.toLowerCase() === repo.toLowerCase());
 export const HOUR = 60 * 60_000;
@@ -106,12 +108,15 @@ export const LIMITS = join(DIR, 'limits.json');
 export const LEFTOVER = join(DIR, 'leftover.json'), LEFTOVER_LOG = join(DIR, 'leftover.log'), LEFTOVER_SUITE = join(DIR, 'leftover-suite.json');
 // caps.json: the owner's usage cap per task (caps.mts), which `cap` writes and each poll reads.
 export const CAPS = join(DIR, 'caps.json');
-// taken.json: the tasks a person took (`take`), owner/repo#n in lower case to when, which `take` and `release` write and each poll reads.
-export const TAKEN = join(DIR, 'taken.json');
 // notes.json: the newest line this watcher logged of each key (Note) since it started; owner.json: why the watcher labelled each pull
 // request needs-human (Owned), by key(repo, n). The cedarloom command's overview reads both.
 export const NOTES = join(DIR, 'notes.json'), HEARTBEAT = join(DIR, 'heartbeat.json'), RESOURCES = join(DIR, 'resources.jsonl');
 const OWNED = join(DIR, 'owner.json'), NOTICES = join(DIR, 'notices.json');
+// restarts.json: the heads the watcher's conflict follow-ups named (Restart), by key(repo, n), for 90 days.
+const RESTARTS = join(DIR, 'restarts.json');
+// no-tries.json: each follow-up whose worker ended within QUICK_MINUTES without a result, by key(repo, n): its job, its count comment
+// (count) and when the watcher saw it end (at); a pull request's records go once all are 90 days old.
+const NO_TRIES = join(DIR, 'no-tries.json');
 // pulls.json: per watched repository its poll time and config, and per open pull request (owner/repo#n) its listed fields, its
 // checks in the provider's Check shape and updatedAt, written after each poll; cedarloom todo reads it while younger than two polls.
 // run-heads.json: the head repository of each GitHub Actions run by run id, kept 30 days, shared with cedarloom todo.
@@ -149,7 +154,7 @@ export const exec = (file: string, args: string[], input?: string) => execFileSy
 // at first need, then by repoConfig and continueLimited), and of the watcher's user config (cycle), which a call of no repository
 // takes (the watcher's login, the rate limits, an owner's listing). Each call gets its providers from the registry, over the
 // watcher's one API budget.
-export const providerNames = new Map<string, Record<Hosted, string>>();
+const providerNames = new Map<string, Record<Hosted, string>>();
 let userProviders: Record<Hosted, string> | undefined;
 export const setUserProviders = (providers: Record<Hosted, string>) => { userProviders = providers; };
 const userNames = () => (userProviders ??= loader([]).providers);
@@ -191,8 +196,82 @@ export const readJobs = () => {
   const all = readJson<Job[]>(JOBS, []);
   return { all, jobs: all.filter((j) => typeof j.sessionProvider === 'string') };
 };
-// The tasks a person took (taken.json): owner/repo#n in lower case to when (at, ISO).
-export type Takes = Record<string, { at: string }>;
+function applyCancellation(job: Job, c: Job) {
+  job.stopped = true;
+  job.cancelled = true;
+  if (c.outcome) job.outcome = true;
+  if (c.waited) job.waited = c.waited;
+  if (c.released !== undefined) job.released = c.released;
+  delete job.limited;
+  delete job.waitedOut;
+  delete job.paused;
+}
+// Checks disk jobs.json under its lock for an external `cedarloom cancel` of job and merges it into job; returns true when cancelled.
+export function syncCancelled(job: Job): boolean {
+  if (job.cancelled && job.stopped) return true;
+  return edited(JOBS, () => {
+    const disk = readJson<Job[]>(JOBS, []);
+    const c = disk.find((j) => j.job === job.job && j.cancelled && j.stopped);
+    if (!c) return false;
+    applyCancellation(job, c);
+    return true;
+  });
+}
+// Atomically replaces oldJob with nextJob in jobs.json under its lock unless oldJob was cancelled on disk; returns false when
+// cancelled without overwriting disk state (preserving every concurrent sibling cancellation).
+export function replaceJobIfNotCancelled(jobs: Job[], oldJob: Job, nextJob: Job): boolean {
+  return edited(JOBS, () => {
+    const disk = readJson<Job[]>(JOBS, []);
+    const cancelled = new Map(disk.filter((j) => j.cancelled && j.stopped).map((j) => [j.job, j]));
+    const c = cancelled.get(oldJob.job) ?? (oldJob.first === undefined ? undefined : cancelled.get(oldJob.first));
+    for (const job of jobs) {
+      const m = cancelled.get(job.job) ?? (job.first === undefined ? undefined : cancelled.get(job.first));
+      if (!m || job.cancelled) continue;
+      applyCancellation(job, m);
+    }
+    if (c) return false;
+    const idx = jobs.indexOf(oldJob);
+    if (idx !== -1) jobs[idx] = nextJob;
+    writeJson(JOBS, jobs);
+    return true;
+  });
+}
+// Atomically appends a follow-up worker continuing a set-aside job unless that set-aside job was cancelled on disk; returns false when cancelled.
+export function commitWaitedOutContinuation(jobs: Job[], waitedOutJob: Job, nextJob: Job, onCommit: () => void): boolean {
+  return edited(JOBS, () => {
+    const disk = readJson<Job[]>(JOBS, []);
+    const cancelled = new Map(disk.filter((j) => j.cancelled && j.stopped).map((j) => [j.job, j]));
+    const c = cancelled.get(waitedOutJob.job) ?? (waitedOutJob.first === undefined ? undefined : cancelled.get(waitedOutJob.first));
+    for (const job of jobs) {
+      const m = cancelled.get(job.job) ?? (job.first === undefined ? undefined : cancelled.get(job.first));
+      if (!m || job.cancelled) continue;
+      applyCancellation(job, m);
+    }
+    if (c) return false;
+    onCommit();
+    jobs.push(nextJob);
+    writeJson(JOBS, jobs);
+    return true;
+  });
+}
+// Writes jobs.json under its lock, preserving any external `cedarloom cancel` update that landed on disk while a poll ran.
+export function writeJobs(jobs: Job[]) {
+  edited(JOBS, () => {
+    const disk = readJson<Job[]>(JOBS, []);
+    const cancelled = new Map(disk.filter((j) => j.cancelled && j.stopped).map((j) => [j.job, j]));
+    if (cancelled.size) {
+      for (const job of jobs) {
+        const c = cancelled.get(job.job) ?? (job.first === undefined ? undefined : cancelled.get(job.first));
+        if (!c || job.cancelled) continue;
+        applyCancellation(job, c);
+      }
+    }
+    writeJson(JOBS, jobs);
+  });
+}
+// The tasks a person took via open run journals (runs/<runId>/journal.jsonl): owner/repo#n in lower case to claim metadata.
+export type Takes = Record<string, { at: string; runId: string; generation: number }>;
+export type TakesSnapshot = { claims: Takes; partial: boolean; unreadable: string[]; allUnreadable: boolean };
 // One row per line in tasks.jsonl (tasks.mts) and choices.jsonl (choices.mts), each after a line break: a write a crash cut off stays a
 // line of its own, which rows() skips. A failed write of a row the poll goes on without loses that row, not the poll.
 export const append = (file: string, row: object) => appendFileSync(file, `\n${JSON.stringify(row)}`);
@@ -205,7 +284,7 @@ export const SCAN = fileURLToPath(new URL('../monitor/scan.mts', import.meta.url
 export const loader = (args: string[], input?: string) => JSON.parse(exec(process.execPath, [LOADER, ...args, '--json'], input)) as Config;
 export const comment = (repo: string, n: number, body: string) => trackerOf(repo).commentPullRequest(repo, n, agentPost(body));
 // The owner steps that notify: a needs-human label, a green pull request held for the owner's merge, a red default branch's owner
-// issue, and a failed step on a pull request.
+// issue or a fix of it held for the owner's merge, and a failed step on a pull request.
 export type OwnerStep = 'needs-human' | 'owner merge' | 'red default branch' | 'step failed';
 // The notices of this poll, which sendNotices sends after it.
 export const pending: string[] = [];
@@ -306,14 +385,14 @@ function prChecks(repo: string): Set<string> {
 }
 // The rollup state of repo's commit oid that GitHub gives as state, counting only repo's own runs and the checks its pull requests
 // also report (headState): a red state is read again from its own checks; pushOnly: the failed push-only checks. A failed read, of the
-// checks, of a run's head repository or of the pull requests' checks never read before, keeps GitHub's state, with pushOnly null.
-export function ownState(repo: string, oid: string, state: string | null): { state: string | null; pushOnly: PushOnly[] | null } {
-  if (!isRed({ oid, state })) return { state, pushOnly: [] };
+// checks, of a run's head repository or of the pull requests' checks never read before, keeps GitHub's state, with pushOnly and failed null; failed: the checks that count red.
+export function ownState(repo: string, oid: string, state: string | null): { state: string | null; pushOnly: PushOnly[] | null; failed: string[] | null } {
+  if (!isRed({ oid, state })) return { state, pushOnly: [], failed: [] };
   try {
     const unread = () => { throw new Error('a run not read'); };
     const checks = ownChecks(repositoryOf(repo).commitChecks(repo, oid), repo, (id) => runHead(repo, id) ?? unread());
     return headState(checks, prChecks(repo), repo, repositoryOf(repo));
-  } catch { return { state, pushOnly: null }; }
+  } catch { return { state, pushOnly: null, failed: null }; }
 }
 // seen: the last line logged per pull request; green: the head each pull request was last seen with and since when, across polls;
 // labelled: the repositories whose labels the watcher made sure of; alerted: when each repository's alerts were last read; issuesRead:
@@ -334,7 +413,7 @@ export function ownState(repo: string, oid: string, state: string | null): { sta
 // workers in a row that ended without a result (NO_RESULT_ENDS), and until when it gets no start after them; sessionSeen: per cl:session
 // pull request whose branch has a worktree on this machine, by key(repo, n), when a process was last seen in it, or since when the
 // worktree is known (staleSession's seen); polled: when the last poll of the watcher before this start ended, from watcher.json (unwatched).
-export type Memory = { open?: Map<string, number>; lists?: Map<string, { prs: Pr[]; asked: number }>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: OwnedRepository[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; retried: Map<string, { updatedAt: string; retry: boolean }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; enqueued?: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Map<Agent, string>; sessionSeen: Map<string, number>; noResult?: Map<Agent, { ends: number; until: number }>; colabPool?: ColabPoolState; clock?: { wall: number; mono: number }; polled?: number; cleaned?: number; self?: string; machine: { incident: Incident | null } };
+export type Memory = { open?: Map<string, number>; lists?: Map<string, { prs: Pr[]; asked: number }>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: OwnedRepository[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; retried: Map<string, { updatedAt: string; retry: boolean }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; enqueued?: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Map<Agent, string>; sessionSeen: Map<string, number>; noResult?: Map<Agent, { ends: number; until: number }>; colabPool?: ColabPoolState; clock?: { wall: number; mono: number }; polled?: number; cleaned?: number; self?: string; appBotCache?: { key: string; login: string; at: number }; appBotRetry?: { key: string; at: number }; machine: { incident: Incident | null } };
 // CODEOWNERS file precedence by repository provider: GitHub checks .github/ first; GitLab, Gitea and Forgejo check root and docs/ first.
 const CODEOWNERS_BY_PROVIDER: Record<string, readonly string[]> = {
   gitlab: ['CODEOWNERS', 'docs/CODEOWNERS', '.gitlab/CODEOWNERS'],
@@ -355,7 +434,7 @@ const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'] as co
 export type PolledEntry = { polled: string; merge?: boolean; sensitivePaths?: string[]; ownerAsk?: OwnerAsk | null };
 export type PolledRepo = PolledEntry & { repo: string; prs: Pr[] };
 // caps: the owner's caps this poll read (caps.mts). begun: when this poll began. pulls: each repository read this poll, for pulls.json.
-export type Poll = Memory & { begun: number; cfg: Config; jobs: Job[]; caps: Caps; takes: Takes | null; running: Set<string>; waiting: Map<string, Job>; aside: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; unguarded: Map<string, string | null>; queued: Map<string, Queued[]>; started: Partial<Record<string, number>>; handled: Pull[]; pulls: Map<string, PolledRepo>; colabPool: ColabPoolState; waitingRoutine: number };
+export type Poll = Memory & { begun: number; cfg: Config; jobs: Job[]; caps: Caps; takes: TakesSnapshot; appBot: string | null | undefined; running: Set<string>; waiting: Map<string, Job>; aside: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; unguarded: Map<string, string | null>; queued: Map<string, Queued[]>; started: Partial<Record<string, number>>; handled: Pull[]; pulls: Map<string, PolledRepo>; colabPool: ColabPoolState; waitingRoutine: number };
 // An issue the owner's queue starts this poll, as pollIssues reads an issue, with the position of its queue entry.
 export type Queued = { number: number; title: string; labels: { name: string }[]; createdAt: string; updatedAt: string; body: string; queued: number };
 // A start for startAll: tier, age and queued as order.mts reads them; at, its log key; number and title, of its issue or pull request
@@ -367,6 +446,49 @@ export const note = (poll: Pick<Memory, 'seen'>, at: string, line: string, level
 // A line that says what is held.
 export const noteHeld = (poll: Pick<Memory, 'seen'>, at: string, line: string, hold: Hold = 'start', level: Level = 'info') => note(poll, at, line, level, hold);
 export const key = (repo: string, n: number) => `${repo.toLowerCase()}#${n}`;
+// The heads the watcher's conflict follow-ups named on pull request n of repo; null where restarts.json cannot be read, so the
+// follow-up counts run over the pull request's life.
+export function restartsOf(repo: string, n: number): Restart[] | null {
+  try { return readJson<Record<string, Restart[]>>(RESTARTS, {})[key(repo, n)] ?? []; } catch (e) { log(`restarts.json not read: ${message(e)}`, 'warn'); return null; }
+}
+// Records a head a conflict follow-up names, before its comment: a post that fails keeps it. A write that fails loses the record and
+// is logged: decide reads the comment, once posted, as the same restart or an earlier one, and a follow-up whose comment failed too
+// is one no count reads.
+export function restarted(repo: string, n: number, named: Omit<Restart, 'at'>) {
+  const k = key(repo, n);
+  const since = new Date(Date.now() - 90 * 24 * HOUR).toISOString();
+  const record = { ...named, at: new Date(Date.now() - RESTART_SLACK).toISOString() };
+  try {
+    // Under its lock: one file holds every pull request's records, and a second watcher's write must not drop this one's.
+    edited(RESTARTS, () => {
+      const all = readJson<Record<string, Restart[]>>(RESTARTS, {});
+      all[k] = [...(all[k] ?? []), record];
+      const kept = Object.fromEntries(Object.entries(all).map(([id, list]) => [id, list.filter((r) => r.at >= since)] as const).filter(([, list]) => list.length));
+      writeJson(RESTARTS, kept);
+    });
+  } catch (e) {
+    log(`restarts.json not written, ${k} lost a restart record: ${message(e)}`, 'error');
+  }
+}
+type NoTried = { job: string; count: string; at: string };
+// The count comments of pull request n of repo's follow-ups whose worker ended quickly, oldest first (decide's followUps); null where
+// no-tries.json cannot be read, so no try is taken back.
+export function noTriesOf(repo: string, n: number): string[] | null {
+  try { return (readJson<Record<string, NoTried[]>>(NO_TRIES, {})[key(repo, n)] ?? []).map((r) => r.count); } catch (e) { log(`no-tries.json not read: ${message(e)}`, 'warn'); return null; }
+}
+// Records that job, a follow-up of pull request n of repo with that count comment, ended quickly, once per job. A write that fails
+// throws, so the worker's end is handled again next poll, as its NO_TRY post is: a record lost would let a later one take its place
+// among the first MAX_NO_TRIES. A pull request keeps all its records while one is newer than 90 days, for the same reason.
+export function noTried(repo: string, n: number, job: string, count: string) {
+  const k = key(repo, n);
+  const since = new Date(Date.now() - 90 * 24 * HOUR).toISOString();
+  edited(NO_TRIES, () => {
+    const all = readJson<Record<string, NoTried[]>>(NO_TRIES, {});
+    if ((all[k] ?? []).some((r) => r.job === job)) return;
+    all[k] = [...(all[k] ?? []), { job, count, at: new Date().toISOString() }];
+    writeJson(NO_TRIES, Object.fromEntries(Object.entries(all).filter(([, list]) => list.some((r) => r.at >= since))));
+  });
+}
 // A fix worker without a pull request yet counts under its branch, so no follow-up starts beside it once it opens one.
 export const branchKey = (repo: string, branch: string) => `${repo.toLowerCase()}@${branch}`;
 export const live = (job: Job) => (job.pr === undefined ? branchKey(job.repo, job.branch) : key(job.repo, job.pr));
@@ -391,7 +513,7 @@ export function repoConfig(repo: string) {
   if (found === null || base === null) return null;
   const target = found.head;
   const head = target === null ? null : { oid: target.oid, ...ownState(repo, target.oid, target.state) };
-  const defaultHead: DefaultHead | null = head && { oid: head.oid, state: head.state };
+  const defaultHead: DefaultHead | null = head && { oid: head.oid, state: head.state, failed: head.failed };
   if (defaultHead && !COMMIT.test(defaultHead.oid)) throw new Error(`the head of ${base} has no commit id`);
   // A file that is there but not readable as text must not pass for a missing one: a setting in it would be lost.
   const text = (i: number) => {

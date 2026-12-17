@@ -1,10 +1,9 @@
-// The container sandbox providers: run a Claude Code or Codex worker in a container of its repository's shared dev container image
+// The container sandbox providers: run a Claude Code, Codex or Antigravity (experimental, untested live) worker in a container of its repository's shared dev container image
 // (devcontainer.mts) on a container engine, podman or docker. The container starts once per job, from the default branch's dev container config
 // (defaultConfig), and mounts the worktree, the job's home and temp folder at the paths the worker is given, with its settings, signing
 // key, brief, plugins and user config read-only. The agent's CLI, gh and Node.js are pinned Linux builds that the runner downloads,
-// checks against their SHA-256 and copies into the engine's tools volume, which the container mounts read-only, never filled from an
-// image (nocopy). The
-// container joins the engine's own network, or the one sandboxNetwork names. Its tokens reach it through the engine's exec --env NAME,
+// checks against their SHA-256 or SHA-512 pin and copies into the engine's tools volume, which the container mounts read-only, never
+// filled from an image (nocopy). The container joins the engine's own network, or the one sandboxNetwork names. Its tokens reach it through the engine's exec --env NAME,
 // never in an argument. Usage of the runner, which wrap's command runs: node container.mts run <spec JSON>.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -13,7 +12,8 @@ import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { executable, hookFreeGit } from '../../core/git.mts';
 import type { SandboxProvider } from './contract.mts';
-import { configFiles, configReads, gitEnv, hostVars, tokenEnv } from './srt.mts';
+import { appGh, configFiles, configReads, gitEnv, hostVars, tokenEnv, writeAppGh } from './srt.mts';
+import { PROVIDER_ENV } from '../../watcher/policy.mjs';
 
 const { dirname, join } = posix;
 
@@ -37,12 +37,14 @@ const TOOLS_MOUNT = `${TOOLS_VOLUME}:${TOOLS_AT}:ro,nocopy`;
 const INSTALLED = '.cedarloom-installed';
 type Arch = 'x64' | 'arm64';
 // The pinned Linux builds, glibc ones and Codex's static musl one, with the SHA-256 of each archive from the publisher's checksums
-// (Node.js SHASUMS256.txt, gh's checksums.txt, the npm registry's integrity of Claude Code's and Codex's platform packages). Each
-// archive's top folder goes; bin is the folder of its programs in the rest, for a processor where it differs. Bumped by hand, as srt is.
+// (Node.js SHASUMS256.txt, gh's checksums.txt, the npm registry's integrity of Claude Code's and Codex's platform packages), or the
+// SHA-512 Antigravity's install manifest publishes. Each archive's top folder goes, but a flat one's, which holds its program alone;
+// bin is the folder of its programs in the rest, for a processor where it differs. Bumped by hand, as srt is.
 const TOOLS = {
   node: { version: '24.24.0', bin: 'bin', url: (a: Arch) => `https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-${a}.tar.gz`, sha256: { x64: 'dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937', arm64: 'b6f6681e3560e4d61ffbcd6686e25640624276f4b6b28015647bbeee0fb9a5a8' } },
   gh: { version: '2.107.0', bin: 'bin', url: (a: Arch) => `https://github.com/cli/cli/releases/download/v2.107.0/gh_2.107.0_linux_${a === 'x64' ? 'amd64' : 'arm64'}.tar.gz`, sha256: { x64: '3ff57ee1d323cf8ccb836f8fa4e59b9490aec0ebf596478e90f2ddd796bbb270', arm64: '2aa49071b5cc4665ae6f3af7d513f874fa9a648daf0aa4107f0630444ffbca1f' } },
   claude: { version: '2.1.345', bin: '', url: (a: Arch) => `https://registry.npmjs.org/@anthropic-ai/claude-code-linux-${a}/-/claude-code-linux-${a}-2.1.345.tgz`, sha256: { x64: '3859ab80e9ccf5ac51fd39ec36b61a540c664e06c6b0e518b4b0740c36f1ec49', arm64: 'fe9128735b7bf48acf0871e7b1be3b34db93a8f9728940d9ee8fdb7de622fa04' } },
+  antigravity: { version: '1.5.32', bin: '', flat: true, url: (a: Arch) => `https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.32-6473668667244544/${a === 'x64' ? 'linux-x64/cli_linux_x64' : 'linux-arm/cli_linux_arm64'}.tar.gz`, sha512: { x64: 'f6ad9a71eaedf44327e9923336b5997566d2c42a960871b7dc900b38fd6a8087b37f5d2a69d155ef885292c76de655cd70d0c4c29c9e0f5592bb7f6895125545', arm64: 'b70c88fcc428517080a2b3978b517a85bcbded6ce90d72feb7b377ee3561536fcb58a18e4a250cc853ca2ee06a338a592541c940ae51c905bf6beec41232ee16' } },
   codex: { version: '0.178.0', bin: (a: Arch) => `vendor/${a === 'x64' ? 'x86_64' : 'aarch64'}-unknown-linux-musl/bin`, url: (a: Arch) => `https://registry.npmjs.org/@openai/codex/-/codex-0.178.0-linux-${a}.tgz`, sha256: { x64: '8e5bdc15a331b143e1c35863af855f29c1d420d97d5548906aa412a0ba3058ef', arm64: '634b235ced4f217344ba3a3a3d6ed21decdf41c87e9a0f59477ae87c9335950d' } },
 } as const;
 type Tool = keyof typeof TOOLS;
@@ -54,16 +56,19 @@ const toolBin = (tool: Tool, arch: Arch) => {
 };
 
 // The agent CLIs a container runs, by the name of the host program wrap is given.
-const AGENTS: Record<string, Tool> = { claude: 'claude', codex: 'codex' };
+const AGENTS: Record<string, Tool> = { claude: 'claude', codex: 'codex', agy: 'antigravity' };
 // Where a Codex worker's CODEX_HOME holds the CedarLoom plugin: the cache folder Codex loads it from, `local` before any version. The
 // config.toml beside it turns the plugin on, and Codex runs its hooks without stored trust (codex.mts flags).
 const CODEX_PLUGIN = 'plugins/cache/cedarloom/cedarloom/local';
 const CODEX_CONFIG = '[plugins."cedarloom@cedarloom"]\nenabled = true\n';
+// Where Antigravity loads a global plugin from, below HOME, and the session setting that signs it in with GEMINI_API_KEY, never saved.
+const AGY_PLUGIN = '.gemini/config/plugins/cedarloom';
+const AGY_SETTINGS = JSON.stringify({ modelProvider: 'gemini' });
 
 // What the runner gets from wrap, none of it a secret: the engine's real file, the job folder, the worktree, the clone the job came
 // from, the mounts and network of the container, the CLI's variables but its tokens, the names of its tokens, which it takes from its own environment, the tool of
-// the agent and its arguments.
-type Spec = { engine: string; dir: string; worktree: string; repo: string; mounts: string[]; network?: string; env: Record<string, string>; secrets: string[]; agent: Tool; args: string[] };
+// the agent and its arguments. app: where the github token is a GitHub App's, the variable the job's gh puts it in (srt.mts appGh).
+type Spec = { engine: string; dir: string; worktree: string; repo: string; mounts: string[]; network?: string; env: Record<string, string>; secrets: string[]; agent: Tool; args: string[]; app?: string };
 // The job's container, as the first run's start found it, kept in the job folder for the resume: its id, user, folder and processor.
 type Started = { id: string; user: string; folder: string; arch: Arch };
 
@@ -149,14 +154,15 @@ function provider(engine: string): SandboxProvider {
       if (ran.status !== 0) return { refused: `${engine} info ${ran.error ? `failed (${ran.error.message})` : `exited with ${ran.status ?? ran.signal}`}: start the engine` };
       return { program: file };
     },
-    // A Claude Code or Codex worker on its configured tokens, gh, identity and signing key, which it refuses without, and with an
-    // engine that is no longer the real file check found. Claude Code loads each plugin from its install folder (--plugin-dir) with the
-    // job's settings; Codex loads CedarLoom from its CODEX_HOME, whose plugin folder and config.toml are mounted, all read-only.
+    // A Claude Code, Codex or Antigravity worker on its configured tokens, gh, identity and signing key, which it refuses without, and
+    // with an engine that is no longer the real file check found. Claude Code loads each plugin from its install folder (--plugin-dir)
+    // with the job's settings; Codex loads CedarLoom from its CODEX_HOME, whose plugin folder and config.toml are mounted; Antigravity
+    // from its global plugin folder in HOME, with the Gemini API and no self-update; all read-only.
     wrap(command, job, tokens) {
       if (!job.git || !tokens?.agent.value || !Object.keys(tokens.providers).length || Object.values(tokens.providers).some((t) => !t)) throw new Error(`${engine}: a worker needs its agent's token, a token for each of its providers, gh and git identity`);
       if (!job.program || real(job.program) !== job.program) throw new Error(`${engine}: ${job.program ?? 'no program'} is not the real engine file the start checked`);
       const agent = AGENTS[command.file.split('/').at(-1) ?? ''];
-      if (!agent) throw new Error(`${engine}: runs Claude Code and Codex workers only`);
+      if (!agent) throw new Error(`${engine}: runs Claude Code, Codex and Antigravity workers only`);
       const host = command.env['GH_HOST'] || 'github.com';
       if (!/^[A-Za-z0-9.-]+(:\d+)?$/.test(host)) throw new Error(`${engine}: GH_HOST is no host name`);
       const { dir, worktree } = job;
@@ -165,14 +171,19 @@ function provider(engine: string): SandboxProvider {
       if (!lstatSync(key, { throwIfNoEntry: false })?.isFile()) throw new Error(`${engine}: the signing key ${key} is no file`);
       const home = join(dir, 'home'), tmp = join(dir, 'tmp'), codexHome = join(home, '.codex');
       const plugins = [must(job.plugin), ...job.plugins.map(must)];
-      const points = agent === 'codex' ? [{ path: join(codexHome, CODEX_PLUGIN), folder: true }, { path: join(codexHome, 'config.toml'), folder: false }] : [];
+      const points = agent === 'codex' ? [{ path: join(codexHome, CODEX_PLUGIN), folder: true }, { path: join(codexHome, 'config.toml'), folder: false }]
+        : agent === 'antigravity' ? [{ path: join(home, AGY_PLUGIN), folder: true }] : [];
       prepare(dir, points);
       if (agent === 'codex') writeFileSync(join(dir, 'codex.toml'), CODEX_CONFIG, { mode: 0o644 });
       const own = agent === 'claude'
         ? { mounts: [join(dir, 'settings.json'), ...plugins].map((p) => at(p, true)), env: { CLAUDE_CONFIG_DIR: join(home, '.claude'), DISABLE_AUTOUPDATER: '1' }, args: plugins.flatMap((d) => ['--plugin-dir', d]) }
-        : { mounts: [bind(plugins[0] as string, join(codexHome, CODEX_PLUGIN), true), bind(must(join(dir, 'codex.toml')), join(codexHome, 'config.toml'), true)], env: { CODEX_HOME: codexHome }, args: [] };
+        : agent === 'codex'
+          ? { mounts: [bind(plugins[0] as string, join(codexHome, CODEX_PLUGIN), true), bind(must(join(dir, 'codex.toml')), join(codexHome, 'config.toml'), true)], env: { CODEX_HOME: codexHome }, args: [] }
+          : { mounts: [bind(plugins[0] as string, join(home, AGY_PLUGIN), true)], env: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' }, args: ['--settings', AGY_SETTINGS] };
+      // A GitHub App's token reaches gh and git through the job's own gh, which the runner writes for the container's gh.
+      const app = appGh(dir, tokens);
       const mounts = [
-        at(home, false), at(tmp, false),
+        at(home, false), at(tmp, false), ...(app ? [at(app, true)] : []),
         ...[key, join(worktree, '.cedarloom', 'brief.md')].map((p) => at(p, true)), ...own.mounts,
         ...configFiles(job.configHome).map((f) => bind(f.real, f.at, true)),
       ];
@@ -183,7 +194,7 @@ function provider(engine: string): SandboxProvider {
         ...hostVars(command.env),
         HOME: home, TMPDIR: tmp, ...own.env, XDG_CONFIG_HOME: job.configHome, ...git, CEDARLOOM_SANDBOX: engine,
       };
-      const spec: Spec = { engine: job.program, dir, worktree, repo: job.repo, mounts, ...(job.network ? { network: job.network } : {}), env, secrets: Object.keys(secrets), agent, args: [...own.args, ...command.args] };
+      const spec: Spec = { engine: job.program, dir, worktree, repo: job.repo, mounts, ...(job.network ? { network: job.network } : {}), env, secrets: Object.keys(secrets), agent, args: [...own.args, ...command.args], ...(app ? { app: PROVIDER_ENV['github']!.token(command.env['GH_HOST'] || undefined) } : {}) };
       return { file: process.execPath, args: [SCRIPT, 'run', JSON.stringify(spec)], env: { ...engineEnv(command.env), ...secrets } };
     },
     reach: (_env, _programs, configHome) => configReads(configHome),
@@ -230,8 +241,10 @@ async function install(spec: Spec, id: string, image: string, tool: Tool, arch: 
   const response = await fetch(url, { signal: AbortSignal.timeout(600_000) });
   if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
   const bytes = Buffer.from(await response.arrayBuffer());
-  const sum = createHash('sha256').update(bytes).digest('hex');
-  if (sum !== TOOLS[tool].sha256[arch]) throw new Error(`${url} has SHA-256 ${sum}, not the pinned ${TOOLS[tool].sha256[arch]}`);
+  const pin = TOOLS[tool];
+  const [hash, want] = 'sha512' in pin ? ['sha512', pin.sha512[arch]] : ['sha256', pin.sha256[arch]];
+  const sum = createHash(hash).update(bytes).digest('hex');
+  if (sum !== want) throw new Error(`${url} has ${hash.toUpperCase()} ${sum}, not the pinned ${want}`);
   const stage = join(spec.dir, `tools-${randomUUID()}`);
   mkdirSync(stage, { mode: 0o700 });
   const helper = call(spec, ['create', '--volume', `${TOOLS_VOLUME}:${TOOLS_AT}:nocopy`, image]);
@@ -239,8 +252,8 @@ async function install(spec: Spec, id: string, image: string, tool: Tool, arch: 
     const unpacked = join(stage, folder.split('/').at(-1) as string);
     mkdirSync(unpacked, { mode: 0o755 });
     // The checked bytes go to tar on stdin: no file is written from the download, and INSTALLED names the pin it matched.
-    execFileSync(executable('tar') as string, ['-xzf', '-', '-C', unpacked, '--strip-components=1'], { input: bytes, stdio: ['pipe', 'ignore', 'pipe'], maxBuffer: 64 << 20 });
-    writeFileSync(join(stage, INSTALLED), `${url} ${TOOLS[tool].sha256[arch]}\n`, { mode: 0o644 });
+    execFileSync(executable('tar') as string, ['-xzf', '-', '-C', unpacked, ...('flat' in pin ? [] : ['--strip-components=1'])], { input: bytes, stdio: ['pipe', 'ignore', 'pipe'], maxBuffer: 64 << 20 });
+    writeFileSync(join(stage, INSTALLED), `${url} ${want}\n`, { mode: 0o644 });
     call(spec, ['cp', unpacked, `${helper}:${TOOLS_AT}/`]);
     call(spec, ['cp', join(stage, INSTALLED), `${helper}:${folder}/${INSTALLED}`]);
   } finally {
@@ -250,7 +263,8 @@ async function install(spec: Spec, id: string, image: string, tool: Tool, arch: 
 }
 
 // The runner: starts the job's container at its first run, kept in container.json in the job folder, then runs the agent's CLI there
-// with the spec's variables, its tokens by name from this process's environment and the pinned tools first on PATH. The resume runs
+// with the spec's variables, its tokens by name from this process's environment and the pinned tools first on PATH, after the job's
+// own gh where its github token is a GitHub App's. The resume runs
 // in the container the first run started, never one a changed config would start. Its exit code is the CLI's.
 async function run(spec: Spec) {
   const file = join(spec.dir, 'container.json');
@@ -260,7 +274,8 @@ async function run(spec: Spec) {
     started = await start(spec);
     writeFileSync(file, JSON.stringify(started), { mode: 0o600, flag: 'wx' });
   } else started = JSON.parse(kept) as Started;
-  const path = [toolBin(spec.agent, started.arch), toolBin('gh', started.arch), toolBin('node', started.arch)].join(':');
+  if (spec.app) writeAppGh(spec.dir, join(toolBin('gh', started.arch), 'gh'), spec.app);
+  const path = [...(spec.app ? [join(spec.dir, 'app')] : []), toolBin(spec.agent, started.arch), toolBin('gh', started.arch), toolBin('node', started.arch)].join(':');
   const vars = [...Object.entries(spec.env).flatMap(([k, v]) => ['--env', `${k}=${v}`]), ...spec.secrets.flatMap((k) => ['--env', k])];
   const r = spawnSync(spec.engine, ['exec', '--user', started.user, '--workdir', started.folder, ...vars, started.id, '/bin/sh', '-c', 'PATH="$0:$PATH" exec "$@"', path, spec.agent, ...spec.args], { env: { ...engineEnv(process.env), ...Object.fromEntries(spec.secrets.map((k) => [k, process.env[k]])) }, stdio: ['ignore', 'inherit', 'inherit'] });
   if (r.error) throw r.error;

@@ -16,6 +16,8 @@ import { configDir } from '../agent/opencode.mts';
 import { accountOf, BRIEF, capabilitiesAgent, composeProject, git, PLUGIN, pluginDirs, pluginsOf, program, PROMPT, quoted, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, workerSettings, writeBrief, writeJob, type Result } from './plain.mts';
 import type { Capabilities } from './run.mts';
 import { cleanupMode, readSmall, type Mode } from './salvage.mts';
+import { VERDICTS } from '../../core/verdict.mts';
+import { POINT_FILES } from '../../core/point-step.mts';
 
 // pid and started: the worker's process, which the launch script records before start returns.
 type Job = { job: string; repo: string; worktree: string; gitDir: string; branch: string; pid?: number; started?: string };
@@ -59,7 +61,7 @@ const alive = (job: Job) => job.pid !== undefined && startTime(job.pid) === job.
 function start(argv: string[]) {
   let dirs: string[] = [];
   let account: string | undefined;
-  return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, gitDir, repo, branch, worker, brief, values }) => {
+  return startJob(argv, jobsDir(), [RESULT, BRIEF, VERDICTS, POINT_FILES], ({ job, dir, worktree, gitDir, repo, branch, worker, brief, values }) => {
     const launch = prefix(values['terminal-command']);
     const [first = '', ...rest] = launch;
     const launcher = isAbsolute(first) ? first : program(first);
