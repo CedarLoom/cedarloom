@@ -47,7 +47,7 @@ if (isMain(import.meta.url)) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
   const at = git(root, 'merge-base', base, 'HEAD').trim();
   // Empty where the merge base has no contract yet.
-  const listed = git(root, 'ls-tree', '--name-only', at, '--', `${FOLDER}/`).split('\n').filter(Boolean).map((p) => p.slice(FOLDER.length + 1));
+  const listed = git(root, 'ls-tree', '-z', '--name-only', at, '--', `${FOLDER}/`).split('\0').filter(Boolean).map((p) => p.slice(FOLDER.length + 1));
   const shown = (name) => git(root, 'show', `${at}:${FOLDER}/${name}`);
   const schemas = (names, read) => new Map(names.filter((n) => n.endsWith('.schema.json')).map((n) => [n, read(n)]));
   const here = readdirSync(join(root, FOLDER));

@@ -1,6 +1,6 @@
 // The CLI's JSON contract (cli/README.md#json-contract): each --json document the CLI prints on a test state fits its schema in
-// cli/contract/, and every schema there is checked here. The state holds a merged, a failed and an open task, a choice, a proposal and
-// log lines, written in the watcher's formats; GitHub answers through a faked provider and a fake gh. Each command runs in a clone of
+// cli/contract/, and every schema there is checked here. The state holds a merged, a failed and an open task, a running job, a choice,
+// two proposals and log lines, written in the watcher's formats; GitHub answers through a faked provider and a fake gh. Each command runs in a clone of
 // acme/widget.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -40,7 +40,14 @@ const repository = { nameWithOwner: ${JSON.stringify(REPO)} };
 for (const [, n] of query.matchAll(/i(\\d+): issue/g)) repository['i' + n] = n === '1' ? ${JSON.stringify(issue)} : null;
 console.log(JSON.stringify({ data: { repository } }));
 `, { mode: 0o755 });
-const cli = inHome.env({ PATH: `${bin}${delimiter}${process.env.PATH}` });
+// Offline: a fetch of CedarLoom's latest release answers v0.0.0, any other fetch fails.
+const offline = join(home, 'offline.mjs');
+writeFileSync(offline, `globalThis.fetch = async (url) => {
+  if (String(url).endsWith('/repos/CedarLoom/cedarloom/releases/latest')) return new Response(JSON.stringify({ tag_name: 'v0.0.0' }));
+  throw new TypeError('fetch failed: offline');
+};
+`);
+const cli = inHome.env({ PATH: `${bin}${delimiter}${process.env.PATH}`, NODE_OPTIONS: `--import=${offline}` });
 const watcher = join(home, 'state', 'cedarloom', 'watcher');
 mkdirSync(watcher, { recursive: true });
 const jsonl = (rows) => rows.map((r) => JSON.stringify(r)).join('\n') + '\n';
@@ -49,6 +56,7 @@ writeFileSync(join(watcher, 'tasks.jsonl'), jsonl([
   claimed(2, ago(12)), ended(2, 'b2', ago(12), ago(11), 'failed'),
   claimed(3, ago(2)),
 ]));
+writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([{ job: 'b3', sessionProvider: 'plain', repo: REPO, issue: 3, branch: 'feat/3-widget', started: ago(2), agent: 'claude', model: 'm', effort: 'high', worktree: join(home, 'widget-3') }]));
 writeFileSync(join(watcher, 'choices.jsonl'), jsonl([{ at: ago(5), task: `${REPO}#1`, reason: 'which test runner', ask: 'balanced', asks: 'strict', choice: 'the existing one', url: null, risk: 'routine' }]));
 writeFileSync(join(watcher, 'watcher.log'), [`${ago(3)} info ${REPO}#3: claimed`, `${ago(1)} warn ${REPO}#2: checks red`].join('\n') + '\n');
 const input = join(home, 'proposals.json');
@@ -61,15 +69,16 @@ const proposal = () => JSON.parse(cli('proposals', 'list', '--json').stdout).pro
 // GitHub through the provider: a default branch without cedarloom.json; any other call fails, as offline.
 fakeHost(home, (capability, operation, repo, args) => (operation === 'defaultBranch' ? { name: 'main', head: null, files: args[1].map(() => null) } : undefined));
 
-// Each schema with the command line whose document it describes; a document read with a failed GitHub read exits 1 with its JSON.
-/** @type {[string, () => string[]][]} */
+// Each schema with the command line whose document it describes, and its exit status: 1 where a GitHub read fails offline and the
+// command prints the rest (todo, overview, status), or a check fails (doctor).
+/** @type {[string, () => string[], number?][]} */
 const DOCUMENTS = [
   ['capabilities', () => ['capabilities', '--json']],
   ['config-show', () => ['config', 'show', '--json']],
   ['config-schema', () => ['config', 'schema', '--json']],
   ['config-compare', () => ['config', 'compare']],
-  ['todo', () => ['todo', '--json']],
-  ['overview', () => ['overview', '--json', '--since', '7d']],
+  ['todo', () => ['todo', '--json'], 1],
+  ['overview', () => ['overview', '--json', '--since', '7d'], 1],
   ['list', () => ['list', '--json']],
   ['queue', () => ['queue', '--json']],
   ['tasks', () => ['tasks', '--json', '--since', '7d']],
@@ -84,9 +93,9 @@ const DOCUMENTS = [
   ['measures-by', () => ['measures', '--json', '--since', '7d', '--by', 'day']],
   ['measures-rows', () => ['measures', '--json', '--since', '7d', '--rows']],
   ['report', () => ['report', '--json', '--since', '7d']],
-  ['doctor', () => ['doctor', '--json']],
+  ['doctor', () => ['doctor', '--json'], 1],
   ['usage', () => ['usage', '--json']],
-  ['status', () => ['status', '--json']],
+  ['status', () => ['status', '--json'], 1],
   ['resources', () => ['resources', '--json']],
   ['resources-since', () => ['resources', '--json', '--since', '24h']],
   ['watch-list', () => ['watch', 'list', '--json']],
@@ -103,11 +112,11 @@ test('contract: every schema in cli/contract/ has a document checked here', () =
   assert.deepEqual(new Set(DOCUMENTS.map(([name]) => name)), new Set(schemas));
 });
 
-for (const [name, args] of DOCUMENTS) {
+for (const [name, args, status = 0] of DOCUMENTS) {
   test(`contract: ${name} fits its schema`, () => {
     const argv = args();
     const out = cli(...argv);
-    assert.ok(out.status === 0 || out.status === 1, `cedarloom ${argv.join(' ')} exited ${out.status}: ${out.stderr}`);
+    assert.equal(out.status, status, `cedarloom ${argv.join(' ')}: ${out.stderr}`);
     assert.notEqual(out.stdout, '', `cedarloom ${argv.join(' ')} printed nothing: ${out.stderr}`);
     const fits = schema(name);
     assert.ok(fits(JSON.parse(out.stdout)), `cedarloom ${argv.join(' ')}: ${ajv.errorsText(fits.errors)}`);
