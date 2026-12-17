@@ -49,7 +49,7 @@ const quantile = (sorted: number[], q: number) => {
 
 // The ends whose runs say nothing of what a whole job of their kind takes: a run that stopped at its usage limit is part of a job, and
 // one the watcher stopped at a cap, stalled or out of time did not finish.
-const LEFT_OUT: (string | null)[] = ['limit', 'capped', 'stalled', 'timed out'];
+const LEFT_OUT: (string | null)[] = ['limit', 'taken', 'capped', 'stalled', 'timed out'];
 type Kind = Extract<Event, { event: 'ended' }>['kind'];
 // A worker kind's minutes cap: at most MAX_MINUTES, and START_MINUTES (build its own) below 10 ended jobs with active time.
 const MAX_MINUTES = 120;

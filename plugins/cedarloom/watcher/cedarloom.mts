@@ -472,11 +472,12 @@ export function cycle(memory: Memory) {
         if (job.conflict) merging.add(job.repo.toLowerCase());
         continue;
       }
-      // A job handed back at build ends its stopped run and waits to continue its worker (continueLimited), as one stopped at its usage
-      // limit does.
+      // A job handed back at build ends its stopped run with outcome taken and waits to continue its worker (continueLimited), as one
+      // stopped at its usage limit does (limitEnd), its wait limit included.
       if (job.stage === 'build' && !job.limited && !job.stopped && !job.closed) {
-        ended(job, 'stopped', { status: 'stopped', result: null, reason: 'taken, handed back at build' });
+        ended(job, 'taken', null);
         job.limited = true;
+        wait(job, 'limit', Date.now());
         writeJobs(jobs);
       }
       // A job that waits to continue after its usage limit keeps its slots (and a conflict follow-up its repository's merge), so no

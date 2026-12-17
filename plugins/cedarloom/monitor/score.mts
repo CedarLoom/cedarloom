@@ -20,7 +20,7 @@ import { originRepo, plainFile, projectFolder, resolveConfig, runGit, userFolder
 import { REPO_NAME } from '../core/registry.mts';
 import { withLock } from '../core/lock.mts';
 import { claudeProjects, stateFolder } from '../core/state.mts';
-import { grouped, read, scope, since as sinceOf } from '../watcher/tasks.mts';
+import { continued, grouped, read, scope, since as sinceOf } from '../watcher/tasks.mts';
 
 const SCORERS = fileURLToPath(new URL('scorers', import.meta.url));
 const SESSION = /^[\w-]{1,100}$/;
@@ -333,8 +333,8 @@ function scoreRows(file: string, { env = process.env, project = null, since, ses
     })
     : ended.flatMap((e) => {
       if (task) {
-        if (e.outcome === 'limit' || !member?.has(e)) return [];
-      } else if (e.outcome === 'limit' || e.at < (since ?? sinceOf('7d'))) return [];
+        if (continued(e.outcome) || !member?.has(e)) return [];
+      } else if (continued(e.outcome) || e.at < (since ?? sinceOf('7d'))) return [];
       // shortcut: only Claude Code transcripts are read, so Codex and Antigravity jobs go ungraded; read theirs as scan.mts does.
       if (e.agent !== 'claude' || !Array.isArray(e.sessions) || !e.sessions.length || !on(e.repo)) return [];
       const chain = e.first ?? e.job;

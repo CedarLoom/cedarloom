@@ -1390,7 +1390,7 @@ test('app bot counts as the owner: decide, red-main fixes, precheck issue trust 
 // log, gh calls and session provider calls. origin is the bare repository o/r.git under root, which ssh to GitHub reaches; #7's head holds main's tip.
 // With handback, job a, whose worker a take stopped, was handed back with its options: a follow-up on #7, or with build a build worker
 // on issue #9, whose take and handback both landed after the last poll.
-function takeFence(color, at, handback) {
+function takeFence(color, at, handback, noPr = handback?.stage === 'build') {
   const root = mkdtempSync(join(tmpdir(), 'watcher-fence-'));
   const state = join(root, 'state');
   const configHome = join(root, 'config');
@@ -1430,14 +1430,13 @@ console.log(JSON.stringify(args[0] === 'start' || args[0] === 'continue' ? { job
 `, { id: `fence-${color}`, provider: 'p', env: { ...process.env, XDG_STATE_HOME: state } });
   if (handback) {
     const journalEnv = { ...process.env, XDG_STATE_HOME: state };
-    const build = handback.stage === 'build';
     const ago = new Date(Date.now() - 3_600_000).toISOString();
-    writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'a', sessionProvider: provider, repo: 'o/r', ...(build ? { issue: 9, branch: 'feat/9-x' } : { pr: 7, followUp: true, branch: 'feat/7-x' }), started: ago, agent: 'claude', worktree: '/w', ...(build ? {} : { takenAt: ago }) }]));
-    const generation = acquireClaim('a.take', { holder: 'owner', taskKeys: [build ? 'o/r#9' : 'o/r#7'], repo: 'o/r', jobId: 'a' }, { env: journalEnv }).generation;
+    writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'a', sessionProvider: provider, repo: 'o/r', ...(noPr ? { issue: 9, branch: 'feat/9-x', ready: 'cl:ready' } : { pr: 7, followUp: true, branch: 'feat/7-x' }), started: ago, agent: 'claude', worktree: '/w', ...(noPr ? {} : { takenAt: ago }) }]));
+    const generation = acquireClaim('a.take', { holder: 'owner', taskKeys: [noPr ? 'o/r#9' : 'o/r#7'], repo: 'o/r', jobId: 'a' }, { env: journalEnv }).generation;
     appendEvent('a.take', { event: 'claim.taken', generation }, { env: journalEnv });
     releaseClaim('a.take', { holder: 'owner', reason: 'handback', ...handback }, { env: journalEnv });
   }
-  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, merge: true, caps: { progress: false }, flow: { gates: { critical: { review: 0 } } }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone } } } }));
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, merge: true, caps: { progress: false }, flow: { gates: { critical: { review: 0 } } }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone, ...(noPr ? { ownerAsk: 'balanced' } : {}) } } } }));
   const take = join(root, 'take.mjs');
   writeFileSync(take, `import { existsSync, writeFileSync } from 'node:fs';
 import { acquireClaim } from ${JSON.stringify(new URL('../core/journal.mts', import.meta.url).href)};
@@ -1457,6 +1456,7 @@ echo "$*" >> '${ghCalls}'
 case "$*" in ${at}) '${process.execPath}' '${take}' ;; esac
 case "$*" in
   "api user --jq .login") echo me ;;
+  *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${tipHead}}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${tipHead.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
   "pr list -R o/r --state open --limit"*) printf '%s\\n' '${JSON.stringify(open)}' ;;
@@ -1485,7 +1485,7 @@ esac
   `], { encoding: 'utf8', env });
   assert.equal(out.status, 0, out.stderr);
   const read = (file) => readFileSync(file, 'utf8').trim().split('\n').filter(Boolean);
-  return { log: out.stdout, gh: read(ghCalls), provider: read(calls), taken: existsSync(`${take}.done`) };
+  return { log: out.stdout, gh: read(ghCalls), provider: read(calls), taken: existsSync(`${take}.done`), tasks: existsSync(join(dir, 'tasks.jsonl')) ? read(join(dir, 'tasks.jsonl')).map((l) => JSON.parse(l)) : [], jobs: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')) };
 }
 
 test('watcher: take fences merge: a take recorded after the poll read takes and before its merge skips the merge', () => {
@@ -1509,10 +1509,14 @@ test('watcher: take fences follow-up: a take recorded after the poll queued a fo
   assert.match(held.log, /o\/r#7: skip: taken/);
 });
 
-test('watcher: handback stage: a handback at review starts a review follow-up on a green head, one at merge sends a red head to the owner, and one at build continues the worker, also when no poll saw it taken', () => {
+test('watcher: handback stage: a handback at review starts a review follow-up on a green head and sends a task without a pull request to the owner, one at merge sends a red head to the owner, and one at build ends its run taken and continues the worker, also when no poll saw it taken', () => {
   const reviewed = takeFence('green', 'never', { stage: 'review' });
   assert.deepEqual(reviewed.gh.filter((c) => c.startsWith('pr merge')), [], reviewed.log);
   assert.match(reviewed.log, /o\/r#7: .*no valid verdicts at [0-9a-f]{40}: a full review, review follow-up started/);
+  // A failed run without a pull request at ownerAsk balanced is retried, unless it was handed back at review: then the owner gets it.
+  const settled = takeFence('green', 'never', { stage: 'review' }, true);
+  assert.deepEqual(settled.gh.filter((c) => c.includes('cl:ready')), [], settled.log);
+  assert.ok(settled.gh.some((c) => c.startsWith('issue comment 9 ')), settled.gh.join('\n'));
   const merging = takeFence('red', 'never', { stage: 'merge' });
   assert.deepEqual(merging.provider.filter((c) => c.startsWith('start ')), [], merging.log);
   assert.match(merging.log, /o\/r#7: needs-human: handed back at merge, it needs a follow-up for CI red: checks/);
@@ -1520,6 +1524,8 @@ test('watcher: handback stage: a handback at review starts a review follow-up on
   const built = takeFence('green', 'never', { stage: 'build' });
   assert.ok(built.provider.some((c) => c.startsWith('continue a ')), built.log);
   assert.match(built.log, /worker a continues as w/);
+  assert.deepEqual(built.tasks.filter((e) => e.event === 'ended').map((e) => [e.job, e.outcome]), [['a', 'taken']]);
+  assert.deepEqual(built.jobs.find((j) => j.job === 'w')?.waited?.map((w) => w.cause), ['limit'], JSON.stringify(built.jobs));
 });
 
 // A watcher state with job a, a follow-up worker on o/r#7 in worktree /w/a, whose session provider reads the worker as running until a

@@ -14,7 +14,10 @@ import { REPO_NAME } from '../core/registry.mts';
 import { stateFolder } from '../core/state.mts';
 import { NOT_PASSED, type Text } from './watch.mts';
 
-export type Outcome = 'merged' | 'closed' | 'failed' | 'question' | 'refused' | 'stopped' | 'timed out' | 'stalled' | 'capped' | 'limit';
+export type Outcome = 'merged' | 'closed' | 'failed' | 'question' | 'refused' | 'stopped' | 'timed out' | 'stalled' | 'capped' | 'limit' | 'taken';
+// A run that stopped at its usage limit (limit) or that a take stopped and its handback at build continues (taken) is part of a job,
+// not one: the run that continues it is.
+export const continued = (outcome: Outcome | null) => outcome === 'limit' || outcome === 'taken';
 export type Span = { start: string; end: string | null };
 // A wait's time: from its start to its end.
 export type Interval = { from: string; to: string };
@@ -185,9 +188,8 @@ export function fold(events: Event[]): Task[] {
         ciRed: ci.filter((r) => r.result === 'red').length,
         ciGreen: ci.filter((r) => r.result === 'green').length,
         findings: review.reduce((s, r) => ({ blocking: s.blocking + r.findings.blocking, important: s.important + r.findings.important, minor: s.minor + r.findings.minor }), { blocking: 0, important: 0, minor: 0 }),
-        // A run that stopped at its usage limit is no round: the run that continues it is.
-        followUps: jobs.filter((j) => j.kind === 'follow-up' && j.outcome !== 'limit').length,
-        conflicts: jobs.filter((j) => j.kind === 'conflict' && j.outcome !== 'limit').length,
+        followUps: jobs.filter((j) => j.kind === 'follow-up' && !continued(j.outcome)).length,
+        conflicts: jobs.filter((j) => j.kind === 'conflict' && !continued(j.outcome)).length,
         questions: closed?.questions ?? 0,
       },
       jobs,
@@ -254,7 +256,7 @@ const clamp = (x: number) => Math.min(1, Math.max(0, x));
 export const rounds = (t: Task) => t.counts.followUps + t.counts.conflicts;
 // A merged change's first try: one build or fix worker, no follow-up or conflict round, and no revert. A run that stopped at its usage
 // limit is part of the job that continues it, not a worker of its own.
-export const firstTry = (t: Task) => t.outcome === 'merged' && t.reverted === null && rounds(t) === 0 && t.jobs.filter((j) => (j.kind === 'build' || j.kind === 'fix') && j.outcome !== 'limit').length === 1;
+export const firstTry = (t: Task) => t.outcome === 'merged' && t.reverted === null && rounds(t) === 0 && t.jobs.filter((j) => (j.kind === 'build' || j.kind === 'fix') && !continued(j.outcome)).length === 1;
 const HOUR = 3_600_000;
 // Hours from a merged task's start to its merge, else null.
 export const hoursToMerge = (t: Task) => (t.outcome === 'merged' && t.end ? (Date.parse(t.end) - Date.parse(t.start)) / HOUR : null);
@@ -291,9 +293,9 @@ function workHours(t: Task) {
   return Math.max(0, to - from - within([...ownerWaits(t), ...asWaits(t.phases.ci)], from, to)) / HOUR;
 }
 
-// The median tokens of each job kind, over the jobs whose tokens are known. A run that stopped at its usage limit is part of a job, not
-// one: it is left out here and in a task's usual tokens, and its tokens count in the task's.
-const whole = (j: Job) => j.outcome !== 'limit';
+// The median tokens of each job kind, over the jobs whose tokens are known. A run that continued is part of a job, not one: it is left
+// out here and in a task's usual tokens, and its tokens count in the task's.
+const whole = (j: Job) => !continued(j.outcome);
 const median = (n: number[]) => {
   const s = n.toSorted((a, b) => a - b);
   return (s[(s.length - 1) >> 1]! + s[s.length >> 1]!) / 2;

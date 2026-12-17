@@ -47,7 +47,7 @@ const VERDICTS = ['pass', 'fail', 'void'] as const;
 const GATE_DECISIONS = ['approved', 'rejected', 'deferred'] as const;
 const PROPOSAL_ORIGINS = ['backlog', 'kaizen', 'maintain'] as const;
 const TASK_KINDS = ['build', 'follow-up', 'conflict', 'review', 'fix', 'schedule'] as const;
-const TASK_OUTCOMES = ['closed', 'failed', 'question', 'refused', 'stopped', 'timed out', 'stalled', 'capped', 'limit'] as const;
+const TASK_OUTCOMES = ['closed', 'failed', 'question', 'refused', 'stopped', 'timed out', 'stalled', 'capped', 'limit', 'taken'] as const;
 const WAIT_CAUSES = ['owner', 'limit', 'unwatched', 'ci'] as const;
 
 export type StepOutcome = (typeof STEP_OUTCOMES)[number];

@@ -16,7 +16,7 @@ import { listRuns } from '../core/journal.mts';
 import { recordProposals, type ProposalInput } from '../watcher/proposals.mts';
 import { holds, readLog } from '../watcher/log.mts';
 import { builder } from '../watcher/grade.mts';
-import { firstTry, fold, medians, read, scope, score, since, tasksFile, total, type Task } from '../watcher/tasks.mts';
+import { continued, firstTry, fold, medians, read, scope, score, since, tasksFile, total, type Task } from '../watcher/tasks.mts';
 import { help } from '../core/help.mts';
 
 const HOUR = 3_600_000;
@@ -99,7 +99,7 @@ function fences(points: PointRun[], days: number, now: number, inScope: (repo: s
 // whatever its outcome: a failed, stopped or conflict job's tokens are part of what a merged change costs.
 function measures(tasks: Task[], log: Held, points: PointRun[], from: string, until: string) {
   const inWindow = (t: string | null) => t !== null && t >= from && t < until;
-  const ended = tasks.filter((t) => t.outcome !== null && t.outcome !== 'limit' && inWindow(t.end));
+  const ended = tasks.filter((t) => t.outcome !== null && !continued(t.outcome) && inWindow(t.end));
   const merged = ended.filter((t) => t.outcome === 'merged');
   const jobs = tasks.flatMap((t) => t.jobs).filter((j) => inWindow(j.end));
   const byAgent: Record<string, number> = {};
