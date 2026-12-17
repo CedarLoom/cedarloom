@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.48.0](https://github.com/CedarLoom/cedarloom/compare/v0.47.0...v0.48.0) (2026-12-17)
+
+
+### Features
+
+* **cli:** the JSON contract lists the run show artifacts the app reads, at 1.3 ([#1965](https://github.com/CedarLoom/cedarloom/issues/1965)) ([1d0b87a](https://github.com/CedarLoom/cedarloom/commit/1d0b87a2fe9670c1de094bfaf077de2940385a40))
+
+
+### Bug fixes
+
+* **bench:** a user suite creates the user config folder readable by its owner alone ([#1979](https://github.com/CedarLoom/cedarloom/issues/1979)) ([6d270f3](https://github.com/CedarLoom/cedarloom/commit/6d270f3b836a7f8380c83c4580cb987757f32b7e))
+* **cli:** artifact ids follow one pattern in the plugin and the app ([#1976](https://github.com/CedarLoom/cedarloom/issues/1976)) ([44065fd](https://github.com/CedarLoom/cedarloom/commit/44065fd8ebad52bba61189a040c177bcfa00ce5c))
+* **cli:** status --json exits 0 when it only has warnings ([#1975](https://github.com/CedarLoom/cedarloom/issues/1975)) ([291810c](https://github.com/CedarLoom/cedarloom/commit/291810c7fc45803361e170418f0301dd005e3c8f))
+* **cli:** update updates the app while a newer release waits for npm ([#1974](https://github.com/CedarLoom/cedarloom/issues/1974)) ([ca8c19a](https://github.com/CedarLoom/cedarloom/commit/ca8c19aa7ee5fb51f026c830049b7f35ac38c590))
+* **rules:** a comment the user dictates counts as theirs, not as agent text ([#1981](https://github.com/CedarLoom/cedarloom/issues/1981)) ([5373068](https://github.com/CedarLoom/cedarloom/commit/53730680c292fc9e628518b71fbb603b6c3de19a))
+* **watcher:** no CI-red follow-up for a run superseded on the same head ([#1972](https://github.com/CedarLoom/cedarloom/issues/1972)) ([36cc52d](https://github.com/CedarLoom/cedarloom/commit/36cc52db5b08b747f64658f1e0c3e3c0851aa2a3))
+* **workflow:** a review candidate whose model agy no longer lists hands over instead of refusing the call ([#1980](https://github.com/CedarLoom/cedarloom/issues/1980)) ([6db9a6f](https://github.com/CedarLoom/cedarloom/commit/6db9a6f49c35eff1663a412c4e8d838303cda986))
+* **workflow:** a reviewer whose model its agent does not offer hands over to the next candidate ([#1969](https://github.com/CedarLoom/cedarloom/issues/1969)) ([faecd16](https://github.com/CedarLoom/cedarloom/commit/faecd16e8cb2fe1a918034caf47b3fb522126299))
+
 ## [0.47.0](https://github.com/CedarLoom/cedarloom/compare/v0.46.0...v0.47.0) (2026-12-17)
 
 
