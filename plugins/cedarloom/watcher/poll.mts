@@ -23,8 +23,8 @@ import { onOf } from './metrics.mts';
 import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from './grade.mts';
 import { closing, fold, read as readTasks, REVERT_DAYS, reverts, type Event } from './tasks.mts';
 import { acceptedPlans, acceptPlan } from './plan.mts';
-import { brief, isOwnAuthor, BYPASS, conflictedFiles, mergeConflicts, generatedOnly, moreOf, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, PAUSED, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, sessionEnd, skipReason, staleSession, startedLine, WORKTREE_MINUTES, wantsReview, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun } from './watch.mts';
-import { ALERTS, branchKey, type Build, type Candidate, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, key, labelsOf, live, log, message, namesOf, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, syncCancelled, task, TASKS, trackerOf, VERSION, writeJobs, writeJson } from './common.mts';
+import { brief, isOwnAuthor, BYPASS, conflictedFiles, mergeConflicts, generatedOnly, moreOf, namedHead, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, PAUSED, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, sessionEnd, skipReason, staleSession, startedLine, WORKTREE_MINUTES, wantsReview, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun } from './watch.mts';
+import { ALERTS, branchKey, restarted, restartsOf, type Build, type Candidate, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, key, labelsOf, live, log, message, namesOf, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, syncCancelled, task, TASKS, trackerOf, VERSION, writeJobs, writeJson } from './common.mts';
 import { admitted, ended, endWaits, provider, queue, scopeHeld, startWorker } from './starts.mts';
 import { chose, defaulted, issueState, isTaken, labelEvents, labelTimes, ownerIssue, prOf, settle, texts } from './ends.mts';
 import { closeRed, failedLogs, failedRuns, fixRed, holdsRed, markRed, newestRuns, own, pollWorkflows, rerunAll, rerunLogs, withLogs } from './red.mts';
@@ -52,9 +52,11 @@ export function bypassMerged(c: Taken, body: string, said: (e: unknown) => void)
     chose(c, null);
   }
 }
-// A count comment; one whose reasons take one more follow-up past the safety stop at bypass (moreOf) is a default taken. once: no
+// A count comment; a head it names is recorded first (restarted). One whose reasons take one more follow-up past the safety stop at bypass (moreOf) is a default taken. once: no
 // later poll posts it again, so a failed post still records the default, without a link.
 export const counted = (repo: string, n: number, body: string, once = false) => {
+  const named = namedHead(body);
+  if (named) restarted(repo, n, named);
   const why = moreOf(body);
   if (why === null) return void comment(repo, n, body);
   const taken: Taken = { repo, n, kind: 'safety stop', ask: 'bypass', reason: why };
@@ -703,7 +705,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         }
         // The build job of the pull request, whose issue names its risk class.
         const built = poll.jobs.find((j) => ofRepo(j) && j.pr === pr.number && j.issue !== undefined && !j.followUp);
-        d = decide(judged, { threads: () => reviewThreads(repo, pr.number), fixBots: () => fixesBots(cfg.reviewBots.fix, builtCritical(poll.jobs, repo, pr), () => (built?.issue === undefined ? null : trackerOf(repo).issue(repo, built.issue)?.body ?? null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, redHeads: redHeads(pr.headRefName), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict', followUps: cfg.flow.followUps, ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
+        d = decide(judged, { threads: () => reviewThreads(repo, pr.number), fixBots: () => fixesBots(cfg.reviewBots.fix, builtCritical(poll.jobs, repo, pr), () => (built?.issue === undefined ? null : trackerOf(repo).issue(repo, built.issue)?.body ?? null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict', followUps: cfg.flow.followUps, redHeads: redHeads(pr.headRefName), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
       }
       // null: the start order logs it (startAll).
       let line: string | null = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;

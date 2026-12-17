@@ -240,6 +240,9 @@ test('watcher merge: a conflict follow-up whose clean merge pushes with no worke
   const gh = readFileSync(calls, 'utf8');
   assert.ok(gh.includes('pr comment 7 -R o/a --body-file -'), gh);
   assert.match(gh, new RegExp(`CedarLoom conflict follow-up at main ${MAIN}: a merge conflict with main on the (green )?head [0-9a-f]{40}\\. The watcher merged the base in and pushed ${pushed}`));
+  // The head it names is the watcher's own record (restarts.json), which decide reads in place of the comment.
+  const [record] = JSON.parse(readFileSync(join(dir, 'restarts.json'), 'utf8'))['o/a#7'];
+  assert.deepEqual([record.head, record.green], [head, false]);
 });
 
 test('watcher merge: a real conflict starts a worker, its conflict follow-up held only by the full worker cap, and pushes nothing', () => {
