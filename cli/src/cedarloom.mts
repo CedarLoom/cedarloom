@@ -103,7 +103,10 @@ function write(c: Command | Command[], planned?: Buffer | null) {
 // Writes data in full to temporary, which must not exist yet where exclusive, then renames it onto target, so target is never
 // part-written. Only a temporary file this run created is removed, so a failed write leaves none to refuse the next one.
 function replaceFile(temporary: string, target: string, data: string | Buffer, exclusive: boolean, mode?: number) {
-  const fd = openSync(temporary, exclusive ? 'wx' : 'w');
+  // Created with its mode, never wider first: a reader that opened it while wider would keep that access. A leftover temporary file
+  // outside the project goes first, as its mode is not ours.
+  if (!exclusive) rmSync(temporary, { force: true });
+  const fd = openSync(temporary, 'wx', mode ?? 0o666);
   try {
     try {
       if (mode !== undefined) fchmodSync(fd, mode);
