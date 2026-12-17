@@ -5,7 +5,7 @@ import { checkKey, checkStates, FAILED } from './merge.mjs';
 import type { Check, ComparedFile, OpenPullRequest, OwnedRepository, RequiredReviewer, RunJob, RunStep, Thread } from '../providers/repository/contract.mts';
 import { ownerOnly, unsafe } from './merge-checks.mjs';
 import { OWNER_ONLY, OWNER_ONLY_NAMES } from './policy.mjs';
-import { trusts } from './precheck.mjs';
+import { authorLogin, trusts } from './precheck.mjs';
 import { AGENT_LINE, byAgent } from './thread.mjs';
 import { CHECKS, CONTAINER, PUBLIC } from './alerts.mts';
 import type { Kind } from './choices.mts';
@@ -37,6 +37,10 @@ const COUNT = /^CedarLoom follow-up \d+ of \d+\b/;
 // A merge conflict alone has its own count: one follow-up per head of the default branch, as each move of it can bring a new conflict,
 // and FLOW.conflictFollowUps workers in all.
 const CONFLICT = 'CedarLoom conflict follow-up at';
+// A conflict follow-up names the pull request's head in its reason, and whether its checks all passed then: the base moved under a
+// green head.
+const ON_HEAD = (green: boolean, head: string) => `on the ${green ? 'green ' : ''}head ${head}`;
+const NAMED_HEAD = /: a merge conflict with \S+ on the (green )?head ([0-9a-f]{40})\b/;
 // A follow-up whose worker ended within this many minutes without a result costs no try: the watcher posts NO_TRY for it.
 export const QUICK_MINUTES = 5;
 export const NO_TRY = `CedarLoom counts no try for the last follow-up: its worker ended within ${QUICK_MINUTES} minutes without a result.`;
@@ -59,7 +63,7 @@ export const conflicted = (reasons: string[]) => reasons.some((r) => r.startsWit
 // The reason for a commit of the pull request without a verified signature on a base whose rules require signed commits; its worker re-signs.
 const UNSIGNED = 'unsigned commits';
 // The comment with which the watcher hands a pull request to the owner when its safety stop ends the follow-ups.
-const stop = (followUps: number) => `Its safety stop against endless fix loops: at most ${followUps} follow-ups and ${FLOW.conflictFollowUps} conflict follow-up workers per pull request, and none after one that changed nothing (it left the head, the same checks failed after two follow-ups in a row, review threads stay unresolved on the head it answered, or a conflict stays after the conflict follow-up at the same head of the default branch).`;
+const stop = (followUps: number) => `Its safety stop against endless fix loops: at most ${followUps} follow-ups and ${FLOW.conflictFollowUps} conflict follow-up workers per pull request, for a red check or a conflict alone counted from the last time the base moved under a green head, and none after one that changed nothing (it left the head, the same checks failed after two follow-ups in a row, review threads stay unresolved on the head it answered, or a conflict stays after the conflict follow-up at the same head of the default branch).`;
 const stopComment = (why: string, followUps: number, needsHuman: string) => `CedarLoom stops its follow-ups here: ${why}. ${stop(followUps)} It starts no more follow-ups for those reasons: push a fix and remove \`${needsHuman}\`, and it merges by its usual rules once green; or merge or close it yourself.`;
 // The heading of the comment that posts the default a worker took in place of a question (its result's default, ownerAsk above strict).
 export const DEFAULT = 'CedarLoom default taken:';
@@ -121,9 +125,10 @@ export type Decision =
 // The trust of a text's author, as the bots decide it (precheck.mjs trusts): 'person' for the repository owner or a member or
 // collaborator with write access, even when also listed; else 'listed' for a trustedAuthors or reviewBots login; else null.
 function trustOf(t: Text, { writes, trustedAuthors, reviewBots }: Trust): 'person' | 'listed' | null {
-  if (!t.author) return null;
+  const author = authorLogin(t.author);
+  if (!author) return null;
   if (trusts({ trustedAuthors: [] }, writes)(t)) return 'person';
-  return trustedAuthors.includes(t.author) || reviewBots.includes(t.author) ? 'listed' : null;
+  return trustedAuthors.some((l) => authorLogin(l) === author) || reviewBots.some((l) => authorLogin(l) === author) ? 'listed' : null;
 }
 
 // The follow-up and conflict follow-up count comments: the watcher's own, agent text by a trusted author. Each of the first
@@ -218,10 +223,10 @@ export function workerEnd(s: { status: string; result: { question: Question | nu
 export const RELEASED = 'CedarLoom released this pull request:';
 // A pull request whose branch has a worktree on this machine (staleSession's seen) is released after WORKTREE_MINUTES.
 export const WORKTREE_MINUTES = 30;
-export const releaseComment = (hours: number, worktree: boolean, session: string) => {
+export const releaseComment = (hours: number, worktree: boolean, session: string, needsHuman: string) => {
   const quiet = worktree ? `no process in its branch's worktree on the watcher's machine and no push, comment or review for ${WORKTREE_MINUTES} minutes` : `no push, comment or review for ${hours} hours`;
   const hold = worktree ? 'keep a process working in that worktree' : `push, comment or review at least every ${hours} hours`;
-  return `${RELEASED} it had \`${session}\` with no CedarLoom worker on it and ${quiet}, so the session that set the label is taken as gone. The watcher follows it up and merges it by its usual rules from now on. To hold it while you work on it, add \`${session}\` again and ${hold}.`;
+  return `${RELEASED} it had \`${session}\` with no CedarLoom worker on it and ${quiet}, so the session that set the label is taken as gone. The watcher follows it up from now on, and merges it by its usual rules once it has no \`${needsHuman}\`. To hold it while you work on it, add \`${session}\` again and ${hold}.`;
 };
 
 // The comment for a follow-up on review threads that waits for room, or null: one for other reasons gets none, and a head with this
@@ -235,14 +240,14 @@ export function heldThreads(d: Decision, head: string, texts: Text[], self: stri
 }
 
 // Whether pr's cl:session outlived the session that set it: no worker the watcher tracks runs (running) or waits (waiting) on it,
-// nothing but the label would keep the watcher from handling it and it has no needs-human (it stays the owner's), and pr has not changed for
+// nothing but the label would keep the watcher from handling it (needs-human holds only its merge), and pr has not changed for
 // hours (updatedAt, which every push, comment and review moves; an unreadable one counts as new). seen: when its branch has a worktree on
 // this machine, the last time a process was seen working in it; then pr goes once neither seen nor updatedAt is WORKTREE_MINUTES recent.
 export function staleSession(pr: Pr, c: { running: boolean; waiting: boolean; mergers: string[]; hours: number; now: number; seen?: number | undefined; labels: Labels }): boolean {
   const labels = without(pr, c.labels.session);
   const quiet = c.seen === undefined ? c.now - Date.parse(pr.updatedAt) >= c.hours * 60 * 60_000
     : c.now - Math.max(c.seen, Date.parse(pr.updatedAt)) >= WORKTREE_MINUTES * 60_000;
-  return labels.length < pr.labels.length && !c.waiting && !hasLabel(pr, c.labels.needsHuman) && held({ ...pr, labels }, c.running, false, false, c.mergers, c.labels) === null && quiet;
+  return labels.length < pr.labels.length && !c.waiting && held({ ...pr, labels }, c.running, false, false, c.mergers, c.labels) === null && quiet;
 }
 
 // When the last session on the pull request ended, for decide's baseline. labelled, unlabelled: cl:session's last addition and
@@ -348,13 +353,20 @@ export function reviewers(pr: Pr, c: { owners: { logins: string[]; teams: string
 }
 
 // pr's author login, an app's as its <slug>[bot] login, in lower case; empty for a deleted account.
-const authorOf = (pr: Pr) => (pr.author?.login ?? '').replace(/^app\/(.+)$/, '$1[bot]').toLowerCase();
+const authorOf = (pr: Pr) => authorLogin(pr.author?.login);
 
-// Why pr is not the watcher's to follow up or merge, or null: only the watcher's login (self), a trustedAuthors login or a code owner
-// gets either; an app's pull request counts as its <slug>[bot] login. mergers: those logins.
+// Whether login matches the watcher's login (self) or its configured GitHub App's bot (appBot).
+export function isOwnAuthor(login: string | null | undefined, self: string, appBot?: string | null): boolean {
+  const who = authorLogin(login);
+  if (!who) return false;
+  return (self !== '' && who === authorLogin(self)) || (Boolean(appBot) && who === authorLogin(appBot));
+}
+
+// Why pr is not the watcher's to follow up or merge, or null: only the watcher's login (self), its configured GitHub App's bot, a
+// trustedAuthors login or a code owner gets either; an app's pull request counts as its <slug>[bot] login. mergers: those logins.
 export function outsider(pr: Pr, mergers: string[]): string | null {
   const author = authorOf(pr);
-  if (author && mergers.some((login) => login.toLowerCase() === author)) return null;
+  if (author && mergers.some((login) => authorLogin(login) === author)) return null;
   return `its author ${author || '(deleted)'} is neither the watcher's login, a trustedAuthors login nor a code owner`;
 }
 
@@ -398,19 +410,19 @@ export function headState(own: Check[], prChecks: Set<string>, repo: string, lin
   return { state, pushOnly: [...pushOnly.values()], failed };
 }
 
-// Whether pr's author is the watcher's login (self) or a code owner (codeOwners).
-const redAuthor = (pr: Pr, self: string, codeOwners: string[]) => {
+// Whether pr's author is the watcher's login (self), its configured GitHub App's bot (appBot) or a code owner (codeOwners).
+const redAuthor = (pr: Pr, self: string, codeOwners: string[], appBot?: string | null) => {
   const login = authorOf(pr);
-  return Boolean(login) && [self, ...codeOwners].some((l) => l.toLowerCase() === login);
+  return isOwnAuthor(login, self, appBot) || (Boolean(login) && codeOwners.some((l) => authorLogin(l) === login));
 };
 
 // Picks an open pull request to adopt as the fix of a red default branch (base), or null: targeting base, no draft, fork or
-// release-please pull request, authored by self or a code owner, with every check green (at least one) of those own gives (the
+// release-please pull request, authored by self, appBot or a code owner, with every check green (at least one) of those own gives (the
 // repository's own runs), and whose head contains the red commit (contains). Keeps an already-adopted pull request (current) while it still holds and has no failed check, so a
 // follow-up push waiting on checks starts no fix worker; otherwise picks the first qualifying pull request in prs.
-export function adoptRed(prs: Pr[], c: { base: string; self: string; codeOwners: string[]; current?: number; contains: (pr: Pr) => boolean; own: (pr: Pr) => Check[] }): Pr | null {
+export function adoptRed(prs: Pr[], c: { base: string; self: string; appBot?: string | null; codeOwners: string[]; current?: number; contains: (pr: Pr) => boolean; own: (pr: Pr) => Check[] }): Pr | null {
   const eligible = (pr: Pr, kept: boolean) => {
-    if (pr.baseRefName !== c.base || pr.isDraft || pr.isCrossRepository || pr.headRefName.startsWith(RELEASE_BRANCH) || !redAuthor(pr, c.self, c.codeOwners)) return false;
+    if (pr.baseRefName !== c.base || pr.isDraft || pr.isCrossRepository || pr.headRefName.startsWith(RELEASE_BRANCH) || !redAuthor(pr, c.self, c.codeOwners, c.appBot)) return false;
     const checks = checkStates(c.own(pr));
     return kept ? !checks.some((x) => x.state === 'red') : checks.length > 0 && checks.every((x) => x.state === 'green');
   };
@@ -469,14 +481,14 @@ export function fixesBots(fix: Record<Risk, boolean>, critical: boolean, issue: 
 // review thread itself. At bypass a pull request without needs-human never gets
 // it here: a safety stop gets one more follow-up, and what would go to the owner after it leaves the pull request open (no merge
 // while it holds), said once per head.
-export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; adoptedRed?: number | null | undefined; self: string; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; ownerAsk?: OwnerAsk; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string } }): Decision {
-  const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...c.trust.trustedAuthors, ...c.codeOwners], c.labels);
+export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; ownerAsk?: OwnerAsk; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string } }): Decision {
+  const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...(c.appBot ? [c.appBot] : []), ...c.trust.trustedAuthors, ...c.codeOwners], c.labels);
   if (skipped) return { action: 'skip', reason: skipped };
   // A review bot's text and threads count only where follow-ups fix its findings (fixBots), asked only once one would count. Where
   // they do not, its login loses its trust, also where trustedAuthors lists it too.
   let fixes: boolean | undefined;
   const fixing = () => (fixes ??= c.fixBots());
-  const listed = (login: string | null) => login !== null && c.trust.reviewBots.includes(login);
+  const listed = (login: string | null) => { const who = authorLogin(login); return who !== '' && c.trust.reviewBots.some((l) => authorLogin(l) === who); };
   const unfixed: Trust = { ...c.trust, reviewBots: [], trustedAuthors: c.trust.trustedAuthors.filter((l) => !listed(l)) };
   // A review bot writes no count comment.
   const kept = followUps(c.texts, unfixed, c.self);
@@ -561,40 +573,57 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   ];
   const paused = { action: 'wait', reason: `${PAUSED}, no follow-up for ${reasons.join('; ')}` } as const;
   // A conflict rides along in a counted follow-up; alone, or past the cap, it gets a conflict follow-up.
+  // A conflict on a green head came from the base moving under it. From the first conflict follow-up on the newest green head (the
+  // head itself while it is green, from now where none named it yet), a red check or a merge conflict alone counts only the
+  // follow-ups since: the pull request gets them again, while its own changes failing again stop.
+  // A head pushed while it conflicted ran no pull request workflow, so an app's check run or a commit status alone makes no green head.
+  const green = checks.length > 0 && checks.every((x) => x.state === 'green') && pr.checks.some((x) => !!x.workflow && x.conclusion === 'SUCCESS');
+  const named = conflicts.flatMap((t) => { const m = t.body.match(NAMED_HEAD); return m?.[2] ? [{ head: m[2], green: !!m[1], at: Date.parse(t.at) }] : []; }).sort((a, b) => a.at - b.at);
+  const newest = green ? pr.headRefOid : named.findLast((g) => g.green)?.head;
+  const restart = named.find((g) => g.head === newest)?.at ?? Infinity;
+  const moved = reasons.every((r) => r.startsWith('CI red') || conflict.includes(r));
+  const fresh = (list: Text[]) => (moved && newest !== undefined ? list.filter((t) => !(Date.parse(t.at) < restart)) : list);
   if (reasons.length > conflict.length && !asking) {
     // The last counted follow-up's worker changed nothing: it left the head, or the last two workers' heads fail the checks both
     // started on. New trusted text (a change request, a reply to a question) and a cap the owner set again go on; so does a head that
     // a conflict follow-up made since.
-    const last = counts.at(-1);
-    const [, head] = (!asked.length && !raised && last?.body.match(STARTED)) || [];
-    const merged = conflicts.some((t) => Date.parse(t.at) > Date.parse(counts.at(-2)?.at ?? ''));
-    // shortcut: only a cancelled check counts as outside the code, so the caller can rerun it; a lost runner's failure counts as the
-    // same failure. Pass the head's runs to decide once that sends too many pull requests to the owner.
-    const cancelled = checks.some((x) => x.state === 'red' && x.conclusion === 'CANCELLED');
-    const ci = `CI red: ${failed.join(', ')}`;
-    const same = (t: Text | undefined) => {
-      const since = t?.body.match(STARTED)?.[2];
-      return since === ci || since?.startsWith(`${ci}; `);
+    const halt = (counts: Text[]) => {
+      const last = counts.at(-1);
+      const [, head] = (!asked.length && !raised && last?.body.match(STARTED)) || [];
+      const merged = conflicts.some((t) => Date.parse(t.at) > Date.parse(counts.at(-2)?.at ?? ''));
+      // shortcut: only a cancelled check counts as outside the code, so the caller can rerun it; a lost runner's failure counts as the
+      // same failure. Pass the head's runs to decide once that sends too many pull requests to the owner.
+      const cancelled = checks.some((x) => x.state === 'red' && x.conclusion === 'CANCELLED');
+      const ci = `CI red: ${failed.join(', ')}`;
+      const same = (t: Text | undefined) => {
+        const since = t?.body.match(STARTED)?.[2];
+        return since === ci || since?.startsWith(`${ci}; `);
+      };
+      const stuck = head === pr.headRefOid ? `a follow-up left the head at ${head}`
+        : head && failed.length && !merged && !cancelled && same(last) && same(counts.at(-2)) ? 'the same checks failed after two follow-ups in a row' : null;
+      return stuck ?? (counts.length < c.followUps ? null : `${counts.length} follow-ups ran and still ${reasons.join('; ')}`);
     };
-    const stuck = head === pr.headRefOid ? `a follow-up left the head at ${head}`
-      : head && failed.length && !merged && !cancelled && same(last) && same(counts.at(-2)) ? 'the same checks failed after two follow-ups in a row' : null;
-    if (counted.length < c.followUps && !stuck) return c.paused ? paused : { action: 'follow-up', n: counted.length + 1, of: c.followUps, head: pr.headRefOid, ...withThreads(reasons), failed, texts: asked, ...(answer.length && question ? { resume: question } : {}), ...(choice ? { choice } : {}), ...(overrules ? { overrules } : {}) };
+    const streak = halt(counts) === null ? counts : fresh(counts);
+    const why = halt(streak);
+    const n = streak.length + 1;
+    if (!why) return c.paused ? paused : { action: 'follow-up', n, of: c.followUps, head: pr.headRefOid, ...withThreads(reasons), failed, texts: asked, ...(answer.length && question ? { resume: question } : {}), ...(choice ? { choice } : {}), ...(overrules ? { overrules } : {}) };
     if (!owner) {
-      const why = stuck ?? `${counted.length} follow-ups ran and still ${reasons.join('; ')}`;
       // At bypass one more follow-up per pull request; one that crashed at once (NO_TRY) does not count.
-      if (bypass && !counts.some((t) => t.body.includes(MORE))) return c.paused ? paused : { action: 'follow-up', n: counted.length + 1, of: c.followUps, head: pr.headRefOid, ...withThreads([...reasons, `${MORE} (${why})`]), failed, texts: asked, ...(overrules ? { overrules } : {}) };
+      if (bypass && !counts.some((t) => t.body.includes(MORE))) return c.paused ? paused : { action: 'follow-up', n, of: c.followUps, head: pr.headRefOid, ...withThreads([...reasons, `${MORE} (${why})`]), failed, texts: asked, ...(overrules ? { overrules } : {}) };
       return bypass ? open(why) : { action: 'needs-human', reason: why, comment: stopComment(why, c.followUps, needsHuman) };
     }
   }
   if (conflict.length) {
     const here = conflicts.filter((t) => t.body.startsWith(`${CONFLICT} ${at}:`)).length;
     // The conflict follow-ups a worker took: a merge in code or a regenerate job in place of one counts none.
-    const workers = conflicts.filter((t) => t.body.includes(WORKER)).length;
+    const all = conflicts.filter((t) => t.body.includes(WORKER));
+    const workers = (all.length >= FLOW.conflictFollowUps ? fresh(all) : all).length;
     const capped = workers >= FLOW.conflictFollowUps;
     const why = capped ? `${workers} conflict follow-up workers ran and still ${conflict[0]}` : `a conflict follow-up ran at ${at} and still ${conflict[0]}`;
-    if (!here && !capped) return c.paused ? paused : { action: 'follow-up', conflict: at, reasons: conflict, failed: [], texts: [] };
+    const on = conflict.map((r) => `${r} ${ON_HEAD(green, pr.headRefOid)}`);
+    if (!here && !capped) return c.paused ? paused : { action: 'follow-up', conflict: at, reasons: on, failed: [], texts: [] };
     // At bypass one more conflict follow-up past the stop: at this head of the default branch, and once past the cap in all.
-    if (!owner && bypass && (capped ? workers === FLOW.conflictFollowUps : here === 1)) return c.paused ? paused : { action: 'follow-up', conflict: at, reasons: [...conflict, `${MORE} (${why})`], failed: [], texts: [] };
+    if (!owner && bypass && (capped ? !all.some((t) => t.body.includes(`${MORE} (${FLOW.conflictFollowUps} conflict follow-up workers ran`)) : here === 1)) return c.paused ? paused : { action: 'follow-up', conflict: at, reasons: [...on, `${MORE} (${why})`], failed: [], texts: [] };
     if (!owner) return bypass ? open(why) : { action: 'needs-human', reason: why, comment: stopComment(why, c.followUps, needsHuman) };
   }
   // The reply's follow-up counts toward the cap too; the label is on already.
@@ -660,8 +689,8 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   if (pr.mergeStateStatus !== 'CLEAN') return { action: 'wait', reason: `merge state ${pr.mergeStateStatus}` };
   if (pr.baseRefName !== c.defaultBranch) return { action: 'wait', reason: `its base is not ${c.defaultBranch}` };
   const red = isRed(c.defaultHead);
-  const workerFix = c.redFixes.includes(pr.headRefName) && authorOf(pr) === c.self.toLowerCase();
-  const adopted = c.adoptedRed === pr.number && redAuthor(pr, c.self, c.codeOwners);
+  const workerFix = c.redFixes.includes(pr.headRefName) && isOwnAuthor(pr.author?.login, c.self, c.appBot);
+  const adopted = c.adoptedRed === pr.number && redAuthor(pr, c.self, c.codeOwners, c.appBot);
   // Every check that fails on the default branch succeeded at this head (skipped or neutral is no pass): it fixes the branch, whoever
   // of those the watcher follows opened it. Failed checks that could not be read cover nothing.
   const passes = (k: string) => checkStates(pr.checks.filter((x) => checkKey(x) === k))[0]?.conclusion === 'SUCCESS';
