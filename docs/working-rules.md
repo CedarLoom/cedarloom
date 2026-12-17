@@ -82,6 +82,7 @@ Example: the report says "`npm test`: passed; site build: not run (no Chrome)", 
 - A refused tool call or a deliberate block (a protected file, withheld access) is a rule: the session works within it or reports it.
 - The session writes file text and message bodies with the edit tools or from a file, so no shell expands them. It stages named paths, reads the staged diff and commits with the hooks running.
 - No AI attribution in commits, pull requests, comments or releases; the text script checks GitHub texts for it ([GitHub texts](plugins/github.md#github-texts)). Public text names no private repository.
+- Each comment the session posts ends with the line `<!-- cedarloom: agent -->`, which marks it as agent text the watcher never takes for a request of the account's owner ([Follow-ups](watcher/follow-ups.md)). A comment the user dictates goes without it.
 
 Limits: these are instructions. The guard refuses some owner steps in code; the binding layer is the repository's rulesets and scoped tokens ([Principles](https://cedarloom.github.io/cedarloom/principles#enforced-by-code-or-by-instructions)).
 
@@ -108,7 +109,7 @@ Readers skim, so the point comes first. The section covers every text: replies, 
 - What the reader asked for, and what they need to act safely (errors, failing output, security warnings, a step to confirm), comes in full.
 - A long report opens with a summary the reader can accept or reject. A plan lists one change per line.
 - The session cites code as `path:line`, issues and pull requests as `owner/repo#number`. Docs state what holds, not its history. No em dash or emoji.
-- These rules win over more general formatting guidance.
+- These rules win over general formatting guidance.
 
 The text script checks two of these for GitHub texts: em dashes and emojis, and bare `#number` references ([GitHub texts](plugins/github.md#github-texts)).
 
