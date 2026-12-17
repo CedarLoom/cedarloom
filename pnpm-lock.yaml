@@ -9,8 +9,8 @@ importers:
   .:
     devDependencies:
       '@cedarloom/skills':
-        specifier: 0.1.0
-        version: 0.1.0
+        specifier: 0.2.0
+        version: 0.2.0
       '@types/node':
         specifier: 22.20.8
         version: 22.20.8
@@ -26,8 +26,8 @@ importers:
 
 packages:
 
-  '@cedarloom/skills@0.1.0':
-    resolution: {integrity: sha512-JB4OG4mUBqiPBeqqbzZKSxpeZKsE6hyZzafrK8ZwvSr0gsRuBvTQ8sYwOhCWjk95qglJIDWkezA8Fy2rfh05MQ==}
+  '@cedarloom/skills@0.2.0':
+    resolution: {integrity: sha512-puIsaP2L5E0xbvTp1MhLeGetaDy0GFh+fXWQT0q6Khei1fdbVNYpIxE31EZqDaZ/z0gzigYJcGnoqx51aPZ9GA==}
     engines: {node: '>=22.18.0 <23 || >=24.3.0'}
 
   '@oxlint-tsgolint/darwin-arm64@7.0.2009':
@@ -332,7 +332,7 @@ packages:
 
 snapshots:
 
-  '@cedarloom/skills@0.1.0': {}
+  '@cedarloom/skills@0.2.0': {}
 
   '@oxlint-tsgolint/darwin-arm64@7.0.2009':
     optional: true

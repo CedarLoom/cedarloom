@@ -40,7 +40,7 @@ export const FLOW: Flow & { conflictFollowUps: number } = {
     elevated: { review: 1, fixRounds: 1, recheck: 'blocking', spec: false, securityReview: false },
     critical: { review: 1, fixRounds: 2, recheck: 'always', spec: true, securityReview: true },
   },
-  points: { gate: { before: [] }, followUp: { conflict: null }, merge: { before: [] }, review: { before: [], findings: [] } },
+  points: { gate: { before: [] }, followUp: { conflict: null }, merge: { before: [] }, review: { before: [], findings: [] }, pr: { before: [] } },
   defaultTemplate: 'builtin/default',
 };
 export const GATE_FIELDS = Object.keys(FLOW.gates.routine) as (keyof Gate)[];
@@ -1731,7 +1731,7 @@ export const POINTS = {
   'gate.before': { runner: 'gate.mts, before the gate command', kinds: { run: EVERY }, effects: 'a failed gate; files it rewrites are named to be committed', timeout: 300, fails: 'closed', wired: true },
   'review.before': { runner: 'review.mts, before the reviewers', kinds: { run: EVERY, ext: EVERY }, effects: 'context for the reviewers', timeout: 300, fails: 'open, closed at critical', wired: true },
   'review.findings': { runner: 'review.mts findings, after the reviewers', kinds: { run: EVERY, ext: EVERY }, effects: 'raised finding severities', timeout: 300, fails: 'open, closed at critical', wired: true },
-  'pr.before': { runner: 'text.mts pr', kinds: { run: EVERY, ext: EVERY }, effects: 'a hold', timeout: 300, fails: 'closed', wired: false },
+  'pr.before': { runner: 'gate.mts, after the gate passed', kinds: { run: EVERY, ext: EVERY }, effects: 'a failed gate, so the session opens no pull request', timeout: 300, fails: 'closed', wired: true },
   'followUp.redCi': { runner: 'the watcher, on a red check', kinds: { run: OWNERS, container: EVERY, ext: EVERY }, effects: 'context for the follow-up', timeout: 30, fails: 'open', wired: false },
   'followUp.conflict': { runner: 'the watcher, in the dev container of a conflict in generated files only', kinds: { container: ['project'] }, effects: 'regenerated generated files, pushed once its gate passes', timeout: 1800, fails: 'open', wired: true },
   'merge.before': { runner: 'the watcher, after the built-in merge checks', kinds: { run: OWNERS, ext: EVERY }, effects: 'a hold', timeout: 30, fails: 'closed, bypass per step', wired: true },
@@ -1751,4 +1751,4 @@ export type PointStep = ({ run: string[] } | { ext: string }) & { layer: PointLa
 export const BYPASSES = ['hold', 'merge'] as const;
 export type MergeStep = PointStep & { bypass: (typeof BYPASSES)[number] };
 // The points as resolved: each step with the layer that set it, the layers in order user, local, project.
-export type Points = { gate: { before: (RunStep & { layer: PointLayer })[] }; followUp: { conflict: (Conflict & { layer: 'project' }) | null }; merge: { before: MergeStep[] }; review: { before: PointStep[]; findings: PointStep[] } };
+export type Points = { gate: { before: (RunStep & { layer: PointLayer })[] }; followUp: { conflict: (Conflict & { layer: 'project' }) | null }; merge: { before: MergeStep[] }; review: { before: PointStep[]; findings: PointStep[] }; pr: { before: PointStep[] } };
