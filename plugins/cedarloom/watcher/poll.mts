@@ -20,7 +20,7 @@ import { alertBrief, issueText, REOPEN_DAYS, reopen, reopenText, retry, todo, tr
 import { type Taken } from './choices.mts';
 import { limitsOf, sessionOf } from './order.mts';
 import { applied, capOf, keysOf } from './caps.mts';
-import { claimRun, takeMoved } from './run-journal.mts';
+import { claimRun, ownerGate, takeMoved } from './run-journal.mts';
 import { holdLine, mergeHolds, MERGE_HELD, verifiedTree, type Hold } from './merge-before.mts';
 import { onOf } from './metrics.mts';
 import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from './grade.mts';
@@ -198,8 +198,10 @@ const revertOf = (agent: string) => {
 // still stops the poll); whether that job ran as critical work (builtCritical); and the revert rate of its agent in tasks.jsonl, high where that cannot be read. Its build job: the newest job
 // of pr with an agent that is no follow-up, regenerate or schedule, as a build continued past its usage cap may run on another agent.
 // shortcut: read again on every poll a medium grade waits outside mergeHours; keep it per head in memory once those reads add up.
+// Whether job is a build job of pr of repo (no follow-up, regenerate or schedule), by its pull request, else its branch.
+const buildOf = (repo: string, pr: Pr) => (j: Job) => j.repo.toLowerCase() === repo.toLowerCase() && !j.followUp && !j.regenerate && !j.schedule && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number);
 function mergeGrade(repo: string, pr: Pr, jobs: Job[], self: string, appBot?: string | null): Graded {
-  const built = jobs.findLast((j) => j.repo.toLowerCase() === repo.toLowerCase() && !j.followUp && !j.regenerate && !j.schedule && j.agent !== undefined && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
+  const built = jobs.findLast((j) => buildOf(repo, pr)(j) && j.agent !== undefined);
   const refs = new Map(repositoryOf(repo).closingIssues(repo, pr.number).map((i) => [`${i.repo}#${i.number}`.toLowerCase(), i]));
   if (built?.issue !== undefined) refs.set(`${repo}#${built.issue}`.toLowerCase(), { repo, number: built.issue });
   return grade({
@@ -220,7 +222,7 @@ function mergeGrade(repo: string, pr: Pr, jobs: Job[], self: string, appBot?: st
 // else the Risk line of that job's issue, else critical. Never the pull request's body, which its worker writes.
 function prRisk(repo: string, pr: Pr, jobs: Job[]): Risk {
   if (builtCritical(jobs, repo, pr)) return 'critical';
-  const built = jobs.findLast((j) => !j.followUp && !j.regenerate && !j.schedule && j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
+  const built = jobs.findLast(buildOf(repo, pr));
   if (built?.role?.risk) return built.role.risk;
   const named = built?.issue === undefined ? undefined : riskClass(trackerOf(repo).issue(repo, built.issue)?.body ?? null);
   return (named?.toLowerCase() ?? 'critical') as Risk;
@@ -958,6 +960,9 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             if (!lastPost(all, poll.self ?? '', `${GRADE_HIGH} ${pr.headRefOid}:`)) comment(repo, pr.number, gradeComment(pr.headRefOid, graded, names.needsHuman));
             fence();
             line = `not merged, labelled ${names.needsHuman}: ${why}`;
+            // The owner gate of the head, beside the run of its build job, where it has one.
+            const built = poll.jobs.findLast(buildOf(repo, pr));
+            if (built) ownerGate(built, pr.number, pr.headRefOid, why, poll.jobs);
             ownerTakes(pr, line, 'owner merge');
           } else if (graded?.grade === 'medium' && !inHours(cfg.mergeHours, new Date())) {
             line = `wait: ${why}, merges within mergeHours ${cfg.mergeHours}`;

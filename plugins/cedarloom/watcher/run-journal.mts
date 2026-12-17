@@ -35,6 +35,9 @@ export function takeMoved(takes: TakesSnapshot, keys: string[]): boolean {
     return now.generation !== fence.generation || now.unreadable.some((r) => !fence.unreadable.includes(r));
   } catch { return true; }
 }
+// The run that holds the owner gates of the pull request of job, its build job: a run of its own, as the build job's run has ended by
+// the time the merge waits for the owner.
+export const gateRun = (job: string) => `${job}.gate`;
 // The most lines of a verdicts file the watcher reads, the most verdicts of this job it checks, and the time it gives them all: each takes
 // a few git calls.
 const MAX_LINES = 1000;
@@ -63,6 +66,18 @@ function start(job: Job, step: string, jobs: Job[], takes?: TakesSnapshot) {
 // no take of its task landed since the poll read takes.
 export function runStarted(job: Job, step: string, jobs: Job[], takes: TakesSnapshot) {
   try { start(job, step, jobs, takes); } catch (e) { log(`${job.repo}: job ${job.job}: run journal not started: ${message(e)}`, 'warn'); }
+}
+
+// Opens the owner gate of head on pull request pr, built by job, in its gate run, once per head: summary says why the merge waits. A gate
+// on an older head stays open and no longer matches. A failed write is logged: the journal records, it decides nothing.
+export function ownerGate(job: Job, pr: number, head: string, summary: string, jobs: Job[]) {
+  const runId = gateRun(job.job), gateId = `owner-${head}`;
+  try {
+    const { events } = readJournal(runId);
+    if (events.length && Object.hasOwn(reduceRun(runId, events).gates, gateId)) return;
+    if (!events.length) appendEvent(runId, { event: 'run.started', repo: job.repo, template: TEMPLATE, risk: riskOf(job), issue: job.issue ?? null, pr, branch: job.branch, taskKeys: keysOf(job, jobs), jobId: job.job });
+    appendEvent(runId, { event: 'gate.opened', gateId, kind: 'owner', headSha: head, summary });
+  } catch (e) { log(`${job.repo}#${pr}: owner gate at ${head} not recorded: ${message(e)}`, 'warn'); }
 }
 
 // A job's outcome as its step's.

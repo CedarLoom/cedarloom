@@ -646,9 +646,9 @@ Writes the file to that folder only while the saved template's `planHash` is the
 
 ### `cedarloom run show <runId> [--json]`
 
-Prints one run of the watcher's run journal, `$XDG_STATE_HOME/cedarloom/watcher/runs/<runId>/journal.jsonl`, by its run ID: a take records its claim in a run under the job's ID.
+Prints one run of the watcher's run journal, `$XDG_STATE_HOME/cedarloom/watcher/runs/<runId>/journal.jsonl`, by its run ID: a take records its claim in a run under the job's ID, and a merge held at grade high its owner gates under the build job's ID with `.gate` added.
 
-- Without `--json`: its status and outcome, template, risk, task, start and end, steps, claim, verdicts and artifact count.
+- Without `--json`: its status and outcome, template, risk, task, start and end, steps, claim, verdicts, gates (each by kind, status and head) and artifact count.
 - `--json` prints `{"state": ..., "events": [...], "recoveredTail": ...}`: the run's state as the journal reduces its events, the events in order, and whether a torn last line was left out. Control and format characters in either output are escaped.
 - An unknown run, a journal with only a torn line, or one it cannot read, exits 1; a run ID outside `[A-Za-z0-9][A-Za-z0-9._-]{0,127}` exits 2.
 
