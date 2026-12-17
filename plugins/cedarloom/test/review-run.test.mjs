@@ -16,15 +16,17 @@ const script = fileURLToPath(new URL('../skills/workflow/scripts/review.mts', im
 const limitFixture = (agent) => fileURLToPath(new URL(`./fixtures/limit/${agent}.jsonl`, import.meta.url));
 // agy's recorded output, and its error line, when headless it denied the command a reviewer asked for and so gave no review.
 const DENIED = fileURLToPath(new URL('./fixtures/review/antigravity-denied.json', import.meta.url));
+const UNOFFERED = fileURLToPath(new URL('./fixtures/review/antigravity-unoffered.json', import.meta.url));
 const DENIED_LINE = 'jetski: no output produced \u2014 a tool required the "command" permission that headless mode cannot prompt for, so it was auto-denied.';
 // A fake agent CLI: its model list fails, so the config takes model names as they are; at its usage limit it prints the agent's
 // recorded limit output and exits 1; where denied, agy's recorded output without a review, exiting 0; else it answers in the agent's
 // JSON with its arguments and its stdin.
-const fake = (name, limited, answer, denied = false) => `#!${process.execPath}
+const fake = (name, limited, answer, denied = false, unoffered = '') => `#!${process.execPath}
 const { readFileSync } = require('node:fs');
 const args = process.argv.slice(2);
 if (args[0] === 'app-server' || args[0] === 'models') process.exit(1);
 if (${limited}) { process.stdout.write(readFileSync(${JSON.stringify(limitFixture(name))}, 'utf8')); process.exit(1); }
+if (${JSON.stringify(unoffered)} && args.includes(${JSON.stringify(unoffered)})) { process.stdout.write(readFileSync(${JSON.stringify(UNOFFERED)}, 'utf8')); process.exit(1); }
 if (${denied}) { process.stdout.write(readFileSync(${JSON.stringify(DENIED)}, 'utf8')); console.error(${JSON.stringify(DENIED_LINE)}); process.exit(0); }
 const text = '${name} ' + args.join(' ') + '\\n' + readFileSync(0, 'utf8');
 console.log(JSON.stringify(${answer}));
@@ -33,7 +35,7 @@ console.log(JSON.stringify(${answer}));
 // A repository with one commit on a branch past main, a user config with the given reviewers and a fake codex and agy on PATH, each
 // at its usage limit where limited names it, agy without a review where denied; runs review.mts run main with the brief (a text, or a
 // function of the repository's path that returns it) and the given options, with env last.
-function setup(reviewers, user = {}, limited = [], { denied = false, brief: text = 'Review the README change.\n', env = {} } = {}) {
+function setup(reviewers, user = {}, limited = [], { denied = false, unoffered = '', brief: text = 'Review the README change.\n', env = {} } = {}) {
   const repo = mkdtempSync(join(tmpdir(), 'review-run-repo-'));
   const git = initRepo(repo);
   git('checkout', '-qb', 'feature');
@@ -45,7 +47,7 @@ function setup(reviewers, user = {}, limited = [], { denied = false, brief: text
   const bin = mkdtempSync(join(tmpdir(), 'review-run-bin-'));
   writeFileSync(join(bin, 'claude'), fake('claude', limited.includes('claude'), "{ type: 'result', result: text }"), { mode: 0o755 });
   writeFileSync(join(bin, 'codex'), fake('codex', limited.includes('codex'), "{ type: 'item.completed', item: { type: 'agent_message', text } }"), { mode: 0o755 });
-  writeFileSync(join(bin, 'agy'), fake('antigravity', limited.includes('antigravity'), "{ status: 'SUCCESS', response: text }", denied), { mode: 0o755 });
+  writeFileSync(join(bin, 'agy'), fake('antigravity', limited.includes('antigravity'), "{ status: 'SUCCESS', response: text }", denied, unoffered), { mode: 0o755 });
   const brief = join(home, 'brief.md');
   writeFileSync(brief, typeof text === 'function' ? text(repo) : text);
   return { repo, brief, env: { ...process.env, XDG_CONFIG_HOME: home, HOME: home, PATH: `${bin}${delimiter}${process.env.PATH}`, ...env } };
@@ -190,9 +192,18 @@ test('review run usage limit: a candidate at its usage limit hands its reviewer 
 test('review run usage limit: with every candidate at its usage limit the run passes and names each skipped one', () => {
   const { status, stdout, stderr } = review([[{ agent: 'codex', model: 'gpt-x', effort: 'high' }], [{ agent: 'antigravity', model: 'gemini-x' }]], ['--risk', 'routine'], {}, ['codex', 'antigravity']);
   assert.equal(status, 0, stderr);
-  assert.match(stdout, /^== codex gpt-x high: no candidate left past the usage limits: this reviewer runs no review$/m);
-  assert.match(stdout, /^== antigravity gemini-x: no candidate left past the usage limits: this reviewer runs no review$/m);
+  assert.match(stdout, /^== codex gpt-x high: no candidate left past the skipped ones: this reviewer runs no review$/m);
+  assert.match(stdout, /^== antigravity gemini-x: no candidate left past the skipped ones: this reviewer runs no review$/m);
   assert.match(stdout, /^skipped at the usage limit: (?=.*codex gpt-x high \(resets )(?=.*antigravity gemini-x \(resets ).*$/m);
+});
+
+test('review run unoffered model: a candidate whose agent does not offer its model now hands over to the next, on the same agent too', () => {
+  const reviewers = [[{ agent: 'antigravity', model: 'gemini-x' }, { agent: 'antigravity', model: 'claude-x' }]];
+  const { status, stdout, stderr } = review(reviewers, ['--risk', 'routine'], {}, [], { unoffered: 'gemini-x' });
+  assert.equal(status, 0, stderr);
+  assert.match(stdout, /^== antigravity gemini-x: skipped, its agent does not offer the model now$/m);
+  assert.match(stdout, /^== antigravity claude-x: exit 0\nantigravity --output-format json --mode plan --model claude-x -p /m);
+  assert.match(stdout, /^skipped as its agent does not offer the model now: antigravity gemini-x$/m);
 });
 
 test('review run failure: a reviewer that exits non-zero fails the call, its errors printed', () => {
