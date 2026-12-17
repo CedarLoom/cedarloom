@@ -20,22 +20,24 @@ test('cli run: parses show <runId> [--json] and refuses anything else', () => {
   }
 });
 
-test('cli run show: prints the reduced run and its events from the run journal; an unknown or invalid run id fails', () => {
+const at = '2026-12-16T10:00:00.000Z';
+// A home with the plugin installed and run j1's journal of events, as the watcher writes it (core/journal.mts): the CLI reads it only
+// through the plugin. Its folder and a function that runs the CLI in it.
+const withRun = (events) => {
   const home = mkdtempSync(join(tmpdir(), 'cli-run-'));
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
   const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data') };
   delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
-  // The journal as the watcher writes it (core/journal.mts): the CLI reads it only through the plugin.
-  const at = '2026-12-16T10:00:00.000Z';
   const run = join(home, 'state', 'cedarloom', 'watcher', 'runs', 'j1');
   mkdirSync(run, { recursive: true, mode: 0o700 });
-  writeFileSync(join(run, 'journal.jsonl'), [
-    { seq: 1, at, event: 'run.started', repo: 'o/r', template: 'builtin/default', risk: 'routine', issue: 5, pr: null, branch: 'feat/5-x', taskKeys: ['o/r#5'], jobId: 'j1', sessionProvider: 'plain' },
-    { seq: 2, at, event: 'step.started', step: 'build', kind: 'agent' },
-    { seq: 3, at, event: 'question.asked', questionId: 'q1', prompt: 'ok?\u009b\u202e' },
-  ].map((e) => `${JSON.stringify(e)}\n`).join(''), { mode: 0o600 });
-  const cli = (...args) => spawnSync(process.execPath, [CLI, ...args], { cwd: home, env, encoding: 'utf8' });
+  writeFileSync(join(run, 'journal.jsonl'), events.map((e, i) => `${JSON.stringify({ seq: i + 1, at, ...e })}\n`).join(''), { mode: 0o600 });
+  return { home, cli: (...args) => spawnSync(process.execPath, [CLI, ...args], { cwd: home, env, encoding: 'utf8' }) };
+};
+const STARTED = { event: 'run.started', repo: 'o/r', template: 'builtin/default', risk: 'routine', issue: 5, pr: null, branch: 'feat/5-x', taskKeys: ['o/r#5'], jobId: 'j1', sessionProvider: 'plain' };
+
+test('cli run show: prints the reduced run and its events from the run journal; an unknown or invalid run id fails', () => {
+  const { home, cli } = withRun([STARTED, { event: 'step.started', step: 'build', kind: 'agent' }, { event: 'question.asked', questionId: 'q1', prompt: 'ok?\u009b\u202e' }]);
 
   const json = cli('run', 'show', 'j1', '--json');
   assert.equal(json.status, 0, json.stderr);
@@ -60,4 +62,12 @@ test('cli run show: prints the reduced run and its events from the run journal; 
   assert.equal(tornOnly.status, 1);
   assert.match(tornOnly.stderr, /torn/);
   assert.equal(cli('run', 'show', '..').status, 2);
+});
+
+test('cli run show: run show gates lists each gate by its kind, status and head', () => {
+  const [a, b] = ['a'.repeat(40), 'b'.repeat(40)];
+  const { cli } = withRun([STARTED, { event: 'gate.opened', gateId: `owner-${a}`, kind: 'owner', headSha: a }, { event: 'gate.opened', gateId: `owner-${b}`, kind: 'owner', headSha: b }]);
+  const text = cli('run', 'show', 'j1');
+  assert.equal(text.status, 0, text.stderr);
+  assert.match(text.stdout, new RegExp(`^gates: owner open at ${a}, owner open at ${b}$`, 'm'));
 });

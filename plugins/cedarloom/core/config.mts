@@ -24,7 +24,7 @@ import { NETWORK } from '../providers/sandbox/container.mts';
 import { CONTAINER_SANDBOXES, SANDBOXES } from '../providers/sandbox/contract.mts';
 import { HOST_NAME } from '../providers/sandbox/srt.mts';
 import { HOSTED, names, originRepository, refusal, REPO_NAME, status, type Hosted } from './registry.mts';
-import { RULES, styleBody } from '../hooks/hook-config.mts';
+import { RULES, styleBody, withSharedRiskClasses } from '../hooks/hook-config.mts';
 import { roomOf, urgencyOf, type Usage } from '../watcher/account-usage.mts';
 import { onlyInLowerLevel } from '../watcher/model-pick.mts';
 import { CODEX_EFFORTS } from '../providers/agent/codex.mts';
@@ -101,7 +101,7 @@ const USER_ONLY = ['agents', 'accounts', 'grades', 'pluginAgent', 'usage', 'caps
 // sets only scorers: sample decides how much of this machine's usage the judge spends. bench sets what a bench run spends, as
 // features.bench does. providers picks the host the watcher merges on and the tracker whose labels it trusts, and labels the names
 // the guard and the watcher trust as the owner's.
-const NOT_PROJECT = [...USER_ONLY, 'daysKept', 'mode', 'dispatchWorkflows', 'bench', 'providers', 'labels'];
+const NOT_PROJECT = [...USER_ONLY, 'daysKept', 'mode', 'dispatchWorkflows', 'bench', 'providers', 'labels', 'rules'];
 // The features each hook (scores: the usage scan and the task score; judge: the rubric scorers of score.mts; bench: bench.mts;
 // kaizen: the kaizen skill's improvement step) checks first, with their defaults and whether they call a model, as config show's
 // featureDetails gives them; the schema's features are the ones that call none (.github/scripts/skills-doc.mjs checks it). A project
@@ -133,10 +133,11 @@ const UNUSED_FENCE_DAYS = 30;
 // How a session starts: here (the user answers its questions) or away.
 const MODES = ['here', 'away'];
 // The user config's keys; `monitor` holds the monitor's switches and the mishap log's folder, which mishap.mts reads and checks alone, and `rules` the
-// organization's rules file (organizationRules). A project config holds neither: it must not add instructions to every session.
+// organization's rules file (organizationRules), and in a repos section that repository's local rules file (localRules). A project config holds
+// neither: it must not add instructions to every session.
 // ownerAsk at its top level takes only bypass, which overrides every repository's level (watch entries and project configs take the others).
 const USER_KEYS = ['$schema', 'models', 'monitor', 'repos', 'rules', 'ownerAsk', 'kaizen', ...REPO_SETTINGS, ...USER_ONLY];
-const REPO_KEYS = ['models', ...REPO_SETTINGS];
+const REPO_KEYS = ['models', 'rules', ...REPO_SETTINGS];
 // The keys the user config refuses, each with the key to set instead; the loader never reads them.
 const REPLACED = { runtime: 'session', hosts: 'agents', pluginHost: 'pluginAgent' };
 // The project config holds only these keys; priority, ownerAsk and limits, its repository's watcher limits, only there, as the user
@@ -1103,11 +1104,11 @@ function userErrors(doc: unknown): string[] {
   return [...found, ...repoKeyErrors(doc['repos'], 'repos', (entry, at) => {
     const bad = unknownKeys(entry, at, REPO_KEYS);
     if (bad.length || !isObject(entry)) return bad;
-    return [...(entry['models'] !== undefined ? modelErrors(entry['models'], `${at}.models`) : []), ...settingErrors(entry, `${at}.`, 'local')];
+    return [...(entry['models'] !== undefined ? modelErrors(entry['models'], `${at}.models`) : []), ...(entry['rules'] !== undefined ? rulesErrors(entry['rules']).map((e) => `${at}.${e}`) : []), ...settingErrors(entry, `${at}.`, 'local')];
   })];
 }
 
-// The errors of the user config's rules: { extra }, the absolute path of the organization's rules file.
+// The errors of rules in the user config or a repos section: { extra }, the absolute path of the organization's or that repository's rules file.
 function rulesErrors(rules: unknown): string[] {
   const bad = unknownKeys(rules, 'rules', ['extra']);
   if (bad.length || !isObject(rules)) return bad;
@@ -1282,56 +1283,108 @@ function readProject(path: string, text?: string): { doc: Record<string, unknown
 // working rules, the heading and the organization's file together stay below it, with room for the hook's notice line. Counted in
 // bytes, which is stricter than characters for text outside ASCII.
 const CONTEXT_CAP = 9_500;
-// The heading the working rules hook puts before the organization's file, so the model reads it as that file.
+// The headings the working rules hook puts before the organization's file and the repository's local file, so the model reads each as that file.
 export const ORGANIZATION_HEADING = '# Organization rules\n\n';
+export const LOCAL_HEADING = '# Local rules\n\n';
+type RulesLayer = { file: string; text: string } | { file: string; error: string } | undefined;
 
-// The organization layer: rules.extra of the user config with its text, read alone as mishap.mts reads monitor.folder, so a user
-// config refused for another key still loads it. None when there is no user config, or none that sets rules.extra. A user
-// config that cannot be read, or no JSON that names "rules", a malformed setting (file: the user config), a file that cannot be
-// read or one too long for the session context gives the error instead of the text, so a broken layer is never skipped unseen.
-export function organizationRules(env: Env = process.env): { file: string; text: string } | { file: string; error: string } | undefined {
-  const user = userFile(env);
+// The user config's text, parsed: undefined where it does not exist, else the document or the error that keeps it from being read.
+function userRulesDoc(user: string): { doc: unknown } | { error: string; raw?: string } | undefined {
   let raw: string;
   try {
     raw = readFile(user);
   } catch (error) {
     if (codeOf(error) === 'ENOENT') return undefined;
-    return { file: user, error: error instanceof Refused ? error.message : `${shown(user)}: cannot be read: ${codeOf(error) ?? (error as Error).message}` };
+    return { error: error instanceof Refused ? error.message : `${shown(user)}: cannot be read: ${codeOf(error) ?? (error as Error).message}` };
   }
-  let doc: unknown;
   try {
-    doc = JSON.parse(raw);
+    return { doc: JSON.parse(raw) };
   } catch {
-    // The key may be cut off before its colon or spelled with \u escapes; decoding them catches every spelling of "rules".
-    const namesRules = /"rules"/.test(raw.replace(/\\u([0-9a-fA-F]{4})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16))));
-    return namesRules ? { file: user, error: `${shown(user)}: not valid JSON, so its rules.extra cannot be read` } : undefined;
+    return { error: `${shown(user)}: not valid JSON, so its rules.extra cannot be read`, raw };
   }
-  const rules = isObject(doc) ? doc['rules'] : undefined;
-  if (rules === undefined) return undefined;
-  const errors = rulesErrors(rules);
-  if (errors.length) return { file: user, error: `${shown(user)}: ${errors.join('; ')}` };
-  const file = (rules as { extra?: string }).extra;
-  if (file === undefined) return undefined;
+}
+
+// The text of a rules file, or the error that keeps it out: one that cannot be read, or one longer than room bytes.
+function rulesText(file: string, room: number): RulesLayer {
   let text: string;
   try {
     text = readFile(file);
   } catch (error) {
     return { file, error: error instanceof Refused ? error.message : `${shown(file)}: cannot be read: ${codeOf(error) ?? (error as Error).message}` };
   }
-  let room = CONTEXT_CAP - Buffer.byteLength(ORGANIZATION_HEADING) - 1;
-  // Write for the reader counts too, as the hook adds it wherever Claude Code's settings select no output style.
-  try { room -= readFileSync(RULES).length + 1 + Buffer.byteLength(styleBody()); } catch { /* the working rules hook warns of its own files */ }
   const size = Buffer.byteLength(text);
   if (size > room) return { file, error: `${shown(file)}: has ${size} bytes, more than the ${room} the session context has room for beside the working rules` };
   return { file, text };
 }
 
-// The instruction layers the working rules hook adds, each with its file, and an organization layer's error that keeps it out; none
-// with the rules feature off.
-function instructionLayers(features: Features, env: Env): { name: string; file: string; error?: string }[] {
-  if (!features.rules) return [];
+// The room in the session context for the rules files and their headings: the cap less the working rules as the hook adds them (with
+// the shared risk classes) and Write for the reader, which the hook adds wherever Claude Code's settings select no output style.
+function rulesRoom(): number {
+  let room = CONTEXT_CAP - 1;
+  try { room -= Buffer.byteLength(withSharedRiskClasses(readFileSync(RULES, 'utf8'))) + 1 + Buffer.byteLength(styleBody()); } catch { /* the working rules hook warns of its own files */ }
+  return room;
+}
+
+// The organization layer: rules.extra of the user config with its text, read alone as mishap.mts reads monitor.folder, so a user
+// config refused for another key still loads it. None when there is no user config, or none that sets rules.extra. A user
+// config that cannot be read, or no JSON that names "rules", a malformed setting (file: the user config), a file that cannot be
+// read or one too long for the session context gives the error instead of the text, so a broken layer is never skipped unseen.
+export function organizationRules(env: Env = process.env): RulesLayer {
+  const user = userFile(env);
+  const read = userRulesDoc(user);
+  if (!read) return undefined;
+  if ('error' in read) {
+    if (read.raw === undefined) return { file: user, error: read.error };
+    // The key may be cut off before its colon or spelled with \u escapes; decoding them catches every spelling of "rules".
+    const namesRules = /"rules"/.test(read.raw.replace(/\\u([0-9a-fA-F]{4})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16))));
+    return namesRules ? { file: user, error: read.error } : undefined;
+  }
+  const rules = isObject(read.doc) ? read.doc['rules'] : undefined;
+  if (rules === undefined) return undefined;
+  const errors = rulesErrors(rules);
+  if (errors.length) return { file: user, error: `${shown(user)}: ${errors.join('; ')}` };
+  const file = (rules as { extra?: string }).extra;
+  return file === undefined ? undefined : rulesText(file, rulesRoom() - Buffer.byteLength(ORGANIZATION_HEADING));
+}
+
+// The local layer: rules.extra of the user config's repos section for the repository repo() names (owner/repo, matched without case,
+// as the local config is), for sessions in that repository alone. repo runs only where a section sets rules, so a session elsewhere
+// reads no git; a repo() that throws is this layer's error, as a section's rules may be the ones it keeps out. None without a
+// repository, a user config, a section or the key; a user config that cannot be read is the organization layer's error. Its room is
+// what the working rules and the organization file leave.
+export function localRules(repo: () => string | undefined, env: Env = process.env): RulesLayer {
+  const user = userFile(env);
+  const read = userRulesDoc(user);
+  if (!read || 'error' in read || !isObject(read.doc) || !isObject(read.doc['repos'])) return undefined;
+  const repos = read.doc['repos'];
+  if (!Object.entries(repos).some(([k, entry]) => !k.startsWith('//') && isObject(entry) && entry['rules'] !== undefined)) return undefined;
+  let name: string | undefined;
+  try {
+    name = repo();
+  } catch (error) {
+    return { file: user, error: `the repository's origin could not be read, so its local rules file cannot be picked: ${(error as Error).message.split('\n')[0] ?? ''}` };
+  }
+  if (!name) return undefined;
+  const key = Object.keys(repos).find((k) => !k.startsWith('//') && k.toLowerCase() === name.toLowerCase());
+  const entry = key === undefined ? undefined : repos[key];
+  const rules = isObject(entry) ? entry['rules'] : undefined;
+  if (rules === undefined) return undefined;
+  const at = `repos[${JSON.stringify(key)}]`;
+  const errors = rulesErrors(rules);
+  if (errors.length) return { file: user, error: `${shown(user)}: ${errors.map((e) => `${at}.${e}`).join('; ')}` };
+  const file = (rules as { extra?: string }).extra;
+  if (file === undefined) return undefined;
   const org = organizationRules(env);
-  return [{ name: 'working rules', file: fileURLToPath(RULES) }, ...(org ? [{ name: 'organization', file: org.file, ...('error' in org ? { error: org.error } : {}) }] : [])];
+  const used = org && 'text' in org ? Buffer.byteLength(ORGANIZATION_HEADING) + Buffer.byteLength(org.text) + 1 : 0;
+  return rulesText(file, rulesRoom() - used - Buffer.byteLength(LOCAL_HEADING));
+}
+
+// The instruction layers the working rules hook adds for repo, each with its file, and an organization or local layer's error that
+// keeps it out; none with the rules feature off.
+function instructionLayers(features: Features, env: Env, repo: string | undefined): { name: string; file: string; error?: string }[] {
+  if (!features.rules) return [];
+  const extra = ([['organization', organizationRules(env)], ['local', localRules(() => repo, env)]] as const).filter(([, layer]) => layer);
+  return [{ name: 'working rules', file: fileURLToPath(RULES) }, ...extra.map(([name, layer]) => ({ name, file: layer!.file, ...('error' in layer! ? { error: layer.error } : {}) }))];
 }
 
 // The layers in order; a file that does not exist is left out, and so are the user config without env, the local section
@@ -2051,7 +2104,7 @@ function agentModelsOf(defaults: Grades, lists?: Map<Agent, string[] | undefined
 
 // The --json object of a resolved config.
 function printedOf(result: Resolved, repo: string | undefined, lists?: Map<Agent, string[] | undefined>) {
-  const instructions = instructionLayers(result.features, process.env);
+  const instructions = instructionLayers(result.features, process.env, repo);
   // featureDetails: each feature's value, default, the layer that set it and whether it calls a model.
   const featureDetails = Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => [key, { value: result.features[key as keyof Features], default: f.default, layer: result.sources[`features.${key}`], model: f.model }]));
   // A credential's command shows its program alone: its arguments stay out, as in the text.
@@ -2312,7 +2365,7 @@ export function configSchema(): Schema {
       ...Object.fromEntries(Object.keys(MONITOR).map((k) => [k, bool(`The monitor's ${k} switch.`, d.monitor[k as keyof Monitor])])),
     }, 'The monitor\'s switches and the mishap log\'s folder.'),
     kaizen: fields({ unusedFenceDays: whole(RANGE.unusedFenceDays, 'The days a flow point step runs without a hold before kaizen.mts --propose proposes its removal.', d.kaizen.unusedFenceDays) }, 'kaizen.mts\'s settings.'),
-    rules: fields({ extra: pattern(ABSOLUTE, 'The absolute path of the organization\'s rules file, added to each session.') }, 'The organization\'s rules.'),
+    rules: fields({ extra: pattern(ABSOLUTE, 'The absolute path of a rules file outside any clone: in the user config the organization\'s, added to each session; in a repos section that repository\'s local one, added to its sessions alone.') }, 'The organization\'s or a repository\'s local rules.'),
     ownerAsk: { enum: ['bypass'], description: 'bypass overrides every repository\'s ownerAsk level; a repository\'s level goes on its watch entry or in its project config.' },
     features: fields(Object.fromEntries(Object.entries(FEATURES).map(([name, f]) => [name, {
       ...bool(`The ${name} feature.`, f.default),
