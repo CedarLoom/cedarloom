@@ -204,7 +204,7 @@ test('default flow: builtin/deliver sends an issue that fails the ready check ba
   const routine = graph(compileFlow(deliver, FLOW, 'routine'));
   assert.deepEqual([routine.ready, routine.refine], [{ ok: 'classify', rejected: 'refine', fail: 'failed' }, 'refine']);
   const { ready: _r, refine: _f, ...spine } = routine;
-  assert.deepEqual(spine, SPINE);
+  assert.deepEqual(spine, ROUTINE);
   // A critical issue is specified first.
   assert.equal(graph(compileFlow(deliver, FLOW, 'critical')).classify.ok, 'spec');
 });
