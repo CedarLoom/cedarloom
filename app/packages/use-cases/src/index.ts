@@ -74,3 +74,4 @@ export { changeDiff } from './change-diff.ts';
 export { cedarloomState } from './cedarloom-state.ts';
 export { recover } from './recover.ts';
 export { previewUndo, undo } from './undo.ts';
+export { type WatcherEvent, watchWatcher } from './watcher-events.ts';

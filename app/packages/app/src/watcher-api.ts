@@ -135,6 +135,8 @@ export interface Machine {
   exec: Exec;
   /** The path of bench.jsonl, which may not exist. */
   bench: string;
+  /** The watcher's state folder, which holds its run journals and local proposals and may not exist. */
+  watcher: string;
   /** A file's text. */
   read: (path: string) => Promise<string>;
   /** Reads a cedarloom.json that cedarloom config show names, read only. */

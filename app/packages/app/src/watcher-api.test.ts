@@ -9,6 +9,7 @@ import type { Machine } from './watcher-api.ts';
 
 const HOST = '127.0.0.1:0';
 const BENCH = '/state/cedarloom/bench.jsonl';
+const FILES = { bench: BENCH, watcher: '/state/cedarloom/watcher' };
 
 // A server on `machine` with an exchanged session: cookie secret-1, CSRF value secret-2, which `headers` carry; it logs to `log`.
 const withSession = async (machine: Machine, log: (text: string) => void) => {
@@ -50,7 +51,7 @@ const served = async (
     ok: true as const,
     value: path in files ? JSON.parse(files[path] ?? '') : null,
   });
-  const machine = { exec, bench: BENCH, read, config, projectHere: true, now: () => time, version: '0.9.0' };
+  const machine = { exec, ...FILES, read, config, projectHere: true, now: () => time, version: '0.9.0' };
   const logged: string[] = [];
   const { app, headers } = await withSession(machine, (text) => void logged.push(text));
   const send = async (method: 'GET' | 'POST', url: string, payload?: object) => {

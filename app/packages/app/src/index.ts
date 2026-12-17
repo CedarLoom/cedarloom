@@ -79,6 +79,7 @@ export const run = (manifest: { version: string; engines: { node: string } }): v
     open: openFile,
     exec: execIn,
     bench: join(cedarloom, 'bench.jsonl'),
+    watcher: join(cedarloom, 'watcher'),
     read: (path) => readFile(path, 'utf8'),
     config: readConfigFile,
     platform: process.platform,

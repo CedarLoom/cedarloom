@@ -56,6 +56,8 @@ export interface AppIo extends SessionSource {
   exec: (cwd: string) => Exec;
   /** The path of CedarLoom's bench runs, and a file's text. */
   bench: string;
+  /** The watcher's state folder. */
+  watcher: string;
   read: (path: string) => Promise<string>;
   /** Reads a cedarloom.json that cedarloom config show names. */
   config: ConfigRead;
@@ -199,6 +201,7 @@ export const closed = (io: Pick<AppIo, 'argv' | 'stderr' | 'env'>, closing: Prom
 const machineOf = (io: AppIo, cwd: string, projectHere: boolean): Machine => ({
   exec: io.exec(cwd),
   bench: io.bench,
+  watcher: io.watcher,
   read: io.read,
   config: io.config,
   projectHere,

@@ -1,10 +1,11 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { get, type IncomingMessage } from 'node:http';
 import { tmpdir } from 'node:os';
 import { connect } from 'node:net';
 import { join } from 'node:path';
 import type { Finding } from '@cedarloom/core';
 import { StepFailed } from '@cedarloom/use-cases';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, onTestFinished } from 'vitest';
 import { buildServer } from './server.ts';
 import { portOf, Session } from './session.ts';
 import { idleMachine } from './idle-machine.ts';
@@ -523,5 +524,80 @@ describe('UI files', () => {
     const { app } = await server(linked);
     const reply = await app.inject({ method: 'GET', url: '/assets/secret.txt', headers: { host: HOST } });
     expect([reply.statusCode, reply.json()]).toEqual([404, { code: 'api.not-found', params: {} }]);
+  });
+});
+
+// A listening server whose watcher state folder is `watcher`, its session exchanged: cookie secret-1.
+const listening = async (watcher: string) => {
+  let count = 0;
+  const session = new Session({ now: () => 0, secret: () => `secret-${count++}` });
+  const machine = { ...idleMachine, watcher };
+  const app = await buildServer({ session, log: () => undefined, project: PROJECT, machine, ui: '' });
+  onTestFinished(() => app.close());
+  await app.listen({ host: '127.0.0.1', port: 0 });
+  const port = portOf(app.server);
+  const host = `127.0.0.1:${String(port)}`;
+  await app.inject({ method: 'POST', url: '/api/session', headers: { host }, payload: { token: 'secret-0' } });
+  // GET /api/events, with the session cookie unless `cookie` is false; the stream closes with the test.
+  return (cookie = true): Promise<IncomingMessage> =>
+    new Promise((answered, failed) => {
+      const headers = { host, ...(cookie ? { cookie: `cedarloom_session_${String(port)}=secret-1` } : {}) };
+      const request = get({ host: '127.0.0.1', port, path: '/api/events', headers }, (response) => {
+        onTestFinished(() => void response.destroy());
+        answered(response.setEncoding('utf8'));
+      });
+      request.on('error', failed);
+    });
+};
+
+// What the stream has sent once it holds `wanted`.
+const until = (stream: IncomingMessage, wanted: string): Promise<string> =>
+  new Promise((found) => {
+    let sent = '';
+    stream.on('data', (chunk: string) => {
+      sent += chunk;
+      if (sent.includes(wanted)) found(sent);
+    });
+  });
+
+const folder = (): string => {
+  const made = mkdtempSync(join(tmpdir(), 'cedarloom-watcher-'));
+  onTestFinished(() => rmSync(made, { recursive: true, force: true }));
+  return made;
+};
+
+describe('the event stream', () => {
+  it('events guard: refuses a request without the session cookie with 401 session.cookie', async () => {
+    const open = await listening(folder());
+    const response = await open(false);
+    const body = await until(response, '}');
+    expect([response.statusCode, JSON.parse(body)]).toEqual([401, { code: 'session.cookie', params: {} }]);
+  });
+
+  it('events guard: a missing runs folder still opens the stream, which sends the run made later', async () => {
+    const watcher = folder();
+    const open = await listening(watcher);
+    const response = await open();
+    expect([response.statusCode, response.headers['content-type']]).toEqual([200, 'text/event-stream']);
+    const sent = until(response, 'event: run.changed\ndata: {"runId":"run-1"}\n\n');
+    // Again every 100 ms until it is sent: macOS starts the watch a moment after the stream opens.
+    const write = setInterval(() => {
+      mkdirSync(join(watcher, 'runs', 'run-1'), { recursive: true });
+      appendFileSync(join(watcher, 'runs', 'run-1', 'journal.jsonl'), '{"seq":1}\n');
+    }, 100);
+    onTestFinished(() => clearInterval(write));
+    await expect(sent).resolves.toContain('event: run.changed');
+  });
+
+  it('events guard: a missing watcher folder opens the stream, which ends and asks again in a minute', async () => {
+    const response = await (await listening(join(folder(), 'watcher')))();
+    const ended = new Promise<string>((done) => {
+      let sent = '';
+      response.on('data', (chunk: string) => {
+        sent += chunk;
+      });
+      response.on('end', () => done(sent));
+    });
+    expect([response.statusCode, await ended]).toEqual([200, ': open\n\nretry: 60000\n\n']);
   });
 });
