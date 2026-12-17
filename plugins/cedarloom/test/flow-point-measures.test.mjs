@@ -52,7 +52,7 @@ test('flow point measures: --propose records a local fence-prune proposal for a 
     ]],
     ['merge-2', 'acme/other', [['merge.before', '1. run shared (user)', 'fail', daysAgo(10), 1000]]],
   ]);
-  const first = kaizen(env, '--propose');
+  kaizen(env, '--propose');
   const events = readFileSync(join(env.XDG_STATE_HOME, 'cedarloom', 'watcher', 'proposals.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.deepEqual(events.map((e) => [e.event, e.origin, e.repo, e.key, e.removal]), [['proposal.created', 'kaizen', 'acme/widget', 'fence-prune merge.before run quiet (user)', true]]);
   assert.equal(kaizen(env, '--propose').skipped.length, 1);
