@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "builtin/shape",
+  "name": "Shape",
+  "description": "Plan, refine and file a ticket that passes the ready check, on the build role; the owner approves it before it is filed.",
+  "entry": "plan",
+  "steps": [
+    {"id": "plan", "kind": "agent", "writeAccess": "read-only", "modelRole": "build", "skill": "research", "transitions": {"ok": "refine", "fail": "failed"}},
+    {"id": "refine", "kind": "agent", "writeAccess": "read-only", "modelRole": "build", "skill": "refine", "prompt": "Draft the refined ticket into a file and write nothing to the tracker: the owner approves the draft before it is filed.", "transitions": {"ok": "ready", "fail": "failed"}},
+    {"id": "ready", "kind": "script", "writeAccess": "read-only", "scriptId": "ready-check", "transitions": {"ok": "approve", "rejected": "unready", "fail": "failed"}},
+    {"id": "approve", "kind": "gate", "writeAccess": "read-only", "role": "gate", "gateKind": "owner", "transitions": {"approved": "file", "rejected": "stopped"}},
+    {"id": "file", "kind": "agent", "writeAccess": "read-only", "modelRole": "build", "skill": "refine", "prompt": "File the draft the owner approved, as it stands, and re-read the ticket to confirm the write.", "transitions": {"ok": "done", "fail": "failed"}},
+    {"id": "done", "kind": "terminal", "writeAccess": "read-only", "outcome": "done"},
+    {"id": "stopped", "kind": "terminal", "writeAccess": "read-only", "outcome": "stopped"},
+    {"id": "failed", "kind": "terminal", "writeAccess": "read-only", "outcome": "failed"},
+    {"id": "unready", "kind": "terminal", "writeAccess": "read-only", "outcome": "refine"}
+  ]
+}

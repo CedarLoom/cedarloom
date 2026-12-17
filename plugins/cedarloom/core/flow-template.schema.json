@@ -62,6 +62,7 @@
       "type": "string",
       "enum": [
         "risk-classes",
+        "ready-check",
         "stale-check",
         "wait-checks",
         "threads-list",
@@ -100,6 +101,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "kind", "writeAccess", "transitions"],
+      "dependentRequired": { "agent": ["model"], "model": ["agent"], "effort": ["model"] },
       "properties": {
         "id": { "$ref": "#/$defs/stepId" },
         "kind": { "const": "agent" },
@@ -113,6 +115,14 @@
           "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
         },
         "prompt": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "modelRole": {
+          "description": "The config's model role the step runs on; the step's own agent, model and effort win over it.",
+          "type": "string",
+          "enum": ["build", "review", "verify", "light", "judge", "improve", "analyze"]
+        },
+        "agent": { "type": "string", "enum": ["claude", "codex", "antigravity", "opencode"] },
+        "model": { "description": "A model the agent's workers take.", "type": "string", "minLength": 1 },
+        "effort": { "description": "An effort the agent's workers take; Antigravity takes none.", "type": "string", "minLength": 1 },
         "transitions": { "$ref": "#/$defs/transitions" }
       }
     },
@@ -169,7 +179,7 @@
         },
         "outcome": {
           "type": "string",
-          "enum": ["done", "merged", "stopped", "failed", "escalated", "proposals-only"]
+          "enum": ["done", "merged", "stopped", "failed", "escalated", "proposals-only", "refine"]
         }
       }
     },
