@@ -1,6 +1,6 @@
 // The run journal of each job the watcher starts (core/journal.mts, ADR 0013): the job's run, under the job's id, on the builtin/default
-// flow. Its start records the run and its step; its end records the step's end, the worker's result file and its review steps' outputs as
-// artifacts, the verdicts of the worker's reviews and the run's end, which carries the job's ended event, folded from there into tasks.jsonl. A take's claim lives in a run of its own (claimRun), as
+// flow. Its start records the run and its step; its end records the step's end, the worker's result file and its point steps' outputs as
+// artifacts, the verdicts of the worker's reviews and pr.before steps and the run's end, which carries the job's ended event, folded from there into tasks.jsonl. A take's claim lives in a run of its own (claimRun), as
 // a take outlives the job it took. The journal records; it decides nothing, so a failed write is logged and the job goes on.
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -8,8 +8,8 @@ import { appendEvent, foldRunToIndexes, readJournal, recordArtifact, reduceRun, 
 import { RISKS, type Risk } from '../core/flow.mts';
 import { resolveConfig } from '../core/config.mts';
 import { hookFreeGit } from '../core/git.mts';
-import { POINT_FILES } from '../core/point-step.mts';
-import { parseVerdict, ruleHashOf, type Verdict } from '../core/verdict.mts';
+import { POINT_FILES, stepsHash } from '../core/point-step.mts';
+import { parseVerdict, REVIEWER, ruleHashOf, type Verdict } from '../core/verdict.mts';
 import { keysOf } from './caps.mts';
 import { type Job, log, message, task, TASKS } from './common.mts';
 import { type Level } from './log.mts';
@@ -30,9 +30,10 @@ const MAX_LINES = 1000;
 const MAX_CONFIG_BYTES = 1 << 20;
 const MAX_VERDICTS = 50;
 const VERDICTS_MS = 30_000;
-// The most review step outputs of a job the watcher records, and the names it takes: review.mts writes <point>.<round>.<n>.json.
+// The most step outputs of a job the watcher records, and the names it takes: review.mts writes <point>.<round>.<n>.json, gate.mts
+// pr.before.<n>.json.
 const MAX_POINT_FILES = 50;
-const POINT_FILE = /^review\.(?:before|findings)\.\d{1,2}\.\d{1,2}\.json$/;
+const POINT_FILE = /^(?:review\.(?:before|findings)\.\d{1,2}|pr\.before)\.\d{1,2}\.json$/;
 
 // The risk level the job started at (Role.risk); a role without one is critical where it says so, else routine, until a later wave
 // records the worker's own class.
@@ -148,26 +149,26 @@ function unbound(git: (...args: string[]) => string, head: string, rules: Set<st
   return null;
 }
 
-// The gates of repo as the config loader resolves them for the worktree: the user config with repo's entry, then the worktree's
-// cedarloom.json, which may only tighten them. The file is the worker's: it is read without following a link or waiting on a FIFO, and
+// The flow of repo, its gates and points, as the config loader resolves it for the worktree: the user config with repo's entry, then the
+// worktree's cedarloom.json, which may only tighten the gates. The file is the worker's: it is read without following a link or waiting on a FIFO, and
 // the repository is the job's, never the one the worktree's origin names.
-function gatesOf(repo: string, worktree: string) {
+function flowOf(repo: string, worktree: string) {
   const path = join(worktree, 'cedarloom.json');
   let fd: number;
   try { fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)); } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
-    return resolveConfig({ project: null, repo, skipProject: true }).flow.gates;
+    return resolveConfig({ project: null, repo, skipProject: true }).flow;
   }
   try {
     const found = fstatSync(fd);
     if (!found.isFile() || found.size > MAX_CONFIG_BYTES) throw new Error(`${path} is no regular file of at most ${MAX_CONFIG_BYTES} bytes`);
-    return resolveConfig({ project: null, repo, repository: path, text: readFileSync(fd, 'utf8') }).flow.gates;
+    return resolveConfig({ project: null, repo, repository: path, text: readFileSync(fd, 'utf8') }).flow;
   } finally { closeSync(fd); }
 }
 
-// The outputs the worker's review steps wrote in its worktree during this job (review.mts, POINT_FILES), each an artifact of step: a file
-// changed before the job started is an earlier job's, and one recorded is left: a retry after a failed end records the rest. A link in
-// place of the folder or a file is refused.
+// The outputs the worker's point steps wrote in its worktree during this job (review.mts, gate.mts, POINT_FILES), each an artifact of step:
+// a file changed before the job started is an earlier job's, and one recorded is left: a retry after a failed end records the rest. A link
+// in place of the folder or a file is refused. A pr.before output is also a verdict (prVerdict).
 function points(job: Job, step: string, say: Say, recorded: Set<string>) {
   try {
     const folder = own(job, POINT_FILES.slice('.cedarloom/'.length));
@@ -178,10 +179,42 @@ function points(job: Job, step: string, say: Say, recorded: Set<string>) {
     const files = readdirSync(folder).filter((name) => POINT_FILE.test(name) && !recorded.has(name)).sort()
       .filter((name) => (lstatSync(join(folder, name), { throwIfNoEntry: false })?.mtimeMs ?? 0) >= since);
     if (files.length > MAX_POINT_FILES) say(`${job.repo}: job ${job.job}: review step outputs past ${MAX_POINT_FILES} not recorded`, 'warn');
+    let pr: PrCheck | undefined;
     for (const name of files.slice(0, MAX_POINT_FILES)) {
-      try { copied(job, join(folder, name), 'point', step); } catch (e) { say(`${job.repo}: job ${job.job}: review step output ${name} not recorded: ${message(e)}`, 'warn'); }
+      try {
+        const copy = copied(job, join(folder, name), 'point', step);
+        if (!copy || !name.startsWith('pr.before.') || !job.worktree) continue;
+        pr ??= prCheck(job);
+        const why = prVerdict(job, pr, copy);
+        if (why) say(`${job.repo}: job ${job.job}: pr.before verdict ${name} not recorded: ${why}`, 'warn');
+      } catch (e) { say(`${job.repo}: job ${job.job}: step output ${name} not recorded: ${message(e)}`, 'warn'); }
     }
-  } catch (e) { say(`${job.repo}: job ${job.job}: review step outputs not recorded: ${message(e)}`, 'warn'); }
+  } catch (e) { say(`${job.repo}: job ${job.job}: step outputs not recorded: ${message(e)}`, 'warn'); }
+}
+
+// What a pr.before verdict of job is checked against: the worktree's git, its head, the hash of the pr.before steps the config loader
+// resolves in it, and git's answers so far.
+type PrCheck = { git: (...args: string[]) => string; head: string; rule: string; asked: Map<string, string> };
+function prCheck(job: Job): PrCheck {
+  const git = hookFreeGit(job.worktree!, undefined, 10_000);
+  return { git, head: git('rev-parse', '--verify', 'HEAD^{commit}').trim(), rule: stepsHash(flowOf(job.repo, job.worktree!).points.pr.before), asked: new Map() };
+}
+
+// Records the pr.before verdict in copy as a verdict.recorded event of the pr.before point, bound to its tree; returns why it does not, or
+// null. Its rule must be the hash of the worktree config's pr.before steps, its head the job's head or an ancestor, its tree that commit's
+// and its base an ancestor of it (unbound); a step with no verdict is not recorded, as merge.before does.
+function prVerdict(job: Job, pr: PrCheck, copy: NonNullable<ReturnType<typeof copied>>): string | null {
+  let v: Record<string, unknown>;
+  try { v = JSON.parse(readFileSync(copy.artifactPath, 'utf8')) as Record<string, unknown>; } catch { return 'its output is no JSON'; }
+  const { reviewer, verdict, headSha, treeSha, baseSha, ruleHash } = v ?? {};
+  if (typeof reviewer !== 'string' || !REVIEWER.test(reviewer) || (verdict !== 'pass' && verdict !== 'fail' && verdict !== 'void') || ![headSha, treeSha, baseSha].every((h) => typeof h === 'string' && /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(h)) || typeof ruleHash !== 'string') return 'its output is no pr.before verdict';
+  if (verdict === 'void') return null;
+  if (ruleHash !== pr.rule) return `rule ${ruleHash} is not the hash of the worktree config's pr.before steps`;
+  // The rule was checked above: unbound checks the commits.
+  const why = unbound(pr.git, pr.head, new Set([ruleHash]), { reviewer, verdict, headSha, treeSha, baseSha, ruleHash, at: '', round: 0 } as Verdict, pr.asked);
+  if (why) return why;
+  appendEvent(job.job, { event: 'verdict.recorded', step: 'pr.before', reviewer, verdict, treeSha: treeSha as string, baseSha: baseSha as string, ruleHash, artifactId: copy.event.id });
+  return null;
 }
 
 // The verdicts the worker's reviews wrote in its worktree during this job (core/verdict.mts), each as a verdict event of step. The file is
@@ -195,7 +228,7 @@ function verdicts(job: Job, step: string, say: Say) {
     if (!copy || !job.worktree) return;
     const git = hookFreeGit(job.worktree, undefined, 10_000);
     const head = git('rev-parse', '--verify', 'HEAD^{commit}').trim();
-    const gates = gatesOf(job.repo, job.worktree);
+    const gates = flowOf(job.repo, job.worktree).gates;
     const rules = new Set(RISKS.slice(RISKS.indexOf(riskOf(job))).map((r) => ruleHashOf(r, gates[r])));
     const asked = new Map<string, string>();
     const since = Date.parse(job.started);

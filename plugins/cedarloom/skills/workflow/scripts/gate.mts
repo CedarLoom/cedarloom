@@ -13,6 +13,10 @@
 // passes too, it exits 1 naming those files, as they catch nothing. When it fails, the gate runs once more on the bare merge base, and
 // exits 3 when that fails too: the worktree cannot run the gate (it lacks ignored files such as installed dependencies), so it cannot
 // judge the tests. A branch without such a file runs the gate once. git runs hook-free in the worktree, which goes after the run.
+// Last, where the gate passed and red tests did not end the call, runs each flow.points.pr.before step (core/point-step.mts) on the
+// committed head, with { point, risk, base, head, tree, files }: one that does not pass, or a working tree with changes not committed,
+// exits 1, so no pull request opens. Each verdict goes to .cedarloom/points/pr.before.<n>.json, kept out of commits, bound to the head's
+// tree, which the watcher records in the job's run journal.
 // Exit 2 on a usage error, a refused config, a failed git call or a program not on PATH.
 import { execFileSync, spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { closeSync, copyFileSync, fstatSync, mkdirSync, mkdtempSync, openSync, readSync, rmSync } from 'node:fs';
@@ -21,7 +25,8 @@ import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { branchDiffs, gitProgram, hookFreeGit, program } from '../../../core/git.mts';
 import { gitEnv, plainFile, Refused, resolveConfig } from '../../../core/config.mts';
-import { POINTS, RISKS, type Risk } from '../../../core/flow.mts';
+import { POINTS, RISKS, type PointStep, type Risk } from '../../../core/flow.mts';
+import { fileList, runStep, stepsHash, writePoint } from '../../../core/point-step.mts';
 import { TEST_FILE } from '../../../core/test-files.mts';
 import { help } from '../../../core/help.mts';
 
@@ -145,7 +150,42 @@ function main(): number {
   const folder = mkdtempSync(join(tmpdir(), 'cedarloom-gate-'));
   const gate = runGate(command, args, '.', join(folder, 'gate.log'), true);
   console.log(`gate: ${gate.how}`);
-  if (gate.code !== 0 || !values['red-tests']) return gate.code;
+  if (gate.code !== 0) return gate.code;
+  const tested = values['red-tests'] ? redTests(git, base, command, args, folder) : 0;
+  if (tested !== 0 && tested !== 3) return tested;
+  return prBefore(git, base, risk, cfg.flow.points.pr.before) ? 1 : tested;
+}
+
+// The pr.before steps, on the committed head the pull request gets: each prints its verdict, which goes to POINT_FILES as
+// pr.before.<n>.json, bound to the head, its tree, the merge base with base and the hash of the steps; the watcher records it at a job's
+// end. True when a step does not pass, or when the working tree holds changes not committed, which the steps would not judge.
+function prBefore(git: string, base: string, risk: Risk, steps: PointStep[]): boolean {
+  if (!steps.length) return false;
+  if (gitOut(git, ['status', '--porcelain', '-z', '--untracked-files=normal']).length) {
+    console.log('pr.before: the working tree holds changes not committed: commit them, then run the gate again');
+    return true;
+  }
+  const top = gitOut(git, ['rev-parse', '--show-toplevel']).trim();
+  const head = gitOut(git, ['rev-parse', '--verify', 'HEAD^{commit}']).trim();
+  const tree = gitOut(git, ['rev-parse', '--verify', 'HEAD^{tree}']).trim();
+  const at = gitOut(git, ['merge-base', base, head]).trim();
+  const names = gitOut(git, ['diff', '--name-only', '-z', `${at}..${head}`, '--']).split('\0').filter(Boolean);
+  const input = { point: 'pr.before', risk, base: at, head, tree, ...fileList(names) };
+  const ruleHash = stepsHash(steps);
+  let held = 0;
+  for (const [i, step] of steps.entries()) {
+    const v = runStep('pr.before', step, input, top);
+    writePoint(git, top, `pr.before.${i + 1}.json`, { point: 'pr.before', reviewer: `${i + 1}. ${v.step}`, verdict: v.verdict, text: v.text, headSha: head, treeSha: tree, baseSha: at, ruleHash });
+    console.log(`pr.before: ${shown(v.step)}: ${v.verdict === 'pass' ? 'passed' : v.verdict === 'void' ? 'no verdict' : 'failed'}${v.text ? `: ${shown(v.text)}` : ''}`);
+    if (v.verdict !== 'pass') held++;
+  }
+  if (held) console.log(`pr.before: ${held} of ${steps.length} steps did not pass: no pull request`);
+  return held > 0;
+}
+
+// The red-tests run after a gate that passed (the usage comment): 0 when the branch's test files catch the change, 1 when they catch
+// nothing, 3 when the merge base cannot judge them.
+function redTests(git: string, base: string, command: string, args: string[], folder: string): number {
   const tests = changedFiles(git, base, []).map((f) => f.replace(/^\.\//, '')).filter((f) => TEST_FILE.test(f));
   if (!tests.length) { console.log('red tests: no added or changed test file'); return 0; }
   const at = gitOut(git, ['merge-base', base, 'HEAD']).trim();
