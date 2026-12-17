@@ -22,7 +22,13 @@ test('flow templates: builtin/shape and builtin/deliver pass validation and ever
   assert.equal(approve.gateKind, 'owner');
   assert.equal(nextStep(shape, 'approve', 'approved').id, 'file');
   assert.equal(nextStep(shape, 'approve', 'rejected').id, 'stopped');
-  assert.equal(nextStep(shape, 'file', 'ok').id, 'done');
+  const fileStep = nextStep(shape, 'approve', 'approved');
+  assert.equal(fileStep.kind, 'agent');
+  assert.equal(fileStep.skill, 'assistant');
+  const doneStep = nextStep(shape, 'file', 'ok');
+  assert.equal(doneStep.id, 'done');
+  assert.equal(doneStep.kind, 'terminal');
+  assert.equal(doneStep.outcome, 'done');
 
   // Every agent step in both starter templates names a modelRole.
   const shapeAgents = shape.steps.filter((s) => s.kind === 'agent');
@@ -80,6 +86,19 @@ test('flow templates: shape steps default to the frontier grade and step model a
     agent: 'antigravity',
     model: 'gemini-4-neon-high',
   });
+  // OpenCode grade resolution selects the first model with an available route.
+  assert.deepEqual(
+    resolveStepModel(plan, {
+      agent: 'opencode',
+      routes: (models) => Object.fromEntries(models.map((m, i) => [m, i === 1 ? `openrouter/${m}` : null])),
+    }),
+    {
+      modelRole: 'shape',
+      grade: 'frontier',
+      agent: 'opencode',
+      model: 'openrouter/deepseek-ai/DeepSeek-V4-Pro-0813',
+    },
+  );
 
   // A step's own model and effort override its role's defaults.
   const custom = validateFlowTemplate({

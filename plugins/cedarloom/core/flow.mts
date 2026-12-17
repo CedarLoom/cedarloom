@@ -80,20 +80,9 @@ export type MergeStrategy = (typeof MERGE_STRATEGIES)[number];
 export const STEP_ROLES = ['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate', 'triage', 'judge', 'analyze'] as const;
 export type StepRole = (typeof STEP_ROLES)[number];
 
-export const MODEL_ROLES = ['shape', 'build', 'review', 'verify', 'light', 'judge', 'improve', 'analyze'] as const;
-export type ModelRole = (typeof MODEL_ROLES)[number];
-export type ModelGrade = 'fast' | 'standard' | 'frontier';
-export const DEFAULT_MODEL_ROLE_GRADES: Readonly<Record<ModelRole, ModelGrade>> = Object.freeze({
-  shape: 'frontier',
-  build: 'frontier',
-  review: 'frontier',
-  verify: 'frontier',
-  light: 'standard',
-  judge: 'fast',
-  improve: 'frontier',
-  analyze: 'frontier',
-});
-
+const MODEL_ROLES = ['shape', 'build', 'review', 'verify', 'light', 'judge', 'improve', 'analyze'] as const;
+type ModelRole = (typeof MODEL_ROLES)[number];
+type ModelGrade = 'fast' | 'standard' | 'frontier';
 type GradeRow = { model: string; effort?: string | undefined };
 type DefaultGrades = {
   claude: Record<ModelGrade, GradeRow>;
@@ -101,7 +90,17 @@ type DefaultGrades = {
   antigravity: Record<ModelGrade, GradeRow>;
   opencode: Record<ModelGrade, GradeRow[]>;
 };
-const DEFAULT_GRADES: DefaultGrades = (JSON.parse(readFileSync(new URL('./models.json', import.meta.url), 'utf8')) as { grades: DefaultGrades }).grades;
+type ModelsJson = {
+  models: Record<'build' | 'review' | 'light' | 'judge' | 'improve' | 'analyze', ModelGrade>;
+  grades: DefaultGrades;
+};
+const MODELS_DEFAULTS: ModelsJson = JSON.parse(readFileSync(new URL('./models.json', import.meta.url), 'utf8')) as ModelsJson;
+const DEFAULT_GRADES: DefaultGrades = MODELS_DEFAULTS.grades;
+const DEFAULT_MODEL_ROLE_GRADES: Readonly<Record<ModelRole, ModelGrade>> = Object.freeze({
+  shape: 'frontier',
+  verify: MODELS_DEFAULTS.models.review,
+  ...MODELS_DEFAULTS.models,
+});
 const MODEL_GRADE_LIST: readonly ModelGrade[] = ['fast', 'standard', 'frontier'];
 
 export const GATE_KINDS = ['owner', 'checks', 'review', 'spec'] as const;
@@ -158,6 +157,8 @@ export const STATIC_SCRIPTS = Object.freeze({
   'backlog-fetch': Object.freeze({ scriptPath: 'watcher/backlog.mts', fixedArgs: Object.freeze(['fetch']), requiredWriteAccess: 'workspace', watcherSafe: false, validateArgs: NO_ARGS }),
   'backlog-propose': Object.freeze({ scriptPath: 'watcher/backlog.mts', fixedArgs: Object.freeze(['propose']), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS }),
   'proposals-list': Object.freeze({ scriptPath: 'watcher/proposals.mts', fixedArgs: Object.freeze(['list']), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: validateProposalsListArgs }),
+  // Executor supplies the issue body file path from trusted context (as stale-check/wait-checks/threads-list receive their target)
+  // and maps exit 1 (body problems) to rejected vs exit 2 / spawn error to fail.
   'ready-check': Object.freeze({ scriptPath: 'skills/workflow/scripts/text.mts', fixedArgs: Object.freeze(['ready']), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: NO_ARGS }),
 } satisfies Record<string, StaticScriptDescriptor>);
 
@@ -277,7 +278,7 @@ export type FlowTemplate = {
 
 export type FlowFloor = Pick<Flow, 'followUps' | 'gates'>;
 
-export type KnownModelsByAgent = Partial<Record<Agent, readonly string[]>>;
+type KnownModelsByAgent = Partial<Record<Agent, readonly string[]>>;
 
 export type ValidateFlowOptions = {
   risk?: Risk | undefined;
@@ -288,7 +289,7 @@ export type ValidateFlowOptions = {
   maxWorkers?: number | undefined;
 };
 
-export type ResolvedStepModel = {
+type ResolvedStepModel = {
   modelRole: ModelRole | null;
   grade: ModelGrade | null;
   agent: Agent;
@@ -296,10 +297,15 @@ export type ResolvedStepModel = {
   effort?: string | undefined;
 };
 
-export type ResolveStepModelOptions = {
+type StepCandidate = { agent: Agent; model: string; effort?: string | undefined };
+type StepModelRoutes = (models: string[]) => Record<string, string | null>;
+
+type ResolveStepModelOptions = {
   agent?: Agent | undefined;
   roleGrades?: Partial<Record<ModelRole, ModelGrade>> | undefined;
+  roleCandidates?: Partial<Record<ModelRole, readonly StepCandidate[]>> | undefined;
   grades?: Partial<Record<Agent, Partial<Record<ModelGrade, GradeRow | readonly GradeRow[]>>>> | undefined;
+  routes?: StepModelRoutes | undefined;
 };
 
 export type FlowPreview = {
@@ -457,8 +463,7 @@ function validatePartialGate(raw: unknown, at: string): PartialGate {
   return out;
 }
 
-function defaultGradeModels(agent: Agent): string[] {
-  if (agent === 'claude') return [...MODELS];
+function defaultGradeModels(agent: Exclude<Agent, 'claude'>): string[] {
   if (agent === 'opencode') {
     return [...new Set(MODEL_GRADE_LIST.flatMap((g) => DEFAULT_GRADES.opencode[g].map((r) => r.model)))];
   }
@@ -512,18 +517,44 @@ function validateStepModel(
   }
 }
 
+function pickGradeRow(
+  agent: Agent,
+  rawRow: GradeRow | readonly GradeRow[] | undefined,
+  routes?: StepModelRoutes,
+): GradeRow | undefined {
+  if (!rawRow) return undefined;
+  if (!Array.isArray(rawRow)) return rawRow as GradeRow;
+  if (rawRow.length === 0) return undefined;
+  if (agent === 'opencode' && routes) {
+    const map = routes(rawRow.map((r) => r.model));
+    for (const r of rawRow) {
+      const routed = map[r.model];
+      if (typeof routed === 'string' && routed.length > 0) {
+        return { model: routed, ...(r.effort !== undefined ? { effort: r.effort } : {}) };
+      }
+    }
+  }
+  return rawRow[0];
+}
+
 export function resolveStepModel(step: AgentFlowStep, opts: ResolveStepModelOptions = {}): ResolvedStepModel {
   const modelRole: ModelRole | null = step.modelRole ?? null;
   const agent: Agent = step.agent ?? (step.model !== undefined || step.effort !== undefined ? 'claude' : (opts.agent ?? 'claude'));
+  const configuredCandidates = modelRole !== null ? opts.roleCandidates?.[modelRole] : undefined;
+  const matchedCandidate = configuredCandidates?.find((c) => c.agent === agent);
+  const configuredGrade = modelRole !== null ? opts.roleGrades?.[modelRole] : undefined;
   const grade: ModelGrade | null = modelRole !== null
-    ? (opts.roleGrades?.[modelRole] ?? DEFAULT_MODEL_ROLE_GRADES[modelRole])
+    ? (configuredGrade ?? (matchedCandidate ? null : DEFAULT_MODEL_ROLE_GRADES[modelRole]))
     : (step.model === undefined ? 'frontier' : null);
   const lookupGrade: ModelGrade = grade ?? 'frontier';
   const rawRow = opts.grades?.[agent]?.[lookupGrade] ?? DEFAULT_GRADES[agent][lookupGrade];
-  const row: GradeRow | undefined = Array.isArray(rawRow) ? rawRow[0] : rawRow;
-  if (!row) throw new FlowValidationError(`step ${step.id}: no default model for ${agent} grade ${lookupGrade}`);
-  const model = step.model ?? row.model;
-  const effort = agent === 'antigravity' ? undefined : (step.effort ?? row.effort);
+  const gradeRow = pickGradeRow(agent, rawRow, opts.routes);
+  const baseRow: GradeRow | undefined = matchedCandidate
+    ? { model: matchedCandidate.model, ...(matchedCandidate.effort !== undefined ? { effort: matchedCandidate.effort } : {}) }
+    : gradeRow;
+  if (!baseRow) throw new FlowValidationError(`step ${step.id}: no default model for ${agent} grade ${lookupGrade}`);
+  const model = step.model ?? baseRow.model;
+  const effort = agent === 'antigravity' ? undefined : (step.effort ?? baseRow.effort);
   return {
     modelRole,
     grade,
@@ -571,7 +602,7 @@ function validateSkillAndPrompt(raw: Record<string, unknown>, at: string): { ski
   };
 }
 
-function validateFanOutTarget(raw: unknown, at: string): FanOutTarget {
+function validateFanOutTarget(raw: unknown, at: string, knownModels?: KnownModelsByAgent): FanOutTarget {
   if (!isObject(raw)) throw new FlowValidationError(`${at}: must be an object`);
   rejectUnknownKeys(raw, FANOUT_TARGET_KEYS, at);
   const agentName = raw['agent'];
@@ -588,6 +619,7 @@ function validateFanOutTarget(raw: unknown, at: string): FanOutTarget {
   } catch (e) {
     throw new FlowValidationError(`${at}: ${(e as Error).message}`);
   }
+  validateStepModel(checked.agent, checked.model, checked.effort, at, knownModels);
   return {
     agent: checked.agent,
     model: checked.model!,
@@ -636,15 +668,15 @@ function validateStep(raw: unknown, idx: number, prefix: string, depth: number, 
       }
       let model: string | undefined;
       if (raw['model'] !== undefined) {
-        if (typeof raw['model'] !== 'string' || raw['model'].trim().length === 0 || raw['model'].length > 192) {
-          throw new FlowValidationError(`${at}.model: must be a non-empty string`);
+        if (typeof raw['model'] !== 'string' || raw['model'].trim().length === 0 || /\s/.test(raw['model']) || raw['model'].length > 193) {
+          throw new FlowValidationError(`${at}.model: must be a non-empty string without whitespace`);
         }
         model = raw['model'];
       }
       let effort: string | undefined;
       if (raw['effort'] !== undefined) {
-        if (typeof raw['effort'] !== 'string' || raw['effort'].trim().length === 0 || raw['effort'].length > 64) {
-          throw new FlowValidationError(`${at}.effort: must be a non-empty string`);
+        if (typeof raw['effort'] !== 'string' || raw['effort'].trim().length === 0 || /\s/.test(raw['effort']) || raw['effort'].length > 64) {
+          throw new FlowValidationError(`${at}.effort: must be a non-empty string without whitespace`);
         }
         effort = raw['effort'];
       }
@@ -785,7 +817,7 @@ function validateStep(raw: unknown, idx: number, prefix: string, depth: number, 
       if (!Array.isArray(rawTargets) || rawTargets.length < 2 || rawTargets.length > MAX_FANOUT_TARGETS) {
         throw new FlowValidationError(`${at}.targets: must be an array of 2..${MAX_FANOUT_TARGETS} agent/model targets`);
       }
-      const targets = rawTargets.map((t, ti) => validateFanOutTarget(t, `${at}.targets[${ti}]`));
+      const targets = rawTargets.map((t, ti) => validateFanOutTarget(t, `${at}.targets[${ti}]`, knownModels));
       const transitions = validateAggregateTransitions(raw['transitions'], at);
       return {
         id,

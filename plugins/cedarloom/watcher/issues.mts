@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { RISKS } from '../core/flow.mts';
+import { routeDeliverIssue } from '../core/flow-plan.mts';
 import { runs } from '../providers/agent/contract.mts';
 import type { Post } from '../providers/issues/contract.mts';
 import { type Usage } from './account-usage.mts';
@@ -161,7 +162,7 @@ export function pollIssues(repo: string, clone: () => string, base: string, head
   const trusted = trusts({ trustedAuthors: withBot(trustedAuthors, cfg.providers.issues === 'github' ? poll.appBot : null) }, writes);
   // A bot's body while the App bot login is unread may be the App's: it waits for the next poll, its labels kept.
   const appPending = (item: Post) => cfg.providers.issues === 'github' && poll.appBot === undefined && authorLogin(item.author).endsWith('[bot]');
-  readyComments(repo, issues, skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), { labelled, trusted, appPending, ready }, poll);
+  readyComments(repo, issues, skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), { labelled, trusted, appPending, ready, deliver: cfg.flow.defaultTemplate === 'builtin/deliver', flow: cfg.flow, labels: names }, poll);
   for (const { number, reason } of skipped) {
     // An area's room (it waits for room under area ...) holds no scheduled run, which counts in no area: its issue is read again at the next read.
     if (reason === `it waits for ${limit.waits}`) waiting(true);
@@ -249,7 +250,21 @@ function bodyToOwner(repo: string, n: number, item: Post, ready: string, queued:
 // that author may be the App's bot (appPending): it is read again on the next poll, its labels kept.
 // ready-comments.json keeps the versions commented on across restarts; a labelled read drops the issues it no longer lists. A failed
 // comment is tried again on the next read; an unreadable file starts over, so each failing issue gets its comment again.
-function readyComments(repo: string, issues: { number: number; body: string; queued?: number }[], failing: { number: number; problems: string[] }[], { labelled, trusted, appPending, ready }: { labelled: boolean; trusted: (post: Post) => boolean; appPending: (post: Post) => boolean; ready: string }, poll: Poll) {
+function readyComments(
+  repo: string,
+  issues: { number: number; body: string; queued?: number }[],
+  failing: { number: number; problems: string[] }[],
+  { labelled, trusted, appPending, ready, deliver, flow, labels }: {
+    labelled: boolean;
+    trusted: (post: Post) => boolean;
+    appPending: (post: Post) => boolean;
+    ready: string;
+    deliver: boolean;
+    flow: Config['flow'];
+    labels: Config['labels'];
+  },
+  poll: Poll,
+) {
   let all: Record<string, Record<string, string>> = {};
   try {
     const kept = readJson<unknown>(READY_COMMENTS, {});
@@ -258,7 +273,8 @@ function readyComments(repo: string, issues: { number: number; body: string; que
   const mine = Object.fromEntries(Object.entries(all[repo.toLowerCase()] ?? {}).filter(([n]) => !labelled || issues.some((i) => String(i.number) === n)));
   for (const { number, problems } of failing) {
     const issue = issues.find((i) => i.number === number);
-    const hash = createHash('sha256').update(issue?.body ?? '').digest('hex');
+    const body = issue?.body ?? '';
+    const hash = createHash('sha256').update(body).digest('hex');
     if (mine[number] === hash) continue;
     const text = `No CedarLoom worker starts for this issue yet: its body fails the ready check.\n\n${fenced(problems.join('\n'))}\n\nEdit the body to fix them, and the watcher checks it again on its next ready read.`;
     try {
@@ -273,6 +289,20 @@ function readyComments(repo: string, issues: { number: number; body: string; que
         continue;
       }
       trackerOf(repo).comment(repo, number, agentPost(text));
+      if (deliver) {
+        const route = routeDeliverIssue({ body, risk: issueRisk(body) }, { flow, labels });
+        if (route.action === 'send-back') {
+          const refKey = `${repo.toLowerCase()} ${route.addLabel.toLowerCase()}`;
+          if (!poll.readyLabelled.has(refKey)) {
+            try { trackerOf(repo).createLabel(repo, { name: route.addLabel, description: 'Sent back for refinement after failing the ready check', color: 'ededed' }); } catch (e) {
+              if (!/already exists/.test(String((e as { stderr?: string }).stderr ?? ''))) throw e;
+            }
+            poll.readyLabelled.add(refKey);
+          }
+          addLabel(repo, number, route.addLabel);
+          if (issue?.queued === undefined) dropLabel(repo, number, route.dropLabel);
+        }
+      }
       mine[number] = hash;
     } catch (e) { note(poll, `${key(repo, number)} ready check`, `comment failed: ${message(e)}`, 'warn'); }
   }

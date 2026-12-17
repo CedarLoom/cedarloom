@@ -30,7 +30,7 @@ function multiVendorReviewTemplate() {
         role: 'review',
         targets: [
           { agent: 'claude', model: 'opus', effort: 'high' },
-          { agent: 'codex', model: 'gpt-6.3-astra', effort: 'high' },
+          { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' },
           { agent: 'antigravity', model: 'gemini-4-neon-high' },
         ],
         transitions: { ok: 'review-merge', fail: 'failed' },
@@ -123,7 +123,7 @@ test('flow-fanout: runs each agent/model target in its own isolated workspace an
         results.map((r) => [r.agent, r.model, r.effort ?? null, r.status]),
         [
           ['claude', 'opus', 'high', 'ok'],
-          ['codex', 'gpt-6.3-astra', 'high', 'ok'],
+          ['codex', 'gpt-6.2-sol', 'high', 'ok'],
           ['antigravity', 'gemini-4-neon-high', null, 'ok'],
         ],
       );

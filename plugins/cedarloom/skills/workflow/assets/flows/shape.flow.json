@@ -9,8 +9,8 @@
     {"id": "refine", "kind": "agent", "writeAccess": "read-only", "role": "triage", "modelRole": "shape", "skill": "refine", "transitions": {"ok": "ready-check", "fail": "failed"}},
     {"id": "ready-check", "kind": "script", "writeAccess": "read-only", "scriptId": "ready-check", "transitions": {"ok": "approve", "rejected": "needs-refinement", "fail": "failed"}},
     {"id": "approve", "kind": "gate", "writeAccess": "read-only", "role": "gate", "gateKind": "owner", "transitions": {"approved": "file", "rejected": "stopped"}},
-    {"id": "file", "kind": "agent", "writeAccess": "read-only", "role": "triage", "modelRole": "shape", "skill": "backlog", "transitions": {"ok": "done", "fail": "failed"}},
-    {"id": "done", "kind": "terminal", "writeAccess": "read-only", "outcome": "proposals-only"},
+    {"id": "file", "kind": "agent", "writeAccess": "read-only", "role": "triage", "modelRole": "shape", "skill": "assistant", "prompt": "File the approved ready issue with cedarloom issue new after owner approval.", "transitions": {"ok": "done", "fail": "failed"}},
+    {"id": "done", "kind": "terminal", "writeAccess": "read-only", "outcome": "done"},
     {"id": "needs-refinement", "kind": "terminal", "writeAccess": "read-only", "outcome": "escalated"},
     {"id": "stopped", "kind": "terminal", "writeAccess": "read-only", "outcome": "stopped"},
     {"id": "failed", "kind": "terminal", "writeAccess": "read-only", "outcome": "failed"}

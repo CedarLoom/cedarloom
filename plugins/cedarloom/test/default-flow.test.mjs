@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { BUILTIN_TEMPLATES, FLOW, validateFlowTemplate } from '../core/flow.mts';
+import { executeFlow } from '../core/flow-exec.mts';
 import { compileFlow, routeDeliverIssue } from '../core/flow-plan.mts';
 
 const TERMINALS = ['merged', 'stopped', 'failed', 'escalated'];
@@ -110,7 +111,7 @@ test('default flow: a template only tightens the config and must keep its plan u
   assert.throws(() => compileFlow(ungated, FLOW, 'routine'), /dominance \(routine\)/);
 });
 
-test('deliver flow: an issue failing the ready check goes back with the refinement label, and a passing routine issue skips shape', () => {
+test('deliver flow: an issue failing the ready check goes back with the refinement label, and a passing routine issue skips shape', async () => {
   const unreadyBody = [
     '**Goal:** Add a feature.',
     '',
@@ -135,7 +136,7 @@ test('deliver flow: an issue failing the ready check goes back with the refineme
   assert.equal(customBack.addLabel, 'refine-me');
   assert.equal(customBack.dropLabel, 'ready-custom');
 
-  // A routine issue that passes the ready check compiles builtin/deliver and skips shape (spec).
+  // A routine issue that passes the ready check compiles builtin/deliver and skips shape (spec) during execution too.
   const readyBody = [
     '**Goal:** Add per-step model validation for starter flows.',
     '',
@@ -156,10 +157,28 @@ test('deliver flow: an issue failing the ready check goes back with the refineme
   assert.deepEqual(routineGraph['ready-check'], { ok: 'classify', rejected: 'needs-refinement', fail: 'failed' });
   assert.equal(routineGraph.classify.ok, 'build');
 
-  // A critical issue passing the ready check keeps the spec step.
+  const runSteps = async (plan) => {
+    const executed = [];
+    const res = await executeFlow(plan, {
+      runStep: async ({ step }) => {
+        executed.push(step.id);
+        if (step.kind === 'gate' || step.role === 'review' || step.role === 'securityReview') return { outcome: 'approved' };
+        return { outcome: 'ok' };
+      },
+    });
+    return { executed, terminalOutcome: res.terminalOutcome };
+  };
+  const routineExec = await runSteps(routineDeliver.plan);
+  assert.equal(routineExec.terminalOutcome, 'merged');
+  assert.deepEqual(routineExec.executed, ['ready-check', 'classify', 'build', 'stale', 'review', 'stale-again', 'gate', 'merge']);
+
+  // A critical issue passing the ready check runs both spec and security during execution.
   const criticalDeliver = routeDeliverIssue({ body: readyBody.replace('**Risk:** routine', '**Risk:** critical'), risk: 'critical' });
   assert.equal(criticalDeliver.action, 'deliver');
   assert.equal(criticalDeliver.skipsShape, false);
   assert.equal(criticalDeliver.plan.steps.some((s) => s.id === 'spec'), true);
   assert.equal(graph(criticalDeliver.plan).classify.ok, 'spec');
+  const criticalExec = await runSteps(criticalDeliver.plan);
+  assert.equal(criticalExec.terminalOutcome, 'merged');
+  assert.deepEqual(criticalExec.executed, ['ready-check', 'classify', 'spec', 'build', 'stale', 'review', 'security', 'stale-again', 'gate', 'merge']);
 });

@@ -48,6 +48,7 @@ case "$*" in
   "issue list -R o/hi"*) cat '${join(root, 'issues-hi.json')}' 2>/dev/null || printf '%s\\n' '[${issue(2, [], '2026-11-01T00:00:00Z')}]' ;;
   "issue list -R o/lo"*) printf '%s\\n' '[${issue(1, ['cl:p1'], '2026-10-01T00:00:00Z')}]' ;;
   "issue comment"*) printf '%s\\n%s\\n' "$*" "$in" >> '${join(root, 'comments')}' ;;
+  "label create "* | "api -X POST repos/o/"*"/labels"* | "api -X DELETE repos/o/"*"/labels/"*) printf '%s\\n' "$*" >> '${join(root, 'labels.log')}' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
   *timeline*) echo '{"event":"labeled","label":"cl:ready-for-agent","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
   *repos/o/lo/dependabot/alerts*) printf 'HTTP/2.0 200 OK\\r\\n\\r\\n1\\n'; cat '${join(root, 'alerts-lo.json')}' 2>/dev/null ;;
@@ -196,6 +197,18 @@ test('watcher ready comment: an issue whose body fails the ready check waits wit
     run();
     assert.equal(posts().length, 2);
     assert.ok(posts()[1].includes('```text\ndone: 0 items, not 1 to 4\n```'), posts()[1]);
+
+    // Under builtin/deliver, a failing ready issue is sent back with cl:needs-refinement and cl:ready-for-agent dropped.
+    const labelsLog = join(root, 'labels.log');
+    rmSync(labelsLog, { force: true });
+    writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, flow: { defaultTemplate: 'builtin/deliver' }, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { path: join(root, 'hi') }, 'o/lo': { enabled: false } } } }));
+    body('**Size:** XL\n');
+    run();
+    const labelCalls = readFileSync(labelsLog, 'utf8');
+    assert.match(labelCalls, /^label create cl:needs-refinement -R o\/hi\b/m);
+    assert.match(labelCalls, /^api -X POST repos\/o\/hi\/issues\/2\/labels -f labels\[\]=cl:needs-refinement$/m);
+    assert.match(labelCalls, /^api -X DELETE repos\/o\/hi\/issues\/2\/labels\/cl%3Aready-for-agent$/m);
+    rmSync(labelsLog, { force: true });
   } finally { rmSync(join(root, 'issues-hi.json')); rmSync(comments, { force: true }); }
 });
 

@@ -80,10 +80,10 @@ export function compileFlow(template: FlowTemplate, flow: Flow, risk: Risk): Flo
   };
 }
 
-export type DeliverRoute =
+type DeliverRoute =
   | {
       action: 'send-back';
-      template: 'builtin/deliver';
+      template: string;
       terminal: string;
       addLabel: string;
       dropLabel: string;
@@ -91,10 +91,18 @@ export type DeliverRoute =
     }
   | {
       action: 'deliver';
-      template: 'builtin/deliver';
+      template: string;
       skipsShape: boolean;
       plan: FlowPlan;
     };
+
+function hasShapeStep(steps: readonly FlowStep[]): boolean {
+  for (const s of steps) {
+    if (s.role === 'spec' || (s.kind === 'agent' && s.modelRole === 'shape')) return true;
+    if (s.kind === 'parallel' && s.branches.some((b) => hasShapeStep(b.steps))) return true;
+  }
+  return false;
+}
 
 export function loadBuiltinFlow(id: string): FlowTemplate {
   if (!BUILTIN_TEMPLATES.includes(id)) throw new FlowValidationError(`unknown builtin flow template: ${id}`);
@@ -120,9 +128,12 @@ export function routeDeliverIssue(
   if (problems.length > 0) {
     const labels = opts.labels ?? LABELS;
     const stop = nextStep(template, template.entry, 'rejected');
+    if (stop.kind !== 'terminal') {
+      throw new FlowValidationError(`deliver template ${template.id}: ${template.entry}.rejected must target a terminal step, got ${stop.id}`);
+    }
     return {
       action: 'send-back',
-      template: 'builtin/deliver',
+      template: template.id,
       terminal: stop.id,
       addLabel: labels.refinement,
       dropLabel: labels.ready,
@@ -130,11 +141,10 @@ export function routeDeliverIssue(
     };
   }
   const plan = compileFlow(template, opts.flow ?? FLOW, issue.risk);
-  const skipsShape = !plan.steps.some((s) => s.role === 'spec' || (s.kind === 'agent' && s.modelRole === 'shape'));
   return {
     action: 'deliver',
-    template: 'builtin/deliver',
-    skipsShape,
+    template: template.id,
+    skipsShape: !hasShapeStep(plan.steps),
     plan,
   };
 }

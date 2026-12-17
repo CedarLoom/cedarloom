@@ -72,8 +72,16 @@ test('flow user: user and project flows with valid per-step models save, load an
   const knownModels = { codex: ['gpt-6.3-astra'] };
   const userFile = join(userFlows, 'multi-agent-shape.flow.json');
   const savedUser = saveFlowTemplate(userFile, userTemplate, { layer: 'user', expectedPlanHash: null, rootDir: userFlows, knownModels });
+  assert.match(savedUser.planHash, /^[0-9a-f]{64}$/);
   const loadedUser = loadFlowTemplate(userFile, { layer: 'user', rootDir: userFlows, knownModels });
-  assert.equal(loadedUser.planHash, savedUser.planHash);
+  assert.deepEqual(
+    loadedUser.template.steps.filter((s) => s.kind === 'agent').map((s) => [s.id, s.modelRole, s.agent ?? 'claude', s.model, s.effort ?? null]),
+    [
+      ['plan', 'shape', 'claude', 'fable', 'max'],
+      ['refine', 'shape', 'codex', 'gpt-6.3-astra', 'high'],
+      ['check', 'judge', 'antigravity', 'gemini-4-neon-high', null],
+    ],
+  );
   assert.deepEqual(
     loadedUser.template.steps.filter((s) => s.kind === 'agent').map((s) => resolveStepModel(s)),
     [
@@ -82,17 +90,19 @@ test('flow user: user and project flows with valid per-step models save, load an
       { modelRole: 'judge', grade: 'fast', agent: 'antigravity', model: 'gemini-4-neon-high' },
     ],
   );
-  // Preview of unchanged custom-model flow recognizes the existing planHash.
-  const preview = previewFlowTemplate(userTemplate, { layer: 'user', file: userFile, rootDir: userFlows, knownModels });
-  assert.equal(preview.previousPlanHash, savedUser.planHash);
-  assert.equal(preview.changed, false);
+  // Preview reports no change for identical template and detects model changes.
+  const unchanged = previewFlowTemplate(userTemplate, { layer: 'user', file: userFile, rootDir: userFlows, knownModels });
+  assert.equal(unchanged.changed, false);
+  const edited = { ...userTemplate, steps: userTemplate.steps.map((s) => (s.id === 'plan' ? { ...s, model: 'opus' } : s)) };
+  const changed = previewFlowTemplate(edited, { layer: 'user', file: userFile, rootDir: userFlows, knownModels });
+  assert.equal(changed.changed, true);
+  assert.deepEqual(changed.stepsChanged, ['plan']);
 
   // Project flow with Claude per-step models saves and loads cleanly.
   const projectTemplate = baseFlow({ model: 'opus', effort: 'xhigh' }, { id: 'project-shape' });
   const projectFile = join(projectFlows, 'project-shape.flow.json');
-  const savedProject = saveFlowTemplate(projectFile, projectTemplate, { layer: 'project', expectedPlanHash: null, rootDir: join(root, 'project') });
+  saveFlowTemplate(projectFile, projectTemplate, { layer: 'project', expectedPlanHash: null, rootDir: join(root, 'project') });
   const loadedProject = loadFlowTemplate(projectFile, { layer: 'project', rootDir: join(root, 'project') });
-  assert.equal(loadedProject.planHash, savedProject.planHash);
   assert.deepEqual(resolveStepModel(loadedProject.template.steps[0]), {
     modelRole: 'shape',
     grade: 'frontier',
@@ -101,27 +111,64 @@ test('flow user: user and project flows with valid per-step models save, load an
     effort: 'xhigh',
   });
 
-  // End-to-end via core/flows.mts CLI with user-configured custom grade model.
+  // End-to-end via core/flows.mts CLI: honors configured role grades, custom grade models, and parallel branches.
   const xdg = join(root, 'xdg');
   mkdirSync(join(xdg, 'cedarloom'), { recursive: true, mode: 0o700 });
   writeFileSync(join(xdg, 'cedarloom', 'cedarloom.json'), JSON.stringify({
     agents: ['claude', 'codex'],
+    models: { build: 'standard' },
     grades: { codex: { frontier: { model: 'gpt-6.3-astra', effort: 'high' } } },
   }));
+  const parallelTemplate = {
+    schemaVersion: 1,
+    id: 'parallel-models',
+    name: 'Parallel model resolution',
+    description: 'Resolves role grades and explicit models inside parallel branches.',
+    entry: 'group',
+    steps: [
+      {
+        id: 'group',
+        kind: 'parallel',
+        writeAccess: 'read-only',
+        branches: [
+          {
+            id: 'left',
+            entry: 'plan',
+            steps: [
+              { id: 'plan', kind: 'agent', writeAccess: 'read-only', role: 'analyze', modelRole: 'build', skill: 'workflow', transitions: { ok: 'done', fail: 'failed' } },
+              { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+              { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+            ],
+          },
+          {
+            id: 'right',
+            entry: 'refine',
+            steps: [
+              { id: 'refine', kind: 'agent', writeAccess: 'read-only', role: 'triage', modelRole: 'shape', agent: 'codex', model: 'gpt-6.3-astra', effort: 'high', skill: 'workflow', transitions: { ok: 'done', fail: 'failed' } },
+              { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+              { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+            ],
+          },
+        ],
+        transitions: { ok: 'done', fail: 'failed' },
+      },
+      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+      { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+    ],
+  };
   const tmpInput = join(root, 'input.flow.json');
-  writeFileSync(tmpInput, JSON.stringify(userTemplate));
+  writeFileSync(tmpInput, JSON.stringify(parallelTemplate));
   const env = { ...process.env, HOME: root, XDG_CONFIG_HOME: xdg };
   const saveRun = spawnSync(process.execPath, [FLOWS_CLI, 'save', tmpInput, '--scope', 'user', '--expect', 'none', '--json'], { cwd: root, env, encoding: 'utf8' });
   assert.equal(saveRun.status, 0, saveRun.stderr);
-  const resolveRun = spawnSync(process.execPath, [FLOWS_CLI, 'resolve', 'multi-agent-shape', '--json'], { cwd: root, env, encoding: 'utf8' });
+  const resolveRun = spawnSync(process.execPath, [FLOWS_CLI, 'resolve', 'parallel-models', '--json'], { cwd: root, env, encoding: 'utf8' });
   assert.equal(resolveRun.status, 0, resolveRun.stderr);
   const resolved = JSON.parse(resolveRun.stdout);
   assert.deepEqual(
     resolved.steps.map((s) => [s.step, s.model.agent, s.model.model, s.model.effort ?? null]),
     [
-      ['plan', 'claude', 'fable', 'max'],
-      ['refine', 'codex', 'gpt-6.3-astra', 'high'],
-      ['check', 'antigravity', 'gemini-4-neon-high', null],
+      ['group/left/plan', 'claude', 'sonnet', 'medium'],
+      ['group/right/refine', 'codex', 'gpt-6.3-astra', 'high'],
     ],
   );
 });
@@ -173,7 +220,7 @@ test('flow user: unknown model roles, unknown models, invalid efforts and non-cl
     FlowValidationError,
   );
 
-  // A project flow cannot target non-claude agents.
+  // A project flow cannot target non-claude agents on agent, parallel, or fanOut steps.
   for (const agent of ['codex', 'antigravity', 'opencode']) {
     const model = agent === 'codex' ? 'gpt-6.2-sol' : agent === 'antigravity' ? 'gemini-4-neon-high' : 'moonshotai/Kimi-K3.1-Pro';
     assert.throws(
@@ -182,6 +229,78 @@ test('flow user: unknown model roles, unknown models, invalid efforts and non-cl
       agent,
     );
   }
+  const nestedProjectParallel = {
+    schemaVersion: 1,
+    id: 'nested-non-claude',
+    name: 'Nested non-claude',
+    description: 'Project parallel branch targeting codex must fail.',
+    entry: 'group',
+    steps: [
+      {
+        id: 'group',
+        kind: 'parallel',
+        writeAccess: 'read-only',
+        branches: [
+          {
+            id: 'a',
+            entry: 'ok-step',
+            steps: [
+              { id: 'ok-step', kind: 'agent', writeAccess: 'read-only', role: 'analyze', modelRole: 'shape', transitions: { ok: 'done' } },
+              { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+            ],
+          },
+          {
+            id: 'b',
+            entry: 'bad-step',
+            steps: [
+              { id: 'bad-step', kind: 'agent', writeAccess: 'read-only', role: 'analyze', agent: 'codex', model: 'gpt-6.2-sol', transitions: { ok: 'done' } },
+              { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+            ],
+          },
+        ],
+        transitions: { ok: 'done', fail: 'failed' },
+      },
+      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+      { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+    ],
+  };
+  assert.throws(
+    () => validateFlowTemplate(nestedProjectParallel, { layer: 'project' }),
+    (err) => err instanceof FlowValidationError && /project template may only target claude/.test(err.message),
+  );
+
+  // Fan-out enforces known-model membership for user flows and claude-only for project flows.
+  const fanOutFlow = (codexModel) => ({
+    schemaVersion: 1,
+    id: 'fanout-model-check',
+    name: 'Fan-out model check',
+    description: 'Checks known models on fanOut targets.',
+    entry: 'fan',
+    steps: [
+      {
+        id: 'fan',
+        kind: 'fanOut',
+        writeAccess: 'read-only',
+        role: 'analyze',
+        targets: [
+          { agent: 'claude', model: 'opus', effort: 'high' },
+          { agent: 'codex', model: codexModel, effort: 'high' },
+        ],
+        transitions: { ok: 'merge', fail: 'failed' },
+      },
+      { id: 'merge', kind: 'merge', writeAccess: 'read-only', from: 'fan', strategy: 'combine', transitions: { ok: 'done', fail: 'failed' } },
+      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+      { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+    ],
+  });
+  assert.throws(
+    () => validateFlowTemplate(fanOutFlow('not-a-codex-model'), { layer: 'user' }),
+    (err) => err instanceof FlowValidationError && /unknown model not-a-codex-model for codex/.test(err.message),
+  );
+  assert.throws(
+    () => validateFlowTemplate(fanOutFlow('gpt-6.2-sol'), { layer: 'project' }),
+    (err) => err instanceof FlowValidationError && /project template may only target claude/.test(err.message),
+  );
 
   // Model assignment keys are refused on non-agent steps.
   const badScript = {

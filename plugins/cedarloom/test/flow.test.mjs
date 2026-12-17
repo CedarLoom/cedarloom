@@ -782,7 +782,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
           writeAccess: 'read-only',
           targets: [
             { agent: 'claude', model: 'opus', effort: 'high' },
-            { agent: 'codex', model: 'gpt-6.3-astra', effort: 'high' },
+            { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' },
           ],
           transitions: { ok: 'm' },
         },
@@ -809,7 +809,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
           role: 'build',
           targets: [
             { agent: 'claude', model: 'opus' },
-            { agent: 'codex', model: 'gpt-6.3-astra' },
+            { agent: 'codex', model: 'gpt-6.2-sol' },
           ],
           transitions: { ok: 'm' },
         },
@@ -1007,7 +1007,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
         role: 'review',
         targets: [
           { agent: 'claude', model: 'opus', effort: 'high' },
-          { agent: 'codex', model: 'gpt-6.3-astra', effort: 'high' },
+          { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' },
           { agent: 'antigravity', model: 'gemini-4-neon-high' },
         ],
         transitions: { ok: 'rev-merge' },
@@ -1110,7 +1110,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
           role: 'review',
           targets: [
             { agent: 'claude', model: 'opus', effort: 'high' },
-            { agent: 'codex', model: 'gpt-6.3-astra', effort: 'high' },
+            { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' },
           ],
           transitions: { ok: 'build' },
         },
@@ -1139,7 +1139,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
           role: 'review',
           targets: [
             { agent: 'claude', model: 'opus', effort: 'high' },
-            { agent: 'codex', model: 'gpt-6.3-astra', effort: 'high' },
+            { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' },
           ],
           transitions: { ok: 'rev-merge', fail: 'rev-merge' },
         },
@@ -1234,7 +1234,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
           writeAccess: 'read-only',
           targets: [
             { agent: 'claude', model: 'opus' },
-            { agent: 'codex', model: 'gpt-6.3-astra' },
+            { agent: 'codex', model: 'gpt-6.2-sol' },
           ],
           transitions: { findings: 'done' },
         },
@@ -1294,7 +1294,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
           role: 'review',
           targets: [
             { agent: 'claude', model: 'opus', effort: 'high' },
-            { agent: 'codex', model: 'gpt-6.3-astra', effort: 'high' },
+            { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' },
           ],
           transitions: { ok: 'rev-merge', fail: 'failed' },
         },
@@ -1334,7 +1334,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
           role: 'review',
           targets: [
             { agent: 'claude', model: 'opus', effort: 'high' },
-            { agent: 'codex', model: 'gpt-6.3-astra', effort: 'high' },
+            { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' },
           ],
           transitions: { ok: 'build2', fail: 'failed' },
         },
@@ -1367,7 +1367,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
           role: 'review',
           targets: [
             { agent: 'claude', model: 'opus', effort: 'high' },
-            { agent: 'codex', model: 'gpt-6.3-astra', effort: 'high' },
+            { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' },
           ],
           transitions: { ok: 'par', fail: 'failed' },
         },
@@ -1491,7 +1491,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
         role: 'review',
         targets: [
           { agent: 'claude', model: 'opus', effort: 'high' },
-          { agent: 'codex', model: 'gpt-6.3-astra', effort: 'high' },
+          { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' },
         ],
         transitions: { ok: `d${i}`, fail: 'failed' },
       },

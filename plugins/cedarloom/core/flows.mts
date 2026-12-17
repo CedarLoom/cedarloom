@@ -17,11 +17,12 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { GRADES, projectFolder, resolveConfig } from './config.mts';
-import { type Flow, type FlowLayer, type FlowTemplate, type KnownModelsByAgent, loadFlowTemplate, MAX_FLOW_BYTES, planHashOf, previewFlowTemplate, resolveStepModel, saveFlowTemplate, validateFlowTemplate } from './flow.mts';
+import { type Flow, type FlowLayer, type FlowStep, type FlowTemplate, type ValidateFlowOptions, loadFlowTemplate, MAX_FLOW_BYTES, planHashOf, previewFlowTemplate, resolveStepModel, saveFlowTemplate, validateFlowTemplate } from './flow.mts';
 import { gitProgram, hookFreeGit } from './git.mts';
 import { help } from './help.mts';
 import { resolveStepSkill } from './skill-resolve.mts';
 import { userFolder } from './state.mts';
+import { openRoutes } from '../providers/model/run.mts';
 import { escaped, printableJson } from '../watcher/policy.mjs';
 
 const BUILTIN_FLOWS = fileURLToPath(new URL('../skills/workflow/assets/flows', import.meta.url));
@@ -70,11 +71,22 @@ function templateFiles(w: Where): Found[] {
 }
 
 // User-configured grade models (grades is user-only, so project is null and never touches the git checkout).
-function knownModelsOf(w: Where): KnownModelsByAgent {
+function knownModelsOf(w: Where): NonNullable<ValidateFlowOptions['knownModels']> {
   const grades = resolveConfig({ project: null, skipProject: true, env: w.env }).grades;
   const of = (a: 'codex' | 'antigravity') => [...new Set(GRADES.map((g) => grades[a]?.[g]?.model).filter((m): m is string => Boolean(m)))];
   const oc = [...new Set(GRADES.flatMap((g) => (grades.opencode?.[g] ?? []).map((r) => r.model)))];
   return { codex: of('codex'), antigravity: of('antigravity'), opencode: oc };
+}
+
+function collectAgentSteps(steps: readonly FlowStep[], prefix = ''): Array<{ id: string; step: Extract<FlowStep, { kind: 'agent' }> }> {
+  const out: Array<{ id: string; step: Extract<FlowStep, { kind: 'agent' }> }> = [];
+  for (const s of steps) {
+    if (s.kind === 'agent') out.push({ id: `${prefix}${s.id}`, step: s });
+    else if (s.kind === 'parallel') {
+      for (const b of s.branches) out.push(...collectAgentSteps(b.steps, `${prefix}${s.id}/${b.id}/`));
+    }
+  }
+  return out;
 }
 // The user and local config's flow, the floor a project template may only tighten.
 const floorOf = (w: Where): Flow => resolveConfig({ project: w.project ?? '.', skipProject: true, env: w.env }).flow;
@@ -155,12 +167,31 @@ function main(argv: string[], out: (text: string) => void): number {
     case 'resolve': {
       const f = findFlow(arg as string, w);
       const { template } = load(f, w);
-      const grades = resolveConfig({ project: null, skipProject: true, env: w.env }).grades;
-      const steps = template.steps.flatMap((s) => {
-        if (s.kind !== 'agent') return [];
+      const cfg = resolveConfig({ project: w.project, env: w.env });
+      const roleGrades: Partial<Record<'build' | 'review' | 'verify' | 'light' | 'judge' | 'improve' | 'analyze', 'fast' | 'standard' | 'frontier'>> = {};
+      const roleCandidates: Partial<Record<'build' | 'review' | 'verify' | 'light' | 'judge' | 'improve' | 'analyze', readonly { agent: 'claude' | 'codex' | 'antigravity' | 'opencode'; model: string; effort?: string }[]>> = {};
+      for (const role of ['build', 'light', 'judge', 'improve', 'analyze'] as const) {
+        const entry = cfg.models[role];
+        if (entry.grade) roleGrades[role] = entry.grade;
+        if (entry.candidates.length) roleCandidates[role] = entry.candidates;
+      }
+      const firstReview = cfg.models.review.find((r) => 'candidates' in r);
+      if (firstReview && 'candidates' in firstReview) {
+        if (firstReview.grade) roleGrades.review = firstReview.grade;
+        if (firstReview.candidates.length) roleCandidates.review = firstReview.candidates;
+      }
+      if (cfg.models.verify) {
+        if (cfg.models.verify.grade) roleGrades.verify = cfg.models.verify.grade;
+        if (cfg.models.verify.candidates.length) roleCandidates.verify = cfg.models.verify.candidates;
+      } else {
+        roleCandidates.verify = [cfg.verifier];
+      }
+      let cachedRoutes: Record<string, string | null> | undefined;
+      const routes = (models: string[]) => (cachedRoutes ??= openRoutes([...new Set([...GRADES.flatMap((g) => (cfg.grades.opencode?.[g] ?? []).map((r) => r.model)), ...models])]));
+      const steps = collectAgentSteps(template.steps).map(({ id, step: s }) => {
         const r = resolveStepSkill(s.skill, { ...(w.project === null ? {} : { projectRoot: w.project }), env: w.env });
-        const model = resolveStepModel(s, { grades });
-        return [{ step: s.id, skill: r.skill, layer: r.layer, path: r.path, sha256: r.sha256, model }];
+        const model = resolveStepModel(s, { grades: cfg.grades, roleGrades, roleCandidates, routes });
+        return { step: id, skill: r.skill, layer: r.layer, path: r.path, sha256: r.sha256, model };
       });
       print({ id: f.id, steps }, steps.map((s) => `${s.step}: ${s.skill} (${s.layer}) ${s.path} [${s.model.agent}:${s.model.model}${s.model.effort ? ` ${s.model.effort}` : ''}]`));
       return 0;

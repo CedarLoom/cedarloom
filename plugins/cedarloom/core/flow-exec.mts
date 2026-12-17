@@ -4,9 +4,11 @@ import { tmpdir } from 'node:os';
 import { isAbsolute, join, parse, sep } from 'node:path';
 import {
   BRANCH_SUCCESS_OUTCOMES,
+  FLOW,
   FlowAccessError,
   FlowValidationError,
   nextStep,
+  RISKS,
   TRANSITION_OUTCOMES,
   validateFlowTemplate,
   type AgentFlowStep,
@@ -14,10 +16,12 @@ import {
   type FanOutTarget,
   type FlowBranch,
   type FlowStep,
+  type FlowTemplate,
   type GateFlowStep,
   type MergeFlowStep,
   type MergeStrategy,
   type ParallelFlowStep,
+  type Risk,
   type ScriptFlowStep,
   type StepRole,
   type TerminalOutcome,
@@ -25,6 +29,7 @@ import {
   type ValidateFlowOptions,
   type WriteAccess,
 } from './flow.mts';
+import type { FlowPlan } from './flow-plan.mts';
 import type { Agent } from '../providers/agent/contract.mts';
 
 const TRANSITION_SET = new Set<string>(TRANSITION_OUTCOMES);
@@ -586,13 +591,49 @@ async function runFanOutTargets(
   });
 }
 
-// Executes a validated flow template from entry to a terminal step, supporting parallel groups, fanOut workspaces,
-// merge steps, and bounded worker concurrency.
+function isCompiledFlowPlan(raw: unknown): raw is FlowPlan {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return false;
+  const o = raw as Record<string, unknown>;
+  return o['schemaVersion'] === undefined
+    && typeof o['template'] === 'string'
+    && typeof o['planHash'] === 'string'
+    && typeof o['risk'] === 'string'
+    && (RISKS as readonly string[]).includes(o['risk'])
+    && typeof o['gate'] === 'object'
+    && o['gate'] !== null
+    && typeof o['entry'] === 'string'
+    && Array.isArray(o['steps']);
+}
+
+function validateExecutableInput(rawTemplate: unknown, validate?: ValidateFlowOptions): FlowTemplate {
+  if (!isCompiledFlowPlan(rawTemplate)) {
+    return validateFlowTemplate(rawTemplate, validate);
+  }
+  const plan = rawTemplate;
+  const risk: Risk = plan.risk;
+  const compiled: FlowTemplate = {
+    schemaVersion: 1,
+    id: plan.template,
+    name: plan.template,
+    description: `Compiled ${plan.template} (${risk})`,
+    entry: plan.entry,
+    steps: plan.steps,
+  };
+  const layer = validate?.layer ?? (plan.template.startsWith('builtin/') ? 'builtin' : 'user');
+  const baseFloor = {
+    followUps: plan.followUps,
+    gates: { ...FLOW.gates, [risk]: plan.gate },
+  };
+  return validateFlowTemplate(compiled, { ...validate, layer, risk, baseFloor });
+}
+
+// Executes a validated flow template or compiled FlowPlan from entry to a terminal step, supporting parallel groups,
+// fanOut workspaces, merge steps, and bounded worker concurrency.
 export async function executeFlow(rawTemplate: unknown, opts: ExecuteFlowOptions): Promise<FlowExecutionResult> {
   if (opts.limiter !== undefined && opts.maxWorkers !== undefined) {
     throw new FlowValidationError('specify either limiter or maxWorkers, not both');
   }
-  const template = validateFlowTemplate(rawTemplate, opts.validate);
+  const template = validateExecutableInput(rawTemplate, opts.validate);
   const limiter = opts.limiter ?? new WorkerLimiter(opts.maxWorkers ?? 16);
   const resources: RunResources = {
     usedWorkspaces: new Set<string>(),

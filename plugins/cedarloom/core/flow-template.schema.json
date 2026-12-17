@@ -119,8 +119,8 @@
         },
         "modelRole": { "$ref": "#/$defs/modelRole" },
         "agent": { "$ref": "#/$defs/agent" },
-        "model": { "type": "string", "minLength": 1, "maxLength": 192 },
-        "effort": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "model": { "type": "string", "minLength": 1, "maxLength": 193, "pattern": "^\\S+$" },
+        "effort": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^\\S+$" },
         "skill": {
           "type": "string",
           "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
