@@ -38,8 +38,8 @@ import { CAPS as DEFAULT_CAPS, measure as usageOf, NAMES, onOf, type Metric } fr
 import { since as sinceOf, within, type Outcome } from './tasks.mts';
 import { type Run } from './schedules.mts';
 import { BYPASS, capDefault, defaultComment, capStopped, labelComment, NO_TRY, OUT_OF_TIME, POLL, questionComment, QUICK_MINUTES, ownerFiles, pace, workerEnd, type Budget, type Pr } from './watch.mts';
-import { acquireClaim, activeClaims, effectiveClaimKeys, listRuns, releaseClaim } from '../core/journal.mts';
-import { claimRun, isTakeRun } from './run-journal.mts';
+import { acquireClaim, activeClaims, appendEvent, effectiveClaimKeys, listRuns, readJournal, reduceRun, releaseClaim } from '../core/journal.mts';
+import { claimRun, gateRun, isTakeRun, unsandboxed } from './run-journal.mts';
 import { CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserProviders, type Status, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson } from './common.mts';
 import { ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, markStopped, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, SERVER_ERROR, spent, startAll, timesOf } from './starts.mts';
 import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, late, limitEnd, openAfter5xx, prOf, retryOnce, setAside, settle, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
@@ -59,6 +59,7 @@ const START_WAIT = 30_000;
 const CAP_USAGE = 'cap <owner/repo#n> <tokens|x2|unlimited>';
 const QUEUE_USAGE = 'queue add|move|remove <owner/repo#n> [<position>]';
 const TAKE_USAGE = 'take|release <owner/repo#n>';
+const GATE_USAGE = 'gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>]';
 const CANCEL_USAGE = 'cancel <owner/repo#n>';
 const SELF = fileURLToPath(import.meta.url);
 onRateLimit((line) => log(line, 'warn'));
@@ -1657,6 +1658,43 @@ function takeCommand(verb: string, target: string) {
   });
 }
 
+// `gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>]`: the owner resolves the open owner gate of a task, its issue or
+// pull request, in the gate run of its newest build job (run-journal.mts ownerGate), with gate.resolved bound to the gate's head; the
+// watcher merges an approved head while it is the pull request's head. It refuses a task with no open owner gate or no open pull
+// request, a pull request whose head has no open gate (its gate is on an older head), a --head that is not the gate's, and any listed
+// worker that ran outside a sandbox: such a worker could write the run journal, so an approval would not be the owner's alone.
+export function gateCommand(args: string[]) {
+  const usage = new Error(`usage: cedarloom.mts ${GATE_USAGE}`);
+  const [verb = '', target = '', ...rest] = args;
+  const [, repo = '', n = ''] = ENTRY.exec(target) ?? [];
+  if (!repo || (verb !== 'approve' && verb !== 'reject')) throw usage;
+  const options = new Map<string, string>();
+  for (let i = 0; i < rest.length; i += 2) {
+    const [k = '', v] = [rest[i], rest[i + 1]];
+    if (!['--head', '--reason'].includes(k) || v === undefined || options.has(k)) throw usage;
+    options.set(k, v);
+  }
+  const asked = options.get('--head')?.toLowerCase();
+  if (asked !== undefined && !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(asked)) throw new Error(`${target}: --head takes a full commit hash, not ${escaped(asked)}`);
+  const key = `${repo}#${n}`.toLowerCase();
+  const jobs = readJobs().jobs;
+  const built = jobs.filter((j) => !j.followUp && !j.regenerate && !j.schedule && j.pr !== undefined && keysOf(j, jobs).includes(key)).at(-1);
+  const run = built ? reduceRun(gateRun(built.job), readJournal(gateRun(built.job)).events) : null;
+  const owners = Object.values(run?.gates ?? {}).filter((g) => g.kind === 'owner' && g.status === 'open');
+  if (!built?.pr || !run || !owners.length) throw new Error(`${target}: no open owner gate`);
+  const outside = unsandboxed(jobs);
+  if (outside) throw new Error(`${target}: ${outside}, so its run journal is not yours alone: merge it yourself`);
+  const pr = repositoryOf(repo).pullRequest(repo, built.pr);
+  if (pr.state !== 'OPEN') throw new Error(`${target}: pull request #${built.pr} is ${pr.state.toLowerCase()}`);
+  const gate = owners.find((g) => g.headSha === pr.headRefOid);
+  if (!gate) throw new Error(`${target}: its gate is on ${owners.map((g) => g.headSha).join(', ')}, an older head than ${pr.headRefOid}`);
+  if (asked !== undefined && asked !== gate.headSha) throw new Error(`${target}: --head ${asked} is not the head of its gate, ${gate.headSha}`);
+  const decision = verb === 'approve' ? 'approved' : 'rejected';
+  const reason = options.get('--reason');
+  appendEvent(run.runId, { event: 'gate.resolved', gateId: gate.gateId, decision, actor: 'owner', authenticated: true, headSha: gate.headSha, ...(reason === undefined ? {} : { reason }) });
+  return { task: target, pr: built.pr, head: gate.headSha, decision };
+}
+
 const isCancellable = (j: Job) => !j.closed && !j.handled && !j.stopped && !j.outOfTime && !j.ended && !j.stuck;
 
 // `cancel <owner/repo#n>`: ends one task's running or waiting watcher job (including one waiting on a usage limit or set aside)
@@ -1799,7 +1837,7 @@ function clones(input: string): Record<string, { clone: string; cloned: boolean 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
 if (isMain()) {
   const [command = '', ...rest] = process.argv.slice(2);
-  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | ${CAP_USAGE} | ${QUEUE_USAGE} | ${TAKE_USAGE} | ${CANCEL_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | clean [--dry-run]`);
+  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | ${CAP_USAGE} | ${QUEUE_USAGE} | ${TAKE_USAGE} | ${GATE_USAGE} | ${CANCEL_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | clean [--dry-run]`);
   // The log level start passes on to the supervisor and the supervisor to the watcher; without one, the user config's watch.logLevel.
   const level = () => {
     if (!rest.length) return loader([]).watch.logLevel;
@@ -1815,6 +1853,7 @@ if (isMain()) {
     else if (command === 'cap' && rest.length === 2) console.log(JSON.stringify(capCommand(rest[0] ?? '', rest[1] ?? '')));
     else if (command === 'queue') console.log(JSON.stringify(queueCommand(rest)));
     else if ((command === 'take' || command === 'release') && rest.length === 1) console.log(JSON.stringify(takeCommand(command, rest[0] ?? '')));
+    else if (command === 'gate') console.log(JSON.stringify(gateCommand(rest)));
     else if (command === 'cancel' && rest.length === 1) console.log(JSON.stringify(cancelCommand(rest[0] ?? '')));
     else if (command === 'logs') console.log(JSON.stringify(logs(rest)));
     else if (command === 'resources' && rest.length === 2 && rest[0] === '--since') console.log(JSON.stringify({ ...resources(), past: pastReadings(RESOURCES, sinceOf(rest[1] ?? '')) }));

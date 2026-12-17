@@ -51,7 +51,7 @@ test('watcher usage limit: a follow-up that stopped at the claude limit pauses c
   // The new run names the CedarLoom version of the watcher that started it.
   const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const { begun, waited, ...rest } = job;
-  assert.deepEqual([rest, more], [{ job: 'new', sessionProvider: provider, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started, agent: 'antigravity', model: 'gemini-3-pro-high', role, first: 'old', worktree: '/w/new', version }, []]);
+  assert.deepEqual([rest, more], [{ job: 'new', sessionProvider: provider, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started, agent: 'antigravity', model: 'gemini-3-pro-high', role, first: 'old', sandbox: 'none', worktree: '/w/new', version }, []]);
   // Its limit wait began and ended in this poll, at its continue, where the new run's time starts.
   const during = (time) => Date.parse(time) >= before && Date.parse(time) <= after;
   assert.deepEqual(waited.map((w) => [w.cause, during(w.from), during(w.to)]), [['limit', true, true]]);

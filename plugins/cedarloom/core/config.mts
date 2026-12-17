@@ -138,8 +138,6 @@ const MODES = ['here', 'away'];
 // ownerAsk at its top level takes only bypass, which overrides every repository's level (watch entries and project configs take the others).
 const USER_KEYS = ['$schema', 'models', 'monitor', 'repos', 'rules', 'ownerAsk', 'kaizen', ...REPO_SETTINGS, ...USER_ONLY];
 const REPO_KEYS = ['models', 'rules', ...REPO_SETTINGS];
-// The keys the user config refuses, each with the key to set instead; the loader never reads them.
-const REPLACED = { runtime: 'session', hosts: 'agents', pluginHost: 'pluginAgent' };
 // The project config holds only these keys; priority, ownerAsk and limits, its repository's watcher limits, only there, as the user
 // config's watch entry sets them on this machine. Which layer may set which step at a flow point is POINTS' (core/flow.mts).
 const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'extensions', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
@@ -449,7 +447,6 @@ function candidateErrors(value: unknown, path: string, inProject: boolean, ignor
     const { size, bench, ...rest } = given;
     const entry = sized ? rest : given;
     if (sized) found.push(...sizeErrors(size, bench, at));
-    if (Object.hasOwn(entry, 'host')) { found.push(`${at}.host: unknown key, set agent instead`); continue; }
     const agent = entry['agent'];
     const unknown = refusal('agent', agent);
     if (unknown) { found.push(`${at}.${unknown}`); continue; }
@@ -463,7 +460,6 @@ function candidateErrors(value: unknown, path: string, inProject: boolean, ignor
 // The errors of a single candidate object at path (fableFallback).
 function singleCandidateErrors(value: unknown, path: string, inProject: boolean, ignored?: string[]): string[] {
   if (!isObject(value)) return [`${path}: must be "wait" or a candidate { agent, model, effort }`];
-  if (Object.hasOwn(value, 'host')) return [`${path}.host: unknown key, set agent instead`];
   const agent = value['agent'];
   const unknown = refusal('agent', agent);
   if (unknown) return [`${path}.${unknown}`];
@@ -951,7 +947,7 @@ function watchEntryErrors(entry: unknown, path: string, allowed: string[], sandb
 // watch.repos keyed by owner/repo, and the watch.paused list.
 function userErrors(doc: unknown): string[] {
   if (!isObject(doc)) return ['must be a JSON object'];
-  const found = entries(doc).filter(([k]) => !USER_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, ${Object.hasOwn(REPLACED, k) ? `set ${REPLACED[k as keyof typeof REPLACED]} instead` : `expected one of ${USER_KEYS.join(', ')}`}`);
+  const found = entries(doc).filter(([k]) => !USER_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, expected one of ${USER_KEYS.join(', ')}`);
   if (doc['models'] !== undefined) found.push(...modelErrors(doc['models'], 'models'));
   if (doc['grades'] !== undefined) found.push(...gradeErrors(doc['grades'], 'grades'));
   if (doc['agents'] !== undefined) found.push(...agentsErrors(doc['agents'], 'agents'));
@@ -2338,7 +2334,7 @@ const REPOSITORY = REPO_NAME;
 // in cedarloom.schema.json, which $defs.project holds whole. Each key's own form is the user and local config's: never narrower than
 // the loader's checks, it leaves some to them (a model and effort per agent, a scorer's name), and a write the form takes may still be
 // refused. Defaults come from the loader's resolved defaults.
-function configSchema(): Schema {
+export function configSchema(): Schema {
   const d = resolveConfig({ project: null, skipUser: true });
   const project = JSON.parse(readFileSync(fileURLToPath(new URL('cedarloom.schema.json', import.meta.url)), 'utf8').replaceAll('"#/$defs/', '"#/$defs/project/$defs/')) as { properties: Record<string, Schema> } & Schema;
   const grade: Schema = { enum: [...GRADES], description: `a grade: ${GRADES.join(', ')}` };

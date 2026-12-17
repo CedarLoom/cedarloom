@@ -455,6 +455,17 @@ test('watch: follow-up cap of 2: two trusted follow-up comments reach the safety
   assert.equal(decide(pr(), ctx({ texts: [bot] })).action, 'follow-up');
 });
 
+test('watch: gate approve label: an owner gate approved at the head takes a cl:needs-human pull request on to its merge; another head stays the owner\'s', () => {
+  const owned = pr({ labels: [{ name: 'cl:needs-human' }] });
+  assert.equal(decide(owned, ctx({ approved: (head) => head === HEAD })).action, 'merge');
+  assert.equal(decide(owned, ctx({ approved: () => false })).action, 'skip');
+  // It lifts the label's hold alone: a review bot text no follow-up fixes still goes to the owner.
+  const bot = say('rabbit[bot]', 'NONE', 'Blocking: unchecked input', '2026-12-01T11:30:00Z', 'review', 'CHANGES_REQUESTED');
+  assert.equal(decide(owned, ctx({ texts: [bot], fixBots: () => false, approved: () => true })).action, 'skip');
+  // Unlabelled, the same text goes to the owner.
+  assert.equal(decide(pr(), ctx({ texts: [bot], fixBots: () => false, approved: () => true })).action, 'needs-human');
+});
+
 test('watch: a cl:needs-human pull request gets a follow-up for a red check or a conflict and never merges; the base moving under a green head starts the count again', () => {
   const owned = { labels: [{ name: 'cl:needs-human' }] };
   const main = { defaultHead: { oid: 'd'.repeat(40), state: 'SUCCESS' } };
