@@ -16,7 +16,8 @@
 // or the one candidate named as this script prints it (codex gpt-x high), out of the pick, so the next candidate takes over from a
 // reviewer that could not run while a reviewer on another candidate of that agent keeps it; a reviewer with none left is refused. A
 // candidate whose run ends at its agent's usage limit, as the agent's own error record says (limitOf), is skipped the same way, and the
-// next one runs; so is one whose agent does not offer its model at that moment (unoffered), that candidate alone. One with none left
+// next one runs; so is one whose agent does not offer its model at that moment, as its list of models leaves the model out before the
+// run or the agent refuses it in the run (unoffered), that candidate alone. One with none left
 // after such skips runs no review and blocks nothing. Prints the path of review.txt, then each reviewer's name, its exit code, and its
 // review (else its output) and errors, each skipped candidate with its reason (a limit's reset time), and last one line per reason
 // naming every candidate it skipped. Exit 1 when a reviewer exits non-zero, cannot start or, as an agent candidate, ends without a
@@ -44,7 +45,7 @@ import { agent as providerOf, AGENTS, type Agent } from '../../../providers/agen
 import { RISKS, type Gate, type PointStep, type Risk } from '../../../core/flow.mts';
 import { appendTo, fileList, gitOut, keptOut, runStep, writePoint, type StepVerdict } from '../../../core/point-step.mts';
 import { readAccounts } from '../../../providers/accounts/run.mts';
-import { accountsMap, commandLabel, defaultModel, described, gitEnv, GRADES, pickReviewer, Refused, resolveConfig, rowsOn, SANDBOXED_REVIEW, type Reviewer } from '../../../core/config.mts';
+import { accountsMap, commandLabel, defaultModel, described, gitEnv, GRADES, listedModels, pickReviewer, Refused, resolveConfig, rowsOn, SANDBOXED_REVIEW, type Reviewer } from '../../../core/config.mts';
 import { openRoutes } from '../../../providers/model/run.mts';
 import { help } from '../../../core/help.mts';
 import { REVIEWER, ruleHashOf, verdictOf, VERDICTS, type Findings } from '../../../core/verdict.mts';
@@ -162,7 +163,7 @@ function refusal(risk: Risk, gate: Gate, round: number, blockingFixed: boolean):
 
 // One reviewer to run: its name, its program's name and arguments, and whether review.txt is its stdin (a candidate, with its agent)
 // or not (a command's run line, which reads the file itself).
-type Run = { name: string; command: string; args: string[]; stdin: boolean; agent?: Agent };
+type Run = { name: string; command: string; args: string[]; stdin: boolean; agent?: Agent; model?: string };
 type Ran = { name: string; code: number | string; stdout: string; stderr: string };
 type Pick = Parameters<typeof pickReviewer>;
 
@@ -187,7 +188,7 @@ function plan(r: Reviewer, agent: Agent, grades: Pick[2], skip: string[], read: 
   const c = pickReviewer({ ...r, candidates: left }, agent, own, read, process.env, routes);
   if (c === undefined && (dropOwn || left.length < r.candidates.length)) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')}: no candidate left past --skip ${skip.join(', ')}: no review ran`);
   if (c === null) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')} ${SANDBOXED_REVIEW}: no review ran`);
-  if (c?.run && c.agent !== agent) return { name: described(c), command: c.run[0] as string, args: c.run.slice(1), stdin: true, agent: c.agent };
+  if (c?.run && c.agent !== agent) return { name: described(c), command: c.run[0] as string, args: c.run.slice(1), stdin: true, agent: c.agent, model: c.model };
   return c ? described(c) : `review agent ${defaultModel(agent)}`;
 }
 
@@ -235,7 +236,9 @@ async function main(): Promise<number> {
   const risk = values.risk as Risk;
   // A base that starts with - would be read as an option of git diff.
   if (command !== 'run' || positionals.length !== 3 || !base || base.startsWith('-') || !AGENTS.includes(agent) || !RISKS.includes(risk) || !/^\d{1,2}$/.test(values.round)) throw new Refused(USAGE);
-  const config = resolveConfig({ project: '.', listAgents: true });
+  // Without the check of each model against its agent's list: a review candidate whose model the list leaves out is skipped below, as
+  // one the agent refuses when it runs, and the reviewer goes on with its next candidate.
+  const config = resolveConfig({ project: '.' });
   const refused = refusal(risk, config.flow.gates[risk], Number(values.round), values['blocking-fixed']);
   if (refused) throw new Refused(refused);
   let text: string;
@@ -272,14 +275,19 @@ async function main(): Promise<number> {
   // Each reviewer prints as it ends, so a call stopped later keeps the reviews already done. One whose candidate ends at its usage
   // limit, or on a model its agent does not offer at that moment, goes on with its next candidate, which may be a review agent; with
   // none left it blocks nothing.
+  // Each agent's list of models, read once and only for a candidate on it; undefined where the agent has none or it cannot be read.
+  const lists = new Map<Agent, string[] | undefined>();
+  const listed = (a: Agent) => { if (!lists.has(a)) lists.set(a, listedModels(a, process.env)); return lists.get(a); };
   const ran = await Promise.all(reviewers.map(async (r, i) => {
     const skip = [...values.skip];
     for (let p = first[i] as Run | string; ;) {
       if (typeof p === 'string') { if (p !== first[i]) subagent(p); return 0; }
-      const run = await start(p, folder);
+      const list = p.agent && p.model !== undefined ? listed(p.agent) : undefined;
+      const unlisted = list !== undefined && p.model !== undefined && !list.includes(p.model);
+      const run = unlisted ? { name: p.name, code: 0, stdout: '', stderr: '' } : await start(p, folder);
       const provider = p.agent && providerOf(p.agent);
-      const limit = provider ? provider.limitOf(run.stdout, Date.now()) : null;
-      const gone = !limit && provider?.unoffered?.(run.stdout) === true;
+      const limit = !unlisted && provider ? provider.limitOf(run.stdout, Date.now()) : null;
+      const gone = unlisted || (!limit && provider?.unoffered?.(run.stdout) === true);
       if (limit || gone) {
         if (limit) {
           console.log(`== ${run.name}: skipped at its usage limit, ${resets(limit.resetsAt)}`);

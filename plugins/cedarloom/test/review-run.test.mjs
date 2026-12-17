@@ -21,9 +21,10 @@ const DENIED_LINE = 'jetski: no output produced \u2014 a tool required the "comm
 // A fake agent CLI: its model list fails, so the config takes model names as they are; at its usage limit it prints the agent's
 // recorded limit output and exits 1; where denied, agy's recorded output without a review, exiting 0; else it answers in the agent's
 // JSON with its arguments and its stdin.
-const fake = (name, limited, answer, denied = false, unoffered = '') => `#!${process.execPath}
+const fake = (name, limited, answer, denied = false, unoffered = '', listed = []) => `#!${process.execPath}
 const { readFileSync } = require('node:fs');
 const args = process.argv.slice(2);
+if (args[0] === 'models' && ${listed.length > 0}) { console.log(${JSON.stringify(listed.map((m) => `${m}\t${m}`).join('\n'))}); process.exit(0); }
 if (args[0] === 'app-server' || args[0] === 'models') process.exit(1);
 if (${limited}) { process.stdout.write(readFileSync(${JSON.stringify(limitFixture(name))}, 'utf8')); process.exit(1); }
 if (${JSON.stringify(unoffered)} && args.includes(${JSON.stringify(unoffered)})) { process.stdout.write(readFileSync(${JSON.stringify(UNOFFERED)}, 'utf8')); process.exit(1); }
@@ -35,7 +36,7 @@ console.log(JSON.stringify(${answer}));
 // A repository with one commit on a branch past main, a user config with the given reviewers and a fake codex and agy on PATH, each
 // at its usage limit where limited names it, agy without a review where denied; runs review.mts run main with the brief (a text, or a
 // function of the repository's path that returns it) and the given options, with env last.
-function setup(reviewers, user = {}, limited = [], { denied = false, unoffered = '', brief: text = 'Review the README change.\n', env = {} } = {}) {
+function setup(reviewers, user = {}, limited = [], { denied = false, unoffered = '', listed = [], brief: text = 'Review the README change.\n', env = {} } = {}) {
   const repo = mkdtempSync(join(tmpdir(), 'review-run-repo-'));
   const git = initRepo(repo);
   git('checkout', '-qb', 'feature');
@@ -47,7 +48,7 @@ function setup(reviewers, user = {}, limited = [], { denied = false, unoffered =
   const bin = mkdtempSync(join(tmpdir(), 'review-run-bin-'));
   writeFileSync(join(bin, 'claude'), fake('claude', limited.includes('claude'), "{ type: 'result', result: text }"), { mode: 0o755 });
   writeFileSync(join(bin, 'codex'), fake('codex', limited.includes('codex'), "{ type: 'item.completed', item: { type: 'agent_message', text } }"), { mode: 0o755 });
-  writeFileSync(join(bin, 'agy'), fake('antigravity', limited.includes('antigravity'), "{ status: 'SUCCESS', response: text }", denied, unoffered), { mode: 0o755 });
+  writeFileSync(join(bin, 'agy'), fake('antigravity', limited.includes('antigravity'), "{ status: 'SUCCESS', response: text }", denied, unoffered, listed), { mode: 0o755 });
   const brief = join(home, 'brief.md');
   writeFileSync(brief, typeof text === 'function' ? text(repo) : text);
   return { repo, brief, env: { ...process.env, XDG_CONFIG_HOME: home, HOME: home, PATH: `${bin}${delimiter}${process.env.PATH}`, ...env } };
@@ -202,6 +203,16 @@ test('review run unoffered model: a candidate whose agent does not offer its mod
   assert.match(stdout, /^== antigravity gemini-x: skipped, its agent does not offer the model now$/m);
   assert.match(stdout, /^== antigravity claude-x: exit 0\nantigravity --output-format json --mode plan --model claude-x -p /m);
   assert.match(stdout, /^skipped as its agent does not offer the model now: antigravity gemini-x$/m);
+});
+
+test('review run unlisted model: a candidate whose model its agent\'s list leaves out runs nothing and hands over, and the other reviewers run', () => {
+  const reviewers = [[{ agent: 'antigravity', model: 'gemini-x' }, { agent: 'antigravity', model: 'claude-x' }], { command: 'echo ok' }];
+  const { status, stdout, stderr } = review(reviewers, ['--risk', 'routine'], {}, [], { listed: ['claude-x'] });
+  assert.equal(status, 0, stderr);
+  assert.match(stdout, /^== antigravity gemini-x: skipped, its agent does not offer the model now$/m);
+  assert.match(stdout, /^== antigravity claude-x: exit 0\nantigravity --output-format json --mode plan --model claude-x -p /m);
+  assert.doesNotMatch(stdout, /--model gemini-x -p /);
+  assert.match(stdout, /^ok$/m);
 });
 
 test('review run failure: a reviewer that exits non-zero fails the call, its errors printed', () => {
