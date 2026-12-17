@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -92,10 +91,9 @@ linkGit(bin);
 process.env.PATH = bin;
 Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data') });
 
-// A session provider: busy runs, a job whose id starts with rerun has ended asking for a rerun, one whose id starts with clean has
-// ended with nothing to say, every other job has ended with its reason.
+// A session provider: busy runs, a job whose id starts with rerun has ended asking for a rerun, every other job has ended with its reason.
 const providerScript = installSessionProvider(`const [cmd, id] = process.argv.slice(2);
-const result = id.startsWith('rerun') ? { question: null, reason: null, rerun: 'The runner lost its network.' } : id.startsWith('clean') ? { question: null, reason: null, rerun: null } : { question: null, reason: 'The failure is in a third-party service.' };
+const result = id.startsWith('rerun') ? { question: null, reason: null, rerun: 'The runner lost its network.' } : { question: null, reason: 'The failure is in a third-party service.' };
 console.log(JSON.stringify(cmd === 'status' ? { job: id, status: id === 'busy' ? 'running' : 'done', result } : { job: id, stopped: true }));
 `);
 const busy = { job: 'busy', sessionProvider: providerScript, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() };
@@ -135,27 +133,6 @@ test('watcher red default branch: a fix worker that ended without a pull request
   // No fix starts or waits for the commit, and the other repository's start is not held for it.
   assert.ok(!lines.some((l) => l.startsWith('o/r main: ')), lines.join('\n'));
   assert.ok(!lines.some((l) => l.includes('the fix of red')), lines.join('\n'));
-});
-
-test('watcher red fix heads: a follow-up of the watcher on the fix branch, started on a head the fix left, adds the head it ends on; one started on another head and a review follow-up add none', () => {
-  // A worktree whose one commit is the head the worker ended on.
-  const ended = (name) => {
-    const wt = join(root, name);
-    mkdirSync(wt);
-    const git = (...args) => execFileSync('git', ['-C', wt, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
-    git('init', '-q');
-    writeFileSync(join(wt, 'f'), name);
-    git('add', 'f');
-    git('commit', '-qm', name);
-    return [wt, git('rev-parse', 'HEAD')];
-  };
-  const [on, onHead] = ended('wt-on'), [off] = ended('wt-off'), [review] = ended('wt-review');
-  const branch = 'cedarloom/red-bbbbbbb', started = new Date().toISOString();
-  const follow = (job, worktree, head, over = {}) => ({ job, sessionProvider: providerScript, repo: 'o/r', pr: 7, followUp: true, branch, head, worktree, started, ...over });
-  jobs([busy, { job: 'fixed', sessionProvider: providerScript, repo: 'o/r', branch, red: RED, issue: 4, pr: 7, left: [FIX_HEAD], started, handled: true, outcome: true },
-    follow('clean-on', on, FIX_HEAD), follow('clean-off', off, STALE_HEAD), follow('clean-review', review, FIX_HEAD, { review: true })]);
-  run(new Map());
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).find((j) => j.job === 'fixed').left, [FIX_HEAD, onHead]);
 });
 
 test('watcher red default branch: a failed job whose runner log says no runner took it reruns once, with no worker and no owner issue', () => {

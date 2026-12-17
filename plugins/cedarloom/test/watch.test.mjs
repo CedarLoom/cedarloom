@@ -25,7 +25,7 @@ const run = (name, conclusion) => ({ name, workflow: 'ci', state: conclusion ? '
 const pr = (over = {}) => ({ number: 7, url: 'https://github.com/o/r/pull/7', headRefName: 'feat/x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', checks: [run('checks', 'SUCCESS')], author: { login: 'me' }, ...over });
 const trust = { writes: (login) => login === 'collab', trustedAuthors: ['rabbit[bot]'], reviewBots: ['rabbit[bot]'] };
 const say = (author, association, body, at, kind = 'comment', state) => ({ kind, author, association, body, at, ...(state ? { state } : {}) });
-const ctx = (over = {}) => ({ threads: () => [], unsigned: () => false, texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], redHeads: [], contains: () => true, self: 'me', codeOwners: [], fixBots: () => true, followUps: 2, labels: LABELS, ...over });
+const ctx = (over = {}) => ({ threads: () => [], unsigned: () => false, texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], redHeads: () => [], contains: () => true, self: 'me', codeOwners: [], fixBots: () => true, followUps: 2, labels: LABELS, ...over });
 const red = { checks: [run('checks', 'FAILURE')] };
 // The config facts a follow-up brief carries (config.mts configFacts).
 const facts = 'Config facts: none in this test.';
@@ -156,7 +156,7 @@ test('watch: on a red default branch a pull request whose checks pass every chec
   const reviewed = () => ({ standing: { valid: true, failed: false, recheck: null }, fixRounds: 2 });
   assert.equal(decide(pr(checks(run('unit', 'SUCCESS'))), ctx(failing(keys, { review: unreviewed }))).action, 'review');
   assert.equal(decide(pr({ headRefName: 'cedarloom/red-bbbbbbb', ...checks(run('unit', 'SUCCESS')) }), ctx(failing(keys, { review: unreviewed }))).action, 'review');
-  assert.deepEqual(pick(decide(pr({ headRefName: 'cedarloom/red-bbbbbbb', ...checks(run('unit', 'SUCCESS')) }), ctx(failing(keys, { review: reviewed, redHeads: [HEAD] })))), ['merge', 'own', true]);
+  assert.deepEqual(pick(decide(pr({ headRefName: 'cedarloom/red-bbbbbbb', ...checks(run('unit', 'SUCCESS')) }), ctx(failing(keys, { review: reviewed, redHeads: () => [HEAD] })))), ['merge', 'own', true]);
   assert.deepEqual(pick(decide(pr(checks(run('build', 'SUCCESS'))), ctx(failing(keys)))), ['wait', undefined, undefined]);
   assert.deepEqual(pick(decide(pr(checks(run('unit', 'SKIPPED'))), ctx(failing(keys)))), ['wait', undefined, undefined]);
   assert.deepEqual(pick(decide(pr(checks(run('unit', 'SUCCESS'))), ctx(failing(keys, { contains: () => false })))), ['wait', undefined, undefined]);
@@ -167,7 +167,7 @@ test('watch: on a red default branch a pull request whose checks pass every chec
   assert.equal(decide(pr(checks(run('unit', 'SUCCESS'))), ctx(failing([]))).action, 'wait');
   // The watcher's own fix job gets pass only at a head its own work left and when it passes the failing check; otherwise it merges as its own fix without it.
   const own = { headRefName: 'cedarloom/red-bbbbbbb' };
-  const left = { redHeads: [HEAD] };
+  const left = { redHeads: () => [HEAD] };
   assert.deepEqual(pick(decide(pr({ ...own, ...checks(run('unit', 'SUCCESS')) }), ctx(failing(keys, left)))), ['merge', 'own', true]);
   assert.deepEqual(pick(decide(pr({ ...own, ...checks(run('unit', 'SUCCESS')) }), ctx(failing(keys)))), ['merge', 'own', undefined]);
   assert.deepEqual(pick(decide(pr({ ...own, ...checks(run('build', 'SUCCESS')) }), ctx(failing(keys, left)))), ['merge', 'own', undefined]);

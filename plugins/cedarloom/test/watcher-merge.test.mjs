@@ -490,21 +490,30 @@ test('watcher merge: on a red main a pull request that passes its failed check m
   const head = tip('feat/7-x');
   const owners = '[{"path":".github/CODEOWNERS","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
   const jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
-  // The ended fix job of MAIN on #10's branch, critical work, and the heads its own work left there.
-  const fixJob = (left) => writeFileSync(jobsFile, JSON.stringify([{ job: 'fix', sessionProvider: providerScript, repo: 'o/a', red: MAIN, pr: 10, branch: 'feat/7-x', left, started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, fix: true, risk: 'critical' } }]));
-  let plain, held, unreviewed, passed, pushed;
+  // The ended fix job of MAIN on #10's branch, with its owner issue #5, and the heads its own work left there. Its pull request is
+  // critical work, even where the issue names a lower class.
+  const fixJob = (left) => writeFileSync(jobsFile, JSON.stringify([{ job: 'fix', sessionProvider: providerScript, repo: 'o/a', red: MAIN, pr: 10, branch: 'feat/7-x', issue: 5, left, started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, fix: true } }]));
+  const routine = { files: owners, grade: { issue: 'Risk: routine' } };
+  let plain, held, unreviewed, passed, descended, foreign, pushed;
   try {
     // Not a red fix job's branch: it merges by the usual rules, its merge grade too.
     plain = gate([10], { files: A_TXT });
     held = gate([10], { config: { trustedAuthors: ['renovate[bot]'] }, author: 'renovate[bot]' });
     fixJob([head]);
-    unreviewed = gate([10], { files: owners });
+    unreviewed = gate([10], routine);
     appendEvent('vfix', { event: 'run.started', repo: 'o/a', template: 'builtin/default', risk: 'critical', pr: 10, branch: 'feat/7-x' });
     appendEvent('vfix', { event: 'verdict.recorded', step: 'build', reviewer: 'opus', verdict: 'pass', treeSha: git(origin, 'rev-parse', `${head}^{tree}`), baseSha: git(origin, 'merge-base', head, MAIN), headSha: head, ruleHash: ruleHashOf('critical', FLOW.gates.critical) });
-    passed = gate([10], { files: owners });
+    passed = gate([10], routine);
+    // A head that descends from one the fix job left passes too where it changes no sensitive path since (with main merged in it
+    // changes only a.txt against MAIN), not where it does (against SEVEN it changes b.txt, a sensitive path here).
+    const sensitive = { ...routine, config: { sensitivePaths: ['b.txt'] } };
+    fixJob([MAIN]);
+    descended = gate([10], sensitive);
+    fixJob([SEVEN]);
+    foreign = gate([10], sensitive);
     // A head another push left on the fix branch passes no sensitive path.
     fixJob(['e'.repeat(40)]);
-    pushed = gate([10], { files: owners });
+    pushed = gate([10], routine);
   } finally { repoAnswer(null); writeFileSync(mainChecks, GREEN_MAIN); writeFileSync(jobsFile, before); rmSync(runDir('vfix'), { recursive: true, force: true }); }
   assert.ok(plain.lines.some((l) => l.startsWith('o/a#10: merged ')), plain.lines.join('\n'));
   // Without valid verdicts the fix waits for its review follow-up, unlabelled.
@@ -514,7 +523,8 @@ test('watcher merge: on a red main a pull request that passes its failed check m
   assert.deepEqual(held.gh.filter((c) => c.startsWith('pr merge')), []);
   assert.ok(passed.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; the fix of red main merged past sensitive paths .github/CODEOWNERS')), passed.lines.join('\n'));
   assert.ok(passed.gh.includes('pr comment 10 -R o/a --body-file -'), passed.gh.join('\n'));
-  assert.ok(pushed.lines.includes('o/a#10: not merged, labelled cl:needs-human: the fix of red main, sensitive paths .github/CODEOWNERS'), pushed.lines.join('\n'));
+  assert.ok(descended.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; the fix of red main merged past sensitive paths .github/CODEOWNERS')), descended.lines.join('\n'));
+  for (const run of [foreign, pushed]) assert.ok(run.lines.includes('o/a#10: not merged, labelled cl:needs-human: the fix of red main, sensitive paths .github/CODEOWNERS'), run.lines.join('\n'));
 });
 
 test('watcher merge: a head seen with pending checks 3 minutes before it turns green merges on its first green poll', () => {

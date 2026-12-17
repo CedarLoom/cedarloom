@@ -176,10 +176,11 @@ export function cappedRun<J extends Pick<Job, 'repo' | 'pr' | 'capped' | 'handle
   const last = jobs.findLast((j) => j.pr === pr && j.repo.toLowerCase() === repo.toLowerCase());
   return (last?.capped && last.handled) || (last?.waitedOut && !last.handled && !last.stopped && !last.closed && !last.stuck) ? last : null;
 }
-// Whether a build worker that ran as critical work (a ready issue of Risk: critical) built pull request pr of repo, so its follow-ups
-// run as critical work too: the build job stays in jobs.json while its pull request is open.
-export const builtCritical = (jobs: Pick<Job, 'repo' | 'pr' | 'branch' | 'followUp' | 'closed' | 'role'>[], repo: string, pr: { number: number; headRefName: string }) =>
-  jobs.some((j) => j.role?.critical && !j.followUp && !j.closed && j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
+// Whether a build worker that ran as critical work (a ready issue of Risk: critical), or a red fix worker, built pull request pr of
+// repo, so the pull request is critical work: its review gate, follow-ups and review bot fixes. The build job stays in jobs.json while
+// its pull request is open.
+export const builtCritical = (jobs: Pick<Job, 'repo' | 'pr' | 'branch' | 'followUp' | 'closed' | 'role' | 'red'>[], repo: string, pr: { number: number; headRefName: string }) =>
+  jobs.some((j) => (j.role?.critical || j.red !== undefined) && !j.followUp && !j.closed && j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
 // The revert rate of agent in tasks.jsonl (grade.mts revertRate), or unread where it cannot be read: the error goes to the log alone,
 // as a grade's reasons reach a pull request comment.
 const revertOf = (agent: string) => {
@@ -221,6 +222,22 @@ function prRisk(repo: string, pr: Pr, jobs: Job[]): Risk {
   if (built?.role?.risk) return built.role.risk;
   const named = built?.issue === undefined ? undefined : riskClass(trackerOf(repo).issue(repo, built.issue)?.body ?? null);
   return (named?.toLowerCase() ?? 'critical') as Risk;
+}
+// Whether head, origin's branch as fetched now, descends from one of left and changes no sensitive path since it (sensitiveFiles, by the
+// links of the default branch's tip base, read only for a change): its sensitive files are then those of that head of left.
+function ownSince(git: ReturnType<typeof hookFreeGit>, repo: string, branch: string, head: string, left: string[], base: string, sensitivePaths: string[]): boolean {
+  if (!BRANCH.test(branch)) throw new Error('a branch has no plain name');
+  git('fetch', '--quiet', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`);
+  if (git('rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`).trim() !== head) return false;
+  let links: [string, () => string][] | string | undefined;
+  return left.some((from) => {
+    try { git('merge-base', '--is-ancestor', from, head); } catch { return false; }
+    // Without renames a moved file counts by both its paths.
+    const files = git('diff', '--no-renames', '--name-only', '-z', from, head, '--').split('\0').filter(Boolean);
+    if (!files.length) return true;
+    links ??= baseLinks(repo, base);
+    return typeof links !== 'string' && sensitiveFiles(files, sensitivePaths, links).length === 0;
+  });
 }
 // The run journals, read once per poll.
 const runsRead = new WeakMap<Poll, RunState[]>();
@@ -645,11 +662,19 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   if (red !== null && !poll.red.get(repo.toLowerCase())?.fixed && !poll.jobs.some((j) => ofRepo(j) && j.red === red)) {
     try { adoptedRed = fixRed(repo, base, red, clone, cfg.models.build, paused, prs, owners, poll); } catch (e) { noteHeld(poll, `${repo} ${base}`, `red at ${red.slice(0, 7)}, merges held, fix not started: ${message(e)}`, 'merges', 'error'); }
   }
-  // The repository's red fix jobs, whose branches merge past a red default branch (decide) only while it is red, and the heads the
-  // watcher's own work left on a branch, which alone pass the owner's hold.
+  // The repository's red fix jobs, whose branches merge past a red default branch (decide) only while it is red, and the heads of the
+  // watcher's own on a branch, which alone pass the owner's hold: those its own work left (left), and head where it descends from one of
+  // them and changes no sensitive path since (a review fix, say), as its sensitive files are then that head's.
   const redJobs = red === null ? [] : poll.jobs.filter((j) => ofRepo(j) && j.red !== undefined);
   const redFixes = redJobs.map((j) => j.branch);
-  const redHeads = (branch: string) => redJobs.filter((j) => j.branch === branch).flatMap((j) => j.left ?? []);
+  const redHeads = (branch: string, head: string) => {
+    const left = redJobs.filter((j) => j.branch === branch).flatMap((j) => j.left ?? []);
+    if (!left.length || left.includes(head) || defaultHead === null) return left;
+    try { return ownSince(hookFreeGit(clone()), repo, branch, head, left, defaultHead.oid, cfg.sensitivePaths) ? [...left, head] : left; } catch (e) {
+      note(poll, `${repo} ${branch}`, `head ${head.slice(0, 7)} not compared with the heads its red fix left: ${message(e)}`, 'warn');
+      return left;
+    }
+  };
 
   // Each base branch's signature rule, read once per poll and only for a pull request that GitHub blocks or a follow-up.
   const signed = new Map<string, boolean>();
@@ -780,7 +805,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         // The review gate holds the watcher's own pull requests (reviewGate), read once its checks are green.
         const review = ours ? () => reviewGate(repo, clone, pr, cfg, poll, riskOf()) : undefined;
         let threads: Thread[] | undefined;
-        d = decide(judged, { threads: () => (threads ??= reviewThreads(repo, pr.number)), fixBots: () => fixesBots(cfg.reviewBots.fix, builtCritical(poll.jobs, repo, pr), () => (built?.issue === undefined ? null : trackerOf(repo).issue(repo, built.issue)?.body ?? null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict', followUps: cfg.flow.followUps, redHeads: redHeads(pr.headRefName), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
+        d = decide(judged, { threads: () => (threads ??= reviewThreads(repo, pr.number)), fixBots: () => fixesBots(cfg.reviewBots.fix, builtCritical(poll.jobs, repo, pr), () => (built?.issue === undefined ? null : trackerOf(repo).issue(repo, built.issue)?.body ?? null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict', followUps: cfg.flow.followUps, redHeads: () => redHeads(pr.headRefName, pr.headRefOid), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
       }
       // null: the start order logs it (startAll).
       let line: string | null = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
@@ -818,13 +843,14 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           line = null;
           queue(poll, { repo, work: 'follow-up', at, number: pr.number, title: pr.title, age: pr.createdAt }, (hold) => {
             // A pull request that waits for the owner (needs-human) may be critical, so a follow-up there is critical work; a reply lifts a label its question set.
-            // A follow-up on a pull request a critical build worker opened is critical work too.
+            // A follow-up on a pull request a critical build worker or a red fix worker opened is critical work too, and one on a red fix
+            // branch is part of that fix, which goes first (hostRoom).
             const isCritical = (!f.resume && hasLabel(pr, names.needsHuman)) || builtCritical(poll.jobs, repo, pr);
             const builtJob = poll.jobs.findLast((j) => !j.followUp && !j.closed && j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
             const prRisk: Risk = isCritical ? 'critical' : builtJob?.role?.risk ?? 'elevated';
             const prBuild = cfg.models.levels?.build[prRisk] ?? cfg.models.build;
             const hasCapped = cappedRun(poll.jobs, repo, pr.number) !== null;
-            const prRole: Role = { build: prBuild, risk: prRisk, session: sessionOf(cfg.watch, repo, cfg.session), ...(isCritical ? { critical: true } : {}), ...(hasCapped ? { disallowColab: true } : {}) };
+            const prRole: Role = { build: prBuild, risk: prRisk, session: sessionOf(cfg.watch, repo, cfg.session), ...(isCritical ? { critical: true } : {}), ...(redFixes.includes(pr.headRefName) ? { fix: true as const } : {}), ...(hasCapped ? { disallowColab: true } : {}) };
             const room = admitted(poll, prRole);
             const merges = conflicted(f.reasons);
             if (merges && poll.merging.has(repo.toLowerCase())) return hold(`follow-up held: a conflict follow-up runs in ${repo}`);
@@ -865,7 +891,8 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         line = null;
         queue(poll, { repo, work: 'follow-up', at, number: pr.number, title: pr.title, age: pr.createdAt }, (hold) => {
           const risk = riskOf();
-          const role: Role = { build: cfg.models.levels?.build[risk] ?? cfg.models.build, risk, ...(risk === 'critical' ? { critical: true as const } : {}) };
+          // A review of a red fix branch is part of that fix, which goes first (hostRoom).
+          const role: Role = { build: cfg.models.levels?.build[risk] ?? cfg.models.build, risk, ...(risk === 'critical' ? { critical: true as const } : {}), ...(redFixes.includes(pr.headRefName) ? { fix: true as const } : {}) };
           const admit = admitted(poll, role);
           const why = !admit.fits ? admit.line : scopeHeld(poll, repo, false);
           if (why) return hold(`wait: ${r.reason}, review follow-up held: ${why}`);
@@ -977,7 +1004,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
               // The watcher's own red fix past sensitive paths says so once, after the merge.
               if (hold.passed !== null) {
                 line += `; the fix of red ${base} merged past ${hold.passed}`;
-                try { comment(repo, pr.number, `This fix of red \`${base}\` merged past ${hold.passed}: the watcher's own fix job, reviewed as critical work and green at ${pr.headRefOid} with every check that fails on \`${base}\`. Review it yourself.`); } catch (e) { note(poll, `${at} red fix comment`, `not posted: ${message(e)}`, 'warn'); }
+                try { comment(repo, pr.number, `This fix of red \`${base}\` merged past ${hold.passed}: the watcher's own fix job, ${reviewAfterOf('critical', cfg) ? 'reviewed as critical work and ' : ''}green at ${pr.headRefOid} with every check that fails on \`${base}\`. Review it yourself.`); } catch (e) { note(poll, `${at} red fix comment`, `not posted: ${message(e)}`, 'warn'); }
               }
             }
           }

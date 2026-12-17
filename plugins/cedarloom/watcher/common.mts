@@ -35,8 +35,8 @@ import { type DefaultHead, type Green, headState, isRed, type Pr, type PushOnly,
 import { processCwds } from './resources.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
-// commit a fix worker fixes; left: the heads of a red fix worker's branch that the watcher's own work left, its worktree's at its end,
-// a follow-up worker's that started on one of them, and each merge of the base the watcher pushed onto one of them; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
+// commit a fix worker fixes; left: the heads of a red fix worker's branch that the watcher's own work left, its worktree's at its end
+// and each merge of the base the watcher pushed onto one of them; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
 // ready issue a build worker builds; files: a build worker's, the repository's files that issue names (ready.mts filesOf);
 // closesIssue: its pull request's body was checked for a closing reference to issue (closeLine); outcome: its ended event in tasks.jsonl was written; closed: its pull request's closed event
 // was; worktree: its worktree, as its last status named it, for its tokens; temp: its temporary folder, where it runs external
