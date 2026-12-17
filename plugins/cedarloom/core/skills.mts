@@ -94,13 +94,13 @@ export function resolveSkillsPackageRoot(opts: ResolveOptions = {}): string | nu
   }
 }
 
-function claudeSkillPaths(skillName: string, marketplace: string, env: NodeJS.ProcessEnv, home: string): string[] {
+function claudeSkillPaths(skillName: string, pin: SkillsPin, env: NodeJS.ProcessEnv, home: string): string[] {
   const pluginsDir = absEnv(env, 'CLAUDE_CODE_PLUGIN_CACHE_DIR') ?? join(absEnv(env, 'CLAUDE_CONFIG_DIR') ?? join(home, '.claude'), 'plugins');
   const raw = readText(join(pluginsDir, 'installed_plugins.json'));
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw) as { plugins?: Record<string, { installPath?: string }[]> };
-    const entries = parsed.plugins?.[`cedarloom-${skillName}@${marketplace}`] ?? [];
+    const entries = parsed.plugins?.[`${pin.bundle}@${pin.marketplace}`] ?? [];
     return entries
       .map((e) => e.installPath)
       .filter((p): p is string => typeof p === 'string' && p.length > 0 && isAbsolute(p))
@@ -112,13 +112,10 @@ function claudeSkillPaths(skillName: string, marketplace: string, env: NodeJS.Pr
 
 function codexSkillPaths(skillName: string, pin: SkillsPin, env: NodeJS.ProcessEnv, home: string): string[] {
   const codexHome = absEnv(env, 'CODEX_HOME') ?? join(home, '.codex');
-  const cache = join(codexHome, 'plugins', 'cache', pin.marketplace);
-  const out: string[] = [];
-  for (const pluginName of [pin.bundle, `cedarloom-${skillName}`]) {
-    const versions = listDirs(join(cache, pluginName)).toSorted((a, b) => b.localeCompare(a, 'en', { numeric: true }));
-    for (const ver of versions) out.push(join(cache, pluginName, ver, 'skills', skillName, 'SKILL.md'));
-  }
-  return out;
+  const cache = join(codexHome, 'plugins', 'cache', pin.marketplace, pin.bundle);
+  return listDirs(cache)
+    .toSorted((a, b) => b.localeCompare(a, 'en', { numeric: true }))
+    .map((ver) => join(cache, ver, 'skills', skillName, 'SKILL.md'));
 }
 
 function hostPluginSkillPaths(skillName: string, pin: SkillsPin, env: NodeJS.ProcessEnv, home: string): string[] {
@@ -129,12 +126,7 @@ function hostPluginSkillPaths(skillName: string, pin: SkillsPin, env: NodeJS.Pro
   ];
   const copilotPlugins = join(absEnv(env, 'COPILOT_HOME') ?? join(home, '.copilot'), 'installed-plugins');
   const copilotBases = [join(copilotPlugins, pin.marketplace), join(copilotPlugins, '_direct')];
-  const out: string[] = [];
-  for (const base of [...agyBases, ...copilotBases]) {
-    out.push(join(base, pin.bundle, 'skills', skillName, 'SKILL.md'));
-    out.push(join(base, `cedarloom-${skillName}`, 'skills', skillName, 'SKILL.md'));
-  }
-  return out;
+  return [...agyBases, ...copilotBases].map((base) => join(base, pin.bundle, 'skills', skillName, 'SKILL.md'));
 }
 
 // Candidate real package roots for skillName across explicit skillsDir/CEDARLOOM_SKILLS_DIR, host plugin caches, and
@@ -166,7 +158,7 @@ export function externalSkillRoots(skillName: string, opts: ResolveOptions = {})
   const pin = skillsVersion();
   const home = absEnv(env, 'HOME') ?? homedir();
   const hostCandidates = [
-    ...claudeSkillPaths(skillName, pin.marketplace, env, home),
+    ...claudeSkillPaths(skillName, pin, env, home),
     ...codexSkillPaths(skillName, pin, env, home),
     ...hostPluginSkillPaths(skillName, pin, env, home),
   ];
@@ -192,7 +184,7 @@ export function resolveSkillFile(skillName: string, opts: ResolveOptions = {}): 
   const pin = skillsVersion();
   const home = absEnv(env, 'HOME') ?? homedir();
   const candidates = [
-    ...claudeSkillPaths(skillName, pin.marketplace, env, home),
+    ...claudeSkillPaths(skillName, pin, env, home),
     ...codexSkillPaths(skillName, pin, env, home),
     ...hostPluginSkillPaths(skillName, pin, env, home),
   ];
@@ -249,7 +241,7 @@ export function loadExternalSkills(opts: ResolveOptions = {}): { root: string | 
   return { root: pkgRoot, skills };
 }
 
-// Returns the installed Claude Code plugin folders for cedarloom-skills and its transitive cedarloom-<skill> plugins,
+// Returns the installed Claude Code plugin folder(s) for the cl@cedarloom-skills plugin,
 // so isolated workers loading cedarloom via --plugin-dir can satisfy its cross-marketplace dependency.
 export function claudeDependencyPluginDirs(opts: ResolveOptions = {}): string[] {
   const explicit = explicitSkillsRoot(opts);
@@ -260,19 +252,17 @@ export function claudeDependencyPluginDirs(opts: ResolveOptions = {}): string[] 
   const raw = readText(join(pluginsDir, 'installed_plugins.json'));
   if (!raw) return [];
   const pin = skillsVersion();
-  const wanted = [`${pin.bundle}@${pin.marketplace}`, ...pin.skills.map((s) => `cedarloom-${s}@${pin.marketplace}`)];
+  const id = `${pin.bundle}@${pin.marketplace}`;
   try {
     const parsed = JSON.parse(raw) as { plugins?: Record<string, { installPath?: string }[]> };
     const seen = new Set<string>();
     const dirs: string[] = [];
-    for (const id of wanted) {
-      for (const entry of parsed.plugins?.[id] ?? []) {
-        const p = entry.installPath;
-        if (typeof p !== 'string' || !p || !isAbsolute(p) || seen.has(p)) continue;
-        if (statSync(p, { throwIfNoEntry: false })?.isDirectory()) {
-          seen.add(p);
-          dirs.push(p);
-        }
+    for (const entry of parsed.plugins?.[id] ?? []) {
+      const p = entry.installPath;
+      if (typeof p !== 'string' || !p || !isAbsolute(p) || seen.has(p)) continue;
+      if (statSync(p, { throwIfNoEntry: false })?.isDirectory()) {
+        seen.add(p);
+        dirs.push(p);
       }
     }
     return dirs;
@@ -281,7 +271,7 @@ export function claudeDependencyPluginDirs(opts: ResolveOptions = {}): string[] 
   }
 }
 
-// Loads the canonical risk-classes.md reference from @cedarloom/skills (explicit dir, host-installed cedarloom-spec plugin, or node_modules).
+// Loads the canonical risk-classes.md reference from @cedarloom/skills (explicit dir, host-installed cl plugin, or node_modules).
 export function loadRiskClasses(opts: ResolveOptions = {}): { path: string; text: string } | null {
   const explicit = explicitSkillsRoot(opts);
   if (explicit !== undefined) {
