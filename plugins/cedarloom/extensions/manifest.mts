@@ -58,12 +58,89 @@ export function parseUrl(raw: string): { url: string; scheme: Scheme } | null {
 }
 
 const VIEW_KINDS = ['table', 'list', 'stat', 'chart'] as const;
+type ViewKind = (typeof VIEW_KINDS)[number];
 const FLOW_POINTS = ['ready.before', 'gate.before', 'review.before', 'review.findings', 'pr.before', 'followUp.redCi', 'followUp.conflict', 'merge.before'] as const;
+const RISKS = ['routine', 'elevated', 'critical'] as const;
+const REPO_SLUG = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+const MAX_WHEN_VALUES = 16;
+
+type WhenKey = 'provider' | 'agent' | 'vendor' | 'repo' | 'risk' | 'status';
+
+type SlotSpec = {
+  readonly viewKinds: readonly ViewKind[];
+  readonly rowKey: string | null;
+  readonly settings: boolean;
+  readonly whenKeys: readonly WhenKey[];
+};
+
+// Named built-in app UI contribution slots (docs/decisions/0015-app-extension-slots.md).
+const UI_SLOTS = {
+  'accounts.header': {
+    viewKinds: ['stat'],
+    rowKey: null,
+    settings: true,
+    whenKeys: ['provider', 'agent', 'vendor'],
+  },
+  'accounts.section': {
+    viewKinds: ['table', 'list', 'stat', 'chart'],
+    rowKey: null,
+    settings: true,
+    whenKeys: ['provider', 'agent', 'vendor'],
+  },
+  'accounts.row': {
+    viewKinds: [],
+    rowKey: 'id',
+    settings: false,
+    whenKeys: ['provider', 'agent', 'vendor'],
+  },
+  'home.widgets': {
+    viewKinds: ['table', 'list', 'stat', 'chart'],
+    rowKey: null,
+    settings: false,
+    whenKeys: [],
+  },
+  'board.toolbar': {
+    viewKinds: ['stat'],
+    rowKey: null,
+    settings: false,
+    whenKeys: ['repo'],
+  },
+  'task.detail': {
+    viewKinds: ['table', 'list', 'stat', 'chart'],
+    rowKey: null,
+    settings: false,
+    whenKeys: ['repo', 'risk', 'status'],
+  },
+  'settings.section': {
+    viewKinds: ['table', 'list', 'stat', 'chart'],
+    rowKey: null,
+    settings: true,
+    whenKeys: ['repo'],
+  },
+} as const satisfies Record<string, SlotSpec>;
+
+type UiSlot = keyof typeof UI_SLOTS;
+const SLOT_IDS = Object.keys(UI_SLOTS) as readonly UiSlot[];
+const VIEW_SLOTS = SLOT_IDS.filter((s) => UI_SLOTS[s].viewKinds.length > 0);
+const SETTING_SLOTS = SLOT_IDS.filter((s) => UI_SLOTS[s].settings);
+
+function isUiSlot(value: unknown): value is UiSlot {
+  return typeof value === 'string' && Object.hasOwn(UI_SLOTS, value);
+}
+
+const WHEN_VALUE_RULES: Record<WhenKey, [(v: string) => boolean, string]> = {
+  provider: [(v) => NAME.test(v) || EXTENSION_PROVIDER.test(v), 'must be a provider name or <extension>/<provider>'],
+  agent: [(v) => NAME.test(v), 'must be an agent name (1 to 64 lower-case letters, digits and hyphens)'],
+  vendor: [(v) => NAME.test(v), 'must be a vendor name (1 to 64 lower-case letters, digits and hyphens)'],
+  repo: [(v) => REPO_SLUG.test(v) && !v.includes('..'), 'must be an owner/repo slug'],
+  risk: [(v) => (RISKS as readonly string[]).includes(v), `must be one of ${RISKS.join(', ')}`],
+  status: [(v) => NAME.test(v), 'must be a status name (1 to 64 lower-case letters, digits and hyphens)'],
+};
 
 const POINTS = {
   commands: ['description', 'argv', 'output'],
   views: ['kind', 'command'],
-  actions: ['description', 'view', 'argv', 'output'],
+  actions: ['description', 'argv', 'output'],
   settings: ['description', 'schema'],
   providers: ['capability', 'argv', 'output'],
   agentPlugins: ['path'],
@@ -71,7 +148,9 @@ const POINTS = {
 } as const;
 
 const OPTIONAL_POINTS: Partial<Record<keyof typeof POINTS, readonly string[]>> = {
-  actions: ['input', 'row'],
+  views: ['slot'],
+  actions: ['view', 'slot', 'when', 'input', 'row'],
+  settings: ['slot'],
 };
 
 const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);
@@ -132,6 +211,36 @@ const shown = (key: string) => escaped(key.length > 60 ? `${key.slice(0, 60)}...
 const unknown = (o: Record<string, unknown>, allowed: readonly string[], at: string) =>
   Object.keys(o).filter((k) => !k.startsWith('//') && !allowed.includes(k)).map((k) => `${at}${shown(k)}: not a key here`);
 
+function whenErrors(value: unknown, spec: SlotSpec, at: string): string[] {
+  if (!isObject(value)) return [`${at}when: must be a JSON object`];
+  if (spec.whenKeys.length === 0) return [`${at}when: slot supports no when keys`];
+  const keys = Object.keys(value).filter((k) => !k.startsWith('//'));
+  if (keys.length === 0) return [`${at}when: must have at least one condition`];
+  const errors: string[] = [];
+  for (const key of keys) {
+    if (!(spec.whenKeys as readonly string[]).includes(key)) {
+      errors.push(`${at}when.${shown(key)}: not a valid key for this slot (allowed: ${spec.whenKeys.join(', ')})`);
+      continue;
+    }
+    const [validValue, rule] = WHEN_VALUE_RULES[key as WhenKey];
+    const raw = own(value, key);
+    if (typeof raw === 'string') {
+      if (!validValue(raw)) errors.push(`${at}when.${key}: ${rule}`);
+    } else if (Array.isArray(raw)) {
+      if (raw.length === 0 || raw.length > MAX_WHEN_VALUES) {
+        errors.push(`${at}when.${key}: must be a string or list of 1 to ${MAX_WHEN_VALUES} unique values`);
+      } else if (!raw.every((item) => typeof item === 'string' && validValue(item))) {
+        errors.push(`${at}when.${key}: every item ${rule}`);
+      } else if (new Set(raw).size !== raw.length) {
+        errors.push(`${at}when.${key}: duplicate values are not allowed`);
+      }
+    } else {
+      errors.push(`${at}when.${key}: ${rule} (or a non-empty list of them)`);
+    }
+  }
+  return errors;
+}
+
 // Each way manifest breaks the contract, one line each; none for a manifest add may store.
 export function manifestErrors(manifest: unknown): string[] {
   if (!isObject(manifest)) return ['the manifest must be a JSON object'];
@@ -169,14 +278,68 @@ export function manifestErrors(manifest: unknown): string[] {
           else for (const err of schemaErrors(value)) errors.push(`${at}schema: ${err}`);
         }
       }
-      for (const key of optKeys) {
-        const value = own(entry, key);
-        if (value === undefined) continue;
-        const [valid, rule] = RULES[key]!;
-        if (!valid(value, manifest, entry)) {
-          errors.push(`${at}${key}: ${rule}`);
-        } else if (point === 'actions' && key === 'input') {
-          for (const err of schemaErrors(value)) errors.push(`${at}input: ${err}`);
+      if (point === 'views') {
+        const slot = own(entry, 'slot');
+        if (slot !== undefined) {
+          if (!isUiSlot(slot) || UI_SLOTS[slot].viewKinds.length === 0) {
+            errors.push(`${at}slot: must be one of ${VIEW_SLOTS.join(', ')}`);
+          } else {
+            const spec: SlotSpec = UI_SLOTS[slot];
+            const kind = own(entry, 'kind');
+            if (typeof kind === 'string' && (VIEW_KINDS as readonly string[]).includes(kind) && !spec.viewKinds.includes(kind as ViewKind)) {
+              errors.push(`${at}slot: slot ${slot} accepts only view kind ${spec.viewKinds.join(', ')}`);
+            }
+          }
+        }
+      } else if (point === 'settings') {
+        const slot = own(entry, 'slot');
+        if (slot !== undefined) {
+          if (!isUiSlot(slot) || !UI_SLOTS[slot].settings) errors.push(`${at}slot: must be one of ${SETTING_SLOTS.join(', ')}`);
+        }
+      } else if (point === 'actions') {
+        const viewVal = own(entry, 'view');
+        const slotVal = own(entry, 'slot');
+        const hasView = viewVal !== undefined;
+        const hasSlot = slotVal !== undefined;
+        const validSlot = isUiSlot(slotVal);
+        const spec = validSlot ? UI_SLOTS[slotVal] : null;
+        if (!hasView && !hasSlot) {
+          errors.push(`${at}view: must set either view or slot`);
+        } else if (hasView && hasSlot) {
+          errors.push(`${at}slot: cannot set both view and slot`);
+        }
+        if (hasView) {
+          const [valid, rule] = RULES['view']!;
+          if (!valid(viewVal, manifest, entry)) errors.push(`${at}view: ${rule}`);
+        }
+        if (hasSlot && !validSlot) {
+          errors.push(`${at}slot: must be one of ${SLOT_IDS.join(', ')}`);
+        }
+        const whenVal = own(entry, 'when');
+        if (whenVal !== undefined) {
+          if (!hasSlot) errors.push(`${at}when: requires slot`);
+          else if (spec) errors.push(...whenErrors(whenVal, spec, at));
+        }
+        const rowVal = own(entry, 'row');
+        if (hasSlot) {
+          if (validSlot && spec) {
+            if (spec.rowKey === null) {
+              if (rowVal !== undefined) errors.push(`${at}row: slot ${slotVal} is not a row slot`);
+            } else if (rowVal === undefined) {
+              errors.push(`${at}row: required for row slot ${slotVal} (must be ${spec.rowKey})`);
+            } else if (rowVal !== spec.rowKey) {
+              errors.push(`${at}row: must be ${spec.rowKey} for slot ${slotVal}`);
+            }
+          }
+        } else if (rowVal !== undefined) {
+          const [valid, rule] = RULES['row']!;
+          if (!valid(rowVal, manifest, entry)) errors.push(`${at}row: ${rule}`);
+        }
+        const inputVal = own(entry, 'input');
+        if (inputVal !== undefined) {
+          const [valid, rule] = RULES['input']!;
+          if (!valid(inputVal, manifest, entry)) errors.push(`${at}input: ${rule}`);
+          else for (const err of schemaErrors(inputVal)) errors.push(`${at}input: ${err}`);
         }
       }
     });
