@@ -21,10 +21,13 @@ const oneLine = (text: string) => text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, 
 const lines = (text: string) => text.replace(/\r\n?|[\p{Zl}\p{Zp}]/gu, '\n').replace(/[^\P{Cc}\n\t]|\p{Cf}/gu, '').trim().slice(0, MAX_CONTEXT);
 const why = (v: { verdict: string; text: string }) => `${v.verdict === 'void' ? 'no verdict: ' : ''}${oneLine(v.text) || 'did not pass'}`;
 
+// Removes a temporary folder; one a step made undeletable stays for the temporary folder's own cleanup, never changing a verdict.
+const removed = (dir: string) => { try { rmSync(dir, { recursive: true, force: true }); } catch { /* left to the system's cleanup */ } };
+
 // Runs step of point on input in a new temporary folder, removed after.
 function inTemp(point: PointName, step: PointStep, input: unknown): StepVerdict {
   const cwd = mkdtempSync(join(tmpdir(), 'cedarloom-point-'));
-  try { return runStep(point, step, input, cwd); } finally { rmSync(cwd, { recursive: true, force: true }); }
+  try { return runStep(point, step, input, cwd); } finally { removed(cwd); }
 }
 
 // What a ready.before step sees of the start: the issue, its labels and risk class, and the branch its worker would start on.
@@ -74,5 +77,5 @@ export function recordRedCi(job: string, step: string, outputs: Record<string, u
       writeFileSync(join(dir, name), `${JSON.stringify(output)}\n`, { mode: 0o600 });
       recordArtifact(job, { sourcePath: join(dir, name), name, kind: 'point', step });
     }
-  } catch (e) { warn(`followUp.redCi outputs not recorded: ${message(e)}`); } finally { if (dir) rmSync(dir, { recursive: true, force: true }); }
+  } catch (e) { warn(`followUp.redCi outputs not recorded: ${message(e)}`); } finally { if (dir) removed(dir); }
 }
