@@ -82,14 +82,14 @@ test('default flow: flow.gates, flow.followUps and flow.points shape the plan', 
 });
 
 test('default flow: a template only tightens the config and must keep its plan under the dominance rule', () => {
-  const looser = { ...DEFAULT, id: 'mine', gates: { critical: { securityReview: false, fixRounds: 1 } }, followUps: 5 };
-  const plan = compileFlow(looser, FLOW, 'critical');
-  assert.deepEqual([plan.gate.securityReview, plan.gate.fixRounds, plan.followUps, plan.template], [true, 2, 2, 'mine']);
-  assert.ok(plan.steps.some((s) => s.id === 'security'));
-  // Routine and elevated fix rounds stay the config's, both ways.
+  const tighter = { ...DEFAULT, id: 'mine', gates: { critical: { fixRounds: 3 }, routine: { securityReview: true } }, followUps: 5 };
+  const plan = compileFlow(tighter, FLOW, 'critical');
+  assert.deepEqual([plan.gate.securityReview, plan.gate.fixRounds, plan.followUps, plan.template], [true, 3, 2, 'mine']);
+  assert.ok(compileFlow(tighter, FLOW, 'routine').steps.some((s) => s.id === 'security'));
+  // A looser gate is refused, and so are routine and elevated fix rounds other than the config's, both ways.
+  assert.throws(() => compileFlow({ ...DEFAULT, id: 'mine', gates: { critical: { securityReview: false } } }, FLOW, 'critical'), /gates\.critical\.securityReview: false is looser than true/);
   for (const fixRounds of [0, 5]) {
-    const own = compileFlow({ ...DEFAULT, gates: { routine: { fixRounds }, elevated: { fixRounds } } }, FLOW, 'routine');
-    assert.deepEqual([own.gate.fixRounds, graph(own)], [1, SPINE], `template fixRounds ${fixRounds}`);
+    for (const risk of ['routine', 'elevated']) assert.throws(() => compileFlow({ ...DEFAULT, gates: { [risk]: { fixRounds } } }, FLOW, risk), /the fix rounds of routine and elevated work are the user's to set/, `${risk} fixRounds ${fixRounds}`);
   }
 
   // A step left out needs an approved or ok transition to pass the run on.

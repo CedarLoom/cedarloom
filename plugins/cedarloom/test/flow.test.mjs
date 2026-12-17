@@ -18,6 +18,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   assertStepWriteAccess,
+  effectiveGateFor,
   FLOW,
   FlowAccessError,
   FlowPlanHashMismatchError,
@@ -381,13 +382,15 @@ test('flow: 0010 post-write dominance rejects review, securityReview, recheck, g
   const validRoutine = validateFlowTemplate(routineOnly, { risk: 'routine' });
   assert.equal(validRoutine.id, 'routine-flow');
 
-  // 7. User layer may customize followUps/gates even when baseFloor is supplied; project layer cannot.
+  // 7. A user template is checked under the gates it claims; held to a config passed in, it may not change routine fix rounds. A project
+  // template is always held to one.
   const userCustom = canonicalDefaultTemplate({
     id: 'user-custom',
     followUps: 3,
     gates: { routine: { fixRounds: 2 } },
   });
-  assert.equal(validateFlowTemplate(userCustom, { layer: 'user', baseFloor: FLOW }).followUps, 3);
+  assert.equal(validateFlowTemplate(userCustom, { layer: 'user' }).followUps, 3);
+  assert.throws(() => validateFlowTemplate(userCustom, { layer: 'user', baseFloor: FLOW }), /gates\.routine\.fixRounds: 2 differs from 1 .* the user's to set/);
   assert.throws(() => validateFlowTemplate(userCustom, { layer: 'project', baseFloor: FLOW }), FlowValidationError);
 
   // 8. Tighter baseFloor enforces routine.securityReview=true even if template explicitly sets gates.routine.securityReview=false.
@@ -453,6 +456,31 @@ test('flow: 0010 post-write dominance rejects review, securityReview, recheck, g
     ],
   });
   assert.throws(() => validateFlowTemplate(argsAtWatcher, { layer: 'project', watcherContext: true }), FlowValidationError);
+});
+
+test('flow: effectiveGateFor holds every template to the config\'s gates: it may only tighten them and keeps routine and elevated fix rounds', () => {
+  const mine = (gates) => ({ id: 'mine', gates });
+  for (const risk of ['routine', 'elevated', 'critical']) assert.deepEqual(effectiveGateFor(mine(undefined), risk, FLOW), FLOW.gates[risk]);
+  assert.deepEqual(effectiveGateFor(mine({ routine: { recheck: 'always', spec: true, securityReview: true, fixRounds: 1 } }), 'routine', FLOW), { review: 1, fixRounds: 1, recheck: 'always', spec: true, securityReview: true });
+  assert.equal(effectiveGateFor(mine({ critical: { fixRounds: 3 } }), 'critical', FLOW).fixRounds, 3);
+  const refused = [
+    ['routine', { fixRounds: 0 }, /gates\.routine\.fixRounds: 0 differs from 1 .* the user's to set/],
+    ['routine', { fixRounds: 2 }, /gates\.routine\.fixRounds: 2 differs from 1/],
+    ['elevated', { fixRounds: 0 }, /gates\.elevated\.fixRounds: 0 differs from 1/],
+    ['routine', { recheck: 'never' }, /gates\.routine\.recheck: never is looser than blocking .* a flow template may only tighten it/],
+    ['elevated', { review: 0 }, /gates\.elevated\.review: 0 is looser than 1/],
+    ['critical', { fixRounds: 1 }, /gates\.critical\.fixRounds: 1 is looser than 2 .* a flow template may only raise it/],
+    ['critical', { securityReview: false }, /gates\.critical\.securityReview: false is looser than true/],
+    ['critical', { recheck: 'blocking' }, /gates\.critical\.recheck: blocking is looser than always/],
+  ];
+  for (const [risk, gate, message] of refused) assert.throws(() => effectiveGateFor(mine({ [risk]: gate }), risk, FLOW), message, `${risk} ${JSON.stringify(gate)}`);
+  // The config passed in is the floor, not the defaults.
+  const floor = { ...FLOW, gates: { ...FLOW.gates, routine: { ...FLOW.gates.routine, fixRounds: 3, recheck: 'always' } } };
+  assert.throws(() => effectiveGateFor(mine({ routine: { fixRounds: 1 } }), 'routine', floor), /fixRounds: 1 differs from 3/);
+  assert.throws(() => effectiveGateFor(mine({ routine: { recheck: 'blocking' } }), 'routine', floor), /recheck: blocking is looser than always/);
+  // Dominance held to a config refuses a loosening template; checked alone, a template is held to the gates it claims.
+  assert.throws(() => verifyWriteDominance(canonicalDefaultTemplate({ id: 'loose', gates: { routine: { fixRounds: 0 } } }), { risk: 'routine', baseFloor: FLOW }), /differs from 1/);
+  verifyWriteDominance(canonicalDefaultTemplate({ id: 'loose', gates: { routine: { fixRounds: 0 } } }), { risk: 'routine' });
 });
 
 test('flow: previewFlowTemplate and saveFlowTemplate enforce CAS, policy upgrades, size limits, directory modes, dangling lock symlinks and path containment', (t) => {

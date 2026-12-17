@@ -46,14 +46,14 @@ export const FLOW_RANGES = {
   followUps: [0, 10] as const,
 };
 
-// Why a project config's value of a gate field of risk is refused against before, the value of the layers before it, as the text after
-// the value, or null where it is equal or tighter. Only more critical fix rounds are a tighter gate: for another class they are the user's to set.
-export function looser<K extends keyof Gate>(risk: Risk, field: K, value: Gate[K], before: Gate[K]): string | null {
+// Why who's value of a gate field of risk is refused against before, the value of the layers before it, as the text after the value,
+// or null where it is equal or tighter. Only more critical fix rounds are a tighter gate: for another class they are the user's to set.
+export function looser<K extends keyof Gate>(risk: Risk, field: K, value: Gate[K], before: Gate[K], who = 'a project config'): string | null {
   if (value === before) return null;
   const than = `is looser than ${String(before)} from the layers before it`;
-  if (field === 'fixRounds') return risk !== 'critical' ? `differs from ${String(before)} from the layers before it: the fix rounds of routine and elevated work are the user's to set` : value < before ? `${than}; a project config may only raise it` : null;
+  if (field === 'fixRounds') return risk !== 'critical' ? `differs from ${String(before)} from the layers before it: the fix rounds of routine and elevated work are the user's to set` : value < before ? `${than}; ${who} may only raise it` : null;
   const order: readonly unknown[] = field === 'recheck' ? RECHECKS : field === 'review' ? [0, 1] : [false, true];
-  return order.indexOf(value) < order.indexOf(before) ? `${than}; a project config may only tighten it` : null;
+  return order.indexOf(value) < order.indexOf(before) ? `${than}; ${who} may only tighten it` : null;
 }
 
 export const MAX_FLOW_BYTES = 256 * 1024;
@@ -555,29 +555,40 @@ export function fixAt(step: FlowStep, recheck: Gate['recheck']): FlowStep {
   return { ...step, transitions: { ...step.transitions, approved: step.transitions.ok } };
 }
 
-export function effectiveGateFor(template: FlowTemplate, risk: Risk, baseFloor: FlowFloor, enforceFloor: boolean): Gate {
-  const base = baseFloor.gates[risk];
-  const over = template.gates?.[risk];
-  if (!over) return { ...base };
-  if (!enforceFloor) return { ...base, ...over };
+// The gate of risk a run of template gets under floor, the config's flow.gates. A template may only tighten it: a looser value, or routine
+// and elevated fix rounds other than the config's, is refused.
+export function effectiveGateFor(template: FlowTemplate, risk: Risk, floor: FlowFloor): Gate {
+  const base = floor.gates[risk];
+  const over = template.gates?.[risk] ?? {};
+  for (const field of GATE_FIELDS) {
+    const value = over[field];
+    const problem = value === undefined ? null : looser(risk, field, value, base[field], 'a flow template');
+    if (problem !== null) throw new FlowValidationError(`template ${template.id}: gates.${risk}.${field}: ${String(value)} ${problem}`);
+  }
   return {
     review: Math.max(base.review, over.review ?? base.review),
-    fixRounds: risk === 'critical' ? Math.max(base.fixRounds, over.fixRounds ?? base.fixRounds) : (over.fixRounds ?? base.fixRounds),
+    fixRounds: Math.max(base.fixRounds, over.fixRounds ?? base.fixRounds),
     recheck: over.recheck !== undefined ? tighterRecheck(base.recheck, over.recheck) : base.recheck,
     spec: base.spec || (over.spec ?? false),
     securityReview: base.securityReview || (over.securityReview ?? false),
   };
 }
 
+// The default flow.gates with a template's own gates over them: the gates it claims, to check its steps where the config it runs under
+// is not known. compileFlow (core/flow-plan.mts) holds it to that config.
+function claimedFloor(template: FlowTemplate): FlowFloor {
+  return { followUps: FLOW.followUps, gates: Object.fromEntries(RISKS.map((risk) => [risk, { ...FLOW.gates[risk], ...template.gates?.[risk] }])) as Flow['gates'] };
+}
+
 // 0010 post-write dominance verification: no workspace-writing path can reach a shipping terminal (done/merged) bypassing
 // read-only agent review, recheck (after fix), securityReview (at critical / when effectiveGate.securityReview), or a real gate step.
+// With baseFloor, the template's gates are held to it; without, the template is checked under the gates it claims.
 export function verifyWriteDominance(
   template: FlowTemplate,
-  opts: { risk?: Risk | undefined; baseFloor?: FlowFloor | undefined; enforceFloor?: boolean | undefined } = {},
+  opts: { risk?: Risk | undefined; baseFloor?: FlowFloor | undefined } = {},
 ): void {
   const byId = new Map(template.steps.map((s) => [s.id, s]));
-  const baseFloor = opts.baseFloor ?? FLOW;
-  const enforceFloor = opts.enforceFloor ?? (opts.baseFloor !== undefined);
+  const baseFloor = opts.baseFloor ?? claimedFloor(template);
   const risksToCheck: readonly Risk[] = opts.risk ? [opts.risk] : RISKS;
 
   // Reachable steps from entry.
@@ -602,7 +613,7 @@ export function verifyWriteDominance(
   const writers = template.steps.filter((s) => reachable.has(s.id) && isWorkspaceWriter(s) && canReach(byId, s.id, isShippingTerminal));
 
   for (const risk of risksToCheck) {
-    const gate = effectiveGateFor(template, risk, baseFloor, enforceFloor);
+    const gate = effectiveGateFor(template, risk, baseFloor);
     const view = new Map([...byId].map(([id, s]) => [id, fixAt(s, gate.recheck)]));
     for (const w of writers) {
       // Every workspace writer reaching a shipping terminal must pass through a real read-only gate step.
@@ -781,7 +792,8 @@ export function validateFlowTemplate(raw: unknown, opts: ValidateFlowOptions = {
     throw new FlowValidationError(`layer user: template id ${template.id} must not use reserved builtin/ prefix`);
   }
 
-  verifyWriteDominance(template, { risk: opts.risk, baseFloor: effectiveFloor, enforceFloor: checkProjectTighten });
+  // A project template is held to the config; another to a config passed in, else checked under the gates it claims.
+  verifyWriteDominance(template, { risk: opts.risk, baseFloor: checkProjectTighten ? effectiveFloor : opts.baseFloor });
   return template;
 }
 
