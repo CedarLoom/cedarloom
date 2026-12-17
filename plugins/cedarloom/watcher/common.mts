@@ -446,7 +446,8 @@ export const key = (repo: string, n: number) => `${repo.toLowerCase()}#${n}`;
 // The pull requests whose last record this watcher run could not write.
 const unrecorded = new Set<string>();
 // The heads the watcher's conflict follow-ups named on pull request n of repo; null where restarts.json cannot be read or its last
-// record for n was not written, so the follow-up counts run over the pull request's life and no lost record opens them again.
+// record for n was not written, so the follow-up counts run over the pull request's life. shortcut: the failed write is kept in
+// memory, so a watcher restart or a later record for n allows one more worker per lost record; keep it on disk if that shows.
 export function restartsOf(repo: string, n: number): Restart[] | null {
   if (unrecorded.has(key(repo, n))) return null;
   try { return readJson<Record<string, Restart[]>>(RESTARTS, {})[key(repo, n)] ?? []; } catch (e) { log(`restarts.json not read: ${message(e)}`, 'warn'); return null; }
