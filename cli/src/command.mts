@@ -162,6 +162,11 @@ export const USAGE = `usage: cedarloom <command>
   flow save <file> --expect <planHash|none> [--scope user|project] [--json]
                                    save a flow template to the user or project folder while the saved one has the expected planHash
   run show <runId> [--json]        print a run of the watcher's run journal: its state and, with --json, its events
+  run list [--since <t>] [--json]  each open run of the watcher, and each that ended since then (m, h, d or a date), as its state:
+                                   task, flow, current step, status, claim, verdicts and gates
+  run artifact <runId> <artifactId>
+                                   write the bytes of an artifact a run recorded, found by its ID; refused when the file is a link
+                                   or changed since
   --help | --version`;
 export type Command =
   | { name: 'stop' | 'statusline' | 'poll' | 'update' | 'config compare' | 'help' | 'version' }
@@ -713,11 +718,18 @@ function flowArgs(args: string[]): Command {
   return { name: 'flow', args: [sub, ...target, ...options, ...(json ? ['--json'] : [])] };
 }
 
-// run's arguments: show <runId> [--json], forwarded to the plugin's watcher/run-show.mts, which checks the run id.
+// run's arguments: show <runId> [--json], list [--since <t>] [--json] or artifact <runId> <artifactId>, forwarded to the plugin's
+// watcher/run-show.mts, which checks the run id and the time.
 function runArgs(args: string[]): Command {
   if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
-  const [sub, id, ...rest] = args;
-  if (sub !== 'show' || !id || id.startsWith('-') || rest.length > 1 || (rest.length === 1 && rest[0] !== '--json')) throw new Usage('run show <runId> [--json]');
+  const [sub, id, ...rest] = args, usage = 'run show <runId> [--json], run list [--since <t>] [--json] or run artifact <runId> <artifactId>';
+  if (sub === 'list') {
+    const json = args.at(-1) === '--json', flags = args.slice(1, json ? -1 : undefined);
+    if (flags.length && (flags.length !== 2 || flags[0] !== '--since' || flags[1]?.startsWith('-'))) throw new Usage(usage);
+    return { name: 'run', args };
+  }
+  if (sub === 'artifact' && id && !id.startsWith('-') && rest.length === 1 && !rest[0]?.startsWith('-')) return { name: 'run', args };
+  if (sub !== 'show' || !id || id.startsWith('-') || rest.length > 1 || (rest.length === 1 && rest[0] !== '--json')) throw new Usage(usage);
   return { name: 'run', args: ['show', id, ...rest] };
 }
 // issue's arguments: new <owner/repo> <file>, or view|edit|split|block forwarded to the plugin's providers/issues/issue.mts.

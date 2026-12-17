@@ -644,6 +644,20 @@ Prints one run of the watcher's run journal, `$XDG_STATE_HOME/cedarloom/watcher/
 - `--json` prints `{"state": ..., "events": [...], "recoveredTail": ...}`: the run's state as the journal reduces its events, the events in order, and whether a torn last line was left out. Control and format characters in either output are escaped.
 - An unknown run, a journal with only a torn line, or one it cannot read, exits 1; a run ID outside `[A-Za-z0-9][A-Za-z0-9._-]{0,127}` exits 2.
 
+### `cedarloom run list [--since <time>] [--json]`
+
+Prints each open run of the watcher's run journal and, with `--since` (`<n>m`, `<n>h`, `<n>d` or a date), each run that ended since then. A run folder without a started run is left out.
+
+- Without `--json`: a line per run with its ID, status, task and current step, and a line on stderr per run it cannot read.
+- `--json` prints `{"runs": [...], "unreadable": [...]}`. Each run holds `runId`, `repo`, `issue`, `pr`, `template`, `risk`, `step` (an open run's newest running step, else `null`), `status`, `claim`, `verdicts` and `gates`, as `run show --json` gives them in `state`. Each unreadable run holds `runId` and `error`. Control and format characters are escaped.
+- A `--since` it cannot read exits 2.
+
+### `cedarloom run artifact <runId> <artifactId>`
+
+Writes the bytes of one artifact a run recorded to stdout, found by its ID in the run's journal (`run show --json` lists them in `state.artifacts`), never by a path.
+
+- It refuses, exit 2, an invalid or unknown run ID, an ID the journal does not record, a file that is gone, a link or not a regular file, and a file whose size or SHA-256 is not the recorded one. A journal or folder it cannot read exits 1.
+
 ## Files the commands write and read
 
 Every command that changes the config (`watch`, `pause`, `resume`, `merge`, `config set`) writes the user config, `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config` when the variable is unset or not absolute), except `config set --scope project`, which writes the repository's `cedarloom.json`. It checks the result with the plugin's config loader, the one the watcher uses, a project config over the user config and its local entry, and writes nothing that the loader refuses; `--scope project` and `--scope local` also write nothing while the loader refuses the config of the current folder; it writes through a temporary file, then wakes a running watcher so it reads the change on its next poll.
