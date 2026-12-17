@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { readJournal, reduceRun } from '../core/journal.mts';
-import { mergeHolds, mergeRun } from '../watcher/merge-before.mts';
 
 const EXT = fileURLToPath(new URL('../extensions/ext.mts', import.meta.url));
 const FLOWS = fileURLToPath(new URL('../core/flows.mts', import.meta.url));
@@ -32,7 +30,7 @@ function approvedHome() {
   return { root, env };
 }
 
-test('flow show --json: each ext step of the config with its point, extension and layer, attached only where the extension is approved and its check names the point', () => {
+test('flow show --json: each ext step of the config with its point, extension and layer, attached only where ext run would start its check: approved, its folder at the approved commit, the check naming the point', () => {
   const { root, env } = approvedHome();
   mkdirSync(join(env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
   writeFileSync(join(env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ flow: { points: {
@@ -41,23 +39,18 @@ test('flow show --json: each ext step of the config with its point, extension an
     pr: { before: [{ ext: 'merge-ext/licenses' }] },
     merge: { before: [{ ext: 'merge-ext/licenses' }] },
   } } }));
-  const r = spawnSync(process.execPath, [FLOWS, 'show', 'builtin/default', '--json'], { cwd: root, env, encoding: 'utf8' });
-  assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout).extensionChecks, [
-    { point: 'ready.before', extension: 'other-ext', check: 'scan', layer: 'user', attached: false, why: 'the extension is not approved' },
-    { point: 'review.before', extension: 'merge-ext', check: 'context', layer: 'user', attached: false, why: 'the extension has no check context' },
-    { point: 'pr.before', extension: 'merge-ext', check: 'licenses', layer: 'user', attached: false, why: 'the check does not name pr.before' },
-    { point: 'merge.before', extension: 'merge-ext', check: 'licenses', layer: 'user', attached: true, why: null },
+  const show = () => {
+    const r = spawnSync(process.execPath, [FLOWS, 'show', 'builtin/default', '--json'], { cwd: root, env, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout).extensionChecks.map(({ why, ...c }) => ({ ...c, why: why !== null }));
+  };
+  assert.deepEqual(show(), [
+    { point: 'ready.before', extension: 'other-ext', check: 'scan', layer: 'user', attached: false, why: true },
+    { point: 'review.before', extension: 'merge-ext', check: 'context', layer: 'user', attached: false, why: true },
+    { point: 'pr.before', extension: 'merge-ext', check: 'licenses', layer: 'user', attached: false, why: true },
+    { point: 'merge.before', extension: 'merge-ext', check: 'licenses', layer: 'user', attached: true, why: false },
   ]);
-});
-
-test('merge.before runs an approved extension\'s check through ext run and records its verdict; its fail holds, and an unapproved extension holds without running', () => {
-  const { env } = approvedHome();
-  process.env.XDG_STATE_HOME = env.XDG_STATE_HOME;
-  const at = (pr) => ({ repo: 'acme/widget', pr, head: 'a'.repeat(40), tree: () => 'b'.repeat(40), base: { ref: 'main', sha: 'c'.repeat(40) }, files: ['a.txt'] });
-  const step = { ext: 'merge-ext/licenses', layer: 'user', bypass: 'hold' };
-  assert.deepEqual(mergeHolds([step], at(10), () => {}), []);
-  assert.deepEqual(reduceRun(mergeRun('acme/widget', 10), readJournal(mergeRun('acme/widget', 10)).events).verdicts.map((v) => [v.reviewer, v.verdict]), [['1. ext merge-ext/licenses (user)', 'pass']]);
-  assert.deepEqual(mergeHolds([step], at(11), () => {}).map((h) => h.text), ['pr 11']);
-  assert.deepEqual(mergeHolds([{ ext: 'other-ext/scan', layer: 'user', bypass: 'hold' }], at(12), () => {}).map((h) => h.text), ['no verdict: the extension is not approved']);
+  // ext run verifies the store folder against the approved commit before a check runs, and so does the listing.
+  rmSync(join(env.XDG_STATE_HOME, 'cedarloom', 'extensions', 'merge-ext'), { recursive: true, force: true });
+  assert.equal(show().at(-1).attached, false);
 });

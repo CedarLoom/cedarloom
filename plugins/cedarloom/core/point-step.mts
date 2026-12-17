@@ -11,7 +11,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gitEnv, Refused } from './config.mts';
 import { program } from './git.mts';
-import { checkNotAt } from '../extensions/verify.mts';
+import { checkNotAt } from '../extensions/run.mts';
 import { POINT_NAMES, POINTS, type PointName, type Points, type PointStep } from './flow.mts';
 
 export const MAX_OUTPUT = 64 * 1024;
@@ -38,8 +38,8 @@ export const stepsHash = (steps: PointStep[]) => createHash('sha256').update(JSO
 // A step's name in logs, comments and journal events.
 export const stepName = (s: PointStep) => ('ext' in s ? `ext ${s.ext}` : `run ${s.run.join(' ')}`) + ` (${s.layer})`;
 
-// Each ext step of points, in POINTS order: its point, extension id, check and layer, whether it is attached (its extension is approved
-// and the check names the point, so it runs there), and why not (null where it is).
+// Each ext step of points, in POINTS order: its point, extension id, check and layer, whether it is attached (ext run would start its
+// check there: extensions/run.mts checkNotAt), and why not (null where it is).
 export function extensionChecks(points: Points, env: NodeJS.ProcessEnv = process.env) {
   return POINT_NAMES.flatMap((point) => {
     const [step = '', at = ''] = point.split('.');

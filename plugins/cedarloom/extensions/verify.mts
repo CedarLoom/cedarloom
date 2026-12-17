@@ -236,42 +236,17 @@ export function verifyApprovedFolder(
   return { realFolder, commit: approvedCommit, manifest, localGit };
 }
 
-const own = (o: unknown, key: string): unknown => (o !== null && typeof o === 'object' && Object.hasOwn(o, key) ? (o as Record<string, unknown>)[key] : undefined);
-
-// The record of extension id in the user-scope store when it is approved at the commit it holds, else null (not installed, not approved, or
-// the store or its records cannot be read).
-function approvedRecord(id: string, env: NodeJS.ProcessEnv): { store: string; record: unknown; approvedCommit: string } | null {
-  try {
-    const store = join(stateFolder(env), 'extensions');
-    if (!verifyStoreDir(store)) return null;
-    const record = own(readRegularJsonFile(join(store, 'extensions.json'), 'extensions.json'), id);
-    const approvedCommit = own(record, 'approvedCommit');
-    if (own(record, 'approved') !== true || typeof approvedCommit !== 'string' || approvedCommit !== own(record, 'commit')) return null;
-    return { store, record, approvedCommit };
-  } catch { return null; }
-}
-
 // What a cached verdict of extension id's check is bound to: the commit it is approved at in the user-scope store and the hash of its
 // settings there, or null where it is not installed or not approved (or the store or its records cannot be read).
 export function approvalOf(id: string, env: NodeJS.ProcessEnv = process.env): string | null {
-  const approved = approvedRecord(id, env);
-  if (!approved) return null;
   try {
-    const settings = own(readRegularJsonFile(join(approved.store, 'settings.json'), 'settings.json'), id) ?? null;
-    return `${approved.approvedCommit} ${createHash('sha256').update(JSON.stringify(settings)).digest('hex')}`;
+    const store = join(stateFolder(env), 'extensions');
+    if (!verifyStoreDir(store)) return null;
+    const own = (o: unknown, key: string): unknown => (o !== null && typeof o === 'object' && Object.hasOwn(o, key) ? (o as Record<string, unknown>)[key] : undefined);
+    const record = own(readRegularJsonFile(join(store, 'extensions.json'), 'extensions.json'), id);
+    const approvedCommit = own(record, 'approvedCommit');
+    if (own(record, 'approved') !== true || typeof approvedCommit !== 'string' || approvedCommit !== own(record, 'commit')) return null;
+    const settings = own(readRegularJsonFile(join(store, 'settings.json'), 'settings.json'), id) ?? null;
+    return `${approvedCommit} ${createHash('sha256').update(JSON.stringify(settings)).digest('hex')}`;
   } catch { return null; }
-}
-
-// Why an ext step <extension id>/<check> runs nothing at point, or null where it runs there: its extension is approved at the commit it
-// holds and the check of the approved manifest names the point. ext run (run.mts runCheck) checks the same, and the folder against that
-// commit, each time the check runs.
-export function checkNotAt(ext: string, point: string, env: NodeJS.ProcessEnv = process.env): string | null {
-  const [id = '', name = ''] = ext.split('/');
-  const approved = approvedRecord(id, env);
-  if (!approved) return 'the extension is not approved';
-  const checks = own(own(approved.record, 'manifest'), 'checks');
-  const check = Array.isArray(checks) ? checks.find((c) => own(c, 'name') === name) : undefined;
-  if (check === undefined) return `the extension has no check ${name}`;
-  const points = own(check, 'points');
-  return Array.isArray(points) && points.includes(point) ? null : `the check does not name ${point}`;
 }

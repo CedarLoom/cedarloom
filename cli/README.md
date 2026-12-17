@@ -618,7 +618,7 @@ An invalid template, an unknown id or a failed read or write exits 1; bad argume
 
 ### `cedarloom flow show <id> [--json]`
 
-Prints the template, its file and `planHash`, and the extension checks a run in the current folder takes at the flow points: each `ext` step of the config's `flow.points`, whichever template runs. In `extensionChecks`, each has its `point`, `extension` (the id), `check`, `layer` (`user`, `local` or `project`), `attached` (`true` where the extension is approved and its check names the point, so it runs there) and `why` it runs nothing (`null` where it is attached).
+Prints the template, its file and `planHash`, and the extension checks a run in the current folder takes at the flow points: each `ext` step of the config's `flow.points`, whichever template runs. In `extensionChecks`, each has its `point`, `extension` (the id), `check`, `layer` (`user`, `local` or `project`), `attached` (`true` where `ext run` would start the check there: the extension is approved, its store folder holds the approved commit unchanged, and its check names the point) and `why` it runs nothing (`null` where it is attached).
 
 ### `cedarloom flow validate <file> [--scope user|project] [--json]`
 
