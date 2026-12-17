@@ -12,19 +12,19 @@ import {
   type UsageReport,
   type WatcherRuns,
 } from '@cedarloom/core';
-import { Anchor, Group, List, Loader, Stack, Text, Title } from '@mantine/core';
+import { Anchor, Button, Group, Loader, Stack, Text, Title } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
+import { CircleX } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { type AttentionLayout, attentionLayout } from './attention-groups.ts';
-import { StatusBadge } from './badge.tsx';
 import { useChoices } from './choices.tsx';
+import { referencePage } from './github-page.ts';
 import { type Answered, type Asked, dataOf, Failed, failureOf, type Renewed, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
-import { RowAction } from './row-action.tsx';
+import { GuideButton, RowAction } from './row-action.tsx';
 import { attentionFix } from './row-actions.ts';
-import { ItemLink } from './starts.tsx';
 import { useUsage } from './usage-lines.tsx';
 import { useNow } from './when.tsx';
 
@@ -49,35 +49,58 @@ const CHOICE_ROWS: Partial<Record<Finding['code'], 'critical' | undefined>> = {
   'attention.choices-made': undefined,
 };
 
-/** An item's message, as a link to the page of the task it names or to the choices it counts. */
-export const ItemText = ({ item: { code, params } }: { item: Finding }): ReactNode => {
-  if (Object.hasOwn(CHOICE_ROWS, code))
-    return (
-      <Anchor
-        renderRoot={(props) => (
-          <Link to="/kaizen" search={{ tab: 'choices', since: '24h', risk: CHOICE_ROWS[code] }} {...props} />
-        )}
-      >
-        {text(code, params)}
-      </Anchor>
-    );
+// Where an item leads: the choices it counts or the GitHub page of the task it names; null for neither.
+type Target = { choices: 'critical' | undefined } | { page: string } | null;
+const targetOf = ({ code, params }: Finding): Target => {
+  if (Object.hasOwn(CHOICE_ROWS, code)) return { choices: CHOICE_ROWS[code] };
   const ref = typeof params['task'] === 'string' ? params['task'] : params['at'];
-  return typeof ref === 'string' ? (
-    <ItemLink item={ref.replace(/\s+#(\d+).*$/, '#$1')}>{text(code, params)}</ItemLink>
+  const page = typeof ref === 'string' ? referencePage(ref.replace(/\s+#(\d+).*$/, '#$1')) : null;
+  return page === null ? null : { page };
+};
+
+// The router link to the last day's choices of a risk, for an Anchor's or a Button's renderRoot.
+const choicesLink =
+  (risk: 'critical' | undefined) =>
+  (props: Record<string, unknown>): ReactNode => (
+    <Link to="/kaizen" search={{ tab: 'choices', since: '24h', risk }} {...props} />
+  );
+
+/** An item's message, as a link to the page of the task it names or to the choices it counts. */
+export const ItemText = ({ item }: { item: Finding }): ReactNode => {
+  const target = targetOf(item);
+  const message = text(item.code, item.params);
+  if (target === null) return <Text span>{message}</Text>;
+  return 'page' in target ? (
+    <Anchor href={target.page}>{message}</Anchor>
   ) : (
-    <Text span>{text(code, params)}</Text>
+    <Anchor renderRoot={choicesLink(target.choices)}>{message}</Anchor>
   );
 };
+
+// A problem's link as a button beside its fix, so every card reads alike.
+const OpenButton = ({ target }: { target: NonNullable<Target> }): ReactNode =>
+  'page' in target ? (
+    <Button component="a" href={target.page} target="_blank" rel="noreferrer" size="compact-xs" variant="default">
+      {text('ui.fix.owner', { label: 'open' })}
+    </Button>
+  ) : (
+    <Button renderRoot={choicesLink(target.choices)} size="compact-xs" variant="default">
+      {text('ui.attention.choices')}
+    </Button>
+  );
 
 // The reason a failed task's last job gave, which cedarloom's worker or watcher wrote; blank without one.
 const ItemReason = ({ item: { code, params } }: { item: Finding }): ReactNode =>
   code === 'attention.task-gave-up' && typeof params['reason'] === 'string' ? (
-    <Text span size="sm" c="dimmed">
+    <Text size="xs" c="dimmed">
       {params['reason']}
     </Text>
   ) : null;
 
-/** The problems as a strip above the warning groups: tone badge, message, any failure reason and fix action. */
+// A failed check reads as its name alone; its raw output waits behind Details unless the fix already shows it.
+const isCheck = (item: Finding): boolean => item.code === 'attention.check-failed';
+
+/** The problems as cards: icon, short title, readable message, any failure reason, then its link, details and fix. */
 export const Problems = ({
   items,
   reads,
@@ -87,20 +110,34 @@ export const Problems = ({
   reads: Pick<AttentionReads, 'overview' | 'steps'>;
   client: Api;
 }): ReactNode => (
-  <List listStyleType="none" spacing="xs" className="problem-strip">
-    {items.map((item, index) => (
-      <List.Item key={index}>
-        <Group gap="xs" wrap="wrap" align="baseline">
-          <StatusBadge kind="attention" status={item.severity}>
-            {text('ui.attention.severity', { severity: item.severity })}
-          </StatusBadge>
-          <ItemText item={item} />
-          <ItemReason item={item} />
-          <RowAction client={client} fix={attentionFix(item, reads)} />
-        </Group>
-      </List.Item>
-    ))}
-  </List>
+  <ul className="problem-cards">
+    {items.map((item) => {
+      const fix = attentionFix(item, reads);
+      const target = targetOf(item);
+      return (
+        // Keyed by the finding, so an open Details stays with its card when a refresh reorders them.
+        <li key={`${item.code}:${JSON.stringify(item.params)}`} className="problem-card">
+          <CircleX className="problem-icon" size={18} role="img" aria-label={text('ui.attention.problem-icon')} />
+          <Stack gap={4} miw={0}>
+            <Text size="sm" fw={600}>
+              {text('ui.attention.problem', { code: item.code.slice('attention.'.length).replaceAll('-', '_') })}
+            </Text>
+            <Text size="sm" c="dimmed">
+              {isCheck(item) ? text('ui.attention.check', item.params) : text(item.code, item.params)}
+            </Text>
+            <ItemReason item={item} />
+            <Group gap="xs" align="flex-start" className="problem-actions">
+              {target !== null && <OpenButton target={target} />}
+              {isCheck(item) && fix?.kind !== 'guide' && (
+                <GuideButton guide={String(item.params['detail'])} label={text('ui.attention.details')} />
+              )}
+              <RowAction client={client} fix={fix} />
+            </Group>
+          </Stack>
+        </li>
+      );
+    })}
+  </ul>
 );
 
 /** The attention reads; overview, doctor and todo read GitHub, so only where `lists` asks, else they show an earlier read. */
@@ -214,13 +251,15 @@ export const AttentionFailures = ({
     />
   ));
 
-// One chip per warning group, with its count, each opening the Inbox at its group while keeping any repo filter.
-const GroupChips = ({ groups }: { groups: AttentionLayout['groups'] }): ReactNode => (
+/** One tile per warning group, with its count, each opening the Inbox at its group while keeping any repo filter. */
+export const GroupChips = ({ groups }: { groups: AttentionLayout['groups'] }): ReactNode => (
   <ul className="attention-chips">
     {groups.map(({ kind, rows }) => (
       <li key={kind}>
         <Link to="/inbox" search={{ group: kind }} className="attention-chip">
-          {text('ui.attention.group', { kind: kind.replaceAll('-', '_') })}{' '}
+          <span className="attention-chip-label">
+            {text('ui.attention.group', { kind: kind.replaceAll('-', '_') })}
+          </span>{' '}
           <span className="attention-chip-count">{String(rows.length)}</span>
         </Link>
       </li>
@@ -229,7 +268,7 @@ const GroupChips = ({ groups }: { groups: AttentionLayout['groups'] }): ReactNod
 );
 
 /**
- * The verdict once every read answered, the problems as a strip, then one chip per warning group that opens the Inbox at
+ * The verdict once every read answered, the problems as cards, then one tile per warning group that opens the Inbox at
  * it, and why a read failed.
  */
 export const AttentionSummary = ({

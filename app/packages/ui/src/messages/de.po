@@ -1104,8 +1104,24 @@ msgid "ui.filter.most"
 msgstr "Höchstens {count} auf einmal."
 
 #. js-lingui-explicit-id
-msgid "ui.attention.severity"
-msgstr "{severity, select, error {Problem} warning {Wartet} other {{severity}}}"
+msgid "ui.attention.problem-icon"
+msgstr "Problem"
+
+#. js-lingui-explicit-id
+msgid "ui.attention.problem"
+msgstr "{code, select, watcher_stopped {Watcher gestoppt} poll_stale {Watcher-Abfrage überfällig} task_gave_up {Aufgabe aufgegeben} check_failed {Einrichtungsprüfung fehlgeschlagen} choices_critical {Kritische Entscheidungen für dich} other {Problem}}"
+
+#. js-lingui-explicit-id
+msgid "ui.attention.check"
+msgstr "Die Prüfung {check} ist nicht bestanden."
+
+#. js-lingui-explicit-id
+msgid "ui.attention.details"
+msgstr "Details"
+
+#. js-lingui-explicit-id
+msgid "ui.attention.choices"
+msgstr "Entscheidungen ansehen"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.group"

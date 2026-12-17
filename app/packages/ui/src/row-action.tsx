@@ -35,7 +35,8 @@ const CliFixButton = ({
   );
 };
 
-const GuideButton = ({ guide, label }: { guide: string; label: string }): ReactNode => {
+/** A button that shows or hides `guide` as a code block below it. */
+export const GuideButton = ({ guide, label }: { guide: string; label: string }): ReactNode => {
   const [open, setOpen] = useState(false);
   return (
     <Stack gap={4} align="flex-start">

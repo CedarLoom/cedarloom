@@ -99,6 +99,28 @@
   color: var(--cl-ink-2);
 }
 
+/* Names under the owner's name and counts in one column with the owner's, left of its GitHub icon. */
+.owner-repo-group {
+  --owner-icon: 1.5rem;
+}
+
+.owner-repo-group .owner-fold {
+  flex: 1;
+}
+
+.owner-repo-group .owner-fold .owner-count {
+  margin-left: auto;
+}
+
+.owner-repo-group .rail-link {
+  padding-right: calc(2 * var(--cl-space-xs) + var(--owner-icon));
+  padding-left: calc(var(--cl-space-sm) + 14px + var(--cl-space-xs));
+}
+
+.owner-repo-list .nav-label {
+  padding-inline: var(--cl-space-sm);
+}
+
 .owner-repo-group ul {
   display: grid;
   gap: 2px;
@@ -147,5 +169,9 @@
 
   .owner-link-icon {
     min-width: var(--cl-size-target-coarse);
+  }
+
+  .owner-repo-group {
+    --owner-icon: var(--cl-size-target-coarse);
   }
 }

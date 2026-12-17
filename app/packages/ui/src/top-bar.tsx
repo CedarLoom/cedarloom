@@ -1,11 +1,11 @@
 import './top-bar.css';
 import type { SetupChecks, WatcherRuns } from '@cedarloom/core';
-import { Anchor, Drawer, Stack, Text, Tooltip, VisuallyHidden } from '@mantine/core';
+import { Anchor, Drawer, Group, Loader, Stack, Text, Tooltip, VisuallyHidden } from '@mantine/core';
 import { Link, useLocation } from '@tanstack/react-router';
 import { Bell, Search } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Api } from './api.ts';
-import { AttentionSummary, useAttention, useAttentionCount } from './attention.tsx';
+import { AttentionFailures, GroupChips, Problems, useAttention, useAttentionCount } from './attention.tsx';
 import { BypassBanner } from './bypass-banner.tsx';
 import { CountBadge } from './count-badge.tsx';
 import { detectOs } from './github-page.ts';
@@ -189,21 +189,38 @@ const UsageGauges = ({ client }: { client: Api }): ReactNode => {
   });
 };
 
-// The Inbox at a glance: verdict, problems, group chips, stable Open inbox link, then repositories grouped by owner.
+// The Inbox at a glance: summary and Open inbox, problem cards, group tiles, repositories by owner, failed reads last.
 const QuickView = ({ client, picked }: { client: Api; picked: () => void }): ReactNode => {
-  const attention = useAttention(client, true);
-  const owners = ownerRepoGroups(inboxRows(attention.layout, attention.reads));
+  const { answers, reads, layout, verdict } = useAttention(client, true);
+  // Shown once every read answered and kept through a Try again, so nothing moves in while the drawer loads.
+  const [settled, setSettled] = useState(false);
+  if (verdict !== null && !settled) setSettled(true);
+  const owners = ownerRepoGroups(inboxRows(layout, reads));
   return (
     // Bubble-phase handler lets internal Link navigate before closing; external links and fold buttons keep drawer open.
     <div
+      className="glance"
       onClick={(event) => {
         if (event.target instanceof Element && event.target.closest('a:not([target="_blank"])') !== null) picked();
       }}
     >
-      <Stack>
-        <AttentionSummary client={client} attention={attention} />
-        <Anchor renderRoot={(props) => <Link to="/inbox" {...props} />}>{text('ui.inbox.open')}</Anchor>
-        <OwnerRepoList owners={owners} />
+      <Stack gap="md">
+        <Group justify="space-between" wrap="nowrap" gap="sm" className="glance-summary">
+          {verdict === null ? (
+            <Loader size="xs" role="status" aria-label={text('ui.loading')} />
+          ) : (
+            <Text size="sm" c="dimmed">
+              {text(verdict.code, verdict.params)}
+            </Text>
+          )}
+          <Anchor size="sm" className="glance-open" renderRoot={(props) => <Link to="/inbox" {...props} />}>
+            {text('ui.inbox.open')}
+          </Anchor>
+        </Group>
+        {settled && layout.problems.length > 0 && <Problems items={layout.problems} reads={reads} client={client} />}
+        {settled && layout.groups.length > 0 && <GroupChips groups={layout.groups} />}
+        {settled && <OwnerRepoList owners={owners} />}
+        <AttentionFailures answers={answers} />
       </Stack>
     </div>
   );

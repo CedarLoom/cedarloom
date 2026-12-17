@@ -162,3 +162,19 @@
     white-space: nowrap;
   }
 }
+
+/* The Inbox at a glance: a summary line that keeps its height while it loads, and a box around each owner's repositories. */
+.glance-summary {
+  min-height: 1.5rem;
+}
+
+.glance-open {
+  flex: none;
+  white-space: nowrap;
+}
+
+.glance .owner-repo-group {
+  padding: var(--cl-space-2xs) 0;
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-md);
+}

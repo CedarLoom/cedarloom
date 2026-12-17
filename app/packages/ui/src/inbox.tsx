@@ -257,7 +257,7 @@ const shownOf = (
   };
 };
 
-// The shown groups' sections, the problems as a strip on top, the log's warnings where asked.
+// The shown groups' sections, the problems as cards on top, the log's warnings where asked.
 const Groups = ({
   attention,
   rows,

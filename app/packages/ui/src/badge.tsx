@@ -79,8 +79,6 @@ const LOOKS = {
   config: { match: ['ok', Check], differs: ['warn', TriangleAlert], missing: ['bad', CircleX] },
   watcher: { running: ['ok', Check], stopped: ['bad', X] },
   attention: {
-    error: ['bad', X],
-    warning: ['warn', Hand],
     'needs-owner': ['warn', Hand],
     'needs-human': ['warn', Hand],
     'merge-ready': ['ok', GitMerge],

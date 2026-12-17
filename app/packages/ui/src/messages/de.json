@@ -29,6 +29,9 @@
     "ui.agents.state": [["state", "select", { "on": ["An"], "other": ["Aus"] }]],
     "ui.agents.time": ["Uhrzeit"],
     "ui.agents.verifier": ["Aus der Build-Rolle abgeleitet; zum Ändern Build bearbeiten."],
+    "ui.attention.check": ["Die Prüfung ", ["check"], " ist nicht bestanden."],
+    "ui.attention.choices": ["Entscheidungen ansehen"],
+    "ui.attention.details": ["Details"],
     "ui.attention.group": [
       [
         "kind",
@@ -69,9 +72,21 @@
         }
       ]
     ],
-    "ui.attention.severity": [
-      ["severity", "select", { "error": ["Problem"], "warning": ["Wartet"], "other": [["severity"]] }]
+    "ui.attention.problem": [
+      [
+        "code",
+        "select",
+        {
+          "watcher_stopped": ["Watcher gestoppt"],
+          "poll_stale": ["Watcher-Abfrage überfällig"],
+          "task_gave_up": ["Aufgabe aufgegeben"],
+          "check_failed": ["Einrichtungsprüfung fehlgeschlagen"],
+          "choices_critical": ["Kritische Entscheidungen für dich"],
+          "other": ["Problem"]
+        }
+      ]
     ],
+    "ui.attention.problem-icon": ["Problem"],
     "ui.bench.add": ["Zur Bench hinzufügen"],
     "ui.bench.axis": [
       [

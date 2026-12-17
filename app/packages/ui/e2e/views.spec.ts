@@ -556,7 +556,14 @@ const expectHomeTiles = async (panel: Locator): Promise<void> => {
   await expect(panel).toContainText('1 of 2 pass');
 };
 
-const WATCHER_STOPPED_TEXT = 'ProblemThe watcher is not running. Start it with cedarloom start.Start watcher';
+// Each card is marked a problem; the failed check, the second, keeps its raw output behind Details.
+const expectProblemCards = async (attention: Locator): Promise<void> => {
+  await expect(attention.first().getByRole('img', { name: 'Problem' })).toBeVisible();
+  await attention.nth(1).getByRole('button', { name: 'Details' }).click();
+  await expect(attention.nth(1).locator('pre')).toHaveText('free disk 12 GiB, at or below the floor of 20 GiB');
+};
+
+const WATCHER_STOPPED_TEXT = 'Watcher stoppedThe watcher is not running. Start it with cedarloom start.Start watcher';
 
 test('the home view states what needs you, shows the watcher and keeps it while it asks again a minute later', async ({
   page,
@@ -582,8 +589,8 @@ test('the home view states what needs you, shows the watcher and keeps it while 
   await expect(panel.getByRole('heading', { level: 2 }).first()).toHaveText('2 problems, 2 items wait for you.');
   const attention = panel.getByRole('list').first().getByRole('listitem');
   await expect(attention).toHaveText([
-    "ProblemThe watcher's last poll ended 12 minutes ago, more than the 10 minutes of app.stalePollMinutes.Poll now",
-    'ProblemThe check disk failed: free disk 12 GiB, at or below the floor of 20 GiB',
+    "Watcher poll overdueThe watcher's last poll ended 12 minutes ago, more than the 10 minutes of app.stalePollMinutes.Poll now",
+    'Setup check failedThe check disk did not pass.Details',
   ]);
   await expect(panel.getByRole('link', { name: 'Ready to merge 1' })).toHaveAttribute('href', '/inbox?group=merge');
   await expect(panel.getByRole('link', { name: 'Pull requests needing you 1' })).toHaveAttribute('href', /owner$/);
@@ -600,6 +607,7 @@ test('the home view states what needs you, shows the watcher and keeps it while 
   );
   await expect(panel).toContainText('not picked: blocked by acme/app#12');
   await inBothSchemes(page, 'home');
+  await expectProblemCards(attention);
   await page.clock.runFor(60_000);
   await expect.poll(() => asked).toBe(2);
   // While the second answer is open, the first stays and no loader shows.

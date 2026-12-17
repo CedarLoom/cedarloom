@@ -30,9 +30,13 @@ export const MESSAGE_IDS = [
   'ui.agents.state',
   'ui.agents.time',
   'ui.agents.verifier',
+  'ui.attention.check',
+  'ui.attention.choices',
+  'ui.attention.details',
   'ui.attention.group',
   'ui.attention.pill',
-  'ui.attention.severity',
+  'ui.attention.problem',
+  'ui.attention.problem-icon',
   'ui.bench.add',
   'ui.bench.axis',
   'ui.bench.card',
@@ -522,9 +526,13 @@ export interface MessagePlaceholders {
   'ui.agents.state': 'state';
   'ui.agents.time': never;
   'ui.agents.verifier': never;
+  'ui.attention.check': 'check';
+  'ui.attention.choices': never;
+  'ui.attention.details': never;
   'ui.attention.group': 'kind';
   'ui.attention.pill': 'pill';
-  'ui.attention.severity': 'severity';
+  'ui.attention.problem': 'code';
+  'ui.attention.problem-icon': never;
   'ui.bench.add': never;
   'ui.bench.axis': 'axis';
   'ui.bench.card': 'card';
