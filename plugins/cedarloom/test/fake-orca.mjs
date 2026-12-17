@@ -4,6 +4,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 const file = process.env.FAKE_ORCA;
+// node --test on the plugin's folder loads every file below test/, this one too, with no state to serve: it then does nothing.
+if (file === undefined) process.exit(0);
 const state = JSON.parse(readFileSync(file, 'utf8'));
 const args = process.argv.slice(2);
 state.log.push(args);

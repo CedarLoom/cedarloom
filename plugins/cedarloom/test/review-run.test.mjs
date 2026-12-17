@@ -10,20 +10,26 @@ import { initRepo } from './git-repo.mjs';
 const script = fileURLToPath(new URL('../skills/workflow/scripts/review.mts', import.meta.url));
 
 const limitFixture = (agent) => fileURLToPath(new URL(`./fixtures/limit/${agent}.jsonl`, import.meta.url));
+// agy's recorded output, and its error line, when headless it denied the command a reviewer asked for and so gave no review.
+const DENIED = fileURLToPath(new URL('./fixtures/review/antigravity-denied.json', import.meta.url));
+const DENIED_LINE = 'jetski: no output produced — a tool required the "command" permission that headless mode cannot prompt for, so it was auto-denied.';
 // A fake agent CLI: its model list fails, so the config takes model names as they are; at its usage limit it prints the agent's
-// recorded limit output and exits 1, else it answers in the agent's JSON with its arguments and its stdin.
-const fake = (name, limited, answer) => `#!${process.execPath}
+// recorded limit output and exits 1; where denied, agy's recorded output without a review, exiting 0; else it answers in the agent's
+// JSON with its arguments and its stdin.
+const fake = (name, limited, answer, denied = false) => `#!${process.execPath}
 const { readFileSync } = require('node:fs');
 const args = process.argv.slice(2);
 if (args[0] === 'app-server' || args[0] === 'models') process.exit(1);
 if (${limited}) { process.stdout.write(readFileSync(${JSON.stringify(limitFixture(name))}, 'utf8')); process.exit(1); }
+if (${denied}) { process.stdout.write(readFileSync(${JSON.stringify(DENIED)}, 'utf8')); console.error(${JSON.stringify(DENIED_LINE)}); process.exit(0); }
 const text = '${name} ' + args.join(' ') + '\\n' + readFileSync(0, 'utf8');
 console.log(JSON.stringify(${answer}));
 `;
 
 // A repository with one commit on a branch past main, a user config with the given reviewers and a fake codex and agy on PATH, each
-// at its usage limit where limited names it; runs review.mts run main with a brief there and the given options.
-function review(reviewers, options = ['--risk', 'routine'], user = {}, limited = []) {
+// at its usage limit where limited names it, agy without a review where denied; runs review.mts run main with the brief (a text, or
+// one of the repository's path) and the given options, and env last.
+function review(reviewers, options = ['--risk', 'routine'], user = {}, limited = [], { denied = false, brief: text = 'Review the README change.\n', env = {} } = {}) {
   const repo = mkdtempSync(join(tmpdir(), 'review-run-repo-'));
   const git = initRepo(repo);
   git('checkout', '-qb', 'feature');
@@ -34,10 +40,10 @@ function review(reviewers, options = ['--risk', 'routine'], user = {}, limited =
   writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ ...user, models: { review: reviewers } }));
   const bin = mkdtempSync(join(tmpdir(), 'review-run-bin-'));
   writeFileSync(join(bin, 'codex'), fake('codex', limited.includes('codex'), "{ type: 'item.completed', item: { type: 'agent_message', text } }"), { mode: 0o755 });
-  writeFileSync(join(bin, 'agy'), fake('antigravity', limited.includes('antigravity'), "{ status: 'SUCCESS', response: text }"), { mode: 0o755 });
+  writeFileSync(join(bin, 'agy'), fake('antigravity', limited.includes('antigravity'), "{ status: 'SUCCESS', response: text }", denied), { mode: 0o755 });
   const brief = join(home, 'brief.md');
-  writeFileSync(brief, 'Review the README change.\n');
-  return spawnSync(process.execPath, [script, 'run', 'main', brief, ...options], { cwd: repo, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: home, HOME: home, PATH: `${bin}${delimiter}${process.env.PATH}` } });
+  writeFileSync(brief, typeof text === 'function' ? text(repo) : text);
+  return spawnSync(process.execPath, [script, 'run', 'main', brief, ...options], { cwd: repo, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: home, HOME: home, PATH: `${bin}${delimiter}${process.env.PATH}`, ...env } });
 }
 
 test('review run: a command and a Codex candidate review the brief and the diff, each with its exit code', () => {
@@ -119,4 +125,21 @@ test('review run: recheck only after blocking: a routine recheck runs after a fi
   assert.match(without.stderr, /a routine change gets a recheck only after a fix round that fixed a Blocking finding/);
   assert.equal(review(reviewers, ['--risk', 'routine', '--round', '1', '--blocking-fixed']).status, 0);
   assert.equal(review(reviewers, ['--risk', 'critical', '--round', '1']).status, 0);
+});
+
+test('empty gemini review fails the step: agy that ends headless without a review, exit 0, fails the call with its output', () => {
+  const { status, stdout } = review([[{ agent: 'antigravity', model: 'gemini-x' }]], ['--risk', 'routine'], {}, [], { denied: true });
+  assert.equal(status, 1);
+  assert.match(stdout, /^== antigravity gemini-x: exit 0 without a review\n\{.*"denied_actions":\[\{"action":"command"/m);
+  assert.match(stdout, /^-- stderr\njetski: no output produced/m);
+});
+
+// The real agy on this machine, signed in, which the run bills: only when CEDARLOOM_AGY_TEST names its model.
+const AGY_MODEL = process.env.CEDARLOOM_AGY_TEST;
+test('gemini reviewer reads its brief headless: a brief that asks for a file of the repository and a command still gets a review', { skip: AGY_MODEL ? false : 'set CEDARLOOM_AGY_TEST to a Gemini model, such as gemini-4-neon-high, with agy signed in, to run it', timeout: 900_000 }, () => {
+  // As a session's brief does: it names the repository, whose files lie outside the review's folder, and a command to run there.
+  const brief = (repo) => `Review brief. Repository: ${repo}. Step 1: read README.md in that repository in full. Step 2: run \`git -C ${repo} log -1 --format=%s\` and quote its output. Step 3: quote the line the diff adds.\n`;
+  const { status, stdout } = review([[{ agent: 'antigravity', model: AGY_MODEL }]], ['--risk', 'routine'], {}, [], { brief, env: { HOME: process.env.HOME, PATH: process.env.PATH } });
+  assert.equal(status, 0, stdout);
+  assert.match(stdout, new RegExp(`^== antigravity ${AGY_MODEL}: exit 0\\n[\\s\\S]*changed line`, 'm'));
 });
