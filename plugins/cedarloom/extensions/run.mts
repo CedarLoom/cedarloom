@@ -25,6 +25,8 @@ export type RunOptions = {
   input?: unknown;
   // A flow point: runs the extension's check of that name, which must name the point, with input as its last argument.
   point?: string;
+  // The key of the table row a row action acts on.
+  row?: string | number;
 };
 
 export type ProviderRunResult =
@@ -338,9 +340,13 @@ export async function runExtensionCommand(store: string, id: string, commandName
 
   const extraArgs: string[] = [];
   const hasInput = opts.hasInput === true || opts.input !== undefined;
+  const rowColumn = kind === 'action' ? own(entry, 'row') : undefined;
   if (kind === 'command') {
     if (hasInput) throw new Error(`extension ${id} command ${commandName} takes no --input`);
+    if (opts.row !== undefined) throw new Error(`extension ${id} command ${commandName} takes no --row`);
   } else {
+    if (rowColumn === undefined && opts.row !== undefined) throw new Error(`extension ${id} action ${commandName} acts on no row`);
+    if (rowColumn !== undefined && opts.row === undefined) throw new Error(`extension ${id} action ${commandName} requires --row`);
     const inputSchema = own(entry, 'input');
     if (inputSchema === undefined) {
       if (hasInput) throw new Error(`extension ${id} action ${commandName} declares no input schema`);
@@ -355,12 +361,13 @@ export async function runExtensionCommand(store: string, id: string, commandName
       if (inErrors.length) {
         throw new Error(`extension ${id} action ${commandName} input failed schema:\n${inErrors.map((e) => `  ${e}`).join('\n')}`);
       }
-      const serialized = JSON.stringify(opts.input);
-      if (serialized === undefined) {
+      if (JSON.stringify(opts.input) === undefined) {
         throw new Error(`extension ${id} action ${commandName} input could not be serialized as JSON`);
       }
-      extraArgs.push(serialized);
+      // A row action gets its row key beside its input, in the same one JSON argument.
+      extraArgs.push(JSON.stringify(opts.row === undefined ? opts.input : { row: opts.row, input: opts.input }));
     }
+    if (inputSchema === undefined && opts.row !== undefined) extraArgs.push(JSON.stringify({ row: opts.row }));
   }
 
   const realProgram = verifyExecutableInFolder(verified.realFolder, verified.commit, verified.localGit, argv[0]!);
