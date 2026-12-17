@@ -576,12 +576,12 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   // Trusted text after base, and the text written while a person held the pull request (taken), which the head or the session end
   // would cover: they counted from the take, not from what the person did.
   const window = c.taken !== undefined && !answered.some((a) => a > Date.parse(c.taken?.to ?? '')) ? c.taken : undefined;
-  // A review comment in a thread resolved at this read was answered there. Read only for such a comment; a thread whose opening
-  // comment is unreadable leaves every review comment counted.
+  // A review bot's comment in a thread resolved at this read was answered there; a person's text counts wherever it stands. Read only
+  // for such a comment. A thread whose opening comment is unreadable, or names no review comment's thread, leaves every one counted.
   let unresolved: Set<string> | null | undefined;
   const resolved = (t: Text) => {
-    if (t.kind !== 'review comment' || t.thread === undefined) return false;
-    unresolved ??= ((all) => (all.some((th) => th.comment === null) ? null : new Set(all.map((th) => th.comment as string))))(c.threads());
+    if (t.kind !== 'review comment' || t.thread === undefined || trustOf(t, c.trust) !== 'listed') return false;
+    unresolved ??= ((ids) => (ids.every((id) => id !== null && c.texts.some((x) => x.thread === id)) ? new Set(ids as string[]) : null))(c.threads().map((th) => th.comment));
     return unresolved !== null && !unresolved.has(t.thread);
   };
   const since = (trust: Trust, base: number) => {

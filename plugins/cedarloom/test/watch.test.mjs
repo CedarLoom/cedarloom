@@ -227,20 +227,26 @@ test('watch: a green pull request blocked by a bot review thread gets one follow
   assert.ok(person.comment.includes('- https://github.com/o/r/pull/7#discussion_r1'));
 });
 
-test('watch: review comments in a thread resolved at the read ask for nothing, as on CedarLoom/app#503', () => {
+test('watch: a review bot\'s comments in a thread resolved at the read ask for nothing, as on CedarLoom/app#503; a person\'s still count', () => {
   const c = { trust: { ...trust, reviewBots: ['coderabbitai[bot]'] }, headDate: '2026-12-17T15:10:53Z' };
   const inThread = (author, association, body, at) => ({ ...say(author, association, body, at, 'review comment'), thread: '4964251061' });
+  const opening = inThread('coderabbitai[bot]', 'NONE', 'Validation is quadratic for wide objects.', '2026-12-17T15:07:07Z');
   const texts = [
-    inThread('me', 'OWNER', 'Fixed in 4494edab.', '2026-12-17T15:11:43Z'),
+    opening,
+    inThread('me', 'OWNER', `Fixed in 4494edab.${AGENT}`, '2026-12-17T15:11:43Z'),
     say('me', 'OWNER', `On the three findings: fixed in 4494edab.${AGENT}`, '2026-12-17T15:11:45Z'),
     inThread('coderabbitai[bot]', 'NONE', 'Learning: keep the raw-input key check.', '2026-12-17T15:14:51Z'),
   ];
   assert.equal(decide(pr(), ctx({ ...c, texts })).action, 'merge');
   const open = { id: 'PRRT_1', comment: '4964251061', bot: true, author: 'coderabbitai[bot]', path: 'a.ts', url: '', body: 'handle null' };
   const asked = decide(pr(), ctx({ ...c, texts, threads: () => [open] }));
-  assert.deepEqual([asked.action, asked.reasons?.[0]], ['follow-up', '2 trusted review text(s) asking for changes']);
-  // A thread whose opening comment is unreadable leaves each review comment counted.
+  assert.deepEqual([asked.action, asked.reasons?.[0]], ['follow-up', '1 trusted review text(s) asking for changes']);
+  // A thread whose opening comment is unreadable, or names no review comment's thread, leaves each review comment counted.
   assert.equal(decide(pr(), ctx({ ...c, texts, threads: () => [{ ...open, comment: null, bot: false }] })).action, 'follow-up');
+  assert.equal(decide(pr(), ctx({ ...c, texts, threads: () => [{ ...open, comment: '1', bot: false }] })).action, 'follow-up');
+  // A person's text in a resolved thread counts.
+  const person = decide(pr(), ctx({ ...c, texts: [opening, inThread('collab', 'COLLABORATOR', 'Also handle null.', '2026-12-17T15:20:00Z')] }));
+  assert.deepEqual([person.action, person.reasons?.[0]], ['follow-up', '1 trusted review text(s) asking for changes']);
 });
 
 test('watch: a cl:needs-human pull request gets a review bot thread follow-up, unless its question waits for a reply', () => {
