@@ -23,6 +23,7 @@ The `--json` documents that CedarLoom/app and the Orca panel read form one contr
 - A field removed, renamed or given another type (`null` included), or an enum value added or removed, raises the major: a reader refuses a value its enum lacks.
 - A new document or field raises the minor.
 - A reader accepts a command whose major equals its own and whose minor is at least its own.
+- `todo --json`, `overview --json` and `status --json`, when they could not read a part, still print their whole document, with that part empty or `null` and a `warning:` line on stderr saying what was not read, and exit 1; a reader shows the document with the warning.
 
 ## Commands
 
@@ -42,7 +43,7 @@ First one line: the jobs `list` shows as `running`, the count of the steps `todo
 
 - It writes the counts it read live to `status-line.json`, which the plugin's `watcher/status-line.mts` prints; with a step it could not read, it keeps the earlier counts there.
 - A count line that fails prints a warning and the other lines still follow.
-- `status --json` prints the same as one JSON document, without the count line's text: `counts` (`at`, `running`, `steps` and `next`, read as the count line reads them; `null` when they cannot be read, with a warning), the watcher script's `running`, `pid`, `ended`, `polled`, `scopes`, `machine`, `log` and, while bypass is on, `ownerAsk`, then `started` (when the running watcher started, `null` while none runs), `supervisor` (the running supervisor's `pid` and `started`, else `null`), `runs`, `resources` (as `resources --json` prints it, `null` with a warning when not read), `version` and `plugin` (`agent` and `version`, `null` when not installed). It exits 0 when it printed the document, also with warnings, and non-zero only on an error.
+- `status --json` prints the same as one JSON document, without the count line's text: `counts` (`at`, `running`, `steps` and `next`, read as the count line reads them; `null` when they cannot be read, with a warning), the watcher script's `running`, `pid`, `ended`, `polled`, `scopes`, `machine`, `log` and, while bypass is on, `ownerAsk`, then `started` (when the running watcher started, `null` while none runs), `supervisor` (the running supervisor's `pid` and `started`, else `null`), `runs`, `resources` (as `resources --json` prints it, `null` with a warning when not read), `version` and `plugin` (`agent` and `version`, `null` when not installed).
 - `runs` holds the watcher's runs of the last 7 days from its [log](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/index.md#log), oldest first: each `start`, `end`, `cause` and `planned` (`true` for planned stops such as `stop`, `update`, `restart`, `handover`, `shutdown` or `no work`; `false` for unplanned ends such as `signal SIGTERM`, `signal SIGKILL`, `exit code 1`, an uncaught exception or a missing end; `null` while running), from its `started` line to its first end line, its own or the supervisor's; `end` and `cause` are `null` while it runs or when no end was logged (a `SIGKILL` of both, a power loss).
 
 ### `cedarloom statusline`
