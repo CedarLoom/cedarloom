@@ -618,7 +618,9 @@ export function verifyWriteDominance(
         }
         // Every outcome of a fix round passes a recheck, except at recheck blocking a round that fixed no Blocking finding (approved).
         const fix = view.get(w.id) ?? w;
-        const rechecked = (fix.kind === 'terminal' ? [] : Object.entries(fix.transitions))
+        const outcomes = fix.kind === 'terminal' ? {} : fix.transitions;
+        // The skip needs an ok outcome beside it for the rounds that fixed a Blocking finding.
+        const rechecked = (outcomes.approved === undefined || outcomes.ok !== undefined) && Object.entries(outcomes)
           .filter(([outcome]) => !(gate.recheck === 'blocking' && outcome === 'approved'))
           .every(([, to]) => {
             const next = typeof to === 'string' ? view.get(to) : undefined;

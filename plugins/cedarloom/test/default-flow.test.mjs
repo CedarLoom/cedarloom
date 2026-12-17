@@ -101,6 +101,7 @@ test('default flow: a template only tightens the config and must keep its plan u
   // Only a fix round that fixed no Blocking finding skips the recheck, and only at recheck blocking.
   const withFix = (transitions) => ({ ...DEFAULT, steps: DEFAULT.steps.map((s) => (s.id === 'fix' ? { ...s, transitions } : s)) });
   assert.throws(() => compileFlow(withFix({ ok: 'stale-again', approved: 'stale-again', fail: 'failed' }), FLOW, 'routine'), /dominance \(routine\): fix step fix can reach a shipping terminal without a read-only recheck step/);
+  assert.throws(() => compileFlow(withFix({ approved: 'stale-again', fail: 'failed' }), FLOW, 'routine'), /without a read-only recheck step/);
   // A round that fixed a Blocking finding may not reach the skip through another round either.
   assert.throws(() => compileFlow(withFix({ ok: 'fix', approved: 'stale-again', fail: 'failed' }), FLOW, 'routine'), /without a read-only recheck step/);
   assert.deepEqual(graph(compileFlow(DEFAULT, flowWith({ routine: { recheck: 'always' } }), 'routine')).fix, { ok: 'recheck', approved: 'recheck', fail: 'failed' });
