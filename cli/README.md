@@ -23,7 +23,7 @@ The `--json` documents that CedarLoom/app and the Orca panel read form one contr
 - A field removed, renamed or given another type (`null` included), or an enum value added or removed, raises the major: a reader refuses a value its enum lacks.
 - A new document or field raises the minor.
 - A reader accepts a command whose major equals its own and whose minor is at least its own.
-- `todo --json`, `overview --json` and `status --json`, when they could not read a part, still print their whole document, with that part empty or `null` and a `warning:` line on stderr saying what was not read, and exit 1; a reader shows the document with the warning.
+- `todo --json`, `overview --json` and `status --json`, when they could not read a part, still print their whole document, with that part empty or `null` and a `warning:` line on stderr saying what was not read, and exit 1; a reader shows the document with the warning. In `overview --json`, a failed read of a single issue or pull request, a default branch's head or a ready issue's `blocks` prints no warning and leaves the exit status unchanged ([`cedarloom overview`](#cedarloom-overview---json---since-time)).
 
 ## Commands
 
@@ -134,7 +134,7 @@ What the watcher does, as plain tables for an 80-column terminal: long titles cu
 - `--json` prints the same as one JSON document: `since`, `health`, `limits`, `waits` (`null` where not read), `inProgress`, `pullRequests`, `merged`, `held`, `ready` and `next`.
 - Each `inProgress` entry has the job's `branch`, `worktree` (its absolute path as its last status named it, `null` before), `metrics`, `active`, `waits` and `lastProgress` as `list --json` names them; each `pullRequests` entry has `capped`, `true` while its `cl:needs-human` comes from the stop of its worker past its usage cap, and `cap`, that cap's metric (`tokens`, `outputTokens` or `minutes`; `null` otherwise).
 - Each `ready` entry has `repo`, `read` and `issues`, each issue its `number`, `title`, `priority` (its `cl:p` label or `null`), `size` (the value of its body's `Size:` line or `null`), `blockers` (the open issues that block it, `#12` or `owner/repo#12`; `null` where the read left them unread) and `blocks` (how many open issues it blocks; `null` while the host was not read).
-- A host read that fails prints a warning, leaves those parts empty and exits 1; an item not read keeps its hold.
+- A host read of the login, pull requests, comments or labels that fails prints a warning, leaves that part empty (or `null` for `followUps`) and exits 1. A failed read of a single issue or pull request, a default branch's head or a ready issue's `blocks` prints no warning and leaves the exit status unchanged: an item or default branch not read keeps its hold, a missing title is empty, and `blocks` is `null`.
 
 ### `cedarloom poll`
 

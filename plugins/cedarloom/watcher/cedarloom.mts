@@ -1499,8 +1499,8 @@ function resources(self?: number[]): Resources {
 
 // Whether the watcher runs, the process `start` started (its supervisor), when its last poll ended, each scope's use against its
 // limits after it and, once it ran, the end line of its last run; when the running watcher and its supervisor started, and the runs of
-// the last 7 days in the log (runsOf), and ownerAsk while the user config sets bypass. A log that cannot be read gives no runs, said
-// with why; a config that cannot be read, no ownerAsk.
+// the last 7 days in the log (runsOf), and ownerAsk while the user config sets bypass. A log that cannot be read gives no runs, and
+// a config that cannot be read gives no ownerAsk; either writes a warning to stderr and exits 1 with the rest of the document.
 function status() {
   const w = readJson<Watcher | null>(WATCHER, null);
   const ended = w ? w.ended ?? null : undefined;
@@ -1511,11 +1511,11 @@ function status() {
   const week = new Date(Date.now() - 7 * 24 * HOUR).toISOString();
   const since = running?.at !== undefined && running.at < week ? running.at : week;
   // shortcut: reads the log from that time whole for the runs on each status, 0.2 s with a 3.4 MB log; read its tail from the end once logs grow far past that.
-  try { text = readLog(DIR, since); } catch (e) { console.error(`${log} not read, no runs: ${message(e)}`); }
+  try { text = readLog(DIR, since); } catch (e) { process.exitCode = 1; console.error(`warning: ${log} not read, no runs: ${message(e)}`); }
   const sup = w?.supervisor;
   let bypass = false;
   // The user config alone: a refused project config of the folder status runs in must not hide it.
-  try { bypass = loader(['--repository', '-'], '{}').ownerAsk === 'bypass'; } catch (e) { console.error(`config not read, no ownerAsk: ${message(e)}`); }
+  try { bypass = loader(['--repository', '-'], '{}').ownerAsk === 'bypass'; } catch (e) { process.exitCode = 1; console.error(`warning: config not read, no ownerAsk: ${message(e)}`); }
   const machine = w?.machine ?? readMachine();
   return {
     running: running !== null, ...(running ? { pid: running.pid } : {}), ...(ended === undefined || running ? {} : { ended }), polled: w?.polled ?? null, scopes: w?.scopes ?? [], machine, log,
