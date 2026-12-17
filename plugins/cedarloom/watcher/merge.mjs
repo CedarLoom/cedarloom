@@ -23,6 +23,17 @@ export function checkStates(checks) {
 // A check's identity, as checkStates tells runs apart: a commit status by its name, any other check by its name and workflow.
 export const checkKey = (c) => (c.workflow === null ? `status\n${c.name}` : `run\n${c.name}\n${c.workflow}`);
 
+// A cancelled check of a run whose workflow ran again on the same head for the same event since (a concurrency group's next run, say,
+// whose jobs may show minutes later) counts as pending: the newer run decides. runs: the head's CI runs.
+export function superseded(checks, runs) {
+  const byId = new Map(runs.map((r) => [r.id, r]));
+  return checks.map((c) => {
+    const run = c.conclusion === 'CANCELLED' && c.runId !== null ? byId.get(c.runId) : undefined;
+    const newer = run && runs.some((r) => r.workflowId === run.workflowId && r.event === run.event && r.id !== run.id && r.createdAt > run.createdAt);
+    return newer ? { ...c, state: 'pending', conclusion: null } : c;
+  });
+}
+
 // The checks that repo's own CI runs report: a fork pull request at the same commit starts runs in repo whose head repository is the
 // fork, and those are left out. headOf(run id) gives a run's head repository, null while it cannot be read: such a check counts as
 // pending. A check that names no run is no fork's (a fork's token cannot create checks) and stays as reported.

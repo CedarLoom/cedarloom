@@ -32,7 +32,7 @@ import { type AnyCandidate } from './colab-routing.mts';
 import { admitted, ended, endWaits, kindOf, markStopped, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
 import { recordRedCi, redCiContext } from './start-points.mts';
 import { chose, defaulted, issueState, isTaken, labelEvents, labelTimes, ownerIssue, prOf, settle, texts } from './ends.mts';
-import { closeRed, failedLogs, failedRuns, fixRed, holdsRed, markRed, newestRuns, own, pollWorkflows, rerunAll, rerunLogs, withLogs } from './red.mts';
+import { closeRed, failedLogs, failedRuns, fixRed, headChecks, holdsRed, markRed, newestRuns, own, pollWorkflows, rerunAll, rerunLogs, withLogs } from './red.mts';
 import { factsOf, pollIssues } from './issues.mts';
 import { pollAnalyze, pollSchedules } from './runs.mts';
 
@@ -121,7 +121,7 @@ export function merge(repo: string, n: number, head: string, base: string, queue
   const now = repositoryOf(repo).pullRequest(repo, n);
   // --match-head-commit pins the head only: a retargeted pull request would land on a base the file check did not use.
   if (now.baseRefName !== base) return `not merged: the base changed to ${now.baseRefName}`;
-  const checks = checkStates(own(repo, repositoryOf(repo).commitChecks(repo, now.headRefOid)));
+  const checks = checkStates(headChecks(repo, now.headRefOid, repositoryOf(repo).commitChecks(repo, now.headRefOid)));
   // A session or the owner may have taken it since the list was read.
   const skipped = now.isDraft ? 'a draft' : skipReason(now, false, labelsOf(repo));
   if (skipped) return `not merged: ${skipped}`;
@@ -782,7 +782,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         if (!COMMIT.test(pr.headRefOid)) throw new Error('no head commit');
         // The list holds the first 100 checks only, commitChecks all of them. Keep pr.checks as read for pulls.json so a transient
         // run-head lookup failure never persists a synthetic pending check there.
-        const judged: Pr = { ...pr, checks: own(repo, pr.checks.length < 100 ? pr.checks : repositoryOf(repo).commitChecks(repo, pr.headRefOid)) };
+        const judged: Pr = { ...pr, checks: headChecks(repo, pr.headRefOid, pr.checks.length < 100 ? pr.checks : repositoryOf(repo).commitChecks(repo, pr.headRefOid)) };
         all = texts(repo, pr.number);
         const trust: Trust = { writes, trustedAuthors: cfg.trustedAuthors, reviewBots: cfg.reviewBots.logins };
         const headDate = commitDate(repo, pr.headRefOid);

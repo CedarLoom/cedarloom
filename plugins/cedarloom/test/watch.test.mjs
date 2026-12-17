@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mergeInto } from '../providers/session/plain.mts';
+import { superseded } from '../watcher/merge.mjs';
 import { installSessionProvider } from './ext-provider.mjs';
 import { initRepo } from './git-repo.mjs';
 import { SPEC } from './spec.mjs';
@@ -29,6 +30,21 @@ const ctx = (over = {}) => ({ threads: () => [], unsigned: () => false, texts: [
 const red = { checks: [run('checks', 'FAILURE')] };
 // The config facts a follow-up brief carries (config.mts configFacts).
 const facts = 'Config facts: none in this test.';
+
+test('watch: a run cancelled for a newer run of its workflow on the same head starts no follow-up, as on CedarLoom/app#515; a red latest run still does', () => {
+  const at = (run, conclusion, startedAt) => ({ name: 'title', workflow: 'Checks', state: 'completed', conclusion, runId: run, startedAt, completedAt: startedAt, url: '' });
+  const ciRun = (id, createdAt, event = 'pull_request') => ({ id, name: 'Checks', path: '.github/workflows/checks.yml', workflowId: 9, event, status: 'completed', conclusion: null, attempt: 1, headSha: HEAD, headRepository: 'o/r', createdAt, updatedAt: createdAt, url: '' });
+  const cancelled = at(50122702339, 'CANCELLED', '2026-12-17T18:10:24Z');
+  // The newer run waits minutes before its jobs show: only the cancelled check is listed.
+  const runs = [ciRun(50122702339, '2026-12-17T18:10:24Z'), ciRun(50122712798, '2026-12-17T18:10:27Z')];
+  const waiting = decide(pr({ checks: superseded([cancelled], runs) }), ctx());
+  assert.notEqual(waiting.action, 'follow-up', JSON.stringify(waiting));
+  // A push run of the same workflow is no newer run of the pull request's event.
+  assert.equal(decide(pr({ checks: superseded([cancelled], [runs[0], ciRun(50122712798, '2026-12-17T18:10:27Z', 'push')]) }), ctx()).action, 'follow-up');
+  // A failure on the latest run is red as before.
+  const failed = decide(pr({ checks: superseded([at(50122712798, 'FAILURE', '2026-12-17T18:15:36Z')], runs) }), ctx());
+  assert.deepEqual([failed.action, failed.reasons?.[0]], ['follow-up', 'CI red: title']);
+});
 
 test('watch: a failed push-only run alone leaves merges going, and a failed pull request check still holds them', () => {
   const check = (name, workflow, conclusion, run, startedAt = '2026-12-14T06:00:00Z') => ({ name, workflow, state: 'completed', conclusion, runId: run, startedAt, completedAt: startedAt, url: `https://github.com/o/r/actions/runs/${run}/job/${run}1` });
