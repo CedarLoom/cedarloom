@@ -155,3 +155,10 @@ describe('the decisions on owner gates', () => {
     expect(html).toContain(reason);
   });
 });
+
+describe('the Inbox link count', () => {
+  it('counts an open owner gate, and no resolved one', async () => {
+    expect((await journalOf([gateRun(gate(HEAD, 'open', '2026-12-17T08:19:00Z'))])).open).toBe(1);
+    expect((await journalOf([gateRun(gate(HEAD, 'resolved', '2026-12-17T08:19:00Z'))])).open).toBe(0);
+  });
+});

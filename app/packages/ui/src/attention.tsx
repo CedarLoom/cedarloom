@@ -20,6 +20,7 @@ import type { Api } from './api.ts';
 import { type AttentionLayout, attentionLayout } from './attention-groups.ts';
 import { useChoices } from './choices.tsx';
 import { referencePage } from './github-page.ts';
+import { useInboxJournal } from './inbox-gates.tsx';
 import { type Answered, type Asked, dataOf, Failed, failureOf, type Renewed, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
@@ -219,13 +220,15 @@ export const useAttention = (client: Api, lists: boolean): Attention => {
 };
 
 /**
- * How many problems and items wait for the owner in the reads that answered, without reading GitHub anew; complete
- * once every read answered and none failed, as Home's verdict counts it.
+ * How many problems, items and open owner gates wait for the owner in the reads that answered, without reading GitHub
+ * anew, for the Inbox link and the bell; complete once every attention read answered and none failed, as Home's verdict
+ * counts it.
  */
 export const useAttentionCount = (client: Api): { count: number; complete: boolean } => {
   const { answers, reads, layout } = useAttention(client, false);
+  const { open } = useInboxJournal(client, true);
   return {
-    count: layout.groups.reduce((sum, { rows }) => sum + rows.length, layout.problems.length),
+    count: layout.groups.reduce((sum, { rows }) => sum + rows.length, layout.problems.length) + open,
     complete: !anyFailed(answers) && !Object.values(reads).includes(null),
   };
 };

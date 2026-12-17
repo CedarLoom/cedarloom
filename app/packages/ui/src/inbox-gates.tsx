@@ -207,9 +207,9 @@ const Confirm = ({
 const REFRESH_MS = 60_000;
 
 /**
- * The run journal where the Inbox shows its gates (`shows`): its rows are `held` until the journal arrives, so the
- * gates never push them down, `repos` names each open owner gate's repository, and `gated` is true while a kept gate is
- * open, the read failed, or it returned findings.
+ * The run journal, read while `shows`: where the Inbox shows its gates, its rows are `held` until the journal arrives,
+ * so the gates never push them down; `repos` names each open owner gate's repository, `open` counts them, and `gated`
+ * is true while a kept gate is open, the read failed, or it returned findings.
  */
 export const useInboxJournal = (client: Api, shows: boolean) => {
   const answered = useAnswer(['journal'], shows ? () => client.GET('/api/journal') : null, REFRESH_MS).answered;
@@ -221,6 +221,7 @@ export const useInboxJournal = (client: Api, shows: boolean) => {
     answered,
     held: shows && answered === null,
     repos: gates.map(({ repo }) => repo),
+    open: gates.length,
     gated: (keep: (repo: string | null) => boolean): boolean =>
       failure !== null || findings.length > 0 || gates.some(({ repo }) => keep(repo)),
   };
