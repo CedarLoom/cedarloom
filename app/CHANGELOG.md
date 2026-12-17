@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/CedarLoom/app/compare/v0.16.0...v0.17.0) (2026-12-16)
+
+
+### Features
+
+* **ui:** owner-grouped repo lists, GitHub footer, release notes and command palette ([#451](https://github.com/CedarLoom/app/issues/451)) ([84464f3](https://github.com/CedarLoom/app/commit/84464f36b91f5e0a2d409f3f74210a82be434faa))
+
 ## [0.16.0](https://github.com/CedarLoom/app/compare/v0.15.0...v0.16.0) (2026-12-16)
 
 
