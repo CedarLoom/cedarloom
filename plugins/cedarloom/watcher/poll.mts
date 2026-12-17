@@ -229,7 +229,7 @@ const runsRead = new WeakMap<Poll, RunState[]>();
 // shortcut: the head's merge base comes from the clone, which workers share; take it from the repository provider once one offers it.
 function reviewGate(repo: string, clone: string, pr: Pr, cfg: Config, poll: Poll, risk: Risk): { standing: Standing; fixRounds: number } | null {
   const gate = cfg.flow.gates[risk];
-  if (!reviewAfterOf(risk, cfg.flow.gates)) return null;
+  if (!reviewAfterOf(risk, cfg)) return null;
   if (!runsRead.has(poll)) runsRead.set(poll, listRuns().runs);
   const rules = new Set(RISKS.slice(RISKS.indexOf(risk)).map((r) => ruleHashOf(r, cfg.flow.gates[r])));
   const verdicts = (runsRead.get(poll) ?? []).filter((r) => r.repo?.toLowerCase() === repo.toLowerCase() && (r.pr === null ? r.branch === pr.headRefName : r.pr === pr.number)).flatMap((r) => r.verdicts).filter((v) => rules.has(v.ruleHash));
@@ -702,6 +702,8 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       // Its risk class, read once it is needed (prRisk).
       let risk: Risk | undefined;
       const riskOf = () => (risk ??= prRisk(repo, pr, poll.jobs));
+      // The watcher's own pull request, which its review gate holds (reviewGate).
+      const ours = isOwnAuthor(pr.author?.login, poll.self ?? '', repoBot);
       // A review follow-up whose head moved reviews a head that is gone: it stops, counts nothing, and the new head gets its own.
       for (const j of movedReviews(poll.jobs, repo, pr)) {
         try {
@@ -765,9 +767,8 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         }
         // The build job of the pull request, whose issue names its risk class.
         const built = poll.jobs.find((j) => ofRepo(j) && j.pr === pr.number && j.issue !== undefined && !j.followUp);
-        // The review gate holds the watcher's own pull requests (reviewGate), read once its checks are green.
-        const mine = isOwnAuthor(pr.author?.login, poll.self ?? '', repoBot);
-        const review = mine ? () => reviewGate(repo, clone(), pr, cfg, poll, riskOf()) : undefined;
+        // Read once its checks are green.
+        const review = ours ? () => reviewGate(repo, clone(), pr, cfg, poll, riskOf()) : undefined;
         d = decide(judged, { threads: () => reviewThreads(repo, pr.number), fixBots: () => fixesBots(cfg.reviewBots.fix, builtCritical(poll.jobs, repo, pr), () => (built?.issue === undefined ? null : trackerOf(repo).issue(repo, built.issue)?.body ?? null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict', followUps: cfg.flow.followUps, redHeads: redHeads(pr.headRefName), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
       }
       // null: the start order logs it (startAll).
@@ -841,7 +842,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
               ownerLift(repo, pr.number);
               pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.needsHuman));
             }
-            if (!regenerating && resolvedRoom) startFollowUp(repo, clone(), pr, { ...f, signed: signs(pr.baseRefName), logs: failedLogs(withLogs(repo, runs)), facts: factsOf(cfg, resolvedRoom), redCi: cfg.flow.points.followUp.redCi, reviewAfter: mine ? reviewAfterOf(riskOf(), cfg.flow.gates) : null }, resolvedRoom, poll);
+            if (!regenerating && resolvedRoom) startFollowUp(repo, clone(), pr, { ...f, signed: signs(pr.baseRefName), logs: failedLogs(withLogs(repo, runs)), facts: factsOf(cfg, resolvedRoom), redCi: cfg.flow.points.followUp.redCi, reviewAfter: ours && !redFixes.includes(pr.headRefName) ? reviewAfterOf(riskOf(), cfg) : null }, resolvedRoom, poll);
             poll.running.add(key(repo, pr.number));
             if (merges) poll.merging.add(repo.toLowerCase());
             note(poll, at, regenerating ? `conflict follow-up: regenerate job ${regenerating.job} started for ${regenerating.regenerate?.files.join(', ')}, no worker` : startedLine(f, conflicts));

@@ -235,7 +235,7 @@ export function pollIssues(repo: string, clone: () => string, base: string, head
       const freshLevelBuild = cfg.models.levels?.build[freshRisk] ?? build;
       const freshOwn = freshRisky || retry ? freshLevelBuild : buildFor(freshLevelBuild, size(item.body));
       // The review follow-up reviews the pull request at the issue's class once green, so the worker skips its own review there.
-      const reviewAfter = reviewAfterOf(freshRisk, cfg.flow.gates);
+      const reviewAfter = reviewAfterOf(freshRisk, cfg);
       const effectiveRole: Role = { build: freshOwn, risk: freshRisk, session: repoSession, ...(freshRisky ? { critical: true } : {}), ...(retry ? { retry: true } : {}) };
       const candidateRoom = freshRisk === risk ? now : (freshRisky || retry ? hostRoom : admitted)(poll, effectiveRole);
       if (!candidateRoom.fits) {
