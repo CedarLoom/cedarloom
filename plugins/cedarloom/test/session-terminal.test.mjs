@@ -221,18 +221,21 @@ test('terminal provider: a terminal worker runs sandboxed: on Linux under srt, i
 test('terminal provider: pause, resume and stop of a sandboxed terminal worker reach a process in a session of its own, as bubblewrap starts the CLI', { skip: process.platform !== 'linux' }, async () => {
   const { root, call, start, jobs } = sandboxedWorld('setsid sleep 300 &\necho $! > "$WORKER"\nwait\n');
   try {
-    const state = (pid) => existsSync(`/proc/${pid}`) ? readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1).split(' ')[0] : 'gone';
+    const state = (pid) => { try { return readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1).split(' ')[0]; } catch { return 'gone'; } };
+    const until = async (done) => { for (let i = 0; i < 50 && !done(); i++) await sleep(100); };
     const started = start();
     assert.equal(started.status, 0, started.stderr);
     const { job } = JSON.parse(started.stdout);
     for (let i = 0; i < 100 && !(existsSync(join(root, 'worker')) && readFileSync(join(root, 'worker'), 'utf8').trim()); i++) await sleep(100);
     const own = Number(readFileSync(join(root, 'worker'), 'utf8'));
     assert.equal(call('pause', job).paused, true);
+    await until(() => state(own) === 'T');
     assert.equal(state(own), 'T');
     assert.equal(call('resume', job).resumed, true);
+    await until(() => state(own) !== 'T');
     assert.notEqual(state(own), 'T');
     assert.equal(call('stop', job).stopped, true);
-    for (let i = 0; i < 50 && !['gone', 'Z'].includes(state(own)); i++) await sleep(100);
+    await until(() => ['gone', 'Z'].includes(state(own)));
     assert.ok(['gone', 'Z'].includes(state(own)), state(own));
   } finally {
     for (const id of jobs()) {

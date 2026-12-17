@@ -175,10 +175,8 @@ function start(argv: string[]) {
         if (runner.pid === undefined || !handed) Atomics.wait(pause, 0, 0, 250);
       }
     } catch (e) {
-      try {
-        if (!handed && runner?.pid !== undefined && alive(runner)) end(runner);
-        boxed?.box.remove?.(dir);
-      } catch { /* the start's error says more */ }
+      try { if (!handed && runner?.pid !== undefined && alive(runner)) end(runner); } catch { /* the start's error says more */ }
+      try { boxed?.box.remove?.(dir); } catch { /* the start's error says more */ }
       throw e;
     } finally { if (boxed?.credentials) rmSync(join(dir, TOKENS), { force: true }); }
   }, ['terminal-command', 'plugins', 'account', 'sandbox'], (worker, values) => {
@@ -248,25 +246,26 @@ async function boxed(folder: string) {
   if (!isAbsolute(folder)) throw new Error('usage: boxed takes the job folder');
   const job = readJob<Job>(dirname(folder), basename(folder));
   if (!job.sandbox || !job.box) throw new Error('the job runs in no sandbox');
-  // A group whose id is this process's pid is this process's own: a stop, pause or resume of the job signals it.
   // A refusal goes to the window and to launch.log, which the start quotes, as a window may close at once.
   const refuse = (reason: string): never => {
-    appendFileSync(join(folder, 'launch.log'), `${reason}\n`);
     process.stderr.write(`${reason}\n`);
+    try { appendFileSync(join(folder, 'launch.log'), `${reason}\n`); } catch { /* the window shows it */ }
     // Not process.exit, which waits for a pending FIFO open's thread; SIGTERM's default action, as no handler is set yet.
     process.kill(process.pid, 'SIGTERM');
     throw new Error(reason);
   };
+  // A group whose id is this process's pid is this process's own: a stop, pause or resume of the job signals it.
   if (!groupAlive(process.pid)) refuse('the terminal command runs the launch script in a process group of another process, so stop and pause could not reach the worker: use one that gives the script a group of its own, as a new window does');
   // The open waits for start's write, which a start that gave up never makes: a pending open keeps the process, so the deadline exits.
   const deadline = setTimeout(() => refuse('no credentials came from the start in time'), START_LIMIT);
-  const handle = await open(join(folder, TOKENS), constants.O_RDONLY | constants.O_NOFOLLOW);
   let text: string;
   try {
-    if (!(await handle.stat()).isFIFO()) refuse(`${join(folder, TOKENS)} is no FIFO`);
-    text = await handle.readFile('utf8');
-  } finally { await handle.close(); }
-  clearTimeout(deadline);
+    const handle = await open(join(folder, TOKENS), constants.O_RDONLY | constants.O_NOFOLLOW);
+    try {
+      if (!(await handle.stat()).isFIFO()) refuse(`${join(folder, TOKENS)} is no FIFO`);
+      text = await handle.readFile('utf8');
+    } finally { await handle.close(); }
+  } finally { clearTimeout(deadline); }
   const { tokens, app } = tokensOf(text, job.box.worker);
   if (!tokens) throw new Error('no credentials reached the worker');
   const box = sandbox(job.sandbox);
@@ -321,8 +320,11 @@ function status(id: string) {
 // Sends signal to the worker: a sandboxed job's to its group, whose leader is the runner, and to the groups under it, the CLI's in its
 // own session among them (groupsUnder). False once the worker is gone.
 function send(job: Job, name: NodeJS.Signals, under = job.sandbox ? groupsUnder(job.pid as number) : []) {
-  signalGroups(under, name);
-  if (job.sandbox) return signalGroup(job.pid as number, name);
+  if (job.sandbox) {
+    const sent = signalGroup(job.pid as number, name);
+    signalGroups(under, name);
+    return sent;
+  }
   try { process.kill(job.pid as number, name); return true; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ESRCH') return false; throw e; }
 }
 
