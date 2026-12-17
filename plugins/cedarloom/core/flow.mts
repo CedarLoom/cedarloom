@@ -133,6 +133,7 @@ export const STATIC_SCRIPTS = Object.freeze({
   'risk-classes': Object.freeze({ scriptPath: 'skills/workflow/scripts/risk-classes.mts', fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: NO_ARGS }),
   'ready-check': Object.freeze({ scriptPath: 'skills/workflow/scripts/text.mts', fixedArgs: Object.freeze(['ready']), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS }),
   'stale-check': Object.freeze({ scriptPath: 'skills/workflow/scripts/stale.mts', fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS }),
+  'behavior-free': Object.freeze({ scriptPath: 'skills/workflow/scripts/behavior-free.mts', fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS }),
   'wait-checks': Object.freeze({ scriptPath: 'skills/workflow/scripts/wait-checks.mts', fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: NO_ARGS }),
   'threads-list': Object.freeze({ scriptPath: 'skills/workflow/scripts/threads.mts', fixedArgs: Object.freeze(['list']), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: NO_ARGS }),
   'review-prep': Object.freeze({ scriptPath: 'skills/workflow/scripts/review.mts', fixedArgs: Object.freeze(['run']), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS }),
@@ -869,11 +870,30 @@ function isWorkspaceWriter(s: FlowStep): boolean {
   return false;
 }
 
-// A fix step's approved outcome: its round fixed no Blocking finding. Only at recheck blocking may that outcome skip the recheck; at any
-// other recheck it leads where the step's ok outcome leads.
-export function fixAt(step: FlowStep, recheck: Gate['recheck']): FlowStep {
-  if (step.kind === 'terminal' || step.role !== 'fix' || recheck === 'blocking' || step.transitions.approved === undefined || step.transitions.ok === undefined) return step;
-  return { ...step, transitions: { ...step.transitions, approved: step.transitions.ok } };
+// Whether a run of risk under gate may skip its review on the behavior-free script's verdict: a routine run that has a review and no
+// security review, as skills/workflow/SKILL.md step 3 does.
+export const skipsReview = (risk: Risk, gate: Gate): boolean => risk === 'routine' && gate.review > 0 && !gate.securityReview;
+
+const isBehaviorFree = (step: FlowStep): boolean => step.kind === 'script' && step.scriptId === 'behavior-free';
+
+// A step as a run of risk under gate takes it. A fix step's approved outcome means its round fixed no Blocking finding: only at recheck
+// blocking may it skip the recheck. The behavior-free script's approved outcome means the change is behavior-free: only where skipsReview
+// may it skip the review. Elsewhere either outcome leads where the step's ok outcome leads.
+export function stepAt(step: FlowStep, risk: Risk, gate: Gate): FlowStep {
+  if (step.kind === 'terminal' || step.transitions.approved === undefined || step.transitions.ok === undefined) return step;
+  const kept = step.role === 'fix' ? gate.recheck === 'blocking' : isBehaviorFree(step) ? skipsReview(risk, gate) : true;
+  return kept ? step : { ...step, transitions: { ...step.transitions, approved: step.transitions.ok } };
+}
+
+// The steps a run of risk under floor follows, as stepAt gives them, in parallel branches too. Without a risk class, no approved outcome
+// skips a recheck or a review.
+export function templateAt(template: FlowTemplate, risk: Risk | undefined, floor: FlowFloor = FLOW): FlowTemplate {
+  const gate = risk === undefined ? FLOW.gates.critical : effectiveGateFor(template, risk, floor);
+  const at = (steps: readonly FlowStep[]): FlowStep[] => steps.map((s) => {
+    const step = stepAt(s, risk ?? 'critical', gate);
+    return step.kind === 'parallel' ? { ...step, branches: step.branches.map((b) => ({ ...b, steps: at(b.steps) })) } : step;
+  });
+  return { ...template, steps: at(template.steps) };
 }
 
 // The gate of risk a run of template gets under floor, the config's flow.gates. A template may only tighten it: a looser value, or routine
@@ -967,7 +987,7 @@ function verifyGraphDominance(
   risk: Risk,
   branchPath: string | null,
 ): void {
-  const byId = new Map(steps.map((s) => [s.id, fixAt(s, gate.recheck)]));
+  const byId = new Map(steps.map((s) => [s.id, stepAt(s, risk, gate)]));
   const reachable = reachableIds(byId, entry);
   const isEnd = branchPath === null ? isShippingTerminal : isBranchSuccessTerminal;
   const endLabel = branchPath === null ? 'shipping' : 'branch-success';
@@ -1051,7 +1071,13 @@ function verifyGraphDominance(
         throw new FlowValidationError(`${where}: fix step ${w.id} can reach a ${endLabel} terminal without a read-only recheck step`);
       }
     } else {
-      if (gate.review > 0 && canReach(byId, w.id, isEnd, undefined, checkpointEdgeFor(w.id, false, ['review']))) {
+      // The behavior-free script's approved outcome stands in for the review where skipsReview, outside parallel branches: as a review,
+      // never as a recheck or a review before a fix.
+      const review = checkpointEdgeFor(w.id, false, ['review']);
+      const verdict = branchPath === null && skipsReview(risk, gate);
+      // The verdict needs an ok outcome beside it, for a change it does not pass.
+      const reviewOrVerdict = (from: FlowStep, outcome: TransitionOutcome) => review(from, outcome) || (verdict && isBehaviorFree(from) && outcome === 'approved' && from.kind !== 'terminal' && from.transitions.ok !== undefined);
+      if (gate.review > 0 && canReach(byId, w.id, isEnd, undefined, reviewOrVerdict)) {
         throw new FlowValidationError(`${where}: workspace step ${w.id} can reach a ${endLabel} terminal without a passing fresh read-only review step`);
       }
       if (gate.securityReview && canReach(byId, w.id, isEnd, undefined, checkpointEdgeFor(w.id, false, ['securityReview']))) {

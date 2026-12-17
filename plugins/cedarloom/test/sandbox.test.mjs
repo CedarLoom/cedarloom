@@ -510,6 +510,183 @@ test('sandbox: renewal: with 14 minutes left run mints a new token at once, whic
   assert.match(failed.stderr, /the GitHub App token was not renewed: the token request answered HTTP 500/);
 });
 
+test('sandbox: plain start --sandbox srt rewrites an SSH alias origin in the job clone to https and pushes with the minted App token', async (t) => {
+  const s = setup();
+  t.after(() => removeRoot(s.root));
+  const execPath = execFileSync('/usr/bin/git', ['--exec-path'], { encoding: 'utf8' }).trim();
+  const httpBackend = join(execPath, 'git-http-backend');
+  const projectRoot = join(s.root, 'srv');
+  const bare = join(projectRoot, 'acme', 'widgets.git');
+  mkdirSync(bare, { recursive: true });
+  gitAt(bare)('init', '-q', '--bare', '-b', 'main');
+  gitAt(bare)('config', 'http.receivepack', 'true');
+  const hostClone = join(s.root, 'host-clone');
+  gitAt(s.root)('clone', '-q', bare, hostClone);
+  gitAt(hostClone)('config', 'user.email', 'owner@example.com');
+  gitAt(hostClone)('config', 'user.name', 'Owner');
+  gitAt(hostClone)('config', 'commit.gpgsign', 'false');
+  writeFileSync(join(hostClone, 'README.md'), 'init\n');
+  gitAt(hostClone)('add', 'README.md');
+  gitAt(hostClone)('commit', '-qm', 'init');
+  gitAt(hostClone)('push', '-q', 'origin', 'HEAD:refs/heads/main');
+  gitAt(hostClone)('remote', 'set-url', 'origin', 'gh-test:acme/widgets.git');
+
+  // Local HTTPS server handles both GitHub App token minting (/api/v3/...) and git-http-backend push (/acme/widgets.git/...).
+  const tls = join(s.root, 'tls');
+  mkdirSync(tls);
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(tls, 'key.pem'), '-out', join(tls, 'cert.pem'), '-days', '1', '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1'], { stdio: 'ignore' });
+  const authSeen = [];
+  const sockets = new Set();
+  const server = createHttpsServer({ key: readFileSync(join(tls, 'key.pem')), cert: readFileSync(join(tls, 'cert.pem')) }, (req, res) => {
+    const url = req.url ?? '/';
+    if (url.startsWith('/api/v3/')) {
+      let body = '';
+      req.on('data', (c) => { body += c; });
+      req.on('end', () => {
+        if (req.method === 'GET' && url === '/api/v3/repos/acme/widgets/installation') {
+          res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ id: 42 }));
+        } else if (req.method === 'POST' && url === '/api/v3/app/installations/42/access_tokens') {
+          res.writeHead(201, { 'Content-Type': 'application/json' }).end(JSON.stringify({ token: MINTED, expires_at: new Date(Date.now() + 60 * 60_000).toISOString(), repository_selection: 'selected', permissions: { contents: 'write', pull_requests: 'write', metadata: 'read' } }));
+        } else {
+          res.writeHead(404).end('{}');
+        }
+      });
+      return;
+    }
+    const auth = req.headers.authorization;
+    if (!auth || !auth.startsWith('Basic ')) {
+      res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="git"' }).end('auth required');
+      return;
+    }
+    const decoded = Buffer.from(auth.slice(6), 'base64').toString('utf8');
+    authSeen.push(decoded);
+    const [pathInfo, query = ''] = url.split('?');
+    const cgi = spawn(httpBackend, [], {
+      env: {
+        PATH: process.env.PATH,
+        GIT_PROJECT_ROOT: projectRoot,
+        GIT_HTTP_EXPORT_ALL: '1',
+        PATH_INFO: pathInfo,
+        QUERY_STRING: query,
+        REQUEST_METHOD: req.method ?? 'GET',
+        CONTENT_TYPE: req.headers['content-type'] ?? '',
+        REMOTE_USER: decoded.split(':')[0] ?? 'x-access-token',
+      },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    req.pipe(cgi.stdin);
+    const chunks = [];
+    cgi.stdout.on('data', (c) => chunks.push(c));
+    cgi.on('close', () => {
+      const buf = Buffer.concat(chunks);
+      const sep = buf.indexOf('\r\n\r\n');
+      const headerText = (sep >= 0 ? buf.subarray(0, sep) : buf).toString('utf8');
+      const body = sep >= 0 ? buf.subarray(sep + 4) : Buffer.alloc(0);
+      let status = 200;
+      const headers = {};
+      for (const line of headerText.split('\r\n')) {
+        const idx = line.indexOf(':');
+        if (idx < 0) continue;
+        const k = line.slice(0, idx).trim();
+        const v = line.slice(idx + 1).trim();
+        if (k.toLowerCase() === 'status') status = Number(v.split(' ')[0]) || 200;
+        else headers[k] = v;
+      }
+      res.writeHead(status, headers).end(body);
+    });
+  });
+  server.on('connection', (sock) => { sockets.add(sock); sock.on('close', () => sockets.delete(sock)); });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => { server.close(); for (const sock of sockets) sock.destroy(); });
+  const host = `127.0.0.1:${server.address().port}`;
+
+  // Configure GitHub App credentials and fake srt/ssh/gh/claude so plain start --sandbox srt runs end-to-end.
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs1', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
+  writeFileSync(join(s.secrets, 'app.pem'), privateKey, { mode: 0o600 });
+  writeUser(s.configHome, { ...s.sources, tokens: { github: { app: { client: CLIENT, key: { file: join(s.secrets, 'app.pem') } } } } });
+  const fake = fakeSrt(join(s.root, 'srt-alias'), '0.0.83', { run: true });
+  for (const tool of ['bwrap', 'socat', 'rg']) writeFileSync(join(s.bin, tool), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  writeFileSync(join(s.bin, 'ssh'), `#!/bin/sh
+if [ "$1" = '-G' ]; then
+  shift
+  if [ "$1" = '-p' ]; then shift 2; fi
+  [ "$1" = '--' ] || exit 2
+  case "$2" in gh-test|*@gh-test) echo 'hostname 127.0.0.1' ;; *) echo "hostname $2" ;; esac
+  exit 0
+fi
+exec /usr/bin/git upload-pack '${bare}'
+`, { mode: 0o755 });
+  // Fake gh answers `gh auth git-credential get` with the minted App token from GH_ENTERPRISE_TOKEN.
+  writeFileSync(join(s.bin, 'gh'), `#!/bin/sh
+if [ "$1 $2 $3" = 'auth git-credential get' ]; then
+  cat >/dev/null
+  printf 'protocol=https\\nhost=%s\\nusername=x-access-token\\npassword=%s\\n' "$GH_HOST" "$GH_ENTERPRISE_TOKEN"
+  exit 0
+fi
+exit 1
+`, { mode: 0o755 });
+  // Fake claude inside the sandbox commits and pushes to origin (which must now be the rewritten https URL).
+  writeFileSync(join(s.bin, 'claude'), `#!/bin/sh
+if [ "$1" = '--version' ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
+if [ "$1" = 'plugin' ]; then echo '[]'; exit 0; fi
+ref="feat-$(basename "$PWD")"
+echo "pushed via https ($ref)" > change.txt
+/usr/bin/git add change.txt
+/usr/bin/git -c commit.gpgsign=false commit -qm 'alias push'
+/usr/bin/git -c http.sslCAInfo='${join(tls, 'cert.pem')}' push origin "HEAD:refs/heads/$ref"
+mkdir -p .cedarloom
+/usr/bin/git rev-parse HEAD > .cedarloom/pushed-sha.txt
+printf '{"pr":null,"summary":"pushed","followUps":[]}\\n' > .cedarloom/result.json
+`, { mode: 0o755 });
+
+  const startPath = `${fake.bin}:${s.bin}:/usr/bin:/bin`;
+  const startEnv = { ...s.env, PATH: startPath, GH_HOST: host, NODE_EXTRA_CA_CERTS: join(tls, 'cert.pem'), GIT_SSH_COMMAND: undefined, GIT_SSH: undefined };
+  const waitWorker = async (wt) => {
+    for (let i = 0; i < 300; i++) {
+      if (existsSync(join(wt, '.cedarloom', 'result.json')) && existsSync(join(wt, '.cedarloom', 'pushed-sha.txt'))) return true;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return false;
+  };
+  const started = await new Promise((resolve) => {
+    const child = spawn(process.execPath, [PLAIN, 'start', '--repo', hostClone, '--branch', 'feat-alias', '--base', 'main', '--brief-file', s.brief, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'srt'], { env: startEnv, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '', stderr = '';
+    child.stdout.on('data', (b) => { stdout += b; });
+    child.stderr.on('data', (b) => { stderr += b; });
+    child.on('close', (status) => resolve({ status, stdout, stderr }));
+  });
+  assert.equal(started.status, 0, started.stderr);
+  const { job: id, worktree } = JSON.parse(started.stdout);
+  if (!MAC) t.after(() => rmSync(srtTempOf(id), { recursive: true, force: true }));
+
+  // Host clone keeps its SSH alias; the job clone gets the provider's HTTPS clone URL.
+  assert.equal(gitAt(hostClone)('remote', 'get-url', 'origin').toString().trim(), 'gh-test:acme/widgets.git');
+  assert.equal(gitAt(worktree)('remote', 'get-url', 'origin').toString().trim(), `https://${host}/acme/widgets.git`);
+
+  // Wait for the sandboxed worker to push and write result.json, then verify token auth and bare repo ref.
+  assert.equal(await waitWorker(worktree), true, 'worker finished SCP alias push');
+  const pushedSha = readFileSync(join(worktree, '.cedarloom', 'pushed-sha.txt'), 'utf8').trim();
+  assert.ok(authSeen.includes(`x-access-token:${MINTED}`), JSON.stringify(authSeen));
+  assert.equal(gitAt(bare)('rev-parse', `refs/heads/feat-${basename(worktree)}`).toString().trim(), pushedSha);
+
+  // ssh:// alias also works through appRepository, rewrites to HTTPS on start, and pushes with the minted App token.
+  gitAt(hostClone)('remote', 'set-url', 'origin', 'ssh://git@gh-test/acme/widgets.git');
+  const startedScheme = await new Promise((resolve) => {
+    const child = spawn(process.execPath, [PLAIN, 'start', '--repo', hostClone, '--branch', 'feat-scheme', '--base', 'main', '--brief-file', s.brief, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'srt'], { env: startEnv, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '', stderr = '';
+    child.stdout.on('data', (b) => { stdout += b; });
+    child.stderr.on('data', (b) => { stderr += b; });
+    child.on('close', (status) => resolve({ status, stdout, stderr }));
+  });
+  assert.equal(startedScheme.status, 0, startedScheme.stderr);
+  const { job: id2, worktree: wt2 } = JSON.parse(startedScheme.stdout);
+  if (!MAC) t.after(() => rmSync(srtTempOf(id2), { recursive: true, force: true }));
+  assert.equal(gitAt(wt2)('remote', 'get-url', 'origin').toString().trim(), `https://${host}/acme/widgets.git`);
+  assert.equal(await waitWorker(wt2), true, 'worker finished ssh:// alias push');
+  const pushedSha2 = readFileSync(join(wt2, '.cedarloom', 'pushed-sha.txt'), 'utf8').trim();
+  assert.equal(gitAt(bare)('rev-parse', `refs/heads/feat-${basename(wt2)}`).toString().trim(), pushedSha2);
+});
+
 test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\'s settings file, the plugin folders and an env allowlist', (t) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'sandbox-')));
   const clone = clonedRepo(root);
@@ -772,7 +949,7 @@ test('sandbox: job clone survives shared gc: with its base gone from the clone a
   const state = join(root, 'state');
   // prepareJob makes the job's clone; the launch writes job.json as plain's does.
   const writeJob = (s) => writeFileSync(join(s.dir, 'job.json'), JSON.stringify({ job: s.job, pid: 2 ** 22 + 1, started: 'never', repo: s.repo, worktree: s.worktree, gitDir: s.gitDir, branch: s.branch, agent: 'claude', sandbox: 'srt' }));
-  const { job: id, worktree } = startJob(['--repo', clone, '--branch', 'feat', '--base', 'base', '--brief-file', join(root, 'brief.md'), '--agent', 'claude', '--permission-mode', 'auto'], join(state, 'cedarloom', 'session', 'plain'), [], writeJob, [], () => true);
+  const { job: id, worktree } = startJob(['--repo', clone, '--branch', 'feat', '--base', 'base', '--brief-file', join(root, 'brief.md'), '--agent', 'claude', '--permission-mode', 'auto'], join(state, 'cedarloom', 'session', 'plain'), [], writeJob, [], () => ({ clone: true, provider: 'github' }));
   writeFileSync(join(worktree, 'work.txt'), 'work\n');
   gitAt(worktree)('add', 'work.txt');
   gitAt(worktree)('-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'work');
