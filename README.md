@@ -28,8 +28,8 @@ It is one free plugin. You install it inside Claude Code; there is no separate a
    /plugin install cedarloom@cedarloom
    ```
 
-   The first two lines add CedarLoom's plugin marketplaces (`@cedarloom/skills` and `cedarloom`); the third installs `cedarloom` and its skills dependency. When the install asks for a scope, "user" turns the plugin on in every project on this computer.
-3. Run `/reload-plugins`, or start a new session. Type `/cedarloom:` to see the new commands.
+   The first two lines add CedarLoom's plugin marketplaces (`@cedarloom/skills` and `cedarloom`); the third installs `cedarloom` and its `cl` skills dependency. When the install asks for a scope, "user" turns the plugin on in every project on this computer.
+3. Run `/reload-plugins`, or start a new session. Type `/cedarloom:` or `/cl:` to see the new commands.
 4. Ask for a change as you normally would, for example `Fix the broken link in the README`.
 5. Optional, once per repository: run `cedarloom setup` in its folder ([command](cli/README.md)). It shows one plan for this computer and the repository: the CedarLoom settings your user config lacks, with the suggested model roles for the agents it finds, the repository for the watcher and its labels. It changes nothing until you approve, then warns about unsafe settings. `/cedarloom:setup` runs it and also proposes an `AGENTS.md` file with your project's commands, a dev container and release config. `/cedarloom:setup <section>` reruns one part: `agents-md`, `devcontainer` or `release`.
 
@@ -125,10 +125,10 @@ Codex reads the same plugin, with limits. Away mode is an instruction there that
 codex plugin marketplace add CedarLoom/cedarloom@stable
 codex plugin add cedarloom@cedarloom
 codex plugin marketplace add CedarLoom/skills@stable
-codex plugin add cedarloom-skills@cedarloom-skills
+codex plugin add cl@cedarloom-skills
 ```
 
-In Codex you type `$cedarloom:` and the name, such as `$cedarloom:setup`.
+In Codex you type `$cedarloom:<name>` for `cedarloom` skills (such as `$cedarloom:setup`) and `$cl:<name>` for `@cedarloom/skills` skills (such as `$cl:refine`).
 
 ### Antigravity
 
@@ -173,7 +173,7 @@ After each `git pull`, run `install.mts` again to refresh the agents. You load a
 | `/kaizen` | Prints the watcher's task measures for this week and the one before, headed by tokens per merged change, ranks the mishap log's causes, and proposes changes for you to decide. |
 | `cedarloom <command>` | In a terminal: starts, stops, pauses and checks the [watcher](docs/watcher/index.md) and edits the user config; `cedarloom start`, `stop`, `status`, `list`, `overview`, `poll` and the rest are in [the `cedarloom` command](cli/README.md), installed with `npm install --global @cedarloom/cli`. |
 
-Each command also runs by its long form, such as `/cedarloom:spec`, which works even where another plugin has a command of the same name. What each command writes: [Skills](docs/skills.md).
+Each command also runs by its long form, which works even where another plugin has a command of the same name: `/cedarloom:<name>` for `cedarloom` skills (such as `/cedarloom:setup`) and `/cl:<name>` for `@cedarloom/skills` skills (such as `/cl:spec`). What each command writes: [Skills](docs/skills.md).
 
 ## Recommended add-on: Ponytail
 

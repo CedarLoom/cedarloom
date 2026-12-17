@@ -10,36 +10,26 @@ import { type Doc, HOUR, isObject, same } from './command.mts';
 import { AGY_INSTALL, agyPlugin, agyPlugins, agySkillsInstall, below, claudeInstall, codexCache, codexHome, configsOf, copilotHome, entries, entryNames, GITHUB_REPO, host, hostEach, type Install, installedList, installOf, loaderOf, loaderPath, MARKETPLACE, newest, onPath, PLUGIN, PLUGIN_AGENTS, pluginAgent, readSkillsPin, REPO_SOURCE, type Resolved, type SkillsPin, SOURCE, stateFolder, userFile, VERSION, versionOf, watcherAsync } from './plugin.mts';
 import { printable, quoted, releasedTag } from './todo.mts';
 
-export type HostSkills = { bundle: boolean; individuals: string[] };
-export function codexSkillsInstalled(pin: SkillsPin, tables?: Map<string, Record<string, string>>): HostSkills {
+export function codexSkillsInstalled(pin: SkillsPin, tables?: Map<string, Record<string, string>>): boolean {
   const codex = codexHome();
   let config = tables;
   if (!config) {
     config = new Map<string, Record<string, string>>();
     try { config = tomlTables(readFileSync(join(codex, 'config.toml'), 'utf8')); } catch { /* no config */ }
   }
-  const cache = join(codex, 'plugins', 'cache', pin.marketplace);
-  const active = (name: string) => {
-    const entry = config.get(`plugins."${name}@${pin.marketplace}"`);
-    if (entry?.['enabled'] === 'false') return false;
-    return newest(join(cache, name)) !== undefined || entry?.['enabled'] === 'true';
-  };
-  const bundle = active(pin.bundle);
-  const individuals = pin.skills.map((s) => `cedarloom-${s}`).filter(active).sort();
-  return { bundle, individuals };
+  const cache = join(codex, 'plugins', 'cache', pin.marketplace, pin.bundle);
+  const entry = config.get(`plugins."${pin.bundle}@${pin.marketplace}"`);
+  if (entry?.['enabled'] === 'false') return false;
+  return newest(cache) !== undefined || entry?.['enabled'] === 'true';
 }
-export function agySkillsInstalled(pin: SkillsPin, listed = agyPlugins()): HostSkills {
+export function agySkillsInstalled(pin: SkillsPin, listed = agyPlugins()): boolean {
   const names = new Set(listed.map((p) => (typeof p['name'] === 'string' ? p['name'] : '')).filter(Boolean));
-  const bundle = names.has(pin.bundle) || names.has(pin.package);
-  const individuals = pin.skills.map((s) => `cedarloom-${s}`).filter((name) => names.has(name)).sort();
-  return { bundle, individuals };
+  return names.has(pin.bundle) || names.has(pin.package);
 }
-export function copilotSkillsInstalled(pin: SkillsPin): HostSkills {
+export function copilotSkillsInstalled(pin: SkillsPin): boolean {
   const base = join(copilotHome(), 'installed-plugins');
   const names = new Set([...entries(join(base, pin.marketplace)), ...entries(join(base, '_direct'))]);
-  const bundle = names.has(pin.bundle);
-  const individuals = pin.skills.map((s) => `cedarloom-${s}`).filter((name) => names.has(name)).sort();
-  return { bundle, individuals };
+  return names.has(pin.bundle);
 }
 // The watcher starts no worker at or below this free disk (DISK_FLOOR in the plugin's watcher/starts.mts).
 const DISK_FLOOR = 20 * 2 ** 30;
@@ -349,28 +339,19 @@ function skillFindings(scan: Doc[] | string): Check[] {
     }
   }
 
-  // Check @cedarloom/skills bundle presence and bundle+individual double-loading on Codex, Antigravity and Copilot CLI.
+  // Check @cedarloom/skills plugin presence on Codex, Antigravity and Copilot CLI.
   let pinFolder: string | undefined;
   try { pinFolder = installOf(pluginAgent())?.folder; } catch { /* invalid pluginAgent */ }
   const skillsPin = readSkillsPin(pinFolder);
-  const codexSkills = codexSkillsInstalled(skillsPin, tables);
-  if (codexSkills.bundle && codexSkills.individuals.length) {
-    advise('skills:double-load:codex', `skills bundle double-load in Codex: ${skillsPin.bundle} and ${codexSkills.individuals.join(', ')} are both installed; remove either the bundle or the individual plugins so each skill loads once`);
-  } else if (installOf('codex') && !codexSkills.bundle && !codexSkills.individuals.length) {
-    advise('skills:missing-bundle:codex', `skills bundle missing in Codex: run codex plugin marketplace add ${skillsPin.repo}@v${skillsPin.version} && codex plugin add ${skillsPin.bundle}@${skillsPin.marketplace}`);
+  if (installOf('codex') && !codexSkillsInstalled(skillsPin, tables)) {
+    advise('skills:missing-bundle:codex', `skills plugin missing in Codex: run codex plugin marketplace add ${skillsPin.repo}@v${skillsPin.version} && codex plugin add ${skillsPin.bundle}@${skillsPin.marketplace}`);
   }
   const agyListed = agyPlugins();
-  const agySkills = agySkillsInstalled(skillsPin, agyListed);
-  if (agySkills.bundle && agySkills.individuals.length) {
-    advise('skills:double-load:antigravity', `skills bundle double-load in Antigravity: ${skillsPin.bundle} and ${agySkills.individuals.join(', ')} are both installed; remove either the bundle or the individual plugins so each skill loads once`);
-  } else if (agyListed.some((p) => p['name'] === PLUGIN) && !agySkills.bundle && !agySkills.individuals.length) {
-    advise('skills:missing-bundle:antigravity', `skills bundle missing in Antigravity: run ${agySkillsInstall(`v${skillsPin.version}`, skillsPin.repo)}`);
+  if (agyListed.some((p) => p['name'] === PLUGIN) && !agySkillsInstalled(skillsPin, agyListed)) {
+    advise('skills:missing-bundle:antigravity', `skills plugin missing in Antigravity: run ${agySkillsInstall(`v${skillsPin.version}`, skillsPin.repo)}`);
   }
-  const copilotSkills = copilotSkillsInstalled(skillsPin);
-  if (copilotSkills.bundle && copilotSkills.individuals.length) {
-    advise('skills:double-load:copilot', `skills bundle double-load in Copilot CLI: ${skillsPin.bundle} and ${copilotSkills.individuals.join(', ')} are both installed; remove either the bundle or the individual plugins so each skill loads once`);
-  } else if (onPath('copilot') && !copilotSkills.bundle && !copilotSkills.individuals.length) {
-    advise('skills:missing-bundle:copilot', `skills bundle missing in Copilot CLI: run copilot plugin marketplace add ${skillsPin.repo} && copilot plugin install ${skillsPin.bundle}@${skillsPin.marketplace}`);
+  if (onPath('copilot') && !copilotSkillsInstalled(skillsPin)) {
+    advise('skills:missing-bundle:copilot', `skills plugin missing in Copilot CLI: run copilot plugin marketplace add ${skillsPin.repo} && copilot plugin install ${skillsPin.bundle}@${skillsPin.marketplace}`);
   }
 
   // A global skill is tracked when the skills CLI's lock file has an entry of its name.
