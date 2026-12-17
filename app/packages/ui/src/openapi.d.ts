@@ -6277,6 +6277,10 @@ export interface components {
         }
       | {
           /** @constant */
+          kind: 'watcher-stop';
+        }
+      | {
+          /** @constant */
           kind: 'watcher-poll';
         }
       | {
@@ -9364,6 +9368,10 @@ export interface components {
       | {
           /** @constant */
           kind: 'watcher-start';
+        }
+      | {
+          /** @constant */
+          kind: 'watcher-stop';
         }
       | {
           /** @constant */

@@ -11,7 +11,7 @@ import { type Answer, Load, type Reads, Shown } from './load.tsx';
 import { Section } from './section.tsx';
 import { ItemLink } from './starts.tsx';
 import { text } from './message.ts';
-import type { WatchedRepos } from './watched-repos.ts';
+import { unsureRepos, type WatchedRepos } from './watched-repos.ts';
 
 // What a cedarloom read printed, loaded on its own so a slow or failing read hides no other.
 const Printed = (read: {
@@ -56,10 +56,6 @@ const Pulls = ({ client, owners }: { client: Api; owners: string[] }): ReactNode
     </Load>
   );
 
-// Whether the read after the list failed, as a pause's read anew can: the list may hold the state before the pause.
-const unsure = ({ answered }: WatchedRepos): boolean =>
-  answered !== null && answered !== 'unreachable' && answered.kept !== null && answered.kept.failure !== null;
-
 // Per repository the watcher polls, whether it is paused and the button that changes it, with the inverse button too while
 // the list is unsure, and their needs-owner pull requests; the shell's read of the repositories, which the filter shares,
 // reads them anew after a change.
@@ -90,7 +86,7 @@ const Repos = ({ client, watched }: { client: Api; watched: WatchedRepos }): Rea
                   </StatusBadge>,
                   <Group key="action" align="flex-start">
                     {action(paused ? 'resume' : 'pause', 'toggle')}
-                    {unsure(watched) && action(paused ? 'pause' : 'resume', 'inverse')}
+                    {unsureRepos(watched) && action(paused ? 'pause' : 'resume', 'inverse')}
                   </Group>,
                 ];
               })}

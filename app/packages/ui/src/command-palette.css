@@ -51,6 +51,10 @@
   min-width: 0;
 }
 
+.palette-item-main > svg {
+  flex-shrink: 0;
+}
+
 .palette-item-meta {
   display: inline-flex;
   align-items: center;

@@ -541,7 +541,7 @@ const shortcutRoutes = (
 };
 
 // GET /api/cli/compat: the installed CLI's version against the app's range. POST /api/cli/update and /api/fix: the CLI's
-// update and its allowlisted fix actions; a successful update drops every kept answer, so the next read is fresh.
+// update and its allowlisted fix actions; a successful update or watcher start/stop drops every kept answer, so the next read is fresh.
 const cliRoutes = (
   app: FastifyInstance,
   { exec, version }: Machine,
@@ -562,7 +562,9 @@ const cliRoutes = (
   const fix = { schema: { body: BODIES.fix, response: { 200: BODIES.output, ...ERRORS } } };
   routes.post('/api/fix', fix, async ({ body }, reply) => {
     const done = await runCliFix(exec, body);
-    if (done.ok && body.kind === 'update') forgetAnswers();
+    if (done.ok && (body.kind === 'update' || body.kind === 'watcher-start' || body.kind === 'watcher-stop')) {
+      forgetAnswers();
+    }
     return output(reply, done);
   });
 };

@@ -5,6 +5,10 @@ import type { components } from './openapi.d.ts';
 
 export type WatchedRepos = Renewed<components['schemas']['WatchedRepos']>;
 
+/** Whether the read after the list failed, as a pause's read anew can: the list may hold the state before the pause. */
+export const unsureRepos = ({ answered }: WatchedRepos): boolean =>
+  answered !== null && answered !== 'unreachable' && answered.kept !== null && answered.kept.failure !== null;
+
 // How old the list may grow before the window's focus reads it again.
 const STALE_MS = 5 * 60_000;
 

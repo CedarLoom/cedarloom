@@ -19,7 +19,7 @@ import {
   Title,
   UnstyledButton,
 } from '@mantine/core';
-import { useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
@@ -126,29 +126,37 @@ const Ask = ({
   </Paper>
 );
 
-// Sends a setting's value, or null to remove it, stepping `step` through it; the settings it answers replace the read, in
-// the order the saves ran.
+/**
+ * Sends a setting's value, or null to remove it, and gives its refusal, or null once made; the settings it answers replace
+ * the read, in the order the saves ran.
+ */
+export const saveSetting = (
+  client: Api,
+  queries: QueryClient,
+  { path, scope, value }: { path: string[]; scope: ConfigScope; value: JsonValue },
+): Promise<string | null> =>
+  inTurn('settings', async () => {
+    const { data, error, response } = await client.POST('/api/settings', { body: { path, scope, value } });
+    if (data === undefined) return refusalText(error);
+    await queries.cancelQueries({ queryKey: ['settings'] });
+    queries.setQueryData<Received<SettingsRead>>(['settings'], { answer: { data, response }, kept: null });
+    if (path.join('.') === 'ownerAsk') await queries.invalidateQueries({ queryKey: ['bypass'] });
+    return null;
+  });
+
+// Sends a setting's value, or null to remove it, stepping `step` through it.
 const useSet = (client: Api, field: SettingField, scope: ConfigScope, step: (step: Step) => void) => {
   const queries = useQueryClient();
   return async (value: JsonValue): Promise<boolean> => {
     step('sending');
-    return inTurn('settings', async () => {
-      try {
-        const body = { path: field.path, scope, value };
-        const { data, error, response } = await client.POST('/api/settings', { body });
-        if (data === undefined) {
-          step({ failed: refusalText(error) });
-          return false;
-        }
-        step({ saved: value });
-        await queries.cancelQueries({ queryKey: ['settings'] });
-        queries.setQueryData<Received<SettingsRead>>(['settings'], { answer: { data, response }, kept: null });
-        return true;
-      } catch (error) {
-        step({ failed: refusalText(undefined) });
-        throw error;
-      }
-    });
+    try {
+      const failed = await saveSetting(client, queries, { path: field.path, scope, value });
+      step(failed === null ? { saved: value } : { failed });
+      return failed === null;
+    } catch (error) {
+      step({ failed: refusalText(undefined) });
+      throw error;
+    }
   };
 };
 
@@ -342,14 +350,27 @@ const CompactScopePick = ({
   );
 };
 
+// The first scope that holds `field`, else user.
+const scopeOf = (read: SettingsRead, field: string | undefined): ConfigScope =>
+  (['user', 'local', 'project'] as const).find((scope) =>
+    settingFields(read, scope).some(({ path }) => path.join('.') === field),
+  ) ?? 'user';
+
+interface SettingsFormProps {
+  client: Api;
+  read: SettingsRead;
+  /** The key the search starts filtered to. */
+  field?: string | undefined;
+}
+
 /**
  * The All settings tab: schema-driven typed inputs (toggle, enum, number, text, list, model role candidate editor),
  * searchable and collapsible sections, a set-only filter, a compact segmented config picker, and Save shown only when
  * changed, writing through `cedarloom config set` with security/merge confirmations.
  */
-export const SettingsForm = ({ client, read }: { client: Api; read: SettingsRead }): ReactNode => {
-  const [scope, setScope] = useState<ConfigScope>('user');
-  const [query, setQuery] = useState('');
+export const SettingsForm = ({ client, read, field }: SettingsFormProps): ReactNode => {
+  const [scope, setScope] = useState<ConfigScope>(() => scopeOf(read, field));
+  const [query, setQuery] = useState(field ?? '');
   const [setOnly, setSetOnly] = useState(false);
   const visible = filterSettingFields(settingFields(read, scope), { query, setOnly });
   const sections = settingSections(visible);

@@ -806,6 +806,16 @@ const checkPinnedSidebar = async (page: Page, width: number, height: number): Pr
   expect((await boxOf(footer)).y).toBe(footerBox.y);
 };
 
+// Keeps the address window.open gets on the page's body, opening nothing.
+const stubOpen = async (page: Page): Promise<void> => {
+  await page.evaluate(() => {
+    window.open = (href) => {
+      document.body.dataset['opened'] = String(href);
+      return null;
+    };
+  });
+};
+
 // The palette's groups, its search by > and by the letters of each word, a pick under Suggested and a shortcut hint.
 const checkPalette = async (page: Page, bugHref: string): Promise<void> => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -813,7 +823,7 @@ const checkPalette = async (page: Page, bugHref: string): Promise<void> => {
   const palette = page.getByRole('dialog', { name: 'Command palette' });
   const listBefore = await boxOf(palette.locator('.palette-list'));
   const list = palette.getByRole('listbox', { name: 'Command palette' });
-  const search = palette.getByRole('combobox', { name: 'Search views and actions' });
+  const search = palette.getByRole('combobox', { name: 'Search views, actions, pull requests and settings' });
   await expect(search).toBeFocused();
   // Without a query each group shows its first four entries and a row for the rest.
   const viewGroup = list.getByRole('group', { name: 'View' });
@@ -824,12 +834,7 @@ const checkPalette = async (page: Page, bugHref: string): Promise<void> => {
   expect((await boxOf(palette.locator('.palette-list'))).height).toBe(listBefore.height);
   await expect(list.getByRole('option')).toHaveCount(1);
   await accessibleInBoth(page);
-  await page.evaluate(() => {
-    window.open = (href) => {
-      document.body.dataset['opened'] = String(href);
-      return null;
-    };
-  });
+  await stubOpen(page);
   await page.keyboard.press('Enter');
   await expect(page.locator('body')).toHaveAttribute('data-opened', bugHref);
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
@@ -840,7 +845,11 @@ const checkPalette = async (page: Page, bugHref: string): Promise<void> => {
   await expect(palette).toHaveCount(0);
   await expect(page).toHaveURL(new URL('/board', url).href);
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
+  // What needs the owner comes first, then the recent picks.
   await expect(list.getByRole('group', { name: 'Suggested' }).getByRole('option')).toHaveText([
+    /Inbox$/,
+    /Inbox$/,
+    /Inbox$/,
     /^Board/,
     /^Report a bug/,
   ]);
@@ -2370,6 +2379,123 @@ test('the Bench view says its feature is off, what it does, and turns it on in t
   await expect(page.getByRole('main').locator(':focus')).toBeVisible();
   await expect(empty).toBeVisible();
   expect(sent).toEqual({ feature: 'bench', scope: 'local', on: true });
+});
+
+// Opens the command palette by its shortcut once its search field has the focus.
+const openPalette = async (page: Page) => {
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
+  const palette = page.getByRole('dialog', { name: 'Command palette' });
+  const search = palette.getByRole('combobox', { name: 'Search views, actions, pull requests and settings' });
+  await expect(search).toBeFocused();
+  return { palette, search };
+};
+
+test('the command palette suggests turning on the feature of its view, asks first, and runs actions in place', async ({
+  page,
+}) => {
+  const sent: unknown[] = [];
+  await changesWith(
+    page,
+    {
+      'GET /api/bench': () => [200, { runs: [], findings: [] }],
+      'GET /api/features': () => [200, featuresOf(false, 'default')],
+      'POST /api/features/switch': () => [200, { ...featuresOf(true, 'user'), findings: [] }],
+      'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', paused: false }], findings: [] }],
+      'POST /api/watcher/pause': () => [200, { output: 'paused acme/site\n' }],
+    },
+    '/bench',
+  );
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && !request.url().endsWith('/api/session')) sent.push(request.postDataJSON());
+  });
+  await expect(page.getByRole('group', { name: 'The bench feature is off' })).toBeVisible();
+  const { palette, search } = await openPalette(page);
+  const suggested = palette.getByRole('group', { name: 'Suggested' });
+  await expect(suggested.getByRole('option').first()).toHaveAccessibleName(/^Turn on bench/);
+  await suggested.getByRole('option').first().click();
+  const ask = palette.getByRole('group', { name: 'Turn on bench' });
+  await expect(ask).toContainText(USER_CONFIG);
+  await accessible(page);
+  expect(sent).toEqual([]);
+  await ask.getByRole('button', { name: 'Make the change' }).click();
+  await expect(palette.locator(':focus')).toBeVisible();
+  expect(sent).toEqual([{ feature: 'bench', scope: 'user', on: true }]);
+  await palette.getByRole('button', { name: 'Back to the commands' }).click();
+  await expect(search).toBeFocused();
+  await search.fill('> pause');
+  await expect(palette.getByRole('option').first()).toHaveAccessibleName(/^Pause acme\/site/);
+  await page.keyboard.press('Enter');
+  await expect(palette.locator(':focus')).toHaveText('paused acme/site');
+  expect(sent).toEqual([{ feature: 'bench', scope: 'user', on: true }, { repo: 'acme/site' }]);
+  await accessible(page);
+});
+
+test('the command palette offers Stop while the watcher runs and sends it only once confirmed', async ({ page }) => {
+  const sent: unknown[] = [];
+  await changesWith(page, { ...dashboards, 'POST /api/fix': () => [200, { output: 'watcher: stopped\n' }] }, '/');
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/api/fix')) sent.push(request.postDataJSON());
+  });
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
+  const { palette, search } = await openPalette(page);
+  await search.fill('> watcher');
+  await expect(palette.getByRole('option', { name: /^Stop the watcher/ })).toBeVisible();
+  await expect(palette.getByRole('option', { name: /^Start watcher/ })).toHaveCount(0);
+  await search.fill('> stop');
+  await page.keyboard.press('Enter');
+  const ask = palette.getByRole('group', { name: 'Stop the watcher' });
+  await expect(ask.getByRole('button', { name: 'Make the change' })).toBeVisible();
+  await accessible(page);
+  expect(sent).toEqual([]);
+  await ask.getByRole('button', { name: 'Make the change' }).click();
+  await expect(palette.locator(':focus')).toHaveText('watcher: stopped');
+  expect(sent).toEqual([{ kind: 'watcher-stop' }]);
+});
+
+test('the command palette finds pull requests after # and opens Settings at a key it finds', async ({ page }) => {
+  await changesWith(
+    page,
+    {
+      'GET /api/tasks': () => [200, { tasks: [endedTask('merged', '2026-11-19T05:10:00.000Z')] }],
+      'GET /api/settings': () => [200, settingsRead],
+    },
+    '/',
+  );
+  await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
+  const { palette, search } = await openPalette(page);
+  await search.fill('#');
+  await expect(palette.getByRole('group', { name: 'Pull requests' }).getByRole('option')).toHaveText([/^acme\/app#20/]);
+  await expect(palette.getByRole('option')).toHaveCount(1);
+  await accessible(page);
+  await stubOpen(page);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('body')).toHaveAttribute('data-opened', 'https://github.com/acme/app/pull/20');
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
+  await search.fill('logdays');
+  await expect(palette.getByRole('option').first()).toHaveAccessibleName(/^watch\.logDays/);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/settings\?key=watch\.logDays$/);
+  await expect(page.getByRole('textbox', { name: 'Search settings' })).toHaveValue('watch.logDays');
+});
+
+test('the command palette keeps its chosen entry while Inbox rows load in front of it', async ({ page }) => {
+  const overviewHeld = Promise.withResolvers<void>();
+  await changesWith(
+    page,
+    {
+      ...dashboards,
+      'GET /api/overview': async () => overviewHeld.promise.then((): Reply => [200, overview]),
+      'GET /api/settings': () => [200, settingsRead],
+    },
+    '/settings',
+  );
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
+  const { palette } = await openPalette(page);
+  const chosen = palette.getByRole('option', { selected: true });
+  const before = await chosen.textContent();
+  overviewHeld.resolve();
+  await expect(palette.getByRole('group', { name: 'Suggested' }).getByRole('option').first()).toHaveText(/Inbox$/);
+  await expect(chosen).toHaveText(before ?? '');
 });
 
 test('a feature is off notice shows the reason of a refused change, and disables a scope another layer would undo', async ({

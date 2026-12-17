@@ -2,7 +2,21 @@ import { Button, Code, Stack } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import { type Answer, Failed, focused, refusalText } from './load.tsx';
 
-type Sent = 'sending' | { shown: string } | { failed: string } | null;
+/** What a request answered as `shown` makes it, or its refusal. */
+export type Outcome = { shown: string } | { failed: string };
+
+type Sent = 'sending' | Outcome | null;
+
+/** Sends `request` and gives `shown` of its answer, or its refusal. */
+export const outcomeOf = async <T,>(
+  request: () => Promise<Answer<T>>,
+  shown: (data: T) => string,
+): Promise<Outcome> => {
+  const answer = await request();
+  return answer.response.ok && answer.data !== undefined
+    ? { shown: shown(answer.data) }
+    : { failed: refusalText(answer.error) };
+};
 
 /** The last request a control sent: `send` sends `request`, then keeps `shown` of its answer, or its refusal, and says whether it answered. */
 export const useSent = (): {
@@ -13,13 +27,9 @@ export const useSent = (): {
   const send = async <T,>(request: () => Promise<Answer<T>>, shown: (data: T) => string): Promise<boolean> => {
     setSent('sending');
     try {
-      const answer = await request();
-      if (answer.response.ok && answer.data !== undefined) {
-        setSent({ shown: shown(answer.data) });
-        return true;
-      }
-      setSent({ failed: refusalText(answer.error) });
-      return false;
+      const outcome = await outcomeOf(request, shown);
+      setSent(outcome);
+      return 'shown' in outcome;
     } catch (error) {
       setSent({ failed: refusalText(undefined) });
       throw error;

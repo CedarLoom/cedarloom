@@ -47,6 +47,8 @@ import { useAttentionCount } from './attention.tsx';
 import { CliCompatBanner } from './cli-compat.tsx';
 import type { PaletteCommand } from './command-palette.ts';
 import { CommandPalette } from './command-palette.tsx';
+import { usePaletteActions } from './palette-actions.tsx';
+import { usePaletteEntities } from './palette-entities.tsx';
 import { CountBadge } from './count-badge.tsx';
 import { ClientContext, useClient } from './client-context.ts';
 import { APP_REPO_URL, bugReportInfo, bugReportUrl, detectOs, releaseNotesUrl } from './github-page.ts';
@@ -447,6 +449,7 @@ const usePaletteCommands = (
         group: viewGroup,
         kind: 'view' as const,
         icon,
+        navigates: true,
         run: () => void navigate({ to }),
       })),
       ...extensions.map(({ id, view }) => ({
@@ -455,6 +458,7 @@ const usePaletteCommands = (
         group: extGroup,
         kind: 'view' as const,
         icon: <Puzzle size={16} aria-hidden />,
+        navigates: true,
         run: () => void navigate({ to: '/x/$id/$view', params: { id, view } }),
       })),
       {
@@ -499,6 +503,51 @@ const usePaletteControl = (extensions: readonly ExtensionLink[], footer: { bugUr
   const commands = usePaletteCommands(extensions, footer.bugUrl, footer.notesUrl);
   return { opened, open: () => setOpened(true), close: () => setOpened(false), commands };
 };
+
+type PaletteControl = ReturnType<typeof usePaletteControl>;
+
+// The palette with the actions and items of the open session; what needs the owner and what fits the view come first.
+const SessionPalette = ({
+  client,
+  watched,
+  palette,
+}: {
+  client: Api;
+  watched: WatchedRepos;
+  palette: PaletteControl;
+}): ReactNode => {
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const { actions, fitting } = usePaletteActions(client, watched, palette.opened, pathname);
+  const { entities, needed } = usePaletteEntities(client, palette.opened);
+  return (
+    <CommandPalette
+      opened={palette.opened}
+      onClose={palette.close}
+      commands={[...palette.commands, ...actions, ...entities]}
+      fitting={[...needed, ...fitting]}
+    />
+  );
+};
+
+// The palette of views and links alone until a session opens.
+const ShellPalette = ({
+  client,
+  ...session
+}: {
+  client: Api | null;
+  watched: WatchedRepos;
+  palette: PaletteControl;
+}): ReactNode =>
+  client === null ? (
+    <CommandPalette
+      opened={session.palette.opened}
+      onClose={session.palette.close}
+      commands={session.palette.commands}
+      fitting={[]}
+    />
+  ) : (
+    <SessionPalette client={client} {...session} />
+  );
 
 // The sidebar: desktop renders a pinned brand, scrollable nav/filter and pinned footer; a phone uses a top bar and drawer.
 const Sidebar = ({
@@ -582,7 +631,7 @@ const Shell = (): ReactNode => {
             </OfferContext>
           </main>
         </div>
-        <CommandPalette opened={palette.opened} onClose={palette.close} commands={palette.commands} />
+        <ShellPalette client={opened.client} watched={opened.watched} palette={palette} />
       </div>
     </Clock>
   );
@@ -667,14 +716,21 @@ const routeTree = root.addChildren([
   createRoute({
     getParentRoute: () => root,
     path: '/settings',
-    validateSearch: (search: Record<string, unknown>): { tab?: SettingsTab } => ({
+    // ?key=<path> opens All settings filtered to that key, as the command palette does.
+    validateSearch: (search: Record<string, unknown>): { tab?: SettingsTab; key?: string | undefined } => ({
       tab: isSettingsTab(search['tab']) ? search['tab'] : undefined,
+      key: typeof search['key'] === 'string' && search['key'] !== '' ? search['key'] : undefined,
     }),
   }).lazy(() =>
     import('./settings.tsx').then(({ Settings }) => {
       const route = createLazyRoute('/settings')({
         component: () => (
-          <Settings client={useClient()} watched={useWatched()} tab={route.useSearch({ select: ({ tab }) => tab })} />
+          <Settings
+            client={useClient()}
+            watched={useWatched()}
+            tab={route.useSearch({ select: ({ tab }) => tab })}
+            field={route.useSearch({ select: ({ key }) => key })}
+          />
         ),
       });
       return route;

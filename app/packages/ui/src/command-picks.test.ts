@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readPicks, recentIds, withPick } from './command-picks.ts';
+import { keepPicks, readPicks, recentIds, withPick } from './command-picks.ts';
 
 const stored = (value: string) => ({ getItem: () => value });
 
@@ -23,5 +23,14 @@ describe('picks', () => {
     });
     expect(readPicks(stored('not json'))).toEqual({});
     expect(readPicks(stored('[1]'))).toEqual({});
+  });
+
+  it('ignores storage write errors when keeping picks', () => {
+    const failing = {
+      setItem: () => {
+        throw new Error('QuotaExceededError');
+      },
+    };
+    expect(() => keepPicks(failing, { a: { count: 1, last: 2 } })).not.toThrow();
   });
 });

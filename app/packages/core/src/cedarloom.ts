@@ -994,6 +994,7 @@ const FixConfigValue = z.string().regex(/^[A-Za-z0-9._/:@]{1,128}$/);
 export const CliFix = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('update') }),
   z.strictObject({ kind: z.literal('watcher-start') }),
+  z.strictObject({ kind: z.literal('watcher-stop') }),
   z.strictObject({ kind: z.literal('watcher-poll') }),
   z.strictObject({ kind: z.literal('config-set'), key: FixConfigKey, value: FixConfigValue }),
   z.strictObject({ kind: z.literal('repo-resume'), repo: RepoName }),

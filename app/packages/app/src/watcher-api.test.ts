@@ -1372,6 +1372,19 @@ describe('POST /api/fix', () => {
     expect(ran).toEqual(['cedarloom update']);
   });
 
+  it('forgets the remembered watcher status after a successful watcher-stop or watcher-start', async () => {
+    const { get, send } = await served({
+      'cedarloom status': ['running\n', 'stopped\n', 'running again\n'],
+      'cedarloom stop': 'watcher: stopped\n',
+      'cedarloom start': 'watcher: started\n',
+    });
+    expect(await get('/api/watcher')).toEqual([200, { output: 'running\n' }, undefined, undefined]);
+    expect(await send('POST', '/api/fix', { kind: 'watcher-stop' })).toEqual([200, { output: 'watcher: stopped\n' }]);
+    expect(await get('/api/watcher')).toEqual([200, { output: 'stopped\n' }, undefined, undefined]);
+    expect(await send('POST', '/api/fix', { kind: 'watcher-start' })).toEqual([200, { output: 'watcher: started\n' }]);
+    expect(await get('/api/watcher')).toEqual([200, { output: 'running again\n' }, undefined, undefined]);
+  });
+
   it('rejects unknown fix kinds or flag-like config values with 400 and runs nothing', async () => {
     const { send, ran } = await served({});
     expect((await send('POST', '/api/fix', { kind: 'merge' }))[0]).toBe(400);

@@ -1393,8 +1393,16 @@
     "ui.overview.watcher": [
       ["running", "select", { "pid": ["Running, process ", ["pid"]], "yes": ["Running"], "other": ["Stopped"] }]
     ],
+    "ui.palette.action": [
+      ["action", "select", { "doctor": ["Run the doctor"], "stop": ["Stop the watcher"], "other": [["action"]] }]
+    ],
+    "ui.palette.back": ["Back to the commands"],
     "ui.palette.close": ["Close command palette"],
     "ui.palette.empty": ["No matching commands."],
+    "ui.palette.feature": [
+      ["on", "select", { "true": ["Turn on ", ["feature"]], "other": ["Turn off ", ["feature"]] }]
+    ],
+    "ui.palette.fix-ask": ["Run ", ["action"], "?"],
     "ui.palette.group": [
       [
         "group",
@@ -1404,11 +1412,19 @@
           "links": ["GitHub"],
           "actions": ["Actions"],
           "suggested": ["Suggested"],
+          "repos": ["Repositories"],
+          "features": ["Features"],
+          "settings": ["Settings"],
+          "pulls": ["Pull requests"],
+          "issues": ["Issues"],
+          "jobs": ["Jobs"],
+          "keys": ["Settings keys"],
+          "inbox": ["Inbox"],
           "other": [["group"]]
         }
       ]
     ],
-    "ui.palette.hint": ["Type > for actions. Up and down arrows move, Enter opens."],
+    "ui.palette.hint": ["Type # for pull requests and issues, > for actions. Up and down arrows move, Enter opens."],
     "ui.palette.keywords": [
       [
         "link",
@@ -1418,12 +1434,41 @@
           "releases": ["changelog release notes version"],
           "repo": ["github repository source cedarloom"],
           "theme": ["switch appearance color mode dark light"],
+          "doctor": ["checks health diagnose setup"],
           "other": [["link"]]
         }
       ]
     ],
-    "ui.palette.search": ["Search views and actions"],
+    "ui.palette.running": ["Running: ", ["label"]],
+    "ui.palette.search": ["Search views, actions, pull requests and settings"],
+    "ui.palette.setting": [
+      [
+        "removed",
+        "select",
+        {
+          "true": [
+            "Remove ",
+            ["key"],
+            " from the ",
+            ["scope", "select", { "user": ["user"], "local": ["local"], "other": ["project"] }],
+            " config"
+          ],
+          "other": [
+            "Set ",
+            ["key"],
+            " to ",
+            ["value"],
+            " in the ",
+            ["scope", "select", { "user": ["user"], "local": ["local"], "other": ["project"] }],
+            " config"
+          ]
+        }
+      ]
+    ],
     "ui.palette.shortcut": [["os", "select", { "mac": ["Cmd+K"], "other": ["Ctrl+K"] }]],
+    "ui.palette.stop-ask": [
+      "This stops the watcher and every worker it runs: their jobs end where they are. Start watcher starts it again."
+    ],
     "ui.palette.title": ["Command palette"],
     "ui.palette.trigger": ["Commands"],
     "ui.plugins.approve": ["Approve"],

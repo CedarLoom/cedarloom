@@ -1419,6 +1419,7 @@ describe('allowlisted CLI fix commands', () => {
   it.each([
     [{ kind: 'update' as const }, 'cedarloom update'],
     [{ kind: 'watcher-start' as const }, 'cedarloom start'],
+    [{ kind: 'watcher-stop' as const }, 'cedarloom stop'],
     [{ kind: 'watcher-poll' as const }, 'cedarloom poll'],
     [
       { kind: 'config-set' as const, key: 'features.monitor', value: 'false' },

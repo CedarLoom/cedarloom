@@ -50,6 +50,7 @@ const answers = {
   list: () => 'no workers\n',
   poll: () => 'watcher: woken\n',
   start: () => 'watcher: started\n',
+  stop: () => 'watcher: stopped\n',
   update: () => 'cedarloom: updated\n',
   pause: () => `paused ${args[1]}\n`,
   resume: () => `resumed ${args[1]}\n`,

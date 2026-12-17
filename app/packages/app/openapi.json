@@ -4735,6 +4735,12 @@
           },
           {
             "type": "object",
+            "properties": { "kind": { "type": "string", "const": "watcher-stop" } },
+            "required": ["kind"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
             "properties": { "kind": { "type": "string", "const": "watcher-poll" } },
             "required": ["kind"],
             "additionalProperties": false
@@ -10486,6 +10492,12 @@
           {
             "type": "object",
             "properties": { "kind": { "type": "string", "const": "watcher-start" } },
+            "required": ["kind"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": { "kind": { "type": "string", "const": "watcher-stop" } },
             "required": ["kind"],
             "additionalProperties": false
           },

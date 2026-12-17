@@ -300,13 +300,20 @@ export const MESSAGE_IDS = [
   'ui.overview.never',
   'ui.overview.section',
   'ui.overview.watcher',
+  'ui.palette.action',
+  'ui.palette.back',
   'ui.palette.close',
   'ui.palette.empty',
+  'ui.palette.feature',
+  'ui.palette.fix-ask',
   'ui.palette.group',
   'ui.palette.hint',
   'ui.palette.keywords',
+  'ui.palette.running',
   'ui.palette.search',
+  'ui.palette.setting',
   'ui.palette.shortcut',
+  'ui.palette.stop-ask',
   'ui.palette.title',
   'ui.palette.trigger',
   'ui.plugins.approve',
@@ -802,13 +809,20 @@ export interface MessagePlaceholders {
   'ui.overview.never': never;
   'ui.overview.section': 'section';
   'ui.overview.watcher': 'pid' | 'running';
+  'ui.palette.action': 'action';
+  'ui.palette.back': never;
   'ui.palette.close': never;
   'ui.palette.empty': never;
+  'ui.palette.feature': 'feature' | 'on';
+  'ui.palette.fix-ask': 'action';
   'ui.palette.group': 'group';
   'ui.palette.hint': never;
   'ui.palette.keywords': 'link';
+  'ui.palette.running': 'label';
   'ui.palette.search': never;
+  'ui.palette.setting': 'key' | 'removed' | 'scope' | 'value';
   'ui.palette.shortcut': 'os';
+  'ui.palette.stop-ask': never;
   'ui.palette.title': never;
   'ui.palette.trigger': never;
   'ui.plugins.approve': never;

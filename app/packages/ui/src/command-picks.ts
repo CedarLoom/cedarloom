@@ -37,9 +37,14 @@ export const withPick = (picks: Picks, id: string, now: number): Picks => {
   );
 };
 
-/** Keeps the picks in this browser. */
-export const keepPicks = (storage: Pick<Storage, 'setItem'>, picks: Picks): void =>
-  storage.setItem(STORED, JSON.stringify(picks));
+/** Keeps the picks in this browser; ignores storage errors so pick history never blocks a command. */
+export const keepPicks = (storage: Pick<Storage, 'setItem'>, picks: Picks): void => {
+  try {
+    storage.setItem(STORED, JSON.stringify(picks));
+  } catch {
+    // Browser storage may be full or disabled; picks stay in memory for this session.
+  }
+};
 
 /** The ids of the picks, newest first. */
 export const recentIds = (picks: Picks): string[] =>

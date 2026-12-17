@@ -11,7 +11,7 @@ const command = (id: string, group: string, kind: PaletteCommand['kind'] = 'view
 
 const views = ['home', 'inbox', 'board', 'changes', 'tasks', 'cost'].map((id) => command(id, 'View'));
 const theme = command('theme', 'Actions', 'action');
-const commands = [...views, theme, command('bug', 'GitHub', 'action')];
+const commands = [...views, theme, command('bug', 'GitHub', 'action'), command('acme/app#7', 'Pull requests', 'issue')];
 
 const shown = (sections: PaletteSection[]) =>
   sections.map(({ title, rows }) => [
@@ -39,6 +39,7 @@ describe('paletteSections', () => {
       ['View', ['home', 'inbox', 'board', 'changes', '+6']],
       ['Actions', ['theme']],
       ['GitHub', ['bug']],
+      ['Pull requests', ['acme/app#7']],
     ]);
   });
 
@@ -52,6 +53,12 @@ describe('paletteSections', () => {
       ['GitHub', ['bug']],
     ]);
     expect(sections('> bg')).toEqual([[null, ['bug']]]);
+  });
+
+  it('narrows to pull requests and issues after #', () => {
+    expect(sections('#')).toEqual([['Pull requests', ['acme/app#7']]]);
+    expect(sections('# 7')).toEqual([[null, ['acme/app#7']]]);
+    expect(sections('# bug')).toEqual([[null, []]]);
   });
 
   it('ranks a search as one untitled list', () => {

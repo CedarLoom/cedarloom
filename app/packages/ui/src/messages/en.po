@@ -1957,7 +1957,7 @@ msgstr "{os, select, mac {Cmd+K} other {Ctrl+K}}"
 
 #. js-lingui-explicit-id
 msgid "ui.palette.search"
-msgstr "Search views and actions"
+msgstr "Search views, actions, pull requests and settings"
 
 #. js-lingui-explicit-id
 msgid "ui.palette.empty"
@@ -1965,15 +1965,43 @@ msgstr "No matching commands."
 
 #. js-lingui-explicit-id
 msgid "ui.palette.group"
-msgstr "{group, select, views {View} links {GitHub} actions {Actions} suggested {Suggested} other {{group}}}"
+msgstr "{group, select, views {View} links {GitHub} actions {Actions} suggested {Suggested} repos {Repositories} features {Features} settings {Settings} pulls {Pull requests} issues {Issues} jobs {Jobs} keys {Settings keys} inbox {Inbox} other {{group}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.palette.hint"
-msgstr "Type > for actions. Up and down arrows move, Enter opens."
+msgstr "Type # for pull requests and issues, > for actions. Up and down arrows move, Enter opens."
+
+#. js-lingui-explicit-id
+msgid "ui.palette.action"
+msgstr "{action, select, doctor {Run the doctor} stop {Stop the watcher} other {{action}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.feature"
+msgstr "{on, select, true {Turn on {feature}} other {Turn off {feature}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.setting"
+msgstr "{removed, select, true {Remove {key} from the {scope, select, user {user} local {local} other {project}} config} other {Set {key} to {value} in the {scope, select, user {user} local {local} other {project}} config}}"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.running"
+msgstr "Running: {label}"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.back"
+msgstr "Back to the commands"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.stop-ask"
+msgstr "This stops the watcher and every worker it runs: their jobs end where they are. Start watcher starts it again."
+
+#. js-lingui-explicit-id
+msgid "ui.palette.fix-ask"
+msgstr "Run {action}?"
 
 #. js-lingui-explicit-id
 msgid "ui.palette.keywords"
-msgstr "{link, select, bug {issue feedback github} releases {changelog release notes version} repo {github repository source cedarloom} theme {switch appearance color mode dark light} other {{link}}}"
+msgstr "{link, select, bug {issue feedback github} releases {changelog release notes version} repo {github repository source cedarloom} theme {switch appearance color mode dark light} doctor {checks health diagnose setup} other {{link}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.repo.github"

@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
+import type { Outcome } from './action.tsx';
 import { type Picks, rankEntries } from './command-rank.ts';
 
-/** What an entry does: opens a view or page, or runs an action. */
-type CommandKind = 'view' | 'action';
+/** What an entry does: opens a view or page, runs an action, opens a pull request or issue, or another item. */
+type CommandKind = 'view' | 'action' | 'issue' | 'item';
 
 /** One entry in the command palette: either an internal action or an external link opened in a new tab. */
 export interface PaletteCommand {
@@ -16,6 +17,12 @@ export interface PaletteCommand {
   shortcut?: string | undefined;
   href?: string | undefined;
   run?: (() => void) | undefined;
+  /** Whether `run` navigates inside the app, so closing the palette moves focus to `main` instead of the opener. */
+  navigates?: boolean | undefined;
+  /** Whether picking this entry stays out of browser pick history, as transient Inbox findings do. */
+  ephemeral?: boolean | undefined;
+  /** A request the palette sends in place, after the question `ask` where the app asks it elsewhere, showing its outcome. */
+  send?: { ask: string | null; run: () => Promise<Outcome> } | undefined;
 }
 
 /** A row of the palette: an entry, or the one that shows the rest of its group. */
@@ -27,8 +34,8 @@ export interface PaletteSection {
   rows: PaletteRow[];
 }
 
-// The prefixes that narrow a search to one kind: > to actions.
-const PREFIXES: Readonly<Record<string, CommandKind>> = { '>': 'action' };
+// The prefixes that narrow a search to one kind: # to pull requests and issues, > to actions.
+const PREFIXES: Readonly<Record<string, CommandKind>> = { '#': 'issue', '>': 'action' };
 
 /** The kind a prefix narrows the query to, and the query after it. */
 const queryOf = (query: string): { kind: CommandKind | null; needle: string } => {

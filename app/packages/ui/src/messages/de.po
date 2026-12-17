@@ -1957,7 +1957,7 @@ msgstr "{os, select, mac {Cmd+K} other {Strg+K}}"
 
 #. js-lingui-explicit-id
 msgid "ui.palette.search"
-msgstr "Ansichten und Aktionen suchen"
+msgstr "Ansichten, Aktionen, Pull Requests und Einstellungen suchen"
 
 #. js-lingui-explicit-id
 msgid "ui.palette.empty"
@@ -1965,15 +1965,43 @@ msgstr "Keine passenden Befehle."
 
 #. js-lingui-explicit-id
 msgid "ui.palette.group"
-msgstr "{group, select, views {Ansicht} links {GitHub} actions {Aktionen} suggested {Vorschläge} other {{group}}}"
+msgstr "{group, select, views {Ansicht} links {GitHub} actions {Aktionen} suggested {Vorschläge} repos {Repositories} features {Funktionen} settings {Einstellungen} pulls {Pull Requests} issues {Issues} jobs {Jobs} keys {Einstellungsschlüssel} inbox {Eingang} other {{group}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.palette.hint"
-msgstr "> eingeben für Aktionen. Pfeiltasten wählen, Enter öffnet."
+msgstr "# eingeben für Pull Requests und Issues, > für Aktionen. Pfeiltasten wählen, Enter öffnet."
+
+#. js-lingui-explicit-id
+msgid "ui.palette.action"
+msgstr "{action, select, doctor {Doctor ausführen} stop {Watcher stoppen} other {{action}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.feature"
+msgstr "{on, select, true {{feature} einschalten} other {{feature} ausschalten}}"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.setting"
+msgstr "{removed, select, true {{key} aus der Konfiguration {scope, select, user {des Benutzers} local {des lokalen Eintrags} other {des Projekts}} entfernen} other {{key} in der Konfiguration {scope, select, user {des Benutzers} local {des lokalen Eintrags} other {des Projekts}} auf {value} setzen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.running"
+msgstr "Läuft: {label}"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.back"
+msgstr "Zurück zu den Befehlen"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.stop-ask"
+msgstr "Dies stoppt den Watcher und jeden Worker, den er ausführt: ihre Jobs enden, wo sie stehen. Watcher starten startet ihn wieder."
+
+#. js-lingui-explicit-id
+msgid "ui.palette.fix-ask"
+msgstr "{action} ausführen?"
 
 #. js-lingui-explicit-id
 msgid "ui.palette.keywords"
-msgstr "{link, select, bug {problem issue meldung feedback github} releases {version änderungen hinweise release} repo {github repository quelltext cedarloom} theme {design wechseln farbe dunkel hell} other {{link}}}"
+msgstr "{link, select, bug {problem issue meldung feedback github} releases {version änderungen hinweise release} repo {github repository quelltext cedarloom} theme {design wechseln farbe dunkel hell} doctor {prüfungen gesundheit diagnose einrichtung} other {{link}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.repo.github"

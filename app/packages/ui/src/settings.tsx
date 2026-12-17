@@ -21,10 +21,13 @@ export const Settings = ({
   client,
   watched,
   tab,
+  field,
 }: {
   client: Api;
   watched: WatchedRepos;
   tab: SettingsTab;
+  /** The settings key All settings is filtered to, as a link from the command palette names it. */
+  field: string | undefined;
 }): ReactNode => {
   return (
     <ViewTabs
@@ -34,7 +37,7 @@ export const Settings = ({
       panels={{
         settings: (
           <Load queryKey={['settings']} request={() => client.GET('/api/settings')}>
-            {(read) => <SettingsForm client={client} read={read} />}
+            {(read) => <SettingsForm key={field} client={client} read={read} field={field} />}
           </Load>
         ),
         features: (
