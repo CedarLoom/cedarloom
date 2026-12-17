@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { closeSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { after, test } from 'node:test';
@@ -149,8 +149,10 @@ test('container sandbox on a real engine: the pinned Antigravity CLI runs in the
 });
 
 // An opt-in headless Antigravity worker on a real Gemini API key, which it bills: the key comes from CEDARLOOM_TEST_GEMINI_KEY, and every
-// failure message passes through hide. Both tests share the one run, which the first of them to run starts.
+// failure message passes through hide. Both tests share the one run, which the first of them to run starts. The key leaves this process's
+// environment at once, so no helper it starts (git, ssh-keygen, the engine) inherits it: only the runner gets it, on its stdin.
 const KEY = process.env.CEDARLOOM_TEST_GEMINI_KEY?.trim();
+delete process.env.CEDARLOOM_TEST_GEMINI_KEY;
 const keySkip = skip || (KEY ? false : 'set CEDARLOOM_TEST_GEMINI_KEY to a Gemini API key for workers, beside CEDARLOOM_ENGINE_TEST, to run it');
 const PLAIN = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
 const BRIEF = 'Create the file hello.txt in this folder holding the single line hello. Then commit it on the current branch: git add hello.txt, then git commit -m "Add hello". Do not push, and change nothing else.\n';
@@ -159,7 +161,8 @@ let headless;
 
 // The job's runner as plain.mts launch hands it the job, without the start's probe: in the job folder, with the variables launch passes,
 // the tokens on its stdin, the CLI's output in output.jsonl and its stderr in worker.log, where the runner logs how the CLI ended (ended,
-// its last such line; runner, how the runner itself ended). The worker's branch head before it.
+// its last such line; runner, how the runner itself ended). The worker's branch head before it. The job's containers are stopped
+// before anything reads what the worker left: no process of the worker changes it during the checks.
 function headlessRun() {
   if (headless?.error) throw headless.error;
   if (headless) return headless;
@@ -178,6 +181,8 @@ function headlessRun() {
       closeSync(output);
       closeSync(log);
     }
+    const left = stopContainers(jobContainers([job.worktree], [ENGINE])).kept;
+    if (left.length) throw new Error(`the job's container still runs: ${left.join('; ')}`);
     const ended = hide(readFileSync(join(job.dir, 'worker.log'), 'utf8').split('\n').filter((l) => l.includes(' worker ended: ')).at(-1) ?? '');
     return Object.assign(headless, { job, engine, before, ended, runner: ran.error ? hide(ran.error.message) : `exit ${ran.status ?? ran.signal}` });
   } catch (error) {
@@ -218,8 +223,8 @@ test('container antigravity headless run: a container Antigravity worker on a Ge
 
 test('container antigravity key stays private: after the headless run the key is in no file of the job folder, the worktree or any of its git objects, nor in a log line', { skip: keySkip, timeout: 900_000 }, () => {
   const run = headlessRun();
-  // A run that never reached the CLI proves nothing.
-  assert.match(run.ended, / worker ended: exit code 0$/, logTail(run));
+  // Whatever the CLI's exit: once the container started, the key reached it. A run whose container never started proves nothing.
+  assert.ok(existsSync(join(run.job.dir, 'container.json')), `the container never started, so the key never reached it\n${logTail(run)}`);
   const key = Buffer.from(KEY);
   // Each regular file below folder, through no link: a worker's FIFO or link out of its job is never opened.
   const files = (folder) => readdirSync(folder, { withFileTypes: true }).flatMap((d) => d.isDirectory() ? files(join(folder, d.name)) : d.isFile() ? [join(folder, d.name)] : []);
