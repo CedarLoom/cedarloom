@@ -149,13 +149,13 @@ function trustOf(t: Text, { writes, trustedAuthors, reviewBots }: Trust): 'perso
 
 // The follow-up and conflict follow-up count comments: the watcher's own, agent text by a trusted author. Each of the first
 // MAX_NO_TRIES no-try records (no-tries.json), the count comment of a follow-up whose worker ended quickly, takes back the first count
-// comment that starts with it and none taken yet: its own, or a copy of the same text, which leaves the same counts, at the time of
-// the earlier, so later ones stay counted. Never a NO_TRY comment, which any agent posting with the watcher's login could write.
+// comment whose first line it is, none taken yet: its own, or a copy of the same text, which leaves the same counts, at the time of
+// the earlier, so later ones stay counted. A whole line, as check names in it are the pull request's. Never a NO_TRY comment, which any agent posting with the watcher's login could write.
 function followUps(texts: Text[], trust: Trust, noTries: string[]) {
   const counts = texts.filter((t) => t.kind === 'comment' && trustOf(t, trust) !== null && (COUNT.test(t.body) || t.body.startsWith(`${CONFLICT} `))).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const taken: Text[] = [];
   for (const line of noTries.slice(0, MAX_NO_TRIES)) {
-    const own = counts.find((t) => !taken.includes(t) && t.body.startsWith(line));
+    const own = counts.find((t) => !taken.includes(t) && t.body.startsWith(`${line}\n`));
     if (own) taken.push(own);
   }
   return counts.filter((t) => !taken.includes(t));
@@ -617,12 +617,14 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   if (reasons.length > conflict.length && !asking) {
     // The last counted follow-up's worker changed nothing: it left the head, or the last two workers' heads fail the checks both
     // started on. New trusted text (a change request, a reply to a question) and a cap the owner set again go on; so does a head that
-    // a conflict follow-up made since, by the watcher's own record (restarts), never a comment: any agent posts with the watcher's login.
+    // a conflict follow-up made since, by the watcher's own record (restarts), never a comment alone: any agent posts with the watcher's
+    // login. Its count comment must still count too, so one whose worker a no-try record says ended quickly made none.
     const halt = (counts: Text[]) => {
       const last = counts.at(-1);
       const [, head] = (!asked.length && !raised && last?.body.match(STARTED)) || [];
       // A record is dated RESTART_SLACK before its comment, so one within that of the count's comment leaves the stop on, the safe side.
-      const merged = (c.restarts ?? []).some((r) => Date.parse(r.at) > Date.parse(counts.at(-2)?.at ?? ''));
+      const since = Date.parse(counts.at(-2)?.at ?? '');
+      const merged = (c.restarts ?? []).some((r) => Date.parse(r.at) > since) && conflicts.some((t) => Date.parse(t.at) > since);
       // shortcut: only a cancelled check counts as outside the code, so the caller can rerun it; a lost runner's failure counts as the
       // same failure. Pass the head's runs to decide once that sends too many pull requests to the owner.
       const cancelled = checks.some((x) => x.state === 'red' && x.conclusion === 'CANCELLED');

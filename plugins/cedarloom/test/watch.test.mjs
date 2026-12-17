@@ -552,6 +552,9 @@ test('watch: a follow-up that left the head, or two in a row on the same failed 
   // So does a record from before the earlier of the two follow-ups.
   const before = [{ head: 'b'.repeat(40), green: false, at: '2026-12-01T09:50:00Z' }];
   assert.deepEqual(stop(decide(fails('jkl', 'test'), ctx({ texts: both, restarts: before, followUps: 6 }))), ['needs-human', 'the same checks failed after two follow-ups in a row']);
+  // So does a record whose conflict follow-up's worker ended quickly: its no-try record takes its count back, so it made no head.
+  const quick = [`CedarLoom conflict follow-up at main ${'b'.repeat(40)}: a merge conflict with main. A worker is on it.`];
+  assert.deepEqual(stop(decide(fails('jkl', 'test'), ctx({ texts: both, restarts: recorded, noTries: quick, followUps: 6 }))), ['needs-human', 'the same checks failed after two follow-ups in a row']);
   // A rerun in place of a worker changed nothing by design.
   assert.equal(decide(fails('abc', 'test'), ctx({ texts: [count('CI red: test. The watcher reruns the failed jobs of ci: the run failed outside the code.')] })).action, 'follow-up');
   // The comment the watcher posts for a follow-up names its head.

@@ -704,7 +704,8 @@ export function cycle(memory: Memory) {
       // A worker that ended leaves its pull request to the watcher. cl:session goes first, so a failed removal posts no question twice;
       // a call that fails holds the pull request this poll (running, in the catch) and is tried again next poll.
       // A follow-up that crashed within QUICK_MINUTES costs no try (decide): it may have ended right after the last poll. Its count
-      // comment is recorded, posted or not yet, and NO_TRY posted before its end, so a failed write or post is done again next poll.
+      // comment, which countJob posted above, is recorded and NO_TRY posted before its end, so a failed write or post is done again
+      // next poll.
       if (end && job.followUp && crashed(job, s)) job.quick ??= before - Date.parse(job.started) < QUICK_MINUTES * 60_000;
       const quick = end && job.quick === true;
       if (end) {
@@ -712,8 +713,7 @@ export function cycle(memory: Memory) {
         settle(job);
       }
       if (quick) {
-        const line = job.count ?? job.counted;
-        if (line) noTried(job.repo, job.pr, job.job, line);
+        if (job.counted) noTried(job.repo, job.pr, job.job, job.counted);
         comment(job.repo, job.pr, NO_TRY);
       }
       const pr = job.pr;
