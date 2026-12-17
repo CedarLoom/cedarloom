@@ -7,7 +7,8 @@
 // file names unless that one is plain prose too. Exit 1 with the first such file otherwise, or when nothing changed. Compares with
 // --changed <base>, an ancestor of HEAD, else the one merge base with origin's default branch, fetched. Exit 2 on a usage error, a
 // base that is no ancestor or several merge bases, or a failed git call. A flow step maps exit 0 to approved, 1 to ok and 2 to fail.
-// The verdict holds as far as the checkout does: a runner that must hold against the worker passes a base it read from the provider.
+// The verdict holds as far as the checkout and the base passed do: a runner that must hold against the worker passes a base it read from
+// the provider. Without --changed, a branch behind origin's default branch, and any checkout with unmerged files, exit 1.
 // A routine change it passes skips the review (skills/workflow/SKILL.md, builtin/default).
 import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { extname, join, posix } from 'node:path';
@@ -74,7 +75,10 @@ function main(args: string[]): number {
     const bases = git('merge-base', '--all', 'HEAD', 'FETCH_HEAD').trim().split('\n').filter(Boolean);
     if (bases.length !== 1) throw new Error(`HEAD and origin's default branch have ${bases.length} merge bases; pass --changed <base>`);
     base = bases[0] as string;
+    // A branch behind the default branch is judged on a checkout that lacks its newer config, code and links.
+    try { git('merge-base', '--is-ancestor', 'FETCH_HEAD', 'HEAD'); } catch { console.log("behind origin's default branch: merge it in"); return 1; }
   }
+  if (git('ls-files', '-u', '-z')) { console.log('unmerged files in the index'); return 1; }
 
   // Each file the branch changes against base, committed, staged or in the working tree, with the first reason its kind gives.
   const why = new Map<string, string | null>();
@@ -100,7 +104,7 @@ function main(args: string[]): number {
   for (const [path, kind] of why) {
     if (kind || !isProse(path)) continue;
     // A version that is not there is skipped; a read that fails otherwise (a blob past the output buffer) fails the script.
-    const stored = [`HEAD:${path}`, `:${path}`].filter((spec) => { try { git('cat-file', '-e', spec); return true; } catch { return false; } });
+    const stored = [`HEAD:${path}`, `:0:${path}`].filter((spec) => { try { git('cat-file', '-e', spec); return true; } catch { return false; } });
     const versions = [...stored.map((spec) => git('cat-file', 'blob', spec)), ...(existsSync(join(top, path)) ? [readFileSync(join(top, path), 'utf8')] : [])];
     if (!versions.every(plainText)) why.set(path, 'a binary file');
   }
@@ -118,7 +122,7 @@ function main(args: string[]): number {
   const named = (name: string) => {
     let out = '';
     try { out = git('grep', '--untracked', '--text', '-l', '-z', '-i', '-F', '-e', name); } catch (e) { if ((e as { status?: number }).status !== 1) throw e; }
-    return out.split('\0').some((f) => f && (!isProse(f) || follows(f, sensitivePaths, tree)));
+    return out.split('\0').some((f) => f && (!isProse(f) || follows(f, sensitivePaths, tree) || tree.some(([at, read]) => reaches(at, read(), f))));
   };
   for (const [path, kind] of why) {
     const reason = kind ?? steers(path, sensitivePaths, named, tree);

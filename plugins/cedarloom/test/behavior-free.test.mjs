@@ -110,6 +110,9 @@ test('behavior-free: the script judges every committed, staged, unstaged and unt
     ['docs/late.md: a binary file', () => { writeFileSync(join(repo, 'docs', 'late.md'), Buffer.concat([Buffer.from('a'.repeat(9000)), Buffer.from([0])])); git('add', 'docs/late.md'); git('commit', '-qm', 'late'); }],
     ['docs/latin.md: a binary file', () => writeFileSync(join(repo, 'docs', 'latin.md'), Buffer.from([0x41, 0xff, 0xfe, 0x41]))],
     ['docs/target.md: reached through the link src/entry.mjs', () => writeFileSync(join(repo, 'docs', 'target.md'), 'changed\n')],
+    // A staged name git would read as a stage number, and a prose file a link makes code read names the changed one.
+    ['1:x.md: a binary file', () => { writeFileSync(join(repo, '1:x.md'), Buffer.from([0x23, 0])); git('add', '1:x.md'); writeFileSync(join(repo, '1:x.md'), 'clean\n'); }],
+    ['docs/guide.md: named by another file of the repository, which may read it', () => { writeFileSync(join(repo, 'docs', 'index.md'), 'See guide.md.\n'); symlinkSync('../docs/index.md', join(repo, 'src', 'index.mjs')); git('add', 'docs/index.md', 'src/index.mjs'); git('commit', '-qm', 'linked'); }],
     ['docs/vendor.md: not a plain file (mode 000000 to 160000)', () => { git('update-index', '--add', '--cacheinfo', `160000,${git('rev-parse', 'HEAD').toString().trim()},docs/vendor.md`); git('commit', '-qm', 'submodule'); }],
   ];
   for (const [line, change] of refused) {
@@ -117,6 +120,18 @@ test('behavior-free: the script judges every committed, staged, unstaged and unt
     change();
     assert.deepEqual(check(), [1, `${line}\n`], line);
   }
+
+  // A merge in progress keeps its review.
+  reset();
+  git('checkout', '-qb', 'clash', 'start');
+  writeFileSync(join(repo, 'docs', 'guide.md'), 'one\n');
+  git('commit', '-qam', 'one');
+  git('checkout', '-q', 'feature');
+  writeFileSync(join(repo, 'docs', 'guide.md'), 'two\n');
+  git('commit', '-qam', 'two');
+  assert.throws(() => git('merge', '-q', 'clash'));
+  assert.deepEqual(check(), [1, 'unmerged files in the index\n']);
+  git('merge', '--abort');
 
   // A base that is no ancestor of HEAD, and bad arguments, exit 2.
   reset();
@@ -137,4 +152,12 @@ test('behavior-free: without --changed the script compares with the merge base o
   assert.deepEqual([run(clone).status, run(clone).stdout], [0, 'behavior-free: 1 prose file\n']);
   writeFileSync(join(clone, 'app.mjs'), 'export {};\n');
   assert.equal(run(clone).status, 1);
+  rmSync(join(clone, 'app.mjs'));
+  // Behind origin's default branch: the checkout lacks what the base added.
+  const seed = join(clone, '..', 'seed');
+  writeFileSync(join(seed, 'cedarloom.json'), JSON.stringify({ sensitivePaths: ['docs.md'] }));
+  gitAt(seed)('add', '-A');
+  gitAt(seed)('commit', '-qm', 'sensitive');
+  gitAt(seed)('push', '-q', join(clone, '..', 'origin.git'), 'main');
+  assert.deepEqual([run(clone).status, run(clone).stdout], [1, "behind origin's default branch: merge it in\n"]);
 });
