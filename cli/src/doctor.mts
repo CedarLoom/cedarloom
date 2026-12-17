@@ -195,7 +195,7 @@ export async function doctor(json: boolean) {
     });
   };
   // Each agent's hooks: registered and trusted as config compare reads them, and run once with planted input; the agents at once.
-  // An agent the user config's agents leave out, other than the plugin agent, runs no CedarLoom work: its hooks are not checked.
+  // An agent the user config's agents leave out, other than the plugin agent, runs no worker: its hooks are skipped, not failed.
   const hooks = async (): Promise<Check[]> => {
     try {
       const [{ rows, folders }, listed] = await Promise.all([compare(), resolving?.then((r) => r?.agents)]);
