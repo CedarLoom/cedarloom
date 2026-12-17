@@ -1046,16 +1046,17 @@ export function brief(d: { repo: string; pr: Pr; signed?: boolean; logs?: StepLo
   ].join('\n');
 }
 
-// The review follow-up worker's brief: read-only, on head, it gives the pull request's verdicts for its risk class, by a full review or
-// a recheck of the files changed since a reviewed commit, and posts the findings it took for a fix follow-up. facts: the config facts.
+// The running review follow-ups of pr whose head moved since they started: they review a head that is gone (poll.mts stops them).
+// One a person took (ends.mts isTaken) keeps running.
+export const movedReviews = <J extends { repo: string; pr?: number; review?: true; handled?: boolean; stopped?: boolean; head?: string; takenAt?: string; released?: string }>(jobs: J[], repo: string, pr: Pick<Pr, 'number' | 'headRefOid'>) =>
+  jobs.filter((j) => j.review && !j.handled && !j.stopped && (j.takenAt === undefined || j.released !== undefined) && j.pr === pr.number && j.repo.toLowerCase() === repo.toLowerCase() && j.head !== pr.headRefOid);
+
 // The class at which the review follow-up reviews a pull request of the watcher of class risk once green, null where its gates
 // review nothing (routine, or flow.gates.<risk>.review 0): there the workers review their own work.
 export const reviewAfterOf = (risk: Risk, gates: Record<Risk, { review: number }>): Risk | null => (risk !== 'routine' && gates[risk].review > 0 ? risk : null);
 
-// The running review follow-ups of pr whose head moved since they started: they review a head that is gone (poll.mts stops them).
-export const movedReviews = <J extends { repo: string; pr?: number; review?: true; handled?: boolean; stopped?: boolean; head?: string }>(jobs: J[], repo: string, pr: Pick<Pr, 'number' | 'headRefOid'>) =>
-  jobs.filter((j) => j.review && !j.handled && !j.stopped && j.pr === pr.number && j.repo.toLowerCase() === repo.toLowerCase() && j.head !== pr.headRefOid);
-
+// The review follow-up worker's brief: read-only, on head, it gives the pull request's verdicts for its risk class, by a full review or
+// a recheck of the files changed since a reviewed commit, and posts the findings it took for a fix follow-up. facts: the config facts.
 export function reviewBrief(d: { repo: string; pr: Pr; risk: Risk; facts: string } & Pick<Extract<Decision, { action: 'review' }>, 'head' | 'recheck' | 'findings'>): string {
   const { repo, pr, risk, facts, head, recheck, findings } = d;
   const base = `origin/${pr.baseRefName}`;
@@ -1071,7 +1072,7 @@ export function reviewBrief(d: { repo: string; pr: Pr; risk: Risk; facts: string
     '## Steps',
     '',
     `- This job is read-only: edit, commit and push nothing, and fix no finding; a fix follow-up does. If \`git rev-parse HEAD\` is not ${head}, give that as \`reason\` in the result file and end.`,
-    `- Head check: before each reviewer starts and before each verdict, run \`git ls-remote origin refs/heads/${pr.headRefName}\`. Where it does not print ${head}, the head moved: record no verdict, post nothing, give \`the head moved\` as \`reason\` in the result file and end. The new head gets its own review follow-up.`,
+    `- Head check: before each reviewer starts and before each verdict, run \`git ls-remote origin refs/heads/${pr.headRefName}\`. Where it exits 0 and prints a commit other than ${head}, or nothing, the head moved: record no verdict, post nothing, give \`the head moved\` as \`reason\` in the result file and end. The new head gets its own review follow-up. Where it fails, the review goes on: a verdict counts only at the head it names.`,
     recheck
       ? `- Recheck: each configured reviewer of the \`cedarloom:workflow\` skill's reviewers.md reviews only the change from the reviewed commit to HEAD, \`git diff ${recheck.since} HEAD -- <file>\`, in these files: ${recheck.files.map((f) => `\`${f.replaceAll('`', "'")}\``).join(', ')}. Its rules base: \`${base}\`. ${findings.length ? 'Its earlier findings: those under Earlier findings, each to be marked fixed or not fixed with evidence at its file and line. ' : ''}A new finding counts only on a line that change touched. A reviewer by a run line runs with \`node ${REVIEW_SCRIPT} run ${recheck.since} <brief file> --risk ${risk}\`.`
       : `- Review: run step 3 of the \`cedarloom:workflow\` skill for risk class ${risk} on \`${base}...HEAD\`: each configured reviewer once, by its reviewers.md steps 1 to 5${risk === 'critical' ? ', with the critical flow\'s completion check, its acceptance rows from the closing issue\'s Done when items and its security pass' : ''}.`,

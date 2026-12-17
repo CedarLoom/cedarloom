@@ -109,7 +109,7 @@ export function ended(job: Job, outcome: Exclude<Outcome, 'merged'> | null, s: P
 const CHECKS_RED = /\b(checks|CI)\b[^.;,:]{0,40}\b(red|fail\w*)\b|\b(red|failing) (checks?|CI)\b/i;
 const CONFLICT = /\bmerge conflicts?\b|\bconflicts? with\b/i;
 export const GONE = 'its job folder is gone';
-export function reasonOf(job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'stopped' | 'cancelled' | 'hours' | 'conflict' | 'red'>, outcome: Outcome | null, s: Pick<Status, 'status' | 'result' | 'reason'> | null): Reason | null {
+export function reasonOf(job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'stopped' | 'moved' | 'cancelled' | 'hours' | 'conflict' | 'red'>, outcome: Outcome | null, s: Pick<Status, 'status' | 'result' | 'reason'> | null): Reason | null {
   if (outcome === 'failed') {
     const text = s?.result?.reason || s?.reason || `ended ${s?.status ?? 'failed'} without a pull request`;
     const by = !s?.result ? (s?.reason === GONE ? 'job folder gone' : 'no result')
@@ -121,7 +121,7 @@ export function reasonOf(job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'st
   }
   if (outcome === 'refused') return { class: 'refused', text: s?.reason || 'its agent refused the work' };
   if (outcome === 'timed out' || outcome === 'stalled' || outcome === 'capped') return { class: outcome === 'capped' ? 'cap' : 'out of time', text: `stopped after ${limitOf(job)}` };
-  if (outcome === 'stopped') return { class: 'stopped', text: job.cancelled ? 'cancelled by cedarloom cancel' : job.stopped ? 'stopped by cedarloom stop' : s?.reason || 'stopped' };
+  if (outcome === 'stopped') return { class: 'stopped', text: job.cancelled ? 'cancelled by cedarloom cancel' : job.moved ? `its head moved to ${job.moved}` : job.stopped ? 'stopped by cedarloom stop' : s?.reason || 'stopped' };
   return null;
 }
 // The JSON of a session provider (providers/session/run.mts, docs/providers/session.md#choose-a-provider). cleanup refuses with exit 1 and still prints it.
@@ -564,6 +564,18 @@ const ownerWaits = (job: Pick<Job, 'started' | 'begun' | 'waited'>, end: number)
 // Ends at at each wait of job that lasts, of cause only where given.
 export function endWaits(job: Job, at: number, cause?: WaitCause) {
   for (const w of job.waited ?? []) if (w.to === undefined && (cause === undefined || w.cause === cause)) w.to = new Date(at).toISOString();
+}
+// Marks job stopped once its provider's stop gave out: out.stopped. A job that waits to continue after its usage limit, or one set aside,
+// has no worker to stop: it ends as stopped, which replaces its limit or set-aside end. Returns whether job is stopped.
+export function markStopped(job: Job, out: { stopped?: boolean }) {
+  if (!out.stopped && !job.limited && !job.waitedOut) return false;
+  job.stopped = true;
+  endWaits(job, Date.now());
+  delete job.ended;
+  delete job.paused;
+  if (job.limited || job.waitedOut) delete job.outcome;
+  delete job.waitedOut;
+  return true;
 }
 // The CI watch of job's run the usage scan read (spent()): its calls become the run's ci waits, in place of those an earlier read gave.
 export function ciWaited(job: Pick<Job, 'started' | 'begun' | 'waited'>, watches: Interval[]) {

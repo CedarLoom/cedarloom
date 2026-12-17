@@ -41,7 +41,7 @@ import { BYPASS, capDefault, defaultComment, capStopped, labelComment, NO_TRY, O
 import { acquireClaim, activeClaims, effectiveClaimKeys, listRuns, releaseClaim } from '../core/journal.mts';
 import { claimRun, isTakeRun } from './run-journal.mts';
 import { CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserProviders, type Status, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson } from './common.mts';
-import { ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, SERVER_ERROR, spent, startAll, timesOf } from './starts.mts';
+import { ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, markStopped, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, SERVER_ERROR, spent, startAll, timesOf } from './starts.mts';
 import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, late, limitEnd, openAfter5xx, prOf, retryOnce, setAside, settle, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
 import { endRed, markRed } from './red.mts';
 import { COLAB_POOL_SESSION, emptyColabPool, reapIdleColabSession, syncColabPool } from './colab-routing.mts';
@@ -699,10 +699,16 @@ export function cycle(memory: Memory) {
         log(`${job.repo}#${job.pr}: ${stopped}`);
         continue;
       }
-      // A review follow-up that ended on a head that moved since, as its brief ends it, ends stopped too: the new head gets its own.
-      if (job.review && !job.stopped && job.pr !== undefined && s.status !== 'needs-you') {
+      // A review follow-up that ended on a head that moved since, as its brief ends it, ends stopped too, and one that waits for an
+      // answer about that head stops first: no question of a head that is gone. The new head gets its own. One that finished (done)
+      // keeps its end: the head may have moved after it.
+      if (job.review && !job.stopped && job.pr !== undefined && s.status !== 'done') {
         const now = repositoryOf(job.repo).pullRequest(job.repo, job.pr).headRefOid;
-        if (now !== job.head) { job.stopped = true; job.moved = now; }
+        if (now !== job.head) {
+          if (s.status === 'needs-you') provider(job.sessionProvider, 'stop', job.job);
+          job.stopped = true;
+          job.moved = now;
+        }
       }
       // needs-you is a question too, posted once while the worker waits (asked); its end still gets handled, with the question of
       // its result. `stop` is the owner's: no comment on its pull request.
@@ -1451,12 +1457,9 @@ function stop() {
   const stopOne = (job: Job) => {
     try {
       const out = provider(job.sessionProvider, 'stop', job.job) as { stopped?: boolean };
-      // The next start hands a stopped job over without a comment or issue (cycle).
-      // A job that waits to continue after its usage limit, or one set aside, has no worker to stop: it ends as stopped, which replaces
-      // its limit or set-aside end.
-      if (out.stopped || job.limited || job.waitedOut) { job.stopped = true; endWaits(job, Date.now()); delete job.ended; delete job.paused; if (job.limited || job.waitedOut) delete job.outcome; delete job.waitedOut; }
-      // The worker ended on its own before `stop`: keep its result for the next poll, and list no longer reports it running.
-      else if (out.stopped === false && !job.stopped && !job.outOfTime) { job.ended = true; delete job.paused; endWaits(job, Date.now()); }
+      // The next start hands a stopped job over without a comment or issue (cycle). A worker that ended on its own before `stop`: keep
+      // its result for the next poll, and list no longer reports it running.
+      if (!markStopped(job, out) && out.stopped === false && !job.stopped && !job.outOfTime) { job.ended = true; delete job.paused; endWaits(job, Date.now()); }
       return { ...job, ...out };
     } catch (e) {
       let said: unknown;
