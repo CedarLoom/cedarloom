@@ -1,19 +1,23 @@
 // The run journals in the watcher's state folder (core/journal.mts, docs/decisions/0013-flow-templates-and-run-journal.md), for
 // `cedarloom run`.
-// Usage: node watcher/run-show.mts show <runId> [--json]
+// Usage: node watcher/run-show.mts show <runId> [--json] | list [--since <t>] [--json] | artifact <runId> <artifactId>
 // show prints one run: with --json {"state": <its reduced RunState>, "events": [<its journal events>], "recoveredTail": <whether a torn
-// last line was left out>}, else a summary. Exit 0 ok, 1 no such run, a journal with no complete event or one it cannot read, 2 bad input.
+// last line was left out>}, else a summary. list prints each open run and each run that ended since --since (tasks.mts since): with
+// --json {"runs": [<its listed state>], "unreadable": [{"runId", "error"}]}, else a line per run. artifact writes the bytes of a recorded
+// artifact (journal.mts readArtifact). Exit 0 ok, 1 no such run, a journal with no complete event or one it cannot read, 2 bad input or
+// an artifact refused.
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { help } from '../core/help.mts';
-import { readJournal, reduceRun, validateRunId, type RunState } from '../core/journal.mts';
+import { listRuns, readArtifact, readJournal, reduceRun, validateRunId, type RunState } from '../core/journal.mts';
+import { since } from './tasks.mts';
 import { escaped, printableJson } from './policy.mjs';
 
-const USAGE = 'usage: node watcher/run-show.mts show <runId> [--json]';
+const USAGE = 'usage: node watcher/run-show.mts show <runId> [--json] | list [--since <t>] [--json] | artifact <runId> <artifactId>';
 
 class BadInput extends Error {}
 
-const ref = (s: RunState) => [s.repo, s.issue === null ? null : `issue #${s.issue}`, s.pr === null ? null : `pr #${s.pr}`, s.branch].filter((x) => x !== null).join(', ');
+const ref = (s: Pick<RunState, 'repo' | 'issue' | 'pr' | 'branch'>) => [s.repo, s.issue === null ? null : `issue #${s.issue}`, s.pr === null ? null : `pr #${s.pr}`, s.branch].filter((x) => x !== null).join(', ');
 
 // A run's summary, a line per part.
 function summary(s: RunState): string[] {
@@ -29,8 +33,33 @@ function summary(s: RunState): string[] {
   ];
 }
 
+// A run as list gives it: its reduced state's ID, task, flow, current step (the newest running one, else null), status, claim, verdicts
+// and gates.
+const listed = (s: RunState) => ({ runId: s.runId, repo: s.repo, issue: s.issue, pr: s.pr, template: s.template, risk: s.risk, step: s.steps.findLast((t) => t.status === 'running')?.step ?? null, status: s.status, claim: s.claim, verdicts: s.verdicts, gates: s.gates });
+
+function list(args: string[], out: (line: string) => void): number {
+  const json = args.at(-1) === '--json', flags = json ? args.slice(0, -1) : args;
+  if (flags.length && (flags.length !== 2 || flags[0] !== '--since')) throw new BadInput(USAGE);
+  let from: string | null = null;
+  try { if (flags.length) from = since(flags[1] ?? ''); } catch (e) { throw new BadInput((e as Error).message); }
+  const { runs, unreadable } = listRuns();
+  const shown = runs.filter((r) => r.status === 'open' || (from !== null && r.endedAt !== null && r.endedAt >= from)).map(listed);
+  if (json) out(printableJson({ runs: shown, unreadable }));
+  else for (const r of shown) out(escaped(`${r.runId} ${r.status}: ${[ref({ ...r, branch: null }), r.step === null ? null : `step ${r.step}`].filter((x) => x).join(', ')}`));
+  return 0;
+}
+
+function artifact(runId: string, id: string, write: (bytes: Buffer) => void): number {
+  let bytes: Buffer;
+  try { validateRunId(runId); bytes = readArtifact(runId, id); } catch (e) { throw new BadInput((e as Error).message); }
+  write(bytes);
+  return 0;
+}
+
 function runCli(argv: string[], out: (line: string) => void): number {
   const [sub, id, ...rest] = argv;
+  if (sub === 'list') return list(argv.slice(1), out);
+  if (sub === 'artifact' && id !== undefined && rest.length === 1) return artifact(id, rest[0] ?? '', (b) => process.stdout.write(b));
   const json = rest.length === 1 && rest[0] === '--json';
   if (sub !== 'show' || id === undefined || (rest.length && !json)) throw new BadInput(USAGE);
   try { validateRunId(id); } catch (e) { throw new BadInput((e as Error).message); }

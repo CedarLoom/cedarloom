@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -11,11 +12,14 @@ const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
 const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
-test('cli run: parses show <runId> [--json] and refuses anything else', () => {
+test('cli run: parses show, list and artifact and refuses anything else', () => {
   assert.deepEqual(parse(['run', 'show', 'j1']), { name: 'run', args: ['show', 'j1'] });
   assert.deepEqual(parse(['run', 'show', 'j1', '--json']), { name: 'run', args: ['show', 'j1', '--json'] });
+  assert.deepEqual(parse(['run', 'list']), { name: 'run', args: ['list'] });
+  assert.deepEqual(parse(['run', 'list', '--since', '1h', '--json']), { name: 'run', args: ['list', '--since', '1h', '--json'] });
+  assert.deepEqual(parse(['run', 'artifact', 'j1', 'art-1']), { name: 'run', args: ['artifact', 'j1', 'art-1'] });
   assert.deepEqual(parse(['run', '--help']), { name: 'help' });
-  for (const argv of [['run'], ['run', 'show'], ['run', 'list'], ['run', 'show', '--json'], ['run', 'show', 'j1', '--yaml'], ['run', 'show', 'j1', '--json', '--json']]) {
+  for (const argv of [['run'], ['run', 'show'], ['run', 'show', '--json'], ['run', 'show', 'j1', '--yaml'], ['run', 'show', 'j1', '--json', '--json'], ['run', 'list', '--since'], ['run', 'list', '--json', '--json'], ['run', 'list', '--since', '1h', '--since', '2h'], ['run', 'list', 'j1'], ['run', 'artifact', 'j1'], ['run', 'artifact', 'j1', 'a', 'b'], ['run', 'artifact', '--json', 'a']]) {
     assert.throws(() => parse(argv), /run show <runId> \[--json\]/, argv.join(' '));
   }
 });
@@ -60,4 +64,72 @@ test('cli run show: prints the reduced run and its events from the run journal; 
   assert.equal(tornOnly.status, 1);
   assert.match(tornOnly.stderr, /torn/);
   assert.equal(cli('run', 'show', '..').status, 2);
+});
+
+// A home whose plugin install is this checkout and whose watcher state holds the given runs, each journal as the watcher writes it
+// (core/journal.mts), and the CLI run there.
+function runs(journals) {
+  const home = mkdtempSync(join(tmpdir(), 'cli-run-'));
+  mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
+  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
+  const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data') };
+  delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
+  const root = join(home, 'state', 'cedarloom', 'watcher', 'runs');
+  for (const [id, events] of Object.entries(journals)) {
+    mkdirSync(join(root, id), { recursive: true, mode: 0o700 });
+    writeFileSync(join(root, id, 'journal.jsonl'), events.map((e, i) => `${JSON.stringify({ seq: i + 1, ...e })}\n`).join(''), { mode: 0o600 });
+  }
+  return { root, cli: (...args) => spawnSync(process.execPath, [CLI, ...args], { cwd: home, env, encoding: 'utf8' }) };
+}
+
+test('cli run list json: prints the reduced state of each open run, and with --since each run that ended since then', () => {
+  const [old, now] = ['2026-01-01T10:00:00.000Z', new Date().toISOString()];
+  const head = 'a'.repeat(40);
+  const started = (jobId, at) => ({ at, event: 'run.started', repo: 'o/r', template: 'builtin/default', risk: 'elevated', issue: 5, pr: 9, branch: 'feat/5-x', taskKeys: ['o/r#5'], jobId });
+  const { cli } = runs({
+    j1: [started('j1', old), { at: old, event: 'step.started', step: 'build', kind: 'agent' }, { at: old, event: 'claim.acquired', holder: 'owner', generation: 1 }, { at: old, event: 'verdict.recorded', step: 'review', reviewer: 'claude opus high', verdict: 'pass', treeSha: 'b'.repeat(40), baseSha: 'c'.repeat(40), headSha: head, ruleHash: 'r1' }, { at: old, event: 'gate.opened', gateId: `owner-${head}`, kind: 'owner', headSha: head }],
+    j2: [started('j2', old), { at: old, event: 'run.ended', outcome: 'done' }],
+    j3: [started('j3', now), { at: now, event: 'run.ended', outcome: 'failed' }],
+  });
+  const open = cli('run', 'list', '--json');
+  assert.equal(open.status, 0, open.stderr);
+  assert.deepEqual(JSON.parse(open.stdout), {
+    runs: [{
+      runId: 'j1', repo: 'o/r', issue: 5, pr: 9, template: 'builtin/default', risk: 'elevated', step: 'build', status: 'open',
+      claim: { active: true, holder: 'owner', generation: 1, acquiredAt: old, releasedAt: null, taskKeys: [] },
+      verdicts: [{ step: 'review', reviewer: 'claude opus high', verdict: 'pass', treeSha: 'b'.repeat(40), baseSha: 'c'.repeat(40), headSha: head, ruleHash: 'r1', recordedAt: old }],
+      gates: { [`owner-${head}`]: { gateId: `owner-${head}`, kind: 'owner', status: 'open', headSha: head, openedAt: old, resolvedAt: null } },
+    }],
+    unreadable: [],
+  });
+  const since = cli('run', 'list', '--since', '1h', '--json');
+  assert.equal(since.status, 0, since.stderr);
+  assert.deepEqual(JSON.parse(since.stdout).runs.map((r) => [r.runId, r.status, r.step]), [['j1', 'open', 'build'], ['j3', 'ended', null]]);
+  assert.equal(cli('run', 'list', '--since', 'soon').status, 2);
+});
+
+test('cli run artifact: writes the bytes of a recorded artifact, found by its ID; refuses an unknown ID, a link and a changed file', () => {
+  const at = '2026-12-16T10:00:00.000Z';
+  const body = '{"outcome":"done"}\n';
+  const sha = createHash('sha256').update(body).digest('hex');
+  const { root, cli } = runs({ j1: [
+    { at, event: 'run.started', repo: 'o/r', template: 'builtin/default', risk: 'routine', jobId: 'j1' },
+    { at, event: 'artifact.recorded', id: 'art-1', name: 'result.json', kind: 'result', sha256: sha, bytes: body.length, path: `artifacts/${sha}-result.json` },
+  ] });
+  const file = join(root, 'j1', 'artifacts', `${sha}-result.json`);
+  mkdirSync(join(root, 'j1', 'artifacts'), { mode: 0o700 });
+  writeFileSync(file, body, { mode: 0o400 });
+  const read = cli('run', 'artifact', 'j1', 'art-1');
+  assert.deepEqual([read.status, read.stdout], [0, body], read.stderr);
+  const refused = (r, text) => { assert.deepEqual([r.status, r.stdout], [2, ''], r.stderr); assert.match(r.stderr, text); };
+  refused(cli('run', 'artifact', 'j1', 'art-2'), /no artifact art-2/);
+  refused(cli('run', 'artifact', '..', 'art-1'), /run/);
+  chmodSync(file, 0o600);
+  writeFileSync(file, '{"outcome":"fake"}\n');
+  refused(cli('run', 'artifact', 'j1', 'art-1'), /changed/);
+  rmSync(file);
+  const elsewhere = join(root, 'elsewhere.json');
+  writeFileSync(elsewhere, body);
+  symlinkSync(elsewhere, file);
+  refused(cli('run', 'artifact', 'j1', 'art-1'), /not a regular file|link/);
 });
