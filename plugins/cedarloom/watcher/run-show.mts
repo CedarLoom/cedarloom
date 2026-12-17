@@ -25,6 +25,7 @@ function summary(s: RunState): string[] {
     `steps: ${s.steps.map((t) => `${t.step} ${t.status}${minutes(t.durationMs ?? null)}`).join(', ') || 'none'}`,
     `claim: ${s.claim.active ? `held by ${s.claim.holder}, generation ${s.claim.generation}` : 'none'}`,
     `verdicts: ${s.verdicts.map((v) => `${v.reviewer} ${v.verdict}`).join(', ') || 'none'}`,
+    `gates: ${Object.values(s.gates).map((g) => `${g.kind} ${g.status} at ${g.headSha}`).join(', ') || 'none'}`,
     `artifacts: ${s.artifacts.length}`,
   ];
 }
