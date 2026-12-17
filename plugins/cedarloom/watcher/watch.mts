@@ -59,6 +59,8 @@ export const QUICK_MINUTES = 5;
 export const NO_TRY = `CedarLoom counts no try for the last follow-up: its worker ended within ${QUICK_MINUTES} minutes without a result.`;
 // At most this many no-try records per pull request take a try back, so a worker that always crashes still reaches the safety stop.
 const MAX_NO_TRIES = 3;
+// Under a poll (POLL): the watcher sees a worker end at a poll after the one that posted its count.
+const NO_TRY_MARGIN = 60_000;
 // The tail of a count comment when a worker starts; a rerun or a merge in code in place of a worker has another.
 const WORKER = 'A worker is on it.';
 // A counted follow-up's comment when a worker started: the head it started on and its reasons.
@@ -150,15 +152,17 @@ function trustOf(t: Text, { writes, trustedAuthors, reviewBots }: Trust): 'perso
 // A follow-up whose worker ended quickly, by the watcher's own record (no-tries.json): from its worker's start to its end (ISO).
 export type NoTry = { from: string; to: string };
 // The follow-up and conflict follow-up count comments: the watcher's own, agent text by a trusted author. Each of the first
-// MAX_NO_TRIES no-try records takes back the first count comment not yet taken back between its worker's start (RESTART_SLACK earlier,
-// for a clock ahead of GitHub's) and its end: that worker's own, never one posted after, which may carry a bypass mark. Never a NO_TRY
-// comment, which any agent posting with the watcher's login could write; and each record takes back one, so a forged count comment
-// changes which, never how many.
+// MAX_NO_TRIES no-try records takes back the first count comment from its worker's start to NO_TRY_MARGIN before the watcher saw it
+// end: with one worker per pull request at a time, that worker's own, posted a poll before, never the one before it or the next, which
+// may carry a bypass mark or count at this head of the default branch, also with a host clock up to the margin ahead of GitHub's. A
+// clock further off, or a count posted late, leaves it nothing to take back, the safe side. Never a NO_TRY comment,
+// which any agent posting with the watcher's login could write; each record takes back one, so a forged count comment changes which,
+// never how many.
 function followUps(texts: Text[], trust: Trust, noTries: NoTry[]) {
   const counts = texts.filter((t) => t.kind === 'comment' && trustOf(t, trust) !== null && (COUNT.test(t.body) || t.body.startsWith(`${CONFLICT} `))).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const taken: Text[] = [];
   for (const r of [...noTries].sort((a, b) => Date.parse(a.from) - Date.parse(b.from)).slice(0, MAX_NO_TRIES)) {
-    const own = counts.find((t) => !taken.includes(t) && Date.parse(t.at) >= Date.parse(r.from) - RESTART_SLACK && Date.parse(t.at) <= Date.parse(r.to));
+    const own = counts.find((t) => !taken.includes(t) && Date.parse(t.at) >= Date.parse(r.from) && Date.parse(t.at) < Date.parse(r.to) - NO_TRY_MARGIN);
     if (own) taken.push(own);
   }
   return counts.filter((t) => !taken.includes(t));

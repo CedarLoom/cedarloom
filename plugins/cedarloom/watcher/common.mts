@@ -475,23 +475,18 @@ type NoTried = NoTry & { job: string };
 export function noTriesOf(repo: string, n: number): NoTry[] | null {
   try { return (readJson<Record<string, NoTried[]>>(NO_TRIES, {})[key(repo, n)] ?? []).map(({ from, to }) => ({ from, to })); } catch (e) { log(`no-tries.json not read: ${message(e)}`, 'warn'); return null; }
 }
-// Records that job, a follow-up of pull request n of repo started at from, ended quickly, once per job: its NO_TRY post is retried each
-// poll. A pull request keeps all its records while one is newer than 90 days, as the first MAX_NO_TRIES count. shortcut: a write that
-// fails loses the record and is logged, so that follow-up counts, and a later one takes its place among the first; keep a second copy
-// if that shows.
+// Records that job, a follow-up of pull request n of repo started at from, ended quickly, once per job. A write that fails throws, so
+// the worker's end is handled again next poll, as its NO_TRY post is: a record lost would let a later one take its place among the
+// first MAX_NO_TRIES. A pull request keeps all its records while one is newer than 90 days, for the same reason.
 export function noTried(repo: string, n: number, job: string, from: string) {
   const k = key(repo, n);
   const since = new Date(Date.now() - 90 * 24 * HOUR).toISOString();
-  try {
-    edited(NO_TRIES, () => {
-      const all = readJson<Record<string, NoTried[]>>(NO_TRIES, {});
-      if ((all[k] ?? []).some((r) => r.job === job)) return;
-      all[k] = [...(all[k] ?? []), { job, from, to: new Date().toISOString() }];
-      writeJson(NO_TRIES, Object.fromEntries(Object.entries(all).filter(([, list]) => list.some((r) => r.to >= since))));
-    });
-  } catch (e) {
-    log(`no-tries.json not written, ${k} counts its follow-up: ${message(e)}`, 'error');
-  }
+  edited(NO_TRIES, () => {
+    const all = readJson<Record<string, NoTried[]>>(NO_TRIES, {});
+    if ((all[k] ?? []).some((r) => r.job === job)) return;
+    all[k] = [...(all[k] ?? []), { job, from, to: new Date().toISOString() }];
+    writeJson(NO_TRIES, Object.fromEntries(Object.entries(all).filter(([, list]) => list.some((r) => r.to >= since))));
+  });
 }
 // A fix worker without a pull request yet counts under its branch, so no follow-up starts beside it once it opens one.
 export const branchKey = (repo: string, branch: string) => `${repo.toLowerCase()}@${branch}`;

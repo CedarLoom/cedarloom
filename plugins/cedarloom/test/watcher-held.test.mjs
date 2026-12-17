@@ -98,7 +98,8 @@ test('watcher held follow-up: a no-result pause holds an agent whose last three 
 
 test('watcher held follow-up: a quick crash of a follow-up worker costs no try', () => {
   writeFileSync(comments, '');
-  const started = Date.now() - 60_000;
+  // The worker ended a poll after its start, within the 5 minutes.
+  const started = Date.now() - 3 * 60_000;
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy, { job: 'crash-quick', sessionProvider: providerScript, repo: 'o/a', pr: 1, followUp: true, branch: 'feat/1-x', agent: 'claude', model: 'opus', started: new Date(started).toISOString() }]));
   const first = run();
   assert.ok(first.gh.split('\n').some((l) => l.startsWith('pr comment 1 -R o/a ') && l.includes('CedarLoom counts no try for the last follow-up: its worker ended within 5 minutes without a result.')), first.gh);

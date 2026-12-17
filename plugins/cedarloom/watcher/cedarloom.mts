@@ -703,8 +703,8 @@ export function cycle(memory: Memory) {
       const { question, taken, ended: end } = workerEnd(s, !!job.stopped, () => askOf(job.repo));
       // A worker that ended leaves its pull request to the watcher. cl:session goes first, so a failed removal posts no question twice;
       // a call that fails holds the pull request this poll (running, in the catch) and is tried again next poll.
-      // A follow-up that crashed within QUICK_MINUTES costs no try (decide): it may have ended right after the last poll. Posted before
-      // its end, so a failed post is posted again next poll.
+      // A follow-up that crashed within QUICK_MINUTES costs no try (decide): it may have ended right after the last poll. Recorded and
+      // posted before its end, so a failed write or post is done again next poll.
       if (end && job.followUp && crashed(job, s)) job.quick ??= before - Date.parse(job.started) < QUICK_MINUTES * 60_000;
       const quick = end && job.quick === true;
       if (end) {
