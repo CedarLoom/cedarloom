@@ -24,9 +24,11 @@ Object.assign(process.env, {
   ANTIGRAVITY_HOME: join(dir, 'antigravity'),
 });
 // A session provider's cleanup lists and removes the containers of a job's worktree: Podman and Docker on PATH list none, so no test reads or
-// removes a container of this machine.
-const engines = join(dir, 'engines');
-mkdirSync(engines);
-for (const name of ['podman', 'docker']) writeFileSync(join(engines, name), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-process.env.PATH = `${engines}${delimiter}${process.env.PATH}`;
+// removes a container of this machine. A real-engine test, asked for with CEDARLOOM_ENGINE_TEST, keeps the engines.
+if (!process.env.CEDARLOOM_ENGINE_TEST) {
+  const engines = join(dir, 'engines');
+  mkdirSync(engines);
+  for (const name of ['podman', 'docker']) writeFileSync(join(engines, name), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  process.env.PATH = `${engines}${delimiter}${process.env.PATH}`;
+}
 process.on('exit', () => rmSync(dir, { recursive: true, force: true }));

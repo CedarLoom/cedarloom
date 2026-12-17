@@ -12,7 +12,7 @@ import { initRepo } from './git-repo.mjs';
 // The shared dev container image, package cache volume and cleanup against a real engine and the dev container CLI: CI's
 // devcontainer.yml runs it on Docker Engine. It builds, starts and removes images, containers and volumes of that engine, its own
 // alone: names unique to the run, and each cleanup scoped to the fixture's repository. It runs only when asked, and alone: the plugin
-// test env puts stub engines on PATH and moves the config and temp folders Podman finds its machine by.
+// test env moves the config and temp folders Podman finds its machine by.
 const ENGINE = process.env.CEDARLOOM_ENGINE_TEST;
 const skip = ENGINE ? false : 'run it alone against an engine: CEDARLOOM_ENGINE_TEST=docker (or podman) node --test plugins/cedarloom/test/devcontainer-engine.test.mjs';
 const BASE = 'FROM mirror.gcr.io/library/alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab\n';
