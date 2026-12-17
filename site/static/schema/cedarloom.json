@@ -465,9 +465,34 @@
                 }
               },
               "description": "The follow-up step's points."
+            },
+            "merge": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": { "^//": {} },
+              "properties": {
+                "before": {
+                  "type": "array",
+                  "maxItems": 5,
+                  "items": {
+                    "title": "{ ext, bypass }",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "patternProperties": { "^//": {} },
+                    "required": ["ext"],
+                    "properties": {
+                      "ext": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]/(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$", "description": "An approved extension's check, <extension id>/<check>, that names merge.before among its points. An extension you have not approved holds the merge." },
+                      "bypass": { "enum": ["hold", "merge"], "default": "hold", "description": "At ownerAsk bypass: hold keeps the pull request open on this step's hold, with one comment per head; merge merges past it and names the step." }
+                    }
+                  },
+                  "description": "Checks the watcher runs after its built-in merge checks and before the merge, after those of your user and local config, each with 30 seconds, without tokens. A step that fails, crashes or runs out of time holds the merge: the pull request goes to you, naming the step. A verdict holds for its head's tree, the base's tip and the steps; any change runs the steps again. A project config takes no run step here: a cloned repository must not choose a command the watcher runs on this machine.",
+                  "examples": [[{ "ext": "license-check/licenses" }]]
+                }
+              },
+              "description": "The merge step's points."
             }
           },
-          "description": "Checks at the flow's hook points: gate.before before the gate, followUp.conflict for a conflict in generated files only. Steps here add to those of your user and local config; this file sets no other point."
+          "description": "Checks at the flow's hook points: gate.before before the gate, followUp.conflict for a conflict in generated files only, merge.before before the watcher's merge. Steps here add to those of your user and local config; this file sets no other point."
         }
       },
       "description": "The review gates per risk class, the follow-up cap and the steps at the hook points. This file may only tighten the gates against your user and local config: a looser value refuses the file on that machine.",

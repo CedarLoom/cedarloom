@@ -39,7 +39,7 @@ import { LEVELS, type LogLevel } from '../watcher/log.mts';
 import { HOURS, MERGE_HOURS } from '../watcher/grade.mts';
 import { HOST_OPEN, limitsOf, OWNER_ASK, ownerAskOf, PRIORITY, sessionOf, SHARED, type Limits, type OwnerAsk, type Priority, type Watch as Watched } from '../watcher/order.mts';
 import { SIZES } from '../skills/workflow/scripts/text-kinds.mts';
-import { FLOW, FLOW_RANGES, GATE_FIELDS, looser, MAX_STEPS, MODEL_ROLES, MONITOR_ROLES, POINT_NAMES, POINTS, RECHECKS, RISKS, POINT_STEP_KINDS, BUILTIN_TEMPLATES, type Conflict, type Flow, type ModelFloor, type PointLayer, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
+import { BYPASSES, FLOW, FLOW_RANGES, GATE_FIELDS, looser, MAX_STEPS, MODEL_ROLES, MONITOR_ROLES, POINT_NAMES, POINTS, RECHECKS, RISKS, POINT_STEP_KINDS, BUILTIN_TEMPLATES, type Conflict, type Flow, type MergeStep, type ModelFloor, type PointLayer, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
 import { configHome, userFolder } from './state.mts';
 
 // A role's grade, weakest first: the grade table maps each to a model and effort per agent.
@@ -728,11 +728,15 @@ function stepErrors(point: PointName, step: unknown, at: string, layer: PointLay
   const rule: Partial<Record<string, readonly PointLayer[]>> = POINTS[point].kinds;
   if (!rule[kind]?.includes(layer)) return [`${at}.${kind}: ${point} takes no ${kind} step from the ${layer} config${kind === 'run' && layer === 'project' && POINTS[point].runner.startsWith('the watcher') ? '; a cloned repository must not choose a command the watcher runs on this machine' : ''}`];
   if (kind === 'container') return [...unknownKeys(step, at, ['container'], ignored), ...(containerLine(step['container']) ? [] : [`${at}.container: must be ${CONTAINER_RULE}`])];
-  if (kind === 'ext') return [...unknownKeys(step, at, ['ext'], ignored), ...(typeof step['ext'] === 'string' && EXTENSION_PROVIDER.test(step['ext']) ? [] : [`${at}.ext: must be an approved extension's check, <extension id>/<check>`])];
-  const bad = unknownKeys(step, at, ['run', 'files'], ignored);
+  // A merge.before step's own key: its bypass (BYPASSES); only gate.before passes changed files.
+  const merge = point === 'merge.before';
+  const bypass = merge && step['bypass'] !== undefined && !(BYPASSES as readonly unknown[]).includes(step['bypass']) ? [`${at}.bypass: must be one of ${BYPASSES.join(', ')}`] : [];
+  if (kind === 'ext') return [...unknownKeys(step, at, ['ext', ...(merge ? ['bypass'] : [])], ignored), ...bypass, ...(typeof step['ext'] === 'string' && EXTENSION_PROVIDER.test(step['ext']) ? [] : [`${at}.ext: must be an approved extension's check, <extension id>/<check>`])];
+  const bad = unknownKeys(step, at, ['run', ...(point === 'gate.before' ? ['files'] : []), ...(merge ? ['bypass'] : [])], ignored);
   if (bad.length) return bad;
   const { run, files } = step;
   return [
+    ...bypass,
     ...(Array.isArray(run) && typeof run[0] === 'string' && PROGRAM.test(run[0]) && run.every((a) => typeof a === 'string') ? [] : [`${at}.run: must be a list of strings, the first a program's name on PATH`]),
     ...(files === undefined || (isStrings(files) && (files as string[]).length > 0) ? [] : [`${at}.files: must be a non-empty list of git pathspecs`]),
   ];
@@ -760,7 +764,9 @@ function pointsOf(found: { layer: Layer; settings: Record<string, unknown> }[]):
   const before = found.filter(({ layer }) => layer !== 'default').flatMap(({ layer, settings }) => ((at(settings, 'gate', 'before') as RunStep[] | undefined) ?? [])
     .map(({ run, files }) => ({ run, ...(files ? { files } : {}), layer: layer as PointLayer })));
   const conflict = at(found.find(({ layer }) => layer === 'project')?.settings ?? {}, 'followUp', 'conflict') as Conflict | undefined;
-  return { gate: { before }, followUp: { conflict: conflict ? { steps: conflict.steps.map(({ container }) => ({ container })), gate: { container: conflict.gate.container }, layer: 'project' } : null } };
+  const merge = found.filter(({ layer }) => layer !== 'default').flatMap(({ layer, settings }) => ((at(settings, 'merge', 'before') as ({ run?: string[]; ext?: string; bypass?: MergeStep['bypass'] })[] | undefined) ?? [])
+    .map(({ run, ext, bypass }) => ({ ...(run ? { run } : { ext: ext as string }), layer: layer as PointLayer, bypass: bypass ?? 'hold' })));
+  return { gate: { before }, followUp: { conflict: conflict ? { steps: conflict.steps.map(({ container }) => ({ container })), gate: { container: conflict.gate.container }, layer: 'project' } : null }, merge: { before: merge } };
 }
 
 // A checked time's frequency (0 weekly, 1 every 2 weeks, 2 monthly) and its place in its period in minutes, Monday or the 1st first.
@@ -2120,7 +2126,8 @@ function main() {
   const { before } = result.flow.points.gate, { conflict } = result.flow.points.followUp;
   for (const name of POINT_NAMES) {
     const steps = name === 'gate.before' ? before.map((s) => `run ${s.run.map(shown).join(' ')}${s.files ? ` on ${s.files.map(shown).join(' ')}` : ''} (${s.layer})`)
-      : name === 'followUp.conflict' && conflict ? [...conflict.steps.map((s) => `container ${shown(s.container)} (project)`), `gate container ${shown(conflict.gate.container)} (project)`] : [];
+      : name === 'followUp.conflict' && conflict ? [...conflict.steps.map((s) => `container ${shown(s.container)} (project)`), `gate container ${shown(conflict.gate.container)} (project)`]
+      : name === 'merge.before' ? result.flow.points.merge.before.map((s) => `${'run' in s ? `run ${s.run.map(shown).join(' ')}` : `ext ${s.ext}`}, bypass ${s.bypass} (${s.layer})`) : [];
     console.log(`flow.points.${name}: ${POINTS[name].wired ? (steps.length ? steps.join('; ') : 'none') : 'not run in this version'}`);
   }
   console.log(`dispatchWorkflows: ${list(result.dispatchWorkflows)}`);
@@ -2295,8 +2302,11 @@ function configSchema(): Schema {
       defaultTemplate: { enum: [...BUILTIN_TEMPLATES], description: 'The flow template a run follows when no rule picks another; the user and local configs set it.', default: d.flow.defaultTemplate },
       points: fields({
         gate: fields({
-          before: { type: 'array', maxItems: MAX_STEPS, items: { ...fields({ run: { type: 'array', minItems: 1, prefixItems: [pattern(PROGRAM, 'A program\'s name on PATH.')], items: { type: 'string' }, description: 'The program and its arguments; the changed files follow.' }, files: { type: 'array', minItems: 1, items: strings, description: 'Git pathspecs of the changed files the step takes; all without it.' } }, 'A run step.'), required: ['run'] }, description: `Checks gate.mts runs in order before the gate on the changed files, the project config's after them; each stops after ${POINTS['gate.before'].timeout} minutes and a failure fails the gate.` },
+          before: { type: 'array', maxItems: MAX_STEPS, items: { ...fields({ run: { type: 'array', minItems: 1, prefixItems: [pattern(PROGRAM, 'A program\'s name on PATH.')], items: { type: 'string' }, description: 'The program and its arguments; the changed files follow.' }, files: { type: 'array', minItems: 1, items: strings, description: 'Git pathspecs of the changed files the step takes; all without it.' } }, 'A run step.'), required: ['run'] }, description: `Checks gate.mts runs in order before the gate on the changed files, the project config's after them; each stops after ${POINTS['gate.before'].timeout / 60} minutes and a failure fails the gate.` },
         }, 'The gate step\'s points.'),
+        merge: fields({
+          before: { type: 'array', maxItems: MAX_STEPS, items: { ...fields({ run: { type: 'array', minItems: 1, prefixItems: [pattern(PROGRAM, 'A program\'s name on PATH.')], items: { type: 'string' }, description: 'The program and its arguments, which reads the merge as JSON on stdin and prints its verdict.' }, ext: pattern(EXTENSION_PROVIDER, 'An approved extension\'s check, <extension id>/<check>.'), bypass: { enum: [...BYPASSES], default: 'hold', description: 'At ownerAsk bypass: hold keeps the pull request open on its hold; merge merges past it and names the step.' } }, 'A run or ext step.'), oneOf: [{ required: ['run'] }, { required: ['ext'] }] }, description: `Checks the watcher runs after its built-in merge checks, the local config's after the user's and the project config's ext steps last; each stops after ${POINTS['merge.before'].timeout} seconds and a failure holds the merge.` },
+        }, 'The merge step\'s points.'),
       }, 'Steps at the flow\'s hook points (core/flow.mts POINTS); followUp.conflict is the project config\'s alone.'),
     }, 'The review gates per risk class, the follow-up cap and the hook points\' steps; a project config may only tighten the gates and add steps.'),
     alerts: bool('false keeps the watcher from reading the repository\'s security alerts.', d.alerts),

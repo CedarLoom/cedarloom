@@ -40,7 +40,7 @@ export const FLOW: Flow & { conflictFollowUps: number } = {
     elevated: { review: 1, fixRounds: 1, recheck: 'blocking', spec: false, securityReview: false },
     critical: { review: 1, fixRounds: 2, recheck: 'always', spec: true, securityReview: true },
   },
-  points: { gate: { before: [] }, followUp: { conflict: null } },
+  points: { gate: { before: [] }, followUp: { conflict: null }, merge: { before: [] } },
   defaultTemplate: 'builtin/default',
 };
 export const GATE_FIELDS = Object.keys(FLOW.gates.routine) as (keyof Gate)[];
@@ -1715,7 +1715,7 @@ export function saveFlowTemplate(
 
 // The hook points (docs/decisions/0010-flow-as-code.md), each set as flow.points.<step>.<point>. Per point: runner, where its steps run;
 // kinds, the step kinds it takes and the config layers each kind may come from (run: a program and its arguments, container: a command
-// line in the repository's dev container, ext: an extension's check); effects, what a step may do; timeout, each step's in minutes;
+// line in the repository's dev container, ext: an extension's check); effects, what a step may do; timeout, each step's in seconds;
 // fails, whether a failed step stops the step it guards (closed) or is only logged (open); wired, whether this version runs its steps.
 // A project config takes no run step at a watcher point: a cloned repository must not choose a command the watcher runs on this machine.
 // Each layer sets at most MAX_STEPS steps per point.
@@ -1727,14 +1727,14 @@ export const MAX_STEPS = 5;
 const EVERY: PointLayer[] = ['user', 'local', 'project'];
 const OWNERS: PointLayer[] = ['user', 'local'];
 export const POINTS = {
-  'ready.before': { runner: 'the watcher, before a start', kinds: { run: OWNERS, container: EVERY, ext: EVERY }, effects: 'a hold', timeout: 5, fails: 'closed', wired: false },
-  'gate.before': { runner: 'gate.mts, before the gate command', kinds: { run: EVERY }, effects: 'a failed gate; files it rewrites are named to be committed', timeout: 5, fails: 'closed', wired: true },
-  'review.before': { runner: 'review.mts, before the reviewers', kinds: { run: EVERY, ext: EVERY }, effects: 'context for the reviewers', timeout: 5, fails: 'open, closed at critical', wired: false },
-  'review.findings': { runner: 'review.mts, after the reviewers', kinds: { run: EVERY, ext: EVERY }, effects: 'findings', timeout: 5, fails: 'open, closed at critical', wired: false },
-  'pr.before': { runner: 'text.mts pr', kinds: { run: EVERY, ext: EVERY }, effects: 'a hold', timeout: 5, fails: 'closed', wired: false },
-  'followUp.redCi': { runner: 'the watcher, on a red check', kinds: { run: OWNERS, container: EVERY, ext: EVERY }, effects: 'context for the follow-up', timeout: 5, fails: 'open', wired: false },
-  'followUp.conflict': { runner: 'the watcher, in the dev container of a conflict in generated files only', kinds: { container: ['project'] }, effects: 'regenerated generated files, pushed once its gate passes', timeout: 30, fails: 'open', wired: true },
-  'merge.before': { runner: 'the watcher, after the built-in merge checks', kinds: { run: OWNERS, container: EVERY, ext: EVERY }, effects: 'a hold', timeout: 5, fails: 'closed, bypass per step', wired: false },
+  'ready.before': { runner: 'the watcher, before a start', kinds: { run: OWNERS, container: EVERY, ext: EVERY }, effects: 'a hold', timeout: 30, fails: 'closed', wired: false },
+  'gate.before': { runner: 'gate.mts, before the gate command', kinds: { run: EVERY }, effects: 'a failed gate; files it rewrites are named to be committed', timeout: 300, fails: 'closed', wired: true },
+  'review.before': { runner: 'review.mts, before the reviewers', kinds: { run: EVERY, ext: EVERY }, effects: 'context for the reviewers', timeout: 300, fails: 'open, closed at critical', wired: false },
+  'review.findings': { runner: 'review.mts, after the reviewers', kinds: { run: EVERY, ext: EVERY }, effects: 'findings', timeout: 300, fails: 'open, closed at critical', wired: false },
+  'pr.before': { runner: 'text.mts pr', kinds: { run: EVERY, ext: EVERY }, effects: 'a hold', timeout: 300, fails: 'closed', wired: false },
+  'followUp.redCi': { runner: 'the watcher, on a red check', kinds: { run: OWNERS, container: EVERY, ext: EVERY }, effects: 'context for the follow-up', timeout: 30, fails: 'open', wired: false },
+  'followUp.conflict': { runner: 'the watcher, in the dev container of a conflict in generated files only', kinds: { container: ['project'] }, effects: 'regenerated generated files, pushed once its gate passes', timeout: 1800, fails: 'open', wired: true },
+  'merge.before': { runner: 'the watcher, after the built-in merge checks', kinds: { run: OWNERS, ext: EVERY }, effects: 'a hold', timeout: 30, fails: 'closed, bypass per step', wired: true },
 } as const satisfies Record<string, Point>;
 export type PointName = keyof typeof POINTS;
 export const POINT_NAMES = Object.keys(POINTS) as PointName[];
@@ -1744,5 +1744,11 @@ export type RunStep = { run: string[]; files?: string[] };
 // change no tracked file.
 type ContainerStep = { container: string };
 export type Conflict = { steps: ContainerStep[]; gate: ContainerStep };
+// A step of a point core/point-step.mts runs: run, a program on PATH and its arguments, or ext, an approved extension's check
+// (<extension id>/<check>), with the layer that set it.
+export type PointStep = ({ run: string[] } | { ext: string }) & { layer: PointLayer };
+// A merge.before step's bypass: at ownerAsk bypass, whether its hold keeps the pull request open (hold) or the merge goes past it (merge).
+export const BYPASSES = ['hold', 'merge'] as const;
+export type MergeStep = PointStep & { bypass: (typeof BYPASSES)[number] };
 // The points as resolved: each step with the layer that set it, the layers in order user, local, project.
-export type Points = { gate: { before: (RunStep & { layer: PointLayer })[] }; followUp: { conflict: (Conflict & { layer: 'project' }) | null } };
+export type Points = { gate: { before: (RunStep & { layer: PointLayer })[] }; followUp: { conflict: (Conflict & { layer: 'project' }) | null }; merge: { before: MergeStep[] } };
