@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { checkKey, checkStates, FAILED } from './merge.mjs';
 import type { Check, ComparedFile, OpenPullRequest, OwnedRepository, RequiredReviewer, RunJob, RunStep, Thread } from '../providers/repository/contract.mts';
 import { ownerOnly, unsafe } from './merge-checks.mjs';
-import { CHECK_DEFINITIONS, OWNER_ONLY, OWNER_ONLY_NAMES } from './policy.mjs';
+import { CHECK_DEFINITION_NAMES, CHECK_DEFINITIONS, OWNER_ONLY, OWNER_ONLY_NAMES } from './policy.mjs';
 import { authorLogin, trusts } from './precheck.mjs';
 import { AGENT_LINE, byAgent } from './thread.mjs';
 import { CHECKS, CONTAINER, PUBLIC } from './alerts.mts';
@@ -727,7 +727,7 @@ export function mergeHold(files: ComparedFile[] | string, tree: [string, () => s
   const links = tree.map(([path, read]): [string, () => string] => { let target: string | undefined; return [path, () => (target ??= read())]; });
   const sensitive = sensitiveFiles(names, sensitivePaths, links);
   const paths = sensitive.length ? `sensitive paths ${sensitive.join(', ')}` : null;
-  const checked = () => [...ownerOnly({ merge: { ownerOnlyPaths: CHECK_DEFINITIONS, ownerOnlyNames: [] } }, names, links), ...unsafe(names)];
+  const checked = () => [...ownerOnly({ merge: { ownerOnlyPaths: CHECK_DEFINITIONS, ownerOnlyNames: CHECK_DEFINITION_NAMES } }, names, links), ...unsafe(names)];
   if ((pass ? checked() : ownerFiles(names, sensitivePaths, ownerAsk, links)).length) return { owner: paths, taken: null, passed: null };
   const passed = pass ? paths : null;
   const weakened = weakenedTests(files);

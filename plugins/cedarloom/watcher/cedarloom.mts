@@ -569,8 +569,10 @@ export function cycle(memory: Memory) {
         continue;
       }
       ends.set(job, s);
-      // A red fix worker that ended done left its worktree's head on its branch: only that head passes the owner's hold (decide).
-      if (job.red !== undefined && job.left === undefined && s.status === 'done' && !job.stopped && !job.outOfTime && !job.cancelled && job.worktree) {
+      // A red fix worker that ended done, with no question, reason or rerun in its result, left its worktree's head on its branch:
+      // only that head passes the owner's hold (decide).
+      const clean = s.result !== null && !s.result.question && !s.result.reason && !s.result.rerun;
+      if (job.red !== undefined && job.left === undefined && s.status === 'done' && clean && !job.stopped && !job.outOfTime && !job.cancelled && job.worktree) {
         try {
           const head = hookFreeGit(job.worktree)('rev-parse', 'HEAD').trim();
           if (COMMIT.test(head)) job.left = [head];

@@ -169,6 +169,7 @@ test('watch: on a red default branch a pull request whose checks pass every chec
   assert.deepEqual(mergeHold(owned, [], ['src/billing'], 'strict'), { owner: 'sensitive paths .github/CODEOWNERS, src/billing/pay.ts', taken: null, passed: null });
   assert.deepEqual(mergeHold([...owned, file("src/it's.ts")], [], [], 'strict', true), { owner: "sensitive paths .github/CODEOWNERS, src/it's.ts", taken: null, passed: null });
   assert.deepEqual(mergeHold([...owned, file('.github/workflows/ci.yml')], [], [], 'strict', true), { owner: 'sensitive paths .github/CODEOWNERS, .github/workflows/ci.yml', taken: null, passed: null });
+  assert.deepEqual(mergeHold([...owned, file('app/.devcontainer/Dockerfile')], [], [], 'strict', true), { owner: 'sensitive paths .github/CODEOWNERS, app/.devcontainer/Dockerfile', taken: null, passed: null });
   assert.deepEqual(mergeHold([...owned, file('test/a.test.mjs', { status: 'removed', additions: 0 })], [], [], 'strict', true), { owner: 'weakened tests test/a.test.mjs deleted', taken: null, passed: 'sensitive paths .github/CODEOWNERS' });
 });
 
