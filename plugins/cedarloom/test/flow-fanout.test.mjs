@@ -42,9 +42,10 @@ function multiVendorReviewTemplate() {
         role: 'review',
         from: 'review-fanout',
         strategy: 'combine',
-        transitions: { ok: 'sec-review', findings: 'sec-review', fail: 'failed' },
+        transitions: { ok: 'sec-review', findings: 'sec-findings', fail: 'failed' },
       },
       { id: 'sec-review', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate', findings: 'fix' } },
+      { id: 'sec-findings', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix', findings: 'fix' } },
       { id: 'fix', kind: 'agent', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'recheck', fail: 'failed' } },
       { id: 'recheck', kind: 'agent', writeAccess: 'read-only', role: 'recheck', transitions: { ok: 'gate', findings: 'failed' } },
       { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done', fail: 'failed' } },
@@ -138,7 +139,7 @@ test('flow-fanout: runs each agent/model target in its own isolated workspace an
   });
 
   assert.equal(result.terminalOutcome, 'done');
-  assert.deepEqual(result.stepsExecuted, ['build', 'review-fanout', 'review-merge', 'sec-review', 'fix', 'recheck', 'gate', 'done']);
+  assert.deepEqual(result.stepsExecuted, ['build', 'review-fanout', 'review-merge', 'sec-findings', 'fix', 'recheck', 'gate', 'done']);
   assert.deepEqual(mergedFindings, ['I1: race']);
   assert.equal(result.limiter.peakActive, 3);
   assert.equal(result.limiter.inFlight, 0);
