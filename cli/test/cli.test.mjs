@@ -1571,6 +1571,11 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
   const refused = run('opencode', 'status');
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /pluginAgent/);
+  // Without pluginAgent and Claude Code's install, the refusal names the agent the plugin is installed in.
+  writeFileSync(file, '{}');
+  const elsewhere = cli.env({ ...noClaude, CODEX_HOME: codex })('status');
+  assert.equal(elsewhere.status, 1);
+  assert.match(elsewhere.stderr, /not installed in Claude Code, the plugin agent \(pluginAgent in .*\); it is installed in Codex \("pluginAgent": "codex"\): claude plugin/);
 });
 
 test('cli: update uses marketplace update when Claude extraKnownMarketplaces declares a registered marketplace, and warns on version drift', () => {
