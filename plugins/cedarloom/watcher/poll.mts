@@ -934,10 +934,13 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         // shortcut: GitHub reports such a conflict only once it makes a new test merge; start the conflict follow-up here if one waits long.
         const again = queue && enqueued.get(at) === pr.headRefOid;
         const ahead = queue && !queued && entries > 0;
-        const pushed = queued || ahead || again || holdsTip(clone(), pr, tip) ? undefined : mergeBase(clone(), pr, signs(pr.baseRefName));
-        // The watcher's own merge of the base onto a head of its own on a red fix branch (redHeads) is its own work too.
-        const fixJob = typeof pushed === 'string' ? redJobs.findLast((j) => j.branch === pr.headRefName) : undefined;
-        if (fixJob && typeof pushed === 'string' && redHeads(pr.headRefName, pr.headRefOid).includes(pr.headRefOid)) { fixJob.left = [...(fixJob.left ?? []), pushed]; writeJobs(poll.jobs); }
+        const merges = !(queued || ahead || again || holdsTip(clone(), pr, tip));
+        // The watcher's own merge of the base onto a head of its own on a red fix branch (redHeads) is its own work too: judged before
+        // the push, as redHeads reads origin's branch.
+        const fixJob = merges ? redJobs.findLast((j) => j.branch === pr.headRefName) : undefined;
+        const own = fixJob !== undefined && redHeads(pr.headRefName, pr.headRefOid).includes(pr.headRefOid);
+        const pushed = merges ? mergeBase(clone(), pr, signs(pr.baseRefName)) : undefined;
+        if (own && typeof pushed === 'string') { fixJob.left = [...(fixJob.left ?? []), pushed]; writeJobs(poll.jobs); }
         if (queued) line = `wait: in the merge queue of ${base}`;
         else if (ahead) line = `wait: ${entries} pull request(s) in the merge queue of ${base}, enqueued once it is empty`;
         else if (again) {
