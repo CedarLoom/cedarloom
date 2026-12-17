@@ -46,13 +46,20 @@ const r1 = {
   undoneBy: null,
 };
 
-// A project whose store holds change r1, and a server with an exchanged session: cookie secret-1, CSRF value secret-2.
-// `begun` runs as a change is recorded, after the checks before it; `exec` runs the commands of the project folder.
-const served = async (begun: (notes: string) => void = () => undefined, exec: Exec = idleMachine.exec) => {
+const LIST = 'cedarloom watch list --json';
+const listing = (...repos: object[]): Executed => ({ exitCode: 0, stdout: JSON.stringify({ repos }), stderr: '' });
+
+// The clone of acme/app, whose store holds change r1, and a server with an exchanged session: cookie secret-1, CSRF value
+// secret-2, whose watch list names the clone. `begun` runs as a change is recorded, after the checks before it.
+const served = async (begun: (notes: string) => void = () => undefined) => {
   const root = folder();
   mkdirSync(join(root, '.git'));
   const storeDir = folder();
   recordChange(root, storeDir);
+  const exec: Exec = async (command, args) => {
+    if ([command, ...args].join(' ') !== LIST) throw new Error(`not recorded: ${[command, ...args].join(' ')}`);
+    return listing({ repo: 'acme/app', paused: false, merge: true, clone: root, cloned: true });
+  };
   let count = 0;
   const session = new Session({ now: () => 0, secret: () => `secret-${count++}` });
   const notes = join(root, '.claude', 'notes.md');
@@ -61,14 +68,7 @@ const served = async (begun: (notes: string) => void = () => undefined, exec: Ex
     return 'u1';
   };
   const clock = { now: () => new Date('2026-11-19T07:00:00.000Z'), newChangeId };
-  const project = {
-    tree: { root, storeDir },
-    storeDir: () => storeDir,
-    clock,
-    node: '26.13.0',
-    required: '>=26',
-    cwd: root,
-  };
+  const project = { storeDir: () => storeDir, clock, node: '26.13.0', required: '>=26' };
   const machine = { ...idleMachine, exec };
   const app = await buildServer({ session, log: () => undefined, project, machine, ui: join(root, 'ui') });
   onTestFinished(() => app.close());
@@ -78,11 +78,22 @@ const served = async (begun: (notes: string) => void = () => undefined, exec: Ex
 
 type App = Awaited<ReturnType<typeof served>>['app'];
 const cookie = { host: HOST, cookie: 'cedarloom_session_0=secret-1' };
-const get = (app: App, url: string) => app.inject({ method: 'GET', url, headers: cookie });
+// A changes request that names no clone names acme/app, the clone `served` makes.
+const named = (url: string): string => (url.includes('clone=') ? url : `${url}?clone=acme/app`);
+const get = (app: App, url: string) => app.inject({ method: 'GET', url: named(url), headers: cookie });
 const post = (app: App, url: string, planHash: string) =>
-  app.inject({ method: 'POST', url, headers: { ...cookie, 'x-cedarloom-csrf': 'secret-2' }, payload: { planHash } });
+  app.inject({
+    method: 'POST',
+    url: named(url),
+    headers: { ...cookie, 'x-cedarloom-csrf': 'secret-2' },
+    payload: { planHash },
+  });
 const settle = (app: App) =>
-  app.inject({ method: 'POST', url: '/api/changes/settle', headers: { ...cookie, 'x-cedarloom-csrf': 'secret-2' } });
+  app.inject({
+    method: 'POST',
+    url: named('/api/changes/settle'),
+    headers: { ...cookie, 'x-cedarloom-csrf': 'secret-2' },
+  });
 const answer = (reply: { statusCode: number; json: () => unknown }) => [reply.statusCode, reply.json()];
 
 describe('reads', () => {
@@ -91,10 +102,7 @@ describe('reads', () => {
     expect(answer(await get(app, '/api/doctor'))).toEqual([
       200,
       {
-        checks: [
-          { id: 'node', status: 'pass' },
-          { id: 'project', status: 'pass' },
-        ],
+        checks: [{ id: 'node', status: 'pass' }],
         findings: [],
       },
     ]);
@@ -102,7 +110,7 @@ describe('reads', () => {
 
   it('answers GET /api/changes with the change summaries', async () => {
     const { app } = await served();
-    expect(answer(await get(app, '/api/changes'))).toEqual([200, { changes: [r1], repo: null }]);
+    expect(answer(await get(app, '/api/changes'))).toEqual([200, { changes: [r1], repo: 'acme/app' }]);
   });
 
   it('answers GET /api/changes/{id} with the change and its steps', async () => {
@@ -123,17 +131,6 @@ describe('reads', () => {
       { steps: [{ path: '.claude/notes.md', diff }] },
     ]);
   });
-});
-
-// A project folder whose origin is acme/app on GitHub.
-const withOrigin: Exec = async (command, args) =>
-  [command, ...args].join(' ') === 'git remote get-url origin'
-    ? { exitCode: 0, stdout: 'https://github.com/acme/app.git\n', stderr: '' }
-    : null;
-
-test('answers GET /api/changes with the repository of the project folder origin, which git reads', async () => {
-  const { app } = await served(undefined, withOrigin);
-  expect(answer(await get(app, '/api/changes'))).toEqual([200, { changes: [r1], repo: 'acme/app' }]);
 });
 
 describe('change ids', () => {
@@ -289,7 +286,7 @@ describe('undo of a project with an unsettled change', () => {
         findings: [],
       },
     ]);
-    const head = await app.inject({ method: 'HEAD', url: '/api/changes/r1/undo', headers: cookie });
+    const head = await app.inject({ method: 'HEAD', url: named('/api/changes/r1/undo'), headers: cookie });
     expect(head.statusCode).toBe(200);
     expect(journal()).toEqual(left);
     expect(existsSync(join(root, '.claude', 'other.md'))).toBe(true);
@@ -348,14 +345,14 @@ describe('undo apply refusals', () => {
     const { app, notes } = await served();
     expect(answer(await post(app, '/api/changes/r1/undo', STALE))).toEqual([409, { code: 'plan.stale', params: {} }]);
     expect(existsSync(notes)).toBe(true);
-    expect((await get(app, '/api/changes')).json()).toEqual({ changes: [r1], repo: null });
+    expect((await get(app, '/api/changes')).json()).toEqual({ changes: [r1], repo: 'acme/app' });
   });
 
   it('refuses POST without a plan hash with 400 api.bad-fields naming planHash', async () => {
     const { app } = await served();
     const reply = await app.inject({
       method: 'POST',
-      url: '/api/changes/r1/undo',
+      url: named('/api/changes/r1/undo'),
       headers: { ...cookie, 'x-cedarloom-csrf': 'secret-2' },
       payload: {},
     });
@@ -380,10 +377,7 @@ describe('undo apply refusals', () => {
   });
 });
 
-const LIST = 'cedarloom watch list --json';
-
-// The clone acme/docs, whose store holds r1, in a server started outside a working tree whose cedarloom prints the watch
-// lists `lists` gives, one a read; `state` holds each clone's store folder, by the clone's folder name.
+// The clone acme/docs, whose store holds r1, in a server whose cedarloom prints the watch lists `lists` gives, one a read; `state` holds each clone's store folder, by the clone's folder name.
 const outside = async (lists: (clone: string) => (Executed | null)[]) => {
   const base = folder();
   const docs = join(base, 'docs');
@@ -402,7 +396,7 @@ const outside = async (lists: (clone: string) => (Executed | null)[]) => {
   let count = 0;
   const session = new Session({ now: () => 0, secret: () => `secret-${count++}` });
   const clock = { now: () => new Date('2026-11-19T07:00:00.000Z'), newChangeId: () => 'u1' };
-  const project = { tree: null, storeDir, clock, node: '26.13.0', required: '>=26', cwd: base };
+  const project = { storeDir, clock, node: '26.13.0', required: '>=26' };
   const machine = { ...idleMachine, exec };
   const app = await buildServer({ session, log: () => undefined, project, machine, ui: join(base, 'ui') });
   onTestFinished(() => app.close());
@@ -417,7 +411,6 @@ const outside = async (lists: (clone: string) => (Executed | null)[]) => {
     );
   return { app, docs, state, files };
 };
-const listing = (...repos: object[]): Executed => ({ exitCode: 0, stdout: JSON.stringify({ repos }), stderr: '' });
 const docsAt = (clone: string, cloned = true) => ({ repo: 'acme/docs', paused: false, merge: true, clone, cloned });
 const unknown = (clone: string) => [404, { code: 'project.clone-unknown', params: { clone } }];
 const failedList: Executed = { exitCode: 2, stdout: '', stderr: 'gh: not logged in' };
@@ -428,7 +421,7 @@ const settleAt = (app: App, clone: string) =>
     headers: { ...cookie, 'x-cedarloom-csrf': 'secret-2' },
   });
 
-describe('a watched clone, outside a working tree, when written', () => {
+describe('a watched clone, when written', () => {
   it('lists the changes of the clone a request names, with its repository, and undoes one there', async () => {
     const { app, docs } = await outside((clone) => [listing(docsAt(clone)), listing(docsAt(clone))]);
     expect(answer(await get(app, '/api/changes?clone=ACME/docs'))).toEqual([200, { changes: [r1], repo: 'acme/docs' }]);
@@ -488,10 +481,10 @@ describe('a watched clone, read from the watch list in memory', () => {
   });
 });
 
-test('refuses a clone in a server started inside a working tree, which shows only its own changes', async () => {
+test('asks a changes request for the watched clone it acts on', async () => {
   const { app } = await served();
-  expect(answer(await get(app, '/api/changes?clone=acme/docs'))).toEqual([
-    409,
-    { code: 'project.clone-unused', params: { clone: 'acme/docs' } },
+  expect(answer(await app.inject({ method: 'GET', url: '/api/changes', headers: cookie }))).toEqual([
+    400,
+    { code: 'api.bad-fields', params: { issues: ['clone'] } },
   ]);
 });

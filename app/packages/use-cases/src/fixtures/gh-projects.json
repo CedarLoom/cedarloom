@@ -1,0 +1,18 @@
+{
+  "data": {
+    "r0": {
+      "issues": { "totalCount": 12 },
+      "latestRelease": {
+        "tagName": "v2.4.0",
+        "publishedAt": "2026-12-10T09:30:00Z",
+        "url": "https://github.com/acme/docs/releases/tag/v2.4.0"
+      },
+      "defaultBranchRef": { "target": { "statusCheckRollup": { "state": "SUCCESS" } } }
+    },
+    "r1": {
+      "issues": { "totalCount": 3 },
+      "latestRelease": null,
+      "defaultBranchRef": { "target": { "statusCheckRollup": { "state": "FAILURE" } } }
+    }
+  }
+}

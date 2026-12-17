@@ -128,24 +128,8 @@ msgid "project.path-unresolvable"
 msgstr "The real path of {path} cannot be resolved, so CedarLoom cannot tell which state store belongs to this project. Nothing was changed."
 
 #. js-lingui-explicit-id
-msgid "project.not-found"
-msgstr "{cwd} is not inside the working tree of a Git repository. Run CedarLoom from your project folder."
-
-#. js-lingui-explicit-id
 msgid "project.clone-unknown"
 msgstr "{clone} is no watched repository whose clone the watcher works in, at the top folder of a Git working tree. Check cedarloom watch list."
-
-#. js-lingui-explicit-id
-msgid "project.clone-unused"
-msgstr "cedarloom-app started inside a Git repository and shows only its changes, not those of {clone}. Start it outside a repository to pick a watched clone."
-
-#. js-lingui-explicit-id
-msgid "project.none"
-msgstr "Changes belong to a project, and cedarloom-app started in {cwd}, which is not inside a Git repository. Start it in your project folder to see that project's changes."
-
-#. js-lingui-explicit-id
-msgid "project.git-unreadable"
-msgstr "{path} is neither a folder nor a file that starts with \"gitdir: \", or it cannot be read, so CedarLoom cannot tell which project this folder is in. Nothing was changed."
 
 #. js-lingui-explicit-id
 msgid "session.host"
@@ -317,7 +301,7 @@ msgstr "cedarloom config set did not change {key}: {reason}"
 
 #. js-lingui-explicit-id
 msgid "config.scope"
-msgstr "{key} cannot be set in the {scope} config: {reason, select, spends {a project config may not set it, as it spends this machine's usage} on_only {a project config only turns a feature on, never off} user_only {only the user config sets it} overridden {your {layer} config sets it and overrides that one} no_repo {the local config is the user config's entry of the repository here, and the app runs outside a repository with an origin} schema {cedarloom's config schema does not allow it there} not_top {the project config is the cedarloom.json of the repository's top folder, and the app runs in another folder; start it there} other {{reason}}}"
+msgstr "{key} cannot be set in the {scope} config: {reason, select, spends {a project config may not set it, as it spends this machine's usage} on_only {a project config only turns a feature on, never off} user_only {only the user config sets it} overridden {your {layer} config sets it and overrides that one} no_repo {the local and project configs belong to a watched repository, and none with a clone is picked} schema {cedarloom's config schema does not allow it there} other {{reason}}}"
 
 #. js-lingui-explicit-id
 msgid "setting.size"

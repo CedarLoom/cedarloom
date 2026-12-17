@@ -128,24 +128,8 @@ msgid "project.path-unresolvable"
 msgstr "Der echte Pfad von {path} lässt sich nicht auflösen, daher kann CedarLoom nicht erkennen, welcher Zustandsspeicher zu diesem Projekt gehört. Nichts wurde geändert."
 
 #. js-lingui-explicit-id
-msgid "project.not-found"
-msgstr "{cwd} liegt nicht im Arbeitsverzeichnis eines Git-Repositorys. Starten Sie CedarLoom in Ihrem Projektordner."
-
-#. js-lingui-explicit-id
 msgid "project.clone-unknown"
 msgstr "{clone} ist kein beobachtetes Repository, in dessen Klon der Watcher arbeitet, im obersten Ordner eines Git-Arbeitsverzeichnisses. Prüfen Sie cedarloom watch list."
-
-#. js-lingui-explicit-id
-msgid "project.clone-unused"
-msgstr "cedarloom-app wurde in einem Git-Repository gestartet und zeigt nur dessen Änderungen, nicht die von {clone}. Starten Sie es außerhalb eines Repositorys, um einen beobachteten Klon zu wählen."
-
-#. js-lingui-explicit-id
-msgid "project.none"
-msgstr "Änderungen gehören zu einem Projekt, und cedarloom-app wurde in {cwd} gestartet, das in keinem Git-Repository liegt. Starten Sie es in Ihrem Projektordner, um die Änderungen dieses Projekts zu sehen."
-
-#. js-lingui-explicit-id
-msgid "project.git-unreadable"
-msgstr "{path} ist weder ein Ordner noch eine Datei, die mit \"gitdir: \" beginnt, oder lässt sich nicht lesen, daher kann CedarLoom nicht erkennen, in welchem Projekt dieser Ordner liegt. Nichts wurde geändert."
 
 #. js-lingui-explicit-id
 msgid "session.host"
@@ -317,7 +301,7 @@ msgstr "cedarloom config set hat {key} nicht geändert: {reason}"
 
 #. js-lingui-explicit-id
 msgid "config.scope"
-msgstr "{key} kann nicht in der {scope}-Konfiguration gesetzt werden: {reason, select, spends {Eine Projektkonfiguration darf es nicht setzen, da es die Nutzung dieses Rechners verbraucht} on_only {Eine Projektkonfiguration schaltet ein Feature nur ein, nie aus} user_only {nur die Benutzerkonfiguration setzt es} overridden {Ihre {layer}-Konfiguration setzt es und überschreibt jene} no_repo {Die lokale Konfiguration ist der Eintrag des Repositorys hier in der Benutzerkonfiguration, und die App läuft außerhalb eines Repositorys mit origin} schema {cedarlooms Konfigurationsschema erlaubt es dort nicht} not_top {Die Projektkonfiguration ist die cedarloom.json im obersten Ordner des Repositorys, und die App läuft in einem anderen Ordner; starten Sie sie dort} other {{reason}}}"
+msgstr "{key} kann nicht in der {scope}-Konfiguration gesetzt werden: {reason, select, spends {Eine Projektkonfiguration darf es nicht setzen, da es die Nutzung dieses Rechners verbraucht} on_only {Eine Projektkonfiguration schaltet ein Feature nur ein, nie aus} user_only {nur die Benutzerkonfiguration setzt es} overridden {Ihre {layer}-Konfiguration setzt es und überschreibt jene} no_repo {Die lokale und die Projektkonfiguration gehören zu einem beobachteten Repository, und keines mit Klon ist gewählt} schema {cedarlooms Konfigurationsschema erlaubt es dort nicht} other {{reason}}}"
 
 #. js-lingui-explicit-id
 msgid "setting.size"

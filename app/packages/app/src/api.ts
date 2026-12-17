@@ -25,13 +25,12 @@ import {
   type ChangeStore,
   changeDiff,
   type Exec,
-  originRepo,
   type ChangeView,
-  changeRoots,
   resolvedStoreDir,
   rootOf,
   type StoreClock,
   undo,
+  watchedClone,
   watchedRepos,
   type WatchedClones,
 } from '@cedarloom/use-cases';
@@ -42,17 +41,19 @@ import type { Remembered } from './last-answer.ts';
 import { replies } from './replies.ts';
 import type { Machine } from './watcher-api.ts';
 
-/** What the API routes act on: the project the server started in, its store, and the inputs of the doctor checks. */
+/** What the API routes act on: the store folder of a clone's root, its clock, and the inputs of the doctor checks. */
 export interface Project extends DoctorRequest {
-  /** The top folder of the Git working tree the server started in and its store folder; null outside one. */
-  tree: { root: string; storeDir: string } | null;
-  /** The store folder of a project root. */
+  /** The store folder of a clone's root. */
   storeDir: (root: string) => string;
   clock: StoreClock;
 }
 
-// The working tree a request acts on and its store folder; the repository a watched clone was picked by.
-type Tree = NonNullable<Project['tree']> & { repo?: string };
+// The watched repository a request acts on, the real path of its clone's top and the clone's store folder.
+interface Tree {
+  repo: string;
+  root: string;
+  storeDir: string;
+}
 
 /**
  * What the changes routes act on: the project, the watched repositories from memory for a read and read now for a write,
@@ -82,18 +83,17 @@ const BODIES = {
 /** Every error body is a Refusal: the guard and the error handler can answer any route with one; a 500 may name a change. */
 export const ERRORS = { '4xx': BODIES.refusal, '5xx': BODIES.applyRefusal } as const;
 const ChangePath = z.strictObject({ id: ChangeId });
-const CloneQuery = z.strictObject({
-  clone: RepoName.meta({
-    description:
-      'Outside a Git working tree: the watched repository whose clone the request acts on, from GET /api/watcher/repos.',
-  }).optional(),
+const Clone = RepoName.meta({
+  description: 'The watched repository whose clone the request acts on, from GET /api/watcher/repos.',
 });
+/** A config request's watched repository; without one it acts on the user config alone. */
+export const CloneQuery = z.strictObject({ clone: Clone.optional() });
+const ChangesQuery = z.strictObject({ clone: Clone });
 
 // A store this process cannot read, or of another version, is no conflict the client can resolve.
 const STATUS: Partial<Record<Code, number>> = {
   'change.not-found': 404,
   'project.clone-unknown': 404,
-  'project.clone-unused': 409,
   'store.unreadable': 500,
   'store.version-unsupported': 500,
 };
@@ -104,16 +104,14 @@ const refuse = (reply: FastifyReply, refusal: ApplyRefusal): FastifyReply =>
 const summary = ({ planHash: _plan, operations: _steps, generatedFrom: _from, ...change }: Change): ChangeSummary =>
   change;
 
-const outside = ({ cwd }: Project): Refusal => ({ code: 'project.none', params: { cwd } });
-
 /**
- * The tree a request acts on: the one the server started in, or outside one the watched clone `clone` names in the list
- * `listed` gives, at the real path of its working tree's top; null once the request is refused.
+ * The tree a request acts on: the watched clone `clone` names in the list `listed` gives, at the real path of its working
+ * tree's top; null once the request is refused.
  */
 const located = async (
   where: Where,
   reply: FastifyReply,
-  clone: string | undefined,
+  clone: string,
   listed: () => Promise<Opened<WatchedClones>>,
 ): Promise<Tree | null> => {
   const { project } = where;
@@ -121,26 +119,21 @@ const located = async (
     refuse(reply, refusal);
     return null;
   };
-  if (project.tree !== null) {
-    return clone === undefined ? project.tree : refused({ code: 'project.clone-unused', params: { clone } });
-  }
-  if (clone === undefined) return refused(outside(project));
   const list = await listed();
   if (!list.ok) {
     where.refuseList(reply, list.refusal);
     return null;
   }
-  const named = list.value.repos.filter(({ repo }) => repo.toLowerCase() === clone.toLowerCase());
-  const [found] = changeRoots(named, rootOf);
+  const found = watchedClone(list.value.repos, clone, rootOf);
   if (found === undefined) return refused({ code: 'project.clone-unknown', params: { clone } });
   const storeDir = resolvedStoreDir(found.root, project.storeDir);
   return typeof storeDir === 'string' ? { root: found.root, storeDir, repo: found.repo } : refused(storeDir);
 };
 
 // A read takes the watched repositories from memory; a write reads them now, so a clone no longer watched writes nothing.
-const forRead = (where: Where, reply: FastifyReply, clone: string | undefined): Promise<Tree | null> =>
+const forRead = (where: Where, reply: FastifyReply, clone: string): Promise<Tree | null> =>
   located(where, reply, clone, async () => (await where.remembered()).answer);
-const forWrite = (where: Where, reply: FastifyReply, clone: string | undefined): Promise<Tree | null> =>
+const forWrite = (where: Where, reply: FastifyReply, clone: string): Promise<Tree | null> =>
   located(where, reply, clone, () => watchedRepos(where.exec));
 
 // Per request, as the CLI per command: an open store would hold its lock between requests.
@@ -174,10 +167,9 @@ const undone = (store: ChangeStore, request: Parameters<typeof undo>[1]): UndoAp
 };
 
 /**
- * GET /api/doctor, GET /api/changes, GET /api/changes/{id} and GET /api/changes/{id}/diff: the checks of this installation, the
- * project's changes newest first with the repository of its folder's origin, which `exec` asks git for, a change with its
- * steps, and the diff of each step. Outside a project, the changes are those of the watched clone `clone` names, with its
- * repository, and refuse without one.
+ * GET /api/doctor, GET /api/changes, GET /api/changes/{id} and GET /api/changes/{id}/diff: the checks of this installation,
+ * the changes of the watched clone `clone` names newest first with its repository, a change with its steps, and the diff
+ * of each step.
  */
 const reads = (app: FastifyInstance, where: Where): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -185,15 +177,15 @@ const reads = (app: FastifyInstance, where: Where): void => {
     const { report, findings } = doctor(where.project);
     return { ...report, findings };
   });
-  const list = { querystring: CloneQuery, response: { 200: BODIES.changes, ...ERRORS } };
+  const list = { querystring: ChangesQuery, response: { 200: BODIES.changes, ...ERRORS } };
   routes.get('/api/changes', { schema: list }, async ({ query }, reply) => {
     const tree = await forRead(where, reply, query.clone);
     if (tree === null) return reply;
     const changes = viewed(tree, (view) => view.changes());
     if (!changes.ok) return refuse(reply, changes.refusal);
-    return { changes: changes.value, repo: tree.repo ?? (await originRepo(where.exec)) };
+    return { changes: changes.value, repo: tree.repo };
   });
-  const show = { params: ChangePath, querystring: CloneQuery, response: { 200: BODIES.change, ...ERRORS } };
+  const show = { params: ChangePath, querystring: ChangesQuery, response: { 200: BODIES.change, ...ERRORS } };
   routes.get('/api/changes/:id', { schema: show }, async ({ params: { id }, query }, reply) => {
     const tree = await forRead(where, reply, query.clone);
     if (tree === null) return reply;
@@ -201,7 +193,7 @@ const reads = (app: FastifyInstance, where: Where): void => {
     if (!change.ok) return refuse(reply, change.refusal);
     return change.value ?? refuse(reply, { code: 'change.not-found', params: { change: id } });
   });
-  const diff = { params: ChangePath, querystring: CloneQuery, response: { 200: BODIES.diff, ...ERRORS } };
+  const diff = { params: ChangePath, querystring: ChangesQuery, response: { 200: BODIES.diff, ...ERRORS } };
   routes.get('/api/changes/:id/diff', { schema: diff }, async ({ params: { id }, query }, reply) => {
     const tree = await forRead(where, reply, query.clone);
     if (tree === null) return reply;
@@ -219,7 +211,7 @@ const reads = (app: FastifyInstance, where: Where): void => {
 const undoRoutes = (app: FastifyInstance, where: Where): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const { clock } = where.project;
-  const preview = { params: ChangePath, querystring: CloneQuery, response: { 200: BODIES.preview, ...ERRORS } };
+  const preview = { params: ChangePath, querystring: ChangesQuery, response: { 200: BODIES.preview, ...ERRORS } };
   routes.get('/api/changes/:id/undo', { schema: preview }, async ({ params: { id }, query }, reply) => {
     const tree = await forRead(where, reply, query.clone);
     if (tree === null) return reply;
@@ -233,7 +225,7 @@ const undoRoutes = (app: FastifyInstance, where: Where): void => {
   });
   const apply = {
     params: ChangePath,
-    querystring: CloneQuery,
+    querystring: ChangesQuery,
     body: BODIES.apply,
     response: { 200: BODIES.applied, ...ERRORS, '4xx': BODIES.applyRefusal },
   };
@@ -244,7 +236,7 @@ const undoRoutes = (app: FastifyInstance, where: Where): void => {
     if (!done.ok) return refuse(reply, done.refusal);
     return 'code' in done.value ? refuse(reply, done.value) : done.value;
   });
-  const settle = { querystring: CloneQuery, response: { 200: BODIES.settled, ...ERRORS } };
+  const settle = { querystring: ChangesQuery, response: { 200: BODIES.settled, ...ERRORS } };
   routes.post('/api/changes/settle', { schema: settle }, async ({ query }, reply) => {
     const tree = await forWrite(where, reply, query.clone);
     if (tree === null) return reply;
@@ -253,10 +245,7 @@ const undoRoutes = (app: FastifyInstance, where: Where): void => {
   });
 };
 
-/**
- * The routes over the changes and the doctor checks; outside a project, over the clone of a watched repository, from the
- * watch list `remembered` keeps.
- */
+/** The routes over the changes of a watched repository's clone, from the watch list `remembered` keeps, and the doctor checks. */
 export const apiRoutes = (
   app: FastifyInstance,
   project: Project,

@@ -16,6 +16,7 @@ import { Button, Code, Group, NativeSelect, Paper, Stack, Switch, Text, TextInpu
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
+import { useConfigClone } from './config-clone.ts';
 import { StatusBadge } from './badge.tsx';
 import { type Answer, Failed, focused, Load, type Received, refusalText } from './load.tsx';
 import { text } from './message.ts';
@@ -88,21 +89,25 @@ const nextSaved =
   (scope: ConfigScope) =>
   (now: Step): Step => ({ saved: scope, count: typeof now === 'object' && 'count' in now ? now.count + 1 : 1 });
 
-// Sends an agent config write, updates the cached `['agents']` query on success, and reports status.
+// Sends an agent config write, updates the cached agents read of the picked clone on success, and reports status.
 const useAgentSave = (scope: ConfigScope, setStep: SetStep) => {
   const queries = useQueryClient();
-  return async (send: () => Promise<Answer<AgentSetup>>, onSaved?: (data: AgentSetup) => void) => {
+  const { key, query } = useConfigClone('agents');
+  return async (
+    send: (query: { clone?: string }) => Promise<Answer<AgentSetup>>,
+    onSaved?: (data: AgentSetup) => void,
+  ) => {
     setStep('sending');
     try {
-      const { data, error, response } = await send();
+      const { data, error, response } = await send(query);
       if (data === undefined) {
         setStep({ failed: refusalText(error) });
         return;
       }
       onSaved?.(data);
       setStep(nextSaved(scope));
-      await queries.cancelQueries({ queryKey: ['agents'] });
-      queries.setQueryData<Received<AgentSetup>>(['agents'], { answer: { data, response }, kept: null });
+      await queries.cancelQueries({ queryKey: key });
+      queries.setQueryData<Received<AgentSetup>>(key, { answer: { data, response }, kept: null });
     } catch (error) {
       setStep({ failed: refusalText(undefined) });
       throw error;
@@ -188,13 +193,13 @@ const RoleEditor = ({ client, setup, group, reviewCount, scope }: RoleEditorProp
   const id = `agent-role-${group.role}${group.reviewer === null ? '' : `-${group.reviewer}`}`;
   if (group.command !== null)
     return <CommandReviewer id={id} title={title} layer={group.layer} command={group.command} />;
-  const scopeIssue = agentScopeRefusal(setup, scope, `models.${group.role}`, roleAllowedInProject(group.role));
+  const scopeIssue = agentScopeRefusal(setup.repo, scope, `models.${group.role}`, roleAllowedInProject(group.role));
   const normalized = normalizeCandidates(draft);
   const dirty = !sameCandidates(normalized, group.candidates);
   const body = { role: group.role, reviewer: group.reviewer, scope, candidates: normalized };
   const submit = () =>
     void save(
-      () => client.POST('/api/agents/role', { body }),
+      (query) => client.POST('/api/agents/role', { params: { query }, body }),
       (data) => setDraft(updatedCandidates(data, group, normalized)),
     );
   return (
@@ -351,13 +356,15 @@ const ScheduleEditor = ({ client, setup, run, scope }: ScheduleEditorProps): Rea
   const canSave =
     (enabledChanged || timeChanged) &&
     formatted !== null &&
-    agentScopeRefusal(setup, scope, `schedules.runs.${run.run}`) === null;
+    agentScopeRefusal(setup.repo, scope, `schedules.runs.${run.run}`) === null;
   const submit = () => {
     if (formatted === null) return;
     const change: { enabled?: boolean; at?: string } = {};
     if (enabledChanged) change.enabled = enabled;
     if (timeChanged) change.at = formatted;
-    void save(() => client.POST('/api/agents/schedule', { body: scheduleBody(run.run, scope, change) }));
+    void save((query) =>
+      client.POST('/api/agents/schedule', { params: { query }, body: scheduleBody(run.run, scope, change) }),
+    );
   };
   return (
     <Paper withBorder radius="md" p="md" role="group" aria-labelledby={id}>
@@ -435,13 +442,7 @@ const AgentsEditor = ({ client, setup }: { client: Api; setup: AgentSetup }): Re
   return (
     <Stack gap="lg">
       <Text>{text('ui.agents.intro')}</Text>
-      <ScopePick
-        repo={setup.repo}
-        projectHere={setup.projectHere}
-        scope={scope}
-        pick={setScope}
-        label={text('ui.agents.scopes')}
-      />
+      <ScopePick repo={setup.repo} scope={scope} pick={setScope} label={text('ui.agents.scopes')} />
       <Section title={text('ui.agents.section', { section: 'roles' })}>
         <Stack gap="sm">
           {setup.roles.map((group) => (
@@ -466,8 +467,11 @@ const AgentsEditor = ({ client, setup }: { client: Api; setup: AgentSetup }): Re
  * Editable Agents tab: picks a config layer (user, local or project), edits each model role's ordered candidates
  * (agent, model and effort) and each scheduled run's state, day and time through `cedarloom config set`.
  */
-export const Agents = ({ client }: { client: Api }): ReactNode => (
-  <Load queryKey={['agents']} request={() => client.GET('/api/agents')}>
-    {(setup) => <AgentsEditor client={client} setup={setup} />}
-  </Load>
-);
+export const Agents = ({ client }: { client: Api }): ReactNode => {
+  const { key, query } = useConfigClone('agents');
+  return (
+    <Load queryKey={key} request={() => client.GET('/api/agents', { params: { query } })}>
+      {(setup) => <AgentsEditor client={client} setup={setup} />}
+    </Load>
+  );
+};

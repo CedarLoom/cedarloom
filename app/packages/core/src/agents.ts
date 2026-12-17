@@ -130,12 +130,12 @@ export const AutomationRun = z.strictObject({
 export type AutomationRun = z.infer<typeof AutomationRun>;
 
 /**
- * The Agents tab read: repo and top-folder availability for layer picking, known agents and CLI-reported models per
- * agent, each model role's ordered candidates, the derived verifier, and each scheduled run.
+ * The Agents tab read: the watched repository whose clone it ran in, which the local and project layers need, known
+ * agents and CLI-reported models per agent, each model role's ordered candidates, the derived verifier, and each scheduled
+ * run.
  */
 export const AgentSetup = z.strictObject({
   repo: z.string().nullable(),
-  projectHere: z.boolean(),
   agents: z.array(z.string()),
   knownModels: z.record(z.string(), z.array(z.string())),
   roles: z.array(RoleGroup),
@@ -233,8 +233,8 @@ const rolesOf = (models: ConfigShow['models']): RoleGroup[] => {
   ];
 };
 
-/** Maps `cedarloom config show --json` and `projectHere` into the Agents tab model. */
-export const agentSetupOf = (shown: ConfigShow, projectHere: boolean): AgentSetup => {
+/** Maps `cedarloom config show --json` into the Agents tab model. */
+export const agentSetupOf = (shown: ConfigShow): AgentSetup => {
   const roles = rolesOf(shown.models);
   const { agents, knownModels } = knownOf(shown, roles);
   const automations: AutomationRun[] = Object.entries(shown.schedules.runs).map(([run, { enabled, time, merges }]) => ({
@@ -247,7 +247,6 @@ export const agentSetupOf = (shown: ConfigShow, projectHere: boolean): AgentSetu
   }));
   return {
     repo: shown.repo,
-    projectHere,
     agents,
     knownModels,
     roles,
@@ -262,14 +261,13 @@ export const roleAllowedInProject = (role: ModelRoleName): boolean => PROJECT_MO
 
 /** Why a write to `scope` for `key` is refused here, or null when allowed. */
 export const agentScopeRefusal = (
-  { repo, projectHere }: { repo: string | null; projectHere: boolean },
+  repo: string | null,
   scope: ConfigScope,
   key: string,
   projectAllowed = true,
 ): Refusal | null => {
   let reason: string | null = null;
-  if (scope === 'local' && repo === null) reason = 'no_repo';
-  else if (scope === 'project' && !projectHere) reason = 'not_top';
+  if (scope !== 'user' && repo === null) reason = 'no_repo';
   else if (scope === 'project' && !projectAllowed) reason = 'schema';
   return reason === null ? null : { code: 'config.scope', params: { key, scope, reason, layer: null } };
 };

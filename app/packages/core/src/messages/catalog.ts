@@ -79,10 +79,6 @@ export const MESSAGE_IDS = [
   'plan.symlink',
   'plan.text-mismatch',
   'project.clone-unknown',
-  'project.clone-unused',
-  'project.git-unreadable',
-  'project.none',
-  'project.not-found',
   'project.path-unresolvable',
   'recovery.skipped',
   'server.listen-failed',
@@ -185,10 +181,6 @@ export interface MessagePlaceholders {
   'plan.symlink': 'path';
   'plan.text-mismatch': 'path';
   'project.clone-unknown': 'clone';
-  'project.clone-unused': 'clone';
-  'project.git-unreadable': 'path';
-  'project.none': 'cwd';
-  'project.not-found': 'cwd';
   'project.path-unresolvable': 'path';
   'recovery.skipped': 'change' | 'path';
   'server.listen-failed': 'error' | 'port';

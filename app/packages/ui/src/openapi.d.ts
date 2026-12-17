@@ -160,9 +160,9 @@ export interface paths {
     };
     get: {
       parameters: {
-        query?: {
-          /** @description Outside a Git working tree: the watched repository whose clone the request acts on, from GET /api/watcher/repos. */
-          clone?: string;
+        query: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone: string;
         };
         header?: never;
         path?: never;
@@ -216,9 +216,9 @@ export interface paths {
     };
     get: {
       parameters: {
-        query?: {
-          /** @description Outside a Git working tree: the watched repository whose clone the request acts on, from GET /api/watcher/repos. */
-          clone?: string;
+        query: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone: string;
         };
         header?: never;
         path: {
@@ -274,9 +274,9 @@ export interface paths {
     };
     get: {
       parameters: {
-        query?: {
-          /** @description Outside a Git working tree: the watched repository whose clone the request acts on, from GET /api/watcher/repos. */
-          clone?: string;
+        query: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone: string;
         };
         header?: never;
         path: {
@@ -332,9 +332,9 @@ export interface paths {
     };
     get: {
       parameters: {
-        query?: {
-          /** @description Outside a Git working tree: the watched repository whose clone the request acts on, from GET /api/watcher/repos. */
-          clone?: string;
+        query: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone: string;
         };
         header?: never;
         path: {
@@ -376,9 +376,9 @@ export interface paths {
     put?: never;
     post: {
       parameters: {
-        query?: {
-          /** @description Outside a Git working tree: the watched repository whose clone the request acts on, from GET /api/watcher/repos. */
-          clone?: string;
+        query: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone: string;
         };
         header?: never;
         path: {
@@ -438,9 +438,9 @@ export interface paths {
     put?: never;
     post: {
       parameters: {
-        query?: {
-          /** @description Outside a Git working tree: the watched repository whose clone the request acts on, from GET /api/watcher/repos. */
-          clone?: string;
+        query: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone: string;
         };
         header?: never;
         path?: never;
@@ -492,7 +492,10 @@ export interface paths {
     };
     get: {
       parameters: {
-        query?: never;
+        query?: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
         header?: never;
         path?: never;
         cookie?: never;
@@ -545,7 +548,10 @@ export interface paths {
     };
     get: {
       parameters: {
-        query?: never;
+        query?: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
         header?: never;
         path?: never;
         cookie?: never;
@@ -600,7 +606,10 @@ export interface paths {
     put?: never;
     post: {
       parameters: {
-        query?: never;
+        query?: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
         header?: never;
         path?: never;
         cookie?: never;
@@ -657,7 +666,10 @@ export interface paths {
     put?: never;
     post: {
       parameters: {
-        query?: never;
+        query?: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
         header?: never;
         path?: never;
         cookie?: never;
@@ -1405,6 +1417,59 @@ export interface paths {
           };
           content: {
             'application/json': components['schemas']['WatcherOverview'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/projects': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ProjectStates'];
           };
         };
         /** @description Default Response */
@@ -2813,7 +2878,9 @@ export interface paths {
     };
     get: {
       parameters: {
-        query?: never;
+        query: {
+          repo: string;
+        };
         header?: never;
         path?: never;
         cookie?: never;
@@ -2980,7 +3047,10 @@ export interface paths {
     };
     get: {
       parameters: {
-        query?: never;
+        query?: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
         header?: never;
         path?: never;
         cookie?: never;
@@ -3035,7 +3105,10 @@ export interface paths {
     put?: never;
     post: {
       parameters: {
-        query?: never;
+        query?: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
         header?: never;
         path?: never;
         cookie?: never;
@@ -3090,7 +3163,10 @@ export interface paths {
     };
     get: {
       parameters: {
-        query?: never;
+        query?: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
         header?: never;
         path?: never;
         cookie?: never;
@@ -3129,7 +3205,10 @@ export interface paths {
     put?: never;
     post: {
       parameters: {
-        query?: never;
+        query?: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
         header?: never;
         path?: never;
         cookie?: never;
@@ -3612,7 +3691,7 @@ export interface components {
     DoctorResultInput: {
       checks: {
         /** @enum {string} */
-        id: 'node' | 'project';
+        id: 'node';
         /** @enum {string} */
         status: 'pass' | 'warn' | 'fail';
       }[];
@@ -3693,10 +3772,6 @@ export interface components {
           | 'plan.symlink'
           | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.clone-unused'
-          | 'project.git-unreadable'
-          | 'project.none'
-          | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'server.listen-failed'
@@ -3750,7 +3825,7 @@ export interface components {
         undoes: string | null;
         undoneBy: string | null;
       }[];
-      repo: string | null;
+      repo: string;
     };
     ChangeInput: {
       id: string;
@@ -3963,10 +4038,6 @@ export interface components {
             | 'plan.symlink'
             | 'plan.text-mismatch'
             | 'project.clone-unknown'
-            | 'project.clone-unused'
-            | 'project.git-unreadable'
-            | 'project.none'
-            | 'project.not-found'
             | 'project.path-unresolvable'
             | 'recovery.skipped'
             | 'server.listen-failed'
@@ -4072,10 +4143,6 @@ export interface components {
           | 'plan.symlink'
           | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.clone-unused'
-          | 'project.git-unreadable'
-          | 'project.none'
-          | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'server.listen-failed'
@@ -4178,10 +4245,6 @@ export interface components {
           | 'plan.symlink'
           | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.clone-unused'
-          | 'project.git-unreadable'
-          | 'project.none'
-          | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'server.listen-failed'
@@ -4315,10 +4378,6 @@ export interface components {
           | 'plan.symlink'
           | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.clone-unused'
-          | 'project.git-unreadable'
-          | 'project.none'
-          | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'server.listen-failed'
@@ -4425,10 +4484,6 @@ export interface components {
           | 'plan.symlink'
           | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.clone-unused'
-          | 'project.git-unreadable'
-          | 'project.none'
-          | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'server.listen-failed'
@@ -4534,10 +4589,6 @@ export interface components {
         | 'plan.symlink'
         | 'plan.text-mismatch'
         | 'project.clone-unknown'
-        | 'project.clone-unused'
-        | 'project.git-unreadable'
-        | 'project.none'
-        | 'project.not-found'
         | 'project.path-unresolvable'
         | 'recovery.skipped'
         | 'server.listen-failed'
@@ -4640,10 +4691,6 @@ export interface components {
         | 'plan.symlink'
         | 'plan.text-mismatch'
         | 'project.clone-unknown'
-        | 'project.clone-unused'
-        | 'project.git-unreadable'
-        | 'project.none'
-        | 'project.not-found'
         | 'project.path-unresolvable'
         | 'recovery.skipped'
         | 'server.listen-failed'
@@ -4689,7 +4736,6 @@ export interface components {
     };
     AgentSetupInput: {
       repo: string | null;
-      projectHere: boolean;
       agents: string[];
       knownModels: {
         [key: string]: string[];
@@ -4845,10 +4891,6 @@ export interface components {
           | 'plan.symlink'
           | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.clone-unused'
-          | 'project.git-unreadable'
-          | 'project.none'
-          | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'server.listen-failed'
@@ -4890,7 +4932,7 @@ export interface components {
       repos: {
         repo: string;
         paused: boolean;
-        changes: boolean;
+        clone: string | null;
       }[];
       findings: {
         /** @enum {string} */
@@ -4969,10 +5011,123 @@ export interface components {
           | 'plan.symlink'
           | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.clone-unused'
-          | 'project.git-unreadable'
-          | 'project.none'
-          | 'project.not-found'
+          | 'project.path-unresolvable'
+          | 'recovery.skipped'
+          | 'server.listen-failed'
+          | 'server.port-in-use'
+          | 'session.cookie'
+          | 'session.csrf'
+          | 'session.host'
+          | 'session.origin'
+          | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
+          | 'store.locked'
+          | 'store.unreadable'
+          | 'store.version-unsupported'
+          | 'undo.backup-changed'
+          | 'undo.backup-missing'
+          | 'undo.file-changed'
+          | 'undo.replaced'
+          | 'undo.result-kept'
+          | 'undo.unsettled';
+        /** @enum {string} */
+        severity: 'error' | 'warning' | 'info';
+        params: {
+          [key: string]: string | number | boolean | null | string[];
+        };
+      }[];
+    };
+    ProjectStatesInput: {
+      projects: {
+        repo: string;
+        openIssues: number;
+        release: {
+          tag: string;
+          published: string | null;
+          /** Format: uri */
+          url: string;
+        } | null;
+        checks: ('SUCCESS' | 'FAILURE' | 'ERROR' | 'PENDING' | 'EXPECTED') | null;
+      }[];
+      findings: {
+        /** @enum {string} */
+        code:
+          | 'api.bad-fields'
+          | 'api.bad-request'
+          | 'api.internal'
+          | 'api.not-found'
+          | 'app.too-old'
+          | 'apply.backup-failed'
+          | 'apply.no-hard-links'
+          | 'apply.recovered'
+          | 'apply.unsettled'
+          | 'apply.write-mismatch'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
+          | 'attention.clear'
+          | 'attention.job-capped'
+          | 'attention.job-set-aside'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.task-gave-up'
+          | 'attention.usage-near'
+          | 'attention.verdict'
+          | 'attention.watcher-restarted'
+          | 'attention.watcher-stopped'
+          | 'bench.truncated'
+          | 'bench.unreadable'
+          | 'change.already-undone'
+          | 'change.not-found'
+          | 'cli.bad-value'
+          | 'cli.flag-conflict'
+          | 'cli.internal'
+          | 'cli.missing-argument'
+          | 'cli.surplus-argument'
+          | 'cli.too-old'
+          | 'cli.unknown-flag'
+          | 'command.failed'
+          | 'command.missing'
+          | 'command.partial'
+          | 'command.shape'
+          | 'command.stopped'
+          | 'command.unreadable'
+          | 'config.feature'
+          | 'config.refused'
+          | 'config.scope'
+          | 'extension.action-size'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
+          | 'extension.catalog-unknown'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
+          | 'extension.data'
+          | 'extension.id-mismatch'
+          | 'extension.id-mismatch-kept'
+          | 'extension.installed'
+          | 'extension.kind'
+          | 'extension.not-installed'
+          | 'extension.setting-unknown'
+          | 'extension.unapproved'
+          | 'extension.unknown'
+          | 'node.version-unsupported'
+          | 'plan.file-changed'
+          | 'plan.folder-denied'
+          | 'plan.name-not-portable'
+          | 'plan.name-too-long'
+          | 'plan.not-text'
+          | 'plan.path-nested'
+          | 'plan.path-outside-roots'
+          | 'plan.path-through-file'
+          | 'plan.spelling-clash'
+          | 'plan.stale'
+          | 'plan.symlink'
+          | 'plan.text-mismatch'
+          | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'server.listen-failed'
@@ -5221,10 +5376,6 @@ export interface components {
           | 'plan.symlink'
           | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.clone-unused'
-          | 'project.git-unreadable'
-          | 'project.none'
-          | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'server.listen-failed'
@@ -5341,10 +5492,6 @@ export interface components {
           | 'plan.symlink'
           | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.clone-unused'
-          | 'project.git-unreadable'
-          | 'project.none'
-          | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'server.listen-failed'
@@ -5922,10 +6069,6 @@ export interface components {
           | 'plan.symlink'
           | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.clone-unused'
-          | 'project.git-unreadable'
-          | 'project.none'
-          | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'server.listen-failed'
@@ -6043,10 +6186,6 @@ export interface components {
           | 'plan.symlink'
           | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.clone-unused'
-          | 'project.git-unreadable'
-          | 'project.none'
-          | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'server.listen-failed'
@@ -6117,7 +6256,6 @@ export interface components {
         [key: string]: 'default' | 'user' | 'local' | 'project';
       };
       repo: string | null;
-      projectHere: boolean;
     };
     SettingSetInput: {
       path: string[];
@@ -6221,10 +6359,6 @@ export interface components {
           | 'plan.symlink'
           | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.clone-unused'
-          | 'project.git-unreadable'
-          | 'project.none'
-          | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'server.listen-failed'
@@ -6700,7 +6834,7 @@ export interface components {
     DoctorResult: {
       checks: {
         /** @enum {string} */
-        id: 'node' | 'project';
+        id: 'node';
         /** @enum {string} */
         status: 'pass' | 'warn' | 'fail';
       }[];
@@ -6781,10 +6915,6 @@ export interface components {
           | 'plan.symlink'
           | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.clone-unused'
-          | 'project.git-unreadable'
-          | 'project.none'
-          | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'server.listen-failed'
@@ -6838,7 +6968,7 @@ export interface components {
         undoes: string | null;
         undoneBy: string | null;
       }[];
-      repo: string | null;
+      repo: string;
     };
     Change: {
       id: string;
@@ -7051,10 +7181,6 @@ export interface components {
             | 'plan.symlink'
             | 'plan.text-mismatch'
             | 'project.clone-unknown'
-            | 'project.clone-unused'
-            | 'project.git-unreadable'
-            | 'project.none'
-            | 'project.not-found'
             | 'project.path-unresolvable'
             | 'recovery.skipped'
             | 'server.listen-failed'
@@ -7160,10 +7286,6 @@ export interface components {
           | 'plan.symlink'
           | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.clone-unused'
-          | 'project.git-unreadable'
-          | 'project.none'
-          | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'server.listen-failed'
@@ -7266,10 +7388,6 @@ export interface components {
           | 'plan.symlink'
           | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.clone-unused'
-          | 'project.git-unreadable'
-          | 'project.none'
-          | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'server.listen-failed'
@@ -7403,10 +7521,6 @@ export interface components {
           | 'plan.symlink'
           | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.clone-unused'
-          | 'project.git-unreadable'
-          | 'project.none'
-          | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'server.listen-failed'
@@ -7513,10 +7627,6 @@ export interface components {
           | 'plan.symlink'
           | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.clone-unused'
-          | 'project.git-unreadable'
-          | 'project.none'
-          | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'server.listen-failed'
@@ -7622,10 +7732,6 @@ export interface components {
         | 'plan.symlink'
         | 'plan.text-mismatch'
         | 'project.clone-unknown'
-        | 'project.clone-unused'
-        | 'project.git-unreadable'
-        | 'project.none'
-        | 'project.not-found'
         | 'project.path-unresolvable'
         | 'recovery.skipped'
         | 'server.listen-failed'
@@ -7728,10 +7834,6 @@ export interface components {
         | 'plan.symlink'
         | 'plan.text-mismatch'
         | 'project.clone-unknown'
-        | 'project.clone-unused'
-        | 'project.git-unreadable'
-        | 'project.none'
-        | 'project.not-found'
         | 'project.path-unresolvable'
         | 'recovery.skipped'
         | 'server.listen-failed'
@@ -7777,7 +7879,6 @@ export interface components {
     };
     AgentSetup: {
       repo: string | null;
-      projectHere: boolean;
       agents: string[];
       knownModels: {
         [key: string]: string[];
@@ -7933,10 +8034,6 @@ export interface components {
           | 'plan.symlink'
           | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.clone-unused'
-          | 'project.git-unreadable'
-          | 'project.none'
-          | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'server.listen-failed'
@@ -7978,7 +8075,7 @@ export interface components {
       repos: {
         repo: string;
         paused: boolean;
-        changes: boolean;
+        clone: string | null;
       }[];
       findings: {
         /** @enum {string} */
@@ -8057,10 +8154,123 @@ export interface components {
           | 'plan.symlink'
           | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.clone-unused'
-          | 'project.git-unreadable'
-          | 'project.none'
-          | 'project.not-found'
+          | 'project.path-unresolvable'
+          | 'recovery.skipped'
+          | 'server.listen-failed'
+          | 'server.port-in-use'
+          | 'session.cookie'
+          | 'session.csrf'
+          | 'session.host'
+          | 'session.origin'
+          | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
+          | 'store.locked'
+          | 'store.unreadable'
+          | 'store.version-unsupported'
+          | 'undo.backup-changed'
+          | 'undo.backup-missing'
+          | 'undo.file-changed'
+          | 'undo.replaced'
+          | 'undo.result-kept'
+          | 'undo.unsettled';
+        /** @enum {string} */
+        severity: 'error' | 'warning' | 'info';
+        params: {
+          [key: string]: string | number | boolean | null | string[];
+        };
+      }[];
+    };
+    ProjectStates: {
+      projects: {
+        repo: string;
+        openIssues: number;
+        release: {
+          tag: string;
+          published: string | null;
+          /** Format: uri */
+          url: string;
+        } | null;
+        checks: ('SUCCESS' | 'FAILURE' | 'ERROR' | 'PENDING' | 'EXPECTED') | null;
+      }[];
+      findings: {
+        /** @enum {string} */
+        code:
+          | 'api.bad-fields'
+          | 'api.bad-request'
+          | 'api.internal'
+          | 'api.not-found'
+          | 'app.too-old'
+          | 'apply.backup-failed'
+          | 'apply.no-hard-links'
+          | 'apply.recovered'
+          | 'apply.unsettled'
+          | 'apply.write-mismatch'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
+          | 'attention.clear'
+          | 'attention.job-capped'
+          | 'attention.job-set-aside'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.task-gave-up'
+          | 'attention.usage-near'
+          | 'attention.verdict'
+          | 'attention.watcher-restarted'
+          | 'attention.watcher-stopped'
+          | 'bench.truncated'
+          | 'bench.unreadable'
+          | 'change.already-undone'
+          | 'change.not-found'
+          | 'cli.bad-value'
+          | 'cli.flag-conflict'
+          | 'cli.internal'
+          | 'cli.missing-argument'
+          | 'cli.surplus-argument'
+          | 'cli.too-old'
+          | 'cli.unknown-flag'
+          | 'command.failed'
+          | 'command.missing'
+          | 'command.partial'
+          | 'command.shape'
+          | 'command.stopped'
+          | 'command.unreadable'
+          | 'config.feature'
+          | 'config.refused'
+          | 'config.scope'
+          | 'extension.action-size'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
+          | 'extension.catalog-unknown'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
+          | 'extension.data'
+          | 'extension.id-mismatch'
+          | 'extension.id-mismatch-kept'
+          | 'extension.installed'
+          | 'extension.kind'
+          | 'extension.not-installed'
+          | 'extension.setting-unknown'
+          | 'extension.unapproved'
+          | 'extension.unknown'
+          | 'node.version-unsupported'
+          | 'plan.file-changed'
+          | 'plan.folder-denied'
+          | 'plan.name-not-portable'
+          | 'plan.name-too-long'
+          | 'plan.not-text'
+          | 'plan.path-nested'
+          | 'plan.path-outside-roots'
+          | 'plan.path-through-file'
+          | 'plan.spelling-clash'
+          | 'plan.stale'
+          | 'plan.symlink'
+          | 'plan.text-mismatch'
+          | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'server.listen-failed'
@@ -8309,10 +8519,6 @@ export interface components {
           | 'plan.symlink'
           | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.clone-unused'
-          | 'project.git-unreadable'
-          | 'project.none'
-          | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'server.listen-failed'
@@ -8429,10 +8635,6 @@ export interface components {
           | 'plan.symlink'
           | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.clone-unused'
-          | 'project.git-unreadable'
-          | 'project.none'
-          | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'server.listen-failed'
@@ -9010,10 +9212,6 @@ export interface components {
           | 'plan.symlink'
           | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.clone-unused'
-          | 'project.git-unreadable'
-          | 'project.none'
-          | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'server.listen-failed'
@@ -9131,10 +9329,6 @@ export interface components {
           | 'plan.symlink'
           | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.clone-unused'
-          | 'project.git-unreadable'
-          | 'project.none'
-          | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'server.listen-failed'
@@ -9211,7 +9405,6 @@ export interface components {
         [key: string]: 'default' | 'user' | 'local' | 'project';
       };
       repo: string | null;
-      projectHere: boolean;
     };
     SettingSet: {
       path: string[];
@@ -9315,10 +9508,6 @@ export interface components {
           | 'plan.symlink'
           | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.clone-unused'
-          | 'project.git-unreadable'
-          | 'project.none'
-          | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'server.listen-failed'

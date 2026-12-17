@@ -117,7 +117,12 @@ const AddForm = ({ client, issue, listed, add, busy }: Form): ReactNode => {
 export const AddToBench = ({ client, issue }: { client: Api; issue: string }): ReactNode => {
   const [open, setOpen] = useState(false);
   const { sent, send } = useSent();
-  const suites = useAnswer(['bench-suites'], open ? () => client.GET('/api/bench/suites') : null);
+  // The suites of the user and of the clone of the issue's repository, whose suite folder the project scope is.
+  const repo = issue.slice(0, issue.indexOf('#'));
+  const suites = useAnswer(
+    ['bench-suites', repo],
+    open ? () => client.GET('/api/bench/suites', { params: { query: { repo } } }) : null,
+  );
   // The suites and the candidate are read anew each time the form opens, so a suite the add made shows.
   const add = async (suite: string, scope: BenchScope): Promise<void> => {
     const added = await send(

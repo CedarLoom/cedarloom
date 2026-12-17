@@ -94,14 +94,42 @@ export const NeedsOwner = z.strictObject({
 export type NeedsOwner = z.infer<typeof NeedsOwner>;
 
 /**
- * The repositories the watcher polls, which `cedarloom pause` and `resume` act on, whether each is paused and whether
- * Changes can show its clone's changes; a warning when an owner's repositories could not be listed.
+ * The repositories the watcher polls, which `cedarloom pause` and `resume` act on, whether each is paused and the real
+ * path of its clone, the top folder of a Git working tree where Changes and Settings act, null without one; a warning
+ * when an owner's repositories could not be listed.
  */
 export const WatchedRepos = z.strictObject({
-  repos: z.array(z.strictObject({ repo: RepoName, paused: z.boolean(), changes: z.boolean() })),
+  repos: z.array(z.strictObject({ repo: RepoName, paused: z.boolean(), clone: z.string().nullable() })),
   findings: z.array(Finding),
 });
 export type WatchedRepos = z.infer<typeof WatchedRepos>;
+
+/** The state GitHub rolls up of the checks of a commit. */
+export const CheckState = z.enum(['SUCCESS', 'FAILURE', 'ERROR', 'PENDING', 'EXPECTED']);
+
+/**
+ * What GitHub tells of each watched repository that the watcher does not record: its open issues, its latest release and
+ * the checks of its default branch's last commit, null where it has none; a warning when GitHub, or the watch list, answered
+ * only in part.
+ */
+export const ProjectStates = z.strictObject({
+  projects: z.array(
+    z.strictObject({
+      repo: RepoName,
+      openIssues: z.int().nonnegative(),
+      release: z
+        .strictObject({
+          tag: z.string(),
+          published: z.iso.datetime().nullable(),
+          url: z.url({ protocol: /^https$/ }),
+        })
+        .nullable(),
+      checks: CheckState.nullable(),
+    }),
+  ),
+  findings: z.array(Finding),
+});
+export type ProjectStates = z.infer<typeof ProjectStates>;
 
 /** What a watcher command printed. */
 export const CommandOutput = z.strictObject({ output: z.string() });
@@ -822,8 +850,8 @@ const FeatureStateSchema = z.strictObject({
 });
 
 /**
- * Each feature switch cedarloom knows, with its state, the path of the user config and the repository here, whose local
- * config `--scope local` writes (null outside one).
+ * Each feature switch cedarloom knows, with its state, the path of the user config and the watched repository whose clone
+ * the read ran in, whose local and project configs `--scope local` and `--scope project` write (null without one).
  */
 export const FeatureStates = z.strictObject({
   user: z.string(),
@@ -876,7 +904,7 @@ const loaderReason = (feature: string, { model }: FeatureState, scope: ConfigSco
 /**
  * Why a feature may not change to `on` in a scope, or null, as cedarloom's loader rules: a project config, which a merged pull
  * request can change, only turns a feature on and never sets one that calls a model; kaizen only in the user config; a layer
- * over the scope sets it; a local config needs a repository here.
+ * over the scope sets it; a local or project config needs a repository.
  */
 export const scopeRefusal = (
   { repo, features }: FeatureStates,
@@ -891,7 +919,7 @@ export const scopeRefusal = (
   const reason =
     loaderReason(feature, state, scope, on) ??
     (ConfigLayer.options.indexOf(layer) > ConfigLayer.options.indexOf(scope) ? 'overridden' : null) ??
-    (scope === 'local' && repo === null ? 'no_repo' : null);
+    (scope !== 'user' && repo === null ? 'no_repo' : null);
   return reason === null
     ? null
     : { code: 'config.scope', params: { key: `features.${feature}`, scope, reason, layer } };

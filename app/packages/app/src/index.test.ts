@@ -1,5 +1,5 @@
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { closeOnSignal, run } from './index.ts';
@@ -36,11 +36,11 @@ describe('closeOnSignal', () => {
 });
 
 describe('run', () => {
-  it('places the page and the store of a relative CEDARLOOM_STATE_DIR under the same project root', () => {
+  it('places the page of a relative CEDARLOOM_STATE_DIR under the home folder and the store of a clone under its root', () => {
     const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'cedarloom-app-')));
     folders.push(root);
     vi.stubEnv('CEDARLOOM_STATE_DIR', 'state');
     run({ version: '0.0.0', engines: { node: '>=26' } });
-    expect([given.stateDir(root), dirname(given.storeDir(root))]).toEqual([join(root, 'state'), join(root, 'state')]);
+    expect([given.stateDir, dirname(given.storeDir(root))]).toEqual([join(homedir(), 'state'), join(root, 'state')]);
   });
 });

@@ -11,10 +11,11 @@ const SHOTS: { name: string; path: string; open?: (page: Page) => Promise<void> 
   { name: 'inbox', path: '/inbox' },
   { name: 'board', path: '/board' },
   { name: 'board-filtered', path: `/board?repo=${SHOWN.repo}` },
-  { name: 'changes', path: '/changes' },
+  { name: 'projects', path: '/projects' },
+  { name: 'changes', path: `/changes?clone=${SHOWN.app}` },
   {
     name: 'change',
-    path: `/changes/${SHOWN.change}`,
+    path: `/changes/${SHOWN.change}?clone=${SHOWN.app}`,
     // A change opened by URL focuses its list link; the screenshot shows the view at rest.
     open: (page) => page.getByRole('link', { name: 'All changes' }).blur(),
   },
@@ -31,7 +32,7 @@ const SHOTS: { name: string; path: string; open?: (page: Page) => Promise<void> 
   { name: 'logs', path: '/health?tab=logs' },
   { name: 'kaizen', path: '/kaizen' },
   { name: 'mishaps', path: '/kaizen?tab=mishaps' },
-  { name: 'settings', path: '/settings' },
+  { name: 'settings', path: `/settings?clone=${SHOWN.app}` },
 ];
 const SCHEMES = ['light', 'dark'] as const;
 

@@ -360,7 +360,7 @@
       "Noch keine Änderungen. Eine Änderung ist eine aufgezeichnete Bearbeitung, die CedarLoom an Dateien unter .claude/ oder .cedarloom/workflows/ dieses Projekts vorgenommen hat und die Sie hier rückgängig machen können; die Arbeit des Watchers an Issues und Pull Requests ist keine. CedarLoom zeichnet eine auf, wenn es einen Workflow hinzufügt, bearbeitet, erzeugt, aus- oder einschaltet oder seinen Bot installiert, sichert oder wiederherstellt."
     ],
     "ui.changes.no-clones": [
-      "Kein beobachtetes Repository hat einen Klon, in dem der Watcher arbeitet, im obersten Ordner eines Git-Arbeitsverzeichnisses. cedarloom watch list nennt jeden Klon; starten Sie cedarloom-app in einem Projektordner, um die Änderungen dieses Projekts zu sehen."
+      "Kein beobachtetes Repository hat einen Klon, in dem der Watcher arbeitet, im obersten Ordner eines Git-Arbeitsverzeichnisses. cedarloom watch list nennt jeden Klon."
     ],
     "ui.chart.week": ["Woche ab ", ["week"]],
     "ui.checks": [
@@ -523,6 +523,14 @@
           "part": ["Anteil"],
           "error_rate": ["Fehlerrate"],
           "date": ["Datum"],
+          "owner_pulls": ["Für Sie"],
+          "ready_pulls": ["Bereit zum Mergen"],
+          "open_issues": ["Offene Issues"],
+          "ready_issues": ["Bereite Issues"],
+          "main": ["Prüfungen auf main"],
+          "release": ["Letztes Release"],
+          "tokens_7d": ["Tokens, 7 Tage"],
+          "links": ["Öffnen"],
           "other": [["column"]]
         }
       ]
@@ -769,7 +777,7 @@
         }
       ]
     ],
-    "ui.doctor.check": [["id", "select", { "node": ["Node.js"], "project": ["Projekt"], "other": [["id"]] }]],
+    "ui.doctor.check": [["id", "select", { "node": ["Node.js"], "other": [["id"]] }]],
     "ui.doctor.plugin": ["CedarLoom gibt es als Plugin cedarloom für Claude Code, Codex, Antigravity und OpenCode:"],
     "ui.doctor.status": [
       [
@@ -1664,6 +1672,16 @@
     "ui.priority": [
       ["priority", "select", { "high": ["Hoch"], "normal": ["Normal"], "low": ["Niedrig"], "other": [["priority"]] }]
     ],
+    "ui.projects.empty": ["Der Watcher beobachtet noch kein Repository."],
+    "ui.projects.link": [
+      [
+        "view",
+        "select",
+        { "changes": ["Änderungen"], "board": ["Board"], "settings": ["Einstellungen"], "other": [["view"]] }
+      ],
+      " von ",
+      ["repo"]
+    ],
     "ui.queue.all": [["filter", "select", { "repo": ["Alle Repositorys"], "other": ["Alle Status"] }]],
     "ui.queue.empty": ["Keine Einträge passen zu den Filtern."],
     "ui.queue.filter": [["filter", "select", { "repo": ["Repository"], "other": ["Status"] }]],
@@ -1862,6 +1880,8 @@
       ]
     ],
     "ui.settings.ask.label": ["Die Änderung bestätigen"],
+    "ui.settings.clone": ["Repository"],
+    "ui.settings.clone-none": ["Keines, nur die Benutzerkonfiguration"],
     "ui.settings.confirm": ["Änderung ausführen"],
     "ui.settings.confirm-off": [
       ["feature"],
@@ -1996,18 +2016,7 @@
       ]
     ],
     "ui.settings.unavailable": [
-      [
-        "reason",
-        "select",
-        {
-          "no_repo": [
-            "Die App läuft außerhalb eines Repositorys mit origin, also gibt es keinen Eintrag des Repositorys hier."
-          ],
-          "other": [
-            "Die App läuft außerhalb des obersten Ordners des Repositorys, in dem seine cedarloom.json liegt. Starten Sie sie dort, um sie zu ändern."
-          ]
-        }
-      ]
+      "Die lokale und die Projektkonfiguration gehören zu einem beobachteten Repository: Wählen Sie eines mit Klon."
     ],
     "ui.shortcuts.command": [
       [
@@ -2367,6 +2376,7 @@
         "select",
         {
           "changes": ["Änderungen"],
+          "projects": ["Projekte"],
           "steps": ["Ihre Schritte"],
           "board": ["Board"],
           "inbox": ["Eingang"],

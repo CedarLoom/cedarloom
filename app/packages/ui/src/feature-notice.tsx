@@ -10,6 +10,7 @@ import { Box, Button, Code, Group, Paper, Radio, Stack, Text, Title } from '@man
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
+import { configKey, useConfigClone } from './config-clone.ts';
 import { WithFindings } from './findings.tsx';
 import { dataOf, Failed, focused, type Received, received, refusalText, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
@@ -101,12 +102,13 @@ const Confirm = ({
 // features shown, and with them the refusal of a switch.
 const useReread = (client: Api) => {
   const queries = useQueryClient();
+  const { key, query } = useConfigClone('features');
   return async (): Promise<void> => {
-    await queries.cancelQueries({ queryKey: ['features'] });
-    const since = queries.getQueryState(['features'])?.dataUpdatedAt;
-    const answer = await client.GET('/api/features');
-    if (answer.data !== undefined && queries.getQueryState(['features'])?.dataUpdatedAt === since)
-      queries.setQueryData<Received<FeatureStates>>(['features'], received(answer));
+    await queries.cancelQueries({ queryKey: key });
+    const since = queries.getQueryState(key)?.dataUpdatedAt;
+    const answer = await client.GET('/api/features', { params: { query } });
+    if (answer.data !== undefined && queries.getQueryState(key)?.dataUpdatedAt === since)
+      queries.setQueryData<Received<FeatureStates>>(key, received(answer));
   };
 };
 
@@ -117,17 +119,21 @@ const useReread = (client: Api) => {
 export const useFeatureSwitch = (client: Api) => {
   const queries = useQueryClient();
   const reread = useReread(client);
+  const { key, query } = useConfigClone('features');
   return async (
     feature: string,
     scope: ConfigScope,
     on: boolean,
   ): Promise<{ ok: true; data: FeatureSwitched } | { ok: false; message: string }> => {
     try {
-      const { data, error, response } = await client.POST('/api/features/switch', { body: { feature, scope, on } });
+      const { data, error, response } = await client.POST('/api/features/switch', {
+        params: { query },
+        body: { feature, scope, on },
+      });
       if (data === undefined) return { ok: false, message: refusalText(error) };
       // A read that started before the change would answer with the features before it.
-      await queries.cancelQueries({ queryKey: ['features'] });
-      queries.setQueryData<Received<FeatureStates>>(['features'], { answer: { data, response }, kept: null });
+      await queries.cancelQueries({ queryKey: key });
+      queries.setQueryData<Received<FeatureStates>>(key, { answer: { data, response }, kept: null });
       return { ok: true, data };
     } catch (error) {
       reportError(error);
@@ -259,7 +265,7 @@ export const FeatureGate = ({
   feature: ShownFeature;
   children: ReactNode;
 }): ReactNode => {
-  const asked = useAnswer(['features'], () => client.GET('/api/features'));
+  const asked = useAnswer(configKey('features', undefined), () => client.GET('/api/features'));
   const { answered } = asked;
   const missing = answered !== null && answered !== 'unreachable' && answered.answer.error?.code === 'command.missing';
   const off = dataOf(answered)?.features[feature]?.on === false;

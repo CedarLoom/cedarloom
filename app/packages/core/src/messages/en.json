@@ -219,13 +219,8 @@
           "on_only": ["a project config only turns a feature on, never off"],
           "user_only": ["only the user config sets it"],
           "overridden": ["your ", ["layer"], " config sets it and overrides that one"],
-          "no_repo": [
-            "the local config is the user config's entry of the repository here, and the app runs outside a repository with an origin"
-          ],
+          "no_repo": ["the local and project configs belong to a watched repository, and none with a clone is picked"],
           "schema": ["cedarloom's config schema does not allow it there"],
-          "not_top": [
-            "the project config is the cedarloom.json of the repository's top folder, and the app runs in another folder; start it there"
-          ],
           "other": [["reason"]]
         }
       ]
@@ -397,24 +392,6 @@
     "project.clone-unknown": [
       ["clone"],
       " is no watched repository whose clone the watcher works in, at the top folder of a Git working tree. Check cedarloom watch list."
-    ],
-    "project.clone-unused": [
-      "cedarloom-app started inside a Git repository and shows only its changes, not those of ",
-      ["clone"],
-      ". Start it outside a repository to pick a watched clone."
-    ],
-    "project.git-unreadable": [
-      ["path"],
-      " is neither a folder nor a file that starts with \"gitdir: \", or it cannot be read, so CedarLoom cannot tell which project this folder is in. Nothing was changed."
-    ],
-    "project.none": [
-      "Changes belong to a project, and cedarloom-app started in ",
-      ["cwd"],
-      ", which is not inside a Git repository. Start it in your project folder to see that project's changes."
-    ],
-    "project.not-found": [
-      ["cwd"],
-      " is not inside the working tree of a Git repository. Run CedarLoom from your project folder."
     ],
     "project.path-unresolvable": [
       "The real path of ",

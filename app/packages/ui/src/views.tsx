@@ -20,6 +20,7 @@ import {
   Cog,
   Coins,
   FlaskConical,
+  FolderGit2,
   Gauge,
   HeartPulse,
   History,
@@ -64,6 +65,7 @@ import { ThemeSwitch, useThemeToggle } from './theme-switch.tsx';
 import { BrandMark } from './brand-mark.tsx';
 import {
   benchSearch,
+  type ChangesSearch,
   type ChoicesSearch,
   changesSearch,
   choicesSearch,
@@ -86,6 +88,7 @@ const VIEWS = [
   { to: '/', view: 'home', group: 'work', filtered: true, icon: <House size={16} aria-hidden /> },
   { to: '/inbox', view: 'inbox', group: 'work', filtered: true, icon: <Inbox size={16} aria-hidden /> },
   { to: '/board', view: 'board', group: 'work', filtered: true, icon: <SquareKanban size={16} aria-hidden /> },
+  { to: '/projects', view: 'projects', group: 'work', filtered: true, icon: <FolderGit2 size={16} aria-hidden /> },
   { to: '/changes', view: 'changes', group: 'work', filtered: true, icon: <History size={16} aria-hidden /> },
   { to: '/tasks', view: 'tasks', group: 'work', filtered: true, icon: <Gauge size={16} aria-hidden /> },
   { to: '/cost', view: 'cost', group: 'work', filtered: true, icon: <Coins size={16} aria-hidden /> },
@@ -673,6 +676,11 @@ const routeTree = root.addChildren([
       createLazyRoute('/kaizen')({ component: () => <Kaizen client={useClient()} watched={useWatched()} /> }),
     ),
   ),
+  createRoute({ getParentRoute: () => root, path: '/projects' }).lazy(() =>
+    import('./projects.tsx').then(({ Projects }) =>
+      createLazyRoute('/projects')({ component: () => <Projects client={useClient()} watched={useWatched()} /> }),
+    ),
+  ),
   createRoute({ getParentRoute: () => root, path: '/changes', validateSearch: changesSearch }).lazy(() =>
     import('./changes.tsx').then(({ Changes }) => {
       const route = createLazyRoute('/changes')({
@@ -684,14 +692,21 @@ const routeTree = root.addChildren([
       return route;
     }),
   ),
-  // A change keeps the clone it was picked from, so its way back returns to that clone's list.
-  createRoute({ getParentRoute: () => root, path: '/changes/$id', validateSearch: changesSearch }).lazy(() =>
+  // A change keeps the clone it was picked from, so its way back returns to that clone's list; without one, the clones.
+  createRoute({
+    getParentRoute: () => root,
+    path: '/changes/$id',
+    validateSearch: changesSearch,
+    beforeLoad: ({ search }) => {
+      if (search.clone === undefined) throw redirect({ to: '/changes', replace: true });
+    },
+  }).lazy(() =>
     import('./changes.tsx').then(({ Change }) => {
       const route = createLazyRoute('/changes/$id')({
         component: () => {
           const { id } = route.useParams();
-          const { clone } = route.useSearch();
-          return <Change key={`${clone ?? ''}/${id}`} client={useClient()} id={id} clone={clone} />;
+          const { clone = '' } = route.useSearch();
+          return <Change key={`${clone}/${id}`} client={useClient()} id={id} clone={clone} />;
         },
       });
       return route;
@@ -712,26 +727,27 @@ const routeTree = root.addChildren([
     }),
   ),
   // Its tabs but the first as ?tab=features, agents, config or shortcuts, where /features, /agents, /config and /shortcuts
-  // lead.
+  // lead; the watched repository whose clone's configs it shows as ?clone=owner/repo.
   createRoute({
     getParentRoute: () => root,
     path: '/settings',
     // ?key=<path> opens All settings filtered to that key, as the command palette does.
-    validateSearch: (search: Record<string, unknown>): { tab?: SettingsTab; key?: string | undefined } => ({
+    validateSearch: (
+      search: Record<string, unknown>,
+    ): { tab?: SettingsTab; key?: string | undefined } & ChangesSearch => ({
       tab: isSettingsTab(search['tab']) ? search['tab'] : undefined,
       key: typeof search['key'] === 'string' && search['key'] !== '' ? search['key'] : undefined,
+      ...changesSearch(search),
     }),
   }).lazy(() =>
     import('./settings.tsx').then(({ Settings }) => {
       const route = createLazyRoute('/settings')({
-        component: () => (
-          <Settings
-            client={useClient()}
-            watched={useWatched()}
-            tab={route.useSearch({ select: ({ tab }) => tab })}
-            field={route.useSearch({ select: ({ key }) => key })}
-          />
-        ),
+        component: () => {
+          const { tab, clone, key } = route.useSearch();
+          return (
+            <Settings key={clone} client={useClient()} watched={useWatched()} tab={tab} clone={clone} field={key} />
+          );
+        },
       });
       return route;
     }),

@@ -9,7 +9,8 @@ The sidebar holds ten views in three groups. Below `48em` a top bar opens them i
 - **Work**
   - **Home**: what waits for the owner first, then tiles, the watcher's health, work in progress, open and merged pull requests, and held and next starts.
   - **Board**: tabs Board (Ready in start order with held starts below, In progress, Review and Done), Queue (what the watcher starts next) and Owner steps.
-  - **Changes**: the project's changes, newest first, each with its operations and its undo.
+  - **Projects**: every watched repository under its organization, with its clone, workers, pull requests, issues, main's checks, last release and tokens of the last 7 days, and links to its Changes, Board and Settings.
+  - **Changes**: the changes of a watched repository's clone, newest first, each with its operations and its undo.
   - **Tasks**: key numbers and weekly trends of the watcher's tasks, with a table view.
   - **Cost**: tabs Cost (tokens per merged change over a window) and Usage report.
   - **Flow**: time from claim to merge, owner touches, pull requests and jobs per day.

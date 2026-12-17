@@ -13,12 +13,14 @@ import {
   MishapLog,
   OwnerAskBypass,
   OwnerStepsResult,
+  ProjectStates,
   Change,
   ChangeDiff,
   ChangeList,
   RubricScores,
   SettingsRead,
   SetupChecks,
+  WatchedRepos,
   StartQueueResult,
   TaskList,
   UndoPreview,
@@ -1174,10 +1176,7 @@ const mishaps = {
 export const ANSWERS: Record<string, unknown> = {
   'GET /api/session': { csrf: 'showcase' },
   'GET /api/doctor': DoctorResult.parse({
-    checks: [
-      { id: 'node', status: 'pass' },
-      { id: 'project', status: 'pass' },
-    ],
+    checks: [{ id: 'node', status: 'pass' }],
     findings: [],
   }),
   'GET /api/overview': WatcherOverviewResult.parse(overview),
@@ -1244,7 +1243,50 @@ export const ANSWERS: Record<string, unknown> = {
     hidden: { user: ['notify.ntfy'], local: [], project: [] },
     sources: { merge: 'user', mode: 'user', maxWorkers: 'user', workerPermissionMode: 'user' },
     repo: APP,
-    projectHere: true,
+  }),
+  'GET /api/watcher/repos': WatchedRepos.parse({
+    repos: [FIELD, TIDE, APP, CLI].map((repo) => ({
+      repo,
+      paused: false,
+      clone: repo === CLI ? null : `/home/owner/src/${repo.split('/')[1]}`,
+    })),
+    findings: [],
+  }),
+  'GET /api/projects': ProjectStates.parse({
+    projects: [
+      { repo: FIELD, openIssues: 7, release: null, checks: 'SUCCESS' },
+      {
+        repo: TIDE,
+        openIssues: 23,
+        release: {
+          tag: 'v3.8.0',
+          published: '2026-12-09T16:05:00Z',
+          url: `https://github.com/${TIDE}/releases/tag/v3.8.0`,
+        },
+        checks: 'FAILURE',
+      },
+      {
+        repo: APP,
+        openIssues: 14,
+        release: {
+          tag: 'v2.1.4',
+          published: '2026-12-02T10:40:00Z',
+          url: `https://github.com/${APP}/releases/tag/v2.1.4`,
+        },
+        checks: 'PENDING',
+      },
+      {
+        repo: CLI,
+        openIssues: 3,
+        release: {
+          tag: 'v0.9.2',
+          published: '2026-11-21T08:15:00Z',
+          url: `https://github.com/${CLI}/releases/tag/v0.9.2`,
+        },
+        checks: 'SUCCESS',
+      },
+    ],
+    findings: [],
   }),
   'GET /api/changes': ChangeList.parse({ changes, repo: APP }),
   [`GET /api/changes/${CHANGE}`]: Change.parse(change),
@@ -1253,4 +1295,4 @@ export const ANSWERS: Record<string, unknown> = {
 };
 
 /** The task the task screenshot opens, and the change the change screenshot opens. */
-export const SHOWN = { task: `${TIDE}#101`, change: CHANGE, repo: TIDE };
+export const SHOWN = { task: `${TIDE}#101`, change: CHANGE, repo: TIDE, app: APP };

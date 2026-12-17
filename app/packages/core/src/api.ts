@@ -8,7 +8,7 @@ import { RepoName } from './cedarloom.ts';
 export const DoctorReport = z.strictObject({
   checks: z.array(
     z.strictObject({
-      id: z.enum(['node', 'project']),
+      id: z.enum(['node']),
       status: z.enum(['pass', 'warn', 'fail']),
     }),
   ),
@@ -17,8 +17,8 @@ export type DoctorReport = z.infer<typeof DoctorReport>;
 
 // The bodies of the local server's routes.
 export const DoctorResult = DoctorReport.extend({ findings: z.array(Finding) });
-/** The project's changes, and the GitHub repository of its folder's origin, which they belong to; null without one. */
-export const ChangeList = z.strictObject({ changes: z.array(ChangeSummary), repo: RepoName.nullable() });
+/** The changes of a watched repository's clone, and that repository. */
+export const ChangeList = z.strictObject({ changes: z.array(ChangeSummary), repo: RepoName });
 
 /**
  * Each step of a change in plan order: the unified diff from the text it found to the text it wrote, or why none shows:

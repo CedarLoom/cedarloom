@@ -15,19 +15,11 @@ import {
 } from '@cedarloom/core';
 import coreGerman from '@cedarloom/core/messages/de.json' with { type: 'json' };
 import core from '@cedarloom/core/messages/en.json' with { type: 'json' };
-import {
-  cliCompatibility,
-  type ConfigRead,
-  type Exec,
-  projectRoot,
-  resolvedStoreDir,
-  type StoreClock,
-} from '@cedarloom/use-cases';
+import { cliCompatibility, type ConfigRead, type Exec, type StoreClock } from '@cedarloom/use-cases';
 import type { MessagePlaceholders } from './messages/catalog.ts';
 import ownGerman from './messages/de.json' with { type: 'json' };
 import own from './messages/en.json' with { type: 'json' };
 import { type Redirect, sweepRedirects, writeRedirect } from './redirect.ts';
-import type { Project } from './api.ts';
 import { buildServer } from './server.ts';
 import { portOf, Session, type SessionSource, TOKEN_MS } from './session.ts';
 import type { Machine } from './watcher-api.ts';
@@ -35,12 +27,10 @@ import type { Machine } from './watcher-api.ts';
 /** What cedarloom-app takes from its process; tests pass their own. */
 export interface AppIo extends SessionSource {
   argv: readonly string[];
-  /** Read only when serving, so --version and --help answer in a removed working folder. */
-  readonly cwd: string;
   env: Readonly<Record<string, string | undefined>>;
-  /** The state folder of a project root, or of the working folder outside one, which holds the redirect page's folder. */
-  stateDir: (root: string) => string;
-  /** The store folder of a project root. */
+  /** The state folder, which holds the redirect page's folder. */
+  stateDir: string;
+  /** The store folder of a watched clone's root. */
   storeDir: (root: string) => string;
   /** The built UI's folder. */
   uiDir: string;
@@ -54,6 +44,8 @@ export interface AppIo extends SessionSource {
   open: (path: string) => void;
   /** Runs the cedarloom and gh commands in a folder. */
   exec: (cwd: string) => Exec;
+  /** The user's home folder, where the cedarloom and gh commands run but in a watched clone. */
+  home: string;
   /** The path of CedarLoom's bench runs, and a file's text. */
   bench: string;
   /** The watcher's state folder. */
@@ -155,13 +147,12 @@ const message = (error: unknown): string => `${printable(error instanceof Error 
  */
 export const openPage = (
   io: Pick<AppIo, 'stateDir' | 'open' | 'platform' | 'stderr' | 'clock' | 'env'>,
-  root: string,
   url: string,
   json: boolean,
 ): Redirect | undefined => {
   let redirect: Redirect | undefined;
   try {
-    const stateDir = io.stateDir(root);
+    const { stateDir } = io;
     redirect = writeRedirect(stateDir, url);
     io.open(redirect.path);
     // Snap-packaged browsers, a Windows browser under WSL and a Chromebook's Linux container cannot read the page.
@@ -197,14 +188,14 @@ export const closed = (io: Pick<AppIo, 'argv' | 'stderr' | 'env'>, closing: Prom
     },
   );
 
-// What the watcher and bench routes act on: the commands run in the project folder, and CedarLoom's files.
-const machineOf = (io: AppIo, cwd: string, projectHere: boolean): Machine => ({
-  exec: io.exec(cwd),
+// What the watcher and bench routes act on: the commands run in the home folder, or in a watched clone, and CedarLoom's files.
+const machineOf = (io: AppIo): Machine => ({
+  exec: io.exec(io.home),
+  execIn: io.exec,
   bench: io.bench,
   watcher: io.watcher,
   read: io.read,
   config: io.config,
-  projectHere,
   now: io.now,
   version: io.version,
 });
@@ -239,17 +230,6 @@ const request = (io: AppIo, json: boolean, stop: Stop): Options | Started => {
   return { exitCode: 0 };
 };
 
-/**
- * The project of cwd and the folder of its store, null outside a Git working tree, with the folder whose state folder
- * holds the redirect page: the project root, else cwd; or the refusal.
- */
-const located = (io: AppIo, cwd: string): { tree: Project['tree']; home: string } | Refusal => {
-  const root = projectRoot(cwd);
-  if (typeof root !== 'string') return root.code === 'project.not-found' ? { tree: null, home: cwd } : root;
-  const storeDir = resolvedStoreDir(root, io.storeDir);
-  return typeof storeDir === 'string' ? { tree: { root, storeDir }, home: root } : storeDir;
-};
-
 // Prints the started server's URL, plus any CLI compatibility mismatch as a --json finding or on stderr; closes `app` if the check throws.
 const announce = async (
   io: Pick<AppIo, 'stdout' | 'stderr' | 'env' | 'version'>,
@@ -268,10 +248,7 @@ const announce = async (
   if (mismatch !== null && !server.json) io.stderr(text(io.env, mismatch.code, mismatch.params));
 };
 
-/**
- * Starts the server on 127.0.0.1, for the project in cwd when cwd is in one, and prints its URL with the one-time token
- * in the fragment.
- */
+/** Starts the server on 127.0.0.1, wherever it starts, and prints its URL with the one-time token in the fragment. */
 export const start = async (io: AppIo): Promise<Started> => {
   const json = io.argv.includes('--json');
   const stop: Stop = (refusal, exitCode) => {
@@ -280,16 +257,6 @@ export const start = async (io: AppIo): Promise<Started> => {
   };
   const options = request(io, json, stop);
   if (!('port' in options)) return options;
-  let cwd: string;
-  try {
-    cwd = io.cwd;
-  } catch {
-    // A removed working folder cannot be read, and the shell's PWD may name another folder, so the refusal names ".".
-    return stop({ code: 'project.not-found', params: { cwd: '.' } }, 3);
-  }
-  const place = located(io, cwd);
-  if ('code' in place) return stop(place, 3);
-  const { tree, home } = place;
   let redirect: Redirect | undefined;
   // A page left behind holds a token that is spent or ends with the server, so a failed removal is only reported.
   const removePage = (): void => {
@@ -300,8 +267,8 @@ export const start = async (io: AppIo): Promise<Started> => {
     }
   };
   const session = new Session(io, removePage);
-  const project = { tree, storeDir: io.storeDir, clock: io.clock, node: io.node, required: io.required, cwd };
-  const machine = machineOf(io, cwd, tree?.root === cwd);
+  const project = { storeDir: io.storeDir, clock: io.clock, node: io.node, required: io.required };
+  const machine = machineOf(io);
   const app = await buildServer({ session, log: io.stderr, project, machine, ui: io.uiDir });
   try {
     await app.listen({ host: '127.0.0.1', port: options.port });
@@ -314,7 +281,7 @@ export const start = async (io: AppIo): Promise<Started> => {
   const port = portOf(app.server);
   const url = `http://127.0.0.1:${port}/#t=${session.token}`;
   await announce(io, machine.exec, { port, url, json, close: () => app.close() });
-  if (options.open) redirect = openPage(io, home, url, json);
+  if (options.open) redirect = openPage(io, url, json);
   return {
     close: () => {
       removePage();

@@ -5,7 +5,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import type { Api } from './api.ts';
 import { WithFindings } from './findings.tsx';
 import { Listing } from './listing.tsx';
-import { changesKey, cloneQuery } from './changes-scope.ts';
+import { changesKey } from './changes-scope.ts';
 import { Failed, focused, Load } from './load.tsx';
 import { text } from './message.ts';
 
@@ -57,14 +57,14 @@ const Preview = ({
 }: {
   client: Api;
   id: string;
-  clone: string | undefined;
+  clone: string;
   sending: boolean;
   send: (planHash: string) => void;
   settle: () => void;
 }): ReactNode => (
   <Load
     queryKey={changesKey(clone, id, 'undo')}
-    request={() => client.GET('/api/changes/{id}/undo', { params: { path: { id }, query: cloneQuery(clone) } })}
+    request={() => client.GET('/api/changes/{id}/undo', { params: { path: { id }, query: { clone } } })}
   >
     {({ plan, refusals, findings }) => (
       <WithFindings findings={findings}>
@@ -98,13 +98,13 @@ const Preview = ({
 );
 
 // Settle: the recovery of the interrupted changes, its answer, and the preview of `id` loaded again once it answered.
-const useSettle = (client: Api, id: string, clone: string | undefined) => {
+const useSettle = (client: Api, id: string, clone: string) => {
   const queries = useQueryClient();
   const [settled, setSettled] = useState<Settled | 'sending' | null>(null);
   const settle = async (): Promise<void> => {
     setSettled('sending');
     try {
-      const { data, error } = await client.POST('/api/changes/settle', { params: { query: cloneQuery(clone) } });
+      const { data, error } = await client.POST('/api/changes/settle', { params: { query: { clone } } });
       const refusal = Refusal.safeParse(error);
       setSettled(data ?? { refusal: refusal.success ? refusal.data : null });
     } catch (error) {
@@ -121,7 +121,7 @@ const useSettle = (client: Api, id: string, clone: string | undefined) => {
  * The undo of a change: its plan from a preview that changes nothing, then the apply of that plan by its hash. While an
  * interrupted change stops the plan, Settle recovers it, shows what it found and loads the preview again.
  */
-export const Undo = ({ client, id, clone }: { client: Api; id: string; clone: string | undefined }): ReactNode => {
+export const Undo = ({ client, id, clone }: { client: Api; id: string; clone: string }): ReactNode => {
   const [applied, setApplied] = useState<Applied | 'sending' | null>(null);
   const queries = useQueryClient();
   const { settled, settle } = useSettle(client, id, clone);
@@ -134,7 +134,7 @@ export const Undo = ({ client, id, clone }: { client: Api; id: string; clone: st
     setApplied('sending');
     try {
       const { data, error } = await client.POST('/api/changes/{id}/undo', {
-        params: { path: { id }, query: cloneQuery(clone) },
+        params: { path: { id }, query: { clone } },
         body: { planHash },
       });
       if (data !== undefined) {

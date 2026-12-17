@@ -10,16 +10,20 @@ import { z } from 'zod';
 import { recordChange } from './recorded-change.ts';
 import { openSession, startApp } from './started-app.ts';
 
-// Runs Schemathesis against cedarloom-app started in a fixture project that holds change r1, with a session of its token.
-// Each undo case gets a change recorded for it (schemathesis_hooks.py asks the fixture server below), as an undo settles
-// its change.
+// Runs Schemathesis against cedarloom-app whose watch list names acme/docs, a fixture clone that holds change r1, with a
+// session of its token. Each undo case gets a change recorded for it in that clone (schemathesis_hooks.py asks the fixture
+// server below), as an undo settles its change.
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'cedarloom-schemathesis-')));
 mkdirSync(join(root, '.git'));
+const CLONE = 'acme/docs';
 // The fake cedarloom, gh and git first on the PATH, and a state folder of its own: no route changes real ones.
 const env = {
   ...process.env,
   CEDARLOOM_STATE_DIR: join(root, '.state'),
   XDG_STATE_HOME: join(root, '.state'),
+  CEDARLOOM_FAKE_WATCH_LIST: JSON.stringify({
+    repos: [{ repo: CLONE, paused: false, merge: true, clone: root, cloned: true }],
+  }),
   PATH: `${fileURLToPath(new URL('fake-bin', import.meta.url))}${delimiter}${process.env['PATH'] ?? ''}`,
 };
 const machine = { env, platform: process.platform, home: homedir(), cwd: root };
@@ -37,7 +41,7 @@ try {
   const session = await fetch(`${base}/api/session`, { headers: credentials });
   if (session.status !== 200) throw new Error(`GET /api/session with the cookie answered ${session.status}`);
   // Only unsafe methods check the CSRF header; an undo of a change that does not exist passes it and answers 404.
-  const unsafe = await fetch(`${base}/api/changes/none/undo`, {
+  const unsafe = await fetch(`${base}/api/changes/none/undo?clone=${CLONE}`, {
     method: 'POST',
     headers: { ...credentials, 'content-type': 'application/json' },
     body: JSON.stringify({ planHash: '0'.repeat(64) }),
@@ -49,10 +53,10 @@ try {
     try {
       const id = `u${++recorded}`;
       recordChange(root, store, id, `${id}.md`);
-      const preview = await fetch(`${base}/api/changes/${id}/undo`, { headers: { cookie } });
+      const preview = await fetch(`${base}/api/changes/${id}/undo?clone=${CLONE}`, { headers: { cookie } });
       if (!preview.ok) throw new Error(`GET /api/changes/${id}/undo answered ${preview.status}`);
       const { planHash } = z.object({ planHash: z.string() }).parse(await preview.json());
-      reply.end(JSON.stringify({ id, planHash }));
+      reply.end(JSON.stringify({ id, planHash, clone: CLONE }));
     } catch (error) {
       console.error(error);
       reply.writeHead(500).end(String(error));

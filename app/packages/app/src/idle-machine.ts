@@ -3,11 +3,11 @@ import type { Machine } from './watcher-api.ts';
 /** A machine without cedarloom, gh or CedarLoom's files, for a server that answers no watcher or bench route. */
 export const idleMachine: Machine = {
   exec: async () => null,
+  execIn: () => async () => null,
   bench: '',
   watcher: '',
   read: async () => '',
   config: async () => ({ ok: true, value: null }),
-  projectHere: false,
   now: () => 0,
   version: '',
 };

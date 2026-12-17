@@ -15,6 +15,7 @@ import { FolderGit2, Play, RefreshCw, Square, Stethoscope, ToggleLeft, UserCheck
 import { type Outcome, outcomeOf } from './action.tsx';
 import type { Api } from './api.ts';
 import type { PaletteCommand } from './command-palette.ts';
+import { configKey } from './config-clone.ts';
 import { useFeatureSwitch } from './feature-notice.tsx';
 import { dataOf, useAnswer } from './load.tsx';
 import { text } from './message.ts';
@@ -155,7 +156,7 @@ const ownerAskActions = (client: Api, read: SettingsRead | null, queries: QueryC
   ConfigScope.options.flatMap((scope) => {
     const field =
       read === null ? undefined : settingFields(read, scope).find(({ path }) => path.join('.') === OWNER_ASK);
-    // A scope the server would refuse here, as the project scope outside the project's top folder, offers nothing.
+    // A scope the server would refuse here, as the local and project scopes of the user config alone, offers nothing.
     if (read === null || field === undefined || settingRefusal(read, { path: field.path, scope }) !== null) return [];
     const values: JsonValue[] = [
       ...(field.node.enum ?? []).filter((value) => value !== field.value),
@@ -211,10 +212,10 @@ export const usePaletteActions = (
   const switchFeature = useFeatureSwitch(client);
   const runs = dataOf(useAnswer<WatcherRuns>(['runs'], null).answered);
   const features = dataOf(
-    useAnswer(['features'], opened ? () => client.GET('/api/features') : null, REREAD_MS).answered,
+    useAnswer(configKey('features', undefined), opened ? () => client.GET('/api/features') : null, REREAD_MS).answered,
   );
   const settings = dataOf(
-    useAnswer(['settings'], opened ? () => client.GET('/api/settings') : null, REREAD_MS).answered,
+    useAnswer(configKey('settings', undefined), opened ? () => client.GET('/api/settings') : null, REREAD_MS).answered,
   );
   const doctor = (): void => {
     void queries.invalidateQueries({ queryKey: ['doctor'] });

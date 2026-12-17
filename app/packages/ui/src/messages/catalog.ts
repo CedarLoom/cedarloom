@@ -342,6 +342,8 @@ export const MESSAGE_IDS = [
   'ui.plugins.url.warning',
   'ui.plugins.url.warning.label',
   'ui.priority',
+  'ui.projects.empty',
+  'ui.projects.link',
   'ui.queue.all',
   'ui.queue.empty',
   'ui.queue.filter',
@@ -389,6 +391,8 @@ export const MESSAGE_IDS = [
   'ui.settings.area',
   'ui.settings.ask',
   'ui.settings.ask.label',
+  'ui.settings.clone',
+  'ui.settings.clone-none',
   'ui.settings.confirm',
   'ui.settings.confirm-off',
   'ui.settings.confirm-off-action',
@@ -851,6 +855,8 @@ export interface MessagePlaceholders {
   'ui.plugins.url.warning': never;
   'ui.plugins.url.warning.label': never;
   'ui.priority': 'priority';
+  'ui.projects.empty': never;
+  'ui.projects.link': 'repo' | 'view';
   'ui.queue.all': 'filter';
   'ui.queue.empty': never;
   'ui.queue.filter': 'filter';
@@ -898,6 +904,8 @@ export interface MessagePlaceholders {
   'ui.settings.area': 'area';
   'ui.settings.ask': 'effects' | 'key' | 'removed' | 'scope' | 'value';
   'ui.settings.ask.label': never;
+  'ui.settings.clone': never;
+  'ui.settings.clone-none': never;
   'ui.settings.confirm': never;
   'ui.settings.confirm-off': 'feature' | 'scope';
   'ui.settings.confirm-off-action': 'feature';
@@ -930,7 +938,7 @@ export interface MessagePlaceholders {
   'ui.settings.set-only': never;
   'ui.settings.source': 'layer';
   'ui.settings.tab': 'tab';
-  'ui.settings.unavailable': 'reason';
+  'ui.settings.unavailable': never;
   'ui.shortcuts.command': 'command';
   'ui.shortcuts.command-repo': 'command' | 'repo';
   'ui.shortcuts.list': never;

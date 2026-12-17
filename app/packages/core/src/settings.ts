@@ -80,8 +80,8 @@ const PerScope = <T extends z.ZodType>(value: T) => z.strictObject({ user: value
 
 /**
  * The Settings view's read: the schema, each scope's settings with the secrets left out, the dotted keys of the secrets each
- * sets, the layer `cedarloom config show` names as deciding each key it lists, the repository of the local scope and whether
- * the app runs in the top folder the project scope writes.
+ * sets, the layer `cedarloom config show` names as deciding each key it lists, and the watched repository whose clone the
+ * read ran in, which the local and project scopes write; null without one.
  */
 export const SettingsRead = z.strictObject({
   schema: SchemaNode,
@@ -89,7 +89,6 @@ export const SettingsRead = z.strictObject({
   hidden: PerScope(z.array(z.string())),
   sources: z.record(z.string(), ConfigLayer),
   repo: z.string().nullable(),
-  projectHere: z.boolean(),
 });
 export type SettingsRead = z.infer<typeof SettingsRead>;
 
@@ -242,25 +241,24 @@ const isRemovableEntry = (schema: SchemaNode, node: SchemaNode, path: string[]):
   patternsOf(node).length === 0 &&
   Object.values(node.properties).every((child) => isField(resolved(schema, child)));
 
-// Why a scope cannot take a top-level key here: the schema does not allow it there, a local scope without a repository, a
-// project scope outside the project's top folder; else null.
-const scopeReason = (top: SchemaNode, scope: ConfigScope, repo: string | null, projectHere: boolean): string | null => {
+// Why a scope cannot take a top-level key here: the schema does not allow it there, a local or project scope without a
+// repository; else null.
+const scopeReason = (top: SchemaNode, scope: ConfigScope, repo: string | null): string | null => {
   if (!(top['x-scopes'] ?? []).includes(scope)) return 'schema';
-  if (scope === 'local' && repo === null) return 'no_repo';
-  if (scope === 'project' && !projectHere) return 'not_top';
+  if (scope !== 'user' && repo === null) return 'no_repo';
   return null;
 };
 
 // Refusal for removing a feature override with null via /api/settings, else null.
 const featureNullRefusal = (
-  { schema, repo, projectHere }: Omit<SettingsRead, 'hidden' | 'sources' | 'values'>,
+  { schema, repo }: Omit<SettingsRead, 'hidden' | 'sources' | 'values'>,
   path: string[],
   scope: ConfigScope,
   key: string,
 ): Refusal | null => {
   const feature = path.length === 2 ? own(own(schema.properties, 'features')?.properties, path[1] ?? '') : undefined;
   if (feature === undefined) return { code: 'setting.unknown', params: { key } };
-  const reason = scopeReason(feature, scope, repo, projectHere);
+  const reason = scopeReason(feature, scope, repo);
   return reason === null ? null : { code: 'config.scope', params: { key, scope, reason, layer: null } };
 };
 
@@ -270,19 +268,18 @@ const isAllowedTarget = (schema: SchemaNode, node: SchemaNode | null, path: stri
 /**
  * Why a setting may not go to `cedarloom config set` from the Settings view, else null: a key the schema does not name as a
  * field (or removable nested entry / feature override when removing with null), or an entry its scope does not hold; a scope
- * the schema does not allow it in; a local scope without a repository; a project scope while the app runs outside the
- * project's top folder.
+ * the schema does not allow it in; a local or project scope without a repository.
  */
 export const settingRefusal = (
-  { schema, values, repo, projectHere }: Omit<SettingsRead, 'hidden' | 'sources'>,
+  { schema, values, repo }: Omit<SettingsRead, 'hidden' | 'sources'>,
   { path, scope, value }: Pick<SettingSet, 'path' | 'scope'> & { value?: JsonValue },
 ): Refusal | null => {
   const key = path.join('.');
   const name = path[0] ?? '';
-  if (name === 'features' && value === null) return featureNullRefusal({ schema, repo, projectHere }, path, scope, key);
+  if (name === 'features' && value === null) return featureNullRefusal({ schema, repo }, path, scope, key);
   const top = NOT_SETTINGS.has(name) ? undefined : own(schema.properties, name);
   if (top === undefined) return { code: 'setting.unknown', params: { key } };
-  const reason = scopeReason(top, scope, repo, projectHere);
+  const reason = scopeReason(top, scope, repo);
   if (reason !== null) return { code: 'config.scope', params: { key, scope, reason, layer: null } };
   const node = nodeAt(schema, topNode(schema, top, scope), path, values[scope]);
   return isAllowedTarget(schema, node, path, value) ? null : { code: 'setting.unknown', params: { key } };

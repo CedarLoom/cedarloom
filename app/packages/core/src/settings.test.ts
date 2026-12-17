@@ -32,7 +32,6 @@ const read: SettingsRead = {
   hidden: { user: hidden, local: [], project: [] },
   sources: { merge: 'user', daysKept: 'local' },
   repo: 'acme/app',
-  projectHere: true,
 };
 
 const paths = (scope: 'user' | 'local' | 'project') => settingFields(read, scope).map(({ path }) => path.join('.'));
@@ -114,10 +113,10 @@ describe('setting refusal', () => {
     expect(refusal(['watch', 'repos', 'acme/app', 'areas'])).toBeNull();
   });
 
-  it('refuses a scope the schema does not allow, local without a repository and project outside its top folder', () => {
+  it('refuses a scope the schema does not allow, and local and project without a repository', () => {
     expect(refusal('workerPermissionMode', 'project')).toEqual(scoped('workerPermissionMode', 'project', 'schema'));
     expect(refusal('daysKept', 'local', { repo: null })).toEqual(scoped('daysKept', 'local', 'no_repo'));
-    expect(refusal('merge', 'project', { projectHere: false })).toEqual(scoped('merge', 'project', 'not_top'));
+    expect(refusal('merge', 'project', { repo: null })).toEqual(scoped('merge', 'project', 'no_repo'));
   });
 
   it('config set null and scope: allows null removal for grade entries, model roles, and scoped features while refusing non-null objects or sections', () => {

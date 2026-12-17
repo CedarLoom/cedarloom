@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import { text } from './message.ts';
 import { Empty, Listing } from './listing.tsx';
 import { Scoped } from './repo-scope.tsx';
-import { changesKey, cloneQuery } from './changes-scope.ts';
+import { changesKey } from './changes-scope.ts';
 import { type Answered, dataOf, focused, Load, Pending, refusalText, Shown, useAnswer } from './load.tsx';
 import type { components } from './openapi.d.ts';
 import type { ChangesSearch } from './view-search.ts';
@@ -27,12 +27,12 @@ declare module '@tanstack/react-router' {
 }
 
 // Each step's diff, or why it shows none; a long line scrolls, so the block takes the focus to scroll by keyboard.
-const Diffs = ({ client, id, clone }: { client: Api; id: string; clone: string | undefined }): ReactNode => (
+const Diffs = ({ client, id, clone }: { client: Api; id: string; clone: string }): ReactNode => (
   <Stack align="stretch" w="100%">
     <Title order={3}>{text('ui.diff')}</Title>
     <Load
       queryKey={changesKey(clone, id, 'diff')}
-      request={() => client.GET('/api/changes/{id}/diff', { params: { path: { id }, query: cloneQuery(clone) } })}
+      request={() => client.GET('/api/changes/{id}/diff', { params: { path: { id }, query: { clone } } })}
     >
       {({ steps }) =>
         steps.length === 0 ? (
@@ -68,7 +68,7 @@ const Head = ({ change: { id, status } }: { change: Pick<Schemas['Change'], 'id'
 );
 
 /** A change's operations and its undo, with a link back to the list; its row of the list read before shows at once. */
-export const Change = ({ client, id, clone }: { client: Api; id: string; clone: string | undefined }): ReactNode => {
+export const Change = ({ client, id, clone }: { client: Api; id: string; clone: string }): ReactNode => {
   const listed = useQueryClient().getQueryData<Answered<Schemas['ChangeList']>>(changesKey(clone)) ?? null;
   const row = dataOf(listed)?.changes.find((change) => change.id === id);
   return (
@@ -80,7 +80,7 @@ export const Change = ({ client, id, clone }: { client: Api; id: string; clone: 
       {/* A change that is gone answers with an alert, which takes the focus from the button. */}
       <Load
         queryKey={changesKey(clone, id)}
-        request={() => client.GET('/api/changes/{id}', { params: { path: { id }, query: cloneQuery(clone) } })}
+        request={() => client.GET('/api/changes/{id}', { params: { path: { id }, query: { clone } } })}
         focus
         {...(row !== undefined && {
           pending: (
@@ -116,14 +116,14 @@ export const Change = ({ client, id, clone }: { client: Api; id: string; clone: 
   );
 };
 
-// Outside a working tree: why no project shows, and the watched repositories whose clone Changes can show, each a link.
-const Clones = ({ watched, why }: { watched: WatchedRepos; why: string }): ReactNode => (
+// The watched repositories whose clone Changes can show, each a link, after why the one asked for shows none.
+const Clones = ({ watched, why }: { watched: WatchedRepos; why?: string }): ReactNode => (
   <Stack align="flex-start">
-    <Text>{why}</Text>
+    {why !== undefined && <Text>{why}</Text>}
     <Title order={2}>{text('ui.changes.clones')}</Title>
     <Shown {...watched} reads="repos">
       {({ repos }) => {
-        const clones = repos.filter(({ changes }) => changes);
+        const clones = repos.filter(({ clone }) => clone !== null);
         return clones.length === 0 ? (
           <Empty>{text('ui.changes.no-clones')}</Empty>
         ) : (
@@ -189,30 +189,13 @@ const ChangeRows = ({
   );
 };
 
-/**
- * The changes of the project, or outside one of the watched clone `clone`, newest first as the server lists them, under
- * the filter by its repository; a change's id opens its operations. Outside a project without a clone, the watched
- * clones to pick from.
- */
-export const Changes = ({
-  client,
-  watched,
-  clone,
-}: {
-  client: Api;
-  watched: WatchedRepos;
-  clone: string | undefined;
-}): ReactNode => {
+// The changes of the watched clone `clone`; one that is no longer watched leads back to the ones that are.
+const CloneChanges = ({ client, watched, clone }: { client: Api; watched: WatchedRepos; clone: string }): ReactNode => {
   const change = useLocation({ select: ({ state }) => state.change });
-  const asked = useAnswer(changesKey(clone), () =>
-    client.GET('/api/changes', { params: { query: cloneQuery(clone) } }),
-  );
+  const asked = useAnswer(changesKey(clone), () => client.GET('/api/changes', { params: { query: { clone } } }));
   const { answered } = asked;
   const refusal = answered === null || answered === 'unreachable' ? undefined : answered.answer.error;
-  // A clone that is no longer watched leads back to the ones that are.
-  if (refusal?.code === 'project.none' || refusal?.code === 'project.clone-unknown') {
-    return <Clones watched={watched} why={refusalText(refusal)} />;
-  }
+  if (refusal?.code === 'project.clone-unknown') return <Clones watched={watched} why={refusalText(refusal)} />;
   return (
     // Back from a change whose link cannot come back, the list's alert takes the focus.
     <Shown {...asked} focus={change !== undefined}>
@@ -226,3 +209,18 @@ export const Changes = ({
     </Shown>
   );
 };
+
+/**
+ * The changes of the watched clone `clone`, newest first as the server lists them, under the filter by its repository; a
+ * change's id opens its operations. Without a clone, the watched clones to pick from.
+ */
+export const Changes = ({
+  client,
+  watched,
+  clone,
+}: {
+  client: Api;
+  watched: WatchedRepos;
+  clone: string | undefined;
+}): ReactNode =>
+  clone === undefined ? <Clones watched={watched} /> : <CloneChanges client={client} watched={watched} clone={clone} />;

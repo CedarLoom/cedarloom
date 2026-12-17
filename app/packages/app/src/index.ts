@@ -3,10 +3,10 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { printable } from '@cedarloom/core';
-import { cedarloomState, execIn, readConfigFile, storeDir } from '@cedarloom/use-cases';
+import { cedarloomState, execIn, readConfigFile, stateDir, storeDir } from '@cedarloom/use-cases';
 import { opener } from './opener.ts';
 import { type AppIo, crashed, type Started, start } from './start.ts';
 
@@ -50,7 +50,7 @@ const exit = (exitCode: number): void => {
 export const run = (manifest: { version: string; engines: { node: string } }): void => {
   const home = homedir();
   const cedarloom = cedarloomState(process.env, home);
-  // The store's parent, so a relative CEDARLOOM_STATE_DIR places the page and the store from the same project root.
+  // The store of a watched clone's root, which a relative CEDARLOOM_STATE_DIR places from that root.
   const store = (projectRoot: string): string =>
     storeDir({
       env: process.env,
@@ -62,11 +62,8 @@ export const run = (manifest: { version: string; engines: { node: string } }): v
     });
   const io: AppIo = {
     argv: process.argv.slice(2),
-    get cwd() {
-      return process.cwd();
-    },
     env: process.env,
-    stateDir: (projectRoot) => dirname(store(projectRoot)),
+    stateDir: stateDir({ env: process.env, platform: process.platform, home, cwd: home }),
     storeDir: store,
     uiDir: fileURLToPath(new URL('../dist/ui', import.meta.url)),
     clock: { now: () => new Date(), newChangeId: randomUUID },
@@ -78,6 +75,7 @@ export const run = (manifest: { version: string; engines: { node: string } }): v
     secret: () => randomBytes(32).toString('base64url'),
     open: openFile,
     exec: execIn,
+    home,
     bench: join(cedarloom, 'bench.jsonl'),
     watcher: join(cedarloom, 'watcher'),
     read: (path) => readFile(path, 'utf8'),

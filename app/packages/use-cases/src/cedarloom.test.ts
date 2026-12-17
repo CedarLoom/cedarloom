@@ -37,6 +37,7 @@ import {
   needsOwner,
   ownerAskBypass,
   ownerSteps,
+  projectStates,
   queueMove,
   report,
   resourcesPast,
@@ -75,8 +76,7 @@ const fake = (answers: Record<string, Executed | null>) => {
 const NEEDS_OWNER =
   'gh search prs --label needs-owner --state open --owner acme --owner beta --json repository,number,title,url --limit 100';
 
-const agents = (projectHere = true) =>
-  agentSetup(fake({ 'cedarloom config show --json': printed(recorded('config-show.json')) }).exec, projectHere);
+const agents = () => agentSetup(fake({ 'cedarloom config show --json': printed(recorded('config-show.json')) }).exec);
 
 // The build role both recorded config shows set in the user config.
 const USER_BUILD = [
@@ -116,7 +116,7 @@ describe('the agent setup of cedarloom config show', () => {
 
   it('reads the whole output of cedarloom config show, its layers named user and project and optional roles', async () => {
     const { exec } = fake({ 'cedarloom config show --json': printed(recorded('config-show-full.json')) });
-    const read = await agentSetup(exec, false);
+    const read = await agentSetup(exec);
     expect(read.ok && read.value.roles.map(({ role, layer, candidates }) => [role, layer, candidates.length])).toEqual([
       ['build', 'user', 2],
       ['light', 'user', 2],
@@ -149,13 +149,13 @@ it('agents role edit: writes a role and preserves other review entries through c
     [`cedarloom config set --scope user models.build ${buildValue}`]: printed('written\n'),
     [`cedarloom config set --scope local models.review ${reviewValue}`]: printed('written\n'),
   });
-  const edited = await agentRoleSet(exec, true, {
+  const edited = await agentRoleSet(exec, {
     role: 'build',
     scope: 'user',
     candidates: [{ agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' }],
   });
   expect(edited.ok).toBe(true);
-  const editedReview = await agentRoleSet(exec, true, {
+  const editedReview = await agentRoleSet(exec, {
     role: 'review',
     reviewer: 0,
     scope: 'local',
@@ -183,7 +183,7 @@ it('agents role order: writes added, removed and reordered candidates in the cho
     'cedarloom config show --json': printed(show),
     [`cedarloom config set --scope user models.build ${ordered}`]: printed('written\n'),
   });
-  const saved = await agentRoleSet(exec, true, {
+  const saved = await agentRoleSet(exec, {
     role: 'build',
     scope: 'user',
     candidates: [
@@ -204,26 +204,14 @@ it('agents layer pick: writes to user, local or project scope and refuses unavai
     'cedarloom config show --json': printed(show),
     [`cedarloom config set --scope project models.build ${value}`]: printed('written\n'),
   });
-  const projectWrite = await agentRoleSet(exec, true, {
+  const projectWrite = await agentRoleSet(exec, {
     role: 'build',
     scope: 'project',
     candidates: [{ agent: 'claude', model: 'opus', effort: 'high' }],
   });
   expect(projectWrite.ok).toBe(true);
   expect(ran[1]).toBe(`cedarloom config set --scope project models.build ${value}`);
-  const outside = await agentRoleSet(exec, false, {
-    role: 'build',
-    scope: 'project',
-    candidates: [{ agent: 'claude', model: 'opus', effort: 'high' }],
-  });
-  expect(outside).toEqual({
-    ok: false,
-    refusal: {
-      code: 'config.scope',
-      params: { key: 'models.build', scope: 'project', reason: 'not_top', layer: null },
-    },
-  });
-  const localMissing = await agentRoleSet(fake({ 'cedarloom config show --json': printed(noRepo) }).exec, false, {
+  const localMissing = await agentRoleSet(fake({ 'cedarloom config show --json': printed(noRepo) }).exec, {
     role: 'build',
     scope: 'local',
     candidates: [{ agent: 'claude', model: 'opus', effort: 'high' }],
@@ -246,9 +234,9 @@ it('agents schedule edit: writes enabled, time.at and time.on through cedarloom 
     'cedarloom config set --scope user schedules.runs.backlog.time.on true': printed('written\n'),
     'cedarloom config set --scope project schedules.runs.maintain.time.at "2w Mon 05:00"': printed('written\n'),
   });
-  const backlog = await agentScheduleSet(exec, true, { run: 'backlog', scope: 'user', enabled: true, at: 'Fri 06:00' });
+  const backlog = await agentScheduleSet(exec, { run: 'backlog', scope: 'user', enabled: true, at: 'Fri 06:00' });
   expect(backlog.ok).toBe(true);
-  const projectTime = await agentScheduleSet(exec, true, { run: 'maintain', scope: 'project', at: '2w Mon 05:00' });
+  const projectTime = await agentScheduleSet(exec, { run: 'maintain', scope: 'project', at: '2w Mon 05:00' });
   expect(projectTime.ok).toBe(true);
   expect(ran).toEqual([
     'cedarloom config show --json',
@@ -260,7 +248,7 @@ it('agents schedule edit: writes enabled, time.at and time.on through cedarloom 
     'cedarloom config set --scope project schedules.runs.maintain.time.at "2w Mon 05:00"',
     'cedarloom config show --json',
   ]);
-  const unknown = await agentScheduleSet(exec, true, { run: 'missing', scope: 'user', enabled: false });
+  const unknown = await agentScheduleSet(exec, { run: 'missing', scope: 'user', enabled: false });
   expect(unknown).toEqual({
     ok: false,
     refusal: { code: 'setting.unknown', params: { key: 'schedules.runs.missing' } },
@@ -406,6 +394,73 @@ describe('the needs-owner search', () => {
         ],
       },
     });
+  });
+});
+
+// GitHub's answer of three repositories, the second one it did not find.
+const release = {
+  tagName: 'v1.2.0',
+  publishedAt: '2026-12-01T10:00:00Z',
+  url: 'https://github.com/acme/app/releases/1',
+};
+const answer = {
+  data: {
+    r0: {
+      issues: { totalCount: 4 },
+      latestRelease: release,
+      defaultBranchRef: { target: { statusCheckRollup: { state: 'FAILURE' } } },
+    },
+    r1: null,
+    r2: { issues: { totalCount: 0 }, latestRelease: null, defaultBranchRef: { target: { statusCheckRollup: null } } },
+  },
+  errors: [{ type: 'NOT_FOUND' }],
+};
+
+describe('the projects read', () => {
+  it('reads every repository with the names as variables, and leaves out one GitHub did not find with a warning', async () => {
+    const asked: string[][] = [];
+    const exec: Exec = async (command, args) => {
+      asked.push([command, ...args]);
+      return printed(JSON.stringify(answer), 1);
+    };
+    expect(await projectStates(exec, ['acme/app', 'acme/gone', 'beta/docs'])).toEqual({
+      ok: true,
+      value: {
+        projects: [
+          {
+            repo: 'acme/app',
+            openIssues: 4,
+            release: {
+              tag: 'v1.2.0',
+              published: '2026-12-01T10:00:00Z',
+              url: 'https://github.com/acme/app/releases/1',
+            },
+            checks: 'FAILURE',
+          },
+          { repo: 'beta/docs', openIssues: 0, release: null, checks: null },
+        ],
+        findings: [
+          { code: 'command.partial', severity: 'warning', params: { command: 'gh api graphql', exitCode: 1 } },
+        ],
+      },
+    });
+    const [[gh, api, graphql, flag, query, ...names] = []] = asked;
+    expect([gh, api, graphql, flag]).toEqual(['gh', 'api', 'graphql', '-f']);
+    expect(query).not.toMatch(/acme|beta|gone|docs/);
+    expect(names).toEqual([
+      '-f',
+      'o0=acme',
+      '-f',
+      'n0=app',
+      '-f',
+      'o1=acme',
+      '-f',
+      'n1=gone',
+      '-f',
+      'o2=beta',
+      '-f',
+      'n2=docs',
+    ]);
   });
 });
 

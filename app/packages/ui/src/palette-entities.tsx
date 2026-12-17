@@ -5,6 +5,7 @@ import { outcomeOf } from './action.tsx';
 import type { Api } from './api.ts';
 import { useAttention } from './attention.tsx';
 import type { PaletteCommand } from './command-palette.ts';
+import { configKey } from './config-clone.ts';
 import { GITHUB } from './github-page.ts';
 import { inboxRows } from './inbox-rows.ts';
 import { dataOf, useAnswer } from './load.tsx';
@@ -133,7 +134,7 @@ export const usePaletteEntities = (
   const attention = useAttention(client, opened);
   const { reads } = attention;
   const settings = dataOf(
-    useAnswer(['settings'], opened ? () => client.GET('/api/settings') : null, REREAD_MS).answered,
+    useAnswer(configKey('settings', undefined), opened ? () => client.GET('/api/settings') : null, REREAD_MS).answered,
   );
   const jobs = reads.overview?.inProgress ?? [];
   const inbox = inboxRows(attention.layout, reads).map((row) =>

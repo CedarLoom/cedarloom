@@ -34,6 +34,7 @@ export {
   needsOwner,
   ownerAskBypass,
   ownerSteps,
+  projectStates,
   queueMove,
   report,
   resources,
@@ -55,13 +56,11 @@ export {
   watcherState,
   type WatchedClones,
 } from './cedarloom.ts';
-export { changeRoots, rootOf } from './change-roots.ts';
+export { changeRoots, rootOf, watchedClone } from './change-roots.ts';
 export { type Exec, type Executed, execIn } from './command-runner.ts';
 export { readConfigFile } from './config-file.ts';
 export { type DoctorRequest, doctor } from './doctor.ts';
-export { originRepo } from './origin-repo.ts';
-export { projectRoot } from './project-root.ts';
-export { resolvedStoreDir, storeDir } from './state-dir.ts';
+export { resolvedStoreDir, stateDir, storeDir } from './state-dir.ts';
 export {
   type Opened,
   openChangeView,

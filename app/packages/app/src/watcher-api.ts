@@ -4,6 +4,7 @@ import {
   AgentSetup,
   AttentionThresholds,
   BenchAdd,
+  type BenchScope,
   BenchCandidate,
   BenchRuns,
   BenchSuites,
@@ -12,6 +13,7 @@ import {
   CliFix,
   CommandOutput,
   ConfigCompare,
+  type ConfigScope,
   CostReport,
   CostWindow,
   ExtensionActionPath,
@@ -45,6 +47,7 @@ import {
   NeedsOwner,
   Owner,
   OwnerStepsResult,
+  ProjectStates,
   QueueMove,
   RepoName,
   Report,
@@ -100,9 +103,13 @@ import {
   logLines,
   ownerAskBypass,
   needsOwner,
+  projectStates,
   type Exec,
   changeRoots,
+  type Opened,
   rootOf,
+  watchedClone,
+  watchedRepos,
   type WatchedClones,
   ownerSteps,
   queueMove,
@@ -126,13 +133,15 @@ import {
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { ERRORS } from './api.ts';
+import { CloneQuery, ERRORS } from './api.ts';
 import { lastAnswer, type Remembered } from './last-answer.ts';
 import { replies } from './replies.ts';
 
 /** What the watcher routes act on: the cedarloom and gh commands and CedarLoom's bench runs. */
 export interface Machine {
   exec: Exec;
+  /** Runs the cedarloom and gh commands in a folder: a watched repository's clone. */
+  execIn: (cwd: string) => Exec;
   /** The path of bench.jsonl, which may not exist. */
   bench: string;
   /** The watcher's state folder, which holds its run journals and local proposals and may not exist. */
@@ -141,8 +150,6 @@ export interface Machine {
   read: (path: string) => Promise<string>;
   /** Reads a cedarloom.json that cedarloom config show names, read only. */
   config: ConfigRead;
-  /** Whether the app runs in the top folder of its repository, whose cedarloom.json the project config scope writes. */
-  projectHere: boolean;
   /** A monotonic clock in milliseconds, for the age of a remembered answer. */
   now: () => number;
   /** This app's version, which a refusal of a command's output shape names. */
@@ -158,6 +165,7 @@ const BODIES = {
   steps: OwnerStepsResult.meta({ id: 'OwnerSteps' }),
   needsOwner: NeedsOwner.meta({ id: 'NeedsOwner' }),
   repos: WatchedRepos.meta({ id: 'WatchedRepos' }),
+  projects: ProjectStates.meta({ id: 'ProjectStates' }),
   output: CommandOutput.meta({ id: 'CommandOutput' }),
   repo: z.strictObject({ repo: RepoName }).meta({ id: 'WatchedRepo' }),
   report: Report.meta({ id: 'Report' }),
@@ -203,12 +211,12 @@ const BODIES = {
   extensionConfirm: ExtensionConfirm.meta({ id: 'ExtensionConfirm' }),
 };
 
-// Each watched repository without its clone's path, which stays in the server, and whether Changes can show its changes.
+// Each watched repository with the real path of its clone where that is a working tree's top, as Changes takes it.
 const shown = ({ repos, findings }: WatchedClones): WatchedRepos => ({
   repos: repos.map((entry) => ({
     repo: entry.repo,
     paused: entry.paused,
-    changes: changeRoots([entry], rootOf).length === 1,
+    clone: changeRoots([entry], rootOf)[0]?.root ?? null,
   })),
   findings,
 });
@@ -221,66 +229,201 @@ const maxAgeOf = (header: string | undefined): number | undefined => {
 
 const read = <T extends z.ZodType>(body: T) => ({ schema: { response: { 200: body, ...ERRORS } } });
 
-// GET /api/bench: the bench's recorded runs. GET /api/bench/suites: the suites of the user and project suite folders.
-// GET /api/bench/candidate: what adding the task of an issue to a suite of a scope would add. POST /api/bench/add: adds it.
-const benchRoutes = (app: FastifyInstance, machine: Machine): void => {
+// The watch list from memory, for a read, and read now, for a write, so a clone no longer watched writes nothing.
+const watchLists = (machine: Machine, repos: Remembered<WatchedClones>) => ({
+  read: async (): Promise<Opened<WatchedClones>> => (await repos()).answer,
+  write: (): Promise<Opened<WatchedClones>> => watchedRepos(machine.exec),
+});
+type Listed = () => Promise<Opened<WatchedClones>>;
+
+// The real path of the clone's top of the watched repository `repo` names in the list `listed` gives, or its refusal.
+const cloneRoot = async (listed: Listed, repo: string): Promise<Opened<string>> => {
+  const list = await listed();
+  if (!list.ok) return list;
+  const found = watchedClone(list.value.repos, repo, rootOf);
+  return found === undefined
+    ? { ok: false, refusal: { code: 'project.clone-unknown', params: { clone: repo } } }
+    : { ok: true, value: found.root };
+};
+
+// The commands in the watched clone of `repo`, whose suite folder the project scope is, or null without one.
+const benchClone = async (machine: Machine, listed: Listed, repo: string): Promise<Opened<Exec | null>> => {
+  const root = await cloneRoot(listed, repo);
+  if (root.ok) return { ok: true, value: machine.execIn(root.value) };
+  return root.refusal.code === 'project.clone-unknown' ? { ok: true, value: null } : root;
+};
+
+// The commands of a bench route over an issue's repository: in its clone, else in the home folder for the user scope.
+const benchIn = async (machine: Machine, listed: Listed, repo: string, scope: BenchScope): Promise<Opened<Exec>> => {
+  const cloned = await benchClone(machine, listed, repo);
+  if (!cloned.ok) return cloned;
+  if (cloned.value !== null) return { ok: true, value: cloned.value };
+  if (scope === 'user') return { ok: true, value: machine.exec };
+  return {
+    ok: false,
+    refusal: { code: 'config.scope', params: { key: 'bench', scope, reason: 'no_repo', layer: null } },
+  };
+};
+
+const repoOf = (issue: string): string => issue.slice(0, issue.indexOf('#'));
+const BenchSuitesQuery = z.strictObject({ repo: RepoName });
+
+// GET /api/bench: the bench's recorded runs. GET /api/bench/suites: the suites of the user suite folder and of the
+// project's in the clone of the repository `repo`, without one the user's alone. GET /api/bench/candidate: what adding the
+// task of an issue to a suite of a scope would add. POST /api/bench/add: adds it. Both run where benchIn says.
+const benchRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<typeof watchLists>): void => {
   const { answer, output } = replies(machine.version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
   routes.get('/api/bench', read(BODIES.bench), async (_req, reply) =>
     answer(reply, await benchRuns(machine.bench, machine.read)),
   );
-  routes.get('/api/bench/suites', read(BODIES.suites), async (_req, reply) =>
-    answer(reply, await benchSuites(machine.exec)),
-  );
+  const suites = { schema: { querystring: BenchSuitesQuery, response: { 200: BODIES.suites, ...ERRORS } } };
+  routes.get('/api/bench/suites', suites, async ({ query }, reply) => {
+    const cloned = await benchClone(machine, lists.read, query.repo);
+    if (!cloned.ok) return answer(reply, cloned);
+    if (cloned.value !== null) return answer(reply, await benchSuites(cloned.value));
+    // Without a clone only the user suites apply, even where the home folder is itself a repository.
+    const listed = await benchSuites(machine.exec);
+    if (!listed.ok) return answer(reply, listed);
+    const user = listed.value.suites.filter(({ scope }) => scope === 'user');
+    return answer(reply, { ok: true, value: { ...listed.value, suites: user } });
+  });
   // Only a checked issue, suite name and scope reach the command line.
   const candidate = { schema: { querystring: BenchAdd, response: { 200: BODIES.candidate, ...ERRORS } } };
-  routes.get('/api/bench/candidate', candidate, async ({ query }, reply) =>
-    answer(reply, await benchCandidate(machine.exec, query)),
-  );
+  routes.get('/api/bench/candidate', candidate, async ({ query }, reply) => {
+    const exec = await benchIn(machine, lists.read, repoOf(query.issue), query.scope);
+    return answer(reply, exec.ok ? await benchCandidate(exec.value, query) : exec);
+  });
   const add = { schema: { body: BODIES.benchAdd, response: { 200: BODIES.output, ...ERRORS } } };
-  routes.post('/api/bench/add', add, async ({ body }, reply) => output(reply, await benchAdd(machine.exec, body)));
+  routes.post('/api/bench/add', add, async ({ body }, reply) => {
+    const exec = await benchIn(machine, lists.write, repoOf(body.issue), body.scope);
+    return output(reply, exec.ok ? await benchAdd(exec.value, body) : exec);
+  });
 };
 
+/** A config write's key and scope, which a write without a watched repository may only make in the user scope. */
+interface Written {
+  key: string;
+  scope: ConfigScope;
+}
+
+/** Runs a config read, or the write `written`, in a watched repository's clone, or in the home folder without one. */
+type InClone = <T extends { repo: string | null }>(
+  clone: string | undefined,
+  use: (exec: Exec) => Promise<Opened<T>>,
+  written?: Written,
+) => Promise<Opened<T>>;
+
+// Without a watched repository only the user scope applies, even where the home folder is itself a repository.
+const userOnly = async <T extends { repo: string | null }>(
+  run: () => Promise<Opened<T>>,
+  written: Written | undefined,
+): Promise<Opened<T>> => {
+  if (written !== undefined && written.scope !== 'user') {
+    const params = { key: written.key, scope: written.scope, reason: 'no_repo', layer: null };
+    return { ok: false, refusal: { code: 'config.scope', params } };
+  }
+  const done = await run();
+  return done.ok ? { ok: true, value: { ...done.value, repo: null } } : done;
+};
+
+/**
+ * The config routes' commands: in the clone of the watched repository `clone` names, from the watch list in memory for a
+ * read and read now for a write; in the home folder without one, where only the user scope applies.
+ */
+const inClones = (
+  machine: Machine,
+  lists: ReturnType<typeof watchLists>,
+): { read: InClone; write: InClone; folder: (clone: string | undefined) => Promise<Opened<string | null>> } => {
+  const inClone =
+    (listed: Listed): InClone =>
+    async (clone, use, written) => {
+      if (clone === undefined) return userOnly(() => use(machine.exec), written);
+      const root = await cloneRoot(listed, clone);
+      return root.ok ? use(machine.execIn(root.value)) : root;
+    };
+  return {
+    read: inClone(lists.read),
+    write: inClone(lists.write),
+    // The real path of the clone's top, or null for the home folder without one.
+    folder: async (clone) => (clone === undefined ? { ok: true, value: null } : cloneRoot(lists.read, clone)),
+  };
+};
+
+const cloneRead = <T extends z.ZodType>(body: T) => ({
+  schema: { querystring: CloneQuery, response: { 200: body, ...ERRORS } },
+});
+const cloneWrite = <B extends z.ZodType, T extends z.ZodType>(body: B, answered: T) => ({
+  schema: { querystring: CloneQuery, body, response: { 200: answered, ...ERRORS } },
+});
+
 // GET /api/agents: model roles and scheduled runs. POST /api/agents/role and /schedule: writes through cedarloom config set.
-const agentRoutes = (app: FastifyInstance, { exec, projectHere, version }: Machine): void => {
+const agentRoutes = (app: FastifyInstance, { version }: Machine, clones: ReturnType<typeof inClones>): void => {
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  routes.get('/api/agents', read(BODIES.agents), async (_req, reply) =>
-    answer(reply, await agentSetup(exec, projectHere)),
+  routes.get('/api/agents', cloneRead(BODIES.agents), async ({ query }, reply) =>
+    answer(reply, await clones.read(query.clone, agentSetup)),
   );
-  const role = { schema: { body: BODIES.agentRole, response: { 200: BODIES.agents, ...ERRORS } } };
-  routes.post('/api/agents/role', role, async ({ body }, reply) =>
-    answer(reply, await agentRoleSet(exec, projectHere, body)),
+  routes.post('/api/agents/role', cloneWrite(BODIES.agentRole, BODIES.agents), async ({ query, body }, reply) =>
+    answer(
+      reply,
+      await clones.write(query.clone, (exec) => agentRoleSet(exec, body), {
+        key: `models.${body.role}`,
+        scope: body.scope,
+      }),
+    ),
   );
-  const schedule = { schema: { body: BODIES.agentSchedule, response: { 200: BODIES.agents, ...ERRORS } } };
-  routes.post('/api/agents/schedule', schedule, async ({ body }, reply) =>
-    answer(reply, await agentScheduleSet(exec, projectHere, body)),
+  const schedule = cloneWrite(BODIES.agentSchedule, BODIES.agents);
+  routes.post('/api/agents/schedule', schedule, async ({ query, body }, reply) =>
+    answer(
+      reply,
+      await clones.write(query.clone, (exec) => agentScheduleSet(exec, body), {
+        key: `schedules.runs.${body.run}`,
+        scope: body.scope,
+      }),
+    ),
   );
 };
 
 // GET /api/features: each feature switch and its state. POST /api/features/switch: turns one on or off in a config scope.
-const featureRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
+const featureRoutes = (app: FastifyInstance, { version }: Machine, clones: ReturnType<typeof inClones>): void => {
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  routes.get('/api/features', read(BODIES.features), async (_req, reply) => answer(reply, await featureStates(exec)));
+  routes.get('/api/features', cloneRead(BODIES.features), async ({ query }, reply) =>
+    answer(reply, await clones.read(query.clone, featureStates)),
+  );
   // Only a feature config show lists, a scope of config set and true or false reach the command line.
-  const change = { schema: { body: BODIES.switch, response: { 200: BODIES.switched, ...ERRORS } } };
-  routes.post('/api/features/switch', change, async ({ body }, reply) =>
-    answer(reply, await featureSwitch(exec, body)),
+  routes.post('/api/features/switch', cloneWrite(BODIES.switch, BODIES.switched), async ({ query, body }, reply) =>
+    answer(
+      reply,
+      await clones.write(query.clone, (exec) => featureSwitch(exec, body), {
+        key: `features.${body.feature}`,
+        scope: body.scope,
+      }),
+    ),
   );
 };
 
 // GET /api/settings: cedarloom's config schema and each scope's settings. POST /api/settings: sets or removes one in a scope.
-const settingsRoutes = (app: FastifyInstance, { exec, config, projectHere, version }: Machine): void => {
+const settingsRoutes = (
+  app: FastifyInstance,
+  { config, version }: Machine,
+  clones: ReturnType<typeof inClones>,
+): void => {
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  routes.get('/api/settings', read(BODIES.settings), async (_req, reply) =>
-    answer(reply, await settingsRead(exec, config, projectHere)),
+  routes.get('/api/settings', cloneRead(BODIES.settings), async ({ query }, reply) =>
+    answer(reply, await clones.read(query.clone, (exec) => settingsRead(exec, config))),
   );
   // Only a key the schema names as a field of the scope, an entry the scope holds and a JSON value reach the command line.
-  const set = { schema: { body: BODIES.set, response: { 200: BODIES.settings, ...ERRORS } } };
-  routes.post('/api/settings', set, async ({ body }, reply) =>
-    answer(reply, await settingSet(exec, config, projectHere, body)),
+  routes.post('/api/settings', cloneWrite(BODIES.set, BODIES.settings), async ({ query, body }, reply) =>
+    answer(
+      reply,
+      await clones.write(query.clone, (exec) => settingSet(exec, config, body), {
+        key: body.path.join('.'),
+        scope: body.scope,
+      }),
+    ),
   );
 };
 
@@ -569,14 +712,61 @@ const cliRoutes = (
   });
 };
 
+// GET /api/projects: GitHub's state of every watched repository, in one read kept like the overview's.
+const projectRoute = (
+  app: FastifyInstance,
+  { exec, now, version }: Machine,
+  repos: Remembered<WatchedClones>,
+): Remembered<ProjectStates> => {
+  // The watch list's warning that it could not list an owner's repositories stays with the answer.
+  const projects = lastAnswer(async () => {
+    const listed = (await repos()).answer;
+    if (!listed.ok) return listed;
+    const states = await projectStates(
+      exec,
+      listed.value.repos.map(({ repo }) => repo),
+    );
+    if (!states.ok) return states;
+    return { ok: true, value: { ...states.value, findings: [...listed.value.findings, ...states.value.findings] } };
+  }, now);
+  const { kept } = replies(version);
+  app
+    .withTypeProvider<ZodTypeProvider>()
+    .get('/api/projects', read(BODIES.projects), async (_req, reply) => kept(reply, await projects()));
+  return projects;
+};
+
+// GET /api/config: each folder's comparison, of a picked clone or of the home folder, kept like the overview's, one per
+// watched clone; answers the function that resets them all.
+const configRoute = (
+  app: FastifyInstance,
+  machine: Machine,
+  clones: ReturnType<typeof inClones>,
+): ((log: (error: unknown) => void) => void) => {
+  const { answer, kept } = replies(machine.version);
+  const compares = new Map<string, Remembered<ConfigCompare>>();
+  app.withTypeProvider<ZodTypeProvider>().get('/api/config', cloneRead(BODIES.config), async ({ query }, reply) => {
+    const folder = await clones.folder(query.clone);
+    if (!folder.ok) return answer(reply, folder);
+    const { value: root } = folder;
+    const exec = root === null ? machine.exec : machine.execIn(root);
+    const compare = compares.get(root ?? '') ?? lastAnswer(() => configCompare(exec), machine.now);
+    compares.set(root ?? '', compare);
+    return kept(reply, await compare());
+  });
+  return (log) => {
+    for (const compare of compares.values()) compare.reset(log);
+  };
+};
+
 /**
  * The watcher routes and the bench routes:
  * GET /api/config, /api/agents, /api/thresholds, /api/todo, /api/watcher (the watcher's status), /api/watcher/logs,
- * /api/watcher/list, /api/watcher/repos, /api/needs-owner, /api/overview, /api/queue, /api/setup, /api/tasks, /api/cost,
+ * /api/watcher/list, /api/watcher/repos, /api/needs-owner, /api/overview, /api/projects, /api/queue, /api/setup, /api/tasks, /api/cost,
  * /api/flow, /api/report, /api/scores, /api/score/estimate, /api/improvements, /api/mishaps, /api/features, /api/usage, /api/watcher/runs, /api/resources, /api/resources/past and
  * /api/logs (the watcher's log lines of a window and least level), /api/choices, /api/bypass, /api/bench/suites and
  * /api/bench/candidate: the reads of the cedarloom command and gh. GET /api/bench: the bench's recorded runs.
- * The config, todo, status, repos, overview, setup and report reads take seconds, most of them crawling GitHub: they answer at
+ * The config, todo, status, repos, overview, projects, setup and report reads take seconds, most of them crawling GitHub: they answer at
  * once with their last answer and start a fresh read at most once a minute.
  * POST /api/watcher/poll, /api/watcher/pause, /api/watcher/resume and /api/queue/move: the commands that change only the local
  * watcher and its queue. POST /api/bench/add: adds a task to a bench suite of a scope. POST /api/score: grades one task's due
@@ -591,9 +781,10 @@ export const watcherRoutes = (
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const { exec } = machine;
   const { refuse, answer, kept } = replies(machine.version);
-  const config = lastAnswer(() => configCompare(exec), machine.now);
-  routes.get('/api/config', read(BODIES.config), async (_req, reply) => kept(reply, await config()));
-  agentRoutes(app, machine);
+  const lists = watchLists(machine, repos);
+  const clones = inClones(machine, lists);
+  const resetCompares = configRoute(app, machine, clones);
+  agentRoutes(app, machine, clones);
   extensionRoutes(app, machine);
   routes.get('/api/thresholds', read(BODIES.thresholds), async (_req, reply) =>
     answer(reply, await attentionThresholds(exec)),
@@ -602,6 +793,7 @@ export const watcherRoutes = (
   routes.get('/api/todo', read(BODIES.steps), async (_req, reply) => kept(reply, await todo()));
   const overview = lastAnswer(() => watcherOverview(exec), machine.now);
   routes.get('/api/overview', read(BODIES.overview), async (_req, reply) => kept(reply, await overview()));
+  const projects = projectRoute(app, machine, repos);
   routes.get('/api/queue', read(BODIES.queue), async (_req, reply) => answer(reply, await startQueue(exec)));
   const setup = lastAnswer(() => setupChecks(exec), machine.now);
   routes.get('/api/setup', read(BODIES.setup), async (_req, reply) => kept(reply, await setup()));
@@ -609,14 +801,14 @@ export const watcherRoutes = (
   // Only a window and a level of the fixed lists reach the command line.
   const logs = { schema: { querystring: LogQuery, response: { 200: BODIES.logs, ...ERRORS } } };
   routes.get('/api/logs', logs, async ({ query }, reply) => answer(reply, await logLines(exec, query)));
-  const reset = [config.reset, todo.reset, overview.reset, setup.reset, repos.reset];
+  const reset = [resetCompares, todo.reset, overview.reset, projects.reset, setup.reset, repos.reset];
   shortcutRoutes(app, machine, repos, { log, reset });
   cliRoutes(app, machine, { log, reset });
   measureRoutes(app, machine, reset);
   kaizenRoutes(app, machine);
-  benchRoutes(app, machine);
-  featureRoutes(app, machine);
-  settingsRoutes(app, machine);
+  benchRoutes(app, machine, lists);
+  featureRoutes(app, machine, clones);
+  settingsRoutes(app, machine, clones);
   usageRoutes(app, machine);
   choiceRoutes(app, machine);
   // The queue after the move: its unreached entries show it at once, its start order after the watcher's next poll.

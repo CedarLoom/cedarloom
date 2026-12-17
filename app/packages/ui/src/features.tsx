@@ -34,7 +34,7 @@ const ScopeBar = ({
             key={option}
             value={option}
             label={text('ui.settings.scope-short', { scope: option })}
-            disabled={option === 'local' && states.repo === null}
+            disabled={option !== 'user' && states.repo === null}
           />
         ))}
       </Group>

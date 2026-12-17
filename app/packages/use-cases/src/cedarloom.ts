@@ -64,8 +64,10 @@ import {
   type NeedsOwner,
   OwnerSteps,
   PeriodMeasures,
+  type ProjectStates,
   type QueueMove,
   type Refusal,
+  CheckState,
   RepoName,
   ReportData,
   type Report,
@@ -177,29 +179,20 @@ export const configCompare = (exec: Exec): Promise<Opened<ConfigCompare>> =>
   whole(exec, 'cedarloom', ['config', 'compare'], ConfigCompare);
 
 /** Each model role and scheduled run, from `cedarloom config show --json`. */
-export const agentSetup = async (exec: Exec, projectHere = false): Promise<Opened<AgentSetup>> => {
+export const agentSetup = async (exec: Exec): Promise<Opened<AgentSetup>> => {
   const read = await whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigShow);
-  return read.ok ? { ok: true, value: agentSetupOf(read.value, projectHere) } : read;
+  return read.ok ? { ok: true, value: agentSetupOf(read.value) } : read;
 };
 
 /**
  * Sets a model role's ordered candidates in a config scope through `cedarloom config set`, keeping other reviewers of
  * `models.review` intact, and answers with the updated agent setup.
  */
-export const agentRoleSet = async (
-  exec: Exec,
-  projectHere: boolean,
-  edit: AgentRoleEdit,
-): Promise<Opened<AgentSetup>> => {
+export const agentRoleSet = async (exec: Exec, edit: AgentRoleEdit): Promise<Opened<AgentSetup>> => {
   const shown = await whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigShow);
   if (!shown.ok) return shown;
   const key = `models.${edit.role}`;
-  const refusal = agentScopeRefusal(
-    { repo: shown.value.repo, projectHere },
-    edit.scope,
-    key,
-    roleAllowedInProject(edit.role),
-  );
+  const refusal = agentScopeRefusal(shown.value.repo, edit.scope, key, roleAllowedInProject(edit.role));
   if (refusal !== null) return { ok: false, refusal };
   let value: string;
   if (edit.role === 'review') {
@@ -222,7 +215,7 @@ export const agentRoleSet = async (
     value = JSON.stringify(formatCandidates(edit.candidates));
   }
   const set = await configSet(exec, edit.scope, key, value);
-  return set.ok ? agentSetup(exec, projectHere) : set;
+  return set.ok ? agentSetup(exec) : set;
 };
 
 // Runs each `[key, value]` through `cedarloom config set` in order, stopping at the first refusal.
@@ -257,11 +250,7 @@ const scheduleWrites = (
  * Updates a scheduled run's enabled switch and/or day and time in a config scope through `cedarloom config set`, and
  * answers with the updated agent setup.
  */
-export const agentScheduleSet = async (
-  exec: Exec,
-  projectHere: boolean,
-  edit: AgentScheduleEdit,
-): Promise<Opened<AgentSetup>> => {
+export const agentScheduleSet = async (exec: Exec, edit: AgentScheduleEdit): Promise<Opened<AgentSetup>> => {
   const shown = await whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigShow);
   if (!shown.ok) return shown;
   const prefix = `schedules.runs.${edit.run}`;
@@ -269,15 +258,15 @@ export const agentScheduleSet = async (
     ? shown.value.schedules.runs[edit.run]
     : undefined;
   if (current === undefined) return { ok: false, refusal: { code: 'setting.unknown', params: { key: prefix } } };
-  const refusal = agentScopeRefusal({ repo: shown.value.repo, projectHere }, edit.scope, prefix);
+  const refusal = agentScopeRefusal(shown.value.repo, edit.scope, prefix);
   if (refusal !== null) return { ok: false, refusal };
   const set = await configSetAll(exec, edit.scope, scheduleWrites(prefix, edit, current));
-  return set.ok ? agentSetup(exec, projectHere) : set;
+  return set.ok ? agentSetup(exec) : set;
 };
 
 /**
  * Each feature switch with its state, default, the layer that set it, its model use and what a change of it affects, the user
- * config and the repository here, from `cedarloom config show --json` and `cedarloom config schema --json`.
+ * config and the repository whose folder `exec` runs in, from `cedarloom config show --json` and `cedarloom config schema --json`.
  */
 export const featureStates = async (exec: Exec): Promise<Opened<FeatureStates>> => {
   const shown = await whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigFeatures);
@@ -346,7 +335,7 @@ const settingsAt = async (
   return read.ok ? { ok: true, value: read.value ?? {} } : read;
 };
 
-// The user config without repos, and its entry of the repository here, its name matched ignoring case as cedarloom does.
+// The user config without repos, and its entry of the repository, its name matched ignoring case as cedarloom does.
 const userScopes = ({ repos, ...user }: SettingValues, repo: string | null) => {
   const entry =
     isEntry(repos) && repo !== null
@@ -358,14 +347,9 @@ const userScopes = ({ repos, ...user }: SettingValues, repo: string | null) => {
 /**
  * The Settings view's read: cedarloom's config schema, and each scope's settings from the files `cedarloom config show` names,
  * read only, with their secrets left out. The user scope is the user config without repos, the local scope its entry of the
- * repository here, the project scope the cedarloom.json here, never through a link. `projectHere` tells whether the app runs
- * in the top folder the project scope writes.
+ * repository whose folder `exec` runs in, the project scope that folder's cedarloom.json, never through a link.
  */
-export const settingsRead = async (
-  exec: Exec,
-  config: ConfigRead,
-  projectHere: boolean,
-): Promise<Opened<SettingsRead>> => {
+export const settingsRead = async (exec: Exec, config: ConfigRead): Promise<Opened<SettingsRead>> => {
   const schema = await whole(exec, 'cedarloom', ['config', 'schema', '--json'], SchemaNode);
   if (!schema.ok) return schema;
   const shown = await whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigFiles);
@@ -389,7 +373,6 @@ export const settingsRead = async (
       hidden: { user: shownUser.hidden, local: shownLocal.hidden, project: shownProject.hidden },
       sources,
       repo,
-      projectHere,
     },
   };
 };
@@ -402,17 +385,16 @@ export const settingsRead = async (
 export const settingSet = async (
   exec: Exec,
   config: ConfigRead,
-  projectHere: boolean,
   { path, scope, value }: SettingSet,
 ): Promise<Opened<SettingsRead>> => {
   const tooLong = valueRefusal({ path, value });
   if (tooLong !== null) return { ok: false, refusal: tooLong };
-  const before = await settingsRead(exec, config, projectHere);
+  const before = await settingsRead(exec, config);
   if (!before.ok) return before;
   const refusal = settingRefusal(before.value, { path, scope, value });
   if (refusal !== null) return { ok: false, refusal };
   const set = await configSet(exec, scope, path.join('.'), JSON.stringify(value));
-  return set.ok ? settingsRead(exec, config, projectHere) : set;
+  return set.ok ? settingsRead(exec, config) : set;
 };
 
 /** Home's thresholds from `cedarloom config show --json`, the defaults where the command prints none. */
@@ -920,6 +902,72 @@ export const needsOwner = async (exec: Exec, owners: readonly string[]): Promise
     url,
   }));
   return { ok: true, value: { pullRequests } };
+};
+
+// The fields of one repository that the projects read asks GitHub for, once, so each repository adds only its alias.
+const PROJECT_FIELDS =
+  'fragment P on Repository { issues(states: OPEN) { totalCount } latestRelease { tagName publishedAt url } ' +
+  'defaultBranchRef { target { ... on Commit { statusCheckRollup { state } } } } }';
+
+// GitHub's answer of each repository by its alias, null where it found none.
+const ProjectsRead = z.object({
+  data: z.record(
+    z.string(),
+    z
+      .object({
+        issues: z.object({ totalCount: z.int().nonnegative() }),
+        latestRelease: z
+          .object({
+            tagName: z.string(),
+            publishedAt: z.iso.datetime().nullable(),
+            url: z.url({ protocol: /^https$/ }),
+          })
+          .nullable(),
+        defaultBranchRef: z
+          .object({
+            target: z.object({ statusCheckRollup: z.object({ state: CheckState }).nullable().optional() }).nullable(),
+          })
+          .nullable(),
+      })
+      .nullable(),
+  ),
+});
+
+/**
+ * The open issues, latest release and default branch checks of each repository `repos` names (owner/repo), in one
+ * `gh api graphql` read that takes the names as variables, never as query text. A repository GitHub did not find is left
+ * out, and a warning says GitHub answered in part.
+ */
+export const projectStates = async (exec: Exec, repos: readonly string[]): Promise<Opened<ProjectStates>> => {
+  if (repos.length === 0) return { ok: true, value: { projects: [], findings: [] } };
+  const variables = repos.map((_, i) => `$o${i}: String!, $n${i}: String!`).join(', ');
+  const fields = repos.map((_, i) => `r${i}: repository(owner: $o${i}, name: $n${i}) { ...P }`).join(' ');
+  const names = repos.flatMap((repo, i) => {
+    const [owner, name] = repo.split('/');
+    return ['-f', `o${i}=${owner}`, '-f', `n${i}=${name}`];
+  });
+  // shortcut: one argument holds the query, about 80 characters a repository, which Linux caps at 128 KiB; read in
+  // batches once a watch list nears 1,500 repositories.
+  const args = ['api', 'graphql', '-f', `query=query(${variables}) { ${fields} } ${PROJECT_FIELDS}`, ...names];
+  const read = await document(exec, 'gh', args, ProjectsRead);
+  if (!read.ok) return read;
+  const { data, exitCode } = read.value;
+  const projects = repos.flatMap((repo, i) => {
+    const found = data.data[`r${i}`];
+    if (found === null || found === undefined) return [];
+    const { issues, latestRelease: release, defaultBranchRef: branch } = found;
+    return [
+      {
+        repo,
+        openIssues: issues.totalCount,
+        release: release === null ? null : { tag: release.tagName, published: release.publishedAt, url: release.url },
+        checks: branch?.target?.statusCheckRollup?.state ?? null,
+      },
+    ];
+  });
+  const params = { command: 'gh api graphql', exitCode };
+  const findings: Finding[] = exitCode === 0 ? [] : [{ code: 'command.partial', severity: 'warning', params }];
+  return { ok: true, value: { projects, findings } };
 };
 
 /** Wakes the watcher for a poll now, or pauses or resumes a watched repository; each changes only the local watcher. */

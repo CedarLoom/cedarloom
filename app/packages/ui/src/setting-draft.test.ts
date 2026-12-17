@@ -79,7 +79,6 @@ const read: SettingsRead = {
   hidden: { user: ['notify.ntfy'], local: [], project: [] },
   sources: { merge: 'user', daysKept: 'user' },
   repo: 'acme/app',
-  projectHere: true,
 };
 
 describe('settings apply: the value a control sends', () => {

@@ -268,12 +268,9 @@
           "user_only": ["nur die Benutzerkonfiguration setzt es"],
           "overridden": ["Ihre ", ["layer"], "-Konfiguration setzt es und überschreibt jene"],
           "no_repo": [
-            "Die lokale Konfiguration ist der Eintrag des Repositorys hier in der Benutzerkonfiguration, und die App läuft außerhalb eines Repositorys mit origin"
+            "Die lokale und die Projektkonfiguration gehören zu einem beobachteten Repository, und keines mit Klon ist gewählt"
           ],
           "schema": ["cedarlooms Konfigurationsschema erlaubt es dort nicht"],
-          "not_top": [
-            "Die Projektkonfiguration ist die cedarloom.json im obersten Ordner des Repositorys, und die App läuft in einem anderen Ordner; starten Sie sie dort"
-          ],
           "other": [["reason"]]
         }
       ]
@@ -447,24 +444,6 @@
     "project.clone-unknown": [
       ["clone"],
       " ist kein beobachtetes Repository, in dessen Klon der Watcher arbeitet, im obersten Ordner eines Git-Arbeitsverzeichnisses. Prüfen Sie cedarloom watch list."
-    ],
-    "project.clone-unused": [
-      "cedarloom-app wurde in einem Git-Repository gestartet und zeigt nur dessen Änderungen, nicht die von ",
-      ["clone"],
-      ". Starten Sie es außerhalb eines Repositorys, um einen beobachteten Klon zu wählen."
-    ],
-    "project.git-unreadable": [
-      ["path"],
-      " ist weder ein Ordner noch eine Datei, die mit \"gitdir: \" beginnt, oder lässt sich nicht lesen, daher kann CedarLoom nicht erkennen, in welchem Projekt dieser Ordner liegt. Nichts wurde geändert."
-    ],
-    "project.none": [
-      "Änderungen gehören zu einem Projekt, und cedarloom-app wurde in ",
-      ["cwd"],
-      " gestartet, das in keinem Git-Repository liegt. Starten Sie es in Ihrem Projektordner, um die Änderungen dieses Projekts zu sehen."
-    ],
-    "project.not-found": [
-      ["cwd"],
-      " liegt nicht im Arbeitsverzeichnis eines Git-Repositorys. Starten Sie CedarLoom in Ihrem Projektordner."
     ],
     "project.path-unresolvable": [
       "Der echte Pfad von ",

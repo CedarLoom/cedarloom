@@ -21,8 +21,9 @@ import {
 } from '@mantine/core';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, use, useState } from 'react';
 import type { Api } from './api.ts';
+import { CloneContext, cloneQuery, configKey } from './config-clone.ts';
 import { StatusBadge } from './badge.tsx';
 import { inTurn } from './in-turn.ts';
 import { Failed, focused, type Received, refusalText } from './load.tsx';
@@ -134,12 +135,18 @@ export const saveSetting = (
   client: Api,
   queries: QueryClient,
   { path, scope, value }: { path: string[]; scope: ConfigScope; value: JsonValue },
+  clone?: string,
 ): Promise<string | null> =>
   inTurn('settings', async () => {
-    const { data, error, response } = await client.POST('/api/settings', { body: { path, scope, value } });
+    const query = cloneQuery(clone);
+    const { data, error, response } = await client.POST('/api/settings', {
+      params: { query },
+      body: { path, scope, value },
+    });
     if (data === undefined) return refusalText(error);
-    await queries.cancelQueries({ queryKey: ['settings'] });
-    queries.setQueryData<Received<SettingsRead>>(['settings'], { answer: { data, response }, kept: null });
+    const key = configKey('settings', clone);
+    await queries.cancelQueries({ queryKey: key });
+    queries.setQueryData<Received<SettingsRead>>(key, { answer: { data, response }, kept: null });
     if (path.join('.') === 'ownerAsk') await queries.invalidateQueries({ queryKey: ['bypass'] });
     return null;
   });
@@ -147,10 +154,11 @@ export const saveSetting = (
 // Sends a setting's value, or null to remove it, stepping `step` through it.
 const useSet = (client: Api, field: SettingField, scope: ConfigScope, step: (step: Step) => void) => {
   const queries = useQueryClient();
+  const clone = use(CloneContext);
   return async (value: JsonValue): Promise<boolean> => {
     step('sending');
     try {
-      const failed = await saveSetting(client, queries, { path: field.path, scope, value });
+      const failed = await saveSetting(client, queries, { path: field.path, scope, value }, clone);
       step(failed === null ? { saved: value } : { failed });
       return failed === null;
     } catch (error) {
@@ -318,12 +326,9 @@ const CompactScopePick = ({
   const data = ConfigScope.options.map((option) => ({
     value: option,
     label: text('ui.settings.scope-short', { scope: option }),
-    disabled: (option === 'local' && read.repo === null) || (option === 'project' && !read.projectHere),
+    disabled: option !== 'user' && read.repo === null,
   }));
-  const unavailableNotes = [
-    read.repo === null ? text('ui.settings.unavailable', { reason: 'no_repo' }) : null,
-    read.projectHere ? null : text('ui.settings.unavailable', { reason: 'not_top' }),
-  ].filter((note): note is string => note !== null);
+  const unavailableNotes = read.repo === null ? [text('ui.settings.unavailable')] : [];
   return (
     <Stack gap={4}>
       <Group gap="sm" align="center" wrap="wrap">

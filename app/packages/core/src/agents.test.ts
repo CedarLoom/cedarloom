@@ -20,9 +20,8 @@ const fixture = (name: string): ConfigShow =>
 
 describe('agents setup mapping', () => {
   it('collects known agents and models per agent from grades and configured candidates', () => {
-    const setup = agentSetupOf(fixture('config-show-full.json'), true);
+    const setup = agentSetupOf(fixture('config-show-full.json'));
     expect(setup.repo).toBe('acme/app');
-    expect(setup.projectHere).toBe(true);
     expect(setup.agents).toEqual(['claude', 'codex', 'antigravity', 'opencode']);
     expect(setup.knownModels['claude']).toEqual(['opus', 'sonnet', 'haiku']);
     expect(setup.knownModels['codex']).toEqual(['gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna']);
@@ -78,18 +77,18 @@ describe('agents role order', () => {
 });
 
 describe('agents layer pick', () => {
-  it('allows user, local with a repo and project in the top folder, and refuses unavailable layers', () => {
-    const here = { repo: 'acme/app', projectHere: true };
+  it('allows user, and local and project with a repository, and refuses unavailable layers', () => {
+    const here = 'acme/app';
     expect(agentScopeRefusal(here, 'user', 'models.build')).toBeNull();
     expect(agentScopeRefusal(here, 'local', 'models.build')).toBeNull();
     expect(agentScopeRefusal(here, 'project', 'models.build', roleAllowedInProject('build'))).toBeNull();
-    expect(agentScopeRefusal({ repo: null, projectHere: false }, 'local', 'models.build')).toEqual({
+    expect(agentScopeRefusal(null, 'local', 'models.build')).toEqual({
       code: 'config.scope',
       params: { key: 'models.build', scope: 'local', reason: 'no_repo', layer: null },
     });
-    expect(agentScopeRefusal({ repo: 'acme/app', projectHere: false }, 'project', 'models.build')).toEqual({
+    expect(agentScopeRefusal(null, 'project', 'models.build')).toEqual({
       code: 'config.scope',
-      params: { key: 'models.build', scope: 'project', reason: 'not_top', layer: null },
+      params: { key: 'models.build', scope: 'project', reason: 'no_repo', layer: null },
     });
     expect(agentScopeRefusal(here, 'project', 'models.judge', roleAllowedInProject('judge'))).toEqual({
       code: 'config.scope',

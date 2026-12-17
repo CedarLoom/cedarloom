@@ -1,6 +1,6 @@
 import { type ChildProcessByStdio, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -12,7 +12,7 @@ import { test } from '@playwright/test';
 const NOT_RECORDED = 'not-recorded.txt';
 
 /**
- * Runs the built UI, served by cedarloom-app from packages/app/dist/ui (`pnpm run build`), in an empty project for
+ * Runs the built UI, served by cedarloom-app from packages/app/dist/ui (`pnpm run build`), in an empty folder for
  * the tests of the calling file, and returns the server's printed URL with its token. Its cedarloom, gh and git are the
  * fakes of packages/app/scripts/fake-bin, so no test reads the installed CLI, GitHub or the machine's watcher.
  */
@@ -23,7 +23,6 @@ export const appServer = (): (() => string) => {
   test.beforeAll(async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'cedarloom-ui-')));
     run.root = root;
-    mkdirSync(join(root, '.git'));
     const bin = fileURLToPath(new URL('../../app/bin/cedarloom-app.js', import.meta.url));
     const fakes = fileURLToPath(new URL('../../app/scripts/fake-bin', import.meta.url));
     const server = spawn(process.execPath, [bin, '--no-open', '--json', '--port', '0'], {

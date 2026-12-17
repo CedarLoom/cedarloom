@@ -43,7 +43,7 @@ test('the token in the fragment opens the session, leaves the address and each v
   await expect(page).toHaveURL(new URL('/', url).href);
   await expect(viewLink(page, 'Home')).toHaveAttribute('aria-current', 'page');
   await viewLink(page, 'Changes').click();
-  await expect(page.getByRole('main')).toContainText('No changes yet.');
+  await expect(page.getByRole('heading', { name: 'Watched clones' })).toBeVisible();
   await accessible(page);
   await opened(page, '/bench', 'Bench');
   await accessible(page);
@@ -57,7 +57,7 @@ test('the token in the fragment opens the session, leaves the address and each v
   const again = await page.context().newPage();
   await again.goto(url);
   await viewLink(again, 'Changes').click();
-  await expect(again.getByRole('main')).toContainText('No changes yet.');
+  await expect(again.getByRole('heading', { name: 'Watched clones' })).toBeVisible();
 });
 
 test.describe('with a browser that prefers German', () => {
@@ -131,9 +131,9 @@ const answerOf = (all: Answers, method: string, address: URL): Answers[string] =
   return query === '' ? all[path] : (all[`${path}?${query}`] ?? all[path]);
 };
 
-// The view at `path`, by default Changes, with the API answered by `answers`, by method and path, or method, path and
+// The view at `path`, by default the Changes of the clone acme/app, with the API answered by `answers`, by method and path, or method, path and
 // query: no recorded change is needed. An unlisted request fails as one the server never answered.
-const changesWith = async (page: Page, answers: Answers, path = '/changes'): Promise<void> => {
+const changesWith = async (page: Page, answers: Answers, path = '/changes?clone=acme/app'): Promise<void> => {
   const all: Answers = {
     'GET /api/session': () => [200, { csrf: 'csrf' }],
     'GET /api/changes': () => [200, { changes: [r1], repo: 'acme/app' }],
@@ -257,7 +257,7 @@ test('a view whose script does not load shows an alert in the shell that takes t
 });
 
 test('a change opened by URL stays on reload, and its list link focuses the change it left', async ({ page }) => {
-  await changesWith(page, {}, '/changes/r1');
+  await changesWith(page, {}, '/changes/r1?clone=acme/app');
   await expect(viewLink(page, 'Changes')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('table')).toHaveCount(2);
   await accessible(page);
@@ -266,7 +266,7 @@ test('a change opened by URL stays on reload, and its list link focuses the chan
   await page.getByRole('link', { name: 'All changes' }).click();
   await expect(page.getByRole('link', { name: 'r1' })).toBeFocused();
   await page.goBack();
-  await expect(page).toHaveURL(new URL('/changes/r1', url).href);
+  await expect(page).toHaveURL(/\/changes\/r1\?clone=acme(%2F|\/)app$/);
   await expect(page.getByRole('table')).toHaveCount(2);
 });
 
@@ -402,10 +402,7 @@ const setup = {
   ],
 };
 const doctor = {
-  checks: [
-    { id: 'node', status: 'pass' },
-    { id: 'project', status: 'pass' },
-  ],
+  checks: [{ id: 'node', status: 'pass' }],
   findings: [],
 };
 // An account well under its lines, read twice in the last hours.
@@ -476,39 +473,43 @@ const inBothSchemes = async (page: Page, name: string): Promise<void> => {
 // A path of the clone acme/docs.
 const at = (path: string): string => `${path}?clone=acme/docs`;
 
-test('outside a repository, Changes lists the watched clones and walks one through its change, Settle and undo', async ({
+test('without a clone, Changes lists the watched clones and walks one through its change, Settle and undo', async ({
   page,
 }) => {
   const unsettled = { code: 'undo.unsettled', params: { change: 'r1', unsettled: 'x' } };
   const undone = { ...r1, id: 'u1', kind: 'undo', action: 'undo', subject: 'r1', undoes: 'r1' };
   let settled = false;
   // Only a request that names the clone gets an answer: the defaults without it abort.
-  await changesWith(page, {
-    'GET /api/changes': () => [409, { code: 'project.none', params: { cwd: '/home/sam' } }],
-    'GET /api/watcher/repos': () => [
-      200,
-      {
-        repos: [
-          { repo: 'acme/docs', paused: false, changes: true },
-          { repo: 'acme/site', paused: false, changes: false },
-        ],
-        findings: [],
+  await changesWith(
+    page,
+    {
+      'GET /api/changes': undefined,
+      'GET /api/watcher/repos': () => [
+        200,
+        {
+          repos: [
+            { repo: 'acme/docs', paused: false, clone: '/home/sam/src/docs' },
+            { repo: 'acme/site', paused: false, clone: null },
+          ],
+          findings: [],
+        },
+      ],
+      'GET /api/changes/r1': undefined,
+      'GET /api/changes/r1/diff': undefined,
+      'GET /api/changes/r1/undo': undefined,
+      [`GET ${at('/api/changes')}`]: () => [200, { changes: [r1], repo: 'acme/docs' }],
+      [`GET ${at('/api/changes/r1')}`]: () => [200, { ...r1, planHash: HASH, operations: steps, generatedFrom: [] }],
+      [`GET ${at('/api/changes/r1/diff')}`]: () => [200, diff],
+      [`GET ${at('/api/changes/r1/undo')}`]: () =>
+        settled ? [200, preview] : [200, { planHash: null, plan: null, refusals: [unsettled], findings: [] }],
+      [`POST ${at('/api/changes/settle')}`]: () => {
+        settled = true;
+        return [200, { findings: [] }];
       },
-    ],
-    'GET /api/changes/r1': undefined,
-    'GET /api/changes/r1/diff': undefined,
-    'GET /api/changes/r1/undo': undefined,
-    [`GET ${at('/api/changes')}`]: () => [200, { changes: [r1], repo: 'acme/docs' }],
-    [`GET ${at('/api/changes/r1')}`]: () => [200, { ...r1, planHash: HASH, operations: steps, generatedFrom: [] }],
-    [`GET ${at('/api/changes/r1/diff')}`]: () => [200, diff],
-    [`GET ${at('/api/changes/r1/undo')}`]: () =>
-      settled ? [200, preview] : [200, { planHash: null, plan: null, refusals: [unsettled], findings: [] }],
-    [`POST ${at('/api/changes/settle')}`]: () => {
-      settled = true;
-      return [200, { findings: [] }];
+      [`POST ${at('/api/changes/r1/undo')}`]: () => [200, { change: undone, findings: [] }],
     },
-    [`POST ${at('/api/changes/r1/undo')}`]: () => [200, { change: undone, findings: [] }],
-  });
+    '/changes',
+  );
   await expect(page.getByRole('heading', { name: 'Watched clones' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'acme/site' })).toHaveCount(0);
   await inBothSchemes(page, 'changes-clones');
@@ -828,8 +829,8 @@ const checkPalette = async (page: Page, bugHref: string): Promise<void> => {
   // Without a query each group shows its first four entries and a row for the rest.
   const viewGroup = list.getByRole('group', { name: 'View' });
   await expect(viewGroup.getByRole('option')).toHaveCount(5);
-  await viewGroup.getByRole('option', { name: /Show all \(12\)/ }).click();
-  await expect(viewGroup.getByRole('option')).toHaveCount(12);
+  await viewGroup.getByRole('option', { name: /Show all \(13\)/ }).click();
+  await expect(viewGroup.getByRole('option')).toHaveCount(13);
   await search.fill('> bug');
   expect((await boxOf(palette.locator('.palette-list'))).height).toBe(listBefore.height);
   await expect(list.getByRole('option')).toHaveCount(1);
@@ -1409,7 +1410,7 @@ test('the Queue view renders a sortable, filterable table with state pills', asy
 test('each of Changes, Queue and Bench explains an empty view and what fills it', async ({ page }) => {
   await changesWith(page, {
     ...dashboards,
-    'GET /api/changes': () => [200, { changes: [], repo: null }],
+    'GET /api/changes': () => [200, { changes: [], repo: 'acme/app' }],
     'GET /api/queue': () => [200, { ...queue, starts: [] }],
     'GET /api/bench': () => [200, { runs: [], findings: [] }],
   });
@@ -1469,7 +1470,7 @@ test('the health view lists the failing checks first, meters each scope against 
   const panel = page.getByRole('main');
   const table = (index: number) => panel.getByRole('table').nth(index);
   await expect(panel).toContainText('Running, process 4242');
-  await expect(panel).toContainText('Checks3 of 4 pass1 failed, 0 warnings');
+  await expect(panel).toContainText('Checks2 of 3 pass1 failed, 0 warnings');
   await expect(table(0).getByRole('row')).toHaveText([/^Check/, /^disk.*free disk 12 GiB/]);
   await expect(table(1).locator('tbody tr')).toHaveText([
     'host1 of an automatic cap2 of 10',
@@ -1494,10 +1495,10 @@ test('the health view lists the failing checks first, meters each scope against 
   await expect(panel.getByRole('img', { name: /^5-hour use, last 24 hours; claude account 1 92%$/ })).toHaveCount(1);
   await expect(table(3).locator('tbody tr')).toHaveText(['Worker cap3', 'Blocked by an issue1']);
   await expect(table(4).getByRole('row')).toHaveText([/^Check/, /^disk/, /^cswap/]);
-  await expect(panel.getByText('3 checks passed or gave advice')).toBeVisible();
+  await expect(panel.getByText('2 checks passed or gave advice')).toBeVisible();
   await expect(panel.getByRole('row', { name: /^gh/ })).toBeHidden();
   await inBothSchemes(page, 'health');
-  await panel.getByText('3 checks passed or gave advice').click();
+  await panel.getByText('2 checks passed or gave advice').click();
   await expect(panel.getByRole('row', { name: /^gh/ })).toBeVisible();
 });
 
@@ -1530,23 +1531,12 @@ test('health shows planned watcher stops in neutral style with their reason and 
 test('health takes over checks: /doctor and /setup land on Health, which lists the app checks beside the CLI checks', async ({
   page,
 }) => {
-  const unready = {
-    checks: [
-      { id: 'node', status: 'pass' },
-      { id: 'project', status: 'warn' },
-    ],
-    findings: [{ code: 'project.not-found', severity: 'warning', params: { cwd: '/tmp/notes' } }],
-  };
-  await changesWith(page, { ...dashboards, 'GET /api/doctor': () => [200, unready] }, '/doctor?repo=acme/app');
+  await changesWith(page, dashboards, '/doctor?repo=acme/app');
   await expect(page).toHaveURL(/\/health\?repo=acme(%2F|\/)app$/);
   await expect(viewLink(page, 'Health')).toHaveAttribute('aria-current', 'page');
   const panel = page.getByRole('main');
-  await expect(panel.getByRole('table').first().getByRole('row')).toHaveText([
-    /^Check/,
-    /^disk/,
-    /^Project.*\/tmp\/notes/,
-  ]);
-  await expect(panel).toContainText('2 of 4 pass');
+  await expect(panel.getByRole('table').first().getByRole('row')).toHaveText([/^Check/, /^disk/]);
+  await expect(panel).toContainText('2 of 3 pass');
   await panel.getByText('2 checks passed or gave advice').click();
   await expect(panel.getByRole('row', { name: /^Node\.js/ })).toBeVisible();
   const plugin = 'https://cedarloom.github.io/cedarloom/';
@@ -2630,14 +2620,13 @@ test('the features tab of Settings asks for confirmation before turning off a se
   expect(sent).toEqual([{ feature: 'guard', scope: 'user', on: false }]);
 });
 
-// The settings as GET /api/settings answers them, from cedarloom's config schema: the app runs outside the top folder.
+// The settings as GET /api/settings answers them for the clone of acme/app, from cedarloom's config schema.
 const settingsSchema = JSON.parse(
   readFileSync(new URL('../../use-cases/src/fixtures/config-schema.json', import.meta.url), 'utf8'),
 ) as unknown;
 const settingsRead = {
   schema: settingsSchema,
   repo: 'acme/app',
-  projectHere: false,
   sources: { merge: 'user' },
   values: {
     user: { merge: false, workerPermissionMode: 'auto', watch: { logDays: 30 } },
@@ -2660,7 +2649,7 @@ test('settings: All settings shows the settings of a scope, with the config that
     'Shortcuts',
     'Extensions',
   ]);
-  await expect(page.getByRole('radio', { name: /^Project/ })).toBeDisabled();
+  await expect(page.getByRole('radio', { name: /^Project/ })).toBeEnabled();
   await expect(page.getByRole('group', { name: 'notify.ntfy' })).toContainText(
     'its value is a secret and stays hidden',
   );
@@ -2677,6 +2666,34 @@ test('settings: All settings shows the settings of a scope, with the config that
   await expect(page.getByRole('group', { name: 'notify.ntfy' })).toHaveCount(0);
   await page.getByLabel('Search settings').fill('');
   await accessibleInBoth(page);
+});
+
+test('settings: the repository picked reads its clone, and without one only the user config can be changed', async ({
+  page,
+}) => {
+  const repos = [
+    { repo: 'acme/app', paused: false, clone: '/home/sam/src/app' },
+    { repo: 'acme/site', paused: false, clone: null },
+  ];
+  await changesWith(
+    page,
+    {
+      'GET /api/watcher/repos': () => [200, { repos, findings: [] }],
+      'GET /api/settings': () => [200, { ...settingsRead, repo: null }],
+      'GET /api/settings?clone=acme/app': () => [200, settingsRead],
+    },
+    '/settings',
+  );
+  const repository = page.getByLabel('Repository', { exact: true });
+  await expect(repository).toHaveValue('');
+  await expect(repository.locator('option')).toHaveCount(2);
+  expect(
+    await repository.locator('option').evaluateAll((options) => options.map((option) => option.getAttribute('value'))),
+  ).toEqual(['', 'acme/app']);
+  await expect(page.getByRole('radio', { name: /^Project/ })).toBeDisabled();
+  await repository.selectOption('acme/app');
+  await expect(page).toHaveURL(/[?&]clone=acme%2Fapp/);
+  await expect(page.getByRole('radio', { name: /^Project/ })).toBeEnabled();
 });
 
 // The settings view with each POST answered by the next of `answers`, and the bodies of the POSTs it sent.
@@ -3205,10 +3222,15 @@ const editableConfig = async (
     {
       'GET /api/config': () => [200, { rows }],
       'GET /api/settings': () => [200, settingsRead],
-      'POST /api/features/switch': () => [200, { ...featuresOf(false, 'default'), findings: [] }],
-      'POST /api/settings': () => [200, settingsRead],
+      'GET /api/watcher/repos': () => [
+        200,
+        { repos: [{ repo: 'acme/app', paused: false, clone: '/home/sam/src/app' }], findings: [] },
+      ],
+      // Only a write to the picked clone gets an answer.
+      'POST /api/features/switch?clone=acme/app': () => [200, { ...featuresOf(false, 'default'), findings: [] }],
+      'POST /api/settings?clone=acme/app': () => [200, settingsRead],
     },
-    '/settings?tab=config',
+    '/settings?tab=config&clone=acme/app',
   );
   page.on('request', (request) => {
     if (request.method() !== 'POST') return;
@@ -3352,7 +3374,6 @@ test('the Config tab applies structured set targets with null resets and scopes 
 // Model roles with a command reviewer and derived verifier, and two scheduled runs.
 const agents = {
   repo: 'acme/app',
-  projectHere: true,
   agents: ['claude', 'codex', 'antigravity', 'opencode'],
   knownModels: {
     claude: ['opus', 'sonnet', 'haiku'],
@@ -3752,6 +3773,7 @@ test('at phone width a top bar opens the views in a drawer, and the views read i
     'Home',
     'Inbox',
     'Board',
+    'Projects',
     'Changes',
     'Tasks',
     'Cost',
@@ -4113,6 +4135,7 @@ test('the views group into Work, Monitor and Setup, the main content takes the f
     'Home',
     'Inbox 2',
     'Board',
+    'Projects',
     'Changes',
     'Tasks',
     'Cost',
@@ -4352,5 +4375,70 @@ test('cli compat kept failure: retained answer with a shape failure header shows
     'https://github.com/CedarLoom/app/issues',
   );
   await expect(page.getByRole('main')).toContainText('features.monitor');
+  await accessibleInBoth(page);
+});
+
+// Three watched repositories of two organizations, GitHub's read of two of them and the cost rows of one.
+const projectRepos = [
+  { repo: 'acme/app', paused: false, clone: '/home/sam/src/app' },
+  { repo: 'acme/site', paused: false, clone: null },
+  { repo: 'beta/docs', paused: true, clone: null },
+];
+const projectRelease = {
+  tag: 'v1.4.0',
+  published: '2026-11-18T09:00:00Z',
+  url: 'https://github.com/acme/app/releases/1',
+};
+const projects = [
+  { repo: 'acme/app', openIssues: 9, release: projectRelease, checks: 'FAILURE' },
+  { repo: 'acme/site', openIssues: 2, release: null, checks: null },
+];
+const projectCost = [
+  { repo: 'acme/app', tokens: 1_200_000 },
+  { repo: 'acme/app', tokens: 300_000 },
+];
+test('projects: each watched repository under its organization shows what the watcher and GitHub say of it and links its views', async ({
+  page,
+}) => {
+  await changesWith(
+    page,
+    {
+      ...dashboards,
+      'GET /api/watcher/repos': () => [200, { repos: projectRepos, findings: [] }],
+      'GET /api/projects': () => [200, { projects, findings: [] }],
+      'GET /api/cost?by=day&since=7d': () => [200, { periods: [], rows: projectCost, tasks: [], repos: ['acme/app'] }],
+    },
+    '/projects',
+  );
+  await expect(viewLink(page, 'Projects')).toHaveAttribute('aria-current', 'page');
+  const acme = page.getByRole('region', { name: 'acme' });
+  await expect(acme.getByRole('row')).toHaveCount(3);
+  const app = acme.getByRole('row', { name: /^app/ });
+  // Repository and clone, workers, pull requests (open, for you, ready), issues (open, ready), checks, release, tokens, links.
+  await expect(app.getByRole('cell')).toHaveText([
+    /^app\s*\/home\/sam\/src\/app$/,
+    '1',
+    '1',
+    '0',
+    '0',
+    '9',
+    '2',
+    /\w/,
+    /^v1\.4\.0/,
+    '1.5M',
+    /\w/,
+  ]);
+  await expect(app.getByRole('link', { name: 'v1.4.0' })).toHaveAttribute('href', projectRelease.url);
+  const named = (view: string, repo: string) => page.getByRole('link', { name: `${view} of ${repo}` });
+  await expect(named('Changes', 'acme/app')).toHaveAttribute('href', /^\/changes\?clone=acme(%2F|\/)app$/);
+  await expect(named('Board', 'acme/app')).toHaveAttribute('href', /^\/board\?repo=acme(%2F|\/)app$/);
+  await expect(named('Settings', 'acme/app')).toHaveAttribute('href', /^\/settings\?clone=acme(%2F|\/)app$/);
+  await expect(named('Changes', 'acme/site')).toHaveCount(0);
+  await expect(named('Settings', 'acme/site')).toHaveAttribute('href', '/settings');
+  // GitHub's read names no beta/docs: its issues, checks and release stay a dash.
+  const docs = page.getByRole('region', { name: 'beta' }).getByRole('row', { name: /^docs/ }).getByRole('cell');
+  await Promise.all([5, 6, 7, 8].map((column) => expect(docs.nth(column)).toContainText('–')));
+  await page.getByRole('button', { name: /^acme/ }).click();
+  await expect(acme.getByRole('table')).toHaveCount(0);
   await accessibleInBoth(page);
 });

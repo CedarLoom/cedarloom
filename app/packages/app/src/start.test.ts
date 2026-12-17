@@ -1,7 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import {
   existsSync,
-  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -31,13 +30,6 @@ const folder = (): string => {
   return path;
 };
 
-// A Git working tree to start in.
-const project = (): string => {
-  const root = folder();
-  mkdirSync(join(root, '.git'));
-  return root;
-};
-
 const appIo = (argv: string[], open?: (path: string) => void) => {
   const out: string[] = [];
   const errors: string[] = [];
@@ -46,9 +38,8 @@ const appIo = (argv: string[], open?: (path: string) => void) => {
   const state = folder();
   const io: AppIo = {
     argv,
-    cwd: project(),
     env: {},
-    stateDir: () => state,
+    stateDir: state,
     storeDir: () => folder(),
     uiDir: join(state, 'ui'),
     clock: { now: () => new Date(0), newChangeId: () => 'r1' },
@@ -59,6 +50,7 @@ const appIo = (argv: string[], open?: (path: string) => void) => {
     secret: () => `secret-${count++}`,
     open: open ?? ((path) => opened.push(path)),
     exec: () => async () => null,
+    home: state,
     bench: join(state, 'bench.jsonl'),
     watcher: join(state, 'watcher'),
     read: async () => '',
@@ -136,22 +128,12 @@ describe('start', () => {
     });
     expect(['close' in result, document.refusals, errors]).toEqual([true, [], ['no browser\\u202e\n']]);
   });
-
-  it('refuses a project whose real path cannot be resolved with project.path-unresolvable, exit 3', async () => {
-    const { io, out } = appIo(['--no-open', '--json']);
-    const unresolvable = { ...io, storeDir: (root: string) => realpathSync.native(join(root, 'missing')) };
-    expect([await start(unresolvable), JSON.parse(out.join('')).refusals]).toEqual([
-      { exitCode: 3 },
-      [{ code: 'project.path-unresolvable', params: { path: io.cwd } }],
-    ]);
-  });
 });
 
-describe('start, outside a Git repository', () => {
-  it('starts outside a Git repository, serves the doctor and refuses the changes with project.none', async () => {
+describe('start, in any folder', () => {
+  it('serves the doctor without a project check and asks the changes for a watched clone', async () => {
     const { io, out } = appIo(['--no-open', '--json']);
-    const cwd = folder();
-    const result = await start({ ...io, cwd });
+    const result = await start(io);
     if ('close' in result) servers.push(result.close);
     const { port } = JSON.parse(out.join('')).result;
     const exchange = await fetch(`http://127.0.0.1:${port}/api/session`, {
@@ -162,11 +144,11 @@ describe('start, outside a Git repository', () => {
     const headers = { cookie: `cedarloom_session_${port}=secret-1` };
     const changes = await fetch(`http://127.0.0.1:${port}/api/changes`, { headers });
     const doctor = await fetch(`http://127.0.0.1:${port}/api/doctor`, { headers });
-    expect([exchange.status, changes.status, await changes.json(), doctor.status]).toEqual([
+    expect([exchange.status, changes.status, await changes.json(), await doctor.json()]).toEqual([
       200,
-      409,
-      { code: 'project.none', params: { cwd } },
-      200,
+      400,
+      { code: 'api.bad-fields', params: { issues: ['clone'] } },
+      { checks: [{ id: 'node', status: 'pass' }], findings: [] },
     ]);
   });
 });
@@ -201,7 +183,7 @@ describe('start, the redirect page', () => {
 
 // The clock reads 2026-01-01T00:00:00Z, which is 1_767_225_600 s; 10 minutes before is 1_767_225_000 s.
 const pageIo = (stateDir: string) => ({
-  stateDir: () => stateDir,
+  stateDir,
   open: () => undefined,
   platform: 'darwin' as const,
   stderr: () => undefined,
@@ -225,21 +207,21 @@ describe('openPage', () => {
   ] as const)('after opening the page on %s, --json %s, prints %i line(s) on stderr', (platform, json, lines) => {
     const errors: string[] = [];
     const io = { ...pageIo(folder()), platform, stderr: (text: string) => errors.push(text) };
-    openPage(io, '/project', 'http://127.0.0.1:4000/#t=abc', json);
+    openPage(io, 'http://127.0.0.1:4000/#t=abc', json);
     expect(errors).toHaveLength(lines);
   });
 
   it('removes the page of a start more than 10 minutes ago, keeps a younger one and its own', () => {
     const state = folder();
     const pages = [earlier(state, 1_767_224_999), earlier(state, 1_767_225_001)];
-    openPage(pageIo(state), '/project', 'http://127.0.0.1:4000/#t=abc', true);
+    openPage(pageIo(state), 'http://127.0.0.1:4000/#t=abc', true);
     expect([pages.map((page) => existsSync(page)), readdirSync(state).length]).toEqual([[false, true], 2]);
   });
 
   it('keeps its own page when the clock runs more than 10 minutes ahead of the state folder', () => {
     const state = folder();
     const clock = { now: () => new Date('2100-01-01T00:00:00Z'), newChangeId: () => 'r1' };
-    openPage({ ...pageIo(state), clock }, '/project', 'http://127.0.0.1:4000/#t=abc', true);
+    openPage({ ...pageIo(state), clock }, 'http://127.0.0.1:4000/#t=abc', true);
     expect(readdirSync(state).map((name) => readdirSync(join(state, name)))).toEqual([['cedarloom-app.html']]);
   });
 });
@@ -377,7 +359,7 @@ describe('start, usage and version', () => {
 
 describe('bin/cedarloom-app.js', () => {
   it('reports an old Node.js with node.version-unsupported before it loads the rest, exit 1', () => {
-    const root = project();
+    const root = folder();
     writeFileSync(join(root, 'old.mjs'), "Object.defineProperty(process.versions, 'node', { value: '24.2.0' });");
     const bin = fileURLToPath(new URL('../bin/cedarloom-app.js', import.meta.url));
     const child = spawnSync(process.execPath, ['--import', './old.mjs', bin, '--json'], {
@@ -397,9 +379,9 @@ describe('bin/cedarloom-app.js', () => {
   });
 });
 
-// Runs the bin in a project with a module loaded before it, which breaks one part of the process.
+// Runs the bin in a folder with a module loaded before it, which breaks one part of the process.
 const binWith = (preload: string, words: string[]) => {
-  const root = project();
+  const root = folder();
   writeFileSync(join(root, 'preload.mjs'), preload);
   const bin = fileURLToPath(new URL('../bin/cedarloom-app.js', import.meta.url));
   return spawnSync(process.execPath, ['--import', './preload.mjs', bin, ...words], { cwd: root, encoding: 'utf8' });
@@ -443,12 +425,6 @@ describe('bin/cedarloom-app.js, broken by a preload', () => {
       // The manifest's version, which a release pull request changes.
       const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
       expect([child.status, child.stdout, child.stderr]).toEqual([0, `${version}\n`, '']);
-    });
-
-    it('refuses with project.not-found, exit 3', () => {
-      const child = binWith(gone, ['--json']);
-      const refusal = { code: 'project.not-found', params: { cwd: '.' } };
-      expect([child.status, JSON.parse(child.stdout).refusals]).toEqual([3, [refusal]]);
     });
   });
 });

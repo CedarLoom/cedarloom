@@ -22,7 +22,7 @@ Follow every issue from ready to merged across your repositories.
 
 ## Install
 
-You need Git and Node.js 26 or later. Run it in any folder; in the folder of a Git repository, it also shows that project's changes, and elsewhere those of each watched repository's clone:
+You need Git and Node.js 26 or later. Run it in any folder; it shows the changes of each watched repository's clone:
 
 ```bash
 npx @cedarloom/app
