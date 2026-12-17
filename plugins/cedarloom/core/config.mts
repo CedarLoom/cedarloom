@@ -2135,7 +2135,7 @@ function main() {
   if (result.limits) console.log(`limits: maxWorkers ${result.limits.maxWorkers}, maxOpenPullRequests ${result.limits.maxOpenPullRequests}`);
   console.log(`workerPermissionMode: ${result.workerPermissionMode}`);
   // The form and its path or program only: a command's arguments stay out.
-  const experimentalSecrets = new Set<string>(AGENTS.flatMap((a) => (agent(a).token?.experimental ? [agent(a).token.key] : [])));
+  const experimentalSecrets = new Set<string>(AGENTS.flatMap((a) => { const t = agent(a).token; return t?.experimental ? [t.key] : []; }));
   const form = (source: TokenSource | null): string => (!source ? 'not set' : 'app' in source ? `app ${shown(source.app.client)} (${form(source.app.key)})` : 'file' in source ? `file ${shown(source.file)}` : `command ${shown(source.command[0] ?? '')}`);
   for (const key of SECRETS) console.log(`workers.${key}: ${form(result.workers[key])}${result.workers[key] && experimentalSecrets.has(key) ? ' (experimental)' : ''}`);
   const tokens = Object.entries(result.workers.tokens);
