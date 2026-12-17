@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.46.0](https://github.com/CedarLoom/cedarloom/compare/v0.45.0...v0.46.0) (2026-12-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* **watcher:** ready.before steps can hold a start, and followUp.redCi steps add context to a red-check follow-up ([#1894](https://github.com/CedarLoom/cedarloom/issues/1894))
+* **models:** Antigravity grades list Claude models beside Gemini ([#1891](https://github.com/CedarLoom/cedarloom/issues/1891))
+
+### Features
+
+* **extensions:** add named UI contribution slots for built-in app pages ([#1893](https://github.com/CedarLoom/cedarloom/issues/1893)) ([9e0163f](https://github.com/CedarLoom/cedarloom/commit/9e0163fd66542944ff82508563197a6a6022e583))
+* **extensions:** the approved catalog lists cswap ([#1895](https://github.com/CedarLoom/cedarloom/issues/1895)) ([3dadaf3](https://github.com/CedarLoom/cedarloom/commit/3dadaf3da2c02012369649d9787ad0815dc18ceb))
+* **extensions:** the approved catalog lists ponytail ([#1890](https://github.com/CedarLoom/cedarloom/issues/1890)) ([f16f7f1](https://github.com/CedarLoom/cedarloom/commit/f16f7f1d8fe82cb769c93ceb4b0532b26ac7f56e))
+* **kaizen:** measures count each flow point step's holds and run time, and --propose records fence-prune proposals ([#1897](https://github.com/CedarLoom/cedarloom/issues/1897)) ([3c6116b](https://github.com/CedarLoom/cedarloom/commit/3c6116b68498c183ecc1d7ae3b40389b6a904c1f))
+* **models:** Antigravity grades list Claude models beside Gemini ([#1891](https://github.com/CedarLoom/cedarloom/issues/1891)) ([bb52b7e](https://github.com/CedarLoom/cedarloom/commit/bb52b7e51599887aff0db48bd3b64ab68df0ac3b))
+* **watcher:** ready.before steps can hold a start, and followUp.redCi steps add context to a red-check follow-up ([#1894](https://github.com/CedarLoom/cedarloom/issues/1894)) ([b73e33e](https://github.com/CedarLoom/cedarloom/commit/b73e33e15f46f71b72885da6d2dc3b2ee45d0026))
+* **watcher:** route routine jobs to Colab session provider with fallback and idle stop ([#1785](https://github.com/CedarLoom/cedarloom/issues/1785)) ([3ef6ea6](https://github.com/CedarLoom/cedarloom/commit/3ef6ea6ee3c2571524d56048ac9b64ecc0c7bc4b))
+* **workflow:** ask open questions in one bulk text through docket ([#1883](https://github.com/CedarLoom/cedarloom/issues/1883)) ([d64c91f](https://github.com/CedarLoom/cedarloom/commit/d64c91f736a2f1020a270ea648abf9cc133804b9))
+* **workflow:** pr.before steps can refuse a pull request ([#1888](https://github.com/CedarLoom/cedarloom/issues/1888)) ([7a45c8f](https://github.com/CedarLoom/cedarloom/commit/7a45c8f045c97e2892b1bc157af417b16c830b5b))
+
+
+### Bug fixes
+
+* **cli:** doctor caches only the checked fields of a Directory download ([#1882](https://github.com/CedarLoom/cedarloom/issues/1882)) ([e210a51](https://github.com/CedarLoom/cedarloom/commit/e210a512d4b093decf58d053ca5e162b315e715b))
+* **review:** --skip also takes one candidate, so a handover keeps another reviewer on the same agent ([#1854](https://github.com/CedarLoom/cedarloom/issues/1854)) ([cc4d0d7](https://github.com/CedarLoom/cedarloom/commit/cc4d0d7fcccd77c3bad59b950a15c28537519304))
+
 ## [0.45.0](https://github.com/CedarLoom/cedarloom/compare/v0.44.0...v0.45.0) (2026-12-17)
 
 
