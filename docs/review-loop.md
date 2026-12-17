@@ -138,4 +138,4 @@ Fails when: a reviewer's login is missing from `trustedAuthors` and `reviewBots.
 - The session reads, answers and resolves review threads through one script ([Review threads](plugins/github.md#review-threads)).
 - It resolves a review bot's thread once it is fixed (the reply names the commit) or answered (the reply gives the evidence).
 - A person's thread stays open for that person.
-- Each reply ends with the agent line, since sessions post under the owner's login.
+- Each reply ends with the agent line, since sessions post under the owner's login. A reply the user dictates goes out without it, through `gh` rather than `threads.mts reply`.

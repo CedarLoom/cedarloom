@@ -36,7 +36,7 @@ const part = (heading: string, body: string) => body !== '' && `${heading}\n\n${
 const SUMMARY = (about: string): Field => ({ about, words: 70 });
 const OPEN: Field = { about: 'open points, risks and the defaults taken, one per item', optional: true, items: [1, 20], words: 50 };
 // The line that marks a comment an agent posted under the owner's login (the watcher reads it).
-const AGENT: Field = { about: 'yes when the comment posts under the owner\'s login: it then ends with the agent line', optional: true, oneOf: ['yes'], plain: true };
+const AGENT: Field = { about: 'yes when the comment posts under the owner\'s login and the user did not dictate it: it then ends with the agent line', optional: true, oneOf: ['yes'], plain: true };
 const agentLine = (v: Values) => text(v, 'agent') === 'yes' && '<!-- cedarloom: agent -->';
 
 export const KINDS: Record<string, Kind> = {
