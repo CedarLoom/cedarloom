@@ -38,7 +38,8 @@ import { CAPS as DEFAULT_CAPS, measure as usageOf, NAMES, onOf, type Metric } fr
 import { since as sinceOf, within, type Outcome } from './tasks.mts';
 import { type Run } from './schedules.mts';
 import { BYPASS, capDefault, defaultComment, capStopped, labelComment, NO_TRY, OUT_OF_TIME, POLL, questionComment, QUICK_MINUTES, ownerFiles, pace, workerEnd, type Budget, type Pr } from './watch.mts';
-import { CAPS, CLEAN_NOW, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserProviders, type Status, STOP_REASON, syncCancelled, TAKEN, type Takes, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson } from './common.mts';
+import { acquireClaim, activeClaims, effectiveClaimKeys, listRuns, releaseClaim } from '../core/journal.mts';
+import { CAPS, CLEAN_NOW, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserProviders, type Status, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson } from './common.mts';
 import { ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, SERVER_ERROR, spent, startAll, timesOf } from './starts.mts';
 import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, late, limitEnd, openAfter5xx, prOf, retryOnce, setAside, settle, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
 import { endRed, markRed } from './red.mts';
@@ -72,43 +73,58 @@ function pruneCaps(jobs: Job[]) {
   };
   if (pruned()) edited(CAPS, () => { const kept = pruned(); if (kept) writeJson(CAPS, kept); });
 }
-// A take lasts while a job of its task that has not closed is in jobs.json, as a cap does (pruneCaps); only a poll that drops one takes
-// the lock, and reads the file again under it. An unreadable taken.json is left as it is.
-function pruneTaken(jobs: Job[]) {
-  const live = new Set(jobs.filter((j) => !j.closed).flatMap((j) => keysOf(j, jobs)));
-  const pruned = () => {
-    let taken: Takes;
-    try { taken = parseTaken(readFileSync(TAKEN, 'utf8')); } catch { return null; }
-    const kept = Object.fromEntries(Object.entries(taken).filter(([k]) => live.has(k)));
-    return Object.keys(kept).length < Object.keys(taken).length ? kept : null;
-  };
-  if (pruned()) edited(TAKEN, () => { const kept = pruned(); if (kept) writeJson(TAKEN, kept); });
-}
-function parseTaken(text: string): Takes {
-  const doc = JSON.parse(text) as unknown;
-  if (doc === null || typeof doc !== 'object' || Array.isArray(doc) || !Object.values(doc).every((v) => v !== null && typeof v === 'object' && typeof (v as { at?: unknown }).at === 'string' && !Number.isNaN(Date.parse((v as { at: string }).at)))) throw new Error('not the taken tasks by owner/repo#n');
-  return doc as Takes;
-}
-// taken.json, or null where it cannot be read, said once per read: the jobs the poll saw taken then stay taken (takenOf).
-function readTaken(say: (line: string, level: Level) => void = log): Takes | null {
-  try { return parseTaken(readFileSync(TAKEN, 'utf8')); } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return {};
-    say(`${TAKEN}: not read, the jobs taken at the last poll stay taken: ${message(e)}`, 'warn');
-    return null;
+// A claim lasts while a job of its task that has not closed is in jobs.json, as a cap does (pruneCaps). Non-task claims
+// (runs with no task keys) are left alone; closed task claims are released through their run journal.
+function pruneClosedClaims(jobs: Job[]) {
+  const liveKeys = new Set(jobs.filter((j) => !j.closed).flatMap((j) => keysOf(j, jobs)));
+  const { runs } = listRuns();
+  for (const run of runs) {
+    if (run.status !== 'open' || !run.claim.active) continue;
+    const keys = effectiveClaimKeys(run);
+    if (keys.length === 0) continue;
+    if (keys.some((k) => liveKeys.has(k))) continue;
+    releaseClaim(run.runId, { holder: 'watcher', generation: run.claim.generation, reason: 'closed' });
   }
 }
-// When a person took job's task, by any key of it (keysOf), or null; where taken.json cannot be read (null), the take the poll last
-// marked on job and no release followed.
-const takenOf = (taken: Takes | null, job: Job, jobs: Job[]): string | null => (taken === null
-  ? job.takenAt !== undefined && job.released === undefined ? job.takenAt : null
-  : keysOf(job, jobs).flatMap((k) => (Object.hasOwn(taken, k) ? [(taken[k] as { at: string }).at] : [])).sort().at(-1) ?? null);
-// Marks job for the take at (null: none): a new take sets takenAt and clears the last release, and resumes a follow-up the machine's
-// limits paused, so the person's session runs; the end of a take is marked once (released), which ends its owner wait. True when
-// job changed.
-function markTaken(job: Job, at: string | null, now: number): boolean {
+// Active claims from open run journals. Always preserves readable active claims; when runs/ or any run journal cannot be read,
+// marks partial: true so previously taken jobs and affected runs fail closed.
+function readActiveTakes(say: (line: string, level: Level) => void = log): TakesSnapshot {
+  try {
+    const { claims, unreadable } = activeClaims();
+    if (unreadable.length > 0) {
+      const names = unreadable.map((u) => `${u.runId} (${u.error})`).join('; ');
+      say(`runs: unreadable run journal(s), the jobs taken at the last poll stay taken: ${names}`, 'warn');
+      return { claims, partial: true, unreadable: unreadable.map((u) => u.runId), allUnreadable: false };
+    }
+    return { claims, partial: false, unreadable: [], allUnreadable: false };
+  } catch (e) {
+    say(`runs: not read, the jobs taken at the last poll stay taken: ${message(e)}`, 'warn');
+    return { claims: {}, partial: true, unreadable: [], allUnreadable: true };
+  }
+}
+// When a person took job's task, by any key of it (keysOf), or null. Honors every readable active claim immediately (with resume: true),
+// and when run journals are partially or wholly unreadable (takes.partial) holds previously taken jobs and affected unmarked jobs
+// without resuming paused workers (resume: false).
+const takenStateOf = (takes: TakesSnapshot, job: Job, jobs: Job[]): { at: string; resume: boolean } | null => {
+  const matched = keysOf(job, jobs)
+    .flatMap((k) => (Object.hasOwn(takes.claims, k) ? [(takes.claims[k] as { at: string }).at] : []))
+    .sort((a, b) => Date.parse(a) - Date.parse(b))
+    .at(-1);
+  if (matched !== undefined) return { at: matched, resume: true };
+  if (takes.partial) {
+    if (job.takenAt !== undefined && job.released === undefined) return { at: job.takenAt, resume: false };
+    if (takes.allUnreadable || takes.unreadable.includes(job.job)) return { at: job.started, resume: false };
+  }
+  return null;
+};
+const takenOf = (takes: TakesSnapshot, job: Job, jobs: Job[]): string | null => takenStateOf(takes, job, jobs)?.at ?? null;
+// Marks job for the take (null: none): a new take sets takenAt and clears the last release, and resumes a follow-up the machine's
+// limits paused only on an explicit readable claim (take.resume), never on an unreadable-journal hold; the end of a take is marked
+// once (released), which ends its owner wait. True when job changed.
+function markTaken(job: Job, take: { at: string; resume: boolean } | null, now: number): boolean {
   let changed = false;
-  if (at !== null && job.takenAt !== at) { job.takenAt = at; delete job.released; changed = true; }
-  if (at !== null && job.paused) {
+  if (take !== null && (job.takenAt !== take.at || job.released !== undefined)) { job.takenAt = take.at; delete job.released; changed = true; }
+  if (take !== null && take.resume && job.paused) {
     const where = `${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}`;
     try {
       const out = provider(job.sessionProvider, 'resume', job.job) as { resumed?: unknown; reason?: unknown };
@@ -116,7 +132,7 @@ function markTaken(job: Job, at: string | null, now: number): boolean {
       else log(`${where}: worker ${job.job} not resumed for its take: ${escaped(String(out.reason ?? 'not supported'))}`, 'warn');
     } catch (e) { log(`${where}: worker ${job.job} not resumed for its take: ${message(e)}`, 'warn'); }
   }
-  if (at === null && isTaken(job)) { job.released = new Date(now).toISOString(); endWaits(job, now, 'owner'); changed = true; }
+  if (take === null && isTaken(job)) { job.released = new Date(now).toISOString(); endWaits(job, now, 'owner'); changed = true; }
   return changed;
 }
 // The outcome of a worker that ended. One with a pull request has none, the merge or close of that pull request decides, unless it
@@ -356,8 +372,8 @@ export function cycle(memory: Memory) {
   if (jobs.length < all.length) writeJobs(jobs);
   const caps = readCaps();
   uncapped(memory, jobs, caps);
-  const taken = readTaken();
-  if (jobs.filter((j) => !j.handled).map((j) => markTaken(j, takenOf(taken, j, jobs), Date.now())).includes(true)) writeJobs(jobs);
+  const taken = readActiveTakes();
+  if (jobs.filter((j) => !j.handled).map((j) => markTaken(j, takenStateOf(taken, j, jobs), Date.now())).includes(true)) writeJobs(jobs);
   const dropped = new Set<Job>();
   const running = new Set<string>();
   const waiting = new Map<string, Job>();
@@ -770,7 +786,7 @@ export function cycle(memory: Memory) {
   writeJobs(jobs);
   writePulls(cfg, repos, poll.pulls, memory.discovered);
   try { pruneCaps(jobs); } catch (e) { note(poll, 'caps', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
-  try { pruneTaken(jobs); } catch (e) { note(poll, 'taken', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
+  try { pruneClosedClaims(jobs); } catch (e) { note(poll, 'taken', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
   log(`GitHub calls this poll: ${calls.rest} REST, ${calls.unchanged} of them answered 304 (not counted by GitHub), ${calls.graphql} GraphQL`, 'debug');
   return { cfg, repos, handled: poll.handled, unread, scopes: scopesNow(poll), machine: host.machine };
 }
@@ -1401,7 +1417,7 @@ function stop() {
     }
   };
   // Handled jobs have already ended; stopping them again fails when their provider state is gone. A job a person took keeps running.
-  const takes = readTaken((line) => console.error(line));
+  const takes = readActiveTakes((line) => console.error(line));
   const kept = jobs.filter((j) => !j.handled && takenOf(takes, j, jobs) !== null);
   const active = jobs.filter((j) => !j.handled && !kept.includes(j));
   const workers = active.map(stopOne);
@@ -1481,7 +1497,7 @@ function list() {
   const { jobs } = readJobs();
   const now = Date.now();
   const caps = readCaps((line) => console.error(line));
-  const takes = readTaken((line) => console.error(line));
+  const takes = readActiveTakes((line) => console.error(line));
   const on = metricsOn();
   return jobs.filter((j) => !j.handled).map((j) => ({
     job: j.job, sessionProvider: j.sessionProvider, repo: j.repo, branch: j.branch, started: j.started,
@@ -1537,42 +1553,52 @@ function capCommand(target: string, value: string) {
 }
 
 // `take|release <owner/repo#n>`: a person takes the live job of a task, its issue or pull request, from the watcher, or hands it back
-// (taken.json, under its lock as caps.json): from the next poll until the release the watcher holds the job's slot and its pull request
-// or branch and does not stop, follow up, continue or merge it (cycle). take refuses a task with no running job of the watcher (not
-// handled, stopped, out of time, set aside, waiting after its usage limit, ended or a regenerate job) and a task taken by any of its
-// keys (keysOf); release refuses a task not taken, and removes every key of it.
+// through the run journal (runs/<runId>/journal.jsonl under journal.jsonl.lock): from the next poll until the release the watcher
+// holds the job's slot and its pull request or branch and does not stop, follow up, continue or merge it (cycle). take refuses a task
+// with no running job of the watcher (not handled, stopped, out of time, set aside, waiting after its usage limit, ended or a regenerate
+// job) and a task taken by any of its keys (keysOf); release refuses a task not taken, and releases every active claim matching its keys.
 function takeCommand(verb: string, target: string) {
   const [, repo = '', n = ''] = ENTRY.exec(target) ?? [];
   if (!repo || !['take', 'release'].includes(verb)) throw new Error(`usage: cedarloom.mts ${TAKE_USAGE}`);
   const key = `${repo.toLowerCase()}#${n}`;
-  // Canonical JOBS -> TAKEN lock order prevents a concurrent `take` from reading a pre-cancel jobs.json snapshot.
+  // Canonical JOBS -> run-journal lock order prevents a concurrent `take` from reading a pre-cancel jobs.json snapshot.
   return edited(JOBS, () => {
     const { jobs } = readJobs();
     const mine = jobs.filter((j) => !j.closed && keysOf(j, jobs).includes(key));
     const keys = [...new Set([key, ...mine.flatMap((j) => keysOf(j, jobs))])];
-    return edited(TAKEN, () => {
-      let taken: Takes = {};
-      try { taken = parseTaken(readFileSync(TAKEN, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${TAKEN}: not read, fix or remove it first: ${message(e)}`); }
-      const held = keys.filter((k) => Object.hasOwn(taken, k));
-      if (verb === 'release') {
-        if (!held.length) throw new Error(`${target}: not taken`);
-        writeJson(TAKEN, Object.fromEntries(Object.entries(taken).filter(([k]) => !keys.includes(k))));
-        return { task: key, released: true };
+    const { claims, runs, unreadable } = activeClaims();
+    if (unreadable.length > 0) {
+      throw new Error(`runs/${unreadable.map((u) => u.runId).join(', ')}: unreadable run journal, fix or remove it first`);
+    }
+    const held = keys.filter((k) => Object.hasOwn(claims, k));
+    if (verb === 'release') {
+      const matchingRuns = runs.filter((r) => effectiveClaimKeys(r).some((k) => keys.includes(k)));
+      if (!matchingRuns.length) throw new Error(`${target}: not taken`);
+      for (const run of matchingRuns) {
+        releaseClaim(run.runId, { holder: 'owner', generation: run.claim.generation, reason: 'released' });
       }
-      const job = mine.findLast((j) => !j.handled && !j.stopped && !j.outOfTime && !j.waitedOut && !j.limited && !j.ended && !j.regenerate);
-      if (!job) throw new Error(`${target}: no running job of the watcher works on it`);
-      if (held.length) throw new Error(`${target}: already taken, as ${held.join(', ')}`);
-      const at = new Date().toISOString();
-      writeJson(TAKEN, { ...taken, [key]: { at } });
-      return { task: key, job: job.job, taken: at };
+      return { task: key, released: true };
+    }
+    const job = mine.findLast((j) => !j.handled && !j.stopped && !j.outOfTime && !j.waitedOut && !j.limited && !j.ended && !j.regenerate);
+    if (!job) throw new Error(`${target}: no running job of the watcher works on it`);
+    if (held.length) throw new Error(`${target}: already taken, as ${held.join(', ')}`);
+    const ev = acquireClaim(job.job, {
+      holder: 'owner',
+      taskKeys: keys,
+      repo: job.repo,
+      ...(job.issue !== undefined ? { issue: job.issue } : {}),
+      ...(job.pr !== undefined ? { pr: job.pr } : {}),
+      branch: job.branch,
+      jobId: job.job,
     });
+    return { task: key, job: job.job, taken: ev.at, generation: ev.generation };
   });
 }
 
 const isCancellable = (j: Job) => !j.closed && !j.handled && !j.stopped && !j.outOfTime && !j.ended && !j.stuck;
 
 // `cancel <owner/repo#n>`: ends one task's running or waiting watcher job (including one waiting on a usage limit or set aside)
-// without stopping other workers, records the stopped outcome in tasks.jsonl, and clears any taken.json entry for the task.
+// without stopping other workers, records the stopped outcome in tasks.jsonl, and releases any active take claim in the run journal.
 function cancelCommand(target: string) {
   const [, repo = '', n = ''] = ENTRY.exec(target) ?? [];
   if (!repo) throw new Error(`usage: cedarloom.mts ${CANCEL_USAGE}`);
@@ -1601,8 +1627,8 @@ function cancelCommand(target: string) {
   }
   const say = (line: string) => console.error(line);
   const now = Date.now();
-  // Publish cancellation and clear taken.json immediately under JOBS lock so a concurrent poll never finalizes the stopped worker
-  // as an ordinary end while the transcript scan runs outside the lock.
+  // Publish cancellation and release active run-journal claims immediately under JOBS lock so a concurrent poll never finalizes
+  // the stopped worker as an ordinary end while the transcript scan runs outside the lock.
   const published = edited(JOBS, () => {
     const { jobs } = readJobs();
     const job = jobs.find((j) => j.job === matched.job && isCancellable(j));
@@ -1616,18 +1642,20 @@ function cancelCommand(target: string) {
     delete job.limited;
     delete job.waitedOut;
     writeJson(JOBS, jobs);
-    // Clear taken.json inside the same JOBS -> TAKEN lock order; a corrupt taken.json warns rather than failing a committed cancel.
+    // Release matching active run-journal claims inside the same JOBS -> run-journal lock order; an unreadable journal warns rather than failing a committed cancel.
     try {
-      edited(TAKEN, () => {
-        let taken: Takes = {};
-        try { taken = parseTaken(readFileSync(TAKEN, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return; throw e; }
-        const keys = new Set([key, ...keysOf(job, jobs)]);
-        if (Object.keys(taken).some((k) => keys.has(k))) {
-          writeJson(TAKEN, Object.fromEntries(Object.entries(taken).filter(([k]) => !keys.has(k))));
+      const keys = new Set([key, ...keysOf(job, jobs)]);
+      const { runs, unreadable } = activeClaims();
+      if (unreadable.length > 0) {
+        say(`runs/${unreadable.map((u) => u.runId).join(', ')}: unreadable run journal while cancelling ${target}`);
+      }
+      for (const run of runs) {
+        if (effectiveClaimKeys(run).some((k) => keys.has(k))) {
+          releaseClaim(run.runId, { holder: 'owner', generation: run.claim.generation, reason: 'cancelled' });
         }
-      });
+      }
     } catch (e) {
-      say(`${TAKEN}: not updated after cancel of ${target}: ${message(e)}`);
+      say(`run journal: claim not released after cancel of ${target}: ${message(e)}`);
     }
     return { ...job, ...(job.waited ? { waited: job.waited.map((w) => ({ ...w })) } : {}) };
   });

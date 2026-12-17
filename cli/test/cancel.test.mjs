@@ -98,7 +98,6 @@ test('cli cancel: ends running, limit-waiting and set-aside jobs, records run hi
   const started = '2026-12-16T10:00:00.000Z';
   const jobsFile = join(watcherDir, 'jobs.json');
   const tasksFile = join(watcherDir, 'tasks.jsonl');
-  const takenFile = join(watcherDir, 'taken.json');
 
   writeFileSync(jobsFile, JSON.stringify([
     { job: 'live-10', sessionProvider: provider, repo: 'acme/app', pr: 10, followUp: true, branch: 'feat/10', started, takenAt: started, waited: [{ cause: 'owner', from: started }] },
@@ -111,7 +110,8 @@ test('cli cancel: ends running, limit-waiting and set-aside jobs, records run hi
     { job: 'live-17', sessionProvider: provider, repo: 'acme/app', pr: 17, branch: 'feat/17', started, ended: true },
     { job: 'exited-18', sessionProvider: provider, repo: 'acme/app', pr: 18, branch: 'feat/18', started },
   ]));
-  writeFileSync(takenFile, JSON.stringify({ 'acme/app#10': { at: started }, 'acme/app#11': { at: started } }));
+  assert.equal(cli('take', 'acme/app#10').status, 0);
+  assert.equal(cli('take', 'acme/app#11').status, 0);
 
   const listStatus = () => Object.fromEntries(JSON.parse(cli('list', '--json').stdout).map((j) => [j.job, j.status]));
   const history = () => readFileSync(tasksFile, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
@@ -119,11 +119,12 @@ test('cli cancel: ends running, limit-waiting and set-aside jobs, records run hi
   // Unknown task exits non-zero.
   assert.notEqual(cli('cancel', 'acme/app#999').status, 0);
 
-  // Cancel running taken job acme/app#10: stops it, clears its take, leaves sibling live-11 taken/running.
+  // Cancel running taken job acme/app#10: stops it, releases its take claim, leaves sibling live-11 taken/running.
   const c10 = cli('cancel', 'acme/app#10');
   assert.equal(c10.status, 0, c10.stderr);
   assert.equal(listStatus()['live-10'], 'stopped');
   assert.equal(listStatus()['live-11'], 'taken');
+  assert.notEqual(cli('release', 'acme/app#10').status, 0);
   assert.equal(listStatus()['refuse-13'], 'running');
   assert.notEqual(cli('cancel', 'acme/app#10').status, 0);
 

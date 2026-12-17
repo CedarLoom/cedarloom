@@ -96,7 +96,7 @@ Hands a task you took back to the watcher, prints one line and wakes the watcher
 
 ### `cedarloom cancel <owner/repo#n>`
 
-Ends one task's running or waiting watcher job without stopping the other workers, records its `stopped` outcome in `tasks.jsonl`, clears any `taken.json` entry for it, and wakes the watcher.
+Ends one task's running or waiting watcher job without stopping the other workers, records its `stopped` outcome in `tasks.jsonl`, releases any active take claim in the run journal for it, and wakes the watcher.
 
 - Works on running jobs, jobs waiting on an answer or a usage limit, and set-aside jobs; refuses unknown tasks and already-ended jobs (preserving the outcome of a live worker that already exited).
 - If the job's session provider refuses to stop a live worker, exits non-zero and leaves `jobs.json` and `tasks.jsonl` unchanged.
