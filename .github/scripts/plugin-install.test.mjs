@@ -18,6 +18,7 @@ const EXPECTED = {
   cedarloom: [
     'cedarloom-audit@cedarloom-skills',
     'cedarloom-backlog@cedarloom-skills',
+    'cedarloom-docket@cedarloom-skills',
     'cedarloom-kaizen@cedarloom-skills',
     'cedarloom-maintain@cedarloom-skills',
     'cedarloom-refine@cedarloom-skills',
