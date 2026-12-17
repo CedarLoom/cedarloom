@@ -59,6 +59,7 @@ export {
   VIEW_DATA,
 } from './extensions.ts';
 export {
+  ArtifactQuery,
   AttentionThresholds,
   BenchAdd,
   BenchCandidate,

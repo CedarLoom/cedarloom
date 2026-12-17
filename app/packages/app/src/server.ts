@@ -15,6 +15,7 @@ import {
 } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { apiRoutes, ERRORS, type Project } from './api.ts';
+import { artifactRoutes } from './artifact-route.ts';
 import { eventRoutes } from './events-route.ts';
 import { lastAnswer } from './last-answer.ts';
 import { cookieName, cookieValues, frameworkErrors, guard, portOf, type Session } from './session.ts';
@@ -191,6 +192,7 @@ export const buildServer = async ({ session, log, project, machine, ui }: Server
   apiRoutes(app, project, machine, repos);
   watcherRoutes(app, machine, repos, (error) => log(printed(error)));
   eventRoutes(app, machine.watcher, (error) => log(printed(error)));
+  artifactRoutes(app, machine);
   uiRoutes(app, ui);
   return app;
 };

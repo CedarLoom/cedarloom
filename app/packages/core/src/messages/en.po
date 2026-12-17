@@ -236,6 +236,10 @@ msgid "journal.unreadable"
 msgstr "{count, plural, one {# run of the watcher's run journal cannot be read, so this view leaves it out} other {# runs of the watcher's run journal cannot be read, so this view leaves them out}}."
 
 #. js-lingui-explicit-id
+msgid "artifact.unknown"
+msgstr "Run {run} recorded no artifact {id}."
+
+#. js-lingui-explicit-id
 msgid "extension.unknown"
 msgstr "No installed extension {id} has a view {view}. Run cedarloom ext list to see the views."
 

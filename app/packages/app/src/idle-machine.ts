@@ -4,6 +4,7 @@ import type { Machine } from './watcher-api.ts';
 export const idleMachine: Machine = {
   exec: async () => null,
   execIn: () => async () => null,
+  execBytes: async () => null,
   bench: '',
   watcher: '',
   read: async () => '',

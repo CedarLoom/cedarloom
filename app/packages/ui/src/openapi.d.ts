@@ -4017,6 +4017,65 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/artifact': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          run: string;
+          id: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'image/png': string;
+            'image/webp': string;
+            'text/plain; charset=utf-8': string;
+            'application/octet-stream': string;
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4042,6 +4101,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -4309,6 +4369,7 @@ export interface components {
             | 'apply.recovered'
             | 'apply.unsettled'
             | 'apply.write-mismatch'
+            | 'artifact.unknown'
             | 'attention.check-failed'
             | 'attention.check-warned'
             | 'attention.choices-critical'
@@ -4415,6 +4476,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -4518,6 +4580,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -4652,6 +4715,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -4759,6 +4823,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -4865,6 +4930,7 @@ export interface components {
         | 'apply.recovered'
         | 'apply.unsettled'
         | 'apply.write-mismatch'
+        | 'artifact.unknown'
         | 'attention.check-failed'
         | 'attention.check-warned'
         | 'attention.choices-critical'
@@ -4968,6 +5034,7 @@ export interface components {
         | 'apply.recovered'
         | 'apply.unsettled'
         | 'apply.write-mismatch'
+        | 'artifact.unknown'
         | 'attention.check-failed'
         | 'attention.check-warned'
         | 'attention.choices-critical'
@@ -5170,6 +5237,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -5291,6 +5359,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -5409,6 +5478,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -5658,6 +5728,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -5775,6 +5846,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -6359,6 +6431,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -6484,6 +6557,13 @@ export interface components {
           treeSha: string;
           current: boolean | null;
         }[];
+        artifacts: {
+          id: string;
+          name: string;
+          kind: string;
+          bytes: number;
+          step?: string;
+        }[];
       }[];
       findings: {
         /** @enum {string} */
@@ -6498,6 +6578,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -6647,6 +6728,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -6765,6 +6847,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -6939,6 +7022,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -7478,6 +7562,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -7745,6 +7830,7 @@ export interface components {
             | 'apply.recovered'
             | 'apply.unsettled'
             | 'apply.write-mismatch'
+            | 'artifact.unknown'
             | 'attention.check-failed'
             | 'attention.check-warned'
             | 'attention.choices-critical'
@@ -7851,6 +7937,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -7954,6 +8041,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -8088,6 +8176,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -8195,6 +8284,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -8301,6 +8391,7 @@ export interface components {
         | 'apply.recovered'
         | 'apply.unsettled'
         | 'apply.write-mismatch'
+        | 'artifact.unknown'
         | 'attention.check-failed'
         | 'attention.check-warned'
         | 'attention.choices-critical'
@@ -8404,6 +8495,7 @@ export interface components {
         | 'apply.recovered'
         | 'apply.unsettled'
         | 'apply.write-mismatch'
+        | 'artifact.unknown'
         | 'attention.check-failed'
         | 'attention.check-warned'
         | 'attention.choices-critical'
@@ -8606,6 +8698,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -8727,6 +8820,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -8845,6 +8939,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -9094,6 +9189,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -9211,6 +9307,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -9795,6 +9892,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -9920,6 +10018,13 @@ export interface components {
           treeSha: string;
           current: boolean | null;
         }[];
+        artifacts: {
+          id: string;
+          name: string;
+          kind: string;
+          bytes: number;
+          step?: string;
+        }[];
       }[];
       findings: {
         /** @enum {string} */
@@ -9934,6 +10039,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -10083,6 +10189,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -10201,6 +10308,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -10381,6 +10489,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'

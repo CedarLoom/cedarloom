@@ -15,6 +15,7 @@ export const MESSAGE_IDS = [
   'apply.recovered',
   'apply.unsettled',
   'apply.write-mismatch',
+  'artifact.unknown',
   'attention.check-failed',
   'attention.check-warned',
   'attention.choices-critical',
@@ -118,6 +119,7 @@ export interface MessagePlaceholders {
   'apply.recovered': 'change' | 'path';
   'apply.unsettled': 'change' | 'path';
   'apply.write-mismatch': 'change' | 'path';
+  'artifact.unknown': 'id' | 'run';
   'attention.check-failed': 'check' | 'detail';
   'attention.check-warned': 'check' | 'detail';
   'attention.choices-critical': 'count';

@@ -33,6 +33,7 @@ export {
   proposalDismiss,
   proposalFile,
   proposalList,
+  runArtifact,
   runList,
   taskRuns,
   mishapLog,
@@ -63,7 +64,8 @@ export {
   type WatchedClones,
 } from './cedarloom.ts';
 export { changeRoots, rootOf, watchedClone } from './change-roots.ts';
-export { type Exec, type Executed, execIn } from './command-runner.ts';
+export { type ArtifactType } from './artifact-type.ts';
+export { type Exec, type ExecBytes, type Executed, execBytesIn, execIn } from './command-runner.ts';
 export { readConfigFile } from './config-file.ts';
 export { type DoctorRequest, doctor } from './doctor.ts';
 export { resolvedStoreDir, stateDir, storeDir } from './state-dir.ts';

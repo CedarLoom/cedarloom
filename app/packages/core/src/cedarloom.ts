@@ -1097,8 +1097,8 @@ export const GateDecided = z.object({
 export type GateDecided = z.infer<typeof GateDecided>;
 
 /**
- * `cedarloom run show <runId> --json`: when the run started, its steps in the order they started, and its verdicts, each
- * current at its pull request's head, stale, or null where that head cannot be read.
+ * `cedarloom run show <runId> --json`: when the run started, its steps in the order they started, its verdicts, each
+ * current at its pull request's head, stale, or null where that head cannot be read, and the files it recorded.
  */
 export const RunShow = z.object({
   state: z.object({
@@ -1121,9 +1121,22 @@ export const RunShow = z.object({
         current: z.boolean().nullable(),
       }),
     ),
+    artifacts: z.array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        kind: z.string(),
+        bytes: z.int().nonnegative(),
+        step: z.string().optional(),
+      }),
+    ),
   }),
 });
 export type RunShow = z.infer<typeof RunShow>;
+
+/** An artifact of a run, as `cedarloom run artifact <run> <id>` reads it: its id has a run id's form. */
+export const ArtifactQuery = z.strictObject({ run: RunId, id: RunId });
+export type ArtifactQuery = z.infer<typeof ArtifactQuery>;
 
 // An issue or pull request number as a query string carries it.
 const NumberText = z.string().regex(/^[1-9][0-9]{0,9}$/);

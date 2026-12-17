@@ -48,7 +48,18 @@
       "releasedAt": null,
       "taskKeys": []
     },
-    "artifacts": [],
+    "artifacts": [
+      {
+        "id": "art-5f0c2a9e1b7d",
+        "name": "result.json",
+        "kind": "result",
+        "sha256": "ad132f3b7cb4c9fb67fb310c0013c67b3f15abc25b18b94462c41749b9d0f4ae",
+        "bytes": 73,
+        "path": "artifacts/ad132f3b7cb4c9fb67fb310c0013c67b3f15abc25b18b94462c41749b9d0f4ae-result.json",
+        "recordedAt": "2026-12-11T09:48:00.000Z",
+        "step": "build"
+      }
+    ],
     "verdicts": [
       {
         "step": "build",

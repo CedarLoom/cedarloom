@@ -40,6 +40,7 @@ const run = (steps: Run['steps'], verdicts: Run['verdicts'] = []): Run => ({
   startedAt: '2026-12-11T09:02:00.000Z',
   steps,
   verdicts,
+  artifacts: [],
 });
 
 const shown = (runs: Run[]): Promise<string> =>

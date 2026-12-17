@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { printable } from '@cedarloom/core';
-import { cedarloomState, execIn, readConfigFile, stateDir, storeDir } from '@cedarloom/use-cases';
+import { cedarloomState, execBytesIn, execIn, readConfigFile, stateDir, storeDir } from '@cedarloom/use-cases';
 import { opener } from './opener.ts';
 import { type AppIo, crashed, type Started, start } from './start.ts';
 
@@ -75,6 +75,7 @@ export const run = (manifest: { version: string; engines: { node: string } }): v
     secret: () => randomBytes(32).toString('base64url'),
     open: openFile,
     exec: execIn,
+    execBytes: execBytesIn,
     home,
     bench: join(cedarloom, 'bench.jsonl'),
     watcher: join(cedarloom, 'watcher'),

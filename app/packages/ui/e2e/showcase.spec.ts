@@ -39,6 +39,15 @@ const SHOTS: { name: string; path: string; open?: (page: Page) => Promise<void> 
       await page.getByRole('main').getByRole('tab', { name: 'Runs' }).click();
     },
   },
+  {
+    name: 'task-artifact',
+    path: '/tasks',
+    open: async (page) => {
+      await page.getByRole('main').getByRole('button', { name: SHOWN.task }).click();
+      await page.getByRole('main').getByRole('tab', { name: 'Artifacts' }).click();
+      await page.getByRole('main').getByRole('button', { name: 'Open' }).first().click();
+    },
+  },
   { name: 'cost', path: '/cost' },
   { name: 'flow', path: '/flow' },
   { name: 'bench', path: '/bench' },
@@ -59,6 +68,7 @@ for (const { name, path, open } of SHOTS) {
       await page.route('**/api/**', (route) => {
         const request = route.request();
         const json = ANSWERS[`${request.method()} ${new URL(request.url()).pathname}`];
+        if (typeof json === 'string') return route.fulfill({ body: json, contentType: 'text/plain; charset=utf-8' });
         return json === undefined ? route.abort() : route.fulfill({ json });
       });
       await page.goto(new URL(path, served()).href);

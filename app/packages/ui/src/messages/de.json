@@ -29,6 +29,9 @@
     "ui.agents.state": [["state", "select", { "on": ["An"], "other": ["Aus"] }]],
     "ui.agents.time": ["Uhrzeit"],
     "ui.agents.verifier": ["Aus der Build-Rolle abgeleitet; zum Ändern Build bearbeiten."],
+    "ui.artifacts.download": [["name"], " herunterladen"],
+    "ui.artifacts.open": ["Öffnen"],
+    "ui.artifacts.size": [["unit", "select", { "bytes": [["amount"], " B"], "other": [["amount"], " KiB"] }]],
     "ui.attention.check": ["Die Prüfung ", ["check"], " ist nicht bestanden."],
     "ui.attention.choices": ["Entscheidungen ansehen"],
     "ui.attention.details": ["Details"],
@@ -536,6 +539,7 @@
           "reviewer": ["Prüfer"],
           "verdict": ["Urteil"],
           "freshness": ["Aktualität"],
+          "size": ["Größe"],
           "head": ["Head"],
           "other": [["column"]]
         }
@@ -2234,6 +2238,7 @@
           "owner": ["Ihre Zeit, getrennt von der Zeit der Agenten"],
           "steps": ["Schritte ihrer Läufe"],
           "verdicts": ["Urteile der Reviews"],
+          "artifacts": ["Dateien ihrer Läufe"],
           "other": [["section"]]
         }
       ]

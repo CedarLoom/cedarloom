@@ -50,6 +50,7 @@ const appIo = (argv: string[], open?: (path: string) => void) => {
     secret: () => `secret-${count++}`,
     open: open ?? ((path) => opened.push(path)),
     exec: () => async () => null,
+    execBytes: () => async () => null,
     home: state,
     bench: join(state, 'bench.jsonl'),
     watcher: join(state, 'watcher'),

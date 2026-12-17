@@ -12,6 +12,12 @@ export interface Executed {
 /** Runs one of the commands the app reads; null when it is not installed. */
 export type Exec = (command: 'cedarloom' | 'gh' | 'git', args: readonly string[]) => Promise<Executed | null>;
 
+/** Runs a cedarloom command that prints bytes, such as a run's artifact; null when it is not installed. */
+export type ExecBytes = (
+  command: 'cedarloom',
+  args: readonly string[],
+) => Promise<{ exitCode: number; stdout: Buffer; stderr: string } | null>;
+
 /**
  * The first file of a command in the absolute folders of PATH that `runnable` accepts, or null. By a bare name, Windows
  * looks in the working folder, the project, before PATH, and a relative PATH folder is the project's too.
@@ -70,31 +76,47 @@ export const envFor = (
   return rest;
 };
 
-/**
- * Runs a command from PATH in cwd by its full path and without a shell, so no argument is parsed again; a command killed
- * by its timeout or over the output limit rejects.
- */
+// Runs a command from PATH in cwd by its full path and without a shell, so no argument is parsed again, and answers what it
+// printed as bytes; a command killed by its timeout or over the output limit rejects.
 // shortcut: on Windows npm installs cedarloom as a .cmd file, which execFile cannot start without a shell; add a cmd.exe path when the watcher runs there.
+const run = (
+  cwd: string,
+  command: Parameters<Exec>[0],
+  args: readonly string[],
+): Promise<{ exitCode: number; stdout: Buffer; stderr: Buffer } | null> =>
+  new Promise((resolve, reject) => {
+    const file = onPath(command, process.env['PATH'], process.platform, runnable);
+    if (file === null) {
+      resolve(null);
+      return;
+    }
+    const timeout = timeoutFor(command, args);
+    const env = envFor(command, args, process.env);
+    execFile(
+      file,
+      args,
+      { cwd, timeout, maxBuffer: 16 * 1024 * 1024, encoding: 'buffer', ...(env === undefined ? {} : { env }) },
+      (error, stdout, stderr) => {
+        if (error === null) resolve({ exitCode: 0, stdout, stderr });
+        else if (error.code === 'ENOENT') resolve(null);
+        else if (typeof error.code === 'number') resolve({ exitCode: error.code, stdout, stderr });
+        else reject(error);
+      },
+    );
+  });
+
+/** Runs a command from PATH in cwd as `run` does, and answers what it printed as text. */
 export const execIn =
   (cwd: string): Exec =>
-  (command, args) =>
-    new Promise((resolve, reject) => {
-      const file = onPath(command, process.env['PATH'], process.platform, runnable);
-      if (file === null) {
-        resolve(null);
-        return;
-      }
-      const timeout = timeoutFor(command, args);
-      const env = envFor(command, args, process.env);
-      execFile(
-        file,
-        args,
-        { cwd, timeout, maxBuffer: 16 * 1024 * 1024, ...(env === undefined ? {} : { env }) },
-        (error, stdout, stderr) => {
-          if (error === null) resolve({ exitCode: 0, stdout, stderr });
-          else if (error.code === 'ENOENT') resolve(null);
-          else if (typeof error.code === 'number') resolve({ exitCode: error.code, stdout, stderr });
-          else reject(error);
-        },
-      );
-    });
+  async (command, args) => {
+    const done = await run(cwd, command, args);
+    return done === null ? null : { ...done, stdout: done.stdout.toString(), stderr: done.stderr.toString() };
+  };
+
+/** Runs a cedarloom command in cwd as `run` does, and answers its output as bytes and what it said as text. */
+export const execBytesIn =
+  (cwd: string): ExecBytes =>
+  async (command, args) => {
+    const done = await run(cwd, command, args);
+    return done === null ? null : { ...done, stderr: done.stderr.toString() };
+  };

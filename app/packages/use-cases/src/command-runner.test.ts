@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { envFor, onPath, timeoutFor } from './command-runner.ts';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { envFor, execBytesIn, onPath, timeoutFor } from './command-runner.ts';
 
 describe('onPath', () => {
   it('skips relative PATH folders, where a project could plant the command', () => {
@@ -33,4 +36,28 @@ describe('envFor', () => {
     expect(envFor('cedarloom', ['status'], base)).toBeUndefined();
     expect(envFor('gh', ['update'], base)).toBeUndefined();
   });
+});
+
+describe('execBytesIn', () => {
+  it.skipIf(process.platform === 'win32')(
+    'answers the bytes a command printed unchanged, and null when it is not on PATH',
+    async () => {
+      const bin = mkdtempSync(join(tmpdir(), 'bin-'));
+      const empty = mkdtempSync(join(tmpdir(), 'empty-'));
+      onTestFinished(() => {
+        vi.unstubAllEnvs();
+        for (const folder of [bin, empty]) rmSync(folder, { recursive: true });
+      });
+      writeFileSync(join(bin, 'cedarloom'), "#!/bin/sh\nprintf '\\211PNG\\377\\000'\necho refused >&2\nexit 2\n");
+      chmodSync(join(bin, 'cedarloom'), 0o755);
+      vi.stubEnv('PATH', bin);
+      expect(await execBytesIn(bin)('cedarloom', ['run', 'artifact'])).toEqual({
+        exitCode: 2,
+        stdout: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xff, 0x00]),
+        stderr: 'refused\n',
+      });
+      vi.stubEnv('PATH', empty);
+      expect(await execBytesIn(bin)('cedarloom', ['run', 'artifact'])).toBeNull();
+    },
+  );
 });

@@ -48,6 +48,7 @@
       ["change"],
       " wurde angehalten; die Ansicht Änderungen von cedarloom-app zeigt, welche Schritte geschrieben wurden."
     ],
+    "artifact.unknown": ["Der Lauf ", ["run"], " hat kein Artefakt ", ["id"], " gespeichert."],
     "attention.check-failed": ["Die Prüfung ", ["check"], " ist fehlgeschlagen: ", ["detail"]],
     "attention.check-warned": ["Die Prüfung ", ["check"], " warnt: ", ["detail"]],
     "attention.choices-critical": [

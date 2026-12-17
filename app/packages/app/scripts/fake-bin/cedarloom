@@ -71,6 +71,12 @@ const runShow = () => {
   shown.state.runId = args[2];
   return JSON.stringify(shown);
 };
+// run artifact <runId> <id>: the recorded result file of every run, else the refusal of an artifact it did not record.
+const runArtifact = () => {
+  if (args[3] === 'art-5f0c2a9e1b7d') return recorded('artifact-result.json');
+  process.stderr.write(`run ${args[2]}: no artifact ${args[3]}\n`);
+  process.exit(2);
+};
 // measures --json --since <window>, then nothing, --by day|week or --rows, then any --repo and --owner flags: the window's
 // total serves as its one period, whatever the scope.
 const isScope = (arg) => arg === '--repo' || arg === '--owner';
@@ -149,6 +155,7 @@ const answer =
   (args[0] === 'logs' && args[1] === '--json' ? logs : undefined) ??
   (args[0] === 'bench' && args[1] === 'add' ? benchAdd : undefined) ??
   (args[0] === 'run' && args[1] === 'show' && args.length === 4 && args[3] === '--json' ? runShow : undefined) ??
+  (args[0] === 'run' && args[1] === 'artifact' && args.length === 4 ? runArtifact : undefined) ??
   (args[0] === 'run' && args[1] === 'list' && args[2] === '--since' && args.length === 5 && args[4] === '--json'
     ? answers['run list --since']
     : undefined) ??

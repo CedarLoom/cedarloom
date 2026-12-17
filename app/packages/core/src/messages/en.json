@@ -42,6 +42,7 @@
       ["change"],
       " stopped; the Changes view of cedarloom-app shows which steps were written."
     ],
+    "artifact.unknown": ["Run ", ["run"], " recorded no artifact ", ["id"], "."],
     "attention.check-failed": ["The check ", ["check"], " failed: ", ["detail"]],
     "attention.check-warned": ["The check ", ["check"], " warns: ", ["detail"]],
     "attention.choices-critical": [

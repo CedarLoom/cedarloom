@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Exec, Executed } from '@cedarloom/use-cases';
+import type { Exec, ExecBytes, Executed } from '@cedarloom/use-cases';
 import { afterAll, describe, expect, it, onTestFinished } from 'vitest';
 import { buildServer } from './server.ts';
 import { Session } from './session.ts';
@@ -25,6 +25,14 @@ const withSession = async (machine: Machine, log: (text: string) => void) => {
 
 // The answer of a list in turn, of anything else itself.
 const nextOf = <T>(answer: T | T[]): T | undefined => (Array.isArray(answer) ? answer.shift() : answer);
+
+// What `exec` prints as bytes: its answer's text as Latin-1, one byte a character.
+const bytesOf =
+  (exec: Exec): ExecBytes =>
+  async (command, args) => {
+    const done = await exec(command, args);
+    return done === null ? null : { ...done, stdout: Buffer.from(done.stdout, 'latin1') };
+  };
 
 // A server whose cedarloom answers each command line from `answers` (a text: its stdout, with exit code 1 when empty; null: not
 // installed; a promise: once it settles; a list: its texts in turn) and whose files hold `files`. `ran` records the command lines run, `folders` the folders a config route ran them in, `logged` what the server logs; `later` moves its clock on.
@@ -56,7 +64,7 @@ const served = async (
     folders.push(folder);
     return exec;
   };
-  const machine = { exec, execIn, ...FILES, read, config, now: () => time, version: '0.9.0' };
+  const machine = { exec, execIn, execBytes: bytesOf(exec), ...FILES, read, config, now: () => time, version: '0.9.0' };
   const logged: string[] = [];
   const { app, headers } = await withSession(machine, (text) => void logged.push(text));
   const send = async (method: 'GET' | 'POST', url: string, payload?: object) => {
@@ -73,10 +81,12 @@ const served = async (
     const reply = await app.inject({ method: 'GET', url, headers: { ...headers, ...extra } });
     return [reply.statusCode, reply.json(), reply.headers['age'], reply.headers['cedarloom-failure']];
   };
+  // A GET's whole reply, its body as bytes.
+  const raw = (url: string) => app.inject({ method: 'GET', url, headers });
   const later = (ms: number) => {
     time += ms;
   };
-  return { send, post, get, ran, folders, logged, later };
+  return { send, post, get, raw, ran, folders, logged, later };
 };
 
 const DOCTOR = 'cedarloom doctor --json';
@@ -485,7 +495,7 @@ describe('the runs of a task', () => {
 
   it('task runs route: answers the runs of the task the query names', async () => {
     const show = 'cedarloom run show r-71 --json';
-    const state = { runId: 'r-71', startedAt: '2026-12-11T09:02:00.000Z', steps: [], verdicts: [] };
+    const state = { runId: 'r-71', startedAt: '2026-12-11T09:02:00.000Z', steps: [], verdicts: [], artifacts: [] };
     const { send, ran } = await served({
       [LIST_SINCE]: JSON.stringify({ runs: [runOf('r-71', 71), runOf('r-72', 72)], unreadable: [] }),
       [show]: JSON.stringify({ state, events: [] }),
@@ -632,6 +642,81 @@ describe('the proposal routes', () => {
     const { send } = await served({ [FILE]: '' });
     const [status, body] = await send('POST', '/api/proposals/file', { id: ID });
     expect([status, body.code]).toEqual([502, 'command.failed']);
+  });
+});
+
+const ARTIFACT_RUN = '1c968edc-c2d6-4511-a2ff-6b5f32c70743';
+const recorded = (id: string, name: string) => ({ id, name, kind: 'result', bytes: 10, step: 'build' });
+const ARTIFACT_SHOWN = JSON.stringify({
+  state: {
+    runId: ARTIFACT_RUN,
+    startedAt: '2026-12-11T09:02:00.000Z',
+    steps: [],
+    verdicts: [],
+    artifacts: [
+      recorded('art-png', 'shot.png'),
+      recorded('art-text', 'notes.md'),
+      recorded('art-svg', 'shot.svg'),
+      recorded('art-fake', 'fake.png'),
+    ],
+  },
+  events: [],
+});
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00]);
+const artifact = (id: string) => `cedarloom run artifact ${ARTIFACT_RUN} ${id}`;
+// The reply of the artifact route to a download of `text` named `name`.
+const download = (name: string, text: string) => [
+  200,
+  'application/octet-stream',
+  'nosniff',
+  `attachment; filename*=UTF-8''${name}`,
+  Buffer.from(text),
+];
+
+describe('the artifact route', () => {
+  it('artifact headers: answers with the content type of the checked kind and nosniff, and an attachment otherwise', async () => {
+    const { raw } = await served({
+      [`cedarloom run show ${ARTIFACT_RUN} --json`]: ARTIFACT_SHOWN,
+      [artifact('art-png')]: PNG.toString('latin1'),
+      [artifact('art-text')]: '<script>alert(1)</script>\n',
+      [artifact('art-svg')]: '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+      [artifact('art-fake')]: '<script>alert(1)</script>',
+    });
+    const read = async (id: string) => {
+      const { statusCode, headers, rawPayload } = await raw(`/api/artifact?run=${ARTIFACT_RUN}&id=${id}`);
+      return [
+        statusCode,
+        headers['content-type'],
+        headers['x-content-type-options'],
+        headers['content-disposition'] ?? null,
+        rawPayload,
+      ];
+    };
+    expect(await Promise.all(['art-png', 'art-text', 'art-svg', 'art-fake'].map(read))).toEqual([
+      [200, 'image/png', 'nosniff', null, PNG],
+      [200, 'text/plain; charset=utf-8', 'nosniff', null, Buffer.from('<script>alert(1)</script>\n')],
+      download('shot.svg', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'),
+      download('fake.png', '<script>alert(1)</script>'),
+    ]);
+  });
+
+  it('refuses an id the run did not record and a run or id that is not a plain name, and runs no artifact command', async () => {
+    const { raw, ran } = await served({ [`cedarloom run show ${ARTIFACT_RUN} --json`]: ARTIFACT_SHOWN });
+    const unknown = await raw(`/api/artifact?run=${ARTIFACT_RUN}&id=art-none`);
+    expect([unknown.statusCode, unknown.json()]).toEqual([
+      404,
+      { code: 'artifact.unknown', params: { run: ARTIFACT_RUN, id: 'art-none' } },
+    ]);
+    const flags = await Promise.all(
+      [
+        `run=--help&id=art-png`,
+        `run=${ARTIFACT_RUN}&id=--json`,
+        `run=${ARTIFACT_RUN}&id=../x`,
+        `run=${ARTIFACT_RUN}`,
+      ].map((query) => raw(`/api/artifact?${query}`)),
+    );
+    expect(flags.map(({ statusCode }) => statusCode)).toEqual([400, 400, 400, 400]);
+    expect(ran.filter((line) => line.startsWith('cedarloom run artifact'))).toEqual([]);
   });
 });
 

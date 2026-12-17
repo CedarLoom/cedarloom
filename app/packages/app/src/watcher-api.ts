@@ -120,6 +120,7 @@ import {
   needsOwner,
   projectStates,
   type Exec,
+  type ExecBytes,
   changeRoots,
   type Opened,
   rootOf,
@@ -157,6 +158,8 @@ export interface Machine {
   exec: Exec;
   /** Runs the cedarloom and gh commands in a folder: a watched repository's clone. */
   execIn: (cwd: string) => Exec;
+  /** Runs a cedarloom command that prints bytes, such as a run's artifact. */
+  execBytes: ExecBytes;
   /** The path of bench.jsonl, which may not exist. */
   bench: string;
   /** The watcher's state folder, which holds its run journals and local proposals and may not exist. */

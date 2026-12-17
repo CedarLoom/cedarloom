@@ -1,5 +1,6 @@
 import {
   type AgentRoleEdit,
+  type ArtifactQuery,
   type AgentScheduleEdit,
   agentScopeRefusal,
   type AgentSetup,
@@ -107,7 +108,8 @@ import {
   withoutSecrets,
 } from '@cedarloom/core';
 import { z } from 'zod';
-import { type Exec, type Executed, stoppedEarly } from './command-runner.ts';
+import { type ArtifactType, artifactType } from './artifact-type.ts';
+import { type Exec, type ExecBytes, type Executed, stoppedEarly } from './command-runner.ts';
 import type { ConfigFileRead } from './config-file.ts';
 import type { Opened } from './store.ts';
 
@@ -620,6 +622,34 @@ export const taskRuns = async (exec: Exec, task: TaskSpan): Promise<Opened<TaskR
       findings: unreadableRuns(listed.value.unreadable.length + unshown),
     },
   };
+};
+
+/** An artifact a run recorded: its name, how the app serves it, and its bytes as `cedarloom run artifact` read them. */
+export interface Artifact {
+  name: string;
+  type: ArtifactType;
+  bytes: Buffer;
+}
+
+/**
+ * The artifact `id` of `run`: its name from `cedarloom run show`, then its bytes from `cedarloom run artifact`, which
+ * refuses a file that changed since it was recorded; the name and first bytes decide how it is served.
+ */
+export const runArtifact = async (
+  exec: Exec,
+  execBytes: ExecBytes,
+  { run, id }: ArtifactQuery,
+): Promise<Opened<Artifact>> => {
+  const shown = await whole(exec, 'cedarloom', ['run', 'show', run, '--json'], RunShow);
+  if (!shown.ok) return shown;
+  const artifact = shown.value.state.artifacts.find((recorded) => recorded.id === id);
+  if (artifact === undefined) return { ok: false, refusal: { code: 'artifact.unknown', params: { run, id } } };
+  const args = ['run', 'artifact', run, id];
+  const done = await execBytes('cedarloom', args);
+  if (done === null) return { ok: false, refusal: { code: 'command.missing', params: { command: 'cedarloom' } } };
+  if (done.exitCode !== 0) return failed('cedarloom', args, done);
+  const { name } = artifact;
+  return { ok: true, value: { name, type: artifactType(name, done.stdout), bytes: done.stdout } };
 };
 
 /**

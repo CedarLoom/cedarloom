@@ -1878,7 +1878,7 @@ const listed = (runId: string, numbers: { issue?: number; pr?: number }) => ({
   gates: {},
 });
 const shown = (runId: string, startedAt: string) =>
-  printed(JSON.stringify({ state: { runId, startedAt, steps: [], verdicts: [] }, events: [] }));
+  printed(JSON.stringify({ state: { runId, startedAt, steps: [], verdicts: [], artifacts: [] }, events: [] }));
 const show = (runId: string) => `cedarloom run show ${runId} --json`;
 
 describe('the runs of a task', () => {
@@ -1900,8 +1900,8 @@ describe('the runs of a task', () => {
       ok: true,
       value: {
         runs: [
-          { runId: 'b-build', startedAt: '2026-12-11T09:30:00.000Z', steps: [], verdicts: [] },
-          { runId: 'a-fix', startedAt: '2026-12-11T11:00:00.000Z', steps: [], verdicts: [] },
+          { runId: 'b-build', startedAt: '2026-12-11T09:30:00.000Z', steps: [], verdicts: [], artifacts: [] },
+          { runId: 'a-fix', startedAt: '2026-12-11T11:00:00.000Z', steps: [], verdicts: [], artifacts: [] },
         ],
         findings: [],
       },

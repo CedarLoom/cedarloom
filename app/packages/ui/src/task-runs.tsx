@@ -4,9 +4,12 @@ import { WithFindings } from './findings.tsx';
 import { Empty, Listing } from './listing.tsx';
 import { Load } from './load.tsx';
 import { text } from './message.ts';
+import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
 import { type Task, taskKey } from './task-measures.ts';
 import { When } from './when.tsx';
+
+type Run = components['schemas']['TaskRuns']['runs'][number];
 
 // A pushed head turns a verdict stale without a journal write, so the runs are read again each minute as well.
 const REFRESH_MS = 60_000;
@@ -23,6 +26,25 @@ const queryOf = ({ repo, issue, pr, start, end }: Task) => ({
   ...(end !== null && { end }),
 });
 
+/** A task's runs, read again each minute and on a `run.changed` event, as `children` shows them, with the findings of their read. */
+export const LoadRuns = ({
+  task,
+  client,
+  children,
+}: {
+  task: Task;
+  client: Api;
+  children: (runs: Run[]) => ReactNode;
+}): ReactNode => (
+  <Load
+    queryKey={taskRunsKey(task)}
+    request={() => client.GET('/api/task-runs', { params: { query: queryOf(task) } })}
+    every={REFRESH_MS}
+  >
+    {({ runs, findings }) => <WithFindings findings={findings}>{children(runs)}</WithFindings>}
+  </Load>
+);
+
 /**
  * The steps of a task's runs in the order they started, each with its start, end and outcome, then each verdict with its
  * freshness; a task of no issue or pull request has no runs to name.
@@ -31,13 +53,9 @@ export const TaskRuns = ({ task, client }: { task: Task; client: Api }): ReactNo
   task.issue === null && task.pr === null ? (
     <Empty>{text('ui.empty')}</Empty>
   ) : (
-    <Load
-      queryKey={taskRunsKey(task)}
-      request={() => client.GET('/api/task-runs', { params: { query: queryOf(task) } })}
-      every={REFRESH_MS}
-    >
-      {({ runs, findings }) => (
-        <WithFindings findings={findings}>
+    <LoadRuns task={task} client={client}>
+      {(runs) => (
+        <>
           <Section title={text('ui.tasks.section', { section: 'steps' })}>
             <Listing
               columns={['step', 'started', 'ended', 'outcome']}
@@ -68,7 +86,7 @@ export const TaskRuns = ({ task, client }: { task: Task; client: Api }): ReactNo
               )}
             />
           </Section>
-        </WithFindings>
+        </>
       )}
-    </Load>
+    </LoadRuns>
   );

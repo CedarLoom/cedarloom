@@ -236,6 +236,10 @@ msgid "journal.unreadable"
 msgstr "{count, plural, one {# Lauf im Laufjournal des Watchers kann nicht gelesen werden, daher fehlt er in dieser Ansicht} other {# Läufe im Laufjournal des Watchers können nicht gelesen werden, daher fehlen sie in dieser Ansicht}}."
 
 #. js-lingui-explicit-id
+msgid "artifact.unknown"
+msgstr "Der Lauf {run} hat kein Artefakt {id} gespeichert."
+
+#. js-lingui-explicit-id
 msgid "extension.unknown"
 msgstr "Keine installierte Erweiterung {id} hat eine Ansicht {view}. Führen Sie cedarloom ext list aus, um die Ansichten zu sehen."
 

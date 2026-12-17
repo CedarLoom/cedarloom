@@ -29,7 +29,8 @@ import {
   tokensOf,
   typicalTimes,
 } from './task-measures.ts';
-import { TaskRuns } from './task-runs.tsx';
+import { TaskArtifacts } from './task-artifacts.tsx';
+import { LoadRuns, TaskRuns } from './task-runs.tsx';
 import { type Bar, spansOf, timelineOf } from './task-timeline.ts';
 
 /** A task's status: its outcome, or Running or Waiting for you while it has none. */
@@ -172,23 +173,28 @@ const Phases = ({ task, tasks, now }: { task: Task; tasks: readonly Task[]; now:
   );
 };
 
-// The issue and the pull request of the task.
-const Artifacts = ({ task }: { task: Task }): ReactNode =>
+// The issue and the pull request of the task, then the files its runs recorded.
+const Artifacts = ({ task, client }: { task: Task; client: Api }): ReactNode =>
   task.issue === null && task.pr === null ? (
     <Empty>{text('ui.empty')}</Empty>
   ) : (
-    <Group>
-      {task.issue !== null && (
-        <Anchor href={`https://github.com/${task.repo}/issues/${String(task.issue)}`}>
-          {text('ui.tasks.link', { kind: 'issue', item: itemOf({ repo: task.repo, number: task.issue }) })}
-        </Anchor>
-      )}
-      {task.pr !== null && (
-        <Anchor href={`https://github.com/${task.repo}/pull/${String(task.pr)}`}>
-          {text('ui.tasks.link', { kind: 'pr', item: itemOf({ repo: task.repo, number: task.pr }) })}
-        </Anchor>
-      )}
-    </Group>
+    <Stack gap="lg">
+      <Group>
+        {task.issue !== null && (
+          <Anchor href={`https://github.com/${task.repo}/issues/${String(task.issue)}`}>
+            {text('ui.tasks.link', { kind: 'issue', item: itemOf({ repo: task.repo, number: task.issue }) })}
+          </Anchor>
+        )}
+        {task.pr !== null && (
+          <Anchor href={`https://github.com/${task.repo}/pull/${String(task.pr)}`}>
+            {text('ui.tasks.link', { kind: 'pr', item: itemOf({ repo: task.repo, number: task.pr }) })}
+          </Anchor>
+        )}
+      </Group>
+      <LoadRuns task={task} client={client}>
+        {(runs) => <TaskArtifacts runs={runs} client={client} />}
+      </LoadRuns>
+    </Stack>
   );
 
 // Each worker of the task: its agent, the models and hashed accounts its tokens went to, and its tokens.
@@ -316,7 +322,7 @@ export const TaskDetail = ({
           <Scores task={task} tasks={tasks} now={now} rubricFailed={rubricFailed} />
         </Tabs.Panel>
         <Tabs.Panel value="artifacts" pt="md">
-          <Artifacts task={task} />
+          <Artifacts task={task} client={client} />
         </Tabs.Panel>
         <Tabs.Panel value="metadata" pt="md">
           <Metadata task={task} />

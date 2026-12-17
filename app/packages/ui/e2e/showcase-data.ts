@@ -505,6 +505,17 @@ const shownBuild = shownTask?.phases.build;
 const shownFix = shownTask?.phases.fix[0];
 if (shownBuild === null || shownBuild === undefined || shownFix === undefined)
   throw new Error('story 101 has no build or fix');
+// The result file the build of task 101 recorded, which the Task view opens as text.
+const ARTIFACT = `${JSON.stringify(
+  {
+    outcome: 'ready',
+    summary: 'The readings endpoint pages by station and time, 500 rows a page.',
+    checks: ['pnpm run check'],
+    note: '<b>Markup in a worker file shows as text.</b>',
+  },
+  null,
+  2,
+)}\n`;
 const stepOf = (step: string, { start, end }: { start: string; end: string | null }) => ({
   step,
   status: 'ok',
@@ -517,6 +528,7 @@ const taskRuns = TaskRuns.parse({
       runId: 'run-101-build',
       startedAt: shownBuild.start,
       steps: [stepOf('build', shownBuild)],
+      artifacts: [{ id: 'art-101-result', name: 'result.json', kind: 'result', bytes: ARTIFACT.length, step: 'build' }],
       verdicts: [
         {
           step: 'build',
@@ -531,6 +543,7 @@ const taskRuns = TaskRuns.parse({
       runId: 'run-101-fix',
       startedAt: shownFix.start,
       steps: [stepOf('fix', shownFix)],
+      artifacts: [{ id: 'art-101-red-ci', name: 'followUp.redCi.1.json', kind: 'point', bytes: 1874, step: 'fix' }],
       verdicts: [
         {
           step: 'fix',
@@ -1290,6 +1303,8 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/watcher/runs': WatcherRuns.parse(watcherRuns),
   'GET /api/tasks': TaskList.parse({ tasks }),
   'GET /api/task-runs': taskRuns,
+  // A text answer goes out as text/plain, as the server sends a text artifact.
+  'GET /api/artifact': ARTIFACT,
   // The runs of the overview's two running jobs, each at its job's step, and the owner gate of the green pull request 89.
   'GET /api/journal': RunListResult.parse({
     runs: [
