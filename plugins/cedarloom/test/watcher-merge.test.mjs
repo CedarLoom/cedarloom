@@ -682,7 +682,7 @@ const reviewed = (head, cycles = 1) => {
     appendEvent('v10', { event: 'verdict.recorded', step: 'build', reviewer: 'opus', verdict: 'pass', treeSha: git(origin, 'rev-parse', `${head}^{tree}`), baseSha: git(origin, 'merge-base', head, MAIN), headSha: head, ruleHash: ruleHashOf('elevated', FLOW.gates.elevated) });
   }
   try { return Array.from({ length: cycles }, () => gate([10], { files: A_TXT })); } finally {
-    writeFileSync(jobsFile, JSON.stringify(JSON.parse(readFileSync(jobsFile, 'utf8')).filter((j) => j.job !== 'elevated-10')));
+    writeFileSync(jobsFile, before);
     rmSync(runDir('v10'), { recursive: true, force: true });
   }
 };
@@ -691,7 +691,7 @@ test('watcher merge: valid verdicts merge an elevated pull request of the watche
   holdsMain();
   const head = tip('feat/7-x');
   const [none] = reviewed(null);
-  assert.ok(none.lines.includes(`o/a#10: wait: no valid verdicts at ${head}: a full review`), none.lines.join('\n'));
+  assert.ok(none.lines.some((l) => l.startsWith(`o/a#10: wait: no valid verdicts at ${head}: a full review, review follow-up held: `)), none.lines.join('\n'));
   assert.deepEqual(none.gh.filter((c) => c.startsWith('pr merge') || c.includes('--add-label')), []);
   const [valid] = reviewed(head);
   assert.ok(valid.lines.some((l) => l.startsWith('o/a#10: merged ')), valid.lines.join('\n'));
@@ -705,5 +705,5 @@ test('watcher merge: carried verdicts merge a head the watcher merged the defaul
   assert.deepEqual(git(origin, 'rev-list', '--parents', '-n', '1', pushed).split(' ').slice(1), [SEVEN, MAIN]);
   assert.ok(behind.lines.includes(`o/a#10: wait: main moved to ${MAIN.slice(0, 7)}, merged it in as ${pushed.slice(0, 7)}, merges once that head is green`), behind.lines.join('\n'));
   assert.ok(merged.lines.some((l) => l.startsWith('o/a#10: merged ')), merged.lines.join('\n'));
-  assert.ok(!merged.lines.some((l) => l.includes('no valid verdicts') || l.includes('review follow-up')), merged.lines.join('\n'));
+  for (const run of [behind, merged]) assert.ok(!run.lines.some((l) => l.includes('no valid verdicts') || l.includes('review follow-up')), run.lines.join('\n'));
 });
