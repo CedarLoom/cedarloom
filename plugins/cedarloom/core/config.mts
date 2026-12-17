@@ -39,7 +39,8 @@ import { LEVELS, type LogLevel } from '../watcher/log.mts';
 import { HOURS, MERGE_HOURS } from '../watcher/grade.mts';
 import { HOST_OPEN, limitsOf, OWNER_ASK, ownerAskOf, PRIORITY, sessionOf, SHARED, type Limits, type OwnerAsk, type Priority, type Watch as Watched } from '../watcher/order.mts';
 import { SIZES } from '../skills/workflow/scripts/text-kinds.mts';
-import { FLOW, GATE_FIELDS, looser, MAX_STEPS, POINT_NAMES, POINTS, RECHECKS, RISKS, POINT_STEP_KINDS, type Conflict, type Flow, type PointLayer, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
+import { FLOW, FLOW_RANGES, GATE_FIELDS, looser, MAX_STEPS, POINT_NAMES, POINTS, RECHECKS, RISKS, POINT_STEP_KINDS, type Conflict, type Flow, type PointLayer, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
+import { configHome, userFolder } from './state.mts';
 
 // A role's grade, weakest first: the grade table maps each to a model and effort per agent.
 export const GRADES = ['fast', 'standard', 'frontier'] as const;
@@ -174,7 +175,7 @@ const MAX_OPEN = 1000;
 // The default maxNeedsOwner: the watcher's open pull requests with the needs-human label at which no ready issue starts.
 const NEEDS_OWNER_MAX = 10;
 // The range of each bounded number, which the loader checks and --schema prints: [lowest, highest].
-const RANGE = { review: [0, 1], fixRounds: [0, 5], followUps: [0, 10], minRoom: [0, 100], spacing: [0, 1440], merges: [1, 1000], sample: [0, 100], benchK: [1, 99], daysKept: [0, 365], usageLine: [1, 100], hours: [1, 168], logDays: [7, 365], maxTokens: [1, Number.MAX_SAFE_INTEGER] } as const;
+const RANGE = { ...FLOW_RANGES, minRoom: [0, 100], spacing: [0, 1440], merges: [1, 1000], sample: [0, 100], benchK: [1, 99], daysKept: [0, 365], usageLine: [1, 100], hours: [1, 168], logDays: [7, 365], maxTokens: [1, Number.MAX_SAFE_INTEGER] } as const;
 const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 // The credentials a sandboxed worker gets (providers/session/plain.mts), each named by a file or a command, never given as the secret:
 // these, and workers.tokens, the token of each repository and issue provider by its name (TOKEN_PROVIDERS).
@@ -338,10 +339,7 @@ export class Refused extends Error {
   }
 }
 
-// The user's CedarLoom folder by the XDG base directory spec: $XDG_CONFIG_HOME when it is an absolute path, else ~/.config, with the
-// user config, scorers/ and bench/ in it.
-export const configHome = (env: Env) => (env['XDG_CONFIG_HOME'] && isAbsolute(env['XDG_CONFIG_HOME']) ? env['XDG_CONFIG_HOME'] : join(env['HOME'] || homedir(), '.config'));
-export const userFolder = (env: Env) => join(configHome(env), 'cedarloom');
+export { configHome, userFolder };
 const userFile = (env: Env) => join(userFolder(env), 'cedarloom.json');
 
 // The project's folder .cedarloom/<name> under its root top (scorers, bench). It is refused when .cedarloom or it is a link or a file:
