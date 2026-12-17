@@ -27,10 +27,13 @@ export const RECHECKS = ['never', 'blocking', 'always'] as const;
 export type Gate = { review: number; fixRounds: number; recheck: (typeof RECHECKS)[number]; spec: boolean; securityReview: boolean };
 export const RISKS = ['routine', 'elevated', 'critical'] as const;
 export type Risk = (typeof RISKS)[number];
-// defaultTemplate: the flow template a run follows when no selection rule picks another (core/flow-plan.mts compiles it).
-export type Flow = { followUps: number; gates: Record<Risk, Gate>; points: Points; defaultTemplate: string };
+// defaultTemplate: the flow template a run follows when no selection rule picks another (core/flow-plan.mts compiles it). recheckShare:
+// the most of a pull request's changed lines a new head may move and still get a recheck of the moved files in place of a review
+// (core/verdict.mts freshness).
+export type Flow = { followUps: number; recheckShare: number; gates: Record<Risk, Gate>; points: Points; defaultTemplate: string };
 export const FLOW: Flow & { conflictFollowUps: number } = {
   followUps: 2,
+  recheckShare: 0.25,
   conflictFollowUps: 3,
   gates: {
     routine: { review: 1, fixRounds: 1, recheck: 'blocking', spec: false, securityReview: false },

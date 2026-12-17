@@ -93,6 +93,16 @@ Example: a reviewer reports "the parser accepts an empty name". The session find
 - The recheck runs on the verifier ([Model map](plugins/index.md#model-map)).
 - A watcher follow-up worker runs one recheck on its own commits in place of this loop, on the agent file's model; a critical fix runs the critical flow instead ([Follow-ups](watcher/follow-ups.md#follow-ups)).
 
+## Verdict freshness
+
+Each review records a verdict on the tree it reviewed ([Reviewers](plugins/index.md#reviewers)). For a new head of the pull request, `core/verdict.mts` decides what that verdict is worth. It merges the default branch's moves since the review into the reviewed tree (`git merge-tree`, the review's merge base as the merge base) and compares the result with the head's tree. The merge and the comparison run without the tree's attributes and with fixed merge and diff settings, so neither a merge driver, the repository's git config nor its `.gitmodules` can change them; a repository with its own attributes file (`.git/info/attributes`) gets a review.
+
+- **carry**: the merge had no conflict and the trees are the same, so the head only merged the default branch. The verdict holds for the head.
+- **recheck**: some files differ, by a new commit or a conflict resolution. A recheck of those files suffices when every conflicted file is among them, their changed lines are at most `flow.recheckShare` (0.25 by default) of the pull request's changed lines, none of them is a sensitive path ([Sensitive paths](watcher/follow-ups.md#sensitive-paths)), and each is a text file whose mode stayed: a binary file, a mode change, a link or a submodule needs a review.
+- **review**: any other case, also at `flow.recheckShare` 0 and when the clone cannot read the reviewed tree or the head. The head needs a full review.
+
+A project config may only lower `flow.recheckShare` ([Keys](watcher/config.md#keys)).
+
 ## Once
 
 Each finding and each comment gets one answer, or one fix per round.
