@@ -195,23 +195,25 @@ function reachOf(env: NodeJS.ProcessEnv, programs: string[], home: string, out: 
 export const configFiles = (configHome: string) => {
   const at = join(configHome, 'cedarloom', 'cedarloom.json');
   const config = real(at);
-  return config ? [{ real: config, at }, ...rulesIn(config)] : [];
+  return config ? [{ real: config, at }, ...rulesIn(config, at)] : [];
 };
 export const configReads = (configHome: string) => configFiles(configHome).map((f) => f.real);
-// The rules files the user config names in its own folder, each once: the organization's (rules.extra) and each repository's local
-// one (repos[*].rules.extra), which the working rules hook adds in a sandboxed session too. The job names no owner/repo, so every
-// repository's local file is readable, as the user config that names them is.
-function rulesIn(config: string) {
+// The rules files the user config names in its own folder, each path once and none at the config's own path at: the organization's
+// (rules.extra) and each repository's local one (rules.extra of a repos section but a // comment key), which the working rules hook
+// adds in a sandboxed session too. Keyed on the path the config writes, as a container mounts each file there. The job names no
+// owner/repo, so every repository's local file is readable, as the user config that names them is.
+function rulesIn(config: string, at: string) {
   type Rules = { rules?: { extra?: unknown } } | null;
-  let doc: (Rules & { repos?: Record<string, Rules> }) | null;
+  let doc: (Rules & { repos?: unknown }) | null;
   try { doc = JSON.parse(readFileSync(config, 'utf8')) as typeof doc; } catch { return []; }
-  const named = [doc?.rules?.extra, ...Object.values(doc?.repos && typeof doc.repos === 'object' ? doc.repos : {}).map((r) => r?.rules?.extra)];
+  const repos = doc?.repos && typeof doc.repos === 'object' && !Array.isArray(doc.repos) ? Object.entries(doc.repos as Record<string, Rules>) : [];
+  const named = [doc?.rules?.extra, ...repos.filter(([key]) => !key.startsWith('//')).map(([, r]) => r?.rules?.extra)];
   const found = new Map<string, string>();
   for (const extra of named) {
-    const file = typeof extra === 'string' ? real(extra) : null;
-    if (file && within(file, dirname(config)) && !found.has(file)) found.set(file, extra as string);
+    const file = typeof extra === 'string' && extra !== at ? real(extra) : null;
+    if (file && within(file, dirname(config)) && !found.has(extra as string)) found.set(extra as string, file);
   }
-  return [...found].map(([file, at]) => ({ real: file, at }));
+  return [...found].map(([path, file]) => ({ real: file, at: path }));
 }
 
 // GIT_CONFIG_COUNT, GIT_CONFIG_KEY_<n> and GIT_CONFIG_VALUE_<n> for pairs: they outrank every config file and its includes.
