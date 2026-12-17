@@ -5,8 +5,8 @@
 // unapproved extension) holds, is not recorded and runs again.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { tmpdir } from 'node:os';
-import { gitProgram } from '../core/git.mts';
+import { devNull, tmpdir } from 'node:os';
+import { gitProgram, hookFreeGit } from '../core/git.mts';
 import { approvalOf } from '../extensions/verify.mts';
 import { childEnv } from './policy.mjs';
 import { appendEvent, readJournal, reduceRun } from '../core/journal.mts';
@@ -27,11 +27,13 @@ export type Hold = { step: MergeStep; name: string; text: string };
 export const mergeRun = (repo: string, n: number) => `merge-${createHash('sha256').update(`${repo.toLowerCase()}#${n}`).digest('hex').slice(0, 16)}`;
 
 // The tree of commit head in clone, read from the commit object once its bytes hash to head: a worker that shares the clone's git folder
-// can write an object file under any name.
+// can write an object file under any name. hookFreeGit's call first refuses a config that would make git run a command or fetch; the read
+// then takes the object's raw bytes, which its text output would not keep.
 export function verifiedTree(clone: string, head: string): string {
   const git = gitProgram();
   if (!git) throw new Error('git not found on PATH');
-  const raw = execFileSync(git, ['--no-replace-objects', '-C', clone, '-c', 'core.fsmonitor=false', 'cat-file', 'commit', head], { env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 << 20, timeout: 30_000, killSignal: 'SIGKILL' });
+  hookFreeGit(clone, git)('cat-file', '-e', `${head}^{commit}`);
+  const raw = execFileSync(git, ['--no-replace-objects', '-C', clone, '-c', `core.hooksPath=${devNull}`, '-c', 'core.fsmonitor=false', '-c', 'protocol.ext.allow=never', 'cat-file', 'commit', head], { env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 << 20, timeout: 30_000, killSignal: 'SIGKILL' });
   const hash = createHash(head.length === 64 ? 'sha256' : 'sha1').update(`commit ${raw.length}\0`).update(raw).digest('hex');
   const tree = /^tree ([0-9a-f]{40}(?:[0-9a-f]{24})?)\n/.exec(raw.toString('latin1'))?.[1];
   if (hash !== head || !tree) throw new Error(`not merged: the clone's commit object ${head.slice(0, 7)} does not hash to its name`);
