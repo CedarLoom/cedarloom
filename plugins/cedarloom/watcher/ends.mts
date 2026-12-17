@@ -390,7 +390,7 @@ export function continueLimited(poll: Poll) {
       const picked = pickedAccountOf(poll, c, roomUsage, caps);
       const out = provider(job.sessionProvider, 'continue', job.job, ...workerArgs(c, poll.cfg.workerPermissionMode, caps), ...pluginArgs(caps), ...accountArgs(picked), ...sandboxArgs(job.sessionProvider, poll.cfg.sandbox)) as { job: string; worktree?: unknown; aside?: unknown; left?: unknown };
       const now = Date.now();
-      const next: Job = { ...job, job: out.job, first: job.first ?? job.job, sandbox: sandboxOf(job.sessionProvider, poll.cfg.sandbox), agent: c.agent, model: c.model, begun: new Date(now).toISOString(), waited: (job.waited ?? []).map((w) => ({ ...w })), version: VERSION };
+      const next: Job = { ...job, job: out.job, first: job.first ?? job.job, sandbox: (job.sandbox ?? 'none') === 'none' ? 'none' : sandboxOf(job.sessionProvider, poll.cfg.sandbox), agent: c.agent, model: c.model, begun: new Date(now).toISOString(), waited: (job.waited ?? []).map((w) => ({ ...w })), version: VERSION };
       endWaits(next, now);
       for (const k of ['limited', 'waitedOut', 'outcome', 'worktree', 'ended', 'asked', 'effort', 'used', 'session', 'account'] as const) delete next[k];
       if (c.effort !== undefined) next.effort = c.effort;

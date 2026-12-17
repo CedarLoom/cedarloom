@@ -66,10 +66,10 @@ export function ownerGate(job: Job, pr: number, head: string, summary: string, j
   } catch (e) { log(`${job.repo}#${pr}: owner gate at ${head} not recorded: ${message(e)}`, 'warn'); }
 }
 
-// Why the owner gates of pull request pr of repo, at branch, are not the owner's alone, or null: a worker of the watcher on it that ran
-// outside a sandbox could write the run journal, a gate's decision too. A regenerate job runs no agent.
-export function unsandboxed(jobs: Job[], repo: string, pr: number, branch: string): string | null {
-  const open = jobs.find((j) => j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === undefined ? j.branch === branch : j.pr === pr) && !j.regenerate && (j.sandbox ?? 'none') === 'none');
+// Why no owner gate is the owner's alone, or null: a listed worker of the watcher, of any task, that ran outside a sandbox could write
+// every run journal, a gate's decision too. A regenerate job runs no agent. A job leaves jobs.json once its state is gone (cleanup).
+export function unsandboxed(jobs: Job[]): string | null {
+  const open = jobs.find((j) => !j.regenerate && (j.sandbox ?? 'none') === 'none');
   return open ? `worker ${open.job} ran without a sandbox` : null;
 }
 // The decision on the owner gate of head in the gate run of job (gateRun), null while it is open or missing; an unreadable run throws.

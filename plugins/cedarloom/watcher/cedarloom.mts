@@ -38,8 +38,8 @@ import { CAPS as DEFAULT_CAPS, measure as usageOf, NAMES, onOf, type Metric } fr
 import { since as sinceOf, within, type Outcome } from './tasks.mts';
 import { type Run } from './schedules.mts';
 import { BYPASS, capDefault, defaultComment, capStopped, labelComment, NO_TRY, OUT_OF_TIME, POLL, questionComment, QUICK_MINUTES, ownerFiles, pace, workerEnd, type Budget, type Pr } from './watch.mts';
-import { acquireClaim, activeClaims, appendEvent, effectiveClaimKeys, listRuns, releaseClaim } from '../core/journal.mts';
-import { claimRun, isTakeRun, unsandboxed } from './run-journal.mts';
+import { acquireClaim, activeClaims, appendEvent, effectiveClaimKeys, listRuns, readJournal, reduceRun, releaseClaim } from '../core/journal.mts';
+import { claimRun, gateRun, isTakeRun, unsandboxed } from './run-journal.mts';
 import { CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserProviders, type Status, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson } from './common.mts';
 import { ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, SERVER_ERROR, spent, startAll, timesOf } from './starts.mts';
 import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, late, limitEnd, openAfter5xx, prOf, retryOnce, setAside, settle, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
@@ -1649,10 +1649,10 @@ function takeCommand(verb: string, target: string) {
 }
 
 // `gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>]`: the owner resolves the open owner gate of a task, its issue or
-// pull request (run-journal.mts ownerGate), with gate.resolved bound to the gate's head; the watcher merges an approved head while it
-// is the pull request's head. It refuses a task with no open owner gate, a pull request whose head has no open gate (its gate is on an
-// older head), a --head that is not the gate's, and a task one of whose workers ran outside a sandbox: such a worker could write the
-// run journal, so an approval there would not be the owner's alone.
+// pull request, in the gate run of its newest build job (run-journal.mts ownerGate), with gate.resolved bound to the gate's head; the
+// watcher merges an approved head while it is the pull request's head. It refuses a task with no open owner gate or no open pull
+// request, a pull request whose head has no open gate (its gate is on an older head), a --head that is not the gate's, and any listed
+// worker that ran outside a sandbox: such a worker could write the run journal, so an approval would not be the owner's alone.
 export function gateCommand(args: string[]) {
   const usage = new Error(`usage: cedarloom.mts ${GATE_USAGE}`);
   const [verb = '', target = '', ...rest] = args;
@@ -1664,23 +1664,25 @@ export function gateCommand(args: string[]) {
     if (!['--head', '--reason'].includes(k) || v === undefined || options.has(k)) throw usage;
     options.set(k, v);
   }
+  const asked = options.get('--head')?.toLowerCase();
+  if (asked !== undefined && !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(asked)) throw new Error(`${target}: --head takes a full commit hash, not ${escaped(asked)}`);
   const key = `${repo}#${n}`.toLowerCase();
-  const { runs, unreadable } = listRuns({ only: (id) => id.endsWith('.gate') });
-  if (unreadable.length) throw new Error(`runs/${unreadable.map((u) => u.runId).join(', ')}: unreadable run journal, fix or remove it first`);
-  const owners = (r: (typeof runs)[number]) => Object.values(r.gates).filter((g) => g.kind === 'owner' && g.status === 'open');
-  const run = runs.find((r) => r.repo?.toLowerCase() === repo.toLowerCase() && r.pr !== null && (r.pr === Number(n) || r.taskKeys.some((k) => k.toLowerCase() === key)) && owners(r).length);
-  if (!run || run.pr === null) throw new Error(`${target}: no open owner gate`);
-  const outside = unsandboxed(readJobs().jobs, repo, run.pr, run.branch ?? '');
+  const jobs = readJobs().jobs;
+  const built = jobs.filter((j) => !j.followUp && !j.regenerate && !j.schedule && j.pr !== undefined && keysOf(j, jobs).includes(key)).at(-1);
+  const run = built ? reduceRun(gateRun(built.job), readJournal(gateRun(built.job)).events) : null;
+  const owners = Object.values(run?.gates ?? {}).filter((g) => g.kind === 'owner' && g.status === 'open');
+  if (!built?.pr || !run || !owners.length) throw new Error(`${target}: no open owner gate`);
+  const outside = unsandboxed(jobs);
   if (outside) throw new Error(`${target}: ${outside}, so its run journal is not yours alone: merge it yourself`);
-  const head = repositoryOf(repo).pullRequest(repo, run.pr).headRefOid;
-  const gate = owners(run).find((g) => g.headSha === head);
-  if (!gate) throw new Error(`${target}: its gate is on ${owners(run).map((g) => g.headSha).join(', ')}, an older head than ${head}`);
-  const asked = options.get('--head');
+  const pr = repositoryOf(repo).pullRequest(repo, built.pr);
+  if (pr.state !== 'OPEN') throw new Error(`${target}: pull request #${built.pr} is ${pr.state.toLowerCase()}`);
+  const gate = owners.find((g) => g.headSha === pr.headRefOid);
+  if (!gate) throw new Error(`${target}: its gate is on ${owners.map((g) => g.headSha).join(', ')}, an older head than ${pr.headRefOid}`);
   if (asked !== undefined && asked !== gate.headSha) throw new Error(`${target}: --head ${asked} is not the head of its gate, ${gate.headSha}`);
   const decision = verb === 'approve' ? 'approved' : 'rejected';
   const reason = options.get('--reason');
   appendEvent(run.runId, { event: 'gate.resolved', gateId: gate.gateId, decision, actor: 'owner', authenticated: true, headSha: gate.headSha, ...(reason === undefined ? {} : { reason }) });
-  return { task: target, pr: run.pr, head: gate.headSha, decision };
+  return { task: target, pr: built.pr, head: gate.headSha, decision };
 }
 
 const isCancellable = (j: Job) => !j.closed && !j.handled && !j.stopped && !j.outOfTime && !j.ended && !j.stuck;

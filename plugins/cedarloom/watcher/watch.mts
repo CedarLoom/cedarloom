@@ -511,7 +511,7 @@ export function fixesBots(fix: Record<Risk, boolean>, critical: boolean, issue: 
 // makes a pull request that would merge wait, all but the watcher's own fixes (one by self from redFixes, the branches of the watcher's
 // red fix jobs of the repository), an adopted fix (adoptedRed, by self or a code owner) or one whose head holds the red commit (contains) and whose checks pass every check that fails there (defaultHead.failed); redHeads: the heads the watcher's red fix jobs left; threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed
 // commits and a commit of the pull request has no verified signature; fixBots: whether follow-ups fix the review bots' findings at the
-// pull request's risk class (reviewBots.fix). followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. noTries: the count comments of its follow-ups whose worker ended quickly, by the watcher's own record, null where they cannot be read. ownerAsk: the repository's level, strict where not given. review: reads the review gate of an elevated or critical pull request of the watcher (poll.mts reviewGate), null where none holds it; read only once nothing else holds its merge, never for the watcher's own or adopted fix of a red default branch. approved: whether the owner approved the owner gate of a head (`cedarloom gate approve`), which takes a pull request with the needsHuman label on to its merge checks. The watcher never resolves a
+// pull request's risk class (reviewBots.fix). followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. noTries: the count comments of its follow-ups whose worker ended quickly, by the watcher's own record, null where they cannot be read. ownerAsk: the repository's level, strict where not given. review: reads the review gate of an elevated or critical pull request of the watcher (poll.mts reviewGate), null where none holds it; read only once nothing else holds its merge, never for the watcher's own or adopted fix of a red default branch. approved: whether the owner approved the owner gate of a head (`cedarloom gate approve`), which decides a pull request with the needsHuman label at that head as one without it. The watcher never resolves a
 // review thread itself. At bypass a pull request without needs-human never gets
 // it here: a safety stop gets one more follow-up, and what would go to the owner after it leaves the pull request open (no merge
 // while it holds), said once per head.
@@ -533,7 +533,8 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   // only a conflict follow-up starts. A reply to the question that set the label lifts it and brings the change requests along (held
   // let it through).
   const needsHuman = c.labels.needsHuman;
-  const owner = hasLabel(pr, needsHuman);
+  // An owner gate approved at the head (approved) lifts the label's hold for that head only: every other hold still applies.
+  const owner = hasLabel(pr, needsHuman) && !c.approved?.(pr.headRefOid);
   const question = c.resume && owner ? labelComment(c.texts, c.self, c.needsOwner, QUESTION) : null;
   const answer = question ? replies(c.texts, c.trust, question) : [];
   const choice = [...answer].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).flatMap((reply) => {
@@ -729,7 +730,7 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
     const open = allThreads().length;
     return open ? { action: 'wait', reason: `${waits}: ${open} review thread(s) open, it goes once they are resolved` } : { action: 'lift', reason: `${needsHuman} removed: the review threads left at ${from} are resolved, the checks are green and the head moved` };
   }
-  if (owner && !c.approved?.(pr.headRefOid)) return { action: 'skip', reason: waits };
+  if (owner) return { action: 'skip', reason: waits };
   // At balanced, a default taken waits DEFAULT_HOLD for the owner to overrule it.
   const until = ask === 'balanced' ? Date.parse(taken?.at ?? '') + DEFAULT_HOLD : NaN;
   if (until > (c.now ?? Date.now())) return { action: 'wait', reason: `a default was taken, it merges after ${new Date(until).toISOString()} unless you overrule it` };

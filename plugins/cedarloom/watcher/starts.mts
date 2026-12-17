@@ -295,10 +295,10 @@ export function pluginArgs(caps: Capabilities): string[] {
   const dirs = approvedAgentPlugins();
   return dirs.length ? ['--plugins', JSON.stringify(dirs)] : [];
 }
-// The --sandbox option of provider for the user config's sandbox: the plain provider requires it, and runs a sandbox; no other provider
-// takes it, and a job of another provider is not started or continued outside the sandbox the config names.
 // The sandbox a job of provider runs in: the config's for the plain provider, none for any other (sandboxArgs).
 export const sandboxOf = (provider: string, sandbox: string) => (provider === 'plain' ? sandbox : 'none');
+// The --sandbox option of provider for the user config's sandbox: the plain provider requires it, and runs a sandbox; no other provider
+// takes it, and a job of another provider is not started or continued outside the sandbox the config names.
 export const sandboxArgs = (provider: string, sandbox: string) => {
   if (provider === 'plain') return ['--sandbox', sandbox];
   if (sandbox !== 'none') throw new Error(`sandbox ${sandbox} runs the plain session provider's workers only, and this job runs on ${escaped(provider)}`);

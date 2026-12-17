@@ -2621,10 +2621,10 @@ test('cli: gate refusals: gate refuses, exit 2, a task with no open gate, a gate
   const dir = join(home, 'state', 'cedarloom', 'watcher');
   // The owner gate of o/r#9, built for issue 5 by job j1 and followed up by j2, each in sandbox as given, as the watcher writes it
   // (run-journal.mts ownerGate); gh reads the head from head.txt.
-  const gates = (build, followUp = build) => {
+  const gates = (build, followUp = build, other = 'srt') => {
     const job = (id, sandbox, over) => ({ job: id, sessionProvider: 'plain', repo: 'o/r', branch: 'feat/5-x', issue: 5, pr: 9, started: '2026-12-01T00:00:00Z', handled: true, ...(sandbox ? { sandbox } : {}), ...over });
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'jobs.json'), JSON.stringify([job('j1', build, {}), job('j2', followUp, { followUp: true })]));
+    writeFileSync(join(dir, 'jobs.json'), JSON.stringify([job('j1', build, {}), job('j2', followUp, { followUp: true }), job('j3', other, { issue: 77, pr: 78, branch: 'feat/77-y' })]));
     const run = join(dir, 'runs', 'j1.gate');
     rmSync(run, { recursive: true, force: true });
     mkdirSync(run, { recursive: true, mode: 0o700 });
@@ -2651,8 +2651,12 @@ test('cli: gate refusals: gate refuses, exit 2, a task with no open gate, a gate
   refused(cli('gate', 'approve', 'o/r#5'), /worker j1 ran without a sandbox/);
   events = gates('srt', 'none');
   refused(cli('gate', 'reject', 'o/r#5'), /worker j2 ran without a sandbox/);
+  // A worker of another task outside a sandbox could write this run journal too.
+  events = gates('srt', 'srt', 'none');
+  refused(cli('gate', 'approve', 'o/r#5'), /worker j3 ran without a sandbox/);
   assert.equal(events().length, 2);
   events = gates('srt');
+  refused(cli('gate', 'approve', 'o/r#5', '--head', 'abc'), /--head takes a full commit hash/);
   const approved = cli('gate', 'approve', 'o/r#5', '--head', a, '--json');
   assert.equal(approved.status, 0, approved.stderr);
   assert.deepEqual(JSON.parse(approved.stdout), { task: 'o/r#5', pr: 9, head: a, decision: 'approved' });

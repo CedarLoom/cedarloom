@@ -704,10 +704,10 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       let risk: Risk | undefined;
       const riskOf = () => (risk ??= prRisk(repo, pr, poll.jobs));
       // Whether the owner approved the owner gate of head (`cedarloom gate approve`), in the gate run of its build job; only where each
-      // worker on it ran in a sandbox, so none could write the approval. An unreadable run approves nothing.
+      // worker ran in a sandbox, so none could write the approval. An unreadable run approves nothing.
       const approved = (head: string) => {
         const built = poll.jobs.findLast(buildOf(repo, pr));
-        if (!built || unsandboxed(poll.jobs, repo, pr.number, pr.headRefName) !== null) return false;
+        if (!built || unsandboxed(poll.jobs) !== null) return false;
         try { return gateDecision(built.job, head) === 'approved'; } catch (e) { note(poll, `${at} owner gate`, `not read: ${message(e)}`, 'warn'); return false; }
       };
       // A person's take holds the pull request until its release (`release`), as a worker would: cl:session stays too.
@@ -731,7 +731,8 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       const capRaised = owner !== null && newest?.capped !== undefined && applied(owner, newest.caps ?? {}, onOf(cfg.caps))[newest.capped.metric] !== newest.capped.cap;
       // At bypass, the newest follow-up that carried trusted text ran out of time and took the default (decide): its start head's date.
       const redo = cfg.ownerAsk === 'bypass' && newest?.head !== undefined && newest?.handled === true && newest.outOfTime === true && newest.requested === true && !hasLabel(pr, names.needsHuman);
-      const state = JSON.stringify([capRaised, redo, pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.flow.followUps, running, waits, repoBot]);
+      // An approval changes nothing GitHub shows, so it is part of the state a cached skip holds for.
+      const state = JSON.stringify([capRaised, redo, hasLabel(pr, names.needsHuman) && approved(pr.headRefOid), pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.flow.followUps, running, waits, repoBot]);
       const skipped = (taken ? `taken: \`cedarloom release ${at}\` hands it back` : null) ?? held(pr, running, waits, cfg.resumeOnReply, mergers, names) ?? (quiet?.state === state ? quiet.reason : null);
       let d: Decision;
       let all: Text[] = [];
