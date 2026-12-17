@@ -628,7 +628,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       // A cl:session its session left behind: the comment first, so a failed removal posts it again only once the pull request is quiet again.
       const seen = seenAt(pr);
       if (staleSession(pr, { running, waiting: waits, mergers, hours: cfg.sessionHours, now: Date.now(), seen, labels: names })) {
-        comment(repo, pr.number, releaseComment(cfg.sessionHours, seen !== undefined, names.session));
+        comment(repo, pr.number, releaseComment(cfg.sessionHours, seen !== undefined, names.session, names.needsHuman));
         dropLabel(repo, pr.number, names.session);
         pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.session));
         poll.sessionSeen.delete(key(repo, pr.number));
