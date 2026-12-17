@@ -2135,8 +2135,9 @@ function main() {
   if (result.limits) console.log(`limits: maxWorkers ${result.limits.maxWorkers}, maxOpenPullRequests ${result.limits.maxOpenPullRequests}`);
   console.log(`workerPermissionMode: ${result.workerPermissionMode}`);
   // The form and its path or program only: a command's arguments stay out.
+  const experimentalSecrets = new Set<string>(AGENTS.flatMap((a) => (agent(a).token?.experimental ? [agent(a).token.key] : [])));
   const form = (source: TokenSource | null): string => (!source ? 'not set' : 'app' in source ? `app ${shown(source.app.client)} (${form(source.app.key)})` : 'file' in source ? `file ${shown(source.file)}` : `command ${shown(source.command[0] ?? '')}`);
-  for (const key of SECRETS) console.log(`workers.${key}: ${form(result.workers[key])}`);
+  for (const key of SECRETS) console.log(`workers.${key}: ${form(result.workers[key])}${result.workers[key] && experimentalSecrets.has(key) ? ' (experimental)' : ''}`);
   const tokens = Object.entries(result.workers.tokens);
   if (!tokens.length) console.log('workers.tokens: none');
   for (const [name, source] of tokens) console.log(`workers.tokens.${name}: ${form(source)}`);
@@ -2211,7 +2212,7 @@ const SECRET_DESCRIPTIONS: Record<typeof SECRETS[number], string> = {
   signingKey: 'The private SSH key a sandboxed worker signs commits with, without a passphrase.',
   claudeToken: 'A sandboxed Claude worker\'s token, from claude setup-token.',
   codexToken: 'A container-sandboxed Codex worker\'s OpenAI API key, billed at API rates.',
-  antigravityToken: 'A container-sandboxed Antigravity worker\'s Gemini API key, billed at API rates.',
+  antigravityToken: 'A container-sandboxed Antigravity worker\'s Gemini API key, billed at API rates (experimental, untested live).',
 };
 // A credential's source: a file or a command that prints it.
 const secretSchema = (description: string): Schema => ({ anyOf: [
@@ -2342,7 +2343,7 @@ function configSchema(): Schema {
       ...Object.fromEntries(SECRETS.map((key) => [key, secretSchema(SECRET_DESCRIPTIONS[key])])),
     }, 'The credentials of a sandboxed worker.'),
     session: { ...sessionSchema, default: d.session },
-    sandbox: { enum: [...SANDBOXES], default: d.sandbox, description: 'What a plain session worker runs inside: none, srt (macOS and Linux, Claude workers only), or podman or docker, a container of the repository\'s shared dev container image (Claude, Codex or Antigravity workers).' },
+    sandbox: { enum: [...SANDBOXES], default: d.sandbox, description: 'What a plain session worker runs inside: none, srt (macOS and Linux, Claude workers only), or podman or docker, a container of the repository\'s shared dev container image (Claude, Codex or experimental Antigravity workers).' },
     sandboxDomains: { type: 'array', minItems: 1, items: pattern(HOST_NAME, 'A host name, as api.example.com or *.example.com.'), description: 'The only hosts a worker with sandbox srt reaches; unset, its network stays open.' },
     sandboxNetwork: { ...pattern(NETWORK, 'An engine network name, as none.'), description: 'The engine network a worker in a container sandbox joins, as none; unset, the engine\'s own, which is open.' },
     terminalCommand: { type: 'array', items: strings, minItems: 1, description: 'The command that opens a terminal, the program first; the platform default when unset.' },
