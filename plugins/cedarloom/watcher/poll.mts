@@ -839,7 +839,8 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         }
       } else if (d.action === 'review') {
         const r = d;
-        line = null;
+        // The merge waits for the verdicts the review follow-up gives, with no label.
+        line = `wait: ${r.reason}`;
         queue(poll, { repo, work: 'follow-up', at, number: pr.number, title: pr.title, age: pr.createdAt }, (hold) => {
           const risk = riskOf();
           const role: Role = { build: cfg.models.levels?.build[risk] ?? cfg.models.build, risk, ...(risk === 'critical' ? { critical: true as const } : {}) };
