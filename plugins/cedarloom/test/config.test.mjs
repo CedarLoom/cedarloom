@@ -993,6 +993,18 @@ test('config: flow.defaultTemplate is builtin/default unless the user or local c
   assert.throws(() => resolveConfig(setup({ project: { flow: { defaultTemplate: 'mine' } } })), /cedarloom\.json: flow\.defaultTemplate: set it in the user or local config/);
 });
 
+test('config: recheckShare tighten only: a project config may lower flow.recheckShare, never raise it', () => {
+  assert.equal(resolveConfig(setup({})).flow.recheckShare, 0.25);
+  const lower = resolveConfig(setup({ project: { flow: { recheckShare: 0.1 } } }));
+  assert.deepEqual([lower.flow.recheckShare, lower.sources['flow.recheckShare']], [0.1, 'project']);
+  assert.equal(resolveConfig(setup({ user: { flow: { recheckShare: 0.5 } } })).flow.recheckShare, 0.5);
+  for (const [files, message] of [
+    [{ project: { flow: { recheckShare: 0.5 } } }, /cedarloom\.json: flow\.recheckShare: 0\.5 is looser than 0\.25 from the layers before it; a project config may only lower it/],
+    [{ user: { flow: { recheckShare: 0.1 } }, project: { flow: { recheckShare: 0.2 } } }, /flow\.recheckShare: 0\.2 is looser than 0\.1/],
+    [{ project: { flow: { recheckShare: 2 } } }, /flow\.recheckShare: must be a number from 0 to 1/],
+  ]) assert.throws(() => resolveConfig(setup(files)), (e) => e.file === 'project' && message.test(e.message), JSON.stringify(files));
+});
+
 test('config: project flow only tightens: against the layers before it, a looser gate or a higher follow-up cap refuses the file', () => {
   const tighter = resolveConfig(setup({ project: { flow: { gates: { routine: { recheck: 'always', spec: true, securityReview: true }, critical: { fixRounds: 3 } }, followUps: 1 } } }));
   assert.deepEqual([tighter.flow.gates.routine, tighter.flow.gates.critical.fixRounds, tighter.flow.followUps], [{ review: 1, fixRounds: 1, recheck: 'always', spec: true, securityReview: true }, 3, 1]);

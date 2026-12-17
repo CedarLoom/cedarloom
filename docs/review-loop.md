@@ -92,6 +92,16 @@ Example: a reviewer reports "the parser accepts an empty name". The session find
 - The recheck runs on the verifier ([Model map](plugins/index.md#model-map)).
 - A watcher follow-up worker runs one recheck on its own commits in place of this loop, on the agent file's model; a critical fix runs the critical flow instead ([Follow-ups](watcher/follow-ups.md#follow-ups)).
 
+## Verdict freshness
+
+Each review records a verdict on the tree it reviewed ([Reviewers](plugins/index.md#reviewers)). For a new head of the pull request, `core/verdict.mts` decides what that verdict is worth, by the pull request's own change: the diff from its merge base, file by file, compared by `git patch-id --stable`.
+
+- **carry**: no file's own change moved, so the head only merged the default branch without a conflict edit. The verdict holds for the head.
+- **recheck**: some files' own change moved, by a new commit or a conflict edit. A recheck of those files suffices when the moved lines are at most `flow.recheckShare` (0.25 by default) of the pull request's changed lines, none of the files is a sensitive path ([Sensitive paths](watcher/follow-ups.md#sensitive-paths)), and each has a text diff.
+- **review**: any other case, also when the clone cannot read the reviewed tree or the head. The head needs a full review.
+
+A project config may only lower `flow.recheckShare` ([Keys](watcher/config.md#keys)).
+
 ## Once
 
 Each finding and each comment gets one answer, or one fix per round.

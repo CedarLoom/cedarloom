@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { freshness } from '../core/verdict.mts';
+import { initRepo } from './git-repo.mjs';
+
+const lines = (n, tag = '') => Array.from({ length: n }, (_, i) => `line ${i + 1}${tag}`).join('\n') + '\n';
+
+// A repository whose pull request branch pr changes a.txt (40 lines, 20 of them changed) and b.txt (one line) off main, and the verdict
+// fields of a review of its head: the reviewed tree and the merge base.
+function fixture() {
+  const dir = mkdtempSync(join(tmpdir(), 'verdict-'));
+  const git = initRepo(dir);
+  const out = (...a) => git(...a).toString().trim();
+  const write = (file, text) => writeFileSync(join(dir, file), text);
+  write('a.txt', lines(40));
+  write('b.txt', lines(40));
+  git('add', '-A');
+  git('commit', '-qm', 'base');
+  git('checkout', '-qb', 'pr');
+  write('a.txt', lines(20, ' pr') + lines(40).split('\n').slice(20).join('\n'));
+  write('b.txt', lines(40).replace('line 30\n', 'line 30 pr\n'));
+  git('commit', '-qam', 'pr');
+  const reviewed = { treeSha: out('rev-parse', 'HEAD^{tree}'), baseSha: out('merge-base', 'HEAD', 'main') };
+  const head = () => ({ headSha: out('rev-parse', 'HEAD'), baseSha: out('merge-base', 'HEAD', 'main') });
+  const run = (...a) => git(...a).toString();
+  const check = (sensitive = () => []) => freshness(run, reviewed, head(), { recheckShare: 0.25, sensitive });
+  return { dir, git, write, check };
+}
+
+// Commits on main what edit writes, then merges main into pr; a conflict is resolved by resolve's writes.
+function mergeMain({ git, write }, edit, resolve) {
+  git('checkout', '-q', 'main');
+  edit();
+  git('commit', '-qam', 'main');
+  git('checkout', '-q', 'pr');
+  try { git('merge', '-q', '--no-edit', 'main'); } catch {
+    resolve();
+    git('commit', '-qam', 'merge main');
+  }
+}
+
+test('verdict: freshness carry: a head that only merged the default branch without conflict keeps the verdict', () => {
+  const f = fixture();
+  assert.deepEqual(f.check(), { result: 'carry' });
+  // An unrelated file and a line of b.txt far from the pull request's own change.
+  mergeMain(f, () => { f.write('c.txt', 'new\n'); f.git('add', 'c.txt'); f.write('b.txt', lines(40).replace('line 2\n', 'line 2 main\n')); });
+  assert.deepEqual(f.check(), { result: 'carry' });
+});
+
+test('verdict: freshness recheck: a new commit or a conflict edit asks for a recheck of the moved files', () => {
+  const f = fixture();
+  f.write('b.txt', lines(40).replace('line 30\n', 'line 30 pr again\n'));
+  f.git('commit', '-qam', 'more');
+  assert.deepEqual(f.check(), { result: 'recheck', files: ['b.txt'] });
+
+  const g = fixture();
+  // main changes the line pr changed; the merge resolves the conflict with an edit of its own.
+  mergeMain(g, () => g.write('b.txt', lines(40).replace('line 30\n', 'line 30 main\n')), () => g.write('b.txt', lines(40).replace('line 30\n', 'line 30 merged\n')));
+  assert.deepEqual(g.check(), { result: 'recheck', files: ['b.txt'] });
+});
+
+test('verdict: freshness review: a delta over the share, on a sensitive path, or from an unreadable tree asks for a review', () => {
+  const f = fixture();
+  // 30 of a.txt's lines change again: more than a quarter of the pull request's changed lines.
+  f.write('a.txt', lines(30, ' again') + lines(40).split('\n').slice(30).join('\n'));
+  f.git('commit', '-qam', 'rewrite');
+  assert.equal(f.check().result, 'review');
+
+  const g = fixture();
+  g.write('b.txt', lines(40).replace('line 30\n', 'line 30 pr again\n'));
+  g.git('commit', '-qam', 'more');
+  const sensitive = g.check((files) => files.filter((file) => file === 'b.txt'));
+  assert.equal(sensitive.result, 'review');
+  assert.match(sensitive.reason, /b\.txt/);
+
+  const h = fixture();
+  const run = (...a) => h.git(...a).toString();
+  const gone = freshness(run, { treeSha: '0123456789abcdef0123456789abcdef01234567', baseSha: '0123456789abcdef0123456789abcdef01234567' }, { headSha: h.git('rev-parse', 'HEAD').toString().trim(), baseSha: h.git('rev-parse', 'main').toString().trim() }, { recheckShare: 0.25, sensitive: () => [] });
+  assert.equal(gone.result, 'review');
+});
