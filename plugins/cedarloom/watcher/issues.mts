@@ -10,17 +10,18 @@ import { authorLogin, trusts } from './precheck.mjs';
 import { agentPost } from './thread.mjs';
 import { buildFor, configFacts, type Facts } from '../core/config.mts';
 import { size } from '../skills/workflow/scripts/text.mts';
-import { areasOf, scopeRoom } from './order.mts';
+import { areasOf, scopeRoom, sessionOf } from './order.mts';
+import { isColabCandidate, planColabRoutine, type AnyCandidate } from './colab-routing.mts';
 import { criticalIssue, filesOf, issueRisk, paths, pick, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
 import { fenced, type Pr } from './watch.mts';
-import { addLabel, type Candidate, type Config, dropLabel, key, labelsOf, live, log, message, note, noteHeld, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repositoryOf, sameLabel, trackerOf, WORKER, writeJson } from './common.mts';
-import { admitted, areaScopes, hostRoom, queue, QUEUE_READ, scopeHeld, startWorker } from './starts.mts';
+import { addLabel, type Config, dropLabel, key, labelsOf, live, log, message, note, noteHeld, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repositoryOf, type Role, sameLabel, trackerOf, WORKER, writeJson } from './common.mts';
+import { admitted, areaScopes, hostRoom, queue, QUEUE_READ, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
 import { headOf, RETRY, RETRY_BRANCH, retryPost, toOwner, withBot } from './ends.mts';
 
 // The config facts of a worker brief for the build candidate admitted() picked (config.mts configFacts), with the usage reading
 // it picked by, none without one, as startWorker then starts nothing. cfg is the loader's JSON of the whole resolved config, of
 // which Config types what the watcher reads.
-export const factsOf = (cfg: Config, { candidate, usage }: { candidate: Candidate | null; usage?: Usage }) => (candidate && usage ? configFacts(cfg as unknown as Facts, candidate.agent, usage) : '');
+export const factsOf = (cfg: Config, { candidate, usage }: { candidate: AnyCandidate | null; usage?: Usage }) => (candidate && usage ? configFacts(cfg as unknown as Facts, candidate.agent, usage) : '');
 // Where readyIssues is on: one build worker per open issue with its label that a person with write access marked ready, no open
 // issue blocks and no item of its Starts after line holds (ready.mts pick), as many as the cap and the scopes' limits allow. Each picked issue is queued in the start order (startAll), which starts its worker or holds it. The brief holds only the
 // issue text whose author trusted (ready.mts workerBrief), and an issue whose body's author is not trusted starts nothing. An issue is
@@ -78,8 +79,17 @@ export function pollIssues(repo: string, clone: () => string, base: string, head
     ? [...new Map(RISKS.flatMap((r) => [...cfg.models.levels!.build[r].candidates, ...(cfg.models.levels!.build[r].sized ?? [])]).map((c) => [JSON.stringify(c), c])).values()]
     : [...build.candidates, ...(build.sized ?? [])];
   const { byRisk: _byRisk, ...flatBuild } = build;
-  const cap = admitted(poll, { build: { ...flatBuild, candidates: allCandidates } });
-  const room = cap.limit - poll.running.size;
+  const repoSession = sessionOf(cfg.watch, repo, cfg.session);
+  const routineCandidates = cfg.models.levels?.build.routine.candidates ?? build.candidates;
+  const colabFree = planColabRoutine({
+    risk: 'routine',
+    candidates: routineCandidates,
+    sessionProvider: repoSession,
+    pool: poll.colabPool,
+    hasRunningColabJob: poll.jobs.some((j) => j.sessionProvider === 'colab' && !j.handled && poll.running.has(live(j))),
+  }).eligible;
+  const cap = admitted(poll, { build: { ...flatBuild, candidates: allCandidates }, session: repoSession });
+  const room = Math.max(cap.limit - poll.running.size, colabFree ? 1 : 0);
   if (room < 1) {
     poll.issuesRead.delete(repo.toLowerCase());
     if (queued.length) poll.issuesRead.delete(QUEUE_READ);
@@ -164,7 +174,11 @@ export function pollIssues(repo: string, clone: () => string, base: string, head
   readyComments(repo, issues, skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), { labelled, trusted, appPending, ready }, poll);
   for (const { number, reason } of skipped) {
     // An area's room (it waits for room under area ...) holds no scheduled run, which counts in no area: its issue is read again at the next read.
-    if (reason === `it waits for ${limit.waits}`) waiting(true);
+    if (reason === `it waits for ${limit.waits}`) {
+      waiting(true);
+      poll.issuesRead.delete(repo.toLowerCase());
+      if (queued.length) poll.issuesRead.delete(QUEUE_READ);
+    }
     const i = issues.find((i) => i.number === number), c = candidates.find((c) => c.number === number);
     if (i && c) waits(i, tier(c), reason);
   }
@@ -188,14 +202,15 @@ export function pollIssues(repo: string, clone: () => string, base: string, head
       const retry = retried(issue);
       const levelBuild = cfg.models.levels?.build[risk] ?? build;
       const own = risky || retry ? levelBuild : buildFor(levelBuild, sized);
-      if (own !== levelBuild && !own.candidates.some((c) => runs(c.agent, poll.cfg.workerPermissionMode) && !poll.refused.has(c.agent))) {
+      if (own !== levelBuild && !own.candidates.some((c) => (risk === 'routine' && isColabCandidate(c)) || (!isColabCandidate(c) && runs(c.agent, poll.cfg.workerPermissionMode) && !poll.refused.has(c.agent)))) {
         poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
         return hold(`not picked: models.build names no size ${sized} candidate whose agent runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode} and has not refused one since the watcher started`);
       }
       // Critical work and a retry that find the first candidate taken by an earlier start of this poll wait alone, as held ones do:
       // they hold neither a leftover run (hostWaits, which admitted() adds) nor a scheduled run (readyWaits).
       const first = risky || retry;
-      const now = (first ? hostRoom : admitted)(poll, { build: own, risk, ...(risky ? { critical: true } : {}), ...(retry ? { retry: true } : {}) });
+      const issueRole: Role = { build: own, risk, session: repoSession, ...(risky ? { critical: true } : {}), ...(retry ? { retry: true } : {}) };
+      const now = (first ? hostRoom : admitted)(poll, issueRole);
       const limit = now.fits ? scopeHeld(poll, repo, true, candidate.files) : null;
       if (!now.fits || limit) {
         // An area's room holds no scheduled run, which counts in no area: its issue is read again at the next read.
@@ -213,19 +228,39 @@ export function pollIssues(repo: string, clone: () => string, base: string, head
       const has = item.labels.map((l) => l.name.toLowerCase());
       const claimed = [names.session, names.needsHuman].find((l) => has.includes(l.toLowerCase()));
       if (claimed || (issue.queued === undefined && !has.includes(ready.toLowerCase()))) return hold(`not started: ${claimed ? `it has ${claimed}` : `it no longer has ${ready}`}`, null);
+      // Re-check Risk from the freshly read body so an issue upgraded to elevated/critical never starts on Colab.
+      const freshRisk = issueRisk(item.body);
+      const freshRisky = freshRisk === 'critical';
+      const freshLevelBuild = cfg.models.levels?.build[freshRisk] ?? build;
+      const freshOwn = freshRisky || retry ? freshLevelBuild : buildFor(freshLevelBuild, size(item.body));
+      const effectiveRole: Role = { build: freshOwn, risk: freshRisk, session: repoSession, ...(freshRisky ? { critical: true } : {}), ...(retry ? { retry: true } : {}) };
+      const candidateRoom = freshRisk === risk ? now : (freshRisky || retry ? hostRoom : admitted)(poll, effectiveRole);
+      if (!candidateRoom.fits) {
+        poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
+        return hold(`not picked: it waits for room under the worker cap`);
+      }
       const comments = trackerOf(repo).comments(repo, n, false);
       // A retry continues the branch its retried worker pushed, also after the issue's title or labels changed, while it is there.
       const pushed = retriedBranch(comments, poll.self ?? '', n);
       const kept = pushed !== undefined && headOf({ repo, branch: pushed }) !== null ? pushed : undefined;
-      const brief = workerBrief({ repo, number: n, title: item.title, labels: item.labels.map((l) => l.name), base, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8'), kept, facts: factsOf(cfg, now) });
-      if (!brief && appPending(item)) {
-        poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
-        return hold('not started: its body is by a bot, and the GitHub App bot login was not read this poll');
+      // Verify trust/brief before provisioning any Colab GPU session so untrusted issues never start a VM.
+      if (!workerBrief({ repo, number: n, title: item.title, labels: item.labels.map((l) => l.name), base, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8'), kept, facts: '' })) {
+        if (appPending(item)) {
+          poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
+          return hold('not started: its body is by a bot, and the GitHub App bot login was not read this poll');
+        }
+        return hold(`not started: ${bodyToOwner(repo, n, item, ready, issue.queued !== undefined)}`, null);
       }
+      const resolvedNow = resolveRoomBeforeStart(poll, candidateRoom, effectiveRole);
+      if (!resolvedNow.fits) {
+        poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
+        return hold(`not picked: it waits for room under the worker cap`);
+      }
+      const brief = workerBrief({ repo, number: n, title: item.title, labels: item.labels.map((l) => l.name), base, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8'), kept, facts: factsOf(cfg, resolvedNow) });
       if (!brief) return hold(`not started: ${bodyToOwner(repo, n, item, ready, issue.queued !== undefined)}`, null);
       // Else the issue's branch, continued where an earlier worker pushed it; a new branch starts from the default branch.
       const fresh = kept === undefined && headOf({ repo, branch: brief.branch }) === null;
-      const job = startWorker(clone(), brief.text, { repo, branch: brief.branch, issue: n, ready, files: candidate.files, ...(issue.queued === undefined ? {} : { queued: true }) }, fresh ? base : undefined, now, poll);
+      const job = startWorker(clone(), brief.text, { repo, branch: brief.branch, issue: n, ready, files: candidate.files, ...(issue.queued === undefined ? {} : { queued: true }) }, fresh ? base : undefined, resolvedNow, poll);
       poll.running.add(live(job));
       record({ event: 'claimed', at: job.started, repo, issue: n, pr: null }, `${repo}#${n}`);
       let claim = '';

@@ -3,11 +3,13 @@
 // as JSON, { "pass": true | false, "text": "<why, or context>" }, at most MAX_OUTPUT bytes. It runs in the point's timeout with no token:
 // only the variables of STEP_ENV, git without the system or global config, and gh with an empty config folder. A step that cannot start,
 // crashes, runs out of time, prints more or prints no such verdict ends void: each point decides what void means (a hold point holds).
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { appendFileSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { devNull, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gitEnv, Refused } from './config.mts';
 import { program } from './git.mts';
 import { POINTS, type PointName, type PointStep } from './flow.mts';
 
@@ -19,13 +21,18 @@ const EXT = fileURLToPath(new URL('../extensions/ext.mts', import.meta.url));
 // its process group, ends first.
 const EXT_MARGIN_MS = 15_000;
 // The most bytes of input an ext step takes: it goes as one argument, which Linux caps at 128 KiB, past the runner's other arguments.
-export const MAX_EXT_INPUT = 120_000;
+const MAX_EXT_INPUT = 120_000;
+// The bytes of changed file names a point's input holds at most (fileList): room for the input's other fields within MAX_EXT_INPUT.
+const MAX_FILES_BYTES = MAX_EXT_INPUT - 4096;
 
 // data: the verdict's whole object, where a point reads more of it (review.findings its raise).
 export type StepVerdict = { step: string; verdict: 'pass' | 'fail' | 'void'; text: string; ms: number; data: Record<string, unknown> };
 // The folder of a checkout where a session's point steps leave their output, one JSON file each, which the watcher records as artifacts
 // of the job's run (watcher/run-journal.mts). It stays out of commits as the verdicts file does.
 export const POINT_FILES = '.cedarloom/points';
+
+// The hash of a point's steps that a verdict binds: a verdict of other steps is not theirs.
+export const stepsHash = (steps: PointStep[]) => createHash('sha256').update(JSON.stringify(steps)).digest('hex');
 
 // A step's name in logs, comments and journal events.
 export const stepName = (s: PointStep) => ('ext' in s ? `ext ${s.ext}` : `run ${s.run.join(' ')}`) + ` (${s.layer})`;
@@ -80,4 +87,70 @@ export function runStep(point: PointName, step: PointStep, input: unknown, cwd: 
   } finally {
     rmSync(gh, { recursive: true, force: true });
   }
+}
+
+// The changed files of a point's input: names as far as their JSON fits MAX_FILES_BYTES, and filesLeftOut, the count of the others.
+export function fileList(names: string[]): { files: string[]; filesLeftOut?: number } {
+  let bytes = 2, listed = 0;
+  while (listed < names.length && (bytes += Buffer.byteLength(JSON.stringify(names[listed])) + 1) <= MAX_FILES_BYTES) listed++;
+  return { files: names.slice(0, listed), ...(listed < names.length ? { filesLeftOut: names.length - listed } : {}) };
+}
+
+// git's output in the checkout, trimmed; a failure is refused with git's own message.
+export function gitOut(git: string, args: string[]): string {
+  try {
+    return execFileSync(git, ['-c', 'core.fsmonitor=false', ...args], { env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true }).trim();
+  } catch (e) {
+    throw new Refused(`git ${args.join(' ')} failed: ${String((e as { stderr?: unknown }).stderr || (e as Error).message).trim()}`);
+  }
+}
+
+// Appends text to file, never through a link or into a FIFO.
+export function appendTo(file: string, text: string) {
+  const fd = openSync(file, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0), 0o600);
+  try { appendFileSync(fd, text); } finally { closeSync(fd); }
+}
+
+// Writes record as one JSON line to name in POINT_FILES of the checkout top, kept out of commits, never through a link.
+export function writePoint(git: string, top: string, name: string, record: Record<string, unknown>) {
+  const file = `${POINT_FILES}/${name}`;
+  keptOut(git, top, file, POINT_FILES);
+  const fd = openSync(join(top, file), constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0), 0o600);
+  try { writeFileSync(fd, `${JSON.stringify(record)}\n`); } finally { closeSync(fd); }
+}
+
+// Keeps file, a path of the checkout top, out of commits: makes its folder and the one above, never through a link, then adds rule, file
+// or a folder that holds it, to the repository's info/exclude where git does not ignore file yet. The check runs on file in its made
+// folder, so a .gitignore rule that keeps a folder in counts. A session provider excludes rule before the worker starts, also where the
+// git folder is read-only.
+export function keptOut(git: string, top: string, file: string, rule: string) {
+  const folder = join(top, dirname(file));
+  for (const f of [dirname(folder), folder]) {
+    mkdirSync(f, { recursive: true });
+    if (!lstatSync(f).isDirectory()) throw new Refused(`${f} is no folder`);
+  }
+  const ignored = () => { try { gitOut(git, ['-C', top, 'check-ignore', '-q', '--', file]); return true; } catch { return false; } };
+  if (!ignored()) exclude(git, rule);
+  if (!ignored()) throw new Refused(`${file} would enter commits: a .gitignore rule keeps it in; fix that first`);
+}
+
+// Adds path to the repository's info/exclude.
+function exclude(git: string, path: string) {
+  const exclude = resolve(gitOut(git, ['rev-parse', '--git-path', 'info/exclude']));
+  let listed = '';
+  // The workers share this git directory: a FIFO in its place must not make the read wait.
+  let fd: number | undefined;
+  try { fd = openSync(exclude, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Refused(`${exclude}: ${(e as Error).message}`); }
+  if (fd !== undefined) {
+    try {
+      if (!fstatSync(fd).isFile()) throw new Refused(`${exclude} is no regular file`);
+      listed = readFileSync(fd, 'utf8');
+    } finally { closeSync(fd); }
+  }
+  const rule = `/${path}`;
+  if (listed.split(/\r?\n/).includes(rule)) return;
+  try {
+    mkdirSync(dirname(exclude), { recursive: true });
+    appendTo(exclude, `${listed && !listed.endsWith('\n') ? '\n' : ''}${rule}\n`);
+  } catch (e) { throw new Refused(`${exclude}: ${(e as Error).message}`); }
 }

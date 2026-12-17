@@ -1,13 +1,14 @@
 {
   "package": "@cedarloom/skills",
-  "version": "0.1.0",
-  "constraint": "~0.1.0",
+  "version": "0.2.0",
+  "constraint": "~0.2.0",
   "repo": "CedarLoom/skills",
   "marketplace": "cedarloom-skills",
   "bundle": "cedarloom-skills",
   "skills": [
     "audit",
     "backlog",
+    "docket",
     "kaizen",
     "maintain",
     "refine",
