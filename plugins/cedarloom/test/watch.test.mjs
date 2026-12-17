@@ -1533,7 +1533,7 @@ test('watcher: take stops worker: take records taking, stops the job\'s worker, 
   const s = takeState();
   const out = spawnSync(process.execPath, [s.watcher, 'take', 'o/r#7'], { encoding: 'utf8', env: s.env });
   assert.equal(out.status, 0, out.stderr);
-  assert.deepEqual(JSON.parse(out.stdout), { task: 'o/r#7', job: 'a', state: 'taken', worktree: '/w/a', generation: 1 });
+  assert.deepEqual(JSON.parse(out.stdout), { task: 'o/r#7', job: 'a', state: 'taken', worktree: '/w/a', generation: 1, session: null });
   assert.ok(existsSync(s.stopped));
   assert.deepEqual(s.events(), ['run.started', 'claim.acquired', 'claim.taken']);
   // The poll leaves the stopped worker of the taken job alone: no end, no status read.
