@@ -1419,10 +1419,11 @@ function stop(id: string) {
   return { job: id, stopped: true, ...containersOf(job) };
 }
 // The CLI of a container sandbox runs in its container, which no signal to the group reaches; the engine stops no paused container.
-// Stops the containers of job's sandbox, if any.
+// Stops the containers of job's sandbox, if any. An engine not on PATH reads none: its containers count as kept, unread.
 function containersOf(job: Job) {
   const box = engineOf(job);
   if (!box) return {};
+  try { program(box); } catch { return { containers: { stopped: [], kept: [`${box} not found on PATH: its containers not read`] } }; }
   const found = jobContainers([job.worktree], [box]);
   // A running container refuses unpause, and a paused one the engine keeps paused shows in stopContainers' kept lines.
   for (const c of found.containers.filter((c) => c.running)) { try { engine(c.engine, ['unpause', c.id]); } catch { /* not paused */ } }

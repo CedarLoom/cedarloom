@@ -780,6 +780,8 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             if (merges && poll.merging.has(repo.toLowerCase())) return hold(`follow-up held: a conflict follow-up runs in ${repo}`);
             // A resume swaps the worker that waits on this pull request for a new one, so it adds no worker to any scope.
             const why = !room.fits ? room.line : f.resume && waiting ? null : scopeHeld(poll, repo, false);
+            // A take that landed during the reads above holds the comment, the stop, the label and the start.
+            if (takenNow()) return hold('skip: taken');
             if (why) {
               // The owner sees on the pull request why its review threads stay open, once per head.
               const said = heldThreads(f, pr.headRefOid, all, poll.self ?? '');
@@ -795,16 +797,16 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
               }
             }
             const resolvedRoom = regenerating ? null : resolveRoomBeforeStart(poll, room, prRole);
+            if (!regenerating && takenNow()) return hold('skip: taken');
             if (!regenerating && (!resolvedRoom || !resolvedRoom.fits)) {
               const said = heldThreads(f, pr.headRefOid, all, poll.self ?? '');
               if (said) comment(repo, pr.number, said);
               return hold(`follow-up held: ${resolvedRoom?.line ?? room.line}`);
             }
-            // A take that landed during the reads above holds the stop, the label and the start.
-            if (takenNow()) return hold('skip: taken');
             // A reply to a question: the worker that still waits for its answer goes, and so does the label.
             if (f.resume) {
               if (waiting) { provider(waiting.sessionProvider, 'stop', waiting.job); endWaits(waiting, Date.now(), 'owner'); }
+              if (takenNow()) return hold('skip: taken');
               ownerLift(repo, pr.number);
               pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.needsHuman));
             }
