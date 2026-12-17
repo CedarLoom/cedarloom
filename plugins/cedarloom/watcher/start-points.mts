@@ -43,17 +43,46 @@ export function readyHold(steps: PointStep[], input: ReadyInput): string | null 
 }
 
 // What a followUp.redCi step sees: the pull request, its head and base branch, the checks that failed and their failed steps' last lines,
-// as many as fit MAX_RED_INPUT bytes of JSON with the rest, with logsLeftOut, the count of the others.
+// as many as fit MAX_RED_INPUT bytes of JSON with the rest, with failedLeftOut and logsLeftOut, the counts of the others.
 export type RedInput = { repo: string; pr: number; head: string; base: string; failed: string[]; logs: StepLog[] };
 export type RedContext = { texts: { step: string; text: string }[]; outputs: Record<string, unknown>[] };
+
+// How many leading items fit MAX_RED_INPUT bytes on top of overhead, counting one separator byte per item.
+function fitItems(items: unknown[], overhead: number): number {
+  let bytes = overhead, kept = 0;
+  while (kept < items.length) {
+    const next = Buffer.byteLength(JSON.stringify(items[kept])) + 1;
+    if (bytes + next > MAX_RED_INPUT) break;
+    bytes += next;
+    kept++;
+  }
+  return kept;
+}
 
 // The steps' texts for the brief, those of the steps that passed, and every step's output; a step that does not pass, or a runner that
 // throws (no temporary folder), is logged, and the follow-up starts all the same.
 export function redCiContext(steps: PointStep[], input: RedInput, warn: (line: string) => void): RedContext {
-  let bytes = Buffer.byteLength(JSON.stringify({ point: 'followUp.redCi', ...input, logs: [], logsLeftOut: input.logs.length })), kept = 0;
-  while (kept < input.logs.length && (bytes += Buffer.byteLength(JSON.stringify(input.logs[kept])) + 1) <= MAX_RED_INPUT) kept++;
-  const seen = { point: 'followUp.redCi', ...input, logs: input.logs.slice(0, kept), ...(kept < input.logs.length ? { logsLeftOut: input.logs.length - kept } : {}) };
   const context: RedContext = { texts: [], outputs: [] };
+  if (!steps.length) return context;
+  const baseInput = { point: 'followUp.redCi', ...input, failed: [] as string[], logs: [] as StepLog[] };
+  const failedOverhead = Buffer.byteLength(JSON.stringify({
+    ...baseInput,
+    ...(input.failed.length ? { failedLeftOut: input.failed.length } : {}),
+    ...(input.logs.length ? { logsLeftOut: input.logs.length } : {}),
+  }));
+  const keptFailed = fitItems(input.failed, failedOverhead);
+  const failed = input.failed.slice(0, keptFailed);
+  const failedLeftOut = keptFailed < input.failed.length ? { failedLeftOut: input.failed.length - keptFailed } : {};
+  const withFailed = { ...baseInput, failed, ...failedLeftOut };
+  const keptLogs = fitItems(input.logs, Buffer.byteLength(JSON.stringify({
+    ...withFailed,
+    ...(input.logs.length ? { logsLeftOut: input.logs.length } : {}),
+  })));
+  const seen = {
+    ...withFailed,
+    logs: input.logs.slice(0, keptLogs),
+    ...(keptLogs < input.logs.length ? { logsLeftOut: input.logs.length - keptLogs } : {}),
+  };
   for (const [i, step] of steps.entries()) {
     let v: Pick<StepVerdict, 'step' | 'verdict' | 'text'>;
     try { v = inTemp('followUp.redCi', step, seen); } catch (e) { v = { step: `step ${i + 1}`, verdict: 'void', text: message(e) }; }

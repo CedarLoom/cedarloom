@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -76,6 +76,8 @@ mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 const { cycle } = await import('../watcher/cedarloom.mts');
 const { logAt } = await import('../watcher/common.mts');
 const { readJournal } = await import('../core/journal.mts');
+const { runStep } = await import('../core/point-step.mts');
+const { redCiContext } = await import('../watcher/start-points.mts');
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 
 test('followUp.redCi: a red-check follow-up gets the text of each step that passed in its brief, without control or format characters, and every output in its run journal; a step that fails is logged and the worker starts', () => {
@@ -94,4 +96,47 @@ test('followUp.redCi: a red-check follow-up gets the text of each step that pass
   assert.deepEqual(JSON.parse(readFileSync(join(root, 'ci-notes.json'), 'utf8')), { point: 'followUp.redCi', repo: 'o/a', pr: 10, head: HEAD, base: 'main', failed: ['unit'], logs: [] });
   const artifacts = readJournal('job-10').events.filter((e) => e.event === 'artifact.recorded').map((e) => [e.name, e.kind, e.step]);
   assert.deepEqual(artifacts, [['followUp.redCi.1.json', 'point', 'follow-up'], ['followUp.redCi.2.json', 'point', 'follow-up']]);
+});
+
+test('redCiContext: bounds failed check names and logs together within 100,000 bytes and records omitted counts', () => {
+  step('dump-input', '{"pass":true}');
+  const failed = Array.from({ length: 600 }, (_, i) => `check-${String(i).padStart(4, '0')}-${'x'.repeat(210)}`);
+  const logs = [{ run: 'ci', job: 'test', step: 'run', lines: ['line '.repeat(100)] }];
+  const warnings = [];
+  redCiContext([{ run: ['dump-input'], layer: 'user' }], { repo: 'o/a', pr: 10, head: HEAD, base: 'main', failed, logs }, (w) => warnings.push(w));
+  assert.deepEqual(warnings, []);
+  const raw = readFileSync(join(root, 'dump-input.json'));
+  assert.ok(raw.byteLength <= 100_000, `expected <= 100000 bytes, got ${raw.byteLength}`);
+  const seen = JSON.parse(raw.toString('utf8'));
+  assert.ok(seen.failed.length > 0 && seen.failed.length < 600);
+  assert.deepEqual(seen.failed, failed.slice(0, seen.failed.length));
+  assert.equal(seen.failedLeftOut, 600 - seen.failed.length);
+  assert.deepEqual(seen.logs, []);
+  assert.equal(seen.logsLeftOut, 1);
+});
+
+test('runStep: preserves the verdict when GH_CONFIG_DIR cannot be removed', { skip: process.getuid?.() === 0 }, () => {
+  const lockedRecord = join(root, 'locked-gh.txt');
+  writeFileSync(join(bin, 'lock-gh'), `#!/bin/sh
+cat > /dev/null
+mkdir -p "$GH_CONFIG_DIR/sub"
+touch "$GH_CONFIG_DIR/sub/f"
+printf '%s\\n' "$GH_CONFIG_DIR" >> '${lockedRecord}'
+chmod 000 "$GH_CONFIG_DIR/sub"
+printf '{"pass":%s,"text":"diagnostic"}\\n' "$1"
+`, { mode: 0o755 });
+  const cwd = mkdtempSync(join(root, 'step-cwd-'));
+  try {
+    const pass = runStep('followUp.redCi', { run: ['lock-gh', 'true'], layer: 'user' }, {}, cwd);
+    assert.equal(pass.verdict, 'pass');
+    assert.equal(pass.text, 'diagnostic');
+    const fail = runStep('ready.before', { run: ['lock-gh', 'false'], layer: 'user' }, {}, cwd);
+    assert.equal(fail.verdict, 'fail');
+    assert.equal(fail.text, 'diagnostic');
+  } finally {
+    for (const ghDir of readFileSync(lockedRecord, 'utf8').split('\n').filter(Boolean)) {
+      chmodSync(join(ghDir, 'sub'), 0o700);
+      rmSync(ghDir, { recursive: true, force: true });
+    }
+  }
 });
