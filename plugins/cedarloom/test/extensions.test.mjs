@@ -1819,10 +1819,10 @@ test('extension UI slots and when filters in manifest, list, and approve', async
       { name: 'cfg-view', kind: 'stat', command: 'summary', slot: 'settings.section' },
     ],
     actions: [
-      { name: 'use', description: 'Make account active.', slot: 'accounts.row', when: { '//': 'comment stripped', provider: 'cswap', vendor: 'claude' }, argv: ['bin/run.mjs', 'use'], output: { type: 'object' } },
+      { name: 'use', description: 'Make account active.', slot: 'accounts.row', row: 'id', when: { '//': 'comment stripped', provider: 'cswap', vendor: 'claude' }, argv: ['bin/run.mjs', 'use'], output: { type: 'object' } },
       { name: 'set-limit', description: 'Set 5h limit.', slot: 'accounts.row', row: 'id', when: { provider: 'cswap', agent: ['claude', 'codex'] }, input: percent, argv: ['bin/run.mjs', 'set-limit'], output: { type: 'object' } },
       { name: 'apply-limits', description: 'Apply global limits.', slot: 'accounts.header', when: { provider: 'cswap-slot/accounts' }, argv: ['bin/run.mjs', 'apply-limits'], output: { type: 'object' } },
-      { name: 'check-task', description: 'Inspect task.', slot: 'task.detail', when: { repo: 'CedarLoom/cedarloom', risk: 'elevated', status: 'running' }, argv: ['bin/run.mjs', 'check-task'], output: { type: 'object' } },
+      { name: 'check-task', description: 'Run follow-up action.', slot: 'task.detail', when: { repo: 'CedarLoom/cedarloom', risk: 'elevated', status: 'running' }, argv: ['bin/run.mjs', 'check-task'], output: { type: 'object' } },
     ],
     settings: [
       { name: 'five-hour-limit', description: 'Global 5-hour limit.', slot: 'accounts.header', schema: percent },
@@ -1850,10 +1850,10 @@ test('extension UI slots and when filters in manifest, list, and approve', async
     { name: 'cfg-view', kind: 'stat', command: 'summary', slot: 'settings.section' },
   ]);
   assert.deepEqual(entry.actions, [
-    { name: 'use', description: 'Make account active.', slot: 'accounts.row', when: { provider: 'cswap', vendor: 'claude' } },
+    { name: 'use', description: 'Make account active.', slot: 'accounts.row', when: { provider: 'cswap', vendor: 'claude' }, row: 'id' },
     { name: 'set-limit', description: 'Set 5h limit.', slot: 'accounts.row', when: { provider: 'cswap', agent: ['claude', 'codex'] }, row: 'id', input: percent },
     { name: 'apply-limits', description: 'Apply global limits.', slot: 'accounts.header', when: { provider: 'cswap-slot/accounts' } },
-    { name: 'check-task', description: 'Inspect task.', slot: 'task.detail', when: { repo: 'CedarLoom/cedarloom', risk: 'elevated', status: 'running' } },
+    { name: 'check-task', description: 'Run follow-up action.', slot: 'task.detail', when: { repo: 'CedarLoom/cedarloom', risk: 'elevated', status: 'running' } },
   ]);
   assert.equal(Object.hasOwn(entry.actions[0], 'view'), false);
   assert.deepEqual(entry.settings, [
@@ -1865,7 +1865,7 @@ test('extension UI slots and when filters in manifest, list, and approve', async
   const approved = await invokeExt(['approve', 'cswap-slot', '--confirm', 'cswap-slot'], { env });
   assert.equal(approved.status, 0, approved.stderr);
   assert.match(approved.stdout, /views: pool-stat \(stat -> summary, slot accounts\.header\)/);
-  assert.match(approved.stdout, /actions: use \(slot accounts\.row, when provider=cswap, vendor=claude, bin\/run\.mjs use\)/);
+  assert.match(approved.stdout, /actions: use \(slot accounts\.row, when provider=cswap, vendor=claude, row id, bin\/run\.mjs use\)/);
   assert.match(approved.stdout, /settings: five-hour-limit \(slot accounts\.header\)/);
 
   // 2. An extension with slot-targeted actions/settings alone needs zero commands or views.
@@ -1876,7 +1876,7 @@ test('extension UI slots and when filters in manifest, list, and approve', async
     version: '1.0.0',
     description: 'Slot actions only, no custom views.',
     actions: [
-      { name: 'use', description: 'Switch account.', slot: 'accounts.row', when: { provider: 'cswap' }, argv: ['bin/run.mjs'], output: { type: 'object' } },
+      { name: 'use', description: 'Switch account.', slot: 'accounts.row', row: 'id', when: { provider: 'cswap' }, argv: ['bin/run.mjs'], output: { type: 'object' } },
     ],
     settings: [
       { name: 'limit', description: 'Limit.', slot: 'accounts.header', schema: percent },
@@ -1900,26 +1900,29 @@ test('extension UI slots and when filters in manifest, list, and approve', async
     ['unknown view slot', base({ views: [{ name: 'v', kind: 'stat', command: 'status', slot: 'unknown.slot' }] }), /views\[0\]\.slot: must be one of/],
     ['proto view slot', base({ views: [{ name: 'v', kind: 'stat', command: 'status', slot: '__proto__' }] }), /views\[0\]\.slot: must be one of/],
     ['view in accounts.row', base({ views: [{ name: 'v', kind: 'stat', command: 'status', slot: 'accounts.row' }] }), /views\[0\]\.slot: must be one of/],
+    ['when on view', base({ views: [{ name: 'v', kind: 'stat', command: 'status', slot: 'accounts.header', when: { provider: 'cswap' } }] }), /views\[0\]\.when: not a key here/],
     ['table in accounts.header', base({ views: [{ name: 'v', kind: 'table', command: 'status', slot: 'accounts.header' }] }), /views\[0\]\.slot: slot accounts\.header accepts only view kind stat/],
     ['chart in board.toolbar', base({ views: [{ name: 'v', kind: 'chart', command: 'status', slot: 'board.toolbar' }] }), /views\[0\]\.slot: slot board\.toolbar accepts only view kind stat/],
     ['setting in accounts.row', base({ settings: [{ name: 's', description: 'S.', slot: 'accounts.row', schema: { type: 'integer' } }] }), /settings\[0\]\.slot: must be one of/],
     ['setting in home.widgets', base({ settings: [{ name: 's', description: 'S.', slot: 'home.widgets', schema: { type: 'integer' } }] }), /settings\[0\]\.slot: must be one of/],
     ['setting constructor slot', base({ settings: [{ name: 's', description: 'S.', slot: 'constructor', schema: { type: 'integer' } }] }), /settings\[0\]\.slot: must be one of/],
+    ['when on setting', base({ settings: [{ name: 's', description: 'S.', slot: 'accounts.header', when: { provider: 'cswap' }, schema: { type: 'integer' } }] }), /settings\[0\]\.when: not a key here/],
     ['action missing view and slot', base({ actions: [{ name: 'a', description: 'A.', argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.view: must set either view or slot/],
     ['action with both view and slot', base({ actions: [{ name: 'a', description: 'A.', view: 'overview', slot: 'accounts.header', argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.slot: cannot set both view and slot/],
     ['action unknown slot', base({ actions: [{ name: 'a', description: 'A.', slot: 'nope.slot', argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.slot: must be one of/],
     ['action proto slot', base({ actions: [{ name: 'a', description: 'A.', slot: 'toString', argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.slot: must be one of/],
     ['row on non-row slot', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.header', row: 'id', argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.row: slot accounts\.header is not a row slot/],
-    ['bad row key on accounts.row', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', row: 'Account', argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.row: must be one of id for slot accounts\.row/],
+    ['missing row on accounts.row', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.row: required for row slot accounts\.row \(must be id\)/],
+    ['bad row key on accounts.row', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', row: 'Account', argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.row: must be id for slot accounts\.row/],
     ['when on view action', base({ actions: [{ name: 'a', description: 'A.', view: 'overview', when: { provider: 'cswap' }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when: requires slot/],
     ['when on home.widgets', base({ actions: [{ name: 'a', description: 'A.', slot: 'home.widgets', when: { provider: 'cswap' }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when: slot supports no when keys/],
-    ['when empty object', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', when: {}, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when: must have at least one condition/],
-    ['when unknown key', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', when: { repo: 'CedarLoom/app' }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.repo: not a valid key for this slot/],
-    ['when __proto__ key', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', when: protoWhen, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.__proto__: not a valid key for this slot/],
-    ['when constructor key', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', when: { constructor: 'cswap' }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.constructor: not a valid key for this slot/],
-    ['when invalid provider value', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', when: { provider: 'BAD/../../x' }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.provider: must be a provider name/],
-    ['when duplicate values', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', when: { vendor: ['claude', 'claude'] }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.vendor: duplicate values are not allowed/],
-    ['when empty array', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', when: { vendor: [] }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.vendor: must be a string or list/],
+    ['when empty object', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', row: 'id', when: {}, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when: must have at least one condition/],
+    ['when unknown key', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', row: 'id', when: { repo: 'CedarLoom/app' }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.repo: not a valid key for this slot/],
+    ['when __proto__ key', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', row: 'id', when: protoWhen, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.__proto__: not a valid key for this slot/],
+    ['when constructor key', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', row: 'id', when: { constructor: 'cswap' }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.constructor: not a valid key for this slot/],
+    ['when invalid provider value', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', row: 'id', when: { provider: 'BAD/../../x' }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.provider: must be a provider name/],
+    ['when duplicate values', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', row: 'id', when: { vendor: ['claude', 'claude'] }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.vendor: duplicate values are not allowed/],
+    ['when empty array', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', row: 'id', when: { vendor: [] }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.vendor: must be a string or list/],
     ['when invalid risk', base({ actions: [{ name: 'a', description: 'A.', slot: 'task.detail', when: { risk: 'extreme' }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.risk: must be one of routine, elevated, critical/],
     ['when invalid repo traversal', base({ actions: [{ name: 'a', description: 'A.', slot: 'board.toolbar', when: { repo: 'owner/..repo' }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.repo: must be an owner\/repo slug/],
   ];
@@ -1949,8 +1952,8 @@ test('ext run validates --row and --input identically for slot actions', async (
     `#!${process.execPath}\nimport { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(marker)}, 'ran');\nconsole.log(JSON.stringify({ argv: process.argv.slice(2) }));\n`,
     {
       actions: [
-        { name: 'use', description: 'Use account.', slot: 'accounts.row', when: { provider: 'cswap' }, argv: ['bin/run.mjs', '--use'], output },
-        { name: 'set-limit', description: 'Set limit.', slot: 'accounts.row', when: { provider: 'cswap' }, input: percent, argv: ['bin/run.mjs', '--set'], output },
+        { name: 'use', description: 'Use account.', slot: 'accounts.row', row: 'id', when: { provider: 'cswap' }, argv: ['bin/run.mjs', '--use'], output },
+        { name: 'set-limit', description: 'Set limit.', slot: 'accounts.row', row: 'id', when: { provider: 'cswap' }, input: percent, argv: ['bin/run.mjs', '--set'], output },
         { name: 'apply-limits', description: 'Apply global limits.', slot: 'accounts.header', when: { provider: 'cswap' }, argv: ['bin/run.mjs', '--apply'], output },
         { name: 'set-global', description: 'Set global limit.', slot: 'accounts.header', input: percent, argv: ['bin/run.mjs', '--global'], output },
       ],

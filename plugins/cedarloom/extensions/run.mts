@@ -7,7 +7,7 @@ import { devNull, tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { program } from '../core/git.mts';
 import { escaped } from '../watcher/policy.mjs';
-import { FULL_SHA, ID, inFolder, isObject, isRowSlot, manifestErrors, NAME, parseUrl } from './manifest.mts';
+import { FULL_SHA, ID, inFolder, isObject, manifestErrors, NAME, parseUrl } from './manifest.mts';
 import { hasSecretSchema, schemaErrors, validateSchema } from './schema.mts';
 import { gitStderr, readRegularJsonFile, type VerifiedExtension, verifyApprovedFolder, verifyStoreDir } from './verify.mts';
 
@@ -340,13 +340,13 @@ export async function runExtensionCommand(store: string, id: string, commandName
 
   const extraArgs: string[] = [];
   const hasInput = opts.hasInput === true || opts.input !== undefined;
-  const isRowAction = kind === 'action' && (own(entry, 'row') !== undefined || isRowSlot(own(entry, 'slot')));
+  const rowColumn = kind === 'action' ? own(entry, 'row') : undefined;
   if (kind === 'command') {
     if (hasInput) throw new Error(`extension ${id} command ${commandName} takes no --input`);
     if (opts.row !== undefined) throw new Error(`extension ${id} command ${commandName} takes no --row`);
   } else {
-    if (!isRowAction && opts.row !== undefined) throw new Error(`extension ${id} action ${commandName} acts on no row`);
-    if (isRowAction && opts.row === undefined) throw new Error(`extension ${id} action ${commandName} requires --row`);
+    if (rowColumn === undefined && opts.row !== undefined) throw new Error(`extension ${id} action ${commandName} acts on no row`);
+    if (rowColumn !== undefined && opts.row === undefined) throw new Error(`extension ${id} action ${commandName} requires --row`);
     const inputSchema = own(entry, 'input');
     if (inputSchema === undefined) {
       if (hasInput) throw new Error(`extension ${id} action ${commandName} declares no input schema`);

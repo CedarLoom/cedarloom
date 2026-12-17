@@ -58,88 +58,74 @@ export function parseUrl(raw: string): { url: string; scheme: Scheme } | null {
 }
 
 const VIEW_KINDS = ['table', 'list', 'stat', 'chart'] as const;
-export type ViewKind = (typeof VIEW_KINDS)[number];
+type ViewKind = (typeof VIEW_KINDS)[number];
 const FLOW_POINTS = ['ready.before', 'gate.before', 'review.before', 'review.findings', 'pr.before', 'followUp.redCi', 'followUp.conflict', 'merge.before'] as const;
 const RISKS = ['routine', 'elevated', 'critical'] as const;
 const REPO_SLUG = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 const MAX_WHEN_VALUES = 16;
 
-export type WhenKey = 'provider' | 'agent' | 'vendor' | 'repo' | 'risk' | 'status';
+type WhenKey = 'provider' | 'agent' | 'vendor' | 'repo' | 'risk' | 'status';
 
-export type SlotSpec = {
+type SlotSpec = {
   readonly viewKinds: readonly ViewKind[];
-  readonly actions: boolean;
-  readonly rowKeys: readonly string[] | null;
+  readonly rowKey: string | null;
   readonly settings: boolean;
   readonly whenKeys: readonly WhenKey[];
 };
 
 // Named built-in app UI contribution slots (docs/decisions/0015-app-extension-slots.md).
-export const UI_SLOTS = {
+const UI_SLOTS = {
   'accounts.header': {
     viewKinds: ['stat'],
-    actions: true,
-    rowKeys: null,
+    rowKey: null,
     settings: true,
     whenKeys: ['provider', 'agent', 'vendor'],
   },
   'accounts.section': {
     viewKinds: ['table', 'list', 'stat', 'chart'],
-    actions: true,
-    rowKeys: null,
+    rowKey: null,
     settings: true,
     whenKeys: ['provider', 'agent', 'vendor'],
   },
   'accounts.row': {
     viewKinds: [],
-    actions: true,
-    rowKeys: ['id'],
+    rowKey: 'id',
     settings: false,
     whenKeys: ['provider', 'agent', 'vendor'],
   },
   'home.widgets': {
     viewKinds: ['table', 'list', 'stat', 'chart'],
-    actions: true,
-    rowKeys: null,
+    rowKey: null,
     settings: false,
     whenKeys: [],
   },
   'board.toolbar': {
     viewKinds: ['stat'],
-    actions: true,
-    rowKeys: null,
+    rowKey: null,
     settings: false,
     whenKeys: ['repo'],
   },
   'task.detail': {
     viewKinds: ['table', 'list', 'stat', 'chart'],
-    actions: true,
-    rowKeys: null,
+    rowKey: null,
     settings: false,
     whenKeys: ['repo', 'risk', 'status'],
   },
   'settings.section': {
     viewKinds: ['table', 'list', 'stat', 'chart'],
-    actions: true,
-    rowKeys: null,
+    rowKey: null,
     settings: true,
     whenKeys: ['repo'],
   },
 } as const satisfies Record<string, SlotSpec>;
 
-export type UiSlot = keyof typeof UI_SLOTS;
-export const SLOT_IDS = Object.keys(UI_SLOTS) as readonly UiSlot[];
+type UiSlot = keyof typeof UI_SLOTS;
+const SLOT_IDS = Object.keys(UI_SLOTS) as readonly UiSlot[];
 const VIEW_SLOTS = SLOT_IDS.filter((s) => UI_SLOTS[s].viewKinds.length > 0);
-const ACTION_SLOTS = SLOT_IDS.filter((s) => UI_SLOTS[s].actions);
 const SETTING_SLOTS = SLOT_IDS.filter((s) => UI_SLOTS[s].settings);
 
-export function slotSpec(value: unknown): SlotSpec | null {
-  return typeof value === 'string' && Object.hasOwn(UI_SLOTS, value) ? UI_SLOTS[value as UiSlot] : null;
-}
-
-export function isRowSlot(value: unknown): boolean {
-  const spec = slotSpec(value);
-  return spec !== null && spec.rowKeys !== null;
+function isUiSlot(value: unknown): value is UiSlot {
+  return typeof value === 'string' && Object.hasOwn(UI_SLOTS, value);
 }
 
 const WHEN_VALUE_RULES: Record<WhenKey, [(v: string) => boolean, string]> = {
@@ -295,10 +281,10 @@ export function manifestErrors(manifest: unknown): string[] {
       if (point === 'views') {
         const slot = own(entry, 'slot');
         if (slot !== undefined) {
-          const spec = slotSpec(slot);
-          if (!spec || spec.viewKinds.length === 0 || typeof slot !== 'string') {
+          if (!isUiSlot(slot) || UI_SLOTS[slot].viewKinds.length === 0) {
             errors.push(`${at}slot: must be one of ${VIEW_SLOTS.join(', ')}`);
           } else {
+            const spec = UI_SLOTS[slot];
             const kind = own(entry, 'kind');
             if (typeof kind === 'string' && (VIEW_KINDS as readonly string[]).includes(kind) && !spec.viewKinds.includes(kind as ViewKind)) {
               errors.push(`${at}slot: slot ${slot} accepts only view kind ${spec.viewKinds.join(', ')}`);
@@ -308,15 +294,15 @@ export function manifestErrors(manifest: unknown): string[] {
       } else if (point === 'settings') {
         const slot = own(entry, 'slot');
         if (slot !== undefined) {
-          const spec = slotSpec(slot);
-          if (!spec || !spec.settings) errors.push(`${at}slot: must be one of ${SETTING_SLOTS.join(', ')}`);
+          if (!isUiSlot(slot) || !UI_SLOTS[slot].settings) errors.push(`${at}slot: must be one of ${SETTING_SLOTS.join(', ')}`);
         }
       } else if (point === 'actions') {
         const viewVal = own(entry, 'view');
         const slotVal = own(entry, 'slot');
         const hasView = viewVal !== undefined;
         const hasSlot = slotVal !== undefined;
-        const spec = hasSlot ? slotSpec(slotVal) : null;
+        const validSlot = isUiSlot(slotVal);
+        const spec = validSlot ? UI_SLOTS[slotVal] : null;
         if (!hasView && !hasSlot) {
           errors.push(`${at}view: must set either view or slot`);
         } else if (hasView && hasSlot) {
@@ -326,28 +312,28 @@ export function manifestErrors(manifest: unknown): string[] {
           const [valid, rule] = RULES['view']!;
           if (!valid(viewVal, manifest, entry)) errors.push(`${at}view: ${rule}`);
         }
-        if (hasSlot && (!spec || !spec.actions)) {
-          errors.push(`${at}slot: must be one of ${ACTION_SLOTS.join(', ')}`);
+        if (hasSlot && !validSlot) {
+          errors.push(`${at}slot: must be one of ${SLOT_IDS.join(', ')}`);
         }
         const whenVal = own(entry, 'when');
         if (whenVal !== undefined) {
           if (!hasSlot) errors.push(`${at}when: requires slot`);
-          else if (spec && spec.actions) errors.push(...whenErrors(whenVal, spec, at));
+          else if (spec) errors.push(...whenErrors(whenVal, spec, at));
         }
         const rowVal = own(entry, 'row');
-        if (rowVal !== undefined) {
-          if (hasSlot) {
-            if (spec && spec.actions && typeof slotVal === 'string') {
-              if (spec.rowKeys === null) {
-                errors.push(`${at}row: slot ${slotVal} is not a row slot`);
-              } else if (typeof rowVal !== 'string' || !spec.rowKeys.includes(rowVal)) {
-                errors.push(`${at}row: must be one of ${spec.rowKeys.join(', ')} for slot ${slotVal}`);
-              }
+        if (hasSlot) {
+          if (validSlot && spec) {
+            if (spec.rowKey === null) {
+              if (rowVal !== undefined) errors.push(`${at}row: slot ${slotVal} is not a row slot`);
+            } else if (rowVal === undefined) {
+              errors.push(`${at}row: required for row slot ${slotVal} (must be ${spec.rowKey})`);
+            } else if (rowVal !== spec.rowKey) {
+              errors.push(`${at}row: must be ${spec.rowKey} for slot ${slotVal}`);
             }
-          } else {
-            const [valid, rule] = RULES['row']!;
-            if (!valid(rowVal, manifest, entry)) errors.push(`${at}row: ${rule}`);
           }
+        } else if (rowVal !== undefined) {
+          const [valid, rule] = RULES['row']!;
+          if (!valid(rowVal, manifest, entry)) errors.push(`${at}row: ${rule}`);
         }
         const inputVal = own(entry, 'input');
         if (inputVal !== undefined) {

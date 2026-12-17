@@ -414,7 +414,7 @@ function formatContributionLines(manifest: Record<string, unknown>): string[] {
     const target = typeof slot === 'string' ? `slot ${escaped(slot)}` : `view ${escaped(String(view ?? ''))}`;
     const whenParts = isObject(when)
       ? Object.entries(when)
-          .filter(([k]) => k !== '__proto__' && !k.startsWith('//'))
+          .filter(([k]) => !k.startsWith('//'))
           .map(([k, v]) => `${escaped(k)}=${Array.isArray(v) ? v.map((item) => escaped(String(item))).join('|') : escaped(String(v))}`)
       : [];
     const meta = [
@@ -738,11 +738,9 @@ function listExtensions(args: string[], rt: Runtime): void {
             const slot = own(a, 'slot');
             const rawWhen = own(a, 'when');
             const whenEntries = isObject(rawWhen)
-              ? Object.entries(rawWhen).filter(([k]) => k !== '__proto__' && !k.startsWith('//'))
+              ? Object.entries(rawWhen).filter(([k]) => !k.startsWith('//'))
               : [];
-            const when = whenEntries.length
-              ? Object.assign(Object.create(null) as Record<string, unknown>, Object.fromEntries(whenEntries))
-              : undefined;
+            const when = whenEntries.length ? Object.fromEntries(whenEntries) : undefined;
             const input = own(a, 'input');
             const row = own(a, 'row');
             return {
