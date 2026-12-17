@@ -1677,6 +1677,29 @@ esac
   assert.equal(existsSync(calls), false);
 });
 
+test('cli: update app while release waits: with the plugin and the command at npm\'s version, the app still follows npm', () => {
+  const { home, cli } = setup('{}\n');
+  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const calls = join(home, 'calls');
+  const app = join(home, 'global', '@cedarloom', 'app');
+  mkdirSync(app, { recursive: true });
+  writeFileSync(join(app, 'package.json'), '{"version":"0.1.0"}');
+  writeFileSync(join(bin, 'npm'), `#!/bin/sh
+case "$1" in
+  view) echo '${VERSION}';;
+  root) echo '${join(home, 'global')}';;
+  install) echo "npm $*" >> '${calls}'; printf '{"version":"0.2.0"}' > '${join(app, 'package.json')}';;
+esac
+`, { mode: 0o755 });
+  const out = cli.env({ PATH: `${bin}:/usr/bin:/bin`, ...released(home, 'v99.0.0') })('update');
+  assert.equal(out.status, 0, out.stderr);
+  assert.equal(readFileSync(calls, 'utf8'), 'npm install --global @cedarloom/app@latest\n');
+  assert.match(out.stdout, /^@cedarloom\/app: updated from 0\.1\.0 to 0\.2\.0/m);
+  assert.match(out.stdout, /^v99\.0\.0 waits for npm /m);
+});
+
 test('cli: update also updates the app from npm\'s global folder once the command is current, names a linked one, and goes on when its install fails', () => {
   const { home, cli } = setup('{}\n');
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: '0.0.0' }] } }));
