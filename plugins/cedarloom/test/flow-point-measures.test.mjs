@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -39,7 +39,7 @@ test('flow point measures: each point step\'s runs, holds and run time in the wi
   assert.deepEqual(flowPoints, { 'merge.before': { 'ext acme/check (project)': { runs: 1, holds: 1, ms: 300 }, 'run licenses (user)': { runs: 2, holds: 1, ms: 2000 } } });
 });
 
-test('flow point measures: --propose records a local fence-prune proposal for a step with no hold in kaizen.unusedFenceDays that ran before them, none for a user config step a run of another repository held, files no issue, and skips it the next time', () => {
+test('flow point measures: --propose records a local fence-prune proposal for a merge.before step with no hold in kaizen.unusedFenceDays that ran before them, none for a user config step a run of another repository held, none for pr.before, files no issue, and skips it the next time', () => {
   const env = state([
     ['merge-1', 'acme/widget', [
       ['merge.before', '1. run quiet (user)', 'pass', daysAgo(40), 1000],
@@ -51,9 +51,21 @@ test('flow point measures: --propose records a local fence-prune proposal for a 
       ['merge.before', '4. run shared (user)', 'pass', daysAgo(10), 1000],
     ]],
     ['merge-2', 'acme/other', [['merge.before', '1. run shared (user)', 'fail', daysAgo(10), 1000]]],
+    ['job-3', 'acme/widget', [['pr.before', '1. run lint (user)', 'pass', daysAgo(40)], ['pr.before', '1. run lint (user)', 'pass', daysAgo(10)]]],
   ]);
-  kaizen(env, '--propose');
+  assert.deepEqual(kaizen(env, '--propose', '--repo', 'acme/widget').added.map((a) => a.repo), ['acme/widget']);
   const events = readFileSync(join(env.XDG_STATE_HOME, 'cedarloom', 'watcher', 'proposals.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.deepEqual(events.map((e) => [e.event, e.origin, e.repo, e.key, e.removal]), [['proposal.created', 'kaizen', 'acme/widget', 'fence-prune merge.before run quiet (user)', true]]);
   assert.equal(kaizen(env, '--propose').skipped.length, 1);
+});
+
+test('flow point measures: a run journal that cannot be read is named on stderr in the measures, and --propose records nothing', () => {
+  const env = state([['merge-1', 'acme/widget', [['merge.before', '1. run quiet (user)', 'pass', daysAgo(40), 1000], ['merge.before', '1. run quiet (user)', 'pass', daysAgo(10), 1000]]]]);
+  appendFileSync(join(env.XDG_STATE_HOME, 'cedarloom', 'watcher', 'runs', 'merge-1', 'journal.jsonl'), 'not json\n');
+  const measures = spawnSync(process.execPath, [SCRIPT], { env, encoding: 'utf8' });
+  assert.equal(measures.status, 0, measures.stderr);
+  assert.match(measures.stderr, /merge-1/);
+  const propose = spawnSync(process.execPath, [SCRIPT, '--propose'], { env, encoding: 'utf8' });
+  assert.notEqual(propose.status, 0);
+  assert.equal(existsSync(join(env.XDG_STATE_HOME, 'cedarloom', 'watcher', 'proposals.jsonl')), false);
 });
