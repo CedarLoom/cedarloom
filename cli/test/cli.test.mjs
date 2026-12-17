@@ -688,9 +688,92 @@ test('cli: config compare names a user grade row as the fix of a default role, a
   const out = cli.env({ ...released(home, 'v9.9.0'), PATH: bin })('config', 'compare');
   assert.equal(out.status, 0, out.stderr);
   const row = (key) => JSON.parse(out.stdout).rows.find((r) => r.agent === 'claude-code' && r.key === key);
-  assert.deepEqual(row('models.build'), { agent: 'claude-code', key: 'models.build', suggested: 'opus high', actual: 'fable high', state: 'differs', fix: 'cedarloom config set grades.claude.frontier null' });
+  assert.deepEqual(row('models.build'), { agent: 'claude-code', key: 'models.build', suggested: 'opus high', actual: 'fable high', state: 'differs', fix: 'cedarloom config set grades.claude.frontier null', set: { scope: 'user', key: 'grades.claude.frontier', value: null } });
   assert.equal(row('models.review').actual, 'claude sonnet high');
   assert.equal(row('models.review').fix, 'cedarloom config set models.review null');
+  assert.deepEqual(row('models.review').set, { scope: 'user', key: 'models.review', value: null });
+});
+
+test('cli: config compare structured set covers CedarLoom rows and omits matching, verifier, and vendor rows', () => {
+  const { home, cli } = setup(JSON.stringify({
+    features: { guard: false },
+    grades: { claude: { frontier: { model: 'fable', effort: 'high' } } },
+    models: { light: [{ agent: 'claude', model: 'haiku', effort: 'medium' }], review: [[{ agent: 'claude', model: 'sonnet', effort: 'high' }]] },
+  }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const out = cli.env({ ...released(home, 'v9.9.0'), PATH: bin })('config', 'compare');
+  assert.equal(out.status, 0, out.stderr);
+  const rows = JSON.parse(out.stdout).rows;
+  const row = (key) => rows.find((r) => r.agent === 'claude-code' && r.key === key);
+  assert.deepEqual(row('features.guard').set, { scope: 'user', key: 'features.guard', value: true });
+  assert.equal(row('features.guard').fix, 'cedarloom config set features.guard true');
+  assert.deepEqual(row('models.build').set, { scope: 'user', key: 'grades.claude.frontier', value: null });
+  assert.deepEqual(row('models.light').set, { scope: 'user', key: 'models.light', value: null });
+  assert.deepEqual(row('models.review').set, { scope: 'user', key: 'models.review', value: null });
+  // Matching, verifier, and vendor rows omit `set`.
+  assert.equal(row('features.rules').state, 'match');
+  assert.equal(row('features.rules').set, undefined);
+  assert.equal(row('verifier').set, undefined);
+  for (const vendorKey of ['installed', 'version', 'source', 'enabled', 'hooks']) {
+    assert.equal(row(vendorKey)?.set, undefined, `vendor row ${vendorKey} must omit set`);
+  }
+});
+
+test('cli: config compare set applies cleanly across user, local, and project scopes', () => {
+  const { home, env } = setup(JSON.stringify({
+    features: { away: false },
+    models: { build: [{ agent: 'claude', model: 'sonnet', effort: 'high' }] },
+    repos: {
+      'acme/site': {
+        features: { guard: false },
+        models: { light: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
+      },
+    },
+  }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const repoDir = join(home, 'repo');
+  mkdirSync(repoDir);
+  spawnSync('git', ['init', '-q', '-b', 'main'], { cwd: repoDir });
+  spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/acme/site.git'], { cwd: repoDir });
+  writeFileSync(join(repoDir, 'cedarloom.json'), JSON.stringify({
+    models: { review: [[{ agent: 'claude', model: 'opus', effort: 'max' }]] },
+  }));
+
+  const runInRepo = (...args) => spawnSync(process.execPath, [CLI, ...args], {
+    cwd: repoDir,
+    env: { ...env, ...released(home, 'v9.9.0'), PATH: `${bin}:/usr/bin:/bin` },
+    encoding: 'utf8',
+    maxBuffer: 2 ** 30,
+  });
+
+  const beforeRes = runInRepo('config', 'compare');
+  assert.equal(beforeRes.status, 0, beforeRes.stderr);
+  const before = JSON.parse(beforeRes.stdout).rows;
+  const get = (rows, key) => rows.find((r) => r.agent === 'claude-code' && r.key === key);
+  const targets = [
+    { rowKey: 'features.away', expectedSet: { scope: 'user', key: 'features.away', value: true }, expectedFix: 'cedarloom config set features.away true' },
+    { rowKey: 'models.build', expectedSet: { scope: 'user', key: 'models.build', value: null }, expectedFix: 'cedarloom config set models.build null' },
+    { rowKey: 'features.guard', expectedSet: { scope: 'local', key: 'features.guard', value: true }, expectedFix: 'cedarloom config set --scope local features.guard true' },
+    { rowKey: 'models.light', expectedSet: { scope: 'local', key: 'models.light', value: null }, expectedFix: 'cedarloom config set --scope local models.light null' },
+    { rowKey: 'models.review', expectedSet: { scope: 'project', key: 'models.review', value: null }, expectedFix: 'cedarloom config set --scope project models.review null' },
+  ];
+  for (const { rowKey, expectedSet, expectedFix } of targets) {
+    const r = get(before, rowKey);
+    assert.equal(r.state, 'differs', rowKey);
+    assert.deepEqual(r.set, expectedSet, rowKey);
+    assert.equal(r.fix, expectedFix, rowKey);
+    const applied = runInRepo('config', 'set', '--scope', r.set.scope, r.set.key, JSON.stringify(r.set.value));
+    assert.equal(applied.status, 0, `${rowKey}: ${applied.stderr}`);
+  }
+  const afterRes = runInRepo('config', 'compare');
+  assert.equal(afterRes.status, 0, afterRes.stderr);
+  const after = JSON.parse(afterRes.stdout).rows;
+  for (const { rowKey } of targets) {
+    assert.equal(get(after, rowKey).state, 'match', `${rowKey} should match after applying set`);
+    assert.equal(get(after, rowKey).set, undefined, `${rowKey} should omit set once matched`);
+  }
 });
 
 test('cli: update names a worker or scheduled run that runs or waits for an answer as kept running, not one that stopped or ended', () => {

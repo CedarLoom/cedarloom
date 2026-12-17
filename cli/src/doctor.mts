@@ -676,13 +676,17 @@ export async function extensionFindings(folder: string, requested: string[]): Pr
   return checks.filter((c): c is Check => c !== null);
 }
 type AgentName = 'claude-code' | 'codex' | 'antigravity' | 'opencode';
-// A row of config compare: CedarLoom's suggested value of an agent's key, the machine's, and for a difference the fix. missing: a
-// value is not set or not read (null), or the agent is not installed.
-type Row = { agent: AgentName; key: string; suggested: unknown; actual: unknown; state: 'match' | 'differs' | 'missing'; fix?: string };
-const compared = (agent: AgentName, key: string, suggested: unknown, actual: unknown, fix: string): Row => {
+type CompareScope = 'user' | 'local' | 'project';
+type SetTarget = { scope: CompareScope; key: string; value: unknown };
+// A row of config compare: CedarLoom's suggested value of an agent's key, the machine's, and for a difference the fix (plus the
+// structured `set` target for CedarLoom-owned settings). missing: a value is not set or not read (null), or the agent is not installed.
+type Row = { agent: AgentName; key: string; suggested: unknown; actual: unknown; state: 'match' | 'differs' | 'missing'; fix?: string; set?: SetTarget };
+const compared = (agent: AgentName, key: string, suggested: unknown, actual: unknown, fix: string, set?: SetTarget): Row => {
   const state = suggested === null || actual === null ? 'missing' : JSON.stringify(suggested) === JSON.stringify(actual) ? 'match' : 'differs';
-  return { agent, key, suggested, actual, state, ...(state === 'match' ? {} : { fix }) };
+  return { agent, key, suggested, actual, state, ...(state === 'match' ? {} : { fix, ...(state === 'differs' && set !== undefined ? { set } : {}) }) };
 };
+const setCommand = ({ scope, key, value }: SetTarget) =>
+  `cedarloom config set${scope === 'user' ? '' : ` --scope ${scope}`} ${key} ${JSON.stringify(value)}`;
 // A source as owner/repo#branch where it is a GitHub repository, else its URL or path. GitHub names ignore case, so CedarLoom's
 // repository keeps its own spelling.
 const sourceOf = (url: string | undefined, ref: string | undefined) => {
@@ -843,16 +847,19 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
   // repos section (files.local names it as <user config> repos["<owner/repo>"]), else the user config.
   const projectFile = actual.files['project'];
   const localRepo = /repos\[(".*")\]$/.exec(actual.files['local'] ?? '')?.[1];
-  const featureFix = (key: string, on: boolean) => {
+  const featureTarget = (key: string, on: boolean): SetTarget => {
     const setIn = (doc: unknown) => isObject(doc) && isObject(doc['features']) && typeof doc['features'][key] === 'boolean';
-    if (projectFile && setIn(readJson(projectFile))) return `edit features.${key} in ${projectFile}`;
+    if (projectFile && setIn(readJson(projectFile))) return { scope: 'project', key: `features.${key}`, value: on ? true : null };
     const repo = localRepo === undefined ? undefined : String(JSON.parse(localRepo));
     const repos = (readJson(userFile()) as { repos?: Doc } | undefined)?.repos;
-    if (repo !== undefined && setIn(repos?.[repo])) return `cedarloom config set --scope local features.${key} ${on}`;
-    return `cedarloom config set features.${key} ${on}`;
+    if (repo !== undefined && setIn(repos?.[repo])) return { scope: 'local', key: `features.${key}`, value: on };
+    return { scope: 'user', key: `features.${key}`, value: on };
   };
   for (const agent of installedAgents) {
-    for (const [key, on] of Object.entries(suggested.features)) rows.push(compared(agent, `features.${key}`, on, actual.features[key] ?? null, featureFix(key, on)));
+    for (const [key, on] of Object.entries(suggested.features)) {
+      const target = featureTarget(key, on);
+      rows.push(compared(agent, `features.${key}`, on, actual.features[key] ?? null, setCommand(target), target));
+    }
     // Setup proposes no roles on OpenCode, whose grades pick an open model by route at run time, so its roles have no suggestion to compare.
     if (agent === 'opencode') continue;
     // A candidate's model and effort; a graded role's row on the agent, else its first candidate there, else the agent's default, as the
@@ -863,15 +870,24 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
     // Each reviewer as its grade and row on the agent, its candidate list in order, or a command by its text.
     const reviewers = (r: Resolved) => r.models.review.map((v) => (v['command'] !== undefined ? `command ${String(v['command'])}` : typeof v['grade'] === 'string' ? `${v['grade']} ${pair(r, v)}` : (v['candidates'] as Doc[]).map((c) => [c['agent'], c['model'], c['effort']].filter(Boolean).join(' ')).join(' or '))).join('; ');
     const verifier = (r: Resolved) => (agent === 'claude-code' ? model(r.verifier) : 'default');
-    // A default role differs only by the user config's row of its grade.
-    const fix = (role: string, v: Doc | undefined) => {
+    // A role set in user, local or project scope resets via models.<role> = null; a default role differs only by the user config's grade row.
+    const modelTarget = (role: string, v: Doc | undefined): SetTarget | undefined => {
       const layer = v?.['layer'];
-      if (layer === 'user') return `cedarloom config set models.${role} null`;
-      if ((layer === 'default' || layer === undefined) && typeof v?.['grade'] === 'string') return `cedarloom config set grades.${own}.${v['grade']} null`;
-      return `edit models.${role} in ${actual.files[String(layer)] ?? 'the layer cedarloom config show names'}`;
+      if (layer === 'user' || layer === 'local' || layer === 'project') return { scope: layer, key: `models.${role}`, value: null };
+      if ((layer === 'default' || layer === undefined) && typeof v?.['grade'] === 'string') return { scope: 'user', key: `grades.${own}.${v['grade']}`, value: null };
+      return undefined;
     };
-    for (const role of ['build', 'light'] as const) rows.push(compared(agent, `models.${role}`, pair(suggested, suggested.models[role]), pair(actual, actual.models[role]), fix(role, actual.models[role])));
-    rows.push(compared(agent, 'models.review', reviewers(suggested), reviewers(actual), fix('review', actual.models.review.find((r) => r['layer'] !== 'default') ?? actual.models.review[0])));
+    const modelFix = (role: string, v: Doc | undefined, target: SetTarget | undefined) =>
+      target ? setCommand(target) : `edit models.${role} in ${actual.files[String(v?.['layer'])] ?? 'the layer cedarloom config show names'}`;
+    for (const role of ['build', 'light'] as const) {
+      const target = modelTarget(role, actual.models[role]);
+      rows.push(compared(agent, `models.${role}`, pair(suggested, suggested.models[role]), pair(actual, actual.models[role]), modelFix(role, actual.models[role], target), target));
+    }
+    const reviewEntry = actual.models.review.find((r) => r['layer'] !== 'default')
+      ?? actual.models.review.find((r, i) => typeof r['grade'] === 'string' && pair(actual, r) !== pair(suggested, suggested.models.review[i] ?? r))
+      ?? actual.models.review[0];
+    const reviewTarget = modelTarget('review', reviewEntry);
+    rows.push(compared(agent, 'models.review', reviewers(suggested), reviewers(actual), modelFix('review', reviewEntry, reviewTarget), reviewTarget));
     rows.push(compared(agent, 'verifier', verifier(suggested), verifier(actual), 'follows models.review: its strongest Claude candidate'));
   }
   const order: AgentName[] = ['claude-code', 'codex', 'antigravity', 'opencode'];
