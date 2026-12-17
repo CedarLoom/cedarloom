@@ -23,13 +23,16 @@ export function checkStates(checks) {
 // A check's identity, as checkStates tells runs apart: a commit status by its name, any other check by its name and workflow.
 export const checkKey = (c) => (c.workflow === null ? `status\n${c.name}` : `run\n${c.name}\n${c.workflow}`);
 
-// A cancelled check of a run whose workflow ran again on the same head for the same event since (a concurrency group's next run, say,
-// whose jobs may show minutes later) counts as pending: the newer run decides. runs: the head's CI runs.
-export function superseded(checks, runs) {
-  const byId = new Map(runs.map((r) => [r.id, r]));
+// A check of a run whose workflow has a newer run on the same head for the same event that has not completed (a concurrency group's next
+// run, say, whose jobs may show minutes later) counts as pending, whatever it concluded, as the cancelled run's summary job fails: the
+// newer run decides. Once that run completes, its own checks start later and count (checkStates). runs: the head's CI runs, of which
+// those a fork started are left out; run ids only grow.
+export function superseded(checks, runs, repo) {
+  const mine = runs.filter((r) => r.headRepository?.toLowerCase() === repo.toLowerCase());
+  const byId = new Map(mine.map((r) => [r.id, r]));
   return checks.map((c) => {
-    const run = c.conclusion === 'CANCELLED' && c.runId !== null ? byId.get(c.runId) : undefined;
-    const newer = run && runs.some((r) => r.workflowId === run.workflowId && r.event === run.event && r.id !== run.id && r.createdAt > run.createdAt);
+    const run = c.runId === null ? undefined : byId.get(c.runId);
+    const newer = run && mine.some((r) => r.workflowId === run.workflowId && r.event === run.event && r.id > run.id && r.status !== 'completed');
     return newer ? { ...c, state: 'pending', conclusion: null } : c;
   });
 }

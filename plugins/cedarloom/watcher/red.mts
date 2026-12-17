@@ -15,11 +15,12 @@ import { ownerIssue, prOf } from './ends.mts';
 
 // The checks repo's own runs report (ownChecks): a fork pull request at the same commit neither turns it red nor green.
 export const own = (repo: string, checks: Check[]) => ownChecks(checks, repo, (id) => runHead(repo, id));
-// The checks of a pull request at head as the watcher judges them: its own (own), a cancelled run that ran again since as pending
-// (superseded). The head's runs are read only for a cancelled check.
+// The checks of a pull request at head as the watcher judges them: its own (own), those of a run a newer run of its workflow follows as
+// pending (superseded). The head's runs are read only for a check of a run that did not pass.
 export function headChecks(repo: string, head: string, checks: Check[]): Check[] {
   const mine = own(repo, checks);
-  return mine.some((c) => c.conclusion === 'CANCELLED' && c.runId !== null) ? superseded(mine, repositoryOf(repo).headRuns(repo, head)) : mine;
+  const notPassed = (c: Check) => c.runId !== null && c.state === 'completed' && !['SUCCESS', 'SKIPPED', 'NEUTRAL'].includes(c.conclusion ?? '');
+  return mine.some(notPassed) ? superseded(mine, repositoryOf(repo).headRuns(repo, head), repo) : mine;
 }
 // The CI runs of head that repo's own pushes and pull requests started, the newest of each workflow and event.
 export function newestRuns(repo: string, head: string): CiRun[] {

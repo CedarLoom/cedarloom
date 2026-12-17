@@ -31,18 +31,19 @@ const red = { checks: [run('checks', 'FAILURE')] };
 // The config facts a follow-up brief carries (config.mts configFacts).
 const facts = 'Config facts: none in this test.';
 
-test('watch: a run cancelled for a newer run of its workflow on the same head starts no follow-up, as on CedarLoom/app#515; a red latest run still does', () => {
-  const at = (run, conclusion, startedAt) => ({ name: 'title', workflow: 'Checks', state: 'completed', conclusion, runId: run, startedAt, completedAt: startedAt, url: '' });
-  const ciRun = (id, createdAt, event = 'pull_request') => ({ id, name: 'Checks', path: '.github/workflows/checks.yml', workflowId: 9, event, status: 'completed', conclusion: null, attempt: 1, headSha: HEAD, headRepository: 'o/r', createdAt, updatedAt: createdAt, url: '' });
-  const cancelled = at(50122702339, 'CANCELLED', '2026-12-17T18:10:24Z');
-  // The newer run waits minutes before its jobs show: only the cancelled check is listed.
-  const runs = [ciRun(50122702339, '2026-12-17T18:10:24Z'), ciRun(50122712798, '2026-12-17T18:10:27Z')];
-  const waiting = decide(pr({ checks: superseded([cancelled], runs) }), ctx());
+test('watch: a run a newer run of its workflow follows on the same head starts no follow-up, as on CedarLoom/app#515; a red latest run still does', () => {
+  const at = (name, run, conclusion, startedAt) => ({ name, workflow: 'Checks', state: 'completed', conclusion, runId: run, startedAt, completedAt: startedAt, url: '' });
+  const ciRun = (id, status, event = 'pull_request', headRepository = 'o/r') => ({ id, name: 'Checks', path: '.github/workflows/checks.yml', workflowId: 9, event, status, conclusion: null, attempt: 1, headSha: HEAD, headRepository, createdAt: '2026-12-17T18:10:24Z', updatedAt: '2026-12-17T18:10:24Z', url: '' });
+  // The cancelled run's jobs, and its summary job, which fails; the newer run waits minutes before its jobs show.
+  const old = [at('title', 50122702339, 'CANCELLED', '2026-12-17T18:10:27Z'), at('checks', 50122702339, 'FAILURE', '2026-12-17T18:15:30Z')];
+  const runs = (newer) => [ciRun(50122702339, 'completed'), newer];
+  const waiting = decide(pr({ checks: superseded(old, runs(ciRun(50122712798, 'queued')), 'o/r') }), ctx());
   assert.notEqual(waiting.action, 'follow-up', JSON.stringify(waiting));
-  // A push run of the same workflow is no newer run of the pull request's event.
-  assert.equal(decide(pr({ checks: superseded([cancelled], [runs[0], ciRun(50122712798, '2026-12-17T18:10:27Z', 'push')]) }), ctx()).action, 'follow-up');
+  // A completed newer run that reported nothing, a push run, or a fork's run decides nothing: the old checks stay red.
+  for (const newer of [ciRun(50122712798, 'completed'), ciRun(50122712798, 'queued', 'push'), ciRun(50122712798, 'queued', 'pull_request', 'fork/r')])
+    assert.equal(decide(pr({ checks: superseded(old, runs(newer), 'o/r') }), ctx()).action, 'follow-up', JSON.stringify(newer));
   // A failure on the latest run is red as before.
-  const failed = decide(pr({ checks: superseded([at(50122712798, 'FAILURE', '2026-12-17T18:15:36Z')], runs) }), ctx());
+  const failed = decide(pr({ checks: superseded([at('title', 50122712798, 'FAILURE', '2026-12-17T18:15:36Z')], runs(ciRun(50122712798, 'completed')), 'o/r') }), ctx());
   assert.deepEqual([failed.action, failed.reasons?.[0]], ['follow-up', 'CI red: title']);
 });
 
