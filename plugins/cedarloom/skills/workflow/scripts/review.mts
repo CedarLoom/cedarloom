@@ -1,4 +1,4 @@
-// Usage: node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--agent claude|codex|antigravity|opencode] [--skip <agent>]...
+// Usage: node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--agent claude|codex|antigravity|opencode] [--skip <agent>|<candidate>]...
 //        node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <blocking>,<important>,<minor> | --void)
 // Run in the repository's checkout. --round 0 (the default) is the review of the branch, --round n the recheck of fix round n's diff,
 // which the config's flow.gates allow per risk class: any round where review is 0, a round past fixRounds, or a recheck the recheck rule
@@ -6,8 +6,9 @@
 // before anything runs. Makes a new folder below the temp folder ($TMPDIR), writes the brief and then `git diff <base>...HEAD` to
 // review.txt there, and runs in it, in parallel, each configured reviewer that runs by a run line (config.mts . --json): a command, and a
 // candidate that pickReviewer() picks on the agent (claude without --agent) from another agent. A reviewer it picks on the agent itself, or
-// none, is a review agent: the session runs it as a subagent, and this script names it. --skip leaves each named agent's candidates
-// out of the pick, so the next candidate takes over from a reviewer that could not run; a reviewer with none left is refused. A
+// none, is a review agent: the session runs it as a subagent, and this script names it. --skip leaves each named agent's candidates,
+// or the one candidate named as this script prints it (codex gpt-x high), out of the pick, so the next candidate takes over from a
+// reviewer that could not run while a reviewer on another candidate of that agent keeps it; a reviewer with none left is refused. A
 // candidate whose run ends at its agent's usage limit, as the agent's own error record says (limitOf), is skipped the same way, and the
 // next one runs; one with none left after such skips runs no review and blocks nothing. Prints the path of review.txt, then each
 // reviewer's name, its exit code, and its review (else its output) and errors, each skipped candidate with its reset time, and last
@@ -33,7 +34,7 @@ import { accountsMap, commandLabel, defaultModel, described, gitEnv, pickReviewe
 import { help } from '../../../core/help.mts';
 import { REVIEWER, ruleHashOf, verdictOf, VERDICTS, type Findings } from '../../../core/verdict.mts';
 
-const USAGE = 'usage: node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--agent claude|codex|antigravity|opencode] [--skip <agent>]...\n       node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <blocking>,<important>,<minor> | --void)';
+const USAGE = 'usage: node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--agent claude|codex|antigravity|opencode] [--skip <agent>|<candidate>]...\n       node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <blocking>,<important>,<minor> | --void)';
 
 // git's output in the checkout, trimmed; a failure is refused with git's own message.
 function gitOut(git: string, args: string[]): string {
@@ -106,10 +107,10 @@ type Run = { name: string; command: string; args: string[]; stdin: boolean; agen
 type Ran = { name: string; code: number | string; stdout: string; stderr: string };
 type Pick = Parameters<typeof pickReviewer>;
 
-// A reviewer as a run, or as the name of a review agent the session runs as a subagent, past the skipped agents.
+// A reviewer as a run, or as the name of a review agent the session runs as a subagent, past the skipped agents and candidates.
 function plan(r: Reviewer, agent: Agent, grades: Pick[2], skip: string[], read: Pick[3]): Run | string {
   if (!('candidates' in r)) return { name: commandLabel(r), command: 'sh', args: ['-c', r.run], stdin: false };
-  const left = r.candidates.filter((x) => !skip.includes(x.agent));
+  const left = r.candidates.filter((x) => !skip.includes(x.agent) && !skip.includes(described(x)));
   // A skipped session agent loses its grade row too, which pickReviewer would otherwise put first.
   const own = skip.includes(agent) ? Object.fromEntries(Object.entries(grades).filter(([a]) => a !== agent)) : grades;
   const c = pickReviewer({ ...r, candidates: left }, agent, own, read);
@@ -153,7 +154,7 @@ async function main(): Promise<number> {
   const agent = values.agent as Agent;
   const risk = values.risk as Risk;
   // A base that starts with - would be read as an option of git diff.
-  if (command !== 'run' || positionals.length !== 3 || !base || base.startsWith('-') || !AGENTS.includes(agent) || !RISKS.includes(risk) || !/^\d{1,2}$/.test(values.round) || !values.skip.every((a) => (AGENTS as readonly string[]).includes(a))) throw new Refused(USAGE);
+  if (command !== 'run' || positionals.length !== 3 || !base || base.startsWith('-') || !AGENTS.includes(agent) || !RISKS.includes(risk) || !/^\d{1,2}$/.test(values.round)) throw new Refused(USAGE);
   const config = resolveConfig({ project: '.', listAgents: true });
   const refused = refusal(risk, config.flow.gates[risk], Number(values.round), values['blocking-fixed']);
   if (refused) throw new Refused(refused);
@@ -169,6 +170,9 @@ async function main(): Promise<number> {
   }
   const read: Pick[3] = (list) => readAccounts(list, accountsMap(config.accounts));
   const reviewers = config.models.levels?.review?.[risk] ?? config.models.review;
+  const named = reviewers.flatMap((r) => ('candidates' in r ? r.candidates.map(described) : []));
+  const unknown = values.skip.find((s) => !(AGENTS as readonly string[]).includes(s) && !named.includes(s));
+  if (unknown !== undefined) throw new Refused(`--skip ${unknown}: names no agent and no candidate of the ${risk} reviewers\n${USAGE}`);
   // Every reviewer is planned before anything runs, so a refused one stops the call first.
   const first = reviewers.map((r) => plan(r, agent, config.grades, values.skip, read));
   // A new, empty folder below the temp folder, where the watcher counts a worker's reviewer sessions; it stays for them.

@@ -72,6 +72,18 @@ test('review run skip: --skip codex hands a reviewer to its next candidate; a re
   assert.match(unrunnable.stderr, /no candidate left past --skip codex/);
 });
 
+test('review run skip: --skip of one candidate hands only its reviewer over; another reviewer on that agent keeps its own', () => {
+  const reviewers = [[{ agent: 'antigravity', model: 'gemini-a' }, { agent: 'claude', model: 'opus', effort: 'high' }], [{ agent: 'antigravity', model: 'gemini-b' }]];
+  const { status, stdout, stderr } = review(reviewers, ['--risk', 'routine', '--skip', 'antigravity gemini-a']);
+  assert.equal(status, 0, stderr);
+  assert.match(stdout, /^== claude opus high: review agent, run it as a subagent$/m);
+  assert.match(stdout, /^== antigravity gemini-b: exit 0$/m);
+  assert.doesNotMatch(stdout, /gemini-a/);
+  const typo = review(reviewers, ['--risk', 'routine', '--skip', 'antigravity gemini-c']);
+  assert.equal(typo.status, 2, typo.stdout);
+  assert.match(typo.stderr, /^--skip antigravity gemini-c: names no agent and no candidate of the routine reviewers$/m);
+});
+
 test('review run usage limit: a candidate at its usage limit hands its reviewer to the next candidate', () => {
   const { status, stdout, stderr } = review([[{ agent: 'codex', model: 'gpt-x', effort: 'high' }, { agent: 'antigravity', model: 'gemini-x' }]], ['--risk', 'routine'], {}, ['codex']);
   assert.equal(status, 0, stderr);
