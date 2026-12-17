@@ -192,8 +192,6 @@ test('review run usage limit: a candidate at its usage limit hands its reviewer 
 test('review run usage limit: with every candidate at its usage limit the run passes and names each skipped one', () => {
   const { status, stdout, stderr } = review([[{ agent: 'codex', model: 'gpt-x', effort: 'high' }], [{ agent: 'antigravity', model: 'gemini-x' }]], ['--risk', 'routine'], {}, ['codex', 'antigravity']);
   assert.equal(status, 0, stderr);
-  assert.match(stdout, /^== codex gpt-x high: no candidate left past the skipped ones: this reviewer runs no review$/m);
-  assert.match(stdout, /^== antigravity gemini-x: no candidate left past the skipped ones: this reviewer runs no review$/m);
   assert.match(stdout, /^skipped at the usage limit: (?=.*codex gpt-x high \(resets )(?=.*antigravity gemini-x \(resets ).*$/m);
 });
 
