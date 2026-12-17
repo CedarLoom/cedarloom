@@ -65,9 +65,11 @@ const MAX_NO_TRIES = 3;
 const WORKER = 'A worker is on it.';
 // A review follow-up's comment, the comment its worker posts with the findings it took, and a fix follow-up's count comment for them,
 // which counts toward the risk class's fixRounds, not flow.followUps.
-export const REVIEW = 'CedarLoom review follow-up at';
-export const FINDINGS = 'CedarLoom review findings at';
-export const REVIEW_FIX = 'CedarLoom review fix';
+const REVIEW = 'CedarLoom review follow-up at';
+const FINDINGS = 'CedarLoom review findings at';
+const REVIEW_FIX = 'CedarLoom review fix';
+// The review follow-ups one head gets before the owner looks.
+const REVIEW_TRIES = 2;
 export const reviewLine = (d: Pick<Extract<Decision, { action: 'review' }>, 'head' | 'recheck'>) => `${REVIEW} ${d.head}: ${d.recheck ? `a recheck of ${d.recheck.files.length} file(s) changed since the reviewed commit ${d.recheck.since}` : 'a full review'}. ${WORKER}`;
 // A counted follow-up's comment when a worker started: the head it started on and its reasons.
 const STARTED = new RegExp(`${COUNT.source} at (\\S+): ([^]*)\\. ${WORKER.replace('.', '\\.')}`);
@@ -166,7 +168,7 @@ function trustOf(t: Text, { writes, trustedAuthors, reviewBots }: Trust): 'perso
 function followUps(texts: Text[], trust: Trust, noTries: string[]) {
   const counts = texts.filter((t) => t.kind === 'comment' && trustOf(t, trust) !== null && (COUNT.test(t.body) || t.body.startsWith(`${CONFLICT} `))).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const taken: Text[] = [];
-  for (const line of noTries.slice(0, MAX_NO_TRIES)) {
+  for (const line of noTries.filter((l) => COUNT.test(l) || l.startsWith(`${CONFLICT} `)).slice(0, MAX_NO_TRIES)) {
     const own = counts.find((t) => !taken.includes(t) && t.body.startsWith(`${line}\n`));
     if (own) taken.push(own);
   }
@@ -509,7 +511,7 @@ export function fixesBots(fix: Record<Risk, boolean>, critical: boolean, issue: 
 // makes a pull request that would merge wait, all but the watcher's own fixes (one by self from redFixes, the branches of the watcher's
 // red fix jobs of the repository), an adopted fix (adoptedRed, by self or a code owner) or one whose head holds the red commit (contains) and whose checks pass every check that fails there (defaultHead.failed); redHeads: the heads the watcher's red fix jobs left; threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed
 // commits and a commit of the pull request has no verified signature; fixBots: whether follow-ups fix the review bots' findings at the
-// pull request's risk class (reviewBots.fix). followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. noTries: the count comments of its follow-ups whose worker ended quickly, by the watcher's own record, null where they cannot be read. ownerAsk: the repository's level, strict where not given. review: reads the review gate of an elevated or critical pull request of the watcher (poll.mts reviewGate), null where none holds it; read only once the checks are green. The watcher never resolves a
+// pull request's risk class (reviewBots.fix). followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. noTries: the count comments of its follow-ups whose worker ended quickly, by the watcher's own record, null where they cannot be read. ownerAsk: the repository's level, strict where not given. review: reads the review gate of an elevated or critical pull request of the watcher (poll.mts reviewGate), null where none holds it; read only once nothing else holds its merge, never for the fix of a red default branch. The watcher never resolves a
 // review thread itself. At bypass a pull request without needs-human never gets
 // it here: a safety stop gets one more follow-up, and what would go to the owner after it leaves the pull request open (no merge
 // while it holds), said once per head.
@@ -728,25 +730,6 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
     return open ? { action: 'wait', reason: `${waits}: ${open} review thread(s) open, it goes once they are resolved` } : { action: 'lift', reason: `${needsHuman} removed: the review threads left at ${from} are resolved, the checks are green and the head moved` };
   }
   if (owner) return { action: 'skip', reason: waits };
-  // An elevated or critical pull request of the watcher needs valid verdicts for its head (review): once its checks are green, a review
-  // follow-up gives them, and its findings start a fix follow-up, at most fixRounds of them.
-  const review = unready.length ? null : c.review?.() ?? null;
-  const gate = review?.standing;
-  if (review && gate && !gate.valid) {
-    const head = pr.headRefOid;
-    const findings = c.texts.filter((t) => t.kind === 'comment' && trustOf(t, c.trust) === 'person' && t.body.startsWith(`${FINDINGS} `)).slice(-1);
-    if (gate.failed) {
-      const fixes = c.texts.filter((t) => t.kind === 'comment' && trustOf(t, c.trust) !== null && t.body.startsWith(`${REVIEW_FIX} `)).length;
-      if (fixes >= review.fixRounds) {
-        const why = `${fixes} review fix follow-ups ran and the review still has Blocking or Important findings at ${head}`;
-        return bypass ? open(why) : { action: 'needs-human', reason: why, comment: `CedarLoom stops its review fixes here: ${why}. The risk class's \`fixRounds\` caps them. Push a fix and remove \`${needsHuman}\`: the next green head gets a review follow-up again. Or merge or close it yourself.` };
-      }
-      if (c.paused) return { action: 'wait', reason: `${PAUSED}, no fix follow-up for the review findings at ${head}` };
-      return { action: 'follow-up', n: fixes + 1, of: review.fixRounds, head, review: true, reasons: [`review findings at ${head}`], failed: [], texts: findings };
-    }
-    if (c.paused) return { action: 'wait', reason: `${PAUSED}, no review follow-up` };
-    return { action: 'review', reason: `no valid verdicts at ${head}: ${gate.recheck ? `a recheck of ${gate.recheck.files.join(', ')}` : 'a full review'}`, head, recheck: gate.recheck, findings };
-  }
   // At balanced, a default taken waits DEFAULT_HOLD for the owner to overrule it.
   const until = ask === 'balanced' ? Date.parse(taken?.at ?? '') + DEFAULT_HOLD : NaN;
   if (until > (c.now ?? Date.now())) return { action: 'wait', reason: `a default was taken, it merges after ${new Date(until).toISOString()} unless you overrule it` };
@@ -766,6 +749,38 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const covers = red && !!c.defaultHead?.failed?.length && c.defaultHead.failed.every(passes) && c.contains(pr);
   const fix = !red ? null : workerFix || adopted ? 'own' : covers ? 'checks' : null;
   if (red && !fix) return { action: 'wait', reason: `${c.defaultBranch} is red at ${c.defaultHead?.oid.slice(0, 7)}, only its fix merges` };
+  // An elevated or critical pull request of the watcher needs valid verdicts for its head (review), read once nothing else holds its
+  // merge; the fix of a red default branch merges without them. A review follow-up gives them, and its findings start a fix follow-up,
+  // at most fixRounds of them. Only the watcher's own comments count: the findings its review worker posted at this head, and its count
+  // comments, less those of workers that ended quickly (noTries).
+  const review = fix ? null : c.review?.() ?? null;
+  const gate = review?.standing;
+  if (review && gate && !gate.valid) {
+    const head = pr.headRefOid;
+    const own = (prefix: string) => c.texts.filter((t) => t.kind === 'comment' && isOwnAuthor(t.author, c.self, c.appBot) && t.body.startsWith(`${prefix} `));
+    const tried = (prefix: string) => {
+      const left = own(prefix);
+      for (const line of (c.noTries ?? []).filter((l) => l.startsWith(`${prefix} `)).slice(0, MAX_NO_TRIES)) {
+        const i = left.findIndex((t) => t.body.startsWith(`${line}\n`));
+        if (i >= 0) left.splice(i, 1);
+      }
+      return left;
+    };
+    const findingsAt = (at: string) => own(FINDINGS).filter((t) => t.body.startsWith(`${FINDINGS} ${at}:`)).slice(-1);
+    const findings = findingsAt(head);
+    const stop = (why: string): Decision => bypass ? open(why) : { action: 'needs-human', reason: why, comment: `CedarLoom stops its review follow-ups here: ${why}. Push a fix and remove \`${needsHuman}\`: the next green head gets a review follow-up again. Or merge or close it yourself.` };
+    if (gate.failed) {
+      const fixes = tried(REVIEW_FIX).length;
+      if (fixes >= review.fixRounds) return stop(`${fixes} review fix follow-ups ran, as the risk class's \`fixRounds\` allows, and the review still has Blocking or Important findings at ${head}`);
+      // A failed verdict without findings at this head (a build worker's last review, a review of an earlier head) leaves a fix worker
+      // nothing to fix: a review of this head posts them.
+      if (findings.length) return { action: 'follow-up', n: fixes + 1, of: review.fixRounds, head, review: true, reasons: [`review findings at ${head}`], failed: [], texts: findings };
+    }
+    // A review follow-up that ended without valid verdicts, or without the findings of its fail, gets one more try at the same head.
+    const tries = tried(REVIEW).filter((t) => t.body.startsWith(`${REVIEW} ${head}:`)).length;
+    if (tries >= REVIEW_TRIES) return stop(`${tries} review follow-ups ran at ${head} and left no valid verdicts`);
+    return { action: 'review', reason: `no valid verdicts at ${head}: ${gate.recheck ? `a recheck of ${gate.recheck.files.join(', ')}` : 'a full review'}`, head, recheck: gate.recheck, findings: gate.recheck ? findingsAt(gate.recheck.since) : [] };
+  }
   const passed = checks.length ? 'CI green' : 'no checks';
   return { action: 'merge', reason: fix ? `${passed}, the fix of red ${c.defaultBranch}` : passed, ...(fix ? { fix } : {}), ...(workerFix && covers && c.redHeads.includes(pr.headRefOid) ? { pass: true as const } : {}) };
 }

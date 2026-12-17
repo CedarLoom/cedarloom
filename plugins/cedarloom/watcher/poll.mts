@@ -5,10 +5,10 @@ import { join, sep } from 'node:path';
 import { type RegenerateSpec } from '../providers/session/plain.mts';
 import { DEV_CONFIGS } from '../providers/sandbox/container.mts';
 import { ALERT_KINDS, type AlertKind, type CiRun, type ComparedFile, type PullRequest, type RequiredReviewer, type SecurityAlert } from '../providers/repository/contract.mts';
-import { type Risk } from '../core/flow.mts';
+import { RISKS, type Risk } from '../core/flow.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { listRuns, type RunState } from '../core/journal.mts';
-import { freshness, standing, type Standing } from '../core/verdict.mts';
+import { freshness, ruleHashOf, standing, type Standing } from '../core/verdict.mts';
 import { budget, unguarded } from '../core/registry.mts';
 import { type Usage } from './account-usage.mts';
 import { checkStates } from './merge.mjs';
@@ -209,37 +209,42 @@ function mergeGrade(repo: string, pr: Pr, jobs: Job[], self: string, appBot?: st
   });
 }
 // The risk class of pr, a pull request of the watcher: critical where a critical build worker opened it, else its build job's level,
-// else the Risk line of that job's issue or of the pull request's body, else critical.
+// else the Risk line of that job's issue, else critical. Never the pull request's body, which its worker writes.
 function prRisk(repo: string, pr: Pr, jobs: Job[]): Risk {
   if (builtCritical(jobs, repo, pr)) return 'critical';
   const built = jobs.findLast((j) => !j.followUp && !j.regenerate && !j.schedule && j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
   if (built?.role?.risk) return built.role.risk;
-  const named = riskClass(built?.issue === undefined ? null : trackerOf(repo).issue(repo, built.issue)?.body ?? null) ?? riskClass(repositoryOf(repo).pullRequest(repo, pr.number).body);
+  const named = built?.issue === undefined ? undefined : riskClass(trackerOf(repo).issue(repo, built.issue)?.body ?? null);
   return (named?.toLowerCase() ?? 'critical') as Risk;
 }
 // The run journals, read once per poll.
 const runsRead = new WeakMap<Poll, RunState[]>();
 // The review gate of pr at risk (decide's review), null where risk is routine or its gates review nothing: the standing of its head by
-// the verdicts the runs of its repository and pull request or branch recorded (core/verdict.mts), judged in the clone against the tip
-// of its base. A head that moved since the list was read throws, and the pull request waits for the next poll.
+// the verdicts the runs of its pull request recorded (a run without one: of its branch) under the gates of risk or a higher class
+// (core/verdict.mts), judged in the clone against the tip of its base. A head that moved since the list was read throws, and the pull
+// request waits for the next poll. A recheck since a commit that is no ancestor of the head, as after a force push, takes a full review.
 // shortcut: the head's merge base comes from the clone, which workers share; take it from the repository provider once one offers it.
 function reviewGate(repo: string, clone: string, pr: Pr, cfg: Config, poll: Poll, risk: Risk): { standing: Standing; fixRounds: number } | null {
   const gate = cfg.flow.gates[risk];
   if (risk === 'routine' || gate.review === 0) return null;
   if (!runsRead.has(poll)) runsRead.set(poll, listRuns().runs);
-  const verdicts = (runsRead.get(poll) ?? []).filter((r) => r.repo?.toLowerCase() === repo.toLowerCase() && (r.pr === pr.number || r.branch === pr.headRefName)).flatMap((r) => r.verdicts);
+  const rules = new Set(RISKS.slice(RISKS.indexOf(risk)).map((r) => ruleHashOf(r, cfg.flow.gates[r])));
+  const verdicts = (runsRead.get(poll) ?? []).filter((r) => r.repo?.toLowerCase() === repo.toLowerCase() && (r.pr === null ? r.branch === pr.headRefName : r.pr === pr.number)).flatMap((r) => r.verdicts).filter((v) => rules.has(v.ruleHash));
+  if (!verdicts.length) return { standing: { valid: false, failed: false, recheck: null }, fixRounds: gate.fixRounds };
   if (!BRANCH.test(pr.baseRefName) || !BRANCH.test(pr.headRefName)) throw new Error('a branch has no plain name');
   const git = hookFreeGit(clone);
   git('fetch', '--quiet', 'origin', `+refs/heads/${pr.baseRefName}:refs/remotes/origin/${pr.baseRefName}`, `+refs/heads/${pr.headRefName}:refs/remotes/origin/${pr.headRefName}`);
   const tip = (branch: string) => git('rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`).trim();
   const head = tip(pr.headRefName);
-  if (head !== pr.headRefOid) throw new Error(`review gate: the head moved to ${head}`);
+  if (head !== pr.headRefOid) throw new NextPoll(`review gate: the head moved to ${head}, judged on the next poll`);
   const base = tip(pr.baseRefName);
   const at = { headSha: head, baseSha: git('merge-base', head, base).trim() };
   let links: [string, () => string][] | string | undefined;
   // Without the base's links every moved file counts as sensitive.
   const sensitive = (files: string[]) => { links ??= baseLinks(repo, base); return typeof links === 'string' ? files : sensitiveFiles(files, cfg.sensitivePaths, links); };
-  return { standing: standing(verdicts, { treeSha: git('rev-parse', `${head}^{tree}`).trim() }, gate.review, (v) => freshness(git, v, at, { recheckShare: cfg.flow.recheckShare, sensitive })), fixRounds: gate.fixRounds };
+  const found = standing(verdicts, { treeSha: git('rev-parse', `${head}^{tree}`).trim(), baseSha: at.baseSha }, gate.review, (v) => freshness(git, v, at, { recheckShare: cfg.flow.recheckShare, sensitive }));
+  const ancestor = (commit: string) => { try { git('merge-base', '--is-ancestor', commit, head); return true; } catch { return false; } };
+  return { standing: !found.valid && found.recheck && !ancestor(found.recheck.since) ? { ...found, recheck: null } : found, fixRounds: gate.fixRounds };
 }
 // d.signed: the rules of the base require signed commits; d.logs: the failed steps of the head's runs; d.facts: the config facts.
 function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }> & { signed: boolean; logs: StepLog[]; facts: string }, room: { candidate: Candidate | null; role: Role; usage?: Usage }, poll: Poll) {

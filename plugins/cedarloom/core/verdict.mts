@@ -149,34 +149,36 @@ function numstat(git: (...args: string[]) => string, plain: string[], base: stri
 
 // A verdict as the run journal holds it (core/journal.mts VerdictState): who gave it, on which tree and base, and when.
 // headSha: the commit the review ran on, which events recorded before it was kept lack.
-export type Recorded = { reviewer: string; verdict: Verdict['verdict']; treeSha: string; baseSha: string; headSha?: string | undefined; recordedAt: string };
+type Recorded = { reviewer: string; verdict: Verdict['verdict']; treeSha: string; baseSha: string; headSha?: string | undefined; recordedAt: string };
 // Where a pull request's head stands with its verdicts (standing): valid, else whether a verdict failed on it (failed: the findings
 // still hold at the head), and what review it needs: a recheck of files since a reviewed commit, or a full review (null).
 export type Standing = { valid: true } | { valid: false; failed: boolean; recheck: { since: string; files: string[] } | null };
 
-// The standing of head by the verdicts recorded for its pull request, need the distinct reviewers flow.gates.<risk>.review asks for, and
+// The standing of head (its tree and merge base) by the verdicts recorded for its pull request, need the distinct reviewers flow.gates.<risk>.review asks for, and
 // fresh the freshness of a verdict's tree for head (freshness). A reviewer's latest verdict counts, a void one left out: a pass is valid
 // when given on head's tree, when its tree carries, or when it asks for a recheck and a pass was given on head's tree since. A fail on
-// head's tree, or on a tree that carries, keeps its findings, and no other reviewer's pass outweighs them. A head without valid verdicts
+// head's tree, or on a tree that carries, keeps its findings; a fail on another tree holds until its reviewer passes, as only its own
+// recheck clears its findings. No other reviewer's pass outweighs a fail. A head without valid verdicts
 // takes a recheck where a reviewer's latest verdict with its commit asks for one, else a full review.
-export function standing(verdicts: Recorded[], head: { treeSha: string }, need: number, fresh: (v: Recorded) => Freshness): Standing {
+export function standing(verdicts: Recorded[], head: { treeSha: string; baseSha: string }, need: number, fresh: (v: Recorded) => Freshness): Standing {
   if (need <= 0) return { valid: true };
   const latest = new Map<string, Recorded>();
   for (const v of [...verdicts].filter((v) => v.verdict !== 'void').sort((a, b) => Date.parse(a.recordedAt) - Date.parse(b.recordedAt))) latest.set(v.reviewer, v);
   const asked = new Map<Recorded, Freshness>();
   const of = (v: Recorded): Freshness => {
-    if (v.treeSha === head.treeSha) return { result: 'carry' };
+    // The same tree on another base would undo the base's moves since.
+    if (v.treeSha === head.treeSha && v.baseSha === head.baseSha) return { result: 'carry' };
     if (!asked.has(v)) asked.set(v, fresh(v));
     return asked.get(v) as Freshness;
   };
-  const passedSince = (v: Recorded) => verdicts.some((p) => p.verdict === 'pass' && p.treeSha === head.treeSha && Date.parse(p.recordedAt) >= Date.parse(v.recordedAt));
+  const passedSince = (v: Recorded) => verdicts.some((p) => p.verdict === 'pass' && p.treeSha === head.treeSha && p.baseSha === head.baseSha && Date.parse(p.recordedAt) >= Date.parse(v.recordedAt));
   const failed = [...latest.values()].some((v) => v.verdict === 'fail' && of(v).result === 'carry');
   const valid = [...latest.values()].filter((v) => {
     if (v.verdict !== 'pass') return false;
     const f = of(v);
     return f.result === 'carry' || (f.result === 'recheck' && passedSince(v));
   });
-  if (!failed && valid.length >= need) return { valid: true };
+  if (!failed && valid.length >= need && ![...latest.values()].some((v) => v.verdict === 'fail')) return { valid: true };
   const recheck = [...latest.values()].filter((v) => v.headSha !== undefined).map((v) => ({ v, f: of(v) })).find(({ f }) => f.result === 'recheck');
   return { valid: false, failed, recheck: recheck?.f.result === 'recheck' && recheck.v.headSha ? { since: recheck.v.headSha, files: recheck.f.files } : null };
 }

@@ -133,7 +133,7 @@ test('verdict: standing: a pass holds on its tree, carried or rechecked; a carri
   const v = (reviewer, verdict, treeSha, at, headSha = 'c'.repeat(40)) => ({ reviewer, verdict, treeSha, baseSha: 'b'.repeat(40), headSha, recordedAt: `2026-12-01T1${at}:00:00.000Z` });
   // t1 carries to the head, t2 asks for a recheck of x.ts.
   const fresh = ({ treeSha }) => (treeSha === t1 ? { result: 'carry' } : { result: 'recheck', files: ['x.ts'] });
-  const at = { treeSha: head };
+  const at = { treeSha: head, baseSha: 'b'.repeat(40) };
   assert.deepEqual(standing([v('a', 'pass', head, 1)], at, 1, fresh), { valid: true });
   assert.deepEqual(standing([v('a', 'pass', t1, 1)], at, 1, fresh), { valid: true });
   assert.deepEqual(standing([v('a', 'pass', t2, 1)], at, 1, fresh), { valid: false, failed: false, recheck: { since: 'c'.repeat(40), files: ['x.ts'] } });
@@ -143,8 +143,13 @@ test('verdict: standing: a pass holds on its tree, carried or rechecked; a carri
   assert.equal(standing([v('a', 'pass', head, 1), v('a', 'fail', head, 2)], at, 1, fresh).valid, false);
   // A carried fail outweighs another reviewer's pass.
   assert.deepEqual(standing([v('a', 'pass', head, 1), v('b', 'fail', t1, 2)], at, 1, fresh), { valid: false, failed: true, recheck: null });
+  // A fail on a tree that asks for a recheck holds until its own reviewer passes: another's pass on the head does not clear it.
+  assert.deepEqual(standing([v('a', 'fail', t2, 1), v('b', 'pass', head, 2)], at, 1, fresh), { valid: false, failed: false, recheck: { since: 'c'.repeat(40), files: ['x.ts'] } });
+  assert.deepEqual(standing([v('a', 'fail', t2, 1), v('b', 'pass', head, 2), v('a', 'pass', head, 3)], at, 1, fresh), { valid: true });
   // A verdict without its commit cannot ask for a recheck; no verdicts at all ask for a full review.
   assert.deepEqual(standing([{ ...v('a', 'pass', t2, 1), headSha: undefined }], at, 1, fresh), { valid: false, failed: false, recheck: null });
   assert.deepEqual(standing([], at, 1, fresh), { valid: false, failed: false, recheck: null });
   assert.deepEqual(standing([], at, 0, fresh), { valid: true });
+  // The head's own tree on a moved base is judged by its freshness.
+  assert.equal(standing([v('a', 'pass', head, 1)], { treeSha: head, baseSha: 'd'.repeat(40) }, 1, fresh).valid, false);
 });
