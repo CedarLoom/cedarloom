@@ -28,11 +28,10 @@ function runs(step: FlowStep, gate: Gate): boolean {
   return true;
 }
 
-// The plan of template for a run of risk under the config's flow. A template only tightens the config's gates and follow-up cap.
+// The plan of template for a run of risk under the config's flow. A template only tightens the config's gates (effectiveGateFor refuses
+// a looser one) and follow-up cap.
 export function compileFlow(template: FlowTemplate, flow: Flow, risk: Risk): FlowPlan {
-  const tightened = effectiveGateFor(template, risk, flow, true);
-  // Routine and elevated fix rounds stay the config's, as looser() in core/flow.mts keeps them from a project layer.
-  const own = risk === 'critical' ? tightened : { ...tightened, fixRounds: flow.gates[risk].fixRounds };
+  const own = effectiveGateFor(template, risk, flow);
   const gate: Gate = own.review === 0 ? { ...own, fixRounds: 0, recheck: 'never', securityReview: false } : own;
   const byId = new Map(template.steps.map((s) => [s.id, fixAt(s, gate.recheck)]));
   // The step a transition to id lands on: id itself when it runs, else where it passes the run on.
