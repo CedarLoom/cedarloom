@@ -3,6 +3,24 @@
   "info": { "title": "cedarloom-app", "version": "0.0.0" },
   "components": {
     "schemas": {
+      "JsonValueInput": {
+        "anyOf": [
+          { "type": "string" },
+          { "type": "number" },
+          { "type": "boolean" },
+          { "type": "null" },
+          { "type": "array", "items": { "$ref": "#/components/schemas/JsonValueInput" } },
+          {
+            "type": "object",
+            "propertyNames": { "type": "string", "not": { "const": "__proto__" } },
+            "additionalProperties": { "$ref": "#/components/schemas/JsonValueInput" },
+            "not": {
+              "required": ["constructor"],
+              "properties": { "constructor": { "type": "object", "required": ["prototype"] } }
+            }
+          }
+        ]
+      },
       "DoctorResultInput": {
         "type": "object",
         "properties": {
@@ -266,8 +284,8 @@
                             "type": "object",
                             "properties": {
                               "pointer": { "type": "string", "format": "starts_with", "pattern": "^\\/.*" },
-                              "value": {},
-                              "before": {}
+                              "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] },
+                              "before": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
                             },
                             "required": ["pointer", "value"],
                             "additionalProperties": false
@@ -298,8 +316,8 @@
                             "type": "object",
                             "properties": {
                               "pointer": { "type": "string", "format": "starts_with", "pattern": "^\\/.*" },
-                              "value": {},
-                              "before": {}
+                              "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] },
+                              "before": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
                             },
                             "required": ["pointer", "value"],
                             "additionalProperties": false
@@ -330,8 +348,8 @@
                             "type": "object",
                             "properties": {
                               "pointer": { "type": "string", "format": "starts_with", "pattern": "^\\/.*" },
-                              "value": {},
-                              "before": {}
+                              "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] },
+                              "before": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
                             },
                             "required": ["pointer", "value"],
                             "additionalProperties": false
@@ -1407,8 +1425,8 @@
               "properties": {
                 "agent": { "type": "string" },
                 "key": { "type": "string" },
-                "suggested": {},
-                "actual": {},
+                "suggested": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] },
+                "actual": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] },
                 "state": { "type": "string", "enum": ["match", "differs", "missing"] },
                 "fix": { "type": "string" },
                 "set": {
@@ -1416,7 +1434,7 @@
                   "properties": {
                     "scope": { "type": "string", "enum": ["user", "local", "project"] },
                     "key": { "type": "string", "minLength": 1 },
-                    "value": {}
+                    "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
                   },
                   "required": ["scope", "key", "value"]
                 }
@@ -4638,7 +4656,11 @@
           "schema": { "$ref": "#/components/schemas/__shared/$defs/schema0" },
           "values": {
             "type": "object",
-            "properties": { "user": {}, "local": {}, "project": {} },
+            "properties": {
+              "user": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] },
+              "local": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] },
+              "project": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
+            },
             "required": ["user", "local", "project"],
             "additionalProperties": false
           },
@@ -4677,7 +4699,7 @@
             }
           },
           "scope": { "type": "string", "enum": ["user", "local", "project"] },
-          "value": {}
+          "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
         },
         "required": ["path", "scope", "value"],
         "additionalProperties": false
@@ -5497,7 +5519,7 @@
                   "description": { "type": "string" },
                   "view": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
                   "row": { "type": "string" },
-                  "input": {}
+                  "input": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
                 },
                 "required": ["name", "description"]
               }
@@ -5509,8 +5531,8 @@
                 "properties": {
                   "name": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
                   "description": { "type": "string" },
-                  "schema": {},
-                  "value": {}
+                  "schema": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] },
+                  "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
                 },
                 "required": ["name", "description", "schema"]
               }
@@ -5649,14 +5671,14 @@
         "properties": {
           "confirm": { "type": "boolean", "const": true },
           "row": { "type": ["string", "number"] },
-          "input": {}
+          "input": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
         },
         "required": ["confirm"],
         "additionalProperties": false
       },
       "ExtensionSettingSetInput": {
         "type": "object",
-        "properties": { "value": {} },
+        "properties": { "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] } },
         "required": ["value"],
         "additionalProperties": false
       },
@@ -5726,48 +5748,34 @@
       "__shared": {
         "$defs": {
           "schema0": {
-            "anyOf": [
-              { "type": "string" },
-              { "type": "number" },
-              { "type": "boolean" },
-              { "type": "null" },
-              { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema0" } },
-              {
-                "type": "object",
-                "propertyNames": { "type": "string" },
-                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema0" }
-              }
-            ]
-          },
-          "schema1": {
             "type": "object",
             "properties": {
               "type": { "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }] },
-              "enum": { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema0" } },
+              "enum": { "type": "array", "items": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] } },
               "properties": {
                 "type": "object",
                 "propertyNames": { "type": "string" },
-                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema1" }
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema0" }
               },
               "patternProperties": {
                 "type": "object",
                 "propertyNames": { "type": "string" },
-                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema1" }
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema0" }
               },
-              "items": { "$ref": "#/components/schemas/__shared/$defs/schema1" },
-              "default": { "$ref": "#/components/schemas/__shared/$defs/schema0" },
+              "items": { "$ref": "#/components/schemas/__shared/$defs/schema0" },
+              "default": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] },
               "description": { "type": "string" },
-              "oneOf": { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema1" } },
-              "anyOf": { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema1" } },
+              "oneOf": { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema0" } },
+              "anyOf": { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema0" } },
               "$ref": { "type": "string" },
               "$defs": {
                 "type": "object",
                 "propertyNames": { "type": "string" },
-                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema1" }
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema0" }
               },
               "x-scopes": { "type": "array", "items": { "type": "string", "enum": ["user", "local", "project"] } },
               "x-effect": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
-              "x-project": { "$ref": "#/components/schemas/__shared/$defs/schema1" },
+              "x-project": { "$ref": "#/components/schemas/__shared/$defs/schema0" },
               "x-on-only": { "type": "boolean" },
               "minimum": { "type": "number" },
               "maximum": { "type": "number" },
@@ -5776,35 +5784,39 @@
             },
             "additionalProperties": false
           },
-          "schema2": {
+          "schema1": {
             "anyOf": [
               { "type": "string" },
               { "type": "number" },
               { "type": "boolean" },
               { "type": "null" },
-              { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema2" } },
+              { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema1" } },
               {
                 "type": "object",
                 "propertyNames": { "type": "string" },
-                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema2" }
-              }
-            ]
-          },
-          "schema3": {
-            "anyOf": [
-              { "type": "string" },
-              { "type": "number" },
-              { "type": "boolean" },
-              { "type": "null" },
-              { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema3" } },
-              {
-                "type": "object",
-                "propertyNames": { "type": "string", "not": { "const": "__proto__" } },
-                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema3" }
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema1" }
               }
             ]
           }
         }
+      },
+      "JsonValue": {
+        "anyOf": [
+          { "type": "string" },
+          { "type": "number" },
+          { "type": "boolean" },
+          { "type": "null" },
+          { "type": "array", "items": { "$ref": "#/components/schemas/JsonValue" } },
+          {
+            "type": "object",
+            "propertyNames": { "type": "string", "not": { "const": "__proto__" } },
+            "additionalProperties": { "$ref": "#/components/schemas/JsonValue" },
+            "not": {
+              "required": ["constructor"],
+              "properties": { "constructor": { "type": "object", "required": ["prototype"] } }
+            }
+          }
+        ]
       },
       "DoctorResult": {
         "type": "object",
@@ -6069,8 +6081,8 @@
                             "type": "object",
                             "properties": {
                               "pointer": { "type": "string", "format": "starts_with", "pattern": "^\\/.*" },
-                              "value": { "$ref": "#/components/schemas/__shared/$defs/schema0" },
-                              "before": { "$ref": "#/components/schemas/__shared/$defs/schema0" }
+                              "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] },
+                              "before": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] }
                             },
                             "required": ["pointer", "value"],
                             "additionalProperties": false
@@ -6101,8 +6113,8 @@
                             "type": "object",
                             "properties": {
                               "pointer": { "type": "string", "format": "starts_with", "pattern": "^\\/.*" },
-                              "value": { "$ref": "#/components/schemas/__shared/$defs/schema0" },
-                              "before": { "$ref": "#/components/schemas/__shared/$defs/schema0" }
+                              "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] },
+                              "before": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] }
                             },
                             "required": ["pointer", "value"],
                             "additionalProperties": false
@@ -6133,8 +6145,8 @@
                             "type": "object",
                             "properties": {
                               "pointer": { "type": "string", "format": "starts_with", "pattern": "^\\/.*" },
-                              "value": { "$ref": "#/components/schemas/__shared/$defs/schema0" },
-                              "before": { "$ref": "#/components/schemas/__shared/$defs/schema0" }
+                              "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] },
+                              "before": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] }
                             },
                             "required": ["pointer", "value"],
                             "additionalProperties": false
@@ -7210,8 +7222,8 @@
               "properties": {
                 "agent": { "type": "string" },
                 "key": { "type": "string" },
-                "suggested": { "$ref": "#/components/schemas/__shared/$defs/schema0" },
-                "actual": { "$ref": "#/components/schemas/__shared/$defs/schema0" },
+                "suggested": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] },
+                "actual": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] },
                 "state": { "type": "string", "enum": ["match", "differs", "missing"] },
                 "fix": { "type": "string" },
                 "set": {
@@ -7219,7 +7231,7 @@
                   "properties": {
                     "scope": { "type": "string", "enum": ["user", "local", "project"] },
                     "key": { "type": "string", "minLength": 1 },
-                    "value": { "$ref": "#/components/schemas/__shared/$defs/schema0" }
+                    "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] }
                   },
                   "required": ["scope", "key", "value"],
                   "additionalProperties": false
@@ -10548,24 +10560,24 @@
       "SettingsRead": {
         "type": "object",
         "properties": {
-          "schema": { "$ref": "#/components/schemas/__shared/$defs/schema1" },
+          "schema": { "$ref": "#/components/schemas/__shared/$defs/schema0" },
           "values": {
             "type": "object",
             "properties": {
               "user": {
                 "type": "object",
                 "propertyNames": { "type": "string" },
-                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema2" }
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema1" }
               },
               "local": {
                 "type": "object",
                 "propertyNames": { "type": "string" },
-                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema2" }
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema1" }
               },
               "project": {
                 "type": "object",
                 "propertyNames": { "type": "string" },
-                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema2" }
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema1" }
               }
             },
             "required": ["user", "local", "project"],
@@ -10606,7 +10618,7 @@
             }
           },
           "scope": { "type": "string", "enum": ["user", "local", "project"] },
-          "value": { "$ref": "#/components/schemas/__shared/$defs/schema3" }
+          "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] }
         },
         "required": ["path", "scope", "value"],
         "additionalProperties": false
@@ -11460,7 +11472,7 @@
                   "description": { "type": "string" },
                   "view": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
                   "row": { "type": "string" },
-                  "input": { "$ref": "#/components/schemas/__shared/$defs/schema0" }
+                  "input": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] }
                 },
                 "required": ["name", "description"],
                 "additionalProperties": false
@@ -11473,8 +11485,8 @@
                 "properties": {
                   "name": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
                   "description": { "type": "string" },
-                  "schema": { "$ref": "#/components/schemas/__shared/$defs/schema0" },
-                  "value": { "$ref": "#/components/schemas/__shared/$defs/schema0" }
+                  "schema": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] },
+                  "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] }
                 },
                 "required": ["name", "description", "schema"],
                 "additionalProperties": false
@@ -11616,14 +11628,14 @@
         "properties": {
           "confirm": { "type": "boolean", "const": true },
           "row": { "type": ["string", "number"] },
-          "input": { "$ref": "#/components/schemas/__shared/$defs/schema0" }
+          "input": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] }
         },
         "required": ["confirm"],
         "additionalProperties": false
       },
       "ExtensionSettingSet": {
         "type": "object",
-        "properties": { "value": { "$ref": "#/components/schemas/__shared/$defs/schema3" } },
+        "properties": { "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] } },
         "required": ["value"],
         "additionalProperties": false
       },

@@ -173,7 +173,7 @@
       }
     },
     {
-      "files": ["packages/ui/e2e/**", "packages/ui/*.config.ts"],
+      "files": ["packages/ui/e2e/**", "packages/ui/scripts/**", "packages/ui/*.config.ts"],
       "rules": {
         "no-restricted-imports": [
           "error",

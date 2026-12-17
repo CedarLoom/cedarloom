@@ -109,18 +109,8 @@ const SettingPath = z
 // The most characters a value takes as JSON, far below the length of a command line argument.
 export const VALUE_MAX = 8192;
 
-// A JSON value as the API document describes it: the server's JSON parser refuses a "__proto__" member, so the schema names
-// that limit; JsonValue refuses it in the value itself.
-const MemberName = z
-  .string()
-  .refine((name) => name !== '__proto__')
-  .meta({ not: { const: '__proto__' } });
-const SettingJson: z.ZodType<JsonValue, JsonValue> = z.lazy(() =>
-  z.union([z.string(), z.number(), z.boolean(), z.null(), z.array(SettingJson), z.record(MemberName, SettingJson)]),
-);
-
 /** Sets a setting in a config scope, or removes it with null. */
-export const SettingSet = z.strictObject({ path: SettingPath, scope: ConfigScope, value: JsonValue.pipe(SettingJson) });
+export const SettingSet = z.strictObject({ path: SettingPath, scope: ConfigScope, value: JsonValue });
 export type SettingSet = z.infer<typeof SettingSet>;
 
 // The watcher reads these as secrets and config show never prints them: the view shows only whether a scope sets them.

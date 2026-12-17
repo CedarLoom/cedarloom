@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { canonicalHash, canonicalJson, JsonValue } from './canonical-json.ts';
 
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
@@ -71,5 +72,24 @@ describe('JsonValue', () => {
 
   it('accepts nested objects and arrays without a "__proto__" member', () => {
     expect(JsonValue.safeParse({ a: [{ x: 1 }] }).success).toBe(true);
+  });
+
+  it("names the server's JSON parser limits in its schema", () => {
+    expect(z.toJSONSchema(JsonValue, { io: 'input' })).toMatchObject({
+      $defs: {
+        JsonValue: {
+          anyOf: expect.arrayContaining([
+            expect.objectContaining({
+              type: 'object',
+              propertyNames: { type: 'string', not: { const: '__proto__' } },
+              not: {
+                required: ['constructor'],
+                properties: { constructor: { type: 'object', required: ['prototype'] } },
+              },
+            }),
+          ]),
+        },
+      },
+    });
   });
 });

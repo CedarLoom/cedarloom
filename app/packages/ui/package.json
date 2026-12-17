@@ -11,7 +11,7 @@
     "build": "vite build",
     "typecheck": "tsc && tsc --project tsconfig.node.json",
     "messages": "node ../core/scripts/compile-messages.ts && biome format --write src/messages",
-    "client": "openapi-typescript ../app/openapi.json --output src/openapi.d.ts && biome format --write src/openapi.d.ts",
+    "client": "node scripts/client.ts && biome format --write src/openapi.d.ts",
     "e2e": "playwright test"
   },
   "dependencies": {
