@@ -222,6 +222,15 @@ test('config: reviewer room: on equal room a graded review goes to the other ven
   assert.equal(picked('frontier', { claude: 40, codex: 40, antigravity: 40 }), 'codex gpt-6.2-sol');
 });
 
+test('config: reviewer room: an Antigravity session reviews on the frontier model of its agy usage group with more room', () => {
+  const { models, grades } = resolveConfig(setup({ user: { agents: ['claude', 'antigravity'] } }));
+  const window = (pct) => ({ pct, resetsAt: null });
+  const account = (agent, five, models) => ({ agent, id: agent, active: true, disabled: false, status: 'ok', age: 0, five, seven: null, models });
+  // Gemini's 5-hour window is spent, Claude and GPT models' has 90 left, and the Claude Code account 40.
+  const read = (agents) => agents.map((agent) => ({ agent, reader: 'test', state: 'read', accounts: [agent === 'claude' ? account('claude', window(60), {}) : account('antigravity', null, { 'gemini-4-neon-high': { five: window(100), seven: null }, 'claude-opus-5-5-high': { five: window(10), seven: null } })] }));
+  assert.equal(pickReviewer(models.review[0], 'antigravity', grades, read).model, 'claude-opus-5-5-high');
+});
+
 test('config: reviewer order: a candidate list keeps its order whatever the room', () => {
   assert.equal(picked([[candidate('claude', 'opus', 'high'), candidate('codex', 'gpt-x', 'high')]], { claude: 5, codex: 90, antigravity: 90 }), 'claude opus');
 });

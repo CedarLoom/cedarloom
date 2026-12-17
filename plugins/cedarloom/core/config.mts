@@ -1836,10 +1836,10 @@ export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 
   // The routes of every open model of the grade table, found in one search for all roles at their first use.
   let found: Record<string, string | null> | undefined;
   const routed: Routes = () => (found ??= routes([...new Set(GRADES.flatMap((g) => (result.grades.opencode?.[g] ?? []).map((r) => r.model)))]));
-  // A role's model on agent, without reading usage: a grade's rows there (rowsOn), else a list's first candidate there.
+  // A role's model on agent, without reading usage: a grade's first row there (rowsOn), else a list's first candidate there.
   const onAgent = (r: Role) => {
-    const found = r.grade === undefined ? r.candidates.filter((c) => c.agent === agent).slice(0, 1) : rowsOn(result.grades, agent, r.grade, routed);
-    return found.length ? found.map(modelOf).join(' or ') : fallback;
+    const [c] = r.grade === undefined ? r.candidates.filter((c) => c.agent === agent) : rowsOn(result.grades, agent, r.grade, routed);
+    return c ? modelOf(c) : fallback;
   };
   const readings = new Map<string, AgentUsage>();
   let unread = false;
