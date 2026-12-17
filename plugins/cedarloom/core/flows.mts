@@ -1,7 +1,8 @@
 // Where flow templates live (docs/decisions/0013-flow-templates-and-run-journal.md), and `cedarloom flow` on them through core/flow.mts.
 // Builtin templates: the workflow skill's assets/flows/<name>.flow.json, id builtin/<name>. User templates: <user folder>/flows/<id>.flow.json
 // ($XDG_CONFIG_HOME/cedarloom/flows). Project templates: <repository top>/.cedarloom/flows/<id>.flow.json. An id in both the project and
-// the user folder is the project's. A project template is checked tighten-only against the user and local config's flow.gates.
+// the user folder is the project's. A template may only tighten flow.gates: a user template the user config's, a project template the
+// user, local and project config's, and a project template is checked tighten-only in the rest too.
 // Usage: node core/flows.mts list [--json]
 //        node core/flows.mts show <id> [--json]
 //        node core/flows.mts validate <file> [--scope user|project] [--json]
@@ -69,10 +70,11 @@ function templateFiles(w: Where): Found[] {
   });
 }
 
-// The user and local config's flow, the floor a project template may only tighten.
-const floorOf = (w: Where): Flow => resolveConfig({ project: w.project ?? '.', skipProject: true, env: w.env }).flow;
+// The flow a template of layer is held to, as a run takes it: the user config's for a user template, read without a repository, and
+// the user, local and project config's for a project template.
+const floorOf = (layer: FlowLayer, w: Where): Flow => resolveConfig(layer === 'project' ? { project: w.project ?? '.', env: w.env } : { project: null, skipProject: true, env: w.env }).flow;
 // A project template runs at the watcher's points, so it is held to their rule too: no command beyond a watcher-safe script.
-const checks = (layer: FlowLayer, w: Where) => ({ layer, ...(layer === 'project' ? { baseFloor: floorOf(w), watcherContext: true } : {}) });
+const checks = (layer: FlowLayer, w: Where) => ({ layer, ...(layer === 'builtin' ? {} : { baseFloor: floorOf(layer, w) }), ...(layer === 'project' ? { watcherContext: true } : {}) });
 
 // A template file loaded and checked for its layer; its id must be the one its file name gives. A builtin one is the plugin's install,
 // trusted as the plugin is: its folder may belong to another account (a system-wide install), which the folder checks would refuse.
