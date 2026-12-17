@@ -9,9 +9,11 @@ import {
   BenchScope,
   BenchSuiteName,
   type BenchSuites,
+  Capabilities,
   type CliCompat,
   cliCompat,
   type CommandOutput,
+  contractName,
   extractCliVersion,
   type OwnerAskBypass,
   type CapChange,
@@ -101,7 +103,7 @@ import {
   withoutSecrets,
 } from '@cedarloom/core';
 import { z } from 'zod';
-import { type Exec, stoppedEarly } from './command-runner.ts';
+import { type Exec, type Executed, stoppedEarly } from './command-runner.ts';
 import type { ConfigFileRead } from './config-file.ts';
 import type { Opened } from './store.ts';
 
@@ -161,11 +163,22 @@ const document = async <T>(
   if (done.exitCode !== 0) return failed(command, args, done);
   const line = [command, ...args].join(' ');
   if (json === undefined) return { ok: false, refusal: { code: 'command.unreadable', params: { command: line } } };
-  // JSON of another shape: the first field the schema refuses, and the command's version, so the owner can tell which side is older.
+  // JSON of another shape: the first field the schema refuses, and what printed it.
   const field = ['$', ...(parsed.error.issues[0]?.path ?? [])].join('.');
-  const asked = await exec(command, ['--version']);
-  const version = asked !== null && asked.exitCode === 0 ? extractCliVersion(asked.stdout) : null;
-  return { ok: false, refusal: { code: 'command.shape', params: { command: line, program: command, field, version } } };
+  const params = { command: line, program: command, field, ...(await printedBy(exec, command)) };
+  return { ok: false, refusal: { code: 'command.shape', params } };
+};
+
+// The version of a command that printed a document of another shape, so the owner can tell which side is older; for cedarloom
+// also its JSON contract (`major.minor`, null for none), which tells whether the app reads it.
+const printedBy = async (exec: Exec, command: Command): Promise<Record<string, string | null>> => {
+  if (command !== 'cedarloom') {
+    const asked = await exec(command, ['--version']);
+    return { version: asked !== null && asked.exitCode === 0 ? extractCliVersion(asked.stdout) : null };
+  }
+  const asked = await capabilities(exec);
+  if (typeof asked === 'string') return { version: null };
+  return { version: asked.version, contract: asked.contract === undefined ? null : contractName(asked.contract) };
 };
 
 // The document of a command that prints a whole one only with exit code 0.
@@ -1008,19 +1021,34 @@ export const watcherCommand = (
   command: readonly ['poll'] | readonly ['pause' | 'resume', string],
 ): Promise<Opened<string>> => printed(exec, 'cedarloom', command);
 
-/** Compares the installed `cedarloom` CLI version against the range this app reads. */
-export const cliCompatibility = async (exec: Exec, app: string): Promise<CliCompat> => {
-  let asked;
+// What cedarloom answered to `args`, null when it is not installed, `stopped` when the runner stopped it.
+const askCedarloom = async (exec: Exec, args: readonly string[]): Promise<Executed | null | 'stopped'> => {
   try {
-    asked = await exec('cedarloom', ['--version']);
+    return await exec('cedarloom', args);
   } catch (error) {
-    // A read the runner stopped, as of a hung CLI, tells no version, like a failed one, so the app still starts.
+    // A read the runner stopped, as of a hung CLI, tells nothing, like a failed one, so the app still starts.
     if (!stoppedEarly(error)) throw error;
-    return cliCompat('', app);
+    return 'stopped';
   }
-  if (asked === null) return cliCompat(null, app);
-  const version = asked.exitCode === 0 ? (extractCliVersion(asked.stdout) ?? '') : '';
-  return cliCompat(version, app);
+};
+
+// What `cedarloom capabilities --json` printed: `missing` when cedarloom is not installed, `unknown` when its answer is unreadable.
+// A command that refuses it (one before `capabilities`, or without its plugin) prints no contract and still tells its version.
+const capabilities = async (exec: Exec): Promise<Capabilities | 'missing' | 'unknown'> => {
+  const asked = await askCedarloom(exec, ['capabilities', '--json']);
+  if (asked === null) return 'missing';
+  if (asked === 'stopped') return 'unknown';
+  const parsed = Capabilities.safeParse(asked.exitCode === 0 ? parsedJson(asked.stdout) : undefined);
+  if (parsed.success) return parsed.data;
+  if (asked.exitCode === 0) return 'unknown';
+  const told = await askCedarloom(exec, ['--version']);
+  const version = told === null || told === 'stopped' || told.exitCode !== 0 ? null : extractCliVersion(told.stdout);
+  return version === null ? 'unknown' : { version };
+};
+
+/** Compares the JSON contract the installed `cedarloom` prints with the one this app reads. */
+export const cliCompatibility = async (exec: Exec, app: string): Promise<CliCompat> => {
+  return cliCompat(await capabilities(exec), app);
 };
 
 /** Runs `cedarloom update`, updating the plugin and CLI and restarting a running watcher. */

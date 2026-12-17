@@ -29,7 +29,7 @@ const STATUS: Partial<Record<Code, number>> = {
   'setting.size': 409,
 };
 
-/** The replies of the routes over the cedarloom command; a shape refusal is classified against the app's CLI range. */
+/** The replies of the routes over the cedarloom command; a shape refusal is classified by the command's JSON contract. */
 export const replies = (version: string) => {
   const named = (refusal: Refusal): Refusal => classifyShapeRefusal(refusal, version);
   const refuse = (reply: FastifyReply, refusal: Refusal): FastifyReply =>

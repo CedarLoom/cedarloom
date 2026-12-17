@@ -139,10 +139,12 @@ export {
   APP_ISSUES_URL,
   APP_RELEASES_URL,
   APP_REPO_URL,
+  Capabilities,
   CliCompat,
   classifyShapeRefusal,
   cliCompat,
   compatRefusal,
+  contractName,
   extractCliVersion,
 } from './cli-compat.ts';
 export { Code, Finding, Params, Refusal } from './finding.ts';

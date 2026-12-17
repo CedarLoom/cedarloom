@@ -458,6 +458,23 @@ describe('the projects read', () => {
   });
 });
 
+describe('a document of another shape', () => {
+  it('refuses a document of another shape with the first field it cannot read, the command version and its contract', async () => {
+    const { exec } = fake({
+      'cedarloom config compare': printed('{"rows": [{"agent": "codex"}]}'),
+      'cedarloom capabilities --json': printed('{"version": "0.48.0", "contract": {"major": 1, "minor": 2}}'),
+    });
+    const params = {
+      command: 'cedarloom config compare',
+      program: 'cedarloom',
+      field: '$.rows.0.key',
+      version: '0.48.0',
+      contract: '1.2',
+    };
+    expect(await configCompare(exec)).toEqual({ ok: false, refusal: { code: 'command.shape', params } });
+  });
+});
+
 describe('the refusals', () => {
   it('names a command that is not installed', async () => {
     const { exec } = fake({ 'cedarloom config compare': null });
@@ -473,20 +490,6 @@ describe('the refusals', () => {
       ok: false,
       refusal: { code: 'command.failed', params: { command: 'cedarloom todo --json', exitCode: 1, message: null } },
     });
-  });
-
-  it('refuses a document of another shape with the first field it cannot read and the command version', async () => {
-    const { exec } = fake({
-      'cedarloom config compare': printed('{"rows": [{"agent": "codex"}]}'),
-      'cedarloom --version': printed('0.36.0\n'),
-    });
-    const params = {
-      command: 'cedarloom config compare',
-      program: 'cedarloom',
-      field: '$.rows.0.key',
-      version: '0.36.0',
-    };
-    expect(await configCompare(exec)).toEqual({ ok: false, refusal: { code: 'command.shape', params } });
   });
 
   it('refuses output that is no JSON', async () => {
@@ -1425,41 +1428,48 @@ const stoppedRun: Exec = async () => {
   throw Object.assign(new Error('killed'), { signal: 'SIGTERM' });
 };
 
+// The compatibility the app finds when `cedarloom capabilities --json` gives `said`, and `--version` gives `told`.
+const compatOf = (said: Executed | null, told?: Executed) =>
+  cliCompatibility(
+    fake({ 'cedarloom capabilities --json': said, 'cedarloom --version': told ?? printed('', 1) }).exec,
+    '0.12.0',
+  );
+
 describe('cli compatibility use cases', () => {
-  it('cli compat cli too old: reads --version and runs cedarloom update', async () => {
+  it('cli compat contract too old: reads capabilities --json and runs cedarloom update', async () => {
     const { exec, ran } = fake({
-      'cedarloom --version': printed('0.46.0\n'),
+      'cedarloom capabilities --json': printed('{"version": "0.46.0", "features": {}}'),
       'cedarloom update': printed('updated to 0.47.0\n'),
     });
     expect(await cliCompatibility(exec, '0.12.0')).toEqual({
       status: 'cli-too-old',
-      installed: '0.46.0',
-      required: '>=0.47.0 <0.48.0',
-      minCli: '0.47.0',
+      version: '0.46.0',
+      contract: null,
+      required: '1.1',
       app: '0.12.0',
-      neededApp: null,
     });
     expect(await cliUpdate(exec)).toEqual({ ok: true, value: 'updated to 0.47.0\n' });
-    expect(ran).toEqual(['cedarloom --version', 'cedarloom update']);
+    expect(ran).toEqual(['cedarloom capabilities --json', 'cedarloom update']);
   });
 
-  it('cli compat app too old: reports missing, unknown and newer installed CLI versions', async () => {
-    expect(await cliCompatibility(fake({ 'cedarloom --version': null }).exec, '0.12.0')).toMatchObject({
-      status: 'missing',
-      installed: null,
-    });
-    expect(await cliCompatibility(fake({ 'cedarloom --version': printed('', 1) }).exec, '0.12.0')).toMatchObject({
-      status: 'unknown',
-      installed: null,
-    });
-    expect(await cliCompatibility(stoppedRun, '0.12.0')).toMatchObject({ status: 'unknown', installed: null });
-    expect(await cliCompatibility(fake({ 'cedarloom --version': printed('0.48.0\n') }).exec, '0.12.0')).toEqual({
-      status: 'app-too-old',
-      installed: '0.48.0',
-      required: '>=0.47.0 <0.48.0',
-      minCli: '0.47.0',
+  it('cli compat contract app too old: reports missing, unknown and a newer contract major', async () => {
+    expect(await compatOf(null)).toMatchObject({ status: 'missing', contract: null });
+    expect(await compatOf(printed('', 1))).toMatchObject({ status: 'unknown', contract: null });
+    expect(await compatOf(printed('', 2), printed('0.41.0\n'))).toEqual({
+      status: 'cli-too-old',
+      version: '0.41.0',
+      contract: null,
+      required: '1.1',
       app: '0.12.0',
-      neededApp: '0.13.0',
+    });
+    expect(await compatOf(printed('not json'))).toMatchObject({ status: 'unknown', contract: null });
+    expect(await cliCompatibility(stoppedRun, '0.12.0')).toMatchObject({ status: 'unknown', contract: null });
+    expect(await compatOf(printed('{"version": "1.0.0", "contract": {"major": 2, "minor": 0}}'))).toEqual({
+      status: 'app-too-old',
+      version: '1.0.0',
+      contract: '2.0',
+      required: '1.1',
+      app: '0.12.0',
     });
   });
 });
@@ -1832,7 +1842,7 @@ describe('the local proposals', () => {
   it('proposal file: an issue URL that is not https is refused', async () => {
     const { exec } = fake({
       [FILE]: printed(filed('javascript:alert(1)')),
-      'cedarloom --version': printed('0.47.0\n'),
+      'cedarloom capabilities --json': printed('{"version": "0.47.0", "contract": {"major": 1, "minor": 1}}'),
     });
     const done = await proposalFile(exec, ID);
     expect(!done.ok && done.refusal.code).toBe('command.shape');

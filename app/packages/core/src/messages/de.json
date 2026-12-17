@@ -7,15 +7,15 @@
     ],
     "api.not-found": ["Nicht gefunden."],
     "app.too-old": [
-      "Die CedarLoom-CLI ",
-      ["installed"],
-      " ist neuer, als cedarloom-app ",
+      "cedarloom ",
+      ["version"],
+      " schreibt den JSON-Vertrag ",
+      ["contract"],
+      ", neuer als der Vertrag ",
+      ["required"],
+      ", den cedarloom-app ",
       ["app"],
-      " liest (",
-      ["range"],
-      "). Aktualisieren Sie auf cedarloom-app ",
-      ["neededApp"],
-      " oder neuer mit npm install --global @cedarloom/app@latest, oder sehen Sie unter https://github.com/CedarLoom/app/releases nach."
+      " liest. Aktualisieren Sie cedarloom-app mit npm install --global @cedarloom/app@latest, oder sehen Sie unter https://github.com/CedarLoom/app/releases nach."
     ],
     "apply.backup-failed": [
       "Die Sicherung von ",
@@ -166,15 +166,15 @@
       " --help aus, um die Hilfe zu sehen."
     ],
     "cli.too-old": [
-      "Die CedarLoom-CLI ",
-      ["installed"],
-      " ist älter, als cedarloom-app ",
-      ["app"],
-      " liest (",
-      ["range"],
-      "). Aktualisieren Sie CedarLoom auf ",
+      "cedarloom ",
+      ["version"],
+      " schreibt ",
+      ["contract", "select", { "null": ["keinen JSON-Vertrag"], "other": ["den JSON-Vertrag ", ["contract"]] }],
+      ", älter als der Vertrag ",
       ["required"],
-      " oder neuer und laden Sie diese Seite dann neu."
+      ", den cedarloom-app ",
+      ["app"],
+      " liest. Aktualisieren Sie CedarLoom und laden Sie diese Seite dann neu."
     ],
     "cli.unknown-flag": [["command"], " hat keine Option ", ["flag"], "."],
     "command.failed": [
@@ -233,7 +233,7 @@
               "select",
               {
                 "cedarloom": [
-                  "Beide Versionen liegen im Bereich; melden Sie es unter https://github.com/CedarLoom/app/issues."
+                  "Sein JSON-Vertrag passt zu dieser App; melden Sie es unter https://github.com/CedarLoom/app/issues."
                 ],
                 "other": [
                   "Aktualisieren Sie das ältere der beiden Programme und laden Sie diese Seite dann neu; sind beide aktuell, melden Sie es unter https://github.com/CedarLoom/app/issues."

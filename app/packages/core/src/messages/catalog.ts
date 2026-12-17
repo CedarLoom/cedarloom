@@ -112,7 +112,7 @@ export interface MessagePlaceholders {
   'api.bad-request': never;
   'api.internal': never;
   'api.not-found': never;
-  'app.too-old': 'app' | 'installed' | 'neededApp' | 'range';
+  'app.too-old': 'app' | 'contract' | 'required' | 'version';
   'apply.backup-failed': 'cause' | 'change' | 'path';
   'apply.no-hard-links': 'path';
   'apply.recovered': 'change' | 'path';
@@ -142,7 +142,7 @@ export interface MessagePlaceholders {
   'cli.internal': never;
   'cli.missing-argument': 'argument' | 'command';
   'cli.surplus-argument': 'argument' | 'command';
-  'cli.too-old': 'app' | 'installed' | 'range' | 'required';
+  'cli.too-old': 'app' | 'contract' | 'required' | 'version';
   'cli.unknown-flag': 'command' | 'flag';
   'command.failed': 'command' | 'exitCode' | 'message';
   'command.missing': 'command';

@@ -1,18 +1,11 @@
 import { z } from 'zod';
 import type { Refusal } from './finding.ts';
 
-const CLI_MIN = '0.47.0';
-const CLI_BELOW = '0.48.0';
-
 /**
- * The CedarLoom CLI version range the parsers in `cedarloom.ts` read: `min` inclusive, `below` exclusive.
- * Keep in step with the command schemas in `cedarloom.ts`.
+ * The JSON contract of the `cedarloom` command (`capabilities --json`) the parsers in `cedarloom.ts` read: a command of the same
+ * major and at least this minor fits. Keep in step with the command schemas in `cedarloom.ts`.
  */
-const CLI_COMPAT = {
-  min: CLI_MIN,
-  below: CLI_BELOW,
-  range: `>=${CLI_MIN} <${CLI_BELOW}`,
-} as const;
+const CONTRACT = { major: 1, minor: 1 } as const;
 
 const APP_ORG_URL = 'https://github.com/CedarLoom';
 
@@ -22,7 +15,7 @@ export const APP_REPO_URL = `${APP_ORG_URL}/app`;
 /** Where newer releases of cedarloom-app live. */
 export const APP_RELEASES_URL = `${APP_REPO_URL}/releases`;
 
-/** Where to report a parse failure when both the app and the CLI are in range. */
+/** Where to report a parse failure when the command's JSON contract fits the app. */
 export const APP_ISSUES_URL = `${APP_REPO_URL}/issues`;
 
 interface Semver {
@@ -33,7 +26,6 @@ interface Semver {
 }
 
 const SEMVER = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
-const DIGITS = /^\d+$/;
 
 const parseSemver = (version: string): Semver | null => {
   const match = SEMVER.exec(version.trim());
@@ -45,43 +37,6 @@ const parseSemver = (version: string): Semver | null => {
     patch: Number(patch),
     prerelease: pre === undefined ? [] : pre.split('.'),
   };
-};
-
-const compareOrdered = (left: number | string, right: number | string): -1 | 0 | 1 => {
-  if (left < right) return -1;
-  return left > right ? 1 : 0;
-};
-
-const compareIdentifier = (left: string, right: string): -1 | 0 | 1 => {
-  const leftNum = DIGITS.test(left);
-  const rightNum = DIGITS.test(right);
-  if (leftNum && rightNum) return compareOrdered(Number(left), Number(right));
-  if (leftNum !== rightNum) return leftNum ? -1 : 1;
-  return compareOrdered(left, right);
-};
-
-// SemVer 2.0.0 prerelease precedence: no prerelease sorts after any prerelease.
-const comparePrerelease = (left: readonly string[], right: readonly string[]): -1 | 0 | 1 => {
-  if (left.length === 0 && right.length === 0) return 0;
-  if (left.length === 0) return 1;
-  if (right.length === 0) return -1;
-  for (let index = 0; index < Math.min(left.length, right.length); index += 1) {
-    const diff = compareIdentifier(left[index] ?? '', right[index] ?? '');
-    if (diff !== 0) return diff;
-  }
-  return compareOrdered(left.length, right.length);
-};
-
-// SemVer 2.0.0 precedence: major, minor, patch, then prerelease.
-const compareSemver = (left: Semver, right: Semver): -1 | 0 | 1 => {
-  for (const diff of [
-    compareOrdered(left.major, right.major),
-    compareOrdered(left.minor, right.minor),
-    compareOrdered(left.patch, right.patch),
-  ]) {
-    if (diff !== 0) return diff;
-  }
-  return comparePrerelease(left.prerelease, right.prerelease);
 };
 
 /** The first semantic version printed by a command's `--version`, or null. */
@@ -96,80 +51,71 @@ export const extractCliVersion = (stdout: string): string | null => {
   return null;
 };
 
-/** The next minor release of cedarloom-app after `appVersion`, which reads a CLI above `CLI_COMPAT.below`. */
-export const nextAppVersion = (appVersion: string): string | null => {
-  const parsed = parseSemver(appVersion);
-  return parsed === null ? null : `${parsed.major}.${parsed.minor + 1}.0`;
-};
+const Contract = z.object({ major: z.int().nonnegative(), minor: z.int().nonnegative() });
+type Contract = z.infer<typeof Contract>;
 
-/** Compatibility of the installed `cedarloom` CLI with this app's parsers. */
+/** `cedarloom capabilities --json`: the plugin version and the JSON contract it prints, the latter absent before the contract. */
+export const Capabilities = z.object({ version: z.string(), contract: Contract.optional() });
+export type Capabilities = z.infer<typeof Capabilities>;
+
+/** A contract as `major.minor`, the form a `command.shape` refusal carries it in. */
+export const contractName = (contract: Contract): string => `${contract.major}.${contract.minor}`;
+
+const CONTRACT_NAME = /^(\d+)\.(\d+)$/;
+
+/** Compatibility of the installed `cedarloom` command's JSON contract with this app's parsers. */
 const CliCompatStatus = z.enum(['ok', 'cli-too-old', 'app-too-old', 'missing', 'unknown']);
 
-/** What the app found when comparing the installed `cedarloom` CLI with `CLI_COMPAT`. */
+/** What the app found when comparing the contract the installed `cedarloom` prints with `CONTRACT`. */
 export const CliCompat = z.strictObject({
   status: CliCompatStatus,
-  installed: z.string().nullable(),
+  version: z.string().nullable(),
+  contract: z.string().nullable(),
   required: z.string(),
-  minCli: z.string(),
   app: z.string(),
-  neededApp: z.string().nullable(),
 });
 export type CliCompat = z.infer<typeof CliCompat>;
 
-/** Compares `installed` (null when `cedarloom` is not installed) with `CLI_COMPAT`. */
-export const cliCompat = (installed: string | null, app: string): CliCompat => {
-  const base = { required: CLI_COMPAT.range, minCli: CLI_COMPAT.min, app };
-  if (installed === null) return { status: 'missing', installed: null, ...base, neededApp: null };
-  const normalized = installed.trim().replace(/^v/, '');
-  const found = parseSemver(normalized);
-  const min = parseSemver(CLI_COMPAT.min);
-  const below = parseSemver(CLI_COMPAT.below);
-  if (found === null || min === null || below === null) {
-    return { status: 'unknown', installed: null, ...base, neededApp: null };
-  }
-  if (compareSemver(found, min) < 0) return { status: 'cli-too-old', installed: normalized, ...base, neededApp: null };
-  if (compareSemver(found, below) >= 0) {
-    return { status: 'app-too-old', installed: normalized, ...base, neededApp: nextAppVersion(app) };
-  }
-  return { status: 'ok', installed: normalized, ...base, neededApp: null };
+/**
+ * Compares what `cedarloom capabilities --json` printed with `CONTRACT`: a command without a contract is too old; `missing`
+ * when `cedarloom` is not installed, `unknown` when its answer is unreadable.
+ */
+export const cliCompat = (printed: Capabilities | 'missing' | 'unknown', app: string): CliCompat => {
+  const base = { required: contractName(CONTRACT), app };
+  if (typeof printed === 'string') return { status: printed, version: null, contract: null, ...base };
+  const { version, contract } = printed;
+  if (contract === undefined) return { status: 'cli-too-old', version, contract: null, ...base };
+  const found = { version, contract: contractName(contract), ...base };
+  if (contract.major > CONTRACT.major) return { status: 'app-too-old', ...found };
+  const older = contract.major < CONTRACT.major || contract.minor < CONTRACT.minor;
+  return { status: older ? 'cli-too-old' : 'ok', ...found };
 };
 
-/** The refusal for a CLI compatibility mismatch (`cli.too-old` or `app.too-old`), or null when compatible or absent. */
+/** The refusal for a contract mismatch (`cli.too-old` or `app.too-old`), or null when compatible or absent. */
 export const compatRefusal = (compat: CliCompat): Refusal | null => {
-  if (compat.status === 'cli-too-old' && compat.installed !== null) {
-    return {
-      code: 'cli.too-old',
-      params: { installed: compat.installed, required: compat.minCli, range: compat.required, app: compat.app },
-    };
-  }
-  if (compat.status === 'app-too-old' && compat.installed !== null) {
-    return {
-      code: 'app.too-old',
-      params: {
-        installed: compat.installed,
-        range: compat.required,
-        app: compat.app,
-        neededApp: compat.neededApp ?? compat.app,
-      },
-    };
-  }
-  return null;
+  if (compat.status !== 'cli-too-old' && compat.status !== 'app-too-old') return null;
+  const { version, contract, required, app } = compat;
+  return {
+    code: compat.status === 'cli-too-old' ? 'cli.too-old' : 'app.too-old',
+    params: { version, contract, required, app },
+  };
 };
 
 /**
- * Classifies a `command.shape` refusal against `CLI_COMPAT`: a `cedarloom` CLI outside the range becomes `cli.too-old`
- * or `app.too-old` without a raw JSON path; one in range (or another program such as `gh`) stays `command.shape` with
- * `app` named.
+ * Classifies a `command.shape` refusal by the contract it carries as `contract` (`major.minor`, null for none) when `cedarloom`
+ * answered `capabilities --json`: a contract that does not fit becomes `cli.too-old` or `app.too-old` without a raw JSON path;
+ * one that fits, or another program such as `gh`, stays `command.shape` with `app` named.
  */
 export const classifyShapeRefusal = (refusal: Refusal, app: string): Refusal => {
   if (refusal.code !== 'command.shape') return refusal;
-  const program = refusal.params['program'];
-  const version = refusal.params['version'];
-  if (program === 'cedarloom' && typeof version === 'string' && version !== '') {
-    const checked = cliCompat(version, app);
-    const mismatch = compatRefusal(checked);
+  const { contract, ...params } = refusal.params;
+  const version = params['version'];
+  if (typeof version === 'string' && (typeof contract === 'string' || contract === null)) {
+    const match = contract === null ? null : CONTRACT_NAME.exec(contract);
+    const printed =
+      match === null ? { version } : { version, contract: { major: Number(match[1]), minor: Number(match[2]) } };
+    const mismatch = compatRefusal(cliCompat(printed, app));
     if (mismatch !== null) return mismatch;
-    if (checked.status === 'unknown') return { ...refusal, params: { ...refusal.params, version: null, app } };
   }
-  return { ...refusal, params: { ...refusal.params, app } };
+  return { ...refusal, params: { ...params, app } };
 };

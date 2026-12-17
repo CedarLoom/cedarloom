@@ -66,7 +66,9 @@ describe('release notes and bug reports', () => {
   });
 
   it('prefills bug report URL with bug template and safe environment fields only', () => {
-    const url = new URL(bugReportUrl(bugReportInfo({ app: '0.15.0', installed: '0.41.0' }, 'running', 'macOS')));
+    const url = new URL(
+      bugReportUrl(bugReportInfo({ status: 'ok', app: '0.15.0', version: '0.41.0' }, 'running', 'macOS')),
+    );
     expect(`${url.origin}${url.pathname}`).toBe(`${APP_REPO_URL}/issues/new`);
     expect(url.searchParams.get('template')).toBe('bug.md');
     expect(url.searchParams.get('labels')).toBe('bug');
@@ -80,8 +82,14 @@ describe('release notes and bug reports', () => {
   });
 
   it('marks uninstalled CLI and unknown loading state cleanly', () => {
-    const missing = new URL(bugReportUrl(bugReportInfo({ app: '0.15.0', installed: null }, 'stopped', 'Linux')));
+    const missing = new URL(
+      bugReportUrl(bugReportInfo({ status: 'missing', app: '0.15.0', version: null }, 'stopped', 'Linux')),
+    );
     expect(missing.searchParams.get('body')).toContain('- CedarLoom: not installed');
+    const unread = new URL(
+      bugReportUrl(bugReportInfo({ status: 'unknown', app: '0.15.0', version: null }, 'stopped', 'Linux')),
+    );
+    expect(unread.searchParams.get('body')).toContain('- CedarLoom: unknown');
     const loading = new URL(bugReportUrl(bugReportInfo(null, 'unknown', 'unknown')));
     expect(loading.searchParams.get('body')).toContain('- App: unknown');
     expect(loading.searchParams.get('body')).toContain('- CedarLoom: unknown');

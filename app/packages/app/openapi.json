@@ -5059,13 +5059,12 @@
         "type": "object",
         "properties": {
           "status": { "type": "string", "enum": ["ok", "cli-too-old", "app-too-old", "missing", "unknown"] },
-          "installed": { "type": ["string", "null"] },
+          "version": { "type": ["string", "null"] },
+          "contract": { "type": ["string", "null"] },
           "required": { "type": "string" },
-          "minCli": { "type": "string" },
-          "app": { "type": "string" },
-          "neededApp": { "type": ["string", "null"] }
+          "app": { "type": "string" }
         },
-        "required": ["status", "installed", "required", "minCli", "app", "neededApp"],
+        "required": ["status", "version", "contract", "required", "app"],
         "additionalProperties": false
       },
       "CliFixInput": {
@@ -11155,13 +11154,12 @@
         "type": "object",
         "properties": {
           "status": { "type": "string", "enum": ["ok", "cli-too-old", "app-too-old", "missing", "unknown"] },
-          "installed": { "type": ["string", "null"] },
+          "version": { "type": ["string", "null"] },
+          "contract": { "type": ["string", "null"] },
           "required": { "type": "string" },
-          "minCli": { "type": "string" },
-          "app": { "type": "string" },
-          "neededApp": { "type": ["string", "null"] }
+          "app": { "type": "string" }
         },
-        "required": ["status", "installed", "required", "minCli", "app", "neededApp"],
+        "required": ["status", "version", "contract", "required", "app"],
         "additionalProperties": false
       },
       "CliFix": {

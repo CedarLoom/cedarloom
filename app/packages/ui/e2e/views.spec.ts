@@ -148,11 +148,10 @@ const changesWith = async (page: Page, answers: Answers, path = '/changes?clone=
       200,
       {
         status: 'ok',
-        installed: '0.41.0',
-        required: '>=0.41.0 <0.42.0',
-        minCli: '0.41.0',
+        version: '0.47.0',
+        contract: '1.1',
+        required: '1.1',
         app: '0.12.0',
-        neededApp: null,
       },
     ],
     ...answers,
@@ -809,11 +808,10 @@ test('the inbox lists each group by owner and repository with counts as filters,
 
 const compatOk = {
   status: 'ok',
-  installed: '0.41.0',
-  required: '>=0.41.0 <0.42.0',
-  minCli: '0.41.0',
+  version: '0.47.0',
+  contract: '1.1',
+  required: '1.1',
   app: '0.15.0',
-  neededApp: null,
 };
 
 const checkPinnedSidebar = async (page: Page, width: number, height: number): Promise<void> => {
@@ -911,7 +909,7 @@ test('the sidebar footer stays pinned at short heights and exposes the GitHub li
     'bug.md',
   ]);
   const bugBody = bugUrl.searchParams.get('body') ?? '';
-  expect(bugBody).toMatch(/- App: 0\.15\.0[\s\S]*- CedarLoom: 0\.41\.0[\s\S]*- OS:[\s\S]*- Watcher: paused/);
+  expect(bugBody).toMatch(/- App: 0\.15\.0[\s\S]*- CedarLoom: 0\.47\.0[\s\S]*- OS:[\s\S]*- Watcher: paused/);
   expect(bugBody).not.toContain('acme');
   await checkPinnedSidebar(page, 780, 700);
   await checkPinnedSidebar(page, 1280, 600);
@@ -4375,13 +4373,12 @@ test('bypass banner: every view shows a compact ownerAsk badge in the top bar li
   await expect(badge).toHaveCount(0);
 });
 
-const compatAnswer = (status: 'ok' | 'cli-too-old' | 'app-too-old', installed: string, neededApp: string | null) => ({
+const compatAnswer = (status: 'ok' | 'cli-too-old' | 'app-too-old', version: string, contract: string | null) => ({
   status,
-  installed,
-  required: '>=0.41.0 <0.42.0',
-  minCli: '0.41.0',
+  version,
+  contract,
+  required: '1.1',
   app: '0.12.0',
-  neededApp,
 });
 
 test('cli compat banner: old CLI offers Update CedarLoom and reloads after updating', async ({ page }) => {
@@ -4391,11 +4388,11 @@ test('cli compat banner: old CLI offers Update CedarLoom and reloads after updat
     {
       'GET /api/cli/compat': () => [
         200,
-        updated ? compatAnswer('ok', '0.41.0', null) : compatAnswer('cli-too-old', '0.40.0', null),
+        updated ? compatAnswer('ok', '0.47.0', '1.1') : compatAnswer('cli-too-old', '0.46.0', null),
       ],
       'POST /api/cli/update': () => {
         updated = true;
-        return [200, { output: 'updated to 0.41.0\n' }];
+        return [200, { output: 'updated to 0.47.0\n' }];
       },
       'GET /api/tasks': () =>
         updated
@@ -4404,15 +4401,15 @@ test('cli compat banner: old CLI offers Update CedarLoom and reloads after updat
               502,
               {
                 code: 'cli.too-old',
-                params: { installed: '0.40.0', required: '0.41.0', range: '>=0.41.0 <0.42.0', app: '0.12.0' },
+                params: { version: '0.46.0', contract: null, required: '1.1', app: '0.12.0' },
               },
             ],
     },
     '/tasks',
   );
   const alerts = page.getByRole('alert');
-  await expect(alerts.first()).toContainText('0.40.0');
-  await expect(alerts.first()).toContainText('0.41.0');
+  await expect(alerts.first()).toContainText('0.46.0');
+  await expect(alerts.first()).toContainText('1.1');
   await expect(alerts.first()).not.toContainText('$.0.');
   await accessibleInBoth(page);
   await alerts.first().getByRole('button', { name: 'Update CedarLoom' }).click();
@@ -4420,25 +4417,25 @@ test('cli compat banner: old CLI offers Update CedarLoom and reloads after updat
   await expect(page.getByRole('main')).toContainText('0 merged, 0 failed');
 });
 
-test('cli compat banner: old app names the needed app version and links releases without an update button', async ({
+test('cli compat banner: old app names the newer contract and links releases without an update button', async ({
   page,
 }) => {
   await changesWith(
     page,
     {
-      'GET /api/cli/compat': () => [200, compatAnswer('app-too-old', '0.42.0', '0.13.0')],
+      'GET /api/cli/compat': () => [200, compatAnswer('app-too-old', '1.0.0', '2.0')],
       'GET /api/tasks': () => [
         502,
         {
           code: 'app.too-old',
-          params: { installed: '0.42.0', range: '>=0.41.0 <0.42.0', app: '0.12.0', neededApp: '0.13.0' },
+          params: { version: '1.0.0', contract: '2.0', required: '1.1', app: '0.12.0' },
         },
       ],
     },
     '/tasks',
   );
   const alerts = page.getByRole('alert');
-  await expect(alerts.first()).toContainText('0.13.0');
+  await expect(alerts.first()).toContainText('2.0');
   await expect(alerts.first().getByRole('link', { name: 'CedarLoom app releases' })).toHaveAttribute(
     'href',
     'https://github.com/CedarLoom/app/releases',
@@ -4447,7 +4444,7 @@ test('cli compat banner: old app names the needed app version and links releases
   await accessibleInBoth(page);
 });
 
-test('cli compat parse mismatch: in-range failure keeps the report link', async ({ page }) => {
+test('cli compat parse mismatch: a failure under a fitting contract keeps the report link', async ({ page }) => {
   await changesWith(
     page,
     {

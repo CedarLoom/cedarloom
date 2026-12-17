@@ -6772,11 +6772,10 @@ export interface components {
     CliCompatInput: {
       /** @enum {string} */
       status: 'ok' | 'cli-too-old' | 'app-too-old' | 'missing' | 'unknown';
-      installed: string | null;
+      version: string | null;
+      contract: string | null;
       required: string;
-      minCli: string;
       app: string;
-      neededApp: string | null;
     };
     CliFixInput:
       | {
@@ -10064,11 +10063,10 @@ export interface components {
     CliCompat: {
       /** @enum {string} */
       status: 'ok' | 'cli-too-old' | 'app-too-old' | 'missing' | 'unknown';
-      installed: string | null;
+      version: string | null;
+      contract: string | null;
       required: string;
-      minCli: string;
       app: string;
-      neededApp: string | null;
     };
     CliFix:
       | {

@@ -102,12 +102,12 @@ export interface BugReportInfo {
 
 /** Builds safe bug-report fields from CLI compatibility, watcher state and OS without any private context. */
 export const bugReportInfo = (
-  compat: { app: string; installed: string | null } | null,
+  compat: { status: string; app: string; version: string | null } | null,
   watcher: string,
   os: string = detectOs(),
 ): BugReportInfo => ({
   app: compat === null ? 'unknown' : compat.app,
-  cli: compat === null ? 'unknown' : (compat.installed ?? 'not installed'),
+  cli: compat === null || compat.status === 'unknown' ? 'unknown' : (compat.version ?? 'not installed'),
   os,
   watcher,
 });
