@@ -127,3 +127,32 @@ test('cli flow: saves, previews, lists, shows and resolves templates in the proj
   writeFileSync(join(outside, 'flows', 'triage-proposals.flow.json'), JSON.stringify(template()), { mode: 0o600 });
   for (const args of [['list'], ['show', 'triage-proposals']]) assert.equal(spawnSync(process.execPath, [CLI, 'flow', ...args], { cwd: other, env, encoding: 'utf8' }).status, 1, args.join(' '));
 });
+
+test('cli flow: a template may not loosen flow.gates: a user template the user config\'s, a project template the project config\'s too', () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'cli-flow-gates-')));
+  mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
+  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
+  const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data') };
+  delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
+  mkdirSync(join(home, 'config', 'cedarloom'), { recursive: true });
+  writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ flow: { gates: { routine: { recheck: 'always' } } } }));
+  const repo = join(home, 'repo');
+  mkdirSync(repo);
+  execFileSync(GIT, ['-C', repo, 'init', '-q']);
+  writeFileSync(join(repo, 'cedarloom.json'), JSON.stringify({ flow: { gates: { elevated: { securityReview: true } } } }));
+  const file = join(home, 't.flow.json');
+  const validate = (gates, scope) => {
+    writeFileSync(file, JSON.stringify(template({ gates })));
+    const out = spawnSync(process.execPath, [CLI, 'flow', 'validate', file, '--scope', scope], { cwd: repo, env, encoding: 'utf8' });
+    return [out.status, out.stderr];
+  };
+  for (const scope of ['user', 'project']) {
+    const [status, stderr] = validate({ routine: { recheck: 'blocking' } }, scope);
+    assert.equal(status, 1, scope);
+    assert.match(stderr, /gates\.routine\.recheck: blocking is looser than always/, scope);
+    assert.equal(validate({ routine: { recheck: 'always' } }, scope)[0], 0, scope);
+  }
+  // The project config's own tightening holds a project template, not a user one.
+  assert.equal(validate({ routine: { recheck: 'always' }, elevated: { securityReview: false } }, 'user')[0], 0);
+  assert.match(validate({ routine: { recheck: 'always' }, elevated: { securityReview: false } }, 'project')[1], /gates\.elevated\.securityReview: false is looser than true/);
+});
