@@ -9,7 +9,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
-import { fakeHost, setup } from '../../cli/test/fixtures.mjs';
+import { fakeHost, released, setup } from '../../cli/test/fixtures.mjs';
 
 const CONTRACT = new URL('../../cli/contract/', import.meta.url);
 const ajv = new Ajv2020({ allErrors: true });
@@ -41,13 +41,7 @@ for (const [, n] of query.matchAll(/i(\\d+): issue/g)) repository['i' + n] = n =
 console.log(JSON.stringify({ data: { repository } }));
 `, { mode: 0o755 });
 // Offline: a fetch of CedarLoom's latest release answers v0.0.0, any other fetch fails.
-const offline = join(home, 'offline.mjs');
-writeFileSync(offline, `globalThis.fetch = async (url) => {
-  if (String(url).endsWith('/repos/CedarLoom/cedarloom/releases/latest')) return new Response(JSON.stringify({ tag_name: 'v0.0.0' }));
-  throw new TypeError('fetch failed: offline');
-};
-`);
-const cli = inHome.env({ PATH: `${bin}${delimiter}${process.env.PATH}`, NODE_OPTIONS: `--import=${offline}` });
+const cli = inHome.env({ PATH: `${bin}${delimiter}${process.env.PATH}`, ...released(home, 'v0.0.0', true) });
 const watcher = join(home, 'state', 'cedarloom', 'watcher');
 mkdirSync(watcher, { recursive: true });
 const jsonl = (rows) => rows.map((r) => JSON.stringify(r)).join('\n') + '\n';

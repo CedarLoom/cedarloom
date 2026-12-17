@@ -58,12 +58,12 @@ console.log(JSON.stringify(answers));
   return { host, calls };
 }
 
-// The environment in which a fetch of CedarLoom's latest release answers tag, and any other fetch goes out as usual.
-export function released(home, tag) {
-  const stub = join(home, `release-${tag}.mjs`);
+// The environment in which a fetch of CedarLoom's latest release answers tag, and any other fetch goes out as usual, or fails offline.
+export function released(home, tag, offline = false) {
+  const stub = join(home, `release-${tag}${offline ? '-offline' : ''}.mjs`);
   writeFileSync(stub, `const real = globalThis.fetch;
 globalThis.fetch = async (url, init) => {
-  if (!String(url).endsWith('/repos/CedarLoom/cedarloom/releases/latest')) return real(url, init);
+  if (!String(url).endsWith('/repos/CedarLoom/cedarloom/releases/latest')) return ${offline ? "Promise.reject(new TypeError('fetch failed: offline'))" : 'real(url, init)'};
   return new Response(JSON.stringify({ tag_name: ${JSON.stringify(tag)} }));
 };
 `);
