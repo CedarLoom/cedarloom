@@ -706,6 +706,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         try {
           const out = provider(j.sessionProvider, 'stop', j.job) as { stopped?: boolean };
           if (out.stopped) { j.stopped = true; j.moved = pr.headRefOid; writeJobs(poll.jobs); note(poll, at, `review follow-up ${j.job} stopped: its head moved to ${pr.headRefOid}`); }
+          else note(poll, `${at} review follow-up ${j.job}`, `not stopped: its session provider did not stop it, tried again next poll`, 'warn');
         } catch (e) { note(poll, `${at} review follow-up ${j.job}`, `not stopped: ${message(e)}`, 'warn'); }
       }
       // A person's take holds the pull request until its release (`release`), as a worker would: cl:session stays too.

@@ -699,10 +699,15 @@ export function cycle(memory: Memory) {
         log(`${job.repo}#${job.pr}: ${stopped}`);
         continue;
       }
-      // A review follow-up that ended on a head that moved since, as its brief ends it, ends stopped too: the new head gets its own.
-      if (job.review && !job.stopped && job.pr !== undefined && s.status !== 'needs-you') {
+      // A review follow-up that ended on a head that moved since, as its brief ends it, ends stopped too, and one that waits for an
+      // answer about that head stops first: no question of a head that is gone. The new head gets its own.
+      if (job.review && !job.stopped && job.pr !== undefined) {
         const now = repositoryOf(job.repo).pullRequest(job.repo, job.pr).headRefOid;
-        if (now !== job.head) { job.stopped = true; job.moved = now; }
+        if (now !== job.head) {
+          if (s.status === 'needs-you') provider(job.sessionProvider, 'stop', job.job);
+          job.stopped = true;
+          job.moved = now;
+        }
       }
       // needs-you is a question too, posted once while the worker waits (asked); its end still gets handled, with the question of
       // its result. `stop` is the owner's: no comment on its pull request.
