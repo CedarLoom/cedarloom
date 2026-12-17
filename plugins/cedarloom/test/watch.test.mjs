@@ -486,6 +486,9 @@ test('watch: a follow-up that left the head, or two in a row on the same failed 
   assert.equal(decide(fails('jkl', 'test'), ctx({ texts: both, restarts: recorded, followUps: 6 })).n, 3);
   // The comment alone, without the watcher's record, leaves the stop on: any agent posting with the watcher's login could write it.
   assert.deepEqual(stop(decide(fails('jkl', 'test'), ctx({ texts: both, followUps: 6 }))), ['needs-human', 'the same checks failed after two follow-ups in a row']);
+  // So does a record from before the earlier of the two follow-ups.
+  const before = [{ head: 'b'.repeat(40), green: false, at: '2026-12-01T09:50:00Z' }];
+  assert.deepEqual(stop(decide(fails('jkl', 'test'), ctx({ texts: both, restarts: before, followUps: 6 }))), ['needs-human', 'the same checks failed after two follow-ups in a row']);
   // A rerun in place of a worker changed nothing by design.
   assert.equal(decide(fails('abc', 'test'), ctx({ texts: [count('CI red: test. The watcher reruns the failed jobs of ci: the run failed outside the code.')] })).action, 'follow-up');
   // The comment the watcher posts for a follow-up names its head.
