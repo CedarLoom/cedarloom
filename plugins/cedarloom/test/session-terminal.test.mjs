@@ -148,7 +148,7 @@ test('terminal provider: capabilities reports plugins and needsYou for claude on
 // A sandboxed terminal start's world: a clone of a bare origin; on PATH a fake srt that logs its call and runs the command after its --,
 // fakes of bubblewrap's tools, a gh, and a claude that writes its token's variable and its arguments, then the result file; and the
 // user config's credentials in files only this user reads, with a key for signing.
-function sandboxedWorld() {
+function sandboxedWorld(work = `printf '%s\\n%s\\n' "$CLAUDE_CODE_OAUTH_TOKEN" "$*" > "$WORKER"\nmkdir -p .cedarloom\nprintf '{"pr":null,"summary":"done","followUps":[]}\\n' > .cedarloom/result.json\n`) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'terminal-srt-')));
   const clone = clonedRepo(root);
   const bin = join(root, 'bin');
@@ -164,7 +164,7 @@ function sandboxedWorld() {
   symlinkSync(join(pkg, 'dist', 'cli.js'), join(bin, 'srt'));
   for (const tool of ['bwrap', 'socat', 'rg']) writeFileSync(join(bin, tool), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
-  writeFileSync(join(bin, 'claude'), `#!/bin/sh\ncase "$1" in --version) echo '2.1.345 (Claude Code)'; exit 0 ;; plugin) echo '[]'; exit 0 ;; esac\nprintf '%s\\n%s\\n' "$CLAUDE_CODE_OAUTH_TOKEN" "$*" > ${JSON.stringify(join(root, 'worker'))}\nmkdir -p .cedarloom\nprintf '{"pr":null,"summary":"done","followUps":[]}\\n' > .cedarloom/result.json\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\ncase "$1" in --version) echo '2.1.345 (Claude Code)'; exit 0 ;; plugin) echo '[]'; exit 0 ;; esac\nWORKER=${JSON.stringify(join(root, 'worker'))}\n${work}`, { mode: 0o755 });
   const secrets = join(root, 'home', '.local', 'share', 'cedarloom-secrets');
   mkdirSync(secrets, { recursive: true, mode: 0o700 });
   writeFileSync(join(secrets, 'claude'), `${TOKEN}\n`, { mode: 0o600 });
@@ -178,12 +178,12 @@ function sandboxedWorld() {
   const start = (path = env.PATH) => spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', clone, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--terminal-command', '["/bin/sh"]', '--sandbox', 'srt'], { env: { ...env, PATH: path }, encoding: 'utf8' });
   const call = (...args) => JSON.parse(spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' }).stdout);
   const jobs = () => { try { return readdirSync(join(root, 'state', 'cedarloom', 'session', 'terminal')).filter((n) => n !== 'slots'); } catch { return []; } };
-  return { root, start, call, jobs };
+  return { root, clone, start, call, jobs };
 }
 const TOKEN = 'test-claude-token-XYZ';
 
 test('terminal provider: a terminal worker runs sandboxed: on Linux under srt, its token reaching the CLI through the runner and never the launch script; refused where the sandbox cannot run, on macOS and without srt', async () => {
-  const { root, start, call, jobs } = sandboxedWorld();
+  const { root, clone, start, call, jobs } = sandboxedWorld();
   try {
     if (process.platform !== 'linux') {
       const refused = start();
@@ -209,9 +209,28 @@ test('terminal provider: a terminal worker runs sandboxed: on Linux under srt, i
     for (const file of ['run.sh', 'job.json']) assert.ok(!readFileSync(join(dir, file), 'utf8').includes(TOKEN), file);
     assert.equal(existsSync(join(dir, 'tokens')), false);
     for (let i = 0; i < 100 && call('status', job).status !== 'done'; i++) await sleep(100);
-    assert.equal(call('status', job).status, 'done');
+    // The watcher's cleanup takes a job's own clone by these two.
+    const { status: state, sandbox, repo } = call('status', job);
+    assert.deepEqual([state, sandbox, repo], ['done', 'srt', clone]);
     assert.equal(call('cleanup', job).removed, true);
   } finally {
     for (const id of jobs()) rmSync(`/tmp/cedarloom-srt-${id}`, { recursive: true, force: true });
   }
+});
+
+test('terminal provider: pause, resume and stop of a sandboxed terminal worker reach a process in a session of its own, as bubblewrap starts the CLI', { skip: process.platform !== 'linux' }, async () => {
+  const { root, call, start } = sandboxedWorld('setsid sleep 300 &\necho $! > "$WORKER"\nwait\n');
+  const state = (pid) => existsSync(`/proc/${pid}`) ? readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1).split(' ')[0] : 'gone';
+  const started = start();
+  assert.equal(started.status, 0, started.stderr);
+  const { job } = JSON.parse(started.stdout);
+  for (let i = 0; i < 100 && !(existsSync(join(root, 'worker')) && readFileSync(join(root, 'worker'), 'utf8').trim()); i++) await sleep(100);
+  const own = Number(readFileSync(join(root, 'worker'), 'utf8'));
+  assert.equal(call('pause', job).paused, true);
+  assert.equal(state(own), 'T');
+  assert.equal(call('resume', job).resumed, true);
+  assert.notEqual(state(own), 'T');
+  assert.equal(call('stop', job).stopped, true);
+  for (let i = 0; i < 50 && !['gone', 'Z'].includes(state(own)); i++) await sleep(100);
+  assert.ok(['gone', 'Z'].includes(state(own)), state(own));
 });

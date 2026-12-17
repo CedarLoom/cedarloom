@@ -7,7 +7,7 @@
 //   [--model <model>] [--effort <level>] [--terminal-command <JSON argv>] [--plugins <JSON list>] [--account <n>] [--sandbox none|srt] [--worktrees-beside-clone] | status <job> | stop <job> | pause <job> | resume <job> | cleanup <job> [--dry-run | --salvage <folder>];
 //   `record <job folder> <pid>` and `boxed <job folder>` are the launch script's own calls.
 import { execFileSync, spawn } from 'node:child_process';
-import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync, writeSync } from 'node:fs';
+import { appendFileSync, closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
@@ -39,9 +39,9 @@ const LAUNCH_WAIT = 30_000;
 const jobsDir = () => stateDir('session/terminal');
 // The FIFO in a sandboxed job's folder that start writes the tokens to once its runner opens it.
 const TOKENS = 'tokens';
-// The watcher kills a start at 120 s (watcher/common.mts exec): a sandboxed start's wait ends 110 s after this process began, if not
-// sooner, so its rollback runs first. Its runner waits as long for its tokens, then ends.
-const START_LIMIT = 110_000;
+// The watcher kills a start at 120 s (watcher/common.mts exec): a sandboxed start's wait ends 95 s after this process began, if not
+// sooner, so ending its runner (10 s at most) and its rollback run first. Its runner waits as long for its tokens, then ends.
+const START_LIMIT = 95_000;
 const BEGAN = Date.now() - process.uptime() * 1000;
 // The folder of a job's hooks' state file: a sandboxed worker writes only its clone, <job>/home and <job>/tmp (srt.mts).
 const stateFolder = (dir: string, job: Job) => (job.sandbox ? join(dir, 'tmp') : dir);
@@ -111,71 +111,74 @@ function start(argv: string[]) {
     const extra = worker.agent === 'claude' ? ['--settings', join(dir, 'settings.json'), ...(boxed ? [] : (account ? [...new Set([PLUGIN, ...claudeDependencyPluginDirs(), ...dirs])] : dirs).flatMap((d) => ['--plugin-dir', d]))] : [];
     const cliArgs = agent(worker.agent).args(worker, 'session', PROMPT, extra);
     const execArgv = account ? (() => { const w = accountsProvider('cswap').wrap!(account, cliArgs); return [w.file, ...w.args]; })() : [cli, ...cliArgs];
-    if (boxed?.credentials) {
-      // The sandbox job and the variables its runner wraps the CLI with, as the plain provider's launch has them; the probe refuses a
-      // sandbox that does not start for this job before any window opens.
-      stageKey(dir, boxed.credentials.key);
-      const boxJob = boxJobOf(dir, worktree, repo, boxed);
-      const env = { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job), TMPDIR: states };
-      const run = { file: cli, args: cliArgs, env: Object.fromEntries(Object.entries(env).filter(([k]) => runEnv(k))) };
-      try { probe(boxed.box, boxJob, cli, boxed.credentials.tokens, run.env); } catch (e) {
-        try { boxed.box.remove?.(dir); } catch { /* the probe's error says more */ }
-        throw e;
-      }
-      record.box = { worker, job: boxJob, run };
-      execFileSync('mkfifo', ['-m', '600', join(dir, TOKENS)], { stdio: 'ignore' });
-    }
-    const script = join(dir, 'run.sh');
-    writeFileSync(script, [
-      '#!/bin/sh',
-      `# CedarLoom worker ${job}: records its process, then becomes ${boxed ? 'the runner of ' : ''}${agent(worker.agent).program}${boxed ? ` in ${boxed.box.name}` : ''} in the worktree.`,
-      'unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_PREFIX',
-      // In the script, since the window's environment is the terminal app's, not this call's.
-      `export COMPOSE_PROJECT_NAME=${quoted(composeProject(repo, job))}`,
-      // Claude Code's config and plugin folders as the plugin listing of workerSettings read them, which the window's own may differ from.
-      // With cswap --account, unset CLAUDE_CONFIG_DIR so cswap sets the session profile's own without warning.
-      ...CLAUDE_VARS.map((k) => { const v = account && k === 'CLAUDE_CONFIG_DIR' ? undefined : process.env[k]; return v === undefined ? `unset ${k}` : `export ${k}=${quoted(v)}`; }),
-      // The Codex home whose CedarLoom hooks the start checked (refuseHooksOff), which the window's own may differ from.
-      ...(worker.agent === 'codex' ? [`export CODEX_HOME=${quoted(process.env['CODEX_HOME'] || join(homedir(), '.codex'))}`] : []),
-      // The OpenCode config folder whose plugins the start checked (refuseHooksOff).
-      ...(worker.agent === 'opencode' ? [`export OPENCODE_CONFIG_DIR=${quoted(configDir(process.env))}`] : []),
-      `cd ${quoted(worktree)} || exit 1`,
-      // The job folder, not the job id: the window's environment may set another XDG_STATE_HOME than this call's.
-      `${quoted(process.execPath)} ${quoted(SELF)} record ${quoted(dir)} "$$" || exit 1`,
-      // A sandboxed job's runner reads its tokens from the FIFO: this script holds none. It holds them in memory, so no Node.js option of
-      // the window's environment loads code into it.
-      ...(boxed ? ['unset NODE_OPTIONS', `exec ${quoted(process.execPath)} ${quoted(SELF)} boxed ${quoted(dir)}`] : [`exec ${execArgv.map(quoted).join(' ')}`]),
-      '',
-    ].join('\n'), { mode: 0o700 });
-    writeJob(jobsDir(), record);
-    // Detached and never waited on: some terminals' commands (kitty <script>) run as long as the window stays open. Status, stop and
-    // cleanup follow the recorded worker, never this process.
-    const log = openSync(join(dir, 'launch.log'), 'a');
-    const child = spawn(launcher, [...rest, script], { cwd: dir, env: workerEnv(), detached: true, stdio: ['ignore', log, log], windowsHide: true });
-    child.on('error', () => {});
-    closeSync(log);
-    if (child.pid === undefined) throw new Error(`${first} did not start`);
-    child.unref();
-    // Returns once the window recorded its worker, and a sandboxed one's runner took its tokens, so a terminal that opens nothing fails
-    // the start and costs no follow-up. A runner that took none by then is ended, and what srt made for the job goes with the rollback.
-    const pause = new Int32Array(new SharedArrayBuffer(4));
-    const recorded = () => readJob<Job>(jobsDir(), job);
+    // From the probe on, a failed start ends a runner that took no tokens, and what srt made for the job goes with the rollback.
+    let runner: Job | undefined;
     let handed = !boxed?.credentials;
     try {
+      if (boxed?.credentials) {
+        // The sandbox job and the variables its runner wraps the CLI with, as the plain provider's launch has them; the probe refuses a
+        // sandbox that does not start for this job before any window opens.
+        stageKey(dir, boxed.credentials.key);
+        const boxJob = boxJobOf(dir, worktree, repo, boxed);
+        const env = { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job), TMPDIR: states };
+        const run = { file: cli, args: cliArgs, env: Object.fromEntries(Object.entries(env).filter(([k]) => runEnv(k))) };
+        probe(boxed.box, boxJob, cli, boxed.credentials.tokens, run.env);
+        record.box = { worker, job: boxJob, run };
+        execFileSync('mkfifo', ['-m', '600', join(dir, TOKENS)], { stdio: 'ignore' });
+      }
+      const script = join(dir, 'run.sh');
+      writeFileSync(script, [
+        '#!/bin/sh',
+        `# CedarLoom worker ${job}: records its process, then becomes ${boxed ? 'the runner of ' : ''}${agent(worker.agent).program}${boxed ? ` in ${boxed.box.name}` : ''} in the worktree.`,
+        'unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_PREFIX',
+        // In the script, since the window's environment is the terminal app's, not this call's.
+        `export COMPOSE_PROJECT_NAME=${quoted(composeProject(repo, job))}`,
+        // Claude Code's config and plugin folders as the plugin listing of workerSettings read them, which the window's own may differ from.
+        // With cswap --account, unset CLAUDE_CONFIG_DIR so cswap sets the session profile's own without warning.
+        ...CLAUDE_VARS.map((k) => { const v = account && k === 'CLAUDE_CONFIG_DIR' ? undefined : process.env[k]; return v === undefined ? `unset ${k}` : `export ${k}=${quoted(v)}`; }),
+        // The Codex home whose CedarLoom hooks the start checked (refuseHooksOff), which the window's own may differ from.
+        ...(worker.agent === 'codex' ? [`export CODEX_HOME=${quoted(process.env['CODEX_HOME'] || join(homedir(), '.codex'))}`] : []),
+        // The OpenCode config folder whose plugins the start checked (refuseHooksOff).
+        ...(worker.agent === 'opencode' ? [`export OPENCODE_CONFIG_DIR=${quoted(configDir(process.env))}`] : []),
+        `cd ${quoted(worktree)} || exit 1`,
+        // A sandboxed job's runner holds its tokens in memory, so no Node.js option of the window's environment loads code into it.
+        ...(boxed ? ['unset NODE_OPTIONS'] : []),
+        // The job folder, not the job id: the window's environment may set another XDG_STATE_HOME than this call's.
+        `${quoted(process.execPath)} ${quoted(SELF)} record ${quoted(dir)} "$$" || exit 1`,
+        // A sandboxed job's runner reads its tokens from the FIFO: this script holds none.
+        boxed ? `exec ${quoted(process.execPath)} ${quoted(SELF)} boxed ${quoted(dir)}` : `exec ${execArgv.map(quoted).join(' ')}`,
+        '',
+      ].join('\n'), { mode: 0o700 });
+      writeJob(jobsDir(), record);
+      // Detached and never waited on: some terminals' commands (kitty <script>) run as long as the window stays open. Status, stop and
+      // cleanup follow the recorded worker, never this process.
+      const log = openSync(join(dir, 'launch.log'), 'a');
+      const child = spawn(launcher, [...rest, script], { cwd: dir, env: workerEnv(), detached: true, stdio: ['ignore', log, log], windowsHide: true });
+      child.on('error', () => {});
+      closeSync(log);
+      if (child.pid === undefined) throw new Error(`${first} did not start`);
+      child.unref();
+      // Returns once the window recorded its worker, and a sandboxed one's runner took its tokens, so a terminal that opens nothing fails
+      // the start and costs no follow-up.
+      const pause = new Int32Array(new SharedArrayBuffer(4));
+      // The launcher's first output line, or a sandboxed runner's refusal, which it adds last.
+      const said = (line: 'first' | 'last') => readFileSync(join(dir, 'launch.log'), 'utf8').trim().split('\n').at(line === 'first' ? 0 : -1) || 'nothing';
       const until = Math.min(Date.now() + LAUNCH_WAIT, boxed ? BEGAN + START_LIMIT : Infinity);
-      for (; recorded().pid === undefined || !handed;) {
-        const now = recorded();
-        if (Date.now() > until) {
-          const said = readFileSync(join(dir, 'launch.log'), 'utf8').trim().split('\n')[0] || 'nothing';
-          if (now.pid === undefined) throw new Error(`no worker started in a terminal window in time: check terminalCommand; the launcher said: ${said}`);
-          end(now);
-          throw new Error(`the terminal window's worker took no credentials in time, so it was ended: its window says why; the launcher said: ${said}`);
+      for (runner = readJob<Job>(jobsDir(), job); runner.pid === undefined || !handed; runner = readJob<Job>(jobsDir(), job)) {
+        if (runner.pid === undefined) {
+          if (Date.now() > until) throw new Error(`no worker started in a terminal window in time: check terminalCommand; the launcher said: ${said('first')}`);
+        } else {
+          if (!alive(runner)) throw new Error(`the terminal window's worker ended before it took its credentials: ${said('last')}`);
+          if (Date.now() > until) throw new Error(`the terminal window's worker took no credentials in time, so it was ended: ${said('last')}`);
+          handed = handTokens(join(dir, TOKENS), credentialsInput(boxed!.credentials!));
         }
-        if (!handed && boxed?.credentials && now.pid !== undefined) handed = handTokens(join(dir, TOKENS), credentialsInput(boxed.credentials));
-        if (!handed || now.pid === undefined) Atomics.wait(pause, 0, 0, 250);
+        if (runner.pid === undefined || !handed) Atomics.wait(pause, 0, 0, 250);
       }
     } catch (e) {
-      try { boxed?.box.remove?.(dir); } catch { /* the start's error says more */ }
+      try {
+        if (!handed && runner?.pid !== undefined && alive(runner)) end(runner);
+        boxed?.box.remove?.(dir);
+      } catch { /* the start's error says more */ }
       throw e;
     } finally { if (boxed?.credentials) rmSync(join(dir, TOKENS), { force: true }); }
   }, ['terminal-command', 'plugins', 'account', 'sandbox'], (worker, values) => {
@@ -226,12 +229,14 @@ function groupsUnder(pid: number): number[] {
       return [{ pid: Number(name), parent: Number(parent), group: Number(group) }];
     } catch { return []; }
   });
+  // Only the groups under a runner that leads its own: one in another process's group would name that group, as a child inherits it.
+  if (stats.find((p) => p.pid === pid)?.group !== pid) return [];
   const under = new Set([pid]);
   for (let grew = true; grew;) {
     grew = false;
     for (const p of stats) if (!under.has(p.pid) && under.has(p.parent)) { under.add(p.pid); grew = true; }
   }
-  return [...new Set(stats.filter((p) => under.has(p.pid) && p.group !== pid).map((p) => p.group))];
+  return [...new Set(stats.filter((p) => under.has(p.pid) && p.group !== pid && p.group > 1).map((p) => p.group))];
 }
 const signalGroups = (groups: number[], name: NodeJS.Signals) => { for (const g of groups) signalGroup(g, name); };
 
@@ -244,14 +249,22 @@ async function boxed(folder: string) {
   const job = readJob<Job>(dirname(folder), basename(folder));
   if (!job.sandbox || !job.box) throw new Error('the job runs in no sandbox');
   // A group whose id is this process's pid is this process's own: a stop, pause or resume of the job signals it.
-  if (!groupAlive(process.pid)) throw new Error('the terminal command runs the launch script in a process group of another process, so stop and pause could not reach the worker: use one that gives the script a group of its own, as a new window does');
-  // The open waits for start's write; a start that gave up never writes, so the runner ends.
-  const handle = await Promise.race([open(join(folder, TOKENS), constants.O_RDONLY | constants.O_NOFOLLOW), new Promise<never>((_, fail) => setTimeout(() => fail(new Error('no credentials came from the start in time')), START_LIMIT).unref())]);
+  // A refusal goes to the window and to launch.log, which the start quotes, as a window may close at once.
+  const refuse = (reason: string): never => {
+    appendFileSync(join(folder, 'launch.log'), `${reason}\n`);
+    process.stderr.write(`${reason}\n`);
+    process.exit(2);
+  };
+  if (!groupAlive(process.pid)) refuse('the terminal command runs the launch script in a process group of another process, so stop and pause could not reach the worker: use one that gives the script a group of its own, as a new window does');
+  // The open waits for start's write, which a start that gave up never makes: a pending open keeps the process, so the deadline exits.
+  const deadline = setTimeout(() => refuse('no credentials came from the start in time'), START_LIMIT);
+  const handle = await open(join(folder, TOKENS), constants.O_RDONLY | constants.O_NOFOLLOW);
   let text: string;
   try {
-    if (!(await handle.stat()).isFIFO()) throw new Error(`${join(folder, TOKENS)} is no FIFO`);
+    if (!(await handle.stat()).isFIFO()) refuse(`${join(folder, TOKENS)} is no FIFO`);
     text = await handle.readFile('utf8');
   } finally { await handle.close(); }
+  clearTimeout(deadline);
   const { tokens, app } = tokensOf(text, job.box.worker);
   if (!tokens) throw new Error('no credentials reached the worker');
   const box = sandbox(job.sandbox);
@@ -265,7 +278,7 @@ async function boxed(folder: string) {
   process.on('SIGWINCH', () => signalGroups(groupsUnder(process.pid), 'SIGWINCH'));
   try {
     // The window's terminal type and locale, which the watcher's own environment may lack.
-    const shown = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(TERM|COLORTERM|LANG|LC_[A-Z_]+)$/.test(k)));
+    const shown = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(TERM|LANG|LC_[A-Z_]+)$/.test(k)));
     const c = box.wrap({ ...job.box.run, env: { ...job.box.run.env, ...shown } }, boxJob, tokens);
     const child = spawn(c.file, c.args, { cwd: job.worktree, env: c.env, stdio: 'inherit', windowsHide: true });
     const code = await new Promise<number>((done) => {
@@ -305,26 +318,23 @@ function status(id: string) {
 
 // Sends signal to the worker: a sandboxed job's to its group, whose leader is the runner, and to the groups under it, the CLI's in its
 // own session among them (groupsUnder). False once the worker is gone.
-function send(job: Job, name: NodeJS.Signals) {
-  if (job.sandbox) {
-    const under = groupsUnder(job.pid as number);
-    const sent = signalGroup(job.pid as number, name);
-    signalGroups(under, name);
-    return sent;
-  }
+function send(job: Job, name: NodeJS.Signals, under = job.sandbox ? groupsUnder(job.pid as number) : []) {
+  signalGroups(under, name);
+  if (job.sandbox) return signalGroup(job.pid as number, name);
   try { process.kill(job.pid as number, name); return true; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ESRCH') return false; throw e; }
 }
-// Whether anything of the worker runs: a sandboxed job's runner group too, which may outlive the runner.
-const left = (job: Job) => alive(job) || (job.sandbox !== undefined && job.pid !== undefined && groupAlive(job.pid));
 
-// SIGTERM to the worker, SIGKILL after 10 seconds if it still runs. Processes it started may outlive it. A sandboxed job's App token
-// goes with it, which a runner killed before its own cleanup leaves.
+// SIGTERM to the worker, SIGKILL after 10 seconds if it still runs. Processes it started may outlive it. A sandboxed job's groups are
+// read once, so those under a runner that ended first still count; its App token goes with it, which a killed runner leaves.
 function end(job: Job) {
-  send(job, 'SIGCONT');
-  send(job, 'SIGTERM');
+  const under = job.sandbox ? groupsUnder(job.pid as number) : [];
+  // The runner's group outlives a runner whose pid no process has taken since: Linux reuses no pid a group still holds.
+  const left = () => alive(job) || (job.sandbox !== undefined && !existsSync(`/proc/${job.pid}`) && groupAlive(job.pid as number)) || under.some(groupAlive);
+  send(job, 'SIGCONT', under);
+  send(job, 'SIGTERM', under);
   const wait = new Int32Array(new SharedArrayBuffer(4));
-  for (let i = 0; i < 20 && left(job); i++) Atomics.wait(wait, 0, 0, 500);
-  if (left(job)) send(job, 'SIGKILL');
+  for (let i = 0; i < 20 && left(); i++) Atomics.wait(wait, 0, 0, 500);
+  if (left()) send(job, 'SIGKILL', under);
   if (job.sandbox) removeAppToken(join(jobsDir(), job.job));
 }
 
@@ -346,7 +356,10 @@ function resume(id: string) {
 // result still counts.
 function stop(id: string) {
   const job = readJob<Job>(jobsDir(), id);
-  if (!alive(job)) return { job: id, stopped: false, reason: 'the worker is not running' };
+  if (!alive(job)) {
+    if (job.sandbox) removeAppToken(join(jobsDir(), id));
+    return { job: id, stopped: false, reason: 'the worker is not running' };
+  }
   const ended = ['done', 'failed'].includes(status(id).status);
   end(job);
   return ended ? { job: id, stopped: false, reason: 'the worker had ended; its session is closed' } : { job: id, stopped: true };
