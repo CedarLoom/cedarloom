@@ -844,7 +844,7 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
   // The folder of the plugin agent's install, else the first agent's, whose config loader resolves the features and model roles.
   const loader = folders[active === 'claude' ? 'claude-code' : active] ?? Object.values(folders)[0];
   const loaderFile = loader && (loaderOf(loader) ?? new Error(`config not read: ${join(loader, 'hooks', 'claude-code.json')} names no config loader`));
-  type Resolved = { files: Record<string, string>; grades: Record<string, Record<string, Doc>>; models: Record<'build' | 'light', Doc> & { review: Doc[] }; verifier: Doc; features: Record<string, boolean> };
+  type Resolved = { files: Record<string, string>; grades: Record<string, Record<string, Doc | Doc[]>>; models: Record<'build' | 'light', Doc> & { review: Doc[] }; verifier: Doc; features: Record<string, boolean> };
   const resolved = async (file: string, args: string[], options: SpawnOptions & { input?: string } = {}): Promise<Resolved> => {
     const out = await started(process.execPath, [file, ...args, '--json'], { timeout: 60_000, killSignal: 'SIGKILL', ...options });
     if (out.status !== 0) throw new Error(`config not read: ${out.stderr}`);
@@ -882,11 +882,15 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
     }
     // Setup proposes no roles on OpenCode, whose grades pick an open model by route at run time, so its roles have no suggestion to compare.
     if (agent === 'opencode') continue;
-    // A candidate's model and effort; a graded role's row on the agent, else its first candidate there, else the agent's default, as the
-    // loader's session line names build and light; for a graded reviewer, the row on the agent, without the usage room pick.
+    // A candidate's model and effort; a graded role's rows on the agent, else its first candidate there, else the agent's default, as the
+    // loader's session line names build and light; for a graded reviewer, the rows on the agent, without the usage room pick.
     const model = (c: Doc | undefined) => (c ? [c['model'], c['effort']].filter(Boolean).join(' ') : 'default');
     const own = agent === 'claude-code' ? 'claude' : agent;
-    const pair = (r: Resolved, v: Doc) => model((typeof v['grade'] === 'string' ? r.grades[own]?.[v['grade']] : undefined) ?? (v['candidates'] as Doc[]).find((c) => c['agent'] === own));
+    const pair = (r: Resolved, v: Doc) => {
+      const graded = typeof v['grade'] === 'string' ? r.grades[own]?.[v['grade']] : undefined;
+      if (Array.isArray(graded)) return graded.map(model).join(', ');
+      return model(graded ?? (v['candidates'] as Doc[]).find((c) => c['agent'] === own));
+    };
     // Each reviewer as its grade and row on the agent, its candidate list in order, or a command by its text.
     const reviewers = (r: Resolved) => r.models.review.map((v) => (v['command'] !== undefined ? `command ${String(v['command'])}` : typeof v['grade'] === 'string' ? `${v['grade']} ${pair(r, v)}` : (v['candidates'] as Doc[]).map((c) => [c['agent'], c['model'], c['effort']].filter(Boolean).join(' ')).join(' or '))).join('; ');
     const verifier = (r: Resolved) => (agent === 'claude-code' ? model(r.verifier) : 'default');

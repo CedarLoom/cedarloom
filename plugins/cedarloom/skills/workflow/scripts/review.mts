@@ -43,7 +43,7 @@ import { agent as providerOf, AGENTS, type Agent } from '../../../providers/agen
 import { RISKS, type Gate, type PointStep, type Risk } from '../../../core/flow.mts';
 import { appendTo, fileList, gitOut, keptOut, runStep, writePoint, type StepVerdict } from '../../../core/point-step.mts';
 import { readAccounts } from '../../../providers/accounts/run.mts';
-import { accountsMap, commandLabel, defaultModel, described, gitEnv, GRADES, pickReviewer, Refused, resolveConfig, rowOn, SANDBOXED_REVIEW, type Reviewer } from '../../../core/config.mts';
+import { accountsMap, commandLabel, defaultModel, described, gitEnv, GRADES, pickReviewer, Refused, resolveConfig, rowsOn, SANDBOXED_REVIEW, type Reviewer } from '../../../core/config.mts';
 import { openRoutes } from '../../../providers/model/run.mts';
 import { help } from '../../../core/help.mts';
 import { REVIEWER, ruleHashOf, verdictOf, VERDICTS, type Findings } from '../../../core/verdict.mts';
@@ -165,19 +165,24 @@ type Run = { name: string; command: string; args: string[]; stdin: boolean; agen
 type Ran = { name: string; code: number | string; stdout: string; stderr: string };
 type Pick = Parameters<typeof pickReviewer>;
 
-// A reviewer's effective grade row on agent, where it is a grade and agent has one (an unlisted session agent or a routed OpenCode model).
-const gradeRow = (r: Reviewer, agent: Agent, grades: Pick[2], routes: NonNullable<Pick[5]>) =>
-  'candidates' in r && r.grade !== undefined ? rowOn(grades, agent, r.grade, routes) : undefined;
+// A reviewer's effective grade rows on agent, where it is a grade and agent has any (an unlisted session agent, Antigravity's list, or a routed OpenCode model).
+const gradeRows = (r: Reviewer, agent: Agent, grades: Pick[2], routes: NonNullable<Pick[5]>) =>
+  'candidates' in r && r.grade !== undefined ? rowsOn(grades, agent, r.grade, routes) : [];
 
 // A reviewer as a run, or as the name of a review agent the session runs as a subagent, past the skipped agents and candidates.
 function plan(r: Reviewer, agent: Agent, grades: Pick[2], skip: string[], read: Pick[3], routes: NonNullable<Pick[5]>): Run | string {
   if (!('candidates' in r)) return { name: commandLabel(r), command: 'sh', args: ['-c', r.run], stdin: false };
   const out = (x: (typeof r.candidates)[number]) => skip.includes(x.agent) || skip.includes(described(x));
   const left = r.candidates.filter((x) => !out(x));
-  const row = gradeRow(r, agent, grades, routes);
-  // A skipped session agent, or its skipped grade row (listed or synthesized), loses that row too, which pickReviewer would otherwise put first.
-  const dropOwn = skip.includes(agent) || (row !== undefined && out(row));
-  const own = dropOwn ? Object.fromEntries(Object.entries(grades).filter(([a]) => a !== agent)) : grades;
+  const rows = gradeRows(r, agent, grades, routes);
+  const kept = rows.filter((x) => !out(x));
+  // A skipped session agent, or any skipped grade row of its own (listed or synthesized), loses those rows too, which pickReviewer would otherwise put first.
+  const dropOwn = skip.includes(agent) || kept.length < rows.length;
+  const own: Pick[2] = !dropOwn
+    ? grades
+    : kept.length && agent === 'antigravity' && grades.antigravity && r.grade !== undefined
+      ? { ...grades, antigravity: { ...grades.antigravity, [r.grade]: kept.map(({ model }) => ({ model })) } }
+      : Object.fromEntries(Object.entries(grades).filter(([a]) => a !== agent));
   const c = pickReviewer({ ...r, candidates: left }, agent, own, read, process.env, routes);
   if (c === undefined && (dropOwn || left.length < r.candidates.length)) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')}: no candidate left past --skip ${skip.join(', ')}: no review ran`);
   if (c === null) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')} ${SANDBOXED_REVIEW}: no review ran`);
@@ -249,8 +254,7 @@ async function main(): Promise<number> {
   const reviewers = config.models.levels?.review?.[risk] ?? config.models.review;
   const named = reviewers.flatMap((r) => {
     if (!('candidates' in r)) return [];
-    const row = gradeRow(r, agent, config.grades, routed);
-    return [...r.candidates, ...(row ? [row] : [])].map(described);
+    return [...r.candidates, ...gradeRows(r, agent, config.grades, routed)].map(described);
   });
   const unknown = values.skip.find((s) => !(AGENTS as readonly string[]).includes(s) && !named.includes(s));
   if (unknown !== undefined) throw new Refused(`--skip ${unknown}: names no agent and no candidate of the ${risk} reviewers\n${USAGE}`);
