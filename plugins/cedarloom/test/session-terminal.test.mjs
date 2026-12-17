@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { terminalStatus } from '../providers/session/terminal.mts';
-import { initRepo } from './git-repo.mjs';
+import { clonedRepo, initRepo } from './git-repo.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../providers/session/terminal.mts', import.meta.url));
 
@@ -143,4 +143,74 @@ test('terminal provider: capabilities reports plugins and needsYou for claude on
   assert.deepEqual(JSON.parse(cap('--agent', 'codex').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: true, needsYou: false, limit: false, link: false, account: false });
   assert.deepEqual(JSON.parse(cap('--agent', 'antigravity').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: true, needsYou: false, limit: false, link: false, account: false });
   assert.equal(cap('--agent', 'gemini').status, 2);
+});
+
+// A sandboxed terminal start's world: a clone of a bare origin; on PATH a fake srt that logs its call and runs the command after its --,
+// fakes of bubblewrap's tools, a gh, and a claude that writes its token's variable and its arguments, then the result file; and the
+// user config's credentials in files only this user reads, with a key for signing.
+function sandboxedWorld() {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'terminal-srt-')));
+  const clone = clonedRepo(root);
+  const bin = join(root, 'bin');
+  const pkg = join(root, 'srt', 'node_modules', '@anthropic-ai', 'sandbox-runtime');
+  mkdirSync(join(pkg, 'dist'), { recursive: true });
+  mkdirSync(bin);
+  writeFileSync(join(pkg, 'package.json'), '{"name":"@anthropic-ai/sandbox-runtime","type":"module"}\n');
+  writeFileSync(join(pkg, 'dist', 'cli.js'), `import { appendFileSync } from 'node:fs';\nimport { spawnSync } from 'node:child_process';\nif (process.argv[2] === '--version') { console.log('0.0.83'); process.exit(0); }\nconst at = process.argv.indexOf('--');\nappendFileSync(${JSON.stringify(join(root, 'srt-calls'))}, process.argv[at + 1] + '\\n');\nprocess.exit(spawnSync(process.argv[at + 1], process.argv.slice(at + 2), { stdio: 'inherit' }).status ?? 1);\n`, { mode: 0o755 });
+  for (const arch of ['x64', 'arm64']) {
+    mkdirSync(join(pkg, 'vendor', 'seccomp', arch), { recursive: true });
+    writeFileSync(join(pkg, 'vendor', 'seccomp', arch, 'apply-seccomp'), '#!/bin/sh\n', { mode: 0o755 });
+  }
+  symlinkSync(join(pkg, 'dist', 'cli.js'), join(bin, 'srt'));
+  for (const tool of ['bwrap', 'socat', 'rg']) writeFileSync(join(bin, tool), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\ncase "$1" in --version) echo '2.1.345 (Claude Code)'; exit 0 ;; plugin) echo '[]'; exit 0 ;; esac\nprintf '%s\\n%s\\n' "$CLAUDE_CODE_OAUTH_TOKEN" "$*" > ${JSON.stringify(join(root, 'worker'))}\nmkdir -p .cedarloom\nprintf '{"pr":null,"summary":"done","followUps":[]}\\n' > .cedarloom/result.json\n`, { mode: 0o755 });
+  const secrets = join(root, 'home', '.local', 'share', 'cedarloom-secrets');
+  mkdirSync(secrets, { recursive: true, mode: 0o700 });
+  writeFileSync(join(secrets, 'claude'), `${TOKEN}\n`, { mode: 0o600 });
+  writeFileSync(join(secrets, 'gh'), 'test-gh-token-XYZ\n', { mode: 0o600 });
+  execFileSync('/usr/bin/ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'cedarloom-test', '-f', join(secrets, 'key')]);
+  const configHome = join(root, 'config');
+  mkdirSync(join(configHome, 'cedarloom'), { recursive: true });
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ workers: { claudeToken: { file: join(secrets, 'claude') }, tokens: { github: { file: join(secrets, 'gh') } }, signingKey: { file: join(secrets, 'key') } } }));
+  writeFileSync(join(root, 'brief.md'), 'the brief');
+  const env = { ...process.env, HOME: join(root, 'home'), PATH: `${bin}${delimiter}/usr/bin${delimiter}/bin`, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: configHome, CLAUDE_CONFIG_DIR: join(root, 'claude') };
+  const start = (path = env.PATH) => spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', clone, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--terminal-command', '["/bin/sh"]', '--sandbox', 'srt'], { env: { ...env, PATH: path }, encoding: 'utf8' });
+  const call = (...args) => JSON.parse(spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' }).stdout);
+  const jobs = () => { try { return readdirSync(join(root, 'state', 'cedarloom', 'session', 'terminal')).filter((n) => n !== 'slots'); } catch { return []; } };
+  return { root, start, call, jobs };
+}
+const TOKEN = 'test-claude-token-XYZ';
+
+test('terminal provider: a terminal worker runs sandboxed: on Linux under srt, its token reaching the CLI through the runner and never the launch script; refused where the sandbox cannot run, on macOS and without srt', async () => {
+  const { root, start, call, jobs } = sandboxedWorld();
+  try {
+    const noSrt = start(`${join(root, 'bin')}-none${delimiter}/usr/bin${delimiter}/bin`);
+    assert.equal(noSrt.status, 3, noSrt.stderr);
+    assert.deepEqual([jobs(), existsSync(join(root, 'worker'))], [[], false]);
+    if (process.platform !== 'linux') {
+      const refused = start();
+      assert.equal(refused.status, 3, refused.stderr);
+      assert.match(refused.stderr, /^refused start: srt: runs a terminal worker on Linux only/);
+      assert.deepEqual([jobs(), existsSync(join(root, 'worker'))], [[], false]);
+      return;
+    }
+    const started = start();
+    assert.equal(started.status, 0, started.stderr);
+    const { job } = JSON.parse(started.stdout);
+    const dir = join(root, 'state', 'cedarloom', 'session', 'terminal', job);
+    for (let i = 0; i < 100 && !existsSync(join(root, 'worker')); i++) await sleep(100);
+    const [token, args] = readFileSync(join(root, 'worker'), 'utf8').split('\n');
+    assert.equal(token, TOKEN);
+    assert.match(args, /--permission-mode auto --settings /);
+    // srt ran the probe's /usr/bin/true, then the CLI.
+    assert.deepEqual(readFileSync(join(root, 'srt-calls'), 'utf8').trim().split('\n').at(-1).endsWith('claude'), true);
+    for (const file of ['run.sh', 'job.json']) assert.ok(!readFileSync(join(dir, file), 'utf8').includes(TOKEN), file);
+    assert.equal(existsSync(join(dir, 'tokens')), false);
+    for (let i = 0; i < 100 && call('status', job).status !== 'done'; i++) await sleep(100);
+    assert.equal(call('status', job).status, 'done');
+    assert.equal(call('cleanup', job).removed, true);
+  } finally {
+    for (const id of jobs()) rmSync(`/tmp/cedarloom-srt-${id}`, { recursive: true, force: true });
+  }
 });

@@ -9,10 +9,10 @@ The user config's `sandbox` picks the backend for every worker:
 | Session provider | Claude Code | Codex | Antigravity |
 |---|---|---|---|
 | plain | `srt` on macOS and Linux; `podman` or `docker`, in a container of the repository's dev container image | `podman` or `docker`; srt refuses it, as Codex starts a sandbox of its own | `podman` or `docker` (experimental, untested live); srt refuses it, as Antigravity starts a sandbox of its own |
-| terminal | not yet ([#1441](https://github.com/CedarLoom/cedarloom/issues/1441)) | not yet ([#1441](https://github.com/CedarLoom/cedarloom/issues/1441)) | not yet ([#1441](https://github.com/CedarLoom/cedarloom/issues/1441)) |
+| terminal | `srt` on Linux only ([The terminal provider](session.md#the-terminal-provider)); refused on macOS, where srt's `allowPty`, which an interactive worker needs there, opens every terminal of the user to it | srt refuses it, as Codex starts a sandbox of its own | srt refuses it, as Antigravity starts a sandbox of its own |
 | orca | not yet, with no issue: Orca starts the agent in its own app | not yet, with no issue | not yet, with no issue |
 
-The loader refuses a `sandbox` other than `"none"` with another session provider than `plain` ([config](../watcher/config.md)).
+The loader refuses a `sandbox` other than `"none"` with another session provider than `plain`, but `"srt"` with `terminal` on Linux ([config](../watcher/config.md)).
 
 ## Install srt
 

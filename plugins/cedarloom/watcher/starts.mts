@@ -18,7 +18,7 @@ import { bucketKeyOf, pickModel } from './model-pick.mts';
 import { capacity, measure, readings as hostReadings, reserved } from './capacity.mts';
 import { escaped } from './policy.mjs';
 import { type Level } from './log.mts';
-import { accountsMap, hookSettings, rowsOn, type Grade } from '../core/config.mts';
+import { accountsMap, hookSettings, rowsOn, sandboxSessionWhy, type Grade } from '../core/config.mts';
 import { openRoutes } from '../providers/model/run.mts';
 import { areasOf, limitsOf, priorityOf, sessionOf, scopeRoom, startInOrder, type Scope } from './order.mts';
 import { inAreas } from './ready.mts';
@@ -295,12 +295,14 @@ export function pluginArgs(caps: Capabilities): string[] {
   const dirs = approvedAgentPlugins();
   return dirs.length ? ['--plugins', JSON.stringify(dirs)] : [];
 }
-// The --sandbox option of provider for the user config's sandbox: the plain provider requires it, and runs a sandbox; no other provider
-// takes it, and a job of another provider is not started or continued outside the sandbox the config names.
+// The --sandbox option of provider for the user config's sandbox: the plain provider requires it; the terminal one takes srt on Linux
+// (sandboxSessionWhy); no other provider takes it, and a job is not started or continued outside the sandbox the config names.
 export const sandboxArgs = (provider: string, sandbox: string) => {
   if (provider === 'plain') return ['--sandbox', sandbox];
-  if (sandbox !== 'none') throw new Error(`sandbox ${sandbox} runs the plain session provider's workers only, and this job runs on ${escaped(provider)}`);
-  return [];
+  if (sandbox === 'none') return [];
+  const why = sandboxSessionWhy(sandbox, provider);
+  if (why) throw new Error(`sandbox ${why}, and this job runs on ${escaped(provider)}`);
+  return ['--sandbox', sandbox];
 };
 // Live running workers per account id for agent: keeps the newest live job per live(j), matching byAgent in hostRoom.
 function runningByAccount(poll: Poll, agent: Agent): Record<string, number> {
