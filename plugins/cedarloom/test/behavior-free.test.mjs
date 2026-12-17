@@ -52,7 +52,7 @@ test('behavior-free: only plain prose nothing follows, runs or reads is behavior
   assert.match(steers('docs/\ufb01le.md', [], (name) => name === '\ufb01le.md') ?? '', /named by another file/);
   assert.match(steers('docs/\ufb01le.md', [], (name) => name === 'file.md') ?? '', /named by another file/);
   // Any link of the checkout that leads to the file or a folder above it, or out of the checkout.
-  for (const [link, target] of [['src/entry.mjs', '../docs/guide.md'], ['src/dir', '../docs'], ['CHANGELOG.md', 'docs/guide.md'], ['out', '/etc'], ['up', '../..'], ['root', '.']]) {
+  for (const [link, target] of [['src/entry.mjs', '../docs/guide.md'], ['src/dir', '../docs'], ['CHANGELOG.md', 'docs/guide.md'], ['out', '/etc'], ['up', '../..'], ['root', '.'], ['x', 'sub/../guide.md']]) {
     assert.match(steers('docs/guide.md', [], none, [[link, () => target]]) ?? '', /reached through the link/, link);
   }
   assert.equal(steers('docs/guide.md', [], none, [['src/entry.mjs', () => '../docs/other.md']]), null);

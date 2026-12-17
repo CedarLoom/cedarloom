@@ -9,7 +9,7 @@
 // base that is no ancestor or several merge bases, or a failed git call. A flow step maps exit 0 to approved, 1 to ok and 2 to fail.
 // The verdict holds as far as the checkout does: a runner that must hold against the worker passes a base it read from the provider.
 // A routine change it passes skips the review (skills/workflow/SKILL.md, builtin/default).
-import { lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { extname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveConfig } from '../../../core/config.mts';
@@ -37,9 +37,11 @@ function follows(path: string, sensitivePaths: readonly string[], tree: Tree): b
   return STEERING_FILE.test(fileName(path).normalize('NFKC')) || ownerOnly({ merge: { ownerOnlyPaths: [...OWNER_ONLY, ...sensitivePaths], ownerOnlyNames: STEERING_NAMES } }, [path], tree).length > 0;
 }
 
-// Whether a link of the checkout at link with target leads to path or a folder above it; one leaving the checkout may lead anywhere.
+// Whether a link of the checkout at link with target leads to path or a folder above it. One leaving the checkout, or with a .. after a
+// name, which the file system resolves through that name's own link, may lead anywhere.
 function reaches(link: string, target: string, path: string): boolean {
-  if (target.startsWith('/')) return true;
+  const parts = target.split('/');
+  if (target.startsWith('/') || parts.slice(parts.findIndex((p) => p !== '..')).includes('..')) return true;
   const at = posix.normalize(posix.join(posix.dirname(link), target)).replace(/\/$/, '');
   return at === '.' || at === '..' || at.startsWith('../') || fold(path) === fold(at) || fold(path).startsWith(`${fold(at)}/`);
 }
@@ -97,7 +99,9 @@ function main(args: string[]): number {
   // Each version a changed file has, committed, staged and in the working tree, must be plain text.
   for (const [path, kind] of why) {
     if (kind || !isProse(path)) continue;
-    const versions = [() => git('cat-file', 'blob', `HEAD:${path}`), () => git('cat-file', 'blob', `:${path}`), () => readFileSync(join(top, path), 'utf8')].flatMap((read) => { try { return [read()]; } catch { return []; } });
+    // A version that is not there is skipped; a read that fails otherwise (a blob past the output buffer) fails the script.
+    const stored = [`HEAD:${path}`, `:${path}`].filter((spec) => { try { git('cat-file', '-e', spec); return true; } catch { return false; } });
+    const versions = [...stored.map((spec) => git('cat-file', 'blob', spec)), ...(existsSync(join(top, path)) ? [readFileSync(join(top, path), 'utf8')] : [])];
     if (!versions.every(plainText)) why.set(path, 'a binary file');
   }
   if (!why.size) { console.log('no change'); return 1; }
