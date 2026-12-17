@@ -182,7 +182,6 @@ export function pluginAgent(): PluginAgent {
 // The agent a user config document names, read from file.
 export function agentIn(doc: unknown, file: string): PluginAgent {
   if (!isObject(doc)) throw new Error(`${file}: not a JSON object, fix it first`);
-  if ('pluginHost' in doc) throw new Error(`pluginHost in ${file}: unknown key, set pluginAgent instead`);
   const agent = doc['pluginAgent'];
   if (agent === undefined) return 'claude';
   if (typeof agent === 'string' && Object.hasOwn(PLUGIN_AGENTS, agent)) return agent as PluginAgent;
