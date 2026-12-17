@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, cpSync, existsSync, fchmodSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, relative, resolve } from 'node:path';
@@ -197,10 +197,16 @@ test('cli: config set keeps the file it replaces as cedarloom.json.bak with its 
   rmSync(dirname(file), { recursive: true });
   const first = cli('config', 'set', 'maxWorkers', '2');
   assert.equal(first.status, 0, first.stderr);
-  assert.equal(statSync(file).mode & 0o777, 0o600);
   assert.equal(statSync(dirname(file)).mode & 0o777, 0o700);
   assert.equal(existsSync(`${file}.bak`), false);
-  chmodSync(file, 0o604);
+  // One descriptor reads the new file's mode and sets the one the next set keeps.
+  const fd = openSync(file, 'r');
+  try {
+    assert.equal(fstatSync(fd).mode & 0o777, 0o600);
+    fchmodSync(fd, 0o604);
+  } finally {
+    closeSync(fd);
+  }
   const replaced = readFileSync(file, 'utf8');
   const second = cli('config', 'set', 'maxWorkers', '3');
   assert.equal(second.status, 0, second.stderr);
