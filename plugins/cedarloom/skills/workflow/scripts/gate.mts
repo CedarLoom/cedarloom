@@ -167,7 +167,7 @@ function prBefore(git: string, base: string, risk: Risk, steps: PointStep[]): bo
   }
   const top = gitOut(git, ['rev-parse', '--show-toplevel']).trim();
   const head = gitOut(git, ['rev-parse', '--verify', 'HEAD^{commit}']).trim();
-  const tree = gitOut(git, ['rev-parse', '--verify', 'HEAD^{tree}']).trim();
+  const tree = gitOut(git, ['rev-parse', '--verify', `${head}^{tree}`]).trim();
   const at = gitOut(git, ['merge-base', base, head]).trim();
   const names = gitOut(git, ['diff', '--name-only', '-z', `${at}..${head}`, '--']).split('\0').filter(Boolean);
   const input = { point: 'pr.before', risk, base: at, head, tree, ...fileList(names) };
@@ -175,7 +175,7 @@ function prBefore(git: string, base: string, risk: Risk, steps: PointStep[]): bo
   let held = 0;
   for (const [i, step] of steps.entries()) {
     const v = runStep('pr.before', step, input, top);
-    writePoint(git, top, `pr.before.${i + 1}.json`, { point: 'pr.before', reviewer: `${i + 1}. ${v.step}`, verdict: v.verdict, text: v.text, headSha: head, treeSha: tree, baseSha: at, ruleHash });
+    writePoint(git, top, `pr.before.${i + 1}.json`, { point: 'pr.before', risk, reviewer: `${i + 1}. ${v.step}`, verdict: v.verdict, text: v.text, headSha: head, treeSha: tree, baseSha: at, ruleHash });
     console.log(`pr.before: ${shown(v.step)}: ${v.verdict === 'pass' ? 'passed' : v.verdict === 'void' ? 'no verdict' : 'failed'}${v.text ? `: ${shown(v.text)}` : ''}`);
     if (v.verdict !== 'pass') held++;
   }

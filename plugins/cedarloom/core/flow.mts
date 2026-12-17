@@ -1731,7 +1731,7 @@ export const POINTS = {
   'gate.before': { runner: 'gate.mts, before the gate command', kinds: { run: EVERY }, effects: 'a failed gate; files it rewrites are named to be committed', timeout: 300, fails: 'closed', wired: true },
   'review.before': { runner: 'review.mts, before the reviewers', kinds: { run: EVERY, ext: EVERY }, effects: 'context for the reviewers', timeout: 300, fails: 'open, closed at critical', wired: true },
   'review.findings': { runner: 'review.mts findings, after the reviewers', kinds: { run: EVERY, ext: EVERY }, effects: 'raised finding severities', timeout: 300, fails: 'open, closed at critical', wired: true },
-  'pr.before': { runner: 'gate.mts, after the gate passed', kinds: { run: EVERY, ext: EVERY }, effects: 'a hold on the pull request', timeout: 300, fails: 'closed', wired: true },
+  'pr.before': { runner: 'gate.mts, after the gate passed', kinds: { run: EVERY, ext: EVERY }, effects: 'a failed gate, so the session opens no pull request', timeout: 300, fails: 'closed', wired: true },
   'followUp.redCi': { runner: 'the watcher, on a red check', kinds: { run: OWNERS, container: EVERY, ext: EVERY }, effects: 'context for the follow-up', timeout: 30, fails: 'open', wired: false },
   'followUp.conflict': { runner: 'the watcher, in the dev container of a conflict in generated files only', kinds: { container: ['project'] }, effects: 'regenerated generated files, pushed once its gate passes', timeout: 1800, fails: 'open', wired: true },
   'merge.before': { runner: 'the watcher, after the built-in merge checks', kinds: { run: OWNERS, ext: EVERY }, effects: 'a hold', timeout: 30, fails: 'closed, bypass per step', wired: true },

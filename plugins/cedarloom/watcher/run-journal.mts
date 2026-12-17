@@ -5,11 +5,11 @@
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { appendEvent, foldRunToIndexes, readJournal, recordArtifact, reduceRun, type StepOutcome } from '../core/journal.mts';
-import { RISKS, type Risk } from '../core/flow.mts';
+import { RISKS, type PointStep, type Risk } from '../core/flow.mts';
 import { resolveConfig } from '../core/config.mts';
 import { hookFreeGit } from '../core/git.mts';
-import { POINT_FILES, stepsHash } from '../core/point-step.mts';
-import { parseVerdict, REVIEWER, ruleHashOf, type Verdict } from '../core/verdict.mts';
+import { POINT_FILES, stepName, stepsHash } from '../core/point-step.mts';
+import { parseVerdict, ruleHashOf, type Verdict } from '../core/verdict.mts';
 import { keysOf } from './caps.mts';
 import { type Job, log, message, task, TASKS } from './common.mts';
 import { type Level } from './log.mts';
@@ -178,38 +178,44 @@ function points(job: Job, step: string, say: Say, recorded: Set<string>) {
     const since = Date.parse(job.started);
     const files = readdirSync(folder).filter((name) => POINT_FILE.test(name) && !recorded.has(name)).sort()
       .filter((name) => (lstatSync(join(folder, name), { throwIfNoEntry: false })?.mtimeMs ?? 0) >= since);
-    if (files.length > MAX_POINT_FILES) say(`${job.repo}: job ${job.job}: review step outputs past ${MAX_POINT_FILES} not recorded`, 'warn');
+    if (files.length > MAX_POINT_FILES) say(`${job.repo}: job ${job.job}: step outputs past ${MAX_POINT_FILES} not recorded`, 'warn');
     let pr: PrCheck | undefined;
     for (const name of files.slice(0, MAX_POINT_FILES)) {
       try {
         const copy = copied(job, join(folder, name), 'point', step);
         if (!copy || !name.startsWith('pr.before.') || !job.worktree) continue;
         pr ??= prCheck(job);
-        const why = prVerdict(job, pr, copy);
+        const why = prVerdict(job, pr, copy, Number(name.split('.')[2]));
         if (why) say(`${job.repo}: job ${job.job}: pr.before verdict ${name} not recorded: ${why}`, 'warn');
       } catch (e) { say(`${job.repo}: job ${job.job}: step output ${name} not recorded: ${message(e)}`, 'warn'); }
     }
   } catch (e) { say(`${job.repo}: job ${job.job}: step outputs not recorded: ${message(e)}`, 'warn'); }
 }
 
-// What a pr.before verdict of job is checked against: the worktree's git, its head, the hash of the pr.before steps the config loader
-// resolves in it, and git's answers so far.
-type PrCheck = { git: (...args: string[]) => string; head: string; rule: string; asked: Map<string, string> };
+// What a pr.before verdict of job is checked against: the worktree's git, its head, the pr.before steps the config loader resolves in it
+// and their hash, and git's answers so far.
+type PrCheck = { git: (...args: string[]) => string; head: string; steps: PointStep[]; rule: string; asked: Map<string, string> };
 function prCheck(job: Job): PrCheck {
   const git = hookFreeGit(job.worktree!, undefined, 10_000);
-  return { git, head: git('rev-parse', '--verify', 'HEAD^{commit}').trim(), rule: stepsHash(flowOf(job.repo, job.worktree!).points.pr.before), asked: new Map() };
+  const steps = flowOf(job.repo, job.worktree!).points.pr.before;
+  return { git, head: git('rev-parse', '--verify', 'HEAD^{commit}').trim(), steps, rule: stepsHash(steps), asked: new Map() };
 }
 
-// Records the pr.before verdict in copy as a verdict.recorded event of the pr.before point, bound to its tree; returns why it does not, or
-// null. Its rule must be the hash of the worktree config's pr.before steps, its head the job's head or an ancestor, its tree that commit's
-// and its base an ancestor of it (unbound); a step with no verdict is not recorded, as merge.before does.
-function prVerdict(job: Job, pr: PrCheck, copy: NonNullable<ReturnType<typeof copied>>): string | null {
+// Records the pr.before verdict in copy, the output of step n, as a verdict.recorded event of the pr.before point, bound to its tree;
+// returns why it does not, or null. It must name step n of the worktree config's pr.before steps and their hash, a risk level no lower
+// than the job's, its head the job's head or an ancestor, its tree that commit's and its base an ancestor of it (unbound); a step with no
+// verdict is not recorded, as merge.before does. These checks catch a stale or mistaken file, not a worker that writes one itself: the
+// event is the worker's report, as a review verdict is.
+function prVerdict(job: Job, pr: PrCheck, copy: NonNullable<ReturnType<typeof copied>>, n: number): string | null {
   let v: Record<string, unknown>;
   try { v = JSON.parse(readFileSync(copy.artifactPath, 'utf8')) as Record<string, unknown>; } catch { return 'its output is no JSON'; }
-  const { reviewer, verdict, headSha, treeSha, baseSha, ruleHash } = v ?? {};
-  if (typeof reviewer !== 'string' || !REVIEWER.test(reviewer) || (verdict !== 'pass' && verdict !== 'fail' && verdict !== 'void') || ![headSha, treeSha, baseSha].every((h) => typeof h === 'string' && /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(h)) || typeof ruleHash !== 'string') return 'its output is no pr.before verdict';
+  const { point, risk, reviewer, verdict, headSha, treeSha, baseSha, ruleHash } = v ?? {};
+  if (point !== 'pr.before' || !RISKS.includes(risk as Risk) || typeof reviewer !== 'string' || (verdict !== 'pass' && verdict !== 'fail' && verdict !== 'void') || ![headSha, treeSha, baseSha].every((h) => typeof h === 'string' && /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(h)) || typeof ruleHash !== 'string' || !/^[0-9a-f]{64}$/.test(ruleHash)) return 'its output is no pr.before verdict';
   if (verdict === 'void') return null;
   if (ruleHash !== pr.rule) return `rule ${ruleHash} is not the hash of the worktree config's pr.before steps`;
+  const step = pr.steps[n - 1];
+  if (!step || reviewer !== `${n}. ${stepName(step)}`) return `it names no step ${n} of the worktree config's pr.before steps`;
+  if (RISKS.indexOf(risk as Risk) < RISKS.indexOf(riskOf(job))) return `risk ${risk as string} is below the job's ${riskOf(job)}`;
   // The rule was checked above: unbound checks the commits.
   const why = unbound(pr.git, pr.head, new Set([ruleHash]), { reviewer, verdict, headSha, treeSha, baseSha, ruleHash, at: '', round: 0 } as Verdict, pr.asked);
   if (why) return why;
