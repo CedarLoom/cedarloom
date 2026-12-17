@@ -778,7 +778,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       return raw as JournalEvent;
     }
     case 'artifact.recorded': {
-      if (!isArtifactId(raw['id'])) throw new Error('artifact.recorded.id must start with a letter or digit, then letters, digits, ".", "_" or "-"');
+      if (!isArtifactId(raw['id'])) throw new Error('artifact.recorded.id must be a letter or digit, then at most 127 letters, digits, ".", "_" or "-"');
       if (!isSafeBasename(raw['name'])) throw new Error('artifact.recorded.name must be a safe basename');
       if (!isNonEmptyString(raw['kind'])) throw new Error('artifact.recorded.kind must be non-empty');
       if (typeof raw['sha256'] !== 'string' || !SHA256_HEX.test(raw['sha256'])) throw new Error('artifact.recorded.sha256 must be 64 lowercase hex');

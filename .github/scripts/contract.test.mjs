@@ -138,6 +138,8 @@ for (const [name, args, status = 0] of DOCUMENTS) {
       assert.deepEqual([state.verdicts.length, state.artifacts.map((a) => [a.id, a.step])], [1, [['art-b3-result', 'build']]]);
       // The schema holds the artifacts readers read: one whose bytes are text fails it.
       assert.equal(fits({ state: { ...state, artifacts: state.artifacts.map((a) => ({ ...a, bytes: String(a.bytes) })) } }), false);
+      // An id follows the run id pattern the app's artifact query takes: one that starts with '-' fails it.
+      assert.equal(fits({ state: { ...state, artifacts: state.artifacts.map((a) => ({ ...a, id: '-a' })) } }), false);
     }
   });
 }
