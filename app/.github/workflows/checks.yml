@@ -51,7 +51,8 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: LandinHaus/workflows/.github/workflows/gates.yml@b29080a88f77a0bde04a87417b3eeb05133ad5d0 # v0.8.0
+    # Pinned to main commit with SHA-256 verified actionlint; add a tag comment when v0.11.1 is tagged.
+    uses: LandinHaus/workflows/.github/workflows/gates.yml@ca151121ab8c030d13c52bc1113e0fb4147cd27d
     with:
       license-allow-list: ${{ needs.license-policy.outputs.licenses }}
       license-allow-packages: ${{ needs.license-policy.outputs.packages }}
