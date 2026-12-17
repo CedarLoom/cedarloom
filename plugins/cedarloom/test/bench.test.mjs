@@ -359,7 +359,8 @@ test('bench: a user suite saved with no config folder makes the user config fold
   assert.deepEqual([mode(join(config, 'cedarloom')), mode(join(config, 'cedarloom', 'bench'))], [0o700, 0o700]);
   const project = add('--scope', 'project');
   assert.equal(project.status, 0, project.stderr);
-  assert.notEqual(mode(join(repo, '.cedarloom', 'bench')), 0o700);
+  // The default mode: what this process's umask leaves.
+  assert.equal(mode(join(repo, '.cedarloom', 'bench')), 0o777 & ~process.umask());
 });
 
 test('bench: a new suite gets the build candidate of each agent that runs a worker in workerPermissionMode', () => {
