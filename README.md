@@ -29,7 +29,7 @@ It is one free plugin. You install it inside Claude Code; there is no separate a
    ```
 
    The first two lines add CedarLoom's plugin marketplaces (`@cedarloom/skills` and `cedarloom`); the third installs `cedarloom` and its `cl` skills dependency. When the install asks for a scope, "user" turns the plugin on in every project on this computer.
-3. Run `/reload-plugins`, or start a new session. Type `/cedarloom:` to see the new commands.
+3. Run `/reload-plugins`, or start a new session. Type `/cedarloom:` or `/cl:` to see the new commands.
 4. Ask for a change as you normally would, for example `Fix the broken link in the README`.
 5. Optional, once per repository: run `cedarloom setup` in its folder ([command](cli/README.md)). It shows one plan for this computer and the repository: the CedarLoom settings your user config lacks, with the suggested model roles for the agents it finds, the repository for the watcher and its labels. It changes nothing until you approve, then warns about unsafe settings. `/cedarloom:setup` runs it and also proposes an `AGENTS.md` file with your project's commands, a dev container and release config. `/cedarloom:setup <section>` reruns one part: `agents-md`, `devcontainer` or `release`.
 
