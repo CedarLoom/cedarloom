@@ -1140,7 +1140,8 @@ mkdir -p .git/objects/$D && printf 'blob 5\\0evil\\n' | /usr/bin/perl -MCompress
   // The open network: a tunnel to any public host opens, and none to a loopback, private or link-local address. With sandboxDomains,
   // srt's own proxy opens one to a listed host and refuses one to any other.
   const tunnel = (host, box) => inBox(['/usr/bin/curl', '-s', '-o', '/dev/null', '--max-time', '20', '--noproxy', '', '-w', '%{http_connect}', `https://${host}/`], worktree, box);
-  for (const host of ['api.github.com', 'example.org']) assert.equal((await tunnel(host)).out, '200', host);
+  // Probe neutral public hosts rather than api.github.com, which the proxy refuses with 403 on some Azure westus2 runners while example.com opens.
+  for (const host of ['example.com', 'example.org']) assert.equal((await tunnel(host)).out, '200', host);
   for (const host of ['127.0.0.1', '10.0.0.1', '192.168.1.1', '169.254.169.254']) assert.equal((await tunnel(host)).out, '403', host);
   const listed = { ...sandboxed, domains: ['example.org'] };
   assert.equal((await tunnel('example.org', listed)).out, '200');
