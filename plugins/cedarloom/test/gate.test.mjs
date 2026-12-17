@@ -69,6 +69,16 @@ test('gate risk floor: a change under a sensitive path makes the floor critical,
     assert.equal(existsSync(join(repo, 'ran')), false);
   }
   assert.equal(gate(repo, ['--changed', 'main', '--', 'node', '-e', ''], 'critical').status, 0);
+  // A committed change, and then a staged one, that the working tree restores still set it.
+  writeFileSync(join(repo, 'deploy', 'prod.yml'), 'b\n');
+  git('commit', '-qam', 'deploy');
+  writeFileSync(join(repo, 'deploy', 'prod.yml'), 'a\n');
+  assert.match(gate(repo, ['--changed', 'main', '--', 'node', '-e', '']).stdout, /below the floor critical: the branch changes sensitivePaths deploy\/prod\.yml/);
+  git('reset', '-q', '--hard', 'main');
+  writeFileSync(join(repo, 'deploy', 'prod.yml'), 'b\n');
+  git('add', 'deploy/prod.yml');
+  writeFileSync(join(repo, 'deploy', 'prod.yml'), 'a\n');
+  assert.match(gate(repo, ['--changed', 'main', '--', 'node', '-e', '']).stdout, /below the floor critical: the branch changes sensitivePaths deploy\/prod\.yml/);
   // No risk class is a usage error.
   assert.equal(spawnSync(process.execPath, [script, '--', 'node', '-e', ''], { cwd: repo }).status, 2);
 });
