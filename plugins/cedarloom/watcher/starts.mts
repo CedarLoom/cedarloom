@@ -17,7 +17,7 @@ import { bucketKeyOf, pickModel } from './model-pick.mts';
 import { capacity, measure, readings as hostReadings, reserved } from './capacity.mts';
 import { escaped } from './policy.mjs';
 import { type Level } from './log.mts';
-import { accountsMap, hookSettings, rowOn, type Grade } from '../core/config.mts';
+import { accountsMap, hookSettings, rowsOn, type Grade } from '../core/config.mts';
 import { openRoutes } from '../providers/model/run.mts';
 import { areasOf, limitsOf, priorityOf, sessionOf, scopeRoom, startInOrder, type Scope } from './order.mts';
 import { inAreas } from './ready.mts';
@@ -170,11 +170,11 @@ function keptRoutes(models: string[]) {
   routesFound.set(key, { at: Date.now(), found });
   return found;
 }
-// A graded build's candidates with OpenCode's at its place in agents: the grade's first open model a route takes (rowOn), none where no
+// A graded build's candidates with OpenCode's at its place in agents: the grade's first open model a route takes (rowsOn), none where no
 // route takes one. A sized or listed build names its own.
 function withOpen(build: Build, cfg: Config): Candidate[] {
   if (build.grade === undefined || !cfg.agents.includes('opencode')) return build.candidates;
-  const row = rowOn(cfg.grades, 'opencode', build.grade as Grade, keptRoutes);
+  const [row] = rowsOn(cfg.grades, 'opencode', build.grade as Grade, keptRoutes);
   if (!row) return build.candidates;
   const after = build.candidates.findIndex((c) => cfg.agents.indexOf(c.agent) > cfg.agents.indexOf('opencode'));
   const at = after < 0 ? build.candidates.length : after;

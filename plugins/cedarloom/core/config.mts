@@ -228,9 +228,10 @@ type Size = (typeof SIZES)[number];
 type Sized = Candidate & { size: Size; bench: string };
 export type Grade = (typeof GRADES)[number];
 type Row = { model: string; effort?: string };
-// Per agent, each grade's model and effort. OpenCode's grade lists open models instead, each by its Hugging Face repo id, which a pick
-// runs on the route it finds (rowOn).
-export type Grades = { [A in Agent]?: Record<Grade, A extends 'opencode' ? Row[] : Row> };
+// Per agent, each grade's model and effort. Antigravity's grade lists its models instead, each a candidate of its own that a pick scores
+// against its own quota group of `agy usage`. OpenCode's lists open models, each by its Hugging Face repo id, which a pick runs on the
+// route it finds (rowsOn).
+export type Grades = { [A in Agent]?: Record<Grade, A extends 'opencode' | 'antigravity' ? Row[] : Row> };
 // The OpenCode model of each open model, null where no route takes it now (providers/model/run.mts).
 type Routes = (models: string[]) => Record<string, string | null>;
 type Layer = 'default' | 'user' | 'local' | 'project';
@@ -505,7 +506,7 @@ function openErrors(row: unknown, at: string): string[] {
 }
 
 // The errors of the user config's grade table at path: per agent, per grade, the row { model, effort } that replaces the default's;
-// OpenCode's, the list of open models.
+// Antigravity's, the list of its models { model }; OpenCode's, the list of open models.
 function gradeErrors(grades: unknown, path: string): string[] {
   const bad = unknownKeys(grades, path, [...AGENTS]);
   if (bad.length || !isObject(grades)) return bad;
@@ -515,6 +516,10 @@ function gradeErrors(grades: unknown, path: string): string[] {
     return entries(rows).flatMap(([grade, row]) => {
       const at = `${path}.${agent}.${grade}`;
       if (agent === 'opencode') return openErrors(row, at);
+      if (agent === 'antigravity') {
+        if (!Array.isArray(row) || !row.length) return [`${at}: must be a non-empty list of models { model }`];
+        return row.flatMap((entry, i) => (isObject(entry) ? modelOnAgent('antigravity', entry, `${at}[${i}]`, true) : [`${at}[${i}]: must be an object { model }`]));
+      }
       if (!isObject(row)) return [`${at}: must be an object { model, effort }`];
       return modelOnAgent(agent as Agent, row, at, true);
     });
@@ -533,23 +538,26 @@ function gradeTable(defaults: Grades, user: unknown): Grades {
   return table;
 }
 
-// The candidates a grade names: its row on each agent, in the order of agents. OpenCode's grade names none: a session there runs the
-// open model a route takes when it starts (rowOn).
-const graded = (grade: Grade, agents: Agent[], table: Grades): Candidate[] => agents.flatMap((agent) => (agent === 'opencode' ? [] : [{ ...(table[agent]?.[grade] as Row), agent }]));
+// A grade's rows on agent: Antigravity's and OpenCode's list, else its one row; none where the agent has no row.
+const rowsOf = (table: Grades, agent: Agent, grade: Grade): Row[] => {
+  const row = table[agent]?.[grade];
+  return row === undefined ? [] : Array.isArray(row) ? row : [row];
+};
 
-// The candidate a grade runs on agent: its row there; on OpenCode, the first open model of its list that a route takes now (routes), as
-// that route's OpenCode model. undefined where the agent has no row, or no open model of the grade has a route: a pick treats an
+// The candidates a grade names: its rows on each agent, in the order of agents. OpenCode's grade names none: a session there runs the
+// open model a route takes when it starts (rowsOn).
+const graded = (grade: Grade, agents: Agent[], table: Grades): Candidate[] => agents.flatMap((agent) => (agent === 'opencode' ? [] : rowsOf(table, agent, grade).map((row) => ({ ...row, agent }))));
+
+// The candidates a grade runs on agent: its rows there; on OpenCode, the first open model of its list that a route takes now (routes),
+// as that route's OpenCode model. None where the agent has no row, or no open model of the grade has a route: a pick treats an
 // unavailable model as absent and never takes another grade's.
-export function rowOn(table: Grades, agent: Agent, grade: Grade, routes: Routes): Candidate | undefined {
-  if (agent !== 'opencode') {
-    const row = table[agent]?.[grade];
-    return row && { ...row, agent };
-  }
+export function rowsOn(table: Grades, agent: Agent, grade: Grade, routes: Routes): Candidate[] {
+  if (agent !== 'opencode') return rowsOf(table, agent, grade).map((row) => ({ ...row, agent }));
   const rows = table.opencode?.[grade] ?? [];
-  if (!rows.length) return undefined;
+  if (!rows.length) return [];
   const found = routes(rows.map((r) => r.model));
   const model = rows.map((r) => found[r.model]).find((m) => typeof m === 'string');
-  return model ? { agent, model } : undefined;
+  return model ? [{ agent, model }] : [];
 }
 
 // Each candidate of a checked models section at path, with its key path; a grade names none.
@@ -1356,10 +1364,12 @@ function layers({ project, repository: given, text, repo, env, skipUser, skipPro
   // OpenCode lists no models: its grades name open models, which run on the route a pick finds.
   for (const agent of (agents ?? []).filter((h) => h !== 'claude' && h !== 'opencode')) {
     for (const grade of GRADES) {
-      const model = table[agent]?.[grade]?.model ?? '';
       if (!lists.has(agent)) lists.set(agent, listedModels(agent, env ?? {}));
       const known = lists.get(agent);
-      if (known && known.length > 0 && !known.includes(model)) unlisted.push(`${userFound?.path}: grades.${agent}.${grade}.model: ${AGENT_NAMES[agent]} lists no model ${model}; set that row in the user config`);
+      const listForm = Array.isArray(table[agent]?.[grade]);
+      for (const [i, { model }] of rowsOf(table, agent, grade).entries()) {
+        if (known && known.length > 0 && !known.includes(model)) unlisted.push(`${userFound?.path}: grades.${agent}.${grade}${listForm ? `[${i}]` : ''}.model: ${AGENT_NAMES[agent]} lists no model ${model}; set that row in the user config`);
+      }
     }
   }
   if (unlisted.length) throw new Refused(unlisted.join('\n'), 'user');
@@ -1392,10 +1402,10 @@ const NESTED: string[] = ['codex', 'antigravity'];
 export const SANDBOXED_REVIEW = 'cannot run inside the sandbox, which holds neither Codex\'s nor Antigravity\'s own sandbox';
 
 // The candidate a reviewer runs from a session on agent: a candidate list's first one that runs there, on agent or by its run line. A
-// grade runs its row on agent or another agent's row with a run line; that one takes the review when its usage room (read, only for
-// two or more, roomOf()) is more than the row's, or on equal room, as another vendor than the session's
-// builder. Inside a sandbox (env) the pick leaves out Codex and Antigravity but on the session's agent: null when that leaves none. On OpenCode the row is the
-// grade's first open model a route takes now (rowOn, routes).
+// grade runs one of its rows on agent or another agent's row with a run line; another agent's row takes the review when its usage room
+// (read, only for two or more, roomOf()) is more than the first row's, or on equal room, as another vendor than the session's builder,
+// and the session agent's next row when its room is more. Inside a sandbox (env) the pick leaves out Codex and Antigravity but on the session's agent: null when that leaves none. On OpenCode the row is the
+// grade's first open model a route takes now (rowsOn, routes).
 export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agents: Agent[]) => AgentUsage[] = readAccounts, env: Env = process.env, routes: Routes = (models) => openRoutes(models, env)): Candidate | null | undefined {
   const runs = (c: Candidate) => !env['CEDARLOOM_SANDBOX'] || !NESTED.includes(c.agent) || c.agent === agent;
   if (r.grade === undefined) {
@@ -1419,8 +1429,8 @@ export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agent
     const most = Math.max(...known.map((c) => room(c) as number));
     return known.find((c) => room(c) === most) ?? available[0];
   }
-  const row = rowOn(grades, agent, r.grade, routes);
-  const all = [...(row ? [candidate(row)] : []), ...r.candidates.filter((c) => c.agent !== agent && c.run)];
+  const own = rowsOn(grades, agent, r.grade, routes).map((c) => candidate(c));
+  const all = [...own, ...r.candidates.filter((c) => c.agent !== agent && c.run)];
   const [first, ...others] = all.filter(runs);
   if (!first) return all.length ? null : undefined;
   if (!others.length) return first;
@@ -1430,7 +1440,7 @@ export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agent
   const base = room(first);
   if (base === null) return first;
   const most = Math.max(base, ...others.flatMap((c) => room(c) ?? []));
-  return others.find((c) => room(c) === most) ?? first;
+  return others.find((c) => c.agent !== agent && room(c) === most) ?? runnable.find((c) => room(c) === most) ?? first;
 }
 
 // The build role an issue of size (its Size line, text.mts size()) starts on: its size's candidates, else the role itself, whose
@@ -1479,7 +1489,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const user = found.find(({ layer }) => layer === 'user')?.settings ?? {};
   const agents = (user['agents'] as Agent[] | undefined) ?? ['claude'];
   const grades = gradeTable(found[0]?.settings['grades'] as Grades, user['grades']);
-  // A checked grade or candidate list as resolved: a grade names its row on each agent; a reviewer's candidate gets its agent's run line;
+  // A checked grade or candidate list as resolved: a grade names its rows on each agent; a reviewer's candidate gets its agent's run line;
   // a build candidate with a size goes to sized. Another role's size is a project config's ignored key (modelErrors).
   const resolved = (value: Grade | (Candidate & Partial<Sized>)[], layer: Layer, reviews = false, build = false): Role => {
     if (isGrade(value)) return { grade: value, candidates: graded(value, agents, grades).map((c) => candidate(c, reviews)), layer };
@@ -1826,10 +1836,10 @@ export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 
   // The routes of every open model of the grade table, found in one search for all roles at their first use.
   let found: Record<string, string | null> | undefined;
   const routed: Routes = () => (found ??= routes([...new Set(GRADES.flatMap((g) => (result.grades.opencode?.[g] ?? []).map((r) => r.model)))]));
-  // A role's model on agent, without reading usage: a grade's row there (rowOn), else a list's first candidate there.
+  // A role's model on agent, without reading usage: a grade's rows there (rowsOn), else a list's first candidate there.
   const onAgent = (r: Role) => {
-    const c = r.grade === undefined ? r.candidates.find((c) => c.agent === agent) : rowOn(result.grades, agent, r.grade, routed);
-    return c ? modelOf(c) : fallback;
+    const found = r.grade === undefined ? r.candidates.filter((c) => c.agent === agent).slice(0, 1) : rowsOn(result.grades, agent, r.grade, routed);
+    return found.length ? found.map(modelOf).join(' or ') : fallback;
   };
   const readings = new Map<string, AgentUsage>();
   let unread = false;
@@ -2004,7 +2014,7 @@ const VENDOR_MODEL_NOT_LOW = `^(?!(?:.*-)?(?:[Mm][Ii][Nn][Ii][Mm][Aa][Ll]|[Ll][O
 // slugs), else the default grades' models from models.json.
 type AgentModels = { models: string[]; efforts: string[] | null; modelPattern?: string; effortPattern?: string };
 function agentModelsOf(defaults: Grades, lists?: Map<Agent, string[] | undefined>): Record<Agent, AgentModels> {
-  const gradeModels = (a: 'codex' | 'antigravity') => [...new Set(GRADES.map((g) => defaults[a]?.[g]?.model).filter((m): m is string => Boolean(m)))];
+  const gradeModels = (a: 'codex' | 'antigravity') => [...new Set(GRADES.flatMap((g) => rowsOf(defaults, a, g).map((r) => r.model)))];
   const listed = (a: 'codex' | 'antigravity', keep: (m: string) => boolean = () => true) => {
     const found = lists?.get(a)?.filter(keep);
     return found?.length ? [...new Set(found)] : gradeModels(a);
@@ -2341,7 +2351,9 @@ function configSchema(): Schema {
     agents: { type: 'array', items: { enum: [...AGENTS] }, uniqueItems: true, contains: { const: 'claude' }, default: d.agents, description: 'The agents a graded role runs on, claude among them; each needs a grades row.' },
     grades: fields(Object.fromEntries(AGENTS.map((agent) => [agent, agent === 'opencode'
       ? fields(Object.fromEntries(GRADES.map((g) => [g, { type: 'array', minItems: 1, items: { type: 'object', required: ['model'], additionalProperties: false, properties: { model: { type: 'string', pattern: OPEN_MODEL.source } } } }])), 'The open models of each grade, each by its Hugging Face repo id, first one first; each runs on the first model provider that takes it.')
-      : fields(Object.fromEntries(GRADES.map((g) => [g, { type: 'object', required: ['model'], properties: { model: { type: 'string' }, effort: { type: 'string' } } }])), `The ${agent} model and effort of each grade.`)])), 'The model and effort of each grade per agent, over the defaults; OpenCode\'s open models.'),
+      : agent === 'antigravity'
+        ? fields(Object.fromEntries(GRADES.map((g) => [g, { type: 'array', minItems: 1, items: { type: 'object', required: ['model'], additionalProperties: false, properties: { model: { type: 'string' } } } }])), 'The antigravity models of each grade, each scored against its own quota group.')
+        : fields(Object.fromEntries(GRADES.map((g) => [g, { type: 'object', required: ['model'], properties: { model: { type: 'string' }, effort: { type: 'string' } } }])), `The ${agent} model and effort of each grade.`)])), 'The model and effort of each grade per agent, over the defaults; Antigravity\'s models and OpenCode\'s open models.'),
     pluginAgent: { enum: [...PLUGIN_AGENTS], default: d.pluginAgent, description: 'The agent whose plugin install the cedarloom command runs.' },
     accounts: fields(Object.fromEntries(AGENTS.map((agent) => [agent, { enum: [...AGENT_ACCOUNTS_PROVIDERS[agent]], description: `The accounts provider that reads ${agent} account usage.` }])), 'The accounts provider per worker agent.'),
     usage: fields({ lines: fields(Object.fromEntries(AGENTS.map((agent) => [agent, fields(Object.fromEntries(Object.entries(USAGE_LINES).map(([w, pct]) => [w, { type: 'number', minimum: RANGE.usageLine[0], maximum: RANGE.usageLine[1], default: pct, description: `The used percent of the ${w} window at which the watcher starts no more workers.` }])), `The ${agent} account's lines.`)])), 'The usage lines per agent.') }, 'The usage of this machine\'s accounts.'),
