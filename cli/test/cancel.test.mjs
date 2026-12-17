@@ -26,7 +26,7 @@ function setupCancel(t) {
   const watcherDir = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(watcherDir, { recursive: true, mode: 0o700 });
 
-  // Approved fake session provider: live-* stops, refuse-* fails stop, exited-* already exited on its own.
+  // Approved fake session provider: live-* stops, refuse-* fails stop, exited-* already exited on its own; status reads each as stopped.
   const extStore = join(home, 'state', 'cedarloom', 'extensions');
   const extDir = join(extStore, 'cancel-ext');
   mkdirSync(join(extDir, 'bin'), { recursive: true });
@@ -37,6 +37,8 @@ if (cmd === 'stop') {
   if (id.startsWith('refuse-')) { console.error('provider refuses stop'); exit(2); }
   if (id.startsWith('exited-')) { console.log(JSON.stringify({ job: id, stopped: false })); exit(0); }
 }
+// Read after a take's stop: the worker ended.
+if (cmd === 'status') { console.log(JSON.stringify({ job: id, status: 'stopped', result: null })); exit(0); }
 exit(2);
 `);
   writeFileSync(

@@ -26,7 +26,7 @@ Starts the watcher under a supervisor that starts it again after a crash or a ki
 
 ### `cedarloom stop`
 
-Stops the watcher, every worker it started and a running leftover run, and removes the launchd agent or systemd user unit ([Start and stop](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/index.md#start-and-stop)). A worker whose task you took (`cedarloom take`) keeps running, and it prints a line for each.
+Stops the watcher, every worker it started and a running leftover run, and removes the launchd agent or systemd user unit ([Start and stop](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/index.md#start-and-stop)). A job whose task you took (`cedarloom take`) is left as it is, its worktree yours, and it prints a line for each.
 
 ### `cedarloom status [--json]`
 
@@ -80,11 +80,13 @@ Sets the usage caps of a task, named by its issue or pull request: of its runnin
 - It prints each cap in force and wakes the watcher.
 - The label `cl:uncapped`, added by a login with write access while no job of the task runs, does what `unlimited` does ([The `cl:uncapped` label](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#stall-and-usage-cap)).
 
-### `cedarloom take <owner/repo#n>`
+### `cedarloom take <owner/repo#n> [--json]`
 
-Hands the running job of a task to you, named by its issue, or by its pull request once the watcher links the job to it ([Taken by you](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#taken-by-you)). It prints one line and wakes the watcher.
+Hands the running job of a task to you, named by its issue, or by its pull request once the watcher links the job to it ([Taken by you](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#taken-by-you)). It records the claim as `taking`, stops the job's worker through its session provider, and records it `taken` once the worker's exit is confirmed, so you and the worker never write the worktree at once. It prints one line with the worktree, and wakes the watcher.
 
-- From the watcher's next poll until `release`, the watcher does not stop, follow up, continue or merge the task, also once its job ended. The job keeps its slot, and its time counts as an owner wait.
+- `--json` prints `{"task", "job", "state", "worktree", "generation"}`: `state` is `taken`, `worktree` the job's worktree or `null` where its provider names none.
+- A stop that fails leaves the claim `taking` and exits 1; the watcher's next poll stops the worker and records `taken`.
+- Until `release`, the watcher does not follow up, continue or merge the task, also once its job ended. The job keeps its slot and its worktree, and its time counts as an owner wait.
 - It refuses a task with no running job of the watcher (one stopped, out of time, set aside or waiting after its usage limit, or a regenerate job, which runs no agent, is not running), and a task already taken by its issue or pull request.
 
 ### `cedarloom release <owner/repo#n>`

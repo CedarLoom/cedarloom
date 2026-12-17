@@ -14,7 +14,7 @@ import { trusts } from '../watcher/precheck.mjs';
 import { issueChange, PLANS } from '../watcher/schedules.mts';
 import { acceptPlan } from '../watcher/plan.mts';
 import { LABELS } from '../core/config.mts';
-import { acquireClaim } from '../core/journal.mts';
+import { acquireClaim, appendEvent } from '../core/journal.mts';
 import { githubLinks } from '../providers/repository/github.mts';
 import { rateGate } from '../providers/repository/github.mts';
 
@@ -1237,8 +1237,10 @@ console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: args[1
     { job: 'b', sessionProvider: provider, repo: 'o/r', issue: 9, branch: 'feat/9-x', started: ago(180), agent: 'claude', caps: { minutes: 1 } },
   ]));
   const journalEnv = { ...process.env, XDG_STATE_HOME: state };
-  acquireClaim('a.take', { holder: 'owner', taskKeys: ['o/r#7'], repo: 'o/r', pr: 7, branch: 'feat/7-x', jobId: 'a' }, { env: journalEnv, at: ago(60) });
-  acquireClaim('b.take', { holder: 'owner', taskKeys: ['o/r#9'], repo: 'o/r', issue: 9, branch: 'feat/9-x', jobId: 'b' }, { env: journalEnv, at: ago(60) });
+  // A take that stopped its worker: taking, then taken.
+  const take = (run, claim, at) => appendEvent(run, { event: 'claim.taken', generation: acquireClaim(run, claim, { env: journalEnv, at }).generation }, { env: journalEnv, at });
+  take('a.take', { holder: 'owner', taskKeys: ['o/r#7'], repo: 'o/r', pr: 7, branch: 'feat/7-x', jobId: 'a' }, ago(60));
+  take('b.take', { holder: 'owner', taskKeys: ['o/r#9'], repo: 'o/r', issue: 9, branch: 'feat/9-x', jobId: 'b' }, ago(60));
   const bin = join(root, 'bin');
   mkdirSync(bin);
   const tipHead = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
@@ -1276,7 +1278,7 @@ console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: args[1
   // Even when another run journal is unreadable, newly acquired readable claims still apply and fail-closed holds stay active.
   mkdirSync(join(dir, 'runs', 'corrupt.take'), { recursive: true });
   writeFileSync(join(dir, 'runs', 'corrupt.take', 'journal.jsonl'), '{"seq":1,"event":"bad"}\n');
-  acquireClaim('a.take', { holder: 'owner', taskKeys: ['o/r#7'], repo: 'o/r', pr: 7, branch: 'feat/7-x', jobId: 'a' }, { env: journalEnv, at: ago(0) });
+  take('a.take', { holder: 'owner', taskKeys: ['o/r#7'], repo: 'o/r', pr: 7, branch: 'feat/7-x', jobId: 'a' }, ago(0));
   const late = poll();
   assert.match(late.log, /unreadable run journal/);
   assert.match(late.log, /o\/r#7: skip: taken/);
@@ -1488,4 +1490,64 @@ test('watcher: take fences follow-up: a take recorded after the poll queued a fo
   assert.equal(held.taken, true);
   assert.deepEqual(held.provider.filter((c) => c.startsWith('start ')), [], held.log);
   assert.match(held.log, /o\/r#7: skip: taken/);
+});
+
+// A watcher state with job a, a follow-up worker on o/r#7 in worktree /w/a, whose session provider reads the worker as running until a
+// stop, which writes the file stopped: the env, the take run's events and one poll.
+function takeState() {
+  const root = mkdtempSync(join(tmpdir(), 'watcher-take-'));
+  const state = join(root, 'state');
+  const configHome = join(root, 'config');
+  const dir = join(state, 'cedarloom', 'watcher');
+  mkdirSync(dir, { recursive: true });
+  mkdirSync(join(configHome, 'cedarloom'), { recursive: true });
+  const clone = join(root, 'r');
+  mkdirSync(clone);
+  initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/r.git');
+  const stopped = join(root, 'stopped');
+  const provider = installSessionProvider(`import { existsSync, writeFileSync } from 'node:fs';
+const args = process.argv.slice(2);
+if (args[0] === 'stop') { writeFileSync(${JSON.stringify(stopped)}, ''); console.log(JSON.stringify({ job: args[1], stopped: true })); process.exit(0); }
+console.log(JSON.stringify({ job: args[1], status: existsSync(${JSON.stringify(stopped)}) ? 'stopped' : 'running', worktree: '/w/a', result: null }));
+`, { id: 'take-ext', provider: 'p', env: { ...process.env, XDG_STATE_HOME: state } });
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, caps: { progress: false }, watch: { repos: { 'o/r': { path: clone } } } }));
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'a', sessionProvider: provider, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: new Date().toISOString(), agent: 'claude', worktree: '/w/a' }]));
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncat > /dev/null\ncase "$*" in "api user --jq .login") echo me ;; *) echo '[]' ;; esac\n`, { mode: 0o755 });
+  const env = { ...process.env, HOME: join(root, 'no-home'), XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env.PATH}` };
+  const watcher = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
+  const events = () => readFileSync(join(dir, 'runs', 'a.take', 'journal.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).map((e) => e.event);
+  const poll = () => {
+    const out = spawnSync(process.execPath, ['-e', `
+      const { cycle } = await import(${JSON.stringify(watcher)});
+      cycle({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
+    `], { encoding: 'utf8', env });
+    assert.equal(out.status, 0, out.stderr);
+    return out.stdout;
+  };
+  return { env, journalEnv: { ...process.env, XDG_STATE_HOME: state }, watcher, events, poll, dir, stopped };
+}
+
+test('watcher: take stops worker: take records taking, stops the job\'s worker, and records taken once its exit is confirmed', () => {
+  const s = takeState();
+  const out = spawnSync(process.execPath, [s.watcher, 'take', 'o/r#7'], { encoding: 'utf8', env: s.env });
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout), { task: 'o/r#7', job: 'a', state: 'taken', worktree: '/w/a', generation: 1 });
+  assert.ok(existsSync(s.stopped));
+  assert.deepEqual(s.events(), ['run.started', 'claim.acquired', 'claim.taken']);
+  // The poll leaves the stopped worker of the taken job alone: no end, no status read.
+  const log = s.poll();
+  const job = JSON.parse(readFileSync(join(s.dir, 'jobs.json'), 'utf8'))[0];
+  assert.deepEqual([job.handled, typeof job.takenAt], [undefined, 'string'], log);
+});
+
+test('watcher: taking recovered: a take that stopped between taking and taken is completed by the next watcher start', () => {
+  const s = takeState();
+  // As a take that crashed after its claim: taking, and the worker still running.
+  acquireClaim('a.take', { holder: 'owner', taskKeys: ['o/r#7'], repo: 'o/r', pr: 7, branch: 'feat/7-x', jobId: 'a' }, { env: s.journalEnv });
+  const log = s.poll();
+  assert.ok(existsSync(s.stopped), log);
+  assert.deepEqual(s.events(), ['run.started', 'claim.acquired', 'claim.taken']);
+  assert.match(log, /o\/r#7: worker a stopped for its take, taken/);
 });

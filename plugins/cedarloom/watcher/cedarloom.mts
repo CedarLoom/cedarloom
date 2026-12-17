@@ -38,8 +38,8 @@ import { CAPS as DEFAULT_CAPS, measure as usageOf, NAMES, onOf, type Metric } fr
 import { since as sinceOf, within, type Outcome } from './tasks.mts';
 import { type Run } from './schedules.mts';
 import { BYPASS, capDefault, defaultComment, capStopped, labelComment, NO_TRY, OUT_OF_TIME, POLL, questionComment, QUICK_MINUTES, ownerFiles, pace, workerEnd, type Budget, type Pr } from './watch.mts';
-import { acquireClaim, activeClaims, effectiveClaimKeys, listRuns, releaseClaim } from '../core/journal.mts';
-import { claimRun, isTakeRun } from './run-journal.mts';
+import { acquireClaim, activeClaims, appendEvent, effectiveClaimKeys, listRuns, readJournal, reduceRun, releaseClaim, type RunState } from '../core/journal.mts';
+import { claimRun, isTakeRun, takeMoved } from './run-journal.mts';
 import { CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserProviders, type Status, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson } from './common.mts';
 import { ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, SERVER_ERROR, spent, startAll, timesOf } from './starts.mts';
 import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, late, limitEnd, openAfter5xx, prOf, retryOnce, setAside, settle, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
@@ -105,36 +105,61 @@ function readActiveTakes(say: (line: string, level: Level) => void = log): Takes
     return { claims: {}, runs: [], partial: true, unreadable: [], allUnreadable: true };
   }
 }
-// When a person took job's task, by any key of it (keysOf), or null. Honors every readable active claim immediately (with resume: true),
-// and when run journals are partially or wholly unreadable (takes.partial) holds previously taken jobs and affected unmarked jobs
-// without resuming paused workers (resume: false).
-const takenStateOf = (takes: TakesSnapshot, job: Job, jobs: Job[]): { at: string; resume: boolean } | null => {
+// When a person took job's task, by any key of it (keysOf), or null. Honors every readable active claim, and when run journals are
+// partially or wholly unreadable (takes.partial) holds previously taken jobs and affected unmarked jobs.
+const takenOf = (takes: TakesSnapshot, job: Job, jobs: Job[]): string | null => {
   const matched = keysOf(job, jobs)
     .flatMap((k) => (Object.hasOwn(takes.claims, k) ? [(takes.claims[k] as { at: string }).at] : []))
     .sort((a, b) => Date.parse(a) - Date.parse(b))
     .at(-1);
-  if (matched !== undefined) return { at: matched, resume: true };
+  if (matched !== undefined) return matched;
   if (takes.partial) {
-    if (job.takenAt !== undefined && job.released === undefined) return { at: job.takenAt, resume: false };
-    if (takes.allUnreadable || takes.unreadable.includes(claimRun(job.job))) return { at: job.started, resume: false };
+    if (job.takenAt !== undefined && job.released === undefined) return job.takenAt;
+    if (takes.allUnreadable || takes.unreadable.includes(claimRun(job.job))) return job.started;
   }
   return null;
 };
-const takenOf = (takes: TakesSnapshot, job: Job, jobs: Job[]): string | null => takenStateOf(takes, job, jobs)?.at ?? null;
-// Marks job for the take (null: none): a new take sets takenAt and clears the last release, and resumes a follow-up the machine's
-// limits paused only on an explicit readable claim (take.resume), never on an unreadable-journal hold; the end of a take is marked
-// once (released), which ends its owner wait. True when job changed.
-function markTaken(job: Job, take: { at: string; resume: boolean } | null, now: number): boolean {
-  let changed = false;
-  if (take !== null && (job.takenAt !== take.at || job.released !== undefined)) { job.takenAt = take.at; delete job.released; changed = true; }
-  if (take !== null && take.resume && job.paused) {
-    const where = `${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}`;
-    try {
-      const out = provider(job.sessionProvider, 'resume', job.job) as { resumed?: unknown; reason?: unknown };
-      if (out.resumed === true) { delete job.paused; endWaits(job, now, 'unwatched'); changed = true; log(`${where}: worker ${job.job} resumed: taken`); }
-      else log(`${where}: worker ${job.job} not resumed for its take: ${escaped(String(out.reason ?? 'not supported'))}`, 'warn');
-    } catch (e) { log(`${where}: worker ${job.job} not resumed for its take: ${message(e)}`, 'warn'); }
+const jobAt = (job: Job) => `${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}`;
+// Stops the worker of job for its take of generation, and records the claim taken once its exit is confirmed: the stop returned and its
+// status reads no worker that runs or waits, or its provider no longer knows the job. A claim another caller recorded taken at that
+// generation meanwhile (a poll's finishTake beside `take`) is taken too. Throws while the worker may still run. Returns the worktree its
+// status names, if any.
+function stopForTake(job: Job, generation: number): string | undefined {
+  let worktree: string | undefined;
+  try {
+    provider(job.sessionProvider, 'stop', job.job);
+    const s = provider(job.sessionProvider, 'status', job.job) as Status;
+    if (s.status === 'running' || s.status === 'needs-you') throw new Error(`worker ${job.job} still ${s.status} after its stop`);
+    worktree = s.worktree;
+  } catch (e) { if (!missingJob(e)) throw e; }
+  const run = claimRun(job.job);
+  try { appendEvent(run, { event: 'claim.taken', generation }); } catch (e) {
+    const { claim } = reduceRun(run, readJournal(run).events);
+    if (claim.state !== 'taken' || claim.generation !== generation) throw e;
   }
+  return worktree;
+}
+// A take that ended between taking and taken, as one that crashed or whose stop failed: its worker stopped and its claim taken now, else
+// tried again on the next poll.
+function finishTake(run: RunState, jobs: Job[]) {
+  const job = jobs.find((j) => j.job === run.jobId);
+  if (!job) {
+    appendEvent(run.runId, { event: 'claim.taken', generation: run.claim.generation });
+    log(`runs/${run.runId}: taken, its job ${run.jobId ?? '(none)'} has left jobs.json`);
+    return;
+  }
+  try {
+    stopForTake(job, run.claim.generation);
+    log(`${jobAt(job)}: worker ${job.job} stopped for its take, taken`);
+  } catch (e) { log(`${jobAt(job)}: worker ${job.job} not stopped for its take, tried again next poll: ${message(e)}`, 'warn'); }
+}
+// Marks job for the take at (null: none): a new take sets takenAt and clears the last release, and a follow-up the machine's limits
+// paused is paused no more, as the take stops its worker (finishTake, before this); the end of a take is marked once (released), which
+// ends its owner wait. True when job changed.
+function markTaken(job: Job, take: string | null, now: number): boolean {
+  let changed = false;
+  if (take !== null && (job.takenAt !== take || job.released !== undefined)) { job.takenAt = take; delete job.released; changed = true; }
+  if (take !== null && job.paused) { delete job.paused; endWaits(job, now, 'unwatched'); changed = true; }
   if (take === null && isTaken(job)) { job.released = new Date(now).toISOString(); endWaits(job, now, 'owner'); changed = true; }
   return changed;
 }
@@ -375,8 +400,9 @@ export function cycle(memory: Memory) {
   if (jobs.length < all.length) writeJobs(jobs);
   const caps = readCaps();
   uncapped(memory, jobs, caps);
-  const taken = readActiveTakes();
-  if (jobs.filter((j) => !j.handled).map((j) => markTaken(j, takenStateOf(taken, j, jobs), Date.now())).includes(true)) writeJobs(jobs);
+  const takes = readActiveTakes();
+  for (const run of takes.runs) if (run.status === 'open' && run.claim.active && run.claim.state === 'taking') finishTake(run, jobs);
+  if (jobs.filter((j) => !j.handled).map((j) => markTaken(j, takenOf(takes, j, jobs), Date.now())).includes(true)) writeJobs(jobs);
   const dropped = new Set<Job>();
   const running = new Set<string>();
   const waiting = new Map<string, Job>();
@@ -448,6 +474,12 @@ export function cycle(memory: Memory) {
         try { s = { ...s, result: { ...s.result, question: parseQuestion(s.result.question) } }; } catch (e) {
           s = { status: 'failed', ...(s.worktree === undefined ? {} : { worktree: s.worktree }), ...(s.temp === undefined ? {} : { temp: s.temp }), ...(s.session === undefined ? {} : { session: s.session }), result: null, reason: `${RESULT}: ${message(e)}` };
         }
+      }
+      // A take that landed since the poll read the takes stops the worker itself: what its status says is not the job's to act on.
+      if (takeMoved(takes, keysOf(job, jobs))) {
+        running.add(live(job));
+        log(`${jobAt(job)}: skip: taken`);
+        continue;
       }
       if (s?.worktree) job.worktree = s.worktree;
       if (typeof s?.temp === 'string' && isAbsolute(s.temp)) job.temp = s.temp;
@@ -773,7 +805,7 @@ export function cycle(memory: Memory) {
   readHeads(repos, memory);
   const queueDue = asked || Date.now() - (memory.issuesRead.get(QUEUE_READ) ?? 0) >= ALERT_POLL;
   if (queueDue) memory.issuesRead.set(QUEUE_READ, Date.now());
-  const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, jobs, caps, takes: taken, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(repos, memory) : new Map(), started: {}, handled: [], pulls: new Map() };
+  const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, jobs, caps, takes, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(repos, memory) : new Map(), started: {}, handled: [], pulls: new Map() };
   // The repositories whose poll failed: the change probe keeps reading their pull requests.
   const unread: string[] = [];
   for (const [repo, path] of repos) {
@@ -1439,7 +1471,7 @@ function stop() {
       return { ...job, error: text };
     }
   };
-  // Handled jobs have already ended; stopping them again fails when their provider state is gone. A job a person took keeps running.
+  // Handled jobs have already ended; stopping them again fails when their provider state is gone. A job a person took is left as it is: its take stopped its worker.
   const takes = readActiveTakes((line) => console.error(line));
   const kept = jobs.filter((j) => !j.handled && takenOf(takes, j, jobs) !== null);
   const active = jobs.filter((j) => !j.handled && !kept.includes(j));
@@ -1576,8 +1608,9 @@ function capCommand(target: string, value: string) {
 }
 
 // `take|release <owner/repo#n>`: a person takes the live job of a task, its issue or pull request, from the watcher, or hands it back
-// through the run journal (runs/<runId>/journal.jsonl under journal.jsonl.lock): from the next poll until the release the watcher
-// holds the job's slot and its pull request or branch and does not stop, follow up, continue or merge it (cycle). take refuses a task
+// through the run journal (runs/<runId>/journal.jsonl under journal.jsonl.lock): take stops the job's worker (stopForTake) and hands
+// over its worktree, and until the release the watcher holds the job's slot and its pull request or branch and does not follow up,
+// continue or merge it (cycle). take refuses a task
 // with no running job of the watcher (not handled, stopped, out of time, set aside, waiting after its usage limit, ended or a regenerate
 // job) and a task taken by any of its keys (keysOf); release refuses a task not taken, and releases every active claim matching its keys.
 function takeCommand(verb: string, target: string) {
@@ -1585,7 +1618,7 @@ function takeCommand(verb: string, target: string) {
   if (!repo || !['take', 'release'].includes(verb)) throw new Error(`usage: cedarloom.mts ${TAKE_USAGE}`);
   const key = `${repo.toLowerCase()}#${n}`;
   // Canonical JOBS -> run-journal lock order prevents a concurrent `take` from reading a pre-cancel jobs.json snapshot.
-  return edited(JOBS, () => {
+  const took = edited(JOBS, () => {
     const { jobs } = readJobs();
     const mine = jobs.filter((j) => !j.closed && keysOf(j, jobs).includes(key));
     const keys = [...new Set([key, ...mine.flatMap((j) => keysOf(j, jobs))])];
@@ -1600,7 +1633,7 @@ function takeCommand(verb: string, target: string) {
       for (const run of matchingRuns) {
         releaseClaim(run.runId, { holder: 'owner', generation: run.claim.generation, reason: 'released' });
       }
-      return { task: key, released: true };
+      return { task: key, released: true as const };
     }
     const job = mine.findLast((j) => !j.handled && !j.stopped && !j.outOfTime && !j.waitedOut && !j.limited && !j.ended && !j.regenerate);
     if (!job) throw new Error(`${target}: no running job of the watcher works on it`);
@@ -1614,8 +1647,15 @@ function takeCommand(verb: string, target: string) {
       branch: job.branch,
       jobId: job.job,
     });
-    return { task: key, job: job.job, taken: ev.at, generation: ev.generation };
+    return { job, generation: ev.generation };
   });
+  if ('released' in took) return took;
+  // Outside jobs.json's lock: a stop takes up to ten seconds, and the poll that reads the worker's end meanwhile skips it (takeMoved).
+  let worktree: string | undefined;
+  try { worktree = stopForTake(took.job, took.generation); } catch (e) {
+    throw new Error(`${target}: taking, worker ${took.job.job} not stopped: ${message(e)}; the watcher stops it at its next poll`);
+  }
+  return { task: key, job: took.job.job, state: 'taken', worktree: took.job.worktree ?? worktree ?? null, generation: took.generation };
 }
 
 const isCancellable = (j: Job) => !j.closed && !j.handled && !j.stopped && !j.outOfTime && !j.ended && !j.stuck;
