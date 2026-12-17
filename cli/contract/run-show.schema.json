@@ -93,13 +93,45 @@
               "current"
             ]
           }
+        },
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "step": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "kind",
+              "bytes"
+            ]
+          }
         }
       },
       "required": [
         "runId",
         "startedAt",
         "steps",
-        "verdicts"
+        "verdicts",
+        "artifacts"
       ]
     }
   },
