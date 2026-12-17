@@ -23,6 +23,20 @@ export function checkStates(checks) {
 // A check's identity, as checkStates tells runs apart: a commit status by its name, any other check by its name and workflow.
 export const checkKey = (c) => (c.workflow === null ? `status\n${c.name}` : `run\n${c.name}\n${c.workflow}`);
 
+// A check of a run whose workflow has a newer run on the same head for the same event that has not completed (a concurrency group's next
+// run, say, whose jobs may show minutes later) counts as pending, whatever it concluded, as the cancelled run's summary job fails: the
+// newer run decides. Once that run completes, its own checks start later and count (checkStates). runs: the head's CI runs, of which
+// those a fork started are left out; run ids only grow.
+export function superseded(checks, runs, repo) {
+  const mine = runs.filter((r) => r.headRepository?.toLowerCase() === repo.toLowerCase());
+  const byId = new Map(mine.map((r) => [r.id, r]));
+  return checks.map((c) => {
+    const run = c.runId === null ? undefined : byId.get(c.runId);
+    const newer = run && mine.some((r) => r.workflowId === run.workflowId && r.event === run.event && r.id > run.id && r.status !== 'completed');
+    return newer ? { ...c, state: 'pending', conclusion: null } : c;
+  });
+}
+
 // The checks that repo's own CI runs report: a fork pull request at the same commit starts runs in repo whose head repository is the
 // fork, and those are left out. headOf(run id) gives a run's head repository, null while it cannot be read: such a check counts as
 // pending. A check that names no run is no fork's (a fork's token cannot create checks) and stays as reported.
