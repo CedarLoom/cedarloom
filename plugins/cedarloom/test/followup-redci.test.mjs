@@ -78,8 +78,8 @@ const { logAt } = await import('../watcher/common.mts');
 const { readJournal } = await import('../core/journal.mts');
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 
-test('followUp.redCi: a red-check follow-up gets the text of each step that passed in its brief and every output in its run journal; a step that fails is logged and the worker starts', () => {
-  step('ci-notes', '{"pass":true,"text":"unit fails on Node 22 only\\nsee the flaky list"}');
+test('followUp.redCi: a red-check follow-up gets the text of each step that passed in its brief, without control or format characters, and every output in its run journal; a step that fails is logged and the worker starts', () => {
+  step('ci-notes', '{"pass":true,"text":"unit fails on Node 22 only\\u202e\\r\\nsee the flaky list\\u0007"}');
   step('ci-crash', '');
   writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, watch: { repos: { 'o/a': { path: clone } } }, flow: { points: { followUp: { redCi: [{ run: ['ci-notes'] }, { run: ['ci-crash'] }] } } } }));
   writeFileSync(join(dir, 'jobs.json'), '[]');

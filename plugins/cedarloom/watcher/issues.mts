@@ -255,7 +255,7 @@ export function pollIssues(repo: string, clone: () => string, base: string, head
       }
       // The ready.before steps, last before the room is taken (a Colab session provisioned), so they run only for a start that would go
       // ahead; a held one runs them again at the next read.
-      const stepHeld = readyHold(cfg.flow.points.ready.before, { repo, issue: n, title: item.title, labels: item.labels.map((l) => l.name), risk, branch: trustedBrief.branch });
+      const stepHeld = readyHold(cfg.flow.points.ready.before, { repo, issue: n, title: item.title, labels: item.labels.map((l) => l.name), risk: freshRisk, branch: trustedBrief.branch });
       if (stepHeld) return hold(`not started: ${stepHeld}`);
       const resolvedNow = resolveRoomBeforeStart(poll, candidateRoom, effectiveRole);
       if (!resolvedNow.fits) {
