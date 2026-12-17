@@ -3686,6 +3686,7 @@
                 },
                 "opened": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
                 "merged": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "reverted": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
                 "jobs": {
                   "type": "object",
                   "properties": {
@@ -3698,7 +3699,7 @@
                   "additionalProperties": false
                 }
               },
-              "required": ["day", "opened", "merged", "jobs"],
+              "required": ["day", "opened", "merged", "reverted", "jobs"],
               "additionalProperties": false
             }
           },
@@ -9381,6 +9382,7 @@
                 },
                 "opened": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
                 "merged": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "reverted": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
                 "jobs": {
                   "type": "object",
                   "properties": {
@@ -9393,7 +9395,7 @@
                   "additionalProperties": false
                 }
               },
-              "required": ["day", "opened", "merged", "jobs"],
+              "required": ["day", "opened", "merged", "reverted", "jobs"],
               "additionalProperties": false
             }
           },

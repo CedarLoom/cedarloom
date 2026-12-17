@@ -941,7 +941,7 @@ msgstr "Woche ab {week}"
 
 #. js-lingui-explicit-id
 msgid "ui.flow.section"
-msgstr "{section, select, tiles {Je gemergter Änderung} waits {Wohin die Zeit ging} waits_days {Stunden je Tag nach Ursache} waits_weekly {Stunden je Woche nach Ursache} waits_longest {Die fünf Aufgaben mit den längsten Wartezeiten} pulls {Pull Requests je Tag} jobs {Jobs je Tag nach Art} pulls_weekly {Pull Requests je Woche} jobs_weekly {Jobs je Woche nach Art} days {Tage mit Aktivität} other {{section}}}"
+msgstr "{section, select, tiles {Je gemergter Änderung} waits {Wohin die Zeit ging} waits_days {Stunden je Tag nach Ursache} waits_weekly {Stunden je Woche nach Ursache} waits_longest {Die fünf Aufgaben mit den längsten Wartezeiten} pulls {Pull Requests je Tag} jobs {Jobs je Tag nach Art} pulls_weekly {Pull Requests je Woche} jobs_weekly {Jobs je Woche nach Art} reverts {Revert-Quote je Tag} reverts_weekly {Revert-Quote je Woche} days {Tage mit Aktivität} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.flow.cause"
@@ -953,7 +953,7 @@ msgstr "{total} gesamt: {active} aktiv, {queue} in der Warteschlange, {owner} au
 
 #. js-lingui-explicit-id
 msgid "ui.flow.tile"
-msgstr "{tile, select, claimToPr {Median Übernahme bis Pull Request} prToOwner {Median Pull Request bis zu Ihnen} ownerToMerge {Median von Ihnen bis Merge} claimToMerge {Median Übernahme bis Merge} touches {Ihre Eingriffe} other {{tile}}}"
+msgstr "{tile, select, claimToPr {Median Übernahme bis Pull Request} prToOwner {Median Pull Request bis zu Ihnen} ownerToMerge {Median von Ihnen bis Merge} claimToMerge {Median Übernahme bis Merge} touches {Ihre Eingriffe} reverts {Zurückgenommen} other {{tile}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.flow.from"

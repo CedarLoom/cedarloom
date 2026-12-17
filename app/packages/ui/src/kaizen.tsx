@@ -3,11 +3,8 @@ import { Anchor, Group, SimpleGrid, Stack, Text } from '@mantine/core';
 import { useSearch } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
-import { ChartFrame } from './chart-frame.tsx';
-import { ChartLine } from './chart-line.tsx';
 import { chartColor } from './chart-color.ts';
 import { ChoicesView } from './choices.tsx';
-import { ticks } from './chart-ticks.ts';
 import { pageOf } from './github-page.ts';
 import { proposalCounts, scoreTimelines, scoreTokens, type Timeline, type TokenFigure } from './kaizen-measures.ts';
 import { Empty, Listing } from './listing.tsx';
@@ -15,6 +12,7 @@ import { dataOf, Load } from './load.tsx';
 import { text } from './message.ts';
 import { Mishaps } from './mishaps.tsx';
 import type { components } from './openapi.d.ts';
+import { RateChart } from './rate-chart.tsx';
 import { ServerScoped, useMeasureQuery } from './repo-scope.tsx';
 import { Section } from './section.tsx';
 import { numberText, percentText, timeText, tokensText } from './task-format.ts';
@@ -32,19 +30,7 @@ const ScorerChart = ({ days, timeline, color }: { days: string[]; timeline: Time
   return (
     <Stack gap={4}>
       <Text fw={600}>{timeline.scorer}</Text>
-      <ChartFrame
-        label={name}
-        legend={[]}
-        x={{ bands: days.map((day) => day.slice(5)) }}
-        y={{ ticks: ticks(1), text: percentText }}
-        tips={days.map((day, index) => ({
-          title: day,
-          x: index,
-          y: timeline.rates[index] ?? 0,
-          values: [{ name: timeline.scorer, color, value: percentText(timeline.rates[index] ?? null) }],
-        }))}
-        marks={(place) => <ChartLine place={place} values={timeline.rates} color={color} format={percentText} />}
-      />
+      <RateChart label={name} name={timeline.scorer} color={color} bands={days} titles={days} rates={timeline.rates} />
     </Stack>
   );
 };

@@ -988,6 +988,8 @@
           "jobs": ["Jobs per day by kind"],
           "pulls_weekly": ["Pull requests per week"],
           "jobs_weekly": ["Jobs per week by kind"],
+          "reverts": ["Revert rate per day"],
+          "reverts_weekly": ["Revert rate per week"],
           "days": ["Days with activity"],
           "other": [["section"]]
         }
@@ -1003,6 +1005,7 @@
           "ownerToMerge": ["Median owner to merge"],
           "claimToMerge": ["Median claim to merge"],
           "touches": ["Owner touches"],
+          "reverts": ["Reverted"],
           "other": [["tile"]]
         }
       ]

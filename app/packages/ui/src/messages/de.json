@@ -1033,6 +1033,8 @@
           "jobs": ["Jobs je Tag nach Art"],
           "pulls_weekly": ["Pull Requests je Woche"],
           "jobs_weekly": ["Jobs je Woche nach Art"],
+          "reverts": ["Revert-Quote je Tag"],
+          "reverts_weekly": ["Revert-Quote je Woche"],
           "days": ["Tage mit Aktivität"],
           "other": [["section"]]
         }
@@ -1048,6 +1050,7 @@
           "ownerToMerge": ["Median von Ihnen bis Merge"],
           "claimToMerge": ["Median Übernahme bis Merge"],
           "touches": ["Ihre Eingriffe"],
+          "reverts": ["Zurückgenommen"],
           "other": [["tile"]]
         }
       ]

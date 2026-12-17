@@ -5613,6 +5613,7 @@ export interface components {
         day: string;
         opened: number;
         merged: number;
+        reverted: number;
         jobs: {
           build: number;
           fix: number;
@@ -8677,6 +8678,7 @@ export interface components {
         day: string;
         opened: number;
         merged: number;
+        reverted: number;
         jobs: {
           build: number;
           fix: number;

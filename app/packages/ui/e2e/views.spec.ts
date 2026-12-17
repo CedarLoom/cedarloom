@@ -2630,6 +2630,7 @@ const flowDay = (day: string, open = 0, merged = 0, jobs = {}) => ({
   day,
   opened: open,
   merged,
+  reverted: 0,
   jobs: { ...noJobs, ...jobs },
 });
 const flow = {
@@ -2668,6 +2669,7 @@ test('the Flow view shows the flow tiles and charts of a window, and the refusal
     'Median owner to merge6 h',
     'Median claim to merge31 h',
     'Owner touches2',
+    'Reverted0%',
   ];
   await Promise.all(tiles.map((tile) => expect(panel).toContainText(tile)));
   // The charts start at the window's first day with activity.
@@ -2695,6 +2697,16 @@ test('the Flow view shows the flow tiles and charts of a window, and the refusal
     'cedarloom measures --json --since 30d stopped with exit code 1. Run it in a terminal to see why.Try again',
   );
   expect(asked).toEqual(['7d', '30d']);
+});
+
+test('the Flow view shows the revert rate per day, none on a day without a merged change', async ({ page }) => {
+  await changesWith(page, { 'GET /api/flow': () => [200, flow] }, '/flow');
+  await expectTips(page, page.getByRole('main').getByRole('img', { name: 'Revert rate per day' }), [
+    '2026-11-30Revertednone',
+    '2026-12-01Reverted0%',
+    '2026-12-02Revertednone',
+    '2026-12-03Revertednone',
+  ]);
 });
 
 test('the Flow view shows where task time went when waits are present', async ({ page }) => {

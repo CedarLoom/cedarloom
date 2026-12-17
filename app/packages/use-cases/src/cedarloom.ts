@@ -600,6 +600,21 @@ export const costReport = async (
   };
 };
 
+// Per UTC day of the measures, the pull requests opened at their push's end, the changes merged and reverted, and the jobs
+// that ended, by kind.
+const flowDays = (byDay: readonly Measures[], jobs: z.infer<typeof MeasureRows>, tasks: TaskRecords): Flow['days'] =>
+  byDay.map(({ merges, reverts, window: { since, until } }) => {
+    const within = (time: string): boolean => time >= since && time < until;
+    const ended = (kind: string): number => jobs.filter((row) => row.kind === kind && within(row.end)).length;
+    return {
+      day: since.slice(0, 10),
+      opened: tasks.filter(({ phases: { push } }) => push?.end != null && within(push.end)).length,
+      merged: merges,
+      reverted: reverts,
+      jobs: { build: ended('build'), fix: ended('fix'), 'follow-up': ended('follow-up'), conflict: ended('conflict') },
+    };
+  });
+
 /**
  * The flow of a window for the scope from `cedarloom measures --json --since <window>`, alone, `--by day` and `--rows`, and
  * from `cedarloom tasks --json`: a pull request opened at its push's end, a job counted on the UTC day of its end, task
@@ -619,16 +634,7 @@ export const flow = async (exec: Exec, window: MeasureWindow, scope: RepoScope):
   if (!tasks.ok) return tasks;
   const jobs = rows.value.filter(({ repo }) => counts(scope, repo));
   const scoped = tasks.value.filter(({ repo }) => counts(scope, repo));
-  const days = byDay.value.map(({ merges, window: { since, until } }) => {
-    const within = (time: string): boolean => time >= since && time < until;
-    const ended = (kind: string): number => jobs.filter((row) => row.kind === kind && within(row.end)).length;
-    return {
-      day: since.slice(0, 10),
-      opened: scoped.filter(({ phases: { push } }) => push?.end != null && within(push.end)).length,
-      merged: merges,
-      jobs: { build: ended('build'), fix: ended('fix'), 'follow-up': ended('follow-up'), conflict: ended('conflict') },
-    };
-  });
+  const days = flowDays(byDay.value, jobs, scoped);
   // cedarloom prints 0 for a measure without a change it rests on; the view shows none there.
   const { merges, medianHours: hours, ownerTouchesPerMerge, runs, heldByReason } = total.value;
   const merged = (value: number): number | null => (merges === 0 ? null : value);

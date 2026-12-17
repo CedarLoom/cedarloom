@@ -10,8 +10,10 @@ import { Load } from './load.tsx';
 import { ServerScoped, useMeasureQuery } from './repo-scope.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
+import { RateChart } from './rate-chart.tsx';
+import { revertRate, revertRates } from './revert-rates.ts';
 import { Section } from './section.tsx';
-import { durationText, numberText } from './task-format.ts';
+import { durationText, numberText, percentText } from './task-format.ts';
 import { TaskLink } from './task-link.tsx';
 import { Tiles } from './tiles.tsx';
 import type { ScopeSearch } from './repo-filter.ts';
@@ -24,6 +26,9 @@ const MEDIANS = ['claimToPr', 'prToOwner', 'ownerToMerge', 'claimToMerge'] as co
 
 // The series color of the pull requests opened and of those merged, which take the success color.
 const PULLS = { opened: 'var(--cl-chart-2)', merged: 'var(--cl-success)' } as const;
+
+// The color of the revert rate, the danger color.
+const REVERTS = 'var(--cl-danger)';
 
 // Each job kind's column and series color, in the order of JOB_KINDS.
 const KINDS = {
@@ -152,7 +157,8 @@ const Waits = ({ waits, since }: { waits: FlowWaits; since: MeasureWindow }): Re
 const FlowTiles = ({
   medianHours,
   ownerTouchesPerMerge,
-}: Pick<Flow, 'medianHours' | 'ownerTouchesPerMerge'>): ReactNode => (
+  days,
+}: Pick<Flow, 'medianHours' | 'ownerTouchesPerMerge' | 'days'>): ReactNode => (
   <Section title={text('ui.flow.section', { section: 'tiles' })}>
     <Tiles
       tiles={[
@@ -161,12 +167,32 @@ const FlowTiles = ({
           value: durationText(hoursMs(medianHours[tile])),
         })),
         { name: text('ui.flow.tile', { tile: 'touches' }), value: numberText(ownerTouchesPerMerge) },
+        { name: text('ui.flow.tile', { tile: 'reverts' }), value: percentText(revertRate(days)) },
       ]}
     />
   </Section>
 );
 
-// Pull requests opened against merged, and jobs by kind, from the first active day, per week in a 90-day window.
+// The share of merged changes a commit reverted per day, or per week, as a line from 0 to 100 percent, broken where none merged.
+const RevertChart = ({ days, weekly }: { days: readonly Day[]; weekly: boolean }): ReactNode => {
+  const title = text('ui.flow.section', { section: weekly ? 'reverts_weekly' : 'reverts' });
+  const rates = revertRates(days, weekly);
+  const periods = rates.map(({ period }) => period);
+  return (
+    <Section title={title}>
+      <RateChart
+        label={title}
+        name={text('ui.flow.tile', { tile: 'reverts' })}
+        color={REVERTS}
+        bands={periods}
+        titles={weekly ? periods.map((week) => text('ui.chart.week', { week })) : periods}
+        rates={rates.map(({ rate }) => rate)}
+      />
+    </Section>
+  );
+};
+
+// Pull requests opened against merged, jobs by kind and the revert rate, from the first active day, per week in a 90-day window.
 const Charts = ({ days: all, since }: { days: readonly Day[]; since: MeasureWindow }): ReactNode => {
   const first = all.findIndex(active);
   const days = first > 0 ? all.slice(first) : all;
@@ -193,6 +219,7 @@ const Charts = ({ days: all, since }: { days: readonly Day[]; since: MeasureWind
         <Section title={jobs}>
           <DayBars label={jobs} days={named} series={jobSeries} stacked weekly={weekly} />
         </Section>
+        <RevertChart days={days} weekly={weekly} />
       </SimpleGrid>
       {first > 0 && (
         <Text size="sm" c="dimmed">
@@ -206,7 +233,7 @@ const Charts = ({ days: all, since }: { days: readonly Day[]; since: MeasureWind
 // The tiles of the window, its waits breakdown when present, its charts, and a table of each day with a count, newest first.
 const Measured = ({ flow, since }: { flow: Flow; since: MeasureWindow }): ReactNode => (
   <Stack gap="xl">
-    <FlowTiles medianHours={flow.medianHours} ownerTouchesPerMerge={flow.ownerTouchesPerMerge} />
+    <FlowTiles medianHours={flow.medianHours} ownerTouchesPerMerge={flow.ownerTouchesPerMerge} days={flow.days} />
     {flow.waits !== undefined && <Waits waits={flow.waits} since={since} />}
     <Charts days={flow.days} since={since} />
     <Section title={text('ui.flow.section', { section: 'days' })}>
@@ -222,8 +249,8 @@ const Measured = ({ flow, since }: { flow: Flow; since: MeasureWindow }): ReactN
 
 /**
  * The flow of the picked window from `cedarloom measures` and `cedarloom tasks`: time from claim to merge, owner
- * touches, pull requests opened and merged and jobs by kind per UTC day, of the filter's repositories. Another window or
- * filter asks the server again.
+ * touches and the share of merged changes a commit reverted, and per UTC day the pull requests opened and merged, the
+ * jobs by kind and the revert rate, of the filter's repositories. Another window or filter asks the server again.
  */
 export const FlowView = ({ client }: { client: Api }): ReactNode => {
   const { since = '7d' } = useSearch({ from: '/flow' });

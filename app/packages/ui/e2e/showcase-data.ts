@@ -516,6 +516,9 @@ const periodOf = (day: string) => {
   };
 };
 
+// The merged change a commit reverted.
+const REVERTED = `${CLI}#131`;
+
 const jobsOn = (day: string, kind: string): number =>
   rows.filter((row) => row.kind === kind && onDay(day, row.end)).length;
 const flow = {
@@ -526,6 +529,7 @@ const flow = {
     day,
     opened: tasks.filter((task) => onDay(day, task.phases.push?.start)).length,
     merged: mergedOn(day).length,
+    reverted: mergedOn(day).filter(({ repo, issue }) => `${repo}#${issue}` === REVERTED).length,
     jobs: {
       build: jobsOn(day, 'build'),
       fix: jobsOn(day, 'fix'),

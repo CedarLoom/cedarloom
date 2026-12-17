@@ -590,6 +590,7 @@ const measuresOf = (since: string, until: string) => ({
   heldByReason: {},
   medianHours: HOURS,
   ownerTouchesPerMerge: 0,
+  reverts: 0,
   runs: { tasks: 1, withOwner: 0 },
   window: { since, until },
 });
