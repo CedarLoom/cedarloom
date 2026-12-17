@@ -29,8 +29,10 @@ export const USAGE = `usage: cedarloom <command>
                                    set the usage caps of a task's running job and its next jobs until it merges or closes:
                                    tokens replace each job's tokens cap, x2 doubles each cap (active minutes too),
                                    unlimited removes them
-  take <owner/repo#n> [--json]     take a task's running job from the watcher: stops its worker and hands you its worktree; until
-                                   release the watcher holds the job's slot and does not follow up, continue or merge it
+  take <owner/repo#n> [--json] [--open]
+                                   take a task's running job from the watcher: stops its worker and hands you its worktree; until
+                                   release the watcher holds the job's slot and does not follow up, continue or merge it;
+                                   --open then opens the worker's session where its session provider links one
   release <owner/repo#n>           hand a task you took back to the watcher, which goes on from the job's status
   cancel <owner/repo#n>            end a task's running or waiting watcher job without stopping the others
   poll                             wake the watcher for a poll now
@@ -170,7 +172,7 @@ export type Command =
   | { name: 'list'; json: boolean }
   | { name: 'resources'; json: boolean; since?: string }
   | { name: 'cap'; task: string; value: string }
-  | { name: 'take'; task: string; json: boolean }
+  | { name: 'take'; task: string; json: boolean; open: boolean }
   | { name: 'release' | 'cancel'; task: string }
   | { name: 'ready'; issue: string }
   | { name: 'answer'; target: string; letter: string; text?: string; question?: string }
@@ -277,10 +279,12 @@ export function parse(argv: string[]): Command {
       if (!second || !ISSUE.test(second)) throw new Usage(`not a task as owner/repo#number: ${second ?? '(none)'}`);
       if (!/^([1-9]\d{0,11}|x2|unlimited)$/.test(third ?? '')) throw new Usage(`not tokens, x2 or unlimited: ${third ?? '(none)'}`);
       return { name: 'cap', task: second, value: third ?? '' };
-    case 'take':
-      if (argv.length > 3 || (third !== undefined && third !== '--json')) throw new Usage('take <owner/repo#n> [--json]');
+    case 'take': {
+      const flags = argv.slice(2);
+      if (flags.some((f) => f !== '--json' && f !== '--open') || new Set(flags).size < flags.length) throw new Usage('take <owner/repo#n> [--json] [--open]');
       if (!second || !ISSUE.test(second)) throw new Usage(`not a task as owner/repo#number: ${second ?? '(none)'}`);
-      return { name: 'take', task: second, json: third === '--json' };
+      return { name: 'take', task: second, json: flags.includes('--json'), open: flags.includes('--open') };
+    }
     case 'release': case 'cancel':
       count(2);
       if (!second || !ISSUE.test(second)) throw new Usage(`not a task as owner/repo#number: ${second ?? '(none)'}`);

@@ -502,12 +502,19 @@ function cap(task: string, value: string) {
 }
 
 // Takes a task's running job from the watcher, its worker stopped, or hands it back, through the watcher's run-journal claims (take and
-// release), and wakes the watcher so its next poll holds the job or goes on with it.
-function take(verb: 'take' | 'release', task: string, json = false) {
-  const out = watcher<{ task: string; job?: string; state?: string; worktree?: string | null; generation?: number; released?: true }>(verb, task);
+// release), and wakes the watcher so its next poll holds the job or goes on with it. open: then runs the open command of the session
+// link the job's provider reports, in this terminal, else names the worktree.
+function take(verb: 'take' | 'release', task: string, json = false, open = false) {
+  const out = watcher<{ task: string; job?: string; state?: string; worktree?: string | null; generation?: number; session?: { open: string } | null; released?: true }>(verb, task);
+  const at = out.worktree ? `its worktree is ${out.worktree}` : 'its provider names no worktree';
   if (json) console.log(JSON.stringify(out));
-  else console.log(out.released ? `${task}: released, the watcher goes on with it from its next poll` : `${task}: job ${out.job} taken, its worker stopped; ${out.worktree ? `its worktree is ${out.worktree}` : 'its provider names no worktree'}, yours until \`cedarloom release ${task}\``);
+  else console.log(out.released ? `${task}: released, the watcher goes on with it from its next poll` : `${task}: job ${out.job} taken, its worker stopped; ${at}, yours until \`cedarloom release ${task}\``);
   wake(json);
+  if (!open) return;
+  // Under --json, stdout holds the JSON alone.
+  if (!out.session?.open) return (json ? console.error : console.log)(`${task}: no session link from its session provider to open; ${at}`);
+  const opened = run('/bin/sh', ['-c', out.session.open], { stdio: 'inherit' });
+  if (opened.status !== 0) throw new Error(`${task}: the session's open command exited ${opened.status}${opened.stderr ? `: ${opened.stderr}` : ''}`);
 }
 
 // Ends one task's running or waiting job without stopping other workers, records it in tasks.jsonl, and wakes the watcher.
@@ -1133,7 +1140,7 @@ async function main(c: Command) {
     case 'list': return list(c.json);
     case 'resources': return resources(c.json, c.since);
     case 'cap': return cap(c.task, c.value);
-    case 'take': return take('take', c.task, c.json);
+    case 'take': return take('take', c.task, c.json, c.open);
     case 'release': return take('release', c.task);
     case 'cancel': return cancel(c.task);
     case 'ready': return ready(c.issue);

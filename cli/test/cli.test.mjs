@@ -61,8 +61,8 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['list', '--json'], { name: 'list', json: true }],
     [['cap', 'o/r#5', 'x2'], { name: 'cap', task: 'o/r#5', value: 'x2' }],
     [['cap', 'o/r#5', '250000'], { name: 'cap', task: 'o/r#5', value: '250000' }],
-    [['take', 'o/r#5'], { name: 'take', task: 'o/r#5', json: false }],
-    [['take', 'o/r#5', '--json'], { name: 'take', task: 'o/r#5', json: true }],
+    [['take', 'o/r#5'], { name: 'take', task: 'o/r#5', json: false, open: false }],
+    [['take', 'o/r#5', '--open', '--json'], { name: 'take', task: 'o/r#5', json: true, open: true }],
     [['release', 'o/r#5'], { name: 'release', task: 'o/r#5' }],
     [['ready', 'o/r#5'], { name: 'ready', issue: 'o/r#5' }],
     [['answer', 'o/r#5', 'b'], { name: 'answer', target: 'o/r#5', letter: 'B' }],
@@ -2613,6 +2613,30 @@ test('cli: take and release record generation-fenced claims in the run journal t
   assert.equal(journalEvents().length, activeCount);
   rmSync(corruptDir, { recursive: true, force: true });
   assert.equal(cli('release', 'o/r#5').status, 0);
+});
+
+// A task o/r#5 whose running job, of the plain provider with its job folder gone, has worktree /w/5 and the session link(home) gives.
+function openable(link) {
+  const { home, cli } = setup('{}\n');
+  const dir = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(dir, { recursive: true });
+  const session = link?.(home);
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: '00000000-0000-4000-8000-000000000005', sessionProvider: 'plain', repo: 'o/r', branch: 'feat/5-x', issue: 5, started: '2026-12-01T00:00:00Z', worktree: '/w/5', ...(session ? { session } : {}) }]));
+  return { home, cli };
+}
+
+test('cli: take open link: take --open runs the open command of the job\'s session link once the claim is taken', () => {
+  const { home, cli } = openable((home) => ({ id: 's1', open: `printf taken > '${join(home, 'opened')}'` }));
+  const out = cli('take', 'o/r#5', '--open');
+  assert.equal(out.status, 0, out.stderr);
+  assert.equal(readFileSync(join(home, 'opened'), 'utf8'), 'taken');
+});
+
+test('cli: take open no link: take --open without a session link takes the task and names the worktree', () => {
+  const { cli } = openable();
+  const out = cli('take', 'o/r#5', '--open');
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout, /\/w\/5/);
 });
 
 // Stateful fake gh for `cedarloom answer` through the GitHub issue provider: serves GraphQL reads (including backward pagination
