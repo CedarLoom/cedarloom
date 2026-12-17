@@ -666,7 +666,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       // A job set aside past the wait limit holds the pull request as a worker would, one set aside while it waited for an answer as a
       // waiting one: only the follow-up a reply starts goes on, in its worktree (cappedRun), and that one needs a slot.
       const aside = poll.aside.get(key(repo, pr.number)) ?? poll.aside.get(branchKey(repo, pr.headRefName));
-      // A person's take holds the pull request until its release (`release`), as a worker would: cl:session stays too.
+      // A person's take holds the pull request until its handback (`handback`), as a worker would: cl:session stays too.
       const taken = prTaken(poll, repo, pr.number, pr.headRefName);
       const running = taken || poll.running.has(key(repo, pr.number)) || poll.running.has(branchKey(repo, pr.headRefName)) || aside !== undefined;
       const waiting = poll.waiting.get(key(repo, pr.number));
@@ -688,7 +688,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       // At bypass, the newest follow-up that carried trusted text ran out of time and took the default (decide): its start head's date.
       const redo = cfg.ownerAsk === 'bypass' && newest?.head !== undefined && newest?.handled === true && newest.outOfTime === true && newest.requested === true && !hasLabel(pr, names.needsHuman);
       const state = JSON.stringify([capRaised, redo, pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.flow.followUps, running, waits, repoBot]);
-      const skipped = (taken ? `taken: \`cedarloom release ${at}\` hands it back` : null) ?? held(pr, running, waits, cfg.resumeOnReply, mergers, names) ?? (quiet?.state === state ? quiet.reason : null);
+      const skipped = (taken ? `taken: \`cedarloom handback ${at}\` hands it back` : null) ?? held(pr, running, waits, cfg.resumeOnReply, mergers, names) ?? (quiet?.state === state ? quiet.reason : null);
       let d: Decision;
       let all: Text[] = [];
       if (skipped) {
@@ -1037,7 +1037,7 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName
     try { if (prOf(job)) linked.add(job); } catch (e) { note(poll, `${repo} ${job.branch} worker ${job.job}`, `pull request not read: ${message(e)}`, 'warn'); }
   }
   for (const job of poll.jobs.filter((j): j is Job & { pr: number } => j.pr !== undefined && ofRepo(j) && !open.has(j.pr))) {
-    // A person took it: no stop, closed event or cleanup until the release.
+    // A person took it: no stop, closed event or cleanup until its handback.
     if (prTaken(poll, repo, job.pr, job.branch)) continue;
     try {
       const { state } = repositoryOf(repo).pullRequest(repo, job.pr);

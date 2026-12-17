@@ -1200,7 +1200,7 @@ esac
   assert.deepEqual(byRepo, { 'acme/a': ownerProvider, 'acme/b': repoProvider, 'other/c': defaultProvider });
 });
 
-test('watcher: taken task: a job a person took is not stopped, ended or followed up until its release, and text written while taken counts after it', () => {
+test('watcher: taken task: a job a person took is not stopped, ended or followed up until its handback, and text written while taken counts after it', () => {
   // decide: the person pushed (head 11:00) and the session ended (11:30) after the owner's text at 10:30, written while taken (10:00 to 11:15).
   const window = { from: '2026-12-01T10:00:00Z', to: '2026-12-01T11:15:00Z' };
   const after = { texts: [say('owner', 'OWNER', 'rename foo', '2026-12-01T10:30:00Z')], headDate: '2026-12-01T11:00:00Z', sessionEnd: '2026-12-01T11:30:00Z' };
@@ -1267,14 +1267,14 @@ console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: args[1
     const j = held.jobs[id];
     assert.deepEqual([j.handled, j.outOfTime, typeof j.takenAt, j.released, j.waited?.at(-1)?.cause, j.waited?.at(-1)?.to], [undefined, undefined, 'string', undefined, 'owner', undefined]);
   }
-  // Released by the script, as `cedarloom release` runs it: the next poll ends a's run, takes cl:session off #7, and stops b.
-  for (const task of ['o/r#7', 'o/r#9']) assert.equal(spawnSync(process.execPath, [watcher, 'release', task], { encoding: 'utf8', env }).status, 0);
+  // Handed back by the script, as `cedarloom handback` runs it: the next poll ends a's run, takes cl:session off #7, and stops b.
+  for (const task of ['o/r#7', 'o/r#9']) assert.equal(spawnSync(process.execPath, [watcher, 'handback', task], { encoding: 'utf8', env }).status, 0);
   const released = poll();
   assert.deepEqual([released.jobs.a.handled, typeof released.jobs.a.released, released.jobs.a.waited.at(-1).to !== undefined], [true, 'string', true]);
   assert.ok(released.gh.some((c) => c.includes('repos/o/r/issues/7/labels/cl%3Asession')), released.gh.join('\n'));
   assert.ok(released.provider.includes('stop b'), released.provider.join('\n'));
   assert.equal(released.jobs.b.outOfTime, true);
-  // A take of #7 after its job ended still holds the pull request: no follow-up or merge until the release, and its cl:session stays.
+  // A take of #7 after its job ended still holds the pull request: no follow-up or merge until its handback, and its cl:session stays.
   // Even when another run journal is unreadable, newly acquired readable claims still apply and fail-closed holds stay active.
   mkdirSync(join(dir, 'runs', 'corrupt.take'), { recursive: true });
   writeFileSync(join(dir, 'runs', 'corrupt.take', 'journal.jsonl'), '{"seq":1,"event":"bad"}\n');
