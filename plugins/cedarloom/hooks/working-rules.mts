@@ -1,6 +1,6 @@
 // Usage, as a hook command: node working-rules.mts [--agent claude|codex|antigravity|opencode]
 // SessionStart hook: adds the working rules (instructions/global.md) to the context of a session, then the organization's rules file
-// (rules.extra of the user config), unless the feature rules is off. Their section Write for the reader (instructions/style.md) loads as the plugin's
+// (rules.extra of the user config) and the repository's local rules file (rules.extra of its repos section), unless the feature rules is off. Their section Write for the reader (instructions/style.md) loads as the plugin's
 // rules/writing.md in Antigravity, and in Claude Code as the output style cedarloom:CedarLoom where the settings select it; elsewhere
 // the hook adds it after the rules. At SubagentStart (Claude Code alone) it adds the SUBAGENT_SECTIONS of the rules to each subagent but the plugin's own, which
 // carry their own lines; a subagent's brief carries the rest.
@@ -73,15 +73,25 @@ try {
 // The config notice before the organization layer, so it is not read as an organization rule. A subagent gets the sections alone.
 if (loaded.notice && !subagent) context.push(loaded.notice);
 
-// The organization layer after the rules, under its heading. A hook cannot stop a session start (Claude Code proceeds), so a broken
-// one warns the user with the error and tells the model, in a fixed line without the file's path, to do no work.
+// The organization layer after the rules, then the repository's local layer, each under its heading. A hook cannot stop a session
+// start (Claude Code proceeds), so a broken one warns the user with the error and tells the model, in a fixed line without the
+// file's path, to do no work.
 const { config } = loaded;
-const org = subagent ? undefined : config?.organizationRules();
-if (org && 'error' in org) {
-  const warning = `cedarloom: the organization rules file (rules.extra) was not added: ${org.error}`;
-  process.stderr.write(`${warning}\n`);
-  warnings.push(warning);
-  context.push("CedarLoom: this machine's organization rules file (rules.extra) could not be added; the hook's warning names the error. Do no work in this session: tell the user to fix rules.extra in the user config, and end.");
-} else if (org && config) context.push(`${config.ORGANIZATION_HEADING}${org.text}`);
+if (config && !subagent) {
+  let repo: string | undefined;
+  try { repo = config.originRepo(cwd || '.'); } catch { /* no origin git can read: no local layer */ }
+  const layers = [
+    { layer: config.organizationRules(), heading: config.ORGANIZATION_HEADING, what: 'organization rules file (rules.extra)', key: 'rules.extra' },
+    { layer: config.localRules(repo), heading: config.LOCAL_HEADING, what: 'local rules file of this repository (repos section, rules.extra)', key: `rules.extra in the repos section of ${repo ?? 'this repository'}` },
+  ];
+  for (const { layer, heading, what, key } of layers) {
+    if (layer && 'error' in layer) {
+      const warning = `cedarloom: the ${what} was not added: ${layer.error}`;
+      process.stderr.write(`${warning}\n`);
+      warnings.push(warning);
+      context.push(`CedarLoom: this machine's ${what} could not be added; the hook's warning names the error. Do no work in this session: tell the user to fix ${key} in the user config, and end.`);
+    } else if (layer) context.push(`${heading}${layer.text}`);
+  }
+}
 
 process.stdout.write(JSON.stringify({ ...(warnings.length ? { systemMessage: warnings.join('\n') } : {}), ...(context.length ? { hookSpecificOutput: { hookEventName: event, additionalContext: context.join('\n') } } : {}) }));

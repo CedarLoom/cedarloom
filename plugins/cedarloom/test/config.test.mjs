@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { buildFor, configFacts, modelLine, pickReviewer, resolveConfig } from '../core/config.mts';
+import { buildFor, configFacts, localRules, modelLine, pickReviewer, resolveConfig } from '../core/config.mts';
 
 const script = fileURLToPath(new URL('../core/config.mts', import.meta.url));
 
@@ -348,6 +348,24 @@ test('config: providers come field by field from the user and local config, gith
   assert.throws(() => resolveConfig(setup({ project: { providers: { repository: 'github' } } })), /cedarloom\.json: providers:/);
   assert.throws(() => resolveConfig(setup({ user: { providers: { repository: 'bitbucket' } } })), /providers\.repository: must be one of github/);
   assert.throws(() => resolveConfig(setup({ user: { providers: { tracker: 'github' } } })), /providers\.tracker: unknown key/);
+});
+
+test('config: rules.extra in a repos section is that repository\'s local rules file; a project config or a relative path is refused', () => {
+  const at = setup({ user: { repos: { 'Owner/Repo': { rules: { extra: '/etc/acme/repo-rules.md' } } } } });
+  assert.doesNotThrow(() => resolveConfig({ ...at, repo: 'owner/repo' }));
+  assert.throws(() => resolveConfig(setup({ project: { rules: { extra: '/etc/acme/repo-rules.md' } } })), /cedarloom\.json: rules: set it in the user or local config/);
+  assert.throws(() => resolveConfig(setup({ user: { repos: { 'owner/repo': { rules: { extra: 'repo-rules.md' } } } } })), /repos\["owner\/repo"\]\.rules\.extra: must be the absolute path of a rules file/);
+});
+
+test('config: localRules reads the local rules file of the repository named, ignoring case, and none for another', () => {
+  const home = mkdtempSync(join(tmpdir(), 'config-local-rules-'));
+  const file = join(home, 'repo-rules.md');
+  writeFileSync(file, 'Local rule: run the e2e suite before a push.\n');
+  const { env } = setup({ user: { repos: { 'Owner/Repo': { rules: { extra: file } }, 'owner/other': { rules: { extra: join(home, 'missing.md') } } } } });
+  assert.deepEqual(localRules('owner/repo', env), { file, text: 'Local rule: run the e2e suite before a push.\n' });
+  assert.equal(localRules('owner/elsewhere', env), undefined);
+  assert.equal(localRules(undefined, env), undefined);
+  assert.match(localRules('owner/other', env).error, /missing\.md: cannot be read: ENOENT/);
 });
 
 test('config: dispatchWorkflows adds up over the user and local config; a project config or a path is refused', () => {
