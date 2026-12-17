@@ -409,7 +409,10 @@ async function status(json: boolean) {
     let counts: Counts | null = null;
     try { counts = storedCounts() ?? await liveCounts(false); } catch (e) { warn(`counts: ${(e as Error).message}`); }
     const agent = pluginAgent();
-    return console.log(JSON.stringify({ counts, ...s, resources: resourcesRead(), version: VERSION, plugin: { agent, version: installOf(agent)?.version ?? null } }, null, 2));
+    console.log(JSON.stringify({ counts, ...s, resources: resourcesRead(), version: VERSION, plugin: { agent, version: installOf(agent)?.version ?? null } }, null, 2));
+    // A part not read printed a warning and is null in the document, which is whole: exit 0. An error throws before this line.
+    process.exitCode = 0;
+    return;
   }
   try { if (!storedLine()) await liveCounts(true); } catch (e) { warn(`count line: ${(e as Error).message}`); }
   console.log(s['running'] ? `watcher: running, process ${String(s['pid'])}` : 'watcher: not running');

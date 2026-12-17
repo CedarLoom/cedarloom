@@ -931,6 +931,20 @@ test('cli: status and status --json print the stored counts while they are fresh
   assert.deepEqual(JSON.parse(json.stdout).counts, stored);
 });
 
+test('cli: status --json exits 0 with warnings only, the part not read null, and non-zero on an error', () => {
+  const { home, file, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  // No stored counts: the live read fails at gh and warns.
+  const warned = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status', '--json');
+  assert.equal(warned.status, 0, warned.stderr);
+  assert.match(warned.stderr, /^warning: /m);
+  assert.equal(JSON.parse(warned.stdout).version, VERSION);
+  writeFileSync(file, '{');
+  assert.notEqual(cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status', '--json').status, 0);
+});
+
 test('cli: status names bypass while the user config sets it, which config set writes there and refuses for a repository', () => {
   const { home, file, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const bin = join(home, 'bin');
