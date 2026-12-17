@@ -543,11 +543,11 @@ export const PLUGIN = fileURLToPath(new URL('../../', import.meta.url));
 // A sandboxed worker's credentials: its tokens and signing key, held in memory only, and gh with the owner's git identity. Read with
 // them from the user config: the hosts its sandboxDomains adds, the network its sandboxNetwork names, and the real folders a worker
 // writes (workerFolders). app: what run renews a GitHub App's token with, for a workers.tokens.github of the app form.
-export type Credentials = { tokens: Tokens; key: Buffer; git: NonNullable<SandboxJob['git']>; domains: string[]; network: string | null; writable: string[]; provider: string; app?: App };
+type Credentials = { tokens: Tokens; key: Buffer; git: NonNullable<SandboxJob['git']>; domains: string[]; network: string | null; writable: string[]; provider: string; app?: App };
 // A GitHub App's client ID and private key (PEM), the REST API base it mints at, the owner/repo its tokens are limited to, when the
 // current token expires (ms since the epoch), and the proxy variables of start, which run's own environment (runEnv) leaves out and its
 // renewal mints with. Only start's and run's memory holds it: run gets it on its stdin.
-export type App = { client: string; key: string; api: string; repo: string; expires: number; proxy: Record<string, string> };
+type App = { client: string; key: string; api: string; repo: string; expires: number; proxy: Record<string, string> };
 const PROXY_VARS = ['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'NO_PROXY', 'no_proxy', 'NODE_USE_ENV_PROXY'];
 // The permissions an App's token asks for, those a fine-grained token gets (docs/providers/sandbox.md): no Workflows, so a worker changes
 // no workflow file.

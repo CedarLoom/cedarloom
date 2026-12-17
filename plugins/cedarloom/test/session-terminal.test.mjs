@@ -185,9 +185,6 @@ const TOKEN = 'test-claude-token-XYZ';
 test('terminal provider: a terminal worker runs sandboxed: on Linux under srt, its token reaching the CLI through the runner and never the launch script; refused where the sandbox cannot run, on macOS and without srt', async () => {
   const { root, start, call, jobs } = sandboxedWorld();
   try {
-    const noSrt = start(`${join(root, 'bin')}-none${delimiter}/usr/bin${delimiter}/bin`);
-    assert.equal(noSrt.status, 3, noSrt.stderr);
-    assert.deepEqual([jobs(), existsSync(join(root, 'worker'))], [[], false]);
     if (process.platform !== 'linux') {
       const refused = start();
       assert.equal(refused.status, 3, refused.stderr);
@@ -195,6 +192,10 @@ test('terminal provider: a terminal worker runs sandboxed: on Linux under srt, i
       assert.deepEqual([jobs(), existsSync(join(root, 'worker'))], [[], false]);
       return;
     }
+    const noSrt = start(`${join(root, 'bin')}-none${delimiter}/usr/bin${delimiter}/bin`);
+    assert.equal(noSrt.status, 3, noSrt.stderr);
+    assert.match(noSrt.stderr, /srt/);
+    assert.deepEqual([jobs(), existsSync(join(root, 'worker'))], [[], false]);
     const started = start();
     assert.equal(started.status, 0, started.stderr);
     const { job } = JSON.parse(started.stdout);
