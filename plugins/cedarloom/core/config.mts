@@ -144,7 +144,7 @@ const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'extensions', ...REPO_K
 const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
   ...REPO_SETTINGS.filter((k) => !['features', 'readyIssues', 'schedules', 'bench', 'providers', 'labels', 'reviewBots', 'flow'].includes(k)),
-  'flow.followUps', 'flow.defaultTemplate', ...RISKS.flatMap((r) => GATE_FIELDS.map((f) => `flow.gates.${r}.${f}`)),
+  'flow.followUps', 'flow.recheckShare', 'flow.defaultTemplate', ...RISKS.flatMap((r) => GATE_FIELDS.map((f) => `flow.gates.${r}.${f}`)),
   'providers.repository', 'providers.issues', ...Object.keys(LABELS).map((r) => `labels.${r}`), 'reviewBots.logins', ...RISKS.map((r) => `reviewBots.fix.${r}`),
   'bench.suites', 'bench.k', 'bench.maxTokens', 'readyIssues.enabled', 'schedules.enabled', 'schedules.minRoom', 'schedules.spacing', 'schedules.runs',
   ...USER_ONLY, 'priority', ...Object.keys(MONITOR).map((k) => `monitor.${k}`),
@@ -665,9 +665,11 @@ function scheduleErrors(schedules: unknown, path: string, inProject: boolean, ig
 // The errors of flow at path; ignored takes the project config's unknown keys (unknownKeys). Whether a project config's value is
 // tighter is checked against the layers before it on resolving.
 function flowErrors(flow: unknown, path: string, layer: PointLayer, ignored?: string[]): string[] {
-  const bad = unknownKeys(flow, path, ['gates', 'followUps', 'points', 'defaultTemplate'], ignored);
+  const bad = unknownKeys(flow, path, ['gates', 'followUps', 'recheckShare', 'points', 'defaultTemplate'], ignored);
   if (bad.length || !isObject(flow)) return bad;
   const found = flow['followUps'] === undefined || isWhole(flow['followUps'], RANGE.followUps) ? [] : [`${path}.followUps: ${wholeRule(RANGE.followUps)}`];
+  const share = flow['recheckShare'];
+  if (share !== undefined && !(typeof share === 'number' && share >= 0 && share <= 1)) found.push(`${path}.recheckShare: must be a number from 0 to 1`);
   // A cloned repository does not pick the flow its own changes follow.
   const template = flow['defaultTemplate'];
   if (layer === 'project') found.push(...ownerOnly(template, `${path}.defaultTemplate`, true));
@@ -1646,6 +1648,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   };
   const flow: Flow = {
     followUps: flowValue(['followUps'], FLOW.followUps, (value, before) => (value > before ? `is looser than ${String(before)} from the layers before it; a project config may only lower it` : null)),
+    recheckShare: flowValue(['recheckShare'], FLOW.recheckShare, (value, before) => (value > before ? `is looser than ${String(before)} from the layers before it; a project config may only lower it` : null)),
     gates: Object.fromEntries(RISKS.map((risk) => [risk, Object.fromEntries(GATE_FIELDS.map((field) => [field, flowValue(['gates', risk, field], FLOW.gates[risk][field], (value, before) => looser(risk, field, value, before))]))])) as Flow['gates'],
     points: pointsOf(found),
     defaultTemplate: lastOf(owners, ['flow', 'defaultTemplate'], FLOW.defaultTemplate),
@@ -2111,7 +2114,7 @@ function main() {
   console.log(`trustedAuthors: ${list(result.trustedAuthors)}`);
   console.log(`reviewBots: ${list(result.reviewBots.logins)}; fix at ${RISKS.map((r) => `${r} ${result.reviewBots.fix[r] ? 'on' : 'off'}`).join(', ')}`);
   const layerOf = (key: string) => result.sources[`flow.${key}`];
-  console.log(`flow: followUps ${result.flow.followUps} (${layerOf('followUps')})`);
+  console.log(`flow: followUps ${result.flow.followUps} (${layerOf('followUps')}), recheckShare ${result.flow.recheckShare} (${layerOf('recheckShare')})`);
   console.log(`flow.defaultTemplate: ${result.flow.defaultTemplate} (${layerOf('defaultTemplate')})`);
   for (const r of RISKS) console.log(`flow.gates.${r}: ${GATE_FIELDS.map((f) => `${f} ${result.flow.gates[r][f]} (${layerOf(`gates.${r}.${f}`)})`).join(', ')}`);
   const { before } = result.flow.points.gate, { conflict } = result.flow.points.followUp;
@@ -2288,6 +2291,7 @@ function configSchema(): Schema {
         securityReview: bool('true: a Claude reviewer adds the security review command.', d.flow.gates[r].securityReview),
       }, `The gates of ${r === 'elevated' ? 'an' : 'a'} ${r} change.`)])), 'The review gates per risk class.'),
       followUps: whole(RANGE.followUps, 'The follow-ups a pull request gets before the watcher hands it to you.', d.flow.followUps),
+      recheckShare: { type: 'number', minimum: 0, maximum: 1, default: d.flow.recheckShare, description: 'The most of a pull request\'s changed lines a new head may move and still get a recheck of the moved files in place of a full review.' },
       defaultTemplate: { enum: [...BUILTIN_TEMPLATES], description: 'The flow template a run follows when no rule picks another; the user and local configs set it.', default: d.flow.defaultTemplate },
       points: fields({
         gate: fields({
