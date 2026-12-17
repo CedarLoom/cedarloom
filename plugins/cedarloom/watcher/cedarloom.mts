@@ -708,6 +708,8 @@ export function cycle(memory: Memory) {
           if (s.status === 'needs-you') provider(job.sessionProvider, 'stop', job.job);
           job.stopped = true;
           job.moved = now;
+          // Its try does not count at the old head either, should the branch go back to it.
+          if (job.counted) noTried(job.repo, job.pr, job.job, job.counted);
         }
       }
       // needs-you is a question too, posted once while the worker waits (asked); its end still gets handled, with the question of
