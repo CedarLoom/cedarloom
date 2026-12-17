@@ -5,7 +5,7 @@ import type { Agent } from '../providers/agent/contract.mts';
 import type { Run as Runner } from '../providers/repository/contract.mts';
 import { PUBLIC } from './alerts.mts';
 import { checkItem, filePlan, publicProblem, type Item } from './plan.mts';
-import { PLAN_TITLE } from './watch.mts';
+import { isOwnAuthor, PLAN_TITLE } from './watch.mts';
 import type { Labels } from '../core/config.mts';
 import type { Source } from './plan.mts';
 
@@ -122,12 +122,13 @@ export function trigger({ run, r, last, used, merges, issues, now }: { run: Run;
 
 // The items a backlog run's change read takes: the newest issues and pull requests changed since a time.
 export const CHANGE_PAGE = 10;
-// Whether the items of a change read hold a change: any but the watcher's (self's) own run plan issues (plan.mts: titled PLAN_TITLE and
-// labelled with the fromBacklog label or a PLANS one, by labels), which the runs file and the owner ticks, closes, edits or relabels. An item without its
-// author's login (a deleted account) is another author's. A full page counts as a change, as more may follow.
-export function issueChange(items: { title: string; user: { login: string | null } | null; labels: string[] }[], self: string, labels: Labels): boolean {
+// Whether the items of a change read hold a change: any but the watcher's (self's) or its configured GitHub App bot's (appBot) own run
+// plan issues (plan.mts: titled PLAN_TITLE and labelled with the fromBacklog label or a PLANS one, by labels), which the runs file and the
+// owner ticks, closes, edits or relabels. An item without its author's login (a deleted account) is another author's. A full page counts
+// as a change, as more may follow.
+export function issueChange(items: { title: string; user: { login: string | null } | null; labels: string[] }[], self: string, labels: Labels, appBot?: string | null): boolean {
   const own = (['fromBacklog', ...Object.values(PLANS)] as Source[]).map((r) => labels[r].toLowerCase());
-  return items.length >= CHANGE_PAGE || items.some((i) => i.user?.login?.toLowerCase() !== self.toLowerCase() || !(i.title.startsWith(PLAN_TITLE) && i.labels.some((l) => own.includes(l.toLowerCase()))));
+  return items.length >= CHANGE_PAGE || items.some((i) => !isOwnAuthor(i.user?.login, self, appBot) || !(i.title.startsWith(PLAN_TITLE) && i.labels.some((l) => own.includes(l.toLowerCase()))));
 }
 
 // Why a scheduled start waits behind the newest scheduled start of the machine's jobs (a run's or the analysis's), or null: one starts

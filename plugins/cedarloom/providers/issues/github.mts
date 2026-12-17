@@ -24,8 +24,9 @@ const time = (at: string | null) => (at && !at.startsWith('0001-') ? at : null);
 // gh's error for an issue that is deleted, moved or no issue.
 const NO_ISSUE = /Could not resolve to an issue/i;
 // An issue's or pull request's labels and its newest labeled events.
-const LABELED = 'labels(first: 50) { nodes { name } } timelineItems(itemTypes: LABELED_EVENT, last: 50) { nodes { ... on LabeledEvent { createdAt label { name updatedAt } actor { login } } } }';
-type Labeled = { labels: { nodes: { name: string }[] } | null; timelineItems: { nodes: ({ createdAt: string; label: { name: string; updatedAt: string } | null; actor: { login: string } | null } | null)[] | null } | null } | null;
+const LABELED = 'labels(first: 50) { nodes { name } } timelineItems(itemTypes: LABELED_EVENT, last: 50) { nodes { ... on LabeledEvent { createdAt label { name updatedAt } actor { __typename login } } } }';
+type LabeledActor = { __typename?: string; login?: string | null };
+type Labeled = { labels: { nodes: { name: string }[] } | null; timelineItems: { nodes: ({ createdAt: string; label: { name: string; updatedAt: string } | null; actor: LabeledActor | null } | null)[] | null } | null } | null;
 type LabeledAnswer = { data?: Record<string, { issueOrPullRequest: Labeled } | null> | null };
 // A backlog inventory page: 50 issues per GraphQL call, ordered oldest first, with their first 100 comments and 20 closing PRs.
 const INVENTORY_PAGE = 50;
@@ -41,6 +42,10 @@ const SOLVED_FIELDS = 'title body closedByPullRequestsReferences(first: 20, incl
 type RawSolvedPr = { title: string; merged: boolean; mergedAt: string | null; baseRefOid: string; mergeCommit: { oid: string } | null; baseRepository: { nameWithOwner: string } | null; changedFiles: number; files: { nodes: { path: string; changeType: string }[] } | null };
 type RawSolvedIssue = { title: string; body: string; closedByPullRequestsReferences: { nodes: RawSolvedPr[] } };
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const actorLogin = (actor: LabeledActor | null | undefined): string | null => {
+  if (!actor || typeof actor.login !== 'string' || !actor.login) return null;
+  return actor['__typename'] === 'Bot' && !actor.login.endsWith('[bot]') ? `${actor.login}[bot]` : actor.login;
+};
 const firstLine = (e: unknown) => {
   const x = e as { stderr?: unknown; message?: unknown };
   return String(x.stderr || x.message || e).trim().split('\n')[0] ?? '';
@@ -324,7 +329,7 @@ export const githubIssues = (run: Run): IssueProvider => {
       return items.map((_, j) => {
         const item = data?.[`t${j}`]?.issueOrPullRequest;
         // A list GitHub answers null for reads as empty, so it fails no other item of the read.
-        return item ? { labels: (item.labels?.nodes ?? []).map((l) => l.name), added: (item.timelineItems?.nodes ?? []).flatMap((e) => (e?.label ? [{ label: e.label.name, labelUpdatedAt: e.label.updatedAt, at: e.createdAt, actor: e.actor?.login ?? null }] : [])) } : null;
+        return item ? { labels: (item.labels?.nodes ?? []).map((l) => l.name), added: (item.timelineItems?.nodes ?? []).flatMap((e) => (e?.label ? [{ label: e.label.name, labelUpdatedAt: e.label.updatedAt, at: e.createdAt, actor: actorLogin(e.actor) }] : [])) } : null;
       });
     },
     id: (repo, n) => gh('api', `repos/${repo}/issues/${n}`, '--jq', '.id').trim(),
