@@ -1210,8 +1210,8 @@ async function main(c: Command) {
       process.exitCode = out.status;
       return;
     }
-    case 'proposals': {
-      const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'proposals.mts'), ...c.args], { stdio: 'inherit', windowsHide: true });
+    case 'proposals': case 'flow': {
+      const out = run(process.execPath, [join(pluginFolder(), ...(c.name === 'flow' ? ['core', 'flows.mts'] : ['watcher', 'proposals.mts'])), ...c.args], { stdio: 'inherit', windowsHide: true });
       if (out.stderr) console.error(out.stderr);
       process.exitCode = out.status;
       return;
