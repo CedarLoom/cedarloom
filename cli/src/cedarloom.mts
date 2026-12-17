@@ -91,9 +91,10 @@ function write(c: Command | Command[], planned?: Buffer | null) {
   let target = file;
   if (scope !== 'project') try { target = realpathSync(file); } catch { mkdirSync(dirname(file), { recursive: true }); }
   // config set and setup keep the file they replace, as read above, beside it with its mode; a crash leaves the older backup whole.
+  // The new file keeps that mode too, so a config the user made private (it can hold tokens and a signing key) stays private.
   const backup = (!one || one.name === 'config set') && old ? `${target}.bak` : undefined;
   if (backup && old) replaceFile(`${backup}.tmp`, backup, old.bytes, scope === 'project', old.mode);
-  replaceFile(`${target}.tmp`, target, next, scope === 'project');
+  replaceFile(`${target}.tmp`, target, next, scope === 'project', old?.mode);
   console.log(`written: ${file}`);
   if (backup) console.log(`backup: ${backup}`);
   wake();
