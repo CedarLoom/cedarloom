@@ -140,7 +140,10 @@ export async function doctor(json: boolean) {
       const repos = [...new Set([...entryNames(resolved), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))];
       const local = Object.entries(doc.repos ?? {}).filter(([r, entry]) => !r.startsWith('//') && isObject(entry) && entry['providers'] !== undefined).map(([r]) => r);
       const [usage, rulesets, unlisted, hosts] = await Promise.all([usageLines(plugin, resolved), rulesetChecks(repos), unlistedAgents(plugin, resolved), providerChecks(resolved, local)]);
-      checks.push(...hosts, ...usage, ...unlisted, ...rulesets);
+      const sandbox = resolved.workers?.antigravityToken
+        ? [line('sandbox:antigravity', true, `sandbox: Antigravity worker in ${resolved.sandbox === 'podman' || resolved.sandbox === 'docker' ? resolved.sandbox : 'a container'} (workers.antigravityToken) (experimental, untested live)`)]
+        : [];
+      checks.push(...hosts, ...sandbox, ...usage, ...unlisted, ...rulesets);
     }
     return [...checks, watching];
   };
