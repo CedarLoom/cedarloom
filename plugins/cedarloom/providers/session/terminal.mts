@@ -253,7 +253,9 @@ async function boxed(folder: string) {
   const refuse = (reason: string): never => {
     appendFileSync(join(folder, 'launch.log'), `${reason}\n`);
     process.stderr.write(`${reason}\n`);
-    process.exit(2);
+    // Not process.exit, which waits for a pending FIFO open's thread; SIGTERM's default action, as no handler is set yet.
+    process.kill(process.pid, 'SIGTERM');
+    throw new Error(reason);
   };
   if (!groupAlive(process.pid)) refuse('the terminal command runs the launch script in a process group of another process, so stop and pause could not reach the worker: use one that gives the script a group of its own, as a new window does');
   // The open waits for start's write, which a start that gave up never makes: a pending open keeps the process, so the deadline exits.
@@ -334,7 +336,11 @@ function end(job: Job) {
   send(job, 'SIGTERM', under);
   const wait = new Int32Array(new SharedArrayBuffer(4));
   for (let i = 0; i < 20 && left(); i++) Atomics.wait(wait, 0, 0, 500);
-  if (left()) send(job, 'SIGKILL', under);
+  // The runner's group by its pid only while that pid is still the runner's, or no process's.
+  if (left()) {
+    if (alive(job) || (job.sandbox !== undefined && !existsSync(`/proc/${job.pid}`))) send(job, 'SIGKILL', under);
+    else signalGroups(under, 'SIGKILL');
+  }
   if (job.sandbox) removeAppToken(join(jobsDir(), job.job));
 }
 
