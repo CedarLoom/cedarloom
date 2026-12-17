@@ -77,13 +77,16 @@ export const STEP_ROLES = ['spec', 'build', 'review', 'recheck', 'securityReview
 export type StepRole = (typeof STEP_ROLES)[number];
 
 // The config's model roles (core/models.json) a step may name: the grade or candidates that role resolves to run the step.
-export const MODEL_ROLES = ['build', 'review', 'verify', 'light', 'judge', 'improve', 'analyze'] as const;
+// The monitor's roles: judge (the rubric scorers of score.mts), improve (the kaizen skill's improvement step) and analyze (the watcher's
+// weekly analysis). Each spends this machine's usage, so only the defaults, the user or the local config set one.
+export const MONITOR_ROLES = ['judge', 'improve', 'analyze'] as const;
+export const MODEL_ROLES = ['build', 'review', 'verify', 'light', ...MONITOR_ROLES] as const;
 export type ModelRole = (typeof MODEL_ROLES)[number];
 
 export const GATE_KINDS = ['owner', 'checks', 'review', 'spec'] as const;
 export type GateKind = (typeof GATE_KINDS)[number];
 
-// refine: the issue goes back to shaping, under the triage label.
+// refine: the issue goes back to shaping.
 export const TERMINAL_OUTCOMES = ['done', 'merged', 'stopped', 'failed', 'escalated', 'proposals-only', 'refine'] as const;
 export type TerminalOutcome = (typeof TERMINAL_OUTCOMES)[number];
 
@@ -299,8 +302,9 @@ export class FlowPlanHashMismatchError extends Error {
   }
 }
 
-// The flow templates the plugin ships, as skills/workflow/assets/flows/<name>.flow.json.
-export const BUILTIN_TEMPLATES: readonly string[] = ['builtin/default', 'builtin/deliver', 'builtin/shape'];
+// The shipped flow templates (skills/workflow/assets/flows/<name>.flow.json) a run follows, the ones flow.defaultTemplate may name: the
+// watcher runs builtin/default only, so builtin/shape and builtin/deliver are for cedarloom flow until it runs another.
+export const BUILTIN_TEMPLATES: readonly string[] = ['builtin/default'];
 const TEMPLATE_ID = /^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 const STEP_ID = /^[a-z][a-z0-9-]{0,63}$/;
 const SINGLE_LINE = /^[^\r\n]+$/;

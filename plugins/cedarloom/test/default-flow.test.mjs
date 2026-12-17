@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { BUILTIN_TEMPLATES, FLOW, validateFlowTemplate } from '../core/flow.mts';
+import { FLOW, validateFlowTemplate } from '../core/flow.mts';
 import { compileFlow } from '../core/flow-plan.mts';
 import { resolveConfig } from '../core/config.mts';
 
@@ -35,11 +35,6 @@ const SPINE = {
 };
 // Review 0 runs no review, security review, fix or recheck, so nothing escalates.
 const { review: _r, fix: _f, recheck: _c, escalated: _e, ...NO_REVIEW } = { ...SPINE, stale: { ok: 'stale-again', ...STALE } };
-
-test('default flow: the shipped templates are the ones a config may name', () => {
-  assert.deepEqual(readdirSync(FLOWS).map((f) => `builtin/${f.replace(/\.flow\.json$/, '')}`).sort(), [...BUILTIN_TEMPLATES].sort());
-  assert.equal(DEFAULT.id, FLOW.defaultTemplate);
-});
 
 test('default flow: builtin/default compiles under the default gates into the spine of each risk class', () => {
   for (const risk of ['routine', 'elevated']) {

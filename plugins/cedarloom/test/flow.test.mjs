@@ -27,6 +27,7 @@ import {
   nextStep,
   planHashOf,
   previewFlowTemplate,
+  MODEL_ROLES,
   resolveStaticScript,
   STATIC_SCRIPT_IDS,
   saveFlowTemplate,
@@ -87,6 +88,7 @@ test('flow: flow-template.schema.json targets real plugin scripts and matches ru
   const schema = JSON.parse(readFileSync(SCHEMA_FILE, 'utf8'));
   assert.equal(schema.properties.schemaVersion.const, 1);
   assert.deepEqual(schema.$defs.staticScriptId.enum, [...STATIC_SCRIPT_IDS]);
+  assert.deepEqual(schema.$defs.agentStep.properties.modelRole.enum, [...MODEL_ROLES]);
   for (const id of STATIC_SCRIPT_IDS) {
     const desc = resolveStaticScript(id);
     const target = join(PLUGIN_ROOT, desc.scriptPath);
