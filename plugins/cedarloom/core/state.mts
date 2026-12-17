@@ -71,3 +71,12 @@ export const codexSessions = (env: NodeJS.ProcessEnv = process.env): [config: st
   for (const chain of jobChains(env, ['home', '.codex', 'sessions'])) add(chain);
   return [config, ...folders];
 };
+
+// Antigravity's CLI folders: first HOME's, then each plain job's private home's, where a container worker's HOME puts its
+// conversations (providers/sandbox/container.mts), each checked as claudeProjects checks a job's.
+export const antigravityFolders = (env: NodeJS.ProcessEnv = process.env): [config: string, ...jobs: string[]] => {
+  const config = join(env['HOME'] || homedir(), '.gemini', 'antigravity-cli');
+  const { folders, add } = realFolders(config);
+  for (const chain of jobChains(env, ['home', '.gemini', 'antigravity-cli'])) add(chain);
+  return [config, ...folders];
+};

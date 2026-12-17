@@ -212,6 +212,33 @@ test('scan reads container Codex job sessions', () => {
   assert.deepEqual(JSON.parse(r.stdout).tokens.map((t) => `${t.session} ${t.input_tokens}`), ['c1 10']);
 });
 
+test('scan reads container Antigravity job sessions', () => {
+  const root = mkdtempSync(join(tmpdir(), 'scan-agy-job-'));
+  const job = (id) => join(root, 'state', 'cedarloom', 'session', 'plain', id);
+  const cli = (id) => join(job(id), 'home', '.gemini', 'antigravity-cli');
+  const conversation = (folder, id) => {
+    mkdirSync(join(folder, 'brain', id, '.system_generated', 'logs'), { recursive: true });
+    writeFileSync(join(folder, 'brain', id, '.system_generated', 'logs', 'transcript_full.jsonl'), `${JSON.stringify({ type: 'PLANNER_RESPONSE', created_at: '2026-12-02T08:00:00Z', model: 'gemini-x', input_tokens: 10, output_tokens: 1, tool_calls: [] })}\n`);
+  };
+  conversation(cli('job-1'), 'a1');
+  writeFileSync(join(job('job-1'), 'job.json'), JSON.stringify({ worktree: '/w/job-1' }));
+  // The worker's own conversation database names another workspace: the host's job record names the project.
+  mkdirSync(join(cli('job-1'), 'conversations'));
+  const conv = new DatabaseSync(join(cli('job-1'), 'conversations', 'a1.db'));
+  conv.exec('CREATE TABLE trajectory_metadata_blob (id text, data blob)');
+  conv.prepare("INSERT INTO trajectory_metadata_blob VALUES ('main', ?)").run(Buffer.concat([Buffer.from([0x0a, 0x11]), Buffer.from('file:///w/planted')]));
+  conv.close();
+  // Links a worker planted out of its job count nothing: its whole folder, or one conversation's logs.
+  conversation(join(root, 'outside'), 'a2');
+  mkdirSync(join(cli('job-2'), '..'), { recursive: true });
+  symlinkSync(join(root, 'outside'), cli('job-2'));
+  mkdirSync(join(cli('job-3'), 'brain', 'a3'), { recursive: true });
+  symlinkSync(join(root, 'outside', 'brain', 'a2', '.system_generated'), join(cli('job-3'), 'brain', 'a3', '.system_generated'));
+  const r = spawn(ON, ['--agent', 'antigravity', '--since', '2026-12-01'], { HOME: join(root, 'none'), XDG_STATE_HOME: join(root, 'state') });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout).tokens.map((t) => `${t.project} ${t.session} ${t.input_tokens}`), ['-w-job-1 a1 10']);
+});
+
 test('scan: --temp keeps the sessions below the temporary folder as reviewer rows, their subagents too, on any agent, beside those of --worktree and --agent', () => {
   const root = mkdtempSync(join(tmpdir(), 'scan-temp-'));
   const transcript = (cwd, input, session, sub = '') => {
