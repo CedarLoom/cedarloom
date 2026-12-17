@@ -718,7 +718,7 @@ export const ownerFiles = (files: string[], sensitivePaths: string[], ownerAsk: 
 // owner, the reason it goes to the owner (needs-human), else null; taken, at ownerAsk bypass, the config's sensitive paths and the
 // weakened tests it merges past, else null. The built-in owner-only paths and names and unquotable paths go to the owner at every level.
 // pass: the watcher's own fix of a red default branch whose checks hold every check failing there (decide), which merges past every
-// sensitive path but an unquotable one and one that defines the checks (CHECK_DEFINITIONS) at every level, named in passed; weakened
+// sensitive path but an unquotable one and one that defines the checks (CHECK_DEFINITIONS, CHECK_DEFINITION_NAMES) at every level, named in passed; weakened
 // tests hold it as any other.
 export function mergeHold(files: ComparedFile[] | string, tree: [string, () => string][], sensitivePaths: string[], ownerAsk: OwnerAsk, pass = false): { owner: string | null; taken: string | null; passed: string | null } {
   if (typeof files === 'string') return { owner: files, taken: null, passed: null };
