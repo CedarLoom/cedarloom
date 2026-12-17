@@ -605,6 +605,7 @@ test('sandbox: plain start --sandbox srt rewrites an SSH alias origin in the job
   writeFileSync(join(s.secrets, 'app.pem'), privateKey, { mode: 0o600 });
   writeUser(s.configHome, { ...s.sources, tokens: { github: { app: { client: CLIENT, key: { file: join(s.secrets, 'app.pem') } } } } });
   const fake = fakeSrt(join(s.root, 'srt-alias'), '0.0.83', { run: true });
+  for (const tool of ['bwrap', 'socat', 'rg']) writeFileSync(join(s.bin, tool), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   writeFileSync(join(s.bin, 'ssh'), `#!/bin/sh
 if [ "$1" = '-G' ]; then
   shift
