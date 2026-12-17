@@ -315,9 +315,9 @@ const statusPrint = (args: string[], options: SpawnSyncOptions = {}) => run(proc
 // The counts: when they were read, the jobs list shows running, the owner's open steps and the next start.
 type Counts = { at: string; running: number; steps: number; next: string | null };
 
-// The counts read live, and with print their count line. Counts with a step that was not read replace no earlier ones, which then
-// show their age.
-async function liveCounts(print: boolean): Promise<Counts> {
+// The counts read live, and with print their count line; null when a step was not read, as they then undercount. Such counts replace
+// no earlier ones, which then show their age.
+async function liveCounts(print: boolean): Promise<Counts | null> {
   const next = startOrder().find((r) => r.held !== null);
   let notRead = 0;
   const steps = await openSteps((text) => { notRead += 1; warn(text); });
@@ -331,7 +331,7 @@ async function liveCounts(print: boolean): Promise<Counts> {
   else renameSync(own, file);
   if (line && line.status !== 0) throw new Error(line.stderr || 'the plugin\'s status line failed');
   if (line) process.stdout.write(line.stdout);
-  return summary;
+  return notRead ? null : summary;
 }
 
 // The stored counts while they are younger than STATUS_TTL by their own time, not the file's, which statusline moves when it starts a

@@ -940,7 +940,7 @@ test('cli: status --json exits 0 with warnings only, the part not read null, and
   const warned = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status', '--json');
   assert.equal(warned.status, 0, warned.stderr);
   assert.match(warned.stderr, /^warning: /m);
-  assert.equal(JSON.parse(warned.stdout).version, VERSION);
+  assert.equal(JSON.parse(warned.stdout).counts, null);
   writeFileSync(file, '{');
   assert.notEqual(cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status', '--json').status, 0);
 });
