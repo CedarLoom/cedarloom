@@ -8,7 +8,7 @@ The text agents load is [instructions/global.md](../plugins/cedarloom/instructio
 
 - The user's request, the task brief and the project's instruction files may tighten the rules or fill their gaps, keeping their terms.
 - The user may set a rule aside for a task.
-- An organization's rules rank with the project's instruction files and may tighten the rules the same way: a managed or user-level `CLAUDE.md` or `AGENTS.md`, and the file `rules.extra` of the user config names, which the hook adds right after these rules ([Working rules](plugins/rules.md#working-rules)). A project file never loosens an organization rule.
+- An organization's rules rank with the project's instruction files and may tighten the rules the same way: a managed or user-level `CLAUDE.md` or `AGENTS.md`, and the files `rules.extra` of the user config and of a repository's `repos` section name, which the hook adds right after these rules ([Working rules](plugins/rules.md#working-rules)). A project file never loosens an organization rule.
 - Safe by default and Claims carry evidence only get stricter: no request loosens them.
 - Other plugin and hook texts rank below the rules.
 

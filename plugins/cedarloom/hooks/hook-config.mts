@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { loadRiskClasses } from '../core/skills.mts';
 
 // The working rules the working rules hook adds and the config loader names.
 export const RULES = new URL('../instructions/global.md', import.meta.url);
@@ -6,6 +7,16 @@ export const RULES = new URL('../instructions/global.md', import.meta.url);
 export const STYLE = new URL('../instructions/style.md', import.meta.url);
 // Write for the reader as the hook adds it: the style without its front matter.
 export const styleBody = () => readFileSync(STYLE, 'utf8').replace(/^---\n[\s\S]*?\n---\n+/, '');
+
+// Replaces ## Classify the risk in global.md with the canonical classes and escalation rules from @cedarloom/skills when installed.
+export function withSharedRiskClasses(rules: string): string {
+  const shared = loadRiskClasses();
+  if (!shared) return rules;
+  const trimmed = shared.text.replace(/^# .*\r?\n+/, '').split(/^## Care by class\b/m)[0]?.trim();
+  if (!trimmed) return rules;
+  const body = trimmed.replace(/^## /gm, '### ');
+  return rules.replace(/^## Classify the risk\r?\n[\s\S]*?(?=\r?\n## )/m, () => `## Classify the risk\n\n${body}\n`);
+}
 
 // The config a hook reads first, loaded inside its error handling: config.mts is imported here, not at the hook's start, so a module
 // that fails to load is caught like a config that cannot be resolved. Either gives a warning, and the hook runs on its defaults; a

@@ -124,6 +124,35 @@ test('working rules hook: an organization rules file that is missing or too long
   }
 });
 
+// A user config whose repos section for Acme/App (matched without case) names a local rules file with text when given, and a git repository whose origin is origin.
+const local = (text, origin) => {
+  const home = mkdtempSync(join(tmpdir(), 'working-rules-local-'));
+  mkdirSync(join(home, 'cedarloom'));
+  const file = join(home, 'app-rules.md');
+  if (text !== undefined) writeFileSync(file, text);
+  writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ repos: { 'Acme/App': { rules: { extra: file } } } }));
+  const repo = mkdtempSync(join(tmpdir(), 'working-rules-repo-'));
+  for (const args of [['init', '--quiet'], ['remote', 'add', 'origin', origin]]) assert.equal(spawnSync('git', ['-C', repo, ...args]).status, 0);
+  const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ ...SESSION, cwd: repo }), cwd: repo, env: { ...ENV, XDG_CONFIG_HOME: home }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  return { file, out: JSON.parse(r.stdout) };
+};
+
+test('working rules hook: the local rules file of a repos section follows the working rules in that repository alone', () => {
+  const here = local('Local rule: run the e2e suite before a push.\n', 'https://github.com/acme/app.git').out.hookSpecificOutput.additionalContext;
+  assert.ok(here.startsWith('# Working rules\n'));
+  assert.ok(here.includes('\n# Local rules\n\nLocal rule: run the e2e suite before a push.\n'));
+  const elsewhere = local('Local rule: run the e2e suite before a push.\n', 'https://github.com/acme/other.git').out.hookSpecificOutput.additionalContext;
+  assert.ok(!elsewhere.includes('# Local rules'));
+});
+
+test('working rules hook: a missing local rules file is not added, warns the user and tells the session to stop', () => {
+  const { file, out } = local(undefined, 'https://github.com/acme/app.git');
+  assert.ok(out.systemMessage.includes(file) && out.systemMessage.includes('ENOENT'), out.systemMessage);
+  assert.ok(!out.hookSpecificOutput.additionalContext.includes('# Local rules'));
+  assert.ok(out.hookSpecificOutput.additionalContext.includes('Do no work in this session'));
+});
+
 test('working rules hook and workflow risk-classes script load canonical risk classes from @cedarloom/skills', () => {
   const pkg = mkdtempSync(join(tmpdir(), 'working-rules-skills-'));
   writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: '@cedarloom/skills', version: '0.1.0' }));
