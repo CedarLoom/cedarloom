@@ -11,10 +11,10 @@
 // candidate whose run ends at its agent's usage limit, as the agent's own error record says (limitOf), is skipped the same way, and the
 // next one runs; one with none left after such skips runs no review and blocks nothing. Prints the path of review.txt, then each
 // reviewer's name, its exit code, and its review (else its output) and errors, each skipped candidate with its reset time, and last
-// one line naming every skipped candidate. Exit 1 when a reviewer exits non-zero or cannot start, other than at its usage limit; exit 2
-// on a usage error, a round flow.gates refuse, a brief it cannot read, a refused config, a failed diff, or a reviewer whose every
-// candidate the sandbox leaves out (config.mts pickReviewer). The reviewers run in the call's process group: stopping the group
-// stops them.
+// one line naming every skipped candidate. Exit 1 when a reviewer exits non-zero, cannot start or, as an agent candidate, ends
+// without a review, other than at its usage limit; exit 2 on a usage error, a round flow.gates refuse, a brief it cannot read, a
+// refused config, a failed diff, or a reviewer whose every candidate the sandbox leaves out (config.mts pickReviewer). The reviewers
+// run in the call's process group: stopping the group stops them.
 // verdict appends one reviewer's verdict on the branch to .cedarloom/verdicts.jsonl in the checkout (core/verdict.mts): void with --void
 // (its context compacted), else fail on any Blocking or Important finding taken, else pass, bound to HEAD, its tree, the merge base of
 // <base> and HEAD, and the hash of the risk class's flow.gates. It keeps the file out of commits by the repository's info/exclude,
@@ -198,7 +198,15 @@ async function main(): Promise<number> {
         }
         continue;
       }
-      const answer = (run.code === 0 ? provider?.reviewAnswer?.(run.stdout) : null) ?? run.stdout;
+      // An agent candidate that ends well with no review in its output, as agy when it denied a tool, reviewed nothing: it fails the call,
+      // its output printed. A command's output is its review, which a check that finds nothing may leave empty.
+      const review = run.code === 0 ? provider?.reviewAnswer?.(run.stdout) : undefined;
+      if (review !== undefined && !review?.trim()) {
+        console.log(`== ${run.name}: exit 0 without a review\n${run.stdout.trimEnd()}`);
+        if (run.stderr) console.log(`-- stderr\n${run.stderr.trimEnd()}`);
+        return 1;
+      }
+      const answer = review ?? run.stdout;
       console.log(`== ${run.name}: exit ${run.code}`);
       if (answer) console.log(answer.trimEnd());
       if (run.stderr) console.log(`-- stderr\n${run.stderr.trimEnd()}`);
