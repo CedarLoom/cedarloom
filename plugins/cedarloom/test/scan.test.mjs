@@ -214,17 +214,20 @@ test('scan reads container Codex job sessions', () => {
 
 test('scan reads container Antigravity job sessions', () => {
   const root = mkdtempSync(join(tmpdir(), 'scan-agy-job-'));
-  const cli = (job) => join(root, 'state', 'cedarloom', 'session', 'plain', job, 'home', '.gemini', 'antigravity-cli');
+  const job = (id) => join(root, 'state', 'cedarloom', 'session', 'plain', id);
+  const cli = (id) => join(job(id), 'home', '.gemini', 'antigravity-cli');
   const conversation = (folder, id) => {
     mkdirSync(join(folder, 'brain', id, '.system_generated', 'logs'), { recursive: true });
     writeFileSync(join(folder, 'brain', id, '.system_generated', 'logs', 'transcript_full.jsonl'), `${JSON.stringify({ type: 'PLANNER_RESPONSE', created_at: '2026-12-02T08:00:00Z', model: 'gemini-x', input_tokens: 10, output_tokens: 1, tool_calls: [] })}\n`);
-    mkdirSync(join(folder, 'conversations'), { recursive: true });
-    const conv = new DatabaseSync(join(folder, 'conversations', `${id}.db`));
-    conv.exec('CREATE TABLE trajectory_metadata_blob (id text, data blob)');
-    conv.prepare("INSERT INTO trajectory_metadata_blob VALUES ('main', ?)").run(Buffer.concat([Buffer.from([0x0a, 0x0f]), Buffer.from('file:///w/job-1')]));
-    conv.close();
   };
   conversation(cli('job-1'), 'a1');
+  writeFileSync(join(job('job-1'), 'job.json'), JSON.stringify({ worktree: '/w/job-1' }));
+  // The worker's own conversation database names another workspace: the host's job record names the project.
+  mkdirSync(join(cli('job-1'), 'conversations'));
+  const conv = new DatabaseSync(join(cli('job-1'), 'conversations', 'a1.db'));
+  conv.exec('CREATE TABLE trajectory_metadata_blob (id text, data blob)');
+  conv.prepare("INSERT INTO trajectory_metadata_blob VALUES ('main', ?)").run(Buffer.concat([Buffer.from([0x0a, 0x11]), Buffer.from('file:///w/planted')]));
+  conv.close();
   // Links a worker planted out of its job count nothing: its whole folder, or one conversation's logs.
   conversation(join(root, 'outside'), 'a2');
   mkdirSync(join(cli('job-2'), '..'), { recursive: true });
