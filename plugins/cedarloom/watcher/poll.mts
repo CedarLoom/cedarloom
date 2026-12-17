@@ -848,20 +848,20 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         }
       } else if (d.action === 'review') {
         const r = d;
-        // The merge waits for the verdicts the review follow-up gives, with no label.
-        line = `wait: ${r.reason}`;
+        // The merge waits for the verdicts the review follow-up gives, with no label; the start order logs the line, once per state.
+        line = null;
         queue(poll, { repo, work: 'follow-up', at, number: pr.number, title: pr.title, age: pr.createdAt }, (hold) => {
           const risk = riskOf();
           const role: Role = { build: cfg.models.levels?.build[risk] ?? cfg.models.build, risk, ...(risk === 'critical' ? { critical: true as const } : {}) };
           const admit = admitted(poll, role);
           const why = !admit.fits ? admit.line : scopeHeld(poll, repo, false);
-          if (why) return hold(`review follow-up held: ${why}`);
+          if (why) return hold(`wait: ${r.reason}, review follow-up held: ${why}`);
           const room = resolveRoomBeforeStart(poll, admit, role);
-          if (!room.fits) return hold(`review follow-up held: ${room.line}`);
+          if (!room.fits) return hold(`wait: ${r.reason}, review follow-up held: ${room.line}`);
           const job = startWorker(clone(), reviewBrief({ repo, pr, risk, facts: factsOf(cfg, room), head: r.head, recheck: r.recheck, findings: r.findings }), { repo, pr: pr.number, followUp: true, review: true, branch: pr.headRefName, count: reviewLine(r), head: pr.headRefOid }, undefined, room, poll);
           try { countJob(job, poll.jobs); } catch (e) { log(`${at}: review follow-up comment not posted yet: ${message(e)}`, 'warn'); }
           poll.running.add(key(repo, pr.number));
-          note(poll, at, `review follow-up started: ${r.reason}`);
+          note(poll, at, `wait: ${r.reason}, review follow-up started`);
         });
       } else if (d.action === 'needs-human') {
         if (d.comment) comment(repo, pr.number, d.comment);
