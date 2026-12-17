@@ -29,7 +29,7 @@ You see the result as one line, such as `Risk: elevated (dependency major)`, so 
 
 When two classes both fit, Claude takes the higher one. When Claude is unsure whether a task is critical, it treats the task as critical.
 
-To run a task as research without Claude guessing its kind, start with `/cl:research`. `/spec` talks a task through with you and writes a spec before any code.
+To run a task as research without Claude guessing its kind, start with `/cedarloom-skills:research`. `/spec` talks a task through with you and writes a spec before any code.
 
 In depth: [The risk line](../../docs/workflow.md#the-risk-line)
 
@@ -151,7 +151,7 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 | Sandbox provider | What isolates a plain provider worker on the machine, set by `sandbox`: `none` (the default, nothing beyond its worktree) or `srt` on macOS and Linux for a Claude Code worker ([Sandbox](../../docs/providers/sandbox.md)). Under srt the worker writes only its checkout, a private home and a temp folder, and reaches none of your own credentials; its [limits](../../docs/providers/sandbox.md#limits) list what it does not stop. A dev container only runs project commands. |
 | Issues provider | Where the watcher reads and updates issues, labels and blockers, set per repository under `providers.issues` (`github` ships in the plugin). |
 | Repository provider | Where the watcher reads pull requests, checks, reviews, security alerts and merges, set per repository under `providers.repository` (`github` and the experimental `gitlab`, `gitea`, `forgejo` and `azure` ship in the plugin). |
-| `cedarloom` command | The `@cedarloom/cli` package on npm: starts, stops and steers the watcher, edits the user config and sets up CedarLoom for a repository from any terminal; the `/cedarloom:setup` skill runs it and drafts the repository's agent instructions ([commands](../../cli/README.md)). |
+| `cedarloom` command | The `@cedarloom/cli` package on npm: starts, stops and steers the watcher, edits the user config and sets up CedarLoom for a repository from any terminal; the `/setup` skill runs it as part of a guided setup and drafts the repository's agent instructions ([commands](../../cli/README.md)). |
 
 ### Config and trust
 

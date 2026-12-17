@@ -80,8 +80,8 @@ const GROUPS = {
 };
 // The area of each test group, as path prefixes; the core group always runs.
 const AREAS = {
-  plugin: ['plugins/', 'extensions/', '.github/scripts/plugin-test-env.mjs'],
-  cli: ['cli/', 'plugins/', '.github/scripts/plugin-test-env.mjs'],
+  plugin: ['plugins/', 'extensions/', '.github/scripts/plugin-test-env.mjs', '.github/scripts/ts-strip-cache.mjs'],
+  cli: ['cli/', 'plugins/', '.github/scripts/plugin-test-env.mjs', '.github/scripts/ts-strip-cache.mjs'],
 };
 
 function fail(message) {

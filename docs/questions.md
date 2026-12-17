@@ -38,7 +38,7 @@ Recommendation: data folder (Recommended), since the cache holds machine paths; 
 ## Where questions go
 
 1. Where the task brief sends them, else where the project's instruction files send them; the brief wins. A worker's brief sends them to its result file ([result file](providers/session.md#result-file)), and the watcher posts them on the worker's pull request, or on its issue with `cl:needs-human` ([Ready issues](watcher/start-order.md#ready-issues)).
-2. Else, while you answer terminal questions, to you, all open at once in one bulk text by the `shape` skill of [`@cedarloom/skills`](https://github.com/CedarLoom/skills) (render-only mode), answered in one reply; through the question tool only when you ask for it.
+2. Else, while you answer terminal questions, to you, all open at once in one bulk text by the `shape` skill of [`@cedarloom/skills`](https://github.com/CedarLoom/skills) (render-only mode), answered in one reply; through the question tool only when you ask for it, or where a round of [setup](skills.md) holds a single question.
 3. Else into one issue per task in the project's tracker.
 4. Else into the session's report.
 

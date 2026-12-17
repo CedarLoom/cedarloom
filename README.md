@@ -28,10 +28,10 @@ It is one free plugin. You install it inside Claude Code; there is no separate a
    /plugin install cedarloom@cedarloom
    ```
 
-   The first two lines add CedarLoom's plugin marketplaces (`@cedarloom/skills` and `cedarloom`); the third installs `cedarloom` and its `cl` skills dependency. When the install asks for a scope, "user" turns the plugin on in every project on this computer.
-3. Run `/reload-plugins`, or start a new session. Type `/cedarloom:` or `/cl:` to see the new commands.
+   The first two lines add CedarLoom's plugin marketplaces (`@cedarloom/skills` and `cedarloom`); the third installs `cedarloom` and its `cedarloom-skills` dependency. When the install asks for a scope, "user" turns the plugin on in every project on this computer.
+3. Run `/reload-plugins`, or start a new session. Type `/cedarloom:` or `/cedarloom-skills:` to see the new commands.
 4. Ask for a change as you normally would, for example `Fix the broken link in the README`.
-5. Optional, once per repository: run `cedarloom setup` in its folder ([command](cli/README.md)). It shows one plan for this computer and the repository: the CedarLoom settings your user config lacks, with the suggested model roles for the agents it finds, the repository for the watcher and its labels. It changes nothing until you approve, then warns about unsafe settings. `/cedarloom:setup` runs it and also proposes an `AGENTS.md` file with your project's commands, a dev container and release config. `/cedarloom:setup <section>` reruns one part: `agents-md`, `devcontainer` or `release`.
+5. Optional, once per repository: run `cedarloom setup` in its folder ([command](cli/README.md)). It shows one plan for this computer and the repository: the CedarLoom settings your user config lacks, with the suggested model roles for the agents it finds, the repository for the watcher and its labels. It changes nothing until you approve, then warns about unsafe settings. `/setup` runs it as one guided sequence: it finds what is missing on this computer and offers to install it, asks which areas to set up (CedarLoom's settings, sandbox, issue tracker, models, review bots, rules, dev container, `AGENTS.md`, releases) and in which scope (user, project or local, as in Claude Code), then asks only the questions your answers open. `/setup <area>` starts with that area, such as `agents-md`, `devcontainer` or `release`.
 
 ## What happens next
 
@@ -61,7 +61,7 @@ You can just describe a task. These commands start a specific kind of work:
 | `/spec <task>` | Talks a bigger task through with you and writes a spec before any code. |
 | `/away` | Claude stops asking you questions and keeps working on safe choices; it saves the other questions for later. Add a time, such as `/away 2h`. This applies to every Claude Code session on this computer. |
 | `/away off` | Ends away mode and asks you up to 5 of the saved questions. |
-| `/setup` | Prepares a repository and this computer for agents: `cedarloom setup` for CedarLoom's settings, the watcher and the labels, then an `AGENTS.md` file with its commands, a dev container and release config. It shows a plan and changes nothing until you approve it. |
+| `/setup` | Prepares a repository and this computer for agents, step by step: it offers to install what is missing, asks what to set up and whether each setting is for you, the team or this repository alone, then asks only what your answers open. It shows a plan and changes nothing until you approve it. |
 
 [All commands](#all-commands) are listed further down.
 
@@ -125,10 +125,10 @@ Codex reads the same plugin, with limits. Away mode is an instruction there that
 codex plugin marketplace add CedarLoom/cedarloom@stable
 codex plugin add cedarloom@cedarloom
 codex plugin marketplace add CedarLoom/skills@stable
-codex plugin add cl@cedarloom-skills
+codex plugin add cedarloom-skills@cedarloom-skills
 ```
 
-In Codex you type `$cedarloom:<name>` for `cedarloom` skills (such as `$cedarloom:setup`) and `$cl:<name>` for `@cedarloom/skills` skills (such as `$cl:refine`); Codex 0.174 requires the prefix for plugin skills (not `/cl:` or bare `/<name>`).
+In Codex you type `$cedarloom:<name>` for `cedarloom` skills (such as `$cedarloom:setup`) and `$cedarloom-skills:<name>` for `@cedarloom/skills` skills (such as `$cedarloom-skills:refine`); Codex 0.174 requires the prefix for plugin skills (not `/cedarloom-skills:` or bare `/<name>`).
 
 ### Antigravity
 
@@ -139,7 +139,7 @@ agy plugin install https://github.com/CedarLoom/cedarloom/tree/stable/plugins/ce
 agy plugin install https://github.com/CedarLoom/skills/tree/stable
 ```
 
-You type bare `/<name>`, such as `/setup` or `/spec` (Antigravity lists bare `/<name>` without `/cl:` or `/cedarloom:`). Settings come from `cedarloom.json` (`features`, `mode`) as on the other agents. Away mode refuses the question tool but not plan mode ([Agents](docs/plugins/index.md#agents)).
+You type bare `/<name>`, such as `/setup` or `/spec` (Antigravity lists bare `/<name>` without `/cedarloom-skills:` or `/cedarloom:`). Settings come from `cedarloom.json` (`features`, `mode`) as on the other agents. Away mode refuses the question tool but not plan mode ([Agents](docs/plugins/index.md#agents)).
 
 ### OpenCode
 
@@ -154,7 +154,7 @@ node <folder>/cedarloom/plugins/cedarloom/opencode/install.mts
 { "plugins": ["<folder>/cedarloom/plugins/cedarloom"] }
 ```
 
-After each `git pull`, run `install.mts` again to refresh the agents. You load a skill with `@cedarloom-<name>` for `cedarloom` skills (such as `@cedarloom-setup`) and `@cl-<name>` for `@cedarloom/skills` skills (such as `@cl-spec`). Away mode refuses the question tool but not the plan agent ([Agents](docs/plugins/index.md#agents)).
+After each `git pull`, run `install.mts` again to refresh the agents. You load a skill with `@cedarloom-<name>` for `cedarloom` skills (such as `@cedarloom-setup`) and `@cedarloom-skills-<name>` for `@cedarloom/skills` skills (such as `@cedarloom-skills-spec`). Away mode refuses the question tool but not the plan agent ([Agents](docs/plugins/index.md#agents)).
 
 ## All commands
 
@@ -164,7 +164,7 @@ After each `git pull`, run `install.mts` again to refresh the agents. You load a
 | `/spec <task>` | Settles one task with you and writes the spec. |
 | `/away` | Every session on this computer works alone until `off` or for a span. |
 | `/away off` | Comes back and asks you up to 5 saved questions. |
-| `/setup [<section>]` | Sets up or updates a repository for agents: `cedarloom setup` and every section, or one section. |
+| `/setup [<area>...]` | Sets up or updates a repository for agents as a guided sequence: the areas you pick, each in its scope, asking only what your answers open. |
 | `/maintain [full \| incremental \| targeted \| recurring \| resume] [audit-only]` | Optimizes and hardens the repository in passes, or only lists findings ([examples](docs/skills.md#maintenance-passes)). |
 | `/audit [fix]` | Checks agent instructions, docs or code and lists findings; with `fix`, cuts text that says nothing and makes one change per finding, each for you to approve. |
 | `/backlog [scope] [depth] [interaction] [execution]` | Cleans up the GitHub issues against the code and applies only the changes you approve. |
@@ -173,7 +173,7 @@ After each `git pull`, run `install.mts` again to refresh the agents. You load a
 | `/kaizen` | Prints the watcher's task measures for this week and the one before, headed by tokens per merged change, ranks the mishap log's causes, and proposes changes for you to decide. |
 | `cedarloom <command>` | In a terminal: starts, stops, pauses and checks the [watcher](docs/watcher/index.md) and edits the user config; `cedarloom start`, `stop`, `status`, `list`, `overview`, `poll` and the rest are in [the `cedarloom` command](cli/README.md), installed with `npm install --global @cedarloom/cli`. |
 
-Each command also runs by its long form, which works even where another plugin has a command of the same name: `/cedarloom:<name>` for `cedarloom` skills (such as `/cedarloom:setup`) and `/cl:<name>` for `@cedarloom/skills` skills (such as `/cl:spec`). What each command writes: [Skills](docs/skills.md).
+Each command also runs by its long form, which works even where another plugin has a command of the same name: `/cedarloom:<name>` for `cedarloom` skills (such as `/cedarloom:setup`) and `/cedarloom-skills:<name>` for `@cedarloom/skills` skills (such as `/cedarloom-skills:spec`). What each command writes: [Skills](docs/skills.md).
 
 ## Recommended add-on: Ponytail
 
