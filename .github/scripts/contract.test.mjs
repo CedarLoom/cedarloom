@@ -1,5 +1,5 @@
 // The CLI's JSON contract (cli/README.md#json-contract): each --json document the CLI prints on a test state fits its schema in
-// cli/contract/, and every schema there is checked here. The state holds a merged, a failed and an open task, a running job, a choice,
+// cli/contract/, and every schema there is checked here. The state holds a merged, a failed and an open task, a running job with its run journal, a choice,
 // two proposals and log lines, written in the watcher's formats; GitHub answers through a faked provider and a fake gh. Each command runs in a clone of
 // acme/widget.
 import assert from 'node:assert/strict';
@@ -52,6 +52,12 @@ writeFileSync(join(watcher, 'tasks.jsonl'), jsonl([
 ]));
 writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([{ job: 'b3', sessionProvider: 'plain', repo: REPO, issue: 3, branch: 'feat/3-widget', started: ago(2), agent: 'claude', model: 'm', effort: 'high', worktree: join(home, 'widget-3') }]));
 writeFileSync(join(watcher, 'choices.jsonl'), jsonl([{ at: ago(5), task: `${REPO}#1`, reason: 'which test runner', ask: 'balanced', asks: 'strict', choice: 'the existing one', url: null, risk: 'routine' }]));
+// Run b3's journal, as the watcher writes it (core/journal.mts): started, with its build step running.
+mkdirSync(join(watcher, 'runs', 'b3'), { recursive: true, mode: 0o700 });
+writeFileSync(join(watcher, 'runs', 'b3', 'journal.jsonl'), jsonl([
+  { seq: 1, at: ago(2), event: 'run.started', repo: REPO, template: 'builtin/default', risk: 'routine', issue: 3, pr: null, branch: 'feat/3-widget', taskKeys: [`${REPO}#3`], jobId: 'b3', sessionProvider: 'plain' },
+  { seq: 2, at: ago(2), event: 'step.started', step: 'build', kind: 'agent' },
+]), { mode: 0o600 });
 writeFileSync(join(watcher, 'watcher.log'), [`${ago(3)} info ${REPO}#3: claimed`, `${ago(1)} warn ${REPO}#2: checks red`].join('\n') + '\n');
 const input = join(home, 'proposals.json');
 writeFileSync(input, JSON.stringify({ repo: REPO, proposals: [4, 6].map((n) => ({ title: `Merge #${n} and #${n + 1}`, issues: [n, n + 1], why: 'One change.', impact: 'Less triage.', evidence: 'src/a.ts:1', removal: false, body: 'Merge them.' })) }));
@@ -99,6 +105,7 @@ const DOCUMENTS = [
   ['bench-add-dry-run', () => ['bench', 'add', `${REPO}#1`, '--dry-run', '--json']],
   ['ext-list', () => ['ext', 'list', '--json']],
   ['ext-catalog', () => ['ext', 'list', '--catalog', '--json']],
+  ['run-list', () => ['run', 'list', '--json']],
 ];
 
 test('contract: every schema in cli/contract/ has a document checked here', () => {
@@ -114,5 +121,7 @@ for (const [name, args, status = 0] of DOCUMENTS) {
     assert.notEqual(out.stdout, '', `cedarloom ${argv.join(' ')} printed nothing: ${out.stderr}`);
     const fits = schema(name);
     assert.ok(fits(JSON.parse(out.stdout)), `cedarloom ${argv.join(' ')}: ${ajv.errorsText(fits.errors)}`);
+    // An unreadable journal still fits, with no run in it to check.
+    if (name === 'run-list') assert.deepEqual(JSON.parse(out.stdout).runs.map((r) => r.runId), ['b3']);
   });
 }
