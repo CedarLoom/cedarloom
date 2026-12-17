@@ -9,6 +9,7 @@ import { authorLogin } from './precheck.mjs';
 import { agentPost, byAgent } from './thread.mjs';
 import { adoptRed, failedStep, fenced, infraReruns, isRed, PAUSED, redBrief, NOT_PASSED, stepLog, type DefaultHead, type Pr, type StepLog, type WorkflowRun } from './watch.mts';
 import { type Build, COMMIT, type Job, labelsOf, live, log, type Memory, message, namesOf, note, noteHeld, type Poll, repositoryOf, runHead, type Status, trackerOf, WORKFLOW } from './common.mts';
+import { nonColabCandidates } from './colab-routing.mts';
 import { admitted, limitOf, provider, queue, scopeHeld, startWorker } from './starts.mts';
 import { ownerIssue, prOf } from './ends.mts';
 
@@ -173,7 +174,7 @@ export function fixRed(repo: string, base: string, oid: string, clone: () => str
     return null;
   }
   delete mark.adopted;
-  if (!build.candidates.some((c) => runs(c.agent, poll.cfg.workerPermissionMode) && !poll.refused.has(c.agent))) {
+  if (!nonColabCandidates(build.candidates).some((c) => runs(c.agent, poll.cfg.workerPermissionMode) && !poll.refused.has(c.agent))) {
     const none = `models.build names no candidate whose agent runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode} and has not refused one since the watcher started`;
     noteHeld(poll, at, `${red}, no fix: ${none}, owner issue #${issue({ none })}`, 'merges');
     return null;
