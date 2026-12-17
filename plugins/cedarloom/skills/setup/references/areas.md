@@ -1,6 +1,6 @@
 # Areas
 
-What each area of [areas.json](../assets/areas.json) compares in Read only and applies, by the answers. A config write is `cedarloom config set --scope <scope> <key> <value>` in the scope the round settled ([keys](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#keys)): user for every repository on this machine, project in the committed `cedarloom.json`, local in the user config's section of this repository. Setup never writes a secret or the `sandbox` key: the plan and the report name those as the user's steps.
+What each area of `assets/areas.json` compares in Read only and applies, by the answers. A config write is `cedarloom config set --scope <scope> <key> <value>` in the scope the round settled ([keys](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#keys)): user for every repository on this machine, project in the committed `cedarloom.json`, local in the user config's section of this repository. Setup never writes a secret or the `sandbox` key: the plan and the report name those as the user's steps.
 
 ## cedarloom
 
@@ -10,7 +10,7 @@ What each area of [areas.json](../assets/areas.json) compares in Read only and a
 
 - `none`: nothing more.
 - `srt`: for Claude workers of the plain session provider in every watched repository, which then reach no container engine. `srt.container` yes: drop the `sandbox` answer and the answers it opened, and ask the sandbox question again.
-- `podman` or `docker`: workers run in the repository's dev container image. `container.config` `existing` uses the configuration as it is and proposes only what [devcontainer.md](devcontainer.md) requires of it (core dumps off); `new` offers one by [devcontainer.md](devcontainer.md).
+- `podman` or `docker`: workers run in the repository's dev container image. `container.config` `existing` uses the configuration as it is and proposes only what `devcontainer.md` requires of it (core dumps off); `new` offers one by `devcontainer.md`.
 
 [Sandbox](https://github.com/CedarLoom/cedarloom/blob/main/docs/providers/sandbox.md) names the install and the credentials: `sandbox.github` picks the token or the GitHub App steps. The install, the engine, the credentials and then `cedarloom config set sandbox <answer>` are the user's steps, in that order: a worker start refuses until all are in place.
 
@@ -29,24 +29,24 @@ What each area of [areas.json](../assets/areas.json) compares in Read only and a
 ## rules
 
 - `user`: nothing; the CedarLoom and organization rules apply.
-- `project`: the `## Repo rules` section of `AGENTS.md` by [agents-md.md](agents-md.md), item 3, also without the `agents-md` area.
+- `project`: the `## Repo rules` section of `AGENTS.md` by `agents-md.md`, item 3, also without the `agents-md` area.
 - `local`: the file `rules.file` names, created with a `# Local rules of <owner/repo>` line where missing, then `rules.extra` set to its path in the local scope. The path must be absolute and in the CedarLoom config folder, where a sandboxed worker reads it too; otherwise ask again.
 
 ## devcontainer
 
-Commands in `AGENTS.md` that already run through `devcontainer exec`, or an agent already running in the container, answer the question. The watcher, the `cedarloom` command and the app run on the host in every answer.
+The `devcontainer` and `agents-md` areas ask it: `AGENTS.md` writes each command as it runs. Commands in `AGENTS.md` that already run through `devcontainer exec`, or an agent already running in the container, answer the question. The watcher, the `cedarloom` command and the app run on the host in every answer.
 - `host`: no container.
 - `container`: the agent and the project commands run in the dev container.
 - `host-agent`: the agent on the host, project commands in the dev container.
 
-For Antigravity, follow [its rules](devcontainer.md#antigravity). For `container` and `host-agent`, offer the dev container: [devcontainer.md](devcontainer.md). `devcontainer.offer` no: use `host`.
+For Antigravity, follow the Antigravity rules of `devcontainer.md`. With the `devcontainer` area, `container` and `host-agent` offer the dev container by `devcontainer.md`; `devcontainer.offer` no: use `host`. Without the `agents-md` area, the report names `/setup agents-md` where the Commands of `AGENTS.md` need the `devcontainer exec` prefix.
 
 ## agents-md
 
 First the stack: identify languages, frameworks, and infrastructure tools from build files, dependency manifests, config files, and file extensions. Count only technologies the repository contains code or config for (not ones its docs merely mention), and skip a language with fewer than about 10 files unless it is the main one. Show the list; the user confirms or edits it.
 
-Then follow [agents-md.md](agents-md.md), with the project lines of [project.md](../assets/project.md) and the issue template [work.md](../assets/work.md): the offer of `AGENTS.md` and, with Claude Code, `CLAUDE.md`, the deploy on merge question, the issue template and the skill on how to run the app. Without the `devcontainer` area, its commands run where they run now.
+Then follow `agents-md.md`, with the project lines of `project.md` and the issue template `work.md`: the offer of `AGENTS.md` and, with Claude Code, `CLAUDE.md`, the deploy on merge question, the issue template and the skill on how to run the app. Its commands run where the `devcontainer` answer says.
 
 ## release
 
-Where the repository releases (tags, GitHub Releases, npm packages, Pages from a release), the stack as in [agents-md](#agents-md), then [release.md](release.md).
+Where the repository releases (tags, GitHub Releases, npm packages, Pages from a release), the stack as in [agents-md](#agents-md), then `release.md`.

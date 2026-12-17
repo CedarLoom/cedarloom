@@ -1,6 +1,6 @@
 ---
 name: setup
-description: "Sets up a repository for agents in Claude Code, Codex, Antigravity and OpenCode as one guided sequence: detects what is missing, asks what to set up and in which scope, then only the questions the answers open, and applies the approved plan: CedarLoom's config and labels, sandbox, tracker, models, review bots, rules, dev container, AGENTS.md and release config. Use when asked to set up, onboard, update or audit a project's agent setup."
+description: "Sets up a repository for agents in Claude Code, Codex, Antigravity and OpenCode as a guided sequence: detects what is missing, asks what to set up and in which scope, then only what the answers open. Use when asked to set up, onboard, update or audit a project's agent setup."
 disable-model-invocation: true
 argument-hint: "[<area>...]"
 metadata:
@@ -11,7 +11,7 @@ metadata:
 
 Run in the repository root, in this order: [Detect](#detect), [Ask](#ask), Plan, Apply, [Review](#review), [Report](#report). $ARGUMENTS (Codex: the text after the skill name) names areas of [assets/areas.json](assets/areas.json), such as `agents-md`, `devcontainer` or `release`: they answer round 1's areas question. A name that is no area: list the areas and stop. `<skill folder>` is this skill's folder (Claude Code: `${CLAUDE_SKILL_DIR}`).
 
-Each file is an offer the user accepts or declines; where one exists, propose only the differences. What each area compares and applies: [areas.md](references/areas.md).
+Each file is an offer the user accepts or declines; where one exists, propose only the differences. What each area compares and applies: [areas.md](references/areas.md). It sends `devcontainer` and a container sandbox to [devcontainer.md](references/devcontainer.md); `agents-md` and project rules to [agents-md.md](references/agents-md.md), with the project lines of [project.md](assets/project.md) and the issue template [work.md](assets/work.md); `release` to [release.md](references/release.md).
 
 Process: plan first, then apply. Questions and approvals go to the user in the session only while the user allows terminal questions; otherwise each recommendation is a stated assumption in the plan, and the run stops before Apply.
 - **Read only.** [Ask](#ask), then each chosen area's comparison. Write, install, and remove nothing but the plan file and the answers. Do not build or start a container.
@@ -26,7 +26,7 @@ Outside the repository, change nothing but through `cedarloom setup`, `cedarloom
 
 ## Ask
 
-Round by round: `node <skill folder>/scripts/questions.mts <detection file> [<answers file>]` prints the next round as the render-only payload of the `shape` skill from `@cedarloom/skills`. Render it with `shape render <input.json>`, send the text unchanged and wait for one reply. A round with one question may use the question tool instead. Write the reply into the answers file, `{ "<question id>": "<answer>" }` (round 1 `areas` and `agents`, then the ids of [areas.json](assets/areas.json) and `<area>.scope`), `ok` as each recommendation; then run it again. Exit 2 names an answer it refuses: ask that question again. Without a question left, it prints every decision: go on to the comparison.
+Round by round: `node <skill folder>/scripts/questions.mts <detection file> <answers file> <payload file>`, the answers file `{}` at first, writes the next round as the render-only payload of the `shape` skill from `@cedarloom/skills` and prints each question's number with its id. Render it with `shape render <payload file>`, send the text unchanged and wait for one reply. A round with one question may use the question tool instead. Add each reply's answers to the answers file by those ids, `{ "<id>": "<answer>" }`, `ok` as each recommendation; then run it again. Exit 2 names an answer it refuses: ask that question again. With `no question left`, the payload holds every decision: go on to the comparison.
 
 Round 1 asks which areas to set up and which installed agents the project uses. No agent: stop without changes. Scope every step to the selected agents; leave others' files in place. Each chosen area then asks its scope and the questions its answers open. An area's own comparison questions (stack confirmation, the `AGENTS.md` differences to merge) join the last round.
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -20,22 +20,27 @@ const FACTS = {
   files: { 'AGENTS.md': false, 'CLAUDE.md': false, 'cedarloom.json': false, '.github/ISSUE_TEMPLATE': false, 'release-please-config.json': false },
 };
 
-// The next round for these answers: its exit code, and per question its options (or recommendation) and per decision its id.
+// The next round for these answers: its exit code, the ids it prints, and per question its options (or recommendation) and per
+// decision its id.
 function next(answers, facts = FACTS) {
   const dir = mkdtempSync(join(tmpdir(), 'setup-questions-'));
   writeFileSync(join(dir, 'facts.json'), JSON.stringify(facts));
   writeFileSync(join(dir, 'answers.json'), JSON.stringify(answers));
-  const r = spawnSync(process.execPath, [SCRIPT, join(dir, 'facts.json'), join(dir, 'answers.json')], { encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: '/home/me/.config' } });
+  const r = spawnSync(process.execPath, [SCRIPT, join(dir, 'facts.json'), join(dir, 'answers.json'), join(dir, 'payload.json')], { encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: '/home/me/.config' } });
   if (r.status !== 0) return { status: r.status, error: r.stderr.trim() };
-  const out = JSON.parse(r.stdout);
-  return { status: 0, asks: out.questions.map((q) => (q.options ? Object.keys(q.options) : q.recommended)), recommended: out.questions.map((q) => q.recommended), decided: out.decisions.map((d) => d.id) };
+  const out = JSON.parse(readFileSync(join(dir, 'payload.json'), 'utf8'));
+  return { status: 0, ids: r.stdout, asks: out.questions.map((q) => (q.options ? Object.keys(q.options) : q.recommended)), recommended: out.questions.map((q) => q.recommended), decided: out.decisions.map((d) => d.id) };
 }
 
 test('setup questions: round 1 asks the areas, the missing ones recommended, and which installed agents the project uses', () => {
-  assert.deepEqual(next({}).recommended, ['cedarloom, sandbox, reviewBots, agents-md', 'claude, codex']);
-  // One agent installed: settled, not asked.
-  const one = next({}, { ...FACTS, agents: { claude: true, codex: false, agy: false, opencode: false } });
+  const first = next({});
+  assert.deepEqual([first.ids, first.recommended], ['1 areas\n2 agents\n', ['cedarloom, sandbox, reviewBots, agents-md', 'claude, codex']]);
+  // One agent installed: settled, not asked; an answer may repeat it, not change it.
+  const alone = { ...FACTS, agents: { claude: true, codex: false, agy: false, opencode: false } };
+  const one = next({}, alone);
   assert.deepEqual([one.recommended.length, one.decided], [1, ['agents']]);
+  assert.equal(next({ areas: 'agents-md', agents: 'claude' }, alone).status, 0);
+  assert.equal(next({ areas: 'agents-md', agents: 'codex' }, alone).status, 2);
 });
 
 test('setup questions: no sandbox asks nothing more; srt opens only the srt questions; the options follow the agents', () => {
@@ -49,7 +54,10 @@ test('setup questions: no sandbox asks nothing more; srt opens only the srt ques
   const podman = next({ ...base, sandbox: 'podman' });
   assert.deepEqual([podman.asks, podman.recommended[0], podman.decided], [[['existing', 'new'], ['token', 'app']], 'new', ['sandbox.keys', 'codex.key']]);
   // A dev container config there: it is recommended.
-  assert.equal(next({ ...base, sandbox: 'podman' }, { ...FACTS, containers: { ...FACTS.containers, config: '.devcontainer/devcontainer.json' } }).recommended[0], 'existing');
+  const withConfig = { ...FACTS, containers: { ...FACTS.containers, config: '.devcontainer/devcontainer.json' } };
+  assert.equal(next({ ...base, sandbox: 'podman' }, withConfig).recommended[0], 'existing');
+  // podman missing: installing it is a step of its own.
+  assert.deepEqual(next({ ...base, sandbox: 'podman' }, { ...withConfig, containers: { ...withConfig.containers, podman: false } }).decided, ['sandbox.keys', 'container.podman', 'codex.key']);
 });
 
 test('setup questions: each tracker, models choice and review bot answer opens its own questions', () => {
@@ -58,6 +66,17 @@ test('setup questions: each tracker, models choice and review bot answer opens i
   assert.deepEqual(next({ ...base, tracker: 'jira', models: 'custom', reviewBots: 'coderabbitai[bot]' }).asks, [['cloud', 'datacenter'], 'only you', ['fast', 'standard', 'frontier'], ['fast', 'standard', 'frontier'], ['all', 'low', 'routine']]);
   const gitlab = next({ ...base, tracker: 'gitlab', models: 'default', reviewBots: 'none' });
   assert.deepEqual([gitlab.asks, gitlab.decided], [[], ['tracker.cli.gitlab']]);
+});
+
+test('setup questions: AGENTS.md alone asks where the commands run; Antigravity alone is never offered the container', () => {
+  const agy = { ...FACTS, agents: { claude: true, codex: false, agy: true, opencode: false }, containers: { ...FACTS.containers, config: '.devcontainer/devcontainer.json' } };
+  const md = next({ areas: 'agents-md', agents: 'claude' });
+  assert.deepEqual([md.ids, md.recommended], ['1 devcontainer\n', ['host']]);
+  const r = next({ areas: 'devcontainer', agents: 'agy' }, agy);
+  assert.deepEqual([r.asks, r.recommended], [[['host', 'host-agent']], ['host-agent']]);
+  // The dev container area without a config: the container, and the offer of one.
+  assert.deepEqual(next({ areas: 'devcontainer', agents: 'claude', devcontainer: 'container' }).asks, [['yes', 'no']]);
+  assert.equal(next({ areas: 'devcontainer', agents: 'claude' }).recommended[0], 'container');
 });
 
 test('setup questions: a scope question offers the scopes x-scopes allows; one allowed scope is settled', () => {
