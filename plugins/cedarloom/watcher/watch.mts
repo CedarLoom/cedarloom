@@ -618,13 +618,14 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
     // The last counted follow-up's worker changed nothing: it left the head, or the last two workers' heads fail the checks both
     // started on. New trusted text (a change request, a reply to a question) and a cap the owner set again go on; so does a head that
     // a conflict follow-up made since, by the watcher's own record (restarts), never a comment alone: any agent posts with the watcher's
-    // login. Its count comment must still count too, so one whose worker a no-try record says ended quickly made none.
+    // login. One whose worker ended quickly, as a no-try record of any count names its head, made none; with the no-try records
+    // unreadable, none clears it.
     const halt = (counts: Text[]) => {
       const last = counts.at(-1);
       const [, head] = (!asked.length && !raised && last?.body.match(STARTED)) || [];
       // A record is dated RESTART_SLACK before its comment, so one within that of the count's comment leaves the stop on, the safe side.
       const since = Date.parse(counts.at(-2)?.at ?? '');
-      const merged = (c.restarts ?? []).some((r) => Date.parse(r.at) > since) && conflicts.some((t) => Date.parse(t.at) > since);
+      const merged = c.noTries !== null && (c.restarts ?? []).some((r) => Date.parse(r.at) > since && !(c.noTries ?? []).some((l) => namedHead(l)?.head === r.head));
       // shortcut: only a cancelled check counts as outside the code, so the caller can rerun it; a lost runner's failure counts as the
       // same failure. Pass the head's runs to decide once that sends too many pull requests to the owner.
       const cancelled = checks.some((x) => x.state === 'red' && x.conclusion === 'CANCELLED');
