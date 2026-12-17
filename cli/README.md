@@ -646,17 +646,17 @@ Prints one run of the watcher's run journal, `$XDG_STATE_HOME/cedarloom/watcher/
 
 ### `cedarloom run list [--since <time>] [--json]`
 
-Prints each open run of the watcher's run journal and, with `--since` (`m`, `h`, `d` or a date), each run that ended since then.
+Prints each open run of the watcher's run journal and, with `--since` (`<n>m`, `<n>h`, `<n>d` or a date), each run that ended since then. A run folder without a started run is left out.
 
-- Without `--json`: a line per run with its ID, status, task and current step.
-- `--json` prints `{"runs": [...], "unreadable": [...]}`. Each run holds `runId`, `repo`, `issue`, `pr`, `template`, `risk`, `step` (its newest running step, else `null`), `status`, `claim`, `verdicts` and `gates`, as `run show --json` gives them in `state`. Each unreadable run holds `runId` and `error`. Control and format characters are escaped.
+- Without `--json`: a line per run with its ID, status, task and current step, and a line on stderr per run it cannot read.
+- `--json` prints `{"runs": [...], "unreadable": [...]}`. Each run holds `runId`, `repo`, `issue`, `pr`, `template`, `risk`, `step` (an open run's newest running step, else `null`), `status`, `claim`, `verdicts` and `gates`, as `run show --json` gives them in `state`. Each unreadable run holds `runId` and `error`. Control and format characters are escaped.
 - A `--since` it cannot read exits 2.
 
 ### `cedarloom run artifact <runId> <artifactId>`
 
 Writes the bytes of one artifact a run recorded to stdout, found by its ID in the run's journal (`run show --json` lists them in `state.artifacts`), never by a path.
 
-- It refuses, exit 2, an invalid or unknown run ID, an ID the journal does not record, a file that is a link or not a regular file, and a file whose size or SHA-256 is not the recorded one.
+- It refuses, exit 2, an invalid or unknown run ID, an ID the journal does not record, a file that is gone, a link or not a regular file, and a file whose size or SHA-256 is not the recorded one. A journal or folder it cannot read exits 1.
 
 ## Files the commands write and read
 

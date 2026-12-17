@@ -4,12 +4,12 @@
 // show prints one run: with --json {"state": <its reduced RunState>, "events": [<its journal events>], "recoveredTail": <whether a torn
 // last line was left out>}, else a summary. list prints each open run and each run that ended since --since (tasks.mts since): with
 // --json {"runs": [<its listed state>], "unreadable": [{"runId", "error"}]}, else a line per run. artifact writes the bytes of a recorded
-// artifact (journal.mts readArtifact). Exit 0 ok, 1 no such run, a journal with no complete event or one it cannot read, 2 bad input or
-// an artifact refused.
+// artifact (journal.mts readArtifact). Exit 0 ok, 1 no such run for show, a journal with no complete event or one it cannot read, 2 bad
+// input or an artifact refused (ArtifactRefused).
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { help } from '../core/help.mts';
-import { listRuns, readArtifact, readJournal, reduceRun, validateRunId, type RunState } from '../core/journal.mts';
+import { ArtifactRefused, listRuns, readArtifact, readJournal, reduceRun, validateRunId, type RunState } from '../core/journal.mts';
 import { since } from './tasks.mts';
 import { escaped, printableJson } from './policy.mjs';
 
@@ -33,25 +33,30 @@ function summary(s: RunState): string[] {
   ];
 }
 
-// A run as list gives it: its reduced state's ID, task, flow, current step (the newest running one, else null), status, claim, verdicts
-// and gates.
-const listed = (s: RunState) => ({ runId: s.runId, repo: s.repo, issue: s.issue, pr: s.pr, template: s.template, risk: s.risk, step: s.steps.findLast((t) => t.status === 'running')?.step ?? null, status: s.status, claim: s.claim, verdicts: s.verdicts, gates: s.gates });
+// A run as list gives it: its reduced state's ID, task, flow, current step (the newest running one of an open run, else null), status,
+// claim, verdicts and gates.
+const listed = (s: RunState) => ({ runId: s.runId, repo: s.repo, issue: s.issue, pr: s.pr, template: s.template, risk: s.risk, step: (s.status === 'open' && s.steps.findLast((t) => t.status === 'running')?.step) || null, status: s.status, claim: s.claim, verdicts: s.verdicts, gates: s.gates });
 
 function list(args: string[], out: (line: string) => void): number {
   const json = args.at(-1) === '--json', flags = json ? args.slice(0, -1) : args;
   if (flags.length && (flags.length !== 2 || flags[0] !== '--since')) throw new BadInput(USAGE);
-  let from: string | null = null;
-  try { if (flags.length) from = since(flags[1] ?? ''); } catch (e) { throw new BadInput((e as Error).message); }
+  let from = NaN;
+  try { if (flags.length) from = Date.parse(since(flags[1] ?? '')); } catch (e) { throw new BadInput((e as Error).message); }
   const { runs, unreadable } = listRuns();
-  const shown = runs.filter((r) => r.status === 'open' || (from !== null && r.endedAt !== null && r.endedAt >= from)).map(listed);
+  // A run folder without run.started is one being made, or one whose start was never written.
+  const shown = runs.filter((r) => r.startedAt !== null && (r.status === 'open' || Date.parse(r.endedAt ?? '') >= from)).map(listed);
   if (json) out(printableJson({ runs: shown, unreadable }));
-  else for (const r of shown) out(escaped(`${r.runId} ${r.status}: ${[ref({ ...r, branch: null }), r.step === null ? null : `step ${r.step}`].filter((x) => x).join(', ')}`));
+  else {
+    for (const r of shown) out(escaped(`${r.runId} ${r.status}: ${[ref({ ...r, branch: null }), r.step === null ? null : `step ${r.step}`].filter((x) => x).join(', ')}`));
+    for (const u of unreadable) console.error(escaped(`${u.runId}: unreadable: ${u.error}`));
+  }
   return 0;
 }
 
 function artifact(runId: string, id: string, write: (bytes: Buffer) => void): number {
   let bytes: Buffer;
-  try { validateRunId(runId); bytes = readArtifact(runId, id); } catch (e) { throw new BadInput((e as Error).message); }
+  try { validateRunId(runId); } catch (e) { throw new BadInput((e as Error).message); }
+  try { bytes = readArtifact(runId, id); } catch (e) { throw e instanceof ArtifactRefused ? new BadInput(e.message) : e; }
   write(bytes);
   return 0;
 }

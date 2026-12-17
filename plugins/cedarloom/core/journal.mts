@@ -1480,16 +1480,21 @@ export function recordArtifact(
   }, opts.lockWaitMs ?? DEFAULT_LOCK_WAIT_MS);
 }
 
+// readArtifact's refusal of an artifact: an unknown run or id, a file that is gone, a link or not a regular file, or one whose size or
+// digest is not the recorded one.
+export class ArtifactRefused extends Error {}
 // The bytes of the artifact the run's journal records under id, read from the run's artifacts folder without following a link; throws
-// for an unknown id, a file that is not a regular one or one whose size or digest is not the recorded one.
+// ArtifactRefused, or another error where the journal or folder cannot be read.
 export function readArtifact(runId: string, id: string, opts: Pick<JournalOptions, 'env'> = {}): Buffer {
   const { events } = readJournal(runId, opts);
+  if (!events.length) throw new ArtifactRefused(`run ${runId}: not found`);
   const artifact = reduceRun(runId, events).artifacts.find((a) => a.id === id);
-  if (!artifact) throw new Error(`run ${runId}: no artifact ${id}`);
+  if (!artifact) throw new ArtifactRefused(`run ${runId}: no artifact ${id}`);
   const dir = assertContainedDir(runsRoot(opts.env), [runId, 'artifacts'], false);
-  if (dir === null) throw new Error(`run ${runId}: no artifacts folder`);
-  const { buf } = readBoundedRegularFile(join(dir, basename(artifact.path)), MAX_ARTIFACT_BYTES);
-  if (buf.length !== artifact.bytes || createHash('sha256').update(buf).digest('hex') !== artifact.sha256) throw new Error(`run ${runId}: artifact ${id} changed since it was recorded`);
+  const file = dir === null ? null : join(dir, basename(artifact.path));
+  if (file === null || !lstatSync(file, { throwIfNoEntry: false })?.isFile()) throw new ArtifactRefused(`run ${runId}: artifact ${id} is gone, a link or not a regular file`);
+  const { buf } = readBoundedRegularFile(file, MAX_ARTIFACT_BYTES);
+  if (buf.length !== artifact.bytes || createHash('sha256').update(buf).digest('hex') !== artifact.sha256) throw new ArtifactRefused(`run ${runId}: artifact ${id} changed since it was recorded`);
   return buf;
 }
 
