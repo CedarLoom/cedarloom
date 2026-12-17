@@ -121,5 +121,7 @@ for (const [name, args, status = 0] of DOCUMENTS) {
     assert.notEqual(out.stdout, '', `cedarloom ${argv.join(' ')} printed nothing: ${out.stderr}`);
     const fits = schema(name);
     assert.ok(fits(JSON.parse(out.stdout)), `cedarloom ${argv.join(' ')}: ${ajv.errorsText(fits.errors)}`);
+    // An unreadable journal still fits, with no run in it to check.
+    if (name === 'run-list') assert.deepEqual(JSON.parse(out.stdout).runs.map((r) => r.runId), ['b3']);
   });
 }
