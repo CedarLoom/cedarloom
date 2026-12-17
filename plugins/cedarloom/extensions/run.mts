@@ -6,8 +6,9 @@ import { lstatSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:
 import { devNull, tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { program } from '../core/git.mts';
+import { stateFolder } from '../core/state.mts';
 import { escaped } from '../watcher/policy.mjs';
-import { FULL_SHA, ID, inFolder, isObject, manifestErrors, NAME, parseUrl } from './manifest.mts';
+import { FULL_SHA, ID, inFolder, isObject, manifestErrors, NAME, parseExtensionProvider, parseUrl } from './manifest.mts';
 import { hasSecretSchema, schemaErrors, validateSchema } from './schema.mts';
 import { gitStderr, readRegularJsonFile, type VerifiedExtension, verifyApprovedFolder, verifyStoreDir } from './verify.mts';
 
@@ -394,14 +395,31 @@ export async function runExtensionCommand(store: string, id: string, commandName
   return parsed;
 }
 
-// Runs the check of an approved extension (verified) that names point, with input as its last argument, in a step environment: git
-// without the system or global config and gh with an empty config folder, so no token of this machine reaches it (core/point-step.mts).
-async function runCheck(verified: VerifiedWithStore, id: string, name: string, point: string, opts: RunOptions, limits: { timeoutMs: number; maxOutputBytes: number; env: NodeJS.ProcessEnv }): Promise<unknown> {
-  const rawChecks = own(verified.manifest, 'checks');
+// The check name of extension id's manifest, which must name point.
+function checkAt(manifest: Record<string, unknown>, id: string, name: string, point: string): Record<string, unknown> {
+  const rawChecks = own(manifest, 'checks');
   const entry = Array.isArray(rawChecks) ? rawChecks.find((c) => isObject(c) && own(c, 'name') === name) : undefined;
   if (!isObject(entry)) throw new Error(`${id} has no check ${escaped(name)}`);
   const points = own(entry, 'points');
   if (!Array.isArray(points) || !points.includes(point)) throw new Error(`extension ${id} check ${name} does not run at ${escaped(point)}`);
+  return entry;
+}
+
+// Why the ext step <extension id>/<check> runs nothing at point, or null where ext run starts it: the checks ext run makes before the
+// check's code runs (the store, the approval at the commit it holds, the folder against that commit, the check naming the point).
+export function checkNotAt(ext: string, point: string, env: NodeJS.ProcessEnv = process.env): string | null {
+  const step = parseExtensionProvider(ext);
+  if (!step) return `${escaped(ext)} is no <extension id>/<check>`;
+  try {
+    checkAt(verifyApprovedExtension(join(stateFolder(env), 'extensions'), step.id, resolveLimits({ env }).git).manifest, step.id, step.provider, point);
+    return null;
+  } catch (e) { return (e as Error).message.split('\n')[0] ?? ''; }
+}
+
+// Runs the check of an approved extension (verified) that names point, with input as its last argument, in a step environment: git
+// without the system or global config and gh with an empty config folder, so no token of this machine reaches it (core/point-step.mts).
+async function runCheck(verified: VerifiedWithStore, id: string, name: string, point: string, opts: RunOptions, limits: { timeoutMs: number; maxOutputBytes: number; env: NodeJS.ProcessEnv }): Promise<unknown> {
+  const entry = checkAt(verified.manifest, id, name, point);
   const argv = own(entry, 'argv');
   const outputSchema = own(entry, 'output');
   if (!isStringArray(argv) || argv.length === 0 || !isObject(outputSchema)) throw new Error(`${id} check ${name} has an invalid manifest entry`);

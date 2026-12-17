@@ -153,7 +153,7 @@ export const USAGE = `usage: cedarloom <command>
   proposals dismiss <id> [--reason <text>] [--json]
                                    dismiss a local proposal so its fingerprint stays suppressed across future runs
   flow list [--json]               list the flow templates: builtin, user and project, each with its planHash or why it is invalid
-  flow show <id> [--json]          print a flow template: its steps and transitions
+  flow show <id> [--json]          print a flow template: its steps and transitions, and the extension checks at the flow points
   flow validate <file> [--scope user|project] [--json]
                                    check a flow template file for the user or project folder (project by default)
   flow resolve <id> [--json]       print the skill each agent step of a flow template resolves to
