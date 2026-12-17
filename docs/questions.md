@@ -85,7 +85,7 @@ Fails when: the plugin has no data folder, so the command cannot keep its state,
 1. It lists the repository's open issues labeled `cl:needs-decision` without `cl:deferred`, oldest first, and says how many wait.
 2. It asks up to 5 questions per run in one bulk text by the `docket` skill, which you answer in one reply; it uses the question tool only when you ask for it.
    - Each question shows the issue's number, title, context, impact and why now, and its recommendation with the reason, source and confidence, condensed from its body, with every number and reference kept.
-   - The options are the issue's own, keyed `A`, `B` and on. With one, the command adds `B` for something else you type in the reply. An issue without options takes its recommendation as the answer, or your free text.
+   - The options are the issue's own, keyed `A`, `B` and on. With one, the command adds `B` for something else you type in the reply, and asks for that text when your `B` has none. An issue without options takes its recommendation as the answer, or your free text. An issue without a recommendation gets the session's pick, marked as such.
    - No option defers: you type "defer" as free text.
 3. It records each answer on the issue:
 
@@ -100,7 +100,7 @@ Fails when: the plugin has no data folder, so the command cannot keep its state,
 
 Limits:
 
-- A question counts once when asked, whatever the outcome. A counter-question and a retried label edit do not count.
+- A question counts once when asked, whatever the outcome. A counter-question, the text asked for after a bare `B` and a retried label edit do not count.
 - Questions past the count stay queued, never deferred.
 - On the next run, the command retries the failed label edit of an answer alone and does not ask that issue again. A defer whose label edit failed is asked again.
 - When the command cannot read the repository or list its issues, it reports the error and asks only the local queue.

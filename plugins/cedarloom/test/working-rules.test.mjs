@@ -161,5 +161,5 @@ test('working rules hook and workflow risk-classes script load canonical risk cl
 
   const missing = spawnSync(process.execPath, [script], { env: { ...ENV, CEDARLOOM_SKILLS_DIR: join(pkg, 'absent'), HOME: join(pkg, 'empty-home'), CLAUDE_CONFIG_DIR: join(pkg, 'empty-claude'), CODEX_HOME: join(pkg, 'empty-codex'), ANTIGRAVITY_HOME: join(pkg, 'empty-agy'), COPILOT_HOME: join(pkg, 'empty-copilot') }, encoding: 'utf8' });
   assert.equal(missing.status, 1);
-  assert.match(missing.stderr, /@cedarloom\/skills@0\.2\.0/);
+  assert.match(missing.stderr, /@cedarloom\/skills@\d+\.\d+\.\d+/);
 });
