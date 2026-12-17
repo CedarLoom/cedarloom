@@ -1,7 +1,7 @@
 // The run journals in the watcher's state folder (core/journal.mts, docs/decisions/0013-flow-templates-and-run-journal.md), for
 // `cedarloom run`.
 // Usage: node watcher/run-show.mts show <runId> [--json] | list [--since <t>] [--json] | artifact <runId> <artifactId>
-// show prints one run: with --json {"state": <its reduced RunState>, "events": [<its journal events>], "recoveredTail": <whether a torn
+// show prints one run: with --json {"state": <its reduced RunState, each time in UTC>, "events": [<its journal events>], "recoveredTail": <whether a torn
 // last line was left out>}, else a summary; each verdict of the JSON carries current (currents). list prints each open run and each run that ended since --since (tasks.mts since): with
 // --json {"runs": [<its listed state>], "unreadable": [{"runId", "error"}]}, else a line per run. artifact writes the bytes of a recorded
 // artifact (journal.mts readArtifact). Exit 0 ok, 1 no such run for show, a journal with no complete event or one it cannot read, 2 bad
@@ -139,7 +139,7 @@ function runCli(argv: string[], out: (line: string) => void): number {
   try { validateRunId(id); } catch (e) { throw new BadInput((e as Error).message); }
   const { events, recoveredTail } = readJournal(id);
   if (!events.length) throw new Error(recoveredTail ? `run ${id}: no complete events, only a torn line` : `run ${id}: not found`);
-  const state = reduceRun(id, json ? events.map((e) => (e.at.endsWith('Z') ? e : { ...e, at: utc(e.at) })) : events);
+  const state = reduceRun(id, json ? events.map((e) => ({ ...e, at: utc(e.at) })) : events);
   if (json) out(printableJson({ state: { ...state, verdicts: judged(state, currents()) }, events, recoveredTail }));
   else for (const line of summary(state)) out(escaped(line));
   return 0;
