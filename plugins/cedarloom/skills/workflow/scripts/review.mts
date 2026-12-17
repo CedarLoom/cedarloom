@@ -110,9 +110,10 @@ type Pick = Parameters<typeof pickReviewer>;
 // A reviewer as a run, or as the name of a review agent the session runs as a subagent, past the skipped agents and candidates.
 function plan(r: Reviewer, agent: Agent, grades: Pick[2], skip: string[], read: Pick[3]): Run | string {
   if (!('candidates' in r)) return { name: commandLabel(r), command: 'sh', args: ['-c', r.run], stdin: false };
-  const left = r.candidates.filter((x) => !skip.includes(x.agent) && !skip.includes(described(x)));
-  // A skipped session agent loses its grade row too, which pickReviewer would otherwise put first.
-  const own = skip.includes(agent) ? Object.fromEntries(Object.entries(grades).filter(([a]) => a !== agent)) : grades;
+  const out = (x: (typeof r.candidates)[number]) => skip.includes(x.agent) || skip.includes(described(x));
+  const left = r.candidates.filter((x) => !out(x));
+  // A skipped session agent, or its skipped candidate, loses its grade row too, which pickReviewer would otherwise put first.
+  const own = skip.includes(agent) || r.candidates.some((x) => x.agent === agent && out(x)) ? Object.fromEntries(Object.entries(grades).filter(([a]) => a !== agent)) : grades;
   const c = pickReviewer({ ...r, candidates: left }, agent, own, read);
   if (c === undefined && (skip.includes(agent) || left.length < r.candidates.length)) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')}: no candidate left past --skip ${skip.join(', ')}: no review ran`);
   if (c === null) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')} ${SANDBOXED_REVIEW}: no review ran`);

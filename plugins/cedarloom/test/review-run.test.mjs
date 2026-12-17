@@ -82,6 +82,14 @@ test('review run skip: --skip of one candidate hands only its reviewer over; ano
   const typo = review(reviewers, ['--risk', 'routine', '--skip', 'antigravity gemini-c']);
   assert.equal(typo.status, 2, typo.stdout);
   assert.match(typo.stderr, /^--skip antigravity gemini-c: names no agent and no candidate of the routine reviewers$/m);
+  // A grade's row on the session's agent, which the call names as a review agent, skipped by that name.
+  const graded = review(['frontier'], ['--risk', 'routine', '--skip', 'claude opus high'], { agents: ['claude', 'codex'] });
+  assert.equal(graded.status, 0, graded.stderr);
+  assert.match(graded.stdout, /^== codex [^\n]*: exit 0$/m);
+  assert.doesNotMatch(graded.stdout, /claude opus high/);
+  const gradeLeft = review(['frontier'], ['--risk', 'routine', '--skip', 'claude opus high']);
+  assert.equal(gradeLeft.status, 2, gradeLeft.stdout);
+  assert.match(gradeLeft.stderr, /no candidate left past --skip claude opus high/);
 });
 
 test('review run usage limit: a candidate at its usage limit hands its reviewer to the next candidate', () => {
