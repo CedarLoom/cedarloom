@@ -2816,6 +2816,173 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/proposals': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ProposalList'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/proposals/file': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['ProposalPickInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ProposalFiled'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/proposals/dismiss': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['ProposalPickInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ProposalDismissed'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/bench': {
     parameters: {
       query?: never;
@@ -5964,6 +6131,36 @@ export interface components {
         }[];
       }[];
     };
+    ProposalListInput: {
+      proposals: {
+        id: string;
+        origin: string;
+        repo: string;
+        title: string;
+        why: string;
+        impact: string;
+        evidence: string;
+        removal: boolean;
+        body: string;
+        /** Format: date-time */
+        createdAt: string;
+      }[];
+    };
+    ProposalPickInput: {
+      id: string;
+    };
+    ProposalFiledInput: {
+      id: string;
+      repo: string;
+      issue: number | null;
+      /** Format: uri */
+      url: string;
+    };
+    ProposalDismissedInput: {
+      id: string;
+      /** @constant */
+      status: 'dismissed';
+    };
     BenchRunsInput: {
       runs: {
         /** Format: date-time */
@@ -9106,6 +9303,36 @@ export interface components {
           repo: string | null;
         }[];
       }[];
+    };
+    ProposalList: {
+      proposals: {
+        id: string;
+        origin: string;
+        repo: string;
+        title: string;
+        why: string;
+        impact: string;
+        evidence: string;
+        removal: boolean;
+        body: string;
+        /** Format: date-time */
+        createdAt: string;
+      }[];
+    };
+    ProposalPick: {
+      id: string;
+    };
+    ProposalFiled: {
+      id: string;
+      repo: string;
+      issue: number | null;
+      /** Format: uri */
+      url: string;
+    };
+    ProposalDismissed: {
+      id: string;
+      /** @constant */
+      status: 'dismissed';
     };
     BenchRuns: {
       runs: {

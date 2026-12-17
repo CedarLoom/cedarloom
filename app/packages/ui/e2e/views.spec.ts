@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { AxeBuilder } from '@axe-core/playwright';
-import { CostReport, ResourcesPast, TaskRecords } from '@cedarloom/core';
+import { CostReport, ProposalList, ResourcesPast, TaskRecords } from '@cedarloom/core';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 
@@ -2918,6 +2918,102 @@ const kaizenAnswers: Answers = {
   'GET /api/improvements': () => [200, recordedRead('improvements.json')],
   'GET /api/mishaps': () => [200, recordedRead('mishaps.json')],
 };
+
+// The open proposals of the fixture, the first with markup in its title, less each one an answer named, and the POSTs the Proposals tab sends.
+const proposalsOn = async (page: Page, answers: Answers = {}) => {
+  const { proposals } = ProposalList.parse(recordedRead('proposals.json'));
+  const [first, ...rest] = proposals;
+  const listed = [{ ...first, title: 'Retry the <b>flaky</b> checkout test' }, ...rest];
+  const sent: [string, unknown][] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST') sent.push([new URL(request.url()).pathname, request.postDataJSON()]);
+  });
+  // Ids an answer of 200 named, recorded before the answer leaves, so the reread it starts cannot list them.
+  const done: unknown[] = [];
+  const recorded = Object.entries(answers).map(([key, answer]) => [
+    key,
+    async (): Promise<Reply> => {
+      const reply = await (answer ?? (() => [404, null]))();
+      const [status, body] = reply;
+      if (status === 200 && typeof body === 'object' && body !== null && 'id' in body) done.push(body.id);
+      return reply;
+    },
+  ]);
+  const open = () => listed.filter(({ id }) => !done.includes(id));
+  await changesWith(
+    page,
+    { 'GET /api/proposals': () => [200, { proposals: open() }], ...Object.fromEntries(recorded) },
+    '/kaizen?tab=proposals',
+  );
+  return { panel: page.getByRole('main'), sent };
+};
+
+test('kaizen proposals: the tab lists each open proposal as text, and File asks before it opens the issue', async ({
+  page,
+}) => {
+  const filed = { id: '3f9a1c0b7d2e', repo: 'acme/site', issue: 90, url: 'https://github.com/acme/site/issues/90' };
+  const { panel, sent } = await proposalsOn(page, { 'POST /api/proposals/file': () => [200, filed] });
+  const card = panel.getByRole('article', { name: 'Retry the <b>flaky</b> checkout test' });
+  await expect(card.getByRole('heading')).toHaveText('Retry the <b>flaky</b> checkout test');
+  await expect(card).toContainText('acme/siteFrom kaizen');
+  await expect(card.locator('time')).toHaveAttribute('datetime', '2026-12-01T09:12:00.000Z');
+  await expect(card).toContainText('Why: Four fix jobs this week started');
+  await expect(card).toContainText('Impact: Saves about 40 minutes of fix work a week.');
+  await expect(card).toContainText('Evidence: acme/site#71, acme/site#74');
+  await expect(panel.getByRole('article', { name: 'Drop the CSV export that no screen links to' })).toContainText(
+    'Drops scope',
+  );
+  await inBothSchemes(page, 'proposals');
+  await card.getByRole('button', { name: 'File as issue' }).click();
+  const dialog = page.getByRole('dialog', { name: 'File as issue: Retry the <b>flaky</b> checkout test' });
+  await expect(dialog).toContainText('This opens a new issue in acme/site');
+  await expect(dialog).toContainText('Run the checkout e2e test a second time');
+  expect(sent).toEqual([]);
+  await dialog.getByRole('button', { name: 'File the issue' }).click();
+  await expect(dialog.getByRole('link', { name: 'acme/site#90' })).toHaveAttribute('href', filed.url);
+  expect(sent).toEqual([['/api/proposals/file', { id: '3f9a1c0b7d2e' }]]);
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(card).toBeHidden();
+  await expect(panel.getByRole('article')).toHaveCount(1);
+});
+
+test('kaizen proposals: Dismiss asks first and says it cannot be undone, shows a refusal, and drops the proposal once dismissed', async ({
+  page,
+}) => {
+  const refused = {
+    code: 'command.failed',
+    params: {
+      command: 'cedarloom proposals dismiss 8c41e2a95b07 --json',
+      exitCode: 1,
+      message: 'proposal 8c41e2a95b07 is already filed',
+    },
+  };
+  let refuse = true;
+  const { panel, sent } = await proposalsOn(page, {
+    'POST /api/proposals/dismiss': () => (refuse ? [502, refused] : [200, { id: '8c41e2a95b07', status: 'dismissed' }]),
+  });
+  const card = panel.getByRole('article', { name: 'Drop the CSV export that no screen links to' });
+  await card.getByRole('button', { name: 'Dismiss' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Dismiss: Drop the CSV export that no screen links to' });
+  await expect(dialog).toContainText('a dismissal cannot be undone');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent).toEqual([]);
+  await card.getByRole('button', { name: 'Dismiss' }).click();
+  await dialog.getByRole('button', { name: 'Dismiss for good' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('proposal 8c41e2a95b07 is already filed');
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  refuse = false;
+  await card.getByRole('button', { name: 'Dismiss' }).click();
+  await dialog.getByRole('button', { name: 'Dismiss for good' }).click();
+  await expect(dialog).toContainText('Dismissed. It is not proposed again.');
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(card).toBeHidden();
+  expect(sent).toEqual([
+    ['/api/proposals/dismiss', { id: '8c41e2a95b07' }],
+    ['/api/proposals/dismiss', { id: '8c41e2a95b07' }],
+  ]);
+});
 
 test('kaizen: /scores leads to Kaizen, which plots each scorer pass rate per day and lists the failed runs and the ranked causes', async ({
   page,

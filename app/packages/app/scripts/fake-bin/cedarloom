@@ -56,6 +56,11 @@ const answers = {
   pause: () => `paused ${args[1]}\n`,
   resume: () => `resumed ${args[1]}\n`,
   cap: () => `${args[1]}: cap ${args[2]}\n`,
+  'proposals list --json': () => recorded('proposals.json'),
+  // proposals file|dismiss <id> --json: filed as issue 90 of its repository, or dismissed, whatever the id.
+  'proposals file': () =>
+    JSON.stringify({ id: args[2], repo: 'acme/site', issue: 90, url: 'https://github.com/acme/site/issues/90' }),
+  'proposals dismiss': () => JSON.stringify({ id: args[2], status: 'dismissed' }),
 };
 // measures --json --since <window>, then nothing, --by day|week or --rows, then any --repo and --owner flags: the window's
 // total serves as its one period, whatever the scope.

@@ -1285,6 +1285,7 @@
           "failed": ["Nicht bestandene Läufe"],
           "causes": ["Gereihte Ursachen"],
           "mishaps": ["Ursachen nach Seen-Zeilen"],
+          "proposals": ["Offene Vorschläge"],
           "other": [["section"]]
         }
       ]
@@ -1310,6 +1311,7 @@
         {
           "scores": ["Bewertungen"],
           "mishaps": ["Pannen"],
+          "proposals": ["Vorschläge"],
           "choices": ["Für Sie getroffene Entscheidungen"],
           "other": [["tab"]]
         }
@@ -1681,6 +1683,43 @@
       ],
       " von ",
       ["repo"]
+    ],
+    "ui.proposals.act": [["act", "select", { "file": ["Als Issue anlegen"], "other": ["Verwerfen"] }]],
+    "ui.proposals.close": ["Schließen"],
+    "ui.proposals.close-dialog": ["Diesen Dialog schließen"],
+    "ui.proposals.confirm": [["act", "select", { "file": ["Issue anlegen"], "other": ["Endgültig verwerfen"] }]],
+    "ui.proposals.confirm-title": [
+      ["act", "select", { "file": ["Als Issue anlegen: ", ["title"]], "other": ["Verwerfen: ", ["title"]] }]
+    ],
+    "ui.proposals.dismiss-ask": [
+      "Verworfene Vorschläge werden nicht erneut vorgeschlagen, und das Verwerfen lässt sich nicht rückgängig machen."
+    ],
+    "ui.proposals.dismissed": ["Verworfen. Er wird nicht erneut vorgeschlagen."],
+    "ui.proposals.empty": [
+      "Keine offenen Vorschläge. Die Backlog-, Kaizen- und Wartungsläufe des Watchers legen sie hier ab."
+    ],
+    "ui.proposals.field": [["field", "select", { "why": ["Warum:"], "impact": ["Wirkung:"], "other": ["Belege:"] }]],
+    "ui.proposals.file-ask": [
+      "Das legt in ",
+      ["repo"],
+      " ein neues Issue mit diesem Text an, das alle sehen, die das Repository lesen können."
+    ],
+    "ui.proposals.filed": ["Angelegt als"],
+    "ui.proposals.origin": [
+      [
+        "origin",
+        "select",
+        {
+          "backlog": ["Aus einem Backlog-Lauf"],
+          "kaizen": ["Aus Kaizen"],
+          "maintain": ["Aus einem Wartungslauf"],
+          "other": ["Aus ", ["origin"]]
+        }
+      ]
+    ],
+    "ui.proposals.removal": ["Streicht Umfang"],
+    "ui.proposals.removal-note": [
+      "Er streicht Umfang: Jedes Issue, das er schließt oder dessen Done-when-Punkte er streicht, braucht zuerst das Label cl:removal-ok."
     ],
     "ui.queue.all": [["filter", "select", { "repo": ["Alle Repositorys"], "other": ["Alle Status"] }]],
     "ui.queue.empty": ["Keine Einträge passen zu den Filtern."],

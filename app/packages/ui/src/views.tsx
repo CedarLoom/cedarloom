@@ -663,12 +663,17 @@ const routeTree = root.addChildren([
       createLazyRoute('/health')({ component: () => <HealthTabs client={useClient()} /> }),
     ),
   ),
-  // The tabs other than the first, as ?tab=mishaps or ?tab=choices, the latter with its window, risk and level.
+  // The tabs other than the first, as ?tab=mishaps, ?tab=proposals or ?tab=choices, the last with its window, risk and level.
   createRoute({
     getParentRoute: () => root,
     path: '/kaizen',
-    validateSearch: (search: Record<string, unknown>): { tab?: 'mishaps' | 'choices' | undefined } & ChoicesSearch => ({
-      tab: search['tab'] === 'mishaps' || search['tab'] === 'choices' ? search['tab'] : undefined,
+    validateSearch: (
+      search: Record<string, unknown>,
+    ): { tab?: 'mishaps' | 'proposals' | 'choices' | undefined } & ChoicesSearch => ({
+      tab:
+        search['tab'] === 'mishaps' || search['tab'] === 'proposals' || search['tab'] === 'choices'
+          ? search['tab']
+          : undefined,
       ...choicesSearch(search),
     }),
   }).lazy(() =>

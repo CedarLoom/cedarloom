@@ -1013,6 +1013,45 @@ export const Improvements = z.object({
 });
 export type Improvements = z.infer<typeof Improvements>;
 
+/** A local proposal's id, as `cedarloom proposals` names it: 12 lowercase hex characters, so never a flag. */
+export const ProposalId = z.string().regex(/^[a-f0-9]{12}$/);
+export type ProposalId = z.infer<typeof ProposalId>;
+
+/**
+ * `cedarloom proposals list --json` (0.42.0 and later): the open local proposals of the watcher, each a change it suggests
+ * for a repository with why, its impact and evidence, the issue body File posts, and whether it drops scope.
+ */
+export const ProposalList = z.object({
+  proposals: z.array(
+    z.object({
+      id: ProposalId,
+      origin: z.string(),
+      repo: RepoName,
+      title: z.string(),
+      why: z.string(),
+      impact: z.string(),
+      evidence: z.string(),
+      removal: z.boolean(),
+      body: z.string(),
+      createdAt: z.iso.datetime(),
+    }),
+  ),
+});
+export type ProposalList = z.infer<typeof ProposalList>;
+
+/** `cedarloom proposals file <id> --json`: the issue it opened, its number null where the tracker's URL names none. */
+export const ProposalFiled = z.object({
+  id: ProposalId,
+  repo: RepoName,
+  issue: z.int().positive().nullable(),
+  url: z.url({ protocol: /^https$/ }),
+});
+export type ProposalFiled = z.infer<typeof ProposalFiled>;
+
+/** `cedarloom proposals dismiss <id> --json`: the proposal it dismissed. */
+export const ProposalDismissed = z.object({ id: ProposalId, status: z.literal('dismissed') });
+export type ProposalDismissed = z.infer<typeof ProposalDismissed>;
+
 /** A config key `cedarloom config set` accepts from a suggested fix; never starts with "-". */
 const FixConfigKey = z.string().regex(/^[A-Za-z][A-Za-z0-9._-]{0,63}$/);
 /** A scalar value `cedarloom config set` accepts from a suggested fix; single-line and never starts with "-". */

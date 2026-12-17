@@ -344,6 +344,20 @@ export const MESSAGE_IDS = [
   'ui.priority',
   'ui.projects.empty',
   'ui.projects.link',
+  'ui.proposals.act',
+  'ui.proposals.close',
+  'ui.proposals.close-dialog',
+  'ui.proposals.confirm',
+  'ui.proposals.confirm-title',
+  'ui.proposals.dismiss-ask',
+  'ui.proposals.dismissed',
+  'ui.proposals.empty',
+  'ui.proposals.field',
+  'ui.proposals.file-ask',
+  'ui.proposals.filed',
+  'ui.proposals.origin',
+  'ui.proposals.removal',
+  'ui.proposals.removal-note',
   'ui.queue.all',
   'ui.queue.empty',
   'ui.queue.filter',
@@ -857,6 +871,20 @@ export interface MessagePlaceholders {
   'ui.priority': 'priority';
   'ui.projects.empty': never;
   'ui.projects.link': 'repo' | 'view';
+  'ui.proposals.act': 'act';
+  'ui.proposals.close': never;
+  'ui.proposals.close-dialog': never;
+  'ui.proposals.confirm': 'act';
+  'ui.proposals.confirm-title': 'act' | 'title';
+  'ui.proposals.dismiss-ask': never;
+  'ui.proposals.dismissed': never;
+  'ui.proposals.empty': never;
+  'ui.proposals.field': 'field';
+  'ui.proposals.file-ask': 'repo';
+  'ui.proposals.filed': never;
+  'ui.proposals.origin': 'origin';
+  'ui.proposals.removal': never;
+  'ui.proposals.removal-note': never;
   'ui.queue.all': 'filter';
   'ui.queue.empty': never;
   'ui.queue.filter': 'filter';

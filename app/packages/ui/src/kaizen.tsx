@@ -11,6 +11,7 @@ import { Empty, Listing } from './listing.tsx';
 import { dataOf, Load } from './load.tsx';
 import { text } from './message.ts';
 import { Mishaps } from './mishaps.tsx';
+import { ProposalsView } from './proposals.tsx';
 import type { components } from './openapi.d.ts';
 import { RateChart } from './rate-chart.tsx';
 import { ServerScoped, useMeasureQuery } from './repo-scope.tsx';
@@ -198,17 +199,19 @@ const Scores = ({ client, watched }: { client: Api; watched: WatchedRepos }): Re
  * per UTC day from `cedarloom scores` and the failed runs with the judge's reason; plus the kaizen skill's unfiltered
  * ranked causes for the picked window with their proposal issues from `cedarloom improvements` (`cedarloom improvements`
  * takes no repository filter). Each read loads on its own and another window or filter asks the server again. Mishaps:
- * the causes of `cedarloom mishaps` of the filter's repositories, named as `watched` names them. Choices made for you:
+ * the causes of `cedarloom mishaps` of the filter's repositories, named as `watched` names them. Proposals: the
+ * watcher's open local proposals, to file or dismiss. Choices made for you:
  * the defaults CedarLoom took in place of asking the owner. Only the open tab reads.
  */
 export const Kaizen = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => (
   <ViewTabs
-    tabs={['scores', 'mishaps', 'choices']}
+    tabs={['scores', 'mishaps', 'proposals', 'choices']}
     tab={useSearch({ from: '/kaizen', select: ({ tab }) => tab })}
     name={(tab) => text('ui.kaizen.tab', { tab })}
     panels={{
       scores: <Scores client={client} watched={watched} />,
       mishaps: <Mishaps client={client} watched={watched} />,
+      proposals: <ProposalsView client={client} />,
       choices: <ChoicesView client={client} />,
     }}
   />

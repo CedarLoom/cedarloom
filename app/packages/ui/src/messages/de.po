@@ -1465,7 +1465,7 @@ msgstr "Kennzahlen"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.section"
-msgstr "{section, select, tokens {Tokens für Tuning und Bewertung} rates {Bestehensquote je Tag nach Bewerter} failed {Nicht bestandene Läufe} causes {Gereihte Ursachen} mishaps {Ursachen nach Seen-Zeilen} other {{section}}}"
+msgstr "{section, select, tokens {Tokens für Tuning und Bewertung} rates {Bestehensquote je Tag nach Bewerter} failed {Nicht bestandene Läufe} causes {Gereihte Ursachen} mishaps {Ursachen nach Seen-Zeilen} proposals {Offene Vorschläge} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.chart"
@@ -1489,7 +1489,7 @@ msgstr "{section, select, rates {Kein Rubrik-Bewerter hat in diesem Zeitraum ein
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.tab"
-msgstr "{tab, select, scores {Bewertungen} mishaps {Pannen} choices {Für Sie getroffene Entscheidungen} other {{tab}}}"
+msgstr "{tab, select, scores {Bewertungen} mishaps {Pannen} proposals {Vorschläge} choices {Für Sie getroffene Entscheidungen} other {{tab}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.kind"
@@ -2018,6 +2018,62 @@ msgstr "{repo} auf GitHub"
 #. js-lingui-explicit-id
 msgid "ui.board.next-label"
 msgstr "Nächster Start:"
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.empty"
+msgstr "Keine offenen Vorschläge. Die Backlog-, Kaizen- und Wartungsläufe des Watchers legen sie hier ab."
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.origin"
+msgstr "{origin, select, backlog {Aus einem Backlog-Lauf} kaizen {Aus Kaizen} maintain {Aus einem Wartungslauf} other {Aus {origin}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.removal"
+msgstr "Streicht Umfang"
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.field"
+msgstr "{field, select, why {Warum:} impact {Wirkung:} other {Belege:}}"
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.act"
+msgstr "{act, select, file {Als Issue anlegen} other {Verwerfen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.confirm-title"
+msgstr "{act, select, file {Als Issue anlegen: {title}} other {Verwerfen: {title}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.file-ask"
+msgstr "Das legt in {repo} ein neues Issue mit diesem Text an, das alle sehen, die das Repository lesen können."
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.removal-note"
+msgstr "Er streicht Umfang: Jedes Issue, das er schließt oder dessen Done-when-Punkte er streicht, braucht zuerst das Label cl:removal-ok."
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.dismiss-ask"
+msgstr "Verworfene Vorschläge werden nicht erneut vorgeschlagen, und das Verwerfen lässt sich nicht rückgängig machen."
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.confirm"
+msgstr "{act, select, file {Issue anlegen} other {Endgültig verwerfen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.filed"
+msgstr "Angelegt als"
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.dismissed"
+msgstr "Verworfen. Er wird nicht erneut vorgeschlagen."
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.close"
+msgstr "Schließen"
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.close-dialog"
+msgstr "Diesen Dialog schließen"
 
 #. js-lingui-explicit-id
 msgid "ui.projects.link"

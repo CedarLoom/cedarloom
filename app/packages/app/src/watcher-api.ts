@@ -44,6 +44,10 @@ import {
   MeasureScope,
   MeasureWindow,
   MishapLog,
+  ProposalDismissed,
+  ProposalFiled,
+  ProposalId,
+  ProposalList,
   NeedsOwner,
   Owner,
   OwnerStepsResult,
@@ -99,6 +103,9 @@ import {
   flow,
   improvements,
   mishapLog,
+  proposalDismiss,
+  proposalFile,
+  proposalList,
   choicesMade,
   logLines,
   ownerAskBypass,
@@ -180,6 +187,10 @@ const BODIES = {
   scoreEstimate: ScoreEstimate.meta({ id: 'ScoreEstimate' }),
   improvements: Improvements.meta({ id: 'Improvements' }),
   mishaps: MishapLog.meta({ id: 'MishapLog' }),
+  proposals: ProposalList.meta({ id: 'ProposalList' }),
+  proposal: z.strictObject({ id: ProposalId }).meta({ id: 'ProposalPick' }),
+  filed: ProposalFiled.meta({ id: 'ProposalFiled' }),
+  dismissed: ProposalDismissed.meta({ id: 'ProposalDismissed' }),
   bench: BenchRuns.meta({ id: 'BenchRuns' }),
   benchAdd: BenchAdd.meta({ id: 'BenchAdd' }),
   suites: BenchSuites.meta({ id: 'BenchSuites' }),
@@ -632,6 +643,20 @@ const kaizenRoutes = (app: FastifyInstance, { exec, version }: Machine): void =>
   routes.post('/api/score', runScore, async ({ body }, reply) => output(reply, await scoreTask(exec, body)));
 };
 
+// GET /api/proposals: the watcher's open local proposals. POST /api/proposals/file files one as an issue in its repository,
+// POST /api/proposals/dismiss dismisses one; only a checked proposal id reaches either command line.
+const proposalRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
+  const { answer } = replies(version);
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  routes.get('/api/proposals', read(BODIES.proposals), async (_req, reply) => answer(reply, await proposalList(exec)));
+  const file = { schema: { body: BODIES.proposal, response: { 200: BODIES.filed, ...ERRORS } } };
+  routes.post('/api/proposals/file', file, async ({ body }, reply) => answer(reply, await proposalFile(exec, body.id)));
+  const dismiss = { schema: { body: BODIES.proposal, response: { 200: BODIES.dismissed, ...ERRORS } } };
+  routes.post('/api/proposals/dismiss', dismiss, async ({ body }, reply) =>
+    answer(reply, await proposalDismiss(exec, body.id)),
+  );
+};
+
 // GET /api/watcher, /api/watcher/logs, /api/watcher/list and /api/watcher/repos: the watcher's status, its last log lines,
 // its workers and its repositories, each read on its own; the repositories wait for a fresh read when the last one is older
 // than the request's Cache-Control: max-age. GET /api/needs-owner: the needs-owner pull requests of owners.
@@ -806,6 +831,7 @@ export const watcherRoutes = (
   cliRoutes(app, machine, { log, reset });
   measureRoutes(app, machine, reset);
   kaizenRoutes(app, machine);
+  proposalRoutes(app, machine);
   benchRoutes(app, machine, lists);
   featureRoutes(app, machine, clones);
   settingsRoutes(app, machine, clones);

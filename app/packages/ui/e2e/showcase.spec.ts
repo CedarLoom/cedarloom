@@ -32,6 +32,7 @@ const SHOTS: { name: string; path: string; open?: (page: Page) => Promise<void> 
   { name: 'logs', path: '/health?tab=logs' },
   { name: 'kaizen', path: '/kaizen' },
   { name: 'mishaps', path: '/kaizen?tab=mishaps' },
+  { name: 'proposals', path: '/kaizen?tab=proposals' },
   { name: 'settings', path: `/settings?clone=${SHOWN.app}` },
 ];
 const SCHEMES = ['light', 'dark'] as const;

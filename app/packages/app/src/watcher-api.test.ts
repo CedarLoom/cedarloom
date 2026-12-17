@@ -568,6 +568,45 @@ describe('the job cap route', () => {
   });
 });
 
+describe('the proposal routes', () => {
+  const ID = '3f9a1c0b7d2e';
+  const FILE = `cedarloom proposals file ${ID} --json`;
+  const DISMISS = `cedarloom proposals dismiss ${ID} --json`;
+
+  it('proposal routes: file and dismiss run only with the session and CSRF value and a proposal id', async () => {
+    const { send, ran, post } = await served({
+      [FILE]: JSON.stringify({ id: ID, repo: 'acme/site', issue: 90, url: 'https://github.com/acme/site/issues/90' }),
+      [DISMISS]: JSON.stringify({ id: ID, status: 'dismissed' }),
+    });
+    expect(await send('POST', '/api/proposals/file', { id: ID })).toEqual([
+      200,
+      { id: ID, repo: 'acme/site', issue: 90, url: 'https://github.com/acme/site/issues/90' },
+    ]);
+    expect(await send('POST', '/api/proposals/dismiss', { id: ID })).toEqual([200, { id: ID, status: 'dismissed' }]);
+    const cookie = { host: HOST, cookie: 'cedarloom_session_0=secret-1' };
+    const routes = ['/api/proposals/file', '/api/proposals/dismiss'];
+    const guarded = await Promise.all(
+      routes.flatMap((route) => [post(route, { id: ID }, { host: HOST }), post(route, { id: ID }, cookie)]),
+    );
+    expect(guarded).toEqual(
+      routes.flatMap(() => [
+        [401, { code: 'session.cookie', params: {} }],
+        [403, { code: 'session.csrf', params: {} }],
+      ]),
+    );
+    const ids = ['--status', '3F9A1C0B7D2E', '3f9a1c0b7d2', '3f9a1c0b7d2e0', '../3f9a1c0b7d', 7, null];
+    const sent = await Promise.all(routes.flatMap((route) => ids.map((id) => send('POST', route, { id }))));
+    expect(sent).toEqual(sent.map(() => [400, { code: 'api.bad-fields', params: { issues: ['id'] } }]));
+    expect(ran).toEqual([FILE, DISMISS]);
+  });
+
+  it('proposal routes: a refused file answers what cedarloom said', async () => {
+    const { send } = await served({ [FILE]: '' });
+    const [status, body] = await send('POST', '/api/proposals/file', { id: ID });
+    expect([status, body.code]).toEqual([502, 'command.failed']);
+  });
+});
+
 describe('the cost route', () => {
   it('reads the cost of the window the query names, and runs nothing for another window', async () => {
     const { send, ran } = await served({

@@ -54,6 +54,9 @@ import {
   watcherOverview,
   watcherRuns,
   watcherState,
+  proposalDismiss,
+  proposalFile,
+  proposalList,
 } from './cedarloom.ts';
 import type { Exec, Executed } from './command-runner.ts';
 
@@ -1795,5 +1798,61 @@ describe('plugins page installed lifecycle', () => {
     });
     expect((await extensionApprove(match.exec, { id: 'cswap' }, { confirm: true })).ok).toBe(true);
     expect(match.ran).toEqual([EXT_LIST, 'cedarloom ext approve cswap --yes', EXT_LIST]);
+  });
+});
+
+describe('the local proposals', () => {
+  const ID = '3f9a1c0b7d2e';
+  const FILE = `cedarloom proposals file ${ID} --json`;
+  const filed = (url: string) => JSON.stringify({ id: ID, repo: 'acme/site', issue: 90, url, status: 'filed' });
+
+  it('proposal list: the open proposals of cedarloom proposals list --json', async () => {
+    const { exec } = fake({ 'cedarloom proposals list --json': printed(recorded('proposals.json')) });
+    const read = await proposalList(exec);
+    expect(read.ok && read.value.proposals.map(({ id, repo, removal }) => [id, repo, removal])).toEqual([
+      ['3f9a1c0b7d2e', 'acme/site', false],
+      ['8c41e2a95b07', 'acme/app', true],
+    ]);
+  });
+
+  it('proposal file: runs cedarloom proposals file <id> --json and answers the issue it opened', async () => {
+    const { exec, ran } = fake({ [FILE]: printed(filed('https://github.com/acme/site/issues/90')) });
+    const done = await proposalFile(exec, ID);
+    expect([ran, done]).toEqual([
+      [FILE],
+      { ok: true, value: { id: ID, repo: 'acme/site', issue: 90, url: 'https://github.com/acme/site/issues/90' } },
+    ]);
+  });
+
+  it('proposal file: an issue URL that is not https is refused', async () => {
+    const { exec } = fake({
+      [FILE]: printed(filed('javascript:alert(1)')),
+      'cedarloom --version': printed('0.45.0\n'),
+    });
+    const done = await proposalFile(exec, ID);
+    expect(!done.ok && done.refusal.code).toBe('command.shape');
+  });
+
+  it('proposal file: a refusal carries what cedarloom said', async () => {
+    const { exec } = fake({
+      [FILE]: {
+        exitCode: 1,
+        stdout: '',
+        stderr: `proposal ${ID} is already filed: https://github.com/acme/site/issues/90\n`,
+      },
+    });
+    const done = await proposalFile(exec, ID);
+    expect(!done.ok && done.refusal.params['message']).toBe(
+      `proposal ${ID} is already filed: https://github.com/acme/site/issues/90`,
+    );
+  });
+
+  it('proposal dismiss: runs cedarloom proposals dismiss <id> --json and answers the dismissed proposal', async () => {
+    const line = `cedarloom proposals dismiss ${ID} --json`;
+    const { exec, ran } = fake({
+      [line]: printed(JSON.stringify({ id: ID, status: 'dismissed', at: '2026-12-03T10:00:00.000Z' })),
+    });
+    const done = await proposalDismiss(exec, ID);
+    expect([ran, done]).toEqual([[line], { ok: true, value: { id: ID, status: 'dismissed' } }]);
   });
 });

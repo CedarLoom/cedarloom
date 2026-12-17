@@ -35,6 +35,10 @@ import {
   formatCandidates,
   type JsonValue,
   Improvements,
+  ProposalDismissed,
+  ProposalFiled,
+  type ProposalId,
+  ProposalList,
   JobRows,
   ChoiceQuery,
   ChoicesDocument,
@@ -511,6 +515,18 @@ export const scoreTask = (exec: Exec, { task }: ScoreTask): Promise<Opened<strin
 /** The kaizen skill's ranked causes of the window with their issues and the issues by state, from `cedarloom improvements --json`. */
 export const improvements = (exec: Exec, since: MeasureWindow): Promise<Opened<Improvements>> =>
   whole(exec, 'cedarloom', ['improvements', '--json', '--since', since], Improvements);
+
+/** The watcher's open local proposals, from `cedarloom proposals list --json`. */
+export const proposalList = (exec: Exec): Promise<Opened<ProposalList>> =>
+  whole(exec, 'cedarloom', ['proposals', 'list', '--json'], ProposalList);
+
+/** Files an open proposal as an issue in its repository with `cedarloom proposals file`, and answers that issue. */
+export const proposalFile = (exec: Exec, id: ProposalId): Promise<Opened<ProposalFiled>> =>
+  whole(exec, 'cedarloom', ['proposals', 'file', id, '--json'], ProposalFiled);
+
+/** Dismisses an open proposal with `cedarloom proposals dismiss`, which keeps it from being proposed again. */
+export const proposalDismiss = (exec: Exec, id: ProposalId): Promise<Opened<ProposalDismissed>> =>
+  whole(exec, 'cedarloom', ['proposals', 'dismiss', id, '--json'], ProposalDismissed);
 
 /** The mishap log by cause with the date and repository of each Seen line, from `cedarloom mishaps --json`. */
 export const mishapLog = (exec: Exec): Promise<Opened<MishapLog>> =>

@@ -1465,7 +1465,7 @@ msgstr "Key numbers"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.section"
-msgstr "{section, select, tokens {Tune and scorer tokens} rates {Pass rate per day by scorer} failed {Failed runs} causes {Ranked causes} mishaps {Causes by Seen lines} other {{section}}}"
+msgstr "{section, select, tokens {Tune and scorer tokens} rates {Pass rate per day by scorer} failed {Failed runs} causes {Ranked causes} mishaps {Causes by Seen lines} proposals {Open proposals} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.chart"
@@ -1489,7 +1489,7 @@ msgstr "{section, select, rates {No rubric scorer graded a run in this window. C
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.tab"
-msgstr "{tab, select, scores {Scores} mishaps {Mishaps} choices {Choices made for you} other {{tab}}}"
+msgstr "{tab, select, scores {Scores} mishaps {Mishaps} proposals {Proposals} choices {Choices made for you} other {{tab}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.kind"
@@ -2018,6 +2018,62 @@ msgstr "{repo} on GitHub"
 #. js-lingui-explicit-id
 msgid "ui.board.next-label"
 msgstr "Next start:"
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.empty"
+msgstr "No open proposals. The watcher's backlog, kaizen and maintain runs add them here."
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.origin"
+msgstr "{origin, select, backlog {From a backlog run} kaizen {From kaizen} maintain {From a maintain run} other {From {origin}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.removal"
+msgstr "Drops scope"
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.field"
+msgstr "{field, select, why {Why:} impact {Impact:} other {Evidence:}}"
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.act"
+msgstr "{act, select, file {File as issue} other {Dismiss}}"
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.confirm-title"
+msgstr "{act, select, file {File as issue: {title}} other {Dismiss: {title}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.file-ask"
+msgstr "This opens a new issue in {repo} with this text, which everyone who can read the repository sees."
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.removal-note"
+msgstr "It drops scope: each issue it closes, or whose Done when items it drops, needs the cl:removal-ok label first."
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.dismiss-ask"
+msgstr "Dismissed proposals are not proposed again, and a dismissal cannot be undone."
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.confirm"
+msgstr "{act, select, file {File the issue} other {Dismiss for good}}"
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.filed"
+msgstr "Filed as"
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.dismissed"
+msgstr "Dismissed. It is not proposed again."
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.close"
+msgstr "Close"
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.close-dialog"
+msgstr "Close this dialog"
 
 #. js-lingui-explicit-id
 msgid "ui.projects.link"

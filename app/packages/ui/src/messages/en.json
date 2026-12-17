@@ -1236,6 +1236,7 @@
           "failed": ["Failed runs"],
           "causes": ["Ranked causes"],
           "mishaps": ["Causes by Seen lines"],
+          "proposals": ["Open proposals"],
           "other": [["section"]]
         }
       ]
@@ -1258,7 +1259,13 @@
       [
         "tab",
         "select",
-        { "scores": ["Scores"], "mishaps": ["Mishaps"], "choices": ["Choices made for you"], "other": [["tab"]] }
+        {
+          "scores": ["Scores"],
+          "mishaps": ["Mishaps"],
+          "proposals": ["Proposals"],
+          "choices": ["Choices made for you"],
+          "other": [["tab"]]
+        }
       ]
     ],
     "ui.kaizen.tile": [
@@ -1582,6 +1589,39 @@
       ["view", "select", { "changes": ["Changes"], "board": ["Board"], "settings": ["Settings"], "other": [["view"]] }],
       " of ",
       ["repo"]
+    ],
+    "ui.proposals.act": [["act", "select", { "file": ["File as issue"], "other": ["Dismiss"] }]],
+    "ui.proposals.close": ["Close"],
+    "ui.proposals.close-dialog": ["Close this dialog"],
+    "ui.proposals.confirm": [["act", "select", { "file": ["File the issue"], "other": ["Dismiss for good"] }]],
+    "ui.proposals.confirm-title": [
+      ["act", "select", { "file": ["File as issue: ", ["title"]], "other": ["Dismiss: ", ["title"]] }]
+    ],
+    "ui.proposals.dismiss-ask": ["Dismissed proposals are not proposed again, and a dismissal cannot be undone."],
+    "ui.proposals.dismissed": ["Dismissed. It is not proposed again."],
+    "ui.proposals.empty": ["No open proposals. The watcher's backlog, kaizen and maintain runs add them here."],
+    "ui.proposals.field": [["field", "select", { "why": ["Why:"], "impact": ["Impact:"], "other": ["Evidence:"] }]],
+    "ui.proposals.file-ask": [
+      "This opens a new issue in ",
+      ["repo"],
+      " with this text, which everyone who can read the repository sees."
+    ],
+    "ui.proposals.filed": ["Filed as"],
+    "ui.proposals.origin": [
+      [
+        "origin",
+        "select",
+        {
+          "backlog": ["From a backlog run"],
+          "kaizen": ["From kaizen"],
+          "maintain": ["From a maintain run"],
+          "other": ["From ", ["origin"]]
+        }
+      ]
+    ],
+    "ui.proposals.removal": ["Drops scope"],
+    "ui.proposals.removal-note": [
+      "It drops scope: each issue it closes, or whose Done when items it drops, needs the cl:removal-ok label first."
     ],
     "ui.queue.all": [["filter", "select", { "repo": ["All repositories"], "other": ["All states"] }]],
     "ui.queue.empty": ["No queued items match the filters."],

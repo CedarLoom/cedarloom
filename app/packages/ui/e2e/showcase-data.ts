@@ -13,6 +13,7 @@ import {
   MishapLog,
   OwnerAskBypass,
   OwnerStepsResult,
+  ProposalList,
   ProjectStates,
   Change,
   ChangeDiff,
@@ -548,6 +549,42 @@ const flow = {
   ),
   repos: [...new Set(rows.map(({ repo }) => repo))],
 };
+
+// The open local proposals: one from kaizen, one from a backlog run, one that drops scope.
+const proposal = (id: string, repo: string, origin: string, hoursAgo: number) => ({
+  id,
+  origin,
+  repo,
+  removal: false,
+  createdAt: iso(NOW.getTime() - hoursAgo * 60 * MINUTE),
+});
+const proposals = [
+  {
+    ...proposal('a41c09e27b5d', TIDE, 'kaizen', 5),
+    title: 'Run the flaky sync test once more before a fix job starts',
+    why: 'Three fix jobs this week started on a sync test that passed on its second run.',
+    impact: 'Saves about 40 minutes of fix work and 1.2M tokens a week.',
+    evidence: `${TIDE}#95, ${TIDE}#90 and ${TIDE}#82 each passed on a rerun.`,
+    body: '## Goal\n\nRun the sync integration test a second time before a fix job starts on its failure.',
+  },
+  {
+    ...proposal('7be3f0d81c62', FIELD, 'backlog', 26),
+    title: 'Group the survey export by site, as the field teams ask',
+    why: 'Two issues and one discussion ask for an export per site.',
+    impact: 'One export instead of four manual filters for each field team.',
+    evidence: `${FIELD}#41 and ${FIELD}#47 ask for it.`,
+    body: '## Goal\n\nThe survey export groups its rows by site.',
+  },
+  {
+    ...proposal('e90d5a3c4f18', CLI, 'maintain', 50),
+    removal: true,
+    title: 'Drop the legacy XML import that no command reads',
+    why: 'No command has read the XML import since the JSON format arrived.',
+    impact: 'Removes 420 lines and one dependency.',
+    evidence: 'Nothing calls importXml; the last use was in release 1.4.',
+    body: '## Goal\n\nRemove the legacy XML import.',
+  },
+];
 
 // The bench: four tasks, four configurations, three runs each; a capped run, a timeout and a crash among them.
 const CONFIGURATIONS = [
@@ -1205,6 +1242,7 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/scores': RubricScores.parse(scores),
   'GET /api/improvements': Improvements.parse(improvements),
   'GET /api/mishaps': MishapLog.parse(mishaps),
+  'GET /api/proposals': ProposalList.parse({ proposals }),
   'GET /api/logs': LogRead.parse(logs),
   'GET /api/choices': ChoicesMade.parse({ choices: [] }),
   'GET /api/bypass': OwnerAskBypass.parse({ bypass: false }),
