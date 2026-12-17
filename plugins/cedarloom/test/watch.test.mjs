@@ -438,6 +438,9 @@ test('watch: a cl:needs-human pull request gets a follow-up for a red check or a
   assert.deepEqual(step(decide(conflicting({ checks: [run('checks', 'SUCCESS')] }), ctx({ texts: workers, ...main }))), ['follow-up', `a merge conflict with main on the green head ${HEAD}`]);
   // Restarts that cannot be read (null) start no count again: the 3 workers stop it.
   assert.deepEqual(step(decide(conflicting({ checks: [run('checks', 'SUCCESS')] }), ctx({ texts: workers, restarts: null, ...main }))), ['needs-human', '3 conflict follow-up workers ran and still a merge conflict with main']);
+  // A record lost (an upgrade, the 90-day prune) reopens nothing: the watcher's comments naming the green head keep its 3 workers.
+  const lost = ['a', 'b', 'c'].map((c, i) => worker(c, `2026-12-01T0${i + 1}:00:00Z`, HEAD));
+  assert.deepEqual(step(decide(conflicting({ checks: [run('checks', 'SUCCESS')] }), ctx({ texts: lost, restarts: [], ...main }))), ['needs-human', '3 conflict follow-up workers ran and still a merge conflict with main']);
   const again = [...workers, worker('e', '2026-12-01T12:00:00Z', HEAD, ''), ...['f', '1'].map((c, i) => worker(c, `2026-12-01T1${3 + i}:00:00Z`, HEAD))];
   const recorded = [record('f'.repeat(40), '2026-12-01T09:00:00Z'), record(HEAD, '2026-12-01T12:00:00Z', false), record(HEAD, '2026-12-01T13:00:00Z'), record(HEAD, '2026-12-01T14:00:00Z')];
   assert.deepEqual(step(decide(conflicting({ checks: [run('checks', 'SUCCESS')] }), ctx({ texts: again, restarts: recorded, ...main }))), ['needs-human', '3 conflict follow-up workers ran and still a merge conflict with main']);
