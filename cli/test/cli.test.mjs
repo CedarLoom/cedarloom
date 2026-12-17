@@ -192,11 +192,13 @@ test('cli: config set writes only what the loader accepts, and names the user co
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { maxWorkers: 2, watch: { cleanupTime: '04:30', paused: ['acme/site'] } });
 });
 
-test('cli: config set keeps the file it replaces as cedarloom.json.bak with its mode, writes the new file with that mode, none for a new file, and a refused set writes none', () => {
+test('cli: config set keeps the file it replaces as cedarloom.json.bak with its mode, writes the new file with that mode, a new file private in a private folder and without backup, and a refused set writes none', () => {
   const { file, cli } = setup('{}\n');
-  rmSync(file);
+  rmSync(dirname(file), { recursive: true });
   const first = cli('config', 'set', 'maxWorkers', '2');
   assert.equal(first.status, 0, first.stderr);
+  assert.equal(statSync(file).mode & 0o777, 0o600);
+  assert.equal(statSync(dirname(file)).mode & 0o777, 0o700);
   assert.equal(existsSync(`${file}.bak`), false);
   chmodSync(file, 0o604);
   const replaced = readFileSync(file, 'utf8');
