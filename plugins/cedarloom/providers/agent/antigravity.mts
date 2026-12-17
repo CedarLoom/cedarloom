@@ -40,6 +40,7 @@ const REVIEW_PROMPT = 'Read the file review.txt in the current folder in full wi
 
 export const antigravity = {
   program: 'agy',
+  token: { key: 'antigravityToken', env: 'GEMINI_API_KEY' },
   models: async (file) => {
     const out = execFileSync(file, ['models'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: LIST_MS, killSignal: 'SIGKILL', windowsHide: true });
     return out.split('\n').flatMap((line) => /^(\S+)\t/.exec(line)?.[1] ?? []);

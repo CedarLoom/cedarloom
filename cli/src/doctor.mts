@@ -257,7 +257,7 @@ async function usageScan(plugin: Install | undefined): Promise<Doc[] | string> {
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
     writeFileSync(`${file}.${process.pid}`, JSON.stringify({ day, version: plugin.version, usage }), { mode: 0o600 });
     renameSync(`${file}.${process.pid}`, file);
-  } catch (e) { console.error(`warning: ${file}: not written: ${(e as Error).message}`); }
+  } catch (e) { try { rmSync(`${file}.${process.pid}`, { force: true }); } catch { /* best-effort cleanup */ } console.error(`warning: ${file}: not written: ${(e as Error).message}`); }
   return usage;
 }
 // Claude Code loads the first 200 lines or 25 KB of a project's auto memory MEMORY.md at session start, whichever comes first.
@@ -469,7 +469,7 @@ async function directoryFile<T>(path: string, maxBytes: number, valid: (doc: unk
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
     writeFileSync(`${file}.${process.pid}`, text);
     renameSync(`${file}.${process.pid}`, file);
-  } catch { /* read again next time */ }
+  } catch { try { rmSync(`${file}.${process.pid}`, { force: true }); } catch { /* best-effort cleanup */ } }
   return doc;
 }
 // A Directory id segment, as the Directory's collector writes it: `_`, `.` and `/` escaped as `_5f`, `_2e` and `_2f`.

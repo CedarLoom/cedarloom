@@ -18,7 +18,8 @@ import { parseQuestion, type Question } from '../../core/question.mts';
 import { stateFolder } from '../../core/state.mts';
 import { PROVIDER_ENV } from '../../watcher/policy.mjs';
 import { originMatch } from '../../core/registry.mts';
-import { configHome, regenerateLine, resolveConfig } from '../../core/config.mts';
+import { configHome, containerLine, resolveConfig } from '../../core/config.mts';
+import { MAX_STEPS } from '../../core/flow.mts';
 import { accountsProvider } from '../accounts/contract.mts';
 import { CSWAP_ACCOUNT, cswapAccount } from '../accounts/cswap.mts';
 import { agent, workerOf, type Worker, type Agent, type WorkerProvider } from '../agent/contract.mts';
@@ -98,6 +99,7 @@ export function mergeInto(worktree: string, commit: string) {
 }
 
 // The start time of pid, or null when it is absent. excludeExited also treats a zombie as absent, even before its parent reaps it.
+const psBin = () => { try { return program('ps'); } catch (e) { if (existsSync('/bin/ps')) return '/bin/ps'; throw e; } };
 // Linux: ticks since boot from /proc, which a clock step does not move. Elsewhere: the time ps reports.
 export const startTime = (pid: number, { excludeExited = false } = {}) => {
   if (process.platform === 'linux') {
@@ -111,7 +113,7 @@ export const startTime = (pid: number, { excludeExited = false } = {}) => {
     }
   }
   try {
-    const line = execFileSync(program('ps'), ['-o', 'state=', '-o', 'lstart=', '-p', String(pid)], { env: { TZ: 'UTC', LC_ALL: 'C' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true }).trim();
+    const line = execFileSync(psBin(), ['-o', 'state=', '-o', 'lstart=', '-p', String(pid)], { env: { TZ: 'UTC', LC_ALL: 'C' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true }).trim();
     const [, state, started] = /^(\S+)\s+(.+)$/.exec(line) ?? [];
     return excludeExited && state?.startsWith('Z') ? null : started ?? null;
   } catch (e) {
@@ -143,7 +145,7 @@ const othersInGroup = (pgid: number) => {
     });
   }
   // ps runs in this group too: its own line is left out.
-  const ps = spawnSync(program('ps'), ['-A', '-o', 'pid=', '-o', 'pgid=', '-o', 'state='], { env: { LC_ALL: 'C' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
+  const ps = spawnSync(psBin(), ['-A', '-o', 'pid=', '-o', 'pgid=', '-o', 'state='], { env: { LC_ALL: 'C' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
   if (ps.error) throw ps.error;
   if (ps.status !== 0) throw new Error(`ps exited with ${ps.signal ?? ps.status}`);
   return ps.stdout.split('\n').some((line) => {
@@ -713,6 +715,8 @@ function sandboxOf(worker: Worker, name: string | undefined, plugins: string[], 
   if (!box.engine && worker.agent !== 'claude') throw refusal(`refused start: ${box.name}: runs Claude Code workers only, and ${worker.agent === 'opencode' ? 'an OpenCode worker is untested inside it' : `${worker.agent} starts a sandbox of its own, which ${box.name} cannot nest`}`);
   const dirs = worker.agent === 'claude' ? [...new Set([...pluginDirs(plugins, box.name), ...claudeDependencyPluginDirs()])] : [];
   const cli = executable(agent(worker.agent).program);
+  // A container runs the pinned CLI the host's names.
+  if (box.engine && !cli) throw refusal(`refused start: ${box.name}: ${agent(worker.agent).program} is in no absolute folder of PATH, and it names the CLI the container runs`);
   // An agent without a token of its own runs in no sandbox but none, refused before any credential is read.
   const own = agent(worker.agent).token;
   if (!own) throw refusal(`refused start: ${box.name}: runs no ${worker.agent} worker`);
@@ -800,6 +804,10 @@ function refuseOldClaude(cli: string, worker: Worker, dir: string, ms = 20_000) 
   if (below) throw refusal(`refused start: claude --version prints ${have ? have.join('.') : 'no version'}, and a worker needs Claude Code ${min.join('.')} or later: run claude update, then restart the watcher`);
 }
 
+// Codex's and Antigravity's own sandboxes do not start in a container, which holds the worker instead: there each runs without one,
+// in auto too, so no probe of the host's agy holds it.
+const inBox = (worker: Worker, box: SandboxProvider | undefined): Worker => box?.engine && worker.agent !== 'claude' ? { ...worker, mode: 'bypassPermissions' } : worker;
+
 // agy runs a --mode the signed-in account lacks in its default mode, which denies a headless worker every file read, with one stderr
 // warning. A print run cut off after 1 ms prints that warning and spends no tokens, so the start is refused before the worker runs.
 export function refuseFallback(cli: string, worker: Worker, dir: string) {
@@ -819,9 +827,7 @@ export function refuseFallback(cli: string, worker: Worker, dir: string) {
 // process's stdin, which launch writes and closes and run reads first; its CLI's stderr reaches worker.log without them.
 async function run(output: string, cli: string, json: string, name: string, boxJob: string, accountArg = '') {
   const box = sandbox(name), given = JSON.parse(boxJob) as SandboxJob;
-  // Codex's own sandbox does not start in a container, which holds the worker instead: there it runs without one in auto too.
-  const asked = JSON.parse(json) as Worker;
-  const worker: Worker = box.engine && asked.agent === 'codex' ? { ...asked, mode: 'bypassPermissions' } : asked;
+  const worker = inBox(JSON.parse(json) as Worker, box);
   const account = accountArg ? cswapAccount(accountArg) : undefined;
   let tokens: Tokens | undefined;
   if (box.name !== 'none') {
@@ -975,7 +981,7 @@ function start(argv: string[]) {
   const excluded = [RESULT, BRIEF, VERDICTS];
   return startJob(argv, jobsDir(), excluded, ({ job, dir, worktree, gitDir, repo, branch, worker, brief }) => {
     refuseOldClaude(program(agent(worker.agent).program), worker, dir, boxed?.credentials ? VERSION_MS : undefined);
-    refuseFallback(program(agent(worker.agent).program), worker, dir);
+    refuseFallback(program(agent(worker.agent).program), inBox(worker, boxed?.box), dir);
     writeBrief(worktree, brief);
     // The job's own copy, out of the worker's reach, which continue runs again.
     writeFileSync(join(dir, 'brief.md'), brief, { flag: 'wx' });
@@ -999,7 +1005,7 @@ function start(argv: string[]) {
 }
 
 // The job a regenerate job's spec file describes: the conflicting generated files it takes from the base, the commands that regenerate
-// them and the gate (the project config's regenerate), the base's branch name, the head the watcher checked, the dev container config
+// them and the gate (the project config's flow.points.followUp.conflict), the base's branch name, the head the watcher checked, the dev container config
 // the base holds, and the container engine for --docker-path, null for the dev container CLI's default.
 export type RegenerateSpec = { files: string[]; commands: string[]; gate: string; base: string; head: string; config: string; engine: string | null };
 const PATH = /^(?!-)[^\0\n]{1,4096}$/;
@@ -1011,8 +1017,8 @@ export function regenerateSpec(text: string): RegenerateSpec {
   const lines = (a: unknown, max: number, ok: (x: unknown) => boolean) => Array.isArray(a) && a.length >= 1 && a.length <= max && a.every(ok);
   if (typeof v !== 'object' || v === null || Array.isArray(v) || Object.keys(v).some((k) => !['files', 'commands', 'gate', 'base', 'head', 'config', 'engine'].includes(k))) throw new Error('usage: the spec must be { files, commands, gate, base, head, config, engine }');
   if (!lines(v['files'], 1000, (x) => typeof x === 'string' && PATH.test(x))) throw new Error('usage: the spec\'s files must be 1 to 1000 paths');
-  if (!lines(v['commands'], 10, regenerateLine)) throw new Error('usage: the spec\'s commands must be 1 to 10 command lines');
-  if (!(regenerateLine(v['gate']))) throw new Error('usage: the spec\'s gate must be a command line');
+  if (!lines(v['commands'], MAX_STEPS, containerLine)) throw new Error(`usage: the spec's commands must be 1 to ${MAX_STEPS} command lines`);
+  if (!(containerLine(v['gate']))) throw new Error('usage: the spec\'s gate must be a command line');
   if (typeof v['base'] !== 'string' || !v['base']) throw new Error('usage: the spec\'s base must be a branch name');
   if (typeof v['head'] !== 'string' || !COMMIT.test(v['head'])) throw new Error('usage: the spec\'s head must be a full commit id');
   if (!DEV_CONFIGS.includes(v['config'] as string)) throw new Error(`usage: the spec's config must be one of ${DEV_CONFIGS.join(', ')}`);
@@ -1091,7 +1097,7 @@ function continueJob(id: string, argv: string[]) {
   if (clone && credentialed(git(old.worktree, 'remote', 'get-url', 'origin'))) throw refusal('refused start: the origin URL of the job\'s clone carries a user name or password, which the sandboxed worker would read: start a new worker');
   if (clone !== cloned({ sandbox: boxed.box.name })) throw new Error(`the job's worktree is ${clone ? 'a clone of its own' : 'a linked worktree of the clone'}, and sandbox ${boxed.box.name} runs in ${clone ? 'a linked worktree' : 'a clone of its own'}: continue it with its own sandbox, or start a new worker`);
   refuseOldClaude(program(agent(worker.agent).program), worker, join(jobsDir(), id), boxed.credentials ? VERSION_MS : undefined);
-  refuseFallback(program(agent(worker.agent).program), worker, join(jobsDir(), id));
+  refuseFallback(program(agent(worker.agent).program), inBox(worker, boxed.box), join(jobsDir(), id));
   const next = continuedBrief(values['brief-file'], join(jobsDir(), id, 'brief.md'));
   // The old job's folder goes below, with anything in it.
   if (inside(resolve(old.worktree), join(jobsDir(), id))) throw new Error('the job\'s worktree lies in its job folder, which continue removes: start a new worker');

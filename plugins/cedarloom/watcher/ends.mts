@@ -19,7 +19,7 @@ import { ENTRY } from './queue.mts';
 import { capOf, keysOf, parse as parseCaps, type Cap, type Caps } from './caps.mts';
 import { read as readTasks, type Event, type WaitCause } from './tasks.mts';
 import { BYPASS, capStopped, type Text } from './watch.mts';
-import { addLabel, ALERTS, append, type Candidate, CAPS, CHOICES, type Config, DIR, dropLabel, edited, HOUR, type Job, JOBS, label, labelsOf, type Limit, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, repoConfig, repositoryOf, sameLabel, type Status, TASKS, trackerOf, unlabel, VERSION, writeJson } from './common.mts';
+import { addLabel, ALERTS, append, type Candidate, CAPS, CHOICES, type Config, DIR, dropLabel, edited, HOUR, type Job, label, labelsOf, type Limit, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, type Status, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
 import { runStarted } from './run-journal.mts';
 import { accountArgs, activeOf, admitted, capabilitiesOf, ended, endWaits, hoursOf, kindOf, leftOf, limitOf, pickedAccountOf, pluginArgs, provider, quietOf, sandboxArgs, SERVER_ERROR, workerArgs } from './starts.mts';
 
@@ -209,7 +209,7 @@ export function endFix(job: Job & { alerts: string[] }, s: Status): string {
     // A stopped retry keeps its issue for the next one.
     for (const k of job.alerts) if (handled[k]?.job === job.job) { if (job.issue === undefined) delete handled[k]; else handled[k] = { retry: job.issue }; }
     writeJson(ALERTS, handled);
-    return 'no pull request, stopped by cedarloom stop: its alerts get a new fix job';
+    return `no pull request, ${job.cancelled ? 'cancelled by cedarloom cancel' : 'stopped by cedarloom stop'}: its alerts get a new fix job`;
   }
   if (status === 'needs-you') provider(job.sessionProvider, 'stop', job.job);
   // needs-you without a result file asks in its status's reason, as cycle reads it for a pull request. `stop` leaves no worker text.
@@ -218,7 +218,7 @@ export function endFix(job: Job & { alerts: string[] }, s: Status): string {
   const issue = ownerIssue(job.repo, issueText(job.repo, job.alerts[0] ?? '', repositoryOf(job.repo), { job: job.job, branch: job.branch, alerts: job.alerts, question, reason, pushed }), true, job.issue);
   for (const k of job.alerts) handled[k] = { job: job.job, issue };
   writeJson(ALERTS, handled);
-  return `no pull request${status === 'needs-you' ? ', stopped' : ''}${job.stopped ? ', stopped by cedarloom stop' : ''}, owner issue #${issue}`;
+  return `no pull request${status === 'needs-you' ? ', stopped' : ''}${job.cancelled ? ', cancelled by cedarloom cancel' : job.stopped ? ', stopped by cedarloom stop' : ''}, owner issue #${issue}`;
 }
 export const waitsOn = (job: Pick<Job, 'waited'>, cause: WaitCause) => job.waited?.some((w) => w.cause === cause && w.to === undefined) ?? false;
 // Opens a wait of cause at at, unless one lasts.
@@ -229,11 +229,13 @@ export function wait(job: Job, cause: WaitCause, at: number) {
 // and its worktree and branch stay for its continue (continueLimited, or cappedRun for the follow-up a reply starts). Its wait goes on,
 // and its ended event, unless its usage limit wrote one, marks it, with no worker outcome.
 export function setAside(job: Job, jobs: Job[], hours: number) {
+  if (syncCancelled(job)) return;
   const at = `${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}`;
   if (!job.limited) { try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${at}: worker ${job.job} not stopped: ${message(e)}`, 'warn'); } }
+  if (syncCancelled(job)) return;
   job.waitedOut = true;
   ended(job, null, null);
-  writeJson(JOBS, jobs);
+  writeJobs(jobs);
   log(`${at}: worker ${job.job} set aside after ${hours} hours of waits (caps.waits); its worktree and branch stay, its slots are free`);
 }
 // Whether job is out of time at now: its active time (activeOf) reached its hours (hoursOf). A worker and a job that ended have no hours.
@@ -334,7 +336,7 @@ export function limitEnd(job: Job, limit: Limit, jobs: Job[], accounts?: Config[
   ended(job, 'limit', null);
   job.limited = true;
   wait(job, 'limit', now);
-  writeJson(JOBS, jobs);
+  writeJobs(jobs);
   log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job} stopped at the ${limit.agent} usage limit; no start on ${limit.agent} until ${until}`);
 }
 // Each job that waits after its usage limit continues as a new run on the next candidate with room, by the role it started on
@@ -371,6 +373,7 @@ export function continueLimited(poll: Poll) {
       if (job.waitedOut && job.conflict && poll.merging.has(job.repo.toLowerCase())) { note(poll, at, `worker ${job.job} waits to continue after its usage limit: a conflict follow-up runs in ${job.repo}`); continue; }
       const room = admitted(poll, role);
       if (!room.fits || !room.candidate) { note(poll, at, `worker ${job.job} waits to continue after its usage limit: ${room.line}`); continue; }
+      if (syncCancelled(job)) continue;
       c = room.candidate;
       const begun = Date.now();
       const caps = capabilitiesOf(job.sessionProvider, c.agent);
@@ -383,12 +386,21 @@ export function continueLimited(poll: Poll) {
       if (c.effort !== undefined) next.effort = c.effort;
       if (picked) next.account = picked.id;
       if (typeof out.worktree === 'string' && out.worktree) next.worktree = out.worktree;
-      poll.jobs[poll.jobs.indexOf(job)] = next;
+      // Re-check under JOBS lock: if `cedarloom cancel` landed while `continue` spawned, stop the new worker (retaining it for retry if stop fails) and keep the cancel.
+      if (!replaceJobIfNotCancelled(poll.jobs, job, next)) {
+        try {
+          provider(job.sessionProvider, 'stop', out.job);
+        } catch (e) {
+          log(`${at}: cancelled continuation ${out.job} not stopped, kept for retry: ${message(e)}`, 'warn');
+          poll.jobs.push({ ...next, stopped: true, cancelled: true, outcome: true });
+          writeJobs(poll.jobs);
+        }
+        continue;
+      }
       // The new run counts at once, so the next waiting job finds its room taken.
       poll.running.add(live(next));
       if (next.conflict) poll.merging.add(next.repo.toLowerCase());
       poll.started[c.agent] = (poll.started[c.agent] ?? 0) + 1;
-      writeJson(JOBS, poll.jobs);
       runStarted(next, kindOf(next), poll.jobs);
       note(poll, at, `worker ${job.job} continues as ${out.job} on ${c.agent} ${c.model}${leftOf(out)}`);
       // The new run is tracked: what follows logs its failure and leaves the job as it is.
@@ -410,7 +422,7 @@ export function continueLimited(poll: Poll) {
       // Its failed end replaces the limit end.
       job.stuck = true;
       delete job.outcome;
-      writeJson(JOBS, poll.jobs);
+      writeJobs(poll.jobs);
       note(poll, at, `worker ${job.job} not continued, it ends as failed: ${message(e)}`, 'error');
     }
   }

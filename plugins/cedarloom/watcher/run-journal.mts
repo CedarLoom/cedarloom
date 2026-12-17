@@ -11,7 +11,11 @@ import { hookFreeGit } from '../core/git.mts';
 import { parseVerdict, ruleHashOf, type Verdict } from '../core/verdict.mts';
 import { keysOf } from './caps.mts';
 import { type Job, log, message, task, TASKS } from './common.mts';
+import { type Level } from './log.mts';
 import { type Event } from './tasks.mts';
+
+// Where a line of the end goes: the watcher's log, or the stderr of `cedarloom cancel`.
+type Say = (line: string, level: Level) => void;
 
 export const TEMPLATE = 'builtin/default';
 // A job's ended event (tasks.mts).
@@ -50,7 +54,7 @@ const stepOutcome = (outcome: Ended['outcome']): StepOutcome => (outcome === nul
 // failed continue after a usage limit, a stop of a job set aside): the run takes no event after its end, so that row goes to tasks.jsonl
 // itself. Any failure writes event to tasks.jsonl itself instead, unless a fold that failed late already wrote it, so the row is never
 // lost: strict throws when that write fails too. True once the row is written.
-export function runEnded(job: Job, event: Ended, strict: boolean): boolean {
+export function runEnded(job: Job, event: Ended, strict: boolean, say: Say = log): boolean {
   let replaces = false;
   try {
     const { events } = readJournal(job.job);
@@ -67,17 +71,17 @@ export function runEnded(job: Job, event: Ended, strict: boolean): boolean {
       }
       // A retry after a failed end records the worker's files once.
       const has = (kind: string) => state.artifacts.some((a) => a.kind === kind);
-      if (!has('result')) result(job, step);
-      if (!has('verdicts')) verdicts(job, step);
+      if (!has('result')) result(job, step, say);
+      if (!has('verdicts')) verdicts(job, step, say);
       appendEvent(job.job, { event: 'run.ended', outcome: event.outcome ?? 'done', ...(event.reason ? { reason: event.reason.text } : {}), taskEvent: event });
     }
     if (!replaces) { foldRunToIndexes(job.job); return true; }
   } catch (e) {
-    log(`${job.repo}: job ${job.job}: run journal not ended, its ended event written to tasks.jsonl itself: ${message(e)}`, 'warn');
+    say(`${job.repo}: job ${job.job}: run journal not ended, its ended event written to tasks.jsonl itself: ${message(e)}`, 'warn');
     if (written(event)) return true;
   }
-  if (replaces) log(`${job.repo}: job ${job.job}: its end ${event.outcome ?? 'done'} replaces its run's end, written to tasks.jsonl itself`, 'debug');
-  return write(job, event, strict);
+  if (replaces) say(`${job.repo}: job ${job.job}: its end ${event.outcome ?? 'done'} replaces its run's end, written to tasks.jsonl itself`, 'debug');
+  return write(job, event, strict, say);
 }
 
 // Whether tasks.jsonl holds event's line, as a fold writes it.
@@ -86,9 +90,9 @@ function written(event: Ended): boolean {
 }
 
 // event written to tasks.jsonl itself; strict throws when that fails.
-function write(job: Job, event: Ended, strict: boolean): boolean {
+function write(job: Job, event: Ended, strict: boolean, say: Say): boolean {
   if (strict) { task(event); return true; }
-  try { task(event); return true; } catch (e) { log(`${job.repo}: job ${job.job}: task event ended not written: ${message(e)}`, 'error'); return false; }
+  try { task(event); return true; } catch (e) { say(`${job.repo}: job ${job.job}: task event ended not written: ${message(e)}`, 'error'); return false; }
 }
 
 // The path of name in the worker's .cedarloom folder, or null without one: a link in the folder's place would send the copy elsewhere on
@@ -112,11 +116,11 @@ function copied(job: Job, file: string, kind: string, step: string) {
 }
 
 // The worker's result file as an artifact of step, where its worktree holds one. A refused file is logged, not the run's end.
-function result(job: Job, step: string) {
+function result(job: Job, step: string, say: Say) {
   try {
     const file = own(job, 'result.json');
     if (file) copied(job, file, 'result', step);
-  } catch (e) { log(`${job.repo}: job ${job.job}: result file not recorded: ${message(e)}`, 'warn'); }
+  } catch (e) { say(`${job.repo}: job ${job.job}: result file not recorded: ${message(e)}`, 'warn'); }
 }
 
 // Why verdict v does not hold, or null: its rule must be one of rules, the hashes of the gates of the job's risk level and those above
@@ -160,7 +164,7 @@ function gatesOf(repo: string, worktree: string) {
 // the worker's: the journal copies it as an artifact first, and each line of that copy written since the job started is checked against
 // the gates the config loader resolves in the worktree, which a project config may only tighten, and the job's head before it is
 // recorded; a line that fails is logged and left out. These checks catch a stale or mistaken line, not a worker that writes one itself.
-function verdicts(job: Job, step: string) {
+function verdicts(job: Job, step: string, say: Say) {
   try {
     const file = own(job, 'verdicts.jsonl');
     const copy = file && copied(job, file, 'verdicts', step);
@@ -176,16 +180,16 @@ function verdicts(job: Job, step: string) {
     for (const [i, line] of readFileSync(copy.artifactPath, 'utf8').split('\n').entries()) {
       if (!line.trim()) continue;
       const stop = ++read > MAX_LINES ? `${MAX_LINES} lines` : Date.now() > until ? `${VERDICTS_MS / 1000} seconds` : null;
-      if (stop) { log(`${job.repo}: job ${job.job}: verdicts from line ${i + 1} on not recorded: past ${stop}`, 'warn'); break; }
+      if (stop) { say(`${job.repo}: job ${job.job}: verdicts from line ${i + 1} on not recorded: past ${stop}`, 'warn'); break; }
       const v = parseVerdict(line);
       // A line of an earlier job in the same worktree is not this job's.
       if (typeof v !== 'string' && Date.parse(v.at) < since) continue;
-      if (++checked > MAX_VERDICTS) { log(`${job.repo}: job ${job.job}: verdicts from line ${i + 1} on not recorded: past ${MAX_VERDICTS} verdicts`, 'warn'); break; }
+      if (++checked > MAX_VERDICTS) { say(`${job.repo}: job ${job.job}: verdicts from line ${i + 1} on not recorded: past ${MAX_VERDICTS} verdicts`, 'warn'); break; }
       const why = typeof v === 'string' ? v : unbound(git, head, rules, v, asked);
-      if (why !== null || typeof v === 'string') { log(`${job.repo}: job ${job.job}: verdict on line ${i + 1} not recorded: ${why}`, 'warn'); continue; }
+      if (why !== null || typeof v === 'string') { say(`${job.repo}: job ${job.job}: verdict on line ${i + 1} not recorded: ${why}`, 'warn'); continue; }
       try {
         appendEvent(job.job, { event: 'verdict.recorded', step, reviewer: v.reviewer, verdict: v.verdict, treeSha: v.treeSha, baseSha: v.baseSha, ruleHash: v.ruleHash, ...(v.findings ? { findings: v.findings } : {}), artifactId: copy.event.id });
-      } catch (e) { log(`${job.repo}: job ${job.job}: verdict on line ${i + 1} not recorded: ${message(e)}`, 'warn'); }
+      } catch (e) { say(`${job.repo}: job ${job.job}: verdict on line ${i + 1} not recorded: ${message(e)}`, 'warn'); }
     }
-  } catch (e) { log(`${job.repo}: job ${job.job}: verdicts not recorded: ${message(e)}`, 'warn'); }
+  } catch (e) { say(`${job.repo}: job ${job.job}: verdicts not recorded: ${message(e)}`, 'warn'); }
 }
