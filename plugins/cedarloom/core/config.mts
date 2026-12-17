@@ -39,15 +39,12 @@ import { LEVELS, type LogLevel } from '../watcher/log.mts';
 import { HOURS, MERGE_HOURS } from '../watcher/grade.mts';
 import { HOST_OPEN, limitsOf, OWNER_ASK, ownerAskOf, PRIORITY, sessionOf, SHARED, type Limits, type OwnerAsk, type Priority, type Watch as Watched } from '../watcher/order.mts';
 import { SIZES } from '../skills/workflow/scripts/text-kinds.mts';
-import { FLOW, FLOW_RANGES, GATE_FIELDS, looser, MAX_STEPS, POINT_NAMES, POINTS, RECHECKS, RISKS, POINT_STEP_KINDS, BUILTIN_TEMPLATES, type Conflict, type Flow, type PointLayer, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
+import { FLOW, FLOW_RANGES, GATE_FIELDS, looser, MAX_STEPS, MODEL_ROLES, MONITOR_ROLES, POINT_NAMES, POINTS, RECHECKS, RISKS, POINT_STEP_KINDS, BUILTIN_TEMPLATES, type Conflict, type Flow, type PointLayer, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
 import { configHome, userFolder } from './state.mts';
 
 // A role's grade, weakest first: the grade table maps each to a model and effort per agent.
 export const GRADES = ['fast', 'standard', 'frontier'] as const;
-// The monitor's roles: judge (the rubric scorers of score.mts), improve (the kaizen skill's improvement step) and analyze (the watcher's
-// weekly analysis). Each spends this machine's usage, so only the defaults, the user or the local config set one.
-const MONITOR_ROLES = ['judge', 'improve', 'analyze'] as const;
-const ROLES = ['build', 'review', 'verify', 'light', ...MONITOR_ROLES, 'fableFallback'] as const;
+const ROLES = [...MODEL_ROLES, 'fableFallback'] as const;
 // The roles of one grade or candidate list; review holds a list of reviewers, verify is optional (derives from review when unset),
 // and fableFallback is "wait" or one candidate.
 const LIST_ROLES = ['build', 'light', ...MONITOR_ROLES] as const;

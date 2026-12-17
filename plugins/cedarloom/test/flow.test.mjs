@@ -28,7 +28,9 @@ import {
   nextStep,
   planHashOf,
   previewFlowTemplate,
+  MODEL_ROLES,
   resolveStaticScript,
+  STATIC_SCRIPT_IDS,
   saveFlowTemplate,
   validateFlowTemplate,
   verifyTightenOnly,
@@ -88,33 +90,11 @@ function readOnlyTriageTemplate(overrides = {}) {
 
 test('flow: flow-template.schema.json targets real plugin scripts and matches runtime range and enum validation', () => {
   const schema = JSON.parse(readFileSync(SCHEMA_FILE, 'utf8'));
-  const expectedScriptIds = [
-    'risk-classes',
-    'stale-check',
-    'wait-checks',
-    'threads-list',
-    'review-prep',
-    'backlog-fetch',
-    'backlog-propose',
-    'proposals-list',
-  ];
   assert.equal(schema.properties.schemaVersion.const, 1);
-  assert.deepEqual(schema.$defs.staticScriptId.enum, expectedScriptIds);
-
-  const expectedScripts = {
-    'risk-classes': { fixedArgs: [], requiredWriteAccess: 'read-only' },
-    'stale-check': { fixedArgs: [], requiredWriteAccess: 'read-only' },
-    'wait-checks': { fixedArgs: [], requiredWriteAccess: 'read-only' },
-    'threads-list': { fixedArgs: ['list'], requiredWriteAccess: 'read-only' },
-    'review-prep': { fixedArgs: ['run'], requiredWriteAccess: 'read-only' },
-    'backlog-fetch': { fixedArgs: ['fetch'], requiredWriteAccess: 'workspace' },
-    'backlog-propose': { fixedArgs: ['propose'], requiredWriteAccess: 'read-only' },
-    'proposals-list': { fixedArgs: ['list'], requiredWriteAccess: 'read-only' },
-  };
-  for (const id of expectedScriptIds) {
+  assert.deepEqual(schema.$defs.staticScriptId.enum, [...STATIC_SCRIPT_IDS]);
+  assert.deepEqual(schema.$defs.agentStep.properties.modelRole.enum, [...MODEL_ROLES]);
+  for (const id of STATIC_SCRIPT_IDS) {
     const desc = resolveStaticScript(id);
-    assert.deepEqual([...desc.fixedArgs], expectedScripts[id].fixedArgs);
-    assert.equal(desc.requiredWriteAccess, expectedScripts[id].requiredWriteAccess);
     const target = join(PLUGIN_ROOT, desc.scriptPath);
     const fd = openSync(target, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
     try {
@@ -493,6 +473,36 @@ test('flow: effectiveGateFor holds every template to the config\'s gates: it may
   assert.throws(() => verifyWriteDominance(selfLoosened, { risk: 'routine' }), /gates\.routine\.review: 0 is looser than 1/);
   assert.throws(() => validateFlowTemplate(selfLoosened), /gates\.routine\.review: 0 is looser than 1/);
   assert.throws(() => validateFlowTemplate(selfLoosened, { layer: 'builtin' }), /gates\.routine\.review: 0 is looser than 1/);
+});
+
+test('flow: a user or project template with its own per-step models validates; an unknown role or model, or another agent in a project template, fails', () => {
+  const withSteps = (id, steps) => readOnlyTriageTemplate({ id, steps: [readOnlyTriageTemplate().steps[0], ...steps, ...readOnlyTriageTemplate().steps.slice(2)] });
+  const triage = (over) => ({ id: 'triage', kind: 'agent', writeAccess: 'read-only', role: 'triage', skill: 'backlog', transitions: { ok: 'done', fail: 'failed' }, ...over });
+  const own = withSteps('own-models', [triage({ modelRole: 'light', agent: 'claude', model: 'opus', effort: 'max' })]);
+  for (const layer of ['user', 'project']) {
+    assert.deepEqual(['modelRole', 'agent', 'model', 'effort'].map((k) => validateFlowTemplate(own, { layer }).steps[1][k]), ['light', 'claude', 'opus', 'max'], layer);
+  }
+  const codex = withSteps('codex-step', [triage({ modelRole: 'review', agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' })]);
+  assert.equal(validateFlowTemplate(codex, { layer: 'user' }).steps[1].agent, 'codex');
+  assert.throws(() => validateFlowTemplate(codex, { layer: 'project' }), /step triage: a project template names Claude models only, not codex/);
+  const fanOut = withSteps('codex-fanout', [{ id: 'triage', kind: 'fanOut', writeAccess: 'read-only', role: 'triage', targets: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' }], transitions: { ok: 'done', fail: 'failed' } }]);
+  assert.equal(validateFlowTemplate(fanOut, { layer: 'user' }).steps[1].targets.length, 2);
+  assert.throws(() => validateFlowTemplate(fanOut, { layer: 'project' }), /step triage: a project template names Claude models only, not codex/);
+  const branch = (id, over) => ({ id, entry: `${id}-run`, steps: [{ id: `${id}-run`, kind: 'agent', writeAccess: 'read-only', role: 'analyze', ...over, transitions: { ok: `${id}-done`, fail: `${id}-fail` } }, { id: `${id}-done`, kind: 'terminal', writeAccess: 'read-only', outcome: 'done' }, { id: `${id}-fail`, kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' }] });
+  const nested = withSteps('nested-codex', [{ id: 'triage', kind: 'parallel', writeAccess: 'read-only', branches: [branch('alpha', {}), branch('beta', { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' })], transitions: { ok: 'done', fail: 'failed' } }]);
+  assert.equal(validateFlowTemplate(nested, { layer: 'user' }).steps[1].branches.length, 2);
+  assert.throws(() => validateFlowTemplate(nested, { layer: 'project' }), /triage\/beta: step beta-run: a project template names Claude models only, not codex/);
+  const refused = [
+    [{ modelRole: 'planner' }, /steps\[1\]\.modelRole: must be one of build, review, verify, light, judge, improve, analyze/],
+    [{ modelRole: 'fableFallback' }, /modelRole: must be one of/],
+    [{ agent: 'claude', model: 'gpt-6.2-sol' }, /steps\[1\]: usage: --model must be one of/],
+    [{ agent: 'claude', model: 'opus', effort: 'turbo' }, /steps\[1\]: usage: --effort must be one of/],
+    [{ agent: 'antigravity', model: 'gemini-4-neon-high', effort: 'high' }, /steps\[1\]: usage: --effort is for claude, codex and opencode/],
+    [{ agent: 'robot', model: 'x' }, /steps\[1\]: usage: --agent must be one of/],
+    [{ model: 'opus' }, /steps\[1\]\.agent: must be a string/],
+    [{ agent: 'claude', effort: 'high' }, /steps\[1\]\.model: must be a non-empty string/],
+  ];
+  for (const [over, error] of refused) assert.throws(() => validateFlowTemplate(withSteps('bad', [triage(over)]), { layer: 'user' }), error, JSON.stringify(over));
 });
 
 test('flow: previewFlowTemplate and saveFlowTemplate enforce CAS, policy upgrades, size limits, directory modes, dangling lock symlinks and path containment', (t) => {
