@@ -404,6 +404,30 @@
           "additionalProperties": false,
           "patternProperties": { "^//": {} },
           "properties": {
+            "ready": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": { "^//": {} },
+              "properties": {
+                "before": {
+                  "type": "array",
+                  "maxItems": 5,
+                  "items": {
+                    "title": "{ ext }",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "patternProperties": { "^//": {} },
+                    "required": ["ext"],
+                    "properties": {
+                      "ext": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]/(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$", "description": "An approved extension's check, <extension id>/<check>, that names ready.before among its points. An extension you have not approved holds the start." }
+                    }
+                  },
+                  "description": "Checks the watcher runs before it starts a ready issue's worker, after those of your user and local config, each with 30 seconds, without tokens. Each reads the issue as JSON and prints { \"pass\", \"text\" }. The first step that does not pass, crashes or runs out of time holds the start, naming the step; the issue stays ready and its steps run again at the next read. A project config takes no run step here: a cloned repository must not choose a command the watcher runs on this machine.",
+                  "examples": [[{ "ext": "release-freeze/freeze" }]]
+                }
+              },
+              "description": "The ready step's points."
+            },
             "gate": {
               "type": "object",
               "additionalProperties": false,
@@ -462,12 +486,117 @@
                   },
                   "description": "How the watcher finishes a pull request whose merge with the default branch conflicts only in generated files (lockfiles, *.generated.* files, screenshots), without a worker: it takes the default branch's side of each, runs the steps and the gate in the repository's dev container, each stopped after 30 minutes, and pushes the merge. Without it, or without a dev container config on the default branch, a worker resolves the conflict.",
                   "examples": [{ "steps": [{ "container": "pnpm install --lockfile-only" }], "gate": { "container": "pnpm test" } }]
+                },
+                "redCi": {
+                  "type": "array",
+                  "maxItems": 5,
+                  "items": {
+                    "title": "{ ext }",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "patternProperties": { "^//": {} },
+                    "required": ["ext"],
+                    "properties": {
+                      "ext": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]/(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$", "description": "An approved extension's check, <extension id>/<check>, that names followUp.redCi among its points. An extension you have not approved adds no context." }
+                    }
+                  },
+                  "description": "Checks the watcher runs before it starts a follow-up on failed checks, after those of your user and local config, each with 30 seconds, without tokens. Each reads the pull request, its failed checks and their failed steps' last lines as JSON and prints { \"pass\", \"text\" }; the text of each that passes goes to the follow-up's brief. A step that does not pass is logged and the follow-up starts all the same. A project config takes no run step here: a cloned repository must not choose a command the watcher runs on this machine.",
+                  "examples": [[{ "ext": "flaky-tests/known" }]]
                 }
               },
               "description": "The follow-up step's points."
+            },
+            "merge": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": { "^//": {} },
+              "properties": {
+                "before": {
+                  "type": "array",
+                  "maxItems": 5,
+                  "items": {
+                    "title": "{ ext, bypass }",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "patternProperties": { "^//": {} },
+                    "required": ["ext"],
+                    "properties": {
+                      "ext": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]/(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$", "description": "An approved extension's check, <extension id>/<check>, that names merge.before among its points. An extension you have not approved holds the merge." },
+                      "bypass": { "enum": ["hold", "merge"], "default": "hold", "description": "At ownerAsk bypass: hold keeps the pull request open on this step's hold, with one comment per head; merge merges past it and names the step." }
+                    }
+                  },
+                  "description": "Checks the watcher runs after its built-in merge checks and before the merge, after those of your user and local config, each with 30 seconds, without tokens. A step that fails, crashes or runs out of time holds the merge: the pull request goes to you, naming the step. A verdict holds for its head's tree, the base's tip and the steps; any change runs the steps again. A project config takes no run step here: a cloned repository must not choose a command the watcher runs on this machine.",
+                  "examples": [[{ "ext": "license-check/licenses" }]]
+                }
+              },
+              "description": "The merge step's points."
+            },
+            "review": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": { "^//": {} },
+              "properties": {
+                "before": {
+                  "type": "array",
+                  "maxItems": 5,
+                  "items": {
+                    "title": "{ run } or { ext }",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "patternProperties": { "^//": {} },
+                    "oneOf": [{ "required": ["run"] }, { "required": ["ext"] }],
+                    "properties": {
+                      "run": { "type": "array", "minItems": 1, "prefixItems": [{ "type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$" }], "items": { "type": "string" }, "description": "The program's name, which is looked up on PATH, then its arguments. No shell runs it." },
+                      "ext": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]/(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$", "description": "An approved extension's check, <extension id>/<check>, that names this point among its points." }
+                    }
+                  },
+                  "description": "Checks the workflow's review.mts before runs before the reviewers, after those of your user and local config, each without tokens and stopped after 5 minutes. Each reads the review as JSON on stdin and prints { \"pass\", \"text\" }; its text goes to the reviewers as context. A step that does not pass is a warning, and stops the review of a critical change."
+                },
+                "findings": {
+                  "type": "array",
+                  "maxItems": 5,
+                  "items": {
+                    "title": "{ run } or { ext }",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "patternProperties": { "^//": {} },
+                    "oneOf": [{ "required": ["run"] }, { "required": ["ext"] }],
+                    "properties": {
+                      "run": { "type": "array", "minItems": 1, "prefixItems": [{ "type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$" }], "items": { "type": "string" }, "description": "The program's name, which is looked up on PATH, then its arguments. No shell runs it." },
+                      "ext": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]/(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$", "description": "An approved extension's check, <extension id>/<check>, that names this point among its points." }
+                    }
+                  },
+                  "description": "Checks the workflow's review.mts findings runs after the reviewers on their reviews, after those of your user and local config. Each prints { \"pass\", \"text\", \"raise\": [{ \"id\", \"severity\", \"why\" }] }: a raise takes a finding to at least Important or Blocking and never lowers one. A step that does not pass is a warning, and fails the call for a critical change."
+                }
+              },
+              "description": "The review step's points."
+            },
+            "pr": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": { "^//": {} },
+              "properties": {
+                "before": {
+                  "type": "array",
+                  "maxItems": 5,
+                  "items": {
+                    "title": "{ run } or { ext }",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "patternProperties": { "^//": {} },
+                    "oneOf": [{ "required": ["run"] }, { "required": ["ext"] }],
+                    "properties": {
+                      "run": { "type": "array", "minItems": 1, "prefixItems": [{ "type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$" }], "items": { "type": "string" }, "description": "The program's name, which is looked up on PATH, then its arguments. No shell runs it." },
+                      "ext": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]/(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$", "description": "An approved extension's check, <extension id>/<check>, that names this point among its points." }
+                    }
+                  },
+                  "description": "Checks the workflow's gate.mts runs after the gate passed, on the committed head, after those of your user and local config, each without tokens and stopped after 5 minutes. Each reads the branch as JSON on stdin and prints { \"pass\", \"text\" }. A step that does not pass fails the gate, so the session opens no pull request."
+                }
+              },
+              "description": "The pull request step's points."
             }
           },
-          "description": "Checks at the flow's hook points: gate.before before the gate, followUp.conflict for a conflict in generated files only. Steps here add to those of your user and local config; this file sets no other point."
+          "description": "Checks at the flow's hook points: ready.before before a ready issue's worker starts, gate.before before the gate, followUp.redCi before a follow-up on failed checks, followUp.conflict for a conflict in generated files only, merge.before before the watcher's merge, review.before and review.findings around the reviews, pr.before before the pull request. Steps here add to those of your user and local config; this file sets no other point."
         }
       },
       "description": "The review gates per risk class, the follow-up cap and the steps at the hook points. This file may only tighten the gates against your user and local config: a looser value refuses the file on that machine.",

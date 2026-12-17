@@ -123,12 +123,12 @@ test('config: a candidate whose model its agent does not list is refused, and on
   // No agy on the PATH: the list cannot be read.
   assert.deepEqual(resolveConfig(unlisted).models.build.candidates, [candidate('antigravity', 'gemini-y')]);
   // A grade row of an agent in agents is checked the same way.
-  const rows = (frontier) => ({ frontier: { model: frontier }, standard: { model: 'gemini-x-high' }, fast: { model: 'gemini-x-high' } });
+  const rows = (frontier) => ({ frontier: [{ model: frontier }], standard: [{ model: 'gemini-x-high' }], fast: [{ model: 'gemini-x-high' }] });
   const graded = (frontier) => setup({ user: { agents: ['claude', 'antigravity'], grades: { antigravity: rows(frontier) } } });
   const listedRow = graded('gemini-x-high');
   assert.equal(resolveConfig({ ...listedRow, env: { ...listedRow.env, PATH: bin }, listAgents: true }).models.build.candidates[1].model, 'gemini-x-high');
   const unlistedRow = graded('gemini-z-high');
-  assert.throws(() => resolveConfig({ ...unlistedRow, env: { ...unlistedRow.env, PATH: bin }, listAgents: true }), /grades\.antigravity\.frontier\.model: Antigravity lists no model gemini-z-high/);
+  assert.throws(() => resolveConfig({ ...unlistedRow, env: { ...unlistedRow.env, PATH: bin }, listAgents: true }), /grades\.antigravity\.frontier\[0\]\.model: Antigravity lists no model gemini-z-high/);
 });
 
 test('config: reviewers: the user list replaces the default in its order, repo layers add each reviewer once, and the verifier is never lowered', () => {
@@ -222,6 +222,19 @@ test('config: reviewer room: on equal room a graded review goes to the other ven
   assert.equal(picked('frontier', { claude: 40, codex: 40, antigravity: 40 }), 'codex gpt-6.2-sol');
 });
 
+test('config: reviewer room: an Antigravity session reviews on the frontier model of its agy usage group with more room', () => {
+  const { models, grades } = resolveConfig(setup({ user: { agents: ['claude', 'antigravity'] } }));
+  const window = (pct) => ({ pct, resetsAt: null });
+  const account = (agent, five, models) => ({ agent, id: agent, active: true, disabled: false, status: 'ok', age: 0, five, seven: null, models });
+  // Gemini's 5-hour window is spent, Claude and GPT models' has 90 left, and the Claude Code account 40.
+  const read = (agents) => agents.map((agent) => ({ agent, reader: 'test', state: 'read', accounts: [agent === 'claude' ? account('claude', window(60), {}) : account('antigravity', null, { 'gemini-4-neon-high': { five: window(100), seven: null }, 'claude-opus-5-5-high': { five: window(10), seven: null } })] }));
+  assert.equal(pickReviewer(models.review[0], 'antigravity', grades, read).model, 'claude-opus-5-5-high');
+  // A Claude session does not switch to Antigravity's Claude bucket on equal room (same model vendor), only when it has more room.
+  const tied = (agents) => agents.map((agent) => ({ agent, reader: 'test', state: 'read', accounts: [agent === 'claude' ? account('claude', window(60), {}) : account('antigravity', null, { 'gemini-4-neon-high': { five: window(70), seven: null }, 'claude-opus-5-5-high': { five: window(60), seven: null } })] }));
+  assert.equal(pickReviewer(models.review[0], 'claude', grades, tied).agent, 'claude');
+  assert.deepEqual([pickReviewer(models.review[0], 'claude', grades, read).agent, pickReviewer(models.review[0], 'claude', grades, read).model], ['antigravity', 'claude-opus-5-5-high']);
+});
+
 test('config: reviewer order: a candidate list keeps its order whatever the room', () => {
   assert.equal(picked([[candidate('claude', 'opus', 'high'), candidate('codex', 'gpt-x', 'high')]], { claude: 5, codex: 90, antigravity: 90 }), 'claude opus');
 });
@@ -279,6 +292,7 @@ test('config: a file is refused for a key outside the model roles, a value off t
     [{ user: { grades: { claude: { fast: { model: 'haiku', effort: 'low' } } } } }, /grades\.claude\.fast\.effort: must be one of medium, high, xhigh, max/],
     [{ user: { grades: { codex: { top: { model: 'gpt-x', effort: 'high' } } } } }, /grades\.codex\.top: unknown key, expected one of fast, standard, frontier/],
     [{ user: { grades: { codex: { fast: { agent: 'claude', model: 'gpt-x', effort: 'high' } } } } }, /grades\.codex\.fast\.agent: unknown key/],
+    [{ user: { grades: { antigravity: { fast: { model: 'gemini-x-high' } } } } }, /grades\.antigravity\.fast: must be a non-empty list of models \{ model \}/],
     [{ user: { agents: ['codex'] } }, /agents: must be a list of agents from claude, codex, antigravity, opencode, each once, claude among them/],
     [{ user: { agents: ['claude', 'claude'] } }, /agents: must be a list of agents/],
     [{ project: { agents: ['claude'] } }, /cedarloom\.json: agents: user-only, set it in the user config/],
@@ -702,7 +716,7 @@ test('config: the hook names each role\'s grade row or first candidate on its ag
         review: [[candidate('opencode', 'anthropic/claude-x', 'high'), candidate('codex', 'gpt-x', 'medium'), candidate('claude', 'opus', 'high')]],
       },
       // A grade's row on the session's agent, though the grades run on Claude alone here.
-      grades: { codex: { standard: { model: 'gpt-y', effort: 'xhigh' } }, antigravity: { standard: { model: 'gemini-y-medium' } } },
+      grades: { codex: { standard: { model: 'gpt-y', effort: 'xhigh' } }, antigravity: { standard: [{ model: 'gemini-y-medium' }] } },
     },
   });
   // No agy or codex on the PATH: their lists cannot be read.
@@ -1044,17 +1058,23 @@ test('config: gate.before steps from every layer in order, each with its layer; 
   const { points } = resolveConfig(at).flow;
   assert.deepEqual(points.gate.before, [{ run: ['oxlint'], files: ['*.mts'], layer: 'user' }, { run: ['prettier', '--write'], layer: 'local' }, { run: ['knip'], layer: 'project' }]);
   assert.deepEqual(points.followUp.conflict, { steps: [{ container: 'pnpm install --lockfile-only' }], gate: { container: 'pnpm test' }, layer: 'project' });
-  assert.deepEqual(resolveConfig(setup({})).flow.points, { gate: { before: [] }, followUp: { conflict: null } });
+  const merge = resolveConfig(setup({ user: { flow: { points: { merge: { before: [{ run: ['licenses', '--all'], bypass: 'merge' }] } } } }, project: { flow: { points: { merge: { before: [{ ext: 'acme/check' }] } } } } })).flow.points.merge.before;
+  assert.deepEqual(merge, [{ run: ['licenses', '--all'], layer: 'user', bypass: 'merge' }, { ext: 'acme/check', layer: 'project', bypass: 'hold' }]);
+  const review = resolveConfig(setup({ user: { flow: { points: { review: { findings: [{ ext: 'acme/hazards' }] } } } }, project: { flow: { points: { review: { before: [{ run: ['ticket-context'] }], findings: [{ run: ['auth-hazards', '--strict'] }] } } } } })).flow.points.review;
+  assert.deepEqual(review, { before: [{ run: ['ticket-context'], layer: 'project' }], findings: [{ ext: 'acme/hazards', layer: 'user' }, { run: ['auth-hazards', '--strict'], layer: 'project' }] });
+  assert.deepEqual(resolveConfig(setup({})).flow.points, { ready: { before: [] }, gate: { before: [] }, followUp: { conflict: null, redCi: [] }, merge: { before: [] }, review: { before: [], findings: [] }, pr: { before: [] } });
   const run = spawnSync(process.execPath, [script, at.project], { encoding: 'utf8', env: { ...process.env, ...at.env } });
   assert.equal(run.status, 0, run.stderr);
   assert.ok(run.stdout.includes('flow.points.gate.before: run oxlint on *.mts (user); run prettier --write (local); run knip (project)'), run.stdout);
   assert.ok(run.stdout.includes('flow.points.followUp.conflict: container pnpm install --lockfile-only (project); gate container pnpm test (project)'), run.stdout);
-  assert.ok(run.stdout.includes('flow.points.merge.before: not run in this version'), run.stdout);
+  assert.ok(run.stdout.includes('flow.points.merge.before: none'), run.stdout);
   for (const [files, message] of [
     [{ user: { flow: { points: { followUp: { conflict: { steps: [{ container: 'make' }], gate: { container: 'make test' } } } } } } }, /flow\.points\.followUp\.conflict\.steps\[0\]\.container: followUp\.conflict takes no container step from the user config/],
     [{ user: { flow: { points: { gate: { before: [{ run: ['a'] }, { run: ['b'] }, { run: ['c'] }, { run: ['d'] }, { run: ['e'] }, { run: ['f'] }] } } } } }, /flow\.points\.gate\.before: must be a list of at most 5 steps/],
     [{ user: { flow: { points: { gate: { before: [{ container: 'make' }] } } } } }, /flow\.points\.gate\.before\[0\]\.container: gate\.before takes no container step from the user config/],
-    [{ user: { flow: { points: { merge: { before: [{ run: ['check'] }] } } } } }, /flow\.points\.merge\.before: this version runs no step at merge\.before/],
+    [{ user: { flow: { points: { merge: { before: [{ run: ['check'], bypass: 'skip' }] } } } } }, /flow\.points\.merge\.before\[0\]\.bypass: must be one of hold, merge/],
+    [{ user: { flow: { points: { merge: { before: [{ run: ['check'], files: ['*.mts'] }] } } } } }, /flow\.points\.merge\.before\[0\]\.files: unknown key/],
+    [{ project: { flow: { points: { merge: { before: [{ container: 'make' }] } } } } }, /flow\.points\.merge\.before\[0\]\.container: merge\.before takes no container step from the project config/],
     [{ project: { flow: { points: { followUp: { conflict: { steps: [{ container: 'make' }] } } } } } }, /flow\.points\.followUp\.conflict\.gate: must be a container step/],
     [{ project: { beforeGate: [{ run: ['oxlint'] }] } }, null],
   ]) {
@@ -1064,19 +1084,17 @@ test('config: gate.before steps from every layer in order, each with its layer; 
   }
 });
 
-test('config: newer points: a project config ignores an unknown step, point or ext step at a point not run; elsewhere they refuse the file', () => {
+test('config: newer points: a project config ignores an unknown step or point; elsewhere they refuse the file', () => {
   for (const [points, ignored] of [
     [{ gate: { after: [{ run: ['echo'] }] } }, ['flow.points.gate.after']],
     [{ future: { before: [] } }, ['flow.points.future']],
     [{ future: true }, ['flow.points.future']],
-    [{ merge: { before: [{ ext: 'acme/check' }] } }, ['flow.points.merge.before']],
   ]) {
     const config = resolveConfig(setup({ project: { flow: { points } } }));
     assert.deepEqual([config.ignored, config.flow.points.gate.before], [ignored, []], JSON.stringify(points));
   }
   for (const [files, message] of [
     [{ project: { flow: { points: { merge: { before: [{ ext: 'Acme' }] } } } } }, /flow\.points\.merge\.before\[0\]\.ext: must be an approved extension's check/],
-    [{ user: { flow: { points: { merge: { before: [{ ext: 'acme/check' }] } } } } }, /flow\.points\.merge\.before: this version runs no step at merge\.before/],
     [{ user: { flow: { points: { gate: { after: [{ run: ['echo'] }] } } } } }, /flow\.points\.gate\.after: unknown key/],
     [{ user: { flow: { points: { future: true } } } }, /flow\.points\.future: unknown key/],
   ]) assert.throws(() => resolveConfig(setup(files)), message, JSON.stringify(files));
@@ -1090,8 +1108,7 @@ test('config: no project run at watcher points: a project run step at a point th
     const files = { project: { flow: { points: { [step]: { [name]: value } } } } };
     assert.throws(() => resolveConfig(setup(files)), (e) => e.file === 'project' && new RegExp(`${at}\\.run: ${point.replace('.', '\\.')} takes no run step from the project config; a cloned repository must not choose a command the watcher runs on this machine`).test(e.message), point);
   }
-  // A project container step at a point this version does not run yet is a newer version's: ignored, never run.
-  assert.deepEqual(resolveConfig(setup({ project: { flow: { points: { merge: { before: [{ container: 'make check' }] } } } } })).ignored, ['flow.points.merge.before']);
+  assert.throws(() => resolveConfig(setup({ project: { flow: { points: { ready: { before: [{ container: 'make check' }] } } } } })), /flow\.points\.ready\.before\[0\]\.container: ready\.before takes no container step from the project config/);
 });
 
 test('config: known models and efforts per agent print in config show --json and config schema --json', () => {
@@ -1109,7 +1126,7 @@ test('config: known models and efforts per agent print in config show --json and
     assert.deepEqual(table.codex.models, ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol']);
     assert.deepEqual(table.codex.efforts, ['medium', 'high', 'xhigh']);
     assert.equal(typeof table.codex.modelPattern, 'string');
-    assert.deepEqual(table.antigravity.models, ['gemini-4-hydrogen-medium', 'gemini-4-hydrogen-high', 'gemini-4-neon-high']);
+    assert.deepEqual(table.antigravity.models, ['gemini-4-hydrogen-medium', 'gemini-4-hydrogen-high', 'claude-sonnet-5-5-high', 'gemini-4-neon-high', 'claude-opus-5-5-high']);
     assert.deepEqual(table.antigravity.efforts, []);
     const agyModel = new RegExp(table.antigravity.modelPattern);
     assert.equal(agyModel.test('gemini-4-neon-high'), true);

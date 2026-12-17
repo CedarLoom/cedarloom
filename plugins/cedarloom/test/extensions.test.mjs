@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { devNull, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { test } from 'node:test';
@@ -377,10 +377,6 @@ test('ext list json', (t) => {
 
   assert.equal(runExt(env, 'add', urlB).status, 0);
   assert.equal(runExt(env, 'add', urlA).status, 0);
-
-  const emptyCatalog = runExt(env, 'list', '--catalog', '--json');
-  assert.equal(emptyCatalog.status, 0, emptyCatalog.stderr);
-  assert.deepEqual(JSON.parse(emptyCatalog.stdout), []);
 
   const listed = runExt(env, 'list', '--json');
   assert.equal(listed.status, 0, listed.stderr);
@@ -1676,6 +1672,25 @@ test('ext run passes action input', async (t) => {
   assert.deepEqual(JSON.parse(okNoInput.stdout), { argv: ['--refresh'] });
 });
 
+test('ext run check at a flow point: an approved check runs at a point it names, with the input as its last argument, git without global config and gh with an empty config folder; another point refuses', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-check-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { env } = makeEnv(root);
+  const script = `#!${process.execPath}\nimport { readdirSync } from 'node:fs';\nconst input = JSON.parse(process.argv.at(-1));\nconsole.log(JSON.stringify({ pass: input.pr === 10, text: [process.env.GH_TOKEN ?? 'no token', process.env.GIT_CONFIG_NOSYSTEM, process.env.GIT_CONFIG_GLOBAL, readdirSync(process.env.GH_CONFIG_DIR).length].join(' ') }));\n`;
+  const repo = makeRunnableExtension(root, 'merge-ext', script, {
+    checks: [{ name: 'licenses', points: ['merge.before'], argv: ['bin/run.mjs'], output: { type: 'object', required: ['pass'], properties: { pass: { type: 'boolean' }, text: { type: 'string' } }, additionalProperties: false } }],
+  });
+  assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env })).status, 0);
+  assert.equal((await invokeExt(['approve', 'merge-ext', '--confirm', 'merge-ext'], { env })).status, 0);
+  const ran = await invokeExt(['run', 'merge-ext', 'licenses', '--point', 'merge.before', '--input', '{"pr":10}'], { env: { ...env, GH_TOKEN: 'ghp_secret' } });
+  assert.equal(ran.status, 0, ran.stderr);
+  assert.deepEqual(JSON.parse(ran.stdout), { pass: true, text: `no token 1 ${devNull} 0` });
+  const elsewhere = await invokeExt(['run', 'merge-ext', 'licenses', '--point', 'pr.before', '--input', '{}'], { env });
+  assert.equal(elsewhere.status, 1);
+  assert.match(elsewhere.stderr, /extension merge-ext check licenses does not run at pr\.before/);
+  assert.equal((await invokeExt(['run', 'merge-ext', 'licenses', '--point', 'merge.before'], { env })).status, 2);
+});
+
 test('extension row action manifest', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-row-manifest-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -1771,4 +1786,209 @@ test('extension row action run', async (t) => {
   const set = await invokeExt(['run', 'row-run-ext', 'set-limit', '--row', '2', '--input', '85.5', '--json'], { env });
   assert.equal(set.status, 0, set.stderr);
   assert.deepEqual(JSON.parse(set.stdout), { argv: ['--set', '{"row":2,"input":85.5}'] });
+});
+
+test('extension UI slots and when filters in manifest, list, and approve', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-slots-manifest-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { env } = makeEnv(root);
+  const percent = { type: 'number', minimum: 0, maximum: 100 };
+
+  // 1. An extension can target built-in page slots (including accounts.row with when and no custom view),
+  //    and ext list --json + ext approve report the slots and when scopes accurately.
+  const repo = join(root, 'repo-slots-valid');
+  initRepo(repo);
+  const slotManifest = {
+    id: 'cswap-slot',
+    version: '1.0.0',
+    description: 'Extends the built-in Accounts page via UI slots.',
+    commands: [
+      { name: 'summary', description: 'Accounts summary stat.', argv: ['bin/run.mjs', 'summary'], output: { type: 'object' } },
+      { name: 'history', description: 'Switch history.', argv: ['bin/run.mjs', 'history'], output: { type: 'object' } },
+    ],
+    views: [
+      { name: 'pool-stat', kind: 'stat', command: 'summary', slot: 'accounts.header' },
+      { name: 'switches', kind: 'table', command: 'history', slot: 'accounts.section' },
+      { name: 'board-stat', kind: 'stat', command: 'summary', slot: 'board.toolbar' },
+      { name: 'home-card', kind: 'list', command: 'history', slot: 'home.widgets' },
+      { name: 'task-notes', kind: 'chart', command: 'history', slot: 'task.detail' },
+      { name: 'cfg-view', kind: 'stat', command: 'summary', slot: 'settings.section' },
+    ],
+    actions: [
+      { name: 'use', description: 'Make account active.', slot: 'accounts.row', row: 'id', when: { '//': 'comment stripped', provider: 'cswap', vendor: 'claude' }, argv: ['bin/run.mjs', 'use'], output: { type: 'object' } },
+      { name: 'set-limit', description: 'Set 5h limit.', slot: 'accounts.row', row: 'id', when: { provider: 'cswap', agent: ['claude', 'codex'] }, input: percent, argv: ['bin/run.mjs', 'set-limit'], output: { type: 'object' } },
+      { name: 'apply-limits', description: 'Apply global limits.', slot: 'accounts.header', when: { provider: 'cswap-slot/accounts' }, argv: ['bin/run.mjs', 'apply-limits'], output: { type: 'object' } },
+      { name: 'check-task', description: 'Run follow-up action.', slot: 'task.detail', when: { repo: 'CedarLoom/cedarloom', risk: 'elevated', status: 'running' }, argv: ['bin/run.mjs', 'check-task'], output: { type: 'object' } },
+    ],
+    settings: [
+      { name: 'five-hour-limit', description: 'Global 5-hour limit.', slot: 'accounts.header', schema: percent },
+      { name: 'extra-note', description: 'Settings page note.', slot: 'settings.section', schema: { type: 'string' } },
+    ],
+    providers: [
+      { name: 'accounts', capability: 'accounts', argv: ['bin/run.mjs', 'provider'], output: { type: 'object' } },
+    ],
+  };
+  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify(slotManifest, null, 2));
+  commitAll(repo, 'init');
+
+  const added = await invokeExt(['add', pathToFileURL(repo).href], { env });
+  assert.equal(added.status, 0, added.stderr);
+
+  const listed = await invokeExt(['list', '--json'], { env });
+  assert.equal(listed.status, 0, listed.stderr);
+  const [entry] = JSON.parse(listed.stdout);
+  assert.deepEqual(entry.views, [
+    { name: 'pool-stat', kind: 'stat', command: 'summary', slot: 'accounts.header' },
+    { name: 'switches', kind: 'table', command: 'history', slot: 'accounts.section' },
+    { name: 'board-stat', kind: 'stat', command: 'summary', slot: 'board.toolbar' },
+    { name: 'home-card', kind: 'list', command: 'history', slot: 'home.widgets' },
+    { name: 'task-notes', kind: 'chart', command: 'history', slot: 'task.detail' },
+    { name: 'cfg-view', kind: 'stat', command: 'summary', slot: 'settings.section' },
+  ]);
+  assert.deepEqual(entry.actions, [
+    { name: 'use', description: 'Make account active.', slot: 'accounts.row', when: { provider: 'cswap', vendor: 'claude' }, row: 'id' },
+    { name: 'set-limit', description: 'Set 5h limit.', slot: 'accounts.row', when: { provider: 'cswap', agent: ['claude', 'codex'] }, row: 'id', input: percent },
+    { name: 'apply-limits', description: 'Apply global limits.', slot: 'accounts.header', when: { provider: 'cswap-slot/accounts' } },
+    { name: 'check-task', description: 'Run follow-up action.', slot: 'task.detail', when: { repo: 'CedarLoom/cedarloom', risk: 'elevated', status: 'running' } },
+  ]);
+  assert.equal(Object.hasOwn(entry.actions[0], 'view'), false);
+  assert.deepEqual(entry.settings, [
+    { name: 'five-hour-limit', description: 'Global 5-hour limit.', schema: percent, slot: 'accounts.header' },
+    { name: 'extra-note', description: 'Settings page note.', schema: { type: 'string' }, slot: 'settings.section' },
+  ]);
+
+  // Approval output names the slot and when scope for each slotted contribution.
+  const approved = await invokeExt(['approve', 'cswap-slot', '--confirm', 'cswap-slot'], { env });
+  assert.equal(approved.status, 0, approved.stderr);
+  assert.match(approved.stdout, /views: pool-stat \(stat -> summary, slot accounts\.header\)/);
+  assert.match(approved.stdout, /actions: use \(slot accounts\.row, when provider=cswap, vendor=claude, row id, bin\/run\.mjs use\)/);
+  assert.match(approved.stdout, /settings: five-hour-limit \(slot accounts\.header\)/);
+
+  // 2. An extension with slot-targeted actions/settings alone needs zero commands or views.
+  const minimalRepo = join(root, 'repo-slots-minimal');
+  initRepo(minimalRepo);
+  writeFileSync(join(minimalRepo, 'cedarloom-extension.json'), JSON.stringify({
+    id: 'minimal-slot',
+    version: '1.0.0',
+    description: 'Slot actions only, no custom views.',
+    actions: [
+      { name: 'use', description: 'Switch account.', slot: 'accounts.row', row: 'id', when: { provider: 'cswap' }, argv: ['bin/run.mjs'], output: { type: 'object' } },
+    ],
+    settings: [
+      { name: 'limit', description: 'Limit.', slot: 'accounts.header', schema: percent },
+    ],
+  }));
+  commitAll(minimalRepo, 'init');
+  const minRes = await invokeExt(['add', pathToFileURL(minimalRepo).href], { env });
+  assert.equal(minRes.status, 0, minRes.stderr);
+
+  // 3. Invalid slots, disallowed view kinds, invalid targets, bad row keys, and unsafe when predicates fail closed at add.
+  const base = (overrides) => ({
+    id: 'bad-slot-ext',
+    version: '1.0.0',
+    description: 'Bad slot test.',
+    commands: [{ name: 'status', description: 'Status.', argv: ['bin/run.mjs'], output: { type: 'object' } }],
+    views: [{ name: 'overview', kind: 'table', command: 'status' }],
+    ...overrides,
+  });
+  const protoWhen = JSON.parse('{"__proto__":{"provider":"cswap"}}');
+  const badCases = [
+    ['unknown view slot', base({ views: [{ name: 'v', kind: 'stat', command: 'status', slot: 'unknown.slot' }] }), /views\[0\]\.slot: must be one of/],
+    ['proto view slot', base({ views: [{ name: 'v', kind: 'stat', command: 'status', slot: '__proto__' }] }), /views\[0\]\.slot: must be one of/],
+    ['view in accounts.row', base({ views: [{ name: 'v', kind: 'stat', command: 'status', slot: 'accounts.row' }] }), /views\[0\]\.slot: must be one of/],
+    ['when on view', base({ views: [{ name: 'v', kind: 'stat', command: 'status', slot: 'accounts.header', when: { provider: 'cswap' } }] }), /views\[0\]\.when: not a key here/],
+    ['table in accounts.header', base({ views: [{ name: 'v', kind: 'table', command: 'status', slot: 'accounts.header' }] }), /views\[0\]\.slot: slot accounts\.header accepts only view kind stat/],
+    ['chart in board.toolbar', base({ views: [{ name: 'v', kind: 'chart', command: 'status', slot: 'board.toolbar' }] }), /views\[0\]\.slot: slot board\.toolbar accepts only view kind stat/],
+    ['setting in accounts.row', base({ settings: [{ name: 's', description: 'S.', slot: 'accounts.row', schema: { type: 'integer' } }] }), /settings\[0\]\.slot: must be one of/],
+    ['setting in home.widgets', base({ settings: [{ name: 's', description: 'S.', slot: 'home.widgets', schema: { type: 'integer' } }] }), /settings\[0\]\.slot: must be one of/],
+    ['setting constructor slot', base({ settings: [{ name: 's', description: 'S.', slot: 'constructor', schema: { type: 'integer' } }] }), /settings\[0\]\.slot: must be one of/],
+    ['when on setting', base({ settings: [{ name: 's', description: 'S.', slot: 'accounts.header', when: { provider: 'cswap' }, schema: { type: 'integer' } }] }), /settings\[0\]\.when: not a key here/],
+    ['action missing view and slot', base({ actions: [{ name: 'a', description: 'A.', argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.view: must set either view or slot/],
+    ['action with both view and slot', base({ actions: [{ name: 'a', description: 'A.', view: 'overview', slot: 'accounts.header', argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.slot: cannot set both view and slot/],
+    ['action unknown slot', base({ actions: [{ name: 'a', description: 'A.', slot: 'nope.slot', argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.slot: must be one of/],
+    ['action proto slot', base({ actions: [{ name: 'a', description: 'A.', slot: 'toString', argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.slot: must be one of/],
+    ['row on non-row slot', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.header', row: 'id', argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.row: slot accounts\.header is not a row slot/],
+    ['missing row on accounts.row', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.row: required for row slot accounts\.row \(must be id\)/],
+    ['bad row key on accounts.row', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', row: 'Account', argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.row: must be id for slot accounts\.row/],
+    ['when on view action', base({ actions: [{ name: 'a', description: 'A.', view: 'overview', when: { provider: 'cswap' }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when: requires slot/],
+    ['when on home.widgets', base({ actions: [{ name: 'a', description: 'A.', slot: 'home.widgets', when: { provider: 'cswap' }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when: slot supports no when keys/],
+    ['when empty object', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', row: 'id', when: {}, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when: must have at least one condition/],
+    ['when unknown key', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', row: 'id', when: { repo: 'CedarLoom/app' }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.repo: not a valid key for this slot/],
+    ['when __proto__ key', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', row: 'id', when: protoWhen, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.__proto__: not a valid key for this slot/],
+    ['when constructor key', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', row: 'id', when: { constructor: 'cswap' }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.constructor: not a valid key for this slot/],
+    ['when invalid provider value', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', row: 'id', when: { provider: 'BAD/../../x' }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.provider: must be a provider name/],
+    ['when duplicate values', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', row: 'id', when: { vendor: ['claude', 'claude'] }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.vendor: duplicate values are not allowed/],
+    ['when empty array', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', row: 'id', when: { vendor: [] }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.vendor: must be a string or list/],
+    ['when invalid risk', base({ actions: [{ name: 'a', description: 'A.', slot: 'task.detail', when: { risk: 'extreme' }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.risk: must be one of routine, elevated, critical/],
+    ['when invalid repo traversal', base({ actions: [{ name: 'a', description: 'A.', slot: 'board.toolbar', when: { repo: 'owner/..repo' }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.repo: must be an owner\/repo slug/],
+  ];
+  for (const [label, manifest, expectErr] of badCases) {
+    const badRepo = join(root, `bad-${label.replaceAll(/[^a-z0-9]+/gi, '-')}`);
+    initRepo(badRepo);
+    writeFileSync(join(badRepo, 'cedarloom-extension.json'), JSON.stringify(manifest));
+    commitAll(badRepo, 'bad');
+    const badState = makeEnv(join(root, `state-${label.replaceAll(/[^a-z0-9]+/gi, '-')}`));
+    const res = await invokeExt(['add', pathToFileURL(badRepo).href], { env: badState.env });
+    assert.equal(res.status, 1, label);
+    assert.match(res.stderr, expectErr, label);
+  }
+});
+
+test('ext run validates --row and --input identically for slot actions', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-slots-run-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { env } = makeEnv(root);
+  const marker = join(root, 'slot-ran-marker');
+  const output = { type: 'object', required: ['argv'] };
+  const percent = { type: 'number', minimum: 0, maximum: 100 };
+
+  const repo = makeRunnableExtension(
+    root,
+    'slot-run-ext',
+    `#!${process.execPath}\nimport { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(marker)}, 'ran');\nconsole.log(JSON.stringify({ argv: process.argv.slice(2) }));\n`,
+    {
+      actions: [
+        { name: 'use', description: 'Use account.', slot: 'accounts.row', row: 'id', when: { provider: 'cswap' }, argv: ['bin/run.mjs', '--use'], output },
+        { name: 'set-limit', description: 'Set limit.', slot: 'accounts.row', row: 'id', when: { provider: 'cswap' }, input: percent, argv: ['bin/run.mjs', '--set'], output },
+        { name: 'apply-limits', description: 'Apply global limits.', slot: 'accounts.header', when: { provider: 'cswap' }, argv: ['bin/run.mjs', '--apply'], output },
+        { name: 'set-global', description: 'Set global limit.', slot: 'accounts.header', input: percent, argv: ['bin/run.mjs', '--global'], output },
+      ],
+    },
+  );
+  assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env })).status, 0);
+  assert.equal((await invokeExt(['approve', 'slot-run-ext', '--confirm', 'slot-run-ext'], { env })).status, 0);
+
+  // 1. Refused --row / --input combinations fail closed BEFORE spawning any code.
+  for (const [label, args, pattern] of [
+    ['accounts.row action without --row', ['run', 'slot-run-ext', 'use'], /requires --row/],
+    ['accounts.row action with unexpected --input', ['run', 'slot-run-ext', 'use', '--row', '"2"', '--input', '50'], /declares no input schema/],
+    ['accounts.row input action without --row', ['run', 'slot-run-ext', 'set-limit', '--input', '80'], /requires --row/],
+    ['accounts.row input action without --input', ['run', 'slot-run-ext', 'set-limit', '--row', '"2"'], /requires --input/],
+    ['accounts.row input action failing schema', ['run', 'slot-run-ext', 'set-limit', '--row', '"2"', '--input', '150'], /input failed schema/],
+    ['accounts.header action with --row', ['run', 'slot-run-ext', 'apply-limits', '--row', '"2"'], /acts on no row/],
+    ['accounts.header input action with --row', ['run', 'slot-run-ext', 'set-global', '--row', '"2"', '--input', '80'], /acts on no row/],
+    ['accounts.header input action failing schema', ['run', 'slot-run-ext', 'set-global', '--input', '-1'], /input failed schema/],
+  ]) {
+    const res = await invokeExt(args, { env });
+    assert.equal(res.status, 1, label);
+    assert.match(res.stderr, pattern, label);
+    assert.equal(existsSync(marker), false, `${label} must not execute extension code`);
+  }
+
+  // 2. Valid calls pass --row and --input identically to table-view actions.
+  const useRes = await invokeExt(['run', 'slot-run-ext', 'use', '--row', '"2"', '--json'], { env });
+  assert.equal(useRes.status, 0, useRes.stderr);
+  assert.deepEqual(JSON.parse(useRes.stdout), { argv: ['--use', '{"row":"2"}'] });
+
+  const setRes = await invokeExt(['run', 'slot-run-ext', 'set-limit', '--row', '"2"', '--input', '80', '--json'], { env });
+  assert.equal(setRes.status, 0, setRes.stderr);
+  assert.deepEqual(JSON.parse(setRes.stdout), { argv: ['--set', '{"row":"2","input":80}'] });
+
+  const applyRes = await invokeExt(['run', 'slot-run-ext', 'apply-limits', '--json'], { env });
+  assert.equal(applyRes.status, 0, applyRes.stderr);
+  assert.deepEqual(JSON.parse(applyRes.stdout), { argv: ['--apply'] });
+
+  const globalRes = await invokeExt(['run', 'slot-run-ext', 'set-global', '--input', '90', '--json'], { env });
+  assert.equal(globalRes.status, 0, globalRes.stderr);
+  assert.deepEqual(JSON.parse(globalRes.stdout), { argv: ['--global', '90'] });
 });

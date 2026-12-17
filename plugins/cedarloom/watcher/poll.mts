@@ -5,7 +5,7 @@ import { join, sep } from 'node:path';
 import { type RegenerateSpec } from '../providers/session/plain.mts';
 import { DEV_CONFIGS } from '../providers/sandbox/container.mts';
 import { ALERT_KINDS, type AlertKind, type CiRun, type ComparedFile, type PullRequest, type RequiredReviewer, type SecurityAlert } from '../providers/repository/contract.mts';
-import { RISKS, type Risk } from '../core/flow.mts';
+import { RISKS, type PointStep, type Risk } from '../core/flow.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { listRuns, type RunState } from '../core/journal.mts';
 import { freshness, ruleHashOf, standing, type Standing } from '../core/verdict.mts';
@@ -21,13 +21,16 @@ import { type Taken } from './choices.mts';
 import { limitsOf, sessionOf } from './order.mts';
 import { applied, capOf, keysOf } from './caps.mts';
 import { claimRun } from './run-journal.mts';
+import { holdLine, mergeHolds, MERGE_HELD, verifiedTree, type Hold } from './merge-before.mts';
 import { onOf } from './metrics.mts';
 import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from './grade.mts';
 import { closing, fold, read as readTasks, REVERT_DAYS, reverts, type Event } from './tasks.mts';
 import { acceptedPlans, acceptPlan } from './plan.mts';
 import { brief, isOwnAuthor, reviewBrief, reviewLine, riskClass, sensitiveFiles, BYPASS, conflictedFiles, mergeConflicts, generatedOnly, moreOf, namedHead, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, PAUSED, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, sessionEnd, skipReason, staleSession, startedLine, WORKTREE_MINUTES, wantsReview, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun } from './watch.mts';
-import { ALERTS, branchKey, noTriesOf, restarted, restartsOf, type Build, type Candidate, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, key, labelsOf, live, log, message, namesOf, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, syncCancelled, task, TASKS, trackerOf, VERSION, writeJobs, writeJson } from './common.mts';
-import { admitted, ended, endWaits, provider, queue, scopeHeld, startWorker } from './starts.mts';
+import { ALERTS, branchKey, noTriesOf, restarted, restartsOf, type Build, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, key, labelsOf, live, log, message, namesOf, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, syncCancelled, task, TASKS, trackerOf, VERSION, writeJobs, writeJson } from './common.mts';
+import { type AnyCandidate } from './colab-routing.mts';
+import { admitted, ended, endWaits, kindOf, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
+import { recordRedCi, redCiContext } from './start-points.mts';
 import { chose, defaulted, issueState, isTaken, labelEvents, labelTimes, ownerIssue, prOf, settle, texts } from './ends.mts';
 import { closeRed, failedLogs, failedRuns, fixRed, holdsRed, markRed, newestRuns, own, pollWorkflows, rerunAll, rerunLogs, withLogs } from './red.mts';
 import { factsOf, pollIssues } from './issues.mts';
@@ -246,8 +249,9 @@ function reviewGate(repo: string, clone: string, pr: Pr, cfg: Config, poll: Poll
   const ancestor = (commit: string) => { try { git('merge-base', '--is-ancestor', commit, head); return true; } catch { return false; } };
   return { standing: !found.valid && found.recheck && !ancestor(found.recheck.since) ? { ...found, recheck: null } : found, fixRounds: gate.fixRounds };
 }
-// d.signed: the rules of the base require signed commits; d.logs: the failed steps of the head's runs; d.facts: the config facts.
-function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }> & { signed: boolean; logs: StepLog[]; facts: string }, room: { candidate: Candidate | null; role: Role; usage?: Usage }, poll: Poll) {
+// d.signed: the rules of the base require signed commits; d.logs: the failed steps of the head's runs; d.facts: the config facts;
+// d.redCi: the followUp.redCi steps, which run where checks failed (start-points.mts).
+function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }> & { signed: boolean; logs: StepLog[]; facts: string; redCi: PointStep[] }, room: { candidate: AnyCandidate | null; role: Role; usage?: Usage; colabSession?: string }, poll: Poll) {
   // The provider's start fetches the head only: a conflict's merge needs origin's base as it is now, also in a clone made just before. Its
   // continue fetches nothing: a worker that continues a capped run (cappedRun) merges in the head as it is now.
   if (!BRANCH.test(pr.baseRefName) || !BRANCH.test(pr.headRefName)) throw new Error('a branch has no plain name');
@@ -262,7 +266,10 @@ function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision,
   const prior = cappedRun(poll.jobs, repo, pr.number);
   const capped = prior?.waitedOut && syncCancelled(prior) ? null : prior;
   const requested = d.texts.length > 0 || !!d.resume || capped?.requested === true;
-  const job = startWorker(clone, brief({ repo, pr, ...d, labels: labelsOf(repo), ...(merge ? { merge } : {}) }), { repo, pr: pr.number, followUp: true, ...(conflicted(d.reasons) ? { conflict: true } : {}), ...(requested ? { requested: true } : {}), branch: pr.headRefName, count: countLine(d), head: pr.headRefOid }, undefined, room, poll, capped, base === undefined ? undefined : { base: pr.baseRefName, commit: base });
+  const warn = (line: string) => log(`${repo}#${pr.number}: ${line}`, 'warn');
+  const red = d.failed.length ? redCiContext(d.redCi, { repo, pr: pr.number, head: pr.headRefOid, base: pr.baseRefName, failed: d.failed, logs: d.logs }, warn) : null;
+  const job = startWorker(clone, brief({ repo, pr, ...d, labels: labelsOf(repo), ...(merge ? { merge } : {}), ...(red?.texts.length ? { context: red.texts } : {}) }), { repo, pr: pr.number, followUp: true, ...(conflicted(d.reasons) ? { conflict: true } : {}), ...(requested ? { requested: true } : {}), branch: pr.headRefName, count: countLine(d), head: pr.headRefOid }, undefined, room, poll, capped, base === undefined ? undefined : { base: pr.baseRefName, commit: base });
+  if (red) recordRedCi(job.job, kindOf(job), red.outputs, warn);
   // Counted once the worker runs, so a start that failed costs no attempt; a failed post is posted again next poll (cycle).
   try { countJob(job, poll.jobs); } catch (e) { log(`${repo}#${pr.number}: count comment not posted yet: ${message(e)}`, 'warn'); }
 }
@@ -794,7 +801,9 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             const builtJob = poll.jobs.findLast((j) => !j.followUp && !j.closed && j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
             const prRisk: Risk = isCritical ? 'critical' : builtJob?.role?.risk ?? 'elevated';
             const prBuild = cfg.models.levels?.build[prRisk] ?? cfg.models.build;
-            const room = admitted(poll, { build: prBuild, risk: prRisk, ...(isCritical ? { critical: true } : {}) });
+            const hasCapped = cappedRun(poll.jobs, repo, pr.number) !== null;
+            const prRole: Role = { build: prBuild, risk: prRisk, session: sessionOf(cfg.watch, repo, cfg.session), ...(isCritical ? { critical: true } : {}), ...(hasCapped ? { disallowColab: true } : {}) };
+            const room = admitted(poll, prRole);
             const merges = conflicted(f.reasons);
             if (merges && poll.merging.has(repo.toLowerCase())) return hold(`follow-up held: a conflict follow-up runs in ${repo}`);
             // A resume swaps the worker that waits on this pull request for a new one, so it adds no worker to any scope.
@@ -805,18 +814,24 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
               if (said) comment(repo, pr.number, said);
               return hold(`follow-up held: ${why}`);
             }
+            // A conflict in generated files alone goes to a regenerate job; one that does not start leaves it to the worker.
+            let regenerating: Job | null = null;
+            if (merges) {
+              try { regenerating = startRegenerate(repo, clone(), pr, f, cfg, poll, base, signs(pr.baseRefName)); } catch (e) { note(poll, `${at} regenerate`, `not started, a worker resolves the conflict: ${message(e)}`, 'warn'); }
+            }
+            const resolvedRoom = regenerating ? null : resolveRoomBeforeStart(poll, room, prRole);
+            if (!regenerating && (!resolvedRoom || !resolvedRoom.fits)) {
+              const said = heldThreads(f, pr.headRefOid, all, poll.self ?? '');
+              if (said) comment(repo, pr.number, said);
+              return hold(`follow-up held: ${resolvedRoom?.line ?? room.line}`);
+            }
             // A reply to a question: the worker that still waits for its answer goes, and so does the label.
             if (f.resume) {
               if (waiting) { provider(waiting.sessionProvider, 'stop', waiting.job); endWaits(waiting, Date.now(), 'owner'); }
               ownerLift(repo, pr.number);
               pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.needsHuman));
             }
-            // A conflict in generated files alone goes to a regenerate job; one that does not start leaves it to the worker.
-            let regenerating: Job | null = null;
-            if (merges) {
-              try { regenerating = startRegenerate(repo, clone(), pr, f, cfg, poll, base, signs(pr.baseRefName)); } catch (e) { note(poll, `${at} regenerate`, `not started, a worker resolves the conflict: ${message(e)}`, 'warn'); }
-            }
-            if (!regenerating) startFollowUp(repo, clone(), pr, { ...f, signed: signs(pr.baseRefName), logs: failedLogs(withLogs(repo, runs)), facts: factsOf(cfg, room) }, room, poll);
+            if (!regenerating && resolvedRoom) startFollowUp(repo, clone(), pr, { ...f, signed: signs(pr.baseRefName), logs: failedLogs(withLogs(repo, runs)), facts: factsOf(cfg, resolvedRoom), redCi: cfg.flow.points.followUp.redCi }, resolvedRoom, poll);
             poll.running.add(key(repo, pr.number));
             if (merges) poll.merging.add(repo.toLowerCase());
             note(poll, at, regenerating ? `conflict follow-up: regenerate job ${regenerating.job} started for ${regenerating.regenerate?.files.join(', ')}, no worker` : startedLine(f, conflicts));
@@ -827,9 +842,12 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         line = null;
         queue(poll, { repo, work: 'follow-up', at, number: pr.number, title: pr.title, age: pr.createdAt }, (hold) => {
           const risk = riskOf();
-          const room = admitted(poll, { build: cfg.models.levels?.build[risk] ?? cfg.models.build, risk, ...(risk === 'critical' ? { critical: true } : {}) });
-          const why = !room.fits ? room.line : scopeHeld(poll, repo, false);
+          const role: Role = { build: cfg.models.levels?.build[risk] ?? cfg.models.build, risk, ...(risk === 'critical' ? { critical: true as const } : {}) };
+          const admit = admitted(poll, role);
+          const why = !admit.fits ? admit.line : scopeHeld(poll, repo, false);
           if (why) return hold(`review follow-up held: ${why}`);
+          const room = resolveRoomBeforeStart(poll, admit, role);
+          if (!room.fits) return hold(`review follow-up held: ${room.line}`);
           const job = startWorker(clone(), reviewBrief({ repo, pr, risk, facts: factsOf(cfg, room), head: r.head, recheck: r.recheck, findings: r.findings }), { repo, pr: pr.number, followUp: true, review: true, branch: pr.headRefName, count: reviewLine(r), head: pr.headRefOid }, undefined, room, poll);
           try { countJob(job, poll.jobs); } catch (e) { log(`${at}: review follow-up comment not posted yet: ${message(e)}`, 'warn'); }
           poll.running.add(key(repo, pr.number));
@@ -885,6 +903,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           if (appUnread(pr) && ((hold.owner === null && d.fix !== 'own') || redFixes.includes(pr.headRefName))) throw new NextPoll('not graded: the GitHub App bot login was not read this poll');
           const graded = hold.owner === null && d.fix !== 'own' ? mergeGrade(repo, pr, poll.jobs, poll.self ?? '', repoBot) : null;
           const why = graded ? `merge grade ${graded.grade}${graded.reasons.length ? ` (${graded.reasons.join('; ')})` : ''}` : '';
+          let holds: Hold[] = [];
           if (hold.owner !== null) {
             line = `not merged, labelled ${names.needsHuman}: ${d.fix ? `the fix of red ${base}, ` : ''}${hold.owner}`;
             ownerTakes(pr, line, d.fix ? 'red default branch' : 'owner merge');
@@ -895,8 +914,18 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             ownerTakes(pr, line, 'owner merge');
           } else if (graded?.grade === 'medium' && !inHours(cfg.mergeHours, new Date())) {
             line = `wait: ${why}, merges within mergeHours ${cfg.mergeHours}`;
+          } else if ((holds = mergeHolds(cfg.flow.points.merge.before, { repo, pr: pr.number, head: pr.headRefOid, tree: () => verifiedTree(clone(), pr.headRefOid), base: { ref: base, sha: tip }, files: (files as ComparedFile[]).map((f) => f.path) }, (text) => note(poll, `${at} merge.before`, text, 'warn'))).length && (cfg.ownerAsk !== 'bypass' || holds.some((h) => h.step.bypass === 'hold'))) {
+            // At bypass only the steps set to hold keep it open, with one comment per head; elsewhere the owner takes it.
+            const named = (cfg.ownerAsk === 'bypass' ? holds.filter((h) => h.step.bypass === 'hold') : holds).map(holdLine).join('; ');
+            if (cfg.ownerAsk === 'bypass') {
+              if (!lastPost(all, poll.self ?? '', `${MERGE_HELD} ${pr.headRefOid}:`)) comment(repo, pr.number, `${MERGE_HELD} ${pr.headRefOid}: ${named}. It stays open while these steps hold, also at ownerAsk bypass.`);
+              line = `not merged: merge.before held by ${named}`;
+            } else {
+              line = `not merged, labelled ${names.needsHuman}: merge.before held by ${named}`;
+              ownerTakes(pr, line, 'owner merge');
+            }
           } else {
-            const taken = [hold.taken, graded?.grade === 'high' ? why : null].filter((s) => s !== null).join('; ') || null;
+            const taken = [hold.taken, graded?.grade === 'high' ? why : null, holds.length ? `merge.before ${holds.map(holdLine).join('; ')}` : null].filter((s) => s !== null).join('; ') || null;
             // Set first: a merge can land and the read after it fail.
             merged = true;
             line = merge(repo, pr.number, pr.headRefOid, base, queue);

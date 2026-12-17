@@ -1,9 +1,10 @@
-// Usage: node ext.mts add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | run <id> <command> [--row <json>] [--input <json>] [--json] | remove <id>
+// Usage: node ext.mts add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | run <id> <command> [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> --input <json> | remove <id>
 // User-scope extension store ($XDG_STATE_HOME/cedarloom/extensions/): fetches one pinned commit with hooks, submodules and filters
 // off, checks cedarloom-extension.json from git's object database, records it as not approved, lists installed or catalog
 // extensions, approves an extension after showing its source, commit, catalog status and contributions, updates an extension
 // (clearing approval when changed), stores schema-checked settings, runs an approved extension command or action with a scrubbed
-// environment, timeout, output cap and schema check, or removes one. Only ext run executes extension code.
+// environment, timeout, output cap and schema check, or a check at a flow point (core/point-step.mts), or removes one. Only ext run
+// executes extension code.
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { devNull } from 'node:os';
@@ -11,6 +12,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { gitProgram, hookFreeGit } from '../core/git.mts';
+import { POINTS, type PointName } from '../core/flow.mts';
 import { help } from '../core/help.mts';
 import { withLock } from '../core/lock.mts';
 import { stateFolder } from '../core/state.mts';
@@ -21,7 +23,7 @@ import { escapeLines, runExtensionCommand, safeJson } from './run.mts';
 import { hasSecretSchema, schemaErrors, validateSchema } from './schema.mts';
 import { MAX_JSON_FILE_BYTES, readRegularJsonFile, verifyStoreDir } from './verify.mts';
 
-const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | run <id> <command> [--row <json>] [--input <json>] [--json] | remove <id>';
+const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | run <id> <command> [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> --input <json> | remove <id>';
 const COMMIT = /^[0-9a-fA-F]{40}$|^[0-9a-fA-F]{64}$/;
 const UNADVERTISED = /unadvertised object|not our ref|Server does not allow request|couldn't find remote ref|no such remote ref/i;
 const MANIFEST_FILE = 'cedarloom-extension.json';
@@ -401,14 +403,31 @@ function formatContributionLines(manifest: Record<string, unknown>): string[] {
     lines.push(`  commands: ${escaped(String(own(e, 'name') ?? ''))} (${formatArgv(own(e, 'argv'))}) - ${escaped(String(own(e, 'description') ?? ''))}`);
   }
   for (const e of listOf('views')) {
-    lines.push(`  views: ${escaped(String(own(e, 'name') ?? ''))} (${escaped(String(own(e, 'kind') ?? ''))} -> ${escaped(String(own(e, 'command') ?? ''))})`);
+    const slot = own(e, 'slot');
+    lines.push(`  views: ${escaped(String(own(e, 'name') ?? ''))} (${escaped(String(own(e, 'kind') ?? ''))} -> ${escaped(String(own(e, 'command') ?? ''))}${typeof slot === 'string' ? `, slot ${escaped(slot)}` : ''})`);
   }
   for (const e of listOf('actions')) {
+    const view = own(e, 'view');
+    const slot = own(e, 'slot');
+    const when = own(e, 'when');
     const row = own(e, 'row');
-    lines.push(`  actions: ${escaped(String(own(e, 'name') ?? ''))} (view ${escaped(String(own(e, 'view') ?? ''))}${typeof row === 'string' ? `, row ${escaped(row)}` : ''}, ${formatArgv(own(e, 'argv'))}) - ${escaped(String(own(e, 'description') ?? ''))}`);
+    const target = typeof slot === 'string' ? `slot ${escaped(slot)}` : `view ${escaped(String(view ?? ''))}`;
+    const whenParts = isObject(when)
+      ? Object.entries(when)
+          .filter(([k]) => !k.startsWith('//'))
+          .map(([k, v]) => `${escaped(k)}=${Array.isArray(v) ? v.map((item) => escaped(String(item))).join('|') : escaped(String(v))}`)
+      : [];
+    const meta = [
+      target,
+      ...(whenParts.length ? [`when ${whenParts.join(', ')}`] : []),
+      ...(typeof row === 'string' ? [`row ${escaped(row)}`] : []),
+      formatArgv(own(e, 'argv')),
+    ].join(', ');
+    lines.push(`  actions: ${escaped(String(own(e, 'name') ?? ''))} (${meta}) - ${escaped(String(own(e, 'description') ?? ''))}`);
   }
   for (const e of listOf('settings')) {
-    lines.push(`  settings: ${escaped(String(own(e, 'name') ?? ''))} - ${escaped(String(own(e, 'description') ?? ''))}`);
+    const slot = own(e, 'slot');
+    lines.push(`  settings: ${escaped(String(own(e, 'name') ?? ''))}${typeof slot === 'string' ? ` (slot ${escaped(slot)})` : ''} - ${escaped(String(own(e, 'description') ?? ''))}`);
   }
   for (const e of listOf('providers')) {
     lines.push(`  providers: ${escaped(String(own(e, 'name') ?? ''))} (capability ${escaped(String(own(e, 'capability') ?? ''))}, ${formatArgv(own(e, 'argv'))})`);
@@ -702,21 +721,34 @@ function listExtensions(args: string[], rt: Runtime): void {
       const extSettings = Object.hasOwn(allSettings, id) ? allSettings[id]! : {};
       const rawViews = own(manifest, 'views');
       const views = Array.isArray(rawViews)
-        ? rawViews.filter(isObject).map((v) => ({
-            name: typeof own(v, 'name') === 'string' ? own(v, 'name') as string : '',
-            kind: typeof own(v, 'kind') === 'string' ? own(v, 'kind') as string : '',
-            command: typeof own(v, 'command') === 'string' ? own(v, 'command') as string : '',
-          }))
+        ? rawViews.filter(isObject).map((v) => {
+            const slot = own(v, 'slot');
+            return {
+              name: typeof own(v, 'name') === 'string' ? own(v, 'name') as string : '',
+              kind: typeof own(v, 'kind') === 'string' ? own(v, 'kind') as string : '',
+              command: typeof own(v, 'command') === 'string' ? own(v, 'command') as string : '',
+              ...(typeof slot === 'string' ? { slot } : {}),
+            };
+          })
         : [];
       const rawActions = own(manifest, 'actions');
       const actions = Array.isArray(rawActions)
         ? rawActions.filter(isObject).map((a) => {
+            const view = own(a, 'view');
+            const slot = own(a, 'slot');
+            const rawWhen = own(a, 'when');
+            const whenEntries = isObject(rawWhen)
+              ? Object.entries(rawWhen).filter(([k]) => !k.startsWith('//'))
+              : [];
+            const when = whenEntries.length ? Object.fromEntries(whenEntries) : undefined;
             const input = own(a, 'input');
             const row = own(a, 'row');
             return {
               name: typeof own(a, 'name') === 'string' ? own(a, 'name') as string : '',
               description: typeof own(a, 'description') === 'string' ? own(a, 'description') as string : '',
-              view: typeof own(a, 'view') === 'string' ? own(a, 'view') as string : '',
+              ...(typeof view === 'string' ? { view } : {}),
+              ...(typeof slot === 'string' ? { slot } : {}),
+              ...(when !== undefined ? { when } : {}),
               ...(typeof row === 'string' ? { row } : {}),
               ...(isObject(input) ? { input } : {}),
             };
@@ -727,10 +759,12 @@ function listExtensions(args: string[], rt: Runtime): void {
         ? rawSettings.filter(isObject).map((s) => {
             const name = typeof own(s, 'name') === 'string' ? own(s, 'name') as string : '';
             const schema = own(s, 'schema');
+            const slot = own(s, 'slot');
             return {
               name,
               description: typeof own(s, 'description') === 'string' ? own(s, 'description') as string : '',
               schema: isObject(schema) ? schema : {},
+              ...(typeof slot === 'string' ? { slot } : {}),
               ...(name && Object.hasOwn(extSettings, name) ? { value: extSettings[name] } : {}),
             };
           })
@@ -856,33 +890,38 @@ function setExtensionSetting(args: string[], rt: Runtime): void {
   rt.stdout(`Set ${id}.${key}.\n`);
 }
 
-function parseRunArgs(args: string[]): { id: string; command: string; hasInput: boolean; input?: unknown; row?: string | number } {
+const RUN_USAGE = 'ext run <id> <command> [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> --input <json>';
+
+function parseRunArgs(args: string[]): { id: string; command: string; hasInput: boolean; input?: unknown; row?: string | number; point?: string } {
   let id: string | undefined;
   let command: string | undefined;
   let json = false;
   let hasInput = false;
   let rawInput: string | undefined;
   let rawRow: string | undefined;
+  let point: string | undefined;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     if (arg === '--json' && !json) json = true;
     else if (arg === '--row' && rawRow === undefined) {
       const value = args[i + 1];
-      if (value === undefined) usage('ext run <id> <command> [--row <json>] [--input <json>] [--json]');
+      if (value === undefined) usage(RUN_USAGE);
       rawRow = value;
       i++;
     } else if (arg === '--input' && !hasInput) {
       const value = args[i + 1];
-      if (value === undefined) usage('ext run <id> <command> [--row <json>] [--input <json>] [--json]');
+      if (value === undefined) usage(RUN_USAGE);
       hasInput = true;
       rawInput = value;
       i++;
-    } else if (arg.startsWith('-')) usage('ext run <id> <command> [--row <json>] [--input <json>] [--json]');
+    } else if (arg === '--point' && point === undefined && args[i + 1] !== undefined) {
+      point = args[++i];
+    } else if (arg.startsWith('-')) usage(RUN_USAGE);
     else if (id === undefined) id = arg;
     else if (command === undefined) command = arg;
-    else usage('ext run <id> <command> [--row <json>] [--input <json>] [--json]');
+    else usage(RUN_USAGE);
   }
-  if (id === undefined || command === undefined) usage('ext run <id> <command> [--row <json>] [--input <json>] [--json]');
+  if (id === undefined || command === undefined) usage(RUN_USAGE);
   if (!ID.test(id)) usage(`ext run: invalid extension id: ${escaped(id)}`);
   if (!NAME.test(command)) usage(`ext run: invalid command name: ${escaped(command)}`);
   let input: unknown;
@@ -896,7 +935,9 @@ function parseRunArgs(args: string[]): { id: string; command: string; hasInput: 
       fail('ext run: --input must not contain non-finite numbers');
     }
   }
-  return { id, command, hasInput, ...(hasInput ? { input } : {}), ...(rawRow === undefined ? {} : { row: parseRow(rawRow) }) };
+  // A check at a point takes its point's input and acts on no row.
+  if (point !== undefined && (!hasInput || rawRow !== undefined)) usage('ext run <id> <check> --point <point> --input <json>');
+  return { id, command, hasInput, ...(hasInput ? { input } : {}), ...(rawRow === undefined ? {} : { row: parseRow(rawRow) }), ...(point === undefined ? {} : { point }) };
 }
 
 // A row key: the JSON text of one table cell that keys a row, a string or a finite number.
@@ -912,14 +953,16 @@ function parseRow(raw: string): string | number {
 }
 
 async function runExtension(args: string[], rt: Runtime): Promise<void> {
-  const { id, command, hasInput, input, row } = parseRunArgs(args);
+  const { id, command, hasInput, input, row, point } = parseRunArgs(args);
   let result: unknown;
   try {
     result = await runExtensionCommand(storeDir(rt.env), id, command, {
       env: rt.env,
       ...(hasInput ? { hasInput: true, input } : {}),
       ...(row === undefined ? {} : { row }),
-      ...(rt.timeoutMs !== undefined ? { timeoutMs: rt.timeoutMs } : {}),
+      ...(point === undefined ? {} : { point }),
+      // A check gets its point's timeout (core/flow.mts POINTS); point-step.mts waits longer, so this one kills the check's group.
+      ...(rt.timeoutMs !== undefined ? { timeoutMs: rt.timeoutMs } : point !== undefined && Object.hasOwn(POINTS, point) ? { timeoutMs: POINTS[point as PointName].timeout * 1000 } : {}),
       ...(rt.maxOutputBytes !== undefined ? { maxOutputBytes: rt.maxOutputBytes } : {}),
     });
   } catch (e) {

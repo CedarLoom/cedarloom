@@ -19,7 +19,8 @@ import { ENTRY } from './queue.mts';
 import { capOf, keysOf, parse as parseCaps, type Cap, type Caps } from './caps.mts';
 import { read as readTasks, type Event, type WaitCause } from './tasks.mts';
 import { BYPASS, capStopped, type Text } from './watch.mts';
-import { addLabel, ALERTS, append, type Candidate, CAPS, CHOICES, type Config, DIR, dropLabel, edited, HOUR, type Job, label, labelsOf, type Limit, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, type Status, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
+import { addLabel, ALERTS, append, CAPS, CHOICES, type Config, DIR, dropLabel, edited, HOUR, type Job, label, labelsOf, type Limit, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, type Status, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
+import { nonColabCandidates, type AnyCandidate } from './colab-routing.mts';
 import { runStarted } from './run-journal.mts';
 import { accountArgs, activeOf, admitted, capabilitiesOf, ended, endWaits, hoursOf, kindOf, leftOf, limitOf, pickedAccountOf, pluginArgs, provider, quietOf, sandboxArgs, SERVER_ERROR, workerArgs } from './starts.mts';
 
@@ -359,11 +360,12 @@ export function continueLimited(poll: Poll) {
   for (const job of waiting) {
     const at = `${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}`;
     // The candidate continue starts the new run on, which a refusal (exit 3) names.
-    let c: Candidate | null = null;
+    let c: AnyCandidate | null = null;
     const role = job.role ?? { build: poll.cfg.models.build };
     try {
       // No agent is left to continue on before a restart: it ends as failed, as a continue that fails.
-      if (role.build.candidates.every((x) => poll.refused.has(x.agent))) throw new Error(`every candidate's agent refused a worker since the watcher started: ${[...new Set(role.build.candidates.map((x) => x.agent))].join(', ')}`);
+      const nonColab = nonColabCandidates(role.build.candidates);
+      if (nonColab.every((x) => poll.refused.has(x.agent))) throw new Error(`every candidate's agent refused a worker since the watcher started: ${[...new Set(nonColab.map((x) => x.agent))].join(', ')}`);
       // A provider the guard does not cover runs no worker, a continued one neither; the job waits until it is guarded. A repository
       // whose config this poll did not read gets its providers from the user and local config, the only layers that set them.
       let open = poll.unguarded.get(job.repo.toLowerCase());
@@ -377,13 +379,15 @@ export function continueLimited(poll: Poll) {
       if (open !== null) { note(poll, at, `worker ${job.job} waits to continue after its usage limit: ${open}`); continue; }
       // A set-aside conflict follow-up held its repository's turn no more: it waits for a conflict follow-up that runs there.
       if (job.waitedOut && job.conflict && poll.merging.has(job.repo.toLowerCase())) { note(poll, at, `worker ${job.job} waits to continue after its usage limit: a conflict follow-up runs in ${job.repo}`); continue; }
-      const room = admitted(poll, role);
+      // Continuing a local worktree never switches onto the remote colab provider.
+      const room = admitted(poll, { ...role, disallowColab: true });
       if (!room.fits || !room.candidate) { note(poll, at, `worker ${job.job} waits to continue after its usage limit: ${room.line}`); continue; }
       if (syncCancelled(job)) continue;
       c = room.candidate;
       const begun = Date.now();
       const caps = capabilitiesOf(job.sessionProvider, c.agent);
-      const picked = pickedAccountOf(poll, c, room.usage, caps);
+      const roomUsage = 'usage' in room ? room.usage : undefined;
+      const picked = pickedAccountOf(poll, c, roomUsage, caps);
       const out = provider(job.sessionProvider, 'continue', job.job, ...workerArgs(c, poll.cfg.workerPermissionMode, caps), ...pluginArgs(caps), ...accountArgs(picked), ...sandboxArgs(job.sessionProvider, poll.cfg.sandbox)) as { job: string; worktree?: unknown; aside?: unknown; left?: unknown };
       const now = Date.now();
       const next: Job = { ...job, job: out.job, first: job.first ?? job.job, agent: c.agent, model: c.model, begun: new Date(now).toISOString(), waited: (job.waited ?? []).map((w) => ({ ...w })), version: VERSION };
