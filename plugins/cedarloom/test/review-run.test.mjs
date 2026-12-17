@@ -28,8 +28,8 @@ console.log(JSON.stringify(${answer}));
 
 // A repository with one commit on a branch past main, a user config with the given reviewers and a fake codex and agy on PATH, each
 // at its usage limit where limited names it, agy without a review where denied; runs review.mts run main with the brief (a text, or a
-// function of the repository's path that returns it) and the given options, with env last, for at most timeout milliseconds.
-function review(reviewers, options = ['--risk', 'routine'], user = {}, limited = [], { denied = false, brief: text = 'Review the README change.\n', env = {}, timeout } = {}) {
+// function of the repository's path that returns it) and the given options, with env last.
+function review(reviewers, options = ['--risk', 'routine'], user = {}, limited = [], { denied = false, brief: text = 'Review the README change.\n', env = {} } = {}) {
   const repo = mkdtempSync(join(tmpdir(), 'review-run-repo-'));
   const git = initRepo(repo);
   git('checkout', '-qb', 'feature');
@@ -43,7 +43,7 @@ function review(reviewers, options = ['--risk', 'routine'], user = {}, limited =
   writeFileSync(join(bin, 'agy'), fake('antigravity', limited.includes('antigravity'), "{ status: 'SUCCESS', response: text }", denied), { mode: 0o755 });
   const brief = join(home, 'brief.md');
   writeFileSync(brief, typeof text === 'function' ? text(repo) : text);
-  return spawnSync(process.execPath, [script, 'run', 'main', brief, ...options], { cwd: repo, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: home, HOME: home, PATH: `${bin}${delimiter}${process.env.PATH}`, ...env }, timeout, killSignal: 'SIGKILL' });
+  return spawnSync(process.execPath, [script, 'run', 'main', brief, ...options], { cwd: repo, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: home, HOME: home, PATH: `${bin}${delimiter}${process.env.PATH}`, ...env } });
 }
 
 test('review run: a command and a Codex candidate review the brief and the diff, each with its exit code', () => {
@@ -134,12 +134,13 @@ test('empty gemini review fails the step: agy that ends headless without a revie
   assert.match(stdout, /^-- stderr\njetski: no output produced/m);
 });
 
-// The real agy on this machine, signed in, which the run bills: only when CEDARLOOM_AGY_TEST names its model.
+// The real agy on this machine, signed in, which the run bills: only when CEDARLOOM_AGY_TEST names its model. A hung agy waits for
+// the run's interrupt, which stops review.mts's process group, agy too: a timeout here would stop review.mts alone.
 const AGY_MODEL = process.env.CEDARLOOM_AGY_TEST;
 test('gemini reviewer reads its brief headless: a brief that asks for a file of the repository and a command still gets a review', { skip: AGY_MODEL ? false : 'set CEDARLOOM_AGY_TEST to a Gemini model, such as gemini-4-neon-high, with agy signed in, to run it' }, () => {
   // As a session's brief does: it names the repository, whose files lie outside the review's folder, and a command to run there.
   const brief = (repo) => `Review brief. Repository: ${repo}. Step 1: read README.md in that repository in full. Step 2: run \`git -C ${repo} log -1 --format=%s\` and quote its output. Step 3: quote the line the diff adds.\n`;
-  const { status, stdout, stderr } = review([[{ agent: 'antigravity', model: AGY_MODEL }]], ['--risk', 'routine'], {}, [], { brief, env: { HOME: process.env.HOME, PATH: process.env.PATH }, timeout: 900_000 });
+  const { status, stdout, stderr } = review([[{ agent: 'antigravity', model: AGY_MODEL }]], ['--risk', 'routine'], {}, [], { brief, env: { HOME: process.env.HOME, PATH: process.env.PATH } });
   assert.equal(status, 0, stdout + stderr);
   const block = stdout.split(/^== /m).find((b) => b.startsWith(`antigravity ${AGY_MODEL}: exit 0\n`));
   assert.ok(block, stdout);

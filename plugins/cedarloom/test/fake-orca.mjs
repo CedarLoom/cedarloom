@@ -3,9 +3,9 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-// node --test on the plugin's folder loads every file below test/, this one too, with no arguments: it then serves nothing. A call
-// without FAKE_ORCA fails on reading it.
-if (process.argv.length > 2) serve(process.env.FAKE_ORCA);
+// It serves only when run as the program with arguments: node --test on the plugin's folder loads every file below test/, this one
+// too, alone or in the runner's own process. A call without FAKE_ORCA fails on reading it.
+if (process.argv[1] === import.meta.filename && process.argv.length > 2) serve(process.env.FAKE_ORCA);
 
 function serve(file) {
   const state = JSON.parse(readFileSync(file, 'utf8'));
