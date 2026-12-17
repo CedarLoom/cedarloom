@@ -30,7 +30,7 @@ Never run sudo or AUR installs (give the user the command). Outside the reposito
 
 ## Detection
 
-First `node <skill folder>/scripts/detect.mts` (Claude Code: `${CLAUDE_SKILL_DIR}`): the facts every step reads. Before Read only, offer each `install` it names (`app.nodeInstall` with the app alone), run the approved ones, then run it again; a URL or `nvm` line is the user's step. If it cannot start, Node.js is missing or too old: name the README's requirements and stop.
+First `node <skill folder>/scripts/detect.mts` (Claude Code: `${CLAUDE_SKILL_DIR}`): facts each step reads. Before Read only, offer each `install` it names (`app.nodeInstall` with the app alone), run the approved ones, then rerun it (a new Node.js needs a new session); a URL or `nvm` line is the user's step. If it cannot start, Node.js is missing or too old: name the README's requirements and stop.
 
 ## Agent selection
 

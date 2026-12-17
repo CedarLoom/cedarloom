@@ -31,6 +31,7 @@ test('setup detect: Node.js below the command range is installed by the first ve
   const low = { node: '22.10.0' };
   assert.equal(report(facts({ ...low, managers: ['mise', 'brew'] })).node.install, 'mise use --global node@lts');
   assert.equal(report(facts({ ...low, managers: ['mise', 'brew'], execPath: '/opt/homebrew/Cellar/node/22.10.0/bin/node' })).node.install, 'brew upgrade node');
+  assert.equal(report(facts({ ...low, managers: ['brew'], execPath: '/opt/homebrew/Cellar/node@22/22.10.0/bin/node' })).node.install, 'brew upgrade node@22');
   assert.equal(report(facts(low)).node.install, 'https://nodejs.org/en/download');
   assert.equal(report(facts({ ...low, ranges: { cli: null, app: null } })).node.install, undefined);
 });

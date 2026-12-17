@@ -16,13 +16,14 @@ import { help } from '../../../core/help.mts';
 const AGENTS = ['claude', 'codex', 'agy', 'opencode'] as const;
 const PROGRAMS = [...AGENTS, 'podman', 'docker', 'devcontainer', 'srt', 'gh', 'glab', 'tea', 'fj', 'az'] as const;
 // The Node.js version managers, in the order setup prefers them: the part of a Node.js path each owns, its command to install the
-// current LTS release and make it the default, and for one that installs Node.js as a package, its command to update it.
+// current LTS release and make it the default, and for one that installs Node.js as a package, its command to update it (the
+// formula name follows).
 const MANAGERS: { name: string; owns: RegExp; install: string; upgrade?: string }[] = [
   { name: 'fnm', owns: /[/\\]fnm[/\\]/, install: 'fnm install --lts && fnm default lts-latest' },
   { name: 'volta', owns: /[/\\]\.volta[/\\]/, install: 'volta install node@lts' },
   { name: 'mise', owns: /[/\\]mise[/\\]/, install: 'mise use --global node@lts' },
   { name: 'nvm', owns: /[/\\]\.nvm[/\\]/, install: "nvm install --lts && nvm alias default 'lts/*'" },
-  { name: 'brew', owns: /[/\\](?:Cellar|homebrew|linuxbrew)[/\\]/i, install: 'brew install node', upgrade: 'brew upgrade node' },
+  { name: 'brew', owns: /[/\\](?:Cellar|homebrew|linuxbrew)[/\\]/i, install: 'brew install node', upgrade: 'brew upgrade' },
 ];
 // The files of the repository setup compares with what it would write.
 const FILES = ['AGENTS.md', 'CLAUDE.md', 'cedarloom.json', '.github/ISSUE_TEMPLATE', 'release-please-config.json'] as const;
@@ -91,7 +92,9 @@ export function report(f: Facts) {
   // The manager that owns the running Node.js updates it; else the first one found installs one.
   const owner = MANAGERS.find((m) => f.managers.includes(m.name) && m.owns.test(f.execPath));
   const manager = owner ?? MANAGERS.find((m) => f.managers.includes(m.name));
-  const nodeCommand = (owner?.upgrade ?? manager?.install) ?? 'https://nodejs.org/en/download';
+  // brew updates the formula that installed it: node, or a versioned node@22.
+  const formula = /[/\\]Cellar[/\\](node(?:@\d+)?)[/\\]/.exec(f.execPath)?.[1] ?? 'node';
+  const nodeCommand = (owner?.upgrade ? `${owner.upgrade} ${formula}` : manager?.install) ?? 'https://nodejs.org/en/download';
   const cliInstall = f.cli === null || older(f.cli, f.plugin) !== false ? `npm install --global @cedarloom/cli@${f.plugin}` : older(f.plugin, f.cli) ? 'cedarloom update' : undefined;
   const appInstall = f.app === null || (f.appLatest !== null && older(f.app, f.appLatest)) ? `npm install --global @cedarloom/app${f.appLatest ? `@${f.appLatest}` : ''}` : undefined;
   return {
