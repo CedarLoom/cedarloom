@@ -720,8 +720,9 @@ function isBranchSuccessTerminal(step: FlowStep): boolean {
   return step.kind === 'terminal' && BRANCH_SUCCESS_OUTCOMES.has(step.outcome);
 }
 
+// The gate of 0010's floor is the changed-files check: an owner, review or spec gate passes no write on.
 function isGatePassEdge(from: FlowStep, outcome: TransitionOutcome): boolean {
-  return from.kind === 'gate' && from.writeAccess === 'read-only' && GATE_PASS_OUTCOMES.has(outcome);
+  return from.kind === 'gate' && from.gateKind === 'checks' && from.writeAccess === 'read-only' && GATE_PASS_OUTCOMES.has(outcome);
 }
 
 // Reachability from startId in the step graph, skipping blocked edges and nodes matching blocked(step).
@@ -1017,13 +1018,15 @@ function verifyGraphDominance(
     }
   }
 
-  // No reachable gate may route a non-passing outcome (rejected/fail/escalated/etc.) to a shipping/branch-success terminal without a subsequent passing gate.
+  // No reachable gate may route a non-passing outcome (rejected/fail/escalated/etc.) to a shipping/branch-success terminal without a subsequent
+  // passing gate of its kind: a later checks gate does not overrule a rejecting owner.
   for (const s of steps) {
     if (!reachable.has(s.id) || s.kind !== 'gate') continue;
+    const passesAgain = (from: FlowStep, outcome: TransitionOutcome) => from.kind === 'gate' && from.gateKind === s.gateKind && GATE_PASS_OUTCOMES.has(outcome);
     for (const [outcome, nextId] of stepEdges(s)) {
       if (GATE_PASS_OUTCOMES.has(outcome)) continue;
-      if (canReachInclusive(byId, nextId, isEnd, undefined, isGatePassEdge)) {
-        throw new FlowValidationError(`${where}: gate step ${s.id} (${outcome} path) can reach a ${endLabel} terminal without a passing read-only gate step`);
+      if (canReachInclusive(byId, nextId, isEnd, undefined, passesAgain)) {
+        throw new FlowValidationError(`${where}: gate step ${s.id} (${outcome} path) can reach a ${endLabel} terminal without a passing read-only ${s.gateKind} gate step`);
       }
     }
   }
