@@ -1,5 +1,5 @@
 import './config.css';
-import type { ConfigCompare, Finding, JsonValue } from '@cedarloom/core';
+import type { Finding, JsonValue } from '@cedarloom/core';
 import { Box, Button, Code, Group, NativeSelect, Paper, Stack, Switch, Tabs, Text, TextInput } from '@mantine/core';
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import type { Api } from './api.ts';
@@ -7,9 +7,11 @@ import { StatusBadge } from './badge.tsx';
 import {
   type AgentConfigTab,
   agentConfigTabs,
+  type CompareRow,
   type ConfigInput,
   type ConfigRowModel,
   configSetCommand,
+  type ConfigWriteTarget,
   needsConfigConfirm,
   type RecommendedChange,
 } from './config-rows.ts';
@@ -24,11 +26,17 @@ import { RowAction } from './row-action.tsx';
 import { configRowFix } from './row-actions.ts';
 import { draftOf, draftValue } from './setting-draft.ts';
 
+interface PendingWrite {
+  target: ConfigWriteTarget;
+  value: JsonValue;
+  command: string;
+}
+
 type RowStep =
   | 'idle'
-  | { confirming: JsonValue }
+  | { confirming: PendingWrite }
   | 'sending'
-  | { sendingConfirm: JsonValue }
+  | { sendingConfirm: PendingWrite }
   | { saved: string; findings: Finding[]; focus: boolean }
   | { failed: string };
 
@@ -165,6 +173,7 @@ const ConfigInputControl = ({
 const RowConfirm = ({
   settingKey,
   value,
+  command,
   sending,
   blocked,
   confirm,
@@ -172,6 +181,7 @@ const RowConfirm = ({
 }: {
   settingKey: string;
   value: JsonValue;
+  command: string;
   sending: boolean;
   blocked: boolean;
   confirm: () => void;
@@ -186,7 +196,7 @@ const RowConfirm = ({
     onConfirm={confirm}
     onCancel={cancel}
   >
-    <Code fz="xs">{configSetCommand(settingKey, value)}</Code>
+    <Code fz="xs">{command}</Code>
   </ConfirmBox>
 );
 
@@ -220,15 +230,19 @@ const RowDetails = ({ client, id, model }: { client: Api; id: string; model: Con
               ? text('ui.config.actual', { value: shown(row.actual) })
               : text('ui.config.compare', { actual: shown(row.actual), suggested: shown(row.suggested) })}
           </Text>
-          <RowAction client={client} fix={configRowFix(row)} />
-          {row.fix !== undefined &&
-            (isCommand(row.fix) ? (
-              <CopyLine line={row.fix} />
-            ) : (
-              <Text size="xs" c="dimmed">
-                {row.fix}
-              </Text>
-            ))}
+          {model.recommended === null && (
+            <>
+              <RowAction client={client} fix={configRowFix(row)} />
+              {row.fix !== undefined &&
+                (isCommand(row.fix) ? (
+                  <CopyLine line={row.fix} />
+                ) : (
+                  <Text size="xs" c="dimmed">
+                    {row.fix}
+                  </Text>
+                ))}
+            </>
+          )}
         </Stack>
       )}
     </div>
@@ -238,7 +252,7 @@ const RowDetails = ({ client, id, model }: { client: Api; id: string; model: Con
 // Manages single-row write, security confirmation, and focus restoration after Cancel.
 const useRowWrite = (
   model: ConfigRowModel,
-  applyOne: (target: NonNullable<ConfigRowModel['target']>, value: JsonValue) => Promise<WriteResult>,
+  applyOne: (target: ConfigWriteTarget, value: JsonValue) => Promise<WriteResult>,
 ) => {
   const [step, setStep] = useState<RowStep>('idle');
   const switchRef = useRef<HTMLInputElement>(null);
@@ -252,29 +266,46 @@ const useRowWrite = (
     }
   }, [step]);
 
-  const send = async (value: JsonValue, fromConfirm: boolean): Promise<void> => {
-    if (model.target === null) return;
-    setStep(fromConfirm ? { sendingConfirm: value } : 'sending');
-    const result = await applyOne(model.target, value);
+  const send = async (write: PendingWrite, fromConfirm: boolean): Promise<void> => {
+    setStep(fromConfirm ? { sendingConfirm: write } : 'sending');
+    const result = await applyOne(write.target, write.value);
     setStep(
-      result.ok ? { saved: shown(value), findings: result.findings, focus: fromConfirm } : { failed: result.message },
+      result.ok
+        ? { saved: shown(write.value), findings: result.findings, focus: fromConfirm }
+        : { failed: result.message },
     );
   };
 
-  const request = (value: JsonValue): void => {
-    if (needsConfigConfirm(model, value)) {
-      setStep({ confirming: value });
+  const submit = (write: PendingWrite, askFirst: boolean): void => {
+    if (askFirst) {
+      setStep({ confirming: write });
       return;
     }
-    void send(value, false);
+    void send(write, false);
   };
+
+  const requestInput = (value: JsonValue): void => {
+    if (model.target === null) return;
+    const command = configSetCommand(model.row.key, value, model.target.scope);
+    submit({ target: model.target, value, command }, needsConfigConfirm(model, value));
+  };
+
+  const requestRecommended = (change: RecommendedChange): void =>
+    submit({ target: change.target, value: change.value, command: change.command }, change.security);
 
   const cancel = (): void => {
     refocus.current = true;
     setStep('idle');
   };
 
-  return { step, switchRef, request, confirm: (value: JsonValue) => void send(value, true), cancel };
+  return {
+    step,
+    switchRef,
+    requestInput,
+    requestRecommended,
+    confirm: (write: PendingWrite) => void send(write, true),
+    cancel,
+  };
 };
 
 // Confirmation, error, or saved line (with findings) below a Config row.
@@ -288,20 +319,21 @@ const RowFeedback = ({
   settingKey: string;
   step: RowStep;
   blocked: boolean;
-  confirm: (value: JsonValue) => void;
+  confirm: (write: PendingWrite) => void;
   cancel: () => void;
 }): ReactNode => {
   if (typeof step !== 'object') return null;
   if ('confirming' in step || 'sendingConfirm' in step) {
     const sending = 'sendingConfirm' in step;
-    const value = sending ? step.sendingConfirm : step.confirming;
+    const write = sending ? step.sendingConfirm : step.confirming;
     return (
       <RowConfirm
         settingKey={settingKey}
-        value={value}
+        value={write.value}
+        command={write.command}
         sending={sending}
         blocked={blocked && !sending}
-        confirm={() => confirm(value)}
+        confirm={() => confirm(write)}
         cancel={cancel}
       />
     );
@@ -324,6 +356,51 @@ const RowFeedback = ({
   );
 };
 
+// Inline input and Set recommended button for one Config row.
+const RowControls = ({
+  id,
+  model,
+  busy,
+  switchRef,
+  onInput,
+  onRecommended,
+}: {
+  id: string;
+  model: ConfigRowModel;
+  busy: boolean;
+  switchRef: RefObject<HTMLInputElement | null>;
+  onInput: (value: JsonValue) => void;
+  onRecommended: (change: RecommendedChange) => void;
+}): ReactNode => {
+  const { row, input, recommended } = model;
+  if (input === null && recommended === null) return null;
+  return (
+    <div className="config-row-controls">
+      {input !== null && (
+        <ConfigInputControl
+          id={id}
+          input={input}
+          actual={row.actual}
+          disabled={busy}
+          switchRef={switchRef}
+          onSubmit={onInput}
+        />
+      )}
+      {recommended !== null && (
+        <Button
+          size="xs"
+          variant="default"
+          disabled={busy}
+          aria-label={text('ui.config.set-one-label', { key: row.key })}
+          onClick={() => onRecommended(recommended)}
+        >
+          {text('ui.config.set-one')}
+        </Button>
+      )}
+    </div>
+  );
+};
+
 // One row inside an agent's Config panel.
 const ConfigRow = ({
   client,
@@ -336,11 +413,10 @@ const ConfigRow = ({
   agent: string;
   model: ConfigRowModel;
   disabled: boolean;
-  applyOne: (target: NonNullable<ConfigRowModel['target']>, value: JsonValue) => Promise<WriteResult>;
+  applyOne: (target: ConfigWriteTarget, value: JsonValue) => Promise<WriteResult>;
 }): ReactNode => {
-  const { step, switchRef, request, confirm, cancel } = useRowWrite(model, applyOne);
-  const { row, input, recommended } = model;
-  const id = `config-${agent}-${row.key}`;
+  const { step, switchRef, requestInput, requestRecommended, confirm, cancel } = useRowWrite(model, applyOne);
+  const id = `config-${agent}-${model.row.key}`;
   const busy =
     disabled || step === 'sending' || (typeof step === 'object' && ('confirming' in step || 'sendingConfirm' in step));
 
@@ -348,31 +424,16 @@ const ConfigRow = ({
     <div className="config-row" role="group" aria-labelledby={id}>
       <div className="config-row-main">
         <RowDetails client={client} id={id} model={model} />
-        {input !== null && (
-          <div className="config-row-controls">
-            <ConfigInputControl
-              id={id}
-              input={input}
-              actual={row.actual}
-              disabled={busy}
-              switchRef={switchRef}
-              onSubmit={request}
-            />
-            {recommended !== null && (
-              <Button
-                size="xs"
-                variant="default"
-                disabled={busy}
-                aria-label={text('ui.config.set-one-label', { key: row.key })}
-                onClick={() => request(recommended.suggested)}
-              >
-                {text('ui.config.set-one')}
-              </Button>
-            )}
-          </div>
-        )}
+        <RowControls
+          id={id}
+          model={model}
+          busy={busy}
+          switchRef={switchRef}
+          onInput={requestInput}
+          onRecommended={requestRecommended}
+        />
       </div>
-      <RowFeedback settingKey={row.key} step={step} blocked={disabled} confirm={confirm} cancel={cancel} />
+      <RowFeedback settingKey={model.row.key} step={step} blocked={disabled} confirm={confirm} cancel={cancel} />
     </div>
   );
 };
@@ -478,6 +539,9 @@ const useBatchWrite = (recommended: RecommendedChange[], applyAll: ConfigWriter[
   return { batch, setAllRef, ask: () => setBatch('confirming'), confirm: () => void confirm(), cancel };
 };
 
+const rowNeedsSchema = (model: ConfigRowModel): boolean =>
+  model.target?.kind === 'setting' || model.recommended?.target.kind === 'setting';
+
 // Panel for one agent sub-tab: summary, Set all recommended toolbar + confirmation, and compact setting rows.
 const AgentPanel = ({
   client,
@@ -492,7 +556,6 @@ const AgentPanel = ({
 }): ReactNode => {
   const { batch, setAllRef, ask, confirm, cancel } = useBatchWrite(tab.recommended, writer.applyAll);
   const busy = writer.writing || batch === 'confirming' || batch === 'sending';
-  const locked = busy || schemaPending;
   return (
     <Stack gap="sm" mt="md">
       <Group justify="space-between" align="center" wrap="wrap" gap="xs">
@@ -500,7 +563,7 @@ const AgentPanel = ({
           {text('ui.config.summary', { differs: tab.differs, total: tab.rows.length })}
         </Text>
         {tab.recommended.length > 0 && (
-          <Button ref={setAllRef} size="xs" disabled={locked} onClick={ask}>
+          <Button ref={setAllRef} size="xs" disabled={busy || schemaPending} onClick={ask}>
             {text('ui.config.set-all')}
           </Button>
         )}
@@ -519,7 +582,7 @@ const AgentPanel = ({
             client={client}
             agent={tab.agent}
             model={model}
-            disabled={busy || (schemaPending && model.target?.kind === 'setting')}
+            disabled={busy || (schemaPending && rowNeedsSchema(model))}
             applyOne={writer.applyOne}
           />
         ))}
@@ -529,7 +592,7 @@ const AgentPanel = ({
 };
 
 // Agent sub-tabs view once compare rows have loaded; keeps write serialization across tab switches.
-const Compared = ({ client, rows }: { client: Api; rows: ConfigCompare['rows'] }): ReactNode => {
+const Compared = ({ client, rows }: { client: Api; rows: CompareRow[] }): ReactNode => {
   const { schema, pending: schemaPending } = useConfigSchema(client);
   const writer = useConfigWrite(client);
   const tabs = agentConfigTabs(rows, schema);

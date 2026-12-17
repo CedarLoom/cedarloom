@@ -1245,6 +1245,32 @@ describe('settings apply', () => {
   });
 });
 
+describe('config set null and scope', () => {
+  it.each([
+    [
+      { path: ['grades', 'claude', 'frontier'], scope: 'user', value: null },
+      'cedarloom config set --scope user grades.claude.frontier null',
+    ],
+    [
+      { path: ['models', 'light'], scope: 'local', value: null },
+      'cedarloom config set --scope local models.light null',
+    ],
+    [
+      { path: ['models', 'review'], scope: 'project', value: null },
+      'cedarloom config set --scope project models.review null',
+    ],
+    [
+      { path: ['features', 'guard'], scope: 'project', value: null },
+      'cedarloom config set --scope project features.guard null',
+    ],
+  ])('POST /api/settings forwards %j through %s', async (payload, line) => {
+    const { send, ran } = await served({ ...settingsAnswers(), [line]: 'written\n' }, configs);
+    const [status] = await send('POST', '/api/settings', payload);
+    expect(status).toBe(200);
+    expect(ran).toEqual([SCHEMA, SHOW, line, SCHEMA, SHOW]);
+  });
+});
+
 describe('settings apply refusals', () => {
   it('answers 409 with the reason config set printed when it refuses, and reads nothing after it', async () => {
     const line = 'cedarloom config set --scope user watch.logDays 0';

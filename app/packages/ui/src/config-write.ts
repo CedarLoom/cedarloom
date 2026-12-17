@@ -45,7 +45,7 @@ const postWrite = async (
   try {
     if (target.kind === 'feature') {
       const { data, error, response } = await client.POST('/api/features/switch', {
-        body: { feature: target.feature, scope: 'user', on: Boolean(value) },
+        body: { feature: target.feature, scope: target.scope, on: Boolean(value) },
       });
       if (data === undefined) return { ok: false, message: refusalText(error) };
       // A read that started before the write would answer with the features before it.
@@ -54,12 +54,13 @@ const postWrite = async (
       return { ok: true, findings: data.findings };
     }
     const { data, error, response } = await client.POST('/api/settings', {
-      body: { path: target.path, scope: 'user', value },
+      body: { path: target.path, scope: target.scope, value },
     });
     if (data === undefined) return { ok: false, message: refusalText(error) };
     // A read that started before the write would answer with the settings before it.
     await queries.cancelQueries({ queryKey: ['settings'] });
     queries.setQueryData<Received<SettingsRead>>(['settings'], { answer: { data, response }, kept: null });
+    if (target.path[0] === 'features') await queries.invalidateQueries({ queryKey: ['features'] });
     return { ok: true, findings: [] };
   } catch (error) {
     reportError(error);
@@ -108,7 +109,7 @@ export const useConfigWrite = (client: Api): ConfigWriter => {
       const step = async (index: number): Promise<BatchResult> => {
         const change = changes[index];
         if (change === undefined) return { applied: index, findings, failed: null };
-        const result = await postWrite(client, queries, change.target, change.suggested);
+        const result = await postWrite(client, queries, change.target, change.value);
         if (!result.ok) return { applied: index, findings, failed: { key: change.key, message: result.message } };
         findings.push(...result.findings);
         return step(index + 1);

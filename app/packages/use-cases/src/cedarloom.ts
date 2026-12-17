@@ -407,7 +407,7 @@ export const settingSet = async (
   if (tooLong !== null) return { ok: false, refusal: tooLong };
   const before = await settingsRead(exec, config, projectHere);
   if (!before.ok) return before;
-  const refusal = settingRefusal(before.value, { path, scope });
+  const refusal = settingRefusal(before.value, { path, scope, value });
   if (refusal !== null) return { ok: false, refusal };
   const set = await configSet(exec, scope, path.join('.'), JSON.stringify(value));
   return set.ok ? settingsRead(exec, config, projectHere) : set;

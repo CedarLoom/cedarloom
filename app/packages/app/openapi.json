@@ -1439,7 +1439,16 @@
                 "suggested": {},
                 "actual": {},
                 "state": { "type": "string", "enum": ["match", "differs", "missing"] },
-                "fix": { "type": "string" }
+                "fix": { "type": "string" },
+                "set": {
+                  "type": "object",
+                  "properties": {
+                    "scope": { "type": "string", "enum": ["user", "local", "project"] },
+                    "key": { "type": "string", "minLength": 1 },
+                    "value": {}
+                  },
+                  "required": ["scope", "key", "value"]
+                }
               },
               "required": ["agent", "key", "state"]
             }
@@ -7053,7 +7062,17 @@
                 "suggested": { "$ref": "#/components/schemas/__shared/$defs/schema0" },
                 "actual": { "$ref": "#/components/schemas/__shared/$defs/schema0" },
                 "state": { "type": "string", "enum": ["match", "differs", "missing"] },
-                "fix": { "type": "string" }
+                "fix": { "type": "string" },
+                "set": {
+                  "type": "object",
+                  "properties": {
+                    "scope": { "type": "string", "enum": ["user", "local", "project"] },
+                    "key": { "type": "string", "minLength": 1 },
+                    "value": { "$ref": "#/components/schemas/__shared/$defs/schema0" }
+                  },
+                  "required": ["scope", "key", "value"],
+                  "additionalProperties": false
+                }
               },
               "required": ["agent", "key", "state"],
               "additionalProperties": false

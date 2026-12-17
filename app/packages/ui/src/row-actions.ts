@@ -1,11 +1,5 @@
-import {
-  type AttentionReads,
-  CliFix,
-  type ConfigCompare,
-  type Finding,
-  type OwnerSteps,
-  RepoName,
-} from '@cedarloom/core';
+import { type AttentionReads, CliFix, type Finding, type OwnerSteps, RepoName } from '@cedarloom/core';
+import type { CompareRow } from './config-rows.ts';
 import { GITHUB, referencePage } from './github-page.ts';
 import type { components } from './openapi.d.ts';
 
@@ -65,7 +59,7 @@ export const checkFix = (check: { id: string; status: string; detail: string }):
 };
 
 /** The fix or manual guidance for a `cedarloom config compare` row; matching rows show no button. */
-export const configRowFix = (row: ConfigCompare['rows'][number]): RowFix => {
+export const configRowFix = (row: CompareRow): RowFix => {
   if (row.state === 'match' || row.fix === undefined) return null;
   const cli = parseCliCommand(row.fix.trim().split(/\s+/));
   if (cli !== null) return cli;

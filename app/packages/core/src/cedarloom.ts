@@ -4,6 +4,21 @@ import { Finding, type Refusal } from './finding.ts';
 
 // The JSON of the cedarloom command as its README documents it; z.object drops keys a newer command adds.
 
+/** The config layers of cedarloom 0.36.0 and later, each over the ones before it: CedarLoom's defaults, then the scopes. */
+export const ConfigLayer = z.enum(['default', 'user', 'local', 'project']);
+export type ConfigLayer = z.infer<typeof ConfigLayer>;
+
+/** The scopes `cedarloom config set --scope` writes: the user config, its entry of the repository here, the repository's cedarloom.json. */
+export const ConfigScope = ConfigLayer.exclude(['default']);
+export type ConfigScope = z.infer<typeof ConfigScope>;
+
+/** Structured `cedarloom config set` target emitted by `cedarloom config compare` on differing CedarLoom-owned rows. */
+const ConfigCompareSet = z.object({
+  scope: ConfigScope,
+  key: z.string().min(1),
+  value: JsonValue,
+});
+
 /** `cedarloom config compare`: each agent's config against CedarLoom's suggestions, with the fix of each row that differs. */
 export const ConfigCompare = z.object({
   rows: z.array(
@@ -14,18 +29,11 @@ export const ConfigCompare = z.object({
       actual: JsonValue.optional(),
       state: z.enum(['match', 'differs', 'missing']),
       fix: z.string().optional(),
+      set: ConfigCompareSet.optional(),
     }),
   ),
 });
 export type ConfigCompare = z.infer<typeof ConfigCompare>;
-
-/** The config layers of cedarloom 0.36.0 and later, each over the ones before it: CedarLoom's defaults, then the scopes. */
-export const ConfigLayer = z.enum(['default', 'user', 'local', 'project']);
-export type ConfigLayer = z.infer<typeof ConfigLayer>;
-
-/** The scopes `cedarloom config set --scope` writes: the user config, its entry of the repository here, the repository's cedarloom.json. */
-export const ConfigScope = ConfigLayer.exclude(['default']);
-export type ConfigScope = z.infer<typeof ConfigScope>;
 
 /**
  * When Home marks the watcher's last poll and a task that gave up red: past these minutes, within these hours; and an

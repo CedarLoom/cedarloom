@@ -119,6 +119,26 @@ describe('setting refusal', () => {
     expect(refusal('daysKept', 'local', { repo: null })).toEqual(scoped('daysKept', 'local', 'no_repo'));
     expect(refusal('merge', 'project', { projectHere: false })).toEqual(scoped('merge', 'project', 'not_top'));
   });
+
+  it('config set null and scope: allows null removal for grade entries, model roles, and scoped features while refusing non-null objects or sections', () => {
+    expect(settingRefusal(read, { path: ['grades', 'claude', 'frontier'], scope: 'user', value: null })).toBeNull();
+    expect(settingRefusal(read, { path: ['grades', 'claude', 'frontier'], scope: 'user', value: 'bad' })).toEqual(
+      unknown('grades.claude.frontier'),
+    );
+    expect(settingRefusal(read, { path: ['grades', 'claude'], scope: 'user', value: null })).toEqual(
+      unknown('grades.claude'),
+    );
+    expect(settingRefusal(read, { path: ['models', 'review'], scope: 'project', value: null })).toBeNull();
+    expect(settingRefusal(read, { path: ['models', 'light'], scope: 'local', value: null })).toBeNull();
+    expect(settingRefusal(read, { path: ['features', 'guard'], scope: 'project', value: null })).toBeNull();
+    expect(settingRefusal(read, { path: ['features', 'guard'], scope: 'local', value: null })).toBeNull();
+    expect(settingRefusal(read, { path: ['features', 'kaizen'], scope: 'project', value: null })).toEqual(
+      scoped('features.kaizen', 'project', 'schema'),
+    );
+    expect(settingRefusal(read, { path: ['features', 'guard'], scope: 'user', value: false })).toEqual(
+      unknown('features.guard'),
+    );
+  });
 });
 
 describe('setting change', () => {

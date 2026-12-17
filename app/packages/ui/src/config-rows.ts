@@ -1,13 +1,18 @@
-import { type ConfigCompare, featureEffects, type JsonValue, type SchemaNode } from '@cedarloom/core';
+import { type ConfigCompare, type ConfigScope, featureEffects, type JsonValue, type SchemaNode } from '@cedarloom/core';
 
-type CompareRow = ConfigCompare['rows'][number];
+export type CompareRow = Omit<ConfigCompare['rows'][number], 'set'> & {
+  set?: { scope: ConfigScope; key: string; value?: JsonValue } | undefined;
+};
 
 const FEATURE_NAME = /^[a-z][A-Za-z]{0,31}$/;
+// Agent-vendor rows always stay copyable commands or steps even if a compare payload carries extra fields.
+const VENDOR_KEYS: ReadonlySet<string> = new Set(['installed', 'version', 'source', 'enabled', 'hooks']);
 // Fallback when GET /api/settings has not loaded; with the schema loaded, x-effect decides.
 const FALLBACK_SECURITY_FEATURES: ReadonlySet<string> = new Set(['rules', 'guard', 'kaizen']);
 
 /** Where a writable Config tab row writes through `cedarloom config set`. */
-export type ConfigWriteTarget = { kind: 'feature'; feature: string } | { kind: 'setting'; path: string[] };
+export type ConfigWriteTarget =
+  { kind: 'feature'; feature: string; scope: ConfigScope } | { kind: 'setting'; path: string[]; scope: ConfigScope };
 
 /** The input control that fits a writable Config tab setting. */
 export type ConfigInput =
@@ -21,6 +26,8 @@ export interface RecommendedChange {
   target: ConfigWriteTarget;
   actual: JsonValue | undefined;
   suggested: JsonValue;
+  /** The JSON value passed to `cedarloom config set` (may be `null` to reset a role or grade). */
+  value: JsonValue;
   security: boolean;
   command: string;
 }
@@ -86,36 +93,81 @@ const inputFromValue = (value: JsonValue | undefined): ConfigInput => {
   return { kind: 'text', draftKind: 'string' };
 };
 
-/** The `cedarloom config set` command that writes `value` to `key` in the user config. */
-export const configSetCommand = (key: string, value: JsonValue): string =>
-  `cedarloom config set --scope user ${key} ${JSON.stringify(value)}`;
+/** The `cedarloom config set` command that writes `value` to `key` in `scope`. */
+export const configSetCommand = (key: string, value: JsonValue, scope: ConfigScope = 'user'): string =>
+  `cedarloom config set --scope ${scope} ${key} ${JSON.stringify(value)}`;
+
+// Whether a dotted CedarLoom config key is security-affecting according to the schema (or conservative fallback when absent).
+const keySecurity = (schema: SchemaNode | undefined, key: string): boolean => {
+  if (key.startsWith('features.')) {
+    const feature = key.slice('features.'.length);
+    return schema !== undefined
+      ? featureEffects(schema, feature).includes('security')
+      : FALLBACK_SECURITY_FEATURES.has(feature);
+  }
+  if (schema === undefined) return true;
+  const head = key.split('.')[0] ?? '';
+  return (own(schema.properties, head)?.['x-effect'] ?? []).includes('security');
+};
+
+// Maps a structured `set: { scope, key, value }` compare target to its write target.
+const targetOfSet = (set: NonNullable<CompareRow['set']>): { target: ConfigWriteTarget; value: JsonValue } | null => {
+  if (set.value === undefined) return null;
+  if (set.key.startsWith('features.') && typeof set.value === 'boolean') {
+    const feature = set.key.slice('features.'.length);
+    return FEATURE_NAME.test(feature)
+      ? { target: { kind: 'feature', feature, scope: set.scope }, value: set.value }
+      : null;
+  }
+  const path = set.key.split('.');
+  return path.length > 0 && path.every((segment) => segment.length > 0)
+    ? { target: { kind: 'setting', path, scope: set.scope }, value: set.value }
+    : null;
+};
+
+const READ_ONLY: { target: ConfigWriteTarget | null; input: ConfigInput | null; security: boolean } = {
+  target: null,
+  input: null,
+  security: false,
+};
+
+// Resolves a feature row's toggle target and security flag.
+const editableFeature = (row: CompareRow, schema: SchemaNode | undefined) => {
+  const feature = row.key.slice('features.'.length);
+  if (!FEATURE_NAME.test(feature)) return READ_ONLY;
+  return {
+    target: { kind: 'feature', feature, scope: 'user' } as const,
+    input: { kind: 'toggle' } as const,
+    security: keySecurity(schema, row.key),
+  };
+};
+
+// Legacy fix-string fallback when neither schema nor structured `set` identifies an inline input.
+const editableFallback = (row: CompareRow, path: string[]) =>
+  row.set === undefined && row.fix?.startsWith('cedarloom config set ')
+    ? {
+        target: { kind: 'setting', path, scope: 'user' } as const,
+        input: inputFromValue(row.suggested ?? row.actual),
+        security: false,
+      }
+    : READ_ONLY;
 
 // Resolves write target, input control, and security flag for one compare row.
 const editableOf = (
   row: CompareRow,
   schema: SchemaNode | undefined,
 ): { target: ConfigWriteTarget | null; input: ConfigInput | null; security: boolean } => {
-  if (row.key.startsWith('features.')) {
-    const feature = row.key.slice('features.'.length);
-    if (!FEATURE_NAME.test(feature)) return { target: null, input: null, security: false };
-    const security =
-      schema !== undefined
-        ? featureEffects(schema, feature).includes('security')
-        : FALLBACK_SECURITY_FEATURES.has(feature);
-    return { target: { kind: 'feature', feature }, input: { kind: 'toggle' }, security };
-  }
+  if (VENDOR_KEYS.has(row.key)) return READ_ONLY;
+  if (row.key.startsWith('features.')) return editableFeature(row, schema);
   const path = row.key.split('.');
   const found = schemaField(schema, path);
   if (found !== null) {
     const input = inputFromSchema(found.node);
     return input === null
-      ? { target: null, input: null, security: false }
-      : { target: { kind: 'setting', path }, input, security: found.security };
+      ? READ_ONLY
+      : { target: { kind: 'setting', path, scope: 'user' }, input, security: found.security };
   }
-  if (row.fix?.startsWith('cedarloom config set ')) {
-    return { target: { kind: 'setting', path }, input: inputFromValue(row.suggested ?? row.actual), security: false };
-  }
-  return { target: null, input: null, security: false };
+  return editableFallback(row, path);
 };
 
 /** Whether setting `row` to `nextValue` requires security confirmation first. */
@@ -124,25 +176,57 @@ export const needsConfigConfirm = (
   nextValue: JsonValue,
 ): boolean => {
   if (!model.security) return false;
-  if (model.target?.kind === 'feature') return nextValue === false;
+  if (model.target?.kind === 'feature') return nextValue !== true;
   return true;
+};
+
+// Builds a RecommendedChange from an optional structured `row.set` target, else falls back to a scalar writable row.
+const recommendedOf = (
+  row: CompareRow,
+  schema: SchemaNode | undefined,
+  editable: { target: ConfigWriteTarget | null; security: boolean },
+): { recommended: RecommendedChange | null; security: boolean } => {
+  if (row.state === 'match' || VENDOR_KEYS.has(row.key)) return { recommended: null, security: editable.security };
+  if (row.set !== undefined) {
+    const resolved = targetOfSet(row.set);
+    if (resolved === null) return { recommended: null, security: editable.security };
+    const { target, value } = resolved;
+    const security = editable.security || keySecurity(schema, row.set.key) || keySecurity(schema, row.key);
+    return {
+      security,
+      recommended: {
+        key: row.key,
+        target,
+        actual: row.actual,
+        suggested: row.suggested ?? value,
+        value,
+        security: needsConfigConfirm({ target, security }, value),
+        command: configSetCommand(row.set.key, value, row.set.scope),
+      },
+    };
+  }
+  if (editable.target !== null && row.suggested !== undefined) {
+    return {
+      security: editable.security,
+      recommended: {
+        key: row.key,
+        target: editable.target,
+        actual: row.actual,
+        suggested: row.suggested,
+        value: row.suggested,
+        security: needsConfigConfirm({ target: editable.target, security: editable.security }, row.suggested),
+        command: configSetCommand(row.key, row.suggested, editable.target.scope),
+      },
+    };
+  }
+  return { recommended: null, security: editable.security };
 };
 
 /** Builds the view model of one compare row, including its input type and optional suggested-value action. */
 export const configRowModel = (row: CompareRow, schema: SchemaNode | undefined): ConfigRowModel => {
-  const { target, input, security } = editableOf(row, schema);
-  const recommended: RecommendedChange | null =
-    target !== null && row.state !== 'match' && row.suggested !== undefined
-      ? {
-          key: row.key,
-          target,
-          actual: row.actual,
-          suggested: row.suggested,
-          security: needsConfigConfirm({ target, security }, row.suggested),
-          command: configSetCommand(row.key, row.suggested),
-        }
-      : null;
-  return { row, target, input, security, recommended };
+  const editable = editableOf(row, schema);
+  const { recommended, security } = recommendedOf(row, schema, editable);
+  return { row, target: editable.target, input: editable.input, security, recommended };
 };
 
 /** Groups compare rows into one sub-tab per agent in compare order, with each agent's differing count and applicable recommendations. */

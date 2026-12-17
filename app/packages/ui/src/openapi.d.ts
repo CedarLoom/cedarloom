@@ -4618,6 +4618,12 @@ export interface components {
         /** @enum {string} */
         state: 'match' | 'differs' | 'missing';
         fix?: string;
+        set?: {
+          /** @enum {string} */
+          scope: 'user' | 'local' | 'project';
+          key: string;
+          value: unknown;
+        };
       }[];
     };
     AgentSetupInput: {
@@ -7676,6 +7682,12 @@ export interface components {
         /** @enum {string} */
         state: 'match' | 'differs' | 'missing';
         fix?: string;
+        set?: {
+          /** @enum {string} */
+          scope: 'user' | 'local' | 'project';
+          key: string;
+          value: components['schemas']['__shared']['$defs']['schema0'];
+        };
       }[];
     };
     AgentSetup: {

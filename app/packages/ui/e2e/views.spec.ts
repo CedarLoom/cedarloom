@@ -3024,11 +3024,23 @@ const appliedChange = (path: string, body: unknown): [string, unknown] | null =>
   return null;
 };
 
+type EditableRow = {
+  agent: string;
+  key: string;
+  suggested: unknown;
+  actual: unknown;
+  state: string;
+  fix?: string;
+  set?: { scope: 'user' | 'local' | 'project'; key: string; value: unknown };
+};
+
 // Opens the Config tab with editable settings, mocked write routes, and recorded POST requests.
-const editableConfig = async (page: Page): Promise<{ path: string; body: unknown }[]> => {
+const editableConfig = async (
+  page: Page,
+  initial: EditableRow[] = editableCompare.rows,
+): Promise<{ path: string; body: unknown }[]> => {
   const sent: { path: string; body: unknown }[] = [];
-  const rows: { agent: string; key: string; suggested: unknown; actual: unknown; state: string; fix?: string }[] =
-    structuredClone(editableCompare.rows);
+  const rows: EditableRow[] = structuredClone(initial);
   await changesWith(
     page,
     {
@@ -3048,9 +3060,10 @@ const editableConfig = async (page: Page): Promise<{ path: string; body: unknown
     if (change === null) return;
     const [key, value] = change;
     for (const row of rows) {
-      if (row.key !== key) continue;
-      row.actual = value;
-      row.state = value === row.suggested ? 'match' : 'differs';
+      if (row.key !== key && row.set?.key !== key) continue;
+      row.actual = row.set !== undefined ? row.suggested : value;
+      row.state = row.actual === row.suggested ? 'match' : 'differs';
+      delete row.set;
     }
   });
   return sent;
@@ -3111,6 +3124,69 @@ test('the Config tab Set all recommended lists every change for the agent and ap
     { path: '/api/features/switch', body: { feature: 'kaizen', scope: 'user', on: false } },
     { path: '/api/settings', body: { path: ['mode'], scope: 'user', value: 'here' } },
     { path: '/api/settings', body: { path: ['daysKept'], scope: 'user', value: 7 } },
+  ]);
+});
+
+const rowWithSet = (
+  key: string,
+  pair: readonly [suggested: unknown, actual: unknown],
+  fix: string,
+  set?: EditableRow['set'],
+): EditableRow => ({
+  agent: 'claude-code',
+  key,
+  suggested: pair[0],
+  actual: pair[1],
+  state: 'differs',
+  fix,
+  ...(set ? { set } : {}),
+});
+
+const structuredCompareRows: EditableRow[] = [
+  rowWithSet('models.build', ['opus high', 'sonnet high'], 'cedarloom config set grades.claude.frontier null', {
+    scope: 'user',
+    key: 'grades.claude.frontier',
+    value: null,
+  }),
+  rowWithSet(
+    'models.review',
+    ['frontier opus high', 'claude opus max'],
+    'cedarloom config set --scope project models.review null',
+    { scope: 'project', key: 'models.review', value: null },
+  ),
+  rowWithSet('features.away', [true, false], 'cedarloom config set --scope local features.away true', {
+    scope: 'local',
+    key: 'features.away',
+    value: true,
+  }),
+  rowWithSet('hooks', [true, false], 'claude plugin enable cedarloom'),
+];
+
+test('the Config tab applies structured set targets with null resets and scopes while keeping vendor rows copyable', async ({
+  page,
+}) => {
+  const sent = await editableConfig(page, structuredCompareRows);
+  const hooksRow = page.getByRole('group', { name: 'hooks' });
+  await expect(hooksRow.getByRole('button', { name: 'Copy' })).toBeVisible();
+  await expect(hooksRow.getByRole('button', { name: /Set recommended/ })).toHaveCount(0);
+
+  const buildRow = page.getByRole('group', { name: 'models.build' });
+  await buildRow.getByRole('button', { name: 'Set recommended for models.build' }).click();
+  const buildConfirm = buildRow.getByRole('group', { name: 'Confirm the change' });
+  await expect(buildConfirm).toContainText('cedarloom config set --scope user grades.claude.frontier null');
+  await buildConfirm.getByRole('button', { name: 'Make the change' }).click();
+  await expect(buildRow).toContainText('Matches');
+
+  await page.getByRole('button', { name: 'Set all recommended' }).click();
+  const confirm = page.getByRole('group', { name: 'Set all recommended' });
+  await expect(confirm).toContainText('cedarloom config set --scope project models.review null');
+  await expect(confirm).toContainText('cedarloom config set --scope local features.away true');
+  await confirm.getByRole('button', { name: 'Apply all (2)' }).click();
+  await expect(page.getByText('Applied 2 recommended settings for claude-code.')).toBeVisible();
+  expect(sent).toEqual([
+    { path: '/api/settings', body: { path: ['grades', 'claude', 'frontier'], scope: 'user', value: null } },
+    { path: '/api/settings', body: { path: ['models', 'review'], scope: 'project', value: null } },
+    { path: '/api/features/switch', body: { feature: 'away', scope: 'local', on: true } },
   ]);
 });
 

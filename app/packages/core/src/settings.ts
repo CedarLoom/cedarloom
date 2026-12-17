@@ -222,8 +222,8 @@ const childAt = (node: SchemaNode, value: JsonValue | undefined, key: string, la
   return patternsOf(node).find(([pattern]) => pattern.test(key))?.[1] ?? null;
 };
 
-// The field a path names from its top-level node in a scope's values, walking only the entries they hold; null where none.
-const fieldAt = (schema: SchemaNode, start: SchemaNode, path: string[], values: SettingValues): SchemaNode | null => {
+// The schema node a path names from its top-level node in a scope's values, walking only the entries they hold; null where none.
+const nodeAt = (schema: SchemaNode, start: SchemaNode, path: string[], values: SettingValues): SchemaNode | null => {
   let node = start;
   let value: JsonValue | undefined = own(values, path[0] ?? '');
   for (const [index, key] of path.slice(1).entries()) {
@@ -232,8 +232,15 @@ const fieldAt = (schema: SchemaNode, start: SchemaNode, path: string[], values: 
     node = resolved(schema, child);
     value = isObject(value) ? own(value, key) : undefined;
   }
-  return isField(node) ? node : null;
+  return node;
 };
+
+// A nested object of leaf fields (such as grades.<agent>.<grade>) may be removed whole with null, not a section or map container.
+const isRemovableEntry = (schema: SchemaNode, node: SchemaNode, path: string[]): boolean =>
+  path.length >= 2 &&
+  node.properties !== undefined &&
+  patternsOf(node).length === 0 &&
+  Object.values(node.properties).every((child) => isField(resolved(schema, child)));
 
 // Why a scope cannot take a top-level key here: the schema does not allow it there, a local scope without a repository, a
 // project scope outside the project's top folder; else null.
@@ -244,23 +251,41 @@ const scopeReason = (top: SchemaNode, scope: ConfigScope, repo: string | null, p
   return null;
 };
 
+// Refusal for removing a feature override with null via /api/settings, else null.
+const featureNullRefusal = (
+  { schema, repo, projectHere }: Omit<SettingsRead, 'hidden' | 'sources' | 'values'>,
+  path: string[],
+  scope: ConfigScope,
+  key: string,
+): Refusal | null => {
+  const feature = path.length === 2 ? own(own(schema.properties, 'features')?.properties, path[1] ?? '') : undefined;
+  if (feature === undefined) return { code: 'setting.unknown', params: { key } };
+  const reason = scopeReason(feature, scope, repo, projectHere);
+  return reason === null ? null : { code: 'config.scope', params: { key, scope, reason, layer: null } };
+};
+
+const isAllowedTarget = (schema: SchemaNode, node: SchemaNode | null, path: string[], value: JsonValue | undefined) =>
+  node !== null && (isField(node) || (value === null && isRemovableEntry(schema, node, path)));
+
 /**
  * Why a setting may not go to `cedarloom config set` from the Settings view, else null: a key the schema does not name as a
- * field, or an entry its scope does not hold; a scope the schema does not allow it in; a local scope without a repository; a
- * project scope while the app runs outside the project's top folder.
+ * field (or removable nested entry / feature override when removing with null), or an entry its scope does not hold; a scope
+ * the schema does not allow it in; a local scope without a repository; a project scope while the app runs outside the
+ * project's top folder.
  */
 export const settingRefusal = (
   { schema, values, repo, projectHere }: Omit<SettingsRead, 'hidden' | 'sources'>,
-  { path, scope }: Pick<SettingSet, 'path' | 'scope'>,
+  { path, scope, value }: Pick<SettingSet, 'path' | 'scope'> & { value?: JsonValue },
 ): Refusal | null => {
   const key = path.join('.');
   const name = path[0] ?? '';
+  if (name === 'features' && value === null) return featureNullRefusal({ schema, repo, projectHere }, path, scope, key);
   const top = NOT_SETTINGS.has(name) ? undefined : own(schema.properties, name);
   if (top === undefined) return { code: 'setting.unknown', params: { key } };
   const reason = scopeReason(top, scope, repo, projectHere);
   if (reason !== null) return { code: 'config.scope', params: { key, scope, reason, layer: null } };
-  const field = fieldAt(schema, topNode(schema, top, scope), path, values[scope]);
-  return field === null ? { code: 'setting.unknown', params: { key } } : null;
+  const node = nodeAt(schema, topNode(schema, top, scope), path, values[scope]);
+  return isAllowedTarget(schema, node, path, value) ? null : { code: 'setting.unknown', params: { key } };
 };
 
 /** The refusal of a value longer than a setting takes as JSON, else null. */
