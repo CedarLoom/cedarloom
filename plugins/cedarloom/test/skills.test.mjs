@@ -28,10 +28,10 @@ function emptyEnv(root) {
   };
 }
 
-test('skills: resolves single cl root plugin across hosts and ignores legacy per-skill plugins', (t) => {
+test('skills: resolves single cedarloom-skills root plugin across hosts and ignores legacy per-skill plugins', (t) => {
   const pin = skillsVersion();
-  assert.equal(pin.bundle, 'cl');
-  assert.equal(pin.version, '0.3.0');
+  assert.equal(pin.bundle, 'cedarloom-skills');
+  assert.equal(pin.version, '0.5.0');
   assert.equal(pin.marketplace, 'cedarloom-skills');
   assert.ok(pin.skills.includes('shape'));
   assert.ok(!pin.skills.includes('docket'));
@@ -42,7 +42,7 @@ test('skills: resolves single cl root plugin across hosts and ignores legacy per
   const startDir = join(root, 'empty-start');
   mkdirSync(startDir, { recursive: true });
 
-  // Claude Code: cl@cedarloom-skills resolves; cedarloom-shape@cedarloom-skills does not.
+  // Claude Code: cedarloom-skills@cedarloom-skills resolves; cedarloom-shape@cedarloom-skills does not.
   const claudeLegacy = join(root, 'claude-legacy');
   writeSkill(claudeLegacy, 'shape');
   const claudePlugins = join(env.CLAUDE_CONFIG_DIR, 'plugins');
@@ -55,35 +55,35 @@ test('skills: resolves single cl root plugin across hosts and ignores legacy per
   assert.equal(resolveSkillFile('shape', { env, startDir }), null);
   assert.deepEqual(claudeDependencyPluginDirs({ env }), []);
 
-  const claudeCl = join(root, 'claude-cl');
-  const claudeShape = writeSkill(claudeCl, 'shape');
+  const claudeSkills = join(root, 'claude-cedarloom-skills');
+  const claudeShape = writeSkill(claudeSkills, 'shape');
   writeFileSync(join(claudePlugins, 'installed_plugins.json'), JSON.stringify({
     plugins: {
-      'cl@cedarloom-skills': [{ installPath: claudeCl }],
+      'cedarloom-skills@cedarloom-skills': [{ installPath: claudeSkills }],
       'cedarloom-shape@cedarloom-skills': [{ installPath: claudeLegacy }],
     },
   }));
   assert.equal(resolveSkillFile('shape', { env, startDir }), claudeShape);
-  assert.deepEqual(claudeDependencyPluginDirs({ env }), [claudeCl]);
-  assert.deepEqual(externalSkillRoots('shape', { env, startDir }), [realpathSync(claudeCl)]);
+  assert.deepEqual(claudeDependencyPluginDirs({ env }), [claudeSkills]);
+  assert.deepEqual(externalSkillRoots('shape', { env, startDir }), [realpathSync(claudeSkills)]);
 
-  // Codex: newest version under cache/cedarloom-skills/cl resolves; legacy cedarloom-shape is ignored.
+  // Codex: newest version under cache/cedarloom-skills/cedarloom-skills resolves; legacy cedarloom-shape is ignored.
   const codexEnv = emptyEnv(join(root, 'codex-case'));
   const codexLegacy = join(codexEnv.CODEX_HOME, 'plugins', 'cache', 'cedarloom-skills', 'cedarloom-shape', '0.2.0');
   writeSkill(codexLegacy, 'shape');
   assert.equal(resolveSkillFile('shape', { env: codexEnv, startDir }), null);
 
-  const codexOld = join(codexEnv.CODEX_HOME, 'plugins', 'cache', 'cedarloom-skills', 'cl', '0.3.0');
-  const codexNew = join(codexEnv.CODEX_HOME, 'plugins', 'cache', 'cedarloom-skills', 'cl', '0.3.1');
+  const codexOld = join(codexEnv.CODEX_HOME, 'plugins', 'cache', 'cedarloom-skills', 'cedarloom-skills', '0.5.0');
+  const codexNew = join(codexEnv.CODEX_HOME, 'plugins', 'cache', 'cedarloom-skills', 'cedarloom-skills', '0.5.1');
   writeSkill(codexOld, 'shape');
   const codexShape = writeSkill(codexNew, 'shape');
   assert.equal(resolveSkillFile('shape', { env: codexEnv, startDir }), codexShape);
 
-  // Antigravity: plugins/cl resolves; legacy plugins/cedarloom-shape is ignored.
+  // Antigravity: plugins/cedarloom-skills resolves; legacy plugins/cedarloom-shape is ignored.
   const agyEnv = emptyEnv(join(root, 'agy-case'));
   writeSkill(join(agyEnv.ANTIGRAVITY_HOME, 'plugins', 'cedarloom-shape'), 'shape');
   assert.equal(resolveSkillFile('shape', { env: agyEnv, startDir }), null);
 
-  const agyShape = writeSkill(join(agyEnv.ANTIGRAVITY_HOME, 'plugins', 'cl'), 'shape');
+  const agyShape = writeSkill(join(agyEnv.ANTIGRAVITY_HOME, 'plugins', 'cedarloom-skills'), 'shape');
   assert.equal(resolveSkillFile('shape', { env: agyEnv, startDir }), agyShape);
 });

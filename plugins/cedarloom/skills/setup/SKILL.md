@@ -4,7 +4,7 @@ description: "Sets up a repository for agents in Claude Code, Codex, Antigravity
 disable-model-invocation: true
 argument-hint: "[agents-md | devcontainer | release]"
 metadata:
-  writes: "Each item only after you approve it. Through `cedarloom setup`, which needs the plugin installed in Claude Code, Codex or Antigravity too (OpenCode alone is not enough), the keys the user config lacks and the CedarLoom labels the repository lacks. `AGENTS.md` and, with Claude Code, `CLAUDE.md` with only `@AGENTS.md`; with Claude Code, `.claude/skills/verify/SKILL.md`; footgun docs under `docs/agents/`; `sensitivePaths` in `cedarloom.json`; `.github/ISSUE_TEMPLATE/work.md`; the dev container configuration; the release workflow and release-please config."
+  writes: "Each item only after you approve it. Installs or updates of the `cedarloom` command, the app and Node.js, never with sudo. Through `cedarloom setup`, which needs the plugin installed in Claude Code, Codex or Antigravity too (OpenCode alone is not enough), the keys the user config lacks and the CedarLoom labels the repository lacks. `AGENTS.md` and, with Claude Code, `CLAUDE.md` with only `@AGENTS.md`; with Claude Code, `.claude/skills/verify/SKILL.md`; footgun docs under `docs/agents/`; `sensitivePaths` in `cedarloom.json`; `.github/ISSUE_TEMPLATE/work.md`; the dev container configuration; the release workflow and release-please config."
 ---
 
 # Setting up projects
@@ -16,21 +16,25 @@ Run in the repository root. $ARGUMENTS (Codex: the text after the skill name) pi
 - `release`: [1](#1-stack) and [release.md](references/release.md).
 - Anything else: name the forms and stop.
 
-On a repository that already has devcontainer configuration or `AGENTS.md`, every step compares the current state with what it would create and proposes only the differences. Each file is an offer the user accepts or declines.
+Where devcontainer configuration or `AGENTS.md` exists, each step proposes only the differences from what it would create. Each file is an offer the user accepts or declines.
 
-`cedarloom setup` sets up CedarLoom itself: the keys the user config lacks (the model roles of the selected agents, the repository's `watch` entry) and the labels the repository lacks, then its warnings. It runs the plugin installed in Claude Code, Codex or Antigravity; without one, its error is the user's step. Run it as `cedarloom setup --agents <selected> --plan <plan file> </dev/null`, `<selected>` the programs of the selected agents, comma-separated (`claude,agy`), `<plan file>` a new file in a temporary folder: without a terminal it prints its plan, saves it there and applies nothing. Without the command (`command -v cedarloom`), its install, `npm install --global @cedarloom/cli`, is the user's step. Other CedarLoom settings are `cedarloom config set` ([keys](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#keys)).
+`cedarloom setup` sets up CedarLoom itself: the keys the user config lacks (the model roles of the selected agents, the repository's `watch` entry) and the labels the repository lacks, then its warnings. It runs the plugin installed in Claude Code, Codex or Antigravity; without one, its error is the user's step. Run it as `cedarloom setup --agents <selected> --plan <plan file> </dev/null`, `<selected>` the programs of the selected agents, comma-separated (`claude,agy`), `<plan file>` a new file in a temporary folder: without a terminal it prints its plan, saves it there and applies nothing. Other CedarLoom settings are `cedarloom config set` ([keys](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#keys)).
 
 Process: plan first, then apply. Its questions and approvals go to the user in the session only while the user allows terminal questions; otherwise the Read only phase puts them with your recommendations into the plan, and the run stops before Apply.
-- **Read only.** Without an argument only, `cedarloom setup --agents <selected> --plan <plan file> </dev/null`. Then the form's sections as detection and comparison. Gather their questions (stack confirmation, steps marked "ask", the `AGENTS.md` differences to merge) and ask them as one bulk text in render-only mode of the `shape` skill from `@cedarloom/skills` (`shape render <input.json>`, `decisions` omitted, with topic and confidence on each question); use the question tool only when the user asks for it. Write, install, and remove nothing but the plan file. Do not build or start a container.
+- **Read only.** Without an argument only, `cedarloom setup --agents <selected> --plan <plan file> </dev/null`. Then the form's sections as comparison. Gather their questions (stack confirmation, steps marked "ask", the `AGENTS.md` differences to merge) and ask them as one bulk text in render-only mode of the `shape` skill from `@cedarloom/skills` (`shape render <input.json>`, `decisions` omitted, with topic and confidence on each question); use the question tool only when the user asks for it. Write, install, and remove nothing but the plan file. Do not build or start a container.
 - **Plan.** Without an argument, the warnings `cedarloom setup` printed and its plan as one item. Then one list of files created, changed, or removed, each with its new text or diff, packages added to the image, container build or rebuild, and skipped steps with the reason. Mark destructive items: overwriting or removing files, and removing or rebuilding a container. Ask: apply all, a subset, or cancel. A warning blocks no item.
 - **Apply.** Apply only approved items: `cedarloom setup --apply <plan file>` for its item, which applies nothing when its plan changed since and saves no new one: run the Read only command again to save the new plan, show it and ask again, then apply that file; the files, container launch and verification. Right before each destructive item, show the diff or list and ask again.
 - **Review and report.** Run [Review](#review), then [Report](#report).
 
-Never run sudo or AUR installs (give the user the command). Outside the repository, change nothing but through `cedarloom setup`. When a user-scope step is needed, stop and give the user the command.
+Outside the repository, change nothing but through `cedarloom setup` and approved [detection](#detection) installs. Never run sudo or AUR installs: for those and any other user-scope step, give the user the command and stop.
+
+## Detection
+
+First `node <skill folder>/scripts/detect.mts` (Claude Code: `${CLAUDE_SKILL_DIR}`): the facts for each step. Before Read only, offer each `install` it names (`app.nodeInstall` with the app alone), run the approved ones, then rerun it (a new Node.js needs a new session); a URL or `nvm` line is the user's step. If it cannot start, Node.js is missing or too old: name the README's requirements and stop.
 
 ## Agent selection
 
-Detect `claude`, `codex`, `agy` (Antigravity) and `opencode` with `command -v`, ask which installed agents the user uses for this project, and reuse an explicit selection already given for this project in the session. Do not install agent CLIs or infer usage from installation. If none are selected, stop without changes. Scope every step to selected agents; leave unselected agents' files in place.
+Take the installed agents from [detection](#detection), ask which of them the user uses for this project (reuse a selection given earlier in this session). Do not install agent CLIs or infer usage from installation. If none are selected, stop without changes. Scope every step to selected agents; leave unselected agents' files in place.
 
 ## 1. Stack
 

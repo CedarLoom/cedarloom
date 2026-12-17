@@ -16,8 +16,8 @@ const skip = !hasClaude && !process.env.CI;
 
 const EXPECTED = {
   cedarloom: [
+    'cedarloom-skills@cedarloom-skills',
     'cedarloom@cedarloom',
-    'cl@cedarloom-skills',
   ],
 };
 
