@@ -300,8 +300,6 @@ test('config: a file is refused for a key outside the model roles, a value off t
     [{ user: { startLabel: 'ready', models: {} } }, /cedarloom\.json: startLabel: unknown key, expected one of \$schema, models, monitor, repos/],
     [{ user: { repos: { 'owner/repo': { monitor: {} } } } }, /repos\["owner\/repo"\]\.monitor: unknown key, expected one of models/],
     [{ user: { monitor: { scripts: 'yes' } } }, /monitor\.scripts: must be true or false/],
-    [{ project: { rules: { extra: '/etc/org-rules.md' } } }, /cedarloom\.json: rules: user config only, set it there/],
-    [{ user: { repos: { 'owner/repo': { rules: { extra: '/etc/org-rules.md' } } } } }, /repos\["owner\/repo"\]\.rules: unknown key/],
     [{ user: { rules: { extra: 'org-rules.md' } } }, /rules\.extra: must be the absolute path of a rules file/],
     [{ user: { repos: { 'owner/repo': { models: { review: [pair('opus', 'top')] } } } } }, /repos\["owner\/repo"\]\.models\.review\[0\]\[0\]\.effort: must be one of/],
     [{ user: { repos: { 'https://github.com/owner/repo': {} } } }, /repos\["https:\/\/github\.com\/owner\/repo"\]: must name a repository as owner\/repo/],
@@ -348,6 +346,13 @@ test('config: providers come field by field from the user and local config, gith
   assert.throws(() => resolveConfig(setup({ project: { providers: { repository: 'github' } } })), /cedarloom\.json: providers:/);
   assert.throws(() => resolveConfig(setup({ user: { providers: { repository: 'bitbucket' } } })), /providers\.repository: must be one of github/);
   assert.throws(() => resolveConfig(setup({ user: { providers: { tracker: 'github' } } })), /providers\.tracker: unknown key/);
+});
+
+test('config: rules.extra in a repos section is that repository\'s local rules file; a project config or a relative path is refused', () => {
+  const at = setup({ user: { repos: { 'Owner/Repo': { rules: { extra: '/etc/acme/repo-rules.md' } } } } });
+  assert.doesNotThrow(() => resolveConfig({ ...at, repo: 'owner/repo' }));
+  assert.throws(() => resolveConfig(setup({ project: { rules: { extra: '/etc/acme/repo-rules.md' } } })), /cedarloom\.json: rules: set it in the user or local config/);
+  assert.throws(() => resolveConfig(setup({ user: { repos: { 'owner/repo': { rules: { extra: 'repo-rules.md' } } } } })), /repos\["owner\/repo"\]\.rules\.extra: must be the absolute path of a rules file/);
 });
 
 test('config: dispatchWorkflows adds up over the user and local config; a project config or a path is refused', () => {
