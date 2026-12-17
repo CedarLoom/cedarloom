@@ -459,10 +459,13 @@ export function restarted(repo: string, n: number, named: Omit<Restart, 'at'>) {
   // Dated RESTART_SLACK early: GitHub dates the comment, and a clock ahead of it must not leave that comment out of the count.
   const records = [...(unrecorded.get(k) ?? []), { ...named, at: new Date(Date.now() - RESTART_SLACK).toISOString() }];
   try {
-    const all = readJson<Record<string, Restart[]>>(RESTARTS, {});
-    all[k] = [...(all[k] ?? []), ...records];
-    const kept = Object.fromEntries(Object.entries(all).map(([id, list]) => [id, list.filter((r) => r.at >= since)] as const).filter(([, list]) => list.length));
-    writeJson(RESTARTS, kept);
+    // Under its lock: one file holds every pull request's records, and a second watcher's write must not drop this one's.
+    edited(RESTARTS, () => {
+      const all = readJson<Record<string, Restart[]>>(RESTARTS, {});
+      all[k] = [...(all[k] ?? []), ...records];
+      const kept = Object.fromEntries(Object.entries(all).map(([id, list]) => [id, list.filter((r) => r.at >= since)] as const).filter(([, list]) => list.length));
+      writeJson(RESTARTS, kept);
+    });
     unrecorded.delete(k);
   } catch (e) {
     unrecorded.set(k, records);

@@ -583,7 +583,9 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const green = checks.length > 0 && checks.every((x) => x.state === 'green') && pr.checks.some((x) => !!x.workflow && x.conclusion === 'SUCCESS');
   const named = (c.restarts ?? []).map((r) => ({ ...r, at: Date.parse(r.at) })).sort((a, b) => a.at - b.at);
   const newest = green ? pr.headRefOid : named.findLast((g) => g.green)?.head;
-  const restart = named.find((g) => g.head === newest)?.at ?? Infinity;
+  // A comment naming that head can only move the restart earlier, so more workers count: a record lost (an upgrade, the 90-day prune)
+  // reopens no budget, and no comment widens it.
+  const restart = Math.min(named.find((g) => g.head === newest)?.at ?? Infinity, ...conflicts.filter((t) => newest !== undefined && namedHead(t.body)?.head === newest).map((t) => Date.parse(t.at)));
   const moved = reasons.every((r) => r.startsWith('CI red') || conflict.includes(r));
   // Restarts that cannot be read (null) start no count again.
   const fresh = (list: Text[]) => (moved && newest !== undefined && c.restarts !== null ? list.filter((t) => !(Date.parse(t.at) < restart)) : list);
