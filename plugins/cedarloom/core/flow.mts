@@ -955,9 +955,10 @@ function verifyGraphDominance(
   const where = branchPath === null ? `dominance (${risk})` : `dominance (${risk}): writing branch ${branchPath}`;
 
   const checkpointEdgeFor = (startId: string, inclusiveStart: boolean, roles: readonly StepRole[]) =>
-    (from: FlowStep, outcome: TransitionOutcome): boolean =>
-      CHECKPOINT_PASS_OUTCOMES.has(outcome) &&
-      (isAgentCheckpoint(from, roles) || isFreshMergeAfter(byId, startId, inclusiveStart, from, roles));
+    (from: FlowStep, outcome: TransitionOutcome): boolean => {
+      const outcomeOk = CHECKPOINT_PASS_OUTCOMES.has(outcome) || (from.role === 'recheck' && outcome === 'escalated');
+      return outcomeOk && (isAgentCheckpoint(from, roles) || isFreshMergeAfter(byId, startId, inclusiveStart, from, roles));
+    };
 
   // Recursively verify every reachable parallel step's branches first.
   for (const s of steps) {
@@ -1028,7 +1029,7 @@ function verifyGraphDominance(
         .filter(([outcome]) => !(gate.recheck === 'blocking' && outcome === 'approved'))
         .every(([, to]) => typeof to !== 'string' || !canReachInclusive(byId, to, isEnd, undefined, checkpointEdgeFor(w.id, false, ['recheck', 'review'])));
       if (gate.recheck !== 'never' && !rechecked) {
-        throw new FlowValidationError(`${where}: fix step ${w.id} can reach a ${endLabel} terminal without a passing fresh read-only recheck step`);
+        throw new FlowValidationError(`${where}: fix step ${w.id} can reach a ${endLabel} terminal without a read-only recheck step`);
       }
     } else {
       if (gate.review > 0 && canReach(byId, w.id, isEnd, undefined, checkpointEdgeFor(w.id, false, ['review']))) {
@@ -1140,12 +1141,17 @@ export function verifyTightenOnly(
 
 function assertAcyclic(byId: ReadonlyMap<string, FlowStep>, entry: string, prefix: string): void {
   // 0 = unvisited, 1 = visiting (on stack), 2 = done.
+  // Allow only the bounded fix-recheck retry edge (read-only recheck --findings--> fix), bounded by flow.gates.<risk>.fixRounds.
   const color = new Map<string, number>();
   const dfs = (id: string): void => {
     color.set(id, 1);
     const step = byId.get(id);
     if (step) {
-      for (const nextId of stepOutgoing(step)) {
+      for (const [outcome, nextId] of stepEdges(step)) {
+        const next = byId.get(nextId);
+        if (step.writeAccess === 'read-only' && step.role === 'recheck' && outcome === 'findings' && next?.role === 'fix') {
+          continue;
+        }
         const c = color.get(nextId) ?? 0;
         if (c === 1) throw new FlowValidationError(`${prefix}step ${id}: cycle detected via ${nextId}`);
         if (c === 0) dfs(nextId);
