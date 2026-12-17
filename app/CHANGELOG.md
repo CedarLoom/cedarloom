@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.18.0](https://github.com/CedarLoom/app/compare/v0.17.0...v0.18.0) (2026-12-17)
+
+
+### Features
+
+* **ui:** add Plugins page with Installed, Approved, and Add from URL tabs ([#452](https://github.com/CedarLoom/app/issues/452)) ([1b947b7](https://github.com/CedarLoom/app/commit/1b947b75d057764f483f1421d0726304676d4ef9))
+
+
+### Bug fixes
+
+* **ci:** pin gates workflow without Docker Hub pulls and mirror devcontainer images ([#457](https://github.com/CedarLoom/app/issues/457)) ([7aa0fac](https://github.com/CedarLoom/app/commit/7aa0fac41a92994fbb24f76511506b8276caf669))
+
 ## [0.17.0](https://github.com/CedarLoom/app/compare/v0.16.0...v0.17.0) (2026-12-16)
 
 
