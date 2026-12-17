@@ -284,7 +284,7 @@ export function manifestErrors(manifest: unknown): string[] {
           if (!isUiSlot(slot) || UI_SLOTS[slot].viewKinds.length === 0) {
             errors.push(`${at}slot: must be one of ${VIEW_SLOTS.join(', ')}`);
           } else {
-            const spec = UI_SLOTS[slot];
+            const spec: SlotSpec = UI_SLOTS[slot];
             const kind = own(entry, 'kind');
             if (typeof kind === 'string' && (VIEW_KINDS as readonly string[]).includes(kind) && !spec.viewKinds.includes(kind as ViewKind)) {
               errors.push(`${at}slot: slot ${slot} accepts only view kind ${spec.viewKinds.join(', ')}`);
