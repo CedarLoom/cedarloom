@@ -1,14 +1,14 @@
 import { z } from 'zod';
 import type { Refusal } from './finding.ts';
 
-const CLI_MIN = '0.41.0';
-const CLI_BELOW = '0.42.0';
+const CLI_MIN = '0.45.0';
+const CLI_BELOW = '0.46.0';
 
 /**
  * The CedarLoom CLI version range the parsers in `cedarloom.ts` read: `min` inclusive, `below` exclusive.
  * Keep in step with the command schemas in `cedarloom.ts`.
  */
-export const CLI_COMPAT = {
+const CLI_COMPAT = {
   min: CLI_MIN,
   below: CLI_BELOW,
   range: `>=${CLI_MIN} <${CLI_BELOW}`,

@@ -32,7 +32,11 @@ describe('agents setup mapping', () => {
       'gemini-4-hydrogen-medium',
       'gemini-4-neon-medium',
     ]);
-    expect(setup.knownModels['opencode']).toEqual([]);
+    expect(setup.knownModels['opencode']).toEqual([
+      'moonshotai/Kimi-K3.1-Pro',
+      'zai-org/GLM-5.3',
+      'zai-org/GLM-5.3-Flash',
+    ]);
   });
 });
 

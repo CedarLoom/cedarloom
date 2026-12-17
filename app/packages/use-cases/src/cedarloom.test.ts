@@ -1379,18 +1379,18 @@ const stoppedRun: Exec = async () => {
 describe('cli compatibility use cases', () => {
   it('cli compat cli too old: reads --version and runs cedarloom update', async () => {
     const { exec, ran } = fake({
-      'cedarloom --version': printed('0.40.0\n'),
-      'cedarloom update': printed('updated to 0.41.0\n'),
+      'cedarloom --version': printed('0.44.0\n'),
+      'cedarloom update': printed('updated to 0.45.0\n'),
     });
     expect(await cliCompatibility(exec, '0.12.0')).toEqual({
       status: 'cli-too-old',
-      installed: '0.40.0',
-      required: '>=0.41.0 <0.42.0',
-      minCli: '0.41.0',
+      installed: '0.44.0',
+      required: '>=0.45.0 <0.46.0',
+      minCli: '0.45.0',
       app: '0.12.0',
       neededApp: null,
     });
-    expect(await cliUpdate(exec)).toEqual({ ok: true, value: 'updated to 0.41.0\n' });
+    expect(await cliUpdate(exec)).toEqual({ ok: true, value: 'updated to 0.45.0\n' });
     expect(ran).toEqual(['cedarloom --version', 'cedarloom update']);
   });
 
@@ -1404,11 +1404,11 @@ describe('cli compatibility use cases', () => {
       installed: null,
     });
     expect(await cliCompatibility(stoppedRun, '0.12.0')).toMatchObject({ status: 'unknown', installed: null });
-    expect(await cliCompatibility(fake({ 'cedarloom --version': printed('0.42.0\n') }).exec, '0.12.0')).toEqual({
+    expect(await cliCompatibility(fake({ 'cedarloom --version': printed('0.46.0\n') }).exec, '0.12.0')).toEqual({
       status: 'app-too-old',
-      installed: '0.42.0',
-      required: '>=0.41.0 <0.42.0',
-      minCli: '0.41.0',
+      installed: '0.46.0',
+      required: '>=0.45.0 <0.46.0',
+      minCli: '0.45.0',
       app: '0.12.0',
       neededApp: '0.13.0',
     });

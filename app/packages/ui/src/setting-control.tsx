@@ -31,9 +31,10 @@ const isRecord = (value: JsonValue | undefined): value is Record<string, JsonVal
 
 const modelsInGradeTable = (table: JsonValue): string[] => {
   if (!isRecord(table)) return [];
-  const models = Object.values(table).flatMap((entry) =>
-    isRecord(entry) && typeof entry['model'] === 'string' ? [entry['model']] : [],
-  );
+  // An opencode grade lists several models.
+  const models = Object.values(table)
+    .flatMap((entry) => (Array.isArray(entry) ? entry : [entry]))
+    .flatMap((row) => (isRecord(row) && typeof row['model'] === 'string' ? [row['model']] : []));
   return [...new Set(models)];
 };
 

@@ -73,7 +73,9 @@ const RoleCandidate = z.strictObject({
 
 const ShowCandidate = z.object({ agent: z.string(), model: z.string(), effort: z.string().optional() });
 const ShowRole = z.object({ candidates: z.array(ShowCandidate), layer: Layer });
-const ShowGrade = z.object({ model: z.string(), effort: z.string().optional() });
+const ShowRow = z.object({ model: z.string(), effort: z.string().optional() });
+// An opencode grade lists several open-weight models.
+const ShowGrade = z.union([ShowRow, z.array(ShowRow)]);
 
 /** `cedarloom config show --json`: model roles with layers, grades, verifier, repo and scheduled runs. */
 export const ConfigShow = z.object({
@@ -187,7 +189,7 @@ const knownOf = (
     const names = [...GRADE_ORDER.filter((g) => Object.hasOwn(grades, g)), ...Object.keys(grades)];
     for (const grade of names) {
       const entry = grades[grade];
-      if (entry !== undefined) remember(models, agent, entry.model);
+      for (const { model } of [entry ?? []].flat()) remember(models, agent, model);
     }
   }
   const allCandidates = [...roles.flatMap(({ candidates }) => candidates), toCandidate(shown.verifier)];

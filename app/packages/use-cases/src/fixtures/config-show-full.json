@@ -94,6 +94,26 @@
       "fast": {
         "model": "gemini-4-hydrogen-medium"
       }
+    },
+    "opencode": {
+      "frontier": [
+        {
+          "model": "moonshotai/Kimi-K3.1-Pro"
+        },
+        {
+          "model": "zai-org/GLM-5.3"
+        }
+      ],
+      "standard": [
+        {
+          "model": "zai-org/GLM-5.3-Flash"
+        }
+      ],
+      "fast": [
+        {
+          "model": "zai-org/GLM-5.3-Flash"
+        }
+      ]
     }
   },
   "models": {
