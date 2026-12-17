@@ -33,12 +33,15 @@ import { pollAnalyze, pollSchedules } from './runs.mts';
 export const ALERT_POLL = 10 * 60_000;
 // Owner issues opened or updated per alert poll, below GitHub's limit on content creation.
 const ISSUES_PER_POLL = 10;
-// Whether a person's take holds pull request n of repo, whose head is branch: a job of it taken now, or a key of it in taken.json
+// Whether a person's take holds pull request n of repo, whose head is branch: a job of it taken now, or a key of it claimed in an open run journal
 // (poll.takes), also once its job ended (a take during the poll that ended it).
 function prTaken(poll: Pick<Poll, 'jobs' | 'takes'>, repo: string, n: number, branch: string): boolean {
   const mine = poll.jobs.filter((j) => j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === undefined ? j.branch === branch : j.pr === n));
   const keys = [`${repo.toLowerCase()}#${n}`, ...mine.flatMap((j) => keysOf(j, poll.jobs))];
-  return mine.some((j) => !j.handled && isTaken(j)) || (poll.takes !== null && keys.some((k) => Object.hasOwn(poll.takes ?? {}, k)));
+  if (mine.some((j) => !j.handled && isTaken(j))) return true;
+  if (keys.some((k) => Object.hasOwn(poll.takes.claims, k))) return true;
+  if (poll.takes.partial && mine.length > 0 && (poll.takes.allUnreadable || mine.some((j) => poll.takes.unreadable.includes(j.job)))) return true;
+  return false;
 }
 // A default taken by a merge at bypass, said after the merge in one comment and recorded; the merge stands without its comment, so a
 // failed post (said, the log) is recorded without a link and not posted again.

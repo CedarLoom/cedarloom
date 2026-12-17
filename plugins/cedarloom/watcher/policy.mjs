@@ -14,6 +14,8 @@ export const OWNER_ONLY_NAMES = ['.cedarloom', '.claude', '.opencode', 'opencode
 
 // Text of a file, a path, a remote or a program on its way to the terminal: a control or format character could rewrite the line or cut the message, so each becomes a ?, or what `to` gives.
 export const escaped = (text, to = '?') => text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, to);
+// JSON on its way to the terminal: JSON.stringify escapes U+0000 to U+001F in strings and leaves the rest of escaped()'s characters, which become \u escapes.
+export const printableJson = (value, space) => JSON.stringify(value, null, space).replace(/[\u007f-\u009f\p{Cf}\p{Zl}\p{Zp}]/gu, (c) => [...Array(c.length).keys()].map((i) => `\\u${c.charCodeAt(i).toString(16).padStart(4, '0')}`).join(''));
 
 // A plain branch name, safe as one argument and in a brief: no leading -, no .., not HEAD.
 export const BRANCH = /^(?!-)(?!.*\.\.)(?!HEAD$)[A-Za-z0-9._/-]+$/;
