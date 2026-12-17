@@ -15,8 +15,8 @@
 // judge the tests. A branch without such a file runs the gate once. git runs hook-free in the worktree, which goes after the run.
 // Last, where the gate passed and red tests did not end the call, runs each flow.points.pr.before step (core/point-step.mts) on the
 // committed head, with { point, risk, base, head, tree, files }: one that does not pass, or a working tree with changes not committed,
-// exits 1, so no pull request opens. Each verdict goes to .cedarloom/points/pr.before.<n>.json, kept out of commits, bound to the head's
-// tree, which the watcher records in the job's run journal.
+// exits 1, so the session opens no pull request. Each verdict goes to .cedarloom/points/pr.before.<n>.json, kept out of commits, bound to
+// the risk class and the head's tree, which the watcher records in the job's run journal.
 // Exit 2 on a usage error, a refused config, a failed git call or a program not on PATH.
 import { execFileSync, spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { closeSync, copyFileSync, fstatSync, mkdirSync, mkdtempSync, openSync, readSync, rmSync } from 'node:fs';
@@ -157,7 +157,7 @@ function main(): number {
 }
 
 // The pr.before steps, on the committed head the pull request gets: each prints its verdict, which goes to POINT_FILES as
-// pr.before.<n>.json, bound to the head, its tree, the merge base with base and the hash of the steps; the watcher records it at a job's
+// pr.before.<n>.json, bound to risk, the head, its tree, the merge base with base and the hash of the steps; the watcher records it at a job's
 // end. True when a step does not pass, or when the working tree holds changes not committed, which the steps would not judge.
 function prBefore(git: string, base: string, risk: Risk, steps: PointStep[]): boolean {
   if (!steps.length) return false;
