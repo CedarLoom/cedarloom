@@ -113,6 +113,8 @@ export const NOTES = join(DIR, 'notes.json'), HEARTBEAT = join(DIR, 'heartbeat.j
 const OWNED = join(DIR, 'owner.json'), NOTICES = join(DIR, 'notices.json');
 // restarts.json: the heads the watcher's conflict follow-ups named (Restart), by key(repo, n), for 90 days.
 const RESTARTS = join(DIR, 'restarts.json');
+// no-tries.json: when the watcher saw a follow-up's worker end within QUICK_MINUTES without a result, by key(repo, n) and job, for 90 days.
+const NO_TRIES = join(DIR, 'no-tries.json');
 // pulls.json: per watched repository its poll time and config, and per open pull request (owner/repo#n) its listed fields, its
 // checks in the provider's Check shape and updatedAt, written after each poll; cedarloom todo reads it while younger than two polls.
 // run-heads.json: the head repository of each GitHub Actions run by run id, kept 30 days, shared with cedarloom todo.
@@ -464,6 +466,27 @@ export function restarted(repo: string, n: number, named: Omit<Restart, 'at'>) {
     });
   } catch (e) {
     log(`restarts.json not written, ${k} lost a restart record: ${message(e)}`, 'error');
+  }
+}
+// The watcher's no-try records of pull request n of repo (decide's followUps); null where no-tries.json cannot be read, so no try is
+// taken back.
+export function noTriesOf(repo: string, n: number): string[] | null {
+  try { return (readJson<Record<string, { job: string; at: string }[]>>(NO_TRIES, {})[key(repo, n)] ?? []).map((r) => r.at); } catch (e) { log(`no-tries.json not read: ${message(e)}`, 'warn'); return null; }
+}
+// Records that job, a follow-up of pull request n of repo, ended quickly, once per job: its NO_TRY post is retried each poll. A write
+// that fails loses the record and is logged: that follow-up then counts, the safe side.
+export function noTried(repo: string, n: number, job: string) {
+  const k = key(repo, n);
+  const since = new Date(Date.now() - 90 * 24 * HOUR).toISOString();
+  try {
+    edited(NO_TRIES, () => {
+      const all = readJson<Record<string, { job: string; at: string }[]>>(NO_TRIES, {});
+      if ((all[k] ?? []).some((r) => r.job === job)) return;
+      all[k] = [...(all[k] ?? []), { job, at: new Date().toISOString() }];
+      writeJson(NO_TRIES, Object.fromEntries(Object.entries(all).map(([id, list]) => [id, list.filter((r) => r.at >= since)] as const).filter(([, list]) => list.length)));
+    });
+  } catch (e) {
+    log(`no-tries.json not written, ${k} counts its follow-up: ${message(e)}`, 'error');
   }
 }
 // A fix worker without a pull request yet counts under its branch, so no follow-up starts beside it once it opens one.
