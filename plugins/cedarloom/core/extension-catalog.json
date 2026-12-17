@@ -1,3 +1,10 @@
 {
-  "extensions": []
+  "extensions": [
+    {
+      "id": "ponytail",
+      "repository": "https://github.com/CedarLoom/cedarloom-ponytail.git",
+      "commit": "d835b37cbab0951d1010b946caf0cbb305c77644",
+      "description": "Ponytail agent plugin and board links for CedarLoom."
+    }
+  ]
 }
