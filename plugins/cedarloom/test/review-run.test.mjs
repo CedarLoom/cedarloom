@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { initRepo } from './git-repo.mjs';
+
+const execFileAsync = promisify(execFile);
 
 const script = fileURLToPath(new URL('../skills/workflow/scripts/review.mts', import.meta.url));
 
@@ -29,7 +33,7 @@ console.log(JSON.stringify(${answer}));
 // A repository with one commit on a branch past main, a user config with the given reviewers and a fake codex and agy on PATH, each
 // at its usage limit where limited names it, agy without a review where denied; runs review.mts run main with the brief (a text, or a
 // function of the repository's path that returns it) and the given options, with env last.
-function review(reviewers, options = ['--risk', 'routine'], user = {}, limited = [], { denied = false, brief: text = 'Review the README change.\n', env = {} } = {}) {
+function setup(reviewers, user = {}, limited = [], { denied = false, brief: text = 'Review the README change.\n', env = {} } = {}) {
   const repo = mkdtempSync(join(tmpdir(), 'review-run-repo-'));
   const git = initRepo(repo);
   git('checkout', '-qb', 'feature');
@@ -39,11 +43,27 @@ function review(reviewers, options = ['--risk', 'routine'], user = {}, limited =
   mkdirSync(join(home, 'cedarloom'));
   writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ ...user, models: { review: reviewers } }));
   const bin = mkdtempSync(join(tmpdir(), 'review-run-bin-'));
+  writeFileSync(join(bin, 'claude'), fake('claude', limited.includes('claude'), "{ type: 'result', result: text }"), { mode: 0o755 });
   writeFileSync(join(bin, 'codex'), fake('codex', limited.includes('codex'), "{ type: 'item.completed', item: { type: 'agent_message', text } }"), { mode: 0o755 });
   writeFileSync(join(bin, 'agy'), fake('antigravity', limited.includes('antigravity'), "{ status: 'SUCCESS', response: text }", denied), { mode: 0o755 });
   const brief = join(home, 'brief.md');
   writeFileSync(brief, typeof text === 'function' ? text(repo) : text);
-  return spawnSync(process.execPath, [script, 'run', 'main', brief, ...options], { cwd: repo, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: home, HOME: home, PATH: `${bin}${delimiter}${process.env.PATH}`, ...env } });
+  return { repo, brief, env: { ...process.env, XDG_CONFIG_HOME: home, HOME: home, PATH: `${bin}${delimiter}${process.env.PATH}`, ...env } };
+}
+
+function review(reviewers, options = ['--risk', 'routine'], user = {}, limited = [], extra = {}) {
+  const { repo, brief, env } = setup(reviewers, user, limited, extra);
+  return spawnSync(process.execPath, [script, 'run', 'main', brief, ...options], { cwd: repo, encoding: 'utf8', env });
+}
+
+async function reviewAsync(reviewers, options = ['--risk', 'routine'], user = {}, limited = [], extra = {}) {
+  const { repo, brief, env } = setup(reviewers, user, limited, extra);
+  try {
+    const { stdout, stderr } = await execFileAsync(process.execPath, [script, 'run', 'main', brief, ...options], { cwd: repo, encoding: 'utf8', env });
+    return { status: 0, stdout, stderr };
+  } catch (e) {
+    return { status: e.code ?? 1, stdout: e.stdout ?? '', stderr: e.stderr ?? '' };
+  }
 }
 
 test('review run: a command and a Codex candidate review the brief and the diff, each with its exit code', () => {
@@ -90,6 +110,64 @@ test('review run skip: --skip of one candidate hands only its reviewer over; ano
   const gradeLeft = review(['frontier'], ['--risk', 'routine', '--skip', 'claude opus high']);
   assert.equal(gradeLeft.status, 2, gradeLeft.stdout);
   assert.match(gradeLeft.stderr, /no candidate left past --skip claude opus high/);
+});
+
+test('review run skip: a synthesized session grade row is accepted and excluded by its printed name', () => {
+  const single = review(['frontier'], ['--risk', 'routine', '--agent', 'codex', '--skip', 'codex gpt-6.2-sol high']);
+  assert.equal(single.status, 0, single.stderr);
+  assert.match(single.stdout, /^== claude opus high: exit 0$/m);
+  assert.doesNotMatch(single.stdout, /codex gpt-6\.2-sol high/);
+  const paired = review(
+    ['frontier', [{ agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' }, { agent: 'antigravity', model: 'gemini-x' }]],
+    ['--risk', 'routine', '--agent', 'codex', '--skip', 'codex gpt-6.2-sol high'],
+  );
+  assert.equal(paired.status, 0, paired.stderr);
+  assert.match(paired.stdout, /^== claude opus high: exit 0$/m);
+  assert.match(paired.stdout, /^== antigravity gemini-x: exit 0$/m);
+  assert.doesNotMatch(paired.stdout, /codex gpt-6\.2-sol high/);
+  const exhausted = review(['frontier'], ['--risk', 'routine', '--agent', 'codex', '--skip', 'codex gpt-6.2-sol high', '--skip', 'claude opus high']);
+  assert.equal(exhausted.status, 2, exhausted.stdout);
+  assert.match(exhausted.stderr, /no candidate left past --skip codex gpt-6\.2-sol high, claude opus high/);
+  const unknown = review(['frontier'], ['--risk', 'routine', '--agent', 'codex', '--skip', 'codex gpt-unknown high']);
+  assert.equal(unknown.status, 2, unknown.stdout);
+  assert.match(unknown.stderr, /^--skip codex gpt-unknown high: names no agent and no candidate of the routine reviewers$/m);
+});
+
+test('review run skip: an OpenCode routed grade pick round-trips through --skip', async () => {
+  const server = createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ data: [{ id: 'moonshotai/Kimi-K3.1-Pro' }] }));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const env = {
+    OPENROUTER_API_KEY: '', DEEPSEEK_API_KEY: '', MOONSHOT_API_KEY: '', ZHIPU_API_KEY: '', MINIMAX_API_KEY: '', DASHSCOPE_API_KEY: '', MISTRAL_API_KEY: '',
+    OPENAI_COMPATIBLE_BASE_URL: `http://127.0.0.1:${port}/v1`,
+  };
+  try {
+    const picked = await reviewAsync(['frontier'], ['--risk', 'routine', '--agent', 'opencode'], {}, [], { env });
+    assert.equal(picked.status, 0, picked.stderr);
+    assert.match(picked.stdout, /^== opencode openai-compatible\/moonshotai\/Kimi-K3\.1-Pro: review agent, run it as a subagent$/m);
+    const skipped = await reviewAsync(
+      ['frontier'],
+      ['--risk', 'routine', '--agent', 'opencode', '--skip', 'opencode openai-compatible/moonshotai/Kimi-K3.1-Pro'],
+      {}, [], { env },
+    );
+    assert.equal(skipped.status, 0, skipped.stderr);
+    assert.match(skipped.stdout, /^== claude opus high: exit 0$/m);
+    assert.doesNotMatch(skipped.stdout, /Kimi-K3\.1-Pro/);
+    const paired = await reviewAsync(
+      ['frontier', [{ agent: 'opencode', model: 'openai-compatible/moonshotai/Kimi-K3.1-Pro' }, { agent: 'antigravity', model: 'gemini-x' }]],
+      ['--risk', 'routine', '--agent', 'opencode', '--skip', 'opencode openai-compatible/moonshotai/Kimi-K3.1-Pro'],
+      {}, [], { env },
+    );
+    assert.equal(paired.status, 0, paired.stderr);
+    assert.match(paired.stdout, /^== claude opus high: exit 0$/m);
+    assert.match(paired.stdout, /^== antigravity gemini-x: exit 0$/m);
+    assert.doesNotMatch(paired.stdout, /Kimi-K3\.1-Pro/);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
 });
 
 test('review run usage limit: a candidate at its usage limit hands its reviewer to the next candidate', () => {

@@ -30,7 +30,8 @@ import { gitProgram, program } from '../../../core/git.mts';
 import { agent as providerOf, AGENTS, type Agent } from '../../../providers/agent/contract.mts';
 import { RISKS, type Gate, type Risk } from '../../../core/flow.mts';
 import { readAccounts } from '../../../providers/accounts/run.mts';
-import { accountsMap, commandLabel, defaultModel, described, gitEnv, pickReviewer, Refused, resolveConfig, SANDBOXED_REVIEW, type Reviewer } from '../../../core/config.mts';
+import { accountsMap, commandLabel, defaultModel, described, gitEnv, GRADES, pickReviewer, Refused, resolveConfig, rowOn, SANDBOXED_REVIEW, type Reviewer } from '../../../core/config.mts';
+import { openRoutes } from '../../../providers/model/run.mts';
 import { help } from '../../../core/help.mts';
 import { REVIEWER, ruleHashOf, verdictOf, VERDICTS, type Findings } from '../../../core/verdict.mts';
 
@@ -107,15 +108,21 @@ type Run = { name: string; command: string; args: string[]; stdin: boolean; agen
 type Ran = { name: string; code: number | string; stdout: string; stderr: string };
 type Pick = Parameters<typeof pickReviewer>;
 
+// A reviewer's effective grade row on agent, where it is a grade and agent has one (an unlisted session agent or a routed OpenCode model).
+const gradeRow = (r: Reviewer, agent: Agent, grades: Pick[2], routes: NonNullable<Pick[5]>) =>
+  'candidates' in r && r.grade !== undefined ? rowOn(grades, agent, r.grade, routes) : undefined;
+
 // A reviewer as a run, or as the name of a review agent the session runs as a subagent, past the skipped agents and candidates.
-function plan(r: Reviewer, agent: Agent, grades: Pick[2], skip: string[], read: Pick[3]): Run | string {
+function plan(r: Reviewer, agent: Agent, grades: Pick[2], skip: string[], read: Pick[3], routes: NonNullable<Pick[5]>): Run | string {
   if (!('candidates' in r)) return { name: commandLabel(r), command: 'sh', args: ['-c', r.run], stdin: false };
   const out = (x: (typeof r.candidates)[number]) => skip.includes(x.agent) || skip.includes(described(x));
   const left = r.candidates.filter((x) => !out(x));
-  // A skipped session agent, or its skipped candidate, loses its grade row too, which pickReviewer would otherwise put first.
-  const own = skip.includes(agent) || r.candidates.some((x) => x.agent === agent && out(x)) ? Object.fromEntries(Object.entries(grades).filter(([a]) => a !== agent)) : grades;
-  const c = pickReviewer({ ...r, candidates: left }, agent, own, read);
-  if (c === undefined && (skip.includes(agent) || left.length < r.candidates.length)) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')}: no candidate left past --skip ${skip.join(', ')}: no review ran`);
+  const row = gradeRow(r, agent, grades, routes);
+  // A skipped session agent, or its skipped grade row (listed or synthesized), loses that row too, which pickReviewer would otherwise put first.
+  const dropOwn = skip.includes(agent) || (row !== undefined && out(row));
+  const own = dropOwn ? Object.fromEntries(Object.entries(grades).filter(([a]) => a !== agent)) : grades;
+  const c = pickReviewer({ ...r, candidates: left }, agent, own, read, process.env, routes);
+  if (c === undefined && (dropOwn || left.length < r.candidates.length)) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')}: no candidate left past --skip ${skip.join(', ')}: no review ran`);
   if (c === null) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')} ${SANDBOXED_REVIEW}: no review ran`);
   if (c?.run && c.agent !== agent) return { name: described(c), command: c.run[0] as string, args: c.run.slice(1), stdin: true, agent: c.agent };
   return c ? described(c) : `review agent ${defaultModel(agent)}`;
@@ -170,12 +177,19 @@ async function main(): Promise<number> {
     throw new Refused(`git diff ${base}...HEAD failed: ${String((e as { stderr?: unknown }).stderr || (e as Error).message).trim()}`);
   }
   const read: Pick[3] = (list) => readAccounts(list, accountsMap(config.accounts));
+  // OpenCode grade routes, found once for both --skip validation and pickReviewer.
+  let found: Record<string, string | null> | undefined;
+  const routed: NonNullable<Pick[5]> = () => (found ??= openRoutes([...new Set(GRADES.flatMap((g) => (config.grades.opencode?.[g] ?? []).map((row) => row.model)))]));
   const reviewers = config.models.levels?.review?.[risk] ?? config.models.review;
-  const named = reviewers.flatMap((r) => ('candidates' in r ? r.candidates.map(described) : []));
+  const named = reviewers.flatMap((r) => {
+    if (!('candidates' in r)) return [];
+    const row = gradeRow(r, agent, config.grades, routed);
+    return [...r.candidates, ...(row ? [row] : [])].map(described);
+  });
   const unknown = values.skip.find((s) => !(AGENTS as readonly string[]).includes(s) && !named.includes(s));
   if (unknown !== undefined) throw new Refused(`--skip ${unknown}: names no agent and no candidate of the ${risk} reviewers\n${USAGE}`);
   // Every reviewer is planned before anything runs, so a refused one stops the call first.
-  const first = reviewers.map((r) => plan(r, agent, config.grades, values.skip, read));
+  const first = reviewers.map((r) => plan(r, agent, config.grades, values.skip, read, routed));
   // A new, empty folder below the temp folder, where the watcher counts a worker's reviewer sessions; it stays for them.
   const folder = mkdtempSync(join(tmpdir(), 'cedarloom-review-'));
   writeFileSync(join(folder, 'review.txt'), `${text.trimEnd()}\n\n${diff}`, { flag: 'wx' });
@@ -196,7 +210,7 @@ async function main(): Promise<number> {
         console.log(`== ${run.name}: skipped at its usage limit, ${resets(limit.resetsAt)}`);
         skipped.push(`${run.name} (${resets(limit.resetsAt)})`);
         skip.push(p.agent as Agent);
-        try { p = plan(r, agent, config.grades, skip, read); } catch (e) {
+        try { p = plan(r, agent, config.grades, skip, read, routed); } catch (e) {
           if (!(e instanceof Refused)) throw e;
           console.log(`== ${run.name}: no candidate left past the usage limits: this reviewer runs no review`);
           return 0;
