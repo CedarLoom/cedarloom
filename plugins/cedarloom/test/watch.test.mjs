@@ -9,8 +9,9 @@ import { mergeInto } from '../providers/session/plain.mts';
 import { installSessionProvider } from './ext-provider.mjs';
 import { initRepo } from './git-repo.mjs';
 import { SPEC } from './spec.mjs';
-import { adoptRed, brief, movedReviews, reviewBrief, namedHead, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { adoptRed, brief, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 import { trusts } from '../watcher/precheck.mjs';
+import { workerBrief } from '../watcher/ready.mts';
 import { issueChange, PLANS } from '../watcher/schedules.mts';
 import { acceptPlan } from '../watcher/plan.mts';
 import { LABELS } from '../core/config.mts';
@@ -664,6 +665,39 @@ test('watch: a follow-up brief rechecks its own range and runs no review of the 
   const text = brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(red), ...d });
   for (const step of [START, 'run no review step of the `cedarloom:workflow` skill', RECHECK, RANGE]) assert.ok(text.includes(step), step);
   assert.ok(!text.includes('the review step of the `cedarloom:workflow` skill'));
+});
+
+test('follow-up brief no recheck: on an elevated or critical pull request of the watcher, fix and conflict workers leave the recheck to the review follow-up', () => {
+  const fix = decide(pr(red), ctx());
+  const conflict = decide(pr({ mergeable: 'CONFLICTING' }), ctx({ defaultHead: { oid: 'b'.repeat(40), state: 'SUCCESS' } }));
+  const merge = { commit: 'b'.repeat(40), conflicts: [] };
+  for (const [d, over] of [[fix, {}], [conflict, { merge }]]) {
+    for (const reviewAfter of ['elevated', 'critical']) {
+      const text = brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...d, ...over, reviewAfter });
+      assert.ok(!text.includes(RECHECK) && !text.includes('`cedarloom:recheck`'), `${d.action} ${reviewAfter}`);
+    }
+    assert.ok(brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...d, ...over, reviewAfter: null }).includes(RECHECK));
+  }
+  // Trusted text keeps the recheck, the review follow-up's own findings do not: it rechecks those.
+  const texts = [say('me', 'MEMBER', 'Rename foo to bar.', '2026-12-01T10:00:00Z')];
+  assert.ok(brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...fix, texts, reviewAfter: 'elevated' }).includes(RECHECK));
+  assert.ok(!brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...fix, review: true, texts, reviewAfter: 'elevated' }).includes(RECHECK));
+});
+
+test('review after merge off: with merge off no review follow-up runs, so no worker skips its review', () => {
+  const gates = { routine: { review: 1 }, elevated: { review: 1 }, critical: { review: 1 } };
+  assert.deepEqual(['routine', 'elevated', 'critical'].map((r) => reviewAfterOf(r, { merge: true, flow: { gates } })), [null, 'elevated', 'critical']);
+  assert.equal(reviewAfterOf('critical', { merge: false, flow: { gates } }), null);
+  assert.equal(reviewAfterOf('critical', { merge: true, flow: { gates: { ...gates, critical: { review: 0 } } } }), null);
+});
+
+test('build brief review after ci: an elevated or critical build worker skips its review and fix steps; a routine one runs them', () => {
+  const template = readFileSync(fileURLToPath(new URL('../instructions/worker.md', import.meta.url)), 'utf8');
+  const item = { author: 'owner', association: 'OWNER', body: 'Goal: add the flag.', at: '2026-12-01T00:00:00Z', url: 'https://github.com/o/r/issues/7' };
+  const text = (reviewAfter) => workerBrief({ repo: 'o/r', number: 7, title: 'Add a flag', labels: [], base: 'main', issue: item, comments: [], trusted: () => true, template, facts, reviewAfter }).text;
+  for (const risk of ['elevated', 'critical']) assert.match(text(risk), new RegExp(`At the issue's risk class, ${risk}, skip its review and fix steps`));
+  assert.doesNotMatch(text(null), /skip its review/);
+  assert.doesNotMatch(text(null), /\{review\}/);
 });
 
 test('watch: the owner\'s change request before a conflict follow-up still counts once the owner removes cl:needs-human', () => {
