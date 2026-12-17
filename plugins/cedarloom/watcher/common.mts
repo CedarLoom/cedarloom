@@ -462,7 +462,7 @@ export function restarted(repo: string, n: number, named: Omit<Restart, 'at'>) {
   try {
     const all = readJson<Record<string, Restart[]>>(RESTARTS, {});
     all[k] = [...(all[k] ?? []), ...records];
-    const kept = Object.fromEntries(Object.entries(all).map(([key, list]) => [key, list.filter((r) => r.at >= since)] as const).filter(([, list]) => list.length));
+    const kept = Object.fromEntries(Object.entries(all).map(([id, list]) => [id, list.filter((r) => r.at >= since)] as const).filter(([, list]) => list.length));
     writeJson(RESTARTS, kept);
     unrecorded.delete(k);
   } catch (e) {
