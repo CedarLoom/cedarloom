@@ -86,7 +86,8 @@ function main(args: string[]): number {
     const [meta = '', path = ''] = e.split('\t');
     return [path, () => git('cat-file', 'blob', meta.split(' ')[1] ?? '')];
   });
-  // shortcut: a name another file builds, globs or holds in a binary file is missed; a case seen in a repository asks for a manifest of read files.
+  // shortcut: names are followed one file deep, and a name another file builds, globs or holds in a binary file is missed; a case seen in a
+// repository asks for a manifest of the files code and instructions read.
   const named = (name: string) => {
     let out = '';
     try { out = git('grep', '--untracked', '-I', '-l', '-z', '-i', '-F', '-e', name); } catch (e) { if ((e as { status?: number }).status !== 1) throw e; }

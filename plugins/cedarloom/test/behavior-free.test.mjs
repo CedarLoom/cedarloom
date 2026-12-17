@@ -80,6 +80,7 @@ test('behavior-free: the script judges every committed, staged, unstaged and unt
     // A committed code change the working tree hides, and a staged one it reverts.
     ['src/app.mjs: not a prose file', () => { writeFileSync(join(repo, 'src', 'app.mjs'), 'export const x = 2;\n'); git('commit', '-qam', 'code'); writeFileSync(join(repo, 'src', 'app.mjs'), files['src/app.mjs']); }],
     ['src/app.mjs: not a prose file', () => { writeFileSync(join(repo, 'src', 'app.mjs'), 'export const x = 2;\n'); git('add', 'src/app.mjs'); writeFileSync(join(repo, 'src', 'app.mjs'), files['src/app.mjs']); }],
+    ['src/app.mjs: not a prose file', () => { writeFileSync(join(repo, 'src', 'app.mjs'), 'export const x = 2;\n'); git('commit', '-qam', 'code'); git('checkout', 'main', '--', 'src/app.mjs'); }],
     ['src/app.mjs: not a prose file', () => { git('mv', 'src/app.mjs', 'docs/app.md'); git('commit', '-qm', 'rename'); }],
     ['src/new.mjs: not a prose file', () => writeFileSync(join(repo, 'src', 'new.mjs'), 'export {};\n')],
     ['docs/Secret/keys.md: text agents or tools follow, or under sensitivePaths', () => { mkdirSync(join(repo, 'docs', 'Secret')); writeFileSync(join(repo, 'docs', 'Secret', 'keys.md'), 'k\n'); }],
