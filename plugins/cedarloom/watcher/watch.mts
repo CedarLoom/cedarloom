@@ -580,8 +580,11 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   // for such a comment. A thread whose opening comment is unreadable, or names no review comment's thread, leaves every one counted.
   let unresolved: Set<string> | null | undefined;
   const resolved = (t: Text) => {
-    if (t.kind !== 'review comment' || t.thread === undefined || trustOf(t, c.trust) !== 'listed') return false;
-    unresolved ??= ((ids) => (ids.every((id) => id !== null && c.texts.some((x) => x.thread === id)) ? new Set(ids as string[]) : null))(c.threads().map((th) => th.comment));
+    if (t.kind !== 'review comment' || t.thread === undefined || trustOf(t, c.trust) !== 'listed' || !listed(t.author)) return false;
+    if (unresolved === undefined) {
+      const ids = c.threads().map((th) => th.comment);
+      unresolved = ids.every((id) => id !== null && c.texts.some((x) => x.thread === id)) ? new Set(ids as string[]) : null;
+    }
     return unresolved !== null && !unresolved.has(t.thread);
   };
   const since = (trust: Trust, base: number) => {
