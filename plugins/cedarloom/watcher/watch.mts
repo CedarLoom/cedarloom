@@ -480,11 +480,11 @@ export function fixesBots(fix: Record<Risk, boolean>, critical: boolean, issue: 
 // makes a pull request that would merge wait, all but the watcher's own fixes (one by self from redFixes, the branches of the watcher's
 // red fix jobs of the repository) or an adopted fix (adoptedRed, by self or a code owner); threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed
 // commits and a commit of the pull request has no verified signature; fixBots: whether follow-ups fix the review bots' findings at the
-// pull request's risk class (reviewBots.fix). followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart). ownerAsk: the repository's level, strict where not given. The watcher never resolves a
+// pull request's risk class (reviewBots.fix). followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. ownerAsk: the repository's level, strict where not given. The watcher never resolves a
 // review thread itself. At bypass a pull request without needs-human never gets
 // it here: a safety stop gets one more follow-up, and what would go to the owner after it leaves the pull request open (no merge
 // while it holds), said once per head.
-export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; ownerAsk?: OwnerAsk; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] }): Decision {
+export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; ownerAsk?: OwnerAsk; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null }): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...(c.appBot ? [c.appBot] : []), ...c.trust.trustedAuthors, ...c.codeOwners], c.labels);
   if (skipped) return { action: 'skip', reason: skipped };
   // A review bot's text and threads count only where follow-ups fix its findings (fixBots), asked only once one would count. Where
@@ -585,7 +585,8 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const newest = green ? pr.headRefOid : named.findLast((g) => g.green)?.head;
   const restart = named.find((g) => g.head === newest)?.at ?? Infinity;
   const moved = reasons.every((r) => r.startsWith('CI red') || conflict.includes(r));
-  const fresh = (list: Text[]) => (moved && newest !== undefined ? list.filter((t) => !(Date.parse(t.at) < restart)) : list);
+  // Restarts that cannot be read (null) start no count again.
+  const fresh = (list: Text[]) => (moved && newest !== undefined && c.restarts !== null ? list.filter((t) => !(Date.parse(t.at) < restart)) : list);
   if (reasons.length > conflict.length && !asking) {
     // The last counted follow-up's worker changed nothing: it left the head, or the last two workers' heads fail the checks both
     // started on. New trusted text (a change request, a reply to a question) and a cap the owner set again go on; so does a head that
