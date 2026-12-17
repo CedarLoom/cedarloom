@@ -3,6 +3,7 @@
 // each line here and checks its rule and commits before it records one. Those checks catch a stale or mistaken line, not a worker that
 // writes a line itself: a recorded verdict is the worker's report, never proof that a review ran.
 import { createHash } from 'node:crypto';
+import { existsSync, statSync } from 'node:fs';
 import { devNull } from 'node:os';
 import { GATE_FIELDS, type Gate, type Risk } from './flow.mts';
 
@@ -61,33 +62,45 @@ export function parseVerdict(line: string): Verdict | string {
 
 // What a pull request's new head does with a verdict given on reviewed (its tree and merge base), head's base being the head's own merge
 // base. The expected tree is the reviewed tree with the default branch's moves since merged in (git merge-tree, the reviewed base as the
-// merge base). carry: the head's tree is that tree, so the head only merged the default branch without a conflict edit; recheck, of the
-// files where the head differs from it (a new commit, a conflict edit), when those files' changed lines are at most recheckShare of the
-// pull request's changed lines, each is a regular text file with its mode kept and sensitive names none of them; review, in any other
-// case, also where git cannot read a commit or tree. git runs git in a clone that holds all four (core/git.mts hookFreeGit), and may throw
+// merge base, with no attributes, so no merge driver keeps one side). carry: the merge had no conflict and the head's tree is that tree,
+// so the head only merged the default branch; recheck, of the files where the head differs from it (a new commit, a conflict
+// resolution), when those files' changed lines are at most recheckShare of the pull request's changed lines, each is a regular text file
+// with its mode kept, every conflicted file is among them and sensitive names none of them; review, in any other case, also at
+// recheckShare 0, with a repository's own attributes file, or where git cannot read a commit or tree. git runs git in a clone that holds all four (core/git.mts hookFreeGit), and may throw
 // with the output on its error's stdout, as execFileSync does.
 export type Freshness = { result: 'carry' } | { result: 'recheck'; files: string[] } | { result: 'review'; reason: string };
 export function freshness(git: (...args: string[]) => string, reviewed: Pick<Verdict, 'treeSha' | 'baseSha'>, head: Pick<Verdict, 'headSha' | 'baseSha'>, rule: { recheckShare: number; sensitive: (files: string[]) => string[] }): Freshness {
   const ids = [reviewed.treeSha, reviewed.baseSha, head.headSha, head.baseSha];
   if (!ids.every((id) => SHA.test(id))) return { result: 'review', reason: 'an id is no object id' };
-  let files: string[], raw: string, own: Map<string, number | null>, before: Map<string, number | null>, delta: Map<string, number | null>;
+  let files: string[], conflicts: string[], raw: string[], own: Map<string, number | null>, before: Map<string, number | null>, delta: Map<string, number | null>;
   try {
     const types = ids.map((id) => git('cat-file', '-t', id).trim()).join(' ');
     if (types !== 'tree commit commit commit') return { result: 'review', reason: `the reviewed tree, its base, the head and its base are ${types}` };
-    const expected = mergedTree(git, reviewed.baseSha, reviewed.treeSha, head.baseSha);
-    files = git(...DIFF, '--name-only', '-z', expected, head.headSha, '--').split('\0').filter(Boolean).sort();
-    if (!files.length) return { result: 'carry' };
-    raw = git(...DIFF, '--raw', '-z', '--no-abbrev', expected, head.headSha, '--');
-    own = numstat(git, head.baseSha, head.headSha);
-    before = numstat(git, reviewed.baseSha, reviewed.treeSha);
-    delta = numstat(git, expected, head.headSha);
+    // Attributes come from the empty tree and no attributes file, but git always reads the repository's own one.
+    const attributes = git('rev-parse', '--path-format=absolute', '--git-path', 'info/attributes').trim();
+    if (existsSync(attributes) && statSync(attributes).size > 0) return { result: 'review', reason: `${attributes} sets attributes, which can shape the merge` };
+    const plain = [`--attr-source=${git('hash-object', '-t', 'tree', devNull).trim()}`, '-c', `core.attributesFile=${devNull}`];
+    const merged = mergedTree(git, plain, reviewed.baseSha, reviewed.treeSha, head.baseSha);
+    conflicts = merged.conflicts;
+    files = git(...plain, ...DIFF, '--name-only', '-z', merged.tree, head.headSha, '--').split('\0').filter(Boolean).sort();
+    if (!files.length && !conflicts.length) return { result: 'carry' };
+    raw = git(...plain, ...DIFF, '--raw', '-z', '--no-abbrev', merged.tree, head.headSha, '--').split('\0');
+    own = numstat(git, plain, head.baseSha, head.headSha);
+    before = numstat(git, plain, reviewed.baseSha, reviewed.treeSha);
+    delta = numstat(git, plain, merged.tree, head.headSha);
   } catch (e) {
     return { result: 'review', reason: `git cannot read the reviewed tree or the head: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}` };
   }
+  // A conflicted file the head left as the merge wrote it took one side whole, or kept the conflict markers.
+  const kept = conflicts.filter((f) => !files.includes(f));
+  if (kept.length) return { result: 'review', reason: `the head keeps the merge's own result of the conflicted files ${kept.join(', ')}` };
+  if (rule.recheckShare <= 0) return { result: 'review', reason: 'recheckShare is 0' };
   const sensitive = rule.sensitive(files);
   if (sensitive.length) return { result: 'review', reason: `the change moved on sensitive paths ${sensitive.join(', ')}` };
   // --raw -z: ":<old mode> <new mode> <old id> <new id> <status>", then the path. A link or submodule, a mode change and a binary file have no text lines to recheck.
-  const special = raw.split('\0').filter((f) => f.startsWith(':')).some((entry) => {
+  const special = raw.some((entry, i) => {
+    // Odd fields are paths; the output ends with a NUL.
+    if (i % 2 || entry === '') return false;
     const [from, to] = entry.slice(1).split(' ');
     return [from, to].some((m) => m === '120000' || m === '160000') || (from !== '000000' && to !== '000000' && from !== to);
   });
@@ -103,25 +116,29 @@ export function freshness(git: (...args: string[]) => string, reviewed: Pick<Ver
 // Each setting that shapes a diff is fixed here, so neither the repository's git config nor its .gitmodules can hide a change.
 const DIFF = ['-c', 'core.quotePath=true', 'diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--no-relative', '--no-color', '--ignore-submodules=none', '--submodule=short', `-O${devNull}`];
 
-// The tree of tip merged with onto from base, conflicts included as git writes them: merge-tree exits 1 on a conflict, with the tree on
-// its first line.
-function mergedTree(git: (...args: string[]) => string, base: string, tip: string, onto: string): string {
+// The tree of tip merged with onto from base, conflicts written as git writes them, and the conflicted files: merge-tree exits 1 on a
+// conflict and prints the tree, then each conflicted file.
+function mergedTree(git: (...args: string[]) => string, plain: string[], base: string, tip: string, onto: string): { tree: string; conflicts: string[] } {
   let out: string;
-  try { out = git('merge-tree', '--write-tree', '--no-messages', `--merge-base=${base}`, tip, onto); } catch (e) {
-    out = String((e as { stdout?: unknown }).stdout ?? '');
+  try { out = git(...plain, 'merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', `--merge-base=${base}`, tip, onto); } catch (e) {
+    const { status, stdout } = e as { status?: unknown; stdout?: unknown };
+    if (status !== 1) throw e;
+    out = String(stdout ?? '');
   }
-  const tree = out.split('\n')[0]?.trim() ?? '';
+  const [tree = '', ...conflicts] = out.split('\0').filter(Boolean);
   if (!SHA.test(tree)) throw new Error(`git merge-tree gave no tree: ${out.slice(0, 200)}`);
-  return tree;
+  return { tree, conflicts };
 }
 
 // The added and removed lines of each file from base to tip, null for a binary file.
-function numstat(git: (...args: string[]) => string, base: string, tip: string): Map<string, number | null> {
-  const fields = git(...DIFF, '--numstat', '-z', base, tip, '--').split('\0');
+function numstat(git: (...args: string[]) => string, plain: string[], base: string, tip: string): Map<string, number | null> {
+  const fields = git(...plain, ...DIFF, '--numstat', '-z', base, tip, '--').split('\0');
   const found = new Map<string, number | null>();
   for (let i = 0; i < fields.length; i++) {
     const m = /^(-|\d+)\t(-|\d+)\t(.*)$/s.exec(fields[i] ?? '');
-    if (m) found.set(m[3] ?? '', m[1] === '-' ? null : Number(m[1]) + Number(m[2]));
+    // Two names that decode alike keep a binary file's null.
+    const name = m?.[3];
+    if (m && name !== undefined) found.set(name, found.get(name) === null || m[1] === '-' ? null : Number(m[1]) + Number(m[2]));
   }
   return found;
 }

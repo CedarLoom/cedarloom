@@ -55,10 +55,22 @@ test('verdict: freshness recheck: a new commit or a conflict edit asks for a rec
   f.write('b.txt', lines(40).replace('line 30\n', 'line 30 pr again\n'));
   f.git('commit', '-qam', 'more');
   assert.deepEqual(f.check(), { result: 'recheck', files: ['b.txt'] });
+
   // Whitespace alone moves the change too: it can change what code does.
-  f.write('b.txt', lines(40).replace('line 30\n', '  line 30 pr again\n'));
-  f.git('commit', '-qam', 'indent');
-  assert.deepEqual(f.check(), { result: 'recheck', files: ['b.txt'] });
+  const w = fixture();
+  w.write('b.txt', lines(40).replace('line 30\n', '  line 30 pr\n'));
+  w.git('commit', '-qam', 'indent');
+  assert.deepEqual(w.check(), { result: 'recheck', files: ['b.txt'] });
+
+  // A merge driver the pull request names joins both sides of a line both changed, with no conflict: no carry.
+  const a = fixture();
+  a.write('.gitattributes', 'b.txt merge=union\n');
+  a.git('add', '.gitattributes');
+  a.git('commit', '-qm', 'attributes');
+  const out = (...x) => a.git(...x).toString().trim();
+  const attributed = { treeSha: out('rev-parse', 'HEAD^{tree}'), baseSha: out('merge-base', 'HEAD', 'main') };
+  mergeMain(a, () => a.write('b.txt', lines(40).replace('line 30\n', 'line 30 main\n')));
+  assert.notEqual(freshness((...x) => a.git(...x).toString(), attributed, { headSha: out('rev-parse', 'HEAD'), baseSha: out('merge-base', 'HEAD', 'main') }, { recheckShare: 0.25, sensitive: () => [] }).result, 'carry');
 
   // The same added line, moved to another place with the same context lines: no carry.
   const r = fixture();
@@ -104,6 +116,11 @@ test('verdict: freshness review: a delta over the share, on a sensitive path, or
   const linked = l.check();
   assert.equal(linked.result, 'review');
   assert.match(linked.reason, /a link/);
+
+  // main deletes b.txt, which the pull request changed; the head keeps the pull request's b.txt, as the merge writes it.
+  const d = fixture();
+  mergeMain(d, () => d.git('rm', '-q', 'b.txt'), () => d.git('add', 'b.txt'));
+  assert.match(d.check().reason, /conflicted files b\.txt/);
 
   const h = fixture();
   const run = (...a) => h.git(...a).toString();
