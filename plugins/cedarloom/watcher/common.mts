@@ -114,6 +114,7 @@ export const NOTES = join(DIR, 'notes.json'), HEARTBEAT = join(DIR, 'heartbeat.j
 const OWNED = join(DIR, 'owner.json'), NOTICES = join(DIR, 'notices.json');
 // restarts.json: the heads the watcher's conflict follow-ups named (Restart), by key(repo, n), for 90 days.
 const RESTARTS = join(DIR, 'restarts.json');
+const RESTART_SLACK = 5 * 60_000;
 // pulls.json: per watched repository its poll time and config, and per open pull request (owner/repo#n) its listed fields, its
 // checks in the provider's Check shape and updatedAt, written after each poll; cedarloom todo reads it while younger than two polls.
 // run-heads.json: the head repository of each GitHub Actions run by run id, kept 30 days, shared with cedarloom todo.
@@ -452,7 +453,8 @@ export function restarted(repo: string, n: number, named: Omit<Restart, 'at'>) {
   const since = new Date(Date.now() - 90 * 24 * HOUR).toISOString();
   try {
     const all = readJson<Record<string, Restart[]>>(RESTARTS, {});
-    all[key(repo, n)] = [...(all[key(repo, n)] ?? []), { ...named, at: new Date().toISOString() }];
+    // Dated RESTART_SLACK early: GitHub dates the comment, and a clock ahead of it must not leave that comment out of the count.
+    all[key(repo, n)] = [...(all[key(repo, n)] ?? []), { ...named, at: new Date(Date.now() - RESTART_SLACK).toISOString() }];
     const kept = Object.fromEntries(Object.entries(all).map(([k, list]) => [k, list.filter((r) => r.at >= since)] as const).filter(([, list]) => list.length));
     writeJson(RESTARTS, kept);
   } catch (e) { log(`restarts.json not written, ${key(repo, n)} keeps its count: ${message(e)}`, 'error'); }

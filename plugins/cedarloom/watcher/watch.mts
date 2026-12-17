@@ -40,7 +40,8 @@ const CONFLICT = 'CedarLoom conflict follow-up at';
 // A conflict follow-up names the pull request's head in its reason, and whether its checks all passed then: the base moved under a
 // green head.
 const ON_HEAD = (green: boolean, head: string) => `on the ${green ? 'green ' : ''}head ${head}`;
-const NAMED_HEAD = /: a merge conflict with \S+ on the (green )?head ([0-9a-f]{40})\b/;
+// Only a conflict follow-up's own first reason: other reasons carry check names, which the pull request's workflows set.
+const NAMED_HEAD = new RegExp(`^${CONFLICT} \\S+ [0-9a-f]{40}: a merge conflict with \\S+ on the (green )?head ([0-9a-f]{40})[.;]`);
 // A head a conflict follow-up of the watcher named, whether green then, and when (ISO): its own record (restarts.json), never text on
 // the pull request, which any agent posting with the watcher's login could write.
 export type Restart = { head: string; green: boolean; at: string };

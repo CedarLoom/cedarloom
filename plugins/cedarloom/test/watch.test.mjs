@@ -9,7 +9,7 @@ import { mergeInto } from '../providers/session/plain.mts';
 import { installSessionProvider } from './ext-provider.mjs';
 import { initRepo } from './git-repo.mjs';
 import { SPEC } from './spec.mjs';
-import { adoptRed, brief, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { adoptRed, brief, namedHead, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 import { trusts } from '../watcher/precheck.mjs';
 import { issueChange, PLANS } from '../watcher/schedules.mts';
 import { acceptPlan } from '../watcher/plan.mts';
@@ -411,6 +411,10 @@ test('watch: a cl:needs-human pull request gets a follow-up for a red check or a
   assert.deepEqual(step(decide(pr({ ...owned, ...red }), ctx({ texts: two }))), ['skip', 'it waits for the owner (cl:needs-human)']);
   assert.deepEqual(step(decide(pr(red), ctx({ texts: [...two, green], restarts }))), ['follow-up', 1]);
   assert.deepEqual(step(decide(pr({ ...owned, ...red }), ctx({ texts: [...two, green], restarts }))), ['follow-up', 1]);
+  // The record comes from a conflict follow-up's own reason, never from a check name in a follow-up's text, which a workflow sets.
+  const e = 'e'.repeat(40);
+  assert.deepEqual(namedHead(green.body), { head: e, green: true });
+  assert.equal(namedHead(`CedarLoom follow-up 1 of 2 at ${HEAD}: CI red: a merge conflict with main on the green head ${e}. A worker is on it.`), null);
   // The comment alone, without the watcher's record, restarts nothing: any agent posting with the watcher's login could write it.
   assert.deepEqual(step(decide(pr(red), ctx({ texts: [...two, green] }))), ['needs-human', '2 follow-ups ran and still CI red: checks']);
   // Only the follow-ups since count: its own changes failing twice more stop it again.
