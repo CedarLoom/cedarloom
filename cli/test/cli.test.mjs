@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { edit, parse } from '../src/command.mts';
 import { inProgress } from '../src/cedarloom.mts';
 import { mergeRun } from '../src/todo.mts';
+import { fakeHost, released, setup } from './fixtures.mjs';
 
 const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
@@ -119,66 +120,6 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
-
-// A Claude Code config whose installed plugin list names this repository's cedarloom plugin, a user config holding user,
-// and an empty watcher state, where CedarLoom's latest release is v0.0.0 (released); returns a run of the command line.
-function setup(user) {
-  const home = mkdtempSync(join(tmpdir(), 'cli-'));
-  const list = { version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } };
-  mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
-  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify(list));
-  const file = join(home, 'config', 'cedarloom', 'cedarloom.json');
-  mkdirSync(join(home, 'config', 'cedarloom'), { recursive: true });
-  writeFileSync(file, user);
-  const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data'), CODEX_HOME: join(home, 'codex'), ...released(home, 'v0.0.0') };
-  delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
-  const run = (extra) => (...args) => spawnSync(process.execPath, [CLI, ...args], { env: { ...env, ...extra }, encoding: 'utf8', maxBuffer: 2 ** 30 });
-  return { home, file, env, cli: Object.assign(run({}), { env: run }) };
-}
-
-// Points setup's install at a plugin folder whose providers/call.mts answers each repository and issue provider call by
-// answer(capability, operation, repo, args, data), data from host.json: a value, an Error as the call's error, undefined as one not
-// faked. It logs each call to calls.log; the rest of the folder links to this repository's plugin. host(data) writes host.json,
-// calls() reads the log.
-function fakeHost(home, answer, data = {}) {
-  const plugin = join(home, 'plugin');
-  const own = join(PLUGINS, 'cedarloom');
-  mkdirSync(join(plugin, 'providers'), { recursive: true });
-  for (const entry of readdirSync(own)) if (entry !== 'providers') symlinkSync(join(own, entry), join(plugin, entry));
-  for (const entry of readdirSync(join(own, 'providers'))) if (entry !== 'call.mts') symlinkSync(join(own, 'providers', entry), join(plugin, 'providers', entry));
-  const file = join(home, 'host.json'), log = join(home, 'calls.log');
-  writeFileSync(join(plugin, 'providers', 'call.mts'), `import { appendFileSync, readFileSync } from 'node:fs';
-const [capability, operation] = process.argv.slice(2);
-const data = JSON.parse(readFileSync(${JSON.stringify(file)}, 'utf8'));
-const answer = ${answer.toString()};
-const answers = JSON.parse(readFileSync(0, 'utf8')).map(({ repo, args }) => {
-  appendFileSync(${JSON.stringify(log)}, JSON.stringify([capability, operation, repo, args]) + '\\n');
-  const value = answer(capability, operation, repo, args, data);
-  return value instanceof Error ? { error: value.message } : value === undefined ? { error: capability + ' ' + operation + ' not faked' } : { value };
-});
-console.log(JSON.stringify(answers));
-`);
-  const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
-  const installed = JSON.parse(readFileSync(list, 'utf8'));
-  installed.plugins['cedarloom@cedarloom'][0].installPath = plugin;
-  writeFileSync(list, JSON.stringify(installed));
-  const host = (d) => writeFileSync(file, JSON.stringify(d));
-  host(data);
-  const calls = () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
-  return { host, calls };
-}
-
-// The environment in which a fetch of CedarLoom's latest release answers tag, and any other fetch goes out as usual.
-function released(home, tag) {
-  const stub = join(home, `release-${tag}.mjs`);
-  writeFileSync(stub, `const real = globalThis.fetch;
-globalThis.fetch = async (url, init) => {
-  if (!String(url).endsWith('/repos/CedarLoom/cedarloom/releases/latest')) return real(url, init);
-  return new Response(JSON.stringify({ tag_name: ${JSON.stringify(tag)} }));
-};
-`);
-  return { NODE_OPTIONS: `--import=${stub}` };
-}
 
 test('cli: config set writes only what the loader accepts, and names the user config in a refusal', () => {
   const user = '{\n  "maxWorkers": 2\n}\n';
