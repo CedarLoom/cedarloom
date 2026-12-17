@@ -197,6 +197,8 @@ test('ask hook: a start removes the files of quit processes that hold no away or
   // This test process runs; a finished child's id no longer does.
   const live = String(process.pid);
   const [here, away, old] = [0, 1, 2].map(() => String(spawnSync(process.execPath, ['-e', '']).pid));
+  // Keep the starting session's file apart from the fixture files (for example when a child gets the default 4242).
+  const self = String(Math.max(Number(live), Number(here), Number(away), Number(old)) + 1);
   mkdirSync(join(data, 'ask'));
   writeFileSync(join(data, 'ask', `${live}.json`), '{"here":true}');
   writeFileSync(join(data, 'ask', `${here}.json`), '{"here":true}');
@@ -204,7 +206,7 @@ test('ask hook: a start removes the files of quit processes that hold no away or
   writeFileSync(join(data, 'ask', `${old}.json`), '{"awayUntil":"session"}');
   const days31 = new Date(Date.now() - 31 * 86_400_000);
   utimesSync(join(data, 'ask', `${old}.json`), days31, days31);
-  await run(data, start('startup'));
+  await run(data, start('startup'), { CLAUDE_PID: self });
   // A running mode away session that came back stays here; a missing file would read as away until off.
   assert.equal(await decision(data, {}, { ...mode('away'), CLAUDE_PID: live }), 'none');
   assert.equal(existsSync(join(data, 'ask', `${here}.json`)), false);
