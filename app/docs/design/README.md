@@ -4,10 +4,11 @@
 
 ## Views
 
-The sidebar holds ten views in three groups. Below `48em` a top bar opens them in a drawer. A view with tabs names the open tab in its address (`?tab=`), and the addresses of former views lead to the view and tab that hold them now.
+The sidebar holds thirteen views in three groups, and the views of approved extensions in a group of their own between Monitor and Setup. Below `48em` a top bar opens them in a drawer. A view with tabs names the open tab in its address (`?tab=`), and the addresses of former views lead to the view and tab that hold them now.
 
 - **Work**
   - **Home**: what waits for the owner first, then tiles, the watcher's health, work in progress, open and merged pull requests, and held and next starts.
+  - **Inbox**: what waits for the owner, as group filters with counts, the problems on top, then a table per group by owner and repository, oldest first.
   - **Board**: tabs Board (Ready in start order with held starts below, In progress, Review and Done), Queue (what the watcher starts next) and Owner steps.
   - **Projects**: every watched repository under its organization, with its clone, workers, pull requests, issues, main's checks, last release and tokens of the last 7 days, and links to its Changes, Board and Settings.
   - **Changes**: the changes of a watched repository's clone, newest first, each with its operations and its undo.
@@ -19,6 +20,7 @@ The sidebar holds ten views in three groups. Below `48em` a top bar opens them i
   - **Health**: tabs Overview (the watcher and its checks), Resources (what CedarLoom uses on the machine, with memory over the last 24 hours) and Logs.
   - **Kaizen**: tabs Scores, Mishaps and Choices made for you.
 - **Setup**
+  - **Plugins**: tabs Installed (the extensions `cedarloom ext` stores), Approved (the pinned catalog, installed and approved in one step) and Add from URL; an extension runs only once approved.
   - **Settings**: tabs All settings, Features, Agents, Config and Shortcuts.
 
 [app.html](app.html) keeps its earlier menu, with Overview, Queue, Runs, Owner steps, Doctor, Setup, Config and Shortcuts as views of their own.
