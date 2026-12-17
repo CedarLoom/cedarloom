@@ -126,7 +126,7 @@ For example, `cswap` extends the built-in Accounts page by attaching row actions
 
 ## Approval
 
-- The approved catalog lives in `plugins/cedarloom/core/extension-catalog.json` (owner-protected; starts empty).
+- The approved catalog lives in `plugins/cedarloom/core/extension-catalog.json` (owner-protected).
 - `cedarloom ext approve <id> [--yes | --confirm <id>]` prints the extension's source, commit, catalog status, description and every contribution, then marks that commit approved.
 - An extension whose `id`, `repository` and `commit` match the approved catalog approves with one confirm (`y`/`yes` on a TTY, `--yes`, or `--confirm <id>`).
 - Any other extension (unlisted, different repository URL or different commit) shows a warning that it is not reviewed, refuses `--yes`, and approves only once you type its `id` back (or pass `--confirm <id>`), a typed confirm no script answers by accident.

@@ -378,10 +378,6 @@ test('ext list json', (t) => {
   assert.equal(runExt(env, 'add', urlB).status, 0);
   assert.equal(runExt(env, 'add', urlA).status, 0);
 
-  const emptyCatalog = runExt(env, 'list', '--catalog', '--json');
-  assert.equal(emptyCatalog.status, 0, emptyCatalog.stderr);
-  assert.deepEqual(JSON.parse(emptyCatalog.stdout), []);
-
   const listed = runExt(env, 'list', '--json');
   assert.equal(listed.status, 0, listed.stderr);
   assert.deepEqual(JSON.parse(listed.stdout), [
