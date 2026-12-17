@@ -699,6 +699,11 @@ export function cycle(memory: Memory) {
         log(`${job.repo}#${job.pr}: ${stopped}`);
         continue;
       }
+      // A review follow-up that ended on a head that moved since, as its brief ends it, ends stopped too: the new head gets its own.
+      if (job.review && !job.stopped && job.pr !== undefined && s.status !== 'needs-you') {
+        const now = repositoryOf(job.repo).pullRequest(job.repo, job.pr).headRefOid;
+        if (now !== job.head) { job.stopped = true; job.moved = now; }
+      }
       // needs-you is a question too, posted once while the worker waits (asked); its end still gets handled, with the question of
       // its result. `stop` is the owner's: no comment on its pull request.
       const { question, taken, ended: end } = workerEnd(s, !!job.stopped, () => askOf(job.repo));
@@ -719,7 +724,7 @@ export function cycle(memory: Memory) {
       }
       const pr = job.pr;
       if (taken) defaulted({ repo: job.repo, n: pr, kind: 'worker', ask: taken.ask, reason: 'a question of its worker', choice: taken.text }, () => comment(job.repo, pr, defaultComment(taken.text, taken.ask)));
-      const said = `worker ${job.job} ${job.cancelled ? 'cancelled by cedarloom cancel' : job.stopped ? 'stopped by cedarloom stop' : s.status}${question ? `, question posted, labelled ${labelsOf(job.repo).needsHuman}` : taken ? `, its default posted by ownerAsk ${taken.ask}` : !job.stopped && s.reason ? `: ${s.reason}` : ''}${end ? `, ${labelsOf(job.repo).session} off` : ''}${quick ? ', counts no try' : ''}`;
+      const said = `worker ${job.job} ${job.cancelled ? 'cancelled by cedarloom cancel' : job.moved ? `stopped: its head moved to ${job.moved}` : job.stopped ? 'stopped by cedarloom stop' : s.status}${question ? `, question posted, labelled ${labelsOf(job.repo).needsHuman}` : taken ? `, its default posted by ownerAsk ${taken.ask}` : !job.stopped && s.reason ? `: ${s.reason}` : ''}${end ? `, ${labelsOf(job.repo).session} off` : ''}${quick ? ', counts no try' : ''}`;
       if (question) {
         // The question first, then the label: replies (watch.mts) reads that order back as the label's reason.
         comment(job.repo, job.pr, questionComment(question));
