@@ -26,7 +26,7 @@ import { escaped, watcherEnv } from './policy.mjs';
 import { LEVELS, logLines, readLog, rotate, stamp, type Level, type LogLevel } from './log.mts';
 import { notify } from '../providers/notify/contract.mts';
 import { notifyUrl, send } from '../providers/notify/url.mts';
-import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, finished, heldPaths, jobsAt, nextCleanup, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepSessions, unlisted, unlistedKept, walk } from './cleanup.mts';
+import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, expiredRuns, finished, heldPaths, jobsAt, nextCleanup, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepRuns, sweepSessions, unlisted, unlistedKept, walk } from './cleanup.mts';
 import { prober, waker } from './events.mts';
 import { ANSWERS, dockerReadings, readings, step, type Incident } from './machine.mts';
 import { type OwnerAsk } from './order.mts';
@@ -39,6 +39,7 @@ import { since as sinceOf, within, type Outcome } from './tasks.mts';
 import { type Run } from './schedules.mts';
 import { BYPASS, capDefault, defaultComment, capStopped, labelComment, NO_TRY, OUT_OF_TIME, POLL, questionComment, QUICK_MINUTES, ownerFiles, pace, workerEnd, type Budget, type Pr } from './watch.mts';
 import { acquireClaim, activeClaims, effectiveClaimKeys, listRuns, releaseClaim } from '../core/journal.mts';
+import { claimRun, isTakeRun } from './run-journal.mts';
 import { CAPS, CLEAN_NOW, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserProviders, type Status, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson } from './common.mts';
 import { ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, SERVER_ERROR, spent, startAll, timesOf } from './starts.mts';
 import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, late, limitEnd, openAfter5xx, prOf, retryOnce, setAside, settle, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
@@ -77,7 +78,7 @@ function pruneCaps(jobs: Job[]) {
 // (runs with no task keys) are left alone; closed task claims are released through their run journal.
 function pruneClosedClaims(jobs: Job[]) {
   const liveKeys = new Set(jobs.filter((j) => !j.closed).flatMap((j) => keysOf(j, jobs)));
-  const { runs } = listRuns();
+  const { runs } = listRuns({ only: isTakeRun });
   for (const run of runs) {
     if (run.status !== 'open' || !run.claim.active) continue;
     const keys = effectiveClaimKeys(run);
@@ -86,11 +87,13 @@ function pruneClosedClaims(jobs: Job[]) {
     releaseClaim(run.runId, { holder: 'watcher', generation: run.claim.generation, reason: 'closed' });
   }
 }
-// Active claims from open run journals. Always preserves readable active claims; when runs/ or any run journal cannot be read,
-// marks partial: true so previously taken jobs and affected runs fail closed.
+// The claims of the takes' runs: a job's own run holds none, and the runs of ended jobs stay until the daily cleanup.
+const takeClaims = () => activeClaims({ only: isTakeRun });
+// Active claims from open run journals. Always preserves readable active claims; when runs/ or any take's run journal (claimRun)
+// cannot be read, marks partial: true so previously taken jobs and affected runs fail closed. A job's own run holds no take.
 function readActiveTakes(say: (line: string, level: Level) => void = log): TakesSnapshot {
   try {
-    const { claims, unreadable } = activeClaims();
+    const { claims, unreadable } = takeClaims();
     if (unreadable.length > 0) {
       const names = unreadable.map((u) => `${u.runId} (${u.error})`).join('; ');
       say(`runs: unreadable run journal(s), the jobs taken at the last poll stay taken: ${names}`, 'warn');
@@ -113,7 +116,7 @@ const takenStateOf = (takes: TakesSnapshot, job: Job, jobs: Job[]): { at: string
   if (matched !== undefined) return { at: matched, resume: true };
   if (takes.partial) {
     if (job.takenAt !== undefined && job.released === undefined) return { at: job.takenAt, resume: false };
-    if (takes.allUnreadable || takes.unreadable.includes(job.job)) return { at: job.started, resume: false };
+    if (takes.allUnreadable || takes.unreadable.includes(claimRun(job.job))) return { at: job.started, resume: false };
   }
   return null;
 };
@@ -1014,6 +1017,13 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
       for (const k of kept) log(`cleanup: ${name} job folder ${k.job}, which no jobs.json record lists, kept: ${k.why}`);
     } catch (e) { log(`cleanup: ${name} job folders not read: ${message(e)}`, 'warn'); }
   }
+  try {
+    const expired = expiredRuns(jobs, Date.now(), daysKept * HOUR * 24);
+    for (const u of expired.unreadable) log(`cleanup: run journal ${u.runId} unreadable, kept: ${u.error}`, 'warn');
+    const { removed, kept } = sweepRuns(expired.runs);
+    if (removed.length) log(`cleanup: run journals removed: ${removed.join(', ')}`);
+    for (const k of kept) log(`cleanup: run journal ${k.run} kept: ${k.why}`, 'warn');
+  } catch (e) { log(`cleanup: run journals not read: ${message(e)}`, 'warn'); }
   // The containers a worker started in the worktree of a plain job that no longer runs, in a plain slot no job holds, or in another
   // folder that is gone, which no job's cleanup reaches (staleContainers), and the images built for them; then the shared images and
   // volumes of the repositories this cleanup does not cover, named from each clone it covers as devcontainer.mts names them from a
@@ -1575,13 +1585,13 @@ function takeCommand(verb: string, target: string) {
     const { jobs } = readJobs();
     const mine = jobs.filter((j) => !j.closed && keysOf(j, jobs).includes(key));
     const keys = [...new Set([key, ...mine.flatMap((j) => keysOf(j, jobs))])];
-    const { claims, runs, unreadable } = activeClaims();
+    const { claims, runs, unreadable } = takeClaims();
     if (unreadable.length > 0) {
       throw new Error(`runs/${unreadable.map((u) => u.runId).join(', ')}: unreadable run journal, fix or remove it first`);
     }
     const held = keys.filter((k) => Object.hasOwn(claims, k));
     if (verb === 'release') {
-      const matchingRuns = runs.filter((r) => effectiveClaimKeys(r).some((k) => keys.includes(k)));
+      const matchingRuns = runs.filter((r) => r.status === 'open' && r.claim.active && effectiveClaimKeys(r).some((k) => keys.includes(k)));
       if (!matchingRuns.length) throw new Error(`${target}: not taken`);
       for (const run of matchingRuns) {
         releaseClaim(run.runId, { holder: 'owner', generation: run.claim.generation, reason: 'released' });
@@ -1591,7 +1601,7 @@ function takeCommand(verb: string, target: string) {
     const job = mine.findLast((j) => !j.handled && !j.stopped && !j.outOfTime && !j.waitedOut && !j.limited && !j.ended && !j.regenerate);
     if (!job) throw new Error(`${target}: no running job of the watcher works on it`);
     if (held.length) throw new Error(`${target}: already taken, as ${held.join(', ')}`);
-    const ev = acquireClaim(job.job, {
+    const ev = acquireClaim(claimRun(job.job), {
       holder: 'owner',
       taskKeys: keys,
       repo: job.repo,
@@ -1654,7 +1664,7 @@ function cancelCommand(target: string) {
     // Release matching active run-journal claims inside the same JOBS -> run-journal lock order; an unreadable journal warns rather than failing a committed cancel.
     try {
       const keys = new Set([key, ...keysOf(job, jobs)]);
-      const { runs, unreadable } = activeClaims();
+      const { runs, unreadable } = takeClaims();
       if (unreadable.length > 0) {
         say(`runs/${unreadable.map((u) => u.runId).join(', ')}: unreadable run journal while cancelling ${target}`);
       }

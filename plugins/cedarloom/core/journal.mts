@@ -1587,7 +1587,8 @@ export function releaseClaim(
   }, opts.lockWaitMs ?? DEFAULT_LOCK_WAIT_MS);
 }
 
-export function listRuns(opts: Pick<JournalOptions, 'env'> = {}): { runs: RunState[]; unreadable: UnreadableRun[] } {
+// only: the run ids to read, by name, so a caller that needs a few runs does not read every journal.
+export function listRuns(opts: Pick<JournalOptions, 'env'> & { only?: ((runId: string) => boolean) | undefined } = {}): { runs: RunState[]; unreadable: UnreadableRun[] } {
   const root = runsRoot(opts.env);
   const checked = assertContainedDir(root, [], false);
   if (checked === null) return { runs: [], unreadable: [] };
@@ -1595,6 +1596,7 @@ export function listRuns(opts: Pick<JournalOptions, 'env'> = {}): { runs: RunSta
   const runs: RunState[] = [];
   const unreadable: UnreadableRun[] = [];
   for (const entry of entries) {
+    if (opts.only && !opts.only(entry.name)) continue;
     if (entry.isSymbolicLink()) {
       unreadable.push({ runId: entry.name, error: 'run directory is a symbolic link' });
       continue;
@@ -1611,7 +1613,7 @@ export function listRuns(opts: Pick<JournalOptions, 'env'> = {}): { runs: RunSta
   return { runs, unreadable };
 }
 
-export function activeClaims(opts: Pick<JournalOptions, 'env'> = {}): {
+export function activeClaims(opts: Parameters<typeof listRuns>[0] = {}): {
   claims: Record<string, ActiveClaim>;
   runs: RunState[];
   unreadable: UnreadableRun[];

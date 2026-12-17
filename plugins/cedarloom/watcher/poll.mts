@@ -18,6 +18,7 @@ import { alertBrief, issueText, REOPEN_DAYS, reopen, reopenText, retry, todo, tr
 import { type Taken } from './choices.mts';
 import { limitsOf, sessionOf } from './order.mts';
 import { applied, capOf, keysOf } from './caps.mts';
+import { claimRun } from './run-journal.mts';
 import { onOf } from './metrics.mts';
 import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from './grade.mts';
 import { closing, fold, read as readTasks, REVERT_DAYS, reverts, type Event } from './tasks.mts';
@@ -40,7 +41,7 @@ function prTaken(poll: Pick<Poll, 'jobs' | 'takes'>, repo: string, n: number, br
   const keys = [`${repo.toLowerCase()}#${n}`, ...mine.flatMap((j) => keysOf(j, poll.jobs))];
   if (mine.some((j) => !j.handled && isTaken(j))) return true;
   if (keys.some((k) => Object.hasOwn(poll.takes.claims, k))) return true;
-  if (poll.takes.partial && mine.length > 0 && (poll.takes.allUnreadable || mine.some((j) => poll.takes.unreadable.includes(j.job)))) return true;
+  if (poll.takes.partial && mine.length > 0 && (poll.takes.allUnreadable || mine.some((j) => poll.takes.unreadable.includes(claimRun(j.job))))) return true;
   return false;
 }
 // A default taken by a merge at bypass, said after the merge in one comment and recorded; the merge stands without its comment, so a
