@@ -73,6 +73,7 @@ test('setup questions: AGENTS.md alone asks where the commands run; Antigravity 
   // Without a config, AGENTS.md alone settles the host; with one, it asks.
   const md = next({ areas: 'agents-md', agents: 'claude' });
   assert.deepEqual([md.ids, md.decided], ['no question left\n', ['agents-md.scope', 'devcontainer']]);
+  assert.deepEqual([next({ areas: 'agents-md', agents: 'claude', devcontainer: 'host' }).status, next({ areas: 'agents-md', agents: 'claude', devcontainer: 'container' }).status], [0, 2]);
   assert.deepEqual(next({ areas: 'agents-md', agents: 'claude' }, agy).asks, [['host', 'container', 'host-agent']]);
   const r = next({ areas: 'devcontainer', agents: 'agy' }, agy);
   assert.deepEqual([r.asks, r.recommended], [[['host', 'host-agent']], ['host-agent']]);
