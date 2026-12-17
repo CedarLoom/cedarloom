@@ -319,8 +319,9 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
     const begun = Date.now();
     let started: { job: string; worktree?: unknown; head?: string } | null = null;
     let picked: PickedAccount | null = null;
-    // A take of its task that landed since the poll read the takes holds the start.
-    if (takeMoved(poll.takes, keysOf(job, poll.jobs))) throw new Error('skip: taken');
+    // A take of its task that landed since the poll read the takes holds the start: checked right before each provider call, after the
+    // reads that prepare it.
+    const fence = () => { if (takeMoved(poll.takes, keysOf(job, poll.jobs))) throw new Error('skip: taken'); };
     if (capped) {
       let cappedCaps: Capabilities | null = null;
       try {
@@ -332,6 +333,7 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
       }
       if (cappedCaps) {
         const cappedPlugins = pluginArgs(cappedCaps);
+        fence();
         try {
           const cappedPicked = pickedAccountOf(poll, candidate, usage, cappedCaps);
           const out = provider(capped.sessionProvider, 'continue', capped.job, '--brief-file', file, ...workerArgs(candidate, poll.cfg.workerPermissionMode, cappedCaps), ...cappedPlugins, ...accountArgs(cappedPicked), ...sandboxArgs(capped.sessionProvider, poll.cfg.sandbox)) as { job: string; worktree?: unknown; aside?: unknown; left?: unknown };
@@ -350,6 +352,7 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
     }
     if (!started) {
       const caps = capabilitiesOf(sessionProvider, candidate.agent);
+      fence();
       picked = pickedAccountOf(poll, candidate, usage, caps);
       started = provider(sessionProvider, 'start', '--repo', clone, '--branch', job.branch, ...(base === undefined ? [] : ['--base', base]), ...(merge === undefined ? [] : ['--merge', merge.commit]), '--brief-file', file, ...workerArgs(candidate, poll.cfg.workerPermissionMode, caps),
         ...(caps.terminalCommand && terminalCommand ? ['--terminal-command', JSON.stringify(terminalCommand)] : []),

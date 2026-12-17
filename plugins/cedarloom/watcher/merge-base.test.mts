@@ -44,7 +44,7 @@ function fakeGit(gpgsign: 'true' | 'false' | 'unset') {
 void test('watcher mergeBase signs commit-tree with -S whenever commit.gpgsign is true, with or without required-signatures', () => {
   // 1. commit.gpgsign=true without required-signatures rule (signed=false) -> must pass -S.
   const withGpgsign = fakeGit('true');
-  const c1 = mergeBase('/tmp/unused', fakePr(), false, withGpgsign.git);
+  const c1 = mergeBase('/tmp/unused', fakePr(), false, () => {}, withGpgsign.git);
   assert.equal(c1, COMMIT_OID);
   const ct1 = withGpgsign.calls.find((c) => c[0] === 'commit-tree');
   assert.ok(ct1, 'commit-tree must run');
@@ -52,13 +52,13 @@ void test('watcher mergeBase signs commit-tree with -S whenever commit.gpgsign i
 
   // 2. commit.gpgsign=false with required-signatures rule (signed=true) -> must pass -S.
   const withRule = fakeGit('false');
-  assert.equal(mergeBase('/tmp/unused', fakePr(), true, withRule.git), COMMIT_OID);
+  assert.equal(mergeBase('/tmp/unused', fakePr(), true, () => {}, withRule.git), COMMIT_OID);
   const ct2 = withRule.calls.find((c) => c[0] === 'commit-tree');
   assert.ok(ct2 && ct2.includes('-S'));
 
   // 3. commit.gpgsign unset and signed=false -> must not pass -S.
   const unsigned = fakeGit('unset');
-  assert.equal(mergeBase('/tmp/unused', fakePr(), false, unsigned.git), COMMIT_OID);
+  assert.equal(mergeBase('/tmp/unused', fakePr(), false, () => {}, unsigned.git), COMMIT_OID);
   const ct3 = unsigned.calls.find((c) => c[0] === 'commit-tree');
   assert.ok(ct3 && !ct3.includes('-S'));
 });

@@ -241,8 +241,9 @@ const SANDBOX = /(^|\/)(\.devcontainer(\/|\.json$|$)|\.env(\.[^/]*)?$|[^/]*compo
 // provider in place of a worker (docs/watcher/follow-ups.md#follow-ups, Generated files): only where the follow-up is the conflict alone with no
 // resume and no capped run to continue, base is the default branch and wants no signed commits, the project config sets followUp.conflict,
 // its default branch's tip holds a dev container config, the head changes no SANDBOX file, the session provider is plain or terminal,
-// and no regenerate job ran at this head and base tip. Returns its job, else null; a start that fails throws.
-function startRegenerate(repo: string, clone: string, pr: Pr, f: Extract<Decision, { action: 'follow-up' }>, cfg: Config, poll: Poll, defaultBranch: string, signed: boolean): Job | null {
+// and no regenerate job ran at this head and base tip. Returns its job, else null; a start that fails throws, and so does fence, run
+// right before the start, to hold it.
+function startRegenerate(repo: string, clone: string, pr: Pr, f: Extract<Decision, { action: 'follow-up' }>, cfg: Config, poll: Poll, defaultBranch: string, signed: boolean, fence: () => void): Job | null {
   const conflict = cfg.flow.points.followUp.conflict;
   if (!conflict || !REGENERATING.includes(sessionOf(poll.cfg.watch, repo, poll.cfg.session)) || signed || pr.baseRefName !== defaultBranch) return null;
   if (f.reasons.length !== 1 || !conflicted(f.reasons) || f.resume || cappedRun(poll.jobs, repo, pr.number)) return null;
@@ -265,6 +266,7 @@ function startRegenerate(repo: string, clone: string, pr: Pr, f: Extract<Decisio
   const file = join(DIR, 'briefs', `${repo.replace('/', '-')}-${pr.headRefName.replaceAll('/', '-')}.regenerate.json`);
   writeFileSync(file, JSON.stringify({ files, commands: conflict.steps.map((s) => s.container), gate: conflict.gate.container, base: pr.baseRefName, head, config, engine: cfg.containerEngine } satisfies RegenerateSpec), { mode: 0o600 });
   try {
+    fence();
     const started = provider('plain', 'regenerate', '--repo', clone, '--branch', pr.headRefName, '--merge', base, '--spec-file', file, ...(cfg.worktreesBesideClone ? ['--worktrees-beside-clone'] : [])) as { job: string; worktree?: unknown };
     const record: Job = { job: started.job, sessionProvider: 'plain', repo, pr: pr.number, branch: pr.headRefName, head, started: new Date().toISOString(), version: VERSION, regenerate: { base, files, count: countLine(f, [], { regenerated: files }) }, ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}) };
     poll.jobs.push(record);
@@ -295,9 +297,9 @@ export function gitSigns(git: (...args: string[]) => string): boolean {
   }
 }
 // Merges origin's base into pr's head in the clone, with no working tree, and pushes the merge commit, signed whenever the base's
-// rules require it or git has commit.gpgsign enabled. Returns the pushed commit, or on a conflict, which a conflict follow-up
-// resolves, the files it left conflicted.
-export function mergeBase(clone: string, pr: Pick<Pr, 'baseRefName' | 'headRefName' | 'headRefOid'>, signed: boolean, git: (...args: string[]) => string = hookFreeGit(clone)): string | string[] {
+// rules require it or git has commit.gpgsign enabled; fence runs right before the push and throws to hold it. Returns the pushed
+// commit, or on a conflict, which a conflict follow-up resolves, the files it left conflicted.
+export function mergeBase(clone: string, pr: Pick<Pr, 'baseRefName' | 'headRefName' | 'headRefOid'>, signed: boolean, fence: () => void, git: (...args: string[]) => string = hookFreeGit(clone)): string | string[] {
   if (!BRANCH.test(pr.baseRefName) || !BRANCH.test(pr.headRefName)) throw new Error('a branch has no plain name');
   git('fetch', '--quiet', 'origin', `+refs/heads/${pr.baseRefName}:refs/remotes/origin/${pr.baseRefName}`, `+refs/heads/${pr.headRefName}:refs/remotes/origin/${pr.headRefName}`);
   const tip = (branch: string) => git('rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`).trim();
@@ -311,6 +313,7 @@ export function mergeBase(clone: string, pr: Pick<Pr, 'baseRefName' | 'headRefNa
   }
   const sign = signed || gitSigns(git);
   const commit = git('commit-tree', ...(sign ? ['-S'] : []), '-p', head, '-p', base, '-m', `Merge branch '${pr.baseRefName}' into ${pr.headRefName}`, tree).trim();
+  fence();
   // No force: a head pushed since the fetch rejects the push.
   git('push', '--quiet', 'origin', `${commit}:refs/heads/${pr.headRefName}`);
   return commit;
@@ -716,6 +719,10 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         // A take that landed while decide read GitHub holds the pull request from here: no push, comment, label or start.
         if (d.action !== 'skip' && takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName))) d = { action: 'skip', reason: 'taken' };
       }
+      // A take that landed since the poll's read holds each push, comment, label, rerun or start that follows: checked before each one
+      // that comes after another read or action.
+      const takenNow = () => takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName));
+      const fence = () => { if (takenNow()) throw new NextPoll('skip: taken'); };
       // null: the start order logs it (startAll).
       let line: string | null = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
       const wait = greenWait(poll.green.get(at), pr.headRefOid, Date.now());
@@ -725,12 +732,16 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       let conflicts: string[] = [];
       if (d.action === 'follow-up' && 'conflict' in d) {
         try {
-          const merged = mergeBase(clone(), pr, signs(pr.baseRefName));
+          const merged = mergeBase(clone(), pr, signs(pr.baseRefName), fence);
           if (typeof merged === 'string') pushed = merged;
           else conflicts = merged;
-        } catch (e) { note(poll, `${at} merge`, `${pr.baseRefName} not merged in code: ${message(e)}`, 'warn'); }
+        } catch (e) {
+          if (e instanceof NextPoll) throw e;
+          note(poll, `${at} merge`, `${pr.baseRefName} not merged in code: ${message(e)}`, 'warn');
+        }
       }
       if (pushed !== null && d.action === 'follow-up') {
+        fence();
         // The comment counts it as the conflict follow-up at this head of the default branch, as decide reads one.
         counted(repo, pr.number, countLine(d, [], pushed), true);
         line = `conflict follow-up: merged ${pr.baseRefName} in code and pushed ${pushed}, no worker`;
@@ -744,15 +755,17 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           if (f.reasons.length === 1) runs = rerunLogs(repo, runs);
         } catch (e) { note(poll, `${at} runs`, `not read: ${message(e)}`, 'warn'); }
         // A rerun GitHub refuses (a startup failure from a broken workflow file, say) leaves the follow-up to a worker.
+        fence();
         const reran = rerunAll(repo, reruns(f, runs), poll, at);
         if (reran.length) {
+          fence();
           counted(repo, pr.number, countLine(f, reran.map((r) => r.name)));
           line = `follow-up${'n' in f ? ` ${f.n}` : ''}: reran ${reran.map((r) => `${r.name} (${r.id})`).join(', ')}, no worker`;
         } else {
           line = null;
           queue(poll, { repo, work: 'follow-up', at, number: pr.number, title: pr.title, age: pr.createdAt }, (hold) => {
             // The start order runs this later in the poll: a take that landed since holds it.
-            if (takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName))) return hold('skip: taken');
+            if (takenNow()) return hold('skip: taken');
             // A pull request that waits for the owner (needs-human) may be critical, so a follow-up there is critical work; a reply lifts a label its question set.
             // A follow-up on a pull request a critical build worker opened is critical work too.
             const isCritical = (!f.resume && hasLabel(pr, names.needsHuman)) || builtCritical(poll.jobs, repo, pr);
@@ -779,7 +792,10 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             // A conflict in generated files alone goes to a regenerate job; one that does not start leaves it to the worker.
             let regenerating: Job | null = null;
             if (merges) {
-              try { regenerating = startRegenerate(repo, clone(), pr, f, cfg, poll, base, signs(pr.baseRefName)); } catch (e) { note(poll, `${at} regenerate`, `not started, a worker resolves the conflict: ${message(e)}`, 'warn'); }
+              try { regenerating = startRegenerate(repo, clone(), pr, f, cfg, poll, base, signs(pr.baseRefName), fence); } catch (e) {
+                if (e instanceof NextPoll) return hold(e.message);
+                note(poll, `${at} regenerate`, `not started, a worker resolves the conflict: ${message(e)}`, 'warn');
+              }
             }
             if (!regenerating) startFollowUp(repo, clone(), pr, { ...f, signed: signs(pr.baseRefName), logs: failedLogs(withLogs(repo, runs)), facts: factsOf(cfg, room) }, room, poll);
             poll.running.add(key(repo, pr.number));
@@ -789,6 +805,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         }
       } else if (d.action === 'needs-human') {
         if (d.comment) comment(repo, pr.number, d.comment);
+        fence();
         ownerTakes(pr, `${d.action}: ${d.reason}`);
       } else if ('took' in d && d.comment) {
         // ownerAsk bypass leaves it open: why, once per head.
@@ -815,12 +832,9 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         // shortcut: GitHub reports such a conflict only once it makes a new test merge; start the conflict follow-up here if one waits long.
         const again = queue && enqueued.get(at) === pr.headRefOid;
         const ahead = queue && !queued && entries > 0;
-        // A take that landed during these reads holds the push, label, comment or merge that follows them.
-        const takenNow = () => takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName));
-        const fence = () => { if (takenNow()) throw new NextPoll('skip: taken'); };
         const behind = !(queued || ahead || again || holdsTip(clone(), pr, tip));
-        if (behind) fence();
-        const pushed = behind ? mergeBase(clone(), pr, signs(pr.baseRefName)) : undefined;
+        if (again) fence();
+        const pushed = behind ? mergeBase(clone(), pr, signs(pr.baseRefName), fence) : undefined;
         // The watcher's own merge of the base onto a head its red fix job left is its own work too.
         if (typeof pushed === 'string') for (const j of redJobs) if (j.branch === pr.headRefName && j.left?.includes(pr.headRefOid)) { j.left.push(pushed); writeJobs(poll.jobs); }
         if (queued) line = `wait: in the merge queue of ${base}`;
@@ -850,12 +864,15 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           } else if (graded?.grade === 'high' && cfg.ownerAsk !== 'bypass') {
             // The comment first, once per head: one that fails leaves the label off, so the next poll posts it.
             if (!lastPost(all, poll.self ?? '', `${GRADE_HIGH} ${pr.headRefOid}:`)) comment(repo, pr.number, gradeComment(pr.headRefOid, graded, names.needsHuman));
+            fence();
             line = `not merged, labelled ${names.needsHuman}: ${why}`;
             ownerTakes(pr, line, 'owner merge');
           } else if (graded?.grade === 'medium' && !inHours(cfg.mergeHours, new Date())) {
             line = `wait: ${why}, merges within mergeHours ${cfg.mergeHours}`;
           } else if ((holds = mergeHolds(cfg.flow.points.merge.before, { repo, pr: pr.number, head: pr.headRefOid, tree: () => verifiedTree(clone(), pr.headRefOid), base: { ref: base, sha: tip }, files: (files as ComparedFile[]).map((f) => f.path) }, (text) => note(poll, `${at} merge.before`, text, 'warn'))).length && (cfg.ownerAsk !== 'bypass' || holds.some((h) => h.step.bypass === 'hold'))) {
-            // At bypass only the steps set to hold keep it open, with one comment per head; elsewhere the owner takes it.
+            // At bypass only the steps set to hold keep it open, with one comment per head; elsewhere the owner takes it. Its steps ran
+            // since the fence above.
+            fence();
             const named = (cfg.ownerAsk === 'bypass' ? holds.filter((h) => h.step.bypass === 'hold') : holds).map(holdLine).join('; ');
             if (cfg.ownerAsk === 'bypass') {
               if (!lastPost(all, poll.self ?? '', `${MERGE_HELD} ${pr.headRefOid}:`)) comment(repo, pr.number, `${MERGE_HELD} ${pr.headRefOid}: ${named}. It stays open while these steps hold, also at ownerAsk bypass.`);

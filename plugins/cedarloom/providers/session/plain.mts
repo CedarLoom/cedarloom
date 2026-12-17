@@ -1401,10 +1401,11 @@ function statusOf(id: string, job: Job) {
 
 function stop(id: string) {
   const job = readJob<Job>(jobsDir(), id);
-  // A runner killed before its own cleanup leaves its App token in the job folder: it goes here too.
+  // A runner killed before its own cleanup leaves its App token in the job folder: it goes here too. A container a stop before left
+  // running is stopped again: the runner's end does not end it.
   if (!running(job)) {
     removeAppToken(join(jobsDir(), id));
-    return { job: id, stopped: false, reason: 'the worker is not running' };
+    return { job: id, stopped: false, reason: 'the worker is not running', ...containersOf(job) };
   }
   // Resume a paused group first so SIGTERM reaches it immediately instead of waiting for SIGKILL.
   signalGroup(job.pid, 'SIGCONT');
@@ -1415,13 +1416,17 @@ function stop(id: string) {
   signalGroup(job.pid, 'SIGKILL');
   // A runner the kill ended before its cleanup leaves its App token: a killed runner writes no more.
   removeAppToken(join(jobsDir(), id));
-  // The CLI of a container sandbox runs in its container, which no signal to the group reaches; the engine stops no paused container.
+  return { job: id, stopped: true, ...containersOf(job) };
+}
+// The CLI of a container sandbox runs in its container, which no signal to the group reaches; the engine stops no paused container.
+// Stops the containers of job's sandbox, if any.
+function containersOf(job: Job) {
   const box = engineOf(job);
-  if (!box) return { job: id, stopped: true };
+  if (!box) return {};
   const found = jobContainers([job.worktree], [box]);
   // A running container refuses unpause, and a paused one the engine keeps paused shows in stopContainers' kept lines.
   for (const c of found.containers.filter((c) => c.running)) { try { engine(c.engine, ['unpause', c.id]); } catch { /* not paused */ } }
-  return { job: id, stopped: true, containers: stopContainers(found) };
+  return { containers: stopContainers(found) };
 }
 
 // The engine of the container a worker job's sandbox runs it in (container.mts), if any.

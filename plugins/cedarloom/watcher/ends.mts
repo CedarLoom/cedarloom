@@ -380,10 +380,11 @@ export function continueLimited(poll: Poll) {
       const room = admitted(poll, role);
       if (!room.fits || !room.candidate) { note(poll, at, `worker ${job.job} waits to continue after its usage limit: ${room.line}`); continue; }
       if (syncCancelled(job)) continue;
-      if (takeMoved(poll.takes, keysOf(job, poll.jobs))) { note(poll, at, 'skip: taken'); continue; }
       c = room.candidate;
       const begun = Date.now();
       const caps = capabilitiesOf(job.sessionProvider, c.agent);
+      // A take that landed since the poll read the takes holds the continue: checked after its capabilities read, right before the call.
+      if (takeMoved(poll.takes, keysOf(job, poll.jobs))) { note(poll, at, 'skip: taken'); continue; }
       const picked = pickedAccountOf(poll, c, room.usage, caps);
       const out = provider(job.sessionProvider, 'continue', job.job, ...workerArgs(c, poll.cfg.workerPermissionMode, caps), ...pluginArgs(caps), ...accountArgs(picked), ...sandboxArgs(job.sessionProvider, poll.cfg.sandbox)) as { job: string; worktree?: unknown; aside?: unknown; left?: unknown };
       const now = Date.now();

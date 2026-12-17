@@ -1493,8 +1493,8 @@ test('watcher: take fences follow-up: a take recorded after the poll queued a fo
 });
 
 // A watcher state with job a, a follow-up worker on o/r#7 in worktree /w/a, whose session provider reads the worker as running until a
-// stop, which writes the file stopped: the env, the take run's events and one poll.
-function takeState() {
+// stop, which writes the file stopped and reports the containers it kept: the env, the take run's events and one poll.
+function takeState(kept = []) {
   const root = mkdtempSync(join(tmpdir(), 'watcher-take-'));
   const state = join(root, 'state');
   const configHome = join(root, 'config');
@@ -1507,7 +1507,7 @@ function takeState() {
   const stopped = join(root, 'stopped');
   const provider = installSessionProvider(`import { existsSync, writeFileSync } from 'node:fs';
 const args = process.argv.slice(2);
-if (args[0] === 'stop') { writeFileSync(${JSON.stringify(stopped)}, ''); console.log(JSON.stringify({ job: args[1], stopped: true })); process.exit(0); }
+if (args[0] === 'stop') { writeFileSync(${JSON.stringify(stopped)}, ''); console.log(JSON.stringify({ job: args[1], stopped: true, containers: { stopped: [], kept: ${JSON.stringify(kept)} } })); process.exit(0); }
 console.log(JSON.stringify({ job: args[1], status: existsSync(${JSON.stringify(stopped)}) ? 'stopped' : 'running', worktree: '/w/a', result: null }));
 `, { id: 'take-ext', provider: 'p', env: { ...process.env, XDG_STATE_HOME: state } });
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, caps: { progress: false }, watch: { repos: { 'o/r': { path: clone } } } }));
@@ -1540,6 +1540,14 @@ test('watcher: take stops worker: take records taking, stops the job\'s worker, 
   const log = s.poll();
   const job = JSON.parse(readFileSync(join(s.dir, 'jobs.json'), 'utf8'))[0];
   assert.deepEqual([job.handled, typeof job.takenAt], [undefined, 'string'], log);
+});
+
+test('watcher: take kept container: a stop that leaves a container running keeps the claim taking', () => {
+  const s = takeState(['box-a not stopped: engine refused']);
+  const out = spawnSync(process.execPath, [s.watcher, 'take', 'o/r#7'], { encoding: 'utf8', env: s.env });
+  assert.notEqual(out.status, 0, out.stdout);
+  assert.match(out.stderr, /containers not: box-a not stopped/);
+  assert.deepEqual(s.events(), ['run.started', 'claim.acquired']);
 });
 
 test('watcher: taking recovered: a take that stopped between taking and taken is completed by the next watcher start', () => {
