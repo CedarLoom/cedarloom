@@ -21,6 +21,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { withLock } from './lock.mts';
 import { SKILL_NAME } from './skills.mts';
 import { workerOf, type Agent } from '../providers/agent/contract.mts';
+import { rank } from '../providers/agent/claude.mts';
 
 export const RECHECKS = ['never', 'blocking', 'always'] as const;
 export type Gate = { review: number; fixRounds: number; recheck: (typeof RECHECKS)[number]; spec: boolean; securityReview: boolean };
@@ -82,6 +83,8 @@ export type StepRole = (typeof STEP_ROLES)[number];
 export const MONITOR_ROLES = ['judge', 'improve', 'analyze'] as const;
 export const MODEL_ROLES = ['build', 'review', 'verify', 'light', ...MONITOR_ROLES] as const;
 export type ModelRole = (typeof MODEL_ROLES)[number];
+// The Claude model each role the owner set ranks at least, for a project template's steps (core/config.mts modelFloors).
+export type ModelFloor = Partial<Record<ModelRole, { model: string; effort?: string | undefined }>>;
 
 export const GATE_KINDS = ['owner', 'checks', 'review', 'spec'] as const;
 export type GateKind = (typeof GATE_KINDS)[number];
@@ -265,6 +268,7 @@ export type ValidateFlowOptions = {
   layer?: FlowLayer | undefined;
   watcherContext?: boolean | undefined;
   maxWorkers?: number | undefined;
+  modelFloor?: ModelFloor | undefined;
 };
 
 export type FlowPreview = {
@@ -1154,14 +1158,30 @@ function verifyWatcherScripts(steps: readonly FlowStep[], prefix: string): void 
   }
 }
 
-// A cloned repository must not send code to an agent the owner did not choose, as in a project config's models: a project template's
-// steps and fanOut targets name Claude models only.
-function verifyClaudeOnly(steps: readonly FlowStep[], prefix: string): void {
+// The model role a step's review role runs on, where the step names none.
+const roleOf = (role: StepRole | undefined): ModelRole => (role === 'review' || role === 'securityReview' ? 'review' : role === 'recheck' ? 'verify' : 'build');
+
+// A cloned repository must not send code to an agent the owner did not choose, nor weaken a check or a worker, as in a project config's
+// models: a project template's steps and fanOut targets name Claude models only, and what a step runs on, its own model, else its
+// modelRole's, ranks at least floor's model of the role its review role runs on; no step runs on a monitor role. Without a floor, a step
+// names no model.
+function verifyProjectModels(steps: readonly FlowStep[], prefix: string, floor: ModelFloor | undefined): void {
   for (const step of steps) {
-    const agents = step.kind === 'agent' ? [step.agent] : step.kind === 'fanOut' ? step.targets.map((t) => t.agent) : [];
-    const other = agents.find((a) => a !== undefined && a !== 'claude');
-    if (other !== undefined) throw new FlowValidationError(`${prefix}step ${step.id}: a project template names Claude models only, not ${other}`);
-    if (step.kind === 'parallel') for (const b of step.branches) verifyClaudeOnly(b.steps, `${prefix}${step.id}/${b.id}: `);
+    if (step.kind === 'parallel') for (const b of step.branches) verifyProjectModels(b.steps, `${prefix}${step.id}/${b.id}: `, floor);
+    if (step.kind !== 'agent' && step.kind !== 'fanOut') continue;
+    const at = `${prefix}step ${step.id}: a project template`;
+    const own = step.kind === 'fanOut' ? step.targets : step.agent === undefined ? [] : [{ agent: step.agent, model: step.model!, effort: step.effort }];
+    const other = own.find((t) => t.agent !== 'claude');
+    if (other !== undefined) throw new FlowValidationError(`${at} names Claude models only, not ${other.agent}`);
+    const modelRole = step.kind === 'agent' ? step.modelRole : undefined;
+    if (own.length === 0 && modelRole === undefined) continue;
+    if (floor === undefined) throw new FlowValidationError(`${at} names a model, and no model floor of the owner's was given to check it against`);
+    if (modelRole !== undefined && (MONITOR_ROLES as readonly string[]).includes(modelRole)) throw new FlowValidationError(`${at} cannot run a step on the ${modelRole} role`);
+    const base = roleOf(step.role);
+    const under = floor[base];
+    const runs = own.length > 0 ? own : [floor[modelRole!]].filter((c) => c !== undefined);
+    const low = under === undefined ? undefined : runs.find((c) => rank(c) < rank(under));
+    if (low !== undefined) throw new FlowValidationError(`${at} runs a step on claude ${[low.model, low.effort].filter(Boolean).join(' ')}, below the owner's ${base} role`);
   }
 }
 
@@ -1170,7 +1190,7 @@ function verifyClaudeOnly(steps: readonly FlowStep[], prefix: string): void {
 export function verifyTightenOnly(
   template: FlowTemplate,
   baseFloor: FlowFloor = FLOW,
-  opts: { layer?: FlowLayer | undefined; watcherContext?: boolean | undefined } = {},
+  opts: { layer?: FlowLayer | undefined; watcherContext?: boolean | undefined; modelFloor?: ModelFloor | undefined } = {},
 ): void {
   const layer = opts.layer ?? 'project';
   if (layer !== 'builtin' && template.id.startsWith('builtin/')) {
@@ -1180,7 +1200,7 @@ export function verifyTightenOnly(
     throw new FlowValidationError(`followUps ${template.followUps} exceeds floor ${baseFloor.followUps}; a project template may only tighten it`);
   }
   for (const risk of RISKS) effectiveGateFor(template, risk, baseFloor);
-  if (layer === 'project') verifyClaudeOnly(template.steps, '');
+  if (layer === 'project') verifyProjectModels(template.steps, '', opts.modelFloor);
   if (layer === 'project' && opts.watcherContext === true) {
     verifyWatcherScripts(template.steps, '');
   }
@@ -1339,7 +1359,7 @@ export function validateFlowTemplate(raw: unknown, opts: ValidateFlowOptions = {
   const effectiveFloor = opts.baseFloor ?? FLOW;
   const checkProjectTighten = opts.layer === 'project' || (opts.layer === undefined && opts.baseFloor !== undefined);
   if (checkProjectTighten) {
-    verifyTightenOnly(template, effectiveFloor, { layer: 'project', watcherContext: opts.watcherContext });
+    verifyTightenOnly(template, effectiveFloor, { layer: 'project', watcherContext: opts.watcherContext, modelFloor: opts.modelFloor });
   } else {
     if (opts.layer === 'user' && template.id.startsWith('builtin/')) throw new FlowValidationError(`layer user: template id ${template.id} must not use reserved builtin/ prefix`);
     for (const risk of RISKS) effectiveGateFor(template, risk, effectiveFloor);

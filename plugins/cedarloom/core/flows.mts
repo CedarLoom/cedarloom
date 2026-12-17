@@ -17,8 +17,8 @@ import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, read
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { projectFolder, resolveConfig } from './config.mts';
-import { type AgentFlowStep, type Flow, type FlowLayer, type FlowTemplate, loadFlowTemplate, MAX_FLOW_BYTES, planHashOf, previewFlowTemplate, saveFlowTemplate, validateFlowTemplate } from './flow.mts';
+import { modelFloors, projectFolder, resolveConfig } from './config.mts';
+import { type AgentFlowStep, type FlowLayer, type FlowTemplate, loadFlowTemplate, MAX_FLOW_BYTES, planHashOf, previewFlowTemplate, saveFlowTemplate, validateFlowTemplate } from './flow.mts';
 import { gitProgram, hookFreeGit } from './git.mts';
 import { help } from './help.mts';
 import { resolveStepSkill } from './skill-resolve.mts';
@@ -70,11 +70,16 @@ function templateFiles(w: Where): Found[] {
   });
 }
 
-// The flow a template of layer is held to, as a run takes it: the user config's for a user template, read without a repository, and
+// The config a template of layer is held to, as a run takes it: the user config's for a user template, read without a repository, and
 // the user, local and project config's for a project template.
-const floorOf = (layer: FlowLayer, w: Where): Flow => resolveConfig(layer === 'project' ? { project: w.project ?? '.', env: w.env } : { project: null, skipProject: true, env: w.env }).flow;
-// A project template runs at the watcher's points, so it is held to their rule too: no command beyond a watcher-safe script.
-const checks = (layer: FlowLayer, w: Where) => ({ layer, ...(layer === 'builtin' ? {} : { baseFloor: floorOf(layer, w) }), ...(layer === 'project' ? { watcherContext: true } : {}) });
+const configOf = (layer: FlowLayer, w: Where) => resolveConfig(layer === 'project' ? { project: w.project ?? '.', env: w.env } : { project: null, skipProject: true, env: w.env });
+// A project template runs at the watcher's points, so it is held to their rule too: no command beyond a watcher-safe script. Its step
+// models are held to the config's model roles.
+const checks = (layer: FlowLayer, w: Where) => {
+  if (layer === 'builtin') return { layer };
+  const config = configOf(layer, w);
+  return { layer, baseFloor: config.flow, ...(layer === 'project' ? { watcherContext: true, modelFloor: modelFloors(config.models) } : {}) };
+};
 
 // A template file loaded and checked for its layer; its id must be the one its file name gives. A builtin one is the plugin's install,
 // trusted as the plugin is: its folder may belong to another account (a system-wide install), which the folder checks would refuse.

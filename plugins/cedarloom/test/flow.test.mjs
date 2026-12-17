@@ -479,15 +479,31 @@ test('flow: a user or project template with its own per-step models validates; a
   const withSteps = (id, steps) => readOnlyTriageTemplate({ id, steps: [readOnlyTriageTemplate().steps[0], ...steps, ...readOnlyTriageTemplate().steps.slice(2)] });
   const triage = (over) => ({ id: 'triage', kind: 'agent', writeAccess: 'read-only', role: 'triage', skill: 'backlog', transitions: { ok: 'done', fail: 'failed' }, ...over });
   const own = withSteps('own-models', [triage({ modelRole: 'light', agent: 'claude', model: 'opus', effort: 'max' })]);
+  // The owner's model of each role a project template's steps are held to (core/config.mts modelFloors).
+  const modelFloor = { build: { model: 'opus', effort: 'high' }, review: { model: 'opus', effort: 'high' }, verify: { model: 'opus', effort: 'xhigh' }, light: { model: 'sonnet', effort: 'medium' } };
   for (const layer of ['user', 'project']) {
-    assert.deepEqual(['modelRole', 'agent', 'model', 'effort'].map((k) => validateFlowTemplate(own, { layer }).steps[1][k]), ['light', 'claude', 'opus', 'max'], layer);
+    assert.deepEqual(['modelRole', 'agent', 'model', 'effort'].map((k) => validateFlowTemplate(own, { layer, modelFloor }).steps[1][k]), ['light', 'claude', 'opus', 'max'], layer);
   }
+  // A project template runs no step below the owner's role for it, by its own model or its modelRole, nor on a monitor role.
+  const weaker = [
+    [{ role: 'review', agent: 'claude', model: 'haiku', effort: 'max' }, /step triage: a project template runs a step on claude haiku max, below the owner's review role/],
+    [{ role: 'recheck', agent: 'claude', model: 'opus', effort: 'high' }, /runs a step on claude opus high, below the owner's verify role/],
+    [{ role: 'securityReview', modelRole: 'light' }, /runs a step on claude sonnet medium, below the owner's review role/],
+    [{ modelRole: 'judge' }, /step triage: a project template cannot run a step on the judge role/],
+  ];
+  for (const [over, error] of weaker) {
+    assert.equal(validateFlowTemplate(withSteps('weaker', [triage(over)]), { layer: 'user' }).steps[1].id, 'triage');
+    assert.throws(() => validateFlowTemplate(withSteps('weaker', [triage(over)]), { layer: 'project', modelFloor }), error, JSON.stringify(over));
+  }
+  assert.throws(() => validateFlowTemplate(own, { layer: 'project' }), /names a model, and no model floor of the owner's was given/);
   const codex = withSteps('codex-step', [triage({ modelRole: 'review', agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' })]);
   assert.equal(validateFlowTemplate(codex, { layer: 'user' }).steps[1].agent, 'codex');
   assert.throws(() => validateFlowTemplate(codex, { layer: 'project' }), /step triage: a project template names Claude models only, not codex/);
   const fanOut = withSteps('codex-fanout', [{ id: 'triage', kind: 'fanOut', writeAccess: 'read-only', role: 'triage', targets: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' }], transitions: { ok: 'done', fail: 'failed' } }]);
   assert.equal(validateFlowTemplate(fanOut, { layer: 'user' }).steps[1].targets.length, 2);
-  assert.throws(() => validateFlowTemplate(fanOut, { layer: 'project' }), /step triage: a project template names Claude models only, not codex/);
+  assert.throws(() => validateFlowTemplate(fanOut, { layer: 'project', modelFloor }), /step triage: a project template names Claude models only, not codex/);
+  const haikuFanOut = withSteps('haiku-fanout', [{ ...fanOut.steps[1], role: 'review', targets: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'claude', model: 'haiku', effort: 'high' }] }]);
+  assert.throws(() => validateFlowTemplate(haikuFanOut, { layer: 'project', modelFloor }), /runs a step on claude haiku high, below the owner's review role/);
   const branch = (id, over) => ({ id, entry: `${id}-run`, steps: [{ id: `${id}-run`, kind: 'agent', writeAccess: 'read-only', role: 'analyze', ...over, transitions: { ok: `${id}-done`, fail: `${id}-fail` } }, { id: `${id}-done`, kind: 'terminal', writeAccess: 'read-only', outcome: 'done' }, { id: `${id}-fail`, kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' }] });
   const nested = withSteps('nested-codex', [{ id: 'triage', kind: 'parallel', writeAccess: 'read-only', branches: [branch('alpha', {}), branch('beta', { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' })], transitions: { ok: 'done', fail: 'failed' } }]);
   assert.equal(validateFlowTemplate(nested, { layer: 'user' }).steps[1].branches.length, 2);
