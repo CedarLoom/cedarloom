@@ -96,7 +96,7 @@ Hands a task you took back to the watcher, prints one line and wakes the watcher
 
 ### `cedarloom cancel <owner/repo#n>`
 
-Ends one task's running or waiting watcher job without stopping the other workers, records its `stopped` outcome in `tasks.jsonl`, clears any `taken.json` entry for it, and wakes the watcher.
+Ends one task's running or waiting watcher job without stopping the other workers, records its `stopped` outcome in `tasks.jsonl`, releases any active take claim in the run journal for it, and wakes the watcher.
 
 - Works on running jobs, jobs waiting on an answer or a usage limit, and set-aside jobs; refuses unknown tasks and already-ended jobs (preserving the outcome of a live worker that already exited).
 - If the job's session provider refuses to stop a live worker, exits non-zero and leaves `jobs.json` and `tasks.jsonl` unchanged.
@@ -601,6 +601,36 @@ Files an open local proposal as an issue through its repository's configured iss
 Dismisses an open local proposal and appends a `proposal.dismissed` event to `proposals.jsonl` so its fingerprint stays suppressed across future `backlog propose` runs.
 
 - Refuses unknown, filed or already dismissed proposals and exits 1.
+
+### `cedarloom flow list [--json]`
+
+Lists every flow template (`*.flow.json`, [ADR 0013](../docs/decisions/0013-flow-templates-and-run-journal.md)) with its layer, file and `planHash`, or why it is invalid, and exits 1 when one is. Each `flow` command runs the plugin's `core/flows.mts` as a child process. Templates live in three folders:
+
+- builtin: the plugin's `skills/workflow/assets/flows/<name>.flow.json`, id `builtin/<name>`, read-only;
+- user: `$XDG_CONFIG_HOME/cedarloom/flows/<id>.flow.json` (`~/.config` when the variable is unset or not absolute);
+- project: `.cedarloom/flows/<id>.flow.json` at the top of the current folder's git repository, checked tighten-only against the user and local config's `flow.gates` and, as it runs at the watcher's points, allowed no script step that is not watcher-safe. An id in both the user and the project folder is the project's. Every command refuses a link in place of the project's `.cedarloom` or its `flows` folder; the user folder may be a link.
+
+An invalid template, an unknown id or a failed read or write exits 1; bad arguments exit 2. `--json` prints each result as one JSON object. Control and format characters of template text are escaped in either output.
+
+### `cedarloom flow show <id> [--json]`
+
+Prints the template, its file and `planHash`.
+
+### `cedarloom flow validate <file> [--scope user|project] [--json]`
+
+Checks a template file for that folder (project by default) and prints its `planHash`; it needs no repository.
+
+### `cedarloom flow resolve <id> [--json]`
+
+Prints the skill file each agent step resolves to, with its layer and SHA-256.
+
+### `cedarloom flow preview <file> [--scope user|project] [--json]`
+
+Compares the file with the saved template of its id in that folder: both `planHash` values and the steps added, removed and changed.
+
+### `cedarloom flow save <file> --expect <planHash|none> [--scope user|project] [--json]`
+
+Writes the file to that folder only while the saved template's `planHash` is the one expected (`none`: no template yet); a stale `--expect` or an invalid template exits 1 and makes no folder.
 
 ## Files the commands write and read
 

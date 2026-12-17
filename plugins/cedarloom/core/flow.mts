@@ -26,7 +26,8 @@ export const RECHECKS = ['never', 'blocking', 'always'] as const;
 export type Gate = { review: number; fixRounds: number; recheck: (typeof RECHECKS)[number]; spec: boolean; securityReview: boolean };
 export const RISKS = ['routine', 'elevated', 'critical'] as const;
 export type Risk = (typeof RISKS)[number];
-export type Flow = { followUps: number; gates: Record<Risk, Gate>; points: Points };
+// defaultTemplate: the flow template a run follows when no selection rule picks another (core/flow-plan.mts compiles it).
+export type Flow = { followUps: number; gates: Record<Risk, Gate>; points: Points; defaultTemplate: string };
 export const FLOW: Flow & { conflictFollowUps: number } = {
   followUps: 2,
   conflictFollowUps: 3,
@@ -36,6 +37,7 @@ export const FLOW: Flow & { conflictFollowUps: number } = {
     critical: { review: 1, fixRounds: 2, recheck: 'always', spec: true, securityReview: true },
   },
   points: { gate: { before: [] }, followUp: { conflict: null } },
+  defaultTemplate: 'builtin/default',
 };
 export const GATE_FIELDS = Object.keys(FLOW.gates.routine) as (keyof Gate)[];
 
@@ -286,6 +288,8 @@ export class FlowPlanHashMismatchError extends Error {
   }
 }
 
+// The flow templates the plugin ships, as skills/workflow/assets/flows/<name>.flow.json.
+export const BUILTIN_TEMPLATES: readonly string[] = ['builtin/default'];
 const TEMPLATE_ID = /^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 const STEP_ID = /^[a-z][a-z0-9-]{0,63}$/;
 const SINGLE_LINE = /^[^\r\n]+$/;
@@ -846,7 +850,14 @@ function tighterRecheck(a: Gate['recheck'], b: Gate['recheck']): Gate['recheck']
   return RECHECKS.indexOf(a) >= RECHECKS.indexOf(b) ? a : b;
 }
 
-function effectiveGateFor(template: FlowTemplate, risk: Risk, baseFloor: FlowFloor, enforceFloor: boolean): Gate {
+// A fix step's approved outcome: its round fixed no Blocking finding. Only at recheck blocking may that outcome skip the recheck; at any
+// other recheck it leads where the step's ok outcome leads.
+export function fixAt(step: FlowStep, recheck: Gate['recheck']): FlowStep {
+  if (step.kind === 'terminal' || step.role !== 'fix' || recheck === 'blocking' || step.transitions.approved === undefined || step.transitions.ok === undefined) return step;
+  return { ...step, transitions: { ...step.transitions, approved: step.transitions.ok } };
+}
+
+export function effectiveGateFor(template: FlowTemplate, risk: Risk, baseFloor: FlowFloor, enforceFloor: boolean): Gate {
   const base = baseFloor.gates[risk];
   const over = template.gates?.[risk];
   if (!over) return { ...base };
@@ -937,7 +948,7 @@ function verifyGraphDominance(
   risk: Risk,
   branchPath: string | null,
 ): void {
-  const byId = new Map(steps.map((s) => [s.id, s]));
+  const byId = new Map(steps.map((s) => [s.id, fixAt(s, gate.recheck)]));
   const reachable = reachableIds(byId, entry);
   const isEnd = branchPath === null ? isShippingTerminal : isBranchSuccessTerminal;
   const endLabel = branchPath === null ? 'shipping' : 'branch-success';
@@ -1009,7 +1020,14 @@ function verifyGraphDominance(
       if (gate.securityReview && hasFixPreDominanceBypass(byId, entry, w.id, ['securityReview'])) {
         throw new FlowValidationError(`${where}: fix step ${w.id} is reachable without a prior guaranteed workspace write followed by a passing fresh read-only securityReview step`);
       }
-      if (gate.recheck !== 'never' && canReach(byId, w.id, isEnd, undefined, checkpointEdgeFor(w.id, false, ['recheck', 'review']))) {
+      // Every outcome of a fix round passes a recheck, except at recheck blocking a round that fixed no Blocking finding (approved).
+      const fix = byId.get(w.id) ?? w;
+      const outcomes = fix.kind === 'terminal' ? {} : fix.transitions;
+      // The skip needs an ok outcome beside it for the rounds that fixed a Blocking finding.
+      const rechecked = (outcomes.approved === undefined || outcomes.ok !== undefined) && Object.entries(outcomes)
+        .filter(([outcome]) => !(gate.recheck === 'blocking' && outcome === 'approved'))
+        .every(([, to]) => typeof to !== 'string' || !canReachInclusive(byId, to, isEnd, undefined, checkpointEdgeFor(w.id, false, ['recheck', 'review'])));
+      if (gate.recheck !== 'never' && !rechecked) {
         throw new FlowValidationError(`${where}: fix step ${w.id} can reach a ${endLabel} terminal without a passing fresh read-only recheck step`);
       }
     } else {

@@ -985,6 +985,14 @@ test('config: flow gates from the user layer and the local section, field by fie
   assert.throws(() => resolveConfig(setup({ user: { flow: { gates: { routine: { recheck: 'often' } } } } })), /flow\.gates\.routine\.recheck: must be one of never, blocking, always/);
 });
 
+test('config: flow.defaultTemplate is builtin/default unless the user or local config names another shipped template; a project config cannot', () => {
+  assert.deepEqual([resolveConfig(setup()).flow.defaultTemplate, resolveConfig(setup()).sources['flow.defaultTemplate']], ['builtin/default', 'default']);
+  const mine = resolveConfig(setup({ user: { flow: { defaultTemplate: 'builtin/default' }, repos: { 'owner/repo': { flow: { defaultTemplate: 'builtin/default' } } } }, origin: 'git@github.com:owner/repo.git' }));
+  assert.deepEqual([mine.flow.defaultTemplate, mine.sources['flow.defaultTemplate']], ['builtin/default', 'local']);
+  assert.throws(() => resolveConfig(setup({ user: { flow: { defaultTemplate: 'mine' } } })), /flow\.defaultTemplate: must be a shipped flow template: builtin\/default/);
+  assert.throws(() => resolveConfig(setup({ project: { flow: { defaultTemplate: 'mine' } } })), /cedarloom\.json: flow\.defaultTemplate: set it in the user or local config/);
+});
+
 test('config: project flow only tightens: against the layers before it, a looser gate or a higher follow-up cap refuses the file', () => {
   const tighter = resolveConfig(setup({ project: { flow: { gates: { routine: { recheck: 'always', spec: true, securityReview: true }, critical: { fixRounds: 3 } }, followUps: 1 } } }));
   assert.deepEqual([tighter.flow.gates.routine, tighter.flow.gates.critical.fixRounds, tighter.flow.followUps], [{ review: 1, fixRounds: 1, recheck: 'always', spec: true, securityReview: true }, 3, 1]);

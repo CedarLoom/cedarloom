@@ -14,6 +14,7 @@ import { trusts } from '../watcher/precheck.mjs';
 import { issueChange, PLANS } from '../watcher/schedules.mts';
 import { acceptPlan } from '../watcher/plan.mts';
 import { LABELS } from '../core/config.mts';
+import { acquireClaim } from '../core/journal.mts';
 import { githubLinks } from '../providers/repository/github.mts';
 import { rateGate } from '../providers/repository/github.mts';
 
@@ -1145,7 +1146,9 @@ console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: args[1
     { job: 'a', sessionProvider: provider, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: ago(120), agent: 'claude' },
     { job: 'b', sessionProvider: provider, repo: 'o/r', issue: 9, branch: 'feat/9-x', started: ago(180), agent: 'claude', caps: { minutes: 1 } },
   ]));
-  writeFileSync(join(dir, 'taken.json'), JSON.stringify({ 'o/r#7': { at: ago(60) }, 'o/r#9': { at: ago(60) } }));
+  const journalEnv = { ...process.env, XDG_STATE_HOME: state };
+  acquireClaim('a', { holder: 'owner', taskKeys: ['o/r#7'], repo: 'o/r', pr: 7, branch: 'feat/7-x', jobId: 'a' }, { env: journalEnv, at: ago(60) });
+  acquireClaim('b', { holder: 'owner', taskKeys: ['o/r#9'], repo: 'o/r', issue: 9, branch: 'feat/9-x', jobId: 'b' }, { env: journalEnv, at: ago(60) });
   const bin = join(root, 'bin');
   mkdirSync(bin);
   const tipHead = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
@@ -1180,8 +1183,12 @@ console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: args[1
   assert.ok(released.provider.includes('stop b'), released.provider.join('\n'));
   assert.equal(released.jobs.b.outOfTime, true);
   // A take of #7 after its job ended still holds the pull request: no follow-up or merge until the release, and its cl:session stays.
-  writeFileSync(join(dir, 'taken.json'), JSON.stringify({ 'o/r#7': { at: ago(0) } }));
+  // Even when another run journal is unreadable, newly acquired readable claims still apply and fail-closed holds stay active.
+  mkdirSync(join(dir, 'runs', 'corrupt-journal'), { recursive: true });
+  writeFileSync(join(dir, 'runs', 'corrupt-journal', 'journal.jsonl'), '{"seq":1,"event":"bad"}\n');
+  acquireClaim('a', { holder: 'owner', taskKeys: ['o/r#7'], repo: 'o/r', pr: 7, branch: 'feat/7-x', jobId: 'a' }, { env: journalEnv, at: ago(0) });
   const late = poll();
+  assert.match(late.log, /unreadable run journal/);
   assert.match(late.log, /o\/r#7: skip: taken/);
   assert.deepEqual(late.gh.filter((c) => c.includes('cl%3Asession')), []);
 });
