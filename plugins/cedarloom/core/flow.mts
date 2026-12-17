@@ -317,6 +317,7 @@ const SCRIPT_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'build', 
 const TERMINAL_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate']);
 const PARALLEL_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate']);
 const MERGE_CHECKPOINT_ROLES: ReadonlySet<StepRole> = new Set(['review', 'recheck', 'securityReview']);
+const FINDING_ROLES: readonly StepRole[] = ['review', 'securityReview', 'recheck'];
 const TOP_KEYS = new Set(['$schema', 'schemaVersion', 'id', 'name', 'description', 'entry', 'gates', 'followUps', 'steps']);
 const AGENT_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'modelRole', 'agent', 'model', 'effort', 'skill', 'prompt', 'transitions']);
 const SCRIPT_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'scriptId', 'args', 'transitions']);
@@ -1023,6 +1024,19 @@ function verifyGraphDominance(
       if (GATE_PASS_OUTCOMES.has(outcome)) continue;
       if (canReachInclusive(byId, nextId, isEnd, undefined, isGatePassEdge)) {
         throw new FlowValidationError(`${where}: gate step ${s.id} (${outcome} path) can reach a ${endLabel} terminal without a passing read-only gate step`);
+      }
+    }
+  }
+
+  // While the gate has fix rounds, a review's findings reach no end but through a fix step that writes: a template that leaves out the
+  // fix, or leads the findings past it, would ship them with fewer fix rounds than the config's.
+  if (gate.review > 0 && gate.fixRounds > 0) {
+    const fixes = (n: FlowStep) => n.role === 'fix' && isWorkspaceWriter(n);
+    for (const s of steps) {
+      if (!reachable.has(s.id) || s.kind === 'terminal' || s.transitions.findings === undefined) continue;
+      if (!isAgentCheckpoint(s, FINDING_ROLES) && !isMergeCheckpoint(s, byId, FINDING_ROLES)) continue;
+      if (canReachInclusive(byId, s.transitions.findings, isEnd, fixes)) {
+        throw new FlowValidationError(`${where}: ${s.role} step ${s.id} (findings path) can reach a ${endLabel} terminal without a fix step that writes`);
       }
     }
   }

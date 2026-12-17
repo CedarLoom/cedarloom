@@ -59,13 +59,14 @@ function canonicalDefaultTemplate(overrides = {}) {
     entry: 'build',
     steps: [
       { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', skill: 'workflow', transitions: { ok: 'review', fail: 'failed' } },
-      { id: 'review', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'security-review', findings: 'security-review' } },
+      { id: 'review', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'security-review', findings: 'security-findings' } },
       { id: 'security-review', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate', findings: 'fix' } },
       { id: 'fix', kind: 'agent', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'recheck', fail: 'failed' } },
       { id: 'recheck', kind: 'agent', writeAccess: 'read-only', role: 'recheck', transitions: { ok: 'gate', findings: 'failed' } },
       { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done', fail: 'failed' } },
       { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
       { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+      { id: 'security-findings', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix', findings: 'fix' } },
     ],
     ...overrides,
   };
@@ -279,6 +280,14 @@ test('flow: validates canonical templates, enforces static script allowlist, arg
 });
 
 test('flow: 0010 post-write dominance rejects review, securityReview, recheck, gate, merged, entry->fix, empty-diff fix and tighter-floor bypasses', () => {
+  // While the gate has fix rounds, findings reach the gate only through a fix: a template without one, or a recheck whose findings go on to
+  // the gate, would ship them.
+  const unfixed = canonicalDefaultTemplate({ id: 'unfixed-findings' });
+  unfixed.steps.at(-1).transitions = { ok: 'gate', findings: 'gate' };
+  assert.throws(() => validateFlowTemplate(unfixed, { layer: 'project', risk: 'critical' }), /review step review \(findings path\) can reach a shipping terminal without a fix step that writes/);
+  const recheckShips = canonicalDefaultTemplate({ id: 'recheck-ships' });
+  recheckShips.steps[4] = { ...recheckShips.steps[4], transitions: { ok: 'gate', findings: 'gate' } };
+  assert.throws(() => validateFlowTemplate(recheckShips, { layer: 'project' }), /recheck step recheck \(findings path\)/);
   // 1. Direct build -> done and build -> merged bypass review, securityReview and gate.
   for (const outcome of ['done', 'merged']) {
     assert.throws(() => validateFlowTemplate({
