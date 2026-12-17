@@ -429,8 +429,8 @@ export function cycle(memory: Memory) {
   const merging = new Set<string>();
   // The status each job ended with this poll, for noResult.
   const ends = new Map<Job, Status>();
-  // A worker's own failure: failed without a result file, and not stopped, out of time, closed or gone.
-  const crashed = (job: Job, s: Status) => s.status === 'failed' && s.result === null && !job.stopped && !job.outOfTime && !job.closed && !dropped.has(job);
+  // A worker's own failure: failed without a result file, and not stopped, out of time, closed, gone or ended by a take of its run.
+  const crashed = (job: Job, s: Status) => s.status === 'failed' && s.result === null && !job.stopped && !job.outOfTime && !job.closed && !dropped.has(job) && !(job.takenAt !== undefined && Date.parse(job.takenAt) >= Date.parse(job.begun ?? job.started));
   // A take that landed since the poll read the takes stops the worker itself: what its status says is not the job's to act on. Its
   // slots and its repository's merge stay held.
   const takeLanded = (job: Job) => {
@@ -581,6 +581,8 @@ export function cycle(memory: Memory) {
       const capped = passed !== undefined;
       if ((overdue || capped) && (job.outOfTime || s.status === 'running' || (job.schedule !== undefined && s.status === 'needs-you'))) {
         if (!job.outOfTime) {
+          // Its usage read can take a while: a take meanwhile stops the worker itself, and its job does not end out of time.
+          if (takeLanded(job)) continue;
           try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`, 'warn'); }
           job.outOfTime = true;
           if (quiet) job.stalled = true;
@@ -593,6 +595,8 @@ export function cycle(memory: Memory) {
       // A worker at its prompt without a result file gets its one nudge (docs/providers/session.md#command), here only: no other status
       // read acts. Nudged, it runs again, and its time counts as active.
       if (s.status === 'needs-you' && s.nudge && !job.asked && !job.stopped) {
+        // A take meanwhile stopped the worker, which a nudge would run again.
+        if (takeLanded(job)) continue;
         try {
           if ((provider(job.sessionProvider, 'nudge', job.job) as { nudged?: unknown }).nudged === true) s = { ...s, status: 'running' };
         } catch (e) { log(`${job.repo}: ${what} ${job.job} not nudged: ${message(e)}`, 'warn'); }

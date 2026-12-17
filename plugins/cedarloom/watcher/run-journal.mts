@@ -27,7 +27,7 @@ export const isTakeRun = (runId: string) => runId.endsWith('.take');
 // The fence of the poll's actions on a task (keys): the task's claim generation over the take runs the poll read (takes).
 const fenceOf = (takes: TakesSnapshot, keys: string[]) => ({ keys, generation: taskGeneration(takes.runs, keys), only: isTakeRun, unreadable: takes.unreadable });
 // Whether a take of the task (keys) landed since the poll read takes, so its next action skips: the task's claim generation, read
-// again under each take run's journal lock, moved, or a take run turned unreadable. A read that fails counts as a take.
+// again (readTaskGeneration), moved, or a take run turned unreadable. A read that fails counts as a take.
 export function takeMoved(takes: TakesSnapshot, keys: string[]): boolean {
   const fence = fenceOf(takes, keys);
   try {

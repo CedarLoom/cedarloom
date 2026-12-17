@@ -1532,7 +1532,9 @@ export function taskGeneration(runs: readonly Pick<RunState, 'claim' | 'taskKeys
   return runs.filter((r) => effectiveClaimKeys(r).some((k) => keys.includes(k))).reduce((n, r) => n + r.claim.generation, 0);
 }
 
-// taskGeneration over the runs only names, each read under its journal.jsonl.lock, and the runs that could not be read.
+// taskGeneration over the runs only names, and the runs that could not be read. Each is read without its journal.jsonl.lock, which a
+// fence on every action of a poll would otherwise take on every take run: an append is one line, so a read that meets a line still
+// being written (a torn tail) reads again under the lock.
 export function readTaskGeneration(keys: readonly string[], opts: Pick<JournalOptions, 'env' | 'lockWaitMs'>, only: (runId: string) => boolean): { generation: number; unreadable: string[] } {
   const root = runsRoot(opts.env);
   const checked = assertContainedDir(root, [], false);
@@ -1546,7 +1548,10 @@ export function readTaskGeneration(keys: readonly string[], opts: Pick<JournalOp
       if (entry.isSymbolicLink()) throw new Error('run directory is a symbolic link');
       const dir = assertContainedDir(root, [validateRunId(entry.name)], false);
       if (dir === null) continue;
-      runs.push(withLock(join(dir, 'journal.jsonl.lock'), () => reduceRun(entry.name, readJournal(entry.name, opts).events), opts.lockWaitMs ?? DEFAULT_LOCK_WAIT_MS));
+      const read = () => readJournal(entry.name, opts);
+      let journal = read();
+      if (journal.recoveredTail) journal = withLock(join(dir, 'journal.jsonl.lock'), read, opts.lockWaitMs ?? DEFAULT_LOCK_WAIT_MS);
+      runs.push(reduceRun(entry.name, journal.events));
     } catch {
       unreadable.push(entry.name);
     }
