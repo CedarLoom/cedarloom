@@ -84,9 +84,25 @@ function summary(s: RunState): string[] {
   ];
 }
 
+// The JSON contract (cli/contract/run-list.schema.json, run-show.schema.json) requires UTC Z timestamps, while the journal accepts numeric offsets.
+const utc = (at: string) => (at.endsWith('Z') ? at : new Date(at).toISOString());
+const utcOpt = (at: string | null) => (at === null ? null : utc(at));
+
 // A run as list gives it: its reduced state's ID, task, flow, current step (the newest running one of an open run, else null), status,
-// claim, verdicts and gates.
-const listed = (s: RunState, current: ReturnType<typeof currents>) => ({ runId: s.runId, repo: s.repo, issue: s.issue, pr: s.pr, template: s.template, risk: s.risk, step: (s.status === 'open' && s.steps.findLast((t) => t.status === 'running')?.step) || null, status: s.status, claim: s.claim, verdicts: judged(s, current), gates: s.gates });
+// claim, verdicts and gates, with timestamps normalized to UTC Z for the JSON contract.
+const listed = (s: RunState, current: ReturnType<typeof currents>) => ({
+  runId: s.runId,
+  repo: s.repo,
+  issue: s.issue,
+  pr: s.pr,
+  template: s.template,
+  risk: s.risk,
+  step: (s.status === 'open' && s.steps.findLast((t) => t.status === 'running')?.step) || null,
+  status: s.status,
+  claim: { ...s.claim, acquiredAt: utcOpt(s.claim.acquiredAt), releasedAt: utcOpt(s.claim.releasedAt) },
+  verdicts: judged(s, current).map((v) => ({ ...v, recordedAt: utc(v.recordedAt) })),
+  gates: Object.fromEntries(Object.entries(s.gates).map(([k, g]) => [k, { ...g, openedAt: utc(g.openedAt), resolvedAt: utcOpt(g.resolvedAt) }])),
+});
 
 function list(args: string[], out: (line: string) => void): number {
   const json = args.at(-1) === '--json', flags = json ? args.slice(0, -1) : args;
@@ -123,7 +139,7 @@ function runCli(argv: string[], out: (line: string) => void): number {
   try { validateRunId(id); } catch (e) { throw new BadInput((e as Error).message); }
   const { events, recoveredTail } = readJournal(id);
   if (!events.length) throw new Error(recoveredTail ? `run ${id}: no complete events, only a torn line` : `run ${id}: not found`);
-  const state = reduceRun(id, events);
+  const state = reduceRun(id, json ? events.map((e) => (e.at.endsWith('Z') ? e : { ...e, at: utc(e.at) })) : events);
   if (json) out(printableJson({ state: { ...state, verdicts: judged(state, currents()) }, events, recoveredTail }));
   else for (const line of summary(state)) out(escaped(line));
   return 0;

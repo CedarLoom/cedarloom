@@ -102,6 +102,34 @@ test('cli run list json: prints the reduced state of each open run, and with --s
   assert.equal(cli('run', 'list', '--since', 'soon').status, 2);
 });
 
+test('cli run json: normalizes numeric-offset journal timestamps to UTC Z in reduced state', () => {
+  const head = 'a'.repeat(40);
+  const { cli } = runs({
+    j1: [
+      { ...STARTED, at: '2026-12-16T11:00:00+02:00' },
+      { at: '2026-12-16T11:05:00.5+02:00', event: 'step.started', step: 'build', kind: 'agent' },
+      { at: '2026-12-16T04:10:00-05:00', event: 'step.ended', step: 'build', outcome: 'ok' },
+      { at: '2026-12-16T11:15:00+02:00', event: 'gate.opened', gateId: `owner-${head}`, kind: 'owner', headSha: head },
+      { at: '2026-12-16T09:20:00+00:00', event: 'claim.acquired', holder: 'owner', generation: 1 },
+      { at: '2026-12-16T11:25:00+02:00', event: 'verdict.recorded', step: 'review', reviewer: 'claude', verdict: 'pass', treeSha: 'b'.repeat(40), baseSha: 'c'.repeat(40), ruleHash: 'r1' },
+    ],
+  });
+  const show = cli('run', 'show', 'j1', '--json');
+  assert.equal(show.status, 0, show.stderr);
+  const shown = JSON.parse(show.stdout);
+  assert.equal(shown.state.startedAt, '2026-12-16T09:00:00.000Z');
+  assert.equal(shown.state.steps[0].startedAt, '2026-12-16T09:05:00.500Z');
+  assert.equal(shown.state.steps[0].endedAt, '2026-12-16T09:10:00.000Z');
+  assert.equal(shown.state.gates[`owner-${head}`].openedAt, '2026-12-16T09:15:00.000Z');
+  assert.equal(shown.events[0].at, '2026-12-16T11:00:00+02:00');
+  const list = cli('run', 'list', '--json');
+  assert.equal(list.status, 0, list.stderr);
+  const [run] = JSON.parse(list.stdout).runs;
+  assert.equal(run.gates[`owner-${head}`].openedAt, '2026-12-16T09:15:00.000Z');
+  assert.equal(run.claim.acquiredAt, '2026-12-16T09:20:00.000Z');
+  assert.equal(run.verdicts[0].recordedAt, '2026-12-16T09:25:00.000Z');
+});
+
 test('cli run artifact: writes the bytes of a recorded artifact, found by its ID; refuses an unknown ID, a link and a changed file', () => {
   const at = '2026-12-16T10:00:00.000Z';
   const body = '{"outcome":"done"}\n';
