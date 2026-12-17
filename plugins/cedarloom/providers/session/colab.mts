@@ -7,7 +7,7 @@
 //   | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> [--model <model>] [--effort <level>] [--session-name <name>] [--keep-session]
 //   | status <job> | stop <job> | cleanup <job> [--dry-run] [--salvage <folder>] | stop-session <session>
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { createPrivateKey, randomBytes, randomUUID, sign } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { closeSync, constants, copyFileSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -19,6 +19,7 @@ import { help } from '../../core/help.mts';
 import { stateFolder } from '../../core/state.mts';
 import { AGENTS } from '../agent/contract.mts';
 import { assertSafeUrl } from '../issues/http.mts';
+import { apiBase, mintAppToken, normalizeHost } from '../repository/github-app.mts';
 import { githubLinks } from '../repository/github.mts';
 import { watcherEnv } from '../../watcher/policy.mjs';
 import { git, mergeArg, readJob, readResult, RESULT, running, startTime } from './plain.mts';
@@ -34,8 +35,6 @@ const GPUS = ['H100', 'A100'];
 const REPO_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}\/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/;
 const OWNER_REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\/[A-Za-z0-9._-]{1,100}$/;
 const SESSION_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-const TOKEN_CHARS = /^[\x21-\x7e]{10,500}$/;
-const HOST_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*(?::\d{1,5})?$/;
 const COMMIT_SHA = /^[0-9a-f]{40}$/;
 const MINUTE = 60_000;
 const QUIET_SECONDS = 1800;
@@ -208,19 +207,6 @@ export function parseColabModel(raw: string | undefined): string {
   return DEFAULT_MODEL;
 }
 
-// Normalizes host and returns its GitHub REST API base (matching CedarLoom's GitHub host rules).
-export function normalizeHost(host = 'github.com'): string {
-  const name = host.toLowerCase().trim();
-  if (!HOST_LABEL.test(name)) throw new Error('GH_HOST is no host name');
-  if (name === 'www.github.com' || name === 'ssh.github.com') return 'github.com';
-  return name;
-}
-
-export function apiBase(host = 'github.com'): string {
-  const name = normalizeHost(host);
-  return name === 'github.com' ? 'https://api.github.com' : name.endsWith('.ghe.com') ? `https://api.${name}` : `https://${name}/api/v3`;
-}
-
 // Refuses origin URLs that embed HTTP userinfo credentials (https://user:pass@host/...) so secrets never persist in job.json.
 export function assertCleanOriginUrl(originUrl: string): void {
   if (/^https?:\/\//i.test(originUrl)) {
@@ -276,17 +262,6 @@ export function readSecretSource(source: SecretSource, env: NodeJS.ProcessEnv): 
   }
 }
 
-// Signs an RS256 JWT for GitHub App authentication (iat -60s for clock drift, exp +540s within GitHub's 10m limit).
-function appJwt(client: string, privateKeyPem: string): string {
-  let key: ReturnType<typeof createPrivateKey>;
-  try { key = createPrivateKey(privateKeyPem); } catch { throw new Error('colab: the GitHub App key is no private key'); }
-  if (key.asymmetricKeyType !== 'rsa') throw new Error('colab: the GitHub App key is no RSA private key');
-  const now = Math.floor(Date.now() / 1000);
-  const part = (v: object) => Buffer.from(JSON.stringify(v)).toString('base64url');
-  const signed = `${part({ alg: 'RS256', typ: 'JWT' })}.${part({ iat: now - 60, exp: now + 540, iss: client })}`;
-  return `${signed}.${sign('sha256', Buffer.from(signed), key).toString('base64url')}`;
-}
-
 async function githubApiRequest(
   token: string,
   api: string,
@@ -335,59 +310,6 @@ async function githubApiRequest(
   } catch {
     throw new Error(`colab: ${step} answered no JSON`);
   }
-}
-
-async function appRequest(jwt: string, api: string, step: string, path: string, expected: number, body?: object, signal?: AbortSignal): Promise<Record<string, unknown>> {
-  const data = await githubApiRequest(jwt, api, step, body ? 'POST' : 'GET', path, expected, body, signal);
-  if (typeof data !== 'object' || data === null || Array.isArray(data)) throw new Error(`colab: ${step} answered no JSON object`);
-  return data as Record<string, unknown>;
-}
-
-// Mints a fresh single-repository GitHub App installation token with explicit permissions (contents: read for host clone, or
-// contents: write + pull_requests: write for host push/PR), verifying expiry is 20 to 65 minutes ahead and checking
-// repository_selection/permissions when returned.
-export async function mintAppToken({
-  client,
-  privateKeyPem,
-  api,
-  ownerRepo,
-  permissions,
-  signal,
-}: {
-  client: string;
-  privateKeyPem: string;
-  api: string;
-  ownerRepo: string;
-  permissions: { contents: 'read' | 'write'; pull_requests?: 'write' };
-  signal?: AbortSignal;
-}): Promise<{ token: string; expiresAt: number }> {
-  if (!OWNER_REPO.test(ownerRepo)) throw new Error(`colab: ${ownerRepo} is not a valid owner/repo`);
-  const [owner, repo] = ownerRepo.split('/');
-  if (!owner || !repo || repo === '.' || repo === '..') throw new Error(`colab: ${ownerRepo} is not owner/repo`);
-  const jwt = appJwt(client, privateKeyPem);
-  const inst = await appRequest(jwt, api, 'installation lookup', `/repos/${owner}/${repo}/installation`, 200, undefined, signal);
-  const installationId = inst['id'];
-  if (!Number.isSafeInteger(installationId) || (installationId as number) <= 0) throw new Error('colab: installation lookup answered no installation id');
-  const minted = await appRequest(jwt, api, 'token request', `/app/installations/${installationId as number}/access_tokens`, 201, {
-    repositories: [repo],
-    permissions,
-  }, signal);
-  const token = minted['token'];
-  const expiresAt = Date.parse(String(minted['expires_at'] ?? ''));
-  if (typeof token !== 'string' || !TOKEN_CHARS.test(token)) throw new Error('colab: token request answered no valid token');
-  if (!(expiresAt >= Date.now() + 20 * MINUTE && expiresAt <= Date.now() + 65 * MINUTE)) throw new Error('colab: token request answered an expires_at not 20 to 65 minutes ahead');
-  if (minted['repository_selection'] !== undefined && minted['repository_selection'] !== 'selected') {
-    throw new Error(`colab: token request was not scoped to selected repositories (${String(minted['repository_selection'])})`);
-  }
-  if (minted['permissions'] !== undefined) {
-    const perms = minted['permissions'];
-    if (typeof perms !== 'object' || perms === null || Array.isArray(perms)) throw new Error('colab: token request returned invalid permissions');
-    const rec = perms as Record<string, unknown>;
-    if (rec['contents'] !== permissions.contents) throw new Error('colab: token request returned unexpected contents permission');
-    if (permissions.pull_requests && rec['pull_requests'] !== permissions.pull_requests) throw new Error('colab: token request returned unexpected pull_requests permission');
-    if (!permissions.pull_requests && rec['pull_requests'] !== undefined) throw new Error('colab: read-only token unexpectedly included pull_requests permission');
-  }
-  return { token, expiresAt };
 }
 
 // Resolves the configured GitHub App credential from the user config; refuses file or unscoped command sources because colab

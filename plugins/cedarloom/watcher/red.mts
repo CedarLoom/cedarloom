@@ -5,9 +5,10 @@ import { type Check, type CiRun } from '../providers/repository/contract.mts';
 import { formatQuestion, quote, type Question } from '../core/question.mts';
 import { budget } from '../core/registry.mts';
 import { ownChecks } from './merge.mjs';
+import { authorLogin } from './precheck.mjs';
 import { agentPost, byAgent } from './thread.mjs';
 import { adoptRed, failedStep, fenced, infraReruns, isRed, PAUSED, redBrief, NOT_PASSED, stepLog, type DefaultHead, type Pr, type StepLog, type WorkflowRun } from './watch.mts';
-import { type Build, COMMIT, type Job, labelsOf, live, log, type Memory, message, note, noteHeld, type Poll, repositoryOf, runHead, type Status, trackerOf, WORKFLOW } from './common.mts';
+import { type Build, COMMIT, type Job, labelsOf, live, log, type Memory, message, namesOf, note, noteHeld, type Poll, repositoryOf, runHead, type Status, trackerOf, WORKFLOW } from './common.mts';
 import { admitted, limitOf, provider, queue, scopeHeld, startWorker } from './starts.mts';
 import { ownerIssue, prOf } from './ends.mts';
 
@@ -148,11 +149,18 @@ export function fixRed(repo: string, base: string, oid: string, clone: () => str
       return false;
     }
   };
-  const adopted = adoptRed(prs, { base, self: poll.self ?? '', codeOwners: owners, ...(mark.adopted === undefined ? {} : { current: mark.adopted }), contains, own: (pr) => own(repo, pr.checks) });
+  const github = namesOf(repo).repository === 'github';
+  const adoptOf = (appBot: string | null) => adoptRed(prs, { base, self: poll.self ?? '', appBot, codeOwners: owners, ...(mark.adopted === undefined ? {} : { current: mark.adopted }), contains, own: (pr) => own(repo, pr.checks) });
+  const adopted = adoptOf(github ? poll.appBot ?? null : null);
   if (adopted) {
     mark.adopted = adopted.number;
     noteHeld(poll, at, `${red}, adopted #${adopted.number} as the fix, owner issue #${issue({ adopted: adopted.number })}`, 'merges');
     return adopted.number;
+  }
+  // While the App bot login is unread, a bot's pull request the App's login would adopt may be the App's fix: the fix waits for it.
+  if (github && poll.appBot === undefined && [...new Set(prs.map((pr) => authorLogin(pr.author?.login)))].some((login) => login.endsWith('[bot]') && adoptOf(login))) {
+    noteHeld(poll, at, `${red}, the fix waits: a bot's pull request may be the fix, and the GitHub App bot login was not read this poll`, 'merges', 'warn');
+    return null;
   }
   if (unknown) {
     noteHeld(poll, at, `${red}, the fix waits: a pull request's head was not compared with ${oid.slice(0, 7)}`, 'merges', 'warn');

@@ -25,6 +25,8 @@ Set `session: "colab"` (in JSON: `"session": "colab"`) in your user config, with
 }
 ```
 
+Keep the key outside `~/.config/cedarloom`, the state folder and the watched clones, as in `~/.local/share/cedarloom-secrets`. The watcher reads it there to learn the App's bot login, and refuses a key in a folder a worker could write ([A GitHub App](sandbox.md#a-github-app)).
+
 ### What a Colab session job does
 
 1. `start` validates the brief, target GitHub repository, `colab` CLI, and GitHub App config, then starts a detached runner and returns immediately.
