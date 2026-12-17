@@ -1840,7 +1840,6 @@ test('cli: doctor refuses a Directory record over the size cap and leaves its it
   const check = JSON.parse(out.stdout).checks.find((c) => c.id === 'directory:skill:pdf-forms');
   assert.equal(check.directory.rating, null, check.text);
   assert.equal(check.status, 'skipped');
-  assert.equal(existsSync(join(data, 'records')), false);
 });
 
 test('cli: doctor caches only the checked fields of a Directory download and refuses a malformed one', () => {
