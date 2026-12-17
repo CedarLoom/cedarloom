@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { type FeatureStates, JobRows, Measures, scopeRefusal, TaskRecords, WatcherOverview } from './cedarloom.ts';
+import {
+  type FeatureStates,
+  IssueRef,
+  JobRows,
+  Measures,
+  RepoName,
+  scopeRefusal,
+  TaskRecords,
+  WatcherOverview,
+} from './cedarloom.ts';
 
 const limits = [
   { name: 'host', workers: 2, open: 3, starting: 1, maxOpenPullRequests: 10 },
@@ -150,5 +159,27 @@ describe('the scopes a feature change may use', () => {
       code: 'config.feature',
       params: { key: 'features.constructor' },
     });
+  });
+});
+
+describe('repo name azure', () => {
+  it('reads GitHub and Azure DevOps repository names, and refuses a part that is a path step or starts with a dash', () => {
+    for (const name of ['acme/app', 'contoso/fabrikam/web-app', 'fabrikam/web.app', 'contoso/Fabrikam_Fiber/repo.v2'])
+      expect([name, RepoName.safeParse(name).success]).toEqual([name, true]);
+    for (const name of [
+      'acme',
+      'a/b/c/d',
+      'acme/..',
+      'acme/./x',
+      'contoso/../repo',
+      '-x/app',
+      'acme/-app',
+      'acme/app/-x',
+      'a b/c',
+      'acme/',
+    ])
+      expect([name, RepoName.safeParse(name).success]).toEqual([name, false]);
+    expect(IssueRef.safeParse('contoso/fabrikam/web#12').success).toBe(true);
+    expect(IssueRef.safeParse('acme/..#12').success).toBe(false);
   });
 });

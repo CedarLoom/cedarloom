@@ -411,6 +411,21 @@ const answer = {
   errors: [{ type: 'NOT_FOUND' }],
 };
 
+describe('the projects read of other providers', () => {
+  it('repo name azure: reads no repository of another provider from GitHub', async () => {
+    const asked: string[][] = [];
+    const exec: Exec = async (command, args) => {
+      asked.push([command, ...args]);
+      return printed(JSON.stringify(answer));
+    };
+    expect(await projectStates(exec, ['contoso/fabrikam/web'])).toEqual({
+      ok: true,
+      value: { projects: [], findings: [] },
+    });
+    expect(asked).toEqual([]);
+  });
+});
+
 describe('the projects read', () => {
   it('reads every repository with the names as variables, and leaves out one GitHub did not find with a warning', async () => {
     const asked: string[][] = [];

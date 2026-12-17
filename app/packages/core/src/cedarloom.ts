@@ -76,10 +76,17 @@ export type OwnerSteps = z.infer<typeof OwnerSteps>;
 export const OwnerStepsResult = OwnerSteps.extend({ findings: z.array(Finding) });
 
 /** A GitHub user or organization; never starting with "-", so no command takes it for a flag. */
-export const Owner = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/);
-/** A GitHub repository as owner/repo, its owner an Owner. */
-const REPO = String.raw`[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}`;
+const OWNER = String.raw`[A-Za-z0-9][A-Za-z0-9-]{0,38}`;
+export const Owner = z.string().regex(new RegExp(`^${OWNER}$`));
+/**
+ * A repository as cedarloom names it: GitHub's owner/repo, or Azure DevOps' organization/project/repository or project/repository, as
+ * the plugin's Azure DevOps provider takes them. No part starts with "-", so no command takes it for a flag, and none is "." or "..".
+ */
+const PART = String.raw`(?!\.\.?(?:\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}`;
+const REPO = String.raw`${PART}(?:\/${PART}){1,2}`;
 export const RepoName = z.string().regex(new RegExp(`^${REPO}$`));
+/** A repository GitHub can name: owner/repo, its owner an Owner. */
+export const GitHubRepo = z.string().regex(new RegExp(`^${OWNER}\\/${PART}$`));
 
 /** The open pull requests labeled needs-owner. */
 export const NeedsOwner = z.strictObject({
@@ -407,8 +414,10 @@ export const ResourcesPast = Resources.extend({
 });
 export type ResourcesPast = z.infer<typeof ResourcesPast>;
 
-/** An issue as owner/repo#number; it starts with no dash, so no command takes it for a flag. */
-export const IssueRef = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}#[1-9][0-9]{0,9}$/);
+/** An issue as <repository>#number, its repository a RepoName; it starts with no dash, so no command takes it for a flag. */
+export const IssueRef = z.string().regex(new RegExp(`^${REPO}#[1-9][0-9]{0,9}$`));
+/** The first issue reference (IssueRef) in a text, as its first group. */
+export const ISSUE_REF_IN_TEXT = new RegExp(`(${REPO}#[1-9][0-9]{0,9})`);
 
 /** A task's new usage cap, as `cedarloom cap` takes it: a tokens cap, each cap doubled, or none. */
 const CapValue = z.union([z.int().min(1).max(999_999_999_999), z.enum(['x2', 'unlimited'])]);

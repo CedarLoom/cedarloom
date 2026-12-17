@@ -138,3 +138,12 @@ describe('queue filter sort', () => {
     expect(nextSort({ column: 'age', direction: 'asc' }, 'age')).toEqual({ column: 'age', direction: 'desc' });
   });
 });
+
+describe('repo name azure in the queue', () => {
+  it('times a held Azure DevOps task by its own three-part reference', () => {
+    const azure = start({ repo: 'contoso/fabrikam/web', number: 12, held: 'held: it has needs-owner' });
+    const held = [{ at: 'contoso/fabrikam/web#12', time: ago(30), reason: 'held: it has needs-owner' }];
+    const [row] = queueRows([azure], { overview: { held, inProgress: [] } }, NOW);
+    expect(row?.since).toBe(ago(30));
+  });
+});

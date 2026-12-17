@@ -1,3 +1,4 @@
+import { ISSUE_REF_IN_TEXT } from '@cedarloom/core';
 import type { components } from './openapi.d.ts';
 import type { Start } from './starts.tsx';
 import type { Task } from './task-measures.ts';
@@ -63,8 +64,6 @@ const STATE_RANK: Record<QueueState, number> = {
   held: 4,
 };
 
-const REF_PATTERN = /([A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}#[1-9][0-9]{0,9})/;
-
 const keyOf = (repo: string, number: number | null): string =>
   (number === null ? repo : `${repo}#${String(number)}`).toLowerCase();
 
@@ -91,7 +90,7 @@ const putEarliest = (map: Map<string, string>, key: string, time: string): void 
 
 const addHeldTimes = (times: Map<string, string>, held: readonly { at: string; time: string }[]): void => {
   for (const { at, time } of held) {
-    const match = REF_PATTERN.exec(at);
+    const match = ISSUE_REF_IN_TEXT.exec(at);
     putEarliest(times, (match?.[1] ?? at).toLowerCase(), time);
   }
 };

@@ -1,5 +1,6 @@
 import {
   type AgentRoleEdit,
+  GitHubRepo,
   type ArtifactQuery,
   type AgentScheduleEdit,
   agentScopeRefusal,
@@ -1088,11 +1089,13 @@ const ProjectsRead = z.object({
 });
 
 /**
- * The open issues, latest release and default branch checks of each repository `repos` names (owner/repo), in one
- * `gh api graphql` read that takes the names as variables, never as query text. A repository GitHub did not find is left
- * out, and a warning says GitHub answered in part.
+ * The open issues, latest release and default branch checks of each GitHub repository `watched` names (owner/repo), in one
+ * `gh api graphql` read that takes the names as variables, never as query text. A repository of another provider, such as
+ * Azure DevOps' organization/project/repository, and one GitHub did not find are left out; for the latter a warning says
+ * GitHub answered in part.
  */
-export const projectStates = async (exec: Exec, repos: readonly string[]): Promise<Opened<ProjectStates>> => {
+export const projectStates = async (exec: Exec, watched: readonly string[]): Promise<Opened<ProjectStates>> => {
+  const repos = watched.filter((repo) => GitHubRepo.safeParse(repo).success);
   if (repos.length === 0) return { ok: true, value: { projects: [], findings: [] } };
   const variables = repos.map((_, i) => `$o${i}: String!, $n${i}: String!`).join(', ');
   const fields = repos.map((_, i) => `r${i}: repository(owner: $o${i}, name: $n${i}) { ...P }`).join(' ');
