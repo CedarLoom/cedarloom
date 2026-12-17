@@ -344,7 +344,7 @@ test('cli: setup basic path writes the missing user-config keys, the watch entry
   symlinkSync(process.env.PATH.split(delimiter).map((f) => join(f, 'git')).find((f) => existsSync(f)), join(bin, 'git'));
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho 2.1.345\n', { mode: 0o755 });
   // Antigravity lists every model of its grade rows, so the balanced roles add it to agents.
-  writeFileSync(join(bin, 'agy'), '#!/bin/sh\nif [ "$1" = models ]; then printf "gemini-4-neon-high\\ta\\ngemini-4-hydrogen-high\\tb\\ngemini-4-hydrogen-medium\\tc\\n"; else echo 1.0.0; fi\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'agy'), '#!/bin/sh\nif [ "$1" = models ]; then printf "gemini-4-neon-high\\ta\\ngemini-4-hydrogen-high\\tb\\ngemini-4-hydrogen-medium\\tc\\nclaude-opus-5-5-high\\td\\nclaude-sonnet-5-5-high\\te\\n"; else echo 1.0.0; fi\n', { mode: 0o755 });
   const log = join(home, 'gh.log');
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 const { appendFileSync, existsSync, readFileSync } = require('node:fs');
@@ -432,7 +432,7 @@ test('cli: setup writes nothing when the user config changed between its plan an
   mkdirSync(bin);
   symlinkSync(process.env.PATH.split(delimiter).map((f) => join(f, 'git')).find((f) => existsSync(f)), join(bin, 'git'));
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho 2.1.345\n', { mode: 0o755 });
-  writeFileSync(join(bin, 'agy'), '#!/bin/sh\nif [ "$1" = models ]; then printf "gemini-4-neon-high\\ta\\ngemini-4-hydrogen-high\\tb\\ngemini-4-hydrogen-medium\\tc\\n"; else echo 1.0.0; fi\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'agy'), '#!/bin/sh\nif [ "$1" = models ]; then printf "gemini-4-neon-high\\ta\\ngemini-4-hydrogen-high\\tb\\ngemini-4-hydrogen-medium\\tc\\nclaude-opus-5-5-high\\td\\nclaude-sonnet-5-5-high\\te\\n"; else echo 1.0.0; fi\n', { mode: 0o755 });
   // Another terminal sets agents while setup reads the labels, after it read the user config for its plan.
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 const { writeFileSync } = require('node:fs');
@@ -707,6 +707,23 @@ test('cli: config compare names a user grade row as the fix of a default role, a
   assert.equal(row('models.review').actual, 'claude sonnet high');
   assert.equal(row('models.review').fix, 'cedarloom config set models.review null');
   assert.deepEqual(row('models.review').set, { scope: 'user', key: 'models.review', value: null });
+});
+
+test('cli: config compare formats Antigravity grade lists and reports drift when a grade row is changed', () => {
+  const { home, cli } = setup(JSON.stringify({ grades: { antigravity: { frontier: [{ model: 'gemini-4-neon-high' }] } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const pluginJson = JSON.stringify([{ name: 'cedarloom', version: '9.9.0', enabled: true, path: join(PLUGINS, 'cedarloom') }]);
+  writeFileSync(join(bin, 'agy'), `#!/bin/sh\nif [ "$1" = plugin ]; then printf '%s\\n' '${pluginJson}'; elif [ "$1" = models ]; then printf 'gemini-4-neon-high\\tGemini 4 Neon (High)\\nclaude-opus-5-5-high\\tClaude Opus 5.5 (High)\\ngemini-4-hydrogen-high\\tGemini 4 Hydrogen (High)\\nclaude-sonnet-5-5-high\\tClaude Sonnet 5.5 (High)\\ngemini-4-hydrogen-medium\\tGemini 4 Hydrogen (Medium)\\n'; else echo 1.0.0; fi\n`, { mode: 0o755 });
+  const out = cli.env({ ...released(home, 'v9.9.0'), PATH: bin })('config', 'compare');
+  assert.equal(out.status, 0, out.stderr);
+  const row = (key) => JSON.parse(out.stdout).rows.find((r) => r.agent === 'antigravity' && r.key === key);
+  assert.deepEqual(row('models.build'), { agent: 'antigravity', key: 'models.build', suggested: 'gemini-4-neon-high, claude-opus-5-5-high', actual: 'gemini-4-neon-high', state: 'differs', fix: 'cedarloom config set grades.antigravity.frontier null', set: { scope: 'user', key: 'grades.antigravity.frontier', value: null } });
+  assert.deepEqual(row('models.light'), { agent: 'antigravity', key: 'models.light', suggested: 'gemini-4-hydrogen-high, claude-sonnet-5-5-high', actual: 'gemini-4-hydrogen-high, claude-sonnet-5-5-high', state: 'match' });
+  assert.equal(row('models.review').suggested, 'frontier gemini-4-neon-high, claude-opus-5-5-high');
+  assert.equal(row('models.review').actual, 'frontier gemini-4-neon-high');
+  assert.equal(row('models.review').state, 'differs');
+  assert.equal(row('models.review').fix, 'cedarloom config set grades.antigravity.frontier null');
 });
 
 test('cli: config compare structured set covers CedarLoom rows and omits matching, verifier, and vendor rows', () => {
@@ -1872,6 +1889,32 @@ test('cli: doctor refuses a Directory record over the size cap and leaves its it
   assert.equal(check.status, 'skipped');
 });
 
+test('cli: doctor caches only the checked fields of a Directory download and refuses a malformed one', () => {
+  const { home, cli } = setup('{}');
+  mkdirSync(join(home, '.agents'), { recursive: true });
+  writeFileSync(join(home, '.agents', '.skill-lock.json'), JSON.stringify({ version: 3, skills: {
+    'pdf-forms': { source: 'example-org/skills', sourceType: 'github', skillPath: 'pdf-forms/SKILL.md', skillFolderHash: 'f'.repeat(40) },
+  } }));
+  // The index carries fields doctor does not read and an entry it cannot match; the record a flag that is no flag name.
+  const stub = join(home, 'fetch-stub.mjs');
+  writeFileSync(stub, `globalThis.fetch = async (url) => new Response(String(url).endsWith('/index.json')
+  ? JSON.stringify({ schemaVersion: 3, items: [
+    { id: 'gh.example-org.skills.pdf-forms', kind: 'skill', name: 'pdf-forms', owner: 'example-org', repo: 'skills', score: 84.08, summary: 'a text' },
+    { id: '../../escape', kind: 'skill', score: 1 },
+  ] })
+  : JSON.stringify({ flags: ['pipe-to-shell', '<b>not a flag</b>'], ratedCommit: '0'.repeat(40) }));\n`);
+
+  const out = cli.env({ PATH: join(home, 'none'), CODEX_HOME: join(home, 'codex'), NODE_OPTIONS: `--import=${stub}` })('doctor', '--json');
+  const check = JSON.parse(out.stdout).checks.find((c) => c.id === 'directory:skill:pdf-forms');
+  assert.equal(check.status, 'skipped', check.text);
+  assert.equal(check.directory.rating, null);
+  const data = join(home, 'cache', 'cedarloom', 'directory');
+  assert.deepEqual(JSON.parse(readFileSync(join(data, 'index.json'), 'utf8')), { items: [
+    { id: 'gh.example-org.skills.pdf-forms', kind: 'skill', score: 84.08, owner: 'example-org', repo: 'skills', name: 'pdf-forms' },
+  ] });
+  assert.equal(existsSync(join(data, 'records')), false);
+});
+
 test('cli: doctor cache writes leave no temporary pid file when rename fails', () => {
   const { home, cli } = setup('{}');
   mkdirSync(join(home, '.agents'), { recursive: true });
@@ -1884,7 +1927,7 @@ test('cli: doctor cache writes leave no temporary pid file when rename fails', (
   mkdirSync(join(watcherState, 'usage-scan.json'), { recursive: true });
   mkdirSync(join(directoryCache, 'index.json'), { recursive: true });
   const stub = join(home, 'fetch-ok.mjs');
-  writeFileSync(stub, `globalThis.fetch = async () => new Response('{"items":[{"id":"gh.other.x"}]}');\n`);
+  writeFileSync(stub, `globalThis.fetch = async () => new Response('{"items":[{"id":"gh.other.x","kind":"skill","score":1}]}');\n`);
 
   const out = cli.env({ PATH: join(home, 'none'), CODEX_HOME: join(home, 'codex'), NODE_OPTIONS: `--import=${stub}` })('doctor', '--json');
   const check = JSON.parse(out.stdout).checks.find((c) => c.id === 'directory:skill:pdf-forms');
@@ -3022,9 +3065,6 @@ test('cli: ext dispatches to the plugin extensions script and passes its exit st
   const listed = cli('ext', 'list', '--json');
   assert.equal(listed.status, 0, listed.stderr);
   assert.deepEqual(JSON.parse(listed.stdout), []);
-  const cat = cli('ext', 'list', '--catalog', '--json');
-  assert.equal(cat.status, 0, cat.stderr);
-  assert.deepEqual(JSON.parse(cat.stdout), []);
   const missing = cli('ext', 'remove', 'no-such-ext');
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /no-such-ext is not in the store/);

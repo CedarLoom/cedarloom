@@ -76,7 +76,7 @@ export function pollSchedules(repo: string, clone: () => string, base: string, h
 // repo waits (readyWaits), no other scheduled run of it runs, no scheduled run of the machine started this poll or less than spacing
 // minutes ago, build's Claude candidates have room under the cap, the candidate's usage room is above minRoom (unknown room counts as
 // room) and its scope's limits have room. Then mark records the start and gives the brief, or null when the run has nothing to do; a
-// start that fails, or a brief that cannot be made, runs again on its next trigger.
+// start that fails, or a brief that cannot be made, runs again on its next trigger, and one a take check holds on the next poll.
 function queueRun(poll: Poll, { repo, run, at, clone, base, build, schedules: { minRoom, spacing }, by }: { repo: string; run: Run | 'analyze'; at: string; clone: () => string; base: string; build: Build; schedules: Pick<Schedules, 'minRoom' | 'spacing'>; by: string }, mark: () => string | null) {
   queue(poll, { repo, work: 'scheduled', at, title: `${run} run` }, (hold) => {
     if (poll.readyWaits.has(repo.toLowerCase())) return hold('held: a ready issue waits');
@@ -89,13 +89,19 @@ function queueRun(poll: Poll, { repo, run, at, clone, base, build, schedules: { 
     if (room.room !== null && room.room <= minRoom) return hold(`held: the usage room of ${room.candidate?.agent} is not above minRoom ${minRoom}%`);
     const limit = scopeHeld(poll, repo, false);
     if (limit) return hold(`held: ${limit}`);
+    const marked = readJson<Record<string, unknown>>(SCHEDULES, {});
     try {
       const text = mark();
       if (text === null) return note(poll, at, 'nothing to do, not started');
       const job = startWorker(clone(), text, { repo, branch: `cedarloom/${run}`, schedule: run }, base, room, poll);
       poll.running.add(live(job));
       note(poll, at, `started ${job.job} by ${by}`);
-    } catch (e) { hold(`not started, runs again on its next trigger: ${message(e)}`, null); }
+    } catch (e) {
+      // A take check (an unreadable take run since the poll's read) holds the start until the next poll, which reads the takes again:
+      // the trigger stays due.
+      if (message(e) === 'skip: taken') { writeJson(SCHEDULES, marked); return hold('skip: taken'); }
+      hold(`not started, runs again on its next trigger: ${message(e)}`, null);
+    }
   });
 }
 // The weekly analysis (analyze.mts) of ANALYZE_REPO: while monitor.analyze is on, one run on models.analyze's Claude candidates at
