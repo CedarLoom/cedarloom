@@ -75,11 +75,12 @@ function runs(journals) {
   const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data') };
   delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
   const root = join(home, 'state', 'cedarloom', 'watcher', 'runs');
-  for (const [id, events] of Object.entries(journals)) {
+  const journal = (id, events) => {
     mkdirSync(join(root, id), { recursive: true, mode: 0o700 });
     writeFileSync(join(root, id, 'journal.jsonl'), events.map((e, i) => `${JSON.stringify({ seq: i + 1, ...e })}\n`).join(''), { mode: 0o600 });
-  }
-  return { root, cli: (...args) => spawnSync(process.execPath, [CLI, ...args], { cwd: home, env, encoding: 'utf8' }) };
+  };
+  for (const [id, events] of Object.entries(journals)) journal(id, events);
+  return { home, root, journal, cli: (...args) => spawnSync(process.execPath, [CLI, ...args], { cwd: home, env, encoding: 'utf8' }) };
 }
 
 test('cli run list json: prints the reduced state of each open run, and with --since each run that ended since then', () => {
@@ -99,7 +100,7 @@ test('cli run list json: prints the reduced state of each open run, and with --s
     runs: [{
       runId: 'j1', repo: 'o/r', issue: 5, pr: 9, template: 'builtin/default', risk: 'elevated', step: 'build', status: 'open',
       claim: { active: true, holder: 'owner', generation: 1, acquiredAt: old, releasedAt: null, taskKeys: [] },
-      verdicts: [{ step: 'review', reviewer: 'claude opus high', verdict: 'pass', treeSha: 'b'.repeat(40), baseSha: 'c'.repeat(40), headSha: head, ruleHash: 'r1', recordedAt: old }],
+      verdicts: [{ step: 'review', reviewer: 'claude opus high', verdict: 'pass', treeSha: 'b'.repeat(40), baseSha: 'c'.repeat(40), headSha: head, ruleHash: 'r1', recordedAt: old, current: null }],
       gates: { [`owner-${head}`]: { gateId: `owner-${head}`, kind: 'owner', status: 'open', headSha: head, openedAt: old, resolvedAt: null } },
     }],
     unreadable: [],
@@ -134,4 +135,66 @@ test('cli run artifact: writes the bytes of a recorded artifact, found by its ID
   writeFileSync(elsewhere, body);
   symlinkSync(elsewhere, file);
   refused(cli('run', 'artifact', 'j1', 'art-1'));
+});
+
+// The watcher's clone of o/r in home, with main and feat/5-x, and origin's branches under refs/remotes/origin as its fetch keeps them;
+// commit writes a file on the checked-out branch and gives the new commit.
+function clone(home) {
+  const dir = join(home, 'data', 'cedarloom', 'clones', 'o', 'r');
+  mkdirSync(dir, { recursive: true });
+  const git = (...args) => {
+    const r = spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8', env: { ...process.env, HOME: home, GIT_CONFIG_NOSYSTEM: '1' } });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  git('init', '-q', '-b', 'main');
+  git('remote', 'add', 'origin', 'https://github.com/o/r.git');
+  const commit = (file, text) => { writeFileSync(join(dir, file), text); git('add', file); git('commit', '-qm', file); return git('rev-parse', 'HEAD'); };
+  return { git, commit };
+}
+
+test('cli run verdict current: a verdict on the head the watcher last saw, or carried over a clean merge of the default branch, is current; after a new commit it is not', () => {
+  const at = '2026-12-16T10:00:00.000Z';
+  const { home, journal, cli } = runs({});
+  const { git, commit } = clone(home);
+  const base = commit('a.txt', '1\n');
+  git('update-ref', 'refs/remotes/origin/main', base);
+  git('checkout', '-q', '-b', 'feat/5-x');
+  const reviewed = commit('b.txt', '1\n');
+  journal('j1', [
+    { at, event: 'run.started', repo: 'o/r', template: 'builtin/default', risk: 'elevated', issue: 5, pr: 9, branch: 'feat/5-x', jobId: 'j1' },
+    { at, event: 'verdict.recorded', step: 'review', reviewer: 'claude opus high', verdict: 'pass', treeSha: git('rev-parse', `${reviewed}^{tree}`), baseSha: base, headSha: reviewed, ruleHash: 'r1' },
+  ]);
+  const seen = (head) => writeFileSync(join(home, 'state', 'cedarloom', 'watcher', 'pulls.json'), JSON.stringify({ owners: {}, repos: {}, pulls: { 'o/r#9': { number: 9, headRefName: 'feat/5-x', headRefOid: head, baseRefName: 'main' } } }));
+  const current = () => {
+    const show = cli('run', 'show', 'j1', '--json'), list = cli('run', 'list', '--json');
+    assert.equal(show.status, 0, show.stderr);
+    assert.equal(list.status, 0, list.stderr);
+    return [JSON.parse(show.stdout).state.verdicts.map((v) => v.current), JSON.parse(list.stdout).runs.flatMap((r) => r.verdicts.map((v) => v.current))];
+  };
+  seen(reviewed);
+  assert.deepEqual(current(), [[true], [true]]);
+  // main moves on another file, and the head merges it in without a conflict.
+  git('checkout', '-q', 'main');
+  git('update-ref', 'refs/remotes/origin/main', commit('c.txt', '1\n'));
+  git('checkout', '-q', 'feat/5-x');
+  git('merge', '-q', '--no-edit', 'main');
+  seen(git('rev-parse', 'HEAD'));
+  assert.deepEqual(current(), [[true], [true]]);
+  seen(commit('b.txt', '2\n'));
+  assert.deepEqual(current(), [[false], [false]]);
+});
+
+test('cli run verdict current null: a run without a pull request, or one whose head the watcher has not seen, gives null', () => {
+  const at = '2026-12-16T10:00:00.000Z';
+  const verdict = { at, event: 'verdict.recorded', step: 'review', reviewer: 'claude opus high', verdict: 'pass', treeSha: 'b'.repeat(40), baseSha: 'c'.repeat(40), headSha: 'd'.repeat(40), ruleHash: 'r1' };
+  const { cli } = runs({
+    j1: [{ at, event: 'run.started', repo: 'o/r', template: 'builtin/default', risk: 'elevated', issue: 5, branch: 'feat/5-x', jobId: 'j1' }, verdict],
+    j2: [{ at, event: 'run.started', repo: 'o/r', template: 'builtin/default', risk: 'elevated', issue: 6, pr: 10, branch: 'feat/6-x', jobId: 'j2' }, verdict],
+  });
+  for (const id of ['j1', 'j2']) {
+    const show = cli('run', 'show', id, '--json');
+    assert.equal(show.status, 0, show.stderr);
+    assert.deepEqual(JSON.parse(show.stdout).state.verdicts.map((v) => v.current), [null]);
+  }
 });
