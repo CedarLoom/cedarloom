@@ -45,6 +45,9 @@ const NAMED_HEAD = new RegExp(`^${CONFLICT} \\S+ [0-9a-f]{40}: a merge conflict 
 // A head a conflict follow-up of the watcher named, whether green then, and when (ISO): its own record (restarts.json), never text on
 // the pull request, which any agent posting with the watcher's login could write.
 export type Restart = { head: string; green: boolean; at: string };
+// How much earlier than its comment a record is dated: GitHub dates the comment, and a clock ahead of it must not leave that comment
+// out of the count. decide dates the comments the same, so the two read alike.
+export const RESTART_SLACK = 5 * 60_000;
 // The head a count comment's body names, or null.
 export function namedHead(body: string): Omit<Restart, 'at'> | null {
   const m = body.match(NAMED_HEAD);
@@ -590,9 +593,13 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const green = checks.length > 0 && checks.every((x) => x.state === 'green') && pr.checks.some((x) => !!x.workflow && x.conclusion === 'SUCCESS');
   const named = (c.restarts ?? []).map((r) => ({ ...r, at: Date.parse(r.at) })).sort((a, b) => a.at - b.at);
   const newest = green ? pr.headRefOid : named.findLast((g) => g.green)?.head;
-  // A comment naming that head can only move the restart earlier, so more workers count: a record lost (an upgrade, the 90-day prune)
-  // reopens no budget, and no comment widens it.
-  const restart = Math.min(named.find((g) => g.head === newest)?.at ?? Infinity, ...conflicts.filter((t) => newest !== undefined && namedHead(t.body)?.head === newest).map((t) => Date.parse(t.at)));
+  // The conflict follow-up comments, dated as records are, can only move the restart earlier, so more workers count: a record lost (a
+  // failed write, an upgrade, the 90-day prune) reopens no budget, and no comment widens it. They add the newest head's times, and a
+  // head they name green after the newest record, which a lost record may have made the newest (a force push back to it, say).
+  const said = conflicts.flatMap((t) => { const n = namedHead(t.body); return n ? [{ ...n, at: Date.parse(t.at) - RESTART_SLACK }] : []; });
+  const last = named.at(-1)?.at ?? -Infinity;
+  const heads = new Set([newest, ...(green ? [] : said.filter((g) => g.green && g.at > last).map((g) => g.head))]);
+  const restart = Math.min(...[...named, ...said].filter((g) => heads.has(g.head)).map((g) => g.at), Infinity);
   const moved = reasons.every((r) => r.startsWith('CI red') || conflict.includes(r));
   // Restarts that cannot be read (null) start no count again.
   const fresh = (list: Text[]) => (moved && newest !== undefined && c.restarts !== null ? list.filter((t) => !(Date.parse(t.at) < restart)) : list);

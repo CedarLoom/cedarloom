@@ -30,7 +30,7 @@ import { type FableFallback } from './model-pick.mts';
 import { type Metric, type Metrics } from './metrics.mts';
 import { type Event, type WaitCause } from './tasks.mts';
 import { type Run, type Schedules } from './schedules.mts';
-import { type DefaultHead, type Green, headState, isRed, type Pr, type PushOnly, type Restart, watchable } from './watch.mts';
+import { type DefaultHead, type Green, headState, isRed, type Pr, type PushOnly, type Restart, RESTART_SLACK, watchable } from './watch.mts';
 import { processCwds } from './resources.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
@@ -113,7 +113,6 @@ export const NOTES = join(DIR, 'notes.json'), HEARTBEAT = join(DIR, 'heartbeat.j
 const OWNED = join(DIR, 'owner.json'), NOTICES = join(DIR, 'notices.json');
 // restarts.json: the heads the watcher's conflict follow-ups named (Restart), by key(repo, n), for 90 days.
 const RESTARTS = join(DIR, 'restarts.json');
-const RESTART_SLACK = 5 * 60_000;
 // pulls.json: per watched repository its poll time and config, and per open pull request (owner/repo#n) its listed fields, its
 // checks in the provider's Check shape and updatedAt, written after each poll; cedarloom todo reads it while younger than two polls.
 // run-heads.json: the head repository of each GitHub Actions run by run id, kept 30 days, shared with cedarloom todo.
@@ -454,7 +453,6 @@ export function restartsOf(repo: string, n: number): Restart[] | null {
 export function restarted(repo: string, n: number, named: Omit<Restart, 'at'>) {
   const k = key(repo, n);
   const since = new Date(Date.now() - 90 * 24 * HOUR).toISOString();
-  // Dated RESTART_SLACK early: GitHub dates the comment, and a clock ahead of it must not leave that comment out of the count.
   const record = { ...named, at: new Date(Date.now() - RESTART_SLACK).toISOString() };
   try {
     // Under its lock: one file holds every pull request's records, and a second watcher's write must not drop this one's.
