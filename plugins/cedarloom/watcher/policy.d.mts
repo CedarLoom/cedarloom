@@ -1,5 +1,6 @@
 // Types of the policy.mjs exports that TypeScript sources import.
 export const OWNER_ONLY: string[];
+export const CHECK_DEFINITIONS: string[];
 export const OWNER_ONLY_NAMES: string[];
 export const BRANCH: RegExp;
 export const RATE_LIMIT: RegExp;
