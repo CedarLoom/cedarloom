@@ -74,6 +74,18 @@ Below, from `cedarloom overview`: the watcher's health with since when it runs, 
 
 Latest warnings and errors shows the newest four warning and error lines of the watcher's log in the last 24 hours, as the Logs tab of Health shows them, with a link to it.
 
+### Inbox
+
+Act on everything that waits for you in one list.
+
+![Inbox: the groups of items that wait for you with their counts, the open owner gates with their task, risk and age, then the pull requests ready to merge and needing you, each by repository with its age and an action.](/img/app/inbox-light.png#gh-light-mode-only)![Inbox: the groups of items that wait for you with their counts, the open owner gates with their task, risk and age, then the pull requests ready to merge and needing you, each by repository with its age and an action.](/img/app/inbox-dark.png#gh-dark-mode-only)
+
+The Inbox lists the problems and waiting items Home counts, grouped as Home groups them; the groups and repositories on the left, each with its count, filter the list, and `j` and `k` move between the rows of the groups. Above them it shows how many proposals wait and the open owner gates. Each gate shows its pull request, head, risk and age with an Approve and a Reject button, which run `cedarloom gate approve|reject`.
+
+![Approving an owner gate: the dialog names the pull request and the full head commit the watcher may then merge.](/img/app/inbox-gate-light.png#gh-light-mode-only)![Approving an owner gate: the dialog names the pull request and the full head commit the watcher may then merge.](/img/app/inbox-gate-dark.png#gh-dark-mode-only)
+
+A critical gate, or one of no known risk, first asks in a dialog that names the pull request and its full head. A refusal of the command shows its reason in the row.
+
 ### Board
 
 Follow every issue from ready to merged across your repositories.
@@ -129,6 +141,14 @@ See where one task spent its time and tokens.
 ![One task opened on its timeline: build, review, a fix after red CI, CI again and merge.](/img/app/task-light.png#gh-light-mode-only)![One task opened on its timeline: build, review, a fix after red CI, CI again and merge.](/img/app/task-dark.png#gh-dark-mode-only)
 
 A task opens its phases with their time and tokens, and links its issue and pull request. Its Scores tab sets each phase's time beside its typical time, the median over the finished tasks of the same repository that spent time in it, and marks a phase that took over twice as long. The time waiting for you shows apart, as your time, not the agents'. Under the phases, a merged task names the phases whose time cost its score points: the score's time part counts from the claim to the merge less the waits for you and for CI, an overlap once, by `waits` of `cedarloom tasks --json`, and the first hour costs nothing. A task of an issue has an Add to bench button, which opens a form before it adds anything. You pick the suite, one that `cedarloom bench list --json` lists or a new name, with `default` first, and its scope: `user`, your suite folder for every repository on this machine, or `project`, `.cedarloom/bench` of the repository the app runs in. Picking a listed suite picks the scope that holds it, the project's when both do, as `cedarloom bench run` takes the project's first. A suite goes by its file's name, which `--suite` takes. The form then shows why the task is a candidate, from `cedarloom bench add --dry-run --json`: the suite file it would go into, its kind and size, its tries and score as `cedarloom bench suggest` ranks it, and the checks that grade a run. A task the suite holds already, or one of another repository, shows the refusal instead. Add runs `cedarloom bench add <owner/repo#n> --suite <name> --scope <scope>` and shows what it printed.
+
+A task's Runs tab lists the steps of its runs in the order they started, from `cedarloom run list` and `cedarloom run show`, then each review verdict with its freshness: verified at the tree it reviewed, stale, or head not read. It reads them again each minute and when a run changes.
+
+![A task's Runs tab: the steps of its runs with their start, end and outcome, then each review verdict with its freshness.](/img/app/task-runs-light.png#gh-light-mode-only)![A task's Runs tab: the steps of its runs with their start, end and outcome, then each review verdict with its freshness.](/img/app/task-runs-dark.png#gh-dark-mode-only)
+
+Its Artifacts tab links the issue and the pull request and lists each file the task's runs recorded, by name, kind, step and size, with an Open button. The dialog shows text as plain text, a PNG or WebP as an image only when its first bytes match its type, and anything else as a download.
+
+![A task's Artifacts tab with a recorded result file open as plain text.](/img/app/task-artifact-light.png#gh-light-mode-only)![A task's Artifacts tab with a recorded result file open as plain text.](/img/app/task-artifact-dark.png#gh-dark-mode-only)
 
 ### Cost
 

@@ -16,10 +16,11 @@
 // or the one candidate named as this script prints it (codex gpt-x high), out of the pick, so the next candidate takes over from a
 // reviewer that could not run while a reviewer on another candidate of that agent keeps it; a reviewer with none left is refused. A
 // candidate whose run ends at its agent's usage limit, as the agent's own error record says (limitOf), is skipped the same way, and the
-// next one runs; one with none left after such skips runs no review and blocks nothing. Prints the path of review.txt, then each
-// reviewer's name, its exit code, and its review (else its output) and errors, each skipped candidate with its reset time, and last
-// one line naming every skipped candidate. Exit 1 when a reviewer exits non-zero, cannot start or, as an agent candidate, ends
-// without a review, other than at its usage limit; exit 2 on a usage error, a round flow.gates refuse, a brief it cannot read, a
+// next one runs; so is one whose agent does not offer its model at that moment (unoffered), that candidate alone. One with none left
+// after such skips runs no review and blocks nothing. Prints the path of review.txt, then each reviewer's name, its exit code, and its
+// review (else its output) and errors, each skipped candidate with its reason (a limit's reset time), and last one line per reason
+// naming every candidate it skipped. Exit 1 when a reviewer exits non-zero, cannot start or, as an agent candidate, ends without a
+// review, other than at its usage limit or on a model not offered; exit 2 on a usage error, a round flow.gates refuse, a brief it cannot read, a
 // refused config, a failed diff, or a reviewer whose every candidate the sandbox leaves out (config.mts pickReviewer). The reviewers
 // run in the call's process group: stopping the group stops them.
 // verdict appends one reviewer's verdict on the branch to .cedarloom/verdicts.jsonl in the checkout (core/verdict.mts): void with --void
@@ -267,8 +268,10 @@ async function main(): Promise<number> {
   const subagent = (name: string) => console.log(`== ${name}: review agent, run it as a subagent`);
   for (const p of first) if (typeof p === 'string') subagent(p);
   const skipped: string[] = [];
+  const unoffered: string[] = [];
   // Each reviewer prints as it ends, so a call stopped later keeps the reviews already done. One whose candidate ends at its usage
-  // limit goes on with its next candidate, which may be a review agent; with none left it blocks nothing.
+  // limit, or on a model its agent does not offer at that moment, goes on with its next candidate, which may be a review agent; with
+  // none left it blocks nothing.
   const ran = await Promise.all(reviewers.map(async (r, i) => {
     const skip = [...values.skip];
     for (let p = first[i] as Run | string; ;) {
@@ -276,13 +279,21 @@ async function main(): Promise<number> {
       const run = await start(p, folder);
       const provider = p.agent && providerOf(p.agent);
       const limit = provider ? provider.limitOf(run.stdout, Date.now()) : null;
-      if (limit) {
-        console.log(`== ${run.name}: skipped at its usage limit, ${resets(limit.resetsAt)}`);
-        skipped.push(`${run.name} (${resets(limit.resetsAt)})`);
-        skip.push(p.agent as Agent);
+      const gone = !limit && provider?.unoffered?.(run.stdout) === true;
+      if (limit || gone) {
+        if (limit) {
+          console.log(`== ${run.name}: skipped at its usage limit, ${resets(limit.resetsAt)}`);
+          skipped.push(`${run.name} (${resets(limit.resetsAt)})`);
+          skip.push(p.agent as Agent);
+        } else {
+          // Only this candidate: another model of the agent may still run.
+          console.log(`== ${run.name}: skipped, its agent does not offer the model now`);
+          unoffered.push(run.name);
+          skip.push(run.name);
+        }
         try { p = plan(r, agent, config.grades, skip, read, routed); } catch (e) {
           if (!(e instanceof Refused)) throw e;
-          console.log(`== ${run.name}: no candidate left past the usage limits: this reviewer runs no review`);
+          console.log(`== ${run.name}: no candidate left past the skipped ones: this reviewer runs no review`);
           return 0;
         }
         continue;
@@ -303,6 +314,7 @@ async function main(): Promise<number> {
     }
   }));
   if (skipped.length) console.log(`skipped at the usage limit: ${skipped.join('; ')}`);
+  if (unoffered.length) console.log(`skipped as its agent does not offer the model now: ${unoffered.join('; ')}`);
   return ran.every((code) => code === 0) ? 0 : 1;
 }
 
