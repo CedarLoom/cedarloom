@@ -91,7 +91,7 @@ It runs the plugin's watcher script, [`cedarloom.mts`](../../plugins/cedarloom/w
   - `owner.json` (why it labelled each pull request `cl:needs-human`: the line it logged and, for a worker it stopped past its usage cap, that cap's metric; the watcher's removal of the label drops it);
   - `notices.json` (when it noticed each [owner step](scheduled.md#owner-steps), by its kind and pull request or issue, for 90 days);
   - `restarts.json` (the pull request head each of its conflict follow-ups named, whether green then, and when, by pull request, for 90 days: where the [follow-up counts](follow-ups.md#follow-ups) start again);
-  - `no-tries.json` (when a follow-up's worker of each pull request ended within 5 minutes without a result, by job, for 90 days: the attempts the [follow-up counts](follow-ups.md#follow-ups) take back);
+  - `no-tries.json` (each follow-up of a pull request whose worker ended within 5 minutes without a result: its job, the worker's start and its end, kept until all of the pull request's are 90 days old: the attempts the [follow-up counts](follow-ups.md#follow-ups) take back);
   - `pulls.json` (per watched repository its poll time and resolved config, and per open pull request `owner/repo#n` its fields as the repository provider lists them, with `checks` in the provider's neutral check shape and `updatedAt`, written after each poll; `cedarloom todo` reads it while younger than two polls);
   - `run-heads.json` (the head repository of each GitHub Actions run by run id, kept 30 days, shared with `cedarloom todo`);
   - `clean-now` (the request of `cedarloom clean`, which the next poll deletes as it reads it);

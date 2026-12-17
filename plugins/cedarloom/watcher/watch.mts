@@ -42,16 +42,16 @@ const CONFLICT = 'CedarLoom conflict follow-up at';
 const ON_HEAD = (green: boolean, head: string) => `on the ${green ? 'green ' : ''}head ${head}`;
 // Only a conflict follow-up's own first reason: other reasons carry check names, which the pull request's workflows set.
 const NAMED_HEAD = new RegExp(`^${CONFLICT} \\S+ [0-9a-f]{40}: a merge conflict with \\S+ on the (green )?head ([0-9a-f]{40})[.;]`);
-// A head a conflict follow-up of the watcher named, whether green then, whether a worker took it, and when (ISO): its own record
-// (restarts.json), never text on the pull request, which any agent posting with the watcher's login could write.
-export type Restart = { head: string; green: boolean; worker: boolean; at: string };
+// A head a conflict follow-up of the watcher named, whether green then, and when (ISO): its own record (restarts.json), never text on
+// the pull request, which any agent posting with the watcher's login could write.
+export type Restart = { head: string; green: boolean; at: string };
 // How much earlier than its comment a record is dated: GitHub dates the comment, and a clock ahead of it must not leave that comment
 // out of the count. decide dates the comments the same, so the two read alike.
 export const RESTART_SLACK = 5 * 60_000;
 // The head a count comment's body names, or null.
 export function namedHead(body: string): Omit<Restart, 'at'> | null {
   const m = body.match(NAMED_HEAD);
-  return m?.[2] ? { head: m[2], green: !!m[1], worker: body.includes(WORKER) } : null;
+  return m?.[2] ? { head: m[2], green: !!m[1] } : null;
 }
 // A follow-up whose worker ended within this many minutes without a result costs no try: the watcher records it (noTries) and posts
 // NO_TRY for people to read.
@@ -101,6 +101,8 @@ const NO_LABEL = 'At `ownerAsk` bypass it gets no owner label.';
 // after it (and the kind of default, other than left open, in brackets), for a pull request it leaves open, once per head and kind.
 export const BYPASS = 'CedarLoom bypass: took';
 const MORE = `${BYPASS} one more follow-up instead of asking`;
+// The reason of the one more past the conflict workers' cap, with any count: a comment naming more workers marks it taken too.
+const CAP_MORE = / \(\d+ conflict follow-up workers ran /;
 // The why of the one more follow-up a count comment's reasons take (MORE), or null.
 export const moreOf = (body: string) => new RegExp(`${MORE} \\(([^]*)\\)\\. `).exec(body)?.[1] ?? null;
 const OPEN = `${BYPASS} leaving it open instead of asking at`;
@@ -145,13 +147,20 @@ function trustOf(t: Text, { writes, trustedAuthors, reviewBots }: Trust): 'perso
   return trustedAuthors.some((l) => authorLogin(l) === author) || reviewBots.some((l) => authorLogin(l) === author) ? 'listed' : null;
 }
 
+// A follow-up whose worker ended quickly, by the watcher's own record (no-tries.json): from its worker's start to its end (ISO).
+export type NoTry = { from: string; to: string };
 // The follow-up and conflict follow-up count comments: the watcher's own, agent text by a trusted author. Each of the first
-// MAX_NO_TRIES no-try records (noTries: when the watcher saw a follow-up's worker end quickly, its own record, never a NO_TRY comment,
-// which any agent posting with its login could write) takes back the newest count comment by then; each takes back one, so a forged
-// count comment can change which one, never how many.
-function followUps(texts: Text[], trust: Trust, noTries: string[]) {
+// MAX_NO_TRIES no-try records takes back the first count comment not yet taken back between its worker's start (RESTART_SLACK earlier,
+// for a clock ahead of GitHub's) and its end: that worker's own, never one posted after, which may carry a bypass mark. Never a NO_TRY
+// comment, which any agent posting with the watcher's login could write; and each record takes back one, so a forged count comment
+// changes which, never how many.
+function followUps(texts: Text[], trust: Trust, noTries: NoTry[]) {
   const counts = texts.filter((t) => t.kind === 'comment' && trustOf(t, trust) !== null && (COUNT.test(t.body) || t.body.startsWith(`${CONFLICT} `))).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-  const taken = [...noTries].sort().slice(0, MAX_NO_TRIES).map((at) => counts.filter((t) => !(Date.parse(t.at) > Date.parse(at))).at(-1));
+  const taken: Text[] = [];
+  for (const r of [...noTries].sort((a, b) => Date.parse(a.from) - Date.parse(b.from)).slice(0, MAX_NO_TRIES)) {
+    const own = counts.find((t) => !taken.includes(t) && Date.parse(t.at) >= Date.parse(r.from) - RESTART_SLACK && Date.parse(t.at) <= Date.parse(r.to));
+    if (own) taken.push(own);
+  }
   return counts.filter((t) => !taken.includes(t));
 }
 
@@ -491,11 +500,11 @@ export function fixesBots(fix: Record<Risk, boolean>, critical: boolean, issue: 
 // makes a pull request that would merge wait, all but the watcher's own fixes (one by self from redFixes, the branches of the watcher's
 // red fix jobs of the repository), an adopted fix (adoptedRed, by self or a code owner) or one whose head holds the red commit (contains) and whose checks pass every check that fails there (defaultHead.failed); redHeads: the heads the watcher's red fix jobs left; threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed
 // commits and a commit of the pull request has no verified signature; fixBots: whether follow-ups fix the review bots' findings at the
-// pull request's risk class (reviewBots.fix). followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. noTries: the watcher's no-try records (followUps), null where they cannot be read. ownerAsk: the repository's level, strict where not given. The watcher never resolves a
+// pull request's risk class (reviewBots.fix). followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. noTries: the watcher's no-try records (NoTry), null where they cannot be read. ownerAsk: the repository's level, strict where not given. The watcher never resolves a
 // review thread itself. At bypass a pull request without needs-human never gets
 // it here: a safety stop gets one more follow-up, and what would go to the owner after it leaves the pull request open (no merge
 // while it holds), said once per head.
-export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; redHeads: string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; ownerAsk?: OwnerAsk; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null }): Decision {
+export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; redHeads: string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; ownerAsk?: OwnerAsk; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: NoTry[] | null }): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...(c.appBot ? [c.appBot] : []), ...c.trust.trustedAuthors, ...c.codeOwners], c.labels);
   if (skipped) return { action: 'skip', reason: skipped };
   // A review bot's text and threads count only where follow-ups fix its findings (fixBots), asked only once one would count. Where
@@ -541,10 +550,11 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   // Text a session or an earlier follow-up could have seen is answered; an unreadable date leaves no text after the baseline.
   // After a follow-up its comment is the baseline, not the head: text posted while its worker ran is newer than the worker's brief.
   // A conflict follow-up answers no text, so neither its comment nor, once one ran after the session, the head (maybe its push, which
-  // can come before its comment when that post is retried) moves the baseline. The watcher's own record of one says so, never a comment,
-  // which would let answered text count again.
+  // can come before its comment when that post is retried) moves the baseline; an unreadable comment date counts as after the session.
+  // A comment counts here, the watcher's or not: it can only make more text count, and a follow-up for it counts toward the stop, while
+  // a lost or late record would let the merge pass text no follow-up saw.
   const session = c.sessionEnd ? Date.parse(c.sessionEnd) : -Infinity;
-  const merged = (c.restarts ?? []).some((r) => Date.parse(r.at) > session);
+  const merged = conflicts.some((t) => !(Date.parse(t.at) <= session));
   // After a cap raise (capRaised: the newest worker on the pull request stopped past its usage cap, and the owner's cap differs) the
   // stopped follow-up's count is no baseline: its text goes to the follow-up that goes on. So at bypass after the newest follow-up,
   // which carried trusted text, ran out of time (redo: the commit date of the head it started on, the baseline in place of the head's,
@@ -606,7 +616,7 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const restart = Math.min(...[...named, ...said].filter((g) => heads.has(g.head)).map((g) => g.at), Infinity);
   const moved = reasons.every((r) => r.startsWith('CI red') || conflict.includes(r));
   // Restarts that cannot be read (null) start no count again.
-  const fresh = <T extends { at: string }>(list: T[]) => (moved && newest !== undefined && c.restarts !== null ? list.filter((t) => !(Date.parse(t.at) < restart)) : list);
+  const fresh = (list: Text[]) => (moved && newest !== undefined && c.restarts !== null ? list.filter((t) => !(Date.parse(t.at) < restart)) : list);
   if (reasons.length > conflict.length && !asking) {
     // The last counted follow-up's worker changed nothing: it left the head, or the last two workers' heads fail the checks both
     // started on. New trusted text (a change request, a reply to a question) and a cap the owner set again go on; so does a head that
@@ -643,15 +653,13 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
     const all = conflicts.filter((t) => t.body.includes(WORKER));
     const workers = (all.length >= FLOW.conflictFollowUps ? fresh(all) : all).length;
     const capped = workers >= FLOW.conflictFollowUps;
-    // The cap's one more needs the watcher's own records of the workers, or the per-base one more not yet taken: a comment that only
-    // says a worker is on it cannot trade a spent one more for the unspent other.
-    const ran = (c.restarts ?? []).filter((r) => r.worker);
-    const recorded = (ran.length >= FLOW.conflictFollowUps ? fresh(ran) : ran).length >= FLOW.conflictFollowUps;
     const why = capped ? `${workers} conflict follow-up workers ran and still ${conflict[0]}` : `a conflict follow-up ran at ${at} and still ${conflict[0]}`;
     const on = conflict.map((r) => `${r} ${ON_HEAD(green, pr.headRefOid)}`);
     if (!here && !capped) return c.paused ? paused : { action: 'follow-up', conflict: at, reasons: on, failed: [], texts: [] };
-    // At bypass one more conflict follow-up past the stop: at this head of the default branch, and once past the cap in all.
-    if (!owner && bypass && (capped ? !all.some((t) => t.body.includes(`${MORE} (${FLOW.conflictFollowUps} conflict follow-up workers ran`)) && (recorded || here === 1) : here === 1)) return c.paused ? paused : { action: 'follow-up', conflict: at, reasons: [...on, `${MORE} (${why})`], failed: [], texts: [] };
+    // At bypass one more conflict follow-up past the stop: at this head of the default branch, and once past the cap in all, while at
+    // most one conflict follow-up ran at this head. So a comment can only take one more away: one that says a worker is on it, reaching
+    // the cap, cannot trade the spent one more at this head for the cap's.
+    if (!owner && bypass && (capped ? !all.some((t) => t.body.includes(`${MORE} (`) && CAP_MORE.test(t.body)) && here <= 1 : here === 1)) return c.paused ? paused : { action: 'follow-up', conflict: at, reasons: [...on, `${MORE} (${why})`], failed: [], texts: [] };
     if (!owner) return bypass ? open(why) : { action: 'needs-human', reason: why, comment: stopComment(why, c.followUps, needsHuman) };
   }
   // The reply's follow-up counts toward the cap too; the label is on already.

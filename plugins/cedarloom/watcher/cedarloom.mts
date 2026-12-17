@@ -712,7 +712,7 @@ export function cycle(memory: Memory) {
         settle(job);
       }
       if (quick) {
-        noTried(job.repo, job.pr, job.job);
+        noTried(job.repo, job.pr, job.job, job.started);
         comment(job.repo, job.pr, NO_TRY);
       }
       const pr = job.pr;
