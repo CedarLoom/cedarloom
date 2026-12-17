@@ -66,6 +66,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['handback', 'o/r#5'], { name: 'handback', task: 'o/r#5', push: false, discard: false, json: false }],
     [['handback', 'o/r#5', '--summary', 'kept the parser', '--push', '--json'], { name: 'handback', task: 'o/r#5', push: true, discard: false, json: true, summary: 'kept the parser' }],
     [['handback', 'o/r#5', '--discard'], { name: 'handback', task: 'o/r#5', push: false, discard: true, json: false }],
+    [['handback', 'o/r#5', '--stage', 'review'], { name: 'handback', task: 'o/r#5', push: false, discard: false, json: false, stage: 'review' }],
     [['ready', 'o/r#5'], { name: 'ready', issue: 'o/r#5' }],
     [['answer', 'o/r#5', 'b'], { name: 'answer', target: 'o/r#5', letter: 'B' }],
     [['answer', 'o/r#5', 'A', 'go ahead'], { name: 'answer', target: 'o/r#5', letter: 'A', text: 'go ahead' }],
@@ -2696,6 +2697,18 @@ test('cli: handback linked worktree: --discard resets a worktree of the watched 
   const out = s.cli('handback', 'o/r#5', '--discard');
   assert.equal(out.status, 0, out.stderr);
   assert.equal(readFileSync(join(s.wt, 'a.txt'), 'utf8'), '1\n');
+});
+
+test('cli: handback stage refused: an unknown --stage exits 2 and releases nothing; a known one is recorded with the release', () => {
+  const s = handedBack();
+  assert.equal(s.cli('handback', 'o/r#5', '--stage', 'ship').status, 2);
+  assert.equal(s.cli('handback', 'o/r#5', '--stage').status, 2);
+  // A job no session provider can continue: build is refused.
+  assert.equal(s.cli('handback', 'o/r#5', '--stage', 'build').status, 1);
+  assert.equal(s.released().length, 0);
+  const out = s.cli('handback', 'o/r#5', '--stage', 'review');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(s.released().map((e) => e.stage), ['review']);
 });
 
 test('cli: handback discard: --discard resets the worktree to the head origin holds, and refuses together with --push', () => {

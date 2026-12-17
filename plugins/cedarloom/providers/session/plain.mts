@@ -1254,14 +1254,15 @@ function regenerate(argv: string[]) {
 const ASIDE = '.before-continue';
 
 // The line a continued run's brief ends with.
-const CONTINUE = 'The previous run stopped at its usage limit; continue from the worktree\'s state.';
+const CONTINUE = 'The previous run stopped before its end; continue from the worktree\'s state.';
 // A continued run's brief: the --brief-file's text (file), else the old job's copy (the file at copy) with CONTINUE added once.
 export function continuedBrief(file: string | undefined, copy: string) {
   const text = file === undefined ? readFileSync(copy, 'utf8') : readBrief(file);
   return file !== undefined || text.trimEnd().endsWith(CONTINUE) ? text : `${text.trimEnd()}\n\n${CONTINUE}\n`;
 }
 
-// A new run of an ended job on another agent, model or effort, after its run stopped at its usage limit or its usage cap: the new job
+// A new run of an ended job on another agent, model or effort, after its run stopped at its usage limit or its usage cap or a take
+// stopped it: the new job
 // takes over the worktree in its slot and the branch as they are, uncommitted edits included, and the old job's folder goes, so no
 // later call reaches the worktree through it. Its brief is the --brief-file's text, else the old job's copy with CONTINUE added. The
 // containers of the old job go first, as a cleanup removes them. A launch that fails leaves the old job as it was; nothing here

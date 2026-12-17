@@ -14,7 +14,7 @@ import { trusts } from '../watcher/precheck.mjs';
 import { issueChange, PLANS } from '../watcher/schedules.mts';
 import { acceptPlan } from '../watcher/plan.mts';
 import { LABELS } from '../core/config.mts';
-import { acquireClaim, appendEvent } from '../core/journal.mts';
+import { acquireClaim, appendEvent, releaseClaim } from '../core/journal.mts';
 import { githubLinks } from '../providers/repository/github.mts';
 import { rateGate } from '../providers/repository/github.mts';
 
@@ -1388,7 +1388,9 @@ test('app bot counts as the owner: decide, red-main fixes, precheck issue trust 
 
 // One cycle on o/r#7, green or red at its head, with a take of it recorded by the gh call that matches at (a shell case pattern): its
 // log, gh calls and session provider calls. origin is the bare repository o/r.git under root, which ssh to GitHub reaches; #7's head holds main's tip.
-function takeFence(color, at) {
+// With handback, job a, whose worker a take stopped, was handed back with its options: a follow-up on #7, or with build a build worker
+// on issue #9, whose take and handback both landed after the last poll.
+function takeFence(color, at, handback) {
   const root = mkdtempSync(join(tmpdir(), 'watcher-fence-'));
   const state = join(root, 'state');
   const configHome = join(root, 'config');
@@ -1424,8 +1426,17 @@ function takeFence(color, at) {
 const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');
 if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: false, limit: false, link: false, account: false })); process.exit(0); }
-console.log(JSON.stringify(args[0] === 'start' ? { job: 'w', worktree: '/w' } : { job: args[1], status: 'running', result: null }));
+console.log(JSON.stringify(args[0] === 'start' || args[0] === 'continue' ? { job: 'w', worktree: '/w' } : { job: args[1], status: args[1] === 'a' ? 'failed' : 'running', result: null }));
 `, { id: `fence-${color}`, provider: 'p', env: { ...process.env, XDG_STATE_HOME: state } });
+  if (handback) {
+    const journalEnv = { ...process.env, XDG_STATE_HOME: state };
+    const build = handback.stage === 'build';
+    const ago = new Date(Date.now() - 3_600_000).toISOString();
+    writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'a', sessionProvider: provider, repo: 'o/r', ...(build ? { issue: 9, branch: 'feat/9-x' } : { pr: 7, followUp: true, branch: 'feat/7-x' }), started: ago, agent: 'claude', worktree: '/w', ...(build ? {} : { takenAt: ago }) }]));
+    const generation = acquireClaim('a.take', { holder: 'owner', taskKeys: [build ? 'o/r#9' : 'o/r#7'], repo: 'o/r', jobId: 'a' }, { env: journalEnv }).generation;
+    appendEvent('a.take', { event: 'claim.taken', generation }, { env: journalEnv });
+    releaseClaim('a.take', { holder: 'owner', reason: 'handback', ...handback }, { env: journalEnv });
+  }
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, merge: true, caps: { progress: false }, flow: { gates: { critical: { review: 0 } } }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone } } } }));
   const take = join(root, 'take.mjs');
   writeFileSync(take, `import { existsSync, writeFileSync } from 'node:fs';
@@ -1496,6 +1507,19 @@ test('watcher: take fences follow-up: a take recorded after the poll queued a fo
   assert.equal(held.taken, true);
   assert.deepEqual(held.provider.filter((c) => c.startsWith('start ')), [], held.log);
   assert.match(held.log, /o\/r#7: skip: taken/);
+});
+
+test('watcher: handback stage: a handback at review starts a review follow-up on a green head, one at merge sends a red head to the owner, and one at build continues the worker, also when no poll saw it taken', () => {
+  const reviewed = takeFence('green', 'never', { stage: 'review' });
+  assert.deepEqual(reviewed.gh.filter((c) => c.startsWith('pr merge')), [], reviewed.log);
+  assert.match(reviewed.log, /o\/r#7: .*no valid verdicts at [0-9a-f]{40}: a full review, review follow-up started/);
+  const merging = takeFence('red', 'never', { stage: 'merge' });
+  assert.deepEqual(merging.provider.filter((c) => c.startsWith('start ')), [], merging.log);
+  assert.match(merging.log, /o\/r#7: needs-human: handed back at merge, it needs a follow-up for CI red: checks/);
+  assert.ok(merging.gh.some((c) => c.includes('issues/7/labels')), merging.gh.join('\n'));
+  const built = takeFence('green', 'never', { stage: 'build' });
+  assert.ok(built.provider.some((c) => c.startsWith('continue a ')), built.log);
+  assert.match(built.log, /worker a continues as w/);
 });
 
 // A watcher state with job a, a follow-up worker on o/r#7 in worktree /w/a, whose session provider reads the worker as running until a
