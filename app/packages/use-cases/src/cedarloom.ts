@@ -558,7 +558,7 @@ const counts = ({ repos, owners }: RepoScope, repo: string): boolean => {
 const reposOf = (rows: readonly { repo: string }[]): string[] => [...new Set(rows.map(({ repo }) => repo))];
 
 /**
- * The tune measures of the window per period for the scope and per job, from `cedarloom measures --json` (0.31.0 or later),
+ * The tune measures of the window per period for the scope and per job, from `cedarloom measures --json`,
  * the task records of the scope that ended with an outcome between the first period's start and the last one's end, and
  * the repositories of the jobs; the first refusal of the three reads.
  */
@@ -831,12 +831,11 @@ export const queueMove = (exec: Exec, { issue, to }: QueueMove): Promise<Opened<
 export const capTask = (exec: Exec, { task, value }: CapChange): Promise<Opened<string>> =>
   printed(exec, 'cedarloom', ['cap', task, String(value)]);
 
-// clone and cloned came with cedarloom 0.39.0; an older list has neither, which counts as no clone.
 const WatchedClone = z.object({
   repo: RepoName,
   paused: z.boolean(),
-  clone: z.string().nullable().optional(),
-  cloned: z.boolean().optional(),
+  clone: z.string(),
+  cloned: z.boolean(),
 });
 export type WatchedClone = z.infer<typeof WatchedClone>;
 const WatchList = z.object({ repos: z.array(WatchedClone) });

@@ -1,9 +1,6 @@
 import { z } from 'zod';
-import { ConfigScope } from './cedarloom.ts';
+import { ConfigLayer, ConfigScope } from './cedarloom.ts';
 import type { Refusal } from './finding.ts';
-
-// The config layer that set a role: default, user, local or project since cedarloom 0.36.0, default, machine, local or committed before.
-const Layer = z.string();
 
 // The agents cedarloom's config schema names.
 const KNOWN_AGENTS = ['claude', 'codex', 'antigravity', 'opencode'] as const;
@@ -72,7 +69,7 @@ const RoleCandidate = z.strictObject({
 });
 
 const ShowCandidate = z.object({ agent: z.string(), model: z.string(), effort: z.string().optional() });
-const ShowRole = z.object({ candidates: z.array(ShowCandidate), layer: Layer });
+const ShowRole = z.object({ candidates: z.array(ShowCandidate), layer: ConfigLayer });
 const ShowRow = z.object({ model: z.string(), effort: z.string().optional() });
 // An opencode grade lists several open-weight models.
 const ShowGrade = z.union([ShowRow, z.array(ShowRow)]);
@@ -85,7 +82,7 @@ export const ConfigShow = z.object({
   models: z.object({
     build: ShowRole,
     light: ShowRole,
-    review: z.array(z.union([ShowRole, z.object({ command: z.string(), layer: Layer })])),
+    review: z.array(z.union([ShowRole, z.object({ command: z.string(), layer: ConfigLayer })])),
     judge: ShowRole.optional(),
     improve: ShowRole.optional(),
     analyze: ShowRole.optional(),
@@ -114,7 +111,7 @@ export const RoleGroup = z.strictObject({
   reviewer: z.int().nonnegative().nullable(),
   candidates: z.array(ShownCandidate),
   command: z.string().nullable(),
-  layer: Layer,
+  layer: ConfigLayer,
 });
 export type RoleGroup = z.infer<typeof RoleGroup>;
 

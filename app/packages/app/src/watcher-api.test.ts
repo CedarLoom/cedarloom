@@ -89,7 +89,8 @@ const IN_APP = {
   [LIST]: JSON.stringify({ repos: [{ repo: 'acme/app', paused: false, merge: true, clone: APP_CLONE, cloned: true }] }),
 };
 // What cedarloom watch list prints for acme/site, and the answer of GET /api/watcher/repos for it.
-const watching = (paused: boolean) => JSON.stringify({ repos: [{ repo: 'acme/site', paused, merge: true }] });
+const watching = (paused: boolean) =>
+  JSON.stringify({ repos: [{ repo: 'acme/site', paused, merge: true, clone: '/nowhere/site', cloned: false }] });
 const watched = (paused: boolean) => ({ repos: [{ repo: 'acme/site', paused, clone: null }], findings: [] });
 const checks = (status: string) => ({ checks: [{ id: 'watcher', status, text: 'watcher running' }] });
 
@@ -144,7 +145,7 @@ describe('the reads that crawl GitHub', () => {
     [
       '/api/watcher/repos',
       'cedarloom watch list --json',
-      '{"repos":[{"repo":"acme/site","paused":false,"merge":true}]}',
+      '{"repos":[{"repo":"acme/site","paused":false,"merge":true,"clone":"/nowhere/site","cloned":false}]}',
       { repos: [{ repo: 'acme/site', paused: false, clone: null }], findings: [] },
     ],
     ['/api/config', 'cedarloom config compare', '{"rows":[]}', { rows: [] }],
@@ -490,13 +491,9 @@ describe('the watcher routes that read gh and check their input', () => {
 
 describe('the watcher reads', () => {
   it('reads the watched repositories with cedarloom watch list and answers whether each is paused', async () => {
-    const listed = { repos: [{ repo: 'acme/site', paused: true, merge: false }] };
-    const { send, ran } = await served({ 'cedarloom watch list --json': JSON.stringify(listed) });
-    expect(await send('GET', '/api/watcher/repos')).toEqual([
-      200,
-      { repos: [{ repo: 'acme/site', paused: true, clone: null }], findings: [] },
-    ]);
-    expect(ran).toEqual(['cedarloom watch list --json']);
+    const { send, ran } = await served({ [LIST]: watching(true) });
+    expect(await send('GET', '/api/watcher/repos')).toEqual([200, watched(true)]);
+    expect(ran).toEqual([LIST]);
   });
 
   it('answers the path of a watched clone only where it is the top of a working tree', async () => {

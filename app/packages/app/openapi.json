@@ -1478,7 +1478,7 @@
                   }
                 },
                 "command": { "type": ["string", "null"] },
-                "layer": { "type": "string" }
+                "layer": { "type": "string", "enum": ["default", "user", "local", "project"] }
               },
               "required": ["role", "reviewer", "candidates", "command", "layer"],
               "additionalProperties": false
@@ -7278,7 +7278,7 @@
                   }
                 },
                 "command": { "type": ["string", "null"] },
-                "layer": { "type": "string" }
+                "layer": { "type": "string", "enum": ["default", "user", "local", "project"] }
               },
               "required": ["role", "reviewer", "candidates", "command", "layer"],
               "additionalProperties": false

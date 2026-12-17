@@ -32,8 +32,6 @@ it('keeps a cloned working tree root, also through a link, and drops every other
         { ...entry, repo: 'acme/docs', clone: docs, cloned: true },
         { ...entry, repo: 'acme/linked', clone: link, cloned: true },
         { ...entry, repo: 'acme/off', clone: docs, cloned: false },
-        { ...entry, repo: 'acme/old', clone: docs },
-        { ...entry, repo: 'acme/none', clone: null, cloned: true },
         { ...entry, repo: 'acme/relative', clone: 'docs', cloned: true },
         { ...entry, repo: 'acme/nested', clone: nested, cloned: true },
         { ...entry, repo: 'acme/plain', clone: plain, cloned: true },

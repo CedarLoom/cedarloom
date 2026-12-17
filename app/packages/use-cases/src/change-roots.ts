@@ -42,7 +42,7 @@ export const changeRoots = (
   rootOfClone: (path: string) => string | null,
 ): ChangeRoot[] =>
   entries.flatMap(({ repo, clone, cloned }) => {
-    if (cloned !== true || clone === null || clone === undefined) return [];
+    if (!cloned) return [];
     const root = rootOfClone(clone);
     return root === null ? [] : [{ repo, root }];
   });

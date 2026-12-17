@@ -4915,7 +4915,8 @@ export interface components {
           effort: string | null;
         }[];
         command: string | null;
-        layer: string;
+        /** @enum {string} */
+        layer: 'default' | 'user' | 'local' | 'project';
       }[];
       verifier: {
         agent: string;
@@ -8071,7 +8072,8 @@ export interface components {
           effort: string | null;
         }[];
         command: string | null;
-        layer: string;
+        /** @enum {string} */
+        layer: 'default' | 'user' | 'local' | 'project';
       }[];
       verifier: {
         agent: string;
