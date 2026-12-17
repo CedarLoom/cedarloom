@@ -398,6 +398,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
 export function countJob(job: Job, jobs: Job[]) {
   if (job.count === undefined || job.pr === undefined) return;
   counted(job.repo, job.pr, job.count);
+  job.counted = job.count;
   delete job.count;
   writeJobs(jobs);
 }

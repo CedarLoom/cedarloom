@@ -533,13 +533,7 @@ test('watch: a follow-up that left the head, or two in a row on the same failed 
   assert.deepEqual(stop(decide(fails('abc', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.')] }))), ['needs-human', 'a follow-up left the head at abc']);
   assert.equal(decide(fails('def', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.')] })).n, 2);
   // The second follow-up's worker ended at once: the watcher's record takes back its own count, not the first, which left the head.
-  assert.deepEqual(stop(decide(fails('abc', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.'), second], noTries: [{ from: '2026-12-01T10:29:00Z', to: '2026-12-01T10:33:00Z' }] }))), ['needs-human', 'a follow-up left the head at abc']);
-  // Its own is the first count after its start, not the next follow-up's, posted inside the window by a host clock ahead of GitHub's.
-  const by = (n, head, check, at) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 6 at ${head}: CI red: ${check}. A worker is on it.${AGENT}`, at);
-  const skewed = [by(1, 'def', 'lint', '2026-12-01T10:00:00Z'), by(2, 'xyz', 'test', '2026-12-01T10:30:00Z'), by(3, 'abc', 'test', '2026-12-01T10:32:00Z')];
-  assert.deepEqual(stop(decide(fails('abc', 'test'), ctx({ texts: skewed, followUps: 6, noTries: [{ from: '2026-12-01T10:29:00Z', to: '2026-12-01T10:34:00Z' }] }))), ['needs-human', 'a follow-up left the head at abc']);
-  // A worker whose count is not on the pull request yet takes back none, not the count before its start: both stand.
-  assert.deepEqual(stop(decide(fails('ghi', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.'), second], noTries: [{ from: '2026-12-01T10:01:00Z', to: '2026-12-01T10:04:00Z' }] }))), ['needs-human', 'the same checks failed after two follow-ups in a row']);
+  assert.deepEqual(stop(decide(fails('abc', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.'), second], noTries: ['CedarLoom follow-up 2 of 6 at def: CI red: test. A worker is on it.'] }))), ['needs-human', 'a follow-up left the head at abc']);
   assert.deepEqual(stop(decide(fails('ghi', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.'), second] }))), ['needs-human', 'the same checks failed after two follow-ups in a row']);
   // Two follow-ups on other checks reach the cap, not the stop for the same checks.
   assert.deepEqual(stop(decide(fails('ghi', 'test'), ctx({ texts: [count('CI red: lint. A worker is on it.'), second] }))), ['needs-human', '2 follow-ups ran and still CI red: test']);
@@ -1316,14 +1310,11 @@ test('app bot counts as the owner: decide, red-main fixes, precheck issue trust 
   assert.equal(decide(appPr(red), ctx({ trust: noTrust, appBot: bot, texts: [realCount, realCount2, say(bot, 'NONE', noTryBody, '2026-12-01T10:32:00Z')] })).action, 'needs-human');
   // Nor does self's: only the watcher's own no-try record takes a try back, as any agent posting with its login could write the comment.
   assert.equal(decide(appPr(red), ctx({ trust: noTrust, appBot: bot, texts: [realCount, realCount2, say('me', 'OWNER', noTryBody, '2026-12-01T10:32:00Z')] })).action, 'needs-human');
-  assert.equal(decide(appPr(red), ctx({ trust: noTrust, appBot: bot, texts: [realCount, realCount2], noTries: [{ from: '2026-12-01T10:31:00Z', to: '2026-12-01T10:34:00Z' }] })).action, 'follow-up');
-  // Each record takes back one count, the first its worker's start and end hold: a forged count comment changes which, never how many.
-  const forged3 = say('me', 'OWNER', `CedarLoom follow-up 3 of 2 at ${'3'.repeat(40)}: CI red: checks. A worker is on it.${AGENT}`, '2026-12-01T10:31:30Z');
-  assert.equal(decide(appPr(red), ctx({ trust: noTrust, appBot: bot, texts: [realCount, realCount2, forged3], noTries: [{ from: '2026-12-01T10:31:00Z', to: '2026-12-01T10:34:00Z' }] })).action, 'needs-human');
-  // A count posted within a minute before the worker's end was seen, as the next follow-up's with a host clock ahead of GitHub's, or
-  // before its start, is not that worker's.
-  assert.equal(decide(appPr(red), ctx({ trust: noTrust, appBot: bot, texts: [realCount, realCount2], noTries: [{ from: '2026-12-01T10:30:30Z', to: '2026-12-01T10:31:50Z' }] })).action, 'needs-human');
-  assert.equal(decide(appPr(red), ctx({ trust: noTrust, appBot: bot, texts: [realCount, realCount2], noTries: [{ from: '2026-12-01T10:10:00Z', to: '2026-12-01T10:20:00Z' }] })).action, 'needs-human');
+  const line2 = `CedarLoom follow-up 2 of 2 at ${'2'.repeat(40)}: CI red: checks. A worker is on it.`;
+  assert.equal(decide(appPr(red), ctx({ trust: noTrust, appBot: bot, texts: [realCount, realCount2], noTries: [line2] })).action, 'follow-up');
+  // Each record takes back one count: a forged copy of the record's count comment changes which, never how many.
+  const copy2 = say('me', 'OWNER', `${line2}${AGENT}`, '2026-12-01T10:30:30Z');
+  assert.equal(decide(appPr(red), ctx({ trust: noTrust, appBot: bot, texts: [realCount, copy2, realCount2], noTries: [line2] })).action, 'needs-human');
 
   const conflictPr = appPr({ mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' });
   const conflictHead = 'b'.repeat(40);

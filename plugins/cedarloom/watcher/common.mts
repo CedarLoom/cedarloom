@@ -30,7 +30,7 @@ import { type FableFallback } from './model-pick.mts';
 import { type Metric, type Metrics } from './metrics.mts';
 import { type Event, type WaitCause } from './tasks.mts';
 import { type Run, type Schedules } from './schedules.mts';
-import { type DefaultHead, type Green, headState, isRed, type Pr, type NoTry, type PushOnly, type Restart, RESTART_SLACK, watchable } from './watch.mts';
+import { type DefaultHead, type Green, headState, isRed, type Pr, type PushOnly, type Restart, RESTART_SLACK, watchable } from './watch.mts';
 import { processCwds } from './resources.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
@@ -39,7 +39,7 @@ import { processCwds } from './resources.mts';
 // ready issue a build worker builds; files: a build worker's, the repository's files that issue names (ready.mts filesOf);
 // closesIssue: its pull request's body was checked for a closing reference to issue (closeLine); outcome: its ended event in tasks.jsonl was written; closed: its pull request's closed event
 // was; worktree: its worktree, as its last status named it, for its tokens; temp: its temporary folder, where it runs external
-// reviewers, as its last status named it, for their tokens; started: when the watcher started it (ISO); count: its count comment while not yet posted;
+// reviewers, as its last status named it, for their tokens; started: when the watcher started it (ISO); count: its count comment while not yet posted; counted: once posted;
 // handled: its end was dealt with; asked: its needs-you was posted; waited: its waits (Wait), which its active time leaves out; stopped: `stop` ended it;
 // ended: `stop` found it already not running, keeping its result for the next poll;
 // sessionProvider: the session provider it started in, which status, stop and cleanup use; ready: a build worker's ready label (labels.ready), which marks a
@@ -63,7 +63,7 @@ import { processCwds } from './resources.mts';
 // follow-up past a hard machine threshold (throttleFollowUps) until readings recover. regenerate: a regenerate job's base tip, the
 // generated files it regenerates and the count comment its push posts (startRegenerate); it runs no agent. cancelled: ended by
 // `cedarloom cancel` alone (distinct from `cedarloom stop`, and preserved across concurrent poll writes of jobs.json).
-export type Job = { job: string; sessionProvider: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; left?: string[]; followUp?: boolean; conflict?: boolean; begun?: string; issue?: number; closesIssue?: true; files?: string[]; agent?: Agent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; session?: SessionLink; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run | 'analyze'; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; cancelled?: true; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; prTried?: true; continued?: true; head?: string; requested?: true; version?: string; waitedOut?: true; paused?: true; hours?: number; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string };
+export type Job = { job: string; sessionProvider: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; left?: string[]; followUp?: boolean; conflict?: boolean; begun?: string; issue?: number; closesIssue?: true; files?: string[]; agent?: Agent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; session?: SessionLink; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run | 'analyze'; branch: string; started: string; count?: string; counted?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; cancelled?: true; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; prTried?: true; continued?: true; head?: string; requested?: true; version?: string; waitedOut?: true; paused?: true; hours?: number; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string };
 // limit: the run stopped at its agent's usage limit, with the reset its output named; refused: the agent refused the worker's work, a
 // failed status that ends as a refused start (docs/providers/session.md#command).
 export type Limit = { agent: Agent; resetsAt: string | null };
@@ -113,8 +113,8 @@ export const NOTES = join(DIR, 'notes.json'), HEARTBEAT = join(DIR, 'heartbeat.j
 const OWNED = join(DIR, 'owner.json'), NOTICES = join(DIR, 'notices.json');
 // restarts.json: the heads the watcher's conflict follow-ups named (Restart), by key(repo, n), for 90 days.
 const RESTARTS = join(DIR, 'restarts.json');
-// no-tries.json: each follow-up whose worker ended within QUICK_MINUTES without a result, by key(repo, n): its job, its worker's start
-// (from) and when the watcher saw it end (to); a pull request's records go once all are 90 days old.
+// no-tries.json: each follow-up whose worker ended within QUICK_MINUTES without a result, by key(repo, n): its job, its count comment
+// (count) and when the watcher saw it end (at); a pull request's records go once all are 90 days old.
 const NO_TRIES = join(DIR, 'no-tries.json');
 // pulls.json: per watched repository its poll time and config, and per open pull request (owner/repo#n) its listed fields, its
 // checks in the provider's Check shape and updatedAt, written after each poll; cedarloom todo reads it while younger than two polls.
@@ -469,23 +469,23 @@ export function restarted(repo: string, n: number, named: Omit<Restart, 'at'>) {
     log(`restarts.json not written, ${k} lost a restart record: ${message(e)}`, 'error');
   }
 }
-type NoTried = NoTry & { job: string };
-// The watcher's no-try records of pull request n of repo (decide's followUps); null where no-tries.json cannot be read, so no try is
-// taken back.
-export function noTriesOf(repo: string, n: number): NoTry[] | null {
-  try { return (readJson<Record<string, NoTried[]>>(NO_TRIES, {})[key(repo, n)] ?? []).map(({ from, to }) => ({ from, to })); } catch (e) { log(`no-tries.json not read: ${message(e)}`, 'warn'); return null; }
+type NoTried = { job: string; count: string; at: string };
+// The count comments of pull request n of repo's follow-ups whose worker ended quickly, oldest first (decide's followUps); null where
+// no-tries.json cannot be read, so no try is taken back.
+export function noTriesOf(repo: string, n: number): string[] | null {
+  try { return (readJson<Record<string, NoTried[]>>(NO_TRIES, {})[key(repo, n)] ?? []).map((r) => r.count); } catch (e) { log(`no-tries.json not read: ${message(e)}`, 'warn'); return null; }
 }
-// Records that job, a follow-up of pull request n of repo started at from, ended quickly, once per job. A write that fails throws, so
-// the worker's end is handled again next poll, as its NO_TRY post is: a record lost would let a later one take its place among the
-// first MAX_NO_TRIES. A pull request keeps all its records while one is newer than 90 days, for the same reason.
-export function noTried(repo: string, n: number, job: string, from: string) {
+// Records that job, a follow-up of pull request n of repo with that count comment, ended quickly, once per job. A write that fails
+// throws, so the worker's end is handled again next poll, as its NO_TRY post is: a record lost would let a later one take its place
+// among the first MAX_NO_TRIES. A pull request keeps all its records while one is newer than 90 days, for the same reason.
+export function noTried(repo: string, n: number, job: string, count: string) {
   const k = key(repo, n);
   const since = new Date(Date.now() - 90 * 24 * HOUR).toISOString();
   edited(NO_TRIES, () => {
     const all = readJson<Record<string, NoTried[]>>(NO_TRIES, {});
     if ((all[k] ?? []).some((r) => r.job === job)) return;
-    all[k] = [...(all[k] ?? []), { job, from, to: new Date().toISOString() }];
-    writeJson(NO_TRIES, Object.fromEntries(Object.entries(all).filter(([, list]) => list.some((r) => r.to >= since))));
+    all[k] = [...(all[k] ?? []), { job, count, at: new Date().toISOString() }];
+    writeJson(NO_TRIES, Object.fromEntries(Object.entries(all).filter(([, list]) => list.some((r) => r.at >= since))));
   });
 }
 // A fix worker without a pull request yet counts under its branch, so no follow-up starts beside it once it opens one.
