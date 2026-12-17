@@ -122,6 +122,7 @@ else { process.stderr.write('HTTP 404: Not Found'); process.exit(1); }
     '2026-11-02T09:50:00.000Z info acme/paused-tools#2: not picked: it waits for room under the worker cap, behind acme/paused-tools#1',
     '2026-11-02T09:55:00.000Z info acme/tool ready issues: held: ceiling: ceiling 2; 2 worker jobs running',
     '2026-11-02T09:56:00.000Z info acme/tool#8: follow-up held: load: load 27.0 at or above 18 cores; 1 worker jobs running',
+    '2026-11-02T09:57:00.000Z info acme/tool#9: wait: no valid verdicts at abc1234: a recheck of a.ts, b.ts, review follow-up held: ceiling: ceiling 2; 2 worker jobs running',
     '2026-11-03T09:10:00.000Z info acme/tool#6: not picked: blocked by #4',
     'not a log line',
   ].join('\n'));
@@ -138,7 +139,7 @@ test('report: a merged issue gets its hours from the ready label, its tokens per
     { repo: 'acme/widget', lead: 12, tokens: [{ agent: 'claude', model: 'opus', tokens: 330 }, { agent: 'codex', model: 'gpt-5', tokens: 65 }] },
     { repo: 'acme/tool', lead: null, tokens: null },
   ]);
-  assert.deepEqual(data.held, [{ reason: 'blocked', count: 2 }, { reason: 'machine', count: 1 }, { reason: 'starts after', count: 2 }, { reason: 'usage', count: 2 }, { reason: 'worker cap', count: 2 }]);
+  assert.deepEqual(data.held, [{ reason: 'blocked', count: 2 }, { reason: 'machine', count: 1 }, { reason: 'starts after', count: 2 }, { reason: 'usage', count: 2 }, { reason: 'worker cap', count: 3 }]);
 });
 
 test('report: a ready label time read once is not read from GitHub again, and an unread one is', () => {
