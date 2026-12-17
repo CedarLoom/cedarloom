@@ -46,7 +46,7 @@ const STEP_OUTCOMES = ['ok', 'failed', 'skipped', 'stopped'] as const;
 const VERDICTS = ['pass', 'fail', 'void'] as const;
 const GATE_DECISIONS = ['approved', 'rejected', 'deferred'] as const;
 const PROPOSAL_ORIGINS = ['backlog', 'kaizen', 'maintain'] as const;
-const TASK_KINDS = ['build', 'follow-up', 'conflict', 'fix', 'schedule'] as const;
+const TASK_KINDS = ['build', 'follow-up', 'conflict', 'review', 'fix', 'schedule'] as const;
 const TASK_OUTCOMES = ['closed', 'failed', 'question', 'refused', 'stopped', 'timed out', 'stalled', 'capped', 'limit'] as const;
 const WAIT_CAUSES = ['owner', 'limit', 'unwatched', 'ci'] as const;
 
@@ -130,10 +130,13 @@ export type JournalEventPayload =
       verdict: VerdictValue;
       treeSha: string;
       baseSha: string;
+      headSha?: string | undefined;
       ruleHash: string;
       vendor?: string | undefined;
       findings?: FindingsCount | undefined;
       artifactId?: string | undefined;
+      // The step's run time, where a flow point step ran in the watcher (merge.before).
+      durationMs?: number | undefined;
     }
   | {
       event: 'gate.opened';
@@ -280,11 +283,14 @@ export type VerdictState = {
   verdict: VerdictValue;
   treeSha: string;
   baseSha: string;
+  // The commit the review ran on, which a recheck diffs from.
+  headSha?: string | undefined;
   ruleHash: string;
   recordedAt: string;
   vendor?: string | undefined;
   findings?: FindingsCount | undefined;
   artifactId?: string | undefined;
+  durationMs?: number | undefined;
 };
 
 export type GateState = {
@@ -786,9 +792,11 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       if (typeof raw['verdict'] !== 'string' || !(VERDICTS as readonly string[]).includes(raw['verdict'])) throw new Error('verdict.recorded.verdict is invalid');
       if (typeof raw['treeSha'] !== 'string' || !HASH_HEX.test(raw['treeSha'])) throw new Error('verdict.recorded.treeSha must be 40 or 64 hex');
       if (typeof raw['baseSha'] !== 'string' || !HASH_HEX.test(raw['baseSha'])) throw new Error('verdict.recorded.baseSha must be 40 or 64 hex');
+      if (raw['headSha'] !== undefined && (typeof raw['headSha'] !== 'string' || !HASH_HEX.test(raw['headSha']))) throw new Error('verdict.recorded.headSha must be 40 or 64 hex');
       if (!isNonEmptyString(raw['ruleHash'])) throw new Error('verdict.recorded.ruleHash must be non-empty');
       checkOptionalString(raw, 'vendor', true);
       checkOptionalString(raw, 'artifactId', true);
+      if (raw['durationMs'] !== undefined && !isNonNegInt(raw['durationMs'])) throw new Error('verdict.recorded.durationMs must be a non-negative integer');
       if (raw['findings'] !== undefined) {
         const f = raw['findings'];
         if (!isObject(f) || !isNonNegInt(f['blocking']) || !isNonNegInt(f['important']) || !isNonNegInt(f['minor'])) {
@@ -1075,11 +1083,13 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
         verdict: event.verdict,
         treeSha: event.treeSha,
         baseSha: event.baseSha,
+        ...(event.headSha !== undefined ? { headSha: event.headSha } : {}),
         ruleHash: event.ruleHash,
         recordedAt: event.at,
         ...(event.vendor !== undefined ? { vendor: event.vendor } : {}),
         ...(event.findings !== undefined ? { findings: { ...event.findings } } : {}),
         ...(event.artifactId !== undefined ? { artifactId: event.artifactId } : {}),
+        ...(event.durationMs !== undefined ? { durationMs: event.durationMs } : {}),
       };
       return { ...state, lastSeq: event.seq, verdicts: [...state.verdicts, verdict] };
     }
