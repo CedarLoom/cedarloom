@@ -227,7 +227,9 @@ export class FlowPlanHashMismatchError extends Error {
   }
 }
 
-export const TEMPLATE_ID = /^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
+// The flow templates the plugin ships, as skills/workflow/assets/flows/<name>.flow.json.
+export const BUILTIN_TEMPLATES: readonly string[] = ['builtin/default'];
+const TEMPLATE_ID = /^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 const STEP_ID = /^[a-z][a-z0-9-]{0,63}$/;
 const SINGLE_LINE = /^[^\r\n]+$/;
 const SCRIPT_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate']);

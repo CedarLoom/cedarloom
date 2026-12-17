@@ -1,8 +1,9 @@
 // A flow template compiled for one run (docs/decisions/0013-flow-templates-and-run-journal.md): the config's flow.gates, flow.followUps and
 // flow.points applied to a template's steps for the run's risk class. A step the gates leave out passes its run on: a spec step without
 // gates.spec, a review step at gates.review 0, a securityReview step without gates.securityReview, a fix step at gates.fixRounds 0, and a
-// recheck step at recheck never or without fix rounds. Each transition to such a step goes to that step's approved target, else its ok
-// target; steps no transition reaches then drop. The plan is checked as 0010's dominance rule asks for that risk class.
+// recheck step at recheck never or without fix rounds. Review 0 also leaves out the security review, fix and recheck, as review.mts refuses
+// them. Each transition to such a step goes to that step's approved target, else its ok target; steps no transition reaches then drop.
+// Every kept step must still reach an end, and the plan is checked as 0010's dominance rule asks for that risk class.
 import { type Flow, FLOW, type FlowStep, type FlowTemplate, FlowValidationError, type Gate, effectiveGateFor, planHashOf, type Points, type Risk, verifyWriteDominance } from './flow.mts';
 
 export type FlowPlan = {
@@ -29,7 +30,10 @@ function runs(step: FlowStep, gate: Gate): boolean {
 
 // The plan of template for a run of risk under the config's flow. A template only tightens the config's gates and follow-up cap.
 export function compileFlow(template: FlowTemplate, flow: Flow, risk: Risk): FlowPlan {
-  const gate = effectiveGateFor(template, risk, flow, true);
+  const tightened = effectiveGateFor(template, risk, flow, true);
+  // Routine and elevated fix rounds stay the config's, as looser() in core/flow.mts keeps them from a project layer.
+  const own = risk === 'critical' ? tightened : { ...tightened, fixRounds: flow.gates[risk].fixRounds };
+  const gate: Gate = own.review === 0 ? { ...own, fixRounds: 0, recheck: 'never', securityReview: false } : own;
   const byId = new Map(template.steps.map((s) => [s.id, s]));
   // The step a transition to id lands on: id itself when it runs, else where it passes the run on.
   const landing = (id: string, seen: string[] = []): string => {
@@ -49,6 +53,16 @@ export function compileFlow(template: FlowTemplate, flow: Flow, risk: Risk): Flo
     if (step && step.kind !== 'terminal') for (const to of Object.values(step.transitions)) reached.add(to);
   }
   const steps = kept.filter((s) => reached.has(s.id));
+  const ending = new Set(steps.filter((s) => s.kind === 'terminal').map((s) => s.id));
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const s of steps) if (!ending.has(s.id) && s.kind !== 'terminal' && Object.values(s.transitions).some((to) => ending.has(to))) {
+      ending.add(s.id);
+      grew = true;
+    }
+  }
+  const stuck = steps.filter((s) => !ending.has(s.id)).map((s) => s.id);
+  if (stuck.length > 0) throw new FlowValidationError(`steps ${stuck.join(', ')} cannot reach an end at ${risk}`);
   verifyWriteDominance({ ...template, gates: undefined, followUps: undefined, entry, steps }, { risk, baseFloor: { followUps: flow.followUps, gates: { ...flow.gates, [risk]: gate } } });
   return {
     template: template.id,
