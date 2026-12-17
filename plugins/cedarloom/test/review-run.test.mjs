@@ -18,9 +18,9 @@ const limitFixture = (agent) => fileURLToPath(new URL(`./fixtures/limit/${agent}
 const DENIED = fileURLToPath(new URL('./fixtures/review/antigravity-denied.json', import.meta.url));
 const UNOFFERED = fileURLToPath(new URL('./fixtures/review/antigravity-unoffered.json', import.meta.url));
 const DENIED_LINE = 'jetski: no output produced \u2014 a tool required the "command" permission that headless mode cannot prompt for, so it was auto-denied.';
-// A fake agent CLI: its model list fails, so the config takes model names as they are; at its usage limit it prints the agent's
-// recorded limit output and exits 1; where denied, agy's recorded output without a review, exiting 0; else it answers in the agent's
-// JSON with its arguments and its stdin.
+// A fake agent CLI: its model list prints the listed models, else fails, so the config takes model names as they are; at its usage
+// limit it prints the agent's recorded limit output and exits 1; where its --model is unoffered, agy's recorded refusal of the model;
+// where denied, agy's recorded output without a review, exiting 0; else it answers in the agent's JSON with its arguments and its stdin.
 const fake = (name, limited, answer, denied = false, unoffered = '', listed = []) => `#!${process.execPath}
 const { readFileSync } = require('node:fs');
 const args = process.argv.slice(2);
@@ -34,8 +34,9 @@ console.log(JSON.stringify(${answer}));
 `;
 
 // A repository with one commit on a branch past main, a user config with the given reviewers and a fake codex and agy on PATH, each
-// at its usage limit where limited names it, agy without a review where denied; runs review.mts run main with the brief (a text, or a
-// function of the repository's path that returns it) and the given options, with env last.
+// at its usage limit where limited names it, agy without a review where denied, refusing the unoffered model and listing the listed
+// ones; runs review.mts run main with the brief (a text, or a function of the repository's path that returns it) and the given
+// options, with env last.
 function setup(reviewers, user = {}, limited = [], { denied = false, unoffered = '', listed = [], brief: text = 'Review the README change.\n', env = {} } = {}) {
   const repo = mkdtempSync(join(tmpdir(), 'review-run-repo-'));
   const git = initRepo(repo);
@@ -213,6 +214,15 @@ test('review run unlisted model: a candidate whose model its agent\'s list leave
   assert.match(stdout, /^== antigravity claude-x: exit 0\nantigravity --output-format json --mode plan --model claude-x -p /m);
   assert.doesNotMatch(stdout, /--model gemini-x -p /);
   assert.match(stdout, /^ok$/m);
+});
+
+test('review run unlisted model: an Antigravity session\'s own candidate whose model agy leaves out hands over to its next one', () => {
+  const reviewers = [[{ agent: 'antigravity', model: 'gemini-x' }, { agent: 'antigravity', model: 'claude-x' }]];
+  const { status, stdout, stderr } = review(reviewers, ['--risk', 'routine', '--agent', 'antigravity'], {}, [], { listed: ['claude-x'] });
+  assert.equal(status, 0, stderr);
+  assert.match(stdout, /^== antigravity gemini-x: skipped, its agent does not offer the model now$/m);
+  assert.match(stdout, /^== antigravity claude-x: review agent, run it as a subagent$/m);
+  assert.doesNotMatch(stdout, /^== antigravity gemini-x: review agent/m);
 });
 
 test('review run failure: a reviewer that exits non-zero fails the call, its errors printed', () => {

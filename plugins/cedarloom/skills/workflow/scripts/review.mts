@@ -163,7 +163,7 @@ function refusal(risk: Risk, gate: Gate, round: number, blockingFixed: boolean):
 
 // One reviewer to run: its name, its program's name and arguments, and whether review.txt is its stdin (a candidate, with its agent)
 // or not (a command's run line, which reads the file itself).
-type Run = { name: string; command: string; args: string[]; stdin: boolean; agent?: Agent; model?: string };
+type Run = { name: string; command: string; args: string[]; stdin: boolean; agent?: Agent };
 type Ran = { name: string; code: number | string; stdout: string; stderr: string };
 type Pick = Parameters<typeof pickReviewer>;
 
@@ -188,7 +188,7 @@ function plan(r: Reviewer, agent: Agent, grades: Pick[2], skip: string[], read: 
   const c = pickReviewer({ ...r, candidates: left }, agent, own, read, process.env, routes);
   if (c === undefined && (dropOwn || left.length < r.candidates.length)) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')}: no candidate left past --skip ${skip.join(', ')}: no review ran`);
   if (c === null) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')} ${SANDBOXED_REVIEW}: no review ran`);
-  if (c?.run && c.agent !== agent) return { name: described(c), command: c.run[0] as string, args: c.run.slice(1), stdin: true, agent: c.agent, model: c.model };
+  if (c?.run && c.agent !== agent) return { name: described(c), command: c.run[0] as string, args: c.run.slice(1), stdin: true, agent: c.agent };
   return c ? described(c) : `review agent ${defaultModel(agent)}`;
 }
 
@@ -262,8 +262,31 @@ async function main(): Promise<number> {
   });
   const unknown = values.skip.find((s) => !(AGENTS as readonly string[]).includes(s) && !named.includes(s));
   if (unknown !== undefined) throw new Refused(`--skip ${unknown}: names no agent and no candidate of the ${risk} reviewers\n${USAGE}`);
-  // Every reviewer is planned before anything runs, so a refused one stops the call first.
-  const first = reviewers.map((r) => plan(r, agent, config.grades, values.skip, read, routed));
+  // A candidate on an agent whose list of models changes by itself (one that reads its own refusal of a model, unoffered) and leaves the
+  // candidate's model out is skipped before anything runs, the session agent's own candidates too; an unreadable list skips none.
+  // The lists are read once, here, before the reviewers start.
+  const unoffered: string[] = [];
+  const lists = new Map<Agent, string[] | undefined>();
+  for (const r of reviewers) {
+    if (!('candidates' in r)) continue;
+    for (const c of [...r.candidates, ...gradeRows(r, agent, config.grades, routed)]) {
+      if (!providerOf(c.agent).unoffered) continue;
+      if (!lists.has(c.agent)) lists.set(c.agent, listedModels(c.agent, process.env));
+      const list = lists.get(c.agent);
+      if (list !== undefined && !list.includes(c.model) && !unoffered.includes(described(c))) unoffered.push(described(c));
+    }
+  }
+  for (const name of unoffered) console.log(`== ${name}: skipped, its agent does not offer the model now`);
+  // Every reviewer is planned before anything runs, so a refused one stops the call first; one whose candidates are all skipped as not
+  // offered runs no review.
+  const first = reviewers.map((r) => {
+    try { return plan(r, agent, config.grades, [...values.skip, ...unoffered], read, routed); } catch (e) {
+      if (!(e instanceof Refused) || !unoffered.length) throw e;
+      plan(r, agent, config.grades, values.skip, read, routed);
+      console.log(`== ${'candidates' in r ? r.candidates.map(described).join(' or ') : commandLabel(r)}: no candidate left past the skipped ones: this reviewer runs no review`);
+      return null;
+    }
+  });
   // A new, empty folder below the temp folder, where the watcher counts a worker's reviewer sessions; it stays for them.
   const folder = mkdtempSync(join(tmpdir(), 'cedarloom-review-'));
   writeFileSync(join(folder, 'review.txt'), `${text.trimEnd()}\n\n${diff}`, { flag: 'wx' });
@@ -271,23 +294,19 @@ async function main(): Promise<number> {
   const subagent = (name: string) => console.log(`== ${name}: review agent, run it as a subagent`);
   for (const p of first) if (typeof p === 'string') subagent(p);
   const skipped: string[] = [];
-  const unoffered: string[] = [];
   // Each reviewer prints as it ends, so a call stopped later keeps the reviews already done. One whose candidate ends at its usage
   // limit, or on a model its agent does not offer at that moment, goes on with its next candidate, which may be a review agent; with
   // none left it blocks nothing.
-  // Each agent's list of models, read once and only for a candidate on it; undefined where the agent has none or it cannot be read.
-  const lists = new Map<Agent, string[] | undefined>();
-  const listed = (a: Agent) => { if (!lists.has(a)) lists.set(a, listedModels(a, process.env)); return lists.get(a); };
   const ran = await Promise.all(reviewers.map(async (r, i) => {
-    const skip = [...values.skip];
-    for (let p = first[i] as Run | string; ;) {
-      if (typeof p === 'string') { if (p !== first[i]) subagent(p); return 0; }
-      const list = p.agent && p.model !== undefined ? listed(p.agent) : undefined;
-      const unlisted = list !== undefined && p.model !== undefined && !list.includes(p.model);
-      const run = unlisted ? { name: p.name, code: 0, stdout: '', stderr: '' } : await start(p, folder);
+    const skip = [...values.skip, ...unoffered];
+    const planned = first[i];
+    if (planned === null || planned === undefined) return 0;
+    for (let p = planned; ;) {
+      if (typeof p === 'string') { if (p !== planned) subagent(p); return 0; }
+      const run = await start(p, folder);
       const provider = p.agent && providerOf(p.agent);
-      const limit = !unlisted && provider ? provider.limitOf(run.stdout, Date.now()) : null;
-      const gone = unlisted || (!limit && provider?.unoffered?.(run.stdout) === true);
+      const limit = provider ? provider.limitOf(run.stdout, Date.now()) : null;
+      const gone = !limit && provider?.unoffered?.(run.stdout) === true;
       if (limit || gone) {
         if (limit) {
           console.log(`== ${run.name}: skipped at its usage limit, ${resets(limit.resetsAt)}`);
