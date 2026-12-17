@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { appBotLogin, configuredApp, jobContainers, program, readJob, removeContainers, RESULT, running as workerRuns, startTime } from '../providers/session/plain.mts';
 import { imageRepository } from '../providers/sandbox/devcontainer.mts';
-import { PROVIDERS } from '../providers/session/run.mts';
+import { PROVIDERS, type SessionLink } from '../providers/session/run.mts';
 import type { Kept as Refused } from '../providers/session/salvage.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { parseQuestion, QUESTION } from '../core/question.mts';
@@ -118,6 +118,11 @@ const takenOf = (takes: TakesSnapshot, job: Job, jobs: Job[]): string | null => 
     if (takes.allUnreadable || takes.unreadable.includes(claimRun(job.job))) return job.started;
   }
   return null;
+};
+// A status's session link: an object whose id and open are non-empty strings, else null.
+const linkOf = (session: unknown): SessionLink | null => {
+  const l = session as Partial<SessionLink> | null | undefined;
+  return l && typeof l === 'object' && typeof l.id === 'string' && l.id && typeof l.open === 'string' && l.open ? { id: l.id, open: l.open } : null;
 };
 const jobAt = (job: Job) => `${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}`;
 // Whether job's take is recorded taken, its worker's exit confirmed (stopForTake), by the take runs the poll read.
@@ -490,8 +495,9 @@ export function cycle(memory: Memory) {
       if (takeLanded(job)) continue;
       if (s?.worktree) job.worktree = s.worktree;
       if (typeof s?.temp === 'string' && isAbsolute(s.temp)) job.temp = s.temp;
-      if (s?.session && typeof s.session === 'object' && typeof s.session.id === 'string' && s.session.id && typeof s.session.open === 'string' && s.session.open) {
-        job.session = { id: s.session.id, open: s.session.open };
+      const link = linkOf(s?.session);
+      if (link) {
+        job.session = link;
       } else if (s?.session === null) {
         delete job.session;
       }
@@ -1670,8 +1676,9 @@ function takeCommand(verb: string, target: string) {
   try { s = stopForTake(took.job, took.generation); } catch (e) {
     throw new Error(`${target}: taking, worker ${took.job.job} not stopped: ${message(e)}; the watcher stops it at its next poll`);
   }
-  // The session link the provider reports for a worker with its capability link (`take --open` runs its open command).
-  const session = s?.session ?? took.job.session ?? null;
+  // The session link the provider reports for a worker with its capability link (`take --open` runs its open command): the status's
+  // after the stop, which drops a link the stop closed, else, where the provider no longer knows the job, the last one jobs.json kept.
+  const session = linkOf(s ? s.session : took.job.session);
   return { task: key, job: took.job.job, state: 'taken', worktree: took.job.worktree ?? s?.worktree ?? null, generation: took.generation, session };
 }
 

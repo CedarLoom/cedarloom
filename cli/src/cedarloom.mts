@@ -511,7 +511,8 @@ function take(verb: 'take' | 'release', task: string, json = false, open = false
   else console.log(out.released ? `${task}: released, the watcher goes on with it from its next poll` : `${task}: job ${out.job} taken, its worker stopped; ${at}, yours until \`cedarloom release ${task}\``);
   wake(json);
   if (!open) return;
-  if (!out.session?.open) return console.log(`${task}: no session link from its session provider to open; ${at}`);
+  // Under --json, stdout holds the JSON alone.
+  if (!out.session?.open) return (json ? console.error : console.log)(`${task}: no session link from its session provider to open; ${at}`);
   const opened = run('/bin/sh', ['-c', out.session.open], { stdio: 'inherit' });
   if (opened.status !== 0) throw new Error(`${task}: the session's open command exited ${opened.status}${opened.stderr ? `: ${opened.stderr}` : ''}`);
 }

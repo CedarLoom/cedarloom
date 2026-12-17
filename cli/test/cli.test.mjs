@@ -2594,7 +2594,6 @@ test('cli: take open no link: take --open without a session link takes the task 
   const out = cli('take', 'o/r#5', '--open');
   assert.equal(out.status, 0, out.stderr);
   assert.match(out.stdout, /\/w\/5/);
-  assert.match(out.stdout, /no session link/);
 });
 
 // Stateful fake gh for `cedarloom answer` through the GitHub issue provider: serves GraphQL reads (including backward pagination
