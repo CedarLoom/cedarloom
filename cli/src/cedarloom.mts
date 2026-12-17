@@ -652,7 +652,7 @@ async function update() {
   if (newerWaiting && allAtNpm) {
     // The command is at npm's version, so the app may follow npm's too.
     updateApp(npm, npmGlobalFolder(npm), true);
-    console.log(`v${latest} waits for npm (${PACKAGE} on npm is ${version}); the plugin and the command stay at ${version}`);
+    console.log(`v${latest} waits for npm (${PACKAGE} on npm is ${version}); the plugins and the command stay at ${version}`);
     return;
   }
   // Preflight every target host CLI before changing anything, so a missing program never leaves hosts drifted.
