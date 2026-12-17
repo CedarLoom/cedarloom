@@ -20,31 +20,52 @@ const USAGE = 'usage: node watcher/run-show.mts show <runId> [--json] | list [--
 
 class BadInput extends Error {}
 
-// Whether a verdict of a run holds at the head of its pull request the watcher last saw (pulls.json): given on that head's tree, or
-// carried over a clean merge of the default branch (verdict.mts freshness, as the merge check reads it), in the repository's clone with
-// the refs the watcher's fetch left; null for a run without a pull request, or where pulls.json, the clone or the head cannot be read.
+// Whether a verdict of a run holds at the head of its pull request the watcher last saw (pulls.json), as the merge check's standing
+// reads it (verdict.mts): given on that head's tree and merge base, or carried over a clean merge of the base branch (freshness), in the
+// repository's clone with the refs the watcher's fetch left; null for a run without a pull request, or where pulls.json, the config, the
+// clone or the head cannot be read. Each repository's clone and each pull request's head are read once.
 function currents(): (run: RunState) => (v: VerdictState) => boolean | null {
   let pulls: Record<string, { headRefOid?: unknown; baseRefName?: unknown }> = {};
   try { pulls = (JSON.parse(readFileSync(PULLS, 'utf8')) as { pulls?: typeof pulls }).pulls ?? {}; } catch { /* none read: every head unknown */ }
-  let paths: Map<string, [string, string | undefined]> | undefined;
+  let paths: Map<string, [string, string | undefined]> | null | undefined;
+  const gits = new Map<string, ((...args: string[]) => string) | null>();
+  const heads = new Map<string, ((v: VerdictState) => boolean) | null>();
+  const gitOf = (repo: string) => {
+    if (!gits.has(repo)) {
+      try { paths ??= watchEntries(loader([]).watch); } catch { paths = null; }
+      let git: ((...args: string[]) => string) | null = null;
+      try {
+        const clone = paths && cloneOf(repo, paths.get(repo.toLowerCase())?.[1], false);
+        if (clone) git = hookFreeGit(clone);
+      } catch { /* another origin, or no git */ }
+      gits.set(repo, git);
+    }
+    return gits.get(repo) ?? null;
+  };
+  const headOf = (repo: string, n: number) => {
+    const key = `${repo}#${n}`.toLowerCase();
+    if (!heads.has(key)) {
+      const pr = Object.entries(pulls).find(([k]) => k.toLowerCase() === key)?.[1];
+      const head = pr?.headRefOid, base = pr?.baseRefName, git = gitOf(repo.toLowerCase());
+      let of: ((v: VerdictState) => boolean) | null = null;
+      if (git && typeof head === 'string' && /^([0-9a-f]{40}|[0-9a-f]{64})$/.test(head) && typeof base === 'string') {
+        try {
+          const at = { headSha: head, baseSha: git('merge-base', head, `refs/remotes/origin/${base}`).trim(), treeSha: git('rev-parse', '--verify', `${head}^{tree}`).trim() };
+          // recheckShare 0: a tree that does not carry reads as not current, whatever a recheck would allow.
+          of = (v) => (v.treeSha === at.treeSha && v.baseSha === at.baseSha) || freshness(git, v, at, { recheckShare: 0, sensitive: (files) => files }).result === 'carry';
+        } catch { /* the head or the base not fetched */ }
+      }
+      heads.set(key, of);
+    }
+    return heads.get(key) ?? null;
+  };
   return (run) => {
-    const pr = run.repo === null || run.pr === null ? undefined : Object.entries(pulls).find(([k]) => k.toLowerCase() === `${run.repo}#${run.pr}`.toLowerCase())?.[1];
-    const head = pr?.headRefOid, base = pr?.baseRefName;
-    if (run.repo === null || typeof head !== 'string' || typeof base !== 'string') return () => null;
-    let at: { headSha: string; baseSha: string; treeSha: string }, git: (...args: string[]) => string;
-    try {
-      paths ??= watchEntries(loader([]).watch);
-      const clone = cloneOf(run.repo, paths.get(run.repo.toLowerCase())?.[1], false);
-      if (clone === undefined) return () => null;
-      git = hookFreeGit(clone);
-      at = { headSha: head, baseSha: git('merge-base', head, `refs/remotes/origin/${base}`).trim(), treeSha: git('rev-parse', '--verify', `${head}^{tree}`).trim() };
-    } catch { return () => null; }
-    // recheckShare 0: a tree that does not carry reads as not current, whatever a recheck would allow.
-    return (v) => v.treeSha === at.treeSha || freshness(git, v, at, { recheckShare: 0, sensitive: (files) => files }).result === 'carry';
+    const of = run.repo === null || run.pr === null ? null : headOf(run.repo, run.pr);
+    return of ? (v) => of(v) : () => null;
   };
 }
 // A run's verdicts, each with current (currents).
-const judged = (s: RunState, current: ReturnType<typeof currents>) => { const of = current(s); return s.verdicts.map((v) => ({ ...v, current: of(v) })); };
+const judged = (s: RunState, current: ReturnType<typeof currents>) => { if (!s.verdicts.length) return []; const of = current(s); return s.verdicts.map((v) => ({ ...v, current: of(v) })); };
 
 const ref = (s: Pick<RunState, 'repo' | 'issue' | 'pr' | 'branch'>) => [s.repo, s.issue === null ? null : `issue #${s.issue}`, s.pr === null ? null : `pr #${s.pr}`, s.branch].filter((x) => x !== null).join(', ');
 
@@ -73,7 +94,8 @@ function list(args: string[], out: (line: string) => void): number {
   try { if (flags.length) from = Date.parse(since(flags[1] ?? '')); } catch (e) { throw new BadInput((e as Error).message); }
   const { runs, unreadable } = listRuns();
   // A run folder without run.started is one being made, or one whose start was never written.
-  const current = currents();
+  // Text output names no verdict, so it reads no head.
+  const current = json ? currents() : () => () => null;
   const shown = runs.filter((r) => r.startedAt !== null && (r.status === 'open' || Date.parse(r.endedAt ?? '') >= from)).map((r) => listed(r, current));
   if (json) out(printableJson({ runs: shown, unreadable }));
   else {

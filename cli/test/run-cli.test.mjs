@@ -177,6 +177,11 @@ test('cli run verdict current: a verdict on the head the watcher last saw, or ca
   // main moves on another file, and the head merges it in without a conflict.
   git('checkout', '-q', 'main');
   git('update-ref', 'refs/remotes/origin/main', commit('c.txt', '1\n'));
+  // A head that keeps the reviewed tree on the new base undoes main's move: it is not current.
+  git('checkout', '-q', '-b', 'feat/5-ours', reviewed);
+  git('merge', '-q', '--no-edit', '-s', 'ours', 'main');
+  seen(git('rev-parse', 'HEAD'));
+  assert.deepEqual(current(), [[false], [false]]);
   git('checkout', '-q', 'feat/5-x');
   git('merge', '-q', '--no-edit', 'main');
   seen(git('rev-parse', 'HEAD'));
