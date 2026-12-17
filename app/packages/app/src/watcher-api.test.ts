@@ -264,6 +264,35 @@ describe('a command output of another shape', () => {
   });
 });
 
+describe('findings of a page', () => {
+  it('finding shape classified: a refusal the overview carries as a finding names the side that is too old, or the app where the contract fits', async () => {
+    const overview = readFileSync(new URL('../../use-cases/src/fixtures/overview.json', import.meta.url), 'utf8');
+    const read = async (minor: number) =>
+      (
+        await served({
+          'cedarloom overview --json': overview,
+          'cedarloom list --json': JSON.stringify([{ job: 1 }]),
+          'cedarloom capabilities --json': `{"version": "0.47.0", "contract": {"major": 1, "minor": ${minor}}}`,
+        })
+      ).send('GET', '/api/overview');
+    const [status, old] = await read(0);
+    expect(status).toBe(200);
+    expect(old.findings).toContainEqual({
+      code: 'cli.too-old',
+      severity: 'warning',
+      params: { version: '0.47.0', contract: '1.0', required: '1.2', app: '0.9.0' },
+    });
+    const [, fits] = await read(2);
+    expect(fits.findings).toContainEqual(
+      expect.objectContaining({
+        code: 'command.shape',
+        severity: 'warning',
+        params: expect.objectContaining({ app: '0.9.0' }),
+      }),
+    );
+  });
+});
+
 describe('CLI compatibility routes', () => {
   it('cli compat contract too old: answers 502 with cli.too-old on shape mismatch, reports compat and runs cedarloom update behind CSRF', async () => {
     const { send, post, ran } = await served({

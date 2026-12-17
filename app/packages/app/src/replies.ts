@@ -1,4 +1,4 @@
-import { classifyShapeRefusal, type Code, type Refusal } from '@cedarloom/core';
+import { classifyShapeRefusal, type Code, type Finding, type Refusal } from '@cedarloom/core';
 import type { Opened } from '@cedarloom/use-cases';
 import type { FastifyReply } from 'fastify';
 import type { Kept } from './last-answer.ts';
@@ -30,13 +30,28 @@ const STATUS: Partial<Record<Code, number>> = {
   'setting.size': 409,
 };
 
-/** The replies of the routes over the cedarloom command; a shape refusal is classified by the command's JSON contract. */
+// Whether a value carries findings, as a read that went on past a refusal does.
+const withFindings = (value: unknown): value is { findings: Finding[] } =>
+  typeof value === 'object' && value !== null && Array.isArray((value as { findings?: unknown }).findings);
+
+/**
+ * The replies of the routes over the cedarloom command; a shape refusal, a route's own or one a value carries as a finding, is
+ * classified by the command's JSON contract.
+ */
 export const replies = (version: string) => {
   const named = (refusal: Refusal): Refusal => classifyShapeRefusal(refusal, version);
   const refuse = (reply: FastifyReply, refusal: Refusal): FastifyReply =>
     reply.code(STATUS[refusal.code] ?? 502).send(named(refusal));
+  const namedFindings = <T>(value: T): T =>
+    withFindings(value)
+      ? {
+          ...value,
+          findings: value.findings.map((f) => ({ ...named({ code: f.code, params: f.params }), severity: f.severity })),
+        }
+      : value;
   // The value a read or command gave, or its refusal; a command's value is what it printed.
-  const answer = <T>(reply: FastifyReply, done: Opened<T>) => (done.ok ? done.value : refuse(reply, done.refusal));
+  const answer = <T>(reply: FastifyReply, done: Opened<T>) =>
+    done.ok ? namedFindings(done.value) : refuse(reply, done.refusal);
   const output = (reply: FastifyReply, done: Opened<string>) =>
     done.ok ? { output: done.value } : refuse(reply, done.refusal);
   // An answer from memory carries its age in seconds and, when the read after it failed, that refusal as URI-encoded JSON.
