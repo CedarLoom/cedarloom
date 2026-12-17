@@ -663,23 +663,20 @@ function validateExecutableInput(rawTemplate: unknown, validate?: ValidateFlowOp
     followUps,
     steps: plan.steps,
   };
-  if (validate?.baseFloor !== undefined) {
-    const floorGate = validate.baseFloor.gates[risk];
-    const normalizedFloorGate: Gate = floorGate.review === 0
+  if (validate?.baseFloor !== undefined || validate?.layer === 'project') {
+    const rawFloor = validate?.baseFloor ?? FLOW;
+    const floorGate = rawFloor.gates[risk];
+    const normalizedFloorGate: Gate = floorGate.review === 0 && gate.review === 0
       ? { ...floorGate, fixRounds: 0, recheck: 'never', securityReview: false }
       : floorGate;
     const baseFloor = {
-      followUps: validate.baseFloor.followUps,
-      gates: { ...validate.baseFloor.gates, [risk]: normalizedFloorGate },
+      followUps: rawFloor.followUps,
+      gates: { ...rawFloor.gates, [risk]: normalizedFloorGate },
     };
     return validateFlowTemplate(compiled, { ...validate, risk, baseFloor });
   }
   const layer = validate?.layer ?? (plan.template.startsWith('builtin/') ? 'builtin' : 'user');
-  const baseFloor = {
-    followUps,
-    gates: { ...FLOW.gates, [risk]: gate },
-  };
-  return validateFlowTemplate(compiled, { ...validate, layer, risk, baseFloor });
+  return validateFlowTemplate(compiled, { ...validate, layer, risk });
 }
 
 // Executes a validated flow template or compiled FlowPlan from entry to a terminal step, supporting parallel groups,

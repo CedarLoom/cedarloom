@@ -207,4 +207,17 @@ test('deliver flow: an issue failing the ready check goes back with the refineme
     executeFlow({ ...loosenedPlan, risk: 'critical' }, { validate: { baseFloor: FLOW }, runStep: async () => ({ outcome: 'ok' }) }),
     FlowValidationError,
   );
+  // Project layer without explicit baseFloor enforces FLOW floor; review=0 floor only zeroes when plan.gate.review is also 0.
+  await assert.rejects(
+    executeFlow({ ...loosenedPlan, risk: 'critical', followUps: 10 }, { validate: { layer: 'project' }, runStep: async () => ({ outcome: 'ok' }) }),
+    FlowValidationError,
+  );
+  const critZeroReviewFloor = flowWith({ critical: { review: 0 } });
+  await assert.rejects(
+    executeFlow(
+      { ...loosenedPlan, risk: 'critical', gate: { review: 1, fixRounds: 0, recheck: 'never', spec: true, securityReview: false } },
+      { validate: { layer: 'project', baseFloor: critZeroReviewFloor }, runStep: async () => ({ outcome: 'ok' }) },
+    ),
+    FlowValidationError,
+  );
 });
