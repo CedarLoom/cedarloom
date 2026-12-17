@@ -408,6 +408,8 @@ test('journal: recordArtifact enforces O_NOFOLLOW, regular-file check, 5 MiB cap
   assert.throws(() => recordArtifact(runId, { sourcePath: bigSrc, name: 'big.bin', kind: 'blob' }, { env }));
 
   // Valid regular file copied atomically as 0o400.
+  // An id follows a run id's pattern, as the app's artifact query does: none starts with '.', '_' or '-'.
+  for (const id of ['.a', '_a', '-a']) assert.throws(() => recordArtifact(runId, { sourcePath: regular, name: 'note.txt', kind: 'log', id }, { env }), undefined, id);
   const res1 = recordArtifact(runId, { sourcePath: regular, name: 'note.txt', kind: 'log', id: 'a1' }, { env });
   const expectedSha = createHash('sha256').update('immutable payload\n').digest('hex');
   assert.equal(res1.event.sha256, expectedSha);

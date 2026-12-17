@@ -437,6 +437,8 @@ const isNonNegInt = (v: unknown): v is number => typeof v === 'number' && Number
 const isRisk = (v: unknown): v is Risk => typeof v === 'string' && (RISKS as readonly string[]).includes(v);
 const riskRank = (r: Risk): number => RISKS.indexOf(r);
 const isSafeBasename = (s: unknown): s is string => typeof s === 'string' && SAFE_BASENAME.test(s) && s !== '.' && s !== '..';
+// An artifact's id follows a run id's pattern, which the app's artifact query takes (cli/contract/run-show.schema.json).
+const isArtifactId = (s: unknown): s is string => typeof s === 'string' && RUN_ID.test(s);
 
 // Strict ISO-8601 timestamp check rejecting calendar rollovers (e.g. 2026-02-30) and 24:00:00 rollover.
 export function isValidIsoTimestamp(s: unknown): s is string {
@@ -776,7 +778,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       return raw as JournalEvent;
     }
     case 'artifact.recorded': {
-      if (!isSafeBasename(raw['id'])) throw new Error('artifact.recorded.id must be a safe basename');
+      if (!isArtifactId(raw['id'])) throw new Error('artifact.recorded.id must be a letter or digit, then at most 127 letters, digits, ".", "_" or "-"');
       if (!isSafeBasename(raw['name'])) throw new Error('artifact.recorded.name must be a safe basename');
       if (!isNonEmptyString(raw['kind'])) throw new Error('artifact.recorded.kind must be non-empty');
       if (typeof raw['sha256'] !== 'string' || !SHA256_HEX.test(raw['sha256'])) throw new Error('artifact.recorded.sha256 must be 64 lowercase hex');
@@ -1405,7 +1407,7 @@ export function recordArtifact(
   if (!isSafeBasename(input.name)) throw new Error(`invalid artifact name: ${String(input.name)}`);
   if (!isNonEmptyString(input.kind)) throw new Error('artifact kind must be non-empty');
   const id = input.id ?? `art-${randomUUID().slice(0, 12)}`;
-  if (!isSafeBasename(id)) throw new Error(`invalid artifact id: ${String(id)}`);
+  if (!isArtifactId(id)) throw new Error(`invalid artifact id: ${String(id)}`);
   if (input.step !== undefined && !isNonEmptyString(input.step)) throw new Error('artifact step must be non-empty');
   const at = opts.at ?? new Date().toISOString();
   if (!isValidIsoTimestamp(at)) throw new Error('at must be a valid ISO-8601 timestamp');
