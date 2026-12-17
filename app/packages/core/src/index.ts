@@ -43,11 +43,19 @@ export {
 export {
   ExtensionActionPath,
   ExtensionActionRun,
+  ExtensionApprove,
+  ExtensionCatalog,
+  ExtensionConfirm,
+  ExtensionId,
+  ExtensionInstallApproved,
+  ExtensionInstallUrl,
   ExtensionList,
+  ExtensionPath,
   ExtensionSettingPath,
   ExtensionSettingSet,
   ExtensionViewData,
   ExtensionViewPath,
+  isExtensionGitUrl,
   VIEW_DATA,
 } from './extensions.ts';
 export {

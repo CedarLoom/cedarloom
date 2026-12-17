@@ -246,6 +246,23 @@
       ["command"],
       ", which is also the name of one of its actions, so the view does not run: cedarloom ext run could take it for the action. The extension must name them apart."
     ],
+    "extension.catalog-unknown": [
+      "The catalog lists no extension ",
+      ["id"],
+      ". Run cedarloom ext list --catalog to see the catalog."
+    ],
+    "extension.commit-changed": [
+      "The installed commit of extension ",
+      ["id"],
+      " changed before approval. Reload and review it before approving."
+    ],
+    "extension.confirm-id": [
+      "The extension ",
+      ["id"],
+      " is not a catalog match, so confirming it requires typing ",
+      ["id"],
+      "."
+    ],
     "extension.data": [
       "The view ",
       ["view"],
@@ -257,6 +274,27 @@
       ["kind"],
       " view cannot show, so nothing of it is shown."
     ],
+    "extension.id-mismatch": [
+      "The repository at that URL declared extension ",
+      ["actual"],
+      ", not ",
+      ["expected"],
+      ", so it was removed without approval."
+    ],
+    "extension.id-mismatch-kept": [
+      "The repository at that URL declared extension ",
+      ["actual"],
+      ", not ",
+      ["expected"],
+      ", and automatic removal failed for ",
+      ["kept"],
+      ". Remove it with cedarloom ext remove."
+    ],
+    "extension.installed": [
+      "The extension ",
+      ["id"],
+      " is already installed. Remove or update it from Installed first."
+    ],
     "extension.kind": [
       "The view ",
       ["view"],
@@ -265,6 +303,11 @@
       " has the kind ",
       ["kind"],
       ", which this app does not draw. It draws table, list, stat and chart."
+    ],
+    "extension.not-installed": [
+      "No extension ",
+      ["id"],
+      " is installed. Run cedarloom ext list to see installed extensions."
     ],
     "extension.setting-unknown": [
       "No installed extension ",

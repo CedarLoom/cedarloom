@@ -52,8 +52,15 @@ export const MESSAGE_IDS = [
   'config.scope',
   'extension.action-unknown',
   'extension.ambiguous',
+  'extension.catalog-unknown',
+  'extension.commit-changed',
+  'extension.confirm-id',
   'extension.data',
+  'extension.id-mismatch',
+  'extension.id-mismatch-kept',
+  'extension.installed',
   'extension.kind',
+  'extension.not-installed',
   'extension.setting-unknown',
   'extension.unapproved',
   'extension.unknown',
@@ -150,8 +157,15 @@ export interface MessagePlaceholders {
   'config.scope': 'key' | 'layer' | 'reason' | 'scope';
   'extension.action-unknown': 'action' | 'id';
   'extension.ambiguous': 'command' | 'id' | 'view';
+  'extension.catalog-unknown': 'id';
+  'extension.commit-changed': 'id';
+  'extension.confirm-id': 'id';
   'extension.data': 'field' | 'id' | 'kind' | 'view';
+  'extension.id-mismatch': 'actual' | 'expected';
+  'extension.id-mismatch-kept': 'actual' | 'expected' | 'kept';
+  'extension.installed': 'id';
   'extension.kind': 'id' | 'kind' | 'view';
+  'extension.not-installed': 'id';
   'extension.setting-unknown': 'id' | 'setting';
   'extension.unapproved': 'id';
   'extension.unknown': 'id' | 'view';

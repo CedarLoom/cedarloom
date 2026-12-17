@@ -44,6 +44,7 @@ const answers = {
   'queue move': () => `1. ${args[2]}\n`,
   'bench list --json': () => recorded('bench-list.json'),
   'ext list --json': () => recorded('ext-list.json'),
+  'ext list --catalog --json': () => recorded('ext-catalog.json'),
   status: () => 'watcher: running, process 4\n',
   'logs -n 20': () => 'polled acme/site\n',
   list: () => 'no workers\n',
@@ -83,6 +84,13 @@ const scoreTask = () => {
 const extRun = () => recorded(`ext-run-${args[3]}.json`);
 const isExtRun = args[0] === 'ext' && args[1] === 'run' && args[2] === 'cswap' && args[4] === '--json';
 const isExtSet = args[0] === 'ext' && args[1] === 'set' && args[2] === 'cswap' && args.length === 5;
+const isExtAdd = args[0] === 'ext' && args[1] === 'add' && args.length === 3;
+const isExtApprove =
+  args[0] === 'ext' &&
+  args[1] === 'approve' &&
+  ((args.length === 4 && args[3] === '--yes') || (args.length === 5 && args[3] === '--confirm' && args[4] === args[2]));
+const isExtUpdate = args[0] === 'ext' && args[1] === 'update' && args.length === 3;
+const isExtRemove = args[0] === 'ext' && args[1] === 'remove' && args.length === 3;
 // config set --scope <scope> <key> <value>: written, whatever the key, scope and value; watch.logDays 0 is refused, as
 // cedarloom's loader refuses it.
 const configSet = () => {
@@ -99,6 +107,10 @@ const answer =
   (isConfigSet ? configSet : undefined) ??
   (isExtRun ? extRun : undefined) ??
   (isExtSet ? () => `cswap: ${args[3]} set\n` : undefined) ??
+  (isExtAdd ? () => `${args[2]}: added\n` : undefined) ??
+  (isExtApprove ? () => `Approved ${args[2]}.\n` : undefined) ??
+  (isExtUpdate ? () => `${args[2]}: updated\n` : undefined) ??
+  (isExtRemove ? () => `Removed ${args[2]}.\n` : undefined) ??
   (args[0] === 'measures' ? measures[unscoped.join(' ')] : undefined) ??
   (args[0] === 'scores' && args[1] === '--json' && args[2] === '--since' && unscoped.length === 0
     ? answers['scores --json']

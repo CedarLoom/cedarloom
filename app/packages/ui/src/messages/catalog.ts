@@ -301,6 +301,31 @@ export const MESSAGE_IDS = [
   'ui.palette.shortcut',
   'ui.palette.title',
   'ui.palette.trigger',
+  'ui.plugins.approve',
+  'ui.plugins.approved.empty',
+  'ui.plugins.approved.lead',
+  'ui.plugins.confirm.button',
+  'ui.plugins.confirm.label',
+  'ui.plugins.confirm.prompt',
+  'ui.plugins.confirm.type-id',
+  'ui.plugins.done',
+  'ui.plugins.install',
+  'ui.plugins.installed-badge',
+  'ui.plugins.installed.empty',
+  'ui.plugins.installed.lead',
+  'ui.plugins.remove',
+  'ui.plugins.tab',
+  'ui.plugins.update',
+  'ui.plugins.url.id.hint',
+  'ui.plugins.url.id.invalid',
+  'ui.plugins.url.id.label',
+  'ui.plugins.url.install',
+  'ui.plugins.url.preview.empty',
+  'ui.plugins.url.repo.hint',
+  'ui.plugins.url.repo.invalid',
+  'ui.plugins.url.repo.label',
+  'ui.plugins.url.warning',
+  'ui.plugins.url.warning.label',
   'ui.priority',
   'ui.queue.all',
   'ui.queue.empty',
@@ -767,6 +792,31 @@ export interface MessagePlaceholders {
   'ui.palette.shortcut': 'os';
   'ui.palette.title': never;
   'ui.palette.trigger': never;
+  'ui.plugins.approve': never;
+  'ui.plugins.approved.empty': never;
+  'ui.plugins.approved.lead': never;
+  'ui.plugins.confirm.button': 'action';
+  'ui.plugins.confirm.label': 'action' | 'id';
+  'ui.plugins.confirm.prompt': 'action' | 'id';
+  'ui.plugins.confirm.type-id': 'id';
+  'ui.plugins.done': 'action' | 'id';
+  'ui.plugins.install': never;
+  'ui.plugins.installed-badge': never;
+  'ui.plugins.installed.empty': never;
+  'ui.plugins.installed.lead': never;
+  'ui.plugins.remove': never;
+  'ui.plugins.tab': 'tab';
+  'ui.plugins.update': never;
+  'ui.plugins.url.id.hint': never;
+  'ui.plugins.url.id.invalid': never;
+  'ui.plugins.url.id.label': never;
+  'ui.plugins.url.install': never;
+  'ui.plugins.url.preview.empty': never;
+  'ui.plugins.url.repo.hint': never;
+  'ui.plugins.url.repo.invalid': never;
+  'ui.plugins.url.repo.label': never;
+  'ui.plugins.url.warning': never;
+  'ui.plugins.url.warning.label': never;
   'ui.priority': 'priority';
   'ui.queue.all': 'filter';
   'ui.queue.empty': never;

@@ -41,7 +41,13 @@ import {
   ChoicesMade,
   ConfigBypass,
   type ExtensionActionPath,
+  type ExtensionApprove,
+  ExtensionCatalog,
+  ExtensionId,
+  type ExtensionInstallApproved,
+  type ExtensionInstallUrl,
   ExtensionList,
+  type ExtensionPath,
   type ExtensionSettingPath,
   type ExtensionSettingSet,
   ExtensionViewData,
@@ -999,6 +1005,10 @@ export const benchCandidate = async (exec: Exec, add: BenchAdd): Promise<Opened<
 export const extensionList = (exec: Exec): Promise<Opened<ExtensionList>> =>
   whole(exec, 'cedarloom', ['ext', 'list', '--json'], ExtensionList);
 
+/** Each extension in the catalog, from `cedarloom ext list --catalog --json`. */
+export const extensionCatalog = (exec: Exec): Promise<Opened<ExtensionCatalog>> =>
+  whole(exec, 'cedarloom', ['ext', 'list', '--catalog', '--json'], ExtensionCatalog);
+
 // The entry `entry` picks from the extension `id` names, where it is approved at its pinned commit; refused with `unknown`
 // where the extension or the entry is not in the list, and as unapproved before anything of it runs.
 const approvedEntry = <T>(
@@ -1085,3 +1095,143 @@ export const extensionSettingSet = async (
   const set = await printed(exec, 'cedarloom', ['ext', 'set', id, setting, JSON.stringify(value)]);
   return set.ok ? extensionList(exec) : set;
 };
+
+/**
+ * Installs a catalog extension through `cedarloom ext add <id>` and approves it with `cedarloom ext approve <id> --yes`
+ * after confirming the installed commit matches the catalog, returning the updated extension list.
+ */
+export const extensionInstallApproved = async (
+  exec: Exec,
+  { id }: ExtensionInstallApproved,
+): Promise<Opened<ExtensionList>> => {
+  const catalog = await extensionCatalog(exec);
+  if (!catalog.ok) return catalog;
+  if (!catalog.value.some((entry) => entry.id === id)) {
+    return { ok: false, refusal: { code: 'extension.catalog-unknown', params: { id } } };
+  }
+  const current = await extensionList(exec);
+  if (!current.ok) return current;
+  if (current.value.some((one) => one.id === id)) {
+    return { ok: false, refusal: { code: 'extension.installed', params: { id } } };
+  }
+  const added = await printed(exec, 'cedarloom', ['ext', 'add', id]);
+  if (!added.ok) return added;
+  const afterAdd = await extensionList(exec);
+  if (!afterAdd.ok) return afterAdd;
+  const installed = afterAdd.value.find((one) => one.id === id);
+  if (installed?.catalog !== 'match') {
+    return { ok: false, refusal: { code: 'extension.confirm-id', params: { id } } };
+  }
+  const approved = await printed(exec, 'cedarloom', ['ext', 'approve', id, '--yes']);
+  return approved.ok ? extensionList(exec) : approved;
+};
+
+const addedIdFromOutput = (stdout: string): string | null => {
+  const token = stdout.trim().split(/\s+/, 1)[0];
+  if (token === undefined) return null;
+  const parsed = ExtensionId.safeParse(token);
+  return parsed.success ? parsed.data : null;
+};
+
+// Identifies ONLY the single extension created by this `ext add <url>` call, leaving any unrelated concurrent addition alone.
+const ownCreatedEntry = (
+  created: ExtensionList,
+  addedStdout: string,
+  url: string,
+): ExtensionList[number] | undefined => {
+  const fromUrl = created.filter((one) => one.source === url);
+  if (fromUrl.length === 1) return fromUrl[0];
+  const printedId = addedIdFromOutput(addedStdout);
+  if (printedId !== null) {
+    const byId = created.find((one) => one.id === printedId && (one.source === undefined || one.source === url));
+    if (byId !== undefined) return byId;
+  }
+  return created.length === 1 && created[0]?.source === undefined ? created[0] : undefined;
+};
+
+/**
+ * Installs an extension from a git URL through `cedarloom ext add <url>`, verifies its declared id matches the typed id
+ * (removing only that mismatched addition without touching unrelated installs), and approves it with `--confirm <id>`.
+ */
+export const extensionInstallUrl = async (
+  exec: Exec,
+  { url, id }: ExtensionInstallUrl,
+): Promise<Opened<ExtensionList>> => {
+  const before = await extensionList(exec);
+  if (!before.ok) return before;
+  if (before.value.some((one) => one.id === id)) {
+    return { ok: false, refusal: { code: 'extension.installed', params: { id } } };
+  }
+  const beforeIds = new Set(before.value.map((one) => one.id));
+  const added = await printed(exec, 'cedarloom', ['ext', 'add', url]);
+  if (!added.ok) return added;
+  const after = await extensionList(exec);
+  if (!after.ok) return after;
+  const created = after.value.filter((one) => !beforeIds.has(one.id));
+  const mine = ownCreatedEntry(created, added.value, url);
+  if (mine === undefined) {
+    const actual = created.map((one) => one.id).join(', ') || 'none';
+    return {
+      ok: false,
+      refusal: { code: 'extension.id-mismatch-kept', params: { expected: id, actual, kept: actual } },
+    };
+  }
+  if (mine.id !== id) {
+    const removed = await printed(exec, 'cedarloom', ['ext', 'remove', mine.id]);
+    if (!removed.ok) {
+      return {
+        ok: false,
+        refusal: { code: 'extension.id-mismatch-kept', params: { expected: id, actual: mine.id, kept: mine.id } },
+      };
+    }
+    return { ok: false, refusal: { code: 'extension.id-mismatch', params: { expected: id, actual: mine.id } } };
+  }
+  const approved = await printed(exec, 'cedarloom', ['ext', 'approve', id, '--confirm', id]);
+  return approved.ok ? extensionList(exec) : approved;
+};
+
+/**
+ * Approves an installed extension through `cedarloom ext approve`: verifies the reviewed commit when supplied, accepts
+ * `--yes` for catalog matches, and requires `--confirm <id>` for unlisted or different-commit extensions.
+ */
+export const extensionApprove = async (
+  exec: Exec,
+  { id }: ExtensionPath,
+  { confirm, commit }: ExtensionApprove,
+): Promise<Opened<ExtensionList>> => {
+  const list = await extensionList(exec);
+  if (!list.ok) return list;
+  const found = list.value.find((one) => one.id === id);
+  if (found === undefined) return { ok: false, refusal: { code: 'extension.not-installed', params: { id } } };
+  if (commit !== undefined && found.commit !== commit) {
+    return { ok: false, refusal: { code: 'extension.commit-changed', params: { id } } };
+  }
+  let args: string[];
+  if (found.catalog === 'match' && confirm === true) {
+    args = ['ext', 'approve', id, '--yes'];
+  } else if (confirm === id) {
+    args = ['ext', 'approve', id, '--confirm', id];
+  } else {
+    return { ok: false, refusal: { code: 'extension.confirm-id', params: { id } } };
+  }
+  const approved = await printed(exec, 'cedarloom', args);
+  return approved.ok ? extensionList(exec) : approved;
+};
+
+const extensionMutate = async (exec: Exec, id: string, verb: 'update' | 'remove'): Promise<Opened<ExtensionList>> => {
+  const list = await extensionList(exec);
+  if (!list.ok) return list;
+  if (!list.value.some((one) => one.id === id)) {
+    return { ok: false, refusal: { code: 'extension.not-installed', params: { id } } };
+  }
+  const changed = await printed(exec, 'cedarloom', ['ext', verb, id]);
+  return changed.ok ? extensionList(exec) : changed;
+};
+
+/** Updates an installed extension through `cedarloom ext update <id>` and answers with the updated extension list. */
+export const extensionUpdate = (exec: Exec, { id }: ExtensionPath): Promise<Opened<ExtensionList>> =>
+  extensionMutate(exec, id, 'update');
+
+/** Removes an installed extension through `cedarloom ext remove <id>` and answers with the updated extension list. */
+export const extensionRemove = (exec: Exec, { id }: ExtensionPath): Promise<Opened<ExtensionList>> =>
+  extensionMutate(exec, id, 'remove');

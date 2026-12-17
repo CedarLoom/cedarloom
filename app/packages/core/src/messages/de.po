@@ -276,6 +276,34 @@ msgid "extension.setting-unknown"
 msgstr "Keine installierte Erweiterung {id} hat eine Einstellung {setting}. Führen Sie cedarloom ext list aus, um die Einstellungen zu sehen."
 
 #. js-lingui-explicit-id
+msgid "extension.not-installed"
+msgstr "Es ist keine Erweiterung {id} installiert. Führen Sie cedarloom ext list aus, um installierte Erweiterungen zu sehen."
+
+#. js-lingui-explicit-id
+msgid "extension.catalog-unknown"
+msgstr "Der Katalog nennt keine Erweiterung {id}. Führen Sie cedarloom ext list --catalog aus, um den Katalog zu sehen."
+
+#. js-lingui-explicit-id
+msgid "extension.installed"
+msgstr "Die Erweiterung {id} ist bereits installiert. Entfernen oder aktualisieren Sie sie zuerst unter Installiert."
+
+#. js-lingui-explicit-id
+msgid "extension.confirm-id"
+msgstr "Die Erweiterung {id} stimmt nicht mit dem Katalog überein, daher erfordert die Freigabe die Eingabe von {id}."
+
+#. js-lingui-explicit-id
+msgid "extension.id-mismatch"
+msgstr "Das Repository unter dieser URL gab die Erweiterung {actual} statt {expected} an und wurde ohne Freigabe entfernt."
+
+#. js-lingui-explicit-id
+msgid "extension.id-mismatch-kept"
+msgstr "Das Repository unter dieser URL gab die Erweiterung {actual} statt {expected} an, und das automatische Entfernen schlug für {kept} fehl. Entfernen Sie sie mit cedarloom ext remove."
+
+#. js-lingui-explicit-id
+msgid "extension.commit-changed"
+msgstr "Der installierte Commit der Erweiterung {id} hat sich vor der Freigabe geändert. Laden Sie neu und prüfen Sie ihn vor der Freigabe."
+
+#. js-lingui-explicit-id
 msgid "config.feature"
 msgstr "cedarloom config show nennt kein Feature {key}"
 

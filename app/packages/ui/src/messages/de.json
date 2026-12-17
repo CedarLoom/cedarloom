@@ -1461,6 +1461,113 @@
     "ui.palette.shortcut": [["os", "select", { "mac": ["Cmd+K"], "other": ["Strg+K"] }]],
     "ui.palette.title": ["Befehlspalette"],
     "ui.palette.trigger": ["Befehle"],
+    "ui.plugins.approve": ["Freigeben"],
+    "ui.plugins.approved.empty": ["Der Katalog nennt keine Erweiterungen."],
+    "ui.plugins.approved.lead": [
+      "Katalog-Erweiterungen aus cedarloom ext list --catalog --json, festgelegt auf einen bestimmten Commit."
+    ],
+    "ui.plugins.confirm.button": [
+      [
+        "action",
+        "select",
+        {
+          "install": ["Installieren"],
+          "approve": ["Freigeben"],
+          "update": ["Aktualisieren"],
+          "remove": ["Entfernen"],
+          "other": [["action"]]
+        }
+      ]
+    ],
+    "ui.plugins.confirm.label": [
+      [
+        "action",
+        "select",
+        {
+          "install": ["Installation von ", ["id"], " bestätigen"],
+          "approve": ["Freigabe von ", ["id"], " bestätigen"],
+          "update": ["Aktualisierung von ", ["id"], " bestätigen"],
+          "remove": ["Entfernen von ", ["id"], " bestätigen"],
+          "other": [["action"], " für ", ["id"], " bestätigen"]
+        }
+      ]
+    ],
+    "ui.plugins.confirm.prompt": [
+      [
+        "action",
+        "select",
+        {
+          "install": [
+            ["id"],
+            " aus dem Katalog installieren und freigeben? Der Code der Erweiterung läuft als Sie mit Ihren Dateien und Ihrem Netzwerk."
+          ],
+          "approve": [
+            ["id"],
+            " für den festgelegten Commit freigeben? Der Code der Erweiterung läuft als Sie mit Ihren Dateien und Ihrem Netzwerk."
+          ],
+          "update": [
+            ["id"],
+            " aus dem Quell-Repository aktualisieren? Ein neuer Commit hebt die Freigabe auf, bis sie erneut erteilt wird."
+          ],
+          "remove": [["id"], " aus dem lokalen Erweiterungsspeicher entfernen?"],
+          "other": [["action"], " für ", ["id"], " ausführen?"]
+        }
+      ]
+    ],
+    "ui.plugins.confirm.type-id": ["Geben Sie ", ["id"], " zur Bestätigung ein"],
+    "ui.plugins.done": [
+      [
+        "action",
+        "select",
+        {
+          "install": [["id"], " installiert."],
+          "approve": [["id"], " freigegeben."],
+          "update": [["id"], " aktualisiert."],
+          "remove": [["id"], " entfernt."],
+          "other": [["id"], " aktualisiert."]
+        }
+      ]
+    ],
+    "ui.plugins.install": ["Installieren"],
+    "ui.plugins.installed-badge": ["Installiert"],
+    "ui.plugins.installed.empty": ["Es sind keine Erweiterungen installiert."],
+    "ui.plugins.installed.lead": [
+      "Erweiterungen, die cedarloom ext speichert. Nicht freigegebene Erweiterungen laufen erst nach Freigabe."
+    ],
+    "ui.plugins.remove": ["Entfernen"],
+    "ui.plugins.tab": [
+      [
+        "tab",
+        "select",
+        {
+          "installed": ["Installiert"],
+          "approved": ["Freigegeben"],
+          "url": ["Über URL hinzufügen"],
+          "other": [["tab"]]
+        }
+      ]
+    ],
+    "ui.plugins.update": ["Aktualisieren"],
+    "ui.plugins.url.id.hint": ["Geben Sie vor der Installation die in cedarloom-extension.json angegebene ID ein."],
+    "ui.plugins.url.id.invalid": [
+      "Verwenden Sie 2 bis 64 Kleinbuchstaben, Ziffern und Bindestriche, beginnend mit einem Buchstaben."
+    ],
+    "ui.plugins.url.id.label": ["Erweiterungs-ID"],
+    "ui.plugins.url.install": ["Über URL installieren und freigeben"],
+    "ui.plugins.url.preview.empty": [
+      "Geben Sie eine Git-Repository-URL und Erweiterungs-ID ein, um den CLI-Befehl zu sehen."
+    ],
+    "ui.plugins.url.repo.hint": [
+      "Eine https://-, ssh://-, file://- oder user@host:path-Adresse mit cedarloom-extension.json im Stammordner."
+    ],
+    "ui.plugins.url.repo.invalid": [
+      "Geben Sie eine gültige https://-, ssh://-, file://- oder user@host:path-Git-URL ein."
+    ],
+    "ui.plugins.url.repo.label": ["Git-Repository-URL"],
+    "ui.plugins.url.warning": [
+      "Erweiterungen über eine URL sind ungeprüfter externer Code. Die Installation gibt die Erweiterung sofort frei, sodass der Code der Erweiterung als Sie mit Ihren Dateien und Ihrem Netzwerk läuft. Installieren Sie nur Repositories, die Sie geprüft haben."
+    ],
+    "ui.plugins.url.warning.label": ["Warnung vor ungeprüftem externem Code"],
     "ui.priority": [
       ["priority", "select", { "high": ["Hoch"], "normal": ["Normal"], "low": ["Niedrig"], "other": [["priority"]] }]
     ],
@@ -2182,6 +2289,7 @@
           "health": ["Systemzustand"],
           "kaizen": ["Kaizen"],
           "usage": ["Nutzungsbericht"],
+          "plugins": ["Plugins"],
           "settings": ["Einstellungen"],
           "other": [["view"]]
         }

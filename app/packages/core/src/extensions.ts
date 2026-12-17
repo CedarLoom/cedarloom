@@ -3,8 +3,27 @@ import { JsonValue } from './canonical-json.ts';
 import { SettingSet } from './settings.ts';
 
 // The id and the entry names of cedarloom-extension.json, as `cedarloom ext add` checks them.
-const ExtensionId = z.string().regex(/^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$/);
+export const ExtensionId = z.string().regex(/^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$/);
 const ExtensionName = z.string().regex(/^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$/);
+const ExtensionCommit = z.string().regex(/^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/);
+const HOST_LABEL = '[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?';
+const DOMAIN = `${HOST_LABEL}(?:\\.${HOST_LABEL})*`;
+const IPV6 = '\\[(?:(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}|::1)\\]';
+const PORT = '(?::(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?';
+const HOST_PORT = `(?:${DOMAIN}|${IPV6})${PORT}`;
+const SSH_USER = '[A-Za-z0-9._][A-Za-z0-9._-]*';
+const URL_PATH = '/[A-Za-z0-9._~/%+-]+';
+const SCP_PATH = '[A-Za-z0-9._~/][A-Za-z0-9._~/@+-]*';
+const EXTENSION_GIT_URL = new RegExp(
+  `^(?:https://${HOST_PORT}${URL_PATH}|ssh://(?:${SSH_USER}@)?${HOST_PORT}${URL_PATH}|file://(?:localhost)?${URL_PATH}|${SSH_USER}@${DOMAIN}:${SCP_PATH})$`,
+);
+
+/** Whether a string is a git remote URL accepted by `cedarloom ext add` (`https://`, `ssh://`, `file://`, or `user@host:path`). */
+export const isExtensionGitUrl = (raw: string): boolean => raw.length <= 2048 && EXTENSION_GIT_URL.test(raw);
+
+const ExtensionGitUrl = z.string().max(2048).regex(EXTENSION_GIT_URL);
+
+const ExtensionCatalogStatus = z.enum(['match', 'different-commit', 'unlisted']);
 
 /** A view an extension declares: the command whose output the app draws, by its kind, which the list keeps as given. */
 const ExtensionView = z.object({ name: ExtensionName, kind: z.string(), command: ExtensionName });
@@ -31,13 +50,27 @@ export const ExtensionList = z.array(
   z.object({
     id: ExtensionId,
     version: z.string(),
+    source: z.string().optional(),
+    commit: z.string().optional(),
     approved: z.boolean(),
+    catalog: ExtensionCatalogStatus.optional(),
     views: z.array(ExtensionView),
     actions: z.array(ExtensionAction),
     settings: z.array(ExtensionSetting),
   }),
 );
 export type ExtensionList = z.infer<typeof ExtensionList>;
+
+/** Each extension in the catalog of `cedarloom ext list --catalog --json`. */
+export const ExtensionCatalog = z.array(
+  z.object({
+    id: ExtensionId,
+    repository: z.string().min(1),
+    commit: ExtensionCommit,
+    description: z.string().optional(),
+  }),
+);
+export type ExtensionCatalog = z.infer<typeof ExtensionCatalog>;
 
 const Cell = z.union([z.string(), z.number(), z.boolean(), z.null()]);
 
@@ -98,3 +131,26 @@ export type ExtensionSettingPath = z.infer<typeof ExtensionSettingPath>;
 /** A setting's new value, which `cedarloom ext set` checks against the setting's schema. */
 export const ExtensionSettingSet = SettingSet.pick({ value: true });
 export type ExtensionSettingSet = z.infer<typeof ExtensionSettingSet>;
+
+/** The path of one installed extension. */
+export const ExtensionPath = z.strictObject({ id: ExtensionId });
+export type ExtensionPath = z.infer<typeof ExtensionPath>;
+
+/** Confirmation carried by an extension install from the catalog, update or removal. */
+export const ExtensionConfirm = z.strictObject({ confirm: z.literal(true) });
+export type ExtensionConfirm = z.infer<typeof ExtensionConfirm>;
+
+/** An install of a catalog extension: its id and the confirmation. */
+export const ExtensionInstallApproved = z.strictObject({ id: ExtensionId, confirm: z.literal(true) });
+export type ExtensionInstallApproved = z.infer<typeof ExtensionInstallApproved>;
+
+/** An install from a git URL: the URL and the extension id typed before install. */
+export const ExtensionInstallUrl = z.strictObject({ url: ExtensionGitUrl, id: ExtensionId });
+export type ExtensionInstallUrl = z.infer<typeof ExtensionInstallUrl>;
+
+/** Confirmation for approving an installed extension: true for a catalog match or the extension's id, optionally bound to the reviewed commit. */
+export const ExtensionApprove = z.strictObject({
+  confirm: z.union([z.literal(true), ExtensionId]),
+  commit: ExtensionCommit.optional(),
+});
+export type ExtensionApprove = z.infer<typeof ExtensionApprove>;

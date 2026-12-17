@@ -101,7 +101,7 @@ msgstr "Erneut versuchen"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, changes {Änderungen} steps {Ihre Schritte} board {Board} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} flow {Fluss} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} settings {Einstellungen} other {{view}}}"
+msgstr "{view, select, changes {Änderungen} steps {Ihre Schritte} board {Board} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} flow {Fluss} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} plugins {Plugins} settings {Einstellungen} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -706,6 +706,106 @@ msgstr "{setting} gespeichert."
 #. js-lingui-explicit-id
 msgid "ui.extension.unapproved"
 msgstr "Nicht freigegeben"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.tab"
+msgstr "{tab, select, installed {Installiert} approved {Freigegeben} url {Über URL hinzufügen} other {{tab}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.installed.lead"
+msgstr "Erweiterungen, die cedarloom ext speichert. Nicht freigegebene Erweiterungen laufen erst nach Freigabe."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.installed.empty"
+msgstr "Es sind keine Erweiterungen installiert."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.approved.lead"
+msgstr "Katalog-Erweiterungen aus cedarloom ext list --catalog --json, festgelegt auf einen bestimmten Commit."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.approved.empty"
+msgstr "Der Katalog nennt keine Erweiterungen."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.installed-badge"
+msgstr "Installiert"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.install"
+msgstr "Installieren"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.approve"
+msgstr "Freigeben"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.update"
+msgstr "Aktualisieren"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.remove"
+msgstr "Entfernen"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.confirm.label"
+msgstr "{action, select, install {Installation von {id} bestätigen} approve {Freigabe von {id} bestätigen} update {Aktualisierung von {id} bestätigen} remove {Entfernen von {id} bestätigen} other {{action} für {id} bestätigen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.confirm.prompt"
+msgstr "{action, select, install {{id} aus dem Katalog installieren und freigeben? Der Code der Erweiterung läuft als Sie mit Ihren Dateien und Ihrem Netzwerk.} approve {{id} für den festgelegten Commit freigeben? Der Code der Erweiterung läuft als Sie mit Ihren Dateien und Ihrem Netzwerk.} update {{id} aus dem Quell-Repository aktualisieren? Ein neuer Commit hebt die Freigabe auf, bis sie erneut erteilt wird.} remove {{id} aus dem lokalen Erweiterungsspeicher entfernen?} other {{action} für {id} ausführen?}}"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.confirm.button"
+msgstr "{action, select, install {Installieren} approve {Freigeben} update {Aktualisieren} remove {Entfernen} other {{action}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.confirm.type-id"
+msgstr "Geben Sie {id} zur Bestätigung ein"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.done"
+msgstr "{action, select, install {{id} installiert.} approve {{id} freigegeben.} update {{id} aktualisiert.} remove {{id} entfernt.} other {{id} aktualisiert.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.url.warning.label"
+msgstr "Warnung vor ungeprüftem externem Code"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.url.warning"
+msgstr "Erweiterungen über eine URL sind ungeprüfter externer Code. Die Installation gibt die Erweiterung sofort frei, sodass der Code der Erweiterung als Sie mit Ihren Dateien und Ihrem Netzwerk läuft. Installieren Sie nur Repositories, die Sie geprüft haben."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.url.repo.label"
+msgstr "Git-Repository-URL"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.url.repo.hint"
+msgstr "Eine https://-, ssh://-, file://- oder user@host:path-Adresse mit cedarloom-extension.json im Stammordner."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.url.repo.invalid"
+msgstr "Geben Sie eine gültige https://-, ssh://-, file://- oder user@host:path-Git-URL ein."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.url.id.label"
+msgstr "Erweiterungs-ID"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.url.id.hint"
+msgstr "Geben Sie vor der Installation die in cedarloom-extension.json angegebene ID ein."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.url.id.invalid"
+msgstr "Verwenden Sie 2 bis 64 Kleinbuchstaben, Ziffern und Bindestriche, beginnend mit einem Buchstaben."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.url.preview.empty"
+msgstr "Geben Sie eine Git-Repository-URL und Erweiterungs-ID ein, um den CLI-Befehl zu sehen."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.url.install"
+msgstr "Über URL installieren und freigeben"
 
 #. js-lingui-explicit-id
 msgid "ui.skip"

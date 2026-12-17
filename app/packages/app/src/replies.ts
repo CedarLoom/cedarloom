@@ -16,6 +16,13 @@ const STATUS: Partial<Record<Code, number>> = {
   'extension.unapproved': 409,
   'extension.action-unknown': 404,
   'extension.setting-unknown': 404,
+  'extension.not-installed': 404,
+  'extension.catalog-unknown': 404,
+  'extension.installed': 409,
+  'extension.confirm-id': 409,
+  'extension.id-mismatch': 409,
+  'extension.id-mismatch-kept': 409,
+  'extension.commit-changed': 409,
   'setting.unknown': 409,
   'setting.size': 409,
 };

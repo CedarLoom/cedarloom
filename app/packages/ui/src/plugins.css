@@ -1,0 +1,17 @@
+/* Fixed-height feedback and command preview slots so status updates never shift following rows. */
+.plugins-feedback {
+  min-height: 2.25rem;
+}
+
+.plugins-command-slot {
+  display: flex;
+  align-items: center;
+  min-height: 1.75rem;
+}
+
+.plugins-warning {
+  padding: var(--cl-space-sm-md);
+  border: 1px solid var(--cl-warn-line);
+  border-radius: var(--cl-radius-md);
+  background: var(--cl-warn-fill);
+}

@@ -276,6 +276,34 @@ msgid "extension.setting-unknown"
 msgstr "No installed extension {id} has a setting {setting}. Run cedarloom ext list to see the settings."
 
 #. js-lingui-explicit-id
+msgid "extension.not-installed"
+msgstr "No extension {id} is installed. Run cedarloom ext list to see installed extensions."
+
+#. js-lingui-explicit-id
+msgid "extension.catalog-unknown"
+msgstr "The catalog lists no extension {id}. Run cedarloom ext list --catalog to see the catalog."
+
+#. js-lingui-explicit-id
+msgid "extension.installed"
+msgstr "The extension {id} is already installed. Remove or update it from Installed first."
+
+#. js-lingui-explicit-id
+msgid "extension.confirm-id"
+msgstr "The extension {id} is not a catalog match, so confirming it requires typing {id}."
+
+#. js-lingui-explicit-id
+msgid "extension.id-mismatch"
+msgstr "The repository at that URL declared extension {actual}, not {expected}, so it was removed without approval."
+
+#. js-lingui-explicit-id
+msgid "extension.id-mismatch-kept"
+msgstr "The repository at that URL declared extension {actual}, not {expected}, and automatic removal failed for {kept}. Remove it with cedarloom ext remove."
+
+#. js-lingui-explicit-id
+msgid "extension.commit-changed"
+msgstr "The installed commit of extension {id} changed before approval. Reload and review it before approving."
+
+#. js-lingui-explicit-id
 msgid "config.feature"
 msgstr "cedarloom config show lists no feature {key}"
 

@@ -1384,6 +1384,101 @@
     "ui.palette.shortcut": [["os", "select", { "mac": ["Cmd+K"], "other": ["Ctrl+K"] }]],
     "ui.palette.title": ["Command palette"],
     "ui.palette.trigger": ["Commands"],
+    "ui.plugins.approve": ["Approve"],
+    "ui.plugins.approved.empty": ["The catalog lists no extensions."],
+    "ui.plugins.approved.lead": [
+      "Catalog extensions from cedarloom ext list --catalog --json, pinned to a specific commit."
+    ],
+    "ui.plugins.confirm.button": [
+      [
+        "action",
+        "select",
+        {
+          "install": ["Install"],
+          "approve": ["Approve"],
+          "update": ["Update"],
+          "remove": ["Remove"],
+          "other": [["action"]]
+        }
+      ]
+    ],
+    "ui.plugins.confirm.label": [
+      [
+        "action",
+        "select",
+        {
+          "install": ["Confirm installing ", ["id"]],
+          "approve": ["Confirm approving ", ["id"]],
+          "update": ["Confirm updating ", ["id"]],
+          "remove": ["Confirm removing ", ["id"]],
+          "other": ["Confirm ", ["action"], " for ", ["id"]]
+        }
+      ]
+    ],
+    "ui.plugins.confirm.prompt": [
+      [
+        "action",
+        "select",
+        {
+          "install": [
+            "Install and approve ",
+            ["id"],
+            " from the catalog? Its code runs as you with your files and network."
+          ],
+          "approve": ["Approve ", ["id"], " at its pinned commit? Its code runs as you with your files and network."],
+          "update": [
+            "Update ",
+            ["id"],
+            " from its source repository? A new commit clears approval until approved again."
+          ],
+          "remove": ["Remove ", ["id"], " from the local extension store?"],
+          "other": ["Run ", ["action"], " for ", ["id"], "?"]
+        }
+      ]
+    ],
+    "ui.plugins.confirm.type-id": ["Type ", ["id"], " to confirm"],
+    "ui.plugins.done": [
+      [
+        "action",
+        "select",
+        {
+          "install": ["Installed ", ["id"], "."],
+          "approve": ["Approved ", ["id"], "."],
+          "update": ["Updated ", ["id"], "."],
+          "remove": ["Removed ", ["id"], "."],
+          "other": ["Updated ", ["id"], "."]
+        }
+      ]
+    ],
+    "ui.plugins.install": ["Install"],
+    "ui.plugins.installed-badge": ["Installed"],
+    "ui.plugins.installed.empty": ["No extensions are installed."],
+    "ui.plugins.installed.lead": [
+      "Extensions stored by cedarloom ext. Unapproved extensions do not run until approved."
+    ],
+    "ui.plugins.remove": ["Remove"],
+    "ui.plugins.tab": [
+      [
+        "tab",
+        "select",
+        { "installed": ["Installed"], "approved": ["Approved"], "url": ["Add from URL"], "other": [["tab"]] }
+      ]
+    ],
+    "ui.plugins.update": ["Update"],
+    "ui.plugins.url.id.hint": ["Type the id declared in cedarloom-extension.json before installing."],
+    "ui.plugins.url.id.invalid": ["Use 2 to 64 lower-case letters, digits and hyphens, starting with a letter."],
+    "ui.plugins.url.id.label": ["Extension id"],
+    "ui.plugins.url.install": ["Install and approve from URL"],
+    "ui.plugins.url.preview.empty": ["Enter a git repository URL and extension id to preview the CLI command."],
+    "ui.plugins.url.repo.hint": [
+      "An https://, ssh://, file://, or user@host:path repository with cedarloom-extension.json at its root."
+    ],
+    "ui.plugins.url.repo.invalid": ["Enter a valid https://, ssh://, file://, or user@host:path git URL."],
+    "ui.plugins.url.repo.label": ["Git repository URL"],
+    "ui.plugins.url.warning": [
+      "Extensions installed from a URL are unreviewed outside code. Installing also approves the extension immediately, so its code runs as you with your files and network. Only install repositories you have reviewed."
+    ],
+    "ui.plugins.url.warning.label": ["Unreviewed outside code warning"],
     "ui.priority": [
       ["priority", "select", { "high": ["High"], "normal": ["Normal"], "low": ["Low"], "other": [["priority"]] }]
     ],
@@ -2046,6 +2141,7 @@
           "health": ["Health"],
           "kaizen": ["Kaizen"],
           "usage": ["Usage report"],
+          "plugins": ["Plugins"],
           "settings": ["Settings"],
           "other": [["view"]]
         }

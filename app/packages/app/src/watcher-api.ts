@@ -16,7 +16,13 @@ import {
   CostWindow,
   ExtensionActionPath,
   ExtensionActionRun,
+  ExtensionApprove,
+  ExtensionCatalog,
+  ExtensionConfirm,
+  ExtensionInstallApproved,
+  ExtensionInstallUrl,
   ExtensionList,
+  ExtensionPath,
   ExtensionSettingPath,
   ExtensionSettingSet,
   ExtensionViewData,
@@ -74,8 +80,14 @@ import {
   configCompare,
   costReport,
   extensionAction,
+  extensionApprove,
+  extensionCatalog,
+  extensionInstallApproved,
+  extensionInstallUrl,
   extensionList,
+  extensionRemove,
   extensionSettingSet,
+  extensionUpdate,
   extensionView,
   featureStates,
   featureSwitch,
@@ -179,9 +191,14 @@ const BODIES = {
   choices: ChoicesMade.meta({ id: 'ChoicesMade' }),
   bypass: OwnerAskBypass.meta({ id: 'OwnerAskBypass' }),
   extensions: ExtensionList.meta({ id: 'ExtensionList' }),
+  extensionCatalog: ExtensionCatalog.meta({ id: 'ExtensionCatalog' }),
   extensionView: ExtensionViewData.meta({ id: 'ExtensionViewData' }),
   extensionRun: ExtensionActionRun.meta({ id: 'ExtensionActionRun' }),
   extensionSet: ExtensionSettingSet.meta({ id: 'ExtensionSettingSet' }),
+  extensionInstallApproved: ExtensionInstallApproved.meta({ id: 'ExtensionInstallApproved' }),
+  extensionInstallUrl: ExtensionInstallUrl.meta({ id: 'ExtensionInstallUrl' }),
+  extensionApprove: ExtensionApprove.meta({ id: 'ExtensionApprove' }),
+  extensionConfirm: ExtensionConfirm.meta({ id: 'ExtensionConfirm' }),
 };
 
 // Each watched repository without its clone's path, which stays in the server, and whether Changes can show its changes.
@@ -265,16 +282,69 @@ const settingsRoutes = (app: FastifyInstance, { exec, config, projectHere, versi
   );
 };
 
-// GET /api/extensions: each installed extension with its approval, views, actions and settings. GET
-// /api/extensions/{id}/views/{view}: the data of a view the list names, checked against its kind. POST
-// /api/extensions/{id}/actions/{action}: runs an action the owner confirmed. POST /api/extensions/{id}/settings/{setting}:
-// stores a setting through cedarloom ext set.
-const extensionRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
+type Serialize = <T>(run: () => Promise<T>) => Promise<T>;
+
+const createSerializer = (): Serialize => {
+  let queue: Promise<void> = Promise.resolve();
+  return <T>(run: () => Promise<T>): Promise<T> => {
+    const next = queue.then(run, run);
+    queue = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  };
+};
+
+// Extension catalog and serialized lifecycle mutations: install from catalog or URL, approve, update and remove through cedarloom ext.
+const extensionManageRoutes = (app: FastifyInstance, { exec, version }: Machine, serialize: Serialize): void => {
+  const { answer } = replies(version);
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  routes.get('/api/extensions/catalog', read(BODIES.extensionCatalog), async (_req, reply) =>
+    answer(reply, await extensionCatalog(exec)),
+  );
+  const installApproved = {
+    schema: { body: BODIES.extensionInstallApproved, response: { 200: BODIES.extensions, ...ERRORS } },
+  };
+  routes.post('/api/extensions/install-approved', installApproved, async ({ body }, reply) =>
+    answer(reply, await serialize(() => extensionInstallApproved(exec, body))),
+  );
+  const installUrl = {
+    schema: { body: BODIES.extensionInstallUrl, response: { 200: BODIES.extensions, ...ERRORS } },
+  };
+  routes.post('/api/extensions/install-url', installUrl, async ({ body }, reply) =>
+    answer(reply, await serialize(() => extensionInstallUrl(exec, body))),
+  );
+  const approve = {
+    schema: { params: ExtensionPath, body: BODIES.extensionApprove, response: { 200: BODIES.extensions, ...ERRORS } },
+  };
+  routes.post('/api/extensions/:id/approve', approve, async ({ params, body }, reply) =>
+    answer(reply, await serialize(() => extensionApprove(exec, params, body))),
+  );
+  const mutate = {
+    schema: { params: ExtensionPath, body: BODIES.extensionConfirm, response: { 200: BODIES.extensions, ...ERRORS } },
+  };
+  routes.post('/api/extensions/:id/update', mutate, async ({ params }, reply) =>
+    answer(reply, await serialize(() => extensionUpdate(exec, params))),
+  );
+  routes.post('/api/extensions/:id/remove', mutate, async ({ params }, reply) =>
+    answer(reply, await serialize(() => extensionRemove(exec, params))),
+  );
+};
+
+// GET /api/extensions and /api/extensions/catalog: installed extensions and the approved catalog.
+// POST /api/extensions/install-approved, /install-url, /{id}/approve, /{id}/update, /{id}/remove and /{id}/settings/{setting}:
+// serialized mutations through cedarloom ext. GET /api/extensions/{id}/views/{view} and POST /api/extensions/{id}/actions/{action}:
+// views and confirmed actions of approved extensions.
+const extensionRoutes = (app: FastifyInstance, machine: Machine): void => {
+  const { exec, version } = machine;
   const { answer, output } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
+  const serialize = createSerializer();
   routes.get('/api/extensions', read(BODIES.extensions), async (_req, reply) =>
     answer(reply, await extensionList(exec)),
   );
+  extensionManageRoutes(app, machine, serialize);
   // Only an id and a view the list names reach the command line, as the command that view names.
   const view = { schema: { params: ExtensionViewPath, response: { 200: BODIES.extensionView, ...ERRORS } } };
   routes.get('/api/extensions/:id/views/:view', view, async ({ params }, reply) =>
@@ -296,7 +366,7 @@ const extensionRoutes = (app: FastifyInstance, { exec, version }: Machine): void
     },
   };
   routes.post('/api/extensions/:id/settings/:setting', set, async ({ params, body }, reply) =>
-    answer(reply, await extensionSettingSet(exec, params, body)),
+    answer(reply, await serialize(() => extensionSettingSet(exec, params, body))),
   );
 };
 

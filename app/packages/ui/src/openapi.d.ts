@@ -756,6 +756,350 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/extensions/catalog': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ExtensionCatalog'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/extensions/install-approved': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['ExtensionInstallApprovedInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ExtensionList'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/extensions/install-url': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['ExtensionInstallUrlInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ExtensionList'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/extensions/{id}/approve': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['ExtensionApproveInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ExtensionList'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/extensions/{id}/update': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['ExtensionConfirmInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ExtensionList'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/extensions/{id}/remove': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['ExtensionConfirmInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ExtensionList'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/extensions/{id}/views/{view}': {
     parameters: {
       query?: never;
@@ -3269,8 +3613,15 @@ export interface components {
           | 'config.scope'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
+          | 'extension.catalog-unknown'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.id-mismatch'
+          | 'extension.id-mismatch-kept'
+          | 'extension.installed'
           | 'extension.kind'
+          | 'extension.not-installed'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -3531,8 +3882,15 @@ export interface components {
             | 'config.scope'
             | 'extension.action-unknown'
             | 'extension.ambiguous'
+            | 'extension.catalog-unknown'
+            | 'extension.commit-changed'
+            | 'extension.confirm-id'
             | 'extension.data'
+            | 'extension.id-mismatch'
+            | 'extension.id-mismatch-kept'
+            | 'extension.installed'
             | 'extension.kind'
+            | 'extension.not-installed'
             | 'extension.setting-unknown'
             | 'extension.unapproved'
             | 'extension.unknown'
@@ -3632,8 +3990,15 @@ export interface components {
           | 'config.scope'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
+          | 'extension.catalog-unknown'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.id-mismatch'
+          | 'extension.id-mismatch-kept'
+          | 'extension.installed'
           | 'extension.kind'
+          | 'extension.not-installed'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -3730,8 +4095,15 @@ export interface components {
           | 'config.scope'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
+          | 'extension.catalog-unknown'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.id-mismatch'
+          | 'extension.id-mismatch-kept'
+          | 'extension.installed'
           | 'extension.kind'
+          | 'extension.not-installed'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -3859,8 +4231,15 @@ export interface components {
           | 'config.scope'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
+          | 'extension.catalog-unknown'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.id-mismatch'
+          | 'extension.id-mismatch-kept'
+          | 'extension.installed'
           | 'extension.kind'
+          | 'extension.not-installed'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -3961,8 +4340,15 @@ export interface components {
           | 'config.scope'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
+          | 'extension.catalog-unknown'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.id-mismatch'
+          | 'extension.id-mismatch-kept'
+          | 'extension.installed'
           | 'extension.kind'
+          | 'extension.not-installed'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -4062,8 +4448,15 @@ export interface components {
         | 'config.scope'
         | 'extension.action-unknown'
         | 'extension.ambiguous'
+        | 'extension.catalog-unknown'
+        | 'extension.commit-changed'
+        | 'extension.confirm-id'
         | 'extension.data'
+        | 'extension.id-mismatch'
+        | 'extension.id-mismatch-kept'
+        | 'extension.installed'
         | 'extension.kind'
+        | 'extension.not-installed'
         | 'extension.setting-unknown'
         | 'extension.unapproved'
         | 'extension.unknown'
@@ -4160,8 +4553,15 @@ export interface components {
         | 'config.scope'
         | 'extension.action-unknown'
         | 'extension.ambiguous'
+        | 'extension.catalog-unknown'
+        | 'extension.commit-changed'
+        | 'extension.confirm-id'
         | 'extension.data'
+        | 'extension.id-mismatch'
+        | 'extension.id-mismatch-kept'
+        | 'extension.installed'
         | 'extension.kind'
+        | 'extension.not-installed'
         | 'extension.setting-unknown'
         | 'extension.unapproved'
         | 'extension.unknown'
@@ -4351,8 +4751,15 @@ export interface components {
           | 'config.scope'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
+          | 'extension.catalog-unknown'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.id-mismatch'
+          | 'extension.id-mismatch-kept'
+          | 'extension.installed'
           | 'extension.kind'
+          | 'extension.not-installed'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -4467,8 +4874,15 @@ export interface components {
           | 'config.scope'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
+          | 'extension.catalog-unknown'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.id-mismatch'
+          | 'extension.id-mismatch-kept'
+          | 'extension.installed'
           | 'extension.kind'
+          | 'extension.not-installed'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -4711,8 +5125,15 @@ export interface components {
           | 'config.scope'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
+          | 'extension.catalog-unknown'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.id-mismatch'
+          | 'extension.id-mismatch-kept'
+          | 'extension.installed'
           | 'extension.kind'
+          | 'extension.not-installed'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -4823,8 +5244,15 @@ export interface components {
           | 'config.scope'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
+          | 'extension.catalog-unknown'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.id-mismatch'
+          | 'extension.id-mismatch-kept'
+          | 'extension.installed'
           | 'extension.kind'
+          | 'extension.not-installed'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -5395,8 +5823,15 @@ export interface components {
           | 'config.scope'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
+          | 'extension.catalog-unknown'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.id-mismatch'
+          | 'extension.id-mismatch-kept'
+          | 'extension.installed'
           | 'extension.kind'
+          | 'extension.not-installed'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -5508,8 +5943,15 @@ export interface components {
           | 'config.scope'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
+          | 'extension.catalog-unknown'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.id-mismatch'
+          | 'extension.id-mismatch-kept'
+          | 'extension.installed'
           | 'extension.kind'
+          | 'extension.not-installed'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -5678,8 +6120,15 @@ export interface components {
           | 'config.scope'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
+          | 'extension.catalog-unknown'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.id-mismatch'
+          | 'extension.id-mismatch-kept'
+          | 'extension.installed'
           | 'extension.kind'
+          | 'extension.not-installed'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -6008,7 +6457,11 @@ export interface components {
     ExtensionListInput: {
       id: string;
       version: string;
+      source?: string;
+      commit?: string;
       approved: boolean;
+      /** @enum {string} */
+      catalog?: 'match' | 'different-commit' | 'unlisted';
       views: {
         name: string;
         kind: string;
@@ -6025,6 +6478,12 @@ export interface components {
         schema: unknown;
         value?: unknown;
       }[];
+    }[];
+    ExtensionCatalogInput: {
+      id: string;
+      repository: string;
+      commit: string;
+      description?: string;
     }[];
     ExtensionViewDataInput:
       | {
@@ -6073,6 +6532,23 @@ export interface components {
     };
     ExtensionSettingSetInput: {
       value: unknown;
+    };
+    ExtensionInstallApprovedInput: {
+      id: string;
+      /** @constant */
+      confirm: true;
+    };
+    ExtensionInstallUrlInput: {
+      url: string;
+      id: string;
+    };
+    ExtensionApproveInput: {
+      confirm: true | string;
+      commit?: string;
+    };
+    ExtensionConfirmInput: {
+      /** @constant */
+      confirm: true;
     };
     SessionExchangeInput: {
       token: string;
@@ -6195,8 +6671,15 @@ export interface components {
           | 'config.scope'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
+          | 'extension.catalog-unknown'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.id-mismatch'
+          | 'extension.id-mismatch-kept'
+          | 'extension.installed'
           | 'extension.kind'
+          | 'extension.not-installed'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -6457,8 +6940,15 @@ export interface components {
             | 'config.scope'
             | 'extension.action-unknown'
             | 'extension.ambiguous'
+            | 'extension.catalog-unknown'
+            | 'extension.commit-changed'
+            | 'extension.confirm-id'
             | 'extension.data'
+            | 'extension.id-mismatch'
+            | 'extension.id-mismatch-kept'
+            | 'extension.installed'
             | 'extension.kind'
+            | 'extension.not-installed'
             | 'extension.setting-unknown'
             | 'extension.unapproved'
             | 'extension.unknown'
@@ -6558,8 +7048,15 @@ export interface components {
           | 'config.scope'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
+          | 'extension.catalog-unknown'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.id-mismatch'
+          | 'extension.id-mismatch-kept'
+          | 'extension.installed'
           | 'extension.kind'
+          | 'extension.not-installed'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -6656,8 +7153,15 @@ export interface components {
           | 'config.scope'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
+          | 'extension.catalog-unknown'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.id-mismatch'
+          | 'extension.id-mismatch-kept'
+          | 'extension.installed'
           | 'extension.kind'
+          | 'extension.not-installed'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -6785,8 +7289,15 @@ export interface components {
           | 'config.scope'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
+          | 'extension.catalog-unknown'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.id-mismatch'
+          | 'extension.id-mismatch-kept'
+          | 'extension.installed'
           | 'extension.kind'
+          | 'extension.not-installed'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -6887,8 +7398,15 @@ export interface components {
           | 'config.scope'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
+          | 'extension.catalog-unknown'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.id-mismatch'
+          | 'extension.id-mismatch-kept'
+          | 'extension.installed'
           | 'extension.kind'
+          | 'extension.not-installed'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -6988,8 +7506,15 @@ export interface components {
         | 'config.scope'
         | 'extension.action-unknown'
         | 'extension.ambiguous'
+        | 'extension.catalog-unknown'
+        | 'extension.commit-changed'
+        | 'extension.confirm-id'
         | 'extension.data'
+        | 'extension.id-mismatch'
+        | 'extension.id-mismatch-kept'
+        | 'extension.installed'
         | 'extension.kind'
+        | 'extension.not-installed'
         | 'extension.setting-unknown'
         | 'extension.unapproved'
         | 'extension.unknown'
@@ -7086,8 +7611,15 @@ export interface components {
         | 'config.scope'
         | 'extension.action-unknown'
         | 'extension.ambiguous'
+        | 'extension.catalog-unknown'
+        | 'extension.commit-changed'
+        | 'extension.confirm-id'
         | 'extension.data'
+        | 'extension.id-mismatch'
+        | 'extension.id-mismatch-kept'
+        | 'extension.installed'
         | 'extension.kind'
+        | 'extension.not-installed'
         | 'extension.setting-unknown'
         | 'extension.unapproved'
         | 'extension.unknown'
@@ -7277,8 +7809,15 @@ export interface components {
           | 'config.scope'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
+          | 'extension.catalog-unknown'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.id-mismatch'
+          | 'extension.id-mismatch-kept'
+          | 'extension.installed'
           | 'extension.kind'
+          | 'extension.not-installed'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -7393,8 +7932,15 @@ export interface components {
           | 'config.scope'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
+          | 'extension.catalog-unknown'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.id-mismatch'
+          | 'extension.id-mismatch-kept'
+          | 'extension.installed'
           | 'extension.kind'
+          | 'extension.not-installed'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -7637,8 +8183,15 @@ export interface components {
           | 'config.scope'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
+          | 'extension.catalog-unknown'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.id-mismatch'
+          | 'extension.id-mismatch-kept'
+          | 'extension.installed'
           | 'extension.kind'
+          | 'extension.not-installed'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -7749,8 +8302,15 @@ export interface components {
           | 'config.scope'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
+          | 'extension.catalog-unknown'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.id-mismatch'
+          | 'extension.id-mismatch-kept'
+          | 'extension.installed'
           | 'extension.kind'
+          | 'extension.not-installed'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -8321,8 +8881,15 @@ export interface components {
           | 'config.scope'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
+          | 'extension.catalog-unknown'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.id-mismatch'
+          | 'extension.id-mismatch-kept'
+          | 'extension.installed'
           | 'extension.kind'
+          | 'extension.not-installed'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -8434,8 +9001,15 @@ export interface components {
           | 'config.scope'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
+          | 'extension.catalog-unknown'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.id-mismatch'
+          | 'extension.id-mismatch-kept'
+          | 'extension.installed'
           | 'extension.kind'
+          | 'extension.not-installed'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -8610,8 +9184,15 @@ export interface components {
           | 'config.scope'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
+          | 'extension.catalog-unknown'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.id-mismatch'
+          | 'extension.id-mismatch-kept'
+          | 'extension.installed'
           | 'extension.kind'
+          | 'extension.not-installed'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -8940,7 +9521,11 @@ export interface components {
     ExtensionList: {
       id: string;
       version: string;
+      source?: string;
+      commit?: string;
       approved: boolean;
+      /** @enum {string} */
+      catalog?: 'match' | 'different-commit' | 'unlisted';
       views: {
         name: string;
         kind: string;
@@ -8957,6 +9542,12 @@ export interface components {
         schema: components['schemas']['__shared']['$defs']['schema0'];
         value?: components['schemas']['__shared']['$defs']['schema0'];
       }[];
+    }[];
+    ExtensionCatalog: {
+      id: string;
+      repository: string;
+      commit: string;
+      description?: string;
     }[];
     ExtensionViewData:
       | {
@@ -9005,6 +9596,23 @@ export interface components {
     };
     ExtensionSettingSet: {
       value: components['schemas']['__shared']['$defs']['schema3'];
+    };
+    ExtensionInstallApproved: {
+      id: string;
+      /** @constant */
+      confirm: true;
+    };
+    ExtensionInstallUrl: {
+      url: string;
+      id: string;
+    };
+    ExtensionApprove: {
+      confirm: true | string;
+      commit?: string;
+    };
+    ExtensionConfirm: {
+      /** @constant */
+      confirm: true;
     };
     SessionExchange: {
       token: string;

@@ -101,7 +101,7 @@ msgstr "Try again"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, changes {Changes} steps {Owner steps} board {Board} inbox {Inbox} home {Home} queue {Queue} tasks {Tasks} cost {Cost} flow {Flow} bench {Bench} health {Health} kaizen {Kaizen} usage {Usage report} settings {Settings} other {{view}}}"
+msgstr "{view, select, changes {Changes} steps {Owner steps} board {Board} inbox {Inbox} home {Home} queue {Queue} tasks {Tasks} cost {Cost} flow {Flow} bench {Bench} health {Health} kaizen {Kaizen} usage {Usage report} plugins {Plugins} settings {Settings} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -706,6 +706,106 @@ msgstr "Saved {setting}."
 #. js-lingui-explicit-id
 msgid "ui.extension.unapproved"
 msgstr "Not approved"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.tab"
+msgstr "{tab, select, installed {Installed} approved {Approved} url {Add from URL} other {{tab}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.installed.lead"
+msgstr "Extensions stored by cedarloom ext. Unapproved extensions do not run until approved."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.installed.empty"
+msgstr "No extensions are installed."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.approved.lead"
+msgstr "Catalog extensions from cedarloom ext list --catalog --json, pinned to a specific commit."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.approved.empty"
+msgstr "The catalog lists no extensions."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.installed-badge"
+msgstr "Installed"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.install"
+msgstr "Install"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.approve"
+msgstr "Approve"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.update"
+msgstr "Update"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.remove"
+msgstr "Remove"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.confirm.label"
+msgstr "{action, select, install {Confirm installing {id}} approve {Confirm approving {id}} update {Confirm updating {id}} remove {Confirm removing {id}} other {Confirm {action} for {id}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.confirm.prompt"
+msgstr "{action, select, install {Install and approve {id} from the catalog? Its code runs as you with your files and network.} approve {Approve {id} at its pinned commit? Its code runs as you with your files and network.} update {Update {id} from its source repository? A new commit clears approval until approved again.} remove {Remove {id} from the local extension store?} other {Run {action} for {id}?}}"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.confirm.button"
+msgstr "{action, select, install {Install} approve {Approve} update {Update} remove {Remove} other {{action}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.confirm.type-id"
+msgstr "Type {id} to confirm"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.done"
+msgstr "{action, select, install {Installed {id}.} approve {Approved {id}.} update {Updated {id}.} remove {Removed {id}.} other {Updated {id}.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.url.warning.label"
+msgstr "Unreviewed outside code warning"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.url.warning"
+msgstr "Extensions installed from a URL are unreviewed outside code. Installing also approves the extension immediately, so its code runs as you with your files and network. Only install repositories you have reviewed."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.url.repo.label"
+msgstr "Git repository URL"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.url.repo.hint"
+msgstr "An https://, ssh://, file://, or user@host:path repository with cedarloom-extension.json at its root."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.url.repo.invalid"
+msgstr "Enter a valid https://, ssh://, file://, or user@host:path git URL."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.url.id.label"
+msgstr "Extension id"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.url.id.hint"
+msgstr "Type the id declared in cedarloom-extension.json before installing."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.url.id.invalid"
+msgstr "Use 2 to 64 lower-case letters, digits and hyphens, starting with a letter."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.url.preview.empty"
+msgstr "Enter a git repository URL and extension id to preview the CLI command."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.url.install"
+msgstr "Install and approve from URL"
 
 #. js-lingui-explicit-id
 msgid "ui.skip"

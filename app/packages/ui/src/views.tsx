@@ -56,6 +56,7 @@ import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { type Offer, type ScopeSearch, scopeOf, searchOf } from './repo-filter.ts';
 import { OfferContext, RepoFilter } from './repo-scope.tsx';
+import { isPluginsTab, type PluginsTab } from './plugins-tab.ts';
 import { isSettingsTab, type SettingsTab } from './settings-tab.ts';
 import { ThemeSwitch } from './theme-switch.tsx';
 import { BrandMark } from './brand-mark.tsx';
@@ -96,6 +97,7 @@ const VIEWS = [
     filtered: true,
     icon: <TrendingUp size={16} aria-hidden />,
   },
+  { to: '/plugins', view: 'plugins', group: 'setup', icon: <Puzzle size={16} aria-hidden /> },
   { to: '/settings', view: 'settings', group: 'setup', icon: <Cog size={16} aria-hidden /> },
 ] as const;
 
@@ -620,6 +622,20 @@ const routeTree = root.addChildren([
           const { clone } = route.useSearch();
           return <Change key={`${clone ?? ''}/${id}`} client={useClient()} id={id} clone={clone} />;
         },
+      });
+      return route;
+    }),
+  ),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/plugins',
+    validateSearch: (search: Record<string, unknown>): { tab?: PluginsTab } => ({
+      tab: isPluginsTab(search['tab']) ? search['tab'] : undefined,
+    }),
+  }).lazy(() =>
+    import('./plugins.tsx').then(({ Plugins }) => {
+      const route = createLazyRoute('/plugins')({
+        component: () => <Plugins client={useClient()} tab={route.useSearch({ select: ({ tab }) => tab })} />,
       });
       return route;
     }),
