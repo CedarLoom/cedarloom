@@ -31,6 +31,8 @@ export type StepVerdict = { step: string; verdict: 'pass' | 'fail' | 'void'; tex
 // The folder of a checkout where a session's point steps leave their output, one JSON file each, which the watcher records as artifacts
 // of the job's run (watcher/run-journal.mts). It stays out of commits as the verdicts file does.
 export const POINT_FILES = '.cedarloom/points';
+// Where gate.mts keeps its last gate log in a checkout, out of commits, which the watcher records as an artifact of the job's run.
+export const GATE_LOG = '.cedarloom/gate.log';
 
 // The hash of a point's steps that a verdict binds: a verdict of other steps is not theirs.
 export const stepsHash = (steps: PointStep[]) => createHash('sha256').update(JSON.stringify(steps)).digest('hex');
@@ -128,11 +130,13 @@ export function appendTo(file: string, text: string) {
 }
 
 // Writes record as one JSON line to name in POINT_FILES of the checkout top, kept out of commits, never through a link.
-export function writePoint(git: string, top: string, name: string, record: Record<string, unknown>) {
-  const file = `${POINT_FILES}/${name}`;
-  keptOut(git, top, file, POINT_FILES);
+export const writePoint = (git: string, top: string, name: string, record: Record<string, unknown>) => writeKept(git, top, `${POINT_FILES}/${name}`, `${JSON.stringify(record)}\n`, POINT_FILES);
+
+// Writes text to file, a path of the checkout top, kept out of commits (keptOut by rule), never through a link.
+export function writeKept(git: string, top: string, file: string, text: Buffer | string, rule = file) {
+  keptOut(git, top, file, rule);
   const fd = openSync(join(top, file), constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0), 0o600);
-  try { writeFileSync(fd, `${JSON.stringify(record)}\n`); } finally { closeSync(fd); }
+  try { writeFileSync(fd, text); } finally { closeSync(fd); }
 }
 
 // Keeps file, a path of the checkout top, out of commits: makes its folder and the one above, never through a link, then adds rule, file

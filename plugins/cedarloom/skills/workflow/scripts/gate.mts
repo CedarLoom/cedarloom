@@ -1,22 +1,23 @@
 // Usage: node gate.mts --risk routine|elevated|critical [--changed <base>] [--red-tests] -- <gate command>
-// Run at the repository's checkout root. First the risk floor: a file changed since the merge base with <base>, committed, staged or
-// in the working tree, deleted and untracked ones too, at or under a path of the config's sensitivePaths makes the floor critical, and a --risk below it exits 1,
-// naming those files, before any command runs. Then prints `Screenshots: required` with the changed UI files (UI), else
-// `Screenshots: not required`. Then runs each flow.points.gate.before step of the user, local and project config, in that order, on the files changed
-// since the merge base with <base> (HEAD without --changed), uncommitted and untracked ones too, deleted ones not, that its files
-// pathspecs match, appended as arguments, and names the files it rewrote, to be committed; a step no changed file matches is
-// skipped. A failed step prints its output and ends the call with its exit code, before the gate. Then runs the gate
-// command, a program on PATH or a path from the checkout, with its output to gate.log in a new folder below the temp folder, whose
-// path it prints first, prints the gate's failing lines (those naming an error or a failure, else its last 40 lines) and exits with
-// the gate's exit code. With --red-tests, a gate that passed runs once more in a detached worktree of the merge base with <base> that holds
-// the branch's added and changed test files (core/test-files.mts) and nothing else of it, without the gate.before steps; when that run
-// passes too, it exits 1 naming those files, as they catch nothing. When it fails, the gate runs once more on the bare merge base, and
-// exits 3 when that fails too: the worktree cannot run the gate (it lacks ignored files such as installed dependencies), so it cannot
-// judge the tests. A branch without such a file runs the gate once. git runs hook-free in the worktree, which goes after the run.
-// Last, where the gate passed and red tests did not end the call, runs each flow.points.pr.before step (core/point-step.mts) on the
-// committed head, with { point, risk, base, head, tree, files }: one that does not pass, or a working tree with changes not committed,
-// exits 1, so the session opens no pull request. Each verdict goes to .cedarloom/points/pr.before.<n>.json, kept out of commits, bound to
-// the risk class and the head's tree, which the watcher records in the job's run journal.
+// Run at the repository's checkout root. First the risk floor: a file changed since the merge base with <base>, committed, staged or in
+// the working tree, deleted and untracked ones too, at or under a path of the config's sensitivePaths makes the floor critical, and a
+// --risk below it exits 1, naming those files, before any command runs. Then prints `Screenshots: required` with the changed UI files
+// (UI), else `Screenshots: not required`. Then runs each flow.points.gate.before step of the user, local and project config, in that
+// order, on the files changed since the merge base with <base> (HEAD without --changed), uncommitted and untracked ones too, deleted
+// ones not, that its files pathspecs match, appended as arguments, and names the files it rewrote, to be committed; a step no changed
+// file matches is skipped. A failed step prints its output and ends the call with its exit code, before the gate. Then runs the gate
+// command, a program on PATH or a path from the checkout, with its output to gate.log in a new folder below the temp folder, whose path
+// it prints first, and a copy at .cedarloom/gate.log of the checkout, kept out of commits, for the watcher's run journal; prints the
+// gate's failing lines (those naming an error or a failure, else its last 40 lines) and exits with the gate's exit code. With
+// --red-tests, a gate that passed runs once more in a detached worktree of the merge base with <base> that holds the branch's added and
+// changed test files (core/test-files.mts) and nothing else of it, without the gate.before steps; when that run passes too, it exits 1
+// naming those files, as they catch nothing. When it fails, the gate runs once more on the bare merge base, and exits 3 when that fails
+// too: the worktree cannot run the gate (it lacks ignored files such as installed dependencies), so it cannot judge the tests. A branch
+// without such a file runs the gate once. git runs hook-free in the worktree, which goes after the run. Last, where the gate passed and
+// red tests did not end the call, runs each flow.points.pr.before step (core/point-step.mts) on the committed head, with { point, risk,
+// base, head, tree, files }: one that does not pass, or a working tree with changes not committed, exits 1, so the session opens no
+// pull request. Each verdict goes to .cedarloom/points/pr.before.<n>.json, kept out of commits, bound to the risk class and the head's
+// tree, which the watcher records in the job's run journal.
 // Exit 2 on a usage error, a refused config, a failed git call or a program not on PATH.
 import { execFileSync, spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { closeSync, copyFileSync, fstatSync, mkdirSync, mkdtempSync, openSync, readSync, rmSync } from 'node:fs';
@@ -26,8 +27,9 @@ import { parseArgs } from 'node:util';
 import { branchDiffs, gitProgram, hookFreeGit, program } from '../../../core/git.mts';
 import { gitEnv, plainFile, Refused, resolveConfig } from '../../../core/config.mts';
 import { POINTS, RISKS, type PointStep, type Risk } from '../../../core/flow.mts';
-import { fileList, runStep, stepsHash, writePoint } from '../../../core/point-step.mts';
+import { fileList, GATE_LOG, runStep, stepsHash, writeKept, writePoint } from '../../../core/point-step.mts';
 import { TEST_FILE } from '../../../core/test-files.mts';
+import { MAX_ARTIFACT_BYTES } from '../../../core/journal.mts';
 import { help } from '../../../core/help.mts';
 
 const USAGE = 'usage: node gate.mts --risk routine|elevated|critical [--changed <base>] [--red-tests] -- <gate command>';
@@ -40,12 +42,14 @@ const UI = /\.(?:tsx|jsx|vue|svelte|css|scss|html)$/;
 const GATE_BEFORE_MS = POINTS['gate.before'].timeout * 1000;
 const GATE_MS = 60 * 60_000;
 
-// The whole file behind fd from its start: the gate moved the shared file position to its end.
-function written(fd: number): string {
-  const bytes = Buffer.alloc(fstatSync(fd).size);
-  for (let at = 0, n = 1; at < bytes.length && n > 0; at += n) n = readSync(fd, bytes, at, bytes.length - at, at);
-  return bytes.toString('utf8');
+// The file behind fd, its last max bytes, raw: the gate moved the shared file position to its end.
+function tail(fd: number, max = Infinity): Buffer {
+  const size = fstatSync(fd).size, from = Math.max(0, size - max);
+  const bytes = Buffer.alloc(size - from);
+  for (let at = 0, n = 1; at < bytes.length && n > 0; at += n) n = readSync(fd, bytes, at, bytes.length - at, from + at);
+  return bytes;
 }
+const written = (fd: number) => tail(fd).toString('utf8');
 
 // A program on PATH, else a refusal; spawned by its file, never by its bare name.
 function found(name: string): string {
@@ -96,6 +100,15 @@ function runGate(command: string, args: string[], cwd: string, log: string, show
     const failing = output.filter((line) => FAILING.test(line) && !PASSED.test(line));
     for (const line of (failing.length ? failing : output.slice(-40)).slice(0, SHOWN_LINES)) console.log(line);
     if (failing.length > SHOWN_LINES) console.log(`... ${failing.length - SHOWN_LINES} more failing lines in the log`);
+  }
+  // The shown gate's log stays in the checkout for the watcher's run journal, its end where it exceeds what the journal records; it is a
+  // record, so one not kept leaves the gate as it is.
+  if (show) {
+    try {
+      const git = gitProgram();
+      if (!git) throw new Error('git is in no absolute folder of PATH');
+      writeKept(git, gitOut(git, ['rev-parse', '--show-toplevel']).trim(), GATE_LOG, tail(fd, MAX_ARTIFACT_BYTES));
+    } catch (e) { console.log(`gate: log not kept at ${GATE_LOG}: ${shown((e as Error).message)}`); }
   }
   closeSync(fd);
   return { code, how: ended(r) };
