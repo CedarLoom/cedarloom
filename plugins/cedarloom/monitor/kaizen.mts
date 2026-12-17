@@ -6,6 +6,7 @@
 // Usage: node kaizen.mts [--since <n>m|h|d | <date>] [--until <n>m|h|d | <date>] [--by day|week | --rows] [--repo <owner/repo>]...
 //        [--owner <owner>]...   (default: the last 7 days)
 //        node kaizen.mts --propose [--repo <owner/repo>]... [--owner <owner>]...
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -29,46 +30,60 @@ const median = (n: number[]) => {
 const hours = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / HOUR;
 type Held = ReturnType<typeof holds>;
 
-// A flow point step's verdict in a run journal (merge.before's, pr.before's): its repository, point and step, by its name without its
-// place in the list, when, whether it held and its run time (0 where its run did not record one).
+// A flow point step's verdict in a run journal: its repository, point and step, by its name without its place in the list, when, whether
+// it held and its run time (0 where its run did not record one). merge.before journals each run's verdict; pr.before only each job's last
+// gate run (watcher/run-journal.mts points), so a hold a later run passed is not there; the other points journal no verdict.
 type PointRun = { repo: string; point: string; step: string; at: string; held: boolean; ms: number };
-function pointRuns(inScope: (repo: string | null) => boolean): PointRun[] {
-  return listRuns().runs.flatMap((run) => (run.repo !== null && inScope(run.repo) ? run.verdicts
+function pointRuns(): { points: PointRun[]; unreadable: string[] } {
+  const { runs, unreadable } = listRuns();
+  const points = runs.flatMap((run) => (run.repo === null ? [] : run.verdicts
     .filter((v) => (POINT_NAMES as string[]).includes(v.step))
-    .map((v) => ({ repo: run.repo!, point: v.step, step: v.reviewer.replace(/^\d+\. /, ''), at: v.recordedAt, held: v.verdict === 'fail', ms: v.durationMs ?? 0 })) : []));
+    .map((v) => ({ repo: run.repo!, point: v.step, step: v.reviewer.replace(/^\d+\. /, ''), at: v.recordedAt, held: v.verdict === 'fail', ms: v.durationMs ?? 0 }))));
+  return { points, unreadable: unreadable.map((u) => u.runId) };
 }
 
-// Per point and step, its runs, holds and run time in milliseconds in [from, until).
+// Per point and step, its runs, holds and run time in milliseconds in [from, until). Built as maps: a step named as an Object member, as
+// __proto__, stays a step of its own.
 function flowPoints(points: PointRun[], from: string, until: string) {
-  const out: Record<string, Record<string, { runs: number; holds: number; ms: number }>> = {};
+  const out = new Map<string, Map<string, { runs: number; holds: number; ms: number }>>();
   for (const p of points.filter((p) => p.at >= from && p.at < until).sort((a, b) => a.point.localeCompare(b.point) || a.step.localeCompare(b.step))) {
-    const m = ((out[p.point] ??= {})[p.step] ??= { runs: 0, holds: 0, ms: 0 });
+    const steps = out.get(p.point) ?? out.set(p.point, new Map()).get(p.point)!;
+    const m = steps.get(p.step) ?? steps.set(p.step, { runs: 0, holds: 0, ms: 0 }).get(p.step)!;
     m.runs++;
     m.holds += p.held ? 1 : 0;
     m.ms += p.ms;
   }
-  return out;
+  return Object.fromEntries([...out].map(([point, steps]) => [point, Object.fromEntries(steps)]));
 }
 
-// A fence-prune proposal per repository for each step that ran in the last days days without a hold and has a run before them: a
-// check that never catches a failure adds run time and nothing else.
-function fences(points: PointRun[], days: number, now: number): Map<string, ProposalInput[]> {
+// The point whose steps --propose judges: the only one that journals every run's verdict (PointRun).
+const FENCED = 'merge.before';
+
+// A fence-prune proposal per repository in scope for each merge.before step that ran in the last days days without a hold and has a run
+// before them: a check that never catches a failure adds run time and nothing else. A user config step runs in every repository, so a
+// hold in any of them keeps it.
+function fences(points: PointRun[], days: number, now: number, inScope: (repo: string) => boolean): Map<string, ProposalInput[]> {
   const since = new Date(now - days * DAY).toISOString();
+  const until = new Date(now).toISOString();
+  const fenced = points.filter((p) => p.point === FENCED && p.at <= until);
+  const heldSomewhere = new Set(fenced.filter((p) => p.held && p.at >= since && p.step.endsWith(' (user)')).map((p) => p.step));
   const steps = new Map<string, PointRun[]>();
-  for (const p of points) {
-    const key = JSON.stringify([p.repo.toLowerCase(), p.point, p.step]);
+  for (const p of fenced.filter((p) => inScope(p.repo))) {
+    const key = JSON.stringify([p.repo.toLowerCase(), p.step]);
     steps.set(key, [...(steps.get(key) ?? []), p]);
   }
   const out = new Map<string, ProposalInput[]>();
   for (const runs of steps.values()) {
     const recent = runs.filter((p) => p.at >= since);
-    if (!recent.length || recent.some((p) => p.held) || !runs.some((p) => p.at < since)) continue;
+    if (!recent.length || recent.some((p) => p.held) || !runs.some((p) => p.at < since) || heldSomewhere.has(runs[0]!.step)) continue;
     const { repo, point, step: full } = runs[0]!;
-    // A proposal's key, title and fields are one line of at most 200 or 500 characters (proposals.mts).
+    // A proposal's key, title and fields are one line of at most 500 or 200 characters (proposals.mts); a cut key keeps the whole name's hash.
     const step = full.length > 120 ? `${full.slice(0, 117)}...` : full;
+    const named = full.length > 400 ? `${full.slice(0, 383)} ${createHash('sha256').update(full).digest('hex').slice(0, 16)}` : full;
     const seconds = Math.round(recent.reduce((s, p) => s + p.ms, 0) / 1000);
-    out.set(repo, [...(out.get(repo) ?? []), {
-      key: `fence-prune ${point} ${full.slice(0, 400)}`,
+    const at = [...out.keys()].find((r) => r.toLowerCase() === repo.toLowerCase()) ?? repo;
+    out.set(at, [...(out.get(at) ?? []), {
+      key: `fence-prune ${point} ${named}`,
       title: `Remove the ${point} step ${step}: no hold in ${days} days`,
       why: `It ran ${recent.length} times in the last ${days} days and held none.`,
       impact: `Its removal saves ${seconds} s of run time per ${days} days.`,
@@ -185,7 +200,11 @@ function main(args: string[]) {
   if (values.propose) {
     if (values.since !== undefined || values.until !== undefined || values.by !== undefined || values.rows) throw new Error('--propose takes only --repo and --owner: its window is kaizen.unusedFenceDays');
     const days = resolveConfig({ project: null, skipProject: true }).kaizen.unusedFenceDays;
-    const proposed = [...fences(pointRuns(scope(values.repo ?? [], values.owner ?? [])), days, Date.now())].map(([repo, items]) => ({ repo, ...recordProposals({ origin: 'kaizen', repo, items }) }));
+    const { points, unreadable } = pointRuns();
+    // A run journal it cannot read may hold the hold that keeps a step.
+    if (unreadable.length) throw new Error(`run journals not readable, so no proposal is recorded: ${unreadable.join(', ')}`);
+    const inScope = scope(values.repo ?? [], values.owner ?? []);
+    const proposed = [...fences(points, days, Date.now(), inScope)].map(([repo, items]) => ({ repo, ...recordProposals({ origin: 'kaizen', repo, items }) }));
     console.log(JSON.stringify({ added: proposed.flatMap((p) => p.added.map((a) => ({ repo: p.repo, ...a }))), skipped: proposed.flatMap((p) => p.skipped.map((s) => ({ repo: p.repo, ...s }))) }, null, 2));
     return;
   }
@@ -205,7 +224,9 @@ function main(args: string[]) {
     const log = readLog(dirname(file), from);
     // A held start's key names its repository as its first owner/repo word: owner/repo#n, queue owner/repo#n, owner/repo ready issues.
     const held = holds(log).filter((h) => inScope(/(?:^|\s)([^\s#]+\/[^\s#]+)/.exec(h.key)?.[1] ?? ''));
-    const points = pointRuns(inScope);
+    const read = pointRuns();
+    if (read.unreadable.length) console.error(`kaizen: run journals not readable, left out of flowPoints: ${read.unreadable.join(', ')}`);
+    const points = read.points.filter((p) => inScope(p.repo));
     out = by ? periods(from, until, by).map(([a, b]) => measures(tasks, held, points, a, b)) : measures(tasks, held, points, from, until);
   }
   console.log(JSON.stringify(out, null, 2));

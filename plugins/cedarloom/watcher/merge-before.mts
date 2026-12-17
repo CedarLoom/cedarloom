@@ -69,7 +69,7 @@ export function mergeHolds(steps: MergeStep[], at: Omit<MergeInput, 'tree'> & { 
     const v = runStep(POINT, step, { point: POINT, ...input }, tmpdir());
     if (v.verdict !== 'void') {
       try {
-        appendEvent(runId, { event: 'verdict.recorded', step: POINT, reviewer, verdict: v.verdict, treeSha: input.tree, baseSha: input.base.sha, ruleHash, durationMs: v.ms });
+        appendEvent(runId, { event: 'verdict.recorded', step: POINT, reviewer, verdict: v.verdict, treeSha: input.tree, baseSha: input.base.sha, ruleHash, durationMs: Math.max(0, v.ms) });
       } catch (e) { log(`merge.before verdict of ${name} not recorded: ${(e as Error).message}`); }
     }
     if (v.verdict !== 'pass') holds.push({ step, name, text: v.verdict === 'void' ? `no verdict: ${v.text}` : v.text });

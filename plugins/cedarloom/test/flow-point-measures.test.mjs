@@ -39,7 +39,7 @@ test('flow point measures: each point step\'s runs, holds and run time in the wi
   assert.deepEqual(flowPoints, { 'merge.before': { 'ext acme/check (project)': { runs: 1, holds: 1, ms: 300 }, 'run licenses (user)': { runs: 2, holds: 1, ms: 2000 } } });
 });
 
-test('flow point measures: --propose records a local fence-prune proposal for a step with no hold in kaizen.unusedFenceDays that ran before them, files no issue, and skips it the next time', () => {
+test('flow point measures: --propose records a local fence-prune proposal for a step with no hold in kaizen.unusedFenceDays that ran before them, none for a user config step a run of another repository held, files no issue, and skips it the next time', () => {
   const env = state([
     ['merge-1', 'acme/widget', [
       ['merge.before', '1. run quiet (user)', 'pass', daysAgo(40), 1000],
@@ -47,10 +47,12 @@ test('flow point measures: --propose records a local fence-prune proposal for a 
       ['merge.before', '1. run quiet (user)', 'pass', daysAgo(10), 1500],
       ['merge.before', '2. run held (user)', 'fail', daysAgo(10), 1000],
       ['merge.before', '3. run new (user)', 'pass', daysAgo(5), 1000],
+      ['merge.before', '4. run shared (user)', 'pass', daysAgo(40), 1000],
+      ['merge.before', '4. run shared (user)', 'pass', daysAgo(10), 1000],
     ]],
+    ['merge-2', 'acme/other', [['merge.before', '1. run shared (user)', 'fail', daysAgo(10), 1000]]],
   ]);
   const first = kaizen(env, '--propose');
-  assert.deepEqual(first.added.map((a) => [a.repo, a.title]), [['acme/widget', 'Remove the merge.before step run quiet (user): no hold in 30 days']]);
   const events = readFileSync(join(env.XDG_STATE_HOME, 'cedarloom', 'watcher', 'proposals.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.deepEqual(events.map((e) => [e.event, e.origin, e.repo, e.key, e.removal]), [['proposal.created', 'kaizen', 'acme/widget', 'fence-prune merge.before run quiet (user)', true]]);
   assert.equal(kaizen(env, '--propose').skipped.length, 1);
