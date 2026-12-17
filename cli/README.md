@@ -318,7 +318,7 @@ Checks the plugin's install, its setup on this machine and each agent's hooks, t
   - a `note` line naming each worker agent (`claude`, `codex`, `antigravity`) that the plugin's usage reader finds signed in (an active account read ok) but the user config's `agents` lacks, where no graded role runs, with the `config set agents` command that adds it (none while `usage.enabled` is `false`);
   - a ruleset in each repository the user config names, read for all of them at once (a `note` line where a private repository answers with GitHub's 403 upgrade message: GitHub Free shows no rulesets of a private repository);
   - the watcher;
-  - the hooks of each agent with the plugin.
+  - the hooks of each agent with the plugin that the user config's `agents` lists, and of the plugin agent; another agent's hooks get a `skip` line.
 - It runs these reads at once, and prints its lines in a fixed order once all are read.
 - For the hooks, an agent fails where `config compare` finds the plugin or its hooks off or untrusted there (its `enabled` and `hooks` rows).
 - Doctor then runs each hook the agent starts at a session's startup and before its shell tool once, those of one event at once and the startup's first, from the agent's hook file, with planted input, a temporary state folder and a temporary `CLAUDE_PLUGIN_DATA`.

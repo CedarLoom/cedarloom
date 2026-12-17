@@ -615,6 +615,21 @@ test('cli: doctor runs each Claude Code hook with planted input on a temporary s
   assert.match(broken.text, /let the planted `gh pr merge 1 --squash` through/);
 });
 
+test('cli: doctor checks the Codex hooks only while the user config\'s agents list codex', () => {
+  const codexHooks = (user) => {
+    const { home, cli } = setup(user);
+    const codex = join(home, 'codex');
+    // An installed Codex plugin whose hooks Codex does not trust.
+    cpSync(join(PLUGINS, 'cedarloom'), join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.9.0'), { recursive: true });
+    writeFileSync(join(codex, 'config.toml'), '[plugins."cedarloom@cedarloom"]\nenabled = true\n');
+    return JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.find((c) => c.id === 'hooks:codex');
+  };
+  const off = codexHooks('{ "agents": ["claude"] }');
+  assert.equal(off.status, 'skipped');
+  assert.equal(off.text, "codex hooks not checked: codex is not in the user config's agents");
+  assert.equal(codexHooks('{ "agents": ["claude", "codex"] }').status, 'fail');
+});
+
 test('cli: config compare finds a Codex install from a branch checkout with untrusted hooks, and names a missing agent in one row', () => {
   const { home, cli } = setup('{}');
   const bin = join(home, 'bin');
