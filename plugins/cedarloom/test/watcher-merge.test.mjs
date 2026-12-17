@@ -55,6 +55,8 @@ git(origin, 'init', '--quiet', '--bare');
 git(work, 'push', '--quiet', origin, 'main', 'feat/7-x', 'feat/8-x', 'feat/9-x', 'feat/13-x', 'feat/14-x', 'feat/15-x');
 const tip = (branch) => git(origin, 'rev-parse', `refs/heads/${branch}`);
 const MAIN = tip('main');
+// feat/7-x as made, behind main.
+const SEVEN = tip('feat/7-x');
 // GitHub's test merge of pull request #10.
 const MERGE = 'e'.repeat(40);
 mkdirSync(join(root, 'a'));
@@ -150,7 +152,9 @@ writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'busy', sessionProv
 
 const { cycle, gateCommand } = await import('../watcher/cedarloom.mts');
 const { merge } = await import('../watcher/poll.mts');
-const { readJournal, reduceRun, runDir } = await import('../core/journal.mts');
+const { appendEvent, readJournal, reduceRun, runDir } = await import('../core/journal.mts');
+const { FLOW } = await import('../core/flow.mts');
+const { ruleHashOf } = await import('../core/verdict.mts');
 // The result of merging #7 at head abc while GitHub reads the head as current (with queue, enqueuing it at current), and the gh calls it made.
 const run = (current, queue = false) => {
   writeFileSync(calls, '');
@@ -708,4 +712,40 @@ test('watcher merge: step env scrubbed: a merge.before step runs without GH_TOKE
     for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
   }
   assert.deepEqual(seen().slice(1), ['GH_TOKEN=unset', 'GITHUB_TOKEN=unset', 'GIT_CONFIG_NOSYSTEM=1', `GIT_CONFIG_GLOBAL=${process.platform === 'win32' ? '\\\\.\\nul' : '/dev/null'}`, 'GH_CONFIG_DIR empty=yes']);
+});
+
+// One cycle of #10 built as elevated work, with a pass by opus recorded on head's tree and base in run v10 when head is given.
+const reviewed = (head, cycles = 1) => {
+  const jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
+  writeFileSync(jobsFile, JSON.stringify([...JSON.parse(before), { job: 'elevated-10', sessionProvider: providerScript, repo: 'o/a', pr: 10, branch: 'feat/7-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: 'elevated' } }]));
+  if (head) {
+    appendEvent('v10', { event: 'run.started', repo: 'o/a', template: 'builtin/default', risk: 'elevated', pr: 10, branch: 'feat/7-x' });
+    appendEvent('v10', { event: 'verdict.recorded', step: 'build', reviewer: 'opus', verdict: 'pass', treeSha: git(origin, 'rev-parse', `${head}^{tree}`), baseSha: git(origin, 'merge-base', head, MAIN), headSha: head, ruleHash: ruleHashOf('elevated', FLOW.gates.elevated) });
+  }
+  try { return Array.from({ length: cycles }, () => gate([10], { files: A_TXT })); } finally {
+    writeFileSync(jobsFile, before);
+    rmSync(runDir('v10'), { recursive: true, force: true });
+  }
+};
+
+test('watcher merge: valid verdicts merge an elevated pull request of the watcher; without them it waits for its review follow-up, unlabelled', () => {
+  holdsMain();
+  const head = tip('feat/7-x');
+  // Whether its review follow-up then starts, is held or fails to start depends on this host: the wait it names does not.
+  const [none] = reviewed(null);
+  assert.ok(none.lines.some((l) => l.startsWith(`o/a#10: wait: no valid verdicts at ${head}: a full review, review follow-up `)), none.lines.join('\n'));
+  assert.deepEqual(none.gh.filter((c) => c.startsWith('pr merge') || c.includes('--add-label')), []);
+  const [valid] = reviewed(head);
+  assert.ok(valid.lines.some((l) => l.startsWith('o/a#10: merged ')), valid.lines.join('\n'));
+});
+
+test('watcher merge: carried verdicts merge a head the watcher merged the default branch into, with no new review', () => {
+  // #10 back at its first head, behind main, with a pass on that head.
+  git(origin, 'update-ref', 'refs/heads/feat/7-x', SEVEN);
+  const [behind, merged] = reviewed(SEVEN, 2);
+  const pushed = tip('feat/7-x');
+  assert.deepEqual(git(origin, 'rev-list', '--parents', '-n', '1', pushed).split(' ').slice(1), [SEVEN, MAIN]);
+  assert.ok(behind.lines.includes(`o/a#10: wait: main moved to ${MAIN.slice(0, 7)}, merged it in as ${pushed.slice(0, 7)}, merges once that head is green`), behind.lines.join('\n'));
+  assert.ok(merged.lines.some((l) => l.startsWith('o/a#10: merged ')), merged.lines.join('\n'));
+  for (const run of [behind, merged]) assert.ok(!run.lines.some((l) => l.includes('no valid verdicts') || l.includes('review follow-up')), run.lines.join('\n'));
 });

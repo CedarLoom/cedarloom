@@ -9,10 +9,10 @@ The user config's `sandbox` picks the backend for every worker:
 | Session provider | Claude Code | Codex | Antigravity |
 |---|---|---|---|
 | plain | `srt` on macOS and Linux; `podman` or `docker`, in a container of the repository's dev container image | `podman` or `docker`; srt refuses it, as Codex starts a sandbox of its own | `podman` or `docker` (experimental, untested live); srt refuses it, as Antigravity starts a sandbox of its own |
-| terminal | not yet ([#1441](https://github.com/CedarLoom/cedarloom/issues/1441)) | not yet ([#1441](https://github.com/CedarLoom/cedarloom/issues/1441)) | not yet ([#1441](https://github.com/CedarLoom/cedarloom/issues/1441)) |
+| terminal | `srt` on Linux only ([The terminal provider](session.md#the-terminal-provider)); refused on macOS, where srt's `allowPty`, which an interactive worker needs there, opens every terminal of the user to it | srt refuses it, as Codex starts a sandbox of its own | srt refuses it, as Antigravity starts a sandbox of its own |
 | orca | not yet, with no issue: Orca starts the agent in its own app | not yet, with no issue | not yet, with no issue |
 
-The loader refuses a `sandbox` other than `"none"` with another session provider than `plain` ([config](../watcher/config.md)).
+The loader refuses a `sandbox` other than `"none"` with another session provider than `plain`, but `"srt"` with `terminal` on Linux ([config](../watcher/config.md)).
 
 ## Install srt
 
@@ -165,7 +165,7 @@ The watcher resolves the App's `<slug>[bot]` login from `GET /app` with the conf
 - for a GitHub App: a key that is no RSA private key, an origin that names no repository on the `gh` host or an SSH destination `ssh -G` resolves to another host, an SSH origin (scp form or `ssh://`) without `ssh` in an absolute folder of `PATH`, one `ssh -G` cannot resolve, or an `ssh://` one whose user, host or port `ssh -G` cannot be given (a password among them), a `continue` whose origin names another repository than its job's, and a token request that fails: an HTTP error, a timeout, or an answer without a token, with an expiry less than 20 minutes ahead, or with other permissions than those asked;
 - an http or https origin URL with a user name or password, or any origin URL with a password. A `continue` checks the job's own clone too. An SSH user name, as `git@github.com:`, is fine.
 
-Only your user config is read, with its `repos` entry for the repository's origin: a project config, which a worker can change, cannot fail the start. The values stay in memory, and an App's token in `app/token` while the worker runs. They never go into `job.json`, an error or a command line, and `worker.log` gets the CLI's stderr with each token replaced. The `run` process starts in the job folder, with a short list of variables and no Node.js options. It reads the tokens on its stdin and hands them to the sandboxed CLI alone.
+Only your user config is read, with its `repos` entry for the repository's origin: a project config, which a worker can change, cannot fail the start. The values stay in memory, and an App's token in `app/token` while the worker runs. They never go into `job.json`, an error or a command line, and `worker.log` gets the CLI's stderr with each token replaced. The `run` process starts in the job folder, with a short list of variables and no Node.js options. It reads the tokens on its stdin and hands them to the sandboxed CLI alone. The terminal provider's runner differs: it starts in the worktree, in the window's environment without `NODE_OPTIONS`, and reads the tokens from a FIFO in the job folder ([The terminal provider](session.md#the-terminal-provider)).
 
 Two steps differ from the spec of [#1438](https://github.com/CedarLoom/cedarloom/issues/1438). OpenSSH refuses a key on a pipe, so the key reaches `ssh-keygen` through a private temp file, deleted before the key is written. And `run` gets the tokens on its stdin, not in its environment.
 

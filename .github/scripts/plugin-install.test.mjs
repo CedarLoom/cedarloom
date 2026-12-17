@@ -16,17 +16,8 @@ const skip = !hasClaude && !process.env.CI;
 
 const EXPECTED = {
   cedarloom: [
-    'cedarloom-audit@cedarloom-skills',
-    'cedarloom-backlog@cedarloom-skills',
-    'cedarloom-docket@cedarloom-skills',
-    'cedarloom-kaizen@cedarloom-skills',
-    'cedarloom-maintain@cedarloom-skills',
-    'cedarloom-refine@cedarloom-skills',
-    'cedarloom-research@cedarloom-skills',
-    'cedarloom-scout@cedarloom-skills',
-    'cedarloom-skills@cedarloom-skills',
-    'cedarloom-spec@cedarloom-skills',
     'cedarloom@cedarloom',
+    'cl@cedarloom-skills',
   ],
 };
 

@@ -13,12 +13,10 @@ import { run } from './process.mts';
 import { AGENTS, type Command, type Doc, edit, isObject, keyOf, parse, REPO, same, Usage, USAGE } from './command.mts';
 import { agentIn, agentLine, allowMismatch, agySkillsInstall, below, claudeExtraMarketplaceFile, claudeHasKnownMarketplace, claudeMarketplaceLocation, configIn, configsOf, host, hostEach, installedList, installOf, type Labels, labelsFor, labelsOf, loaderPath, MARKETPLACE, onPath, PACKAGE, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, pluginFolder, pluginInstall, readSkillsPin, REPO_SOURCE, repoConfigOf, type Resolved, resolved, type SkillsPin, stateFolder, userFile, VERSION, versionOf, watcher, watcherAsync } from './plugin.mts';
 import { allGreen, cedarloomFile, cedarloomFiles, GOOD, labelled, type Listed, mergeSteps, type Note, openSteps, ownerRepositories, type PrCheck, printable, PUSH, readPolledPulls, releasedTag, todo, warn, watched, watchedRepos, watcherNotes } from './todo.mts';
-import { agySkillsInstalled, codexSkillsInstalled, compare, copilotSkillsInstalled, doctor, extensionFindings, gib, type HostSkills, LIMITS, readJson, real } from './doctor.mts';
-function claudeSkillsInstalled(pin: SkillsPin): HostSkills {
+import { agySkillsInstalled, codexSkillsInstalled, compare, copilotSkillsInstalled, doctor, extensionFindings, gib, LIMITS, readJson, real } from './doctor.mts';
+function claudeSkillsInstalled(pin: SkillsPin): boolean {
   const records = (readJson(installedList()) as { plugins?: Record<string, unknown[]> } | undefined)?.plugins ?? {};
-  const bundle = Object.hasOwn(records, `${pin.bundle}@${pin.marketplace}`);
-  const individuals = pin.skills.map((s) => `cedarloom-${s}`).filter((name) => Object.hasOwn(records, `${name}@${pin.marketplace}`)).sort();
-  return { bundle, individuals };
+  return Object.hasOwn(records, `${pin.bundle}@${pin.marketplace}`);
 }
 // Changes the config file of c's scope (the user config for any other command or a list of them, as setup writes) by c, after the
 // watcher's own loader accepted the result, through a temporary file and a rename, config set and setup keeping the file it replaces
@@ -186,26 +184,19 @@ async function setupCommand(command: Extract<Command, { name: 'setup' }>) {
     if (settings?.['statusLine'] === undefined) steps.push(`status line: add "statusLine": { "type": "command", "command": "cedarloom statusline" } to ${settingsFile}, the watcher's running jobs and your open steps`);
   }
 
-  // Check @cedarloom/skills bundle presence and double-load across detected hosts (keeping copilot out of agents.mts).
+  // Check @cedarloom/skills plugin presence across detected hosts (keeping copilot out of agents.mts).
   const skillsPin = readSkillsPin(pluginFolder());
-  if (agents.includes('claude')) {
-    const cs = claudeSkillsInstalled(skillsPin);
-    if (!cs.bundle && !cs.individuals.length) steps.push(`skills bundle (Claude Code): claude plugin marketplace add ${skillsPin.repo}#v${skillsPin.version} && claude plugin install ${skillsPin.bundle}@${skillsPin.marketplace} --scope user`);
+  if (agents.includes('claude') && !claudeSkillsInstalled(skillsPin)) {
+    steps.push(`skills plugin (Claude Code): claude plugin marketplace add ${skillsPin.repo}#v${skillsPin.version} && claude plugin install ${skillsPin.bundle}@${skillsPin.marketplace} --scope user`);
   }
-  if (agents.includes('codex')) {
-    const cx = codexSkillsInstalled(skillsPin);
-    if (!cx.bundle && !cx.individuals.length) steps.push(`skills bundle (Codex): codex plugin marketplace add ${skillsPin.repo}@v${skillsPin.version} && codex plugin add ${skillsPin.bundle}@${skillsPin.marketplace}`);
-    else if (cx.bundle && cx.individuals.length) steps.push(`skills double-load (Codex): both ${skillsPin.bundle} and ${cx.individuals.join(', ')} are installed; keep either the bundle or individual plugins, not both`);
+  if (agents.includes('codex') && !codexSkillsInstalled(skillsPin)) {
+    steps.push(`skills plugin (Codex): codex plugin marketplace add ${skillsPin.repo}@v${skillsPin.version} && codex plugin add ${skillsPin.bundle}@${skillsPin.marketplace}`);
   }
-  if (agents.includes('antigravity')) {
-    const ag = agySkillsInstalled(skillsPin);
-    if (!ag.bundle && !ag.individuals.length) steps.push(`skills bundle (Antigravity): ${agySkillsInstall(`v${skillsPin.version}`, skillsPin.repo)}`);
-    else if (ag.bundle && ag.individuals.length) steps.push(`skills double-load (Antigravity): both ${skillsPin.bundle} and ${ag.individuals.join(', ')} are installed; keep either the bundle or individual plugins, not both`);
+  if (agents.includes('antigravity') && !agySkillsInstalled(skillsPin)) {
+    steps.push(`skills plugin (Antigravity): ${agySkillsInstall(`v${skillsPin.version}`, skillsPin.repo)}`);
   }
-  const copilotSkills = copilotSkillsInstalled(skillsPin);
-  if (onPath('copilot') || copilotSkills.bundle || copilotSkills.individuals.length) {
-    if (!copilotSkills.bundle && !copilotSkills.individuals.length) steps.push(`skills bundle (Copilot CLI): copilot plugin marketplace add ${skillsPin.repo} && copilot plugin install ${skillsPin.bundle}@${skillsPin.marketplace}`);
-    else if (copilotSkills.bundle && copilotSkills.individuals.length) steps.push(`skills double-load (Copilot CLI): both ${skillsPin.bundle} and ${copilotSkills.individuals.join(', ')} are installed; keep either the bundle or individual plugins, not both`);
+  if (onPath('copilot') && !copilotSkillsInstalled(skillsPin)) {
+    steps.push(`skills plugin (Copilot CLI): copilot plugin marketplace add ${skillsPin.repo} && copilot plugin install ${skillsPin.bundle}@${skillsPin.marketplace}`);
   }
 
   if (cfg.extensions?.length) {
@@ -739,34 +730,26 @@ async function update() {
     }
     const postPin = readSkillsPin(installOf(host)?.folder);
     if (host === 'codex') {
-      const cx = codexSkillsInstalled(postPin);
-      const targets = !cx.bundle && cx.individuals.length ? cx.individuals : [postPin.bundle];
       const cmds: { args: string[]; optional?: true }[] = [
         { args: ['plugin', 'marketplace', 'remove', postPin.marketplace], optional: true },
         { args: ['plugin', 'marketplace', 'add', `${postPin.repo}@v${postPin.version}`] },
-        ...targets.map((name) => ({ args: ['plugin', 'add', `${name}@${postPin.marketplace}`] })),
+        { args: ['plugin', 'add', `${postPin.bundle}@${postPin.marketplace}`] },
       ];
       for (const { args, optional } of cmds) {
         const out = run(bin, args, { stdio: 'inherit', ...NPM_LIMITS });
         if (out.status !== 0 && !optional) throw new Error(`${PLUGIN_AGENTS[host].program} ${args.join(' ')} failed`);
       }
     } else if (host === 'antigravity') {
-      const ag = agySkillsInstalled(postPin);
-      const urls = !ag.bundle && ag.individuals.length
-        ? ag.individuals.map((name) => `https://github.com/${postPin.repo}/tree/v${postPin.version}/plugins/${name}`)
-        : [`https://github.com/${postPin.repo}/tree/v${postPin.version}`];
-      for (const url of urls) {
-        const out = run(bin, ['plugin', 'install', url], { stdio: 'inherit', ...NPM_LIMITS });
-        if (out.status !== 0) throw new Error(`${PLUGIN_AGENTS[host].program} plugin install ${url} failed`);
-      }
+      const url = `https://github.com/${postPin.repo}/tree/v${postPin.version}`;
+      const out = run(bin, ['plugin', 'install', url], { stdio: 'inherit', ...NPM_LIMITS });
+      if (out.status !== 0) throw new Error(`${PLUGIN_AGENTS[host].program} plugin install ${url} failed`);
     }
   }
   updateCommand(npm, version);
   const copilotBin = onPath('copilot');
   if (copilotBin) {
     const activePin = readSkillsPin(installOf(active)?.folder);
-    const copilotSkills = copilotSkillsInstalled(activePin);
-    if (copilotSkills.bundle) {
+    if (copilotSkillsInstalled(activePin)) {
       for (const args of [['plugin', 'marketplace', 'add', activePin.repo], ['plugin', 'install', `${activePin.bundle}@${activePin.marketplace}`]]) {
         const out = run(copilotBin, args, { stdio: 'inherit', ...NPM_LIMITS });
         if (out.status !== 0) throw new Error(`copilot ${args.join(' ')} failed`);

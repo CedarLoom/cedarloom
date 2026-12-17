@@ -16,11 +16,12 @@ Requirements: Node.js 22.18.0 or later in the 22 line (or 24.3.0 or later), Git 
 Install the plugin in Claude Code from a shell:
 
 ```sh
+claude plugin marketplace add CedarLoom/skills#stable
 claude plugin marketplace add CedarLoom/cedarloom#stable
 claude plugin install cedarloom@cedarloom
 ```
 
-Inside a Claude Code session, run `/plugin marketplace add CedarLoom/cedarloom#stable`, `/plugin install cedarloom@cedarloom` and `/reload-plugins`.
+Inside a Claude Code session, run `/plugin marketplace add CedarLoom/skills#stable`, `/plugin marketplace add CedarLoom/cedarloom#stable`, `/plugin install cedarloom@cedarloom` and `/reload-plugins`.
 
 Optional CLI for the watcher, setup and config edits:
 
@@ -50,10 +51,10 @@ All four hosts run the same hook scripts and skills, with host-specific limits (
 
 | Host | Skill syntax | Hooks and review agents | Away mode | Watcher workers |
 |---|---|---|---|---|
-| [Claude Code](/reference#install) | `/cedarloom:<name>` or `/<name>` | Working rules (sessions and subagents), guard, plugin review agents and built-in review commands | Refuses `AskUserQuestion` and plan mode | Yes (`plain`, `terminal`, `orca`) |
-| [Codex](/reference#codex) | `$cedarloom:<name>` | Working rules and guard (after trusting hooks in `/hooks`); copy agents to a Codex agents folder | Instruction only; read at session start | Yes (`plain`, `terminal`, `orca`; `auto` or `bypassPermissions`) |
-| [Antigravity](/reference#antigravity) | `/<name>` | Working rules, guard and plugin review agents | Refuses `ask_question`, not plan mode | Yes (`plain`, `terminal`, `orca`; `auto` or `bypassPermissions`) |
-| [OpenCode](/reference#opencode) | `@cedarloom-<name>` | Working rules per request, guard; install review agents with `plugins/cedarloom/opencode/install.mts` | Refuses `question`, not the `plan` agent | Experimental (`plain`, `terminal`; `auto` or `bypassPermissions`) |
+| [Claude Code](/reference#install) | `/cedarloom:<name>`, `/cl:<name>` or bare `/<name>` | Working rules (sessions and subagents), guard, plugin review agents and built-in review commands | Refuses `AskUserQuestion` and plan mode | Yes (`plain`, `terminal`, `orca`) |
+| [Codex](/reference#codex) | `$cedarloom:<name>` or `$cl:<name>` (required by Codex 0.174 for plugin skills) | Working rules and guard (after trusting hooks in `/hooks`); copy agents to a Codex agents folder | Instruction only; read at session start | Yes (`plain`, `terminal`, `orca`; `auto` or `bypassPermissions`) |
+| [Antigravity](/reference#antigravity) | bare `/<name>` (without `/cl:`) | Working rules, guard and plugin review agents | Refuses `ask_question`, not plan mode | Yes (`plain`, `terminal`, `orca`; `auto` or `bypassPermissions`) |
+| [OpenCode](/reference#opencode) | `@cedarloom-<name>` or `@cl-<name>` | Working rules per request, guard; install review agents with `plugins/cedarloom/opencode/install.mts` | Refuses `question`, not the `plan` agent | Experimental (`plain`, `terminal`; `auto` or `bypassPermissions`) |
 
 ## Reference
 
