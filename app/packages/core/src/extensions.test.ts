@@ -1,9 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   ExtensionApprove,
   ExtensionCatalog,
   ExtensionInstallApproved,
   ExtensionInstallUrl,
+  ExtensionList,
   isExtensionGitUrl,
 } from './extensions.ts';
 
@@ -78,5 +80,17 @@ describe('extension request schemas', () => {
     expect(ExtensionApprove.safeParse({ confirm: true }).success).toBe(true);
     expect(ExtensionApprove.safeParse({ confirm: 'standup' }).success).toBe(true);
     expect(ExtensionApprove.safeParse({ confirm: '--yes' }).success).toBe(false);
+  });
+});
+
+describe('the extension list', () => {
+  it("reads the CLI's ext list, where an action for a built-in page slot names no view", () => {
+    const listed = JSON.parse(
+      readFileSync(new URL('../../use-cases/src/fixtures/ext-list.json', import.meta.url), 'utf8'),
+    );
+    const parsed = ExtensionList.parse(listed);
+    expect(parsed.find((one) => one.id === 'standup')?.actions).toEqual([
+      { name: 'post', description: 'Post the notes of the selected task.' },
+    ]);
   });
 });

@@ -5499,7 +5499,7 @@
                   "row": { "type": "string" },
                   "input": {}
                 },
-                "required": ["name", "description", "view"]
+                "required": ["name", "description"]
               }
             },
             "settings": {
@@ -11462,7 +11462,7 @@
                   "row": { "type": "string" },
                   "input": { "$ref": "#/components/schemas/__shared/$defs/schema0" }
                 },
-                "required": ["name", "description", "view"],
+                "required": ["name", "description"],
                 "additionalProperties": false
               }
             },

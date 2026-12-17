@@ -435,7 +435,7 @@ describe('start CLI compatibility check', () => {
     const result = await start({
       ...io,
       version: '0.12.0',
-      exec: () => async () => ({ exitCode: 0, stdout: '0.44.0\n', stderr: '' }),
+      exec: () => async () => ({ exitCode: 0, stdout: '0.45.0\n', stderr: '' }),
     });
     if ('close' in result) servers.push(result.close);
     expect('close' in result).toBe(true);
@@ -443,7 +443,7 @@ describe('start CLI compatibility check', () => {
       {
         code: 'cli.too-old',
         severity: 'warning',
-        params: { installed: '0.44.0', required: '0.45.0', range: '>=0.45.0 <0.46.0', app: '0.12.0' },
+        params: { installed: '0.45.0', required: '0.46.0', range: '>=0.46.0 <0.47.0', app: '0.12.0' },
       },
     ]);
   });
@@ -453,7 +453,7 @@ describe('start CLI compatibility check', () => {
     const result = await start({
       ...io,
       version: '0.12.0',
-      exec: () => async () => ({ exitCode: 0, stdout: '0.46.0\n', stderr: '' }),
+      exec: () => async () => ({ exitCode: 0, stdout: '0.47.0\n', stderr: '' }),
     });
     if ('close' in result) servers.push(result.close);
     expect('close' in result).toBe(true);

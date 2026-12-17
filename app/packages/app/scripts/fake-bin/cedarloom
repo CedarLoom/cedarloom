@@ -16,7 +16,7 @@ const configShow = () => {
 };
 const args = process.argv.slice(2);
 const answers = {
-  '--version': () => '0.45.0\n',
+  '--version': () => '0.46.0\n',
   update: () => 'cedarloom updated\n',
   'config compare': () => recorded('config-compare.json'),
   'config show --json': configShow,

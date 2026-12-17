@@ -14,12 +14,12 @@ const shape = (version: string, program = 'cedarloom'): Refusal => ({
 
 describe('cli compat range', () => {
   it('declares one range and checks lower, upper, patch and prerelease bounds against it', () => {
-    expect(cliCompat('0.44.9', '0.12.0').status).toBe('cli-too-old');
-    expect(cliCompat('0.45.0-rc.1', '0.12.0').status).toBe('cli-too-old');
-    expect(cliCompat('0.45.0', '0.12.0').status).toBe('ok');
-    expect(cliCompat('0.45.5', '0.12.0').status).toBe('ok');
-    expect(cliCompat('0.46.0-rc.1', '0.12.0').status).toBe('ok');
-    expect(cliCompat('0.46.0', '0.12.0').status).toBe('app-too-old');
+    expect(cliCompat('0.45.9', '0.12.0').status).toBe('cli-too-old');
+    expect(cliCompat('0.46.0-rc.1', '0.12.0').status).toBe('cli-too-old');
+    expect(cliCompat('0.46.0', '0.12.0').status).toBe('ok');
+    expect(cliCompat('0.46.5', '0.12.0').status).toBe('ok');
+    expect(cliCompat('0.47.0-rc.1', '0.12.0').status).toBe('ok');
+    expect(cliCompat('0.47.0', '0.12.0').status).toBe('app-too-old');
     expect(cliCompat('1.0.0', '0.12.0').status).toBe('app-too-old');
     expect(cliCompat(null, '0.12.0').status).toBe('missing');
     expect(cliCompat('not-a-version', '0.12.0').status).toBe('unknown');
@@ -40,19 +40,19 @@ describe('cli compat range', () => {
 
 describe('cli compat cli too old', () => {
   it('replaces a parse mismatch from an older CLI with cli.too-old and the needed CLI version, omitting the raw JSON path', () => {
-    const compat = cliCompat('0.44.0', '0.12.0');
+    const compat = cliCompat('0.45.0', '0.12.0');
     expect(compat).toEqual({
       status: 'cli-too-old',
-      installed: '0.44.0',
-      required: '>=0.45.0 <0.46.0',
-      minCli: '0.45.0',
+      installed: '0.45.0',
+      required: '>=0.46.0 <0.47.0',
+      minCli: '0.46.0',
       app: '0.12.0',
       neededApp: null,
     });
-    const refusal = classifyShapeRefusal(shape('0.44.0'), '0.12.0');
+    const refusal = classifyShapeRefusal(shape('0.45.0'), '0.12.0');
     expect(refusal).toEqual({
       code: 'cli.too-old',
-      params: { installed: '0.44.0', required: '0.45.0', range: '>=0.45.0 <0.46.0', app: '0.12.0' },
+      params: { installed: '0.45.0', required: '0.46.0', range: '>=0.46.0 <0.47.0', app: '0.12.0' },
     });
     expect(compatRefusal(compat)).toEqual(refusal);
   });
@@ -60,19 +60,19 @@ describe('cli compat cli too old', () => {
 
 describe('cli compat app too old', () => {
   it('replaces a parse mismatch from a newer CLI with app.too-old and the needed app version, omitting the raw JSON path', () => {
-    const compat = cliCompat('0.46.0', '0.12.0');
+    const compat = cliCompat('0.47.0', '0.12.0');
     expect(compat).toEqual({
       status: 'app-too-old',
-      installed: '0.46.0',
-      required: '>=0.45.0 <0.46.0',
-      minCli: '0.45.0',
+      installed: '0.47.0',
+      required: '>=0.46.0 <0.47.0',
+      minCli: '0.46.0',
       app: '0.12.0',
       neededApp: '0.13.0',
     });
-    const refusal = classifyShapeRefusal(shape('0.46.0'), '0.12.0');
+    const refusal = classifyShapeRefusal(shape('0.47.0'), '0.12.0');
     expect(refusal).toEqual({
       code: 'app.too-old',
-      params: { installed: '0.46.0', range: '>=0.45.0 <0.46.0', app: '0.12.0', neededApp: '0.13.0' },
+      params: { installed: '0.47.0', range: '>=0.46.0 <0.47.0', app: '0.12.0', neededApp: '0.13.0' },
     });
     expect(compatRefusal(compat)).toEqual(refusal);
   });
@@ -80,14 +80,14 @@ describe('cli compat app too old', () => {
 
 describe('cli compat in range', () => {
   it('keeps command.shape with both versions when the installed CLI is in range or another program failed', () => {
-    expect(compatRefusal(cliCompat('0.45.0', '0.12.0'))).toBeNull();
-    expect(classifyShapeRefusal(shape('0.45.0'), '0.12.0')).toEqual({
+    expect(compatRefusal(cliCompat('0.46.0', '0.12.0'))).toBeNull();
+    expect(classifyShapeRefusal(shape('0.46.0'), '0.12.0')).toEqual({
       code: 'command.shape',
       params: {
         command: 'cedarloom tasks --json',
         program: 'cedarloom',
         field: '$.0.jobs.0.agent',
-        version: '0.45.0',
+        version: '0.46.0',
         app: '0.12.0',
       },
     });

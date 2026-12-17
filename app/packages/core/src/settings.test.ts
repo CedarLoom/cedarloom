@@ -39,7 +39,7 @@ const paths = (scope: 'user' | 'local' | 'project') => settingFields(read, scope
 describe('settings from schema', () => {
   it('lists each field of a scope in schema order, with the map entries the scope holds and no features or repos', () => {
     const shown = paths('user');
-    expect(shown.slice(0, 3)).toEqual(['models.build', 'models.review', 'models.light']);
+    expect(shown.slice(0, 3)).toEqual(['models.build', 'models.review', 'models.verify']);
     expect(shown).toContain('watch.owners.acme.priority');
     expect(shown).toContain('watch.owners.acme.repos.acme/site.github.io.priority');
     expect(shown).toContain('watch.repos.acme/app.areas');
@@ -59,9 +59,9 @@ describe('settings from schema', () => {
   it('reads the project scope in the project form and leaves out the keys a scope may not set', () => {
     expect(paths('project')).toContain('models.build');
     expect(paths('project')).not.toContain('models.judge');
-    expect(paths('project')).not.toContain('readyIssues.label');
+    expect(paths('project')).not.toContain('daysKept');
     expect(paths('project')).not.toContain('workerPermissionMode');
-    expect(paths('local')).toContain('readyIssues.label');
+    expect(paths('local')).toContain('daysKept');
     expect(paths('local')).not.toContain('workerPermissionMode');
   });
 
@@ -99,7 +99,7 @@ describe('setting refusal', () => {
     ])
       expect(refusal(key)).toEqual(unknown(key));
     expect(refusal(['watch', 'owners', 'acme', '//x'])).toEqual(unknown('watch.owners.acme.//x'));
-    expect(refusal('readyIssues.label', 'project')).toEqual(unknown('readyIssues.label'));
+    expect(refusal('scoring.sample', 'project')).toEqual(unknown('scoring.sample'));
   });
 
   it('refuses a map entry the scope does not hold', () => {

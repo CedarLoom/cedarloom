@@ -2746,7 +2746,9 @@ test('settings: a refused Save or Remove keeps the text entered, after asking as
   const logDays = page.getByRole('group', { name: 'watch.logDays' });
   await logDays.getByLabel('watch.logDays').fill('0');
   await logDays.getByRole('button', { name: 'Save' }).click();
-  await expect(logDays.getByRole('group', { name: 'Confirm the change' })).toContainText('It affects merging.');
+  await expect(logDays.getByRole('group', { name: 'Confirm the change' })).toContainText(
+    'It affects security and merging.',
+  );
   await expect(logDays.getByLabel('watch.logDays')).toBeDisabled();
   await logDays.getByRole('button', { name: 'Make the change' }).click();
   await expect(logDays.getByRole('alert')).toContainText(reason);

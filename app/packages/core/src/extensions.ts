@@ -31,11 +31,12 @@ const ExtensionView = z.object({ name: ExtensionName, kind: z.string(), command:
 /**
  * An action an extension declares: a button in the view it names, which runs only after the owner confirms it; with a row,
  * the column that keys the rows of its table view, a button on each row; with an input, the JSON Schema of the value it asks.
+ * An action for a built-in page slot names no view, and the app shows it in none.
  */
 const ExtensionAction = z.object({
   name: ExtensionName,
   description: z.string(),
-  view: ExtensionName,
+  view: ExtensionName.optional(),
   row: z.string().optional(),
   input: JsonValue.optional(),
 });

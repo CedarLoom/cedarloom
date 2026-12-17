@@ -30,7 +30,7 @@ npx @cedarloom/app
 
 It opens a page on your computer and runs until you press Ctrl+C. For the short name `cedarloom-app`, install it once with `npm i -g @cedarloom/app`.
 
-Every view reads the output of the [`cedarloom` command](https://cedarloom.github.io/cedarloom/cli) 0.45 (`>=0.45.0 <0.46.0`), Changes only its list of watched repositories, and Projects and the Shortcuts tab of Settings also read `gh`; without them, those views say how to install the command, and Health shows only the app's own checks.
+Every view reads the output of the [`cedarloom` command](https://cedarloom.github.io/cedarloom/cli) 0.46 (`>=0.46.0 <0.47.0`), Changes only its list of watched repositories, and Projects and the Shortcuts tab of Settings also read `gh`; without them, those views say how to install the command, and Health shows only the app's own checks.
 
 ## More
 

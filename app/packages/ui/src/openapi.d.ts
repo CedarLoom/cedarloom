@@ -6880,7 +6880,7 @@ export interface components {
       actions: {
         name: string;
         description: string;
-        view: string;
+        view?: string;
         row?: string;
         input?: unknown;
       }[];
@@ -10059,7 +10059,7 @@ export interface components {
       actions: {
         name: string;
         description: string;
-        view: string;
+        view?: string;
         row?: string;
         input?: components['schemas']['__shared']['$defs']['schema0'];
       }[];
