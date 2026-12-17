@@ -85,7 +85,7 @@ export function runStep(point: PointName, step: PointStep, input: unknown, cwd: 
     const v = verdictOf(r.stdout);
     return typeof v === 'string' ? end('void', v) : end(v.pass ? 'pass' : 'fail', v.text, v.data);
   } finally {
-    rmSync(gh, { recursive: true, force: true });
+    try { rmSync(gh, { recursive: true, force: true }); } catch { /* left to the system's cleanup */ }
   }
 }
 
