@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { BUILTIN_TEMPLATES, FLOW, validateFlowTemplate } from '../core/flow.mts';
+import { BUILTIN_TEMPLATES, FLOW, FlowValidationError, validateFlowTemplate } from '../core/flow.mts';
 import { executeFlow } from '../core/flow-exec.mts';
 import { compileFlow, routeDeliverIssue } from '../core/flow-plan.mts';
 
@@ -181,4 +181,30 @@ test('deliver flow: an issue failing the ready check goes back with the refineme
   const criticalExec = await runSteps(criticalDeliver.plan);
   assert.equal(criticalExec.terminalOutcome, 'merged');
   assert.deepEqual(criticalExec.executed, ['ready-check', 'classify', 'spec', 'build', 'stale', 'review', 'security', 'stale-again', 'gate', 'merge']);
+
+  // Malformed or loosened FlowPlans cannot bypass 0010 dominance or caller validate floors/risks.
+  const forgedSteps = [
+    { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'gate', fail: 'failed' } },
+    { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'merged', rejected: 'failed' } },
+    { id: 'merged', kind: 'terminal', writeAccess: 'read-only', outcome: 'merged' },
+    { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+  ];
+  await assert.rejects(
+    executeFlow({ template: 'bypass-flow', planHash: 'a'.repeat(64), risk: 'critical', gate: {}, followUps: 0, entry: 'build', steps: forgedSteps }, { runStep: async () => ({ outcome: 'ok' }) }),
+    FlowValidationError,
+  );
+  const zeroGate = { review: 0, fixRounds: 0, recheck: 'never', spec: false, securityReview: false };
+  const loosenedPlan = { template: 'bypass-flow', planHash: 'a'.repeat(64), risk: 'routine', gate: zeroGate, followUps: 0, entry: 'build', steps: forgedSteps };
+  await assert.rejects(
+    executeFlow(loosenedPlan, { validate: { layer: 'project', risk: 'critical', baseFloor: FLOW }, runStep: async () => ({ outcome: 'ok' }) }),
+    FlowValidationError,
+  );
+  await assert.rejects(
+    executeFlow({ ...loosenedPlan, risk: 'critical' }, { validate: { layer: 'project', risk: 'critical', baseFloor: FLOW }, runStep: async () => ({ outcome: 'ok' }) }),
+    FlowValidationError,
+  );
+  await assert.rejects(
+    executeFlow({ ...loosenedPlan, risk: 'critical' }, { validate: { baseFloor: FLOW }, runStep: async () => ({ outcome: 'ok' }) }),
+    FlowValidationError,
+  );
 });

@@ -1,5 +1,5 @@
-// The ready issues of a repository (pollIssues): the build workers it queues for them, and the comments on ready issues whose body
-// fails the ready spec (readyComments).
+// The ready issues of a repository (pollIssues): the build workers it queues for them, and the comments (plus builtin/deliver
+// refinement send-back) on ready issues whose body fails the ready spec (readyComments).
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { RISKS } from '../core/flow.mts';
@@ -246,7 +246,8 @@ function bodyToOwner(repo: string, n: number, item: Post, ready: string, queued:
   return `its body is by ${by}, whose text does not count; labelled ${labelsOf(repo).needsHuman}`;
 }
 // One comment per body version on each issue whose body fails the ready check, its problems fenced: an edited body is checked again on
-// the next read. The issue is read as its start reads it, and one whose body's author is not trusted goes to the owner instead, unless
+// the next read. Under builtin/deliver, a failing issue is also sent back with labels.refinement and loses labels.ready (queued issues keep
+// theirs). The issue is read as its start reads it, and one whose body's author is not trusted goes to the owner instead, unless
 // that author may be the App's bot (appPending): it is read again on the next poll, its labels kept.
 // ready-comments.json keeps the versions commented on across restarts; a labelled read drops the issues it no longer lists. A failed
 // comment is tried again on the next read; an unreadable file starts over, so each failing issue gets its comment again.
@@ -289,21 +290,23 @@ function readyComments(
         continue;
       }
       trackerOf(repo).comment(repo, number, agentPost(text));
+      mine[number] = hash;
       if (deliver) {
         const route = routeDeliverIssue({ body, risk: issueRisk(body) }, { flow, labels });
         if (route.action === 'send-back') {
-          const refKey = `${repo.toLowerCase()} ${route.addLabel.toLowerCase()}`;
-          if (!poll.readyLabelled.has(refKey)) {
-            try { trackerOf(repo).createLabel(repo, { name: route.addLabel, description: 'Sent back for refinement after failing the ready check', color: 'ededed' }); } catch (e) {
-              if (!/already exists/.test(String((e as { stderr?: string }).stderr ?? ''))) throw e;
+          try {
+            const refKey = `${repo.toLowerCase()} ${route.addLabel.toLowerCase()}`;
+            if (!poll.readyLabelled.has(refKey)) {
+              try { trackerOf(repo).createLabel(repo, { name: route.addLabel, description: 'Sent back for refinement after failing the ready check', color: 'ededed' }); } catch (e) {
+                if (!/already exists/.test(String((e as { stderr?: string }).stderr ?? ''))) throw e;
+              }
+              poll.readyLabelled.add(refKey);
             }
-            poll.readyLabelled.add(refKey);
-          }
-          addLabel(repo, number, route.addLabel);
-          if (issue?.queued === undefined) dropLabel(repo, number, route.dropLabel);
+            addLabel(repo, number, route.addLabel);
+            if (issue?.queued === undefined) dropLabel(repo, number, route.dropLabel);
+          } catch (e) { note(poll, `${key(repo, number)} ready check`, `refinement label failed: ${message(e)}`, 'warn'); }
         }
       }
-      mine[number] = hash;
     } catch (e) { note(poll, `${key(repo, number)} ready check`, `comment failed: ${message(e)}`, 'warn'); }
   }
   try { writeJson(READY_COMMENTS, { ...all, [repo.toLowerCase()]: mine }); } catch (e) { note(poll, 'ready comments', `not written: ${message(e)}`, 'error'); }

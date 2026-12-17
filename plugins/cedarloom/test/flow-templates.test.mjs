@@ -86,7 +86,7 @@ test('flow templates: shape steps default to the frontier grade and step model a
     agent: 'antigravity',
     model: 'gemini-4-neon-high',
   });
-  // OpenCode grade resolution selects the first model with an available route.
+  // OpenCode grade resolution selects the first model with an available route, and skips route lookups when already matched.
   assert.deepEqual(
     resolveStepModel(plan, {
       agent: 'opencode',
@@ -97,6 +97,19 @@ test('flow templates: shape steps default to the frontier grade and step model a
       grade: 'frontier',
       agent: 'opencode',
       model: 'openrouter/deepseek-ai/DeepSeek-V4-Pro-0813',
+    },
+  );
+  assert.deepEqual(
+    resolveStepModel(plan, {
+      roleCandidates: { shape: [{ agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' }] },
+      routes: () => { throw new Error('routes must not run when candidate is already matched'); },
+    }),
+    {
+      modelRole: 'shape',
+      grade: null,
+      agent: 'codex',
+      model: 'gpt-6.2-sol',
+      effort: 'high',
     },
   );
 

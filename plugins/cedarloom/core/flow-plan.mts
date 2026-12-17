@@ -98,7 +98,7 @@ type DeliverRoute =
 
 function hasShapeStep(steps: readonly FlowStep[]): boolean {
   for (const s of steps) {
-    if (s.role === 'spec' || (s.kind === 'agent' && s.modelRole === 'shape')) return true;
+    if (s.role === 'spec' || (s.kind === 'gate' && s.gateKind === 'spec') || (s.kind === 'agent' && s.modelRole === 'shape')) return true;
     if (s.kind === 'parallel' && s.branches.some((b) => hasShapeStep(b.steps))) return true;
   }
   return false;

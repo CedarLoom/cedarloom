@@ -539,19 +539,26 @@ function pickGradeRow(
 
 export function resolveStepModel(step: AgentFlowStep, opts: ResolveStepModelOptions = {}): ResolvedStepModel {
   const modelRole: ModelRole | null = step.modelRole ?? null;
-  const agent: Agent = step.agent ?? (step.model !== undefined || step.effort !== undefined ? 'claude' : (opts.agent ?? 'claude'));
+  const explicitClaudePin = step.agent === undefined && (step.model !== undefined || step.effort !== undefined);
   const configuredCandidates = modelRole !== null ? opts.roleCandidates?.[modelRole] : undefined;
-  const matchedCandidate = configuredCandidates?.find((c) => c.agent === agent);
+  let agent: Agent = step.agent ?? (explicitClaudePin ? 'claude' : (opts.agent ?? 'claude'));
+  let matchedCandidate = configuredCandidates?.find((c) => c.agent === agent);
+  if (!matchedCandidate && !explicitClaudePin && step.agent === undefined && opts.agent === undefined && configuredCandidates && configuredCandidates.length > 0) {
+    matchedCandidate = configuredCandidates[0];
+    if (matchedCandidate) agent = matchedCandidate.agent;
+  }
   const configuredGrade = modelRole !== null ? opts.roleGrades?.[modelRole] : undefined;
   const grade: ModelGrade | null = modelRole !== null
     ? (configuredGrade ?? (matchedCandidate ? null : DEFAULT_MODEL_ROLE_GRADES[modelRole]))
     : (step.model === undefined ? 'frontier' : null);
   const lookupGrade: ModelGrade = grade ?? 'frontier';
-  const rawRow = opts.grades?.[agent]?.[lookupGrade] ?? DEFAULT_GRADES[agent][lookupGrade];
-  const gradeRow = pickGradeRow(agent, rawRow, opts.routes);
-  const baseRow: GradeRow | undefined = matchedCandidate
-    ? { model: matchedCandidate.model, ...(matchedCandidate.effort !== undefined ? { effort: matchedCandidate.effort } : {}) }
-    : gradeRow;
+  let baseRow: GradeRow | undefined;
+  if (matchedCandidate) {
+    baseRow = { model: matchedCandidate.model, ...(matchedCandidate.effort !== undefined ? { effort: matchedCandidate.effort } : {}) };
+  } else {
+    const rawRow = opts.grades?.[agent]?.[lookupGrade] ?? DEFAULT_GRADES[agent][lookupGrade];
+    baseRow = pickGradeRow(agent, rawRow, step.model !== undefined ? undefined : opts.routes);
+  }
   if (!baseRow) throw new FlowValidationError(`step ${step.id}: no default model for ${agent} grade ${lookupGrade}`);
   const model = step.model ?? baseRow.model;
   const effort = agent === 'antigravity' ? undefined : (step.effort ?? baseRow.effort);

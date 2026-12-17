@@ -5,9 +5,12 @@ import { isAbsolute, join, parse, sep } from 'node:path';
 import {
   BRANCH_SUCCESS_OUTCOMES,
   FLOW,
+  FLOW_RANGES,
   FlowAccessError,
   FlowValidationError,
+  GATE_FIELDS,
   nextStep,
+  RECHECKS,
   RISKS,
   TRANSITION_OUTCOMES,
   validateFlowTemplate,
@@ -17,6 +20,7 @@ import {
   type FlowBranch,
   type FlowStep,
   type FlowTemplate,
+  type Gate,
   type GateFlowStep,
   type MergeFlowStep,
   type MergeStrategy,
@@ -601,8 +605,38 @@ function isCompiledFlowPlan(raw: unknown): raw is FlowPlan {
     && (RISKS as readonly string[]).includes(o['risk'])
     && typeof o['gate'] === 'object'
     && o['gate'] !== null
+    && !Array.isArray(o['gate'])
     && typeof o['entry'] === 'string'
     && Array.isArray(o['steps']);
+}
+
+function validatePlanGate(raw: unknown): Gate {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    throw new FlowValidationError('plan.gate: must be an object');
+  }
+  const g = raw as Record<string, unknown>;
+  for (const k of Object.keys(g)) {
+    if (!(GATE_FIELDS as readonly string[]).includes(k)) {
+      throw new FlowValidationError(`plan.gate: unknown key ${k}`);
+    }
+  }
+  const review = g['review'];
+  if (typeof review !== 'number' || !Number.isSafeInteger(review) || review < FLOW_RANGES.review[0] || review > FLOW_RANGES.review[1]) {
+    throw new FlowValidationError(`plan.gate.review: must be ${FLOW_RANGES.review[0]} or ${FLOW_RANGES.review[1]}`);
+  }
+  const fixRounds = g['fixRounds'];
+  if (typeof fixRounds !== 'number' || !Number.isSafeInteger(fixRounds) || fixRounds < FLOW_RANGES.fixRounds[0] || fixRounds > FLOW_RANGES.fixRounds[1]) {
+    throw new FlowValidationError(`plan.gate.fixRounds: must be ${FLOW_RANGES.fixRounds[0]}..${FLOW_RANGES.fixRounds[1]}`);
+  }
+  const recheck = g['recheck'];
+  if (typeof recheck !== 'string' || !(RECHECKS as readonly string[]).includes(recheck)) {
+    throw new FlowValidationError(`plan.gate.recheck: must be one of ${RECHECKS.join(', ')}`);
+  }
+  const spec = g['spec'];
+  if (typeof spec !== 'boolean') throw new FlowValidationError('plan.gate.spec: must be boolean');
+  const securityReview = g['securityReview'];
+  if (typeof securityReview !== 'boolean') throw new FlowValidationError('plan.gate.securityReview: must be boolean');
+  return { review, fixRounds, recheck: recheck as Gate['recheck'], spec, securityReview };
 }
 
 function validateExecutableInput(rawTemplate: unknown, validate?: ValidateFlowOptions): FlowTemplate {
@@ -611,18 +645,39 @@ function validateExecutableInput(rawTemplate: unknown, validate?: ValidateFlowOp
   }
   const plan = rawTemplate;
   const risk: Risk = plan.risk;
+  if (validate?.risk !== undefined && validate.risk !== risk) {
+    throw new FlowValidationError(`plan.risk (${risk}) does not match validate.risk (${validate.risk})`);
+  }
+  const gate = validatePlanGate(plan.gate);
+  const followUps = plan.followUps;
+  if (typeof followUps !== 'number' || !Number.isSafeInteger(followUps) || followUps < FLOW_RANGES.followUps[0] || followUps > FLOW_RANGES.followUps[1]) {
+    throw new FlowValidationError(`plan.followUps: must be ${FLOW_RANGES.followUps[0]}..${FLOW_RANGES.followUps[1]}`);
+  }
   const compiled: FlowTemplate = {
     schemaVersion: 1,
     id: plan.template,
     name: plan.template,
     description: `Compiled ${plan.template} (${risk})`,
     entry: plan.entry,
+    gates: { [risk]: gate },
+    followUps,
     steps: plan.steps,
   };
+  if (validate?.baseFloor !== undefined) {
+    const floorGate = validate.baseFloor.gates[risk];
+    const normalizedFloorGate: Gate = floorGate.review === 0
+      ? { ...floorGate, fixRounds: 0, recheck: 'never', securityReview: false }
+      : floorGate;
+    const baseFloor = {
+      followUps: validate.baseFloor.followUps,
+      gates: { ...validate.baseFloor.gates, [risk]: normalizedFloorGate },
+    };
+    return validateFlowTemplate(compiled, { ...validate, risk, baseFloor });
+  }
   const layer = validate?.layer ?? (plan.template.startsWith('builtin/') ? 'builtin' : 'user');
   const baseFloor = {
-    followUps: plan.followUps,
-    gates: { ...FLOW.gates, [risk]: plan.gate },
+    followUps,
+    gates: { ...FLOW.gates, [risk]: gate },
   };
   return validateFlowTemplate(compiled, { ...validate, layer, risk, baseFloor });
 }
