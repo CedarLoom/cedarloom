@@ -20,6 +20,7 @@ import {
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { withLock } from './lock.mts';
 import { SKILL_NAME } from './skills.mts';
+import { workerOf, type Agent } from '../providers/agent/contract.mts';
 
 export const RECHECKS = ['never', 'blocking', 'always'] as const;
 export type Gate = { review: number; fixRounds: number; recheck: (typeof RECHECKS)[number]; spec: boolean; securityReview: boolean };
@@ -58,12 +59,19 @@ export function looser<K extends keyof Gate>(risk: Risk, field: K, value: Gate[K
 
 export const MAX_FLOW_BYTES = 256 * 1024;
 export const DEFAULT_FLOW_LOCK_WAIT_MS = 5_000;
+const MAX_FLOW_STEPS = 128;
+const MAX_PARALLEL_BRANCHES = 16;
+const MAX_FANOUT_TARGETS = 16;
+const MAX_PARALLEL_DEPTH = 4;
 
 export const WRITE_ACCESS_MODES = ['read-only', 'workspace'] as const;
 export type WriteAccess = (typeof WRITE_ACCESS_MODES)[number];
 
-export const STEP_KINDS = ['agent', 'script', 'gate', 'terminal'] as const;
+export const STEP_KINDS = ['agent', 'script', 'gate', 'terminal', 'parallel', 'fanOut', 'merge'] as const;
 export type StepKind = (typeof STEP_KINDS)[number];
+
+const MERGE_STRATEGIES = ['pick', 'combine'] as const;
+export type MergeStrategy = (typeof MERGE_STRATEGIES)[number];
 
 export const STEP_ROLES = ['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate', 'triage', 'judge', 'analyze'] as const;
 export type StepRole = (typeof STEP_ROLES)[number];
@@ -75,6 +83,7 @@ export const TERMINAL_OUTCOMES = ['done', 'merged', 'stopped', 'failed', 'escala
 export type TerminalOutcome = (typeof TERMINAL_OUTCOMES)[number];
 
 const SHIPPING_OUTCOMES: ReadonlySet<TerminalOutcome> = new Set(['done', 'merged']);
+export const BRANCH_SUCCESS_OUTCOMES: ReadonlySet<TerminalOutcome> = new Set(['done', 'merged', 'proposals-only']);
 
 export const TRANSITION_OUTCOMES = ['ok', 'fail', 'findings', 'approved', 'rejected', 'escalated', 'retry'] as const;
 export type TransitionOutcome = (typeof TRANSITION_OUTCOMES)[number];
@@ -165,7 +174,58 @@ export type TerminalFlowStep = {
   outcome: TerminalOutcome;
 };
 
-export type FlowStep = AgentFlowStep | ScriptFlowStep | GateFlowStep | TerminalFlowStep;
+export type FlowBranch = {
+  id: string;
+  entry: string;
+  steps: FlowStep[];
+};
+
+export type ParallelFlowStep = {
+  id: string;
+  kind: 'parallel';
+  writeAccess: WriteAccess;
+  role?: StepRole | undefined;
+  branches: FlowBranch[];
+  transitions: StepTransitions;
+};
+
+export type FanOutTarget = {
+  agent: Agent;
+  model: string;
+  effort?: string | undefined;
+};
+
+export type FanOutFlowStep = {
+  id: string;
+  kind: 'fanOut';
+  writeAccess: WriteAccess;
+  role?: StepRole | undefined;
+  skill?: string | undefined;
+  prompt?: string | undefined;
+  targets: FanOutTarget[];
+  transitions: StepTransitions;
+};
+
+export type MergeFlowStep = {
+  id: string;
+  kind: 'merge';
+  writeAccess: WriteAccess;
+  role?: StepRole | undefined;
+  from: string;
+  strategy: MergeStrategy;
+  skill?: string | undefined;
+  prompt?: string | undefined;
+  transitions: StepTransitions;
+};
+
+export type FlowStep =
+  | AgentFlowStep
+  | ScriptFlowStep
+  | GateFlowStep
+  | TerminalFlowStep
+  | ParallelFlowStep
+  | FanOutFlowStep
+  | MergeFlowStep;
 
 export type PartialGate = Partial<Gate>;
 export type FlowLayer = 'builtin' | 'user' | 'project';
@@ -189,6 +249,7 @@ export type ValidateFlowOptions = {
   baseFloor?: FlowFloor | undefined;
   layer?: FlowLayer | undefined;
   watcherContext?: boolean | undefined;
+  maxWorkers?: number | undefined;
 };
 
 export type FlowPreview = {
@@ -234,11 +295,18 @@ const STEP_ID = /^[a-z][a-z0-9-]{0,63}$/;
 const SINGLE_LINE = /^[^\r\n]+$/;
 const SCRIPT_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate']);
 const TERMINAL_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate']);
+const PARALLEL_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate']);
+const MERGE_CHECKPOINT_ROLES: ReadonlySet<StepRole> = new Set(['review', 'recheck', 'securityReview']);
 const TOP_KEYS = new Set(['$schema', 'schemaVersion', 'id', 'name', 'description', 'entry', 'gates', 'followUps', 'steps']);
 const AGENT_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'skill', 'prompt', 'transitions']);
 const SCRIPT_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'scriptId', 'args', 'transitions']);
 const GATE_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'gateKind', 'transitions']);
 const TERMINAL_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'outcome']);
+const PARALLEL_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'branches', 'transitions']);
+const BRANCH_KEYS = new Set(['id', 'entry', 'steps']);
+const FANOUT_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'skill', 'prompt', 'targets', 'transitions']);
+const FANOUT_TARGET_KEYS = new Set(['agent', 'model', 'effort']);
+const MERGE_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'from', 'strategy', 'skill', 'prompt', 'transitions']);
 const PARTIAL_GATE_KEYS = new Set(['review', 'fixRounds', 'recheck', 'spec', 'securityReview']);
 const RISK_KEY_SET = new Set<string>(RISKS);
 const TRANSITION_SET = new Set<string>(TRANSITION_OUTCOMES);
@@ -339,8 +407,70 @@ function validatePartialGate(raw: unknown, at: string): PartialGate {
   return out;
 }
 
-function validateStep(raw: unknown, idx: number): FlowStep {
-  const at = `steps[${idx}]`;
+const AGGREGATE_TRANSITION_SET: ReadonlySet<string> = new Set(['ok', 'fail']);
+const GATE_PASS_OUTCOMES: ReadonlySet<TransitionOutcome> = new Set(['ok', 'approved']);
+const CHECKPOINT_PASS_OUTCOMES: ReadonlySet<TransitionOutcome> = new Set(['ok', 'approved', 'findings']);
+
+function validateAggregateTransitions(raw: unknown, at: string): StepTransitions {
+  const transitions = validateTransitions(raw, at);
+  for (const k of Object.keys(transitions)) {
+    if (!AGGREGATE_TRANSITION_SET.has(k)) {
+      throw new FlowValidationError(`${at}.transitions: aggregate step only supports ok and fail transitions, got ${k}`);
+    }
+  }
+  if (transitions.ok === undefined) {
+    throw new FlowValidationError(`${at}.transitions: aggregate step must define an ok transition`);
+  }
+  return transitions;
+}
+
+function validateSkillAndPrompt(raw: Record<string, unknown>, at: string): { skill?: string; prompt?: string } {
+  let skill: string | undefined;
+  if (raw['skill'] !== undefined) {
+    if (typeof raw['skill'] !== 'string' || !SKILL_NAME.test(raw['skill'])) {
+      throw new FlowValidationError(`${at}.skill: invalid skill name`);
+    }
+    skill = raw['skill'];
+  }
+  let prompt: string | undefined;
+  if (raw['prompt'] !== undefined) {
+    if (typeof raw['prompt'] !== 'string' || raw['prompt'].trim().length === 0) {
+      throw new FlowValidationError(`${at}.prompt: must be a non-empty string`);
+    }
+    prompt = raw['prompt'];
+  }
+  return {
+    ...(skill !== undefined ? { skill } : {}),
+    ...(prompt !== undefined ? { prompt } : {}),
+  };
+}
+
+function validateFanOutTarget(raw: unknown, at: string): FanOutTarget {
+  if (!isObject(raw)) throw new FlowValidationError(`${at}: must be an object`);
+  rejectUnknownKeys(raw, FANOUT_TARGET_KEYS, at);
+  const agentName = raw['agent'];
+  const model = raw['model'];
+  const effort = raw['effort'];
+  if (typeof agentName !== 'string') throw new FlowValidationError(`${at}.agent: must be a string`);
+  if (typeof model !== 'string' || model.length === 0) throw new FlowValidationError(`${at}.model: must be a non-empty string`);
+  if (effort !== undefined && (typeof effort !== 'string' || effort.length === 0)) {
+    throw new FlowValidationError(`${at}.effort: must be a non-empty string`);
+  }
+  let checked: ReturnType<typeof workerOf>;
+  try {
+    checked = workerOf({ agent: agentName, model, ...(effort !== undefined ? { effort } : {}) });
+  } catch (e) {
+    throw new FlowValidationError(`${at}: ${(e as Error).message}`);
+  }
+  return {
+    agent: checked.agent,
+    model: checked.model!,
+    ...(checked.effort !== undefined ? { effort: checked.effort } : {}),
+  };
+}
+
+function validateStep(raw: unknown, idx: number, prefix: string, depth: number, stepBudget: { remaining: number }): FlowStep {
+  const at = `${prefix}steps[${idx}]`;
   if (!isObject(raw)) throw new FlowValidationError(`${at}: must be an object`);
   const id = raw['id'];
   if (typeof id !== 'string' || !STEP_ID.test(id)) throw new FlowValidationError(`${at}.id: invalid step id`);
@@ -364,28 +494,14 @@ function validateStep(raw: unknown, idx: number): FlowStep {
     case 'agent': {
       rejectUnknownKeys(raw, AGENT_KEYS, at);
       if (role === 'gate') throw new FlowValidationError(`${at}.role: agent steps cannot declare role=gate`);
-      let skill: string | undefined;
-      if (raw['skill'] !== undefined) {
-        if (typeof raw['skill'] !== 'string' || !SKILL_NAME.test(raw['skill'])) {
-          throw new FlowValidationError(`${at}.skill: invalid skill name`);
-        }
-        skill = raw['skill'];
-      }
-      let prompt: string | undefined;
-      if (raw['prompt'] !== undefined) {
-        if (typeof raw['prompt'] !== 'string' || raw['prompt'].trim().length === 0) {
-          throw new FlowValidationError(`${at}.prompt: must be a non-empty string`);
-        }
-        prompt = raw['prompt'];
-      }
+      const sp = validateSkillAndPrompt(raw, at);
       const transitions = validateTransitions(raw['transitions'], at);
       return {
         id,
         kind: 'agent',
         writeAccess: writeAccess as WriteAccess,
         ...(role !== undefined ? { role } : {}),
-        ...(skill !== undefined ? { skill } : {}),
-        ...(prompt !== undefined ? { prompt } : {}),
+        ...sp,
         transitions,
       };
     }
@@ -458,25 +574,131 @@ function validateStep(raw: unknown, idx: number): FlowStep {
         outcome: outcome as TerminalOutcome,
       };
     }
+    case 'parallel': {
+      rejectUnknownKeys(raw, PARALLEL_KEYS, at);
+      if (role !== undefined && PARALLEL_FORBIDDEN_ROLES.has(role)) {
+        throw new FlowValidationError(`${at}.role: parallel steps cannot declare role=${role}`);
+      }
+      if (depth >= MAX_PARALLEL_DEPTH) {
+        throw new FlowValidationError(`${at}: parallel nesting exceeds max depth ${MAX_PARALLEL_DEPTH}`);
+      }
+      const rawBranches = raw['branches'];
+      if (!Array.isArray(rawBranches) || rawBranches.length < 2 || rawBranches.length > MAX_PARALLEL_BRANCHES) {
+        throw new FlowValidationError(`${at}.branches: must be an array of 2..${MAX_PARALLEL_BRANCHES} branches`);
+      }
+      const seenBranchIds = new Set<string>();
+      const branches: FlowBranch[] = [];
+      let anyBranchWrites = false;
+      for (let bi = 0; bi < rawBranches.length; bi++) {
+        const bRaw = rawBranches[bi];
+        const bAt = `${at}.branches[${bi}]`;
+        if (!isObject(bRaw)) throw new FlowValidationError(`${bAt}: must be an object`);
+        rejectUnknownKeys(bRaw, BRANCH_KEYS, bAt);
+        const bId = bRaw['id'];
+        if (typeof bId !== 'string' || !STEP_ID.test(bId)) throw new FlowValidationError(`${bAt}.id: invalid branch id`);
+        if (seenBranchIds.has(bId)) throw new FlowValidationError(`${at}.branches: duplicate branch id ${bId}`);
+        seenBranchIds.add(bId);
+        const bEntry = bRaw['entry'];
+        if (typeof bEntry !== 'string' || !STEP_ID.test(bEntry)) throw new FlowValidationError(`${bAt}.entry: invalid step id`);
+        const bSteps = parseStepGraph(bRaw['steps'], bEntry, `${bAt}.`, depth + 1, stepBudget);
+        if (bSteps.some((s) => isWorkspaceWriter(s))) anyBranchWrites = true;
+        branches.push({ id: bId, entry: bEntry, steps: bSteps });
+      }
+      const requiredAccess: WriteAccess = anyBranchWrites ? 'workspace' : 'read-only';
+      if (writeAccess !== requiredAccess) {
+        throw new FlowValidationError(`${at}.writeAccess: parallel step with ${anyBranchWrites ? 'writing' : 'read-only'} branches requires writeAccess=${requiredAccess}`);
+      }
+      const transitions = validateAggregateTransitions(raw['transitions'], at);
+      return {
+        id,
+        kind: 'parallel',
+        writeAccess: requiredAccess,
+        ...(role !== undefined ? { role } : {}),
+        branches,
+        transitions,
+      };
+    }
+    case 'fanOut': {
+      rejectUnknownKeys(raw, FANOUT_KEYS, at);
+      if (role === 'gate') throw new FlowValidationError(`${at}.role: fanOut steps cannot declare role=gate`);
+      const sp = validateSkillAndPrompt(raw, at);
+      const rawTargets = raw['targets'];
+      if (!Array.isArray(rawTargets) || rawTargets.length < 2 || rawTargets.length > MAX_FANOUT_TARGETS) {
+        throw new FlowValidationError(`${at}.targets: must be an array of 2..${MAX_FANOUT_TARGETS} agent/model targets`);
+      }
+      const targets = rawTargets.map((t, ti) => validateFanOutTarget(t, `${at}.targets[${ti}]`));
+      const transitions = validateAggregateTransitions(raw['transitions'], at);
+      return {
+        id,
+        kind: 'fanOut',
+        writeAccess: writeAccess as WriteAccess,
+        ...(role !== undefined ? { role } : {}),
+        ...sp,
+        targets,
+        transitions,
+      };
+    }
+    case 'merge': {
+      rejectUnknownKeys(raw, MERGE_KEYS, at);
+      if (role === 'gate') throw new FlowValidationError(`${at}.role: merge steps cannot declare role=gate`);
+      const from = raw['from'];
+      if (typeof from !== 'string' || !STEP_ID.test(from)) {
+        throw new FlowValidationError(`${at}.from: must be a valid fanOut step id`);
+      }
+      const strategy = raw['strategy'];
+      if (typeof strategy !== 'string' || !(MERGE_STRATEGIES as readonly string[]).includes(strategy)) {
+        throw new FlowValidationError(`${at}.strategy: must be one of ${MERGE_STRATEGIES.join(', ')}`);
+      }
+      const sp = validateSkillAndPrompt(raw, at);
+      const transitions = validateTransitions(raw['transitions'], at);
+      return {
+        id,
+        kind: 'merge',
+        writeAccess: writeAccess as WriteAccess,
+        ...(role !== undefined ? { role } : {}),
+        from,
+        strategy: strategy as MergeStrategy,
+        ...sp,
+        transitions,
+      };
+    }
     default:
       throw new FlowValidationError(`${at}.kind: unsupported step kind`);
   }
 }
 
+function stepEdges(step: FlowStep): [TransitionOutcome, string][] {
+  if (step.kind === 'terminal') return [];
+  const edges: [TransitionOutcome, string][] = [];
+  for (const [outcome, target] of Object.entries(step.transitions)) {
+    if (typeof target === 'string') edges.push([outcome as TransitionOutcome, target]);
+  }
+  return edges;
+}
+
 function stepOutgoing(step: FlowStep): string[] {
-  return step.kind === 'terminal' ? [] : Object.values(step.transitions).filter((t): t is string => typeof t === 'string');
+  return stepEdges(step).map(([, target]) => target);
 }
 
 function isShippingTerminal(step: FlowStep): boolean {
   return step.kind === 'terminal' && SHIPPING_OUTCOMES.has(step.outcome);
 }
 
-// Reachability from startId in the step graph, skipping any step matching blocked(step).
+function isBranchSuccessTerminal(step: FlowStep): boolean {
+  return step.kind === 'terminal' && BRANCH_SUCCESS_OUTCOMES.has(step.outcome);
+}
+
+function isGatePassEdge(from: FlowStep, outcome: TransitionOutcome): boolean {
+  return from.kind === 'gate' && from.writeAccess === 'read-only' && GATE_PASS_OUTCOMES.has(outcome);
+}
+
+// Reachability from startId in the step graph, skipping blocked edges and nodes matching blocked(step).
 function canReach(
   byId: ReadonlyMap<string, FlowStep>,
   startId: string,
   target: (step: FlowStep) => boolean,
   blocked: (step: FlowStep) => boolean = () => false,
+  blockedEdge: (from: FlowStep, outcome: TransitionOutcome, to: FlowStep) => boolean = () => false,
 ): boolean {
   const visited = new Set<string>([startId]);
   const queue: string[] = [startId];
@@ -484,12 +706,13 @@ function canReach(
     const curId = queue.shift()!;
     const step = byId.get(curId);
     if (!step) continue;
-    for (const nextId of stepOutgoing(step)) {
-      if (visited.has(nextId)) continue;
+    for (const [outcome, nextId] of stepEdges(step)) {
       const next = byId.get(nextId);
       if (!next) continue;
+      if (blockedEdge(step, outcome, next)) continue;
       if (target(next)) return true;
       if (blocked(next)) continue;
+      if (visited.has(nextId)) continue;
       visited.add(nextId);
       queue.push(nextId);
     }
@@ -497,42 +720,120 @@ function canReach(
   return false;
 }
 
-// Checks whether ANY path from entry to targetId fails to satisfy: visit a non-fix workspace writer strictly BEFORE visiting checkpoint.
-// Returns true if there exists a bypassing path (violation).
+// Same as canReach, but also checks startId itself as a target or blocker.
+function canReachInclusive(
+  byId: ReadonlyMap<string, FlowStep>,
+  startId: string,
+  target: (step: FlowStep) => boolean,
+  blocked: (step: FlowStep) => boolean = () => false,
+  blockedEdge: (from: FlowStep, outcome: TransitionOutcome, to: FlowStep) => boolean = () => false,
+): boolean {
+  const start = byId.get(startId);
+  if (!start) return false;
+  if (target(start)) return true;
+  if (blocked(start)) return false;
+  return canReach(byId, startId, target, blocked, blockedEdge);
+}
+
+// Returns true iff every path from branch.entry to any branch-success terminal executes a guaranteed non-fix workspace writer.
+function branchAlwaysWritesNonFix(branch: FlowBranch): boolean {
+  const byId = new Map(branch.steps.map((s) => [s.id, s]));
+  if (!canReachInclusive(byId, branch.entry, isBranchSuccessTerminal)) return false;
+  // A branch with no success path that avoids a guaranteed non-fix writer always writes before succeeding.
+  const visited = new Set<string>();
+  const dfsCanSucceedWithoutWrite = (id: string): boolean => {
+    if (visited.has(id)) return false;
+    visited.add(id);
+    const step = byId.get(id);
+    if (!step) return false;
+    if (isBranchSuccessTerminal(step)) return true;
+    if (step.kind !== 'parallel' && isGuaranteedNonFixWriter(step)) return false;
+    for (const [outcome, nextId] of stepEdges(step)) {
+      if (step.kind === 'parallel' && outcome === 'ok' && isGuaranteedNonFixWriter(step)) continue;
+      if (dfsCanSucceedWithoutWrite(nextId)) return true;
+    }
+    return false;
+  };
+  return !dfsCanSucceedWithoutWrite(branch.entry);
+}
+
+function isGuaranteedNonFixWriter(s: FlowStep): boolean {
+  if (s.role === 'fix') return false;
+  if (s.kind === 'parallel') return s.branches.some((b) => branchAlwaysWritesNonFix(b));
+  return isWorkspaceWriter(s);
+}
+
+// Checks whether ANY path from entry to targetId fails to satisfy: visit a guaranteed non-fix workspace writer strictly
+// BEFORE visiting a fresh checkpoint (agent checkpoint, or merge checkpoint whose fanOut ran after the latest write)
+// exiting via a passing checkpoint outcome. Bounded to O(|V| * (|V| + |E|)) states (no exponential bitmask blowup).
 function hasFixPreDominanceBypass(
   byId: ReadonlyMap<string, FlowStep>,
   entryId: string,
   targetId: string,
-  isCheckpoint: (step: FlowStep) => boolean,
+  roles: readonly StepRole[],
 ): boolean {
-  // State: (stepId, stage):
-  //   0 = no non-fix workspace write yet
-  //   1 = saw non-fix workspace write, no checkpoint after it yet
-  //   2 = saw non-fix workspace write followed by checkpoint (satisfied!)
-  const startStep = byId.get(entryId);
-  if (!startStep) return true;
-  const isNonFixWrite = (s: FlowStep) => isWorkspaceWriter(s) && s.role !== 'fix';
-  const initStage = isNonFixWrite(startStep) ? 1 : 0;
-  const visited = new Set<string>([`${entryId}:${initStage}`]);
-  const queue: [string, number][] = [[entryId, initStage]];
+  // State: (stepId, token) where token is:
+  //   'none'  = no guaranteed non-fix workspace write yet
+  //   'w:<id>' = latest non-fix write completed at step <id> (exclusive start)
+  //   'i:<id>' = latest guaranteed parallel write completed along ok into <id> (inclusive start)
+  //   'ok'    = latest write was followed by a fresh passing checkpoint
+  if (!byId.has(entryId)) return true;
 
-  while (queue.length > 0) {
-    const [curId, stage] = queue.shift()!;
-    if (curId === targetId && stage < 2) return true;
+  const visited = new Set<string>([`${entryId}|none`]);
+  const queue: [string, string][] = [[entryId, 'none']];
+
+  for (let head = 0; head < queue.length; head++) {
+    const [curId, token] = queue[head]!;
+    if (curId === targetId) {
+      if (token !== 'ok') return true;
+      continue;
+    }
     const step = byId.get(curId);
     if (!step) continue;
-    for (const nextId of stepOutgoing(step)) {
-      const next = byId.get(nextId);
-      if (!next) continue;
-      let nextStage = stage;
-      if (nextId !== targetId) {
-        if (stage === 0 && isNonFixWrite(next)) nextStage = 1;
-        else if (stage === 1 && isCheckpoint(next)) nextStage = 2;
+
+    for (const [outcome, nextId] of stepEdges(step)) {
+      if (!byId.has(nextId)) continue;
+      let nextToken = token;
+
+      if (step.kind === 'parallel') {
+        if (outcome === 'ok' && isGuaranteedNonFixWriter(step)) {
+          nextToken = `i:${nextId}`;
+        } else if (isWorkspaceWriter(step)) {
+          // Invalidate earlier review/fanOut freshness while preserving a guaranteed prior write (if any).
+          nextToken = token === 'none' ? 'none' : `i:${nextId}`;
+        }
+      } else if (isGuaranteedNonFixWriter(step)) {
+        // Any intervening non-fix write invalidates earlier fanOut/checkpoint freshness and sets a new boundary.
+        nextToken = `w:${step.id}`;
+      } else if ((token.startsWith('w:') || token.startsWith('i:')) && CHECKPOINT_PASS_OUTCOMES.has(outcome)) {
+        if (isAgentCheckpoint(step, roles)) {
+          nextToken = 'ok';
+        } else if (isMergeCheckpoint(step, byId, roles)) {
+          const inclusive = token.startsWith('i:');
+          const startId = token.slice(2);
+          if (isFreshMergeAfter(byId, startId, inclusive, step, roles)) {
+            nextToken = 'ok';
+          }
+        }
       }
-      const key = `${nextId}:${nextStage}`;
+
+      const key = `${nextId}|${nextToken}`;
       if (visited.has(key)) continue;
       visited.add(key);
-      queue.push([nextId, nextStage]);
+      queue.push([nextId, nextToken]);
+    }
+  }
+  return false;
+}
+
+function parallelHasFixWriter(step: ParallelFlowStep): boolean {
+  for (const b of step.branches) {
+    const bById = new Map(b.steps.map((s) => [s.id, s]));
+    const reachable = reachableIds(bById, b.entry);
+    for (const s of b.steps) {
+      if (!reachable.has(s.id)) continue;
+      if (s.kind === 'parallel' && parallelHasFixWriter(s)) return true;
+      if (isWorkspaceWriter(s) && s.role === 'fix') return true;
     }
   }
   return false;
@@ -541,6 +842,7 @@ function hasFixPreDominanceBypass(
 function isWorkspaceWriter(s: FlowStep): boolean {
   if (s.writeAccess === 'workspace') return true;
   if (s.kind === 'script') return resolveStaticScript(s.scriptId).requiredWriteAccess === 'workspace';
+  if (s.kind === 'parallel') return s.branches.some((b) => b.steps.some((bs) => isWorkspaceWriter(bs)));
   return false;
 }
 
@@ -565,20 +867,9 @@ export function effectiveGateFor(template: FlowTemplate, risk: Risk, floor: Flow
   return { ...base, ...Object.fromEntries(Object.entries(over).filter(([, value]) => value !== undefined)) };
 }
 
-// 0010 post-write dominance verification: no workspace-writing path can reach a shipping terminal (done/merged) bypassing
-// read-only agent review, recheck (after fix), securityReview (at critical / when effectiveGate.securityReview), or a real gate step.
-// The template's gates are held to baseFloor, the config's flow.gates, else the defaults.
-export function verifyWriteDominance(
-  template: FlowTemplate,
-  opts: { risk?: Risk | undefined; baseFloor?: FlowFloor | undefined } = {},
-): void {
-  const byId = new Map(template.steps.map((s) => [s.id, s]));
-  const baseFloor = opts.baseFloor ?? FLOW;
-  const risksToCheck: readonly Risk[] = opts.risk ? [opts.risk] : RISKS;
-
-  // Reachable steps from entry.
-  const reachable = new Set<string>([template.entry]);
-  const bfs: string[] = [template.entry];
+function reachableIds(byId: ReadonlyMap<string, FlowStep>, entry: string): Set<string> {
+  const reachable = new Set<string>([entry]);
+  const bfs: string[] = [entry];
   while (bfs.length > 0) {
     const cur = byId.get(bfs.shift()!);
     if (!cur) continue;
@@ -589,49 +880,223 @@ export function verifyWriteDominance(
       }
     }
   }
+  return reachable;
+}
 
-  const isReview = (s: FlowStep) => s.kind === 'agent' && s.writeAccess === 'read-only' && s.role === 'review';
-  const isRecheck = (s: FlowStep) => s.kind === 'agent' && s.writeAccess === 'read-only' && (s.role === 'recheck' || s.role === 'review');
-  const isSecurityReview = (s: FlowStep) => s.kind === 'agent' && s.writeAccess === 'read-only' && s.role === 'securityReview';
-  const isGate = (s: FlowStep) => s.kind === 'gate' && s.writeAccess === 'read-only';
+function isAgentCheckpoint(s: FlowStep, roles: readonly StepRole[]): boolean {
+  return s.kind === 'agent' && s.writeAccess === 'read-only' && s.role !== undefined && roles.includes(s.role);
+}
 
-  const writers = template.steps.filter((s) => reachable.has(s.id) && isWorkspaceWriter(s) && canReach(byId, s.id, isShippingTerminal));
+function isMergeCheckpoint(s: FlowStep, byId: ReadonlyMap<string, FlowStep>, roles: readonly StepRole[]): s is MergeFlowStep {
+  if (s.kind !== 'merge' || s.writeAccess !== 'read-only' || s.role === undefined || !roles.includes(s.role)) return false;
+  const src = byId.get(s.from);
+  return src !== undefined && src.kind === 'fanOut' && src.writeAccess === 'read-only' && src.role === s.role;
+}
+
+// A merge checkpoint `m` is fresh after writer `writerId` (or inclusive start `startId`) iff `m.from` executes
+// after that write and every path from that write to `m` passes through `m.from`.
+function isFreshMergeAfter(
+  byId: ReadonlyMap<string, FlowStep>,
+  startId: string,
+  inclusiveStart: boolean,
+  candidate: FlowStep,
+  roles: readonly StepRole[],
+): boolean {
+  if (!isMergeCheckpoint(candidate, byId, roles)) return false;
+  if (candidate.id === startId) return false;
+  const reachesFanOut = inclusiveStart
+    ? canReachInclusive(byId, startId, (n) => n.id === candidate.from)
+    : canReach(byId, startId, (n) => n.id === candidate.from);
+  if (!reachesFanOut) return false;
+  const bypassesFanOut = inclusiveStart
+    ? canReachInclusive(byId, startId, (n) => n.id === candidate.id, (n) => n.id === candidate.from)
+    : canReach(byId, startId, (n) => n.id === candidate.id, (n) => n.id === candidate.from);
+  return !bypassesFanOut;
+}
+
+function allWritingBranchesGated(step: ParallelFlowStep): boolean {
+  for (const branch of step.branches) {
+    const byId = new Map(branch.steps.map((s) => [s.id, s]));
+    const reachable = reachableIds(byId, branch.entry);
+    for (const s of branch.steps) {
+      if (!reachable.has(s.id) || !isWorkspaceWriter(s)) continue;
+      if (!canReach(byId, s.id, isBranchSuccessTerminal)) continue;
+      if (s.kind === 'parallel') {
+        if (s.transitions.ok !== undefined && !allWritingBranchesGated(s) && canReachInclusive(byId, s.transitions.ok, isBranchSuccessTerminal, undefined, isGatePassEdge)) {
+          return false;
+        }
+        for (const [outcome, nextId] of stepEdges(s)) {
+          if (outcome === 'ok') continue;
+          if (canReachInclusive(byId, nextId, isBranchSuccessTerminal, undefined, isGatePassEdge)) return false;
+        }
+      } else if (canReach(byId, s.id, isBranchSuccessTerminal, undefined, isGatePassEdge)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+function verifyGraphDominance(
+  steps: readonly FlowStep[],
+  entry: string,
+  gate: Gate,
+  risk: Risk,
+  branchPath: string | null,
+): void {
+  const byId = new Map(steps.map((s) => [s.id, fixAt(s, gate.recheck)]));
+  const reachable = reachableIds(byId, entry);
+  const isEnd = branchPath === null ? isShippingTerminal : isBranchSuccessTerminal;
+  const endLabel = branchPath === null ? 'shipping' : 'branch-success';
+  const where = branchPath === null ? `dominance (${risk})` : `dominance (${risk}): writing branch ${branchPath}`;
+
+  const checkpointEdgeFor = (startId: string, inclusiveStart: boolean, roles: readonly StepRole[]) =>
+    (from: FlowStep, outcome: TransitionOutcome): boolean => {
+      const outcomeOk = CHECKPOINT_PASS_OUTCOMES.has(outcome) || (from.role === 'recheck' && outcome === 'escalated');
+      return outcomeOk && (isAgentCheckpoint(from, roles) || isFreshMergeAfter(byId, startId, inclusiveStart, from, roles));
+    };
+
+  // Recursively verify every reachable parallel step's branches first.
+  for (const s of steps) {
+    if (reachable.has(s.id) && s.kind === 'parallel') {
+      for (const b of s.branches) {
+        const subPath = branchPath === null ? `${s.id}/${b.id}` : `${branchPath}/${s.id}/${b.id}`;
+        verifyGraphDominance(b.steps, b.entry, gate, risk, subPath);
+      }
+    }
+  }
+
+  // No reachable gate may route a non-passing outcome (rejected/fail/escalated/etc.) to a shipping/branch-success terminal without a subsequent passing gate.
+  for (const s of steps) {
+    if (!reachable.has(s.id) || s.kind !== 'gate') continue;
+    for (const [outcome, nextId] of stepEdges(s)) {
+      if (GATE_PASS_OUTCOMES.has(outcome)) continue;
+      if (canReachInclusive(byId, nextId, isEnd, undefined, isGatePassEdge)) {
+        throw new FlowValidationError(`${where}: gate step ${s.id} (${outcome} path) can reach a ${endLabel} terminal without a passing read-only gate step`);
+      }
+    }
+  }
+
+  const writers = steps.filter((s) => reachable.has(s.id) && isWorkspaceWriter(s) && canReach(byId, s.id, isEnd));
+  for (const w of writers) {
+    if (w.kind === 'parallel') {
+      // Branch-internal checkpoints only apply along `ok` (where every branch completed at a branch-success terminal).
+      if (branchPath === null && w.transitions.ok !== undefined && !allWritingBranchesGated(w)) {
+        if (canReachInclusive(byId, w.transitions.ok, isShippingTerminal, undefined, isGatePassEdge)) {
+          throw new FlowValidationError(`${where}: parallel step ${w.id} can reach a shipping terminal without a passing read-only gate step`);
+        }
+      }
+      // On any non-`ok` transition (e.g. `fail`), a writing branch may have modified the workspace before failing/throwing,
+      // so the failure path must pass full review, securityReview, recheck (if any fix branch exists), and gate checkpoints.
+      const hasFix = parallelHasFixWriter(w);
+      for (const [outcome, nextId] of stepEdges(w)) {
+        if (outcome === 'ok') continue;
+        if (!canReachInclusive(byId, nextId, isEnd)) continue;
+        if (branchPath === null && canReachInclusive(byId, nextId, isShippingTerminal, undefined, isGatePassEdge)) {
+          throw new FlowValidationError(`${where}: parallel step ${w.id} (${outcome} path) can reach a shipping terminal without a passing read-only gate step`);
+        }
+        if (gate.review > 0 && canReachInclusive(byId, nextId, isEnd, undefined, checkpointEdgeFor(nextId, true, ['review']))) {
+          throw new FlowValidationError(`${where}: parallel step ${w.id} (${outcome} path) can reach a ${endLabel} terminal without a passing fresh read-only review step`);
+        }
+        if (gate.securityReview && canReachInclusive(byId, nextId, isEnd, undefined, checkpointEdgeFor(nextId, true, ['securityReview']))) {
+          throw new FlowValidationError(`${where}: parallel step ${w.id} (${outcome} path) can reach a ${endLabel} terminal without a passing fresh read-only securityReview step`);
+        }
+        if (hasFix && gate.recheck !== 'never' && canReachInclusive(byId, nextId, isEnd, undefined, checkpointEdgeFor(nextId, true, ['recheck', 'review']))) {
+          throw new FlowValidationError(`${where}: parallel step ${w.id} (${outcome} path) with fix branch can reach a ${endLabel} terminal without a passing fresh read-only recheck step`);
+        }
+      }
+      continue;
+    }
+    if (branchPath === null && canReach(byId, w.id, isShippingTerminal, undefined, isGatePassEdge)) {
+      throw new FlowValidationError(`${where}: workspace step ${w.id} can reach a shipping terminal without a passing read-only gate step`);
+    }
+    if (w.role === 'fix') {
+      if (gate.review > 0 && hasFixPreDominanceBypass(byId, entry, w.id, ['review'])) {
+        throw new FlowValidationError(`${where}: fix step ${w.id} is reachable without a prior guaranteed workspace write followed by a passing fresh read-only review step`);
+      }
+      if (gate.securityReview && hasFixPreDominanceBypass(byId, entry, w.id, ['securityReview'])) {
+        throw new FlowValidationError(`${where}: fix step ${w.id} is reachable without a prior guaranteed workspace write followed by a passing fresh read-only securityReview step`);
+      }
+      // Every outcome of a fix round passes a recheck, except at recheck blocking a round that fixed no Blocking finding (approved).
+      const fix = byId.get(w.id) ?? w;
+      const outcomes = fix.kind === 'terminal' ? {} : fix.transitions;
+      // The skip needs an ok outcome beside it for the rounds that fixed a Blocking finding.
+      const rechecked = (outcomes.approved === undefined || outcomes.ok !== undefined) && Object.entries(outcomes)
+        .filter(([outcome]) => !(gate.recheck === 'blocking' && outcome === 'approved'))
+        .every(([, to]) => typeof to !== 'string' || !canReachInclusive(byId, to, isEnd, undefined, checkpointEdgeFor(w.id, false, ['recheck', 'review'])));
+      if (gate.recheck !== 'never' && !rechecked) {
+        throw new FlowValidationError(`${where}: fix step ${w.id} can reach a ${endLabel} terminal without a read-only recheck step`);
+      }
+    } else {
+      if (gate.review > 0 && canReach(byId, w.id, isEnd, undefined, checkpointEdgeFor(w.id, false, ['review']))) {
+        throw new FlowValidationError(`${where}: workspace step ${w.id} can reach a ${endLabel} terminal without a passing fresh read-only review step`);
+      }
+      if (gate.securityReview && canReach(byId, w.id, isEnd, undefined, checkpointEdgeFor(w.id, false, ['securityReview']))) {
+        throw new FlowValidationError(`${where}: workspace step ${w.id} can reach a ${endLabel} terminal without a passing fresh read-only securityReview step`);
+      }
+    }
+  }
+}
+
+// 0010 post-write dominance verification: no workspace-writing path (including any writing parallel branch, fanOut or merge)
+// can reach a shipping/branch-success terminal bypassing read-only review, recheck (after fix), securityReview, or a passing gate step.
+// The template's gates are held to baseFloor, the config's flow.gates, else the defaults.
+export function verifyWriteDominance(
+  template: FlowTemplate,
+  opts: { risk?: Risk | undefined; baseFloor?: FlowFloor | undefined } = {},
+): void {
+  const baseFloor = opts.baseFloor ?? FLOW;
+  const risksToCheck: readonly Risk[] = opts.risk ? [opts.risk] : RISKS;
 
   for (const risk of risksToCheck) {
     const gate = effectiveGateFor(template, risk, baseFloor);
-    const view = new Map([...byId].map(([id, s]) => [id, fixAt(s, gate.recheck)]));
-    for (const w of writers) {
-      // Every workspace writer reaching a shipping terminal must pass through a real read-only gate step.
-      if (canReach(view, w.id, isShippingTerminal, isGate)) {
-        throw new FlowValidationError(`dominance (${risk}): workspace step ${w.id} can reach a shipping terminal without a read-only gate step`);
+    verifyGraphDominance(template.steps, template.entry, gate, risk, null);
+  }
+}
+
+// Peak concurrent worker slots demanded by a step or step graph (every parallel branch and fanOut target counts).
+function stepWorkerDemand(step: FlowStep): number {
+  switch (step.kind) {
+    case 'agent':
+    case 'merge':
+      return 1;
+    case 'fanOut':
+      return step.targets.length;
+    case 'parallel':
+      return step.branches.reduce((sum, b) => sum + Math.max(1, graphWorkerDemand(b.steps)), 0);
+    case 'script':
+    case 'gate':
+    case 'terminal':
+      return 0;
+  }
+}
+
+function graphWorkerDemand(steps: readonly FlowStep[]): number {
+  let peak = 0;
+  for (const s of steps) {
+    const demand = stepWorkerDemand(s);
+    if (demand > peak) peak = demand;
+  }
+  return peak;
+}
+
+export function maxConcurrentWorkers(template: FlowTemplate): number {
+  return graphWorkerDemand(template.steps);
+}
+
+function verifyWatcherScripts(steps: readonly FlowStep[], prefix: string): void {
+  for (const step of steps) {
+    if (step.kind === 'script') {
+      const desc = resolveStaticScript(step.scriptId);
+      if (!desc.watcherSafe) {
+        throw new FlowValidationError(`${prefix}step ${step.id}: project template cannot run script ${step.scriptId} at a watcher point`);
       }
-      if (w.role === 'fix') {
-        if (gate.review > 0 && hasFixPreDominanceBypass(view, template.entry, w.id, isReview)) {
-          throw new FlowValidationError(`dominance (${risk}): fix step ${w.id} is reachable without a prior workspace write followed by a read-only review step`);
-        }
-        if (gate.securityReview && hasFixPreDominanceBypass(view, template.entry, w.id, isSecurityReview)) {
-          throw new FlowValidationError(`dominance (${risk}): fix step ${w.id} is reachable without a prior workspace write followed by a read-only securityReview step`);
-        }
-        // Every outcome of a fix round passes a recheck, except at recheck blocking a round that fixed no Blocking finding (approved).
-        const fix = view.get(w.id) ?? w;
-        const outcomes = fix.kind === 'terminal' ? {} : fix.transitions;
-        // The skip needs an ok outcome beside it for the rounds that fixed a Blocking finding.
-        const rechecked = (outcomes.approved === undefined || outcomes.ok !== undefined) && Object.entries(outcomes)
-          .filter(([outcome]) => !(gate.recheck === 'blocking' && outcome === 'approved'))
-          .every(([, to]) => {
-            const next = typeof to === 'string' ? view.get(to) : undefined;
-            return next === undefined || (!isShippingTerminal(next) && (isRecheck(next) || !canReach(view, next.id, isShippingTerminal, isRecheck)));
-          });
-        if (gate.recheck !== 'never' && !rechecked) {
-          throw new FlowValidationError(`dominance (${risk}): fix step ${w.id} can reach a shipping terminal without a read-only recheck step`);
-        }
-      } else {
-        if (gate.review > 0 && canReach(view, w.id, isShippingTerminal, isReview)) {
-          throw new FlowValidationError(`dominance (${risk}): workspace step ${w.id} can reach a shipping terminal without a read-only review step`);
-        }
-        if (gate.securityReview && canReach(view, w.id, isShippingTerminal, isSecurityReview)) {
-          throw new FlowValidationError(`dominance (${risk}): workspace step ${w.id} can reach a shipping terminal without a read-only securityReview step`);
-        }
+      if (step.args && step.args.length > 0) {
+        throw new FlowValidationError(`${prefix}step ${step.id}: project template cannot pass custom args to script ${step.scriptId} at a watcher point`);
+      }
+    } else if (step.kind === 'parallel') {
+      for (const b of step.branches) {
+        verifyWatcherScripts(b.steps, `${prefix}${step.id}/${b.id}: `);
       }
     }
   }
@@ -653,17 +1118,93 @@ export function verifyTightenOnly(
   }
   for (const risk of RISKS) effectiveGateFor(template, risk, baseFloor);
   if (layer === 'project' && opts.watcherContext === true) {
-    for (const step of template.steps) {
-      if (step.kind !== 'script') continue;
-      const desc = resolveStaticScript(step.scriptId);
-      if (!desc.watcherSafe) {
-        throw new FlowValidationError(`step ${step.id}: project template cannot run script ${step.scriptId} at a watcher point`);
+    verifyWatcherScripts(template.steps, '');
+  }
+}
+
+function assertAcyclic(byId: ReadonlyMap<string, FlowStep>, entry: string, prefix: string): void {
+  // 0 = unvisited, 1 = visiting (on stack), 2 = done.
+  // Allow only the bounded fix-recheck retry edge (read-only recheck --findings--> fix), bounded by flow.gates.<risk>.fixRounds.
+  const color = new Map<string, number>();
+  const dfs = (id: string): void => {
+    color.set(id, 1);
+    const step = byId.get(id);
+    if (step) {
+      for (const [outcome, nextId] of stepEdges(step)) {
+        const next = byId.get(nextId);
+        if (step.writeAccess === 'read-only' && step.role === 'recheck' && outcome === 'findings' && next?.role === 'fix') {
+          continue;
+        }
+        const c = color.get(nextId) ?? 0;
+        if (c === 1) throw new FlowValidationError(`${prefix}step ${id}: cycle detected via ${nextId}`);
+        if (c === 0) dfs(nextId);
       }
-      if (step.args && step.args.length > 0) {
-        throw new FlowValidationError(`step ${step.id}: project template cannot pass custom args to script ${step.scriptId} at a watcher point`);
+    }
+    color.set(id, 2);
+  };
+  dfs(entry);
+}
+
+function parseStepGraph(
+  rawSteps: unknown,
+  entry: string,
+  prefix: string,
+  depth: number,
+  stepBudget: { remaining: number },
+): FlowStep[] {
+  if (!Array.isArray(rawSteps) || rawSteps.length === 0 || rawSteps.length > MAX_FLOW_STEPS) {
+    throw new FlowValidationError(`${prefix}steps: must be a non-empty array of 1..${MAX_FLOW_STEPS} steps`);
+  }
+  stepBudget.remaining -= rawSteps.length;
+  if (stepBudget.remaining < 0) {
+    throw new FlowValidationError(`flow.steps: total steps across template and parallel branches exceeds ${MAX_FLOW_STEPS}`);
+  }
+  const steps = rawSteps.map((s, i) => validateStep(s, i, prefix, depth, stepBudget));
+  const byId = new Map<string, FlowStep>();
+  for (const s of steps) {
+    if (byId.has(s.id)) throw new FlowValidationError(`${prefix}duplicate step id: ${s.id}`);
+    byId.set(s.id, s);
+  }
+  if (!byId.has(entry)) throw new FlowValidationError(`${prefix}entry: unknown step ${entry}`);
+
+  // Verify every transition target exists.
+  for (const s of steps) {
+    for (const target of stepOutgoing(s)) {
+      if (!byId.has(target)) throw new FlowValidationError(`${prefix}step ${s.id}: transition targets unknown step ${target}`);
+    }
+  }
+
+  // Verify all steps are reachable from entry, acyclic, and every non-terminal step can reach some terminal step.
+  const reachable = reachableIds(byId, entry);
+  for (const s of steps) {
+    if (!reachable.has(s.id)) throw new FlowValidationError(`${prefix}step ${s.id}: unreachable from entry ${entry}`);
+    if (s.kind !== 'terminal' && !canReach(byId, s.id, (t) => t.kind === 'terminal')) {
+      throw new FlowValidationError(`${prefix}step ${s.id}: cannot reach any terminal step`);
+    }
+  }
+  assertAcyclic(byId, entry, prefix);
+
+  // Verify every merge step references a dominating fanOut step in the same graph and never spoofs review checkpoints.
+  for (const s of steps) {
+    if (s.kind !== 'merge') continue;
+    const src = byId.get(s.from);
+    if (!src || src.kind !== 'fanOut') {
+      throw new FlowValidationError(`${prefix}step ${s.id}: merge step requires a fanOut step ${s.from}`);
+    }
+    if (s.id === entry || (s.from !== entry && canReach(byId, entry, (n) => n.id === s.id, (n) => n.id === s.from))) {
+      throw new FlowValidationError(`${prefix}step ${s.id}: merge step is reachable without first executing fanOut step ${s.from}`);
+    }
+    if (s.role !== undefined && MERGE_CHECKPOINT_ROLES.has(s.role)) {
+      if (s.writeAccess !== 'read-only' || src.writeAccess !== 'read-only' || src.role !== s.role) {
+        throw new FlowValidationError(`${prefix}step ${s.id}: merge step with role=${s.role} must be read-only and merge a read-only fanOut with role=${s.role}`);
+      }
+      if (src.transitions.fail !== undefined && canReachInclusive(byId, src.transitions.fail, (n) => n.id === s.id)) {
+        throw new FlowValidationError(`${prefix}step ${s.id}: checkpoint merge step cannot be reached from ${s.from}.fail`);
       }
     }
   }
+
+  return steps;
 }
 
 // Structural and graph validation (independent of layer policy/baseFloor), used both by validateFlowTemplate and when reading
@@ -702,43 +1243,7 @@ function parseFlowTemplateStructure(raw: unknown): FlowTemplate {
     followUps = raw['followUps'];
   }
 
-  if (!Array.isArray(raw['steps']) || raw['steps'].length === 0 || raw['steps'].length > 128) {
-    throw new FlowValidationError('flow.steps: must be a non-empty array of 1..128 steps');
-  }
-  const steps = raw['steps'].map((s, i) => validateStep(s, i));
-  const byId = new Map<string, FlowStep>();
-  for (const s of steps) {
-    if (byId.has(s.id)) throw new FlowValidationError(`duplicate step id: ${s.id}`);
-    byId.set(s.id, s);
-  }
-  if (!byId.has(raw['entry'])) throw new FlowValidationError(`flow.entry: unknown step ${raw['entry']}`);
-
-  // Verify every transition target exists.
-  for (const s of steps) {
-    for (const target of stepOutgoing(s)) {
-      if (!byId.has(target)) throw new FlowValidationError(`step ${s.id}: transition targets unknown step ${target}`);
-    }
-  }
-
-  // Verify all steps are reachable from entry and every non-terminal step can reach some terminal step.
-  const reachable = new Set<string>([raw['entry']]);
-  const q: string[] = [raw['entry']];
-  while (q.length > 0) {
-    const cur = byId.get(q.shift()!);
-    if (!cur) continue;
-    for (const nextId of stepOutgoing(cur)) {
-      if (!reachable.has(nextId)) {
-        reachable.add(nextId);
-        q.push(nextId);
-      }
-    }
-  }
-  for (const s of steps) {
-    if (!reachable.has(s.id)) throw new FlowValidationError(`step ${s.id}: unreachable from entry ${raw['entry']}`);
-    if (s.kind !== 'terminal' && !canReach(byId, s.id, (t) => t.kind === 'terminal')) {
-      throw new FlowValidationError(`step ${s.id}: cannot reach any terminal step`);
-    }
-  }
+  const steps = parseStepGraph(raw['steps'], raw['entry'], 'flow.', 0, { remaining: MAX_FLOW_STEPS });
 
   return {
     ...(raw['$schema'] !== undefined ? { $schema: raw['$schema'] } : {}),
@@ -753,10 +1258,19 @@ function parseFlowTemplateStructure(raw: unknown): FlowTemplate {
   };
 }
 
-// Validates canonical schema, step graph structure and 0010 post-write dominance, holds the template's gates to baseFloor (else the
-// defaults) for every layer, and applies the other tighten-only rules for the project layer.
+// Validates canonical schema, step graph structure, cycles, merge/fanOut pairing, worker limits and 0010 post-write dominance, holds the
+// template's gates to baseFloor (else the defaults) for every layer, and applies the other tighten-only rules for the project layer.
 export function validateFlowTemplate(raw: unknown, opts: ValidateFlowOptions = {}): FlowTemplate {
   const template = parseFlowTemplateStructure(raw);
+  if (opts.maxWorkers !== undefined) {
+    if (!Number.isSafeInteger(opts.maxWorkers) || opts.maxWorkers < 1) {
+      throw new FlowValidationError('maxWorkers must be a positive integer');
+    }
+    const demand = maxConcurrentWorkers(template);
+    if (demand > opts.maxWorkers) {
+      throw new FlowValidationError(`flow requires ${demand} concurrent worker slots, exceeding limit ${opts.maxWorkers}`);
+    }
+  }
   const effectiveFloor = opts.baseFloor ?? FLOW;
   const checkProjectTighten = opts.layer === 'project' || (opts.layer === undefined && opts.baseFloor !== undefined);
   if (checkProjectTighten) {
@@ -778,8 +1292,8 @@ export function assertStepWriteAccess(step: Pick<FlowStep, 'id' | 'writeAccess'>
 }
 
 // Pure step transition evaluator.
-export function nextStep(template: FlowTemplate, currentStepId: string, outcome: TransitionOutcome): FlowStep {
-  const byId = new Map(template.steps.map((s) => [s.id, s]));
+export function nextStep(graph: Pick<FlowTemplate, 'steps'> | FlowBranch, currentStepId: string, outcome: TransitionOutcome): FlowStep {
+  const byId = new Map(graph.steps.map((s) => [s.id, s]));
   const cur = byId.get(currentStepId);
   if (!cur) throw new FlowValidationError(`unknown current step: ${currentStepId}`);
   if (cur.kind === 'terminal') throw new FlowValidationError(`step ${currentStepId} is terminal and has no transitions`);

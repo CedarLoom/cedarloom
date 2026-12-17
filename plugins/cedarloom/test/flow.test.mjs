@@ -24,6 +24,7 @@ import {
   FlowPlanHashMismatchError,
   FlowValidationError,
   loadFlowTemplate,
+  maxConcurrentWorkers,
   nextStep,
   planHashOf,
   previewFlowTemplate,
@@ -708,4 +709,849 @@ test('flow: previewFlowTemplate and saveFlowTemplate enforce CAS, policy upgrade
   assert.throws(() => loadFlowTemplate(rawTraversalPath, { rootDir: projectRoot, layer: 'project' }), FlowValidationError);
   assert.throws(() => saveFlowTemplate(rawTraversalPath, tplA, { expectedPlanHash: null, rootDir: projectRoot, layer: 'project' }), FlowValidationError);
   assert.throws(() => saveFlowTemplate(outsideFile, tplA, { expectedPlanHash: null, rootDir: projectRoot, layer: 'project' }), FlowValidationError);
+});
+
+test('flow: refuses cycles, merge without fanOut, writing branches skipping review, invalid fanOut targets, and worker-limit overflows', () => {
+  // 1. Cycles refused: self-loop, 2-node cycle with a terminal exit, and cycle inside a parallel branch.
+  assert.throws(
+    () => validateFlowTemplate(readOnlyTriageTemplate({
+      id: 'self-loop',
+      steps: [
+        { id: 'list', kind: 'script', writeAccess: 'read-only', scriptId: 'proposals-list', transitions: { ok: 'done', retry: 'list' } },
+        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+      ],
+    })),
+    FlowValidationError,
+  );
+  assert.throws(
+    () => validateFlowTemplate(readOnlyTriageTemplate({
+      id: 'two-node-cycle',
+      steps: [
+        { id: 'list', kind: 'script', writeAccess: 'read-only', scriptId: 'proposals-list', transitions: { ok: 'triage', fail: 'done' } },
+        { id: 'triage', kind: 'agent', writeAccess: 'read-only', role: 'triage', transitions: { ok: 'done', retry: 'list' } },
+        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+      ],
+    })),
+    FlowValidationError,
+  );
+  assert.throws(
+    () => validateFlowTemplate({
+      schemaVersion: 1,
+      id: 'branch-cycle',
+      name: 'Branch cycle',
+      description: 'Contains a cycle inside one parallel branch.',
+      entry: 'par',
+      steps: [
+        {
+          id: 'par',
+          kind: 'parallel',
+          writeAccess: 'read-only',
+          branches: [
+            {
+              id: 'a',
+              entry: 's1',
+              steps: [
+                { id: 's1', kind: 'agent', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 's2', fail: 'd1' } },
+                { id: 's2', kind: 'agent', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 'd1', retry: 's1' } },
+                { id: 'd1', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+              ],
+            },
+            {
+              id: 'b',
+              entry: 'b1',
+              steps: [
+                { id: 'b1', kind: 'agent', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 'd2' } },
+                { id: 'd2', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+              ],
+            },
+          ],
+          transitions: { ok: 'done', fail: 'failed' },
+        },
+        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+        { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+      ],
+    }),
+    FlowValidationError,
+  );
+
+  // 2. Merge without a fanOut: unknown `from`, non-fanOut `from`, and bypassable fanOut -> merge.
+  assert.throws(
+    () => validateFlowTemplate({
+      schemaVersion: 1,
+      id: 'merge-no-fanout',
+      name: 'Merge without fanOut',
+      description: 'Targets a nonexistent fanOut.',
+      entry: 'm',
+      steps: [
+        { id: 'm', kind: 'merge', writeAccess: 'read-only', from: 'missing', strategy: 'combine', transitions: { ok: 'done' } },
+        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+      ],
+    }),
+    FlowValidationError,
+  );
+  assert.throws(
+    () => validateFlowTemplate({
+      schemaVersion: 1,
+      id: 'merge-from-agent',
+      name: 'Merge from agent',
+      description: 'Targets an agent step rather than a fanOut.',
+      entry: 'a',
+      steps: [
+        { id: 'a', kind: 'agent', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 'm' } },
+        { id: 'm', kind: 'merge', writeAccess: 'read-only', from: 'a', strategy: 'combine', transitions: { ok: 'done' } },
+        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+      ],
+    }),
+    FlowValidationError,
+  );
+  assert.throws(
+    () => validateFlowTemplate({
+      schemaVersion: 1,
+      id: 'merge-bypasses-fanout',
+      name: 'Merge bypasses fanOut',
+      description: 'Has a path from entry to merge that skips the fanOut.',
+      entry: 'start',
+      steps: [
+        { id: 'start', kind: 'script', writeAccess: 'read-only', scriptId: 'risk-classes', transitions: { ok: 'fan', fail: 'm' } },
+        {
+          id: 'fan',
+          kind: 'fanOut',
+          writeAccess: 'read-only',
+          targets: [
+            { agent: 'claude', model: 'opus', effort: 'high' },
+            { agent: 'codex', model: 'gpt-6.3-astra', effort: 'high' },
+          ],
+          transitions: { ok: 'm' },
+        },
+        { id: 'm', kind: 'merge', writeAccess: 'read-only', from: 'fan', strategy: 'combine', transitions: { ok: 'done' } },
+        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+      ],
+    }),
+    FlowValidationError,
+  );
+
+  // Merge spoofing role=review over a workspace build fanOut is refused.
+  assert.throws(
+    () => validateFlowTemplate({
+      schemaVersion: 1,
+      id: 'merge-spoof-review',
+      name: 'Spoofed review merge',
+      description: 'Tries to satisfy review via a merge of a workspace fanOut.',
+      entry: 'fan',
+      steps: [
+        {
+          id: 'fan',
+          kind: 'fanOut',
+          writeAccess: 'workspace',
+          role: 'build',
+          targets: [
+            { agent: 'claude', model: 'opus' },
+            { agent: 'codex', model: 'gpt-6.3-astra' },
+          ],
+          transitions: { ok: 'm' },
+        },
+        { id: 'm', kind: 'merge', writeAccess: 'read-only', role: 'review', from: 'fan', strategy: 'pick', transitions: { ok: 'sec' } },
+        { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
+        { id: 'gate', kind: 'gate', writeAccess: 'read-only', gateKind: 'checks', transitions: { ok: 'done' } },
+        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+      ],
+    }),
+    FlowValidationError,
+  );
+
+  // Invalid fanOut target model / effort (e.g. effort on antigravity or below-medium effort) refused.
+  assert.throws(
+    () => validateFlowTemplate({
+      schemaVersion: 1,
+      id: 'bad-fanout-target',
+      name: 'Bad fanOut target',
+      description: 'Passes --effort on antigravity.',
+      entry: 'fan',
+      steps: [
+        {
+          id: 'fan',
+          kind: 'fanOut',
+          writeAccess: 'read-only',
+          targets: [
+            { agent: 'claude', model: 'opus' },
+            { agent: 'antigravity', model: 'gemini-4-neon-high', effort: 'high' },
+          ],
+          transitions: { ok: 'done' },
+        },
+        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+      ],
+    }),
+    FlowValidationError,
+  );
+
+  // 3. Writing branch skipping review (and parallel writeAccess spoofing or missing gate) refused.
+  const reviewedWritingBranch = (prefix) => ({
+    id: prefix,
+    entry: `${prefix}-build`,
+    steps: [
+      { id: `${prefix}-build`, kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: `${prefix}-review` } },
+      { id: `${prefix}-review`, kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: `${prefix}-sec` } },
+      { id: `${prefix}-sec`, kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: `${prefix}-done` } },
+      { id: `${prefix}-done`, kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+    ],
+  });
+  const unreviewedWritingBranch = {
+    id: 'unreviewed',
+    entry: 'u-build',
+    steps: [
+      { id: 'u-build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'u-done' } },
+      { id: 'u-done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+    ],
+  };
+
+  // Valid parallel writing branches + outer gate passes and demands 2 worker slots.
+  const validParallelBuild = validateFlowTemplate({
+    schemaVersion: 1,
+    id: 'parallel-build',
+    name: 'Parallel build',
+    description: 'Two reviewed writing branches followed by a gate.',
+    entry: 'par',
+    steps: [
+      {
+        id: 'par',
+        kind: 'parallel',
+        writeAccess: 'workspace',
+        branches: [reviewedWritingBranch('fe'), reviewedWritingBranch('be')],
+        transitions: { ok: 'gate', fail: 'failed' },
+      },
+      { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done', fail: 'failed' } },
+      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+      { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+    ],
+  }, { maxWorkers: 2 });
+  assert.equal(maxConcurrentWorkers(validParallelBuild), 2);
+
+  // Worker limit overflow refused when maxWorkers < branch count.
+  assert.throws(
+    () => validateFlowTemplate(validParallelBuild, { maxWorkers: 1 }),
+    FlowValidationError,
+  );
+
+  // Writing branch skipping review is refused even when a sibling branch has review and outer flow has a gate.
+  assert.throws(
+    () => validateFlowTemplate({
+      schemaVersion: 1,
+      id: 'unreviewed-branch',
+      name: 'Unreviewed branch',
+      description: 'One branch writes without review.',
+      entry: 'par',
+      steps: [
+        {
+          id: 'par',
+          kind: 'parallel',
+          writeAccess: 'workspace',
+          branches: [reviewedWritingBranch('fe'), unreviewedWritingBranch],
+          transitions: { ok: 'gate', fail: 'failed' },
+        },
+        { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done', fail: 'failed' } },
+        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+        { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+      ],
+    }),
+    FlowValidationError,
+  );
+
+  // Parallel hiding a writing branch behind writeAccess=read-only is refused.
+  assert.throws(
+    () => validateFlowTemplate({
+      schemaVersion: 1,
+      id: 'hidden-write-branch',
+      name: 'Hidden write branch',
+      description: 'Claims read-only on parallel while a branch writes.',
+      entry: 'par',
+      steps: [
+        {
+          id: 'par',
+          kind: 'parallel',
+          writeAccess: 'read-only',
+          branches: [reviewedWritingBranch('fe'), reviewedWritingBranch('be')],
+          transitions: { ok: 'gate' },
+        },
+        { id: 'gate', kind: 'gate', writeAccess: 'read-only', gateKind: 'checks', transitions: { ok: 'done' } },
+        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+      ],
+    }),
+    FlowValidationError,
+  );
+
+  // Writing parallel without a gate (neither in branches nor after parallel) is refused.
+  assert.throws(
+    () => validateFlowTemplate({
+      schemaVersion: 1,
+      id: 'ungated-parallel',
+      name: 'Ungated parallel',
+      description: 'No gate inside branches or before done.',
+      entry: 'par',
+      steps: [
+        {
+          id: 'par',
+          kind: 'parallel',
+          writeAccess: 'workspace',
+          branches: [reviewedWritingBranch('fe'), reviewedWritingBranch('be')],
+          transitions: { ok: 'done' },
+        },
+        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+      ],
+    }),
+    FlowValidationError,
+  );
+
+  // Writing fanOut + merge skipping review before done is refused; valid multi-vendor review fanOut + merge passes and counts targets against maxWorkers.
+  assert.throws(
+    () => validateFlowTemplate({
+      schemaVersion: 1,
+      id: 'unreviewed-fanout',
+      name: 'Unreviewed fanOut',
+      description: 'Fans out builds and ships without review.',
+      entry: 'fan',
+      steps: [
+        {
+          id: 'fan',
+          kind: 'fanOut',
+          writeAccess: 'workspace',
+          role: 'build',
+          targets: [
+            { agent: 'claude', model: 'opus' },
+            { agent: 'antigravity', model: 'gemini-4-neon-high' },
+          ],
+          transitions: { ok: 'pick' },
+        },
+        { id: 'pick', kind: 'merge', writeAccess: 'workspace', from: 'fan', strategy: 'pick', transitions: { ok: 'gate' } },
+        { id: 'gate', kind: 'gate', writeAccess: 'read-only', gateKind: 'checks', transitions: { ok: 'done' } },
+        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+      ],
+    }),
+    FlowValidationError,
+  );
+
+  const validFanOutReview = validateFlowTemplate({
+    schemaVersion: 1,
+    id: 'fanout-review',
+    name: 'Fan-out review',
+    description: 'Uses 3-vendor fanOut + merge as the review checkpoint.',
+    entry: 'build',
+    steps: [
+      { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev-fan' } },
+      {
+        id: 'rev-fan',
+        kind: 'fanOut',
+        writeAccess: 'read-only',
+        role: 'review',
+        targets: [
+          { agent: 'claude', model: 'opus', effort: 'high' },
+          { agent: 'codex', model: 'gpt-6.3-astra', effort: 'high' },
+          { agent: 'antigravity', model: 'gemini-4-neon-high' },
+        ],
+        transitions: { ok: 'rev-merge' },
+      },
+      { id: 'rev-merge', kind: 'merge', writeAccess: 'read-only', role: 'review', from: 'rev-fan', strategy: 'combine', transitions: { ok: 'sec' } },
+      { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
+      { id: 'gate', kind: 'gate', writeAccess: 'read-only', gateKind: 'checks', transitions: { ok: 'done' } },
+      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+    ],
+  }, { maxWorkers: 3 });
+  assert.equal(maxConcurrentWorkers(validFanOutReview), 3);
+  assert.throws(() => validateFlowTemplate(validFanOutReview, { maxWorkers: 2 }), FlowValidationError);
+
+  // Project watcherContext refuses non-watcherSafe script nested inside a parallel branch.
+  assert.throws(
+    () => validateFlowTemplate({
+      schemaVersion: 1,
+      id: 'nested-watcher-unsafe',
+      name: 'Nested unsafe watcher script',
+      description: 'Hides stale-check inside a parallel branch.',
+      entry: 'par',
+      steps: [
+        {
+          id: 'par',
+          kind: 'parallel',
+          writeAccess: 'read-only',
+          branches: [
+            {
+              id: 'a',
+              entry: 's1',
+              steps: [
+                { id: 's1', kind: 'script', writeAccess: 'read-only', scriptId: 'stale-check', transitions: { ok: 'd1' } },
+                { id: 'd1', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+              ],
+            },
+            {
+              id: 'b',
+              entry: 's2',
+              steps: [
+                { id: 's2', kind: 'script', writeAccess: 'read-only', scriptId: 'risk-classes', transitions: { ok: 'd2' } },
+                { id: 'd2', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+              ],
+            },
+          ],
+          transitions: { ok: 'done' },
+        },
+        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+      ],
+    }, { layer: 'project', watcherContext: true }),
+    FlowValidationError,
+  );
+
+  // 4. Failed writing branch cannot ship via parallel.fail -> done or parallel.fail -> gate -> done.
+  const failingWriteBranch = {
+    id: 'w-fail',
+    entry: 'w-build',
+    steps: [
+      { id: 'w-build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'w-failed' } },
+      { id: 'w-failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+    ],
+  };
+  for (const failTarget of ['done', 'gate']) {
+    assert.throws(
+      () => validateFlowTemplate({
+        schemaVersion: 1,
+        id: `parallel-fail-bypass-${failTarget}`,
+        name: 'Parallel fail bypass',
+        description: 'Ships unreviewed writes through parallel.fail.',
+        entry: 'par',
+        steps: [
+          {
+            id: 'par',
+            kind: 'parallel',
+            writeAccess: 'workspace',
+            branches: [reviewedWritingBranch('fe'), failingWriteBranch],
+            transitions: { ok: 'gate', fail: failTarget },
+          },
+          { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done', fail: 'failed' } },
+          { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+          { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+        ],
+      }),
+      FlowValidationError,
+    );
+  }
+
+  // 5. Stale pre-write fanOut -> build -> merge(review) and fanOut.fail -> merge(review) are refused.
+  assert.throws(
+    () => validateFlowTemplate({
+      schemaVersion: 1,
+      id: 'stale-fanout-review',
+      name: 'Stale fanOut review',
+      description: 'Runs review fanOut before build writes, then merges after build.',
+      entry: 'rev-fan',
+      steps: [
+        {
+          id: 'rev-fan',
+          kind: 'fanOut',
+          writeAccess: 'read-only',
+          role: 'review',
+          targets: [
+            { agent: 'claude', model: 'opus', effort: 'high' },
+            { agent: 'codex', model: 'gpt-6.3-astra', effort: 'high' },
+          ],
+          transitions: { ok: 'build' },
+        },
+        { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev-merge' } },
+        { id: 'rev-merge', kind: 'merge', writeAccess: 'read-only', role: 'review', from: 'rev-fan', strategy: 'combine', transitions: { ok: 'sec' } },
+        { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
+        { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done' } },
+        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+      ],
+    }),
+    FlowValidationError,
+  );
+  assert.throws(
+    () => validateFlowTemplate({
+      schemaVersion: 1,
+      id: 'failed-fanout-review-merge',
+      name: 'All-failed fanOut reaches review merge',
+      description: 'Routes fanOut.fail to checkpoint merge.',
+      entry: 'build',
+      steps: [
+        { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev-fan' } },
+        {
+          id: 'rev-fan',
+          kind: 'fanOut',
+          writeAccess: 'read-only',
+          role: 'review',
+          targets: [
+            { agent: 'claude', model: 'opus', effort: 'high' },
+            { agent: 'codex', model: 'gpt-6.3-astra', effort: 'high' },
+          ],
+          transitions: { ok: 'rev-merge', fail: 'rev-merge' },
+        },
+        { id: 'rev-merge', kind: 'merge', writeAccess: 'read-only', role: 'review', from: 'rev-fan', strategy: 'combine', transitions: { ok: 'sec' } },
+        { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
+        { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done' } },
+        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+      ],
+    }),
+    FlowValidationError,
+  );
+
+  // 6. Conditional parallel writer does not satisfy fix pre-dominance.
+  const conditionalWriteBranch = {
+    id: 'cond',
+    entry: 'c-check',
+    steps: [
+      { id: 'c-check', kind: 'script', writeAccess: 'read-only', scriptId: 'risk-classes', transitions: { ok: 'c-done', fail: 'c-build' } },
+      { id: 'c-build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'c-rev' } },
+      { id: 'c-rev', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'c-sec' } },
+      { id: 'c-sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'c-done' } },
+      { id: 'c-done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+    ],
+  };
+  const readOnlyBranch = {
+    id: 'ro',
+    entry: 'r-check',
+    steps: [
+      { id: 'r-check', kind: 'script', writeAccess: 'read-only', scriptId: 'risk-classes', transitions: { ok: 'r-done' } },
+      { id: 'r-done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+    ],
+  };
+  assert.throws(
+    () => validateFlowTemplate({
+      schemaVersion: 1,
+      id: 'conditional-parallel-fix',
+      name: 'Conditional parallel fix bypass',
+      description: 'May skip write inside parallel, review empty diff, then write first in fix.',
+      entry: 'par',
+      steps: [
+        {
+          id: 'par',
+          kind: 'parallel',
+          writeAccess: 'workspace',
+          branches: [conditionalWriteBranch, readOnlyBranch],
+          transitions: { ok: 'rev' },
+        },
+        { id: 'rev', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'sec' } },
+        { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix' } },
+        { id: 'fix', kind: 'agent', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'recheck' } },
+        { id: 'recheck', kind: 'agent', writeAccess: 'read-only', role: 'recheck', transitions: { ok: 'gate' } },
+        { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done' } },
+        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+      ],
+    }),
+    FlowValidationError,
+  );
+
+  // 7. Rejected or failed gates cannot authorize shipping.
+  for (const badGateOutcome of ['rejected', 'fail']) {
+    assert.throws(
+      () => validateFlowTemplate({
+        schemaVersion: 1,
+        id: `bad-gate-${badGateOutcome}`,
+        name: 'Bad gate transition',
+        description: 'Ships when gate fails or is rejected.',
+        entry: 'build',
+        steps: [
+          { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev' } },
+          { id: 'rev', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'sec' } },
+          { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
+          { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'owner', transitions: { ok: 'done', [badGateOutcome]: 'done' } },
+          { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+        ],
+      }),
+      FlowValidationError,
+    );
+  }
+
+  // 8. Aggregate steps (parallel / fanOut) refuse impossible transition keys or missing ok transition.
+  assert.throws(
+    () => validateFlowTemplate({
+      schemaVersion: 1,
+      id: 'bad-fanout-transition',
+      name: 'Bad fanOut transition',
+      description: 'Declares findings on fanOut instead of ok/fail.',
+      entry: 'fan',
+      steps: [
+        {
+          id: 'fan',
+          kind: 'fanOut',
+          writeAccess: 'read-only',
+          targets: [
+            { agent: 'claude', model: 'opus' },
+            { agent: 'codex', model: 'gpt-6.3-astra' },
+          ],
+          transitions: { findings: 'done' },
+        },
+        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+      ],
+    }),
+    FlowValidationError,
+  );
+
+  // 9. Failed parallel fix branch cannot ship via parallel.fail -> gate -> done without recheck.
+  const failingFixBranch = {
+    id: 'fix-fail',
+    entry: 'ff-fix',
+    steps: [
+      { id: 'ff-fix', kind: 'agent', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'ff-failed' } },
+      { id: 'ff-failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+    ],
+  };
+  assert.throws(
+    () => validateFlowTemplate({
+      schemaVersion: 1,
+      id: 'parallel-fix-fail-skip-recheck',
+      name: 'Parallel fix fail skips recheck',
+      description: 'Routes failed fix branch to gate without recheck when review=0, recheck=always.',
+      entry: 'par',
+      gates: { routine: { review: 0, recheck: 'always', securityReview: false } },
+      steps: [
+        {
+          id: 'par',
+          kind: 'parallel',
+          writeAccess: 'workspace',
+          branches: [failingFixBranch, readOnlyBranch],
+          transitions: { ok: 'gate', fail: 'gate' },
+        },
+        { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done', fail: 'failed' } },
+        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+        { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+      ],
+    }, { risk: 'routine', layer: 'user' }),
+    FlowValidationError,
+  );
+
+  // 10. Failed review merge (merge.fail -> sec -> gate -> done) does not satisfy review dominance.
+  assert.throws(
+    () => validateFlowTemplate({
+      schemaVersion: 1,
+      id: 'failed-merge-checkpoint',
+      name: 'Failed review merge ships',
+      description: 'Routes failed review merge to securityReview and done.',
+      entry: 'build',
+      steps: [
+        { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev-fan' } },
+        {
+          id: 'rev-fan',
+          kind: 'fanOut',
+          writeAccess: 'read-only',
+          role: 'review',
+          targets: [
+            { agent: 'claude', model: 'opus', effort: 'high' },
+            { agent: 'codex', model: 'gpt-6.3-astra', effort: 'high' },
+          ],
+          transitions: { ok: 'rev-merge', fail: 'failed' },
+        },
+        {
+          id: 'rev-merge',
+          kind: 'merge',
+          writeAccess: 'read-only',
+          role: 'review',
+          from: 'rev-fan',
+          strategy: 'pick',
+          transitions: { ok: 'sec', fail: 'sec' },
+        },
+        { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
+        { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done' } },
+        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+        { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+      ],
+    }),
+    FlowValidationError,
+  );
+
+  // 11. Intervening writes (direct write OR failed writing parallel step) invalidate earlier review fanOut before fix
+  // even when post-fix runs full review + securityReview.
+  assert.throws(
+    () => validateFlowTemplate({
+      schemaVersion: 1,
+      id: 'intervening-write-stale-fanout',
+      name: 'Intervening write stale fanOut',
+      description: 'Writes again between review fanOut and review merge before fix.',
+      entry: 'build1',
+      steps: [
+        { id: 'build1', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev-fan' } },
+        {
+          id: 'rev-fan',
+          kind: 'fanOut',
+          writeAccess: 'read-only',
+          role: 'review',
+          targets: [
+            { agent: 'claude', model: 'opus', effort: 'high' },
+            { agent: 'codex', model: 'gpt-6.3-astra', effort: 'high' },
+          ],
+          transitions: { ok: 'build2', fail: 'failed' },
+        },
+        { id: 'build2', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev-merge' } },
+        { id: 'rev-merge', kind: 'merge', writeAccess: 'read-only', role: 'review', from: 'rev-fan', strategy: 'combine', transitions: { ok: 'sec' } },
+        { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix' } },
+        { id: 'fix', kind: 'agent', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'post-rev' } },
+        { id: 'post-rev', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'post-sec' } },
+        { id: 'post-sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
+        { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done' } },
+        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+        { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+      ],
+    }),
+    FlowValidationError,
+  );
+  assert.throws(
+    () => validateFlowTemplate({
+      schemaVersion: 1,
+      id: 'failed-parallel-stale-fanout',
+      name: 'Failed parallel invalidates stale fanOut',
+      description: 'Routes failed writing parallel between review fanOut and review merge before fix.',
+      entry: 'build1',
+      steps: [
+        { id: 'build1', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev-fan' } },
+        {
+          id: 'rev-fan',
+          kind: 'fanOut',
+          writeAccess: 'read-only',
+          role: 'review',
+          targets: [
+            { agent: 'claude', model: 'opus', effort: 'high' },
+            { agent: 'codex', model: 'gpt-6.3-astra', effort: 'high' },
+          ],
+          transitions: { ok: 'par', fail: 'failed' },
+        },
+        {
+          id: 'par',
+          kind: 'parallel',
+          writeAccess: 'workspace',
+          branches: [failingWriteBranch, readOnlyBranch],
+          transitions: { ok: 'failed', fail: 'rev-merge' },
+        },
+        { id: 'rev-merge', kind: 'merge', writeAccess: 'read-only', role: 'review', from: 'rev-fan', strategy: 'combine', transitions: { ok: 'sec' } },
+        { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix' } },
+        { id: 'fix', kind: 'agent', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'post-rev' } },
+        { id: 'post-rev', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'post-sec' } },
+        { id: 'post-sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
+        { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done' } },
+        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+        { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+      ],
+    }),
+    FlowValidationError,
+  );
+  // Valid recovery: build1 -> par(fail) -> fresh-rev -> fresh-sec -> fix -> post-rev -> post-sec -> gate -> done passes.
+  const validParallelRecovery = validateFlowTemplate({
+    schemaVersion: 1,
+    id: 'failed-parallel-fresh-review-fix',
+    name: 'Failed parallel recovery with fresh review',
+    description: 'Preserves build1 write guarantee across par.fail when fresh reviews run before fix.',
+    entry: 'build1',
+    steps: [
+      { id: 'build1', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'par' } },
+      {
+        id: 'par',
+        kind: 'parallel',
+        writeAccess: 'workspace',
+        branches: [failingWriteBranch, readOnlyBranch],
+        transitions: { ok: 'failed', fail: 'fresh-rev' },
+      },
+      { id: 'fresh-rev', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'fresh-sec' } },
+      { id: 'fresh-sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix' } },
+      { id: 'fix', kind: 'agent', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'post-rev' } },
+      { id: 'post-rev', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'post-sec' } },
+      { id: 'post-sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
+      { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done' } },
+      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+      { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+    ],
+  });
+  assert.equal(validParallelRecovery.id, 'failed-parallel-fresh-review-fix');
+
+  // 12. Earlier passing gate cannot mask a later rejected owner gate shipping to done (at root OR inside a parallel branch).
+  assert.throws(
+    () => validateFlowTemplate({
+      schemaVersion: 1,
+      id: 'chained-gate-owner-rejected',
+      name: 'Chained gate owner rejected',
+      description: 'Checks gate passes into owner gate whose rejected outcome still ships.',
+      entry: 'build',
+      steps: [
+        { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev' } },
+        { id: 'rev', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'sec' } },
+        { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'checks' } },
+        { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'owner', fail: 'failed' } },
+        { id: 'owner', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'owner', transitions: { approved: 'done', rejected: 'done' } },
+        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+        { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+      ],
+    }),
+    FlowValidationError,
+  );
+  assert.throws(
+    () => validateFlowTemplate({
+      schemaVersion: 1,
+      id: 'branch-chained-gate-owner-rejected',
+      name: 'Branch chained gate owner rejected',
+      description: 'Branch checks gate passes into owner gate whose rejected outcome still completes the branch.',
+      entry: 'par',
+      steps: [
+        {
+          id: 'par',
+          kind: 'parallel',
+          writeAccess: 'workspace',
+          branches: [
+            {
+              id: 'b1',
+              entry: 'b1-build',
+              steps: [
+                { id: 'b1-build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'b1-rev' } },
+                { id: 'b1-rev', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'b1-sec' } },
+                { id: 'b1-sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'b1-checks' } },
+                { id: 'b1-checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'b1-owner', fail: 'b1-fail' } },
+                { id: 'b1-owner', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'owner', transitions: { approved: 'b1-done', rejected: 'b1-done' } },
+                { id: 'b1-done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+                { id: 'b1-fail', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+              ],
+            },
+            readOnlyBranch,
+          ],
+          transitions: { ok: 'done', fail: 'failed' },
+        },
+        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+        { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+      ],
+    }),
+    FlowValidationError,
+  );
+
+  // 13. Polynomial validation on 25 optional review fanOut/merge diamonds (108 steps, no exponential blowup).
+  const diamondSteps = [
+    { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 's0' } },
+  ];
+  const diamondCount = 25;
+  for (let i = 0; i < diamondCount; i++) {
+    const next = i + 1 < diamondCount ? `s${i + 1}` : 'rev-final';
+    diamondSteps.push(
+      { id: `s${i}`, kind: 'script', writeAccess: 'read-only', scriptId: 'risk-classes', transitions: { ok: `f${i}`, fail: next } },
+      {
+        id: `f${i}`,
+        kind: 'fanOut',
+        writeAccess: 'read-only',
+        role: 'review',
+        targets: [
+          { agent: 'claude', model: 'opus', effort: 'high' },
+          { agent: 'codex', model: 'gpt-6.3-astra', effort: 'high' },
+        ],
+        transitions: { ok: `d${i}`, fail: 'failed' },
+      },
+      { id: `d${i}`, kind: 'script', writeAccess: 'read-only', scriptId: 'risk-classes', transitions: { ok: `m${i}`, fail: next } },
+      { id: `m${i}`, kind: 'merge', writeAccess: 'read-only', role: 'review', from: `f${i}`, strategy: 'combine', transitions: { ok: next } },
+    );
+  }
+  diamondSteps.push(
+    { id: 'rev-final', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'sec' } },
+    { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix' } },
+    { id: 'fix', kind: 'agent', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'recheck' } },
+    { id: 'recheck', kind: 'agent', writeAccess: 'read-only', role: 'recheck', transitions: { ok: 'gate' } },
+    { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done', fail: 'failed' } },
+    { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+    { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+  );
+  const validatedDiamonds = validateFlowTemplate({
+    schemaVersion: 1,
+    id: 'twenty-five-diamonds',
+    name: 'Twenty-five optional review diamonds',
+    description: 'Verifies polynomial fix pre-dominance validation with 25 optional fanOut/merge diamonds.',
+    entry: 'build',
+    steps: diamondSteps,
+  });
+  assert.equal(validatedDiamonds.steps.length, 108);
 });
