@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -344,6 +344,24 @@ function added(pr = {}, user = { models: { build: [{ agent: 'claude', model: 'so
   assert.equal(out.status, 0, out.stderr);
   return JSON.parse(readFileSync(join(config, 'cedarloom', 'bench', 'default.json'), 'utf8'));
 }
+
+test('bench: a user suite saved with no config folder makes the user config folder and its bench folder its owner\'s alone; a project suite\'s keeps the default mode', () => {
+  const root = mkdtempSync(join(tmpdir(), 'bench-mode-'));
+  const bin = join(root, 'bin'), repo = join(root, 'repo'), config = join(root, 'config');
+  mkdirSync(bin);
+  const issue = { title: 'fix: count five', body: '**Done when:**\n- It counts. Check: `node --test test/count.test.mjs`\n\n**Size:** S', closedByPullRequestsReferences: { nodes: [{ title: 'fix: count five', merged: true, mergedAt: '2026-11-02T00:00:00Z', baseRefOid: 'a'.repeat(40), mergeCommit: { oid: 'b'.repeat(40) }, baseRepository: { nameWithOwner: 'acme/widget' }, changedFiles: 0, files: { nodes: [] } }] } };
+  writeFileSync(join(bin, 'gh'), `#!${process.execPath}\nconsole.log(${JSON.stringify(JSON.stringify({ data: { repository: { nameWithOwner: 'acme/widget', i5: issue } } }))});\n`, { mode: 0o755 });
+  execFileSync('git', ['init', '-q', repo]);
+  const add = (...scope) => spawnSync(process.execPath, [BENCH, 'add', 'acme/widget#5', ...scope], { cwd: repo, env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_CONFIG_HOME: config }, encoding: 'utf8' });
+  const user = add();
+  assert.equal(user.status, 0, user.stderr);
+  const mode = (path) => statSync(path).mode & 0o777;
+  assert.deepEqual([mode(join(config, 'cedarloom')), mode(join(config, 'cedarloom', 'bench'))], [0o700, 0o700]);
+  const project = add('--scope', 'project');
+  assert.equal(project.status, 0, project.stderr);
+  // The default mode: what this process's umask leaves.
+  assert.equal(mode(join(repo, '.cedarloom', 'bench')), 0o777 & ~process.umask());
+});
 
 test('bench: a new suite gets the build candidate of each agent that runs a worker in workerPermissionMode', () => {
   const agents = ['claude', 'codex', 'antigravity'];
