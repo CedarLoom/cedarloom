@@ -738,6 +738,8 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       const quiet = poll.unanswered.get(at);
       // The newest worker on it stopped past its usage cap, and the owner's cap of its task now differs from the one it passed (decide).
       const newest = poll.jobs.findLast((j) => ofRepo(j) && j.pr === pr.number);
+      // The stage its newest job, ended, was handed back at (handback --stage): review asks decide for a review follow-up, merge for none.
+      const stage = newest?.handled && newest.stage !== 'build' ? newest.stage : undefined;
       const owner = newest?.handled && newest.capped !== undefined ? capOf(poll.caps, newest, poll.jobs) : null;
       const capRaised = owner !== null && newest?.capped !== undefined && applied(owner, newest.caps ?? {}, onOf(cfg.caps))[newest.capped.metric] !== newest.capped.cap;
       // At bypass, the newest follow-up that carried trusted text ran out of time and took the default (decide): its start head's date.
@@ -776,9 +778,15 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         }
         // The build job of the pull request, whose issue names its risk class.
         const built = poll.jobs.find((j) => ofRepo(j) && j.pr === pr.number && j.issue !== undefined && !j.followUp);
-        // The review gate holds the watcher's own pull requests (reviewGate), read once its checks are green.
-        const review = isOwnAuthor(pr.author?.login, poll.self ?? '', repoBot) ? () => reviewGate(repo, clone, pr, cfg, poll, riskOf()) : undefined;
+        // The review gate holds the watcher's own pull requests (reviewGate), read once its checks are green; one handed back at review
+        // gets a full review whatever its verdicts say.
+        const review = stage === 'review' ? () => ({ standing: { valid: false, failed: false, recheck: null }, fixRounds: cfg.flow.gates[riskOf()].fixRounds }) : isOwnAuthor(pr.author?.login, poll.self ?? '', repoBot) ? () => reviewGate(repo, clone, pr, cfg, poll, riskOf()) : undefined;
         d = decide(judged, { threads: () => reviewThreads(repo, pr.number), fixBots: () => fixesBots(cfg.reviewBots.fix, builtCritical(poll.jobs, repo, pr), () => (built?.issue === undefined ? null : trackerOf(repo).issue(repo, built.issue)?.body ?? null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict', followUps: cfg.flow.followUps, redHeads: redHeads(pr.headRefName), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
+        // Handed back at merge, it gets no follow-up: only the merge checks decide, and one it needs goes to the owner, which ends the stage.
+        if (stage === 'merge' && d.action === 'follow-up') {
+          const why = `handed back at merge, it needs a follow-up for ${d.reasons.join('; ')}`;
+          d = { action: 'needs-human', reason: why, comment: `CedarLoom leaves this pull request to you: it was ${why}, and \`--stage merge\` starts none. Push a fix or remove \`${names.needsHuman}\`, and its follow-ups go on by the usual rules.` };
+        }
         // A take that landed while decide read GitHub holds the pull request from here: no push, comment, label or start.
         if (d.action !== 'skip' && takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName))) d = { action: 'skip', reason: 'taken' };
       }
@@ -901,6 +909,10 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         if (d.comment) comment(repo, pr.number, d.comment);
         fence();
         ownerTakes(pr, `${d.action}: ${d.reason}`);
+        if (stage === 'merge' && newest) {
+          delete newest.stage;
+          writeJobs(poll.jobs);
+        }
       } else if ('took' in d && d.comment) {
         // ownerAsk bypass leaves it open: why, once per head.
         const said = d.comment;

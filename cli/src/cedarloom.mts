@@ -511,9 +511,9 @@ function take(task: string, json: boolean, open: boolean) {
 // Hands a task taken back to the watcher through its run-journal claim, after the push or reset asked for, and wakes the watcher so
 // its next poll goes on with the job from its status.
 function handback(c: Extract<Command, { name: 'handback' }>) {
-  const out = watcher<{ task: string; released: true; pushed?: string; reset?: string; branch?: string }>('handback', c.task, ...(c.push ? ['--push'] : []), ...(c.discard ? ['--discard'] : []), ...(c.summary === undefined ? [] : [`--summary=${c.summary}`]));
+  const out = watcher<{ task: string; released: true; pushed?: string; reset?: string; branch?: string }>('handback', c.task, ...(c.push ? ['--push'] : []), ...(c.discard ? ['--discard'] : []), ...(c.stage === undefined ? [] : [`--stage=${c.stage}`]), ...(c.summary === undefined ? [] : [`--summary=${c.summary}`]));
   if (c.json) console.log(JSON.stringify(out));
-  else console.log(`${c.task}: handed back${out.pushed ? `, ${out.pushed.slice(0, 7)} pushed to ${out.branch}` : out.reset ? `, its worktree reset to ${out.reset.slice(0, 7)} of origin's ${out.branch}` : ''}; the watcher goes on with it from its next poll`);
+  else console.log(`${c.task}: handed back${out.pushed ? `, ${out.pushed.slice(0, 7)} pushed to ${out.branch}` : out.reset ? `, its worktree reset to ${out.reset.slice(0, 7)} of origin's ${out.branch}` : ''}; the watcher goes on with it from its next poll${c.stage ? ` at ${c.stage}` : ''}`);
   wake(c.json);
 }
 

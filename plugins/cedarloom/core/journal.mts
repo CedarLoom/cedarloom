@@ -117,6 +117,7 @@ export type JournalEventPayload =
       holder?: string | undefined;
       reason?: string | undefined;
       summary?: string | undefined;
+      stage?: Stage | undefined;
     }
   | {
       event: 'artifact.recorded';
@@ -271,6 +272,8 @@ export type ClaimState = {
   acquiredAt: string | null;
   releasedAt: string | null;
   taskKeys: string[];
+  // Where the watcher goes on after the release (handback --stage), else null.
+  stage: Stage | null;
 };
 
 export type ArtifactState = {
@@ -728,6 +731,12 @@ function validateTaskIndexEvent(v: unknown): TaskIndexEvent {
   throw new Error(`unknown taskEvent.event: ${String(kind)}`);
 }
 
+// The stages a handback names (claim.released stage): build continues the worker, review starts a review follow-up on the head, merge
+// starts no follow-up and leaves the pull request to the merge checks.
+export const STAGES = ['build', 'review', 'merge'] as const;
+export type Stage = (typeof STAGES)[number];
+export const isStage = (value: unknown): value is Stage => (STAGES as readonly unknown[]).includes(value);
+
 // The longest handback summary a claim.released event holds.
 const MAX_SUMMARY = 2000;
 // Throws unless value is a handback summary: text of at most MAX_SUMMARY characters with no control character but newline and tab.
@@ -797,6 +806,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       checkOptionalString(raw, 'holder', true);
       checkOptionalString(raw, 'reason');
       if (raw['summary'] !== undefined) checkSummary(raw['summary']);
+      if (raw['stage'] !== undefined && !isStage(raw['stage'])) throw new Error(`claim.released.stage must be one of ${STAGES.join(', ')}`);
       return raw as JournalEvent;
     }
     case 'artifact.recorded': {
@@ -969,7 +979,7 @@ export function initialRunState(runId: string): RunState {
     outcome: null,
     reason: null,
     steps: [],
-    claim: { active: false, state: null, holder: null, generation: 0, acquiredAt: null, releasedAt: null, taskKeys: [] },
+    claim: { active: false, state: null, holder: null, generation: 0, acquiredAt: null, releasedAt: null, taskKeys: [], stage: null },
     artifacts: [],
     verdicts: [],
     gates: {},
@@ -1070,6 +1080,7 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
           acquiredAt: event.at,
           releasedAt: null,
           taskKeys: claimKeys,
+          stage: null,
         },
       };
     }
@@ -1092,6 +1103,7 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
           ...state.claim,
           active: false,
           releasedAt: event.at,
+          stage: event.stage ?? null,
         },
       };
     }
@@ -1631,6 +1643,7 @@ export function releaseClaim(
     generation?: number | undefined;
     reason?: string | undefined;
     summary?: string | undefined;
+    stage?: Stage | undefined;
     endRun?: boolean | undefined;
     outcome?: string | undefined;
   } = {},
@@ -1655,6 +1668,7 @@ export function releaseClaim(
         ...(input.holder !== undefined ? { holder: input.holder } : {}),
         ...(input.reason !== undefined ? { reason: input.reason } : {}),
         ...(input.summary !== undefined ? { summary: input.summary } : {}),
+        ...(input.stage !== undefined ? { stage: input.stage } : {}),
       },
       opts,
     );

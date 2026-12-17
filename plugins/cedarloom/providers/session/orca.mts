@@ -250,7 +250,7 @@ function start(argv: string[]) {
   return { job, worktree: created.worktree.path, branch };
 }
 
-// A new run of an ended job, after its run stopped at its usage limit or its usage cap, on the agent, model and effort given: a new agent in the job's Orca worktree, which stays where it is with the branch and uncommitted edits as they are.
+// A new run of an ended job, after its run stopped at its usage limit or its usage cap or a take stopped it, on the agent, model and effort given: a new agent in the job's Orca worktree, which stays where it is with the branch and uncommitted edits as they are.
 // Its brief is the --brief-file's text, else the old job's copy with CONTINUE added (continuedBrief). An agent of the old job still open at its prompt closes first. The old job's folder goes once the new agent runs, so no later call reaches the worktree through it; one that cannot go stays, named in left.
 // A launch that fails closes each agent terminal it may have opened, also when Orca's reply was lost, and leaves the old job as it was but for that closed agent.
 function continueJob(id: string, argv: string[]) {
