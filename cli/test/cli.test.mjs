@@ -1869,6 +1869,32 @@ test('cli: doctor refuses a Directory record over the size cap and leaves its it
   assert.equal(check.status, 'skipped');
 });
 
+test('cli: doctor caches only the checked fields of a Directory download and refuses a malformed one', () => {
+  const { home, cli } = setup('{}');
+  mkdirSync(join(home, '.agents'), { recursive: true });
+  writeFileSync(join(home, '.agents', '.skill-lock.json'), JSON.stringify({ version: 3, skills: {
+    'pdf-forms': { source: 'example-org/skills', sourceType: 'github', skillPath: 'pdf-forms/SKILL.md', skillFolderHash: 'f'.repeat(40) },
+  } }));
+  // The index carries fields doctor does not read and an entry it cannot match; the record a flag that is no flag name.
+  const stub = join(home, 'fetch-stub.mjs');
+  writeFileSync(stub, `globalThis.fetch = async (url) => new Response(String(url).endsWith('/index.json')
+  ? JSON.stringify({ schemaVersion: 3, items: [
+    { id: 'gh.example-org.skills.pdf-forms', kind: 'skill', name: 'pdf-forms', owner: 'example-org', repo: 'skills', score: 84.08, summary: 'a text' },
+    { id: '../../escape', kind: 'skill', score: 1 },
+  ] })
+  : JSON.stringify({ flags: ['pipe-to-shell', '<b>not a flag</b>'], ratedCommit: '0'.repeat(40) }));\n`);
+
+  const out = cli.env({ PATH: join(home, 'none'), CODEX_HOME: join(home, 'codex'), NODE_OPTIONS: `--import=${stub}` })('doctor', '--json');
+  const check = JSON.parse(out.stdout).checks.find((c) => c.id === 'directory:skill:pdf-forms');
+  assert.equal(check.status, 'skipped', check.text);
+  assert.equal(check.directory.rating, null);
+  const data = join(home, 'cache', 'cedarloom', 'directory');
+  assert.deepEqual(JSON.parse(readFileSync(join(data, 'index.json'), 'utf8')), { items: [
+    { id: 'gh.example-org.skills.pdf-forms', kind: 'skill', score: 84.08, owner: 'example-org', repo: 'skills', name: 'pdf-forms' },
+  ] });
+  assert.equal(existsSync(join(data, 'records')), false);
+});
+
 test('cli: doctor cache writes leave no temporary pid file when rename fails', () => {
   const { home, cli } = setup('{}');
   mkdirSync(join(home, '.agents'), { recursive: true });
@@ -1881,7 +1907,7 @@ test('cli: doctor cache writes leave no temporary pid file when rename fails', (
   mkdirSync(join(watcherState, 'usage-scan.json'), { recursive: true });
   mkdirSync(join(directoryCache, 'index.json'), { recursive: true });
   const stub = join(home, 'fetch-ok.mjs');
-  writeFileSync(stub, `globalThis.fetch = async () => new Response('{"items":[{"id":"gh.other.x"}]}');\n`);
+  writeFileSync(stub, `globalThis.fetch = async () => new Response('{"items":[{"id":"gh.other.x","kind":"skill","score":1}]}');\n`);
 
   const out = cli.env({ PATH: join(home, 'none'), CODEX_HOME: join(home, 'codex'), NODE_OPTIONS: `--import=${stub}` })('doctor', '--json');
   const check = JSON.parse(out.stdout).checks.find((c) => c.id === 'directory:skill:pdf-forms');
