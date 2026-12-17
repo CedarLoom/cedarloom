@@ -15,7 +15,7 @@ import { withLock } from '../core/lock.mts';
 import { hosted, REPO_NAME, standalone, type Hosted } from '../core/registry.mts';
 import { stateFolder } from '../core/state.mts';
 import type { Run } from '../providers/repository/contract.mts';
-import { escaped } from './policy.mjs';
+import { escaped, printableJson } from './policy.mjs';
 
 export const ORIGINS = ['backlog', 'kaizen', 'maintain'] as const;
 export type ProposalOrigin = (typeof ORIGINS)[number];
@@ -519,7 +519,6 @@ export function fileProposal({
 }
 
 // Issue text reaches the terminal: JSON escapes C0 controls, this DEL, C1 controls and bidirectional marks.
-const printableJson = (value: unknown) => JSON.stringify(value, null, 2).replace(/[\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
 function runCli(argv: string[], print: (s: string) => void): number {
   const usage = 'usage: node watcher/proposals.mts list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json] | file <id> [--json] | dismiss <id> [--reason <text>] [--json]';
@@ -561,7 +560,7 @@ function runCli(argv: string[], print: (s: string) => void): number {
       ...(values.origin !== undefined ? { origin: values.origin as ProposalOrigin } : {}),
     });
     if (json) {
-      print(printableJson({ proposals }));
+      print(printableJson({ proposals }, 2));
       return 0;
     }
     if (!proposals.length) {
@@ -577,14 +576,14 @@ function runCli(argv: string[], print: (s: string) => void): number {
 
   if (command === 'file' && rest.length === 1 && values.status === undefined && values.repo === undefined && values.origin === undefined && values.reason === undefined) {
     const result = fileProposal({ id: rest[0] ?? '' });
-    if (json) print(printableJson(result));
+    if (json) print(printableJson(result, 2));
     else print(`${result.id} filed: ${result.issue !== null ? `${result.repo}#${result.issue} ` : ''}${escaped(result.url)}`);
     return 0;
   }
 
   if (command === 'dismiss' && rest.length === 1 && values.status === undefined && values.repo === undefined && values.origin === undefined) {
     const result = dismissProposal({ id: rest[0] ?? '', ...(values.reason !== undefined ? { reason: values.reason } : {}) });
-    if (json) print(printableJson(result));
+    if (json) print(printableJson(result, 2));
     else print(`${result.id} dismissed`);
     return 0;
   }
