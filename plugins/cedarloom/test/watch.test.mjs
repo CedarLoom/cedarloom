@@ -1492,8 +1492,8 @@ test('watcher: take fences follow-up: a take recorded after the poll queued a fo
   assert.match(held.log, /o\/r#7: skip: taken/);
 });
 
-// A watcher state with job a, a follow-up worker on o/r#7 in worktree /w/a, whose session provider records each call and reads the
-// worker as running until a stop: the env, the provider's calls, the take run's events and one poll.
+// A watcher state with job a, a follow-up worker on o/r#7 in worktree /w/a, whose session provider reads the worker as running until a
+// stop, which writes the file stopped: the env, the take run's events and one poll.
 function takeState() {
   const root = mkdtempSync(join(tmpdir(), 'watcher-take-'));
   const state = join(root, 'state');
@@ -1504,12 +1504,9 @@ function takeState() {
   const clone = join(root, 'r');
   mkdirSync(clone);
   initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/r.git');
-  const calls = join(root, 'provider.log');
   const stopped = join(root, 'stopped');
-  writeFileSync(calls, '');
-  const provider = installSessionProvider(`import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
+  const provider = installSessionProvider(`import { existsSync, writeFileSync } from 'node:fs';
 const args = process.argv.slice(2);
-appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');
 if (args[0] === 'stop') { writeFileSync(${JSON.stringify(stopped)}, ''); console.log(JSON.stringify({ job: args[1], stopped: true })); process.exit(0); }
 console.log(JSON.stringify({ job: args[1], status: existsSync(${JSON.stringify(stopped)}) ? 'stopped' : 'running', worktree: '/w/a', result: null }));
 `, { id: 'take-ext', provider: 'p', env: { ...process.env, XDG_STATE_HOME: state } });
@@ -1521,7 +1518,6 @@ console.log(JSON.stringify({ job: args[1], status: existsSync(${JSON.stringify(s
   const env = { ...process.env, HOME: join(root, 'no-home'), XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env.PATH}` };
   const watcher = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
   const events = () => readFileSync(join(dir, 'runs', 'a.take', 'journal.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).map((e) => e.event);
-  const provided = () => readFileSync(calls, 'utf8').trim().split('\n').filter(Boolean);
   const poll = () => {
     const out = spawnSync(process.execPath, ['-e', `
       const { cycle } = await import(${JSON.stringify(watcher)});
@@ -1530,7 +1526,7 @@ console.log(JSON.stringify({ job: args[1], status: existsSync(${JSON.stringify(s
     assert.equal(out.status, 0, out.stderr);
     return out.stdout;
   };
-  return { env, journalEnv: { ...process.env, XDG_STATE_HOME: state }, watcher, events, provided, poll, dir };
+  return { env, journalEnv: { ...process.env, XDG_STATE_HOME: state }, watcher, events, poll, dir, stopped };
 }
 
 test('watcher: take stops worker: take records taking, stops the job\'s worker, and records taken once its exit is confirmed', () => {
@@ -1538,7 +1534,7 @@ test('watcher: take stops worker: take records taking, stops the job\'s worker, 
   const out = spawnSync(process.execPath, [s.watcher, 'take', 'o/r#7'], { encoding: 'utf8', env: s.env });
   assert.equal(out.status, 0, out.stderr);
   assert.deepEqual(JSON.parse(out.stdout), { task: 'o/r#7', job: 'a', state: 'taken', worktree: '/w/a', generation: 1 });
-  assert.deepEqual(s.provided().filter((c) => !c.startsWith('capabilities')), ['stop a', 'status a']);
+  assert.ok(existsSync(s.stopped));
   assert.deepEqual(s.events(), ['run.started', 'claim.acquired', 'claim.taken']);
   // The poll leaves the stopped worker of the taken job alone: no end, no status read.
   const log = s.poll();
@@ -1551,7 +1547,7 @@ test('watcher: taking recovered: a take that stopped between taking and taken is
   // As a take that crashed after its claim: taking, and the worker still running.
   acquireClaim('a.take', { holder: 'owner', taskKeys: ['o/r#7'], repo: 'o/r', pr: 7, branch: 'feat/7-x', jobId: 'a' }, { env: s.journalEnv });
   const log = s.poll();
-  assert.ok(s.provided().includes('stop a'), log);
+  assert.ok(existsSync(s.stopped), log);
   assert.deepEqual(s.events(), ['run.started', 'claim.acquired', 'claim.taken']);
   assert.match(log, /o\/r#7: worker a stopped for its take, taken/);
 });

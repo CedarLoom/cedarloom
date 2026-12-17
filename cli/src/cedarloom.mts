@@ -118,10 +118,11 @@ function replaceFile(temporary: string, target: string, data: string | Buffer, e
   }
 }
 
-// Wakes an installed watcher for a poll; the file is written, so a failed wake only delays the change to its next poll.
-function wake() {
+// Wakes an installed watcher for a poll; the file is written, so a failed wake only delays the change to its next poll. quiet: no line on
+// stdout, which a --json answer holds alone.
+function wake(quiet = false) {
   if (!pluginInstall()) return;
-  try { console.log(`watcher: ${String(watcher('poll')['watcher'])}`); } catch (e) { console.error(`warning: the watcher was not woken, it reads the change on its next poll: ${(e as Error).message}`); }
+  try { const state = String(watcher('poll')['watcher']); if (!quiet) console.log(`watcher: ${state}`); } catch (e) { console.error(`warning: the watcher was not woken, it reads the change on its next poll: ${(e as Error).message}`); }
 }
 
 // Whether the user answers yes in the terminal.
@@ -506,7 +507,7 @@ function take(verb: 'take' | 'release', task: string, json = false) {
   const out = watcher<{ task: string; job?: string; state?: string; worktree?: string | null; generation?: number; released?: true }>(verb, task);
   if (json) console.log(JSON.stringify(out));
   else console.log(out.released ? `${task}: released, the watcher goes on with it from its next poll` : `${task}: job ${out.job} taken, its worker stopped; ${out.worktree ? `its worktree is ${out.worktree}` : 'its provider names no worktree'}, yours until \`cedarloom release ${task}\``);
-  wake();
+  wake(json);
 }
 
 // Ends one task's running or waiting job without stopping other workers, records it in tasks.jsonl, and wakes the watcher.
