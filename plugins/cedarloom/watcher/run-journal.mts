@@ -2,16 +2,18 @@
 // flow. Its start records the run and its step; its end records the step's end, the worker's result file and its point steps' outputs as
 // artifacts, the verdicts of the worker's reviews and pr.before steps and the run's end, which carries the job's ended event, folded from there into tasks.jsonl. A take's claim lives in a run of its own (claimRun), as
 // a take outlives the job it took. The journal records; it decides nothing, so a failed write is logged and the job goes on.
-import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { appendEvent, foldRunToIndexes, readJournal, recordArtifact, reduceRun, type StepOutcome } from '../core/journal.mts';
 import { RISKS, type PointStep, type Risk } from '../core/flow.mts';
 import { resolveConfig } from '../core/config.mts';
 import { hookFreeGit } from '../core/git.mts';
-import { POINT_FILES, stepName, stepsHash } from '../core/point-step.mts';
+import { GATE_LOG, POINT_FILES, stepName, stepsHash } from '../core/point-step.mts';
 import { parseVerdict, ruleHashOf, type Verdict } from '../core/verdict.mts';
 import { keysOf } from './caps.mts';
-import { type Job, log, message, task, TASKS } from './common.mts';
+import { type Job, log, message, repositoryOf, task, TASKS } from './common.mts';
+import { riskSection } from './grade.mts';
 import { type Level } from './log.mts';
 import { type Event } from './tasks.mts';
 
@@ -93,6 +95,9 @@ export function runEnded(job: Job, event: Ended, strict: boolean, say: Say = log
       const has = (kind: string) => state.artifacts.some((a) => a.kind === kind);
       if (!has('result')) result(job, step, say);
       if (!has('verdicts')) verdicts(job, step, say);
+      if (!has('gate-log')) gateLog(job, step, say);
+      const pr = event.pr ?? job.pr;
+      if (!has('merge-risk') && pr !== undefined && pr !== null) risk(job, pr, step, say);
       points(job, step, say, new Set(state.artifacts.filter((a) => a.kind === 'point').map((a) => a.name)));
       appendEvent(job.job, { event: 'run.ended', outcome: event.outcome ?? 'done', ...(event.reason ? { reason: event.reason.text } : {}), taskEvent: event });
     }
@@ -142,6 +147,29 @@ function result(job: Job, step: string, say: Say) {
     const file = own(job, 'result.json');
     if (file) copied(job, file, 'result', step);
   } catch (e) { say(`${job.repo}: job ${job.job}: result file not recorded: ${message(e)}`, 'warn'); }
+}
+
+// The last gate log the workflow's gate.mts kept in the worker's worktree (GATE_LOG) as an artifact of step. A refused file is logged.
+function gateLog(job: Job, step: string, say: Say) {
+  try {
+    const file = own(job, basename(GATE_LOG));
+    if (file) copied(job, file, 'gate-log', step);
+  } catch (e) { say(`${job.repo}: job ${job.job}: gate log not recorded: ${message(e)}`, 'warn'); }
+}
+
+// The merge risk section of pull request pr's body (grade.mts riskSection) as an artifact of step, as the body reads at the job's end;
+// none for a body without one. A body that cannot be read is logged.
+function risk(job: Job, pr: number, step: string, say: Say) {
+  let folder: string | undefined;
+  try {
+    const lines = riskSection(repositoryOf(job.repo).pullRequest(job.repo, pr).body);
+    if (lines === null) return;
+    folder = mkdtempSync(join(tmpdir(), 'cedarloom-risk-'));
+    writeFileSync(join(folder, 'merge-risk.md'), `${lines.join('\n')}\n`, { mode: 0o600 });
+    copied(job, join(folder, 'merge-risk.md'), 'merge-risk', step);
+  } catch (e) { say(`${job.repo}: job ${job.job}: merge risk lines not recorded: ${message(e)}`, 'warn'); } finally {
+    if (folder) rmSync(folder, { recursive: true, force: true });
+  }
 }
 
 // Why verdict v does not hold, or null: its rule must be one of rules, the hashes of the gates of the job's risk level and those above

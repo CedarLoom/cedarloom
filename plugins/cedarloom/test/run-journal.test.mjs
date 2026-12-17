@@ -208,3 +208,34 @@ test("run journal: a link in place of the worktree's cedarloom.json leaves the v
   assert.equal(readJournal('k').events.filter((e) => e.event === 'verdict.recorded').length, 0);
   assert.ok(lines.some((line) => line.includes('job k: verdicts not recorded') && line.includes('cedarloom.json')), lines.join('\n'));
 });
+
+test('run journal: gate log artifact: the gate log the workflow kept in the worktree is recorded at the job\'s end as kind gate-log', () => {
+  const worktree = mkdtempSync(join(root, 'wt-g-'));
+  mkdirSync(join(worktree, '.cedarloom'));
+  writeFileSync(join(worktree, '.cedarloom', 'gate.log'), 'PASS  tests\n');
+  const g = job('g', { worktree });
+  runStarted(g, 'build', [g]);
+  assert.ok(quiet(() => runEnded(g, ended('g'), false)));
+  assert.deepEqual(readJournal('g').events.filter((e) => e.event === 'artifact.recorded').map((e) => [e.kind, e.name, e.bytes]), [['gate-log', 'gate.log', 12]]);
+});
+
+test('run journal: merge risk artifact: the merge risk section of the pull request body is recorded at the job\'s end as kind merge-risk; a body without one records none', () => {
+  const bin = mkdtempSync(join(root, 'bin-'));
+  const bodyFile = join(bin, 'body.json');
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$*" in\n  "pr view 9 -R o/r --json "*) printf '%s\\n' '{"number":9,"url":"https://github.com/o/r/pull/9","state":"OPEN","author":{"login":"me"},"body":'"$(cat '${bodyFile}')"',"headRefName":"feat/5-x","headRefOid":"${'a'.repeat(40)}","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-16T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;\n  *) exit 1 ;;\nesac\n`, { mode: 0o755 });
+  const path = process.env.PATH;
+  process.env.PATH = `${bin}:${path}`;
+  const recorded = (id) => readJournal(id).events.filter((e) => e.event === 'artifact.recorded' && e.kind === 'merge-risk').map((e) => readFileSync(join(dir, 'runs', id, e.path), 'utf8'));
+  try {
+    writeFileSync(bodyFile, JSON.stringify('## Summary\n\nx\n\n## Merge risk\n\n- Alignment: low - the rows pass\n- Impact: low - one file\n'));
+    const m = job('m', { pr: 9 });
+    runStarted(m, 'build', [m]);
+    assert.ok(quiet(() => runEnded(m, ended('m', { pr: 9 }), false)));
+    assert.deepEqual(recorded('m'), ['Alignment: low - the rows pass\nImpact: low - one file\n']);
+    writeFileSync(bodyFile, JSON.stringify('## Summary\n\nno risk lines\n'));
+    const n = job('n', { pr: 9 });
+    runStarted(n, 'build', [n]);
+    assert.ok(quiet(() => runEnded(n, ended('n', { pr: 9 }), false)));
+    assert.deepEqual(recorded('n'), []);
+  } finally { process.env.PATH = path; }
+});
