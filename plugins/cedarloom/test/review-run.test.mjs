@@ -131,6 +131,15 @@ test('review run skip: a synthesized session grade row is accepted and excluded 
   const unknown = review(['frontier'], ['--risk', 'routine', '--agent', 'codex', '--skip', 'codex gpt-unknown high']);
   assert.equal(unknown.status, 2, unknown.stdout);
   assert.match(unknown.stderr, /^--skip codex gpt-unknown high: names no agent and no candidate of the routine reviewers$/m);
+  // Skipping one Antigravity grade row keeps the remaining row on Antigravity; skipping both hands over to Claude.
+  const firstSkipped = review(['frontier'], ['--risk', 'routine', '--agent', 'antigravity', '--skip', 'antigravity gemini-4-neon-high']);
+  assert.equal(firstSkipped.status, 0, firstSkipped.stderr);
+  assert.match(firstSkipped.stdout, /^== antigravity claude-opus-5-5-high: review agent, run it as a subagent$/m);
+  assert.doesNotMatch(firstSkipped.stdout, /gemini-4-neon-high/);
+  const bothSkipped = review(['frontier'], ['--risk', 'routine', '--agent', 'antigravity', '--skip', 'antigravity gemini-4-neon-high', '--skip', 'antigravity claude-opus-5-5-high']);
+  assert.equal(bothSkipped.status, 0, bothSkipped.stderr);
+  assert.match(bothSkipped.stdout, /^== claude opus high: exit 0$/m);
+  assert.doesNotMatch(bothSkipped.stdout, /gemini-4-neon-high|claude-opus-5-5-high/);
 });
 
 test('review run skip: an OpenCode routed grade pick round-trips through --skip', async () => {

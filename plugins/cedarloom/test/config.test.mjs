@@ -123,12 +123,12 @@ test('config: a candidate whose model its agent does not list is refused, and on
   // No agy on the PATH: the list cannot be read.
   assert.deepEqual(resolveConfig(unlisted).models.build.candidates, [candidate('antigravity', 'gemini-y')]);
   // A grade row of an agent in agents is checked the same way.
-  const rows = (frontier) => ({ frontier: { model: frontier }, standard: { model: 'gemini-x-high' }, fast: { model: 'gemini-x-high' } });
+  const rows = (frontier) => ({ frontier: [{ model: frontier }], standard: [{ model: 'gemini-x-high' }], fast: [{ model: 'gemini-x-high' }] });
   const graded = (frontier) => setup({ user: { agents: ['claude', 'antigravity'], grades: { antigravity: rows(frontier) } } });
   const listedRow = graded('gemini-x-high');
   assert.equal(resolveConfig({ ...listedRow, env: { ...listedRow.env, PATH: bin }, listAgents: true }).models.build.candidates[1].model, 'gemini-x-high');
   const unlistedRow = graded('gemini-z-high');
-  assert.throws(() => resolveConfig({ ...unlistedRow, env: { ...unlistedRow.env, PATH: bin }, listAgents: true }), /grades\.antigravity\.frontier\.model: Antigravity lists no model gemini-z-high/);
+  assert.throws(() => resolveConfig({ ...unlistedRow, env: { ...unlistedRow.env, PATH: bin }, listAgents: true }), /grades\.antigravity\.frontier\[0\]\.model: Antigravity lists no model gemini-z-high/);
 });
 
 test('config: reviewers: the user list replaces the default in its order, repo layers add each reviewer once, and the verifier is never lowered', () => {
@@ -222,6 +222,19 @@ test('config: reviewer room: on equal room a graded review goes to the other ven
   assert.equal(picked('frontier', { claude: 40, codex: 40, antigravity: 40 }), 'codex gpt-6.2-sol');
 });
 
+test('config: reviewer room: an Antigravity session reviews on the frontier model of its agy usage group with more room', () => {
+  const { models, grades } = resolveConfig(setup({ user: { agents: ['claude', 'antigravity'] } }));
+  const window = (pct) => ({ pct, resetsAt: null });
+  const account = (agent, five, models) => ({ agent, id: agent, active: true, disabled: false, status: 'ok', age: 0, five, seven: null, models });
+  // Gemini's 5-hour window is spent, Claude and GPT models' has 90 left, and the Claude Code account 40.
+  const read = (agents) => agents.map((agent) => ({ agent, reader: 'test', state: 'read', accounts: [agent === 'claude' ? account('claude', window(60), {}) : account('antigravity', null, { 'gemini-4-neon-high': { five: window(100), seven: null }, 'claude-opus-5-5-high': { five: window(10), seven: null } })] }));
+  assert.equal(pickReviewer(models.review[0], 'antigravity', grades, read).model, 'claude-opus-5-5-high');
+  // A Claude session does not switch to Antigravity's Claude bucket on equal room (same model vendor), only when it has more room.
+  const tied = (agents) => agents.map((agent) => ({ agent, reader: 'test', state: 'read', accounts: [agent === 'claude' ? account('claude', window(60), {}) : account('antigravity', null, { 'gemini-4-neon-high': { five: window(70), seven: null }, 'claude-opus-5-5-high': { five: window(60), seven: null } })] }));
+  assert.equal(pickReviewer(models.review[0], 'claude', grades, tied).agent, 'claude');
+  assert.deepEqual([pickReviewer(models.review[0], 'claude', grades, read).agent, pickReviewer(models.review[0], 'claude', grades, read).model], ['antigravity', 'claude-opus-5-5-high']);
+});
+
 test('config: reviewer order: a candidate list keeps its order whatever the room', () => {
   assert.equal(picked([[candidate('claude', 'opus', 'high'), candidate('codex', 'gpt-x', 'high')]], { claude: 5, codex: 90, antigravity: 90 }), 'claude opus');
 });
@@ -279,6 +292,7 @@ test('config: a file is refused for a key outside the model roles, a value off t
     [{ user: { grades: { claude: { fast: { model: 'haiku', effort: 'low' } } } } }, /grades\.claude\.fast\.effort: must be one of medium, high, xhigh, max/],
     [{ user: { grades: { codex: { top: { model: 'gpt-x', effort: 'high' } } } } }, /grades\.codex\.top: unknown key, expected one of fast, standard, frontier/],
     [{ user: { grades: { codex: { fast: { agent: 'claude', model: 'gpt-x', effort: 'high' } } } } }, /grades\.codex\.fast\.agent: unknown key/],
+    [{ user: { grades: { antigravity: { fast: { model: 'gemini-x-high' } } } } }, /grades\.antigravity\.fast: must be a non-empty list of models \{ model \}/],
     [{ user: { agents: ['codex'] } }, /agents: must be a list of agents from claude, codex, antigravity, opencode, each once, claude among them/],
     [{ user: { agents: ['claude', 'claude'] } }, /agents: must be a list of agents/],
     [{ project: { agents: ['claude'] } }, /cedarloom\.json: agents: user-only, set it in the user config/],
@@ -702,7 +716,7 @@ test('config: the hook names each role\'s grade row or first candidate on its ag
         review: [[candidate('opencode', 'anthropic/claude-x', 'high'), candidate('codex', 'gpt-x', 'medium'), candidate('claude', 'opus', 'high')]],
       },
       // A grade's row on the session's agent, though the grades run on Claude alone here.
-      grades: { codex: { standard: { model: 'gpt-y', effort: 'xhigh' } }, antigravity: { standard: { model: 'gemini-y-medium' } } },
+      grades: { codex: { standard: { model: 'gpt-y', effort: 'xhigh' } }, antigravity: { standard: [{ model: 'gemini-y-medium' }] } },
     },
   });
   // No agy or codex on the PATH: their lists cannot be read.
@@ -1112,7 +1126,7 @@ test('config: known models and efforts per agent print in config show --json and
     assert.deepEqual(table.codex.models, ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol']);
     assert.deepEqual(table.codex.efforts, ['medium', 'high', 'xhigh']);
     assert.equal(typeof table.codex.modelPattern, 'string');
-    assert.deepEqual(table.antigravity.models, ['gemini-4-hydrogen-medium', 'gemini-4-hydrogen-high', 'gemini-4-neon-high']);
+    assert.deepEqual(table.antigravity.models, ['gemini-4-hydrogen-medium', 'gemini-4-hydrogen-high', 'claude-sonnet-5-5-high', 'gemini-4-neon-high', 'claude-opus-5-5-high']);
     assert.deepEqual(table.antigravity.efforts, []);
     const agyModel = new RegExp(table.antigravity.modelPattern);
     assert.equal(agyModel.test('gemini-4-neon-high'), true);
