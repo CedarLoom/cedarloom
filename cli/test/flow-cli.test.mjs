@@ -36,9 +36,11 @@ test('cli flow: parses each subcommand, a file as an absolute path, and refuses 
   assert.deepEqual(parse(['flow', 'catalog', '--json']), { name: 'flow', args: ['catalog', '--json'] });
   assert.deepEqual(parse(['flow', 'show', 'builtin/default']), { name: 'flow', args: ['show', 'builtin/default'] });
   assert.deepEqual(parse(['flow', 'validate', 't.flow.json', '--scope', 'user']), { name: 'flow', args: ['validate', resolve('t.flow.json'), '--scope', 'user'] });
+  assert.deepEqual(parse(['flow', 'validate', '-', '--scope', 'user']), { name: 'flow', args: ['validate', '-', '--scope', 'user'] });
   assert.deepEqual(parse(['flow', 'save', 't.flow.json', '--expect', 'none', '--json']), { name: 'flow', args: ['save', resolve('t.flow.json'), '--expect', 'none', '--json'] });
+  assert.deepEqual(parse(['flow', 'save', '-', '--expect', 'none', '--json']), { name: 'flow', args: ['save', '-', '--expect', 'none', '--json'] });
   assert.deepEqual(parse(['flow', '--help']), { name: 'help' });
-  for (const argv of [['flow'], ['flow', 'list', 'x'], ['flow', 'catalog', 'x'], ['flow', 'catalog', '--scope', 'user'], ['flow', 'show'], ['flow', 'save', 't.json'], ['flow', 'preview', 't.json', '--expect', 'none'], ['flow', 'show', 'a', '--scope', 'user'], ['flow', 'list', '--yaml'], ['flow', 'run'], ['flow', 'validate', '']]) {
+  for (const argv of [['flow'], ['flow', 'list', 'x'], ['flow', 'list', '-'], ['flow', 'catalog', 'x'], ['flow', 'catalog', '--scope', 'user'], ['flow', 'show'], ['flow', 'show', '-'], ['flow', 'resolve', '-'], ['flow', 'save', 't.json'], ['flow', 'save', 't.json', '--expect', '-'], ['flow', 'preview', 't.json', '--expect', 'none'], ['flow', 'show', 'a', '--scope', 'user'], ['flow', 'list', '--yaml'], ['flow', 'run'], ['flow', 'validate', ''], ['flow', 'validate', '-', '-']]) {
     assert.throws(() => parse(argv), Usage, argv.join(' '));
   }
 });
@@ -108,6 +110,25 @@ test('cli flow: saves, previews, lists, shows and resolves templates in the proj
   assert.deepEqual([inRefused('validate', file, '--scope', 'user'), inRefused('list')], [0, 1]);
   writeFileSync(file, JSON.stringify(template({ entry: 'missing' })));
   assert.equal(cli('validate', file).status, 1);
+
+  // `-` reads bounded JSON from stdin without touching a draft file, rejecting invalid JSON and inputs past MAX_FLOW_BYTES.
+  const stdinCli = (input, ...args) => spawnSync(process.execPath, [CLI, 'flow', ...args], { cwd: repo, env, encoding: 'utf8', input });
+  const stdinDoc = JSON.stringify(template({ id: 'from-stdin' }));
+  const vIn = stdinCli(stdinDoc, 'validate', '-', '--scope', 'user', '--json');
+  assert.equal(vIn.status, 0, vIn.stderr);
+  assert.equal(JSON.parse(vIn.stdout).id, 'from-stdin');
+  const pIn = stdinCli(stdinDoc, 'preview', '-', '--scope', 'user', '--json');
+  assert.equal(pIn.status, 0, pIn.stderr);
+  assert.equal(JSON.parse(pIn.stdout).previousPlanHash, null);
+  const sIn = stdinCli(stdinDoc, 'save', '-', '--expect', 'none', '--scope', 'user', '--json');
+  assert.equal(sIn.status, 0, sIn.stderr);
+  assert.equal(JSON.parse(sIn.stdout).id, 'from-stdin');
+  const badJson = stdinCli('{', 'validate', '-', '--scope', 'user');
+  assert.equal(badJson.status, 1);
+  assert.match(badJson.stderr, /<stdin>: invalid JSON/);
+  const tooBig = stdinCli(' '.repeat(262_145), 'validate', '-', '--scope', 'user');
+  assert.equal(tooBig.status, 1);
+  assert.match(tooBig.stderr, /<stdin>: exceeds 262144 byte limit/);
   writeFileSync(file, JSON.stringify(template({ id: 'builtin/mine' })));
   assert.equal(cli('save', file, '--expect', 'none').status, 1);
   assert.equal(cli('save', file, '--expect', 'abc').status, 2);

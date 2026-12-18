@@ -1,8 +1,8 @@
 import { afterAll, describe, expect, it, onTestFinished } from 'vitest';
 import type { Exec, Executed } from '@cedarloom/use-cases';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import type { Machine } from './watcher-api.ts';
 import { buildServer } from './server.ts';
 import { Session } from './session.ts';
@@ -80,15 +80,17 @@ const machineOf = (makeExec: (folder: string | null) => Exec): Machine => ({
   restart: async () => null,
 });
 
-const start = async (handle: (args: readonly string[], folder: string | null) => Executed | null) => {
+const start = async (
+  handle: (args: readonly string[], folder: string | null, input: string | undefined) => Executed | null,
+) => {
   let count = 0;
   const session = new Session({ now: () => 0, nonce: () => `s-${count++}` });
-  const calls: { args: readonly string[]; folder: string | null }[] = [];
+  const calls: { args: readonly string[]; folder: string | null; input: string | undefined }[] = [];
   const makeExec =
     (folder: string | null): Exec =>
-    async (_command, args) => {
-      calls.push({ args, folder });
-      return handle(args, folder);
+    async (_command, args, input) => {
+      calls.push({ args, folder, input });
+      return handle(args, folder, input);
     };
   const clock = { now: () => new Date(0), newChangeId: () => 'r1' };
   const project = { tree: null, storeDir: () => '', clock, node: '26.14.0', required: '>=26', cwd: '' };
@@ -196,17 +198,16 @@ it('flows show: drops resolvedSteps when resolve returns a skill that disagrees 
 });
 
 const writeHandler =
-  (seenFiles: string[], onWatch: () => void) =>
-  (args: readonly string[]): Executed | null => {
+  (seenInputs: (string | undefined)[], onWatch: () => void) =>
+  (args: readonly string[], _folder: string | null, input: string | undefined): Executed | null => {
     if (args.join(' ') === 'watch list --json') {
       onWatch();
       return { exitCode: 0, stdout: WATCH_LIST, stderr: '' };
     }
-    const file = args[0] === 'flow' ? args[2] : undefined;
-    if (file === undefined) return null;
-    seenFiles.push(file);
-    expect(realpathSync.native(file).startsWith(realpathSync.native(tmpdir()))).toBe(true);
-    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(SAMPLE);
+    if (args[0] !== 'flow') return null;
+    expect(args[2]).toBe('-');
+    seenInputs.push(input);
+    expect(input !== undefined && JSON.parse(input)).toEqual(SAMPLE);
     if (args[1] === 'validate') return ok({ valid: true, id: 'quick-check', scope: 'user', planHash: HASH_B });
     if (args[1] === 'preview') return ok(PREVIEW);
     if (args[1] === 'save') {
@@ -223,10 +224,10 @@ const writeHandler =
   };
 
 describe('flows write routes', () => {
-  it('validates, previews, and saves via a cleaned temp file with --expect and typed conflict refusals', async () => {
-    const seenFiles: string[] = [];
+  it('validates, previews, and saves via stdin with --expect and typed conflict refusals', async () => {
+    const seenInputs: (string | undefined)[] = [];
     let watchReads = 0;
-    const { send, calls } = await start(writeHandler(seenFiles, () => watchReads++));
+    const { send, calls } = await start(writeHandler(seenInputs, () => watchReads++));
     expect(await send('POST', '/api/flows/validate', { scope: 'user', template: SAMPLE })).toEqual([
       200,
       { valid: true, id: 'quick-check', scope: 'user', planHash: HASH_B },
@@ -245,9 +246,9 @@ describe('flows write routes', () => {
       { id: 'quick-check', file: '/u/quick-check.flow.json', previousPlanHash: HASH_C, planHash: HASH_B },
     ]);
     expect(watchReads).toBe(3);
-    expect(seenFiles.length).toBe(4);
-    for (const file of seenFiles) expect(existsSync(file) || existsSync(dirname(file))).toBe(false);
-    expect(calls.findLast((c) => c.args[1] === 'save')?.args.slice(3)).toEqual([
+    expect(seenInputs.length).toBe(4);
+    expect(calls.findLast((c) => c.args[1] === 'save')?.args.slice(2)).toEqual([
+      '-',
       '--expect',
       HASH_C,
       '--scope',
@@ -260,8 +261,8 @@ describe('flows write routes', () => {
 describe('flows write guards', () => {
   it('rejects unauthenticated, uncloned project scope, bad expect, oversized drafts, and __proto__ keys', async () => {
     const { send, calls } = await start((args) =>
-      args[1] === 'validate' && args[2] !== undefined
-        ? { exitCode: 1, stdout: '', stderr: `${args[2]}: entry step missing\n` }
+      args[1] === 'validate' && args[2] === '-'
+        ? { exitCode: 1, stdout: '', stderr: '<stdin>: entry step missing\n' }
         : null,
     );
     expect(await send('POST', '/api/flows/save', { scope: 'user', expect: 'none', template: SAMPLE }, false)).toEqual([
@@ -292,14 +293,14 @@ describe('flows write guards', () => {
     expect(calls.length).toBe(0);
     expect(await send('POST', '/api/flows/validate', { scope: 'user', template: SAMPLE })).toEqual([
       409,
-      { code: 'flow.invalid', params: { reason: 'draft.flow.json: entry step missing' } },
+      { code: 'flow.invalid', params: { reason: '<stdin>: entry step missing' } },
     ]);
   });
 });
 
-describe('flows write conflict and path stripping', () => {
-  it('maps core-format planHash mismatch and strips temp directory path on failure', async () => {
-    const { send } = await start((args) => {
+describe('flows write conflict and follow-up calls', () => {
+  it('maps core-format planHash mismatch and does not pass draft stdin to capabilities probe', async () => {
+    const { send, calls } = await start((args) => {
       if (args[1] === 'save') {
         return {
           exitCode: 1,
@@ -307,18 +308,17 @@ describe('flows write conflict and path stripping', () => {
           stderr: `flow template planHash mismatch: expected null, actual ${HASH_A}\n`,
         };
       }
-      if (args[1] === 'preview' && args[2] !== undefined) {
-        return { exitCode: 1, stdout: '', stderr: `cannot read ${dirname(args[2])}\n` };
-      }
+      if (args[1] === 'preview') return { exitCode: 0, stdout: '{"wrong":true}', stderr: '' };
+      if (args[0] === 'capabilities') return ok({ version: '0.51.0', skills: [] });
       return null;
     });
     expect(await send('POST', '/api/flows/save', { scope: 'user', expect: 'none', template: SAMPLE })).toEqual([
       409,
       { code: 'flow.conflict', params: { id: 'quick-check', expected: 'null', actual: HASH_A } },
     ]);
-    expect(await send('POST', '/api/flows/preview', { scope: 'user', template: SAMPLE })).toEqual([
-      409,
-      { code: 'flow.invalid', params: { reason: 'cannot read <temp>' } },
-    ]);
+    expect((await send('POST', '/api/flows/preview', { scope: 'user', template: SAMPLE }))[0]).toBe(502);
+    const probe = calls.find((c) => c.args[0] === 'capabilities');
+    expect(probe).toBeDefined();
+    expect(probe?.input).toBeUndefined();
   });
 });
