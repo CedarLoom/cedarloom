@@ -109,11 +109,14 @@ const useRefreshOnEnd = (state: RunState | null, refresh: readonly unknown[]): v
   }, [state, queries, refresh]);
 };
 
-const stopRun = (client: Api, run: string) =>
-  client.POST('/api/extension-runs/{run}/stop', { params: { path: { run } } });
+// `keepalive` lets the stop outlive a document that goes away as it is sent.
+const stopRun = (client: Api, run: string, keepalive = false) =>
+  client.POST('/api/extension-runs/{run}/stop', { params: { path: { run } }, keepalive });
 
 // A run still going when the page leaves it is stopped: no page could reach it again. `left` says the page left, for a
-// start that answers after that, and `live` is the run still going, which a start sets at once, before its render.
+// start that answers after that, and `live` is the run still going, which a start sets at once, before its render. A
+// reload or a closed tab unmounts nothing, so the stop goes out as the document goes. Either stop is a request that may
+// not arrive: the run then ends at its timeout or when the app stops.
 const useStopOnLeave = (
   client: Api,
   going: string | null,
@@ -124,7 +127,12 @@ const useStopOnLeave = (
   }, [going]);
   useEffect(() => {
     left.current = false;
+    const away = (): void => {
+      if (live.current !== null) void stopRun(client, live.current, true);
+    };
+    window.addEventListener('pagehide', away);
     return () => {
+      window.removeEventListener('pagehide', away);
       left.current = true;
       if (live.current !== null) void stopRun(client, live.current);
     };
@@ -176,9 +184,11 @@ export const useExtensionRun = ({
   useStopOnLeave(client, going, { left, live });
   const path = { params: { path: { run: run ?? '' } } };
   return {
-    state,
+    lines: state?.lines ?? [],
     sending,
     running: going !== null,
+    // A run the server knows no more asks nothing, whatever its last read said.
+    asking: going !== null && state?.asking === true,
     outcome: outcomeOf(read, refused),
     start: (input: JsonValue | undefined) => {
       // A new run starts from nothing: the last one's lines and outcome go.
@@ -196,18 +206,34 @@ export const useExtensionRun = ({
   };
 };
 
-// A progress line's text with each http or https address in it as a link that opens apart from the app; punctuation that
-// ends a sentence after an address is not part of it, but the bracket that closes an IPv6 host is.
+// Whether `address` has more of the bracket `close` than of the one that opens it.
+const unopened = (address: string, close: string): boolean =>
+  address.split(close).length > address.split(close === ')' ? '(' : '[').length;
+
+// The address at the start of `match`: punctuation that ends a sentence after it is not part of it, nor is a closing
+// bracket it does not open, while the bracket that closes an IPv6 host or a `(FAQ)` is.
+const addressOf = (match: string): string => {
+  const last = match.at(-1);
+  const after =
+    last !== undefined && ('.,;:!?\'"'.includes(last) || ((last === ')' || last === ']') && unopened(match, last)));
+  return after ? addressOf(match.slice(0, -1)) : match;
+};
+
+// A progress line's text with each http or https address in it as a link that opens apart from the app.
 const Linked = ({ line }: { line: string }): ReactNode =>
-  line.split(/(https?:\/\/(?:\[[^\s\]]*\](?:\S*[^\s.,;:!?)\]'"])?|\S*[^\s.,;:!?)\]'"]))/).map((part, at) =>
-    at % 2 === 1 ? (
-      <Anchor key={at} href={part} target="_blank" rel="noreferrer">
-        {part}
-      </Anchor>
+  line.split(/(https?:\/\/\S+)/).map((part, at) => {
+    const address = at % 2 === 1 ? addressOf(part) : '';
+    return URL.canParse(address) ? (
+      <Fragment key={at}>
+        <Anchor href={address} target="_blank" rel="noreferrer">
+          {address}
+        </Anchor>
+        {part.slice(address.length)}
+      </Fragment>
     ) : (
       <Fragment key={at}>{part}</Fragment>
-    ),
-  );
+    );
+  });
 
 /**
  * The lines a run printed so far, in an area of a fixed height that is there before the first line, so a line arriving
@@ -294,21 +320,21 @@ const ReplyField = ({
  */
 export const RunReply = ({
   action,
-  state,
+  lines,
+  asking,
   schema,
   sending,
   onSend,
 }: {
   action: string;
-  state: RunState | null;
+  lines: readonly Line[];
+  asking: boolean;
   schema: unknown;
   sending: boolean;
   onSend: (value: JsonValue, ask: number) => void;
 }): ReactNode => {
-  const lines = state?.lines ?? [];
   const at = lines.findLastIndex((line) => 'ask' in line);
-  const asked = lines[at];
-  const open = state?.asking === true && asked !== undefined && 'ask' in asked;
+  const open = asking && at !== -1;
   return (
     <Box className={open ? undefined : 'extension-run-reply-closed'} inert={!open}>
       <ReplyField key={at} action={action} schema={schema} sending={sending} onSend={(value) => onSend(value, at)} />

@@ -46,12 +46,25 @@ const follow = async (run: Run, args: readonly string[]): Promise<void> => {
   }
   const done = await child.exited;
   const command = ['cedarloom', ...args].join(' ');
-  // A stop that came after a clean exit stopped nothing: the run keeps its output.
-  if (run.stopped && done.exitCode !== 0) state.refusal = { code: 'command.stopped', params: { command } };
-  else if (done.exitCode !== 0) state.refusal = failed('cedarloom', args, done).refusal;
-  else if (state.output === undefined) state.refusal = { code: 'command.unreadable', params: { command } };
+  // A stop that came after a clean exit stopped nothing: the run keeps its output. Output read before a failed exit is not
+  // the action's answer, so the refusal shows in its place.
+  if (done.exitCode !== 0) {
+    delete state.output;
+    state.refusal = run.stopped
+      ? { code: 'command.stopped', params: { command } }
+      : failed('cedarloom', args, done).refusal;
+  } else if (state.output === undefined) state.refusal = { code: 'command.unreadable', params: { command } };
   state.asking = false;
   state.ended = true;
+};
+
+// A line `follow` cannot read ends the run as unreadable, and stops it, as nothing reads it any more.
+const unreadable = (run: Run, args: readonly string[]): void => {
+  run.child.stop();
+  delete run.state.output;
+  run.state.refusal = { code: 'command.unreadable', params: { command: ['cedarloom', ...args].join(' ') } };
+  run.state.asking = false;
+  run.state.ended = true;
 };
 
 /**
@@ -72,13 +85,7 @@ export const extensionRuns = (spawn: Spawn, newId: () => string) => {
       runs.set(one.state.run, one);
       const over = [...runs.values()].filter((kept) => kept.state.ended).slice(0, Math.max(0, runs.size - KEPT));
       for (const kept of over) runs.delete(kept.state.run);
-      void follow(one, command).catch(() => {
-        // A line `follow` cannot read ends the run as unreadable, and stops it, as nothing reads it any more.
-        one.child.stop();
-        one.state.refusal = { code: 'command.unreadable', params: { command: ['cedarloom', ...command].join(' ') } };
-        one.state.asking = false;
-        one.state.ended = true;
-      });
+      void follow(one, command).catch(() => unreadable(one, command));
       return { ok: true, value: one.state };
     },
     /** A run as it stands. */

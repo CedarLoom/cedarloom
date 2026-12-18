@@ -156,11 +156,12 @@ const LongActionAsk = ({
         onCancel={onCancel}
       >
         <ActionInput action={action} row={row} named={named} input={input} disabled={run.sending || run.running} />
-        <RunLines action={action.name} lines={run.state?.lines ?? []} ref={lines} />
+        <RunLines action={action.name} lines={run.lines} ref={lines} />
         {action.reply !== undefined && (
           <RunReply
             action={action.name}
-            state={run.state}
+            lines={run.lines}
+            asking={run.asking}
             schema={action.reply}
             sending={run.sending}
             onSend={(value, ask) => void run.reply(value, ask).then((taken) => taken && lines.current?.focus())}
@@ -168,7 +169,8 @@ const LongActionAsk = ({
         )}
       </ConfirmBox>
       {/* Below the confirmation, so the outcome showing moves none of its buttons. */}
-      <SentAnswer sent={run.outcome} focus />
+      {/* While the run goes, a failed read shows without taking the focus from the reply being typed. */}
+      <SentAnswer sent={run.outcome} focus={!run.running} />
     </>
   );
 };

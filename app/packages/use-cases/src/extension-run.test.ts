@@ -170,6 +170,27 @@ describe('extension runs whose lines cannot be read', () => {
 });
 
 describe('stopped extension runs', () => {
+  it('drops the output a run printed before a stop that ended it unclean', async () => {
+    const fake = driven();
+    const runs = extensionRuns(fake.spawn, () => '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d');
+    const run = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+    await extensionRunStart(exec, runs, { id: 'cswap', action: 'login' }, confirmed);
+    fake.say({ output: { account: 2 } });
+    await settle();
+    runs.stop(run);
+    await settle();
+    expect(runs.read(run)).toEqual({
+      ok: true,
+      value: {
+        run,
+        lines: [],
+        asking: false,
+        ended: true,
+        refusal: { code: 'command.stopped', params: { command: 'cedarloom ext run cswap login --json' } },
+      },
+    });
+  });
+
   it('says a stopped run was stopped, takes no reply once stopped, and knows no other run', async () => {
     const fake = driven();
     const runs = extensionRuns(fake.spawn, () => '0c9a7a8e-1d2b-4e3f-8a5b-6c7d8e9f0a1b');
