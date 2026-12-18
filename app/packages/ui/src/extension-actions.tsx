@@ -272,7 +272,7 @@ const DialogBody = ({
 };
 
 /**
- * An action as a toolbar or card button, labelled with its name or `label`, whose confirmation, input and answer open in a
+ * An action as a toolbar or card button, labeled with its name or `label`, whose confirmation, input and answer open in a
  * dialog, so the toolbar or card keeps its height; it runs only after the owner confirms it.
  */
 export const ExtensionDialogAction = ({
