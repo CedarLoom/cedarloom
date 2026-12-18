@@ -97,7 +97,10 @@ export function mergeSelectRules(base: readonly LayeredRule[], override: unknown
   if (!Array.isArray(override) || override.length > MAX_RULES) return { rules: [...base], errors: [`${path}: must be a list of at most ${MAX_RULES} rules`] };
   const errors = override.flatMap((rule, i) => ruleErrors(rule, `${path}[${i}]`, layer, keys));
   if (errors.length) return { rules: [...base], errors };
-  const rules = (override as FlowSelectRule[]).map(({ when, template, step }): LayeredRule => ({
+  // A rule with a key this version does not know, which the project config sets aside, picks no run: its condition may narrow it.
+  const known = (o: object, allowed: string[]) => Object.keys(o).every((k) => k.startsWith('//') || allowed.includes(k));
+  const kept = (override as FlowSelectRule[]).filter((r) => known(r, ['when', 'template', 'step']) && known(r.when, Object.keys(WHEN)));
+  const rules = kept.map(({ when, template, step }): LayeredRule => ({
     // The conditions alone: a comment key or a newer version's key stays out.
     when: Object.fromEntries((Object.keys(WHEN) as (keyof FlowSelectRule['when'])[]).filter((k) => when[k] !== undefined).map((k) => [k, k === 'labels' ? normalizeLabels(when.labels ?? []) : when[k]])),
     template,

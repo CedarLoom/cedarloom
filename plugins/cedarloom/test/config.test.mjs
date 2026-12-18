@@ -1064,10 +1064,10 @@ test('config: flow.select takes the rules of every layer, the later layer\'s fir
     assert.throws(() => resolveConfig(setup({ user: { flow: { select } } })), error, JSON.stringify(select));
     assert.throws(() => resolveConfig(setup({ project: { flow: { select } } })), error, JSON.stringify(select));
   }
-  // An unknown key refuses the user's file; in a project file it is a newer version's, set aside.
-  const branch = [{ when: { branch: ['main'] }, template: 'mine' }];
+  // An unknown key refuses the user's file; in a project file it is a newer version's, set aside with its rule, which may narrow it.
+  const branch = [{ when: { branch: ['main'] }, template: 'mine' }, { priority: 1, when: {}, template: 'mine' }, { when: { '//': 'all' }, template: 'other' }];
   assert.throws(() => resolveConfig(setup({ user: { flow: { select: branch } } })), /flow\.select\[0\]\.when\.branch: unknown key/);
-  assert.deepEqual(resolveConfig(setup({ project: { flow: { select: branch } } })).flow.select, [{ when: {}, template: 'mine', layer: 'project' }]);
+  assert.deepEqual(resolveConfig(setup({ project: { flow: { select: branch } } })).flow.select, [{ when: {}, template: 'other', layer: 'project' }]);
   // A repository never picks the step a run starts at.
   assert.throws(() => resolveConfig(setup({ project: { flow: { select: [{ when: {}, template: 'mine', step: 'write' }] } } })), /flow\.select\[0\]\.step: only the user's or local config/);
 });
