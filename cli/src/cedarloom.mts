@@ -709,6 +709,14 @@ async function update() {
         : process.env;
       const claudeOpts = { cwd: claudeCwd, env: claudeEnv, stdio: 'inherit' as const, ...NPM_LIMITS };
       try {
+        // The ref of a marketplace the user settings declare: moved, then added at, when moves allows it.
+        const declaredAt = (market: string, repo: string, ref: string, moves?: RegExp): true | undefined => {
+          // Settings that cannot be written, such as a link into a read-only folder, keep the ref: the marketplace then updates there.
+          try { return claudeUserMarketplaceRef(market, repo, ref, moves) ? true : undefined; } catch (e) {
+            console.error(`warning: ${market} not moved to ${ref}, the Claude Code user settings were not written: ${(e as Error).message}`);
+            return undefined;
+          }
+        };
         const refreshMarket = (market: string, sourceRef: string, optionalWhenUnregisteredExtra?: true, userDeclared?: true) => {
           // A marketplace the user's settings declare at sourceRef's ref takes `marketplace add` at it like an undeclared one.
           const extraFile = userDeclared ? undefined : claudeExtraMarketplaceFile(market);
@@ -725,18 +733,15 @@ async function update() {
           }
           return useUpdate ? extraFile : undefined;
         };
-        const extraFile = refreshMarket(MARKETPLACE, `${REPO_SOURCE}#${tag}`);
+        // A cedarloom marketplace at a release tag, as an earlier update added it, moves to this release; one that follows a branch
+        // such as the README's #stable stays on it.
+        const extraFile = refreshMarket(MARKETPLACE, `${REPO_SOURCE}#${tag}`, undefined, declaredAt(MARKETPLACE, REPO_SOURCE, tag, /^v\d+\.\d+\.\d+$/));
         const marketLoc = claudeMarketplaceLocation(MARKETPLACE);
         const targetPin = readSkillsPin(marketLoc ? join(marketLoc, 'plugins', PLUGIN) : installOf('claude')?.folder);
         // The skills marketplace moves to the release the plugin requires: one that follows another ref, such as the README's
         // #stable, serves skills releases outside the plugin's range, and Claude Code then refuses to load the plugin.
         const skillsRef = `v${targetPin.version}`;
-        let skillsDeclared: true | undefined;
-        // Settings that cannot be written, such as a link into a read-only folder, keep the ref: the marketplace then updates there.
-        try { skillsDeclared = claudeUserMarketplaceRef(targetPin.marketplace, targetPin.repo, skillsRef) ? true : undefined; } catch (e) {
-          console.error(`warning: ${targetPin.marketplace} not moved to ${skillsRef}, the Claude Code user settings were not written: ${(e as Error).message}`);
-        }
-        const skillsExtraFile = refreshMarket(targetPin.marketplace, `${targetPin.repo}#${skillsRef}`, true, skillsDeclared);
+        const skillsExtraFile = refreshMarket(targetPin.marketplace, `${targetPin.repo}#${skillsRef}`, true, declaredAt(targetPin.marketplace, targetPin.repo, skillsRef));
         // The per-skill plugins the skills marketplace served before its one bundle, which Claude Code keeps installed.
         const records = (readJson(installedList()) as { plugins?: Record<string, { scope?: string }[]> } | undefined)?.plugins ?? {};
         const retired = targetPin.skills
