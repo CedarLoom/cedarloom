@@ -1,25 +1,27 @@
-// CLI backend for `cedarloom triggers list|events|test|run` (enable/disable mutate config through cli/src/cedarloom.mts write()).
+// CLI backend for `cedarloom triggers list|events|preview|test|run` (enable/disable mutate config through cli/src/cedarloom.mts write()).
 // Usage: node watcher/triggers-cli.mts list [--json]
 //        node watcher/triggers-cli.mts events [--json]
+//        node watcher/triggers-cli.mts preview <file|-> [--json]
 //        node watcher/triggers-cli.mts test <name> [--json]
 //        node watcher/triggers-cli.mts run <name> [--json]
 //        node watcher/triggers-cli.mts show <name> [--json]
-// Exit 0 ok, 1 unknown trigger, missing repo, unsupported event or readyHold refusal, 2 bad input.
+// Exit 0 ok, 1 unknown trigger, missing repo, unsupported event, a failed read or readyHold refusal, 2 bad input or an invalid draft.
 import { randomBytes } from 'node:crypto';
-import { realpathSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { originRepo, resolveConfig } from '../core/config.mts';
 import { appendEvent, listRuns, TRIGGER_NAME } from '../core/journal.mts';
 import { nextDue } from '../core/schedule-time.mts';
-import { TRIGGER_EVENTS, TRIGGER_KINDS } from '../core/trigger-events.mts';
-import { DEFAULT_TRIGGERS, eventSupport, inActiveHours, type TriggerLayer, type TriggerSpec, withinRunWindow } from '../core/triggers.mts';
+import { hosted, standalone } from '../core/registry.mts';
+import { type EventMatch, TRIGGER_EVENTS, TRIGGER_KINDS, type TriggerEvent } from '../core/trigger-events.mts';
+import { DEFAULT_TRIGGERS, eventSupport, inActiveHours, type TriggerLayer, type TriggerSpec, validateTrigger, withinRunWindow } from '../core/triggers.mts';
 import { help } from '../core/help.mts';
 import { escaped, printableJson } from './policy.mjs';
 import { readyHold } from './start-points.mts';
 import { startTriggered, triggerCursor } from './trigger-state.mts';
 
-const USAGE = 'usage: node watcher/triggers-cli.mts list|events [--json] | show|test|run <name> [--json]';
+const USAGE = 'usage: node watcher/triggers-cli.mts list|events [--json] | preview <file|-> [--json] | show|test|run <name> [--json]';
 
 class BadInput extends Error {}
 
@@ -36,7 +38,7 @@ type TriggerRow = {
   template: string;
   step: string | null;
   at: string | null;
-  filter: { labels?: string[]; branches?: string[] } | null;
+  filter: Record<string, string[]> | null;
   activeHours: string | null;
   timezone: string | null;
   maxRunsPerWindow: { runs: number; minutes: number } | null;
@@ -49,11 +51,30 @@ function layerOf(sources: Record<string, string>, name: string): TriggerRow['lay
 }
 
 function cleanFilter(filter: TriggerSpec['filter']): TriggerRow['filter'] {
-  if (filter === undefined) return null;
-  const out: { labels?: string[]; branches?: string[] } = {};
-  if (filter.labels !== undefined) out.labels = [...filter.labels];
-  if (filter.branches !== undefined) out.branches = [...filter.branches];
-  return out;
+  return filter === undefined ? null : Object.fromEntries(Object.entries(filter).map(([key, names]) => [key, [...names]]));
+}
+
+// The days back a preview looks for an event that happened, as a trigger switched on then would have seen it.
+const PREVIEW_DAYS = 7;
+
+// A draft trigger's matches, as a dry run that writes nothing: for a state event what holds now, for another what happened in the
+// last PREVIEW_DAYS days, through the provider that reports it; for a schedule no match but its next time.
+function preview(source: string, repo: string | null, providers: { issues: string; repository: string }, now: Date) {
+  let draft: unknown;
+  try { draft = JSON.parse(readFileSync(source === '-' ? 0 : source, 'utf8')); } catch (e) {
+    throw new BadInput(`${source === '-' ? 'stdin' : source}: ${e instanceof SyntaxError ? 'not JSON' : (e as Error).message}`);
+  }
+  const errors = validateTrigger(draft, 'draft', providers);
+  if (errors.length > 0) throw new BadInput(errors.join('\n'));
+  const spec = draft as TriggerSpec;
+  const { capability, state } = TRIGGER_EVENTS[spec.trigger];
+  if (capability === 'clock') {
+    return { repo, trigger: spec.trigger, state, since: null, matches: [] as EventMatch[], nextDue: new Date(nextDue(spec.at ?? '', spec.timezone, now.getTime())).toISOString() };
+  }
+  if (repo === null) throw new Error('no repository found here; run inside a git repository clone');
+  const since = new Date(now.getTime() - PREVIEW_DAYS * 86_400_000).toISOString();
+  const matches = hosted(providers, standalone())[capability].triggerEvents(repo, spec.trigger as TriggerEvent, spec.filter ?? {}, since);
+  return { repo, trigger: spec.trigger, state, since: state ? null : since, matches, nextDue: null };
 }
 
 function buildRows(env: NodeJS.ProcessEnv, now: Date): {
@@ -125,6 +146,10 @@ function parse(argv: string[]): { sub: string; name: string | undefined; json: b
     if (name !== undefined) throw new BadInput(USAGE);
     return { sub, name: undefined, json: values.json === true };
   }
+  if (sub === 'preview') {
+    if (name === undefined) throw new BadInput(USAGE);
+    return { sub, name, json: values.json === true };
+  }
   if (sub === 'show' || sub === 'test' || sub === 'run') {
     if (name === undefined || !TRIGGER_NAME.test(name)) throw new BadInput(`${USAGE}\ntrigger name must be 2 to 64 lowercase letters, digits and -`);
     return { sub, name, json: values.json === true };
@@ -143,11 +168,18 @@ function main(argv = process.argv.slice(2), env = process.env): void {
     // The event catalog, each event with whether the providers the config here names report it.
     const providers = { issues: cfg.providers.issues, repository: cfg.providers.repository };
     const events = TRIGGER_KINDS.map((name) => {
-      const { category, capability, description, filter } = TRIGGER_EVENTS[name];
+      const { category, capability, state, description, filter } = TRIGGER_EVENTS[name];
       const support = eventSupport({ trigger: name }, providers);
-      return { name, category, capability, description, filter: filter.map((f) => ({ ...f })), supported: support.supported, unsupportedReason: support.reason };
+      return { name, category, capability, state, description, filter: filter.map((f) => ({ ...f })), supported: support.supported, unsupportedReason: support.reason };
     });
     emit({ repo, providers, events }, events.map((e) => `${e.name} (${e.category}): ${e.description}${e.supported ? '' : ` [${e.unsupportedReason ?? 'unsupported'}]`}`));
+    return;
+  }
+
+  if (sub === 'preview') {
+    const found = preview(name ?? '-', repo, { issues: cfg.providers.issues, repository: cfg.providers.repository }, now);
+    const head = found.nextDue !== null ? `${found.trigger}: next at ${found.nextDue}` : `${found.trigger}: ${found.matches.length} ${found.state ? 'match now' : `since ${found.since ?? ''}`}`;
+    emit(found, [head, ...found.matches.map((m) => `${m.at} ${m.subject.kind} ${m.subject.number ?? ''} ${m.subject.title ?? ''} ${m.subject.url}`.replace(/ +/g, ' '))]);
     return;
   }
 

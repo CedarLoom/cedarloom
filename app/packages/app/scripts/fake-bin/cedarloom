@@ -72,6 +72,8 @@ const answers = {
     JSON.stringify({ id: args[2], status: 'dismissed', type: args[3] === '--type' ? args[4] : 'wontfix' }),
   'triggers list --json': () => recorded('triggers-list.json'),
   'triggers events --json': () => recorded('triggers-events.json'),
+  // triggers preview - --json: the recorded matches, whatever the draft on stdin.
+  'triggers preview - --json': () => recorded('triggers-preview.json'),
 };
 // run show <runId> --json: the recorded run under the id asked for.
 const runShow = () => {

@@ -2789,6 +2789,66 @@ msgid "ui.triggers.field.branches"
 msgstr "Branches"
 
 #. js-lingui-explicit-id
+msgid "ui.triggers.field.authors"
+msgstr "Authors"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.assignees"
+msgstr "Assignees"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.reviewers"
+msgstr "Reviewers"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.states"
+msgstr "Review states"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.workflows"
+msgstr "Workflows"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.conclusions"
+msgstr "Conclusions"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.query"
+msgstr "Query"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.query-hint"
+msgstr "A search in the issue tracker's own syntax, as is:open label:bug."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.preview.title"
+msgstr "Preview"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.preview.state"
+msgstr "Matches now: {count}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.preview.since"
+msgstr "Matched in the last 7 days: {count}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.preview.next"
+msgstr "Next run: {at}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.preview.more"
+msgstr "and {count} more"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.preview.clone"
+msgstr "Pick a watched repository clone to see what this trigger would match."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.preview.incomplete"
+msgstr "Complete the event and its fields to see what this trigger would match."
+
+#. js-lingui-explicit-id
 msgid "ui.triggers.field.window"
 msgstr "Rate limit"
 

@@ -1,7 +1,14 @@
 import { createElement } from 'react';
 import { expect, it } from 'vitest';
 import { renderView } from './render-view.ts';
-import { duplicateDraft, emptyDraft, type TriggerEvent, type TriggerRow, withEvent } from './trigger-draft.ts';
+import {
+  duplicateDraft,
+  emptyDraft,
+  previewBody,
+  type TriggerEvent,
+  type TriggerRow,
+  withEvent,
+} from './trigger-draft.ts';
 import { FilterFields } from './trigger-fields.tsx';
 import { scheduleAt, scheduleParts } from './trigger-schedule.ts';
 
@@ -9,6 +16,7 @@ const event = (name: string, capability: TriggerEvent['capability'], filter: Tri
   name,
   category: 'x',
   capability,
+  state: false,
   description: '',
   filter,
   supported: true,
@@ -32,7 +40,7 @@ it('the form renders each event its declared filter fields and no other', async 
           busy: false,
           patch: () => undefined,
           event: e,
-          optionsOf: (_key: string, values: string) => (values === 'labels' ? labels : null),
+          optionsOf: ({ values }) => (values === 'labels' ? labels : null),
         }),
       [],
     );
@@ -48,6 +56,15 @@ it('a new event keeps the filter fields it declares and a time only for a clock 
   expect(withEvent(merged, LABELED)).toMatchObject({ trigger: 'issue.labeled', at: '', filter: { labels: ['ship'] } });
   expect(withEvent(merged, SCHEDULE)).toMatchObject({ trigger: 'schedule', at: 'Mon 04:00', filter: {} });
   expect(withEvent({ ...merged, at: 'daily 09:00' }, MERGED).at).toBe('');
+});
+
+it('the body a draft saves and previews carries each filter field it lists, trimmed', () => {
+  const draft = {
+    ...emptyDraft(),
+    trigger: 'issue.opened',
+    filter: { authors: [' bo '], query: ['label:bug'], labels: [' '] },
+  };
+  expect(previewBody(draft)?.filter).toEqual({ authors: ['bo'], query: ['label:bug'] });
 });
 
 it('a schedule time reads into the form fields and back', () => {

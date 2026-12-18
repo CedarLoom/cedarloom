@@ -7106,11 +7106,8 @@
                   "anyOf": [
                     {
                       "type": "object",
-                      "properties": {
-                        "labels": { "type": "array", "items": { "type": "string" } },
-                        "branches": { "type": "array", "items": { "type": "string" } }
-                      },
-                      "additionalProperties": false
+                      "propertyNames": { "type": "string", "pattern": "^[a-z]{1,32}$" },
+                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
                     },
                     { "type": "null" }
                   ]
@@ -7173,15 +7170,17 @@
                 "name": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
                 "category": { "type": "string" },
                 "capability": { "type": "string", "enum": ["issues", "repository", "clock"] },
+                "state": { "type": "boolean" },
                 "description": { "type": "string" },
                 "filter": {
                   "type": "array",
                   "items": {
                     "type": "object",
                     "properties": {
-                      "key": { "type": "string" },
+                      "key": { "type": "string", "pattern": "^[a-z]{1,32}$" },
                       "required": { "type": "boolean" },
-                      "values": { "type": "string", "enum": ["labels", "branches"] }
+                      "values": { "type": "string", "enum": ["labels", "branches", "logins", "names", "query"] },
+                      "options": { "type": "array", "items": { "type": "string" } }
                     },
                     "required": ["key", "required", "values"]
                   }
@@ -7189,13 +7188,98 @@
                 "supported": { "type": "boolean" },
                 "unsupportedReason": { "type": ["string", "null"] }
               },
-              "required": ["name", "category", "capability", "description", "filter", "supported", "unsupportedReason"]
+              "required": [
+                "name",
+                "category",
+                "capability",
+                "state",
+                "description",
+                "filter",
+                "supported",
+                "unsupportedReason"
+              ]
             }
           },
           "labels": { "anyOf": [{ "type": "array", "items": { "type": "string" } }, { "type": "null" }] },
           "labelsError": { "type": ["string", "null"] }
         },
         "required": ["repo", "providers", "events", "labels", "labelsError"]
+      },
+      "TriggerPreviewInput": {
+        "type": "object",
+        "properties": {
+          "repo": { "type": ["string", "null"] },
+          "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
+          "state": { "type": "boolean" },
+          "since": { "type": ["string", "null"] },
+          "matches": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": { "type": "string" },
+                "at": { "type": "string" },
+                "subject": {
+                  "type": "object",
+                  "properties": {
+                    "kind": { "type": "string", "enum": ["issue", "pull-request", "release", "run", "branch"] },
+                    "number": {
+                      "anyOf": [
+                        { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                        { "type": "null" }
+                      ]
+                    },
+                    "title": { "type": ["string", "null"] },
+                    "url": { "type": "string" }
+                  },
+                  "required": ["kind", "number", "title", "url"]
+                }
+              },
+              "required": ["key", "at", "subject"]
+            }
+          },
+          "nextDue": { "type": ["string", "null"] }
+        },
+        "required": ["repo", "trigger", "state", "since", "matches", "nextDue"]
+      },
+      "TriggerPreviewBodyInput": {
+        "type": "object",
+        "properties": {
+          "enabled": { "type": "boolean" },
+          "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
+          "template": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "step": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "at": {
+            "type": "string",
+            "pattern": "^(?:every (?:[1-46]|8|12|24)h|(?:daily|weekdays|(?:2w )?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th) (?:[01]\\d|2[0-3]):[0-5]\\d)$"
+          },
+          "filter": {
+            "type": "object",
+            "propertyNames": { "type": "string", "pattern": "^[a-z]{1,32}$" },
+            "additionalProperties": {
+              "minItems": 1,
+              "maxItems": 50,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
+              }
+            }
+          },
+          "activeHours": { "type": "string", "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)-([01]\\d|2[0-3]):([0-5]\\d)$" },
+          "timezone": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_+\\-/]{0,63}$" },
+          "maxRunsPerWindow": {
+            "type": "object",
+            "properties": {
+              "runs": { "type": "integer", "minimum": 1, "maximum": 100 },
+              "minutes": { "type": "integer", "minimum": 1, "maximum": 10080 }
+            },
+            "required": ["runs", "minutes"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["enabled", "trigger", "template"],
+        "additionalProperties": false
       },
       "TriggerEnabledInput": {
         "type": "object",
@@ -7281,7 +7365,6 @@
           {
             "type": "object",
             "properties": {
-              "scope": { "type": "string", "enum": ["user", "local"] },
               "enabled": { "type": "boolean" },
               "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
               "template": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
@@ -7292,27 +7375,16 @@
               },
               "filter": {
                 "type": "object",
-                "properties": {
-                  "labels": {
-                    "minItems": 1,
-                    "maxItems": 50,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
-                    }
-                  },
-                  "branches": {
-                    "minItems": 1,
-                    "maxItems": 50,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
-                    }
+                "propertyNames": { "type": "string", "pattern": "^[a-z]{1,32}$" },
+                "additionalProperties": {
+                  "minItems": 1,
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
                   }
-                },
-                "additionalProperties": false
+                }
               },
               "activeHours": {
                 "type": "string",
@@ -7327,9 +7399,10 @@
                 },
                 "required": ["runs", "minutes"],
                 "additionalProperties": false
-              }
+              },
+              "scope": { "type": "string", "enum": ["user", "local"] }
             },
-            "required": ["scope", "enabled", "trigger", "template"],
+            "required": ["enabled", "trigger", "template", "scope"],
             "additionalProperties": false
           },
           {
@@ -7356,27 +7429,16 @@
               },
               "filter": {
                 "type": "object",
-                "properties": {
-                  "labels": {
-                    "minItems": 1,
-                    "maxItems": 50,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
-                    }
-                  },
-                  "branches": {
-                    "minItems": 1,
-                    "maxItems": 50,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
-                    }
+                "propertyNames": { "type": "string", "pattern": "^[a-z]{1,32}$" },
+                "additionalProperties": {
+                  "minItems": 1,
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
                   }
-                },
-                "additionalProperties": false
+                }
               },
               "activeHours": {
                 "type": "string",
@@ -15104,11 +15166,8 @@
                   "anyOf": [
                     {
                       "type": "object",
-                      "properties": {
-                        "labels": { "type": "array", "items": { "type": "string" } },
-                        "branches": { "type": "array", "items": { "type": "string" } }
-                      },
-                      "additionalProperties": false
+                      "propertyNames": { "type": "string", "pattern": "^[a-z]{1,32}$" },
+                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
                     },
                     { "type": "null" }
                   ]
@@ -15174,15 +15233,17 @@
                 "name": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
                 "category": { "type": "string" },
                 "capability": { "type": "string", "enum": ["issues", "repository", "clock"] },
+                "state": { "type": "boolean" },
                 "description": { "type": "string" },
                 "filter": {
                   "type": "array",
                   "items": {
                     "type": "object",
                     "properties": {
-                      "key": { "type": "string" },
+                      "key": { "type": "string", "pattern": "^[a-z]{1,32}$" },
                       "required": { "type": "boolean" },
-                      "values": { "type": "string", "enum": ["labels", "branches"] }
+                      "values": { "type": "string", "enum": ["labels", "branches", "logins", "names", "query"] },
+                      "options": { "type": "array", "items": { "type": "string" } }
                     },
                     "required": ["key", "required", "values"],
                     "additionalProperties": false
@@ -15191,7 +15252,16 @@
                 "supported": { "type": "boolean" },
                 "unsupportedReason": { "type": ["string", "null"] }
               },
-              "required": ["name", "category", "capability", "description", "filter", "supported", "unsupportedReason"],
+              "required": [
+                "name",
+                "category",
+                "capability",
+                "state",
+                "description",
+                "filter",
+                "supported",
+                "unsupportedReason"
+              ],
               "additionalProperties": false
             }
           },
@@ -15199,6 +15269,85 @@
           "labelsError": { "type": ["string", "null"] }
         },
         "required": ["repo", "providers", "events", "labels", "labelsError"],
+        "additionalProperties": false
+      },
+      "TriggerPreview": {
+        "type": "object",
+        "properties": {
+          "repo": { "type": ["string", "null"] },
+          "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
+          "state": { "type": "boolean" },
+          "since": { "type": ["string", "null"] },
+          "matches": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": { "type": "string" },
+                "at": { "type": "string" },
+                "subject": {
+                  "type": "object",
+                  "properties": {
+                    "kind": { "type": "string", "enum": ["issue", "pull-request", "release", "run", "branch"] },
+                    "number": {
+                      "anyOf": [
+                        { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                        { "type": "null" }
+                      ]
+                    },
+                    "title": { "type": ["string", "null"] },
+                    "url": { "type": "string" }
+                  },
+                  "required": ["kind", "number", "title", "url"],
+                  "additionalProperties": false
+                }
+              },
+              "required": ["key", "at", "subject"],
+              "additionalProperties": false
+            }
+          },
+          "nextDue": { "type": ["string", "null"] }
+        },
+        "required": ["repo", "trigger", "state", "since", "matches", "nextDue"],
+        "additionalProperties": false
+      },
+      "TriggerPreviewBody": {
+        "type": "object",
+        "properties": {
+          "enabled": { "type": "boolean" },
+          "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
+          "template": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "step": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "at": {
+            "type": "string",
+            "pattern": "^(?:every (?:[1-46]|8|12|24)h|(?:daily|weekdays|(?:2w )?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th) (?:[01]\\d|2[0-3]):[0-5]\\d)$"
+          },
+          "filter": {
+            "type": "object",
+            "propertyNames": { "type": "string", "pattern": "^[a-z]{1,32}$" },
+            "additionalProperties": {
+              "minItems": 1,
+              "maxItems": 50,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
+              }
+            }
+          },
+          "activeHours": { "type": "string", "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)-([01]\\d|2[0-3]):([0-5]\\d)$" },
+          "timezone": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_+\\-/]{0,63}$" },
+          "maxRunsPerWindow": {
+            "type": "object",
+            "properties": {
+              "runs": { "type": "integer", "minimum": 1, "maximum": 100 },
+              "minutes": { "type": "integer", "minimum": 1, "maximum": 10080 }
+            },
+            "required": ["runs", "minutes"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["enabled", "trigger", "template"],
         "additionalProperties": false
       },
       "TriggerEnabled": {
@@ -15290,7 +15439,6 @@
           {
             "type": "object",
             "properties": {
-              "scope": { "type": "string", "enum": ["user", "local"] },
               "enabled": { "type": "boolean" },
               "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
               "template": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
@@ -15301,27 +15449,16 @@
               },
               "filter": {
                 "type": "object",
-                "properties": {
-                  "labels": {
-                    "minItems": 1,
-                    "maxItems": 50,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
-                    }
-                  },
-                  "branches": {
-                    "minItems": 1,
-                    "maxItems": 50,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
-                    }
+                "propertyNames": { "type": "string", "pattern": "^[a-z]{1,32}$" },
+                "additionalProperties": {
+                  "minItems": 1,
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
                   }
-                },
-                "additionalProperties": false
+                }
               },
               "activeHours": {
                 "type": "string",
@@ -15336,9 +15473,10 @@
                 },
                 "required": ["runs", "minutes"],
                 "additionalProperties": false
-              }
+              },
+              "scope": { "type": "string", "enum": ["user", "local"] }
             },
-            "required": ["scope", "enabled", "trigger", "template"],
+            "required": ["enabled", "trigger", "template", "scope"],
             "additionalProperties": false
           },
           {
@@ -15365,27 +15503,16 @@
               },
               "filter": {
                 "type": "object",
-                "properties": {
-                  "labels": {
-                    "minItems": 1,
-                    "maxItems": 50,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
-                    }
-                  },
-                  "branches": {
-                    "minItems": 1,
-                    "maxItems": 50,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
-                    }
+                "propertyNames": { "type": "string", "pattern": "^[a-z]{1,32}$" },
+                "additionalProperties": {
+                  "minItems": 1,
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
                   }
-                },
-                "additionalProperties": false
+                }
               },
               "activeHours": {
                 "type": "string",
@@ -16442,6 +16569,40 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TriggerRunResult" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/triggers/preview": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TriggerPreviewBodyInput" } } }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TriggerPreview" } } }
           },
           "4XX": {
             "description": "Default Response",

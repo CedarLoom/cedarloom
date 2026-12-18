@@ -649,7 +649,10 @@ export const MESSAGE_IDS = [
   'ui.triggers.err.template',
   'ui.triggers.err.window',
   'ui.triggers.field.active-hours',
+  'ui.triggers.field.assignees',
+  'ui.triggers.field.authors',
   'ui.triggers.field.branches',
+  'ui.triggers.field.conclusions',
   'ui.triggers.field.day-of-month',
   'ui.triggers.field.enabled',
   'ui.triggers.field.event',
@@ -661,9 +664,13 @@ export const MESSAGE_IDS = [
   'ui.triggers.field.name',
   'ui.triggers.field.names-hint',
   'ui.triggers.field.project-disable',
+  'ui.triggers.field.query',
+  'ui.triggers.field.query-hint',
   'ui.triggers.field.repeat',
+  'ui.triggers.field.reviewers',
   'ui.triggers.field.runs',
   'ui.triggers.field.scope',
+  'ui.triggers.field.states',
   'ui.triggers.field.step',
   'ui.triggers.field.step-entry',
   'ui.triggers.field.template',
@@ -672,6 +679,7 @@ export const MESSAGE_IDS = [
   'ui.triggers.field.timezone-machine',
   'ui.triggers.field.weekday',
   'ui.triggers.field.window',
+  'ui.triggers.field.workflows',
   'ui.triggers.filtered',
   'ui.triggers.keep-time',
   'ui.triggers.limits',
@@ -681,6 +689,13 @@ export const MESSAGE_IDS = [
   'ui.triggers.modal.edit',
   'ui.triggers.modal.project-hint',
   'ui.triggers.narrow-time',
+  'ui.triggers.preview.clone',
+  'ui.triggers.preview.incomplete',
+  'ui.triggers.preview.more',
+  'ui.triggers.preview.next',
+  'ui.triggers.preview.since',
+  'ui.triggers.preview.state',
+  'ui.triggers.preview.title',
   'ui.triggers.repeat.biweekly',
   'ui.triggers.repeat.daily',
   'ui.triggers.repeat.hours',
@@ -1385,7 +1400,10 @@ export interface MessagePlaceholders {
   'ui.triggers.err.template': never;
   'ui.triggers.err.window': never;
   'ui.triggers.field.active-hours': never;
+  'ui.triggers.field.assignees': never;
+  'ui.triggers.field.authors': never;
   'ui.triggers.field.branches': never;
+  'ui.triggers.field.conclusions': never;
   'ui.triggers.field.day-of-month': never;
   'ui.triggers.field.enabled': never;
   'ui.triggers.field.event': never;
@@ -1397,9 +1415,13 @@ export interface MessagePlaceholders {
   'ui.triggers.field.name': never;
   'ui.triggers.field.names-hint': never;
   'ui.triggers.field.project-disable': never;
+  'ui.triggers.field.query': never;
+  'ui.triggers.field.query-hint': never;
   'ui.triggers.field.repeat': never;
+  'ui.triggers.field.reviewers': never;
   'ui.triggers.field.runs': never;
   'ui.triggers.field.scope': never;
+  'ui.triggers.field.states': never;
   'ui.triggers.field.step': never;
   'ui.triggers.field.step-entry': never;
   'ui.triggers.field.template': never;
@@ -1408,6 +1430,7 @@ export interface MessagePlaceholders {
   'ui.triggers.field.timezone-machine': never;
   'ui.triggers.field.weekday': never;
   'ui.triggers.field.window': never;
+  'ui.triggers.field.workflows': never;
   'ui.triggers.filtered': 'template';
   'ui.triggers.keep-time': never;
   'ui.triggers.limits': never;
@@ -1417,6 +1440,13 @@ export interface MessagePlaceholders {
   'ui.triggers.modal.edit': never;
   'ui.triggers.modal.project-hint': never;
   'ui.triggers.narrow-time': never;
+  'ui.triggers.preview.clone': never;
+  'ui.triggers.preview.incomplete': never;
+  'ui.triggers.preview.more': 'count';
+  'ui.triggers.preview.next': 'at';
+  'ui.triggers.preview.since': 'count';
+  'ui.triggers.preview.state': 'count';
+  'ui.triggers.preview.title': never;
   'ui.triggers.repeat.biweekly': never;
   'ui.triggers.repeat.daily': never;
   'ui.triggers.repeat.hours': never;

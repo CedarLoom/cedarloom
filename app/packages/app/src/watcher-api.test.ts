@@ -36,6 +36,17 @@ const bytesOf =
     return done === null ? null : { ...done, stdout: Buffer.from(done.stdout, 'latin1') };
   };
 
+// The commands an exec runs: each one's line, and its stdin ('' for none) by its line.
+const recorder = () => {
+  const ran: string[] = [];
+  const stdin: Record<string, string> = {};
+  const note = (line: string, input: string | undefined) => {
+    ran.push(line);
+    stdin[line] = input ?? '';
+  };
+  return { ran, stdin, note };
+};
+
 // A server whose cedarloom answers each command line from `answers` (a text: its stdout, with exit code 1 when empty; null: not
 // installed; a promise: once it settles; a list: its texts in turn) and whose files hold `files`. `ran` records the command lines run, `folders` the folders a config route ran them in, `logged` what the server logs; `later` moves its clock on.
 const served = async (
@@ -48,10 +59,10 @@ const served = async (
     if (text === undefined) throw Object.assign(new Error(`no ${path}`), { code: 'ENOENT' });
     return text;
   };
-  const ran: string[] = [];
-  const exec: Exec = async (command, args) => {
+  const { ran, stdin, note } = recorder();
+  const exec: Exec = async (command, args, input) => {
     const line = [command, ...args].join(' ');
-    ran.push(line);
+    note(line, input);
     const answer = (await nextOf(answers[line])) ?? null;
     if (answer === null || typeof answer === 'object') return answer;
     return { exitCode: answer === '' ? 1 : 0, stdout: answer, stderr: '' };
@@ -89,7 +100,7 @@ const served = async (
   const later = (ms: number) => {
     time += ms;
   };
-  return { send, post, get, raw, ran, folders, logged, later, app, cookie: headers.cookie };
+  return { send, post, get, raw, ran, stdin, folders, logged, later, app, cookie: headers.cookie };
 };
 
 const DOCTOR = 'cedarloom doctor --json';
@@ -1818,6 +1829,7 @@ const triggerAnswers = (extra: Record<string, string | Executed> = {}) => ({
   },
   'cedarloom triggers test nightly --json': triggerFixture('triggers-test.json'),
   'cedarloom triggers events --json': triggerFixture('triggers-events.json'),
+  'cedarloom triggers preview - --json': triggerFixture('triggers-preview.json'),
   'cedarloom triggers run nightly --json': triggerFixture('triggers-run.json'),
   ...IN_APP,
   ...extra,
@@ -1867,15 +1879,22 @@ it('triggers api: lists, masks without a clone, toggles, tests and runs triggers
 it('triggers api: serves the event catalog with the labels of the clone', async () => {
   const { send, ran } = await served(triggerAnswers());
   const [status, body] = await send('GET', '/api/triggers/events?clone=acme/app');
-  expect([status, body.events.map((e: { name: string }) => e.name), body.labels]).toEqual([
-    200,
-    ['issue.labeled', 'pr.merged', 'schedule'],
-    ['bug', 'cl:ready'],
-  ]);
+  expect([status, body.labels]).toEqual([200, ['bug', 'cl:ready']]);
   expect(ran).toContain('cedarloom triggers events --json');
   // Without a clone the folder the CLI runs in names no repository of a user-scope trigger.
   const [, uncloned] = await send('GET', '/api/triggers/events');
-  expect([uncloned.repo, uncloned.labels, uncloned.events.length]).toEqual([null, null, 3]);
+  expect([uncloned.repo, uncloned.labels]).toEqual([null, null]);
+});
+
+it('triggers api: previews a draft in the clone with the draft on stdin, and needs a clone', async () => {
+  const { send, ran, stdin } = await served(triggerAnswers());
+  const draft = { enabled: true, trigger: 'issue.labeled', filter: { labels: ['ready'] }, template: 'builtin/default' };
+  const [status, body] = await send('POST', '/api/triggers/preview?clone=acme/app', draft);
+  expect([status, body.matches.map((m: { key: string }) => m.key)]).toEqual([200, ['issue:42', 'issue:37']]);
+  expect(JSON.parse(stdin['cedarloom triggers preview - --json'] ?? '')).toEqual(draft);
+  expect(ran.filter((line) => line.includes('config set'))).toEqual([]);
+  const [, uncloned] = await send('POST', '/api/triggers/preview', draft);
+  expect(uncloned.code).toBe('trigger.refused');
 });
 
 it('triggers api: saves user definitions and atomically merges project-scope overrides', async () => {

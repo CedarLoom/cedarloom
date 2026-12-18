@@ -1140,6 +1140,7 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       return reqText(`${t.gitApi}/items?path=${enc(safePath(path))}&api-version=${API_VERSION}`);
     },
 
+    triggerEvents: (_repo, event) => { throw new Error(`${event}: the Azure DevOps repository provider reads no trigger event yet`); },
     pullRequests: (repo, { state, head, author, limit }) => {
       const t = targetOf(repo);
       const status = state === 'open' ? 'active' : state === 'merged' ? 'completed' : 'all';
