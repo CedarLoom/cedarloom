@@ -11,7 +11,6 @@ import { eventSupport } from '../../plugins/cedarloom/core/triggers.mts';
 const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
 const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
-const GIT = ['/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find((p) => existsSync(p));
 
 function makeEnv(userConfig, projectConfig = undefined) {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'cli-triggers-')));
@@ -24,8 +23,8 @@ function makeEnv(userConfig, projectConfig = undefined) {
   writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify(userConfig, null, 2));
   const repo = join(home, 'repo');
   mkdirSync(repo);
-  execFileSync(GIT, ['-C', repo, 'init', '-q']);
-  execFileSync(GIT, ['-C', repo, 'remote', 'add', 'origin', 'https://github.com/acme/app.git']);
+  execFileSync('git', ['-C', repo, 'init', '-q']);
+  execFileSync('git', ['-C', repo, 'remote', 'add', 'origin', 'https://github.com/acme/app.git']);
   if (projectConfig !== undefined) writeFileSync(join(repo, 'cedarloom.json'), JSON.stringify(projectConfig, null, 2));
   const env = {
     ...process.env,
@@ -103,6 +102,7 @@ test('triggers run and test: dry-run starts no run, run enforces supportedEvents
   assert.equal(tested.dryRun, true);
   assert.equal(tested.wouldRun, true);
   assert.deepEqual(tested.reasons, []);
+  assert.equal(tested.readyChecks, 0);
   const watcherDir = join(home, 'state', 'cedarloom', 'watcher');
   assert.equal(existsSync(join(watcherDir, 'triggers.json')), false);
   assert.equal(existsSync(join(watcherDir, 'runs')), false);
@@ -111,13 +111,16 @@ test('triggers run and test: dry-run starts no run, run enforces supportedEvents
   assert.equal(ran.started, true);
   assert.equal(ran.repo, 'acme/app');
   assert.equal(ran.template, 'builtin/default');
+  assert.equal(ran.cursor, null);
   assert.match(ran.runId, /^trigger-nightly-/);
   assert.equal(readdirSync(join(watcherDir, 'runs')).includes(ran.runId), true);
   const journal = readFileSync(join(watcherDir, 'runs', ran.runId, 'journal.jsonl'), 'utf8');
   assert.ok(journal.includes('"event":"run.started"'));
   assert.ok(journal.includes('"trigger":"nightly"'));
+  // Manual runs do not advance a null cursor.
+  assert.equal(json('list').triggers[0].cursor, null);
 
-  // Unsupported provider event is rejected by run and flagged by list/test (linear does not report issue.labeled? Wait: check with jira/unsupported or readyHold).
+  // test does not execute ready.before hooks (reports readyChecks count); run enforces readyHold.
   const heldEnv = makeEnv({
     flow: {
       points: { ready: { before: [{ run: ['node', '-e', 'console.log(JSON.stringify({pass:false,text:"freeze"}))'] }] } },
@@ -127,17 +130,18 @@ test('triggers run and test: dry-run starts no run, run enforces supportedEvents
     },
   });
   const heldTest = heldEnv.json('test', 'nightly');
-  assert.equal(heldTest.wouldRun, false);
-  assert.ok(heldTest.reasons.some((r) => r.includes('freeze')));
+  assert.equal(heldTest.wouldRun, true);
+  assert.equal(heldTest.readyChecks, 1);
   const heldRun = heldEnv.cli('run', 'nightly');
   assert.equal(heldRun.status, 1);
   assert.match(heldRun.stderr, /freeze/);
 
-  // Unsupported provider events fail closed via supportsEvent (every built-in provider declares its capability's event).
+  // Every built-in provider declares its capability's event (registry.test.mjs), so config rejects invalid provider names;
+  // verify eventSupport fails closed on an unknown provider name.
   const unsup = eventSupport({ enabled: true, trigger: 'pr.merged', template: 'builtin/default' }, { issues: 'github', repository: 'none' });
   assert.equal(unsup.supported, false);
   assert.match(unsup.reason ?? '', /does not report pr\.merged/);
-  // Disabled trigger is blocked in test with reason "disabled", while starting no run.
+  // Disabled trigger is blocked in both test and run, starting no run.
   const offEnv = makeEnv({
     flow: {
       triggers: {
@@ -148,4 +152,8 @@ test('triggers run and test: dry-run starts no run, run enforces supportedEvents
   const offTest = offEnv.json('test', 'nightly');
   assert.equal(offTest.wouldRun, false);
   assert.ok(offTest.reasons.includes('disabled'));
+  const offRun = offEnv.cli('run', 'nightly');
+  assert.equal(offRun.status, 1);
+  assert.match(offRun.stderr, /disabled/);
+  assert.equal(existsSync(join(offEnv.home, 'state', 'cedarloom', 'watcher', 'runs')), false);
 });

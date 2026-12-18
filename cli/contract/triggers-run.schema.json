@@ -10,7 +10,7 @@
     "runId": { "type": "string" },
     "template": { "type": "string" },
     "step": { "type": ["string", "null"] },
-    "cursor": { "type": "string" }
+    "cursor": { "type": ["string", "null"] }
   },
   "required": ["name", "repo", "started", "runId", "template", "step", "cursor"]
 }

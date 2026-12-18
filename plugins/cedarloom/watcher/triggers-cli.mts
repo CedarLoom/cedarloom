@@ -41,6 +41,14 @@ function layerOf(sources: Record<string, string>, name: string): TriggerLayer {
   return found === 'local' || found === 'project' ? found : 'user';
 }
 
+function cleanFilter(filter: TriggerSpec['filter']): TriggerRow['filter'] {
+  if (filter === undefined) return null;
+  const out: { labels?: string[]; branches?: string[] } = {};
+  if (filter.labels !== undefined) out.labels = [...filter.labels];
+  if (filter.branches !== undefined) out.branches = [...filter.branches];
+  return out;
+}
+
 function buildRows(env: NodeJS.ProcessEnv): {
   repo: string | null;
   cfg: ReturnType<typeof resolveConfig>;
@@ -64,7 +72,7 @@ function buildRows(env: NodeJS.ProcessEnv): {
         template: spec.template,
         step: spec.step ?? null,
         at: spec.at ?? null,
-        filter: spec.filter ?? null,
+        filter: cleanFilter(spec.filter),
         activeHours: spec.activeHours ?? null,
         maxRunsPerWindow: spec.maxRunsPerWindow ?? null,
       };
@@ -140,24 +148,13 @@ function main(argv = process.argv.slice(2), env = process.env): void {
   }
 
   const now = new Date();
-  const hold = repo === null
-    ? null
-    : readyHold(cfg.flow.points.ready.before, {
-        repo,
-        issue: 0,
-        title: name,
-        labels: spec.filter?.labels ?? [],
-        risk: 'routine',
-        branch: 'main',
-      });
-
   if (sub === 'test') {
     const reasons: string[] = [];
+    if (repo === null) reasons.push('no repository');
     if (!row.enabled) reasons.push('disabled');
     if (!row.supported && row.unsupportedReason !== null) reasons.push(row.unsupportedReason);
     if (!inActiveHours(spec, now)) reasons.push(`outside activeHours ${spec.activeHours ?? ''}`);
     if (!withinRunWindow(spec, recentStartsOf(repo, name, env), now)) reasons.push('maxRunsPerWindow reached');
-    if (hold !== null) reasons.push(hold);
     const wouldRun = reasons.length === 0;
     const payload = {
       name: row.name,
@@ -165,6 +162,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
       dryRun: true,
       wouldRun,
       reasons,
+      readyChecks: cfg.flow.points.ready.before.length,
       trigger: row.trigger,
       template: row.template,
       step: row.step,
@@ -176,17 +174,28 @@ function main(argv = process.argv.slice(2), env = process.env): void {
     return;
   }
 
-  // sub === 'run'
-  if (repo === null) throw new Error(`trigger ${name}: no repository found here; run inside a watched git clone`);
+  // sub === 'run': check cheap guards before invoking ready.before hooks.
+  if (repo === null) throw new Error(`trigger ${name}: no repository found here; run inside a git repository clone`);
+  if (!row.enabled) throw new Error(`trigger ${name}: disabled`);
   if (!row.supported) throw new Error(`trigger ${name}: ${row.unsupportedReason ?? 'event not supported'}`);
+  const hold = readyHold(cfg.flow.points.ready.before, {
+    repo,
+    issue: 0,
+    title: name,
+    labels: spec.filter?.labels ?? [],
+    risk: 'routine',
+    branch: 'main',
+  });
   if (hold !== null) throw new Error(`trigger ${name}: held by ${hold}`);
   const at = now.toISOString();
   const runId = makeRunId(name, at);
   const dedupKey = `manual:${runId}`;
-  const cursor = row.cursor ?? at;
+  // Manual runs leave the trigger's event cursor untouched (null stays null) so unseen provider events are not skipped.
+  const cursor = row.cursor;
   const started = startTriggered(
     { repo, trigger: name, dedupKey, cursor, runId },
     (id) => {
+      // run.started in core/journal.mts records template, trigger, and dedupKey (no step field).
       appendEvent(
         id,
         { event: 'run.started', repo, template: spec.template, risk: 'routine', trigger: name, dedupKey },

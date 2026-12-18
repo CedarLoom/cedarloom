@@ -1291,8 +1291,7 @@ async function main(c: Command) {
     case 'triggers': {
       const args = [c.sub, ...(c.nameArg === undefined ? [] : [c.nameArg]), ...(c.json ? ['--json'] : [])];
       const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'triggers-cli.mts'), ...args], { stdio: 'inherit', windowsHide: true });
-      if (out.stderr) console.error(out.stderr);
-      process.exitCode = out.status;
+      process.exitCode = out.status ?? 1;
       return;
     }
     case 'triggers toggle': {
@@ -1300,12 +1299,17 @@ async function main(c: Command) {
       const check = run(process.execPath, [script, 'show', c.trigger, '--json']);
       if (check.status !== 0) {
         if (check.stderr) console.error(check.stderr.trimEnd());
-        process.exitCode = check.status;
+        process.exitCode = check.status ?? 1;
         return;
       }
       write({ name: 'config set', scope: c.scope, key: ['flow', 'triggers', c.trigger, 'enabled'], value: c.enable }, undefined, c.json);
       const after = run(process.execPath, [script, 'show', c.trigger, '--json']);
-      const effective = after.status === 0 ? Boolean((JSON.parse(after.stdout) as { enabled?: boolean }).enabled) : c.enable;
+      if (after.status !== 0) {
+        if (after.stderr) console.error(after.stderr.trimEnd());
+        process.exitCode = after.status ?? 1;
+        return;
+      }
+      const effective = Boolean((JSON.parse(after.stdout) as { enabled?: boolean }).enabled);
       const payload = { name: c.trigger, scope: c.scope, enabled: c.enable, effective };
       if (c.json) console.log(JSON.stringify(payload));
       else console.log(`${c.trigger}: set enabled=${String(c.enable)} in ${c.scope} (effective: ${effective ? 'enabled' : 'disabled'})`);

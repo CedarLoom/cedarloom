@@ -701,7 +701,7 @@ Writes the bytes of one artifact a run recorded to stdout, found by its ID in th
 
 ### `cedarloom triggers list [--json]`
 
-Prints merged `flow.triggers` entries across the user, local and project layers (off wins; project config only narrows), sorted by name, with each trigger's layer, enabled state, event support (`supported` and `unsupportedReason`), and last cursor from `$XDG_STATE_HOME/cedarloom/watcher/triggers.json`.
+Prints merged `flow.triggers` entries across the user, local and project layers (off wins; project config only narrows), sorted by name, with each trigger's layer (the last layer that mentions it), enabled state, event support (`supported` and `unsupportedReason`), and last cursor from `$XDG_STATE_HOME/cedarloom/watcher/triggers.json`.
 
 ### `cedarloom triggers enable|disable <name> [--scope user|local|project] [--json]`
 
@@ -709,14 +709,14 @@ Writes `flow.triggers.<name>.enabled` in the selected config scope (`user` by de
 
 ### `cedarloom triggers test <name> [--json]`
 
-Runs a deterministic dry-run check of `<name>` against current config, `supportedEvents`, `activeHours`, `maxRunsPerWindow` and `flow.points.ready.before` with zero side effects. `--json` prints `{"name", "repo", "dryRun": true, "wouldRun", "reasons", ...}`.
+Runs a deterministic dry-run check of `<name>` against current repository context, config, `supportedEvents`, `activeHours` and `maxRunsPerWindow` with zero side effects (`flow.points.ready.before` hooks are not executed; their count is reported in `readyChecks`). `--json` prints `{"name", "repo", "dryRun": true, "wouldRun", "reasons", "readyChecks", ...}`.
 
 ### `cedarloom triggers run <name> [--json]`
 
-Fires `<name>` immediately, recording a `run.started` journal entry under `triggers.json.lock` (`startTriggered`) while still enforcing `supportedEvents` and `readyHold`. `--json` prints `{"name", "repo", "started", "runId", "template", "step", "cursor"}`. Exits 1 if unknown, outside a repository clone, unsupported, or held by `ready.before`.
+Fires `<name>` immediately, recording a `run.started` journal entry under `triggers.json.lock` (`startTriggered`) without advancing the event cursor, while enforcing `enabled`, `supportedEvents` and `readyHold`. `--json` prints `{"name", "repo", "started", "runId", "template", "step", "cursor"}` (`step` is the configured entry step; `run.started` records `template`, `trigger` and `dedupKey`). Exits 1 if unknown, disabled, outside a git repository clone, unsupported, or held by `ready.before`.
 
 ## Files the commands write and read
 
-Every command that changes the config (`watch`, `pause`, `resume`, `merge`, `config set`) writes the user config, `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config` when the variable is unset or not absolute), except `config set --scope project`, which writes the repository's `cedarloom.json`. It checks the result with the plugin's config loader, the one the watcher uses, a project config over the user config and its local entry, and writes nothing that the loader refuses; `--scope project` and `--scope local` also write nothing while the loader refuses the config of the current folder; it writes through a temporary file, then wakes a running watcher so it reads the change on its next poll.
+Every command that changes the config (`watch`, `pause`, `resume`, `merge`, `config set`, `triggers enable|disable`) writes the user config, `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config` when the variable is unset or not absolute), except `config set --scope project`, which writes the repository's `cedarloom.json`. It checks the result with the plugin's config loader, the one the watcher uses, a project config over the user config and its local entry, and writes nothing that the loader refuses; `--scope project` and `--scope local` also write nothing while the loader refuses the config of the current folder; it writes through a temporary file, then wakes a running watcher so it reads the change on its next poll.
 
 `todo` writes only the script file you name and the run heads below, `report` with `--json` only `report-ready.json` in the state folder; `lint`, `mishaps`, `ext list`, `ext run` and `watch list` write nothing. `ext run` reads `$XDG_STATE_HOME/cedarloom/extensions/extensions.json`, optional `settings.json`, and the approved extension folder; `ext view` reads them too, and writes only `$XDG_STATE_HOME/cedarloom/extension-views/` and the store's `extensions.lock`. `ext add`, `ext approve`, `ext update`, `ext set` and `ext remove` write only under `$XDG_STATE_HOME/cedarloom/extensions/` (`extensions.json`, `settings.json`, `extensions.lock` and one folder per extension id). `list`, `logs`, `status`, `todo`, `queue` and `overview` read the watcher's own state files, and `cap` and `queue add|move|remove` have the watcher's script write `caps.json` and `queue.json` there; the command keeps none but `status-line.json`, the counts that `status` writes there and `statusline` dates when it starts a refresh, `run-heads.json` there, the head repository of each CI run the watcher, `todo` and `status` read, kept 30 days, and doctor's Directory cache and `usage-scan.json` there, the rows of the day's usage scan.

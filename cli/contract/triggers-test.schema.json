@@ -9,6 +9,7 @@
     "dryRun": { "const": true },
     "wouldRun": { "type": "boolean" },
     "reasons": { "type": "array", "items": { "type": "string" } },
+    "readyChecks": { "type": "integer", "minimum": 0 },
     "trigger": { "type": "string", "enum": ["issue.labeled", "pr.merged", "schedule"] },
     "template": { "type": "string" },
     "step": { "type": ["string", "null"] },
@@ -16,5 +17,5 @@
     "supported": { "type": "boolean" },
     "enabled": { "type": "boolean" }
   },
-  "required": ["name", "repo", "dryRun", "wouldRun", "reasons", "trigger", "template", "step", "cursor", "supported", "enabled"]
+  "required": ["name", "repo", "dryRun", "wouldRun", "reasons", "readyChecks", "trigger", "template", "step", "cursor", "supported", "enabled"]
 }

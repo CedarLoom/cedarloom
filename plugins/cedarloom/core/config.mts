@@ -1750,20 +1750,27 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     return value;
   };
   const mergedTriggers: Record<string, TriggerSpec> = {};
+  const triggerLayer = new Map<string, TriggerLayer>();
   const triggerSources: [string, TriggerLayer][] = [];
   for (const { layer, path, settings } of found) {
     if (layer !== 'user' && layer !== 'local' && layer !== 'project') continue;
     const raw = valueAt(settings, ['flow', 'triggers']);
     if (raw === undefined) continue;
     const res = mergeTriggers(mergedTriggers, raw, layer, 'flow.triggers');
-    if (res.errors.length) throw new Refused(res.errors.map((e) => `${path}: ${e}`).join('\n'), layer);
+    if (res.errors.length) throw new Refused(res.errors.map((e) => `${path}: ${e}`).join('\n'), layer === 'project' ? 'project' : 'user');
     for (const [k, v] of Object.entries(res.triggers)) mergedTriggers[k] = v;
     if (isObject(raw)) {
-      for (const name of Object.keys(raw)) if (Object.hasOwn(mergedTriggers, name)) triggerSources.push([`flow.triggers.${name}`, layer]);
+      for (const name of Object.keys(raw)) {
+        if (!Object.hasOwn(mergedTriggers, name)) continue;
+        triggerLayer.set(name, layer);
+        triggerSources.push([`flow.triggers.${name}`, layer]);
+      }
     }
   }
-  const shapeErrs = Object.entries(mergedTriggers).flatMap(([name, spec]) => triggerShapeErrors(spec, `flow.triggers.${name}`));
-  if (shapeErrs.length) throw new Refused(shapeErrs.join('\n'), repoFile ? 'project' : 'user');
+  for (const [name, spec] of Object.entries(mergedTriggers)) {
+    const errs = triggerShapeErrors(spec, `flow.triggers.${name}`);
+    if (errs.length) throw new Refused(errs.join('\n'), triggerLayer.get(name) === 'project' ? 'project' : 'user');
+  }
   const flow: Flow = {
     followUps: flowValue(['followUps'], FLOW.followUps, (value, before) => (value > before ? `is looser than ${String(before)} from the layers before it; a project config may only lower it` : null)),
     recheckShare: flowValue(['recheckShare'], FLOW.recheckShare, (value, before) => (value > before ? `is looser than ${String(before)} from the layers before it; a project config may only lower it` : null)),
