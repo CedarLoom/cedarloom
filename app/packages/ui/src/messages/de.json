@@ -2489,7 +2489,7 @@
           "queue": ["Warteschlange"],
           "tasks": ["Aufgaben"],
           "cost": ["Kosten"],
-          "flow": ["Fluss"],
+          "metrics": ["Metriken"],
           "bench": ["Bench"],
           "health": ["Systemzustand"],
           "kaizen": ["Kaizen"],

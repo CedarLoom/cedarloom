@@ -13972,7 +13972,7 @@
         }
       }
     },
-    "/api/flow": {
+    "/api/metrics": {
       "get": {
         "parameters": [
           {
