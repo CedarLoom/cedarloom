@@ -509,7 +509,8 @@ function take(task: string, json: boolean, open: boolean) {
   if (!open) return;
   // Under --json, stdout holds the JSON alone.
   if (!out.session?.open) return (json ? console.error : console.log)(`${task}: no session link from its session provider to open; ${at}`);
-  const opened = run('/bin/sh', ['-c', out.session.open], { stdio: 'inherit' });
+  // Under --json the open command's own output goes to stderr, beside the JSON.
+  const opened = run('/bin/sh', ['-c', out.session.open], { stdio: json ? ['inherit', 2, 'inherit'] : 'inherit' });
   if (opened.status !== 0) throw new Error(`${task}: the session's open command exited ${opened.status}${opened.stderr ? `: ${opened.stderr}` : ''}`);
 }
 

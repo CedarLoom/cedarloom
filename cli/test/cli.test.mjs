@@ -2720,6 +2720,25 @@ function handedBack(linked = false, sub = false) {
   return { home, cli, git, wt, origin, bare, released, first: git(wt, 'rev-parse', 'HEAD') };
 }
 
+test('cli: handback retaken: a handback whose take is released and taken again while it pushes releases nothing', () => {
+  const s = handedBack();
+  const run = '00000000-0000-4000-8000-000000000007.take';
+  const core = (file) => JSON.stringify(new URL(`../../plugins/cedarloom/core/${file}`, import.meta.url).href);
+  const watcher = fileURLToPath(new URL('../../plugins/cedarloom/watcher/cedarloom.mts', import.meta.url));
+  // The push's ssh first releases the take, as a cancel does, and takes the task again, once.
+  const retake = join(s.home, 'retake.mjs');
+  writeFileSync(retake, `import { readJournal, reduceRun, releaseClaim } from ${core('journal.mts')};
+const { claim } = reduceRun('${run}', readJournal('${run}').events);
+releaseClaim('${run}', { holder: 'owner', generation: claim.generation, reason: 'cancelled' });
+`);
+  const done = join(s.home, 'retaken');
+  writeFileSync(join(s.home, 'ssh'), `#!/bin/sh\nif [ ! -e '${done}' ]; then : > '${done}'; '${process.execPath}' '${retake}' && '${process.execPath}' '${watcher}' take o/r#5 > /dev/null || exit 9; fi\nfor last; do :; done\ncd '${s.home}' && eval "exec git \${last#git-}"\n`, { mode: 0o755 });
+  const out = s.cli('handback', 'o/r#5', '--push');
+  assert.equal(out.status, 1, out.stdout);
+  assert.match(out.stderr, /taken again while it was handed back: not released/);
+  assert.deepEqual(s.released().map((e) => e.reason), ['cancelled']);
+});
+
 test('cli: handback push: handback records its summary and pushes nothing; --push pushes the worktree head to the job branch, only to the job repository', () => {
   const s = handedBack();
   writeFileSync(join(s.wt, 'a.txt'), '2\n');
@@ -2814,6 +2833,11 @@ test('cli: take open link: take --open runs the open command of the job\'s sessi
   const out = cli('take', 'o/r#5', '--open');
   assert.equal(out.status, 0, out.stderr);
   assert.equal(readFileSync(join(home, 'opened'), 'utf8'), 'taken');
+  // Under --json, stdout holds the JSON alone: the open command's output goes to stderr.
+  const json = openable(() => ({ id: 's1', open: 'printf opened' })).cli('take', 'o/r#5', '--open', '--json');
+  assert.equal(json.status, 0, json.stderr);
+  assert.equal(JSON.parse(json.stdout).state, 'taken');
+  assert.match(json.stderr, /opened/);
 });
 
 test('cli: take open no link: take --open without a session link takes the task and names the worktree', () => {

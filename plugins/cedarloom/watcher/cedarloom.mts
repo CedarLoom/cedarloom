@@ -179,7 +179,8 @@ const releaseOf = (takes: TakesSnapshot, job: Job) => {
   return claim && !claim.active && claim.acquiredAt !== null && claim.releasedAt !== null ? (claim as typeof claim & { acquiredAt: string; releasedAt: string }) : undefined;
 };
 // Marks job for the take at (null: none): a new take sets takenAt and clears the last release and its stage, and a follow-up the
-// machine's limits paused is paused no more once its take is recorded taken (stopped), as the take stopped its worker. The end of a
+// machine's limits paused is paused no more once its take is recorded taken (stopped, or a release of a taken claim), as the take
+// stopped its worker. The end of a
 // take is marked once (released), with the stage its release names, which ends its owner wait; so is a take of the job's run that
 // was taken and released between two polls, which no poll saw taken. True when job changed.
 function markTaken(job: Job, take: string | null, stopped: boolean, now: number, release: ReturnType<typeof releaseOf>): boolean {
@@ -191,6 +192,7 @@ function markTaken(job: Job, take: string | null, stopped: boolean, now: number,
     job.released = new Date(now).toISOString();
     if (release?.stage) job.stage = release.stage;
     else delete job.stage;
+    if (release?.state === 'taken' && job.paused) { delete job.paused; endWaits(job, now, 'unwatched'); }
     endWaits(job, now, 'owner');
     changed = true;
   }
@@ -1790,7 +1792,11 @@ function worktreeGit(job: Job, worktree: string) {
 // branch origin holds and removes the worktree's untracked files. Either one refuses until the take's stop is confirmed (taken), runs
 // the worktree's own git (worktreeGit), and only once every fetch and push URL of its origin names the job's repository, which it then
 // pushes to or fetches from by URL. Refuses a task not taken; a push or reset that fails leaves the claim.
-function handbackCommand(args: string[]) {
+// One handback at a time, from its check of the takes through its git and release, so another cannot release the take, and a take
+// follow, while this one pushes or resets its worktree. Held through git, which the journal lock never is.
+const HANDBACK_LOCK = join(DIR, 'handback.lock');
+const handbackCommand = (args: string[]) => withLock(HANDBACK_LOCK, () => handBack(args), TAKE_STOP_WAIT);
+function handBack(args: string[]) {
   const { values, positionals } = parseArgs({ args, options: { push: { type: 'boolean' }, discard: { type: 'boolean' }, stage: { type: 'string' }, summary: { type: 'string' } }, allowPositionals: true, strict: true });
   const [target = ''] = positionals;
   const [, repo = '', n = ''] = ENTRY.exec(target) ?? [];
@@ -1836,7 +1842,10 @@ function handbackCommand(args: string[]) {
   }
   try {
     edited(JOBS, () => {
-      for (const run of takenRuns(target, key).runs) releaseClaim(run.runId, { holder: 'owner', generation: run.claim.generation, reason: 'handback', ...(values.summary === undefined ? {} : { summary: values.summary }), ...(stage === undefined ? {} : { stage }) });
+      const runs = takenRuns(target, key).runs;
+      // A push, reset or stage was checked against the takes read before it: a take that changed since is not released.
+      if (held && (runs.length !== held.runs.length || runs.some((r) => !held.runs.some((h) => h.runId === r.runId && h.claim.generation === r.claim.generation)))) throw new Error(`${target}: taken again while it was handed back: not released`);
+      for (const run of runs) releaseClaim(run.runId, { holder: 'owner', generation: run.claim.generation, reason: 'handback', ...(values.summary === undefined ? {} : { summary: values.summary }), ...(stage === undefined ? {} : { stage }) });
     });
   } catch (e) {
     if (!moved) throw e;

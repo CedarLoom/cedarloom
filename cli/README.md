@@ -94,7 +94,7 @@ Sets the usage caps of a task, named by its issue or pull request: of its runnin
 Hands the running job of a task to you, named by its issue, or by its pull request once the watcher links the job to it ([Taken by you](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#taken-by-you)). It records the claim as `taking`, stops the job's worker through its session provider, and records it `taken` once the worker's exit is confirmed, so you and the worker never write the worktree at once. It prints one line with the worktree, and wakes the watcher.
 
 - `--json` prints `{"task", "job", "state", "worktree", "generation", "session"}`: `state` is `taken`, `worktree` the job's worktree or `null` where its provider names none, `session` the worker's session link (`{"id", "open"}`) or `null`.
-- `--open` then runs the `open` command of the worker's session link in this terminal, as `cedarloom list` prints it under the worker's row: a session provider with the `link` capability reports one ([Session providers](https://github.com/CedarLoom/cedarloom/blob/main/docs/providers/session.md#command)). Without a link it prints a line that names the worktree and exits 0. An `open` command that fails exits 1, the take kept.
+- `--open` then runs the `open` command of the worker's session link in this terminal, its output on stderr under `--json`, as `cedarloom list` prints it under the worker's row: a session provider with the `link` capability reports one ([Session providers](https://github.com/CedarLoom/cedarloom/blob/main/docs/providers/session.md#command)). Without a link it prints a line that names the worktree and exits 0. An `open` command that fails exits 1, the take kept.
 - A stop that fails leaves the claim `taking` and exits 1; the watcher's next poll stops the worker and records `taken`.
 - Until `handback`, the watcher does not follow up, continue or merge the task, also once its job ended. The job keeps its slot and its worktree, and its time counts as an owner wait.
 - It refuses a task with no running job of the watcher (one stopped, out of time, set aside or waiting after its usage limit, or a regenerate job, which runs no agent, is not running), and a task already taken by its issue or pull request.
@@ -110,7 +110,8 @@ Hands a task you took back to the watcher, prints one line and wakes the watcher
 - `--push` and `--discard` refuse, exit 1, until the take's stop is confirmed (`taken`). They run git with its hooks and the config that can run a command off, in the worktree's own git folder: they refuse a worktree whose git config or `.git` file sends git elsewhere, and an origin with any fetch or push URL that names another repository. Git then pushes to or fetches from that URL.
 - `--summary` records what you did in the release event, at most 2000 characters without control characters but newline and tab.
 - `--json` prints `{"task", "released", "pushed" or "reset", "branch"}`: `pushed` or `reset` is the worktree's head after the push or reset, with the job's `branch`.
-- It refuses a task not taken.
+- It refuses a task not taken, and, with `--push`, `--discard` or `--stage`, exits 1 without a release when the task was taken again while it ran.
+- One handback runs at a time, from its check of the take through its push or reset and its release; another waits up to a minute, then exits 1.
 
 ### `cedarloom cancel <owner/repo#n>`
 
