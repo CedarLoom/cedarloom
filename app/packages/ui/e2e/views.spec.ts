@@ -313,6 +313,7 @@ const start = (number: number, title: string, source: string, held: string | nul
   source,
   repo: 'acme/app',
   number,
+  issue: `acme/app#${number}`,
   title,
   priority: 'normal',
   held,
@@ -5383,7 +5384,7 @@ const outcomeHandles = (card: Locator): Promise<(string | null)[]> =>
     .locator('.flows-card-outcome .react-flow__handle')
     .evaluateAll((handles) => handles.map((handle) => handle.getAttribute('data-handleid')));
 
-test('flows canvas: a built-in flow opens fitted, groups its side outcomes and draws them on hover', async ({
+test('flows canvas: a built-in flow lists its steps top to bottom, groups its side outcomes and draws them on hover', async ({
   page,
 }) => {
   await page.setViewportSize(FLOW_VIEWPORT);
@@ -5392,11 +5393,18 @@ test('flows canvas: a built-in flow opens fitted, groups its side outcomes and d
   await expect(canvas.getByRole('group', { name: /^Step ready \(script\)/ })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await Promise.all(
-    ['Zoom out', 'Zoom in', 'Fit to view', 'Reset layout'].map((name) =>
-      expect(page.getByRole('button', { name })).toBeVisible(),
-    ),
+    ['Full screen', 'Reset layout'].map((name) => expect(page.getByRole('button', { name })).toBeVisible()),
   );
-  await expect(page.locator('.react-flow__minimap')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Zoom in' })).toHaveCount(0);
+  await expect(page.locator('.react-flow__minimap')).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Steps in order' }).getByRole('button')).toHaveText([
+    'ready',
+    'build',
+    'gate',
+    'merged',
+    'failed',
+    'refine',
+  ]);
   const ready = flowCard(page, 'ready');
   expect(await outcomeHandles(ready)).toEqual(['ok', 'rejected', 'fail']);
   await expect(ready.locator('.flows-card-outcome[data-side="true"]')).toHaveCount(2);
@@ -5405,10 +5413,6 @@ test('flows canvas: a built-in flow opens fitted, groups its side outcomes and d
   await expect(page.locator('.react-flow__edge[data-id="build:fail:failed"]')).toHaveCount(0);
   await flowCard(page, 'build').hover();
   await expect(page.locator('.react-flow__edge[data-id="build:fail:failed"]')).toHaveCount(1);
-  const viewport = page.locator('.react-flow__viewport');
-  const before = await viewport.getAttribute('style');
-  await page.getByRole('button', { name: 'Zoom in' }).click();
-  await expect(viewport).not.toHaveAttribute('style', before ?? '');
   await canvas.getByRole('group', { name: /^Step gate/ }).focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/step=gate/);
@@ -5429,6 +5433,64 @@ const dragBetween = async (page: Page, from: Locator, to: Locator): Promise<void
   await page.mouse.up();
 };
 
+// Drags step gate away from where the layout placed it; returns that place and how to read the step's place.
+const moveGate = async (page: Page): Promise<{ placeOf: () => Promise<string>; placed: string }> => {
+  const gate = flowCard(page, 'gate');
+  const placeOf = (): Promise<string> => gate.evaluate((node: HTMLElement) => node.style.transform);
+  const placed = await placeOf();
+  await dragBetween(page, gate.locator('.flows-card-title'), page.getByRole('button', { name: 'Reset layout' }));
+  await expect.poll(placeOf).not.toBe(placed);
+  return { placeOf, placed };
+};
+
+test('flows canvas: the wheel scrolls the page, the outline follows it and jumps to a step, Full screen zooms and pans', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 400 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await changesWith(page, flowAnswers, '/flows?id=builtin/deliver');
+  const viewport = page.locator('.react-flow__viewport');
+  const outline = page.getByRole('navigation', { name: 'Steps in order' });
+  // The flow shrinks to the width of the page view.
+  await expect(viewport).toHaveAttribute('style', /scale\(0\./);
+  const placed = await viewport.getAttribute('style');
+  await flowCard(page, 'ready').hover();
+  const before = await page.evaluate(() => window.scrollY);
+  await page.mouse.wheel(0, 300);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before);
+  expect(await viewport.getAttribute('style')).toBe(placed);
+  await outline.getByRole('button', { name: 'build' }).click();
+  await expect(outline.getByRole('button', { name: 'build' })).toHaveAttribute('aria-current', 'step');
+  await expect(flowCard(page, 'build')).toBeInViewport();
+  // Selecting a step keeps the page where it is.
+  const scrolled = await page.evaluate(() => window.scrollY);
+  await flowCard(page, 'build').click();
+  await expect(page).toHaveURL(/step=build/);
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  await page.getByRole('button', { name: 'Full screen', exact: true }).click();
+  await expect(page.getByRole('navigation', { name: 'Steps in order' })).toHaveCount(0);
+  await expect(page.locator('.react-flow__minimap')).toBeVisible();
+  await expect.poll(() => viewport.getAttribute('style')).not.toBe(placed);
+  const opening = await viewport.getAttribute('style');
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect.poll(() => viewport.getAttribute('style')).not.toBe(opening);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Full screen', exact: true })).toBeVisible();
+  await expect.poll(() => viewport.getAttribute('style')).toBe(placed);
+});
+
+test('flows canvas: Full screen keeps the step panel in reach, so a step is renamed without leaving it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await changesWith(page, flowAnswers, '/flows?id=quick');
+  await page.getByRole('button', { name: 'Full screen', exact: true }).click();
+  await flowCard(page, 'build').dblclick();
+  await expect(page.locator('#flows-step-id')).toBeFocused();
+  await expect(page.locator('#flows-step-id')).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Exit full screen' })).toBeVisible();
+});
+
 test('flows canvas: an editable flow connects a new outcome by drag, removes it with Delete and moves steps', async ({
   page,
 }) => {
@@ -5447,17 +5509,47 @@ test('flows canvas: an editable flow connects a new outcome by drag, removes it 
   await page.keyboard.press('Enter');
   await page.keyboard.press('Delete');
   await expect.poll(() => outcomeHandles(build)).toEqual(['ok', 'fail', '+']);
-  const gate = flowCard(page, 'gate');
-  const placeOf = (): Promise<string> => gate.evaluate((node: HTMLElement) => node.style.transform);
-  const placed = await placeOf();
-  await dragBetween(page, gate.locator('.flows-card-title'), page.getByRole('button', { name: 'Reset layout' }));
-  await expect.poll(placeOf).not.toBe(placed);
+  const { placeOf, placed } = await moveGate(page);
   await page.getByRole('button', { name: 'Reset layout' }).click();
   await expect.poll(placeOf).toBe(placed);
+  // The button's tooltip fades out first: axe reads its colors mid-fade.
+  await page.mouse.move(0, 0);
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
   await accessible(page);
 });
 
 const flowPanel = (page: Page): Locator => page.getByRole('complementary', { name: 'Step and flow settings' });
+
+test('flows canvas: each new draft opens at its own layout, whatever was moved in the draft before it', async ({
+  page,
+}) => {
+  await page.setViewportSize(FLOW_VIEWPORT);
+  await changesWith(page, flowAnswers, '/flows?id=quick');
+  const duplicate = page.getByRole('button', { name: 'Duplicate', exact: true });
+  await duplicate.click();
+  const { placeOf, placed } = await moveGate(page);
+  await duplicate.click();
+  await expect.poll(placeOf).toBe(placed);
+});
+
+test('flows canvas: at 1280px the templates sit in a row above the flow and the canvas keeps the width', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await changesWith(page, flowAnswers, '/flows?id=builtin/deliver');
+  const canvas = page.locator('.flows-canvas');
+  await expect(canvas).toBeVisible();
+  // Beside the step panel and the sidebar the flow still has room for a column of steps.
+  expect((await canvas.boundingBox())?.width).toBeGreaterThanOrEqual(400);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const box = await canvas.boundingBox();
+  await page.getByRole('button', { name: /^Quick/ }).hover();
+  await flowCard(page, 'build').click();
+  expect(await canvas.boundingBox()).toEqual(box);
+  await page.getByRole('button', { name: /^Quick/ }).click();
+  await expect(page).toHaveURL(/id=quick/);
+  await accessible(page);
+});
 
 test('flows panel: a built-in shows the selected step to read, and Duplicate to edit opens a copy on the same step', async ({
   page,
@@ -5489,14 +5581,21 @@ test('flows edit: the palette adds a step, undo and redo step through it, Delete
   await expect(page).toHaveURL(/step=gate-1/);
   await page.keyboard.press('ControlOrMeta+z');
   await expect(added).toHaveCount(0);
+  await expect(page).not.toHaveURL(/step=/);
   await page.keyboard.press('ControlOrMeta+Shift+z');
   await expect(added).toHaveCount(1);
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(added).toHaveCount(0);
   await page.getByRole('button', { name: 'Redo' }).click();
   await added.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/step=gate-1/);
   await page.keyboard.press('Delete');
   await expect(added).toHaveCount(0);
+  await flowCard(page, 'build').click();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(added).toHaveCount(1);
+  await expect(page).toHaveURL(/step=build/);
   await page.getByRole('button', { name: 'Keyboard shortcuts' }).click();
   await expect(page.locator('.flows-keys')).toBeVisible();
   await page.keyboard.press('Escape');

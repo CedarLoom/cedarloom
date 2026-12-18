@@ -363,10 +363,11 @@ export function pickedAccountOf(poll: Poll, candidate: Candidate, usage: Usage |
 // Passes --account <n> only for a non-active picked account: cswap run <active> --require-session refuses by design, so an active
 // picked account runs plain claude directly while still recording its account id on the job for concurrent spreading.
 export const accountArgs = (picked: PickedAccount | null) => (picked && !picked.active ? ['--account', picked.id] : []);
-// The section a brief gets, before its limits, when its run continues in the worktree of capped (cappedRun). Its start head is the
+// The section a brief gets, before its limits, when its run continues in the worktree of capped (cappedRun), or a flow run's step
+// continues its asked worker (queueFlowSteps). Its start head is the
 // capped run's, so its recheck also reads the commits that run pushed before its own review. merge: the base commit a conflict's new
 // worktree would start mid-merge of, which continue does not merge in.
-const continuesCapped = (branch: string, capped: Pick<Job, 'head' | 'waitedOut'>, merge?: { base: string; commit: string }) => `## ${capped.waitedOut ? 'Set-aside' : 'Capped'} run\n\nYou do not run at \`origin/${branch}\`: you continue in the worktree of the earlier run on this pull request, which the watcher ${capped.waitedOut ? 'set aside past its wait limit' : 'stopped at its usage cap'}. It holds that run's commits not yet pushed and its uncommitted edits, and may be behind \`origin/${branch}\`, which the watcher fetched. Keep that work: finish and commit it, merge \`origin/${branch}\` in when it moved (never rebase), and go on with the steps above. ${merge ? `The watcher merged nothing into this worktree, so it need not be mid-merge as the Merge conflict step says, and that step's "merge nothing more" does not hold for this one merge: once that run's work is committed, merge ${merge.commit} (\`origin/${merge.base}\`) in when \`git merge-base --is-ancestor ${merge.commit} HEAD\` fails, resolve its conflicts and commit the merge as that step says. The files under Merge conflicts come from \`origin/${branch}\`, not this worktree: take this merge's conflicts from \`git status\`. ` : ''}${capped.head ? `Your start head is ${capped.head}, the earlier run's.` : 'Your start head stays the one the steps name.'}`;
+const continuesCapped = (branch: string, capped: Pick<Job, 'head' | 'waitedOut' | 'flow'>, merge?: { base: string; commit: string }) => capped.flow ? `## Continued step\n\nYou continue step \`${capped.flow.step}\` in the worktree of its earlier worker, which stopped to ask the owner a question: the question and the owner's answer are the newest entries of the Thread above. Keep that worker's work in the worktree and finish the step.` : `## ${capped.waitedOut ? 'Set-aside' : 'Capped'} run\n\nYou do not run at \`origin/${branch}\`: you continue in the worktree of the earlier run on this pull request, which the watcher ${capped.waitedOut ? 'set aside past its wait limit' : 'stopped at its usage cap'}. It holds that run's commits not yet pushed and its uncommitted edits, and may be behind \`origin/${branch}\`, which the watcher fetched. Keep that work: finish and commit it, merge \`origin/${branch}\` in when it moved (never rebase), and go on with the steps above. ${merge ? `The watcher merged nothing into this worktree, so it need not be mid-merge as the Merge conflict step says, and that step's "merge nothing more" does not hold for this one merge: once that run's work is committed, merge ${merge.commit} (\`origin/${merge.base}\`) in when \`git merge-base --is-ancestor ${merge.commit} HEAD\` fails, resolve its conflicts and commit the merge as that step says. The files under Merge conflicts come from \`origin/${branch}\`, not this worktree: take this merge's conflicts from \`git status\`. ` : ''}${capped.head ? `Your start head is ${capped.head}, the earlier run's.` : 'Your start head stays the one the steps name.'}`;
 // The experimental container sandbox lines this watcher process logged, once each.
 const experimentalSandboxLogged = new Set<string>();
 // Starts a worker through the user config's session provider with text and its limits (limitsBlock) as its brief, passing the start
@@ -374,7 +375,7 @@ const experimentalSandboxLogged = new Set<string>();
 // agent, role and own usage caps in jobs.json; the brief names the caps in force, the owner's cap of its task applied (caps.mts). With
 // capped (cappedRun), the worker continues in that run's worktree through its provider's continue, with the continuesCapped section in
 // its brief; a continue that fails (a provider without it, say), other than a refusal (exit 3), is logged and the worker starts from
-// origin, while the capped run keeps its worktree. merge: the commit of origin's base branch that the provider's start merges into the
+// origin, while the capped run keeps its worktree; a flow run's step worker's throws, as its run's worktree is the capped run's. merge: the commit of origin's base branch that the provider's start merges into the
 // new worktree (--merge); a continued run merges it in itself. A flow run's step (job.flow) starts in job.worktree, the run's worktree
 // (--worktree), on a provider with the worktree capability, else it throws.
 export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'sessionProvider'>, base: string | undefined, { candidate, role, usage, colabSession }: { candidate: AnyCandidate | null; role: Role; usage?: Usage; colabSession?: string }, poll: Poll, capped: Job | null = null, merge?: { base: string; commit: string }): Job {
@@ -404,12 +405,13 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
     // reads that prepare it.
     const fence = () => { if (takeMoved(poll.takes, keysOf(job, poll.jobs))) throw new Error('skip: taken'); };
     if (capped && !colabSession) {
+      const at = `${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}`, was = capped.waitedOut ? 'set-aside' : capped.flow ? 'asked' : 'capped';
       let cappedCaps: Capabilities | null = null;
       try {
         cappedCaps = capabilitiesOf(capped.sessionProvider, candidate.agent);
       } catch (e) {
-        if ((e as { status?: unknown }).status === 3) throw e;
-        log(`${job.repo}#${job.pr}: ${capped.waitedOut ? 'set-aside' : 'capped'} worker ${capped.job} not continued, the next worker starts from origin: ${message(e)}`, 'warn');
+        if ((e as { status?: unknown }).status === 3 || capped.flow) throw e;
+        log(`${at}: ${was} worker ${capped.job} not continued, the next worker starts from origin: ${message(e)}`, 'warn');
         write(null);
       }
       if (cappedCaps) {
@@ -423,10 +425,10 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
           sessionProvider = capped.sessionProvider;
           picked = cappedPicked;
           capped.continued = true;
-          log(`${job.repo}#${job.pr}: worker ${out.job} continues in the worktree of ${capped.waitedOut ? 'set-aside' : 'capped'} worker ${capped.job}${leftOf(out)}`);
+          log(`${at}: worker ${out.job} continues in the worktree of ${was} worker ${capped.job}${leftOf(out)}`);
         } catch (e) {
-          if ((e as { status?: unknown }).status === 3) throw e;
-          log(`${job.repo}#${job.pr}: ${capped.waitedOut ? 'set-aside' : 'capped'} worker ${capped.job} not continued, the next worker starts from origin: ${message(e)}`, 'warn');
+          if ((e as { status?: unknown }).status === 3 || capped.flow) throw e;
+          log(`${at}: ${was} worker ${capped.job} not continued, the next worker starts from origin: ${message(e)}`, 'warn');
           write(null);
         }
       }
@@ -483,8 +485,9 @@ export const queue = (poll: Poll, s: Omit<Queuing, 'priority' | 'tier' | 'age' |
   const open = poll.unguarded.get(s.repo.toLowerCase()) ?? null;
   poll.starts.push({ tier: 0, age: '', ...s, priority: priorityOf(poll.cfg.watch, s.repo, poll.committed.get(s.repo.toLowerCase())), run: open === null ? run : (hold) => hold(open) });
 };
-// A row of order.json; source: where a start came from, a ready issue's from the owner's queue or the ready label.
-const row = ({ start: s, held }: { start: Queuing; held: string | null }) => ({ class: s.work, source: s.work !== 'ready' ? s.work : sourceOf(s), repo: s.repo, number: s.number ?? null, title: s.title, priority: s.priority, held });
+// A row of order.json; source: where a start came from, a ready issue's from the owner's queue or the ready label; issue: a ready
+// start's issue as the queue writes it (owner/repo#12, PROJ-12), null for any other start.
+const row = ({ start: s, held }: { start: Queuing; held: string | null }) => ({ class: s.work, source: s.work !== 'ready' ? s.work : sourceOf(s), repo: s.repo, number: s.number ?? null, issue: s.work === 'ready' ? s.at : null, title: s.title, priority: s.priority, held });
 // Starts what the poll queued in the one start order (order.mts) across all repositories: each start checks its room as it comes, so
 // one earlier in the order takes a free slot first, and a held one logs once per reason the start before it in the order, which it waits
 // behind. After a rate limit, or while the GitHub budget is kept, the rest wait for the next poll, as a start reads GitHub; a ready issue's read is due again then. Writes
@@ -499,8 +502,9 @@ export function startAll(poll: Poll) {
       held = `held: GitHub calls paused ${budget.why()}, it waits for the next poll`;
     } else try { s.run((why, notHeld) => { held = why; if (notHeld === null) kind = null; }); } catch (e) { failed = message(e); note(poll, s.at, failed, 'error'); }
     if (held && poll.seen.get(s.at) !== held) log(`${s.at}: ${held}${before ? `, behind ${before}` : ''}`, 'info', kind);
-    // An issue's first hold in this watcher run starts its queued phase (tasks.mts takes the first); its claim clears seen.
-    if (held && s.work === 'ready' && s.number !== undefined && !poll.seen.has(s.at)) record({ event: 'queued', at: new Date().toISOString(), repo: s.repo, issue: s.number, pr: null }, s.at);
+    // An issue's first hold in this watcher run starts its queued phase (tasks.mts takes the first); its claim clears seen. Task records
+    // hold the repository's own issues only, so an outside tracker's (at names that tracker) records none.
+    if (held && s.work === 'ready' && s.number !== undefined && s.at === `${s.repo}#${s.number}` && !poll.seen.has(s.at)) record({ event: 'queued', at: new Date().toISOString(), repo: s.repo, issue: s.number, pr: null }, s.at);
     if (held) poll.seen.set(s.at, held);
     else if (!failed && s.work === 'ready') poll.lastReady = sourceOf(s);
     before = s.at;

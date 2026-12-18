@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/triggers-events.schema.json",
+  "title": "cedarloom triggers events --json",
+  "type": "object",
+  "properties": {
+    "repo": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "providers": {
+      "type": "object",
+      "properties": {
+        "issues": {
+          "type": "string"
+        },
+        "repository": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "issues",
+        "repository"
+      ]
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$"
+          },
+          "category": {
+            "type": "string"
+          },
+          "capability": {
+            "type": "string",
+            "enum": [
+              "issues",
+              "repository",
+              "clock"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "filter": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "required": {
+                  "type": "boolean"
+                },
+                "values": {
+                  "type": "string",
+                  "enum": [
+                    "labels",
+                    "branches"
+                  ]
+                }
+              },
+              "required": [
+                "key",
+                "required",
+                "values"
+              ]
+            }
+          },
+          "supported": {
+            "type": "boolean"
+          },
+          "unsupportedReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "category",
+          "capability",
+          "description",
+          "filter",
+          "supported",
+          "unsupportedReason"
+        ]
+      }
+    },
+    "labels": {
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "labelsError": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "repo",
+    "providers",
+    "events",
+    "labels",
+    "labelsError"
+  ]
+}

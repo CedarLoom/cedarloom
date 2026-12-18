@@ -143,6 +143,8 @@ interface WorkspaceProps {
   onDuplicate: () => void;
   onPickStep: (step: string | undefined) => void;
   onChange: (next: FlowDraft) => void;
+  /** The session layout key of a draft not saved yet: each new or duplicated draft keeps its own moved steps. */
+  layoutKey: string | undefined;
 }
 
 const applyJson = (
@@ -397,7 +399,7 @@ const FlowWorkspace = (p: WorkspaceProps): ReactNode => {
   const { draft, shown } = p;
   const { template } = draft;
   const selected = template.steps.find((s) => s.id === p.stepId);
-  const positions = useSessionLayout(draft.expect === 'none' ? 'draft' : (shown?.id ?? template.id));
+  const positions = useSessionLayout(p.layoutKey ?? shown?.id ?? template.id);
   const editing = useEditing(p, selected?.id, positions);
   return (
     <Stack gap="md">
@@ -453,6 +455,7 @@ const FlowStage = (p: StageProps): ReactNode => {
     hasClone: p.clone !== undefined,
     onPickStep: p.onPickStep,
     onChange: p.onChange,
+    layoutKey: p.layoutKey,
   };
   const draft = p.draft;
   const stale = draft !== null && draft.expect !== 'none' && p.stale;
@@ -568,6 +571,8 @@ interface KeyedDraft {
   clone: string | undefined;
   templateId: string | undefined;
   history: History<FlowDraft>;
+  /** Set on a started (new or duplicated) draft. */
+  layoutKey?: string;
 }
 
 const matchesKey = (
@@ -603,9 +608,16 @@ const matchShown = (
 ): FlowShowResult | null =>
   entry !== null && entry.clone === clone && entry.shown.id === activeId ? entry.shown : null;
 
-const historyControls = (entry: KeyedDraft | null, put: (next: KeyedDraft) => void): HistoryControls => {
+const historyControls = (
+  entry: KeyedDraft | null,
+  put: (next: KeyedDraft) => void,
+  onMoved: (present: FlowDraft) => void,
+): HistoryControls => {
   const move = (step: (history: History<FlowDraft>) => History<FlowDraft>) => (): void => {
-    if (entry !== null) put({ ...entry, history: step(entry.history) });
+    if (entry === null) return;
+    const history = step(entry.history);
+    put({ ...entry, history });
+    onMoved(history.present);
   };
   return {
     canUndo: (entry?.history.past.length ?? 0) > 0,
@@ -633,6 +645,39 @@ const startersOf = (
     start(duplicateDraft(matched, scope, text('ui.flows.edit.copy-name', { name: matched.template.name })), step),
 });
 
+// An undo or redo that takes away the selected step takes it out of the address too.
+const dropMissingStep =
+  (step: string | undefined, onUpdate: BodyProps['onUpdate']) =>
+  (present: FlowDraft): void => {
+    if (step !== undefined && !present.template.steps.some((s) => s.id === step)) onUpdate({ step: undefined });
+  };
+
+// The draft entry after one edit: the edit joins the entry's history, or starts one from the shown template.
+const edited = (
+  entry: KeyedDraft | null,
+  at: { clone: string | undefined; activeId: string | undefined; current: FlowDraft | null },
+  next: FlowDraft,
+): KeyedDraft => ({
+  ...entry,
+  clone: at.clone,
+  templateId: entry?.templateId ?? at.activeId,
+  history: record(entry?.history ?? historyOf(at.current ?? next), next),
+});
+
+// A new or duplicated draft starts its own history and its own session layout.
+const useStartDraft = (
+  clone: string | undefined,
+  putDraft: (next: KeyedDraft) => void,
+  onUpdate: BodyProps['onUpdate'],
+): ((next: FlowDraft, step?: string) => void) => {
+  const started = useRef(0);
+  return (next, step) => {
+    started.current += 1;
+    putDraft({ clone, templateId: undefined, history: historyOf(next), layoutKey: `draft-${String(started.current)}` });
+    onUpdate({ step });
+  };
+};
+
 const useFlowsBody = (props: BodyProps) => {
   const { client, search, templates, journal, onUpdate } = props;
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -655,19 +700,14 @@ const useFlowsBody = (props: BodyProps) => {
     const cur = viewRef.current;
     if (cur.clone === owner && cur.searchId === savedSearchId && cur.draft === savedDraft) onUpdate({ id: savedId });
   });
-  const startDraft = (next: FlowDraft, step?: string): void => {
-    putDraft({ clone: search.clone, templateId: undefined, history: historyOf(next) });
-    onUpdate({ step });
-  };
+  const startDraft = useStartDraft(search.clone, putDraft, onUpdate);
   return {
     drawerOpen,
     setDrawerOpen,
     draft,
-    setDraft: (next: FlowDraft): void => {
-      const base = entry?.history ?? historyOf(current ?? next);
-      putDraft({ clone: search.clone, templateId: entry?.templateId ?? activeId, history: record(base, next) });
-    },
-    history: historyControls(entry, putDraft),
+    setDraft: (next: FlowDraft): void => putDraft(edited(entry, { clone: search.clone, activeId, current }, next)),
+    history: historyControls(entry, putDraft, dropMissingStep(search.step, onUpdate)),
+    layoutKey: entry?.layoutKey,
     runs,
     activeId,
     matched,
@@ -755,11 +795,24 @@ const FlowsBody = (props: BodyProps): ReactNode => {
           onReload={s.onReload}
           onChange={s.setDraft}
           onPickStep={(next) => onUpdate({ step: next })}
+          layoutKey={s.layoutKey}
         />
       </div>
       <FlowsOverlays client={client} journal={journal} s={s} />
     </>
   );
+};
+
+// Changes the search of the page in place; picking a step leaves the page where it is scrolled to.
+const useFlowsUpdate = (): ((patch: Partial<FlowsSearch>) => void) => {
+  const navigate = useNavigate();
+  return (patch) =>
+    void navigate({
+      to: '/flows',
+      search: (prev: FlowsSearch) => ({ ...prev, ...patch }),
+      replace: true,
+      resetScroll: !('step' in patch),
+    });
 };
 
 /**
@@ -776,7 +829,7 @@ export const FlowsView = ({
   watched: WatchedRepos;
   search: FlowsSearch;
 }): ReactNode => {
-  const navigate = useNavigate();
+  const onUpdate = useFlowsUpdate();
   const journal = useAnswer(['journal'], () => client.GET('/api/journal'), REFRESH_MS).answered;
   const catalog = dataOf(
     useAnswer(
@@ -792,8 +845,6 @@ export const FlowsView = ({
       REFRESH_MS,
     ).answered,
   );
-  const onUpdate = (patch: Partial<FlowsSearch>): void =>
-    void navigate({ to: '/flows', search: (prev: FlowsSearch) => ({ ...prev, ...patch }), replace: true });
   return (
     <Stack gap="md">
       <Load

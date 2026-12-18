@@ -3,7 +3,8 @@
 import { escaped, RATE_LIMIT } from '../../watcher/policy.mjs';
 import { conditional, parsed } from '../repository/github.mts';
 import type { Run } from '../repository/contract.mts';
-import type { ClosingPullRequest, Issue, IssueInventory, IssueProvider, ListedIssue, QuestionRead, SolvedIssue, SolvedPullRequest } from './contract.mts';
+import type { ClosingPullRequest, Editor, Issue, IssueInventory, IssueProvider, Item, ListedIssue, QuestionRead, SolvedIssue, SolvedPullRequest } from './contract.mts';
+import { UNKNOWN_EDITOR } from './contract.mts';
 
 // The path of an issue's or pull request's list of comments, events or blockers.
 const LIST = (repo: string, n: number, list: string) => `repos/${repo}/issues/${n}/${list}`;
@@ -13,7 +14,9 @@ type Closing = { state: string; labels: { nodes: { name: string }[] }; closedByP
 const ISSUE = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { issue(number: $n) { state title createdAt updatedAt body labels(first: 100) { nodes { name } } closedByPullRequestsReferences(first: 50) { nodes { state isCrossRepository } } } } }';
 type IssueNode = { state: string; title: string; createdAt: string; updatedAt: string; body: string; labels: { nodes: { name: string }[] }; closedByPullRequestsReferences: { nodes: { state: string; isCrossRepository: boolean }[] } };
 // A REST comment or issue as a Post, its event as an IssueEvent, and an issue as a Blocker.
-const POST = '{author: .user.login, association: .author_association, body: (.body // ""), at: .created_at, url: .html_url}';
+// A comment's editors: REST names none, so an edited comment (its update time moved) counts as edited by an unknown account.
+const POST = '{author: .user.login, association: .author_association, editors: (if .updated_at == .created_at then [] else [{author: null, association: "NONE"}] end), body: (.body // ""), at: .created_at, url: .html_url}';
+const EDITS_QUERY = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { issueOrPullRequest(number: $n) { ... on Issue { userContentEdits(first: 100) { pageInfo { hasNextPage } nodes { editor { login } } } } ... on PullRequest { userContentEdits(first: 100) { pageInfo { hasNextPage } nodes { editor { login } } } } } } }';
 const EVENT = '{event, label: (.label.name // null), actor: (.actor.login // null), at: .created_at}';
 const BLOCKER = '{repo: (.repository_url | sub("^.*/repos/"; "")), number, state: (.state | ascii_upcase)}';
 // The gh issue list and gh issue view fields of ListedIssue and Issue.
@@ -306,7 +309,15 @@ export const githubIssues = (run: Run): IssueProvider => {
       const issue = JSON.parse(gh('issue', 'view', String(n), '-R', repo, '--json', VIEWED)) as Omit<Issue, 'milestone'> & { milestone: { title: string } | null };
       return { ...issue, stateReason: issue.stateReason || null, milestone: issue.milestone?.title ?? null };
     },
-    read: (repo, n) => JSON.parse(gh('api', `repos/${repo}/issues/${n}`, '--jq', `${POST} + {number, title, state: (.state | ascii_upcase), labels: [.labels[] | {name}], repo: (.repository_url | sub("^.*/repos/"; "")), pullRequest: (.pull_request != null)}`)),
+    read: (repo, n, withEditors = false) => {
+      const item = JSON.parse(gh('api', `repos/${repo}/issues/${n}`, '--jq', `${POST} + {number, title, state: (.state | ascii_upcase), labels: [.labels[] | {name}], repo: (.repository_url | sub("^.*/repos/"; "")), pullRequest: (.pull_request != null)}`)) as Item;
+      // The body's editors, which only GraphQL names; unknown unless asked for, or where the answer names none or is cut short. A failed call throws, as a failed read does.
+      if (!withEditors) return { ...item, editors: [UNKNOWN_EDITOR] };
+      const [owner = '', name = ''] = repo.split('/');
+      const edits = (JSON.parse(gh('api', 'graphql', '-f', `query=${EDITS_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`)) as { data?: { repository?: { issueOrPullRequest?: { userContentEdits: { pageInfo: { hasNextPage: boolean }; nodes: ({ editor: { login: string } | null } | null)[] } } | null } | null } }).data?.repository?.issueOrPullRequest?.userContentEdits;
+      const editors: Editor[] = !edits || edits.pageInfo.hasNextPage ? [UNKNOWN_EDITOR] : edits.nodes.map((e) => (e?.editor ? { author: e.editor.login, association: 'NONE' } : UNKNOWN_EDITOR));
+      return { ...item, editors };
+    },
     closing: (repo, n) => {
       const issue = issueOf<Closing>(repo, n, CLOSING);
       return issue && { state: issue.state, labels: issue.labels.nodes.map((l) => l.name), closedBy: issue.closedByPullRequestsReferences.nodes };

@@ -263,9 +263,12 @@ export const MESSAGE_IDS = [
   'ui.flows.canvas.branch-steps',
   'ui.flows.canvas.controls',
   'ui.flows.canvas.edge',
+  'ui.flows.canvas.exit-full-screen',
   'ui.flows.canvas.fit',
+  'ui.flows.canvas.full-screen',
   'ui.flows.canvas.lane-group',
   'ui.flows.canvas.minimap',
+  'ui.flows.canvas.outline',
   'ui.flows.canvas.pick-outcome',
   'ui.flows.canvas.redo',
   'ui.flows.canvas.reset-layout',
@@ -280,9 +283,17 @@ export const MESSAGE_IDS = [
   'ui.flows.checks-count',
   'ui.flows.checks-label',
   'ui.flows.diagram-label',
+  'ui.flows.edit.add-branch',
+  'ui.flows.edit.add-target',
   'ui.flows.edit.add-transition',
   'ui.flows.edit.added',
   'ui.flows.edit.agent',
+  'ui.flows.edit.branch',
+  'ui.flows.edit.branch-entry',
+  'ui.flows.edit.branch-id',
+  'ui.flows.edit.branch-id-invalid',
+  'ui.flows.edit.branch-steps',
+  'ui.flows.edit.branches',
   'ui.flows.edit.changed',
   'ui.flows.edit.copy-name',
   'ui.flows.edit.custom-name',
@@ -290,12 +301,14 @@ export const MESSAGE_IDS = [
   'ui.flows.edit.duplicate',
   'ui.flows.edit.effort',
   'ui.flows.edit.entry',
+  'ui.flows.edit.fan-target',
   'ui.flows.edit.gate-fix',
   'ui.flows.edit.gate-kind',
   'ui.flows.edit.gate-review',
   'ui.flows.edit.id-invalid',
   'ui.flows.edit.inspector',
   'ui.flows.edit.kind',
+  'ui.flows.edit.merge-from',
   'ui.flows.edit.model',
   'ui.flows.edit.model-role',
   'ui.flows.edit.name',
@@ -307,7 +320,9 @@ export const MESSAGE_IDS = [
   'ui.flows.edit.prompt',
   'ui.flows.edit.readonly',
   'ui.flows.edit.reload',
+  'ui.flows.edit.remove-branch',
   'ui.flows.edit.remove-step',
+  'ui.flows.edit.remove-target',
   'ui.flows.edit.remove-transition',
   'ui.flows.edit.removed',
   'ui.flows.edit.save',
@@ -316,7 +331,9 @@ export const MESSAGE_IDS = [
   'ui.flows.edit.skill',
   'ui.flows.edit.stale-notice',
   'ui.flows.edit.step-id',
+  'ui.flows.edit.strategy',
   'ui.flows.edit.target',
+  'ui.flows.edit.targets',
   'ui.flows.edit.template-id',
   'ui.flows.edit.unchanged',
   'ui.flows.edit.write-access',
@@ -338,6 +355,7 @@ export const MESSAGE_IDS = [
   'ui.flows.needs-you',
   'ui.flows.no-valid',
   'ui.flows.node-label',
+  'ui.flows.outline.invalid',
   'ui.flows.palette.add',
   'ui.flows.palette.label',
   'ui.flows.panel.duplicate',
@@ -967,9 +985,12 @@ export interface MessagePlaceholders {
   'ui.flows.canvas.branch-steps': 'count';
   'ui.flows.canvas.controls': never;
   'ui.flows.canvas.edge': 'from' | 'outcome' | 'to';
+  'ui.flows.canvas.exit-full-screen': never;
   'ui.flows.canvas.fit': never;
+  'ui.flows.canvas.full-screen': never;
   'ui.flows.canvas.lane-group': 'id';
   'ui.flows.canvas.minimap': never;
+  'ui.flows.canvas.outline': never;
   'ui.flows.canvas.pick-outcome': 'from' | 'to';
   'ui.flows.canvas.redo': never;
   'ui.flows.canvas.reset-layout': never;
@@ -984,9 +1005,17 @@ export interface MessagePlaceholders {
   'ui.flows.checks-count': 'count';
   'ui.flows.checks-label': never;
   'ui.flows.diagram-label': 'name';
+  'ui.flows.edit.add-branch': never;
+  'ui.flows.edit.add-target': never;
   'ui.flows.edit.add-transition': never;
   'ui.flows.edit.added': never;
   'ui.flows.edit.agent': never;
+  'ui.flows.edit.branch': 'n';
+  'ui.flows.edit.branch-entry': never;
+  'ui.flows.edit.branch-id': never;
+  'ui.flows.edit.branch-id-invalid': never;
+  'ui.flows.edit.branch-steps': 'count';
+  'ui.flows.edit.branches': never;
   'ui.flows.edit.changed': never;
   'ui.flows.edit.copy-name': 'name';
   'ui.flows.edit.custom-name': never;
@@ -994,12 +1023,14 @@ export interface MessagePlaceholders {
   'ui.flows.edit.duplicate': never;
   'ui.flows.edit.effort': never;
   'ui.flows.edit.entry': never;
+  'ui.flows.edit.fan-target': 'n';
   'ui.flows.edit.gate-fix': 'risk';
   'ui.flows.edit.gate-kind': never;
   'ui.flows.edit.gate-review': 'risk';
   'ui.flows.edit.id-invalid': never;
   'ui.flows.edit.inspector': never;
   'ui.flows.edit.kind': never;
+  'ui.flows.edit.merge-from': never;
   'ui.flows.edit.model': never;
   'ui.flows.edit.model-role': never;
   'ui.flows.edit.name': never;
@@ -1011,7 +1042,9 @@ export interface MessagePlaceholders {
   'ui.flows.edit.prompt': never;
   'ui.flows.edit.readonly': never;
   'ui.flows.edit.reload': never;
+  'ui.flows.edit.remove-branch': 'n';
   'ui.flows.edit.remove-step': never;
+  'ui.flows.edit.remove-target': 'n';
   'ui.flows.edit.remove-transition': 'outcome';
   'ui.flows.edit.removed': never;
   'ui.flows.edit.save': never;
@@ -1020,7 +1053,9 @@ export interface MessagePlaceholders {
   'ui.flows.edit.skill': never;
   'ui.flows.edit.stale-notice': never;
   'ui.flows.edit.step-id': never;
+  'ui.flows.edit.strategy': never;
   'ui.flows.edit.target': never;
+  'ui.flows.edit.targets': never;
   'ui.flows.edit.template-id': never;
   'ui.flows.edit.unchanged': never;
   'ui.flows.edit.write-access': never;
@@ -1042,6 +1077,7 @@ export interface MessagePlaceholders {
   'ui.flows.needs-you': never;
   'ui.flows.no-valid': never;
   'ui.flows.node-label': 'checks' | 'id' | 'kind' | 'runs';
+  'ui.flows.outline.invalid': never;
   'ui.flows.palette.add': 'kind';
   'ui.flows.palette.label': never;
   'ui.flows.panel.duplicate': never;

@@ -98,6 +98,7 @@ test('gitea reads: list, updatedSince, view, read, closing, issue, labelled, las
     assert.deepEqual(p.read('octocat/Hello-World', 42), {
       author: 'octocat',
       association: 'OWNER',
+      editors: [{ author: null, association: 'NONE' }],
       body: 'The background worker process leaks memory when handling malformed payloads.',
       at: '2026-06-05T08:30:15Z',
       url: 'https://code.example.org/octocat/Hello-World/issues/42',
@@ -261,3 +262,14 @@ test('gitea inventory and solved', () => withEnv(
     assert.equal(solved.issues.has(999), false);
   },
 ));
+
+test('gitea outside edit: Gitea names no editor, so an issue or comment changed since it was created lists an unknown one', () => {
+  const reply = (body) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(body) });
+  const issue = JSON.parse(readFileSync(join(FIXTURES, 'issue.json'), 'utf8')).body;
+  const editors = (updated_at) => giteaIssues(replay([reply({ ...issue, updated_at })]).run).read('octocat/Hello-World', 42).editors;
+  assert.deepEqual(editors(issue.created_at), []);
+  assert.deepEqual(editors('2026-06-07T00:00:00Z'), [{ author: null, association: 'NONE' }]);
+  const comment = (updated_at) => reply([{ id: 1, body: 'C', html_url: 'u', created_at: '2026-06-05T12:00:00Z', updated_at, user: { login: 'developer_joe' } }]);
+  assert.deepEqual(giteaIssues(replay([comment('2026-06-05T12:00:00Z')]).run).comments('octocat/Hello-World', 42, false)[0].editors, []);
+  assert.deepEqual(giteaIssues(replay([comment('2026-06-06T12:00:00Z')]).run).comments('octocat/Hello-World', 42, false)[0].editors, [{ author: null, association: 'NONE' }]);
+});
