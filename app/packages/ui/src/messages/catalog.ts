@@ -671,6 +671,7 @@ export const MESSAGE_IDS = [
   'ui.triggers.field.runs',
   'ui.triggers.field.scope',
   'ui.triggers.field.states',
+  'ui.triggers.field.statuses',
   'ui.triggers.field.step',
   'ui.triggers.field.step-entry',
   'ui.triggers.field.template',
@@ -1422,6 +1423,7 @@ export interface MessagePlaceholders {
   'ui.triggers.field.runs': never;
   'ui.triggers.field.scope': never;
   'ui.triggers.field.states': never;
+  'ui.triggers.field.statuses': never;
   'ui.triggers.field.step': never;
   'ui.triggers.field.step-entry': never;
   'ui.triggers.field.template': never;

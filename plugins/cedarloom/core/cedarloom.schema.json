@@ -450,9 +450,10 @@
                     "assignees": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" }, "description": "Logins an issue is assigned to." },
                     "reviewers": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" }, "description": "Logins a review is requested from." },
                     "states": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" }, "description": "Review states: approved, changes-requested, commented." },
+                    "statuses": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" }, "description": "Statuses of an issue tracker's workflow, as In Review." },
                     "workflows": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" }, "description": "CI workflow names." },
                     "conclusions": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" }, "description": "CI run conclusions, as success, failure or timed-out." },
-                    "query": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" }, "description": "One search in the issue provider's syntax." }
+                    "query": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" }, "description": "One query in the issue provider's language: GitHub's search syntax, Jira's JQL or a Linear IssueFilter in JSON." }
                   }
                 },
                 "activeHours": { "type": "string", "description": "A time window (HH:MM-HH:MM), in the trigger's timezone, inside the owner's window." },

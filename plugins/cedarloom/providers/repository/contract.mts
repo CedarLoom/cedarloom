@@ -32,11 +32,12 @@ const GITHUB_EVENTS: readonly TriggerEvent[] = [
   'pr.opened', 'pr.ready', 'pr.review-requested', 'pr.reviewed', 'pr.checks-failed', 'pr.checks-passed', 'pr.conflicted', 'pr.merged', 'pr.closed',
   'release.published', 'workflow.completed', 'branch.pushed',
 ];
-// Without pr.ready, pr.review-requested and pr.reviewed, which take a read per pull request there.
-const PULL_EVENTS: readonly TriggerEvent[] = ['pr.opened', 'pr.checks-failed', 'pr.checks-passed', 'pr.conflicted', 'pr.merged', 'pr.closed', 'branch.pushed'];
-const GITLAB_EVENTS: readonly TriggerEvent[] = [...PULL_EVENTS, 'release.published', 'workflow.completed'];
+// Without pr.ready, pr.review-requested, pr.reviewed and the check events, which take a read per pull request there; pr.conflicted
+// where the open pull request list says it (Gitea's mergeable is false for a draft or a pending check too).
+const PULL_EVENTS: readonly TriggerEvent[] = ['pr.opened', 'pr.merged', 'pr.closed', 'branch.pushed'];
+const GITLAB_EVENTS: readonly TriggerEvent[] = [...PULL_EVENTS, 'pr.conflicted', 'release.published', 'workflow.completed'];
 const GITEA_EVENTS: readonly TriggerEvent[] = [...PULL_EVENTS, 'release.published'];
-const AZURE_EVENTS: readonly TriggerEvent[] = [...PULL_EVENTS, 'workflow.completed'];
+const AZURE_EVENTS: readonly TriggerEvent[] = [...PULL_EVENTS, 'pr.conflicted', 'workflow.completed'];
 
 // The repository providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), the variables
 // of its CLI and the trigger events it reports.

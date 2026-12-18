@@ -1,7 +1,7 @@
 // GitHub's reader of the repository events of the trigger event catalog (core/trigger-events.mts): pull request, release, CI and push
 // events. Each read is one REST call by a conditional request, which GitHub's rate limit does not count when it answers 304, but for
 // pr.reviewed, one more per pull request updated since the cursor (at most REVIEWED_PRS), and branch.pushed, one per branch. The
-// check and conflict events read the open pull request list (providers/repository/events.mts). Each newest-first read takes its first
+// check and conflict events read the open pull request list in one GraphQL call (providers/repository/events.mts). Each newest-first read takes its first
 // page, as the issue events do (providers/issues/github-events.mts).
 import { after, anyOf, type EventFilter, type EventMatch, type EventReader } from '../../core/trigger-events.mts';
 import { issueEvents, type Read } from '../issues/github-events.mts';
@@ -49,6 +49,11 @@ export const githubRepositoryEvents = (read: Read, provider: () => RepositoryPro
   const shared = repositoryEvents(provider, {
     // Created or ended pull requests, the newest first by the event's own time.
     pulls: (repo) => pulls(read, repo, 'state=all&sort=updated&direction=desc'),
+    // The open pull requests with their checks, in one GraphQL read.
+    open: (repo) => provider().openPullRequestList(repo, 100).map((p) => ({
+      number: p.number, title: p.title, url: p.url, base: p.baseRefName, labels: p.labels.map((l) => l.name), head: p.headRefOid, updated: p.updatedAt,
+      conflicted: p.mergeable === 'CONFLICTING', checks: p.checks,
+    })),
     releases: (repo) => read<ReleaseItem>(`repos/${repo}/releases`, RELEASES, true),
     runs: (repo) => read<RunItem>(`repos/${repo}/actions/runs?status=completed`, RUNS, true),
   }, 'GitHub');

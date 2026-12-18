@@ -2653,6 +2653,7 @@
     "ui.triggers.field.runs": ["Max. Läufe"],
     "ui.triggers.field.scope": ["Ebene"],
     "ui.triggers.field.states": ["Review-Status"],
+    "ui.triggers.field.statuses": ["Status"],
     "ui.triggers.field.step": ["Schritt"],
     "ui.triggers.field.step-entry": ["Der erste Schritt des Flows"],
     "ui.triggers.field.template": ["Flow"],

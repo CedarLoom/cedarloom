@@ -1153,6 +1153,12 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
           closed: p.closedDate ?? null, merged: p.status === 'completed' ? p.closedDate ?? null : null,
         }));
       },
+      // The active pull requests with Azure's merge status; the list gives no policy evaluation, so no check events.
+      open: (repo) => (reqJson<{ value?: AzurePr[] }>('GET', `${targetOf(repo).gitApi}/pullrequests?searchCriteria.status=active&$top=100&api-version=${API_VERSION}`).value ?? []).map((p) => ({
+        number: p.pullRequestId, title: p.title ?? '', url: azureLinks.webUrl(repo, { kind: 'pullRequest', number: p.pullRequestId }), base: stripRef(p.targetRefName),
+        labels: (p.labels ?? []).filter((l) => l.active !== false).map((l) => l.name), head: p.lastMergeSourceCommit?.commitId ?? '', updated: p.closedDate ?? p.creationDate ?? '',
+        conflicted: p.mergeStatus === 'conflicts', checks: null,
+      })),
       runs: (repo, since) => {
         const t = targetOf(repo);
         const meta = getRepoMeta(repo);

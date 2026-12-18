@@ -333,6 +333,10 @@ export const gitlab = (run: Run): RepositoryProvider => {
       pulls: (repo, since) => all<MergeRequest>(`${at(repo)}/merge_requests?state=all&order_by=updated_at&sort=desc&updated_after=${encodeURIComponent(since)}`, 100).map((mr) => ({
         number: mr.iid, title: mr.title, url: mr.web_url, base: mr.target_branch, author: mr.author?.username ?? null, labels: mr.labels, created: mr.created_at, closed: mr.closed_at, merged: mr.merged_at,
       })),
+      // The open merge requests, newest first, with whether each conflicts; GitLab's list gives no pipeline, so no check events.
+      open: (repo) => all<MergeRequest>(`${at(repo)}/merge_requests?state=opened&order_by=updated_at&sort=desc`, 100).map((mr) => ({
+        number: mr.iid, title: mr.title, url: mr.web_url, base: mr.target_branch, labels: mr.labels, head: mr.sha ?? '', updated: mr.updated_at, conflicted: mr.has_conflicts, checks: null,
+      })),
       releases: (repo) => all<{ tag_name: string; name: string | null; released_at: string | null; upcoming_release?: boolean; _links?: { self?: string } }>(`${at(repo)}/releases?order_by=released_at&sort=desc`, 100).map((r) => ({
         id: r.tag_name, title: r.name || r.tag_name, url: r['_links']?.self ?? '', at: r.upcoming_release ? null : r.released_at,
       })),

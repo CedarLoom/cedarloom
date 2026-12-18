@@ -156,7 +156,7 @@ function updatesToEvents(updates: AzureUpdate[], closed: Set<string> = CLOSED_ST
     const assignee = identityLogin(u.fields?.['System.AssignedTo']?.newValue);
     if (assignee !== null) out.push({ event: 'assigned', label: null, actor, at, to: assignee });
     const st = u.fields?.['System.State'];
-    if (st?.newValue) out.push({ event: 'moved', label: null, actor, at, to: st.newValue });
+    if (st?.oldValue && st.newValue && st.oldValue !== st.newValue) out.push({ event: 'moved', label: null, actor, at, to: st.newValue });
     if (st) {
       const fromClosed = closed.has((st.oldValue ?? '').toLowerCase());
       const toClosed = closed.has((st.newValue ?? '').toLowerCase());

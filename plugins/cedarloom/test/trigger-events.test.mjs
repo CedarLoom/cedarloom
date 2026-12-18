@@ -171,7 +171,8 @@ test('tracker events: each kind from an issue provider\'s updated issues, histor
   assert.deepEqual(read('issue.unlabeled', { labels: ['Ready'] }), [`unlabeled:1:${NEW}:ready`]);
   assert.deepEqual(read('issue.assigned', { assignees: ['CY'] }), [`assigned:1:${NEW}:cy`]);
   assert.deepEqual(read('issue.status-changed'), [`moved:1:${NEW}:In Review`]);
-  assert.deepEqual(read('issue.status-changed', { states: ['done'] }), []);
+  assert.deepEqual(read('issue.status-changed', { statuses: ['done'] }), []);
+  assert.deepEqual(read('issue.status-changed', { statuses: ['in review'] }), [`moved:1:${NEW}:In Review`]);
   assert.deepEqual(read('issue.closed'), [`closed:2:${NEW}:`]);
   assert.deepEqual(read('issue.reopened'), []);
   assert.deepEqual(read('issue.commented'), ['comment:c1']);
@@ -195,9 +196,12 @@ test('tracker events: each kind from an issue provider\'s updated issues, histor
   });
 });
 
-test('forge events: GitLab, Gitea and Azure DevOps read their pull request, release and CI events from recorded API answers, filtered and once per dedup key', () => {
+test('forge events: GitLab, Gitea and Azure DevOps read their pull request, conflict, push, release and CI events from recorded API answers, filtered and once per dedup key', () => {
   const mr = (iid, fields) => ({ iid, title: `MR ${iid}`, web_url: `m${iid}`, target_branch: 'main', author: { username: 'ana' }, labels: [], created_at: OLD, closed_at: null, merged_at: null, ...fields });
   const gitlabAnswers = {
+    'merge_requests?state=opened': [mr(4, { state: 'opened', sha: 'h4', has_conflicts: true, updated_at: NEW }), mr(5, { state: 'opened', sha: 'h5', has_conflicts: false, updated_at: NEW })],
+    'repository/branches/release%2F1': { name: 'release/1', commit: { id: 's9' } },
+    'repository/commits/s9': { id: 's9', message: 'm', committed_date: OLD, author_email: null, parent_ids: [] },
     'merge_requests?': [mr(1, { labels: ['ship'], created_at: NEW }), mr(2, { merged_at: NEW }), mr(3, { closed_at: NEW, target_branch: 'dev' })],
     'releases?': [{ tag_name: 'v2', name: '', released_at: NEW, _links: { self: 'r2' } }, { tag_name: 'v3', name: 'Next', released_at: NEW, upcoming_release: true }],
     'pipelines?': [{ id: 11, iid: 4, status: 'failed', source: 'push', ref: 'main', sha: 's', name: null, web_url: 'p11', created_at: NEW, updated_at: NEW }, { id: 12, iid: 5, status: 'success', source: 'push', ref: 'main', sha: 's', name: null, web_url: 'p12', created_at: NEW, updated_at: NEW }],
@@ -213,6 +217,8 @@ test('forge events: GitLab, Gitea and Azure DevOps read their pull request, rele
   assert.deepEqual(fromLab('pr.closed', { branches: ['dev'] }), ['pr:3']);
   assert.deepEqual(fromLab('release.published'), ['release:v2']);
   assert.deepEqual(fromLab('workflow.completed', { conclusions: ['failure'] }), ['run:11:1']);
+  assert.deepEqual(fromLab('pr.conflicted'), ['pr:4:h4']);
+  assert.deepEqual(fromLab('branch.pushed', { branches: ['release/1'] }), ['push:release/1:s9']);
   assert.ok(asked.some((a) => a.includes(`updated_after=${encodeURIComponent(SINCE)}`)));
   assert.throws(() => fromLab('pr.reviewed'), /not a repository event the GitLab provider reports/);
 
@@ -229,6 +235,7 @@ test('forge events: GitLab, Gitea and Azure DevOps read their pull request, rele
   withEnv({ AZURE_DEVOPS_EXT_PAT: 'pat', AZURE_DEVOPS_ORG_URL: undefined }, () => {
     const pr = (id, fields) => ({ pullRequestId: id, title: `PR ${id}`, status: 'active', creationDate: OLD, targetRefName: 'refs/heads/main', createdBy: { uniqueName: 'ana@example.com' }, ...fields });
     const { run, sent } = http({
+      'searchCriteria.status=active': { value: [pr(11, { mergeStatus: 'conflicts', lastMergeSourceCommit: { commitId: 'h11' } }), pr(12, { mergeStatus: 'succeeded', lastMergeSourceCommit: { commitId: 'h12' } })] },
       '/pullrequests?': { value: [pr(8, { creationDate: NEW, labels: [{ name: 'ship', active: true }] }), pr(9, { status: 'completed', closedDate: NEW }), pr(10, { status: 'abandoned', closedDate: NEW, targetRefName: 'refs/heads/dev' })] },
       '/build/builds?': { value: [{ id: 20, status: 'completed', result: 'failed', sourceBranch: 'refs/heads/main', definition: { name: 'ci' }, lastChangedDate: NEW, _links: { web: { href: 'b20' } } }] },
       '/_apis/git/repositories/app?': { id: 'r1', name: 'app' },
@@ -239,6 +246,7 @@ test('forge events: GitLab, Gitea and Azure DevOps read their pull request, rele
     assert.deepEqual(fromAz('pr.merged'), ['pr:9']);
     assert.deepEqual(fromAz('pr.closed', { branches: ['dev'] }), ['pr:10']);
     assert.deepEqual(fromAz('workflow.completed', { workflows: ['ci'], conclusions: ['failure'] }), ['run:20:1']);
+    assert.deepEqual(fromAz('pr.conflicted'), ['pr:11:h11']);
     assert.ok(sent.some((r) => r.url.includes('searchCriteria.queryTimeRangeType=closed')));
   });
 });

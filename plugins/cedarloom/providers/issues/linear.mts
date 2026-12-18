@@ -109,7 +109,7 @@ function historyEvents(nodes: LinearHistory[]): IssueEvent[] {
     for (const label of h.removedLabels ?? []) out.push({ event: 'unlabeled', label: label.name, actor, at: h.createdAt });
     const assignee = userLogin(h.toAssignee ?? undefined);
     if (assignee !== null) out.push({ event: 'assigned', label: null, actor, at: h.createdAt, to: assignee });
-    if (h.toState?.name) out.push({ event: 'moved', label: null, actor, at: h.createdAt, to: h.toState.name });
+    if (h.fromState && h.toState?.name) out.push({ event: 'moved', label: null, actor, at: h.createdAt, to: h.toState.name });
     if (h.fromState && h.toState) {
       const fromClosed = CLOSED_TYPES.has(h.fromState.type);
       const toClosed = CLOSED_TYPES.has(h.toState.type);

@@ -728,8 +728,11 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     questionRead: () => { throw new Error('questionRead is unsupported on Jira: cedarloom answer reads questions on GitHub'); },
     // issue.matched by the trigger's JQL, within the project's open issues.
     triggerEvents: (...ask) => trackerEvents(() => issues, 'Jira', (repo, query) => {
+      if (/\border\s+by\b/i.test(query)) throw new Error(`issue.matched: leave ORDER BY out of the JQL: ${query}`);
       const { base } = config();
-      return searchIssues(`project = "${escapeJql(repo)}" AND statusCategory != Done AND (${query}) ORDER BY updated DESC`, ['summary', 'updated'], 100).map((i) => {
+      // A query that closes the parenthesis can reach past the project: keep the project's issues alone.
+      return searchIssues(`project = "${escapeJql(repo)}" AND statusCategory != Done AND (${query}) ORDER BY updated DESC`, ['summary', 'updated'], 100)
+        .filter((i) => i.key.toUpperCase().startsWith(`${repo.toUpperCase()}-`)).map((i) => {
         const n = parseKey(i.key)?.number ?? Number(i.id);
         return issueMatch(`issue:${n}`, i.fields.updated ?? '', n, i.fields.summary ?? '', `${base}/browse/${i.key}`);
       });

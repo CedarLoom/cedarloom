@@ -132,10 +132,10 @@
       "category": "issues",
       "capability": "issues",
       "state": false,
-      "description": "An issue moves to another status of the tracker's workflow, to one of the states where they are set.",
+      "description": "An issue moves to another status of the tracker's workflow, to one of the statuses where they are set.",
       "filter": [
         {
-          "key": "states",
+          "key": "statuses",
           "required": false,
           "values": "names"
         },

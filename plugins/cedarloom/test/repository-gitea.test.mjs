@@ -229,7 +229,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
   assert.deepEqual(callOp('commitChecks', 'acme/app', SHA).map((c) => [c.name, c.conclusion]), [['ci/test', 'SUCCESS'], ['ci/lint', 'NEUTRAL']]);
   assert.equal(callOp('recentPullRequestChecks', 'acme/app').length, 2);
   assert.equal(typeof callOp('pullRequestDigest', 'acme/app', [12]), 'string');
-  assert.ok(Array.isArray(callOp('triggerEvents', 'acme/app', 'pr.conflicted', {}, '2026-01-01T00:00:00Z')));
+  assert.ok(Array.isArray(callOp('triggerEvents', 'acme/app', 'pr.opened', {}, '2026-01-01T00:00:00Z')));
 
   // Every single RepositoryProvider operation must be exercised.
   assert.deepEqual(Object.keys(on).filter((k) => !exercised.has(k)), []);

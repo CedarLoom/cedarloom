@@ -1,8 +1,8 @@
 // The issue events of the trigger event catalog (core/trigger-events.mts) as an issue provider other than GitHub's reads them, through
 // its own issue operations: the issues updated after the cursor (updatedSince), each one's history (events) and comments, and its issue
 // list for the state events, which also GitHub's provider takes (carriers). A provider names in supportedEvents those its history gives.
-// shortcut: one history or comment read per updated issue, of the UPDATED newest; read them in bulk where the API offers it (Jira's
-// bulk changelog) once a tracker updates more issues between two polls.
+// shortcut: one history or comment read per updated issue, of the UPDATED newest (Gitea and Forgejo by creation, as they list them);
+// read them in bulk where the API offers it (Jira's bulk changelog) once a tracker updates more issues between two polls.
 import { after, anyOf, type EventFilter, type EventMatch, type EventReader, type TriggerEvent } from '../../core/trigger-events.mts';
 import type { IssueProvider, UpdatedIssue } from './contract.mts';
 
@@ -27,19 +27,20 @@ const HISTORY: Partial<Record<TriggerEvent, string>> = {
   'issue.unlabeled': 'unlabeled', 'issue.assigned': 'assigned', 'issue.closed': 'closed', 'issue.reopened': 'reopened', 'issue.status-changed': 'moved',
 };
 
+// The issues updated after since, the newest UPDATED of them, pull requests left out before the cut.
 const updated = (issues: IssueProvider, repo: string, since: string): UpdatedIssue[] =>
-  issues.updatedSince(repo, since, UPDATED).filter((i) => !i.pullRequest);
+  issues.updatedSince(repo, since, 100).filter((i) => !i.pullRequest).slice(0, UPDATED);
 
 function history(issues: IssueProvider, repo: string, type: string, filter: EventFilter, since: string): EventMatch[] {
-  return updated(issues, repo, since).flatMap((i) => issues.events(repo, i.number, false)
+  return updated(issues, repo, since).flatMap((i) => issues.events(repo, i.number, true)
     .filter((e) => e.event === type && after(e.at, since))
     .filter((e) => (type === 'unlabeled' ? anyOf(filter.labels, [e.label]) : anyOf(filter.labels, i.labels)))
-    .filter((e) => (type === 'assigned' ? anyOf(filter.assignees, [e.to ?? null]) : type !== 'moved' || anyOf(filter.states, [e.to ?? null])))
+    .filter((e) => (type === 'assigned' ? anyOf(filter.assignees, [e.to ?? null]) : type !== 'moved' || anyOf(filter.statuses, [e.to ?? null])))
     .map((e) => issueMatch(`${type}:${i.number}:${e.at}:${e.to ?? e.label ?? ''}`, e.at, i.number, i.title, i.url)));
 }
 
 function commented(issues: IssueProvider, repo: string, filter: EventFilter, since: string): EventMatch[] {
-  return updated(issues, repo, since).flatMap((i) => issues.comments(repo, i.number, false)
+  return updated(issues, repo, since).flatMap((i) => issues.comments(repo, i.number, true)
     .filter((c) => after(c.at, since) && anyOf(filter.authors, [c.author]))
     .map((c) => issueMatch(`comment:${c.url}`, c.at, i.number, i.title, c.url)));
 }

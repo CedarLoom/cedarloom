@@ -2805,6 +2805,10 @@ msgid "ui.triggers.field.states"
 msgstr "Review-Status"
 
 #. js-lingui-explicit-id
+msgid "ui.triggers.field.statuses"
+msgstr "Status"
+
+#. js-lingui-explicit-id
 msgid "ui.triggers.field.workflows"
 msgstr "Workflows"
 

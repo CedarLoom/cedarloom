@@ -1,20 +1,21 @@
 // The repository events of the trigger event catalog (core/trigger-events.mts) as every repository provider reads them: from its
-// pull requests, releases and CI runs, each a list newest first that the provider reads in its own API, from its open pull request
-// list for the check and conflict events, and from each branch's head. A provider names in supportedEvents only the events whose list
-// it gives.
+// pull requests, open pull requests, releases and CI runs, each a list newest first that the provider reads in one call of its own
+// API, and from each branch's head. A provider names in supportedEvents only the events whose list it gives.
 import { after, anyOf, type EventFilter, type EventMatch, type EventReader, type EventSubject, type TriggerEvent } from '../../core/trigger-events.mts';
 import { checkStates, FAILED } from '../../watcher/merge.mjs';
-import type { ListedPullRequest, RepositoryProvider } from './contract.mts';
+import type { Check, RepositoryProvider } from './contract.mts';
 
 // A pull request: base its target branch; closed and merged ISO times, null until then (a merged one has both).
 export type PullItem = { number: number; title: string; url: string; base: string; author: string | null; labels: string[]; created: string; closed: string | null; merged: string | null };
+// An open pull request at its head: conflicted, whether it conflicts with its base; checks, its checks, null where the list gives none.
+export type OpenItem = { number: number; title: string; url: string; base: string; labels: string[]; head: string; updated: string; conflicted: boolean; checks: Check[] | null };
 // A published release; at null for one not published.
 export type ReleaseItem = { id: string | number; title: string; url: string; at: string | null };
 // A completed CI run: conclusion in the catalog's words (core/trigger-events.mts CONCLUSIONS), null for none; at its last update.
 export type RunItem = { id: string | number; attempt: number; workflow: string; branch: string | null; conclusion: string | null; at: string; url: string; number: number };
 // The lists a provider reads, those it has: each newest first, of what changed after since where the provider's API narrows by time.
 type List<T> = (repo: string, since: string) => T[];
-export type RepositoryLists = { pulls?: List<PullItem>; releases?: List<ReleaseItem>; runs?: List<RunItem> };
+export type RepositoryLists = { pulls?: List<PullItem>; open?: (repo: string) => OpenItem[]; releases?: List<ReleaseItem>; runs?: List<RunItem> };
 
 export const pr = (number: number, title: string, url: string): EventSubject => ({ kind: 'pull-request', number, title, url });
 export const branchOf = (filter: EventFilter, base: string) => filter.branches === undefined || filter.branches.includes(base);
@@ -35,16 +36,16 @@ function ended(pulls: PullItem[], merged: boolean, filter: EventFilter, since: s
 }
 
 // The open pull requests whose head is in a state: each once per head, so a new head that fails again starts again.
-const HEAD_STATES: Partial<Record<TriggerEvent, (p: ListedPullRequest) => boolean>> = {
-  'pr.checks-failed': (p) => checkStates(p.checks).some((c) => c.state === 'red' && FAILED.includes(c.conclusion)),
-  'pr.checks-passed': (p) => p.checks.length > 0 && checkStates(p.checks).every((c) => c.state === 'green'),
-  'pr.conflicted': (p) => p.mergeable === 'CONFLICTING',
+const HEAD_STATES: Partial<Record<TriggerEvent, (p: OpenItem) => boolean>> = {
+  'pr.checks-failed': (p) => p.checks !== null && checkStates(p.checks).some((c) => c.state === 'red' && FAILED.includes(c.conclusion)),
+  'pr.checks-passed': (p) => p.checks !== null && p.checks.length > 0 && checkStates(p.checks).every((c) => c.state === 'green'),
+  'pr.conflicted': (p) => p.conflicted,
 };
 
-function headState(list: ListedPullRequest[], holds: (p: ListedPullRequest) => boolean, filter: EventFilter): EventMatch[] {
+function headState(list: OpenItem[], holds: (p: OpenItem) => boolean, filter: EventFilter): EventMatch[] {
   return list
-    .filter((p) => holds(p) && branchOf(filter, p.baseRefName) && anyOf(filter.labels, p.labels.map((l) => l.name)))
-    .map((p) => ({ key: `pr:${p.number}:${p.headRefOid}`, at: p.updatedAt, subject: pr(p.number, p.title, p.url) }));
+    .filter((p) => holds(p) && branchOf(filter, p.base) && anyOf(filter.labels, p.labels))
+    .map((p) => ({ key: `pr:${p.number}:${p.head}`, at: p.updated, subject: pr(p.number, p.title, p.url) }));
 }
 
 function released(releases: ReleaseItem[], since: string): EventMatch[] {
@@ -65,16 +66,15 @@ function pushed(provider: RepositoryProvider, repo: string, filter: EventFilter)
   });
 }
 
-const need = <T,>(list: List<T> | undefined, event: TriggerEvent, host: string) => {
+const need = <T,>(list: ((repo: string, since: string) => T[]) | undefined, event: TriggerEvent, host: string) => {
   if (list === undefined) throw new Error(`${event}: not a repository event the ${host} provider reports`);
   return list;
 };
 
-// The reader of a repository provider over its lists, its open pull request list and its branch heads; host names it in the refusal of
-// an event whose list it lacks.
+// The reader of a repository provider over its lists and its branch heads; host names it in the refusal of an event whose list it lacks.
 export const repositoryEvents = (provider: () => RepositoryProvider, lists: RepositoryLists, host: string): EventReader => (repo, event, filter, since) => {
   const holds = HEAD_STATES[event];
-  if (holds !== undefined) return headState(provider().openPullRequestList(repo, 100), holds, filter);
+  if (holds !== undefined) return headState(need(lists.open, event, host)(repo, since), holds, filter);
   switch (event) {
     case 'pr.opened': return opened(need(lists.pulls, event, host)(repo, since), filter, since);
     case 'pr.merged': return ended(need(lists.pulls, event, host)(repo, since), true, filter, since);

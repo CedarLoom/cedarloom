@@ -6,7 +6,7 @@
 // (labels: the repository's labels; branches: branch names; logins: account names; names: workflow names; query: one search in the
 // provider's own language, so the list holds one entry); options, the closed set of names it takes, where there is one. A list holds 1
 // to 50 different names.
-export type FilterKey = 'labels' | 'branches' | 'authors' | 'assignees' | 'reviewers' | 'states' | 'workflows' | 'conclusions' | 'query';
+export type FilterKey = 'labels' | 'branches' | 'authors' | 'assignees' | 'reviewers' | 'states' | 'statuses' | 'workflows' | 'conclusions' | 'query';
 export type FilterField = { key: FilterKey; required: boolean; values: 'labels' | 'branches' | 'logins' | 'names' | 'query'; options?: readonly string[] };
 // capability: the provider capability that reports the event; clock, the watcher's own clock (schedule, which takes `at`). state: the
 // event matches what holds now (an issue carrying a label), also before the trigger was switched on; else what happens after it.
@@ -62,8 +62,8 @@ export const TRIGGER_EVENTS = {
   },
   'issue.status-changed': {
     category: 'issues', capability: 'issues', state: false,
-    description: 'An issue moves to another status of the tracker\'s workflow, to one of the states where they are set.',
-    filter: [{ key: 'states', required: false, values: 'names' }, LABELS],
+    description: 'An issue moves to another status of the tracker\'s workflow, to one of the statuses where they are set.',
+    filter: [{ key: 'statuses', required: false, values: 'names' }, LABELS],
   },
   'issue.matched': {
     category: 'issues', capability: 'issues', state: true,
