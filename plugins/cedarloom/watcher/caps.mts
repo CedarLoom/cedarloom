@@ -6,7 +6,7 @@ import { METRICS, type Metric, type Metrics } from './metrics.mts';
 
 export type Cap = { at: string; unlimited?: true } & Metrics;
 export type Caps = Record<string, Cap>;
-type Task = { repo: string; issue?: number; pr?: number };
+type Task = { repo: string; tracker?: string; issue?: number; pr?: number };
 
 // The value of `cedarloom cap`: a tokens cap, x2 or unlimited.
 export const VALUE = /^([1-9]\d{0,11}|x2|unlimited)$/;
@@ -26,11 +26,13 @@ export function parse(text: string): Caps {
   return doc as Caps;
 }
 
-// The keys of job's task: its issue and pull request, and the issue of another job on that pull request (a follow-up names none).
+// The keys of job's task: its issue and pull request, and the issue of another job on that pull request (a follow-up names none). An
+// issue of an outside tracker is keyed by that tracker, so it never stands for the repository's issue of its number.
 export function keysOf(job: Task, jobs: Task[]): string[] {
   const repo = job.repo.toLowerCase();
-  const issues = job.pr === undefined ? [] : jobs.filter((j) => j.repo.toLowerCase() === repo && j.pr === job.pr).map((j) => j.issue);
-  return [...new Set([job.issue, job.pr, ...issues].filter((n) => n !== undefined).map((n) => `${repo}#${n}`))];
+  const issue = (j: Task) => (j.issue === undefined ? [] : [`${(j.tracker ?? j.repo).toLowerCase()}#${j.issue}`]);
+  const others = job.pr === undefined ? [] : jobs.filter((j) => j.repo.toLowerCase() === repo && j.pr === job.pr).flatMap(issue);
+  return [...new Set([...issue(job), ...(job.pr === undefined ? [] : [`${repo}#${job.pr}`]), ...others])];
 }
 
 // The owner's newest cap of job's task, or null.

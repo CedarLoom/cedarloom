@@ -19,7 +19,7 @@ import { ENTRY } from './queue.mts';
 import { capOf, keysOf, parse as parseCaps, type Cap, type Caps } from './caps.mts';
 import { read as readTasks, type Event, type WaitCause } from './tasks.mts';
 import { BYPASS, capStopped, type Text } from './watch.mts';
-import { addLabel, ALERTS, append, CAPS, CHOICES, type Config, DIR, dropLabel, edited, HOUR, type Job, label, labelsOf, type Limit, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, type Status, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
+import { addLabel, ALERTS, append, homeOf, CAPS, CHOICES, type Config, DIR, dropLabel, edited, HOUR, type Job, label, labelsOf, type Limit, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, type Status, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
 import { nonColabCandidates, type AnyCandidate } from './colab-routing.mts';
 import { runStarted, takeMoved } from './run-journal.mts';
 import { accountArgs, activeOf, admitted, capabilitiesOf, ended, endWaits, hoursOf, kindOf, leftOf, limitOf, pickedAccountOf, pluginArgs, provider, quietOf, sandboxArgs, sandboxOf, SERVER_ERROR, workerArgs } from './starts.mts';
@@ -110,9 +110,17 @@ export function toOwner(repo: string, n: number, why: string | null, ready: stri
 // entry without needs-human or cl:session would start it again. Any other job has no such issue.
 export function settle(job: Job, why?: string, detail: Question | string | null = null, self?: string) {
   if (job.ready === undefined || job.issue === undefined) return;
-  dropLabel(job.repo, job.issue, labelsOf(job.repo).session);
-  dropLabel(job.repo, job.issue, job.ready);
-  if (why !== undefined) toOwner(job.repo, job.issue, job.stopped ? null : why, job.ready, job.queued === true, detail, self === undefined || job.queued ? undefined : { self, since: job.started });
+  const home = homeOf(job);
+  dropLabel(home, job.issue, labelsOf(home).session);
+  dropLabel(home, job.issue, job.ready);
+  if (why !== undefined) toOwner(home, job.issue, job.stopped ? null : why, job.ready, job.queued === true, detail, self === undefined || job.queued ? undefined : { self, since: job.started });
+}
+// An outside tracker's issue once its worker's pull request (url) merged: no closing reference of the repository reaches it, so the
+// watcher closes it as completed with the link, after it loses cl:session. A failed call throws, so the next poll tries again.
+export function closeOutside(job: Job & { tracker: string }, url: string) {
+  if (job.issue === undefined) return;
+  dropLabel(job.tracker, job.issue, labelsOf(job.tracker).session);
+  if (trackerOf(job.tracker).view(job.tracker, job.issue).state === 'OPEN') trackerOf(job.tracker).close(job.tracker, job.issue, { reason: 'completed', comment: agentPost(`Its CedarLoom worker's pull request merged: ${url}`) });
 }
 // trusted plus the configured GitHub App's bot, when there is one.
 export const withBot = (trusted: string[], bot: string | null | undefined) => (bot ? [...trusted, bot] : trusted);
@@ -155,13 +163,14 @@ export const retryPost = (author: string | null | undefined, body: string | null
 // pushed, or starts afresh where it pushed nothing. False, and nothing changed, when the issue is not unfinished or has the watcher's
 // (self) retry comment already: the second failure goes to the owner. The labels go first and the comment last, so a failed call retries whole next poll.
 export function retryOnce(job: Job, why: string, ask: Exclude<OwnerAsk, 'strict'>, self: string): boolean {
-  if (job.ready === undefined || job.issue === undefined || !unfinished(job.repo, job.issue)) return false;
-  const posts = trackerOf(job.repo).comments(job.repo, job.issue, false);
+  const home = homeOf(job);
+  if (job.ready === undefined || job.issue === undefined || !unfinished(home, job.issue)) return false;
+  const posts = trackerOf(home).comments(home, job.issue, false);
   if (posts.some((p) => retryPost(p.author, p.body, self))) return false;
-  dropLabel(job.repo, job.issue, labelsOf(job.repo).session);
-  if (!job.queued) addLabel(job.repo, job.issue, job.ready);
+  dropLabel(home, job.issue, labelsOf(home).session);
+  if (!job.queued) addLabel(home, job.issue, job.ready);
   const n = job.issue;
-  defaulted({ repo: job.repo, n, kind: 'retry', ask, reason: `its worker ${why} without a pull request` }, () => trackerOf(job.repo).comment(job.repo, n, agentPost(`${RETRY} its CedarLoom worker ${why} without a pull request. By \`ownerAsk\` ${ask}, CedarLoom takes the default in place of asking you: one more worker, ${headOf(job) ? `${RETRY_BRANCH} \`${job.branch}\` where this one pushed it` : 'from the default branch, as this one pushed nothing'}. If that one fails too, the issue ${ask === 'bypass' && !job.queued ? 'stays open with no worker on it' : 'waits for you'}. To stop the retry, add \`${labelsOf(job.repo).needsHuman}\`.`)));
+  defaulted({ repo: home, n, kind: 'retry', ask, reason: `its worker ${why} without a pull request` }, () => trackerOf(home).comment(home, n, agentPost(`${RETRY} its CedarLoom worker ${why} without a pull request. By \`ownerAsk\` ${ask}, CedarLoom takes the default in place of asking you: one more worker, ${headOf(job) ? `${RETRY_BRANCH} \`${job.branch}\` where this one pushed it` : 'from the default branch, as this one pushed nothing'}. If that one fails too, the issue ${ask === 'bypass' && !job.queued ? 'stays open with no worker on it' : 'waits for you'}. To stop the retry, add \`${labelsOf(job.repo).needsHuman}\`.`)));
   return true;
 }
 // The pull request of a fix job, looked up by its branch, from now on stands for it (job.pr). Never takes the worker's result.pr,
@@ -189,7 +198,9 @@ export function openAfter5xx(job: Job, s: Status): boolean {
   job.prTried = true;
   try {
     const title = commit.message.split(/\r?\n/)[0]!.trim();
-    const body = [s.result?.summary?.trim(), job.issue === undefined ? '' : `Closes ${job.repo}#${job.issue}`].filter(Boolean).join('\n\n');
+    // An outside tracker's issue is named, not closed: its merge closes it (closeOutside).
+    const named = job.tracker === undefined ? `Closes ${job.repo}#${job.issue}` : job.key ? `${job.tracker}-${job.issue}` : `${job.tracker}#${job.issue}`;
+    const body = [s.result?.summary?.trim(), job.issue === undefined ? '' : named].filter(Boolean).join('\n\n');
     const url = repositoryOf(job.repo).createPullRequest(job.repo, job.branch, title, agentPost(body)).trim();
     const created = repositoryOf(job.repo).parseWebUrl(url);
     if (created?.kind !== 'pullRequest') throw new Error(`gh pr create named no pull request: ${url}`);

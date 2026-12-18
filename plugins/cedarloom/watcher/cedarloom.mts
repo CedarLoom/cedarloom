@@ -30,7 +30,7 @@ import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, expiredRuns, finishe
 import { prober, waker } from './events.mts';
 import { ANSWERS, dockerReadings, readings, step, type Incident } from './machine.mts';
 import { type OwnerAsk } from './order.mts';
-import { ENTRY, queued, resolve, type QueueEdit } from './queue.mts';
+import { ENTRY, entryOf, queued, resolve, type Place, type QueueEdit } from './queue.mts';
 import { PLANNED_REASONS, runsOf, supervise, took, type PlannedReason } from './supervisor.mts';
 import { load, manager, unload } from './service.mts';
 import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps, VALUE, type Caps } from './caps.mts';
@@ -41,7 +41,7 @@ import { BYPASS, capDefault, defaultComment, capStopped, labelComment, NO_TRY, O
 import { acquireClaim, activeClaims, appendEvent, checkSummary, effectiveClaimKeys, isStage, listRuns, readJournal, reduceRun, releaseClaim, runsRoot, type RunState } from '../core/journal.mts';
 import { withLock } from '../core/lock.mts';
 import { claimRun, gateRun, isTakeRun, takeMoved, unsandboxed } from './run-journal.mts';
-import { CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserProviders, type Status, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson } from './common.mts';
+import { CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, mappedOf, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserConfig, type Status, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson } from './common.mts';
 import { capabilitiesOf, ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, markStopped, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, SERVER_ERROR, spent, startAll, timesOf } from './starts.mts';
 import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, late, limitEnd, openAfter5xx, prOf, retryOnce, setAside, settle, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
 import { endRed, markRed } from './red.mts';
@@ -61,7 +61,7 @@ const STOP_WAIT = 10 * 60_000;
 // How long start waits for the supervisor it started to name itself.
 const START_WAIT = 30_000;
 const CAP_USAGE = 'cap <owner/repo#n> <tokens|x2|unlimited>';
-const QUEUE_USAGE = 'queue add|move|remove <owner/repo#n> [<position>]';
+const QUEUE_USAGE = 'queue add|move|remove <owner/repo#n | KEY-n> [<position>]';
 const TAKE_USAGE = 'take <owner/repo#n>';
 const HANDBACK_USAGE = 'handback <owner/repo#n> [--push | --discard] [--stage build|review|merge] [--summary <text>]';
 const GATE_USAGE = 'gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>]';
@@ -255,34 +255,46 @@ export function unwatched(memory: Pick<Memory, 'clock' | 'polled'>, jobs: Job[],
 }
 
 // The owner's queue (queue.json), read as ready issues are: at start, every 10 minutes, on `poll` (which the cedarloom command's queue
-// edits send) and on the next poll after a queued start found no room. Gives the issues it starts by repository (queue.mts resolve),
-// logs each held entry once and takes its closed entries out of the file. A file that cannot be read holds the queue, logged.
+// edits send) and on the next poll after a queued start found no room. Gives the issues it starts by the repository they build in
+// (queue.mts resolve): a watched repository's own, and an outside tracker's that the user config's providers.issueMap maps to a watched
+// repository, with that tracker; logs each held entry once and takes its closed entries out of the file. A file that cannot be read
+// holds the queue, logged.
 function readQueue(repos: [string, string | undefined][], memory: Memory): Map<string, Queued[]> {
   const found = new Map<string, Queued[]>();
   let entries: unknown;
   try { entries = readJson<unknown>(QUEUE, []); } catch (e) { note(memory, 'queue', `not read: ${message(e)}`, 'warn'); return found; }
-  if (!Array.isArray(entries) || !entries.every((e) => typeof e === 'string')) { note(memory, 'queue', 'not read: not a list of owner/repo#number', 'warn'); return found; }
+  if (!Array.isArray(entries) || !entries.every((e) => typeof e === 'string')) { note(memory, 'queue', 'not read: not a list of issues', 'warn'); return found; }
   memory.seen.delete('queue');
-  const watched = new Set(repos.map(([repo]) => repo.toLowerCase()));
+  const watched = new Map(repos.map(([repo]) => [repo.toLowerCase(), repo]));
+  const place: Place = (tracker) => {
+    const own = watched.get(tracker.toLowerCase()), mapped = mappedOf(tracker);
+    if (own !== undefined && mapped) return `${tracker} is both a watched repository and a providers.issueMap key`;
+    if (own !== undefined) return { repo: own };
+    if (!mapped) return `${tracker} is not watched and not in providers.issueMap`;
+    return watched.get(mapped.repo.toLowerCase()) === undefined ? `${tracker} maps to ${mapped.repo}, which is not watched` : { repo: watched.get(mapped.repo.toLowerCase()) as string };
+  };
   type Issue = Omit<Queued, 'queued'> & { state: string; pulled: boolean };
   const read = new Map<string, Issue>();
-  // A queued issue: its state, text, labels and the pull requests that close it.
+  // A queued issue: its state, text, labels and the pull requests that close it, read through its tracker's provider.
   const issue = (ref: string) => {
-    const [, repo = '', n = ''] = ENTRY.exec(ref) ?? [];
+    const { tracker = '', n = 0, key = false } = entryOf(ref) ?? {};
+    const at = place(tracker);
+    if (typeof at === 'string') throw new Error(at);
     const k = ref.toLowerCase();
     if (!read.has(k)) {
-      const found = trackerOf(repo).issue(repo, Number(n));
+      const found = trackerOf(tracker).issue(tracker, n);
       if (!found) throw new Error(`${ref} is no issue`);
       // An open pull request from the repository itself that closes it (a worker's `Closes` line links one; an outsider's comes from a fork).
       const pulled = found.closedBy.some((p) => p.state === 'OPEN' && !p.isCrossRepository);
-      read.set(k, { number: Number(n), title: found.title, state: found.state, labels: found.labels.map((name) => ({ name })), createdAt: found.createdAt, updatedAt: found.updatedAt, body: found.body, pulled });
+      const outside = at.repo.toLowerCase() === tracker.toLowerCase() ? {} : { tracker, key };
+      read.set(k, { number: n, title: found.title, state: found.state, labels: found.labels.map((name) => ({ name })), createdAt: found.createdAt, updatedAt: found.updatedAt, body: found.body, pulled, ...outside });
     }
-    return { repo, n: Number(n), ...(read.get(k) as Issue) };
+    return { repo: at.repo, tracker, key, n, ...(read.get(k) as Issue) };
   };
   const { start, held, closed } = resolve(entries, (ref) => {
     const i = issue(ref);
-    return { open: i.state === 'OPEN', labels: i.labels.map((l) => l.name), pulled: i.pulled, blockers: () => openBlockers(i.repo, i.n) };
-  }, (repo) => watched.has(repo.toLowerCase()), labelsOf);
+    return { open: i.state === 'OPEN', labels: i.labels.map((l) => l.name), pulled: i.pulled, blockers: () => openBlockers(i.tracker, i.n, i.key) };
+  }, place, labelsOf);
   for (const entry of entries) {
     const why = held.find((h) => h.entry === entry);
     if (why) noteHeld(memory, `queue ${entry}`, `held: ${why.reason}`);
@@ -296,8 +308,9 @@ function readQueue(repos: [string, string | undefined][], memory: Memory): Map<s
     } catch (e) { log(`queue: ${closed.join(', ')} closed, not taken out: ${message(e)}`, 'warn'); }
   }
   for (const { ref, position } of start) {
-    const { repo, n, title, labels, createdAt, updatedAt, body } = issue(ref);
-    found.set(repo.toLowerCase(), [...(found.get(repo.toLowerCase()) ?? []), { number: n, title, labels, createdAt, updatedAt, body, queued: position }]);
+    const { repo, n, title, labels, createdAt, updatedAt, body, tracker, key } = issue(ref);
+    const outside = repo.toLowerCase() === tracker.toLowerCase() ? {} : { tracker, key };
+    found.set(repo.toLowerCase(), [...(found.get(repo.toLowerCase()) ?? []), { number: n, title, labels, createdAt, updatedAt, body, queued: position, ...outside }]);
   }
   return found;
 }
@@ -451,7 +464,7 @@ function dropUnlisted(cfg: Config, memory: Memory, listedFrom: number, repos: [s
 export function cycle(memory: Memory) {
   Object.assign(calls, { rest: 0, graphql: 0, unchanged: 0 });
   const cfg = loader([]);
-  setUserProviders(cfg.providers);
+  setUserConfig(cfg);
   const on = onOf(cfg.caps);
   const { all, jobs } = readJobs();
   for (const j of all.filter((j) => !jobs.includes(j))) log(`${j.repo}${j.pr === undefined ? '' : `#${j.pr}`} worker ${j.job}: dropped from jobs.json, it names no session provider to check, stop or clean it with`, 'warn');
@@ -2035,19 +2048,22 @@ function cancelCommand(target: string) {
   return { task: key, job: published.job, stopped };
 }
 
-// `queue add|move|remove <owner/repo#n> [<position>]`: the cedarloom command's edit of queue.json (queued), under the lock the watcher's
+// `queue add|move|remove <owner/repo#n | KEY-n> [<position>]`: the cedarloom command's edit of queue.json (queued), under the lock the watcher's
 // removal of closed entries takes. Returns the queue after it.
 function queueCommand(rest: string[]) {
   const [verb = '', issue = '', at] = rest;
   const position = at === undefined ? undefined : Number(at);
-  if (!['add', 'move', 'remove'].includes(verb) || !ENTRY.test(issue) || rest.length > 3 || (verb === 'remove' && at !== undefined) || (position !== undefined && !(Number.isSafeInteger(position) && position >= 1))) throw new Error(`usage: cedarloom.mts ${QUEUE_USAGE}`);
+  const parsed = entryOf(issue);
+  if (!['add', 'move', 'remove'].includes(verb) || !parsed || rest.length > 3 || (verb === 'remove' && at !== undefined) || (position !== undefined && !(Number.isSafeInteger(position) && position >= 1))) throw new Error(`usage: cedarloom.mts ${QUEUE_USAGE}`);
+  // A key names no repository: only providers.issueMap tells where its issues build.
+  if (verb === 'add' && parsed.key && !mappedOf(parsed.tracker)) throw new Error(`${parsed.tracker} is not in providers.issueMap: map it to a watched repository first`);
   // Private repository names: the state folder is its owner's only, as the watcher's start makes it.
   mkdirSync(DIR, { recursive: true, mode: 0o700 });
   chmodSync(join(DIR, '..'), 0o700);
   return edited(QUEUE, () => {
     let list: unknown;
     try { list = readJson<unknown>(QUEUE, []); } catch (e) { throw new Error(`${QUEUE}: not read, fix or remove it first: ${message(e)}`); }
-    if (!(Array.isArray(list) && list.every((e) => typeof e === 'string'))) throw new Error(`${QUEUE}: not a list of owner/repo#number, fix or remove it first`);
+    if (!(Array.isArray(list) && list.every((e) => typeof e === 'string'))) throw new Error(`${QUEUE}: not a list of issues, fix or remove it first`);
     const next = queued(list, { verb, issue, ...(position === undefined ? {} : { position }) } as QueueEdit);
     writeJson(QUEUE, next);
     return { queue: next };

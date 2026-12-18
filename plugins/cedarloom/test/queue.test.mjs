@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { LABELS } from '../core/config.mts';
 import { withLock } from '../core/lock.mts';
-import { ENTRY, queued, resolve } from '../watcher/queue.mts';
+import { ENTRY, entryOf, queued, resolve } from '../watcher/queue.mts';
 
 const WATCHER = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
 
@@ -26,31 +26,42 @@ const issues = {
   'o/r#12': { open: true, labels: [], pulled: true, blockers: [] },
   'o/r#13': { open: true, labels: [], pulled: true, blockers: [] },
   'o/r#14': { open: true, labels: [], blockers: ['o/r#6'] },
+  'PROJ-1': { open: true, labels: [], blockers: ['PROJ-2'] },
+  'PROJ-2': { open: true, labels: [], blockers: [] },
+  'group/issues#3': { open: true, labels: ['cl:session'], blockers: [] },
 };
 const read = (ref) => ({ pulled: false, ...issues[ref], blockers: () => issues[ref].blockers });
-const watched = (repo) => ['o/r', 'o/lib'].includes(repo);
+// o/r and o/lib are watched; PROJ (a key) maps to o/r and group/issues (a tracker path) to o/lib; ENG maps to x/y, which is not.
+const place = (tracker) => (['o/r', 'o/lib'].includes(tracker) ? { repo: tracker } : { PROJ: { repo: 'o/r' }, 'group/issues': { repo: 'o/lib' } }[tracker] ?? `${tracker} is not watched`);
 
 test('queue: a blocked queue head starts its open blockers first, depth first in their listed order, before the next entry; one with an open pull request waits for it', () => {
-  const { start, held, closed } = resolve(['o/r#5', 'o/r#11'], read, watched, () => LABELS);
+  const { start, held, closed } = resolve(['o/r#5', 'o/r#11'], read, place, () => LABELS);
   assert.deepEqual(start, [{ ref: 'o/lib#2', position: 0 }, { ref: 'o/r#4', position: 1 }, { ref: 'o/r#11', position: 2 }]);
   assert.deepEqual([held, closed], [[], []]);
 });
 
 test('queue: a closed entry leaves; cl:needs-human, an open pull request that closes it, a blocker outside the watched repositories, a cycle and an unwatched entry hold', () => {
-  const { start, held, closed } = resolve(['o/r#6', 'o/r#7', 'o/r#13', 'o/r#8', 'o/r#9', 'x/y#1'], read, watched, () => LABELS);
+  const { start, held, closed } = resolve(['o/r#6', 'o/r#7', 'o/r#13', 'o/r#8', 'o/r#9', 'x/y#1'], read, place, () => LABELS);
   assert.deepEqual(start, []);
   assert.deepEqual(closed, ['o/r#6']);
   assert.deepEqual(held, [
     { entry: 'o/r#7', reason: 'it has cl:needs-human' },
     { entry: 'o/r#13', reason: 'an open pull request closes it' },
-    { entry: 'o/r#8', reason: 'blocker x/y#1 is outside the watched repositories' },
+    { entry: 'o/r#8', reason: 'blocker x/y#1 is outside the watched repositories and trackers' },
     { entry: 'o/r#9', reason: 'its blockers form a cycle: o/r#9 -> o/r#10 -> o/r#9' },
     { entry: 'x/y#1', reason: 'x/y is not watched' },
   ]);
 });
 
 test('queue: a blocker closed since its issue read it starts nothing', () => {
-  assert.deepEqual(resolve(['o/r#14'], read, watched, () => LABELS), { start: [], held: [], closed: [] });
+  assert.deepEqual(resolve(['o/r#14'], read, place, () => LABELS), { start: [], held: [], closed: [] });
+});
+
+test('queue: an outside tracker\'s entry, by key or tracker path, starts its blockers first and holds as a repository\'s does; an unmapped one holds with why', () => {
+  const { start, held } = resolve(['PROJ-1', 'group/issues#3', 'ENG-4', 'nonsense'], read, place, () => LABELS);
+  assert.deepEqual(start, [{ ref: 'PROJ-2', position: 0 }]);
+  assert.deepEqual(held, [{ entry: 'group/issues#3', reason: 'it has cl:session' }, { entry: 'ENG-4', reason: 'ENG is not watched' }, { entry: 'nonsense', reason: 'not an issue as owner/repo#number or KEY-number' }]);
+  assert.deepEqual(['PROJ-12', 'MY-PROJ-12', 'group/issues#3', 'o/r'].map(entryOf), [{ tracker: 'PROJ', n: 12, key: true }, { tracker: 'MY-PROJ', n: 12, key: true }, { tracker: 'group/issues', n: 3, key: false }, null]);
 });
 
 test('queue: add puts an issue last or at a position, move reorders, remove takes it out, case aside', () => {
@@ -89,4 +100,16 @@ test('queue: queue edit under lock: an add while the watcher removes a closed en
   });
   assert.deepEqual(await added, { code: 0, out: `${JSON.stringify({ queue: ['o/r#2', 'o/r#3'] })}\n` });
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), ['o/r#2', 'o/r#3']);
+});
+
+test('queue: an outside tracker\'s key: queue add takes a key providers.issueMap maps and refuses one it does not', () => {
+  const root = mkdtempSync(join(tmpdir(), 'queue-key-'));
+  mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ providers: { issueMap: { PROJ: { issues: 'jira', repo: 'o/r' } } } }));
+  const env = { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') };
+  const run = (entry) => spawnSync(process.execPath, [WATCHER, 'queue', 'add', entry], { env, encoding: 'utf8' });
+  assert.equal(run('PROJ-12').stdout, `${JSON.stringify({ queue: ['PROJ-12'] })}\n`);
+  const refused = run('ENG-4');
+  assert.notEqual(refused.status, 0);
+  assert.match(refused.stderr, /ENG is not in providers\.issueMap/);
 });
