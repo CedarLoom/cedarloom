@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { LABELS } from '../core/config.mts';
 import { planBody } from '../watcher/plan.mts';
+import { botThreads } from '../watcher/tasks.mts';
 
 const SCRIPT = fileURLToPath(new URL('../monitor/kaizen.mts', import.meta.url));
 const WINDOW = ['--since', '2026-11-01', '--until', '2026-11-03'];
@@ -75,6 +76,7 @@ test('kaizen: the measures of a window with merged, failed and stopped tasks and
     fixedAfterRate: 0,
     revertsByAgent: {},
     revertsByModel: {},
+    addressedRate: {},
     runs: { tasks: 4, jobs: 6, tokensUnread: 1, withOwner: 1 },
     flowPoints: {},
     window: { since: '2026-11-01T00:00:00.000Z', until: '2026-11-03T00:00:00.000Z' },
@@ -106,6 +108,23 @@ test('kaizen: reverts by agent and model of the worker that built the reverted c
   const out = measures([...build(1, 'claude', 'opus'), ...build(2, 'claude', 'sonnet'), claim3, failed3, ...rest3, ...build(4, 'claude', 'opus'),
     revert(1, '2026-11-02T00:00:00.000Z'), revert(2, '2026-11-02T00:00:00.000Z'), revert(3, '2026-11-02T00:00:00.000Z')]);
   assert.deepEqual([out.reverts, out.revertsByAgent, out.revertsByModel], [3, { claude: 2, codex: 1 }, { gpt: 1, opus: 1, sonnet: 1 }]);
+});
+
+test('kaizen: addressed rate: a bot thread on a line a later commit changed within 3 lines is addressed, one elsewhere is not, grouped by bot', () => {
+  const comment = (thread, author, line, at = '2026-11-01T10:10:00Z', bot = true) => ({ author, association: 'NONE', body: 'x', at, url: 'u', thread, bot, path: 'src/a.ts', line, commit: 'c1' });
+  // From c1 to the head, lines 10 and 11 of src/a.ts change (one removed, one added before old line 11).
+  const compared = (commit) => (commit === 'c1' ? [{ path: 'src/a.ts', previousPath: null, status: 'modified', additions: 1, patch: '@@ -8,4 +8,4 @@\n a\n b\n-c\n+d\n e' }] : null);
+  const comments = [
+    comment('1', 'rabbit[bot]', 13), comment('1', 'rabbit[bot]', 13, '2026-11-01T11:00:00Z'),
+    comment('2', 'rabbit[bot]', 20), comment('3', 'qodo[bot]', 7),
+    // A person's thread counts for no bot.
+    comment('4', 'alice', 10, undefined, false),
+  ];
+  assert.deepEqual(botThreads(comments, 'h', compared), [{ bot: 'rabbit[bot]', addressed: true }, { bot: 'rabbit[bot]', addressed: false }, { bot: 'qodo[bot]', addressed: true }]);
+  const [claim1, end1, merge1] = build(1, 'claude', 'opus');
+  const [claim2, end2, merge2] = build(2, 'claude', 'opus');
+  const out = measures([claim1, end1, { ...merge1, bots: botThreads(comments, 'h', compared) }, claim2, end2, { ...merge2, bots: [{ bot: 'qodo[bot]', addressed: false }] }]);
+  assert.deepEqual(out.addressedRate, { 'qodo[bot]': { threads: 2, addressed: 1, rate: 0.5 }, 'rabbit[bot]': { threads: 2, addressed: 1, rate: 0.5 } });
 });
 
 test('kaizen: reverted task is no first try, though one worker built it with no round', () => {
@@ -172,6 +191,7 @@ test('kaizen: an empty window prints zeros, no null', () => {
     fixedAfterRate: 0,
     revertsByAgent: {},
     revertsByModel: {},
+    addressedRate: {},
     runs: { tasks: 0, jobs: 0, tokensUnread: 0, withOwner: 0 },
     flowPoints: {},
     window: { since: '2026-11-01T00:00:00.000Z', until: '2026-11-03T00:00:00.000Z' },

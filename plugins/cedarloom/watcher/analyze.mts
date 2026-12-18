@@ -41,6 +41,13 @@ export function skipped(causes: Cause[], open: OpenIssue[]): Map<string, string>
 }
 
 const cut = (text: string) => (text.length > MAX_DATA ? `${text.slice(0, MAX_DATA)}\n(Cut at ${MAX_DATA} characters.)` : text);
+// Without addressedRate, whose keys are review bot logins (including private repositories) outside privateNames.
+function withoutBots(measures: string): string {
+  const data = JSON.parse(measures) as Record<string, unknown>;
+  if (!Object.hasOwn(data, 'addressedRate')) return measures;
+  const { addressedRate: _, ...rest } = data;
+  return JSON.stringify(rest, null, 2);
+}
 
 // The run's brief. list: mishap.mts list --json, with the skipped causes left out; files: each cause file of list; measures and rows:
 // kaizen.mts of the last 7 days, without and with --rows. Each goes in as fenced data.
@@ -69,7 +76,7 @@ export function analyzeBrief({ list, files, measures, rows }: { list: string; fi
     ...files.flatMap((f) => [`### ${f.slug}`, '', fenced(cut(f.text)), '']),
     '## Measures of the last 7 days (`kaizen.mts`)',
     '',
-    fenced(cut(measures)),
+    fenced(cut(withoutBots(measures))),
     '',
     '## Jobs of the last 7 days (`kaizen.mts --rows`)',
     '',

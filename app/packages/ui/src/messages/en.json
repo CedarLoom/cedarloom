@@ -531,6 +531,9 @@
           "findings": ["Findings"],
           "size": ["Size"],
           "head": ["Head"],
+          "bot": ["Review bot"],
+          "threads": ["Threads"],
+          "addressed": ["Addressed"],
           "other": [["column"]]
         }
       ]
@@ -1028,6 +1031,7 @@
           "reverts": ["Revert rate per day"],
           "reverts_weekly": ["Revert rate per week"],
           "days": ["Days with activity"],
+          "bots": ["Review bot threads a later commit addressed"],
           "other": [["section"]]
         }
       ]

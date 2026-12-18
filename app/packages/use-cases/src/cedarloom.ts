@@ -780,6 +780,7 @@ export const flow = async (exec: Exec, window: MeasureWindow, scope: RepoScope):
       ownerTouchesPerMerge: merged(ownerTouchesPerMerge),
       fixedAfterRate: merged(fixedAfterRate),
       heldByReason,
+      bots: Object.entries(total.value.addressedRate).map(([bot, { threads, rate }]) => ({ bot, threads, rate })),
       days,
       ...(waits === undefined ? {} : { waits }),
       repos,
