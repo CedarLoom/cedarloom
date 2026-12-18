@@ -99,8 +99,8 @@ if (cmd === 'sessions') {
 }
 if (cmd === 'new') {
   fs.writeFileSync(${JSON.stringify(join(root, 'new-tried'))}, '1');
-  if (process.env.FAKE_NO_H100 && args.includes('H100')) {
-    process.stderr.write('No H100 available\\n');
+  if (process.env.FAKE_NO_A100 && args.includes('A100')) {
+    process.stderr.write('No A100 available\\n');
     process.exit(1);
   }
   if (process.env.FAKE_NEW_FAIL) {
@@ -462,11 +462,11 @@ test('colab session: ZERO GitHub tokens ever enter the Colab VM (Steps 1, 2, and
   }
 });
 
-test('colab session: H100 fallback to A100, failed agent downloads logs/result, failed teardown exposed in status, orphan blocks second GPU, and exclusive named-session ownership', async () => {
+test('colab session: A100 fallback to H100, failed agent downloads logs/result, failed teardown exposed in status, orphan blocks second GPU, and exclusive named-session ownership', async () => {
   const { server, api } = await startMockGitHubApp();
 
-  // Case 1: H100 -> A100 fallback; agent fails -> downloads logs & result.json AND status reports failed (not done).
-  const s1 = setupEnv({ extraEnv: { FAKE_NO_H100: '1', FAKE_AGENT_FAIL: '1' } });
+  // Case 1: A100 -> H100 fallback; agent fails -> downloads logs & result.json AND status reports failed (not done).
+  const s1 = setupEnv({ extraEnv: { FAKE_NO_A100: '1', FAKE_AGENT_FAIL: '1' } });
   const jobId1 = '22222222-2222-4222-8222-222222222222';
   const jobDir1 = join(s1.stateHome, 'cedarloom', 'session', 'colab', jobId1);
   mkdirSync(jobDir1, { recursive: true, mode: 0o700 });
@@ -483,8 +483,8 @@ test('colab session: H100 fallback to A100, failed agent downloads logs/result, 
     const list1 = s1.calls();
     const news1 = list1.filter((c) => c.cmd === 'new');
     assert.equal(news1.length, 2);
-    assert.ok(news1[0].args.includes('H100'));
-    assert.ok(news1[1].args.includes('A100'));
+    assert.ok(news1[0].args.includes('A100'));
+    assert.ok(news1[1].args.includes('H100'));
     assert.ok(list1.some((c) => c.cmd === 'stop' && c.session === 'cedarloom-job-fail'));
     assert.equal(existsSync(join(jobDir1, 'run.log')), true);
     assert.equal(existsSync(join(jobDir1, 'vllm.log')), true);
@@ -518,8 +518,8 @@ test('colab session: H100 fallback to A100, failed agent downloads logs/result, 
     rmSync(sTd.root, { recursive: true, force: true });
   }
 
-  // Case 3: H100 start fails AND sessions list changed -> refuses to try A100.
-  const s2 = setupEnv({ extraEnv: { FAKE_NO_H100: '1', FAKE_HELD_AFTER: '1' } });
+  // Case 3: A100 start fails AND sessions list changed -> refuses to try H100.
+  const s2 = setupEnv({ extraEnv: { FAKE_NO_A100: '1', FAKE_HELD_AFTER: '1' } });
   const jobId2 = '33333333-3333-4333-8333-333333333333';
   const jobDir2 = join(s2.stateHome, 'cedarloom', 'session', 'colab', jobId2);
   mkdirSync(jobDir2, { recursive: true, mode: 0o700 });
