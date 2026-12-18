@@ -151,6 +151,7 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', resu
 writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'busy', sessionProvider: providerScript, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() }]));
 
 const { cycle, gateCommand } = await import('../watcher/cedarloom.mts');
+const { writeJobs } = await import('../watcher/common.mts');
 const { merge } = await import('../watcher/poll.mts');
 const { appendEvent, readJournal, reduceRun, runDir } = await import('../core/journal.mts');
 const { FLOW } = await import('../core/flow.mts');
@@ -444,6 +445,38 @@ test('watcher merge: gate approve head: approve on the open owner gate appends g
   } finally {
     git(origin, 'update-ref', 'refs/heads/feat/7-x', head);
     writeFileSync(jobsFile, before);
+    rmSync(runDir('boxed-10.gate'), { recursive: true, force: true });
+  }
+});
+
+test('watcher merge: gate approval after an unsandboxed job is cleaned: a worker without a sandbox that left jobs.json after the build job started voids an approval, one that left before it does not', () => {
+  holdsMain();
+  const head = tip('feat/7-x'), jobsFile = join(dir, 'jobs.json'), record = join(dir, 'unsandboxed.json'), before = readFileSync(jobsFile, 'utf8');
+  const held = { files: A_TXT, grade: { body: risk(...ONE_WAY) } }, labels = [{ name: 'cl:needs-human' }];
+  const listed = JSON.parse(before).map((j) => ({ ...j, sandbox: 'srt' }));
+  const boxed = { job: 'boxed-10', sessionProvider: providerScript, repo: 'o/a', pr: 10, branch: 'feat/7-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true, sandbox: 'srt', role: { build: { candidates: [] }, risk: 'routine' } };
+  // A worker of another task ran without a sandbox after #10's build job started, listed until the cleanup drops its record.
+  writeFileSync(jobsFile, JSON.stringify([...listed, boxed, { ...boxed, job: 'loose-11', pr: 11, branch: 'feat/8-x', sandbox: 'none' }]));
+  const poll = () => {
+    const m = memory();
+    m.green.set('o/a#10', { head, since: 0 });
+    return gate([10], { ...held, labels, m }).lines.filter((l) => l.startsWith('o/a#10: '));
+  };
+  try {
+    gate([10], held);
+    writeJobs([...listed, boxed]);
+    // The approval it could have written into the gate run, as `cedarloom gate approve` writes it.
+    appendEvent('boxed-10.gate', { event: 'gate.resolved', gateId: `owner-${head}`, decision: 'approved', actor: 'owner', authenticated: true, headSha: head });
+    assert.deepEqual(JSON.parse(readFileSync(record, 'utf8')).job, 'loose-11');
+    const voided = poll();
+    assert.ok(voided.some((l) => l.startsWith('o/a#10: skip: ')) && !voided.some((l) => l.startsWith('o/a#10: merged ')), voided.join('\n'));
+    // One that left jobs.json before the build job started could not have written its gate run.
+    writeFileSync(record, JSON.stringify({ job: 'loose-11', until: '2026-12-08T09:00:00.000Z' }));
+    const merged = poll();
+    assert.ok(merged.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith(`; the owner approved its gate at ${head} past merge grade high (merge risk lines high)`)), merged.join('\n'));
+  } finally {
+    writeFileSync(jobsFile, before);
+    rmSync(record, { force: true });
     rmSync(runDir('boxed-10.gate'), { recursive: true, force: true });
   }
 });

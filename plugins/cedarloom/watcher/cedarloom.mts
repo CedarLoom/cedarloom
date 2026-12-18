@@ -1682,7 +1682,7 @@ export function gateCommand(args: string[]) {
   const run = built ? reduceRun(gateRun(built.job), readJournal(gateRun(built.job)).events) : null;
   const owners = Object.values(run?.gates ?? {}).filter((g) => g.kind === 'owner' && g.status === 'open');
   if (!built?.pr || !run || !owners.length) throw new Error(`${target}: no open owner gate`);
-  const outside = unsandboxed(jobs);
+  const outside = unsandboxed(jobs, built.started);
   if (outside) throw new Error(`${target}: ${outside}, so its run journal is not yours alone: merge it yourself`);
   const pr = repositoryOf(repo).pullRequest(repo, built.pr);
   if (pr.state !== 'OPEN') throw new Error(`${target}: pull request #${built.pr} is ${pr.state.toLowerCase()}`);
