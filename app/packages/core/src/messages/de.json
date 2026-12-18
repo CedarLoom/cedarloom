@@ -516,6 +516,8 @@
       ["supported"],
       "."
     ],
+    "trigger.refused": ["cedarloom triggers wurde für ", ["name"], " nicht ausgeführt: ", ["reason"]],
+    "trigger.unknown": ["Kein Flow-Auslöser mit dem Namen ", ["name"], " ist konfiguriert."],
     "undo.backup-changed": [
       "Die Sicherung von ",
       ["path"],

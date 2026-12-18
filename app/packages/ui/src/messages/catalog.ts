@@ -13,13 +13,9 @@ export const MESSAGE_IDS = [
   'ui.agents.add-agent',
   'ui.agents.agent',
   'ui.agents.command-reviewer',
-  'ui.agents.day',
-  'ui.agents.day-group',
   'ui.agents.effort',
-  'ui.agents.enabled',
   'ui.agents.intro',
   'ui.agents.layer',
-  'ui.agents.merges',
   'ui.agents.model',
   'ui.agents.move-down',
   'ui.agents.move-up',
@@ -27,12 +23,8 @@ export const MESSAGE_IDS = [
   'ui.agents.remove-agent',
   'ui.agents.reset',
   'ui.agents.role-saved',
-  'ui.agents.schedule-saved',
-  'ui.agents.schedules-off',
   'ui.agents.scopes',
   'ui.agents.section',
-  'ui.agents.state',
-  'ui.agents.time',
   'ui.agents.verifier',
   'ui.artifacts.download',
   'ui.artifacts.open',
@@ -574,13 +566,9 @@ export interface MessagePlaceholders {
   'ui.agents.add-agent': never;
   'ui.agents.agent': never;
   'ui.agents.command-reviewer': never;
-  'ui.agents.day': never;
-  'ui.agents.day-group': 'group';
   'ui.agents.effort': never;
-  'ui.agents.enabled': never;
   'ui.agents.intro': never;
   'ui.agents.layer': 'layer';
-  'ui.agents.merges': 'count';
   'ui.agents.model': never;
   'ui.agents.move-down': never;
   'ui.agents.move-up': never;
@@ -588,12 +576,8 @@ export interface MessagePlaceholders {
   'ui.agents.remove-agent': never;
   'ui.agents.reset': never;
   'ui.agents.role-saved': 'role' | 'scope';
-  'ui.agents.schedule-saved': 'run' | 'scope';
-  'ui.agents.schedules-off': never;
   'ui.agents.scopes': never;
-  'ui.agents.section': 'section';
-  'ui.agents.state': 'state';
-  'ui.agents.time': never;
+  'ui.agents.section': never;
   'ui.agents.verifier': never;
   'ui.artifacts.download': 'name';
   'ui.artifacts.open': never;

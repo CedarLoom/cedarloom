@@ -8,17 +8,11 @@
     "ui.agents.add-agent": ["Agent hinzufügen"],
     "ui.agents.agent": ["Agent"],
     "ui.agents.command-reviewer": ["Befehls-Prüfer (schreibgeschützt)"],
-    "ui.agents.day": ["Tag"],
-    "ui.agents.day-group": [
-      ["group", "select", { "weekly": ["Wöchentlich"], "biweekly": ["Alle 2 Wochen"], "other": ["Monatlich"] }]
-    ],
     "ui.agents.effort": ["Aufwand"],
-    "ui.agents.enabled": ["Aktiviert"],
     "ui.agents.intro": [
-      "Bearbeiten Sie für jede Modellrolle die Agenten, Reihenfolge, Modelle und den Aufwand sowie für jeden geplanten Lauf Zustand und Zeitplan. Änderungen schreiben über cedarloom config set in die gewählte Konfigurationsebene."
+      "Bearbeiten Sie für jede Modellrolle die Agenten, Reihenfolge, Modelle und den Aufwand. Änderungen schreiben über cedarloom config set in die gewählte Konfigurationsebene."
     ],
     "ui.agents.layer": ["Gesetzt durch ", ["layer"]],
-    "ui.agents.merges": ["Merge-Auslöser: alle ", ["count"], " Merges"],
     "ui.agents.model": ["Modell"],
     "ui.agents.move-down": ["Nach unten"],
     "ui.agents.move-up": ["Nach oben"],
@@ -26,12 +20,8 @@
     "ui.agents.remove-agent": ["Entfernen"],
     "ui.agents.reset": ["Zurücksetzen"],
     "ui.agents.role-saved": [["role"], " in der ", ["scope"], "-Konfiguration gespeichert."],
-    "ui.agents.schedule-saved": [["run"], " in der ", ["scope"], "-Konfiguration gespeichert."],
-    "ui.agents.schedules-off": ["Geplante Läufe sind global ausgeschaltet (schedules.enabled ist false)."],
     "ui.agents.scopes": ["Konfigurationsebene für Änderungen"],
-    "ui.agents.section": [["section", "select", { "roles": ["Modellrollen"], "other": ["Geplante Läufe"] }]],
-    "ui.agents.state": [["state", "select", { "on": ["An"], "other": ["Aus"] }]],
-    "ui.agents.time": ["Uhrzeit"],
+    "ui.agents.section": ["Modellrollen"],
     "ui.agents.verifier": ["Aus der Build-Rolle abgeleitet; zum Ändern Build bearbeiten."],
     "ui.artifacts.download": [["name"], " herunterladen"],
     "ui.artifacts.open": ["Öffnen"],

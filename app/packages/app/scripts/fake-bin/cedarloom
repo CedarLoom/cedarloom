@@ -66,7 +66,9 @@ const answers = {
   // (wontfix without one), whatever the id.
   'proposals file': () =>
     JSON.stringify({ id: args[2], repo: 'acme/site', issue: 90, url: 'https://github.com/acme/site/issues/90' }),
-  'proposals dismiss': () => JSON.stringify({ id: args[2], status: 'dismissed', type: args[3] === '--type' ? args[4] : 'wontfix' }),
+  'proposals dismiss': () =>
+    JSON.stringify({ id: args[2], status: 'dismissed', type: args[3] === '--type' ? args[4] : 'wontfix' }),
+  'triggers list --json': () => recorded('triggers-list.json'),
 };
 // run show <runId> --json: the recorded run under the id asked for.
 const runShow = () => {
@@ -127,6 +129,24 @@ const isConfigSet =
   args[0] === 'config' &&
   args[1] === 'set' &&
   ((args[2] === '--scope' && args.length === 6) || args.length === 4);
+// triggers enable|disable <name> --scope <scope> --json and test|run <name> --json.
+const isTriggerToggle =
+  args.length === 6 &&
+  args[0] === 'triggers' &&
+  (args[1] === 'enable' || args[1] === 'disable') &&
+  args[3] === '--scope' &&
+  args[5] === '--json';
+const triggerToggle = () => {
+  const enable = args[1] === 'enable';
+  return JSON.stringify({ name: args[2], scope: args[4], enabled: enable, effective: enable });
+};
+const isTriggerCheck =
+  args.length === 4 && args[0] === 'triggers' && (args[1] === 'test' || args[1] === 'run') && args[3] === '--json';
+const triggerCheck = () => {
+  const doc = JSON.parse(recorded(`triggers-${args[1]}.json`));
+  doc.name = args[2];
+  return JSON.stringify(doc);
+};
 // gate approve|reject <owner/repo#n> --head <sha> --json: resolved at that head, whatever the task.
 const isGate =
   args.length === 6 &&
@@ -148,6 +168,8 @@ const answer =
   answers[args.join(' ')] ??
   (isAnswer ? () => `${args[1]}: answered ${args[2]} (option ${args[2]})\n` : undefined) ??
   (isGate ? gate : undefined) ??
+  (isTriggerToggle ? triggerToggle : undefined) ??
+  (isTriggerCheck ? triggerCheck : undefined) ??
   (isConfigSet ? configSet : undefined) ??
   (isExtRun ? extRun : undefined) ??
   (isExtSet ? () => `cswap: ${args[3]} set\n` : undefined) ??

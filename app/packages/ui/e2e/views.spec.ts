@@ -3574,11 +3574,6 @@ const agents = {
     },
   ],
   verifier: { agent: 'codex', model: 'gpt-6', effort: 'xhigh' },
-  schedulesEnabled: true,
-  automations: [
-    { run: 'maintain', enabled: true, on: true, timeOn: true, time: 'Mon 04:00', merges: null },
-    { run: 'backlog', enabled: false, on: false, timeOn: false, time: 'Thu 04:00', merges: 40 },
-  ],
 };
 
 const agentsAfterRole = {
@@ -3598,22 +3593,13 @@ const agentsAfterRole = {
   ],
 };
 
-const agentsAfterSchedule = {
-  ...agentsAfterRole,
-  automations: [
-    { run: 'maintain', enabled: false, on: false, timeOn: true, time: '2w Wed 06:30', merges: null },
-    agents.automations[1],
-  ],
-};
-
-test('the view of agents edits model roles and scheduled runs in the picked config layer', async ({ page }) => {
+test('the view of agents edits model roles in the picked config layer', async ({ page }) => {
   const sent: [string, unknown][] = [];
   await changesWith(
     page,
     {
       'GET /api/agents': () => [200, agents],
       'POST /api/agents/role': () => [200, agentsAfterRole],
-      'POST /api/agents/schedule': () => [200, agentsAfterSchedule],
     },
     '/agents',
   );
@@ -3630,13 +3616,6 @@ test('the view of agents edits model roles and scheduled runs in the picked conf
   await light.getByRole('button', { name: 'Move up 2' }).click();
   await light.getByRole('button', { name: 'Save' }).click();
   await expect(light.getByRole('status')).toHaveText('Saved light in the local config.');
-
-  const maintain = page.getByRole('group', { name: 'maintain' });
-  await maintain.getByRole('switch', { name: 'Enabled' }).click();
-  await maintain.getByLabel('Day').selectOption('2w Wed');
-  await maintain.getByLabel('Time').fill('06:30');
-  await maintain.getByRole('button', { name: 'Save' }).click();
-  await expect(maintain.getByRole('status')).toHaveText('Saved maintain in the local config.');
   expect(sent).toEqual([
     [
       '/api/agents/role',
@@ -3650,7 +3629,6 @@ test('the view of agents edits model roles and scheduled runs in the picked conf
         ],
       },
     ],
-    ['/api/agents/schedule', { run: 'maintain', scope: 'local', enabled: false, at: '2w Wed 06:30' }],
   ]);
 });
 
