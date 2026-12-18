@@ -384,8 +384,8 @@ describe('the watcher routes', () => {
     expect(await send('GET', '/api/config')).toEqual([200, { rows: [row] }]);
   });
 
-  it("answers GET /api/thresholds with Home's thresholds of config show, the default of each it does not print", async () => {
-    const shown = { models: {}, app: { stalePollMinutes: 30, usageNearPoints: 8 } };
+  it("answers GET /api/thresholds with Home's thresholds as config show prints them under app", async () => {
+    const shown = { models: {}, app: { stalePollMinutes: 30, failedTaskHours: 24, usageNearPoints: 8 } };
     const { send } = await served({ 'cedarloom config show --json': JSON.stringify(shown) });
     expect(await send('GET', '/api/thresholds')).toEqual([
       200,

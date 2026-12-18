@@ -42,6 +42,7 @@
     "worktreesBesideClone": "default",
     "scheduleHours": "default",
     "sessionHours": "default",
+    "app": "default",
     "watch": "user",
     "notify": "default",
     "containerEngine": "user",
@@ -311,6 +312,7 @@
   "worktreesBesideClone": false,
   "scheduleHours": 8,
   "sessionHours": 2,
+  "app": { "stalePollMinutes": 10, "failedTaskHours": 24, "usageNearPoints": 5 },
   "resumeOnReply": true,
   "readyIssues": {
     "enabled": true,
