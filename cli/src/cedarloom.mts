@@ -1191,7 +1191,10 @@ type AccountsDoc = { agents: { agent: string; provider: string; state: 'read' | 
 function accountsCommand(json: boolean) {
   const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'accounts-report.mts')]);
   if (out.status !== 0) throw new Error(out.stderr || 'the accounts report failed');
-  if (json) return process.stdout.write(out.stdout);
+  if (json) {
+    process.stdout.write(out.stdout);
+    return;
+  }
   const { agents } = JSON.parse(out.stdout) as AccountsDoc;
   const time = (iso: string | null | undefined) => (iso ? `${iso.slice(0, 16).replace('T', ' ')}Z` : '-');
   const use = (w: UsageWindow | null) => (w ? `${Math.round(w.pct)}%` : '-');
