@@ -43,6 +43,7 @@ import { withLock } from '../core/lock.mts';
 import { claimRun, gateRun, isTakeRun, takeMoved, unsandboxed } from './run-journal.mts';
 import { CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserProviders, type Status, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson } from './common.mts';
 import { capabilitiesOf, ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, markStopped, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, SERVER_ERROR, spent, startAll, timesOf } from './starts.mts';
+import { agentPost } from './thread.mjs';
 import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, late, limitEnd, openAfter5xx, prOf, retryOnce, setAside, settle, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
 import { endRed, markRed } from './red.mts';
 import { emptyColabPool, reapIdleColabSession, syncColabPool } from './colab-routing.mts';
@@ -703,6 +704,30 @@ export function cycle(memory: Memory) {
           const head = hookFreeGit(job.worktree)('rev-parse', 'HEAD').trim();
           if (COMMIT.test(head)) job.left = [head];
         } catch (e) { log(`${job.repo}: red fix worker ${job.job} head not read: ${message(e)}`, 'warn'); }
+      }
+      // A flow run's step worker stopped past its usage cap waits for the owner, as a capped build's pull request does, and holds its run:
+      // its end is recorded as capped, and its issue gets needs-human and the command that raises its cap. Once the owner's cap of its task
+      // is set after that stop (`cedarloom cap`), needs-human goes and it continues in the run's worktree as a worker at its usage limit
+      // does (continueLimited).
+      if (job.flow && job.capped !== undefined && !job.stopped && !job.cancelled && job.issue !== undefined) {
+        running.add(live(job));
+        const stop = job.waited?.findLast((w) => w.cause === 'owner')?.from;
+        if (stop === undefined) {
+          ownerLabel(job.repo, job.issue, `${what} ${job.job} of flow run ${job.flow.run} stopped after ${limitOf(job)}`, job.capped.metric);
+          trackerOf(job.repo).comment(job.repo, job.issue, agentPost(`The CedarLoom worker of step \`${job.flow.step}\` of flow run ${job.flow.run} on this issue ran out of time (${limitOf(job)}) and was stopped, so its run waits for you. To go on with a higher cap or none: \`cedarloom cap ${job.repo}#${job.issue} ${job.capped.metric === 'tokens' ? '<tokens|x2|unlimited>' : '<x2|unlimited>'}\`.`));
+          ended(job, outcomeOf(job, s), s);
+          wait(job, 'owner', now);
+          writeJobs(jobs);
+          log(`${job.repo}#${job.issue}: ${what} ${job.job} of flow run ${job.flow.run} stopped after ${limitOf(job)}, labelled ${labelsOf(job.repo).needsHuman}`);
+        } else if (owner !== null && Date.parse(owner.at) > Date.parse(stop)) {
+          ownerLift(job.repo, job.issue);
+          for (const k of ['outOfTime', 'capped', 'hours', 'stalled'] as const) delete job[k];
+          job.limited = true;
+          wait(job, 'limit', now);
+          writeJobs(jobs);
+          log(`${job.repo}#${job.issue}: ${what} ${job.job} of flow run ${job.flow.run} continues under its new cap, ${labelsOf(job.repo).needsHuman} off`);
+        }
+        continue;
       }
       if (job.flow) {
         // Nobody answers a flow run's step: one that waits is stopped. Its end goes to its flow run, then its ended event with its usage to

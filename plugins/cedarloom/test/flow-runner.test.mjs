@@ -41,7 +41,8 @@ else out('[]');
 `, { mode: 0o755 });
 const gh = (ctl) => { writeFileSync(join(root, 'gh.json'), JSON.stringify(ctl)); writeFileSync(join(root, 'gh.log'), ''); };
 process.env.PATH = `${ghBin}${delimiter}${process.env.PATH}`;
-// A session provider that starts worker job-<n> in the worktree its caller names, keeping its brief as brief-<job>, logging each start and stop, and refuses one in a worktree that
+// A session provider that starts worker job-<n> in the worktree its caller names, keeping its brief as brief-<job>, or continues a
+// worker as job-<n> in its worktree, logging each start, continue and stop, and refuses one in a worktree that
 // another job's folder names until that job's cleanup, as the built-in providers do; a worker's status is the file status-<job>.json,
 // else running.
 const calls = join(root, 'provider.log');
@@ -60,6 +61,12 @@ if (args[0] === 'start') {
   writeFileSync(file(job), at('--worktree'));
   copyFileSync(at('--brief-file'), file('brief-' + job));
   console.log(JSON.stringify({ job, worktree: at('--worktree') }));
+} else if (args[0] === 'continue') {
+  appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');
+  const job = 'job-' + readFileSync(${JSON.stringify(calls)}, 'utf8').split('\\n').filter(Boolean).length, tree = readFileSync(file(args[1]), 'utf8');
+  writeFileSync(holder(tree), job);
+  writeFileSync(file(job), tree);
+  console.log(JSON.stringify({ job, worktree: tree }));
 } else if (args[0] === 'cleanup') {
   rmSync(holder(readFileSync(file(args[1]), 'utf8')), { force: true });
   console.log(JSON.stringify({ removed: true }));
@@ -324,6 +331,53 @@ test('flow runner step brief: an agent step\'s brief holds the config facts, the
   const look = stateOf(other).steps.find((s) => s.step === 'look');
   assert.deepEqual([look.transition, look.reason, jobs().some((j) => j.flow?.run === other)], ['fail', "its worker did not start: its issue's body is not by a trusted author", false]);
   gh({});
+});
+
+test('flow runner step limit: a step worker at its usage limit continues in the run\'s worktree, and its continue\'s end moves the run on', async () => {
+  const runId = startFlowRun(start('agent-build'));
+  await advanceFlowRun(runId);
+  poll();
+  const first = jobs().find((j) => j.flow?.run === runId);
+  // The limit's reset passed: the continue starts on the same poll.
+  status(first.job, { status: 'failed', result: null, limit: { agent: 'claude', resetsAt: '2026-01-01T00:00:00Z' } });
+  poll();
+  const next = jobs().find((j) => j.flow?.run === runId && j.job !== first.job);
+  assert.deepEqual([next.flow.step, next.first, next.worktree, stateOf(runId).steps.find((s) => s.step === 'build').status], ['build', first.job, first.worktree, 'running']);
+  status(next.job, { status: 'done', result: { summary: 'built', reason: null } });
+  poll();
+  assert.equal(stateOf(runId).steps.find((s) => s.step === 'build').transition, 'ok');
+  const ends = readFileSync(join(watcher, 'tasks.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.event === 'ended' && [first.job, next.job].includes(e.job));
+  assert.deepEqual(ends.map((e) => [e.job, e.outcome]), [[first.job, 'limit'], [next.job, null]]);
+  // A step worker past the owner's cap of its task stops, its run waits and its issue goes to the owner; a cap set after that stop
+  // continues it.
+  const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8'), caps = join(watcher, 'caps.json');
+  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), caps: { minutes: true } }));
+  try {
+    const run = startFlowRun(start('agent-build'));
+    await advanceFlowRun(run);
+    poll();
+    const job = jobs().find((j) => j.flow?.run === run);
+    writeFileSync(caps, JSON.stringify({ 'o/r#1': { at: new Date(Date.now() - 60_000).toISOString(), minutes: 1 } }));
+    writeFileSync(join(watcher, 'jobs.json'), JSON.stringify(jobs().map((j) => (j.job === job.job ? { ...j, started: new Date(Date.now() - 5 * 60_000).toISOString() } : j))));
+    gh({});
+    poll();
+    poll();
+    const log = readFileSync(join(root, 'gh.log'), 'utf8');
+    assert.deepEqual([readFileSync(calls, 'utf8').includes(`stop ${job.job}`), stateOf(run).steps.find((s) => s.step === 'build').status], [true, 'running']);
+    assert.equal(log.split('\n').filter((l) => l.startsWith('issue comment 1 -R o/r')).length, 1);
+    assert.match(log, /repos\/o\/r\/issues\/1\/labels -f labels\[\]=cl:needs-human/);
+    writeFileSync(caps, JSON.stringify({ 'o/r#1': { at: new Date().toISOString(), unlimited: true } }));
+    poll();
+    const next = jobs().find((j) => j.flow?.run === run && j.job !== job.job);
+    assert.deepEqual([next.first, next.worktree, next.capped], [job.job, job.worktree, undefined]);
+    assert.match(readFileSync(join(root, 'gh.log'), 'utf8'), /DELETE repos\/o\/r\/issues\/1\/labels\/cl%3Aneeds-human/);
+    status(next.job, { status: 'done', result: { summary: 'built', reason: null } });
+    poll();
+    assert.equal(stateOf(run).steps.find((s) => s.step === 'build').transition, 'ok');
+  } finally {
+    writeFileSync(config, before);
+    rmSync(caps, { force: true });
+  }
 });
 
 test('flow runner agent read-only: a read-only agent step whose worker changed the worktree ends with transition fail, naming the change', async () => {
