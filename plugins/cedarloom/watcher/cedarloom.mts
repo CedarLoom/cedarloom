@@ -41,7 +41,7 @@ import { BYPASS, capDefault, defaultComment, capStopped, labelComment, NO_TRY, O
 import { acquireClaim, activeClaims, appendEvent, checkSummary, effectiveClaimKeys, isStage, listRuns, readJournal, reduceRun, releaseClaim, runsRoot, type RunState } from '../core/journal.mts';
 import { withLock } from '../core/lock.mts';
 import { claimRun, gateRun, isTakeRun, takeMoved, unsandboxed } from './run-journal.mts';
-import { CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, mappedOf, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserConfig, type Status, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson } from './common.mts';
+import { CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, isClone, rememberAll, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, mappedOf, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserConfig, type Status, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson } from './common.mts';
 import { capabilitiesOf, ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, markStopped, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, SERVER_ERROR, spent, startAll, timesOf } from './starts.mts';
 import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, late, limitEnd, openAfter5xx, prOf, retryOnce, setAside, settle, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
 import { endRed, markRed } from './red.mts';
@@ -718,11 +718,13 @@ export function cycle(memory: Memory) {
         } catch (e) { log(`${job.repo}: red fix worker ${job.job} head not read: ${message(e)}`, 'warn'); }
       }
       if (job.flow) {
-        // Nobody answers a flow run's step: one that waits is stopped. Its end goes to its flow run alone: no pull request, label or follow-up.
+        // Nobody answers a flow run's step: one that waits is stopped. Its end goes to its flow run, then its ended event with its usage to
+        // tasks.jsonl: no pull request, label or follow-up.
         if (s.status === 'needs-you') { try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`, 'warn'); } }
         const end = s.status === 'needs-you' ? { ...s, status: 'stopped' as const, reason: "stopped by the watcher: nobody answers a flow run's step" } : s;
         try {
           const line = flowStepEnded(job as Job & { flow: NonNullable<Job['flow']> }, end, { ended: flowEnded });
+          ended(job, end.status === 'done' && !job.stopped && !end.result?.question ? null : outcomeOf(job, end), end);
           job.handled = true;
           writeJobs(jobs);
           log(`${job.repo}: ${what} ${job.job} ${end.status}: ${line}`);
@@ -2093,20 +2095,15 @@ function sensitive(input: string): string[] {
 }
 
 // The clone the watcher works in for each repository of the JSON list input (cloneDir, by its watch entry's path, case aside), and
-// whether the watcher would work there: the folder is the top folder of a Git working tree whose origin names the repository, as
-// cloneOf checks it, read by hook-free git. Any error or refusal gives false for that repository alone. It makes no clone and reads
-// no GitHub.
+// whether the watcher would work there (isClone). It makes no clone and reads no GitHub.
 function clones(input: string): Record<string, { clone: string; cloned: boolean }> {
   const repos = JSON.parse(input) as unknown;
   if (!Array.isArray(repos) || !repos.every((r): r is string => typeof r === 'string')) throw new Error('clones: input is a JSON list of owner/repo');
   const entries = watchEntries(loader([]).watch);
+  rememberAll(repos);
   return Object.fromEntries(repos.map((repo) => {
     const path = entries.get(repo.toLowerCase())?.[1];
-    const clone = cloneDir(repo, path);
-    let cloned = false;
-    // realpathSync.native: git names the folder in its case on disk, which a configured path may not use.
-    try { cloned = cloneOf(repo, path, false) !== undefined && realpathSync.native(hookFreeGit(clone)('rev-parse', '--show-toplevel').trim()) === realpathSync.native(clone); } catch { /* no folder, no working tree, another origin, or a config hook-free git refuses */ }
-    return [repo, { clone, cloned }];
+    return [repo, { clone: cloneDir(repo, path), cloned: isClone(repo, path) }];
   }));
 }
 

@@ -2,7 +2,7 @@
 // processes, the providers of each repository, owner labels and the read of a repository's default branch and config.
 import { type RunState, type Stage } from '../core/journal.mts';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -67,8 +67,9 @@ import { processCwds } from './resources.mts';
 // generated files it regenerates and the count comment its push posts (startRegenerate); it runs no agent. cancelled: ended by
 // `cedarloom cancel` alone (distinct from `cedarloom stop`, and preserved across concurrent poll writes of jobs.json). moved: the head
 // a review follow-up's pull request moved to, which stopped it (stopped set too). flow: the flow run, agent step and occurrence of that
-// step the job runs (flow-runner.mts queueFlowSteps), in the run's worktree; it records no run of its own and its end opens no pull request.
-export type Job = { job: string; sessionProvider: string; colabSession?: string; sandbox?: string; repo: string; queued?: true; tracker?: string; key?: true; pr?: number; alerts?: string[]; red?: string; left?: string[]; followUp?: boolean; conflict?: boolean; review?: true; begun?: string; issue?: number; closesIssue?: true; files?: string[]; agent?: Agent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; session?: SessionLink; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run | 'analyze'; branch: string; started: string; count?: string; counted?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; moved?: string; cancelled?: true; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; prTried?: true; continued?: true; head?: string; requested?: true; version?: string; waitedOut?: true; paused?: true; hours?: number; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string; stage?: Stage; flow?: { run: string; step: string; occurrence: number; branchPath?: string[]; target?: number } };
+// step the job runs (flow-runner.mts queueFlowSteps), in the run's worktree, with the kind of its ended event (none in a job an earlier
+// watcher started: build); it records no run of its own and its end opens no pull request.
+export type Job = { job: string; sessionProvider: string; colabSession?: string; sandbox?: string; repo: string; queued?: true; tracker?: string; key?: true; pr?: number; alerts?: string[]; red?: string; left?: string[]; followUp?: boolean; conflict?: boolean; review?: true; begun?: string; issue?: number; closesIssue?: true; files?: string[]; agent?: Agent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; session?: SessionLink; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run | 'analyze'; branch: string; started: string; count?: string; counted?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; moved?: string; cancelled?: true; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; prTried?: true; continued?: true; head?: string; requested?: true; version?: string; waitedOut?: true; paused?: true; hours?: number; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string; stage?: Stage; flow?: { run: string; step: string; occurrence: number; branchPath?: string[]; target?: number; kind?: 'build' | 'review' | 'follow-up' } };
 // limit: the run stopped at its agent's usage limit, with the reset its output named; refused: the agent refused the worker's work, a
 // failed status that ends as a refused start (docs/providers/session.md#command).
 export type Limit = { agent: Agent; resetsAt: string | null };
@@ -190,6 +191,14 @@ export function namesOf(repo: string): Record<Hosted, string> {
 }
 // Where a job's issue lives: its outside tracker, else its repository.
 export const homeOf = (job: Pick<Job, 'repo' | 'tracker'>) => job.tracker ?? job.repo;
+// Reads the providers and labels of each of repos not read yet in one config process, as namesOf and labelsOf would one process each; a
+// repository the config refuses is left to them.
+export function rememberAll(repos: readonly string[]) {
+  const unread = repos.filter((repo) => !providerNames.has(repo.toLowerCase()));
+  if (!unread.length) return;
+  const read = JSON.parse(exec(process.execPath, [LOADER, '--repos'], JSON.stringify(Object.fromEntries(unread.map((repo) => [repo, null]))))) as Record<string, Config | { error: string }>;
+  for (const [repo, cfg] of Object.entries(read)) if (!('error' in cfg)) remember(repo, cfg);
+}
 // Whether a label's name is label, case aside.
 export const sameLabel = (name: string, label: string) => name.toLowerCase() === label.toLowerCase();
 export function labelsOf(repo: string): Labels {
@@ -595,6 +604,31 @@ export function cloneOf(repo: string, path: string | undefined, make = true): st
   if (origin === undefined) throw new Error(`the clone's origin names no repository on the host gh asks: set GH_HOST for an origin on another host`);
   if (origin.toLowerCase() !== repo.toLowerCase()) throw new Error(`the clone's origin is ${origin}, not ${repo}`);
   return dir;
+}
+// Whether the watcher would work in repo's clone: the folder is the top folder of a Git working tree whose origin names repo, as cloneOf
+// checks it, read by hook-free git. Any error or refusal gives false.
+export function isClone(repo: string, path: string | undefined): boolean {
+  const clone = cloneDir(repo, path);
+  // realpathSync.native: git names the folder in its case on disk, which a configured path may not use.
+  try { return cloneOf(repo, path, false) !== undefined && realpathSync.native(hookFreeGit(clone)('rev-parse', '--show-toplevel').trim()) === realpathSync.native(clone); } catch { /* no folder, no working tree, another origin, or a config hook-free git refuses */ return false; }
+}
+// Each watched repository with the clone the watcher works in, where isClone holds: the repositories of the watcher's last poll
+// (pulls.json) of an enabled watch.owners login and those with a watch entry, of them those enabledOf keeps, by name. It reads the config,
+// pulls.json and git, no GitHub.
+export function watchedClones(): { repo: string; clone: string }[] {
+  const { watch } = loader([]);
+  const entries = watchEntries(watch);
+  const polled = readJson<{ repos?: unknown } | null>(PULLS, null)?.repos;
+  // A poll's repository of an owner no longer watched stays in pulls.json until the next poll.
+  const owners = new Set(Object.keys(watch.owners).filter((owner) => watch.owners[owner]?.enabled !== false).map((owner) => owner.toLowerCase()));
+  const all = new Map(Object.keys(polled !== null && typeof polled === 'object' ? polled : {}).filter((repo) => REPO_NAME.test(repo) && owners.has((repo.split('/')[0] ?? '').toLowerCase())).map((repo) => [repo.toLowerCase(), repo]));
+  for (const [lower, [repo]] of entries) all.set(lower, repo);
+  const repos = [...all.values()].filter((repo) => enabledOf(watch, repo)).sort();
+  rememberAll(repos);
+  return repos.flatMap((repo) => {
+    const path = entries.get(repo.toLowerCase())?.[1];
+    return isClone(repo, path) ? [{ repo, clone: cloneDir(repo, path) }] : [];
+  });
 }
 // The watcher's process (once it runs) and its supervisor's; polled: when its last poll ended, or the watcher's before it until its first; ended: the log line of its end, or the
 // watcher runs, as ISO (at); level: the log level start gave them; polled: when its last poll ended, or the watcher's before it until its first; ended: the log line of its end, or

@@ -294,7 +294,7 @@
       ["id"],
       " has the kind ",
       ["kind"],
-      ", which this app does not draw. It draws table, list, stat and chart."
+      ", which this app does not draw. It draws table, list, stat, chart and cards."
     ],
     "extension.not-installed": [
       "No extension ",
