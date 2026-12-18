@@ -124,9 +124,8 @@ const tagOwn = (tag: string): boolean => {
 // picture, video or audio tag shows as text. found holds each one as written, for a check to report.
 export function ownImages(text: string): { text: string; found: string[] } {
   const normal = text.replace(/\r\n?/g, '\n');
-  // GitHub skips one byte-order mark at the start, so the cut does too; it stays in the text, where a second one would be read.
-  const bom = normal.startsWith('\uFEFF') ? '\uFEFF' : '';
-  const parts = pieces(normal.slice(bom.length));
+  // Renderers differ on skipping a leading byte-order mark, which moves where a fence starts: behind one, nothing counts as code.
+  const parts = normal.startsWith('\uFEFF') ? [{ code: false, text: normal }] : pieces(normal);
   // Every reference definition holds `]:`, in a quote, a list item, across lines or in code alike; without one no reference resolves.
   const defines = normal.includes(']:');
   const found: string[] = [];
@@ -166,5 +165,5 @@ export function ownImages(text: string): { text: string; found: string[] } {
     }
     return out;
   };
-  return { text: bom + parts.map((p) => (p.code ? p.text : fix(p.text))).join(''), found };
+  return { text: parts.map((p) => (p.code ? p.text : fix(p.text))).join(''), found };
 }
