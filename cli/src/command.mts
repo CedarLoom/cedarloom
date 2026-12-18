@@ -6,6 +6,8 @@ import { resolve } from 'node:path';
 export const REPO = /^(?!.*\.[Gg][Ii][Tt]$)[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.\.?(?:\/|$))[A-Za-z0-9._-]+){1,2}$/;
 // An issue as owner/repo#number or org/project/repo#number (ENTRY of the plugin's watcher/queue.mts).
 const ISSUE = /^(?!.*\.[Gg][Ii][Tt]#)[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}#[1-9]\d{0,9}$/;
+// A queue entry: an issue as above, or an outside tracker's KEY-number (the plugin's watcher/queue.mts entryOf).
+const ENTRY = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}-[1-9]\d{0,9}$/;
 // An attention entry's id (ENTRY_ID of the plugin's watcher/attention-marks.mts): its kind, then its subject; never a flag or a space.
 const ENTRY_ID = /^[a-z][a-z-]*(?::[\x21-\x7E]{1,200})?$/;
 export const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
@@ -115,9 +117,9 @@ export const USAGE = `usage: cedarloom <command>
                                    run the kaizen improvement backend (improve.mts) and forward its arguments and exit code
   overview [--json] [--since <t>]  the watcher's health, its limits' use, work in progress, open pull requests, merges within --since (24h; m, h or d), ready issues with their blockers, held and next starts
   queue [--json]                   what starts next, in the watcher's order, then the queued issues its last poll did not reach
-  queue add <owner/repo#n> [<pos>] add an issue to the queue, at position pos (1 is the top) or last
-  queue move <owner/repo#n> <pos>  move a queued issue to position pos
-  queue remove <owner/repo#n>      take an issue out of the queue
+  queue add <issue> [<pos>]        add an issue (owner/repo#n, or KEY-n of a tracker providers.issueMap maps) to the queue, at position pos (1 is the top) or last
+  queue move <issue> <pos>         move a queued issue to position pos
+  queue remove <issue>             take an issue out of the queue
   attention list [--json]          your seen and resolved marks on the entries that ask for you, each with when you set it
   attention seen|resolve|restore <id>... [--json]
                                    mark entries seen (off Home, the bell and badges), resolved (out of their list too) or new again
@@ -184,6 +186,7 @@ export const USAGE = `usage: cedarloom <command>
   flow save <file|-> --expect <planHash|none> [--scope user|project] [--json]
                                    save a flow template to the user or project folder while the saved one has the expected planHash
   triggers list [--json]           list merged flow triggers with layer, enabled state, event support and cursor
+  triggers events [--json]         list the events a trigger can fire on, whether the providers here report each, and the labels here
   triggers enable|disable <name> [--scope user|local|project] [--json]
                                    switch a flow trigger on or off in the chosen config layer (off wins)
   triggers remove <name> [--scope user|local|project] [--json]
@@ -245,7 +248,7 @@ export type Command =
   | { name: 'backlog'; args: string[] }
   | { name: 'proposals'; args: string[] }
   | { name: 'flow'; args: string[] }
-  | { name: 'triggers'; sub: 'list' | 'test' | 'run'; nameArg?: string; json: boolean }
+  | { name: 'triggers'; sub: 'list' | 'events' | 'test' | 'run'; nameArg?: string; json: boolean }
   | { name: 'triggers toggle'; enable: boolean; trigger: string; scope: ConfigScope; json: boolean }
   | { name: 'triggers remove'; trigger: string; scope: ConfigScope; json: boolean }
   | { name: 'run'; args: string[] }
@@ -439,8 +442,8 @@ export function parse(argv: string[]): Command {
       return { name: 'merge', on: second === 'on', repo: repoArg(third) };
     case 'queue': {
       if (second === undefined || (second === '--json' && argv.length === 2)) return { name: 'queue', json: second === '--json' };
-      if (second !== 'add' && second !== 'move' && second !== 'remove') throw new Usage('queue [--json] | queue add | move | remove <owner/repo#n> [<position>]');
-      if (!third || !ISSUE.test(third)) throw new Usage(`not an issue as owner/repo#number: ${third ?? '(none)'}`);
+      if (second !== 'add' && second !== 'move' && second !== 'remove') throw new Usage('queue [--json] | queue add | move | remove <owner/repo#n | KEY-n> [<position>]');
+      if (!third || !(ISSUE.test(third) || ENTRY.test(third))) throw new Usage(`not an issue as owner/repo#number or KEY-number: ${third ?? '(none)'}`);
       if (second === 'remove') { count(3); return { name: 'queue remove', issue: third }; }
       if (second === 'move') count(4);
       if (fourth === undefined) return { name: `queue ${second}`, issue: third };
@@ -822,7 +825,7 @@ function flowArgs(args: string[]): Command {
   return { name: 'flow', args: [sub, ...target, ...options, ...(json ? ['--json'] : [])] };
 }
 
-const TRIGGERS_USAGE = 'triggers list [--json], triggers enable|disable|remove <name> [--scope user|local|project] [--json] or triggers run|test <name> [--json]';
+const TRIGGERS_USAGE = 'triggers list|events [--json], triggers enable|disable|remove <name> [--scope user|local|project] [--json] or triggers run|test <name> [--json]';
 // A trigger name, as the plugin's core/journal.mts checks it: 2 to 64 lowercase letters, digits and -, from a letter to a letter or digit.
 const TRIGGER_NAME = /^[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 function triggersArgs(args: string[]): Command {
@@ -838,7 +841,7 @@ function triggersArgs(args: string[]): Command {
     else if (arg && !arg.startsWith('-') && nameArg === undefined) nameArg = arg;
     else throw new Usage(TRIGGERS_USAGE);
   }
-  if (sub === 'list' && nameArg === undefined && scope === undefined) return { name: 'triggers', sub: 'list', json };
+  if ((sub === 'list' || sub === 'events') && nameArg === undefined && scope === undefined) return { name: 'triggers', sub, json };
   if ((sub === 'test' || sub === 'run') && nameArg !== undefined && scope === undefined) return { name: 'triggers', sub, nameArg, json };
   if ((sub === 'enable' || sub === 'disable') && nameArg !== undefined) {
     return { name: 'triggers toggle', enable: sub === 'enable', trigger: nameArg, scope: scope ?? 'user', json };

@@ -13,6 +13,7 @@ import { budget, ghProgram, github, githubLinks } from '../providers/repository/
 import { glabProgram, gitlab, gitlabLinks } from '../providers/repository/gitlab.mts';
 import { SANDBOXES } from '../providers/sandbox/contract.mts';
 import { command, PROVIDERS } from '../providers/session/run.mts';
+import type { TriggerEvent } from './trigger-events.mts';
 
 // A repository or issue provider's status: experimental, untested against a live account; guarded, the guard refuses its owner
 // steps (merges, releases, token reads, removals and owner labels), without which the watcher starts no worker on it.
@@ -24,10 +25,8 @@ export type ProviderStatus = { experimental: boolean; guarded: boolean };
 // carries and a sandboxed worker never gets; repo, the ones that point it at another repository than the one named, which the
 // watcher's children never get. None holds a secret.
 export type ProviderEnv = { token: (host: string | undefined) => string; host: string; extra?: string[]; config: string[]; repo: string[] };
-// An event a flow trigger fires on that a provider reports: issue.labeled, a label added to an issue (the issue provider's); pr.merged,
-// a pull request merged into any base branch (the repository provider's).
-export type TriggerEvent = 'issue.labeled' | 'pr.merged';
-// A repository or issue provider as its capability's folder lists it, with the trigger events it reports.
+// A repository or issue provider as its capability's folder lists it, with the trigger events of the catalog (core/trigger-events.mts)
+// it reports.
 export type HostedProvider = ProviderStatus & { env: ProviderEnv; supportedEvents: readonly TriggerEvent[] };
 const STATUSES = { repository: REPOSITORY_PROVIDERS, issues: ISSUE_PROVIDERS };
 export type Hosted = keyof typeof STATUSES;

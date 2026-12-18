@@ -2676,11 +2676,12 @@
                     { "type": "null" }
                   ]
                 },
+                "issue": { "type": ["string", "null"] },
                 "title": { "type": "string" },
                 "priority": { "type": "string" },
                 "held": { "type": ["string", "null"] }
               },
-              "required": ["class", "source", "repo", "number", "title", "priority", "held"]
+              "required": ["class", "source", "repo", "number", "issue", "title", "priority", "held"]
             }
           },
           "findings": {
@@ -2850,11 +2851,12 @@
                     { "type": "null" }
                   ]
                 },
+                "issue": { "type": ["string", "null"] },
                 "title": { "type": "string" },
                 "priority": { "type": "string" },
                 "held": { "type": ["string", "null"] }
               },
-              "required": ["class", "source", "repo", "number", "title", "priority", "held"]
+              "required": ["class", "source", "repo", "number", "issue", "title", "priority", "held"]
             }
           },
           "unreached": { "type": "array", "items": { "type": "string" } },
@@ -7159,7 +7161,7 @@
                 "supported": { "type": "boolean" },
                 "unsupportedReason": { "type": ["string", "null"] },
                 "cursor": { "type": ["string", "null"] },
-                "trigger": { "type": "string", "enum": ["issue.labeled", "pr.merged", "schedule"] },
+                "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
                 "template": { "type": "string" },
                 "step": { "type": ["string", "null"] },
                 "at": { "type": ["string", "null"] },
@@ -7177,6 +7179,7 @@
                   ]
                 },
                 "activeHours": { "type": ["string", "null"] },
+                "timezone": { "type": ["string", "null"] },
                 "maxRunsPerWindow": {
                   "anyOf": [
                     {
@@ -7190,7 +7193,8 @@
                     },
                     { "type": "null" }
                   ]
-                }
+                },
+                "nextDue": { "type": ["string", "null"] }
               },
               "required": [
                 "name",
@@ -7206,7 +7210,9 @@
                 "at",
                 "filter",
                 "activeHours",
-                "maxRunsPerWindow"
+                "timezone",
+                "maxRunsPerWindow",
+                "nextDue"
               ]
             }
           }
@@ -7242,7 +7248,7 @@
           "wouldRun": { "type": "boolean" },
           "reasons": { "type": "array", "items": { "type": "string" } },
           "readyChecks": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-          "trigger": { "type": "string", "enum": ["issue.labeled", "pr.merged", "schedule"] },
+          "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
           "template": { "type": "string" },
           "step": { "type": ["string", "null"] },
           "cursor": { "type": ["string", "null"] },
@@ -7299,12 +7305,12 @@
             "properties": {
               "scope": { "type": "string", "enum": ["user", "local"] },
               "enabled": { "type": "boolean" },
-              "trigger": { "type": "string", "enum": ["issue.labeled", "pr.merged", "schedule"] },
+              "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
               "template": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
               "step": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
               "at": {
                 "type": "string",
-                "pattern": "^(?:(2w )?(Mon|Tue|Wed|Thu|Fri|Sat|Sun)|(1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th)) ([01]\\d|2[0-3]):([0-5]\\d)$"
+                "pattern": "^(?:every (?:[1-46]|8|12|24)h|(?:daily|weekdays|(?:2w )?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th) (?:[01]\\d|2[0-3]):[0-5]\\d)$"
               },
               "filter": {
                 "type": "object",
@@ -7334,6 +7340,7 @@
                 "type": "string",
                 "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)-([01]\\d|2[0-3]):([0-5]\\d)$"
               },
+              "timezone": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_+\\-/]{0,63}$" },
               "maxRunsPerWindow": {
                 "type": "object",
                 "properties": {
@@ -7367,7 +7374,7 @@
               "enabled": { "type": "boolean", "const": false },
               "at": {
                 "type": "string",
-                "pattern": "^(?:(2w )?(Mon|Tue|Wed|Thu|Fri|Sat|Sun)|(1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th)) ([01]\\d|2[0-3]):([0-5]\\d)$"
+                "pattern": "^(?:every (?:[1-46]|8|12|24)h|(?:daily|weekdays|(?:2w )?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th) (?:[01]\\d|2[0-3]):[0-5]\\d)$"
               },
               "filter": {
                 "type": "object",
@@ -10528,11 +10535,12 @@
                     { "type": "null" }
                   ]
                 },
+                "issue": { "type": ["string", "null"] },
                 "title": { "type": "string" },
                 "priority": { "type": "string" },
                 "held": { "type": ["string", "null"] }
               },
-              "required": ["class", "source", "repo", "number", "title", "priority", "held"],
+              "required": ["class", "source", "repo", "number", "issue", "title", "priority", "held"],
               "additionalProperties": false
             }
           },
@@ -10704,11 +10712,12 @@
                     { "type": "null" }
                   ]
                 },
+                "issue": { "type": ["string", "null"] },
                 "title": { "type": "string" },
                 "priority": { "type": "string" },
                 "held": { "type": ["string", "null"] }
               },
-              "required": ["class", "source", "repo", "number", "title", "priority", "held"],
+              "required": ["class", "source", "repo", "number", "issue", "title", "priority", "held"],
               "additionalProperties": false
             }
           },
@@ -15164,7 +15173,7 @@
                 "supported": { "type": "boolean" },
                 "unsupportedReason": { "type": ["string", "null"] },
                 "cursor": { "type": ["string", "null"] },
-                "trigger": { "type": "string", "enum": ["issue.labeled", "pr.merged", "schedule"] },
+                "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
                 "template": { "type": "string" },
                 "step": { "type": ["string", "null"] },
                 "at": { "type": ["string", "null"] },
@@ -15182,6 +15191,7 @@
                   ]
                 },
                 "activeHours": { "type": ["string", "null"] },
+                "timezone": { "type": ["string", "null"] },
                 "maxRunsPerWindow": {
                   "anyOf": [
                     {
@@ -15195,7 +15205,8 @@
                     },
                     { "type": "null" }
                   ]
-                }
+                },
+                "nextDue": { "type": ["string", "null"] }
               },
               "required": [
                 "name",
@@ -15211,7 +15222,9 @@
                 "at",
                 "filter",
                 "activeHours",
-                "maxRunsPerWindow"
+                "timezone",
+                "maxRunsPerWindow",
+                "nextDue"
               ],
               "additionalProperties": false
             }
@@ -15251,7 +15264,7 @@
           "wouldRun": { "type": "boolean" },
           "reasons": { "type": "array", "items": { "type": "string" } },
           "readyChecks": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-          "trigger": { "type": "string", "enum": ["issue.labeled", "pr.merged", "schedule"] },
+          "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
           "template": { "type": "string" },
           "step": { "type": ["string", "null"] },
           "cursor": { "type": ["string", "null"] },
@@ -15311,12 +15324,12 @@
             "properties": {
               "scope": { "type": "string", "enum": ["user", "local"] },
               "enabled": { "type": "boolean" },
-              "trigger": { "type": "string", "enum": ["issue.labeled", "pr.merged", "schedule"] },
+              "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
               "template": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
               "step": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
               "at": {
                 "type": "string",
-                "pattern": "^(?:(2w )?(Mon|Tue|Wed|Thu|Fri|Sat|Sun)|(1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th)) ([01]\\d|2[0-3]):([0-5]\\d)$"
+                "pattern": "^(?:every (?:[1-46]|8|12|24)h|(?:daily|weekdays|(?:2w )?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th) (?:[01]\\d|2[0-3]):[0-5]\\d)$"
               },
               "filter": {
                 "type": "object",
@@ -15346,6 +15359,7 @@
                 "type": "string",
                 "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)-([01]\\d|2[0-3]):([0-5]\\d)$"
               },
+              "timezone": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_+\\-/]{0,63}$" },
               "maxRunsPerWindow": {
                 "type": "object",
                 "properties": {
@@ -15379,7 +15393,7 @@
               "enabled": { "type": "boolean", "const": false },
               "at": {
                 "type": "string",
-                "pattern": "^(?:(2w )?(Mon|Tue|Wed|Thu|Fri|Sat|Sun)|(1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th)) ([01]\\d|2[0-3]):([0-5]\\d)$"
+                "pattern": "^(?:every (?:[1-46]|8|12|24)h|(?:daily|weekdays|(?:2w )?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th) (?:[01]\\d|2[0-3]):[0-5]\\d)$"
               },
               "filter": {
                 "type": "object",
