@@ -945,10 +945,19 @@ test('Home drawer, factory map and board matrix group repositories by collapsibl
   await expect(table.getByRole('link', { name: 'app', exact: true })).toBeVisible();
 });
 
+// The path of each POST the page sends from now on, but the session's own.
+const postedPaths = (page: Page): string[] => {
+  const paths: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && !request.url().endsWith('/api/session'))
+      paths.push(new URL(request.url()).pathname);
+  });
+  return paths;
+};
+
 test('fix buttons run CLI fixes, open GitHub for owner steps, guide hooks warnings and omit unfixable rows', async ({
   page,
 }) => {
-  const sent: unknown[] = [];
   const checksWithFixes = {
     checks: [
       { id: 'plugin', status: 'warn', text: 'cedarloom 0.40.0; 0.41.0 available' },
@@ -970,10 +979,7 @@ test('fix buttons run CLI fixes, open GitHub for owner steps, guide hooks warnin
     },
     '/health',
   );
-  page.on('request', (request) => {
-    if (request.method() === 'POST' && !request.url().endsWith('/api/session'))
-      sent.push(new URL(request.url()).pathname);
-  });
+  const sent = postedPaths(page);
   const panel = page.getByRole('main');
   const problems = panel.getByRole('table').first();
   await problems
@@ -4738,7 +4744,6 @@ test('an update from a fix button or from the command palette runs Update CedarL
   page,
 }) => {
   const from = '/opt/app/bin/cedarloom-app.js';
-  const sent: string[] = [];
   await changesWith(
     page,
     {
@@ -4754,10 +4759,7 @@ test('an update from a fix button or from the command palette runs Update CedarL
     },
     '/health',
   );
-  page.on('request', (request) => {
-    if (request.method() === 'POST' && !request.url().endsWith('/api/session'))
-      sent.push(new URL(request.url()).pathname);
-  });
+  const sent = postedPaths(page);
   const row = page
     .getByRole('main')
     .getByRole('table')
