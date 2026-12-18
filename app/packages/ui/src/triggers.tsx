@@ -119,7 +119,7 @@ const useCardActions = ({ client, clone, scope, row, onChanged }: CardProps) => 
     setFeedback({ tone: 'ok', message: text('ui.triggers.run-started', { runId: res.data.runId }) });
     onChanged();
   };
-  // Deletes the entry of the layer the card names; on success the list reads again and the card leaves it.
+  // Deletes the entry of the layer the card names; where a lower layer still sets the trigger, the card stays, naming that layer.
   const runDelete = async (): Promise<void> => {
     setBusy('delete');
     setFeedback(null);
@@ -127,6 +127,7 @@ const useCardActions = ({ client, clone, scope, row, onChanged }: CardProps) => 
     setBusy(null);
     setConfirming(false);
     if (!res.ok) return setFeedback({ tone: 'bad', message: res.error });
+    setFeedback({ tone: 'ok', message: text('ui.triggers.deleted', { name: row.name, layer: row.layer }) });
     onChanged();
   };
   return { busy, feedback, confirming, setConfirming, runToggle, runDry, runNow, runDelete };

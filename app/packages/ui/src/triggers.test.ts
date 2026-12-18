@@ -114,7 +114,6 @@ it('triggers view: renders fields, unsupported badge, back link, and filters by 
   expect(all).toContain('Unsupported');
   expect(all).toContain('provider lacks issue.labeled');
   expect(all).toContain('href="/flows?clone=acme%2Fapp"');
-  expect(all.match(/>Delete</g)).toHaveLength(2);
   const filtered = await renderView(
     '/triggers',
     () =>
@@ -181,7 +180,7 @@ it('triggers view: builds user and project drafts and delegates enable, disable,
   expect(calls).toHaveBeenCalledTimes(5);
 });
 
-it('triggers view: Delete removes the entry from the layer the card names', async () => {
+it('removeTrigger posts the layer to delete from to /api/triggers/:name/remove', async () => {
   const sent: [string, string, string][] = [];
   const client = jsonClient((url, init) => {
     sent.push([

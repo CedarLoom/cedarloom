@@ -2375,6 +2375,13 @@
       ["layer", "select", { "user": ["user"], "local": ["local"], "project": ["project"], "other": [["layer"]] }],
       " config? Other layers keep their entries for it."
     ],
+    "ui.triggers.deleted": [
+      "Deleted ",
+      ["name"],
+      " from the ",
+      ["layer", "select", { "user": ["user"], "local": ["local"], "project": ["project"], "other": [["layer"]] }],
+      " config."
+    ],
     "ui.triggers.empty": ["No flow triggers match."],
     "ui.triggers.err.duplicate": [
       "A trigger named ",

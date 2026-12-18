@@ -588,6 +588,7 @@ export const MESSAGE_IDS = [
   'ui.triggers.clone-hint',
   'ui.triggers.delete-label',
   'ui.triggers.delete-prompt',
+  'ui.triggers.deleted',
   'ui.triggers.empty',
   'ui.triggers.err.duplicate',
   'ui.triggers.err.name',
@@ -1249,6 +1250,7 @@ export interface MessagePlaceholders {
   'ui.triggers.clone-hint': never;
   'ui.triggers.delete-label': 'name';
   'ui.triggers.delete-prompt': 'layer' | 'name';
+  'ui.triggers.deleted': 'layer' | 'name';
   'ui.triggers.empty': never;
   'ui.triggers.err.duplicate': 'name';
   'ui.triggers.err.name': never;
