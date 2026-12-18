@@ -410,9 +410,8 @@ test('config: merge is on only where the owner turns it on and no layer turns it
   // Extension session provider approval is checked where the provider runs, not during config load.
   assert.equal(resolveConfig(setup({ user: { session: 'cloud-ext/sandbox' } })).session, 'cloud-ext/sandbox');
   assert.equal(resolveConfig(setup({ user: { session: 'orca' } })).session, 'orca');
-  assert.equal(resolveConfig(setup({ user: { session: 'colab' } })).session, 'colab');
-  for (const badSession of [join(tmpdir(), 'no-such-provider.mts'), '/opt/my-provider.mts', 'con/sandbox', 'a/b', 'cloud-ext/a/b', 'Cloud-Ext/p']) {
-    assert.throws(() => resolveConfig(setup({ user: { session: badSession } })), /session: must be one of plain, terminal, orca, colab or <extension id>\/<provider>/, badSession);
+  for (const badSession of ['colab', join(tmpdir(), 'no-such-provider.mts'), '/opt/my-provider.mts', 'con/sandbox', 'a/b', 'cloud-ext/a/b', 'Cloud-Ext/p']) {
+    assert.throws(() => resolveConfig(setup({ user: { session: badSession } })), /session: must be one of plain, terminal, orca or <extension id>\/<provider>/, badSession);
   }
   assert.throws(() => resolveConfig(setup({ user: { sandbox: 'srt', session: 'cloud-ext/sandbox' } })), /sandbox: srt runs the plain session provider's workers only, and session is cloud-ext\/sandbox/);
   assert.equal(resolveConfig(setup()).resumeOnReply, true);

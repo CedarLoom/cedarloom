@@ -27,8 +27,8 @@ The other capabilities:
 |---|---|---|
 | agent | `claude`, `codex`, `antigravity`, `opencode` (its worker experimental) | `agents` and the model roles ([Model map](../plugins/index.md#model-map)) |
 | accounts | `cswap`, `signed-in` | `accounts` ([Accounts providers](accounts.md)) |
-| model | `openrouter`, `deepseek`, `moonshotai`, `zai`, `minimax`, `alibaba`, `mistral`, `openai-compatible`, all experimental | each one's key or endpoint variable ([Model providers](models.md)) |
-| session | `plain`, `terminal`, `orca`, `colab` (experimental) or `<extension id>/<provider>` from an approved extension | `session` ([Session providers](session.md), [Colab](colab.md)) |
+| model | `openrouter`, `deepseek`, `moonshotai`, `zai`, `minimax`, `alibaba`, `mistral`, `openai-compatible`, and the `colab` model server, all experimental | each one's key or endpoint variable ([Model providers](models.md)); a `models.build` candidate `{ "agent": "opencode", "model": "colab/<repo id>" }` for the model server ([Colab](colab.md)) |
+| session | `plain`, `terminal`, `orca` or `<extension id>/<provider>` from an approved extension | `session` ([Session providers](session.md)) |
 | sandbox | `none`, `srt`, `podman`, `docker` (Antigravity worker experimental) | `sandbox` ([Sandbox](sandbox.md)) |
 | notify | `desktop`, `ntfy`, `command` | `notify` ([Config](../watcher/config.md#keys)) |
 | batch | `colab` (experimental) | a `models.judge` candidate `{ "agent": "opencode", "model": "colab/<repo id>" }` ([Colab](colab.md)) |
