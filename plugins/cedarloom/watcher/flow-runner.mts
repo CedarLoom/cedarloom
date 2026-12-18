@@ -54,18 +54,19 @@ const PLUGIN = fileURLToPath(new URL('..', import.meta.url));
 const SCRIPT_MS = 5 * 60_000;
 const ISSUE_BODY = 'issue-body';
 // The artifact of a run's start, which no worker of the run writes: the sandbox it started under, which made its worktree a repository
-// of its own unless none, the branch its worktree started from, which its pull request goes into, the commit it started at, which the
-// watcher fetched from its own clone, where its plan compares with that commit (comparesBase), the commit's tree as the clone's objects
+// of its own unless none, the branch its worktree started from, which its pull request goes into, the commit it compares with, which the
+// watcher fetched from its own clone (the base branch's tip, or the merge base with the head of the run's branch it continues), that
+// head (continued) or null, where its plan compares with the base commit (comparesBase), the commit's tree as the clone's objects
 // give it (treeOf), its issue's labels, and under a sandbox the origin its worktree got (addWorktree), which its side worktrees get too.
 const START = 'start.json';
 // The run's start (START), each value null where it cannot be read: a null sandbox counts as one other than none.
-function runStart(state: RunState): { sandbox: string | null; baseBranch: string | null; base: string | null; baseTree: string | null; labels: string[]; origin: string | null } {
+function runStart(state: RunState): { sandbox: string | null; baseBranch: string | null; base: string | null; continued: string | null; baseTree: string | null; labels: string[]; origin: string | null } {
   const art = state.artifacts.find((a) => a.name === START);
   try {
-    const { sandbox, baseBranch, base, baseTree, labels, origin } = JSON.parse(readArtifact(state.runId, art?.id ?? '').toString('utf8')) as { sandbox?: unknown; baseBranch?: unknown; base?: unknown; baseTree?: unknown; labels?: unknown; origin?: unknown };
+    const { sandbox, baseBranch, base, continued, baseTree, labels, origin } = JSON.parse(readArtifact(state.runId, art?.id ?? '').toString('utf8')) as { sandbox?: unknown; baseBranch?: unknown; base?: unknown; continued?: unknown; baseTree?: unknown; labels?: unknown; origin?: unknown };
     const hex = (v: unknown, n: string) => (typeof v === 'string' && new RegExp(`^[0-9a-f]{${n}}$`).test(v) ? v : null);
-    return { sandbox: typeof sandbox === 'string' ? sandbox : null, baseBranch: typeof baseBranch === 'string' && baseBranch ? baseBranch : null, base: hex(base, '40,64'), baseTree: hex(baseTree, '64'), labels: Array.isArray(labels) ? labels.filter((l): l is string => typeof l === 'string') : [], origin: typeof origin === 'string' && origin ? origin : null };
-  } catch { return { sandbox: null, baseBranch: null, base: null, baseTree: null, labels: [], origin: null }; }
+    return { sandbox: typeof sandbox === 'string' ? sandbox : null, baseBranch: typeof baseBranch === 'string' && baseBranch ? baseBranch : null, base: hex(base, '40,64'), continued: hex(continued, '40,64'), baseTree: hex(baseTree, '64'), labels: Array.isArray(labels) ? labels.filter((l): l is string => typeof l === 'string') : [], origin: typeof origin === 'string' && origin ? origin : null };
+  } catch { return { sandbox: null, baseBranch: null, base: null, continued: null, baseTree: null, labels: [], origin: null }; }
 }
 // The SHA-256 of commit's whole tree as git lists it in project (each path, quoted, mode and object, every subtree's own entry with its ID
 // too): git reads a subtree without checking its hash, so a worker that wrote other content under the base's object IDs in the
@@ -244,6 +245,8 @@ export type FlowStart = {
   risk: Risk;
   // The issue's labels, which the template's pick after the run's diff reads again (escalate).
   labels: string[];
+  // Whether branch is on origin: the run then continues it from its head, fetched, as a build worker continues its issue's branch.
+  continues?: boolean | undefined;
   taskKeys: string[];
   // The template's id, picked by the owner's config, and the step to start at instead of its entry.
   template: string;
@@ -253,34 +256,38 @@ export type FlowStart = {
   sandbox: string;
 };
 
-// Makes tree the run's worktree at the fetched base of clone: a linked worktree of clone, or under a sandbox a repository of its own with
-// the origin URL the plain provider gives a sandboxed job clone of clone, which must be HTTPS (runScript), and the base's objects alone.
-// Gives the commit it starts at and, under a sandbox, that origin.
-function addWorktree(clone: string, base: string, tree: string, sandbox: string): { head: string; origin: string | null } {
+// Makes tree the run's worktree at the fetched base of clone, or at the fetched head of branch where given: a linked worktree of clone, or
+// under a sandbox a repository of its own with the origin URL the plain provider gives a sandboxed job clone of clone, which must be
+// HTTPS (runScript), and the objects of the base and branch alone. Gives the base commit the run compares with, where it continues
+// branch the merge base of its head and the base, the head it continues, else null, and under a sandbox that origin.
+function addWorktree(clone: string, base: string, tree: string, sandbox: string, branch?: string): { head: string; continued: string | null; origin: string | null } {
   const git = hookFreeGit(clone);
   let origin = '';
   if (sandbox !== 'none') {
     origin = sandboxOrigin(clone, git('config', '--get', 'remote.origin.url').trim(), resolveConfig({ project: clone, skipProject: true }).providers.repository);
     if (!/^https:\/\//i.test(origin)) throw new FlowValidationError(`under a sandbox, a flow run needs an HTTPS origin, as its scripts fetch over HTTPS alone, and ${clone}'s origin is none (a GitHub SSH origin is one unless the clone's git config sets core.sshCommand)`);
   }
-  git('fetch', '--quiet', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`);
-  const head = git('rev-parse', '--verify', `refs/remotes/origin/${base}^{commit}`).trim();
+  const refs = [base, ...(branch === undefined ? [] : [branch])].map((b) => `+refs/heads/${b}:refs/remotes/origin/${b}`);
+  git('fetch', '--quiet', 'origin', ...refs);
+  const tip = git('rev-parse', '--verify', `refs/remotes/origin/${base}^{commit}`).trim();
+  const continued = branch === undefined ? null : git('rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`).trim();
+  const head = continued === null ? tip : git('merge-base', tip, continued).trim();
   if (sandbox === 'none') {
-    git('worktree', 'add', '--detach', tree, head);
-    return { head, origin: null };
+    git('worktree', 'add', '--detach', tree, continued ?? head);
+    return { head, continued, origin: null };
   }
   const top = git('rev-parse', '--show-toplevel').trim();
   git('init', '--quiet', tree);
   try {
     const own = hookFreeGit(tree);
     own('remote', 'add', 'origin', origin);
-    own('fetch', '--quiet', '--no-tags', top, `+refs/remotes/origin/${base}:refs/remotes/origin/${base}`);
-    own('checkout', '--quiet', '--detach', head);
+    own('fetch', '--quiet', '--no-tags', top, ...refs.map((r) => r.replace('refs/heads/', 'refs/remotes/origin/')));
+    own('checkout', '--quiet', '--detach', continued ?? head);
   } catch (e) {
     rmSync(tree, { recursive: true, force: true });
     throw e;
   }
-  return { head, origin };
+  return { head, continued, origin };
 }
 
 // The roles whose agent step ends by the standing of the run's verdicts (reviewStanding): valid approved, a fail findings.
@@ -327,7 +334,7 @@ function planOf(template: string, project: string, repo: string, risk: Risk, ent
 export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
   const runId = `flow-${Date.now()}-${randomBytes(4).toString('hex')}`;
   const tree = flowWorktree(runId);
-  const { head, origin } = addWorktree(start.clone, start.base, tree, start.sandbox);
+  const { head, continued, origin } = addWorktree(start.clone, start.base, tree, start.sandbox, start.continues ? start.branch : undefined);
   let planHash: string, baseTree: string | null;
   try {
     let plan: FlowPlan;
@@ -343,7 +350,7 @@ export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
     try {
       writeFileSync(join(tmp, 'issue.md'), start.body);
       recordArtifact(runId, { sourcePath: join(tmp, 'issue.md'), name: 'issue.md', kind: ISSUE_BODY });
-      writeFileSync(join(tmp, START), JSON.stringify({ sandbox: start.sandbox, baseBranch: start.base, base: head, baseTree, labels: start.labels, origin }));
+      writeFileSync(join(tmp, START), JSON.stringify({ sandbox: start.sandbox, baseBranch: start.base, base: head, continued, baseTree, labels: start.labels, origin }));
       recordArtifact(runId, { sourcePath: join(tmp, START), name: START, kind: 'run-start' });
     } finally { rmSync(tmp, { recursive: true, force: true }); }
   } catch (e) {
@@ -506,14 +513,14 @@ function linksOf(git: (...args: string[]) => string, base: string): [string, () 
 }
 
 // Puts the worktree's head on the run's pull request, recorded as pr.pushed: pushes it to the run's branch with a lease on the head the
-// run last pushed there, or on none, then opens the pull request, with the issue's closing line, where the run has none, or takes the one
+// run last pushed there, else on the head it continued (runStart) or none, then opens the pull request, with the issue's closing line, where the run has none, or takes the one
 // it opened before its record. The push carries the watcher's own credential, which may change what a worker's token cannot, as
 // workflows: a change that defines the checks, or a path no command can quote, fails the step, as mergeHold gives such a change to the
 // owner. So does a worktree at the commit the run started at, a branch that holds a head the run did not push, or an open pull request of
 // the branch that the watcher did not open into the run's base branch; a failed read, push or open throws Unread. Under a sandbox the push
 // goes over HTTPS alone, as a script's git does (runScript).
 function pushPullRequest(runId: string, state: RunState) {
-  const repo = state.repo ?? '', branch = state.branch ?? '', issue = state.issue, { base, baseBranch } = runStart(state);
+  const repo = state.repo ?? '', branch = state.branch ?? '', issue = state.issue, { base, baseBranch, continued } = runStart(state);
   if (!repo || !branch || issue === null || baseBranch === null) throw new Error('the run recorded no repository, branch, issue or base branch');
   const tree = flowWorktree(runId);
   const git = hookFreeGit(tree, undefined, undefined, runSandbox(state) !== 'none' ? { GIT_ALLOW_PROTOCOL: 'https' } : {});
@@ -527,8 +534,9 @@ function pushPullRequest(runId: string, state: RunState) {
   const provider = repositoryOf(repo);
   const at = read(`branch ${branch}`, () => provider.branchHead(repo, branch));
   if (at !== head) {
-    if (at !== pushed) throw new Error(`branch ${branch} holds ${at}, which the run did not push`);
-    try { git('push', '--quiet', `--force-with-lease=refs/heads/${branch}:${pushed ?? ''}`, 'origin', `${head}:refs/heads/${branch}`); } catch (e) { throw new Unread(`${head} not pushed to ${branch}: ${message(e)}`); }
+    const leased = pushed ?? continued;
+    if (at !== leased) throw new Error(`branch ${branch} holds ${at ?? 'nothing'}, which the run did not push${continued === null ? '' : ` or continue`}`);
+    try { git('push', '--quiet', `--force-with-lease=refs/heads/${branch}:${leased ?? ''}`, 'origin', `${head}:refs/heads/${branch}`); } catch (e) { throw new Unread(`${head} not pushed to ${branch}: ${message(e)}`); }
   }
   let pr = state.pr;
   if (pr === null) {

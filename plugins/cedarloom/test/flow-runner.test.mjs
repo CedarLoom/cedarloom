@@ -136,6 +136,14 @@ function clone() {
   execFileSync(gitProgram(), ['clone', '-q', origin, dir]);
   return dir;
 }
+// A clone as clone() makes, whose HTTPS origin, as a sandboxed run needs, the user's git config sends to its local repository.
+const https = () => {
+  const dir = clone(), url = `https://git.example.invalid/o/r-${n}.git`;
+  execFileSync(gitProgram(), ['-C', dir, 'remote', 'set-url', 'origin', url]);
+  mkdirSync(process.env.HOME, { recursive: true });
+  appendFileSync(join(process.env.HOME, '.gitconfig'), `[url "${join(root, `origin-${n}`)}"]\n\tinsteadOf = ${url}\n`);
+  return dir;
+};
 const start = (id, extra = {}) => ({ repo: 'o/r', clone: clone(), base: 'main', branch: 'cedarloom/1-x', issue: 1, body: 'not a ready spec\n', risk: 'routine', labels: [], taskKeys: ['o/r#1'], template: id, sandbox: 'none', ...extra });
 const stateOf = (runId) => reduceRun(runId, readJournal(runId).events);
 const startsOf = (runId, step) => readJournal(runId).events.filter((e) => e.event === 'step.started' && e.step === step).length;
@@ -516,14 +524,6 @@ test('flow runner agent read-only: a read-only agent step whose worker changed t
 
 test('flow runner agent git folder: in a sandboxed run\'s own repository, a line a session provider adds to info/exclude passes, and any other ends the run failed', async () => {
   const exclude = (runId) => join(flowWorktree(runId), '.git', 'info', 'exclude');
-  // An HTTPS origin, as a sandboxed run needs, that the user's git config sends to a local repository.
-  const https = () => {
-    const dir = clone(), url = `https://git.example.invalid/o/r-${n}.git`;
-    execFileSync(gitProgram(), ['-C', dir, 'remote', 'set-url', 'origin', url]);
-    mkdirSync(process.env.HOME, { recursive: true });
-    appendFileSync(join(process.env.HOME, '.gitconfig'), `[url "${join(root, `origin-${n}`)}"]\n\tinsteadOf = ${url}\n`);
-    return dir;
-  };
   assert.throws(() => startFlowRun(start('agent-look', { sandbox: 'srt' })), /needs an HTTPS origin/);
   const kept = startFlowRun(start('agent-look', { sandbox: 'srt', clone: https() }));
   await advanceFlowRun(kept);
@@ -700,6 +700,40 @@ test('flow runner checks gate follow-up: a head the watcher\'s follow-up on the 
     assert.equal(failed.outcome, 'failed');
     assert.match(failed.reason, /is no longer the run's/);
   } finally { writeFileSync(join(watcher, 'jobs.json'), before); }
+});
+
+test('flow runner continued branch: a run of an issue whose branch is on origin starts at its head, compares with its merge base, and pushes onto it', async () => {
+  const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  // The run's branch on origin, which holds a commit on main's first commit; gives that commit.
+  const branched = (origin, name) => {
+    git(origin, 'checkout', '-q', '-b', name);
+    git(origin, 'commit', '-q', '--allow-empty', '-m', 'Earlier work');
+    const at = git(origin, 'rev-parse', 'HEAD');
+    git(origin, 'checkout', '-q', 'main');
+    return at;
+  };
+  // Under a sandbox, the run's own repository gets the branch's head and the base.
+  const sandboxed = start('agent-look', { continues: true, sandbox: 'srt', clone: https() });
+  const at = branched(sandboxed.clone.replace(/clone-(\d+)$/, 'origin-$1'), sandboxed.branch);
+  const looked = startFlowRun(sandboxed), own = flowWorktree(looked);
+  assert.deepEqual([git(own, 'rev-parse', 'HEAD'), git(own, 'rev-parse', 'refs/remotes/origin/main')], [at, git(sandboxed.clone, 'rev-parse', 'refs/remotes/origin/main')]);
+  const s = start('checks', { continues: true });
+  const origin = join(root, `origin-${n}`);
+  // The branch holds a commit on main's first commit, and main added a workflow since: compared with main's tip, the run would drop it,
+  // a change of the checks the watcher pushes none of; compared with their merge base, it changes nothing there.
+  const earlier = branched(origin, s.branch);
+  mkdirSync(join(origin, '.github', 'workflows'), { recursive: true });
+  writeFileSync(join(origin, '.github', 'workflows', 'ci.yml'), 'on: push\n');
+  git(origin, 'add', '.github');
+  git(origin, 'commit', '-q', '-m', 'two');
+  gh({ origin, branch: s.branch, checks: [] });
+  const runId = startFlowRun(s), tree = flowWorktree(runId);
+  assert.equal(git(tree, 'rev-parse', 'HEAD'), earlier);
+  git(tree, 'commit', '-q', '--allow-empty', '-m', 'Change a');
+  const head = git(tree, 'rev-parse', 'HEAD');
+  const state = await advanceFlowRun(runId);
+  assert.deepEqual([state.status, state.pr, git(origin, 'rev-parse', `refs/heads/${s.branch}`)], ['open', 7, head]);
+  drop(looked, runId);
 });
 
 test('flow runner post-diff escalation: a build that changes a sensitive path raises the run to critical, whose security review then runs; one that does not keeps its class', async () => {
