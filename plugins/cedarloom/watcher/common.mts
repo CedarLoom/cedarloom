@@ -127,6 +127,11 @@ const RUN_HEADS = join(DIR, 'run-heads.json');
 // The salvage folders (providers/session/salvage.mts), one per job, in the CedarLoom state folder; CLEAN_NOW asks the running watcher
 // for its cleanup at its next poll (clean).
 export const SALVAGE = join(DIR, '..', 'salvage'), CLEAN_NOW = join(DIR, 'clean-now');
+// unsandboxed.json: the newest worker that ran without a sandbox and left jobs.json, { job, until }, until being when it left: it could have
+// written any run journal while it ran, so the owner gate of a build that started before then takes no approval (run-journal.mts unsandboxed).
+export const UNSANDBOXED = join(DIR, 'unsandboxed.json');
+// Whether job's worker ran without a sandbox: a regenerate job runs no agent, and a record without sandbox counts as one without.
+export const outsideSandbox = (job: Job) => !job.regenerate && (job.sandbox ?? 'none') === 'none';
 export const JOBS = join(DIR, 'jobs.json'), WATCHER = join(DIR, 'watcher.json'), STOP_REASON = join(DIR, 'stop-reason.json'), ALERTS = join(DIR, 'alerts.json'), SCHEDULES = join(DIR, 'schedules.json'), TASKS = join(DIR, 'tasks.jsonl'), CHOICES = join(DIR, 'choices.jsonl');
 const DATA = process.env['XDG_DATA_HOME'];
 export const CLONES = join(DATA && isAbsolute(DATA) ? DATA : join(homedir(), '.local', 'share'), 'cedarloom', 'clones');
@@ -257,10 +262,14 @@ export function commitWaitedOutContinuation(jobs: Job[], waitedOutJob: Job, next
     return true;
   });
 }
-// Writes jobs.json under its lock, preserving any external `cedarloom cancel` update that landed on disk while a poll ran.
+// Writes jobs.json under its lock, preserving any external `cedarloom cancel` update that landed on disk while a poll ran. A worker that
+// ran without a sandbox and leaves the file here is recorded in UNSANDBOXED first, so its record outlives it.
 export function writeJobs(jobs: Job[]) {
   edited(JOBS, () => {
     const disk = readJson<Job[]>(JOBS, []);
+    const kept = new Set(jobs.map((j) => j.job));
+    const left = disk.findLast((j) => outsideSandbox(j) && !kept.has(j.job));
+    if (left) writeJson(UNSANDBOXED, { job: left.job, until: new Date().toISOString() });
     const cancelled = new Map(disk.filter((j) => j.cancelled && j.stopped).map((j) => [j.job, j]));
     if (cancelled.size) {
       for (const job of jobs) {

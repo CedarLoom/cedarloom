@@ -8,6 +8,8 @@ import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runExt as runExtDirect } from '../extensions/ext.mts';
 import { approvedAgentPlugins } from '../extensions/plugins.mts';
+import { manifestErrors } from '../extensions/manifest.mts';
+import { refreshViews, viewData } from '../extensions/views.mts';
 
 const EXT = fileURLToPath(new URL('../extensions/ext.mts', import.meta.url));
 
@@ -1534,6 +1536,46 @@ test('ext run passes settings', async (t) => {
   assert.deepEqual(JSON.parse(ran.stdout), { received: { interval: 15, mode: 'fast' } });
 });
 
+test('a view with refresh is refreshed by the watcher, and ext view prints what it kept while fresh', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-view-refresh-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { env } = makeEnv(root);
+  const runs = join(root, 'runs');
+  const repo = makeRunnableExtension(
+    root,
+    'gauge-ext',
+    `#!${process.execPath}\nimport { appendFileSync, readFileSync } from 'node:fs';\nappendFileSync(process.argv[2], 'x');\nconsole.log(JSON.stringify({ runs: readFileSync(process.argv[2], 'utf8').length }));\n`,
+    {
+      commands: [{ name: 'gauges', description: 'Prints gauges.', argv: ['bin/run.mjs', runs], output: { type: 'object' } }],
+      views: [{ name: 'accounts', kind: 'stat', command: 'gauges', refresh: 10 }, { name: 'now', kind: 'stat', command: 'gauges' }],
+    },
+  );
+  assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env })).status, 0);
+  const t0 = Date.parse('2026-12-18T10:00:00Z');
+  const minutes = (n) => t0 + n * 60_000;
+  const logged = [];
+  await refreshViews(env, t0, (line) => logged.push(line), Infinity);
+  assert.equal(existsSync(runs), false, 'an extension not approved is not refreshed');
+
+  assert.equal((await invokeExt(['approve', 'gauge-ext', '--confirm', 'gauge-ext'], { env })).status, 0);
+  await refreshViews(env, t0, (line) => logged.push(line), Infinity);
+  await refreshViews(env, minutes(9), (line) => logged.push(line), Infinity);
+  assert.equal(readFileSync(runs, 'utf8'), 'x', 'the view with refresh ran once, the one without none');
+  assert.deepEqual(await viewData(env, 'gauge-ext', 'accounts', minutes(19), (line) => logged.push(line)), { runs: 1 });
+  await refreshViews(env, minutes(10), (line) => logged.push(line), Infinity);
+  assert.deepEqual(await viewData(env, 'gauge-ext', 'accounts', minutes(29), (line) => logged.push(line)), { runs: 2 });
+  assert.deepEqual(await viewData(env, 'gauge-ext', 'accounts', minutes(30), (line) => logged.push(line)), { runs: 3 }, 'output older than twice the interval is read anew');
+  assert.deepEqual(await viewData(env, 'gauge-ext', 'now', minutes(30), (line) => logged.push(line)), { runs: 4 });
+  assert.deepEqual(logged, []);
+  assert.equal((await invokeExt(['remove', 'gauge-ext'], { env })).status, 0);
+  assert.equal(existsSync(join(root, 'state', 'cedarloom', 'extension-views', 'gauge-ext')), false, 'removing the extension removes its kept outputs');
+
+  for (const refresh of [4, 1441, 7.5, '10']) {
+    const shown = manifestErrors(validManifest({ views: [{ name: 'overview', kind: 'table', command: 'status', refresh }] }));
+    assert.ok(shown.some((line) => line.startsWith('views[0].refresh:')), JSON.stringify(refresh));
+  }
+});
+
 test('action input in the manifest', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-action-manifest-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -1672,23 +1714,24 @@ test('ext run passes action input', async (t) => {
   assert.deepEqual(JSON.parse(okNoInput.stdout), { argv: ['--refresh'] });
 });
 
-test('ext run check at a flow point: an approved check runs at a point it names, with the input as its last argument, git without global config and gh with an empty config folder; another point refuses', async (t) => {
+test('ext run check at a flow point: an approved check runs at a point it names, with a path to the input file, git without global config and gh with an empty config folder; another point refuses', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-check-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const { env } = makeEnv(root);
-  const script = `#!${process.execPath}\nimport { readdirSync } from 'node:fs';\nconst input = JSON.parse(process.argv.at(-1));\nconsole.log(JSON.stringify({ pass: input.pr === 10, text: [process.env.GH_TOKEN ?? 'no token', process.env.GIT_CONFIG_NOSYSTEM, process.env.GIT_CONFIG_GLOBAL, readdirSync(process.env.GH_CONFIG_DIR).length].join(' ') }));\n`;
+  const script = `#!${process.execPath}\nimport { readdirSync, readFileSync } from 'node:fs';\nconst input = JSON.parse(readFileSync(process.argv.at(-1), 'utf8'));\nconsole.log(JSON.stringify({ pass: input.pr === 10, text: [process.env.GH_TOKEN ?? 'no token', process.env.GIT_CONFIG_NOSYSTEM, process.env.GIT_CONFIG_GLOBAL, readdirSync(process.env.GH_CONFIG_DIR).length].join(' ') }));\n`;
   const repo = makeRunnableExtension(root, 'merge-ext', script, {
     checks: [{ name: 'licenses', points: ['merge.before'], argv: ['bin/run.mjs'], output: { type: 'object', required: ['pass'], properties: { pass: { type: 'boolean' }, text: { type: 'string' } }, additionalProperties: false } }],
   });
   assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env })).status, 0);
   assert.equal((await invokeExt(['approve', 'merge-ext', '--confirm', 'merge-ext'], { env })).status, 0);
-  const ran = await invokeExt(['run', 'merge-ext', 'licenses', '--point', 'merge.before', '--input', '{"pr":10}'], { env: { ...env, GH_TOKEN: 'ghp_secret' } });
+  const ran = await invokeExt(['run', 'merge-ext', 'licenses', '--point', 'merge.before'], { stdin: Readable.from(['{"pr":10}']), env: { ...env, GH_TOKEN: 'ghp_secret' } });
   assert.equal(ran.status, 0, ran.stderr);
   assert.deepEqual(JSON.parse(ran.stdout), { pass: true, text: `no token 1 ${devNull} 0` });
-  const elsewhere = await invokeExt(['run', 'merge-ext', 'licenses', '--point', 'pr.before', '--input', '{}'], { env });
+  const elsewhere = await invokeExt(['run', 'merge-ext', 'licenses', '--point', 'pr.before'], { env, stdin: Readable.from(['{}']) });
   assert.equal(elsewhere.status, 1);
-  assert.match(elsewhere.stderr, /extension merge-ext check licenses does not run at pr\.before/);
-  assert.equal((await invokeExt(['run', 'merge-ext', 'licenses', '--point', 'merge.before'], { env })).status, 2);
+  const check = ['run', 'merge-ext', 'licenses', '--point', 'merge.before'];
+  for (const flag of ['--input', '--row']) assert.equal((await invokeExt([...check, flag, '1'], { env })).status, 2);
+  for (const raw of ['', '{"pr":1e999}']) assert.equal((await invokeExt(check, { env, stdin: Readable.from([raw]) })).status, 1);
 });
 
 test('extension row action manifest', async (t) => {

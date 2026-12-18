@@ -1,8 +1,9 @@
 // The runner of a flow point's run and ext steps (core/flow.mts POINTS, docs/decisions/0010-flow-as-code.md): one step gets the point's
-// input as JSON, on stdin for a run step and as its last argument for an extension's check (extensions/run.mts), and prints its verdict
-// as JSON, { "pass": true | false, "text": "<why, or context>" }, at most MAX_OUTPUT bytes. It runs in the point's timeout with no token:
-// only the variables of STEP_ENV, git without the system or global config, and gh with an empty config folder. A step that cannot start,
-// crashes, runs out of time, prints more or prints no such verdict ends void: each point decides what void means (a hold point holds).
+// input as JSON, on stdin for a run step and in a file of its own, named by its last argument, for an extension's check (extensions/run.mts),
+// so no process's arguments hold it, and prints its verdict as JSON, { "pass": true | false, "text": "<why, or context>" }, at most
+// MAX_OUTPUT bytes. It runs in the point's timeout with no token: only the variables of STEP_ENV, git without the system or global config,
+// and gh with an empty config folder. A step that cannot start, crashes, runs out of time, prints more or prints no such verdict ends
+// void: each point decides what void means (a hold point holds).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -21,10 +22,9 @@ const EXT = fileURLToPath(new URL('../extensions/ext.mts', import.meta.url));
 // The time an ext step's runner gets beyond its check's timeout to start and verify the extension: the check's own timeout, which kills
 // its process group, ends first.
 const EXT_MARGIN_MS = 15_000;
-// The most bytes of input an ext step takes: it goes as one argument, which Linux caps at 128 KiB, past the runner's other arguments.
-const MAX_EXT_INPUT = 120_000;
-// The bytes of changed file names a point's input holds at most (fileList): room for the input's other fields within MAX_EXT_INPUT.
-const MAX_FILES_BYTES = MAX_EXT_INPUT - 4096;
+// The bytes of changed file names a point's input holds at most (fileList), so a point's input, these names with its other fields, stays
+// within about 120,000 bytes for every step.
+const MAX_FILES_BYTES = 115_904;
 
 // data: the verdict's whole object, where a point reads more of it (review.findings its raise).
 export type StepVerdict = { step: string; verdict: 'pass' | 'fail' | 'void'; text: string; ms: number; data: Record<string, unknown> };
@@ -85,18 +85,19 @@ export function runStep(point: PointName, step: PointStep, input: unknown, cwd: 
     const own = stepEnv(env, gh);
     let file: string | undefined, args: string[], childEnv: NodeJS.ProcessEnv;
     if ('ext' in step) {
-      if (Buffer.byteLength(json) > MAX_EXT_INPUT) return end('void', `its input is over ${MAX_EXT_INPUT} bytes, more than an extension's check takes`);
       const [id = '', check = ''] = step.ext.split('/');
       file = process.execPath;
-      args = [EXT, 'run', id, check, '--point', point, '--input', json];
-      childEnv = { ...own, ...(env['XDG_STATE_HOME'] ? { XDG_STATE_HOME: env['XDG_STATE_HOME'] } : {}) };
+      args = [EXT, 'run', id, check, '--point', point];
+      // Its temporary files, the check's input file among them, go in the step's folder, which the finally below removes even when the
+      // runner was killed.
+      childEnv = { ...own, TMPDIR: gh, ...(env['XDG_STATE_HOME'] ? { XDG_STATE_HOME: env['XDG_STATE_HOME'] } : {}) };
     } else {
       file = program(step.run[0] ?? '', env['PATH']) ?? undefined;
       args = step.run.slice(1);
       childEnv = own;
       if (!file) return end('void', `${step.run[0]} not found on PATH`);
     }
-    const r = spawnSync(file, args, { cwd, env: childEnv, input: 'ext' in step ? '' : json, encoding: 'utf8', maxBuffer: MAX_OUTPUT, timeout: POINTS[point].timeout * 1000 + ('ext' in step ? EXT_MARGIN_MS : 0), killSignal: 'SIGKILL', windowsHide: true });
+    const r = spawnSync(file, args, { cwd, env: childEnv, input: json, encoding: 'utf8', maxBuffer: MAX_OUTPUT, timeout: POINTS[point].timeout * 1000 + ('ext' in step ? EXT_MARGIN_MS : 0), killSignal: 'SIGKILL', windowsHide: true });
     const err = (r.stderr ?? '').trim().split('\n').at(-1) ?? '';
     if (r.error) return end('void', (r.error as NodeJS.ErrnoException).code === 'ETIMEDOUT' ? `ran past ${POINTS[point].timeout} seconds` : (r.error as NodeJS.ErrnoException).code === 'ENOBUFS' ? `printed more than ${MAX_OUTPUT} bytes` : r.error.message);
     if (r.status !== 0) return end('void', `${r.signal ? `ended by ${r.signal}` : `exit ${r.status}`}${err ? `: ${err}` : ''}`);

@@ -6,7 +6,7 @@ description: The cedarloom-extension.json manifest, the pinned store, approval a
 
 # Extensions
 
-An extension is a package you approve that adds to CedarLoom: CLI commands, app views and actions (on its own tab or in built-in page slots), settings, agent plugins, providers and checks at flow points. Its code runs only as child processes that print JSON. Why it works this way, and what it replaces, are [decision 0011](../../docs/decisions/0011-extensions.md) and [decision 0015](../../docs/decisions/0015-app-extension-slots.md). This page is the contract the `cedarloom ext` commands and the app build to. `cedarloom ext add`, `ext list`, `ext approve`, `ext update`, `ext set`, `ext run` and `ext remove` ship now.
+An extension is a package you approve that adds to CedarLoom: CLI commands, app views and actions (on its own tab or in built-in page slots), settings, agent plugins, providers and checks at flow points. Its code runs only as child processes that print JSON. Why it works this way, and what it replaces, are [decision 0011](../../docs/decisions/0011-extensions.md) and [decision 0015](../../docs/decisions/0015-app-extension-slots.md). This page is the contract the `cedarloom ext` commands and the app build to. `cedarloom ext add`, `ext list`, `ext approve`, `ext update`, `ext set`, `ext run`, `ext view` and `ext remove` ship now.
 
 ## The manifest
 
@@ -21,7 +21,7 @@ An extension is a package you approve that adds to CedarLoom: CLI commands, app 
 | Point | Required keys | What each entry adds |
 |---|---|---|
 | `commands` | `name`, `description`, `argv`, `output` | A command of the `cedarloom` CLI. |
-| `views` | `name`, `kind`, `command` (optional: `slot`) | An app view the app draws from data, of a `kind` `table`, `list`, `stat` or `chart`, naming one of the extension's `commands`. Optional `slot` mounts it on a built-in app page instead of the extension's own tab. |
+| `views` | `name`, `kind`, `command` (optional: `slot`, `refresh`) | An app view the app draws from data, of a `kind` `table`, `list`, `stat` or `chart`, naming one of the extension's `commands`. Optional `slot` mounts it on a built-in app page instead of the extension's own tab. Optional `refresh`, whole minutes from 5 to 1440, has the watcher run the view's command on that interval ([Scheduled refreshes](#scheduled-refreshes)). |
 | `actions` | `name`, `description`, `argv`, `output`, and either `view` or `slot` (optional: `when`, `input`, `row`) | A button in a named `view` or a built-in page `slot` (never both); the app asks you before it runs one. Optional `input` is a JSON Schema object validated before running. `row` is optional on a `table` view (naming its key column) and required as `"id"` on `accounts.row`. Optional `when` scopes a `slot` action to matching contexts. Action names must differ from `commands` names. |
 | `settings` | `name`, `description`, `schema` (optional: `slot`) | A setting, with a JSON Schema object the value must pass, set with `cedarloom ext set`. Optional `slot` places it on a built-in app page (`accounts.header`, `accounts.section`, `settings.section`) instead of the extension's own tab. Secret settings (`writeOnly`, `secret`, `x-secret`, `format: "password"`) are refused. |
 | `providers` | `name`, `capability`, `argv`, `output` | A provider of a capability, such as a session provider, that keeps its capability's contract ([0009](../../docs/decisions/0009-providers-by-capability.md)). |
@@ -117,12 +117,23 @@ For example, `cswap` extends the built-in Accounts page by attaching row actions
 - Records live in `$XDG_STATE_HOME/cedarloom/extensions/extensions.json` (mode `0600`), storing each extension's `source`, pinned `commit`, `approved` state (`false` on `add` and `update`), `approvedAt`/`approvedCommit` once approved, `added` timestamp and validated `manifest`.
 - Each extension is pinned to one full 40- or 64-character commit id (the catalog entry's commit for a catalog id, or the remote `HEAD` without `--commit`). It never follows a branch. A given commit installs only when a branch or tag of the source holds it, so a commit only a fork holds never installs under the source's name.
 - `cedarloom ext list [--json] [--catalog]` prints each extension's `id`, `version`, `commit`, approval state, catalog status (`match`, `different-commit`, `unlisted`), `source` and contributions from `extensions.json` (plus `views` with optional `slot`, `actions` with `view` or `slot` and optional `when`, `row`, and `input`, and `settings` with optional `slot` and stored `value` in `--json`), or the approved catalog entries with `--catalog`.
-- A check runs where a config's `flow.points` names it as an `ext` step ([`flow.points`](../../docs/watcher/config.md#flowpoints)), from the approved commit with the `ext run` limits, its input as its last argument, git without its system or global config and gh with an empty config folder. It prints a verdict, `{ "pass": true | false, "text": "<why>" }`, which its `output` schema must allow. A check that does not name the point, or an extension you have not approved, runs nothing and has no verdict. `cedarloom flow show <id>` lists each such step with whether it runs ([commands](../../cli/README.md)).
+- A check runs where a config's `flow.points` names it as an `ext` step ([`flow.points`](../../docs/watcher/config.md#flowpoints)), from the approved commit with the `ext run` limits, git without its system or global config and gh with an empty config folder. Its last argument is the path to a private file (mode `0600`) containing the point's JSON input. The file is removed when the check exits, and with the step's own temporary folder when its runner is ended first. The check reads settings as one JSON line on stdin and prints a verdict, `{ "pass": true | false, "text": "<why>" }`, which its `output` schema must allow. A check that does not name the point, or an extension you have not approved, runs nothing and has no verdict. `cedarloom flow show <id>` lists each such step with whether it runs ([commands](../../cli/README.md)).
 - `cedarloom ext set <id> <key> <value>` parses `<value>` as JSON, checks it against the setting's declared JSON Schema (refusing secret schemas), and stores it in `$XDG_STATE_HOME/cedarloom/extensions/settings.json` (mode `0600`).
 - `cedarloom ext update <id> [--commit <sha>]` fetches the remote `HEAD` (or given commit) from the stored `source`, validates the manifest, swaps the store folder atomically when changed, and clears approval so you approve the new commit again before use.
-- `cedarloom ext remove <id>` removes the extension's record and folder from the store.
+- `cedarloom ext remove <id>` removes the extension's record and folder from the store, and its views' kept outputs.
+- `cedarloom ext view <id> <view> [--json]` prints the data of a view, as `ext run` prints its command's output ([Scheduled refreshes](#scheduled-refreshes)).
 - A new commit or a changed manifest needs your approval again before it runs.
 - A project `cedarloom.json` may only request extensions: `doctor` and `setup` name the missing ones. It never installs or approves one.
+
+
+## Scheduled refreshes
+
+A view with `refresh` shows recent data without running its command when it is opened:
+
+- Each poll, the running watcher runs the command of every view with `refresh` of each extension you approved, once its last run is `refresh` minutes old, with the `ext run` limits. It keeps the output in `$XDG_STATE_HOME/cedarloom/extension-views/<id>/<view>.json` (mode `0600`), with when it ran and the approved commit and settings it ran under. A failed run is kept too, so it waits the same interval, and logs a warning; so is an output larger than 2 MiB once kept. The view that has waited longest runs first. A poll starts no view after a minute of refreshes, or while a command that changes the store holds its lock; the views left run first at the next poll.
+- Each run holds the store's lock, as `ext approve`, `ext update`, `ext set` and `ext remove` do: the extension's commit, settings and approval cannot change while its command runs, and those commands wait up to 45 seconds for it.
+- `ext approve` names the interval of each view with `refresh`.
+- `cedarloom ext view <id> <view>` prints the kept output while it is younger than twice the interval and its commit and settings are the current ones. Otherwise, and for a view without `refresh`, it runs the command at once; a view with `refresh` keeps that output too.
 
 ## Approval
 

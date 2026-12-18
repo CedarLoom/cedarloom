@@ -1,15 +1,16 @@
-// Usage: node ext.mts add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | run <id> <command> [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> --input <json> | remove <id>
+// Usage: node ext.mts add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | run <id> <command> [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>
 // User-scope extension store ($XDG_STATE_HOME/cedarloom/extensions/): fetches one pinned commit with hooks, submodules and filters
 // off, checks cedarloom-extension.json from git's object database, records it as not approved, lists installed or catalog
 // extensions, approves an extension after showing its source, commit, catalog status and contributions, updates an extension
 // (clearing approval when changed), stores schema-checked settings, runs an approved extension command or action with a scrubbed
-// environment, timeout, output cap and schema check, or a check at a flow point (core/point-step.mts), or removes one. Only ext run
-// executes extension code.
+// environment, timeout, output cap and schema check, or a check at a flow point (core/point-step.mts), prints a view's data (views.mts),
+// or removes one. Only ext run and ext view execute extension code.
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { devNull } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 import { gitProgram, hookFreeGit } from '../core/git.mts';
 import { POINTS, type PointName } from '../core/flow.mts';
@@ -20,16 +21,19 @@ import { escaped, sh } from '../watcher/policy.mjs';
 import { catalogStatus, DEFAULT_CATALOG, loadCatalog } from './catalog.mts';
 import { contributions, FULL_SHA, ID, isObject, manifestErrors, NAME, parseUrl, type Scheme } from './manifest.mts';
 import { escapeLines, runExtensionCommand, safeJson } from './run.mts';
+import { forgetViews, hasKeptViews, viewData } from './views.mts';
 import { hasSecretSchema, schemaErrors, validateSchema } from './schema.mts';
-import { MAX_JSON_FILE_BYTES, readRegularJsonFile, verifyStoreDir } from './verify.mts';
+import { MAX_JSON_FILE_BYTES, readRegularJsonFile, storeLock, verifyStoreDir } from './verify.mts';
 
-const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | run <id> <command> [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> --input <json> | remove <id>';
+const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | run <id> <command> [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>';
+const VIEW_USAGE = 'ext view <id> <view> [--json]';
 const COMMIT = /^[0-9a-fA-F]{40}$|^[0-9a-fA-F]{64}$/;
 const UNADVERTISED = /unadvertised object|not our ref|Server does not allow request|couldn't find remote ref|no such remote ref/i;
 const MANIFEST_FILE = 'cedarloom-extension.json';
 const MAX_MANIFEST_BYTES = 64 * 1024;
 const GIT_TIMEOUT_MS = 300_000;
-const LOCK_WAIT_MS = 10_000;
+// A view's run holds the store lock up to its 30 s timeout (views.mts), so a change waits that long and more.
+const LOCK_WAIT_MS = 45_000;
 
 // NO_FSCK_CFG for the source-ref fetch, whose objects are thrown away (onSourceRef); REMOTE_CFG for every other remote call.
 const NO_FSCK_CFG = [
@@ -95,7 +99,6 @@ const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn
 const storeDir = (env: NodeJS.ProcessEnv) => join(stateFolder(env), 'extensions');
 const recordsPath = (store: string) => join(store, 'extensions.json');
 const settingsPath = (store: string) => join(store, 'settings.json');
-const lockPath = (store: string) => join(store, 'extensions.lock');
 
 function gitStderr(error: unknown): string {
   const err = error as { stderr?: unknown; message?: unknown };
@@ -371,7 +374,7 @@ function addExtension(args: string[], rt: Runtime): void {
   mkdirSync(store, { recursive: true, mode: 0o700 });
   const fetched = fetchAndValidate(store, git, url, scheme, given, expectedId);
   try {
-    withLock(lockPath(store), () => {
+    withLock(storeLock(store), () => {
       const records = readRecords(store);
       const existsInStore = readdirSync(store).some((e) => e.toLowerCase() === fetched.id);
       if (Object.hasOwn(records, fetched.id) || existsInStore) fail(`${fetched.id} is in the store already; ext remove ${fetched.id} first`);
@@ -404,7 +407,8 @@ function formatContributionLines(manifest: Record<string, unknown>): string[] {
   }
   for (const e of listOf('views')) {
     const slot = own(e, 'slot');
-    lines.push(`  views: ${escaped(String(own(e, 'name') ?? ''))} (${escaped(String(own(e, 'kind') ?? ''))} -> ${escaped(String(own(e, 'command') ?? ''))}${typeof slot === 'string' ? `, slot ${escaped(slot)}` : ''})`);
+    const refresh = own(e, 'refresh');
+    lines.push(`  views: ${escaped(String(own(e, 'name') ?? ''))} (${escaped(String(own(e, 'kind') ?? ''))} -> ${escaped(String(own(e, 'command') ?? ''))}${typeof slot === 'string' ? `, slot ${escaped(slot)}` : ''}${typeof refresh === 'number' ? `, the watcher runs it every ${refresh} minutes` : ''})`);
   }
   for (const e of listOf('actions')) {
     const view = own(e, 'view');
@@ -547,7 +551,7 @@ async function approveExtension(args: string[], rt: Runtime): Promise<void> {
     }
   }
 
-  withLock(lockPath(store), () => {
+  withLock(storeLock(store), () => {
     const records = readRecords(store);
     const cur = Object.hasOwn(records, id) ? records[id] : undefined;
     const folderPresent = readdirSync(store).some((e) => e.toLowerCase() === id);
@@ -612,7 +616,7 @@ function updateExtension(args: string[], rt: Runtime): void {
   if (!git) fail('git is in no absolute folder of PATH');
   const fetched = fetchAndValidate(store, git, parsed.url, parsed.scheme, given, id);
   try {
-    const changed = withLock(lockPath(store), () => {
+    const changed = withLock(storeLock(store), () => {
       const records = readRecords(store);
       const cur = Object.hasOwn(records, id) ? records[id] : undefined;
       if (!isObject(cur) || own(cur, 'source') !== parsed.url) {
@@ -809,11 +813,12 @@ function removeExtension(args: string[], rt: Runtime): void {
     fail(e instanceof Error ? e.message : escaped(String(e)));
   }
   if (!realStore) fail(`${id} is not in the store`);
-  withLock(lockPath(realStore), () => {
+  withLock(storeLock(realStore), () => {
     const records = readRecords(realStore);
     const hasRecord = Object.hasOwn(records, id);
     const folder = readdirSync(realStore).find((e) => e.toLowerCase() === id);
-    if (!hasRecord && !folder) fail(`${id} is not in the store`);
+    // A removal that failed while it deleted the kept view output leaves only that output, which this one deletes.
+    if (!hasRecord && !folder && !hasKeptViews(rt.env, id)) fail(`${id} is not in the store`);
     // Validate settings.json BEFORE mutating extensions.json so a corrupt or symlinked settings file leaves state intact.
     const allSettings = readAllSettings(realStore);
     const hasSettings = Object.hasOwn(allSettings, id);
@@ -826,6 +831,7 @@ function removeExtension(args: string[], rt: Runtime): void {
       writeAllSettings(realStore, allSettings);
     }
     if (folder) rmSync(join(realStore, folder), { recursive: true, force: true });
+    forgetViews(rt.env, id);
   }, LOCK_WAIT_MS);
   rt.stdout(`Removed ${id}.\n`);
 }
@@ -854,7 +860,7 @@ function setExtensionSetting(args: string[], rt: Runtime): void {
   }
   if (!realStore) fail(`${id} is not in the store`);
 
-  withLock(lockPath(realStore), () => {
+  withLock(storeLock(realStore), () => {
     let parsedRecords: unknown;
     try {
       parsedRecords = readRegularJsonFile(recordsPath(realStore), 'extensions.json');
@@ -890,13 +896,12 @@ function setExtensionSetting(args: string[], rt: Runtime): void {
   rt.stdout(`Set ${id}.${key}.\n`);
 }
 
-const RUN_USAGE = 'ext run <id> <command> [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> --input <json>';
+const RUN_USAGE = 'ext run <id> <command> [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> (JSON on stdin)';
 
-function parseRunArgs(args: string[]): { id: string; command: string; hasInput: boolean; input?: unknown; row?: string | number; point?: string } {
+async function parseRunArgs(args: string[], stdin: NodeJS.ReadableStream): Promise<{ id: string; command: string; hasInput: boolean; input?: unknown; row?: string | number; point?: string }> {
   let id: string | undefined;
   let command: string | undefined;
   let json = false;
-  let hasInput = false;
   let rawInput: string | undefined;
   let rawRow: string | undefined;
   let point: string | undefined;
@@ -908,10 +913,9 @@ function parseRunArgs(args: string[]): { id: string; command: string; hasInput: 
       if (value === undefined) usage(RUN_USAGE);
       rawRow = value;
       i++;
-    } else if (arg === '--input' && !hasInput) {
+    } else if (arg === '--input' && rawInput === undefined) {
       const value = args[i + 1];
       if (value === undefined) usage(RUN_USAGE);
-      hasInput = true;
       rawInput = value;
       i++;
     } else if (arg === '--point' && point === undefined && args[i + 1] !== undefined) {
@@ -924,20 +928,23 @@ function parseRunArgs(args: string[]): { id: string; command: string; hasInput: 
   if (id === undefined || command === undefined) usage(RUN_USAGE);
   if (!ID.test(id)) usage(`ext run: invalid extension id: ${escaped(id)}`);
   if (!NAME.test(command)) usage(`ext run: invalid command name: ${escaped(command)}`);
+  if (point !== undefined) {
+    if (rawInput !== undefined || rawRow !== undefined) usage(RUN_USAGE);
+    rawInput = await text(stdin);
+  }
   let input: unknown;
-  if (hasInput) {
+  if (rawInput !== undefined) {
+    const source = point === undefined ? '--input' : 'stdin';
     try {
-      input = JSON.parse(rawInput!);
+      input = JSON.parse(rawInput);
     } catch (e) {
-      fail(`ext run: --input must be valid JSON: ${escaped((e as Error).message)}`);
+      fail(`ext run: ${source} must be valid JSON: ${escaped((e as Error).message)}`);
     }
     if (hasNonFiniteNumber(input)) {
-      fail('ext run: --input must not contain non-finite numbers');
+      fail(`ext run: ${source} must not contain non-finite numbers`);
     }
   }
-  // A check at a point takes its point's input and acts on no row.
-  if (point !== undefined && (!hasInput || rawRow !== undefined)) usage('ext run <id> <check> --point <point> --input <json>');
-  return { id, command, hasInput, ...(hasInput ? { input } : {}), ...(rawRow === undefined ? {} : { row: parseRow(rawRow) }), ...(point === undefined ? {} : { point }) };
+  return { id, command, hasInput: rawInput !== undefined, input, ...(rawRow === undefined ? {} : { row: parseRow(rawRow) }), ...(point === undefined ? {} : { point }) };
 }
 
 // A row key: the JSON text of one table cell that keys a row, a string or a finite number.
@@ -953,7 +960,7 @@ function parseRow(raw: string): string | number {
 }
 
 async function runExtension(args: string[], rt: Runtime): Promise<void> {
-  const { id, command, hasInput, input, row, point } = parseRunArgs(args);
+  const { id, command, hasInput, input, row, point } = await parseRunArgs(args, rt.stdin);
   let result: unknown;
   try {
     result = await runExtensionCommand(storeDir(rt.env), id, command, {
@@ -970,6 +977,22 @@ async function runExtension(args: string[], rt: Runtime): Promise<void> {
     fail(escapeLines(msg));
   }
   rt.stdout(`${safeJson(result, 2)}\n`);
+}
+
+// view <id> <view> [--json]: prints the view's data as ext run prints its command's output (views.mts).
+async function showView(args: string[], rt: Runtime): Promise<void> {
+  const names = args.filter((a) => a !== '--json');
+  const [id, view] = names;
+  if (names.length !== 2 || args.length - names.length > 1 || id === undefined || view === undefined) usage(VIEW_USAGE);
+  if (!ID.test(id)) usage(`ext view: invalid extension id: ${escaped(id)}`);
+  if (!NAME.test(view)) usage(`ext view: invalid view name: ${escaped(view)}`);
+  let shown: unknown;
+  try {
+    shown = await viewData(rt.env, id, view, Date.now(), (line) => rt.stderr(`${line}\n`));
+  } catch (e) {
+    fail(escapeLines(e instanceof Error ? e.message : String(e)));
+  }
+  rt.stdout(`${safeJson(shown, 2)}\n`);
 }
 
 export async function runExt(argv: string[], opts: ExtOptions = {}): Promise<number> {
@@ -991,6 +1014,7 @@ export async function runExt(argv: string[], opts: ExtOptions = {}): Promise<num
     else if (sub === 'update') updateExtension(rest, rt);
     else if (sub === 'set') setExtensionSetting(rest, rt);
     else if (sub === 'run') await runExtension(rest, rt);
+    else if (sub === 'view') await showView(rest, rt);
     else if (sub === 'remove') removeExtension(rest, rt);
     else usage(USAGE);
     return 0;

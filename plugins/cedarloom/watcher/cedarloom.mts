@@ -49,6 +49,7 @@ import { COLAB_POOL_SESSION, emptyColabPool, reapIdleColabSession, syncColabPool
 import { openBlockers } from './issues.mts';
 import { endAnalysis, endRun, pollLeftover, stopLeftover } from './runs.mts';
 import { ALERT_POLL, counted, countJob, pollRepo, retireClosed } from './poll.mts';
+import { refreshViews } from '../extensions/views.mts';
 
 // The least time between the end of a poll and one a change or `poll` wakes early, so they cost at most a poll a minute (docs/watcher/index.md#change-probe).
 const HINT_GAP = 60_000;
@@ -1373,6 +1374,8 @@ async function run(level: LogLevel) {
       try { rotate(DIR); } catch (e) { log(`watcher.log not rotated: ${message(e)}`, 'warn'); }
       await sendNotices(cfg.files.user);
       await heartbeat(cfg.files.user, memory.machine.incident !== null);
+      // A minute for the views due, so a slow extension delays the poll only so long; the rest run at the next poll.
+      try { await refreshViews(process.env, Date.now(), (line) => log(line, 'warn'), Date.now() + 60_000); } catch (e) { log(`extension views not refreshed: ${message(e)}`, 'warn'); }
       log(`poll done: ${repos.length} repositories`, 'debug');
     } catch (e) { log(`poll failed: ${message(e)}`, 'error'); }
     if (!pollDone) pollEnded();
@@ -1857,8 +1860,9 @@ function handBack(args: string[]) {
 // `gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>]`: the owner resolves the open owner gate of a task, its issue or
 // pull request, in the gate run of its newest build job (run-journal.mts ownerGate), with gate.resolved bound to the gate's head; the
 // watcher merges an approved head while it is the pull request's head. It refuses a task with no open owner gate or no open pull
-// request, a pull request whose head has no open gate (its gate is on an older head), a --head that is not the gate's, and any listed
-// worker that ran outside a sandbox: such a worker could write the run journal, so an approval would not be the owner's alone.
+// request, a pull request whose head has no open gate (its gate is on an older head), a --head that is not the gate's, and a worker that
+// ran outside a sandbox, listed or left after the build job started (run-journal.mts unsandboxed): such a worker could write the run
+// journal, so an approval would not be the owner's alone.
 export function gateCommand(args: string[]) {
   const usage = new Error(`usage: cedarloom.mts ${GATE_USAGE}`);
   const [verb = '', target = '', ...rest] = args;
@@ -1878,7 +1882,7 @@ export function gateCommand(args: string[]) {
   const run = built ? reduceRun(gateRun(built.job), readJournal(gateRun(built.job)).events) : null;
   const owners = Object.values(run?.gates ?? {}).filter((g) => g.kind === 'owner' && g.status === 'open');
   if (!built?.pr || !run || !owners.length) throw new Error(`${target}: no open owner gate`);
-  const outside = unsandboxed(jobs);
+  const outside = unsandboxed(jobs, built.started);
   if (outside) throw new Error(`${target}: ${outside}, so its run journal is not yours alone: merge it yourself`);
   const pr = repositoryOf(repo).pullRequest(repo, built.pr);
   if (pr.state !== 'OPEN') throw new Error(`${target}: pull request #${built.pr} is ${pr.state.toLowerCase()}`);

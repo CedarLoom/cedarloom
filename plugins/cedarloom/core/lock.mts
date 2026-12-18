@@ -1,5 +1,5 @@
 // One holder at a time across processes: the scoring run's lock (monitor/score.mts) and the watcher's state files that the cedarloom
-// command edits too (queue.json, caps.json).
+// command edits too (queue.json, caps.json), and the extension store, which a view's run holds too (extensions/views.mts).
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { closeSync, constants, existsSync, fstatSync, linkSync, openSync, readFileSync, readSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -67,22 +67,40 @@ const readLock = (lock: string): string | null => {
 // so a holder killed while it takes the lock leaves no half record. A lock whose holder no longer runs is removed and taken anew. One a
 // running process holds is waited for, every 25 ms, up to wait ms, then refused. The lock goes in finally, also on an error.
 export function withLock<T>(lock: string, fn: () => T, wait = 0): T {
+  take(lock, wait);
+  try { return fn(); } finally { unlinkSync(lock); }
+}
+
+// withLock for an async fn: the lock is held until the promise fn returns settles.
+export async function withLockAsync<T>(lock: string, fn: () => Promise<T>, wait = 0): Promise<T> {
+  take(lock, wait);
+  try { return await fn(); } finally { unlinkSync(lock); }
+}
+
+// Takes lock for this process. The staging file goes once the lock holds its record, so a holder killed while it holds the lock
+// leaves only the lock, which the next one reaps.
+function take(lock: string, wait: number): void {
   const started = startTime(process.pid);
   if (!started) throw new Error(`${lock}: cannot read this process's start time`);
   // shortcut: a kill while it waits for the lock can leave one small staging file; clean these up if they accumulate.
   const staged = `${lock}.${randomUUID()}.tmp`;
   writeFileSync(staged, `${process.pid}\n${started}\n${randomUUID()}\n`, { flag: 'wx', mode: 0o600 });
   try {
-    // The staging file goes once the lock holds its record, so a holder killed in fn leaves only the lock, which the next one reaps.
-    return held(lock, staged, Date.now() + wait, () => { rmSync(staged, { force: true }); return fn(); });
+    link(lock, staged, Date.now() + wait);
   } finally {
     rmSync(staged, { force: true });
   }
 }
 
 function held<T>(lock: string, staged: string, until: number, fn: () => T): T {
+  link(lock, staged, until);
+  try { return fn(); } finally { unlinkSync(lock); }
+}
+
+// Publishes staged as lock in one exclusive link, waiting for a running holder and reaping one that no longer runs.
+function link(lock: string, staged: string, until: number): void {
   for (;;) {
-    try { linkSync(staged, lock); } catch (e) {
+    try { linkSync(staged, lock); return; } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
       const owner = readLock(lock);
       if (owner === null) {
@@ -102,8 +120,6 @@ function held<T>(lock: string, staged: string, until: number, fn: () => T): T {
       held(`${lock}.reap`, staged, until, () => {
         if (readLock(lock) === owner) unlinkSync(lock);
       });
-      continue;
     }
-    try { return fn(); } finally { unlinkSync(lock); }
   }
 }
