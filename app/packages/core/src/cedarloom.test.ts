@@ -6,6 +6,7 @@ import {
   JobRows,
   Measures,
   RepoName,
+  partRefusal,
   scopeRefusal,
   TaskRecords,
   WatcherOverview,
@@ -124,10 +125,17 @@ const featuresIn = (layer: FeatureStates['features'][string]['layer'], repo: str
   user: '/home/me/.config/cedarloom/cedarloom.json',
   repo,
   features: {
-    bench: { on: false, default: false, layer, model: true, effects: [] },
-    scores: { on: true, default: true, layer: 'default', model: false, effects: [] },
-    judge: { on: false, default: false, layer: 'default', model: true, effects: [] },
-    kaizen: { on: false, default: false, layer: 'default', model: true, effects: [] },
+    bench: {
+      on: false,
+      default: false,
+      layer,
+      model: true,
+      effects: [],
+      parts: [{ key: 'bench.auto', on: false, default: false, layer: 'default' }],
+    },
+    scores: { on: true, default: true, layer: 'default', model: false, effects: [], parts: [] },
+    judge: { on: false, default: false, layer: 'default', model: true, effects: [], parts: [] },
+    kaizen: { on: false, default: false, layer: 'default', model: true, effects: [], parts: [] },
   },
 });
 
@@ -162,6 +170,17 @@ describe('the scopes a feature change may use', () => {
     expect(scopeRefusal(featuresIn('default', 'acme/app'), 'constructor', 'user', true)).toEqual({
       code: 'config.feature',
       params: { key: 'features.constructor' },
+    });
+  });
+
+  it('part switch: takes a part of the feature in the user config alone, also where a layer over it sets the feature, and refuses a key the feature does not list', () => {
+    const states = featuresIn('local', 'acme/app');
+    expect(partRefusal(states, 'bench', 'bench.auto', 'user')).toBeNull();
+    expect(partRefusal(states, 'bench', 'bench.auto', 'local')?.params['reason']).toBe('user_only');
+    expect(partRefusal(states, 'bench', 'bench.auto', 'project')?.params['reason']).toBe('user_only');
+    expect(partRefusal(states, 'bench', 'merge.auto', 'user')).toEqual({
+      code: 'config.feature',
+      params: { key: 'merge.auto' },
     });
   });
 });

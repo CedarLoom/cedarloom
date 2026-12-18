@@ -230,6 +230,7 @@ export const MESSAGE_IDS = [
   'ui.feature.enable',
   'ui.feature.off',
   'ui.feature.on',
+  'ui.feature.part-on',
   'ui.feature.scope',
   'ui.feature.scopes',
   'ui.feature.source',
@@ -296,6 +297,9 @@ export const MESSAGE_IDS = [
   'ui.flows.edit.changed',
   'ui.flows.edit.copy-name',
   'ui.flows.edit.custom-name',
+  'ui.flows.edit.delete',
+  'ui.flows.edit.delete-confirm',
+  'ui.flows.edit.delete-title',
   'ui.flows.edit.description',
   'ui.flows.edit.duplicate',
   'ui.flows.edit.effort',
@@ -568,6 +572,7 @@ export const MESSAGE_IDS = [
   'ui.settings.model',
   'ui.settings.no-matches',
   'ui.settings.none',
+  'ui.settings.part-description',
   'ui.settings.remove',
   'ui.settings.role-grade',
   'ui.settings.role-mode',
@@ -986,6 +991,7 @@ export interface MessagePlaceholders {
   'ui.feature.enable': never;
   'ui.feature.off': 'feature';
   'ui.feature.on': 'feature' | 'on';
+  'ui.feature.part-on': 'key' | 'on';
   'ui.feature.scope': 'scope';
   'ui.feature.scopes': 'on';
   'ui.feature.source': 'layer';
@@ -1052,6 +1058,9 @@ export interface MessagePlaceholders {
   'ui.flows.edit.changed': never;
   'ui.flows.edit.copy-name': 'name';
   'ui.flows.edit.custom-name': never;
+  'ui.flows.edit.delete': never;
+  'ui.flows.edit.delete-confirm': 'id' | 'scope';
+  'ui.flows.edit.delete-title': never;
   'ui.flows.edit.description': never;
   'ui.flows.edit.duplicate': never;
   'ui.flows.edit.effort': never;
@@ -1324,6 +1333,7 @@ export interface MessagePlaceholders {
   'ui.settings.model': never;
   'ui.settings.no-matches': never;
   'ui.settings.none': never;
+  'ui.settings.part-description': 'feature';
   'ui.settings.remove': never;
   'ui.settings.role-grade': 'key';
   'ui.settings.role-mode': 'key';

@@ -5,54 +5,110 @@ import { featureGroups, featureSource, needsSecurityConfirm } from './feature-ro
 type Features = FeatureStates['features'];
 
 const sample = {
-  rules: { on: true, default: true, layer: 'default', model: false, effects: ['security'] },
-  guard: { on: true, default: true, layer: 'default', model: false, effects: ['security'] },
-  away: { on: true, default: true, layer: 'default', model: false, effects: [] },
-  scores: { on: false, default: true, layer: 'local', model: false, effects: [] },
-  judge: { on: true, default: false, layer: 'user', model: true, effects: [] },
-  bench: { on: false, default: false, layer: 'default', model: true, effects: [] },
-  kaizen: { on: false, default: false, layer: 'default', model: true, effects: ['security'] },
+  rules: { on: true, default: true, layer: 'default', model: false, effects: ['security'], parts: [] },
+  guard: { on: true, default: true, layer: 'default', model: false, effects: ['security'], parts: [] },
+  away: { on: true, default: true, layer: 'default', model: false, effects: [], parts: [] },
+  scores: { on: false, default: true, layer: 'project', model: false, effects: [], parts: [] },
+  judge: { on: true, default: false, layer: 'user', model: true, effects: [], parts: [] },
+  bench: {
+    on: false,
+    default: false,
+    layer: 'default',
+    model: true,
+    effects: [],
+    parts: [{ key: 'bench.auto', on: false, default: false, layer: 'user' }],
+  },
+  kaizen: { on: false, default: false, layer: 'default', model: true, effects: ['security'], parts: [] },
 } satisfies Features;
 
-describe('features rows', () => {
-  it('groups features by area in order, omits empty areas, and places unknown features in other', () => {
-    expect(featureGroups(sample)).toEqual([
+// The rows of sample, by area.
+const grouped = [
+  {
+    area: 'sessions',
+    rows: [
       {
-        area: 'sessions',
-        rows: [
-          { feature: 'rules', on: true, source: null, model: false, effects: ['security'], confirmOff: true },
-          { feature: 'guard', on: true, source: null, model: false, effects: ['security'], confirmOff: true },
-          { feature: 'away', on: true, source: null, model: false, effects: [], confirmOff: false },
-        ],
+        feature: 'rules',
+        on: true,
+        source: null,
+        model: false,
+        effects: ['security'],
+        confirmOff: true,
+        parts: [],
       },
       {
-        area: 'scoring',
-        rows: [
-          { feature: 'scores', on: false, source: 'local', model: false, effects: [], confirmOff: false },
-          { feature: 'judge', on: true, source: 'user', model: true, effects: [], confirmOff: false },
-        ],
+        feature: 'guard',
+        on: true,
+        source: null,
+        model: false,
+        effects: ['security'],
+        confirmOff: true,
+        parts: [],
+      },
+      { feature: 'away', on: true, source: null, model: false, effects: [], confirmOff: false, parts: [] },
+    ],
+  },
+  {
+    area: 'scoring',
+    rows: [
+      { feature: 'scores', on: false, source: 'project', model: false, effects: [], confirmOff: false, parts: [] },
+      { feature: 'judge', on: true, source: 'user', model: true, effects: [], confirmOff: false, parts: [] },
+    ],
+  },
+  {
+    area: 'improvement',
+    rows: [
+      {
+        feature: 'bench',
+        on: false,
+        source: null,
+        model: true,
+        effects: [],
+        confirmOff: false,
+        parts: [{ key: 'bench.auto', on: false, source: 'user' }],
       },
       {
-        area: 'improvement',
-        rows: [
-          { feature: 'bench', on: false, source: null, model: true, effects: [], confirmOff: false },
-          { feature: 'kaizen', on: false, source: null, model: true, effects: ['security'], confirmOff: true },
-        ],
+        feature: 'kaizen',
+        on: false,
+        source: null,
+        model: true,
+        effects: ['security'],
+        confirmOff: true,
+        parts: [],
       },
-    ]);
+    ],
+  },
+];
 
+describe('features rows', () => {
+  it('groups features by area in order and omits empty areas', () => {
+    expect(featureGroups(sample)).toEqual(grouped);
+  });
+
+  it('places features of no known area in other', () => {
     const withUnknown: Features = {
       guard: sample.guard,
-      nightly: { on: true, default: false, layer: 'project', model: false, effects: [] },
+      nightly: { on: true, default: false, layer: 'project', model: false, effects: [], parts: [] },
     };
     expect(featureGroups(withUnknown)).toEqual([
       {
         area: 'sessions',
-        rows: [{ feature: 'guard', on: true, source: null, model: false, effects: ['security'], confirmOff: true }],
+        rows: [
+          {
+            feature: 'guard',
+            on: true,
+            source: null,
+            model: false,
+            effects: ['security'],
+            confirmOff: true,
+            parts: [],
+          },
+        ],
       },
       {
         area: 'other',
-        rows: [{ feature: 'nightly', on: true, source: 'project', model: false, effects: [], confirmOff: false }],
+        rows: [
+          { feature: 'nightly', on: true, source: 'project', model: false, effects: [], confirmOff: false, parts: [] },
+        ],
       },
     ]);
   });
@@ -74,7 +130,7 @@ describe('features source', () => {
       rules: null,
       guard: null,
       away: null,
-      scores: 'local',
+      scores: 'project',
       judge: 'user',
       bench: null,
       kaizen: null,

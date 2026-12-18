@@ -3,6 +3,7 @@ import {
   chmodSync,
   closeSync,
   constants,
+  existsSync,
   fstatSync,
   mkdirSync,
   mkdtempSync,
@@ -19,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { loadFlowById } from '../core/flows.mts';
 import {
   assertStepWriteAccess,
+  deleteFlowTemplate,
   effectiveGateFor,
   FLOW,
   FlowAccessError,
@@ -553,6 +555,36 @@ test('flow: a user or project template with its own per-step models validates; a
   for (const [over, error] of refused) assert.throws(() => validateFlowTemplate(withSteps('bad', [triage(over)]), { layer: 'user' }), error, JSON.stringify(over));
 });
 
+test('flow: merge step model: a merge step names a modelRole and its own agent, model and effort as an agent step does, and a project template holds them to Claude and the owner\'s floor', () => {
+  const withMerge = (over) => ({
+    schemaVersion: 1,
+    id: 'merge-model',
+    name: 'Merge model',
+    description: 'Two reviews, one merge.',
+    entry: 'start',
+    steps: [
+      { id: 'start', kind: 'script', writeAccess: 'read-only', scriptId: 'risk-classes', transitions: { ok: 'fan', fail: 'failed' } },
+      { id: 'fan', kind: 'fanOut', writeAccess: 'read-only', role: 'review', targets: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'claude', model: 'opus', effort: 'max' }], transitions: { ok: 'm', fail: 'failed' } },
+      { id: 'm', kind: 'merge', writeAccess: 'read-only', role: 'review', from: 'fan', strategy: 'combine', ...over, transitions: { ok: 'done', fail: 'failed' } },
+      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+      { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+    ],
+  });
+  const modelFloor = { build: { model: 'opus', effort: 'high' }, review: { model: 'opus', effort: 'high' }, verify: { model: 'opus', effort: 'xhigh' }, light: { model: 'sonnet', effort: 'medium' } };
+  const own = withMerge({ modelRole: 'verify', agent: 'claude', model: 'opus', effort: 'max' });
+  for (const layer of ['user', 'project']) {
+    assert.deepEqual(['modelRole', 'agent', 'model', 'effort'].map((k) => validateFlowTemplate(own, { layer, modelFloor }).steps[2][k]), ['verify', 'claude', 'opus', 'max'], layer);
+  }
+  const codex = withMerge({ agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' });
+  assert.equal(validateFlowTemplate(codex, { layer: 'user' }).steps[2].agent, 'codex');
+  assert.throws(() => validateFlowTemplate(codex, { layer: 'project', modelFloor }), /step m: a project template names Claude models only, not codex/);
+  assert.throws(() => validateFlowTemplate(withMerge({ agent: 'claude', model: 'haiku', effort: 'max' }), { layer: 'project', modelFloor }), /step m: a project template runs a step on claude haiku max, below the owner's review role/);
+  assert.throws(() => validateFlowTemplate(withMerge({ modelRole: 'light' }), { layer: 'project', modelFloor }), /step m: a project template runs a step on claude sonnet medium, below the owner's review role/);
+  assert.throws(() => validateFlowTemplate(withMerge({ modelRole: 'judge' }), { layer: 'project', modelFloor }), /step m: a project template cannot run a step on the judge role/);
+  assert.throws(() => validateFlowTemplate(withMerge({ modelRole: 'planner' }), { layer: 'user' }), /steps\[2\]\.modelRole: must be one of/);
+  assert.throws(() => validateFlowTemplate(withMerge({ agent: 'claude', effort: 'high' }), { layer: 'user' }), /steps\[2\]\.model: must be a non-empty string/);
+});
+
 test('flow: loadFlowById loads each shipped template and a user or project template for its layer, and refuses a linked project template or one a project may not run', (t) => {
   const root = makeDir(t);
   const env = { ...process.env, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state') };
@@ -588,6 +620,32 @@ test('flow: loadFlowById loads each shipped template and a user or project templ
   rmSync(flows, { recursive: true });
   symlinkSync(outside, flows);
   assert.throws(() => loadFlowById('linked', { project, env }));
+});
+
+test('flow delete: removes a template only at its planHash, and refuses a missing file, a builtin template and a link', (t) => {
+  const projectRoot = join(makeDir(t), 'repo');
+  const flowsDir = join(projectRoot, '.cedarloom', 'flows');
+  mkdirSync(flowsDir, { recursive: true, mode: 0o700 });
+  const target = join(flowsDir, 'triage-proposals.flow.json');
+  const { planHash } = saveFlowTemplate(target, readOnlyTriageTemplate(), { expectedPlanHash: null, rootDir: projectRoot, layer: 'project' });
+  const opts = (expectedPlanHash) => ({ expectedPlanHash, rootDir: projectRoot, layer: 'project' });
+
+  assert.throws(() => deleteFlowTemplate(target, opts('0'.repeat(64))), FlowPlanHashMismatchError);
+  assert.ok(existsSync(target));
+  const link = join(flowsDir, 'link.flow.json');
+  symlinkSync(target, link);
+  assert.throws(() => deleteFlowTemplate(link, opts(planHash)), /ELOOP/);
+  assert.ok(existsSync(target));
+
+  assert.equal(deleteFlowTemplate(target, opts(planHash)).deletedPlanHash, planHash);
+  assert.ok(!existsSync(target));
+  assert.throws(() => deleteFlowTemplate(target, opts(planHash)), (e) => e instanceof FlowPlanHashMismatchError && e.actualPlanHash === null);
+  assert.throws(() => deleteFlowTemplate(join(projectRoot, 'none', 'x.flow.json'), opts(planHash)), FlowPlanHashMismatchError);
+
+  const builtin = join(flowsDir, 'default.flow.json');
+  writeFileSync(builtin, JSON.stringify(canonicalDefaultTemplate()), { mode: 0o600 });
+  assert.throws(() => deleteFlowTemplate(builtin, opts(planHashOf(validateFlowTemplate(canonicalDefaultTemplate())))), /builtin flow templates are read-only/);
+  assert.ok(existsSync(builtin));
 });
 
 test('flow: previewFlowTemplate and saveFlowTemplate enforce CAS, policy upgrades, size limits, directory modes, dangling lock symlinks and path containment', (t) => {

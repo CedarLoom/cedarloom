@@ -184,6 +184,8 @@ export const USAGE = `usage: cedarloom <command>
                                    compare a flow template file (or stdin for -) with the saved template of its id: planHash and steps changed
   flow save <file|-> --expect <planHash|none> [--scope user|project] [--json]
                                    save a flow template to the user or project folder while the saved one has the expected planHash
+  flow delete <id> --expect <planHash> [--scope user|project] [--json]
+                                   delete a flow template from the user or project folder while it has the expected planHash
   triggers list [--json]           list merged flow triggers with layer, enabled state, event support and cursor
   triggers events [--json]         list the events a trigger can fire on, whether the providers here report each, and the labels here
   triggers preview <file|-> [--json]
@@ -799,7 +801,9 @@ function proposalsArgs(args: string[]): Command {
   }
   throw new Usage('proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json], proposals file <id> [--json] or proposals dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json]');
 }
-const FLOW_USAGE = 'flow list|catalog [--json], flow show|resolve <id> [--json], flow validate|preview <file|-> [--scope user|project] [--json] or flow save <file|-> --expect <planHash|none> [--scope user|project] [--json]';
+const FLOW_USAGE = 'flow list|catalog [--json], flow show|resolve <id> [--json], flow validate|preview <file|-> [--scope user|project] [--json], flow save <file|-> --expect <planHash|none> [--scope user|project] [--json] or flow delete <id> --expect <planHash> [--scope user|project] [--json]';
+// A flow template id, as the plugin's core/flow.mts checks it: a builtin/ one is refused there, as read-only.
+const TEMPLATE_ID = /^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 // flow's arguments, forwarded to the plugin's core/flows.mts, which checks the ids, files and templates: a file as an absolute path.
 function flowArgs(args: string[]): Command {
   if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
@@ -819,9 +823,10 @@ function flowArgs(args: string[]): Command {
     : sub === 'show' || sub === 'resolve' ? positional.length === 1 && !options.length
     : sub === 'validate' || sub === 'preview' ? positional.length === 1 && !named('--expect')
     : sub === 'save' ? positional.length === 1 && named('--expect')
+    : sub === 'delete' ? positional.length === 1 && TEMPLATE_ID.test(positional[0] ?? '') && named('--expect')
     : false;
   if (!ok) throw new Usage(FLOW_USAGE);
-  const target = positional.map((p) => (sub === 'show' || sub === 'resolve' || p === '-' ? p : resolve(p)));
+  const target = positional.map((p) => (sub === 'show' || sub === 'resolve' || sub === 'delete' || p === '-' ? p : resolve(p)));
   return { name: 'flow', args: [sub, ...target, ...options, ...(json ? ['--json'] : [])] };
 }
 

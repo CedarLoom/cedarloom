@@ -1,6 +1,8 @@
 import {
   EditableFlowId,
   FlowCatalog,
+  type FlowDeleteBody,
+  FlowDeleteResult,
   type FlowDraftBody,
   FlowList,
   FlowPreviewResult,
@@ -18,7 +20,7 @@ import { document, failed, whole } from './cedarloom.ts';
 import type { Exec } from './command-runner.ts';
 import type { Opened } from './store.ts';
 
-// `cedarloom flow save` prints `<file>: planHash mismatch: <actual>, expected <expected>` (flows.mts) or
+// `cedarloom flow save` and `flow delete` print `<file>: planHash mismatch: <actual>, expected <expected>` (flows.mts) or
 // `flow template planHash mismatch: expected <expected>, actual <actual>` (flow.mts).
 const HASH_TOKEN = 'no template|none|null|[0-9a-f]{64}';
 const CLI_MISMATCH = new RegExp(`planHash mismatch:\\s*(${HASH_TOKEN}),\\s*expected\\s+(${HASH_TOKEN})(?![0-9a-f])`);
@@ -167,3 +169,22 @@ export const flowPreview = (exec: Exec, body: FlowDraftBody): Promise<Opened<Flo
 /** Atomically saves a draft flow template through `cedarloom flow save --expect <planHash|none> --json`. */
 export const flowSave = (exec: Exec, body: FlowSaveBody): Promise<Opened<FlowSaveResult>> =>
   runDraft(exec, 'save', body, FlowSaveResult);
+
+/** Deletes a user or project flow template through `cedarloom flow delete <id> --expect <planHash> --json`; a stale or
+ * missing one is a `flow.conflict`, any other refusal of the template (a link, a builtin id) a `flow.invalid`. */
+export const flowDelete = async (exec: Exec, body: FlowDeleteBody): Promise<Opened<FlowDeleteResult>> => {
+  const done = await whole(
+    exec,
+    'cedarloom',
+    ['flow', 'delete', body.id, '--expect', body.expect, '--scope', body.scope, '--json'],
+    FlowDeleteResult,
+  );
+  if (done.ok || done.refusal.code !== 'command.failed') return done;
+  const { message, exitCode } = done.refusal.params;
+  if (typeof message !== 'string') return done;
+  const conflict = mismatchOf(message, body.id);
+  if (conflict !== null) return { ok: false, refusal: conflict };
+  return exitCode === 1 || exitCode === 2
+    ? { ok: false, refusal: { code: 'flow.invalid', params: { reason: message } } }
+    : done;
+};

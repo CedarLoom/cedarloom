@@ -208,7 +208,8 @@ export function stopLeftover(why: string): string | null {
 // The leftover runs (leftover.mts): once no start of this poll waits for the host limit (hostWaits), one bench run of the user's
 // suites of bench.suites in turn, of a suite's configurations on one agent, each in the clone of the watched repository its tasks
 // name, or one scoring batch on one judge agent score.mts uses, of the jobs judged there, on room the next 7-day reset of the run's
-// agent would discard; a Claude model models.json gains waits for its Claude bench run there. Each needs its feature (features.bench, features.judge) and the host limit. One runs at a
+// agent would discard; a Claude model models.json gains waits for its Claude bench run there. Each needs its feature and its auto
+// switch (features.bench and bench.auto, features.judge and scoring.auto) and the host limit. One runs at a
 // time, as its own process group, which is stopped once a start waits for the host limit and stops itself at that reset
 // (leftover-run.mts). A model leaves the waiting ones once its run exits 0.
 export function pollLeftover(poll: Poll, repos: [string, string | undefined][]) {
@@ -233,13 +234,14 @@ export function pollLeftover(poll: Poll, repos: [string, string | undefined][]) 
     save(undefined);
   }
   const { features } = hookSettings();
+  const { cfg } = poll;
+  const benchAuto = features.bench && cfg.bench.auto, judgeAuto = features.judge && cfg.scoring.auto;
   const models = claudeModels(readJson<unknown>(MODELS, null));
   // An unreadable models.json or one without Claude grades changes nothing: its models would all count as new once it is back.
-  const read = models.length ? withModels(state, models, features.bench) : state;
+  const read = models.length ? withModels(state, models, benchAuto) : state;
   if (JSON.stringify(read) !== JSON.stringify(state)) { state = read; save(undefined); }
-  if (!features.bench && !features.judge) return;
+  if (!benchAuto && !judgeAuto) return;
   if (waits) return noteHeld(poll, at, `held: a start waits (${waits})`);
-  const { cfg } = poll;
   // The user's suites of bench.suites that can run, each with the clone it runs in: the watched repository its tasks name. A suite
   // that cannot run (no file, an invalid one, no one watched repository, a paused one, no task of the dev split bench run runs) is
   // named and skipped: the other suites and the scoring batch still get their turn.
@@ -249,7 +251,7 @@ export function pollLeftover(poll: Poll, repos: [string, string | undefined][]) 
     const own = { ...suite, configurations: suite.configurations.filter((c) => c.agent === a) };
     return a === 'claude' && state.pending[0] !== undefined && own.configurations.length ? withModel(own, state.pending[0]) : own;
   };
-  if (features.bench) {
+  if (benchAuto) {
     for (const name of cfg.bench.suites) {
       const skip = (why: string) => note(poll, `${at} bench ${name}`, why);
       let found: ReturnType<typeof userSuite>;
@@ -276,7 +278,7 @@ export function pollLeftover(poll: Poll, repos: [string, string | undefined][]) 
   }
   const bench = suites.size ? { suites: [...suites].map(([name, s]) => ({ name, runs: s.runs, extra: s.extra })) } : null;
   // A leftover run spends a child-run judge agent's usage room; a batch provider's judge (Colab) has none, so cedarloom score runs it.
-  const judges = features.judge ? judgesOf().filter((j) => Object.hasOwn(CHILD_ARGS, j.agent)) : [];
+  const judges = judgeAuto ? judgesOf().filter((j) => Object.hasOwn(CHILD_ARGS, j.agent)) : [];
   const benchAgents = AGENTS.filter((a) => [...suites.values()].some((s) => (s.runs[a] ?? 0) > 0));
   const extraAgents = [...suites.values()].flatMap((s) => Object.values(s.extra).flat());
   const agents = [...new Set([...benchAgents, ...extraAgents, ...judges.map((j) => j.agent as Agent)])];

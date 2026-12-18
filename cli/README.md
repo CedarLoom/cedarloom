@@ -317,8 +317,8 @@ Prints the JSON Schema of every config key from the plugin's loader: its form, d
 
 The config for the current folder, as the loader resolves it: the files it read, the instruction layers the working rules hook adds with their files, each model role with its layer (a role's line is its `critical` level), each level a per-level map sets (`models.<role>.<risk>`, as `build.routine`) with its layer, the features, the monitor's switches, the mode and the watcher's settings, then each one set outside the defaults with its layer, `models` once per layer that sets a model role or level.
 
-- `--json` names the layer that decides each feature and setting in `sources` (`user`, `local`, `project` or `default`): for a switch any layer turns off (`merge`, `alerts`, `resumeOnReply`, `schedules.enabled`) the first layer turning it off, for `merge` on the last user or local layer turning it on, for a list that adds up over the layers the last one adding to it, else the last layer that sets the key (`schedules.runs`: any of its fields); for each of the repository's `limits` the project config where its value holds, else the user config where its watch entries change it, else the project config where its `priority` does.
-- `featureDetails` gives each feature's `value`, `default`, `layer` and `model`, true for one that calls a model.
+- `--json` names the layer that decides each feature and setting in `sources` (`user`, `local`, `project` or `default`): for a switch any layer turns off (`merge`, `alerts.enabled`, `alerts.fix`, `resumeOnReply`, `schedules.enabled`) the first layer turning it off, for `merge` on the last user or local layer turning it on, for a list that adds up over the layers the last one adding to it, else the last layer that sets the key (`schedules.runs`: any of its fields); for each of the repository's `limits` the project config where its value holds, else the user config where its watch entries change it, else the project config where its `priority` does.
+- `featureDetails` gives each feature's `value`, `default`, `layer` and `model`, true for one that calls a model, and its `parts`: the sub switches of what the watcher starts by itself with the feature on (`bench.auto` of `bench`, `scoring.auto` of `judge`), each with its `key`, `value`, `default` and `layer`.
 - `agentModels` gives each supported agent's known `models`, valid `efforts`, and accepted model or effort patterns.
 - It also names the repository of the local layer in `repo`.
 
@@ -367,7 +367,7 @@ Checks the plugin's install, its setup on this machine and each agent's hooks, t
   - when the user config sets `workers.antigravityToken`, a passing line marking container-sandboxed Antigravity workers `(experimental, untested live)` ([Sandbox](../docs/providers/sandbox.md#the-container-sandboxes));
   - each agent's usage lines with their source (Claude's per cswap account from the plugin's accounts provider while `accounts.claude` resolves to `cswap`, which fails when they cannot be read, as the watcher then holds Claude starts; else the user config's `usage.lines` or the default; skipped while `host.json` sets `usage.enabled` to `false`);
   - a `note` line naming each worker agent (`claude`, `codex`, `antigravity`) that the plugin's usage reader finds signed in (an active account read ok) but the user config's `agents` lacks, where no graded role runs, with the `config set agents` command that adds it (none while `usage.enabled` is `false`);
-  - a ruleset in each repository the user config names, read for all of them at once (a `note` line where a private repository answers with GitHub's 403 upgrade message: GitHub Free shows no rulesets of a private repository);
+  - a ruleset in each repository the user config names that the watcher polls (a watch entry, or a `repos` section of a watched owner's repository; none for one switched off with `enabled: false`), read for all of them at once (a `note` line where a private repository answers with GitHub's 403 upgrade message: GitHub Free shows no rulesets of a private repository; one its host answers 404 for fails with the config keys that name it and the `cedarloom config set ... enabled false` command that stops watching it);
   - the watcher;
   - the hooks of each agent with the plugin that the user config's `agents` lists, and of the plugin agent; another agent's hooks get a `skip` line.
 - It runs these reads at once, and prints its lines in a fixed order once all are read.
@@ -700,7 +700,7 @@ Checks a template file (or stdin when `<file>` is `-`) for that folder (project 
 
 ### `cedarloom flow resolve <id> [--json]`
 
-Prints the skill file each agent step resolves to, with its layer and SHA-256.
+Prints the skill file each agent or merge step resolves to, with its layer and SHA-256.
 
 ### `cedarloom flow preview <file|-> [--scope user|project] [--json]`
 
@@ -709,6 +709,10 @@ Compares the file (or stdin for `-`) with the saved template of its id in that f
 ### `cedarloom flow save <file|-> --expect <planHash|none> [--scope user|project] [--json]`
 
 Writes the file (or stdin for `-`) to that folder only while the saved template's `planHash` is the one expected (`none`: no template yet); a stale `--expect` or an invalid template exits 1 and makes no folder.
+
+### `cedarloom flow delete <id> --expect <planHash> [--scope user|project] [--json]`
+
+Deletes the template of `<id>` from that folder (project by default) only while its `planHash` is the one expected, and prints `{"id", "scope", "file", "deletedPlanHash"}`. A stale `--expect`, a missing template, a link in its place and a `builtin/` id exit 1; an id that is no template id, or `--expect` that is no `planHash` (`none` included), exits 2.
 
 ### `cedarloom run show <runId> [--json]`
 

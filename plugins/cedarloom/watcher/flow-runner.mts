@@ -26,7 +26,7 @@ import { advanceFlow, type CompletedStep, type LeafFlowStep, type MergeRunContex
 import { compileFlow, type FlowPlan } from '../core/flow-plan.mts';
 import { type AgentFlowStep, effectiveGateFor, type FanOutFlowStep, type Flow, FlowAccessError, type MergeFlowStep, type FlowTemplate, FlowValidationError, type FlowStep, GATE_FIELDS, looser, resolveStaticScript, type Risk, RISKS, type TransitionOutcome } from '../core/flow.mts';
 import { selectTemplate, type Selected, type SelectInput } from '../core/flow-select.mts';
-import { loadFlowById } from '../core/flows.mts';
+import { FlowNotFoundError, loadFlowById } from '../core/flows.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { appendEvent, atPlace, foldRunToIndexes, type JournalEvent, listRuns, readArtifact, readJournal, recordArtifact, reduceRun, runsRoot, type RunState } from '../core/journal.mts';
 import { formatStepSkillBrief, resolveStepSkill } from '../core/skill-resolve.mts';
@@ -657,12 +657,13 @@ export function endFlowRun(runId: string, outcome: string, reason: string | unde
   if (failed.length) throw new Error(`flow run ${runId}: worktrees not removed: ${failed.join('; ')}`);
 }
 
-// The plan of a run that started. One that a template changed since its start (another planHash), that does not compile, or that the
-// worktree's project config refuses, which a worker of the run can write, ends failed (FlowValidationError). Any other error, as of a
+// The plan of a run that started. One that a template changed or deleted since its start (another planHash, or none), that does not
+// compile, or that the worktree's project config refuses, which a worker of the run can write, ends failed (FlowValidationError). Any other error, as of a
 // user config saved with a mistake or a slow git, throws, and the next poll tries again.
 function runPlan(state: RunState): FlowPlan {
   let planned: { plan: FlowPlan; planHash: string };
   try { planned = planOf(state.template ?? '', flowWorktree(state.runId), state.repo ?? '', state.risk ?? 'critical', state.entry ?? undefined); } catch (e) {
+    if (e instanceof FlowNotFoundError) throw new FlowValidationError(`template ${state.template} was deleted since the run started`);
     throw e instanceof Refused && e.file === 'project' ? new FlowValidationError(`the worktree's project config: ${e.message}`) : e;
   }
   if (planned.planHash !== state.planHash) throw new FlowValidationError(`template ${state.template} changed since the run started`);
@@ -825,18 +826,18 @@ export function mayEndDone(job: Job & { flow: NonNullable<Job['flow']> }, s: Pic
   return !judged.broken && judged.transition !== 'fail' && unbuilt(state, step.tree);
 }
 
-// The candidates a step runs on: a fanOut target's agent, model and effort; an agent step's own, else those of its modelRole, else of
-// the build role; a merge's, those of the review role for a review, recheck or security review, else of the build role; at the run's
-// risk class, from the config of the repository's clone, which no worker of the run writes. A reviewer
+// The candidates a step runs on: a fanOut target's agent, model and effort; an agent or merge step's own, else those of its modelRole,
+// else for an agent step those of the build role, for a merge's those of the review role for a review, recheck or security review, else
+// of the build role; at the run's risk class, from the config of the repository's clone, which no worker of the run writes. A reviewer
 // that runs a command is no worker's candidate.
 function candidatesOf({ step, place }: AgentStep, clone: string, risk: Risk): Candidate[] {
   if (step.kind === 'fanOut') {
     const t = step.targets[place.target ?? -1]!;
     return [{ agent: t.agent, model: t.model, ...(t.effort === undefined ? {} : { effort: t.effort }) }];
   }
-  if (step.kind === 'agent' && step.agent !== undefined && step.model !== undefined) return [{ agent: step.agent, model: step.model, ...(step.effort === undefined ? {} : { effort: step.effort }) }];
+  if (step.agent !== undefined && step.model !== undefined) return [{ agent: step.agent, model: step.model, ...(step.effort === undefined ? {} : { effort: step.effort }) }];
   const { models } = resolveConfig({ project: clone });
-  const role = step.kind === 'merge' ? (REVIEWS.has(step.role ?? '') ? 'review' : 'build') : step.modelRole ?? 'build';
+  const role = step.modelRole ?? (step.kind === 'merge' && REVIEWS.has(step.role ?? '') ? 'review' : 'build');
   const found = role === 'build' || role === 'verify' ? models.levels[role][risk].candidates : role === 'review' ? models.levels.review[risk].flatMap((r) => ('command' in r ? [] : r.candidates)) : models[role].candidates;
   if (!found.length) throw new Error(`model role ${role} names no candidate that runs a worker`);
   return found.map(({ agent, model, effort }) => ({ agent, model, ...(effort === undefined ? {} : { effort }) }));
