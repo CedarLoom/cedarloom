@@ -146,6 +146,7 @@ export {
   ScoreTask,
   SetupChecks,
   ShownFeature,
+  partRefusal,
   scopeRefusal,
   StartQueue,
   StartQueueResult,

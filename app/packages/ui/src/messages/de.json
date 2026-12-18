@@ -982,6 +982,12 @@
       ["on", "select", { "true": ["eingeschaltet"], "other": ["ausgeschaltet"] }],
       "."
     ],
+    "ui.feature.part-on": [
+      ["key"],
+      " ist ",
+      ["on", "select", { "true": ["eingeschaltet"], "other": ["ausgeschaltet"] }],
+      "."
+    ],
     "ui.feature.scope": [
       [
         "scope",
@@ -2267,9 +2273,11 @@
           ],
           "away": ["Aktiviert /away und lehnt Rückfragen sowie den Planmodus bei Abwesenheit ab."],
           "scores": ["Zählt fehlgeschlagene und wiederholte Tool-Aufrufe in der Effizienzbewertung jeder Aufgabe."],
-          "judge": ["Bewertet eine Stichprobe beendeter Watcher-Jobs mit Rubrik-Bewertern."],
+          "judge": [
+            "Bewertet eine Stichprobe beendeter Watcher-Jobs mit Rubrik-Bewertern, wenn Sie cedarloom score ausführen. Automatische Durchläufe brauchen scoring.auto."
+          ],
           "bench": [
-            "Führt Benchmark-Suiten aus, um Modelle und Einstellungen nach Lösungsquote, Tokens und Zeit zu vergleichen."
+            "Führt die Benchmark-Suiten aus, die Sie starten, um Modelle und Einstellungen nach Lösungsquote, Tokens und Zeit zu vergleichen. Automatische Läufe brauchen bench.auto."
           ],
           "kaizen": ["Reiht wiederkehrende Pannenursachen und legt Vorschlags-Issues dafür an."],
           "other": ["Feature-Schalter in der CedarLoom-Konfiguration."]
@@ -2301,6 +2309,21 @@
     "ui.settings.model": ["Ruft ein Modell auf"],
     "ui.settings.no-matches": ["Keine Einstellungen passen zum aktuellen Filter."],
     "ui.settings.none": ["Nicht gesetzt"],
+    "ui.settings.part-description": [
+      [
+        "feature",
+        "select",
+        {
+          "judge": [
+            "Lässt den Watcher selbst Bewertungsdurchläufe starten, auf Nutzungsraum, den der nächste 7-Tage-Reset verfallen ließe. Standardmäßig aus; braucht judge; nur Ihre Benutzerkonfiguration setzt es."
+          ],
+          "bench": [
+            "Lässt den Watcher selbst Bench-Läufe starten, auf Nutzungsraum, den der nächste 7-Tage-Reset verfallen ließe, und einmal für jedes neue Claude-Modell. Standardmäßig aus; braucht bench; nur Ihre Benutzerkonfiguration setzt es."
+          ],
+          "other": ["Lässt den Watcher die Läufe dieses Features selbst starten."]
+        }
+      ]
+    ],
     "ui.settings.remove": ["Entfernen"],
     "ui.settings.role-grade": ["Stufe für ", ["key"]],
     "ui.settings.role-mode": ["Modus für ", ["key"]],

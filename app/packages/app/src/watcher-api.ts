@@ -722,12 +722,12 @@ const featureRoutes = (app: FastifyInstance, { version }: Machine, clones: Retur
   routes.get('/api/features', cloneRead(BODIES.features), async ({ query }, reply) =>
     answer(reply, await clones.read(query.clone, featureStates)),
   );
-  // Only a feature config show lists, a scope of config set and true or false reach the command line.
+  // Only a feature config show lists or one of its parts, a scope of config set and true or false reach the command line.
   routes.post('/api/features/switch', cloneWrite(BODIES.switch, BODIES.switched), async ({ query, body }, reply) =>
     answer(
       reply,
       await clones.write(query.clone, (exec) => featureSwitch(exec, body), {
-        key: `features.${body.feature}`,
+        key: body.part ?? `features.${body.feature}`,
         scope: body.scope,
       }),
     ),
