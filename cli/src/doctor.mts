@@ -126,12 +126,13 @@ export async function doctor(json: boolean) {
       line('config', cfg.status === 0, cfg.status === 0 ? `user config ${userFile()}` : `user config: ${cfg.stderr}`),
     ];
     if (cfg.status === 0) {
-      // The repositories the user config names that the watcher touches; the rest of watch.owners need discovery, which the watcher does.
+      // The repositories the user config names that the watcher polls: a watch entry, or a section of a watched owner's repository;
+      // the rest of watch.owners need discovery, which the watcher does.
       let doc: { repos?: Doc; notify?: Doc } = {};
       try { doc = JSON.parse(readFileSync(userFile(), 'utf8')); } catch { /* none: the loader accepted that */ }
       checks.push(heartbeat(doc.notify?.['heartbeat'] !== undefined));
       const resolved = JSON.parse(cfg.stdout) as Resolved;
-      const repos = [...new Set([...entryNames(resolved), ...Object.keys(doc.repos ?? {}).filter((r) => enabledOf(resolved, r))].filter((r) => !r.startsWith('//')))];
+      const repos = [...new Set([...entryNames(resolved), ...Object.keys(doc.repos ?? {}).filter((r) => ownerOf(resolved, r) !== undefined && enabledOf(resolved, r))].filter((r) => !r.startsWith('//')))];
       const local = Object.entries(doc.repos ?? {}).filter(([r, entry]) => !r.startsWith('//') && isObject(entry) && entry['providers'] !== undefined).map(([r]) => r);
       const [usage, rulesets, unlisted, hosts] = await Promise.all([usageLines(plugin, resolved), rulesetChecks(repos, resolved, Object.keys(doc.repos ?? {})), unlistedAgents(plugin, resolved), providerChecks(resolved, local)]);
       const sandbox = resolved.workers?.antigravityToken
@@ -181,11 +182,17 @@ export async function doctor(json: boolean) {
       && r['accounts'].some((a) => isObject(a) && a['active'] === true && a['status'] === 'ok')).map((r) => String(r['agent'])).filter((a) => missing.includes(a));
     return signedIn.length ? [{ id: 'agents', status: 'advice', text: `${signedIn.join(', ')} signed in but not in the user config's agents, so no graded role runs there: cedarloom config set agents '${JSON.stringify([...resolved.agents, ...signedIn])}'` }] : [];
   };
-  // A repository GitHub does not find: the user config keys that name it, and the command that stops watching it.
-  const gone = (repo: string, resolved: Resolved, sections: string[]) => {
-    const owned = Object.entries(resolved.watch.owners).flatMap(([owner, o]) => Object.keys(o.repos).filter((k) => same(k, repo)).map((k) => `watch.owners.${owner}.repos.${k}`));
-    const keys = [...owned, ...Object.keys(resolved.watch.repos).filter((k) => same(k, repo)).map((k) => `watch.repos.${k}`), ...sections.filter((k) => same(k, repo)).map((k) => `repos.${k}`)];
-    return `${repo}: GitHub finds no such repository (HTTP 404): it no longer exists, was renamed, or this login cannot see it. Remove ${keys.join(' and ')} from ${userFile()}, or stop watching it: cedarloom config set ${owned[0] ?? `watch.repos.${repo}`}.enabled false`;
+  // The login of repo's owner as watch.owners writes it, where the watcher discovers that owner's repositories.
+  const ownerOf = (resolved: Resolved, repo: string) => Object.keys(resolved.watch.owners).find((login) => same(login, repo.split('/')[0] ?? ''));
+  // A repository its host does not find: the user config keys that name it, and the command that stops watching it, set on its watch
+  // entry, else under its watched owner, where the loader takes it.
+  const gone = (repo: string, resolved: Resolved, sections: string[], why: string) => {
+    const watched = [
+      ...Object.entries(resolved.watch.owners).flatMap(([owner, o]) => Object.keys(o.repos).filter((k) => same(k, repo)).map((k) => `watch.owners.${owner}.repos.${k}`)),
+      ...Object.keys(resolved.watch.repos).filter((k) => same(k, repo)).map((k) => `watch.repos.${k}`),
+    ];
+    const keys = [...watched, ...sections.filter((k) => same(k, repo)).map((k) => `repos.${k}`)];
+    return `${repo}: no such repository (${why}): it no longer exists, was renamed, or this login cannot see it. Remove ${keys.join(' and ')} from ${userFile()}, or stop watching it: cedarloom config set ${watched[0] ?? `watch.owners.${ownerOf(resolved, repo)}.repos.${repo}`}.enabled false`;
   };
   const rulesetChecks = async (repos: string[], resolved: Resolved, sections: string[]): Promise<Check[]> => {
     const read = await hostEach<unknown[]>('repository', 'rulesets', repos.map((repo) => ({ repo, args: [repo] })));
@@ -193,7 +200,7 @@ export async function doctor(json: boolean) {
       const rulesets = read[i];
       // GitHub Free shows no rulesets of a private repository: it answers 403 with an upgrade message. Nothing the owner fixes.
       if (rulesets instanceof Error && /Upgrade to GitHub .*\(HTTP 403\)/.test(rulesets.message)) return { id: `ruleset:${repo}`, status: 'advice', text: `${repo}: rulesets cannot be read on this GitHub plan` };
-      if (rulesets instanceof Error && /\(HTTP 404\)/.test(rulesets.message)) return line(`ruleset:${repo}`, false, gone(repo, resolved, sections));
+      if (rulesets instanceof Error && /\(HTTP 404\)/.test(rulesets.message)) return line(`ruleset:${repo}`, false, gone(repo, resolved, sections, rulesets.message));
       if (!Array.isArray(rulesets)) return line(`ruleset:${repo}`, false, `${repo}: rulesets not read: ${rulesets?.message ?? 'no answer'}`);
       return line(`ruleset:${repo}`, rulesets.length > 0, `${repo}: ${rulesets.length ? `rulesets: ${rulesets.length}` : 'no ruleset: protect the default branch with one that requires the checks'}`);
     });
