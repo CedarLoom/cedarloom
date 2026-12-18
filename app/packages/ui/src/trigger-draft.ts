@@ -173,6 +173,9 @@ const buildProjectBody = (
   return { ok: true, body };
 };
 
+// The optional text fields of a full definition, each written only when set.
+const TEXT_FIELDS = ['step', 'at', 'activeHours', 'timezone'] as const;
+
 /** Validates and converts a `TriggerDraft` into the request body for `PUT /api/triggers/:name`. */
 export const buildPutBody = (
   draft: TriggerDraft,
@@ -187,11 +190,8 @@ export const buildPutBody = (
   if (draft.scope === 'project') return buildProjectBody(draft, filter, win.value);
   const template = draft.template.trim();
   if (template === '') return { ok: false, errorKey: 'ui.triggers.err.template' };
-  const texts = Object.fromEntries(
-    (['step', 'at', 'activeHours', 'timezone'] as const)
-      .map((key) => [key, draft[key].trim()])
-      .filter(([, value]) => value !== ''),
-  );
+  const texts: Partial<Record<(typeof TEXT_FIELDS)[number], string>> = {};
+  for (const key of TEXT_FIELDS) if (draft[key].trim() !== '') texts[key] = draft[key].trim();
   return {
     ok: true,
     body: {

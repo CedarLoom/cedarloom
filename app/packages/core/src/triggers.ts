@@ -15,7 +15,7 @@ const StepId = z.string().regex(/^[a-z][a-z0-9-]{0,62}[a-z0-9]$/);
 const TriggerAt = z
   .string()
   .regex(
-    /^(?:every (?:[1-9]|1\d|2[0-4])h|(?:daily|weekdays|(?:2w )?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|1st|2nd|3rd|[4-9]th|1\dth|20th|21st|22nd|23rd|2[4-8]th) (?:[01]\d|2[0-3]):[0-5]\d)$/,
+    /^(?:every (?:[1-46]|8|12|24)h|(?:daily|weekdays|(?:2w )?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|1st|2nd|3rd|[4-9]th|1\dth|20th|21st|22nd|23rd|2[4-8]th) (?:[01]\d|2[0-3]):[0-5]\d)$/,
   );
 // An IANA time zone name for `at` and `activeHours`; `cedarloom config set` checks that the runtime knows it.
 const Timezone = z.string().regex(/^[A-Za-z][A-Za-z0-9_+\-/]{0,63}$/);

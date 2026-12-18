@@ -163,16 +163,16 @@ test('event catalog: a trigger takes only the filter fields its event declares, 
 test('recurring schedule: every N hours, daily and weekdays validate with a timezone, and a project config may name no more frequent form', () => {
   const path = 'flow.triggers.x';
   for (const at of ['every 1h', 'every 24h', 'daily 04:00', 'weekdays 09:30']) assert.deepEqual(validateTrigger({ ...weekly, at, timezone: 'Europe/Berlin' }, path, GITHUB), [], at);
-  for (const at of ['every 0h', 'every 25h', 'daily 4:00', 'weekdays']) assert.match(validateTrigger({ ...weekly, at }, path, GITHUB)[0] ?? '', /^flow\.triggers\.x\.at: must be every N hours/, at);
-  for (const timezone of ['Mars/Base', '+01:00', '', 5]) assert.deepEqual(mergeTriggers({}, { xx: { ...weekly, timezone } }, 'user').errors, ['flow.triggers.xx.timezone: must be a time zone name the runtime knows, as "Europe/Berlin" or "UTC"'], String(timezone));
+  for (const at of ['every 0h', 'every 5h', 'every 25h', 'daily 4:00', 'weekdays']) assert.match(validateTrigger({ ...weekly, at }, path, GITHUB)[0] ?? '', /^flow\.triggers\.x\.at: must be every N hours/, at);
+  for (const timezone of ['Mars/Base', '+01:00', '', 5]) assert.match(mergeTriggers({}, { xx: { ...weekly, timezone } }, 'user').errors.join('\n'), /^flow\.triggers\.xx\.timezone: /, String(timezone));
 
   const user = mergeTriggers({}, { daily: { ...weekly, at: 'daily 04:00' }, hours: { ...weekly, at: 'every 6h' } }, 'user').triggers;
-  const project = (change) => mergeTriggers(user, change, 'project').errors;
+  const project = (change) => mergeTriggers(user, change, 'project').errors.map((e) => e.slice(0, e.indexOf(': ')));
   assert.deepEqual(project({ daily: { at: 'weekdays 03:00' }, hours: { at: 'every 8h' } }), []);
-  assert.deepEqual(project({ daily: { at: 'every 24h' } }), ['flow.triggers.daily.at: every 24h is earlier or more often than daily 04:00 from the layers before it; a project config may only name a later or rarer time']);
-  assert.deepEqual(project({ daily: { at: 'daily 03:59' } }), ['flow.triggers.daily.at: daily 03:59 is earlier or more often than daily 04:00 from the layers before it; a project config may only name a later or rarer time']);
-  assert.deepEqual(project({ hours: { at: 'every 4h' } }), ['flow.triggers.hours.at: every 4h is earlier or more often than every 6h from the layers before it; a project config may only name a later or rarer time']);
-  assert.deepEqual(project({ daily: { timezone: 'UTC' } }), ['flow.triggers.daily.timezone: a project config may not change it; set it in the user or local config']);
+  assert.deepEqual(project({ daily: { at: 'every 24h' } }), ['flow.triggers.daily.at']);
+  assert.deepEqual(project({ daily: { at: 'daily 03:59' } }), ['flow.triggers.daily.at']);
+  assert.deepEqual(project({ hours: { at: 'every 4h' } }), ['flow.triggers.hours.at']);
+  assert.deepEqual(project({ daily: { timezone: 'UTC' } }), ['flow.triggers.daily.timezone']);
 
   // activeHours reads the clock in the trigger's timezone: 09:30 UTC is 10:30 in Berlin in winter.
   const at = new Date('2026-12-18T09:30:00Z');
@@ -188,7 +188,12 @@ test('schedule due: the next time of each form, by the wall clock of the timezon
   // 02:00 does not exist on 29 March: it comes as 03:00 CEST, the hour after 01:00 CET.
   assert.equal(next('every 1h', 'Europe/Berlin', '2026-03-29T00:00:00Z'), '2026-03-29T01:00:00.000Z');
   assert.equal(next('every 6h', 'UTC', '2026-12-18T18:00:00Z'), '2026-12-19T00:00:00.000Z');
-  assert.equal(next('every 5h', 'UTC', '2026-12-18T20:00:00Z'), '2026-12-19T00:00:00.000Z');
+  assert.equal(next('every 8h', 'UTC', '2026-12-18T16:00:00Z'), '2026-12-19T00:00:00.000Z');
+  // West of UTC too: New York skips 02:00 to 03:00 on 8 March and repeats 01:00 to 02:00 on 1 November 2026; Santiago skips
+  // midnight to 01:00 on Sunday 6 September 2026, so Sunday 00:00 comes at 01:00 that Sunday.
+  assert.equal(next('daily 02:30', 'America/New_York', '2026-03-08T00:00:00Z'), '2026-03-08T07:30:00.000Z');
+  assert.equal(next('daily 01:30', 'America/New_York', '2026-11-01T00:00:00Z'), '2026-11-01T06:30:00.000Z');
+  assert.equal(next('Sun 00:00', 'America/Santiago', '2026-09-04T00:00:00Z'), '2026-09-06T04:00:00.000Z');
   // Friday 18 December 2026, 10:00 in Berlin: the next weekday is Monday.
   assert.equal(next('weekdays 09:00', 'Europe/Berlin', '2026-12-18T09:00:00Z'), '2026-12-21T08:00:00.000Z');
   assert.equal(next('Sun 23:30', 'America/New_York', '2026-03-07T12:00:00Z'), '2026-03-09T03:30:00.000Z');

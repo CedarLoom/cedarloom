@@ -6,10 +6,10 @@ const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 // A scheduled run's time: a weekday (Mon 04:00), every 2 weeks on a weekday (2w Tue 04:00) or a day of the month from 1 to 28 (1st 04:00).
 export const AT = /^(?:(2w )?(Mon|Tue|Wed|Thu|Fri|Sat|Sun)|(1st|2nd|3rd|[4-9]th|1\dth|20th|21st|22nd|23rd|2[4-8]th)) ([01]\d|2[0-3]):([0-5]\d)$/;
 export const AT_RULE = 'must be a weekday and time as "Mon 04:00", every 2 weeks as "2w Tue 04:00", or a day of the month from 1st to 28th as "1st 04:00", time 00:00 to 23:59';
-// A schedule trigger's time: AT's forms, every N hours from midnight (every 4h, N from 1 to 24), every day (daily 04:00) or every
+// A schedule trigger's time: AT's forms, every N hours from midnight (every 4h, N dividing 24), every day (daily 04:00) or every
 // weekday, Monday to Friday (weekdays 09:00).
-export const SCHEDULE_AT = /^(?:every (?:[1-9]|1\d|2[0-4])h|(?:daily|weekdays|(?:2w )?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|1st|2nd|3rd|[4-9]th|1\dth|20th|21st|22nd|23rd|2[4-8]th) (?:[01]\d|2[0-3]):[0-5]\d)$/;
-export const SCHEDULE_AT_RULE = 'must be every N hours from midnight as "every 4h" (1 to 24), every day as "daily 04:00", Monday to Friday as "weekdays 09:00", a weekday as "Mon 04:00", every 2 weeks as "2w Tue 04:00", or a day of the month from 1st to 28th as "1st 04:00", time 00:00 to 23:59';
+export const SCHEDULE_AT = /^(?:every (?:[1-46]|8|12|24)h|(?:daily|weekdays|(?:2w )?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|1st|2nd|3rd|[4-9]th|1\dth|20th|21st|22nd|23rd|2[4-8]th) (?:[01]\d|2[0-3]):[0-5]\d)$/;
+export const SCHEDULE_AT_RULE = 'must be every N hours from midnight as "every 4h" (1, 2, 3, 4, 6, 8, 12 or 24), every day as "daily 04:00", Monday to Friday as "weekdays 09:00", a weekday as "Mon 04:00", every 2 weeks as "2w Tue 04:00", or a day of the month from 1st to 28th as "1st 04:00", time 00:00 to 23:59';
 
 // The forms from the most to the least frequent: what a project config may only move along.
 const KINDS = ['hours', 'daily', 'weekdays', 'weekly', 'biweekly', 'monthly'] as const;
@@ -51,15 +51,13 @@ export function wallClock(t: number, zone?: string): { y: number; mo: number; d:
 }
 
 // The instant the wall clock in zone shows minutes after midnight of day y-mo-d. A time a daylight saving change skips comes as the
-// time it moves to (02:30 as 03:30), and one it repeats as its second occurrence.
+// time it moves to (02:30 as 03:30), and one it repeats as its second occurrence. The offsets a day either side bracket any change.
 function instant(y: number, mo: number, d: number, minutes: number, zone?: string): number {
   const target = Date.UTC(y, mo, d, 0, minutes);
-  let t = target;
-  for (let i = 0; i < 2; i++) {
-    const w = wallClock(t, zone);
-    t += target - Date.UTC(w.y, w.mo, w.d, w.h, w.mi);
-  }
-  return t;
+  const offset = (t: number) => { const w = wallClock(t, zone); return Date.UTC(w.y, w.mo, w.d, w.h, w.mi) - Math.floor(t / 60_000) * 60_000; };
+  const before = target - offset(target - 86_400_000), after = target - offset(target + 86_400_000);
+  const shown = [before, after].filter((t) => offset(t) === target - t);
+  return shown.length ? Math.max(...shown) : before;
 }
 
 const WEEK_MS = 7 * 86_400_000;
