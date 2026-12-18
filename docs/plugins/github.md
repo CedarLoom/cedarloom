@@ -145,7 +145,7 @@ node plugins/cedarloom/skills/workflow/scripts/text.mts ready <file> [--red-firs
 Sessions and the watcher's follow-up workers read, answer and resolve review threads through one script, run from a clone of the repository (gh picks the repository from it, or from `GH_REPO`).
 
 ```sh
-node plugins/cedarloom/skills/workflow/scripts/threads.mts list <pr>                     # the unresolved threads, as JSON
+node plugins/cedarloom/skills/workflow/scripts/threads.mts list <pr> [-R <owner/repo>]   # the unresolved threads, as JSON
 node plugins/cedarloom/skills/workflow/scripts/threads.mts reply <pr> <comment id> <file> # post the file's text as a reply
 node plugins/cedarloom/skills/workflow/scripts/threads.mts resolve <thread id>...         # resolve threads
 ```
