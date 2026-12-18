@@ -433,6 +433,20 @@ test('cli: doctor --json fails a Claude Code below the minimum and a cswap accou
   assert.equal(JSON.parse(off.stdout).checks.find((c) => c.id === 'cswap').status, 'skipped');
 });
 
+test('cli: doctor and status name why Claude Code refuses to load the plugin', () => {
+  const { home, cli } = setup('{}');
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const reason = 'Requires "cedarloom-skills@cedarloom-skills" ~0.5.0, installed 0.6.1';
+  const list = [{ id: 'cedarloom-skills@cedarloom-skills', errors: [] }, { id: 'cedarloom@cedarloom', errors: [reason] }];
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1 $2" = "plugin list" ]; then echo '${JSON.stringify(list)}'; else echo "2.1.346 (Claude Code)"; fi\n`, { mode: 0o755 });
+  const plugin = JSON.parse(cli.env({ PATH: bin })('doctor', '--json').stdout).checks.find((c) => c.id === 'plugin');
+  assert.equal(plugin.status, 'fail');
+  assert.ok(plugin.text.endsWith(`failed to load: ${reason}`), plugin.text);
+  const status = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status');
+  assert.ok(status.stdout.trimEnd().endsWith(`failed to load: ${reason}`), status.stdout);
+});
+
 test('cli: doctor heartbeat: notes a missing notify.heartbeat, and shows the time and result of the watcher\'s last ping', () => {
   const row = (config, last) => {
     const { home, cli } = setup(config);

@@ -42,7 +42,7 @@ Stops the watcher, every worker it started and a running leftover run, and remov
 
 ### `cedarloom status [--json]`
 
-First one line: the jobs `list` shows as `running`, the count of the steps `todo` lists and the next start, the first of the last poll's start order that did not start (as `queue` prints it). These are the counts of `status-line.json` in the watcher's state folder while they are younger than 5 minutes; older or missing ones it reads live, as `todo` does (a step it cannot read prints a warning and exits 1). Then whether the watcher runs, when its last poll ended, why its last run ended when it does not run, the machine-wide readings (`free`, `available`, macOS `compressor`, `load`, `pressure` and `disk`), its log file, `ownerAsk: bypass` while the user config sets [`ownerAsk` bypass](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#owner-asks), two lines on what CedarLoom uses, its total with the machine's memory and load, then each component's memory ([`cedarloom resources`](#cedarloom-resources---json---since-t); a warning when they cannot be read), and the versions of the command and the plugin.
+First one line: the jobs `list` shows as `running`, the count of the steps `todo` lists and the next start, the first of the last poll's start order that did not start (as `queue` prints it). These are the counts of `status-line.json` in the watcher's state folder while they are younger than 5 minutes; older or missing ones it reads live, as `todo` does (a step it cannot read prints a warning and exits 1). Then whether the watcher runs, when its last poll ended, why its last run ended when it does not run, the machine-wide readings (`free`, `available`, macOS `compressor`, `load`, `pressure` and `disk`), its log file, `ownerAsk: bypass` while the user config sets [`ownerAsk` bypass](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#owner-asks), two lines on what CedarLoom uses, its total with the machine's memory and load, then each component's memory ([`cedarloom resources`](#cedarloom-resources---json---since-t); a warning when they cannot be read), and the versions of the command and the plugin, with the reason Claude Code gives when it refuses to load the plugin (`claude plugin list --json`).
 
 - It writes the counts it read live to `status-line.json`, which the plugin's `watcher/status-line.mts` prints; with a step it could not read, it keeps the earlier counts there.
 - A count line that fails prints a warning and the other lines still follow.
@@ -340,7 +340,7 @@ Verifies the installed CedarLoom plugin in the plugin agent (`pluginAgent`) and 
 Checks the plugin's install, its setup on this machine and each agent's hooks, then adds advice.
 
 - It checks:
-  - the plugin's install in the plugin agent (`pluginAgent`), which its line names, and its version;
+  - the plugin's install in the plugin agent (`pluginAgent`), which its line names, and its version; in Claude Code it fails while `claude plugin list --json` names an error that keeps the plugin from loading, such as a cedarloom-skills release outside the plugin's range, and names it;
   - the repository host login of the user config's repository provider;
   - the Claude Code version against the plugin's minimum (`engines.claude-code`);
   - the cswap accounts through the plugin's accounts provider (one with `usageStatus` `relogin_required` or `no_credentials` fails; skipped while `accounts.claude` is `signed-in`, cswap is not on the PATH, or `host.json` sets `usage.enabled` to `false`);

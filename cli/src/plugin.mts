@@ -168,6 +168,16 @@ export function claudeExtraMarketplaceFile(market: string): string | undefined {
   }
   return undefined;
 }
+// Why Claude Code refuses to load the plugin, as claude plugin list --json names it (a skills release outside its range, say);
+// none when it loads, or without a claude that lists it.
+export function claudeLoadErrors(): string[] {
+  const claude = onPath('claude');
+  const listed = claude ? run(claude, ['plugin', 'list', '--json'], { timeout: 15_000, killSignal: 'SIGKILL' }) : undefined;
+  let plugins: unknown;
+  try { plugins = listed?.status === 0 ? JSON.parse(listed.stdout) : undefined; } catch { /* no list: nothing to name */ }
+  const own = (Array.isArray(plugins) ? plugins : []).find((p) => isObject(p) && p['id'] === `${PLUGIN}@${MARKETPLACE}`);
+  return isObject(own) && Array.isArray(own['errors']) ? own['errors'].map(String) : [];
+}
 // All Antigravity plugins reported by agy plugin list --json.
 export function agyPlugins(): Doc[] {
   const agy = onPath('agy');

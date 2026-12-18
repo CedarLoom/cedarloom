@@ -7,7 +7,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import { fileURLToPath } from 'node:url';
 import { run, started, startedLine } from './process.mts';
 import { type Doc, HOUR, isObject, same } from './command.mts';
-import { AGY_INSTALL, agyPlugin, agyPlugins, agySkillsInstall, below, claudeInstall, codexCache, codexHome, configsOf, copilotHome, entries, entryNames, GITHUB_REPO, host, hostEach, type Install, installedList, installOf, loaderOf, loaderPath, MARKETPLACE, newest, onPath, PLUGIN, PLUGIN_AGENTS, pluginAgent, readSkillsPin, REPO_SOURCE, type Resolved, type SkillsPin, SOURCE, stateFolder, userFile, VERSION, versionOf, watcherAsync } from './plugin.mts';
+import { AGY_INSTALL, agyPlugin, agyPlugins, agySkillsInstall, below, claudeInstall, claudeLoadErrors, codexCache, codexHome, configsOf, copilotHome, entries, entryNames, GITHUB_REPO, host, hostEach, type Install, installedList, installOf, loaderOf, loaderPath, MARKETPLACE, newest, onPath, PLUGIN, PLUGIN_AGENTS, pluginAgent, readSkillsPin, REPO_SOURCE, type Resolved, type SkillsPin, SOURCE, stateFolder, userFile, VERSION, versionOf, watcherAsync } from './plugin.mts';
 import { printable, quoted, releasedTag } from './todo.mts';
 
 export function codexSkillsInstalled(pin: SkillsPin, tables?: Map<string, Record<string, string>>): boolean {
@@ -70,7 +70,11 @@ export async function doctor(json: boolean) {
     active = agent;
     own = installOf(agent);
     if (!own) first.push(line('plugin', false, `${PLUGIN}@${MARKETPLACE} is not installed in ${name}, the plugin agent: ${PLUGIN_AGENTS[agent].install}`));
-    else first.push(line('plugin', own.version === VERSION, `${PLUGIN} ${own.version} in ${name}, the plugin agent${own.version === VERSION ? '' : `, cedarloom is ${VERSION}`}`));
+    else {
+      const refused = agent === 'claude' ? claudeLoadErrors() : [];
+      const loads = refused.length ? `, failed to load: ${printable(refused.join('; '))}` : '';
+      first.push(line('plugin', own.version === VERSION && !loads, `${PLUGIN} ${own.version} in ${name}, the plugin agent${own.version === VERSION ? '' : `, cedarloom is ${VERSION}`}${loads}`));
+    }
   } catch (e) { first.push(line('plugin', false, (e as Error).message)); }
   // Usage as the watcher reads it: on unless host.json turns usage off. A missing host.json, or one that is no JSON, leaves it on.
   // shortcut: a JSON host.json that the watcher refuses for another key still turns the check off here; validate it as parseHost does if that misleads.
