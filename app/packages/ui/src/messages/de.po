@@ -1445,7 +1445,15 @@ msgstr "{area, select, sessions {Sitzungen und Sicherheit} scoring {Bewertung} i
 
 #. js-lingui-explicit-id
 msgid "ui.settings.description"
-msgstr "{feature, select, rules {Fügt CedarLooms Arbeitsregeln zu Beginn und nach der Komprimierung jeder Sitzung hinzu.} guard {Lehnt gh-Befehle ab, die dem Owner vorbehalten sind, wie Releases, Admin-Einstellungen und direkte Merges.} away {Aktiviert /away und lehnt Rückfragen sowie den Planmodus bei Abwesenheit ab.} scores {Zählt fehlgeschlagene und wiederholte Tool-Aufrufe in der Effizienzbewertung jeder Aufgabe.} judge {Bewertet eine Stichprobe beendeter Watcher-Jobs mit Rubrik-Bewertern.} bench {Führt Benchmark-Suiten aus, um Modelle und Einstellungen nach Lösungsquote, Tokens und Zeit zu vergleichen.} kaizen {Reiht wiederkehrende Pannenursachen und legt Vorschlags-Issues dafür an.} other {Feature-Schalter in der CedarLoom-Konfiguration.}}"
+msgstr "{feature, select, rules {Fügt CedarLooms Arbeitsregeln zu Beginn und nach der Komprimierung jeder Sitzung hinzu.} guard {Lehnt gh-Befehle ab, die dem Owner vorbehalten sind, wie Releases, Admin-Einstellungen und direkte Merges.} away {Aktiviert /away und lehnt Rückfragen sowie den Planmodus bei Abwesenheit ab.} scores {Zählt fehlgeschlagene und wiederholte Tool-Aufrufe in der Effizienzbewertung jeder Aufgabe.} judge {Bewertet eine Stichprobe beendeter Watcher-Jobs mit Rubrik-Bewertern, wenn Sie cedarloom score ausführen. Automatische Durchläufe brauchen scoring.auto.} bench {Führt die Benchmark-Suiten aus, die Sie starten, um Modelle und Einstellungen nach Lösungsquote, Tokens und Zeit zu vergleichen. Automatische Läufe brauchen bench.auto.} kaizen {Reiht wiederkehrende Pannenursachen und legt Vorschlags-Issues dafür an.} other {Feature-Schalter in der CedarLoom-Konfiguration.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.part-description"
+msgstr "{feature, select, judge {Lässt den Watcher selbst Bewertungsdurchläufe starten, auf Nutzungsraum, den der nächste 7-Tage-Reset verfallen ließe. Braucht judge; nur Ihre Benutzerkonfiguration setzt es.} bench {Lässt den Watcher selbst Bench-Läufe starten, auf Nutzungsraum, den der nächste 7-Tage-Reset verfallen ließe, und einmal für jedes neue Claude-Modell. Braucht bench; nur Ihre Benutzerkonfiguration setzt es.} other {Lässt den Watcher die Läufe dieses Features selbst starten.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.feature.part-on"
+msgstr "{key} ist {on, select, true {eingeschaltet} other {ausgeschaltet}}."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.scope-short"

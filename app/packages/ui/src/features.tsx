@@ -214,6 +214,95 @@ const useRowToggle = ({
   return { step, switchRef, toggle, confirm: () => void send(false, true), cancel };
 };
 
+// One part of a feature, indented under it: its key, the model badge of its feature, the config that sets it, its
+// description and a Switch, then a status or error line once switched. No part affects security, so none asks first.
+const PartItem = ({
+  client,
+  feature,
+  model,
+  part,
+  states,
+  scope,
+}: {
+  client: Api;
+  feature: string;
+  model: boolean;
+  part: FeatureRow['parts'][number];
+  states: FeatureStates;
+  scope: ConfigScope;
+}): ReactNode => {
+  const [step, setStep] = useState<'idle' | 'sending' | { failed: string }>('idle');
+  const [changed, setChanged] = useState<{ findings: FeatureSwitched['findings']; count: number } | null>(null);
+  const run = useFeatureSwitch(client);
+  const refusal = scopeRefusal(states, feature, scope, !part.on, part.key);
+  const id = `setting-${part.key.replace('.', '-')}`;
+  const reasonId = `${id}-reason`;
+  const toggle = async (): Promise<void> => {
+    setStep('sending');
+    const result = await run(feature, scope, !part.on, part.key);
+    if (!result.ok) {
+      setStep({ failed: result.message });
+      return;
+    }
+    setStep('idle');
+    setChanged((now) => ({ findings: result.data.findings, count: (now?.count ?? 0) + 1 }));
+  };
+  return (
+    <div className="feature-part" role="group" aria-labelledby={id}>
+      <div className="feature-row-main">
+        <div className="feature-row-info">
+          <Group gap="xs" wrap="wrap" align="center">
+            <Code fw={600} fz="sm" id={id}>
+              {part.key}
+            </Code>
+            {model && (
+              <StatusBadge kind="feature" status="model">
+                {text('ui.settings.model')}
+              </StatusBadge>
+            )}
+            {part.source !== null && (
+              <Text component="span" size="xs" c="dimmed">
+                {text('ui.settings.source', { layer: part.source })}
+              </Text>
+            )}
+          </Group>
+          <Text size="sm" c="dimmed" mt={2}>
+            {text('ui.settings.part-description', { feature })}
+          </Text>
+          {refusal !== null && (
+            <Text size="xs" c="dimmed" mt={4} id={reasonId}>
+              {text(refusal.code, refusal.params)}
+            </Text>
+          )}
+        </div>
+        <div className="feature-row-control">
+          <Switch
+            checked={part.on}
+            disabled={step === 'sending' || refusal !== null}
+            aria-labelledby={id}
+            aria-describedby={refusal === null ? undefined : reasonId}
+            onChange={() => void toggle()}
+          />
+        </div>
+      </div>
+      {typeof step === 'object' && (
+        <Box mt="xs">
+          <Failed message={step.failed} focus />
+        </Box>
+      )}
+      {step === 'idle' && changed !== null && (
+        <Box mt="xs">
+          <WithFindings findings={changed.findings}>
+            <Text key={changed.count} size="xs" c="dimmed">
+              {text('ui.feature.part-on', { key: part.key, on: String(part.on) })}
+            </Text>
+          </WithFindings>
+        </Box>
+      )}
+    </div>
+  );
+};
+
 // One compact feature row: info on the left, Switch toggle on the right, and inline confirmation, status or error below.
 const FeatureItem = ({
   client,
@@ -260,6 +349,17 @@ const FeatureItem = ({
         confirm={confirm}
         cancel={cancel}
       />
+      {row.parts.map((part) => (
+        <PartItem
+          key={part.key}
+          client={client}
+          feature={row.feature}
+          model={row.model}
+          part={part}
+          states={states}
+          scope={scope}
+        />
+      ))}
     </div>
   );
 };

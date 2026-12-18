@@ -224,43 +224,50 @@
       "value": true,
       "default": true,
       "layer": "user",
-      "model": false
+      "model": false,
+      "parts": []
     },
     "guard": {
       "value": true,
       "default": true,
       "layer": "project",
-      "model": false
+      "model": false,
+      "parts": []
     },
     "away": {
       "value": true,
       "default": true,
       "layer": "default",
-      "model": false
+      "model": false,
+      "parts": []
     },
     "scores": {
       "value": true,
       "default": true,
       "layer": "user",
-      "model": false
+      "model": false,
+      "parts": []
     },
     "judge": {
       "value": true,
       "default": true,
       "layer": "project",
-      "model": true
+      "model": true,
+      "parts": [{ "key": "scoring.auto", "value": false, "default": false, "layer": "default" }]
     },
     "bench": {
       "value": false,
       "default": false,
       "layer": "local",
-      "model": false
+      "model": false,
+      "parts": [{ "key": "bench.auto", "value": false, "default": false, "layer": "default" }]
     },
     "improve": {
       "value": true,
       "default": true,
       "layer": "default",
-      "model": false
+      "model": false,
+      "parts": []
     }
   },
   "monitor": {

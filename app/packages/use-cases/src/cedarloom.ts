@@ -299,13 +299,13 @@ export const configSet = async (exec: Exec, scope: ConfigScope, key: string, val
  */
 export const featureSwitch = async (
   exec: Exec,
-  { feature, scope, on }: FeatureSwitch,
+  { feature, part, scope, on }: FeatureSwitch,
 ): Promise<Opened<FeatureSwitched>> => {
   const before = await featureStates(exec);
   if (!before.ok) return before;
-  const refusal = scopeRefusal(before.value, feature, scope, on);
+  const refusal = scopeRefusal(before.value, feature, scope, on, part);
   if (refusal !== null) return { ok: false, refusal };
-  const set = await configSet(exec, scope, `features.${feature}`, String(on));
+  const set = await configSet(exec, scope, part ?? `features.${feature}`, String(on));
   if (!set.ok) return set;
   // The change is written, so a wake that did not end is a warning as well.
   const polled = await printed(exec, 'cedarloom', ['poll']).catch((error: unknown): Opened<string> => {

@@ -75,13 +75,25 @@
     "kaizen": false
   },
   "featureDetails": {
-    "rules": { "value": true, "default": true, "layer": "default", "model": false },
-    "guard": { "value": true, "default": true, "layer": "default", "model": false },
-    "away": { "value": true, "default": true, "layer": "default", "model": false },
-    "scores": { "value": false, "default": true, "layer": "local", "model": false },
-    "judge": { "value": true, "default": false, "layer": "user", "model": true },
-    "bench": { "value": false, "default": false, "layer": "default", "model": true },
-    "kaizen": { "value": false, "default": false, "layer": "default", "model": true }
+    "rules": { "value": true, "default": true, "layer": "default", "model": false, "parts": [] },
+    "guard": { "value": true, "default": true, "layer": "default", "model": false, "parts": [] },
+    "away": { "value": true, "default": true, "layer": "default", "model": false, "parts": [] },
+    "scores": { "value": false, "default": true, "layer": "local", "model": false, "parts": [] },
+    "judge": {
+      "value": true,
+      "default": false,
+      "layer": "user",
+      "model": true,
+      "parts": [{ "key": "scoring.auto", "value": false, "default": false, "layer": "default" }]
+    },
+    "bench": {
+      "value": false,
+      "default": false,
+      "layer": "default",
+      "model": true,
+      "parts": [{ "key": "bench.auto", "value": false, "default": false, "layer": "default" }]
+    },
+    "kaizen": { "value": false, "default": false, "layer": "default", "model": true, "parts": [] }
   },
   "mode": "here",
   "merge": true,

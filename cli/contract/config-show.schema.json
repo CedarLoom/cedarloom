@@ -429,13 +429,47 @@
               },
               "model": {
                 "type": "boolean"
+              },
+              "parts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "pattern": "^[a-z][A-Za-z]{0,31}\\.[a-z][A-Za-z]{0,31}$"
+                    },
+                    "value": {
+                      "type": "boolean"
+                    },
+                    "default": {
+                      "type": "boolean"
+                    },
+                    "layer": {
+                      "type": "string",
+                      "enum": [
+                        "default",
+                        "user",
+                        "local",
+                        "project"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "value",
+                    "default",
+                    "layer"
+                  ]
+                }
               }
             },
             "required": [
               "value",
               "default",
               "layer",
-              "model"
+              "model",
+              "parts"
             ]
           }
         },

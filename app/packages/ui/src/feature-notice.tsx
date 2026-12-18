@@ -124,11 +124,12 @@ export const useFeatureSwitch = (client: Api) => {
     feature: string,
     scope: ConfigScope,
     on: boolean,
+    part?: string,
   ): Promise<{ ok: true; data: FeatureSwitched } | { ok: false; message: string }> => {
     try {
       const { data, error, response } = await client.POST('/api/features/switch', {
         params: { query },
-        body: { feature, scope, on },
+        body: { feature, scope, on, ...(part === undefined ? {} : { part }) },
       });
       if (data === undefined) return { ok: false, message: refusalText(error) };
       // A read that started before the change would answer with the features before it.

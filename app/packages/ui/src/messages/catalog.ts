@@ -222,6 +222,7 @@ export const MESSAGE_IDS = [
   'ui.feature.enable',
   'ui.feature.off',
   'ui.feature.on',
+  'ui.feature.part-on',
   'ui.feature.scope',
   'ui.feature.scopes',
   'ui.feature.source',
@@ -513,6 +514,7 @@ export const MESSAGE_IDS = [
   'ui.settings.model',
   'ui.settings.no-matches',
   'ui.settings.none',
+  'ui.settings.part-description',
   'ui.settings.remove',
   'ui.settings.role-grade',
   'ui.settings.role-mode',
@@ -880,6 +882,7 @@ export interface MessagePlaceholders {
   'ui.feature.enable': never;
   'ui.feature.off': 'feature';
   'ui.feature.on': 'feature' | 'on';
+  'ui.feature.part-on': 'key' | 'on';
   'ui.feature.scope': 'scope';
   'ui.feature.scopes': 'on';
   'ui.feature.source': 'layer';
@@ -1171,6 +1174,7 @@ export interface MessagePlaceholders {
   'ui.settings.model': never;
   'ui.settings.no-matches': never;
   'ui.settings.none': never;
+  'ui.settings.part-description': 'feature';
   'ui.settings.remove': never;
   'ui.settings.role-grade': 'key';
   'ui.settings.role-mode': 'key';
