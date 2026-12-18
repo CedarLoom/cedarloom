@@ -131,15 +131,17 @@ export function reverts(merged: { closed: Closed & { mergeCommit: string }; subj
 // The days after a merge within which a later change to one of its files counts as its fix.
 export const FIX_DAYS = 14;
 // The fixed-after events of merged (merged tasks' closed events with their merge commits) that commits (the default branch's first-parent
-// commits, each with its time and the files it changed against its first parent) fix: the first commit after the merge, within FIX_DAYS,
-// that changes a file the merge commit changed, a lockfile aside. A merge commit missing from commits has no files, so none.
+// commits, newest first as git log lists them, each with its time and the files it changed against its first parent) fix: the first commit
+// listed after the merge, within FIX_DAYS of it, that changes a file the merge commit changed, a lockfile aside. The log's order, not the
+// committer clock, says what came after: a merge queue commits before GitHub's merge time. A merge commit missing from commits: none.
 // shortcut: file overlap only, which counts an unrelated change to a shared file; line-level matching once its noise is measured.
 export function fixesAfter(merged: (Closed & { mergeCommit: string })[], commits: { oid: string; at: string; files: string[] }[]): Extract<Event, { event: 'fixed-after' }>[] {
-  const oldest = commits.toSorted((a, b) => a.at.localeCompare(b.at));
   return merged.flatMap((closed) => {
-    const files = new Set(commits.find((c) => c.oid === closed.mergeCommit)?.files.filter((f) => !isLockfile(f)) ?? []);
+    const index = commits.findIndex((c) => c.oid === closed.mergeCommit);
+    if (index < 0) return [];
+    const files = new Set(commits[index]!.files.filter((f) => !isLockfile(f)));
     const at = Date.parse(closed.at);
-    const by = oldest.find((c) => c.oid !== closed.mergeCommit && Date.parse(c.at) > at && Date.parse(c.at) - at <= FIX_DAYS * DAY && c.files.some((f) => files.has(f)));
+    const by = commits.slice(0, index).findLast((c) => Date.parse(c.at) - at <= FIX_DAYS * DAY && c.files.some((f) => files.has(f)));
     return by ? [{ event: 'fixed-after' as const, at: iso(by.at), repo: closed.repo, issue: closed.issue, pr: closed.pr, merge: closed.mergeCommit, commit: by.oid }] : [];
   });
 }

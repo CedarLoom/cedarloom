@@ -1152,13 +1152,14 @@ function pollAfterMerge(repo: string, clone: () => string, base: string) {
     log(`${repo}#${e.pr}: reverted by ${e.commit.slice(0, 7)}`);
   }
   if (!unfixed.length) return;
-  // Each first-parent commit with the files it changed against its first parent; a day before the oldest merge, as a squash merge's
-  // commit time may come a little before GitHub's merge time.
+  // Each first-parent commit with the files it changed against its first parent, newest first; a day before the oldest merge, as a squash
+  // merge's commit time may come a little before GitHub's merge time. Without -z git quotes a file name holding a control character, so
+  // no name can hold the record mark or a line break; a rename lists both names.
   const from = new Date(Date.parse(oldest) - 24 * HOUR).toISOString();
-  const changed = git('log', '-z', '--first-parent', '--diff-merges=first-parent', '--name-only', '--format=%x1e%H%x1f%cI', `--since=${from}`, `refs/remotes/origin/${base}`).split('\x1e').filter(Boolean).map((c) => {
-    const cut = c.indexOf('\0');
-    const [oid = '', at = ''] = (cut < 0 ? c : c.slice(0, cut)).split('\x1f');
-    return { oid: oid.trim(), at, files: cut < 0 ? [] : c.slice(cut + 1).replace(/^\n/, '').split('\0').filter(Boolean) };
+  const changed = git('log', '--first-parent', '--diff-merges=first-parent', '--no-renames', '--name-only', '--format=%x1e%H%x1f%cI', `--since=${from}`, `refs/remotes/origin/${base}`).split('\x1e').filter(Boolean).map((c) => {
+    const [head = '', ...files] = c.split('\n');
+    const [oid = '', at = ''] = head.split('\x1f');
+    return { oid, at, files: files.filter(Boolean) };
   });
   for (const e of fixesAfter(unfixed, changed)) {
     record(e, `${repo}#${e.pr}`);
