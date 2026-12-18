@@ -7,6 +7,7 @@ import { validLogin } from '../../watcher/precheck.mjs';
 import { AGENT_LINE } from '../../watcher/thread.mjs';
 import type { AlertKind, Check, CheckState, CiRun, ComparedFile, OpenPullRequest, Page, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from './contract.mts';
 import { mayBeNamed } from './contract.mts';
+import { repositoryEvents } from './events.mts';
 
 type User = { id: number; username: string; bot?: boolean };
 type Member = { username: string; state: string; access_level: number };
@@ -259,7 +260,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
   };
   const discussions = (repo: string | null, n: number | string) => all<Discussion>(`${mrAt(repo, n)}/discussions`);
 
-  return {
+  const provider: RepositoryProvider = {
     ...gitlabLinks,
     login: () => get<User>('user').username,
     viewerPermission: (repo) => permissionOf(level(project(repo))) ?? '',
@@ -328,7 +329,21 @@ export const gitlab = (run: Run): RepositoryProvider => {
     folderFiles: (repo, folder) => all<{ type: string; name: string }>(`${at(repo)}/repository/tree?pagination=keyset&path=${encodeURIComponent(folder)}`).filter((f) => f.type === 'blob').map((f) => f.name),
     rawFile: (repo, name) => fileText(repo, name, 'HEAD'),
 
-    triggerEvents: (_repo, event) => { throw new Error(`${event}: the GitLab repository provider reads no trigger event yet`); },
+    triggerEvents: (...ask) => repositoryEvents(() => provider, {
+      pulls: (repo, since) => all<MergeRequest>(`${at(repo)}/merge_requests?state=all&order_by=updated_at&sort=desc&updated_after=${encodeURIComponent(since)}`, 100).map((mr) => ({
+        number: mr.iid, title: mr.title, url: mr.web_url, base: mr.target_branch, author: mr.author?.username ?? null, labels: mr.labels, created: mr.created_at, closed: mr.closed_at, merged: mr.merged_at,
+      })),
+      // The open merge requests, newest first, with whether each conflicts; GitLab's list gives no pipeline, so no check events.
+      open: (repo) => all<MergeRequest>(`${at(repo)}/merge_requests?state=opened&order_by=updated_at&sort=desc`, 100).map((mr) => ({
+        number: mr.iid, title: mr.title, url: mr.web_url, base: mr.target_branch, labels: mr.labels, head: mr.sha ?? '', updated: mr.updated_at, conflicted: mr.has_conflicts, checks: null,
+      })),
+      releases: (repo) => all<{ tag_name: string; name: string | null; released_at: string | null; upcoming_release?: boolean; _links?: { self?: string } }>(`${at(repo)}/releases?order_by=released_at&sort=desc`, 100).map((r) => ({
+        id: r.tag_name, title: r.name || r.tag_name, url: r['_links']?.self ?? '', at: r.upcoming_release ? null : r.released_at,
+      })),
+      runs: (repo, since) => all<Pipeline & { iid?: number }>(`${at(repo)}/pipelines?scope=finished&order_by=updated_at&sort=desc&updated_after=${encodeURIComponent(since)}`, 100).map((p) => ({
+        id: p.id, attempt: 1, workflow: workflowOf(p), branch: p.ref, conclusion: CONCLUSIONS[p.status]?.replaceAll('_', '-') ?? null, at: p.updated_at, url: p.web_url, number: p.iid ?? p.id,
+      })),
+    }, 'GitLab')(...ask),
     pullRequests: (repo, { state, head, author: by, limit = 30 }) => all<MergeRequest>(`${at(repo)}/merge_requests?state=${state === 'open' ? 'opened' : state}&order_by=created_at&sort=desc${head === undefined ? '' : `&source_branch=${encodeURIComponent(head)}`}${by === undefined ? '' : `&author_username=${encodeURIComponent(by)}`}`, limit).map(refOf),
     openPullRequestList: (repo, limit) => opened(repo, limit).map((mr) => {
       const files = diffs(repo, mr.iid, 100).map((d) => ({ path: d.new_path }));
@@ -465,4 +480,5 @@ export const gitlab = (run: Run): RepositoryProvider => {
     }))),
 
   };
+  return provider;
 };

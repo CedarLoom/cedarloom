@@ -312,7 +312,7 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     assert.equal(call('recentPullRequestChecks', repo).length, 4);
     assert.equal(call('headFiles', repo, [22])[0].head, HEAD_SHA);
     assert.match(call('pullRequestDigest', repo, [22]), /^[0-9a-f]{64}$/);
-    assert.throws(() => call('triggerEvents', repo, 'pr.merged', {}, '2026-01-01T00:00:00Z'), /reads no trigger event yet/);
+    assert.ok(Array.isArray(call('triggerEvents', repo, 'pr.conflicted', {}, '2026-01-01T00:00:00Z')));
 
     // Complete PR with pre-read + PATCH + post-read verification, then verify nil-GUID autoMerge is false.
     call('mergePullRequest', repo, 22, HEAD_SHA);

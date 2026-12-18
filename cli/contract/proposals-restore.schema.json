@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/proposals-restore.schema.json",
+  "title": "cedarloom proposals restore <id> --json",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{12}$"
+    },
+    "status": {
+      "type": "string",
+      "const": "open"
+    }
+  },
+  "required": [
+    "id",
+    "status"
+  ]
+}

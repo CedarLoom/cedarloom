@@ -1,8 +1,18 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
+import { hosted } from '../core/registry.mts';
+import { TRIGGER_EVENTS } from '../core/trigger-events.mts';
+import { ISSUE_PROVIDERS } from '../providers/issues/contract.mts';
 import { githubIssues } from '../providers/issues/github.mts';
+import { jiraIssues } from '../providers/issues/jira.mts';
+import { linearIssues } from '../providers/issues/linear.mts';
+import { issueMatch, trackerEvents } from '../providers/issues/tracker-events.mts';
+import { azureRepository } from '../providers/repository/azure.mts';
+import { REPOSITORY_PROVIDERS } from '../providers/repository/contract.mts';
+import { giteaRepository } from '../providers/repository/gitea.mts';
 import { github } from '../providers/repository/github.mts';
+import { gitlab } from '../providers/repository/gitlab.mts';
 
 const SINCE = '2026-12-10T00:00:00Z';
 const OLD = '2026-12-01T00:00:00Z';
@@ -74,14 +84,14 @@ test('github repository events: each kind from recorded API answers, filtered by
   const check = (name, conclusion) => ({ __typename: 'CheckRun', name, workflowName: 'ci', status: 'COMPLETED', conclusion, startedAt: NEW, completedAt: NEW, detailsUrl: '' });
   const open = (number, base, rollup, mergeable = 'MERGEABLE') => ({ number, url: `https://github.com/o/r/pull/${number}`, title: `PR ${number}`, author: { login: 'ana' }, headRefName: `b${number}`, headRefOid: `h${number}`, baseRefName: base, isDraft: false, isCrossRepository: false, labels: [], mergeable, mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: rollup, createdAt: OLD, updatedAt: NEW, files: [], changedFiles: 0 });
   const rest = {
-    'repos/o/r/pulls?state=all&sort=created&direction=desc': [pull(41, 'main', ['ship'], { created_at: NEW }), pull(42, 'dev', ['ship'], { created_at: NEW }), pull(43, 'main', [], { created_at: OLD })],
-    'repos/o/r/pulls?state=closed&sort=updated&direction=desc': [
+    'repos/o/r/pulls?state=all&sort=updated&direction=desc': [
+      pull(41, 'main', ['ship'], { created_at: NEW }), pull(42, 'dev', ['ship'], { created_at: NEW }), pull(43, 'main', [], { created_at: OLD }),
       pull(51, 'main', ['ship'], { merged_at: NEW, closed_at: NEW }),
       pull(52, 'main', ['ship'], { closed_at: NEW }),
       pull(53, 'dev', [], { merged_at: NEW, closed_at: NEW }),
       pull(54, 'main', [], { merged_at: OLD, closed_at: OLD }),
+      pull(61, 'main', [], { updated_at: NEW }), pull(62, 'dev', [], { updated_at: NEW }),
     ],
-    'repos/o/r/pulls?state=all&sort=updated&direction=desc': [pull(61, 'main', [], { updated_at: NEW }), pull(62, 'dev', [], { updated_at: NEW })],
     'repos/o/r/pulls/61/reviews': [{ id: 71, state: 'APPROVED', submitted_at: NEW, html_url: 'u71' }, { id: 72, state: 'CHANGES_REQUESTED', submitted_at: NEW, html_url: 'u72' }, { id: 73, state: 'APPROVED', submitted_at: OLD, html_url: 'u73' }],
     'repos/o/r/pulls/62/reviews': [{ id: 74, state: 'COMMENTED', submitted_at: NEW, html_url: 'u74' }],
     'repos/o/r/issues/events': [
@@ -115,4 +125,143 @@ test('github repository events: each kind from recorded API answers, filtered by
   assert.deepEqual(read('workflow.completed', { workflows: ['ci'], conclusions: ['timed-out'] }), ['run:101:2']);
   assert.deepEqual(read('branch.pushed', { branches: ['release/1', 'main'] }), ['push:release/1:s1', 'push:main:s2']);
   assert.throws(() => reader('o/r', 'issue.opened', {}, SINCE), /not a repository event/);
+});
+
+// What fn gives with the environment variables vars set (undefined: unset), each restored after.
+const withEnv = (vars, fn) => {
+  const before = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]));
+  const set = (all) => { for (const [k, v] of Object.entries(all)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } };
+  set(vars);
+  try { return fn(); } finally { set(before); }
+};
+// An HTTP provider's runner (providers/issues/http.mts) answering each request by the first key its URL holds; sent, the requests.
+const http = (answers) => {
+  const sent = [];
+  const run = (args, input) => {
+    sent.push({ url: args[1], body: input ? JSON.parse(JSON.parse(input).body ?? 'null') : null });
+    const key = Object.keys(answers).find((k) => args[1].includes(k));
+    assert.ok(key !== undefined, `no recorded answer for ${args[1]}`);
+    return JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(answers[key]) });
+  };
+  return { run, sent };
+};
+
+test('tracker events: each kind from an issue provider\'s updated issues, histories and comments, filtered and once per dedup key; Jira and Linear match their own query', () => {
+  const rows = [
+    { number: 1, url: 'u1', title: 'One', user: { login: 'ana' }, labels: ['bug'], createdAt: NEW, pullRequest: false },
+    { number: 2, url: 'u2', title: 'Two', user: { login: 'bo' }, labels: [], createdAt: OLD, pullRequest: false },
+    { number: 3, url: 'u3', title: 'A merge request', user: { login: 'ana' }, labels: ['bug'], createdAt: NEW, pullRequest: true },
+  ];
+  const histories = {
+    1: [{ event: 'unlabeled', label: 'ready', actor: null, at: NEW }, { event: 'assigned', label: null, actor: null, at: NEW, to: 'cy' }, { event: 'moved', label: null, actor: null, at: NEW, to: 'In Review' }],
+    2: [{ event: 'closed', label: null, actor: null, at: NEW }, { event: 'reopened', label: null, actor: null, at: OLD }, { event: 'moved', label: null, actor: null, at: OLD, to: 'Done' }],
+    3: [{ event: 'closed', label: null, actor: null, at: NEW }],
+  };
+  const notes = { 1: [{ author: 'ana', association: 'NONE', body: '', at: NEW, url: 'c1' }], 2: [{ author: 'bo', association: 'NONE', body: '', at: OLD, url: 'c2' }] };
+  const fake = {
+    updatedSince: () => rows,
+    events: (_repo, n) => histories[n] ?? [],
+    comments: (_repo, n) => notes[n] ?? [],
+    list: (_repo, { label }) => (label === 'ready' ? [listed(9)] : []),
+  };
+  const reader = trackerEvents(() => fake, 'Test', (_repo, query) => (query === 'status = Open' ? [issueMatch('issue:4', NEW, 4, 'Four', 'u4')] : []));
+  const read = (event, filter = {}) => keys(reader('o/r', event, filter, SINCE));
+  assert.deepEqual(read('issue.opened'), ['issue:1']);
+  assert.deepEqual(read('issue.opened', { authors: ['bo'] }), []);
+  assert.deepEqual(read('issue.unlabeled', { labels: ['Ready'] }), [`unlabeled:1:${NEW}:ready`]);
+  assert.deepEqual(read('issue.assigned', { assignees: ['CY'] }), [`assigned:1:${NEW}:cy`]);
+  assert.deepEqual(read('issue.status-changed'), [`moved:1:${NEW}:In Review`]);
+  assert.deepEqual(read('issue.status-changed', { statuses: ['done'] }), []);
+  assert.deepEqual(read('issue.status-changed', { statuses: ['in review'] }), [`moved:1:${NEW}:In Review`]);
+  assert.deepEqual(read('issue.closed'), [`closed:2:${NEW}:`]);
+  assert.deepEqual(read('issue.reopened'), []);
+  assert.deepEqual(read('issue.commented'), ['comment:c1']);
+  assert.deepEqual(read('issue.labeled', { labels: ['ready'] }), ['issue:9']);
+  assert.deepEqual(read('issue.matched', { query: ['status = Open'] }), ['issue:4']);
+  assert.throws(() => trackerEvents(() => fake, 'Test')('o/r', 'issue.matched', { query: ['x'] }, SINCE), /not an issue event the Test issue provider reports/);
+
+  withEnv({ JIRA_URL: 'https://acme.atlassian.net', JIRA_EMAIL: 'bot@example.com', JIRA_API_TOKEN: 'tok' }, () => {
+    const { run, sent } = http({ '/search/jql': { issues: [{ id: '10004', key: 'PROJ-4', fields: { summary: 'Four', updated: NEW } }], isLast: true } });
+    assert.deepEqual(jiraIssues(run).triggerEvents('PROJ', 'issue.matched', { query: ['assignee is EMPTY'] }, SINCE), [
+      { key: 'issue:4', at: NEW, subject: { kind: 'issue', number: 4, title: 'Four', url: 'https://acme.atlassian.net/browse/PROJ-4' } },
+    ]);
+    assert.equal(sent[0].body.jql, 'project = "PROJ" AND statusCategory != Done AND (assignee is EMPTY) ORDER BY updated DESC');
+  });
+  withEnv({ LINEAR_API_KEY: 'lin', LINEAR_HOST: undefined }, () => {
+    const { run, sent } = http({ graphql: { data: { issues: { nodes: [{ number: 5, title: 'Five', url: 'https://linear.app/acme/issue/ENG-5', updatedAt: NEW }] } } } });
+    const linear = linearIssues(run).triggerEvents;
+    assert.deepEqual(keys(linear('ENG', 'issue.matched', { query: ['{"priority":{"eq":1}}'] }, SINCE)), ['issue:5']);
+    assert.deepEqual(sent[0].body.variables.filter.and.slice(0, 2), [{ priority: { eq: 1 } }, { team: { key: { eq: 'ENG' } } }]);
+    assert.throws(() => linear('ENG', 'issue.matched', { query: ['priority = 1'] }, SINCE), /no IssueFilter as JSON/);
+  });
+});
+
+test('forge events: GitLab, Gitea and Azure DevOps read their pull request, conflict, push, release and CI events from recorded API answers, filtered and once per dedup key', () => {
+  const mr = (iid, fields) => ({ iid, title: `MR ${iid}`, web_url: `m${iid}`, target_branch: 'main', author: { username: 'ana' }, labels: [], created_at: OLD, closed_at: null, merged_at: null, ...fields });
+  const gitlabAnswers = {
+    'merge_requests?state=opened': [mr(4, { state: 'opened', sha: 'h4', has_conflicts: true, updated_at: NEW }), mr(5, { state: 'opened', sha: 'h5', has_conflicts: false, updated_at: NEW })],
+    'repository/branches/release%2F1': { name: 'release/1', commit: { id: 's9' } },
+    'repository/commits/s9': { id: 's9', message: 'm', committed_date: OLD, author_email: null, parent_ids: [] },
+    'merge_requests?': [mr(1, { labels: ['ship'], created_at: NEW }), mr(2, { merged_at: NEW }), mr(3, { closed_at: NEW, target_branch: 'dev' })],
+    'releases?': [{ tag_name: 'v2', name: '', released_at: NEW, _links: { self: 'r2' } }, { tag_name: 'v3', name: 'Next', released_at: NEW, upcoming_release: true }],
+    'pipelines?': [{ id: 11, iid: 4, status: 'failed', source: 'push', ref: 'main', sha: 's', name: null, web_url: 'p11', created_at: NEW, updated_at: NEW }, { id: 12, iid: 5, status: 'success', source: 'push', ref: 'main', sha: 's', name: null, web_url: 'p12', created_at: NEW, updated_at: NEW }],
+  };
+  const asked = [];
+  const lab = withEnv({ GITLAB_HOST: 'gitlab.example.com' }, () => gitlab((args) => {
+    asked.push(args.at(-1));
+    return JSON.stringify(gitlabAnswers[Object.keys(gitlabAnswers).find((k) => args.at(-1).includes(k))]);
+  }).triggerEvents);
+  const fromLab = (event, filter = {}) => keys(withEnv({ GITLAB_HOST: 'gitlab.example.com' }, () => lab('acme/app', event, filter, SINCE)));
+  assert.deepEqual(fromLab('pr.opened', { labels: ['ship'] }), ['pr:1']);
+  assert.deepEqual(fromLab('pr.merged'), ['pr:2']);
+  assert.deepEqual(fromLab('pr.closed', { branches: ['dev'] }), ['pr:3']);
+  assert.deepEqual(fromLab('release.published'), ['release:v2']);
+  assert.deepEqual(fromLab('workflow.completed', { conclusions: ['failure'] }), ['run:11:1']);
+  assert.deepEqual(fromLab('pr.conflicted'), ['pr:4:h4']);
+  assert.deepEqual(fromLab('branch.pushed', { branches: ['release/1'] }), ['push:release/1:s9']);
+  assert.ok(asked.some((a) => a.includes(`updated_after=${encodeURIComponent(SINCE)}`)));
+  assert.throws(() => fromLab('pr.reviewed'), /not a repository event the GitLab provider reports/);
+
+  withEnv({ GITEA_HOST: 'https://gitea.example.com', GITEA_TOKEN: 'gt' }, () => {
+    const pull = (number, fields) => ({ number, title: `PR ${number}`, html_url: `g${number}`, base: { ref: 'main' }, user: { login: 'ana' }, labels: [], created_at: OLD, closed_at: null, merged: false, ...fields });
+    const tea = giteaRepository(http({
+      'pulls?state=all&sort=recentupdate': [pull(5, { created_at: NEW }), pull(6, { merged: true, merged_at: NEW, closed_at: NEW }), pull(7, { closed_at: OLD })],
+      'releases?draft=false': [{ id: 8, tag_name: 'v1', name: 'v1', html_url: 'g8', draft: false, published_at: NEW }],
+    }).run).triggerEvents;
+    const fromTea = (event) => keys(tea('acme/app', event, {}, SINCE));
+    assert.deepEqual([fromTea('pr.opened'), fromTea('pr.merged'), fromTea('pr.closed'), fromTea('release.published')], [['pr:5'], ['pr:6'], [], ['release:8']]);
+  });
+
+  withEnv({ AZURE_DEVOPS_EXT_PAT: 'pat', AZURE_DEVOPS_ORG_URL: undefined }, () => {
+    const pr = (id, fields) => ({ pullRequestId: id, title: `PR ${id}`, status: 'active', creationDate: OLD, targetRefName: 'refs/heads/main', createdBy: { uniqueName: 'ana@example.com' }, ...fields });
+    const { run, sent } = http({
+      'searchCriteria.status=active': { value: [pr(11, { mergeStatus: 'conflicts', lastMergeSourceCommit: { commitId: 'h11' } }), pr(12, { mergeStatus: 'succeeded', lastMergeSourceCommit: { commitId: 'h12' } })] },
+      '/pullrequests?': { value: [pr(8, { creationDate: NEW, labels: [{ name: 'ship', active: true }] }), pr(9, { status: 'completed', closedDate: NEW }), pr(10, { status: 'abandoned', closedDate: NEW, targetRefName: 'refs/heads/dev' })] },
+      '/build/builds?': { value: [{ id: 20, status: 'completed', result: 'failed', sourceBranch: 'refs/heads/main', definition: { name: 'ci' }, lastChangedDate: NEW, _links: { web: { href: 'b20' } } }] },
+      '/_apis/git/repositories/app?': { id: 'r1', name: 'app' },
+    });
+    const az = azureRepository(run).triggerEvents;
+    const fromAz = (event, filter = {}) => keys(az('acme/web/app', event, filter, SINCE));
+    assert.deepEqual(fromAz('pr.opened', { authors: ['ANA@example.com'], labels: ['ship'] }), ['pr:8']);
+    assert.deepEqual(fromAz('pr.merged'), ['pr:9']);
+    assert.deepEqual(fromAz('pr.closed', { branches: ['dev'] }), ['pr:10']);
+    assert.deepEqual(fromAz('workflow.completed', { workflows: ['ci'], conclusions: ['failure'] }), ['run:20:1']);
+    assert.deepEqual(fromAz('pr.conflicted'), ['pr:11:h11']);
+    assert.ok(sent.some((r) => r.url.includes('searchCriteria.queryTimeRangeType=closed')));
+  });
+});
+
+test('declared events read: no provider refuses an event its supportedEvents names', () => {
+  const offline = () => { throw new Error('offline'); };
+  const values = { labels: ['x'], branches: ['main'], query: ['{}'] };
+  for (const [capability, providers] of [['issues', ISSUE_PROVIDERS], ['repository', REPOSITORY_PROVIDERS]]) {
+    for (const [name, provider] of Object.entries(providers)) {
+      const names = capability === 'issues' ? { issues: name, repository: 'github' } : { issues: 'github', repository: name };
+      const reader = hosted(names, { issues: offline, repository: offline })[capability].triggerEvents;
+      for (const event of provider.supportedEvents) {
+        const filter = Object.fromEntries(TRIGGER_EVENTS[event].filter.filter((f) => f.required).map((f) => [f.key, values[f.key]]));
+        try { reader('o/r', event, filter, SINCE); } catch (e) { assert.doesNotMatch(e.message, /not an? (issue|repository) event/, `${name} ${event}`); }
+      }
+    }
+  }
 });

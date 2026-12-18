@@ -194,7 +194,7 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
   assert.equal(callOp('commitChecks', 'o/r', SHA).length, 6);
   assert.equal(callOp('recentPullRequestChecks', 'o/r').length, 6);
   assert.equal(typeof callOp('pullRequestDigest', 'o/r', [133]), 'string');
-  assert.throws(() => callOp('triggerEvents', 'o/r', 'pr.merged', {}, '2026-01-01T00:00:00Z'), /reads no trigger event yet/);
+  assert.ok(Array.isArray(callOp('triggerEvents', 'o/r', 'pr.conflicted', {}, '2026-01-01T00:00:00Z')));
 
   // Verify every single operation on the provider was exercised.
   const missing = Object.keys(on).filter((k) => !exercised.has(k));

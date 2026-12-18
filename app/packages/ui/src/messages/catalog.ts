@@ -31,13 +31,22 @@ export const MESSAGE_IDS = [
   'ui.artifacts.download',
   'ui.artifacts.open',
   'ui.artifacts.size',
+  'ui.attention.all-seen',
   'ui.attention.check',
   'ui.attention.choices',
   'ui.attention.details',
   'ui.attention.group',
+  'ui.attention.mark-seen',
+  'ui.attention.marked',
+  'ui.attention.pick',
   'ui.attention.pill',
   'ui.attention.problem',
   'ui.attention.problem-icon',
+  'ui.attention.resolve',
+  'ui.attention.resolve-picked',
+  'ui.attention.restore',
+  'ui.attention.restore-picked',
+  'ui.attention.show-resolved',
   'ui.bench.add',
   'ui.bench.axis',
   'ui.bench.card',
@@ -680,6 +689,7 @@ export const MESSAGE_IDS = [
   'ui.triggers.field.runs',
   'ui.triggers.field.scope',
   'ui.triggers.field.states',
+  'ui.triggers.field.statuses',
   'ui.triggers.field.step',
   'ui.triggers.field.step-entry',
   'ui.triggers.field.template',
@@ -791,13 +801,22 @@ export interface MessagePlaceholders {
   'ui.artifacts.download': 'name';
   'ui.artifacts.open': never;
   'ui.artifacts.size': 'amount' | 'unit';
+  'ui.attention.all-seen': never;
   'ui.attention.check': 'check';
   'ui.attention.choices': never;
   'ui.attention.details': never;
   'ui.attention.group': 'kind';
+  'ui.attention.mark-seen': never;
+  'ui.attention.marked': 'state';
+  'ui.attention.pick': 'item';
   'ui.attention.pill': 'pill';
   'ui.attention.problem': 'code';
   'ui.attention.problem-icon': never;
+  'ui.attention.resolve': 'approve';
+  'ui.attention.resolve-picked': 'approve' | 'count';
+  'ui.attention.restore': never;
+  'ui.attention.restore-picked': 'count';
+  'ui.attention.show-resolved': 'count';
   'ui.bench.add': never;
   'ui.bench.axis': 'axis';
   'ui.bench.card': 'card';
@@ -1440,6 +1459,7 @@ export interface MessagePlaceholders {
   'ui.triggers.field.runs': never;
   'ui.triggers.field.scope': never;
   'ui.triggers.field.states': never;
+  'ui.triggers.field.statuses': never;
   'ui.triggers.field.step': never;
   'ui.triggers.field.step-entry': never;
   'ui.triggers.field.template': never;

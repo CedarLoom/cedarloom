@@ -79,7 +79,7 @@ test('azure registry and Services reads', () => withEnv(
       closedAt: null,
     });
     assert.deepEqual(p.updatedSince(repo, '2026-06-01T00:00:00Z', 10), [
-      { title: 'User authentication updates', user: { login: 'fabrikamfiber4@hotmail.com' }, labels: ['cl:ready', 'auth'] },
+      { number: 294, url: 'https://dev.azure.com/fabrikam/Fabrikam-Fiber-Git/_workitems/edit/294', createdAt: '2026-06-01T10:00:00Z', pullRequest: false, title: 'User authentication updates', user: { login: 'fabrikamfiber4@hotmail.com' }, labels: ['cl:ready', 'auth'] },
     ]);
     assert.deepEqual(p.view(repo, 294), {
       state: 'OPEN',
@@ -196,6 +196,7 @@ test('azure writes, Server collection URL, tags, updates, Predecessor and Duplic
       { event: 'labeled', label: 'cl:ready', actor: 'fabrikamfiber4@hotmail.com', at: '2019-01-16T03:03:28.97Z' },
       { event: 'labeled', label: 'auth', actor: 'fabrikamfiber4@hotmail.com', at: '2019-01-16T03:03:28.97Z' },
       { event: 'unlabeled', label: 'cl:ready', actor: 'fabrikamfiber4@hotmail.com', at: '2019-01-17T04:00:00Z' },
+      { event: 'moved', label: null, actor: 'fabrikamfiber4@hotmail.com', at: '2019-01-17T04:00:00Z', to: 'Closed' },
       { event: 'closed', label: null, actor: 'fabrikamfiber4@hotmail.com', at: '2019-01-17T04:00:00Z' },
     ];
     assert.deepEqual(p.events(repo, 294, false), expectedEvents);
@@ -285,7 +286,7 @@ test('azure inventory and solved', () => withEnv(
     const custom = replay([shippedWi, statesResp, shippedUpdates]);
     const customP = azureIssues(custom.run);
     assert.equal(customP.view(repo, 300).state, 'CLOSED');
-    assert.deepEqual(customP.events(repo, 300, false), [{ event: 'closed', label: null, actor: 'dev@example.com', at: '2026-06-08T10:00:00Z' }]);
+    assert.deepEqual(customP.events(repo, 300, false), [{ event: 'moved', label: null, actor: 'dev@example.com', at: '2026-06-08T10:00:00Z', to: 'Shipped' }, { event: 'closed', label: null, actor: 'dev@example.com', at: '2026-06-08T10:00:00Z' }]);
 
     const solved = p.solved(repo, [294, 999]);
     assert.equal(solved.repo, repo);

@@ -11,7 +11,7 @@ import { text } from './message.ts';
  */
 export const ProposalsWaiting = ({ client }: { client: Api }): ReactNode => {
   const { answered } = useAnswer(['proposals'], () => client.GET('/api/proposals'));
-  const count = dataOf(answered)?.proposals.length ?? 0;
+  const count = dataOf(answered)?.proposals.filter(({ status }) => status === 'open').length ?? 0;
   const failed = failureOf(answered) !== null;
   return (
     <Anchor

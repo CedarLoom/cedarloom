@@ -47,6 +47,7 @@
     "ui.artifacts.download": [["name"], " herunterladen"],
     "ui.artifacts.open": ["Öffnen"],
     "ui.artifacts.size": [["unit", "select", { "bytes": [["amount"], " B"], "other": [["amount"], " KiB"] }]],
+    "ui.attention.all-seen": ["Alle als gesehen markieren"],
     "ui.attention.check": ["Die Prüfung ", ["check"], " ist nicht bestanden."],
     "ui.attention.choices": ["Entscheidungen ansehen"],
     "ui.attention.details": ["Details"],
@@ -69,6 +70,15 @@
         }
       ]
     ],
+    "ui.attention.mark-seen": ["Als gesehen markieren"],
+    "ui.attention.marked": [
+      [
+        "state",
+        "select",
+        { "seen": ["Gesehen"], "approved": ["Freigegeben"], "resolved": ["Verworfen"], "other": ["Neu"] }
+      ]
+    ],
+    "ui.attention.pick": [["item"], " auswählen"],
     "ui.attention.pill": [
       [
         "pill",
@@ -105,6 +115,17 @@
       ]
     ],
     "ui.attention.problem-icon": ["Problem"],
+    "ui.attention.resolve": [["approve", "select", { "true": ["Freigeben"], "other": ["Verwerfen"] }]],
+    "ui.attention.resolve-picked": [
+      [
+        "approve",
+        "select",
+        { "true": ["Auswahl freigeben (", ["count"], ")"], "other": ["Auswahl verwerfen (", ["count"], ")"] }
+      ]
+    ],
+    "ui.attention.restore": ["Wiederherstellen"],
+    "ui.attention.restore-picked": ["Auswahl wiederherstellen (", ["count"], ")"],
+    "ui.attention.show-resolved": ["Erledigte zeigen (", ["count"], ")"],
     "ui.bench.add": ["Zur Bench hinzufügen"],
     "ui.bench.axis": [
       [
@@ -569,6 +590,7 @@
           "bot": ["Review-Bot"],
           "threads": ["Threads"],
           "addressed": ["Umgesetzt"],
+          "pick": ["Auswahl"],
           "other": [["column"]]
         }
       ]
@@ -1413,7 +1435,16 @@
     "ui.inbox.all": ["Alles"],
     "ui.inbox.close": ["Eingang schließen"],
     "ui.inbox.group": [
-      ["group", "select", { "problems": ["Probleme"], "logs": ["Warnungen und Fehler im Log"], "other": [["group"]] }]
+      [
+        "group",
+        "select",
+        {
+          "problems": ["Probleme"],
+          "logs": ["Warnungen und Fehler im Log"],
+          "dismissed": ["Verworfen"],
+          "other": [["group"]]
+        }
+      ]
     ],
     "ui.inbox.groups": ["Gruppen"],
     "ui.inbox.keys": ["Mit j und k wechseln Sie die Zeile, mit Enter öffnen Sie sie."],
@@ -1421,7 +1452,11 @@
       [
         "picked",
         "select",
-        { "group": ["In dieser Gruppe ist gerade nichts."], "other": ["Nichts wartet auf Sie. Genießen Sie die Ruhe."] }
+        {
+          "group": ["In dieser Gruppe ist gerade nichts."],
+          "dismissed": ["Nichts ist verworfen."],
+          "other": ["Nichts wartet auf Sie. Genießen Sie die Ruhe."]
+        }
       ]
     ],
     "ui.inbox.open": ["Eingang öffnen"],
@@ -1540,7 +1575,7 @@
           "failed": ["Nicht bestandene Läufe"],
           "causes": ["Gereihte Ursachen"],
           "mishaps": ["Ursachen nach Seen-Zeilen"],
-          "proposals": ["Offene Vorschläge"],
+          "proposals": ["Vorschläge"],
           "other": [["section"]]
         }
       ]
@@ -2685,12 +2720,15 @@
     "ui.triggers.field.names-hint": ["Nach jedem Namen Enter drücken."],
     "ui.triggers.field.project-disable": ["In Projektkonfiguration deaktivieren"],
     "ui.triggers.field.query": ["Suche"],
-    "ui.triggers.field.query-hint": ["Eine Suche in der Syntax des Issue-Trackers, etwa is:open label:bug."],
+    "ui.triggers.field.query-hint": [
+      "Eine Abfrage in der Sprache des Issue-Trackers: die Suchsyntax von GitHub (is:open label:bug), JQL von Jira oder ein IssueFilter von Linear als JSON."
+    ],
     "ui.triggers.field.repeat": ["Wiederholung"],
     "ui.triggers.field.reviewers": ["Reviewer"],
     "ui.triggers.field.runs": ["Max. Läufe"],
     "ui.triggers.field.scope": ["Ebene"],
     "ui.triggers.field.states": ["Review-Status"],
+    "ui.triggers.field.statuses": ["Status"],
     "ui.triggers.field.step": ["Schritt"],
     "ui.triggers.field.step-entry": ["Der erste Schritt des Flows"],
     "ui.triggers.field.template": ["Flow"],
