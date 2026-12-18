@@ -23,6 +23,7 @@
       "repo": "acme/app",
       "key": "drop-legacy-export",
       "issues": [12],
+      "recurrenceOf": "5d0b7e31c4a9",
       "title": "Drop the CSV export that no screen links to",
       "why": "No view links the legacy export since the reports page moved.",
       "impact": "Removes 300 lines and one dependency.",

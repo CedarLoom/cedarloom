@@ -53,6 +53,8 @@ The Filter under the navigation narrows Home (all but its attention list), Board
 
 The views follow the app's navigation: Work, Monitor, then Setup.
 
+Approved extensions add to built-in views through [UI slots](../extensions.mdx#ui-slots): widgets below Home's own parts, figures and buttons beside the Board's title, sections below a task's tabs and below Settings' tabs. Each action asks before it runs, in a dialog where it sits beside a title. An extension's views without a slot have their own entries under Extensions. A Board action whose `when` names a `repo` shows only while the repository filter keeps that one repository.
+
 A chart has its legend above it and a tooltip with each series' value under the pointer. Tab to a chart, then use the arrow keys, Home and End to step through its periods or points; Escape closes the tooltip.
 
 ### Home
@@ -234,7 +236,7 @@ The Logs tab, at `/health?tab=logs`, where `/logs` leads, shows the watcher's lo
 
 See how well the watcher's jobs follow CedarLoom's rubrics and which causes of failure recur.
 
-At `/kaizen`, in two tabs; only the open tab reads.
+At `/kaizen`, in four tabs; only the open tab reads.
 
 Scores, the first tab, where `/scores` leads, for the last 7, 30 or 90 days:
 
@@ -245,6 +247,8 @@ Mishaps, at `/kaizen?tab=mishaps`, where `/mishaps` leads, from `cedarloom misha
 
 - Tiles of the Seen lines of the last 7 and 14 days, today included.
 - Each cause with a Seen line, most in the last 14 days first: its kind, its status with the date it was set, its Seen lines of the last 7 and 14 days and of all time, and a line of its Seen lines per day of the last 14. An accepted or done cause adds its Seen lines per week in the 28 days to its status date and, once they are over, in the 28 days after it, as `cedarloom mishaps --json` rates them. The first 20 causes show, then Show all.
+
+Proposals, at `/kaizen?tab=proposals`, from `cedarloom proposals list`: each open proposal with its repository, origin, age, why, impact and evidence, and Drops scope for a removal. File as issue shows the issue it would open, then runs `cedarloom proposals file`. Dismiss asks why and runs `cedarloom proposals dismiss --type`, which no one can undo: Not worth fixing never proposes it again, Already fixed and The analysis is wrong propose it again when a later run finds it, and that proposal says which dismissed one it follows. Experimental.
 
 ### Choices made for you
 

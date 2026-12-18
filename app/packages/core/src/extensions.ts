@@ -25,30 +25,69 @@ const ExtensionGitUrl = z.string().max(2048).regex(EXTENSION_GIT_URL);
 
 const ExtensionCatalogStatus = z.enum(['match', 'different-commit', 'unlisted']);
 
-/** A view an extension declares: the command whose output the app draws, by its kind, which the list keeps as given. */
-const ExtensionView = z.object({ name: ExtensionName, kind: z.string(), command: ExtensionName });
+/** The built-in page slots an extension's views, actions and settings mount into instead of its own tab. */
+const EXTENSION_SLOTS = [
+  'accounts.header',
+  'accounts.section',
+  'accounts.row',
+  'home.widgets',
+  'board.toolbar',
+  'task.detail',
+  'settings.section',
+] as const;
+const ExtensionSlot = z.enum(EXTENSION_SLOTS);
+export type ExtensionSlot = z.infer<typeof ExtensionSlot>;
+
+// The slots the app's pages mount; a part for another one stays on its extension's own tab or Settings' Extensions tab.
+const MOUNTED: ReadonlySet<ExtensionSlot> = new Set([
+  'home.widgets',
+  'board.toolbar',
+  'task.detail',
+  'settings.section',
+]);
+
+/** Whether a view, action or setting shows on its extension's own place: it names no slot the app's pages mount. */
+export const standalone = ({ slot }: { slot?: ExtensionSlot | undefined }): boolean =>
+  slot === undefined || !MOUNTED.has(slot);
+
+/** When a slot action shows: each key's value, or one of its values, must equal the page's or row's field of that key. */
+const ExtensionWhen = z.record(z.string(), z.union([z.string(), z.array(z.string())]));
+
+/**
+ * A view an extension declares: the command whose output the app draws, by its kind, which the list keeps as given, on the
+ * extension's own tab or in the built-in page slot it names.
+ */
+const ExtensionView = z.object({
+  name: ExtensionName,
+  kind: z.string(),
+  command: ExtensionName,
+  slot: ExtensionSlot.optional(),
+});
 
 /**
  * An action an extension declares: a button in the view it names, which runs only after the owner confirms it; with a row,
  * the column that keys the rows of its table view, a button on each row; with an input, the JSON Schema of the value it asks.
- * An action for a built-in page slot names no view, and the app shows it in none.
+ * An action for a built-in page slot names the slot instead of a view, and where it has a when, shows only where it matches.
  */
 const ExtensionAction = z.object({
   name: ExtensionName,
   description: z.string(),
   view: ExtensionName.optional(),
+  slot: ExtensionSlot.optional(),
+  when: ExtensionWhen.optional(),
   row: z.string().optional(),
   input: JsonValue.optional(),
 });
 
 /**
- * A setting an extension declares, with the JSON Schema its value must pass, whole, as `cedarloom ext set` checks it, and its
- * stored value, if any.
+ * A setting an extension declares, with the JSON Schema its value must pass, whole, as `cedarloom ext set` checks it, its
+ * stored value, if any, and the built-in page slot it shows in instead of Settings' Extensions tab.
  */
 const ExtensionSetting = z.object({
   name: ExtensionName,
   description: z.string(),
   schema: JsonValue,
+  slot: ExtensionSlot.optional(),
   value: JsonValue.optional(),
 });
 
@@ -70,6 +109,63 @@ export const ExtensionList = z.array(
   }),
 );
 export type ExtensionList = z.infer<typeof ExtensionList>;
+type Listed = ExtensionList[number];
+
+/** The fields a `when` names: of one account row on the Accounts page, or of the page shown elsewhere. */
+export type SlotContext = Partial<Record<'provider' | 'agent' | 'vendor' | 'repo' | 'risk' | 'status', string>>;
+
+/**
+ * Whether `when` matches `context`: each key's value, or one of its values, equals the context's field, `repo` ignoring
+ * case; a field the context lacks matches nothing.
+ */
+const whenMatches = (when: Readonly<Record<string, string | readonly string[]>>, context: SlotContext): boolean =>
+  Object.entries(when).every(([key, value]) => {
+    const field = (context as Record<string, string | undefined>)[key];
+    if (field === undefined) return false;
+    const same =
+      key === 'repo' ? (one: string) => one.toLowerCase() === field.toLowerCase() : (one: string) => one === field;
+    return (typeof value === 'string' ? [value] : value).some(same);
+  });
+
+type Placed = { slot?: ExtensionSlot | undefined };
+// An extension as the list gives it, or as a client reads that list.
+type Contributor = {
+  id: string;
+  approved: boolean;
+  views: readonly Placed[];
+  actions: readonly (Placed & { when?: Readonly<Record<string, string | readonly string[]>> | undefined })[];
+  settings: readonly Placed[];
+};
+
+/** An approved extension's views, actions and settings in one slot. */
+export type Slotted<E extends Contributor = Listed> = {
+  id: string;
+  views: E['views'][number][];
+  actions: E['actions'][number][];
+  settings: E['settings'][number][];
+};
+
+/**
+ * What the approved extensions mount into `slot`: each one's views, settings and actions there, an action with a `when`
+ * only where it matches one of `contexts`; an extension with nothing there is left out.
+ */
+export const slotted = <E extends Contributor>(
+  extensions: readonly E[],
+  slot: ExtensionSlot,
+  contexts: readonly SlotContext[],
+): Slotted<E>[] =>
+  extensions
+    .filter(({ approved }) => approved)
+    .map(({ id, views, actions, settings }) => ({
+      id,
+      views: views.filter((view) => view.slot === slot),
+      actions: actions.filter(
+        ({ slot: at, when }) =>
+          at === slot && (when === undefined || contexts.some((context) => whenMatches(when, context))),
+      ),
+      settings: settings.filter((setting) => setting.slot === slot),
+    }))
+    .filter(({ views, actions, settings }) => views.length + actions.length + settings.length > 0);
 
 /** Each extension in the catalog of `cedarloom ext list --catalog --json`. */
 export const ExtensionCatalog = z.array(
