@@ -10,7 +10,7 @@ const TriggerKind = z.string().regex(/^[a-z]+(?:\.[a-z]+(?:-[a-z]+)*)?$/);
 // Config layers that may define or narrow a trigger.
 const TriggerLayer = z.enum(['user', 'local', 'project']);
 
-const TemplateId = z.string().regex(/^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/);
+const FlowId = z.string().regex(/^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/);
 const StepId = z.string().regex(/^[a-z][a-z0-9-]{0,62}[a-z0-9]$/);
 const TriggerAt = z
   .string()
@@ -45,7 +45,9 @@ const TriggerRow = z.object({
   unsupportedReason: z.string().nullable(),
   cursor: z.string().nullable(),
   trigger: TriggerKind,
-  template: z.string(),
+  flow: z.string(),
+  // The flow's display name, null when the flow does not load.
+  flowName: z.string().nullable(),
   step: z.string().nullable(),
   at: z.string().nullable(),
   filter: TriggerFilter.nullable(),
@@ -150,7 +152,7 @@ export const TriggerTestResult = z.object({
   reasons: z.array(z.string()),
   readyChecks: z.int().min(0),
   trigger: TriggerKind,
-  template: z.string(),
+  flow: z.string(),
   step: z.string().nullable(),
   cursor: z.string().nullable(),
   supported: z.boolean(),
@@ -164,7 +166,7 @@ export const TriggerRunResult = z.object({
   repo: z.string(),
   started: z.boolean(),
   runId: z.string(),
-  template: z.string(),
+  flow: z.string(),
   step: z.string().nullable(),
   cursor: z.string().nullable(),
 });
@@ -180,7 +182,7 @@ export type TriggerToggleBody = z.infer<typeof TriggerToggleBody>;
 const TriggerDefinition = z.strictObject({
   enabled: z.boolean(),
   trigger: TriggerKind,
-  template: TemplateId,
+  flow: FlowId,
   step: StepId.optional(),
   at: TriggerAt.optional(),
   filter: TriggerFilterInput.optional(),

@@ -18,7 +18,7 @@ import {
   duplicateDraft,
   emptyDraft,
   fieldOf,
-  filterByTemplate,
+  filterByFlow,
   formatFilter,
   formatWindow,
   removeTrigger,
@@ -259,18 +259,22 @@ const DeleteButton = ({
 const CardGrid = ({ row, clone }: { row: TriggerRow; clone: string | undefined }): ReactNode => {
   const none = text('ui.settings.none');
   const eventText = row.at === null ? row.trigger : `${row.trigger} (${row.at})`;
-  const templateLink = (
-    <Anchor
-      size="sm"
-      renderRoot={(linkProps) => <Link to="/flows" search={{ id: row.template, clone }} {...linkProps} />}
-    >
-      <Code fz="inherit">{row.template}</Code>
+  // The flow's display name first, then its id; the id alone when the flow does not load.
+  const flowLink = (
+    <Anchor size="sm" renderRoot={(linkProps) => <Link to="/flows" search={{ id: row.flow, clone }} {...linkProps} />}>
+      {row.flowName === null ? (
+        <Code fz="inherit">{row.flow}</Code>
+      ) : (
+        <>
+          {row.flowName} <Code fz="inherit">{row.flow}</Code>
+        </>
+      )}
     </Anchor>
   );
   return (
     <div className="triggers-grid">
       <MetaField label={text('ui.triggers.field.event')} value={<Code fz="inherit">{eventText}</Code>} />
-      <MetaField label={text('ui.triggers.field.template')} value={templateLink} />
+      <MetaField label={text('ui.triggers.field.flow')} value={flowLink} />
       <MetaField label={text('ui.triggers.field.step')} value={row.step ?? none} />
       <MetaField label={text('ui.triggers.field.filter')} value={formatFilter(row.filter) ?? none} />
       <MetaField label={text('ui.triggers.field.active-hours')} value={row.activeHours ?? none} />
@@ -419,8 +423,8 @@ const useTriggerEditor = (client: Api, clone: string | undefined) => {
     setDraft: (next: TriggerDraft) =>
       setState((s) => ({ ...s, draft: next, byScope: { ...s.byScope, [next.scope]: next } })),
     switchScope: (next: ConfigScope) => setState((s) => applyScope(s, next)),
-    openNew: (template: string | undefined, scope: ConfigScope) =>
-      openWith(emptyDraft(template ?? 'builtin/default', scope), null),
+    openNew: (flow: string | undefined, scope: ConfigScope) =>
+      openWith(emptyDraft(flow ?? 'builtin/default', scope), null),
     openEdit: (row: TriggerRow, scope: ConfigScope) => openWith(draftFromRow(row, scope), row),
     openDuplicate: (row: TriggerRow, scope: ConfigScope) => openWith(duplicateDraft(row, scope), null),
     close: reset,
@@ -431,7 +435,7 @@ const useTriggerEditor = (client: Api, clone: string | undefined) => {
 
 const TriggersListBody = ({
   data,
-  template,
+  flow,
   clone,
   scope,
   client,
@@ -440,7 +444,7 @@ const TriggersListBody = ({
   onChanged,
 }: {
   data: TriggerList;
-  template: string | undefined;
+  flow: string | undefined;
   clone: string | undefined;
   scope: ConfigScope;
   client: Api;
@@ -448,7 +452,7 @@ const TriggersListBody = ({
   onDuplicate: (row: TriggerRow) => void;
   onChanged: () => void;
 }): ReactNode => {
-  const visible = filterByTemplate(data.triggers, template);
+  const visible = filterByFlow(data.triggers, flow);
   if (visible.length === 0) return <Text c="dimmed">{text('ui.triggers.empty')}</Text>;
   return (
     <Stack gap="sm">
@@ -479,8 +483,7 @@ const TriggersToolbar = ({
   onPickClone: (clone: string | undefined) => void;
   onAdd: () => void;
 }): ReactNode => {
-  const flowsBack =
-    search.template === undefined ? { clone: search.clone } : { id: search.template, clone: search.clone };
+  const flowsBack = search.flow === undefined ? { clone: search.clone } : { id: search.flow, clone: search.clone };
   return (
     <>
       <Group justify="space-between" align="flex-end" wrap="wrap" gap="sm">
@@ -497,9 +500,9 @@ const TriggersToolbar = ({
           {text('ui.triggers.clone-hint')}
         </Text>
       )}
-      {search.template !== undefined && (
+      {search.flow !== undefined && (
         <div className="triggers-filter-bar">
-          <Text size="sm">{text('ui.triggers.filtered', { template: search.template })}</Text>
+          <Text size="sm">{text('ui.triggers.filtered', { flow: search.flow })}</Text>
           <Anchor
             size="sm"
             renderRoot={(linkProps) => <Link to="/triggers" search={{ clone: search.clone }} {...linkProps} />}
@@ -512,7 +515,7 @@ const TriggersToolbar = ({
   );
 };
 
-/** Declarative flow triggers view (`/triggers`), supporting `?template=<id>` filtering and CRUD/test/run actions. */
+/** Declarative flow triggers view (`/triggers`), supporting `?flow=<id>` filtering and CRUD/test/run actions. */
 export const TriggersView = ({ client, watched, search }: ViewProps): ReactNode => {
   const navigate = useNavigate();
   const [scope, setScope] = useState<ConfigScope>('user');
@@ -527,7 +530,7 @@ export const TriggersView = ({ client, watched, search }: ViewProps): ReactNode 
         watched={watched}
         search={search}
         onPickClone={pickClone}
-        onAdd={() => editor.openNew(search.template, effectiveScope)}
+        onAdd={() => editor.openNew(search.flow, effectiveScope)}
       />
       <ScopePick repo={search.clone ?? null} scope={effectiveScope} pick={setScope} label={text('ui.agents.scopes')} />
       <Load
@@ -537,7 +540,7 @@ export const TriggersView = ({ client, watched, search }: ViewProps): ReactNode 
         {(data) => (
           <TriggersListBody
             data={data}
-            template={search.template}
+            flow={search.flow}
             clone={search.clone}
             scope={effectiveScope}
             client={client}

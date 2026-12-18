@@ -504,8 +504,8 @@ test('config: default triggers: ready and shape come from the default layer, off
   const ready = (enabled) => ({ flow: { triggers: { ready: { enabled } } } });
   const none = resolved(undefined, undefined);
   assert.deepEqual(none.flow.triggers, {
-    ready: { enabled: false, trigger: 'issue.labeled', filter: { labels: ['cl:ready-for-agent'] }, template: 'builtin/default' },
-    shape: { enabled: false, trigger: 'issue.labeled', filter: { labels: ['cl:shape'] }, template: 'builtin/shape' },
+    ready: { enabled: false, trigger: 'issue.labeled', filter: { labels: ['cl:ready-for-agent'] }, flow: 'builtin/default' },
+    shape: { enabled: false, trigger: 'issue.labeled', filter: { labels: ['cl:shape'] }, flow: 'builtin/shape' },
   });
   assert.equal(none.sources['flow.triggers.ready'], 'default');
   const at = setup({});
@@ -524,13 +524,13 @@ test('config: default triggers: ready and shape come from the default layer, off
   // Comment keys (//) are no trigger and no field, at any depth.
   const commented = resolved({ flow: { triggers: { '// why': 'labels start work', ready: { '// note': 'on here', enabled: true } } } }).flow.triggers;
   assert.deepEqual(Object.keys(commented), ['ready', 'shape']);
-  assert.deepEqual(commented.ready, { enabled: true, trigger: 'issue.labeled', filter: { labels: ['cl:ready-for-agent'] }, template: 'builtin/default' });
+  assert.deepEqual(commented.ready, { enabled: true, trigger: 'issue.labeled', filter: { labels: ['cl:ready-for-agent'] }, flow: 'builtin/default' });
   assert.throws(() => resolved(undefined, ready(true)), /cedarloom\.json: flow\.triggers\.ready\.enabled: a project config may only switch a trigger off/);
-  // Their label and template follow labels and flow.defaultTemplate; a layer sets only their switch and activeHours.
-  const renamed = resolved({ labels: { ready: 'go', shape: 'plan it' }, flow: { defaultTemplate: 'builtin/deliver', triggers: { ready: { activeHours: '22:00-06:00' } } } }).flow.triggers;
-  assert.deepEqual([renamed.ready.filter, renamed.ready.template, renamed.ready.activeHours, renamed.ready.enabled, renamed.shape.filter], [{ labels: ['go'] }, 'builtin/deliver', '22:00-06:00', false, { labels: ['plan it'] }]);
+  // Their label and flow follow labels and flow.default; a layer sets only their switch and activeHours.
+  const renamed = resolved({ labels: { ready: 'go', shape: 'plan it' }, flow: { default: 'builtin/deliver', triggers: { ready: { activeHours: '22:00-06:00' } } } }).flow.triggers;
+  assert.deepEqual([renamed.ready.filter, renamed.ready.flow, renamed.ready.activeHours, renamed.ready.enabled, renamed.shape.filter], [{ labels: ['go'] }, 'builtin/deliver', '22:00-06:00', false, { labels: ['plan it'] }]);
   assert.throws(() => resolved({ flow: { triggers: { ready: { filter: { labels: ['go'] } } } } }), /flow\.triggers\.ready\.filter: a default trigger takes only enabled and activeHours; its filter comes from labels\.ready/);
-  assert.throws(() => resolved({ flow: { triggers: { shape: { template: 'builtin/deliver' } } } }), /flow\.triggers\.shape\.template: a default trigger takes only enabled and activeHours/);
+  assert.throws(() => resolved({ flow: { triggers: { shape: { flow: 'builtin/deliver' } } } }), /flow\.triggers\.shape\.flow: a default trigger takes only enabled and activeHours/);
 });
 
 test('config: readyIssues refused in every layer, its message naming the switch of the default trigger ready', () => {
@@ -1059,12 +1059,19 @@ test('config: flow gates from the user layer and the local section, field by fie
   assert.throws(() => resolveConfig(setup({ user: { flow: { gates: { routine: { recheck: 'often' } } } } })), /flow\.gates\.routine\.recheck: must be one of never, blocking, always/);
 });
 
-test('config: flow.defaultTemplate is builtin/default unless the user or local config names another shipped template; a project config cannot', () => {
-  assert.deepEqual([resolveConfig(setup()).flow.defaultTemplate, resolveConfig(setup()).sources['flow.defaultTemplate']], ['builtin/default', 'default']);
-  const mine = resolveConfig(setup({ user: { flow: { defaultTemplate: 'builtin/shape' }, repos: { 'owner/repo': { flow: { defaultTemplate: 'builtin/deliver' } } } }, origin: 'git@github.com:owner/repo.git' }));
-  assert.deepEqual([mine.flow.defaultTemplate, mine.sources['flow.defaultTemplate']], ['builtin/deliver', 'local']);
-  assert.throws(() => resolveConfig(setup({ user: { flow: { defaultTemplate: 'mine' } } })), /flow\.defaultTemplate: must be a shipped flow template: builtin\/default/);
-  assert.throws(() => resolveConfig(setup({ project: { flow: { defaultTemplate: 'mine' } } })), /cedarloom\.json: flow\.defaultTemplate: set it in the user or local config/);
+test('config: flow.default is builtin/default unless the user or local config names another shipped template; a project config cannot', () => {
+  assert.deepEqual([resolveConfig(setup()).flow.default, resolveConfig(setup()).sources['flow.default']], ['builtin/default', 'default']);
+  const mine = resolveConfig(setup({ user: { flow: { default: 'builtin/shape' }, repos: { 'owner/repo': { flow: { default: 'builtin/deliver' } } } }, origin: 'git@github.com:owner/repo.git' }));
+  assert.deepEqual([mine.flow.default, mine.sources['flow.default']], ['builtin/deliver', 'local']);
+  assert.throws(() => resolveConfig(setup({ user: { flow: { default: 'mine' } } })), /flow\.default: must be a shipped flow template: builtin\/default/);
+  assert.throws(() => resolveConfig(setup({ project: { flow: { default: 'mine' } } })), /cedarloom\.json: flow\.default: set it in the user or local config/);
+});
+
+test('config: flow key rename: a trigger names its flow in flow and the default flow is flow.default, and the message for another key names them', () => {
+  assert.throws(() => resolveConfig(setup({ user: { flow: { triggers: { nightly: { enabled: true, trigger: 'schedule', at: 'daily 04:00', template: 'builtin/default' } } } } })), /flow\.triggers\.nightly\."template": unknown key, expected one of [^\n]*\bflow\b/);
+  // The old key spelled in parts: no file but the changelogs names it.
+  const old = `default${'Template'}`;
+  assert.throws(() => resolveConfig(setup({ user: { flow: { [old]: 'builtin/default' } } })), new RegExp(`flow\\.${old}: unknown key, expected one of [^\\n]*\\bdefault\\b`));
 });
 
 test('config: flow.select takes the rules of every layer, the later layer\'s first, and refuses a malformed rule in any layer and a project rule\'s step', () => {

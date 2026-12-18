@@ -7135,7 +7135,8 @@
                 "unsupportedReason": { "type": ["string", "null"] },
                 "cursor": { "type": ["string", "null"] },
                 "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
-                "template": { "type": "string" },
+                "flow": { "type": "string" },
+                "flowName": { "type": ["string", "null"] },
                 "step": { "type": ["string", "null"] },
                 "at": { "type": ["string", "null"] },
                 "filter": {
@@ -7175,7 +7176,8 @@
                 "unsupportedReason",
                 "cursor",
                 "trigger",
-                "template",
+                "flow",
+                "flowName",
                 "step",
                 "at",
                 "filter",
@@ -7283,7 +7285,7 @@
         "properties": {
           "enabled": { "type": "boolean" },
           "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
-          "template": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "flow": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
           "step": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
           "at": {
             "type": "string",
@@ -7314,7 +7316,7 @@
             "additionalProperties": false
           }
         },
-        "required": ["enabled", "trigger", "template"],
+        "required": ["enabled", "trigger", "flow"],
         "additionalProperties": false
       },
       "TriggerEnabledInput": {
@@ -7347,7 +7349,7 @@
           "reasons": { "type": "array", "items": { "type": "string" } },
           "readyChecks": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
           "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
-          "template": { "type": "string" },
+          "flow": { "type": "string" },
           "step": { "type": ["string", "null"] },
           "cursor": { "type": ["string", "null"] },
           "supported": { "type": "boolean" },
@@ -7361,7 +7363,7 @@
           "reasons",
           "readyChecks",
           "trigger",
-          "template",
+          "flow",
           "step",
           "cursor",
           "supported",
@@ -7375,11 +7377,11 @@
           "repo": { "type": "string" },
           "started": { "type": "boolean" },
           "runId": { "type": "string" },
-          "template": { "type": "string" },
+          "flow": { "type": "string" },
           "step": { "type": ["string", "null"] },
           "cursor": { "type": ["string", "null"] }
         },
-        "required": ["name", "repo", "started", "runId", "template", "step", "cursor"]
+        "required": ["name", "repo", "started", "runId", "flow", "step", "cursor"]
       },
       "TriggerRemovedInput": {
         "type": "object",
@@ -7403,7 +7405,7 @@
             "properties": {
               "enabled": { "type": "boolean" },
               "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
-              "template": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              "flow": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
               "step": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
               "at": {
                 "type": "string",
@@ -7438,7 +7440,7 @@
               },
               "scope": { "type": "string", "enum": ["user", "local"] }
             },
-            "required": ["enabled", "trigger", "template", "scope"],
+            "required": ["enabled", "trigger", "flow", "scope"],
             "additionalProperties": false
           },
           {
@@ -15233,7 +15235,8 @@
                 "unsupportedReason": { "type": ["string", "null"] },
                 "cursor": { "type": ["string", "null"] },
                 "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
-                "template": { "type": "string" },
+                "flow": { "type": "string" },
+                "flowName": { "type": ["string", "null"] },
                 "step": { "type": ["string", "null"] },
                 "at": { "type": ["string", "null"] },
                 "filter": {
@@ -15273,7 +15276,8 @@
                 "unsupportedReason",
                 "cursor",
                 "trigger",
-                "template",
+                "flow",
+                "flowName",
                 "step",
                 "at",
                 "filter",
@@ -15390,7 +15394,7 @@
         "properties": {
           "enabled": { "type": "boolean" },
           "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
-          "template": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "flow": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
           "step": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
           "at": {
             "type": "string",
@@ -15421,7 +15425,7 @@
             "additionalProperties": false
           }
         },
-        "required": ["enabled", "trigger", "template"],
+        "required": ["enabled", "trigger", "flow"],
         "additionalProperties": false
       },
       "TriggerEnabled": {
@@ -15456,7 +15460,7 @@
           "reasons": { "type": "array", "items": { "type": "string" } },
           "readyChecks": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
           "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
-          "template": { "type": "string" },
+          "flow": { "type": "string" },
           "step": { "type": ["string", "null"] },
           "cursor": { "type": ["string", "null"] },
           "supported": { "type": "boolean" },
@@ -15470,7 +15474,7 @@
           "reasons",
           "readyChecks",
           "trigger",
-          "template",
+          "flow",
           "step",
           "cursor",
           "supported",
@@ -15485,11 +15489,11 @@
           "repo": { "type": "string" },
           "started": { "type": "boolean" },
           "runId": { "type": "string" },
-          "template": { "type": "string" },
+          "flow": { "type": "string" },
           "step": { "type": ["string", "null"] },
           "cursor": { "type": ["string", "null"] }
         },
-        "required": ["name", "repo", "started", "runId", "template", "step", "cursor"],
+        "required": ["name", "repo", "started", "runId", "flow", "step", "cursor"],
         "additionalProperties": false
       },
       "TriggerRemoved": {
@@ -15515,7 +15519,7 @@
             "properties": {
               "enabled": { "type": "boolean" },
               "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
-              "template": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              "flow": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
               "step": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
               "at": {
                 "type": "string",
@@ -15550,7 +15554,7 @@
               },
               "scope": { "type": "string", "enum": ["user", "local"] }
             },
-            "required": ["enabled", "trigger", "template", "scope"],
+            "required": ["enabled", "trigger", "flow", "scope"],
             "additionalProperties": false
           },
           {

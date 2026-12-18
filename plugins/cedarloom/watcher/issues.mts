@@ -268,7 +268,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       // ahead; a held one runs them again at the next read.
       const stepHeld = readyHold(cfg.flow.points.ready.before, { repo, ...(inside ? {} : { tracker: home }), issue: n, title: item.title, labels: item.labels.map((l) => l.name), risk: freshRisk, branch: trustedBrief.branch });
       if (stepHeld) return hold(`not started: ${stepHeld}`);
-      // The template flow.select picks for the issue's risk, labels and repository, else flow.defaultTemplate (pickTemplate). Where it is
+      // The template flow.select picks for the issue's risk, labels and repository, else flow.default (pickTemplate). Where it is
       // not builtin/default, the issue starts a flow run (flow-runner.mts) instead of a build worker; its agent steps' workers start on
       // later polls. Its branch must not be on origin, which the run pushes only where it holds none.
       const labels = item.labels.map((l) => l.name);
@@ -328,7 +328,7 @@ export function pollShape(repo: string, clone: () => string, base: string, cfg: 
   if (!issues.length) return note(poll, `${repo} shape issues`, 'none');
   const labeler = labelerOf(repo, label, poll);
   const trusted = trusts({ trustedAuthors: withBot(cfg.trustedAuthors, cfg.providers.issues === 'github' ? poll.appBot : null) }, writes);
-  const { template } = cfg.flow.triggers['shape']!;
+  const { flow: template } = cfg.flow.triggers['shape']!;
   for (const i of issues) {
     const n = i.number, at = `${repo}#${n}`;
     const by = labeler(n, i.updatedAt);

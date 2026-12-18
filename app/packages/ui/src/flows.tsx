@@ -341,7 +341,7 @@ const FlowHeader = ({
           renderRoot={(linkProps) => (
             <Link
               to="/triggers"
-              search={{ template: templateId, ...(clone === undefined ? {} : { clone }) }}
+              search={{ flow: templateId, ...(clone === undefined ? {} : { clone }) }}
               {...linkProps}
             />
           )}

@@ -43,7 +43,8 @@ const LIST: TriggerList = {
       unsupportedReason: null,
       cursor: null,
       trigger: 'schedule',
-      template: 'builtin/default',
+      flow: 'builtin/default',
+      flowName: 'Default',
       step: null,
       at: 'Mon 04:00',
       filter: null,
@@ -61,7 +62,8 @@ const LIST: TriggerList = {
       unsupportedReason: 'provider lacks issue.labeled',
       cursor: null,
       trigger: 'issue.labeled',
-      template: 'quick-check',
+      flow: 'quick-check',
+      flowName: 'Quick check',
       step: 'build',
       at: null,
       filter: { labels: ['ready'] },
@@ -79,7 +81,8 @@ const LIST: TriggerList = {
       unsupportedReason: null,
       cursor: null,
       trigger: 'issue.labeled' as const,
-      template: name === 'ready' ? 'builtin/default' : 'builtin/shape',
+      flow: name === 'ready' ? 'builtin/default' : 'builtin/shape',
+      flowName: name === 'ready' ? 'Default' : 'Shape',
       step: null,
       at: null,
       filter: { labels: [name === 'ready' ? 'cl:ready-for-agent' : 'cl:shape'] },
@@ -108,7 +111,7 @@ const TEST_OK = {
   reasons: [],
   readyChecks: 0,
   trigger: 'schedule',
-  template: 'builtin/default',
+  flow: 'builtin/default',
   step: null,
   cursor: null,
   supported: true,
@@ -120,12 +123,12 @@ const RUN_OK = {
   repo: 'acme/app',
   started: true,
   runId: 'r-1',
-  template: 'builtin/default',
+  flow: 'builtin/default',
   step: null,
   cursor: null,
 };
 
-it('triggers view: renders fields, unsupported badge, back link, and filters by template query', async () => {
+it('triggers view: renders fields, unsupported badge, back link, and shows each flow by name and id, and filters by flow query', async () => {
   const all = await renderView(
     '/triggers',
     () => createElement(TriggersView, { client: api(), watched: WATCHED, search: { clone: 'acme/app' } }),
@@ -136,6 +139,7 @@ it('triggers view: renders fields, unsupported badge, back link, and filters by 
   expect(all).toContain('02:00-06:00');
   expect(all).toContain('1 / 1440 min');
   expect(all).toContain('ready-issues');
+  expect(all).toContain('Quick check <code');
   expect(all).toContain('labels: ready');
   expect(all).toContain('Unsupported');
   expect(all).toContain('provider lacks issue.labeled');
@@ -147,7 +151,7 @@ it('triggers view: renders fields, unsupported badge, back link, and filters by 
       createElement(TriggersView, {
         client: api(),
         watched: WATCHED,
-        search: { clone: 'acme/app', template: 'quick-check' },
+        search: { clone: 'acme/app', flow: 'quick-check' },
       }),
     [[['triggers', 'list', 'acme/app'], okAnswer(LIST)]],
   );
@@ -177,7 +181,7 @@ it('triggers view: builds user and project drafts and delegates enable, disable,
       scope: 'user',
       enabled: true,
       trigger: 'schedule',
-      template: 'builtin/default',
+      flow: 'builtin/default',
       at: 'Mon 04:00',
       filter: { labels: ['ready, urgent', 'prio'] },
     },
@@ -233,7 +237,7 @@ it('removeTrigger posts the layer to delete from to /api/triggers/:name/remove',
   expect(sent).toEqual([['/api/triggers/nightly/remove?clone=acme%2Fapp', 'POST', '{"scope":"local"}']]);
 });
 
-it('flows trigger link: each /flows template header links to /triggers?template=<id>', async () => {
+it('flows trigger link: each /flows template header links to /triggers?flow=<id>', async () => {
   const hash = '1'.repeat(64);
   const flowList: components['schemas']['FlowList'] = {
     templates: [{ id: 'builtin/default', name: 'Default', layer: 'builtin', file: '/d.json', planHash: hash }],
@@ -270,7 +274,7 @@ it('flows trigger link: each /flows template header links to /triggers?template=
       [['journal'], okAnswer(runs)],
     ],
   );
-  expect(html).toContain('href="/triggers?template=builtin%2Fdefault&amp;clone=acme%2Fapp"');
+  expect(html).toContain('href="/triggers?flow=builtin%2Fdefault&amp;clone=acme%2Fapp"');
 });
 
 it('editing a trigger keeps a timezone the form does not show', () => {

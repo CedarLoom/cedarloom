@@ -2693,7 +2693,7 @@ msgstr "Es werden nur Auslöser der Benutzerebene angezeigt. Wählen Sie einen �
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.filtered"
-msgstr "Gefiltert auf Flow {template}."
+msgstr "Gefiltert auf Flow {flow}."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.clear-filter"
@@ -2780,7 +2780,7 @@ msgid "ui.triggers.field.event"
 msgstr "Ereignis"
 
 #. js-lingui-explicit-id
-msgid "ui.triggers.field.template"
+msgid "ui.triggers.field.flow"
 msgstr "Flow"
 
 #. js-lingui-explicit-id
@@ -2993,7 +2993,7 @@ msgid "ui.triggers.err.project-empty"
 msgstr "Die Projektebene erfordert mindestens ein einschränkendes Feld."
 
 #. js-lingui-explicit-id
-msgid "ui.triggers.err.template"
+msgid "ui.triggers.err.flow"
 msgstr "Einen Flow wählen."
 
 #. js-lingui-explicit-id

@@ -2693,7 +2693,7 @@ msgstr "Showing user-layer triggers only. Pick a watched repository clone to vie
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.filtered"
-msgstr "Filtered to flow {template}."
+msgstr "Filtered to flow {flow}."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.clear-filter"
@@ -2780,7 +2780,7 @@ msgid "ui.triggers.field.event"
 msgstr "Event"
 
 #. js-lingui-explicit-id
-msgid "ui.triggers.field.template"
+msgid "ui.triggers.field.flow"
 msgstr "Flow"
 
 #. js-lingui-explicit-id
@@ -2993,7 +2993,7 @@ msgid "ui.triggers.err.project-empty"
 msgstr "Project scope requires at least one narrowing field."
 
 #. js-lingui-explicit-id
-msgid "ui.triggers.err.template"
+msgid "ui.triggers.err.flow"
 msgstr "Pick a flow."
 
 #. js-lingui-explicit-id

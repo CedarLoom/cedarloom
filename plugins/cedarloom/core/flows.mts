@@ -39,7 +39,7 @@ type Found = { id: string; layer: FlowLayer; file: string; folder: string };
 
 // The top of the current folder's git repository, or null outside one or without git. Any other failure, such as a repository config
 // hookFreeGit refuses or a repository git calls dubious, is thrown: the project's templates must not silently drop out.
-function projectTop(): string | null {
+export function projectTop(): string | null {
   if (!gitProgram()) return null;
   try { return hookFreeGit(process.cwd())('rev-parse', '--show-toplevel').trim() || null; } catch (e) {
     if (/^fatal: not a git repository/m.test(String((e as { stderr?: unknown }).stderr ?? ''))) return null;

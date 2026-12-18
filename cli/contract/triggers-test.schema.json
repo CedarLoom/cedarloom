@@ -36,7 +36,7 @@
       "type": "string",
       "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$"
     },
-    "template": {
+    "flow": {
       "type": "string"
     },
     "step": {
@@ -66,7 +66,7 @@
     "reasons",
     "readyChecks",
     "trigger",
-    "template",
+    "flow",
     "step",
     "cursor",
     "supported",

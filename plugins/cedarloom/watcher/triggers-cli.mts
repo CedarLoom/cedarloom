@@ -11,6 +11,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { originRepo, resolveConfig } from '../core/config.mts';
+import { loadFlowById, projectTop } from '../core/flows.mts';
 import { appendEvent, listRuns, TRIGGER_NAME } from '../core/journal.mts';
 import { nextDue } from '../core/schedule-time.mts';
 import { hosted, standalone } from '../core/registry.mts';
@@ -25,7 +26,8 @@ const USAGE = 'usage: node watcher/triggers-cli.mts list|events [--json] | previ
 
 class BadInput extends Error {}
 
-// layer: the last layer that sets the trigger, default for a default trigger no layer changed; builtin: a default trigger.
+// layer: the last layer that sets the trigger, default for a default trigger no layer changed; builtin: a default trigger; flowName: the
+// flow's display name, null when the flow does not load.
 type TriggerRow = {
   name: string;
   layer: TriggerLayer | 'default';
@@ -35,7 +37,8 @@ type TriggerRow = {
   unsupportedReason: string | null;
   cursor: string | null;
   trigger: TriggerSpec['trigger'];
-  template: string;
+  flow: string;
+  flowName: string | null;
   step: string | null;
   at: string | null;
   filter: Record<string, string[]> | null;
@@ -44,6 +47,9 @@ type TriggerRow = {
   maxRunsPerWindow: { runs: number; minutes: number } | null;
   nextDue: string | null;
 };
+
+// A row's flow as text: its display name, then its id.
+const shownFlow = (r: TriggerRow) => (r.flowName === null ? r.flow : `${r.flowName} (${r.flow})`);
 
 function layerOf(sources: Record<string, string>, name: string): TriggerRow['layer'] {
   const found = sources[`flow.triggers.${name}`];
@@ -85,6 +91,12 @@ function buildRows(env: NodeJS.ProcessEnv, now: Date): {
   const repo = originRepo(process.cwd()) ?? null;
   const cfg = resolveConfig({ project: process.cwd(), ...(repo !== null ? { repo } : {}), env });
   const providers = { issues: cfg.providers.issues, repository: cfg.providers.repository };
+  const top = projectTop(), names = new Map<string, string | null>();
+  // A flow that does not load leaves its trigger listed by id: the list shows the config as it is, a broken flow included.
+  const flowName = (id: string) => {
+    if (!names.has(id)) { try { names.set(id, loadFlowById(id, { project: top, env }).template.name); } catch { names.set(id, null); } }
+    return names.get(id) ?? null;
+  };
   const rows = Object.entries(cfg.flow.triggers)
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([name, spec]): TriggerRow => {
@@ -98,7 +110,8 @@ function buildRows(env: NodeJS.ProcessEnv, now: Date): {
         unsupportedReason: support.reason,
         cursor: repo === null ? null : triggerCursor(repo, name, { env }),
         trigger: spec.trigger,
-        template: spec.template,
+        flow: spec.flow,
+        flowName: flowName(spec.flow),
         step: spec.step ?? null,
         at: spec.at ?? null,
         filter: cleanFilter(spec.filter),
@@ -186,7 +199,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
   if (sub === 'list') {
     const lines = rows.length === 0
       ? ['no flow triggers configured']
-      : rows.map((r) => `${r.name} (${r.layer}): ${r.enabled ? 'enabled' : 'disabled'}, ${r.trigger}${r.supported ? '' : ' [unsupported]'} -> ${r.template}${r.step ? `:${r.step}` : ''}${r.cursor ? ` cursor=${r.cursor}` : ''}${r.nextDue ? ` next=${r.nextDue}` : ''}`);
+      : rows.map((r) => `${r.name} (${r.layer}): ${r.enabled ? 'enabled' : 'disabled'}, ${r.trigger}${r.supported ? '' : ' [unsupported]'} -> ${shownFlow(r)}${r.step ? `:${r.step}` : ''}${r.cursor ? ` cursor=${r.cursor}` : ''}${r.nextDue ? ` next=${r.nextDue}` : ''}`);
     emit({ repo, triggers: rows }, lines);
     return;
   }
@@ -198,7 +211,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
   }
 
   if (sub === 'show') {
-    emit(row, [`${row.name} (${row.layer}): ${row.enabled ? 'enabled' : 'disabled'}, ${row.trigger} -> ${row.template}`]);
+    emit(row, [`${row.name} (${row.layer}): ${row.enabled ? 'enabled' : 'disabled'}, ${row.trigger} -> ${shownFlow(row)}`]);
     return;
   }
 
@@ -218,7 +231,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
       reasons,
       readyChecks: cfg.flow.points.ready.before.length,
       trigger: row.trigger,
-      template: row.template,
+      flow: row.flow,
       step: row.step,
       cursor: row.cursor,
       supported: row.supported,
@@ -250,10 +263,10 @@ function main(argv = process.argv.slice(2), env = process.env): void {
   const started = startTriggered(
     { repo, trigger: name, dedupKey, cursor, runId },
     (id) => {
-      // run.started in core/journal.mts records template, trigger, and dedupKey (no step field).
+      // run.started in core/journal.mts records the flow as template, trigger, and dedupKey (no step field).
       appendEvent(
         id,
-        { event: 'run.started', repo, template: spec.template, risk: 'routine', trigger: name, dedupKey },
+        { event: 'run.started', repo, template: spec.flow, risk: 'routine', trigger: name, dedupKey },
         { env, at },
       );
     },
@@ -264,7 +277,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
     repo,
     started: started.started,
     runId: started.runId,
-    template: spec.template,
+    flow: spec.flow,
     step: spec.step ?? null,
     cursor,
   };

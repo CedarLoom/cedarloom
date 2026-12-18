@@ -22,7 +22,7 @@ export interface TriggerDraft {
   scope: ConfigScope;
   enabled: boolean;
   trigger: TriggerRow['trigger'];
-  template: string;
+  flow: string;
   step: string;
   at: string;
   // Each filter field the event declares, by its key, with the names it lists.
@@ -35,15 +35,15 @@ export interface TriggerDraft {
 
 const NAME_RE = /^[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 
-/** Initial draft for creating a new trigger, pre-filling `template` when filtered. */
-export const emptyDraft = (template = 'builtin/default', scope: ConfigScope = 'user'): TriggerDraft => ({
+/** Initial draft for creating a new trigger, pre-filling `flow` when filtered. */
+export const emptyDraft = (flow = 'builtin/default', scope: ConfigScope = 'user'): TriggerDraft => ({
   isNew: true,
   builtin: false,
   name: '',
   scope: scope === 'project' ? 'user' : scope,
   enabled: true,
   trigger: 'schedule',
-  template,
+  flow,
   step: '',
   at: 'Mon 04:00',
   filter: {},
@@ -55,13 +55,13 @@ export const emptyDraft = (template = 'builtin/default', scope: ConfigScope = 'u
 
 /** Validation error message keys returned by `buildPutBody`. */
 type DraftErrorKey =
-  'ui.triggers.err.name' | 'ui.triggers.err.window' | 'ui.triggers.err.project-empty' | 'ui.triggers.err.template';
+  'ui.triggers.err.name' | 'ui.triggers.err.window' | 'ui.triggers.err.project-empty' | 'ui.triggers.err.flow';
 
 /** The form field a draft error belongs to; `form` for one that belongs to no single field. */
 export type DraftField = 'name' | 'flow' | 'limits' | 'form';
 const FIELD_OF: Partial<Record<DraftErrorKey, DraftField>> = {
   'ui.triggers.err.name': 'name',
-  'ui.triggers.err.template': 'flow',
+  'ui.triggers.err.flow': 'flow',
   'ui.triggers.err.window': 'limits',
 };
 export const fieldOf = (key: DraftErrorKey): DraftField => FIELD_OF[key] ?? 'form';
@@ -83,7 +83,7 @@ export const draftFromRow = (row: TriggerRow, scope: ConfigScope): TriggerDraft 
     scope,
     enabled: row.enabled,
     trigger: row.trigger,
-    template: row.template,
+    flow: row.flow,
     step: row.step ?? '',
     at: row.at ?? '',
     filter: Object.fromEntries(Object.entries(row.filter ?? {}).map(([key, names]) => [key, [...(names ?? [])]])),
@@ -135,9 +135,9 @@ export const switchDraftScope = (
   saved?: Partial<Record<ConfigScope, TriggerDraft>>,
 ): TriggerDraft => saved?.[next] ?? (sourceRow !== null ? draftFromRow(sourceRow, next) : { ...draft, scope: next });
 
-/** Filters `triggers` to those targeting `template` when `template` is set. */
-export const filterByTemplate = (triggers: readonly TriggerRow[], template: string | undefined): TriggerRow[] =>
-  template === undefined || template === '' ? [...triggers] : triggers.filter((row) => row.template === template);
+/** Filters `triggers` to those targeting `flow` when `flow` is set. */
+export const filterByFlow = (triggers: readonly TriggerRow[], flow: string | undefined): TriggerRow[] =>
+  flow === undefined || flow === '' ? [...triggers] : triggers.filter((row) => row.flow === flow);
 
 /** Human-readable summary of a trigger's event filter, or null when absent. */
 export const formatFilter = (filter: TriggerRow['filter']): string | null => {
@@ -231,8 +231,8 @@ const definitionBody = (
   if (!win.ok) return win;
   const filter = parseFilter(draft);
   if (draft.scope === 'project') return buildProjectBody(draft, filter, win.value);
-  const template = draft.template.trim();
-  if (template === '') return { ok: false, errorKey: 'ui.triggers.err.template' };
+  const flow = draft.flow.trim();
+  if (flow === '') return { ok: false, errorKey: 'ui.triggers.err.flow' };
   const texts: Partial<Record<(typeof TEXT_FIELDS)[number], string>> = {};
   for (const key of TEXT_FIELDS) if (draft[key].trim() !== '') texts[key] = draft[key].trim();
   return {
@@ -241,7 +241,7 @@ const definitionBody = (
       scope: draft.scope,
       enabled: draft.enabled,
       trigger: draft.trigger,
-      template,
+      flow,
       ...texts,
       ...(filter !== undefined ? { filter } : {}),
       ...(win.value !== undefined ? { maxRunsPerWindow: win.value } : {}),
