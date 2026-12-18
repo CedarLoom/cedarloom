@@ -43,7 +43,7 @@ export type ConfigCompare = z.infer<typeof ConfigCompare>;
 export const AttentionThresholds = z.strictObject({
   stalePollMinutes: z.int().positive(),
   failedTaskHours: z.int().positive(),
-  usageNearPoints: z.number().nonnegative(),
+  usageNearPoints: z.int().positive(),
 });
 export type AttentionThresholds = z.infer<typeof AttentionThresholds>;
 

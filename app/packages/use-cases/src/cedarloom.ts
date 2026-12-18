@@ -436,7 +436,7 @@ export const settingSet = async (
   return set.ok ? settingsRead(exec, config) : set;
 };
 
-/** Home's thresholds from `cedarloom config show --json`, the defaults where the command prints none. */
+/** Home's thresholds as `cedarloom config show --json` prints them under `app`. */
 export const attentionThresholds = (exec: Exec): Promise<Opened<AttentionThresholds>> =>
   whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigThresholds);
 
