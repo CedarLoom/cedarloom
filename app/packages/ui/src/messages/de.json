@@ -1529,6 +1529,7 @@
           "actions": ["Aktionen"],
           "suggested": ["Vorschläge"],
           "repos": ["Repositories"],
+          "projects": ["Projekte"],
           "features": ["Funktionen"],
           "settings": ["Einstellungen"],
           "pulls": ["Pull Requests"],
@@ -2148,6 +2149,13 @@
     "ui.start.started": ["Gestartet"],
     "ui.steps.empty": ["Keine offenen Schritte."],
     "ui.steps.machine": ["Dieser Rechner"],
+    "ui.steps.option": [
+      ["letter"],
+      ": ",
+      ["label"],
+      ["recommended", "select", { "yes": [" (empfohlen)"], "other": [] }]
+    ],
+    "ui.steps.options": ["Antwortoptionen für ", ["target"]],
     "ui.steps.script": [
       "Dieser Befehl schreibt alle offenen Schritte als ein Bash-Skript, das jeden Schritt erneut prüft und vor dem Ausführen nachfragt:"
     ],

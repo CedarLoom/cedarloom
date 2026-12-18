@@ -34,7 +34,12 @@ function runs(step: FlowStep, risk: Risk, gate: Gate): boolean {
 export function compileFlow(template: FlowTemplate, flow: Flow, risk: Risk): FlowPlan {
   const own = effectiveGateFor(template, risk, flow);
   const gate: Gate = own.review === 0 ? { ...own, fixRounds: 0, recheck: 'never', securityReview: false } : own;
-  const byId = new Map(template.steps.map((s) => [s.id, stepAt(s, risk, gate)]));
+  // The steps as a run of risk follows them, in parallel branches too, as templateAt gives them.
+  const at = (s: FlowStep): FlowStep => {
+    const step = stepAt(s, risk, gate);
+    return step.kind === 'parallel' ? { ...step, branches: step.branches.map((b) => ({ ...b, steps: b.steps.map(at) })) } : step;
+  };
+  const byId = new Map(template.steps.map((s) => [s.id, at(s)]));
   // The step a transition to id lands on: id itself when it runs, else where it passes the run on.
   const landing = (id: string, seen: string[] = []): string => {
     const step = byId.get(id);
