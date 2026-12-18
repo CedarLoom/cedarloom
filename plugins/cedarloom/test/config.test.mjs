@@ -56,14 +56,14 @@ test('config: a repo layer may raise a role but not lower it below the first Cla
   assert.deepEqual(resolveConfig(graded).models.build, { grade: 'frontier', candidates: [candidate('claude', 'opus', 'high'), candidate('codex', 'gpt-x', 'high')], layer: 'project' });
   const local = (models) => ({ repos: { 'owner/repo': { models } } });
   for (const [files, message] of [
-    [{ project: { models: { build: pair('sonnet', 'max') } } }, /cedarloom\.json: models\.build\[0\] is sonnet max, below frontier \(opus high\) from the default layer: a repo config cannot lower a role/],
-    [{ project: { models: { build: [candidate('claude', 'fable', 'high'), candidate('claude', 'haiku', 'max')] } } }, /models\.build\[1\] is haiku max, below frontier \(opus high\) from the default layer/],
+    [{ project: { models: { build: pair('haiku', 'max') } } }, /cedarloom\.json: models\.build\[0\] is haiku max, below standard \(sonnet medium\) from the default layer: a repo config cannot lower a role/],
+    [{ project: { models: { build: [candidate('claude', 'fable', 'high'), candidate('claude', 'haiku', 'max')] } } }, /models\.build\[1\] is haiku max, below standard \(sonnet medium\) from the default layer/],
     [{ user: { models: { build: [candidate('codex', 'gpt-x', 'high'), candidate('claude', 'fable', 'medium')] } }, project: { models: { build: pair('opus', 'max') } } }, /models\.build\[0\] is opus max, below fable medium from the user layer/],
-    [{ user: { models: { build: [candidate('codex', 'gpt-x', 'high')] } }, project: { models: { build: pair('haiku', 'medium') } } }, /models\.build\[0\] is haiku medium, below frontier \(opus high\) from the default layer/],
-    [{ project: { models: { light: pair('haiku', 'medium'), build: pair('sonnet', 'high') } } }, /models\.build\[0\] is sonnet high, below frontier \(opus high\) from the default layer; models\.light\[0\] is haiku medium, below standard \(sonnet medium\)/],
+    [{ user: { models: { build: [candidate('codex', 'gpt-x', 'high')] } }, project: { models: { build: pair('haiku', 'medium') } } }, /models\.build\[0\] is haiku medium, below standard \(sonnet medium\) from the default layer/],
+    [{ project: { models: { light: pair('haiku', 'medium'), build: pair('haiku', 'high') } } }, /models\.build\[0\] is haiku high, below standard \(sonnet medium\) from the default layer; models\.light\[0\] is haiku medium, below standard \(sonnet medium\)/],
     [{ user: { models: { build: pair('opus', 'high') }, ...local({ build: pair('opus', 'medium') }) } }, /repos\["owner\/repo"\]\.models\.build\[0\] is opus medium, below opus high from the user layer/],
     // A grade ranks by its Claude row.
-    [{ project: { models: { build: 'standard' } } }, /cedarloom\.json: models\.build is standard \(sonnet medium\), below frontier \(opus high\) from the default layer/],
+    [{ project: { models: { build: 'fast' } } }, /cedarloom\.json: models\.build is fast \(haiku medium\), below standard \(sonnet medium\) from the default layer/],
     [{ user: { models: { light: pair('fable', 'high') } }, project: { models: { light: 'frontier' } } }, /models\.light is frontier \(opus high\), below fable high from the user layer/],
     [{ user: { models: { build: pair('opus', 'high') }, ...local({ build: pair('fable', 'high') }) }, project: { models: { build: pair('opus', 'max') } } }, /cedarloom\.json: models\.build\[0\] is opus max, below fable high from the local layer/],
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
@@ -75,7 +75,7 @@ test('config: build by size: a size S issue starts on the S candidate, any other
   assert.deepEqual(buildFor(build, 'S').candidates, [sized]);
   for (const size of ['M', null]) assert.deepEqual(buildFor(build, size).candidates, pair('opus', 'high'));
   for (const [files, message] of [
-    [{ project: { models: { build: [candidate('claude', 'opus', 'high'), sized] } } }, /models\.build\[1\] is sonnet high, below frontier \(opus high\) from the default layer/],
+    [{ project: { models: { build: [candidate('claude', 'opus', 'high'), { ...sized, model: 'haiku' }] } } }, /models\.build\[1\] is haiku high, below standard \(sonnet medium\) from the default layer/],
     [{ user: { models: { build: [sized] } } }, /models\.build: needs a candidate without size/],
     [{ user: { models: { build: [candidate('claude', 'opus', 'high'), { ...sized, bench: undefined }] } } }, /models\.build\[1\]\.bench: must cite the bench run/],
   ]) assert.throws(() => resolveConfig(setup(files)), message);
@@ -103,7 +103,8 @@ test('config: the monitor roles take a grade or a candidate list from the user o
 test('config: a grade names its row on each agent of the user config\'s agents in their order, the user config replacing rows, and the verifier reads it', () => {
   const at = setup({ user: { agents: ['codex', 'claude'], grades: { codex: { frontier: { model: 'gpt-y', effort: 'xhigh' } }, claude: { frontier: { model: 'fable', effort: 'high' } } } } });
   const { models, verifier } = resolveConfig(at);
-  assert.deepEqual(models.build, { grade: 'frontier', candidates: [candidate('codex', 'gpt-y', 'xhigh'), candidate('claude', 'fable', 'high')], layer: 'default' });
+  assert.deepEqual(models.build, { grade: 'standard', candidates: [candidate('codex', 'gpt-6.1-terra', 'medium'), candidate('claude', 'sonnet', 'medium')], layer: 'default' });
+  assert.deepEqual(models.improve, { grade: 'frontier', candidates: [candidate('codex', 'gpt-y', 'xhigh'), candidate('claude', 'fable', 'high')], layer: 'default' });
   assert.deepEqual(models.review[0].candidates[0].run, ['codex', 'exec', '--json', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', 'gpt-y', '-c', 'model_reasoning_effort="xhigh"', '-']);
   assert.deepEqual(models.review[0].candidates[1].run, claudeRun('fable', 'high'));
   assert.deepEqual(verifier, candidate('claude', 'fable', 'high'));
@@ -652,7 +653,7 @@ test('config: the command prints each role with its layer, and exits 1 on a refu
   const printed = run(at.project);
   assert.equal(printed.status, 0);
   assert.match(printed.stdout, /^light: claude haiku medium \(user\)$/m);
-  assert.match(printed.stdout, /^build: frontier: claude opus high \(default\)$/m);
+  assert.match(printed.stdout, /^build: standard: claude sonnet medium \(default\)$/m);
   const refused = setup({ project: { models: { light: pair('sonnet', 'low') } } });
   const failed = run(refused.project);
   assert.equal(failed.status, 1);
