@@ -14,8 +14,9 @@ import { runExtensionCommand } from './run.mts';
 import { approvalOf, MAX_JSON_FILE_BYTES, readRegularJsonFile, storeLock, verifyStoreDir } from './verify.mts';
 
 const MINUTE = 60_000;
-// A kept output holds the command's data, at most the 1 MiB a run prints, with its time and approval.
-const MAX_KEPT_BYTES = 2 * MAX_JSON_FILE_BYTES;
+// A kept output holds the command's data with its time and approval. The data is the JSON a run printed, at most 1 MiB, written
+// anew: that grows it up to 4.4 times, as `1e20,` prints as 100000000000000000000, so any data a run accepts fits.
+const MAX_KEPT_BYTES = 5 * MAX_JSON_FILE_BYTES;
 // How long `ext view` waits for a change of the store, or another view's run, to finish.
 const VIEW_LOCK_WAIT_MS = 45_000;
 
@@ -51,8 +52,8 @@ const fresh = (kept: Kept, now: number, limit: number) => {
   return age >= 0 && age < limit;
 };
 
-// Keeps run, which ran under approval while the store lock was held; output too large to keep is kept as an error, so the view
-// still waits its interval.
+// Keeps run, which ran under approval while the store lock was held; output too large to keep, such as a long error, is kept as
+// an error, so the view still waits its interval.
 function keep(file: string, approval: string, run: Run): void {
   let text = `${JSON.stringify({ ...run, approval })}\n`;
   if (Buffer.byteLength(text) > MAX_KEPT_BYTES) text = `${JSON.stringify({ at: run.at, error: 'output too large to keep', approval })}\n`;
@@ -83,10 +84,14 @@ async function runView(env: NodeJS.ProcessEnv, realStore: string, id: string, vi
   }, wait);
 }
 
+// When this process last started each view's refresh (`<id>/<view>`), whether or not its output could be kept.
+const started = new Map<string, number>();
+
 // Runs the command of each approved extension's view with `refresh` whose last run, under the current approval, is at least that
-// old, and keeps its output, or why it failed so a failing view waits its interval too. The view whose last run is oldest goes
-// first, one never run before all, so the views a poll leaves run first at the next. It starts no view once the clock passes
-// until, or while a change of the store holds its lock, so a slow extension holds the poll up only so long. Each failure goes to log.
+// old, and keeps its output, or why it failed so a failing view waits its interval too. The view whose last start, kept or in
+// this process, is oldest goes first, one never run before all, so the views a poll leaves run first at the next even where no
+// output can be kept. It starts no view once the clock passes until, or while a change of the store holds its lock, so a slow
+// extension holds the poll up only so long. Each failure goes to log.
 export async function refreshViews(env: NodeJS.ProcessEnv, now: number, log: (line: string) => void, until: number): Promise<void> {
   const realStore = verifyStoreDir(storeOf(env));
   if (!realStore) return;
@@ -99,7 +104,7 @@ export async function refreshViews(env: NodeJS.ProcessEnv, now: number, log: (li
       const kept = readKept(keptFile(env, id, view.name));
       const current = kept !== null && kept.approval === approval;
       if (current && fresh(kept, now, view.refresh! * MINUTE)) continue;
-      due.push({ id, view, last: current ? Date.parse(kept.at) : -Infinity });
+      due.push({ id, view, last: Math.max(current ? Date.parse(kept.at) : -Infinity, started.get(`${id}/${view.name}`) ?? -Infinity) });
     }
   }
   for (const { id, view } of due.sort((a, b) => a.last - b.last)) {
@@ -112,6 +117,7 @@ export async function refreshViews(env: NodeJS.ProcessEnv, now: number, log: (li
       log(`extension views not refreshed: ${reason(e)}`);
       return;
     }
+    started.set(`${id}/${view.name}`, now);
     if ('error' in run) log(`extension ${id} view ${view.name} not refreshed: ${run.error}`);
   }
 }

@@ -1,5 +1,6 @@
 // What the watcher's modules share (cedarloom.mts runs the watcher): the job and config types, the state files, the log, child
 // processes, the providers of each repository, owner labels and the read of a repository's default branch and config.
+import { type RunState, type Stage } from '../core/journal.mts';
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -65,7 +66,7 @@ import { processCwds } from './resources.mts';
 // generated files it regenerates and the count comment its push posts (startRegenerate); it runs no agent. cancelled: ended by
 // `cedarloom cancel` alone (distinct from `cedarloom stop`, and preserved across concurrent poll writes of jobs.json). moved: the head
 // a review follow-up's pull request moved to, which stopped it (stopped set too).
-export type Job = { job: string; sessionProvider: string; colabSession?: string; sandbox?: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; left?: string[]; followUp?: boolean; conflict?: boolean; review?: true; begun?: string; issue?: number; closesIssue?: true; files?: string[]; agent?: Agent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; session?: SessionLink; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run | 'analyze'; branch: string; started: string; count?: string; counted?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; moved?: string; cancelled?: true; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; prTried?: true; continued?: true; head?: string; requested?: true; version?: string; waitedOut?: true; paused?: true; hours?: number; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string };
+export type Job = { job: string; sessionProvider: string; colabSession?: string; sandbox?: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; left?: string[]; followUp?: boolean; conflict?: boolean; review?: true; begun?: string; issue?: number; closesIssue?: true; files?: string[]; agent?: Agent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; session?: SessionLink; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run | 'analyze'; branch: string; started: string; count?: string; counted?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; moved?: string; cancelled?: true; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; prTried?: true; continued?: true; head?: string; requested?: true; version?: string; waitedOut?: true; paused?: true; hours?: number; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string; stage?: Stage };
 // limit: the run stopped at its agent's usage limit, with the reset its output named; refused: the agent refused the worker's work, a
 // failed status that ends as a refused start (docs/providers/session.md#command).
 export type Limit = { agent: Agent; resetsAt: string | null };
@@ -211,6 +212,7 @@ function applyCancellation(job: Job, c: Job) {
   delete job.limited;
   delete job.waitedOut;
   delete job.paused;
+  delete job.stage;
 }
 // Checks disk jobs.json under its lock for an external `cedarloom cancel` of job and merges it into job; returns true when cancelled.
 export function syncCancelled(job: Job): boolean {
@@ -281,7 +283,8 @@ export function writeJobs(jobs: Job[]) {
 }
 // The tasks a person took via open run journals (runs/<runId>/journal.jsonl): owner/repo#n in lower case to claim metadata.
 export type Takes = Record<string, { at: string; runId: string; generation: number }>;
-export type TakesSnapshot = { claims: Takes; partial: boolean; unreadable: string[]; allUnreadable: boolean };
+// runs: every readable take run, released ones too, whose claim generations fence the poll's actions (takeMoved).
+export type TakesSnapshot = { claims: Takes; runs: RunState[]; partial: boolean; unreadable: string[]; allUnreadable: boolean };
 // One row per line in tasks.jsonl (tasks.mts) and choices.jsonl (choices.mts), each after a line break: a write a crash cut off stays a
 // line of its own, which rows() skips. A failed write of a row the poll goes on without loses that row, not the poll.
 export const append = (file: string, row: object) => appendFileSync(file, `\n${JSON.stringify(row)}`);
