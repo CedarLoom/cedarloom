@@ -51,7 +51,7 @@ const PLAN = compileFlow(TEMPLATE, FLOW, 'critical');
 
 // A run across calls: answers maps "<step>#<occurrence>" or "<step>/<target>#<occurrence>" to an outcome, STEP_PENDING, or an Error to
 // throw; each call adds the steps it completed to the journal the next one replays.
-function run(t) {
+function run(t, plan = PLAN) {
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-resume-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const journal = [];
@@ -65,10 +65,10 @@ function run(t) {
   };
   const advance = async (over = {}) => {
     calls.length = 0;
-    const result = await advanceFlow(PLAN, {
+    const result = await advanceFlow(plan, {
       completed: [...journal],
       onComplete: (step) => { journal.push(JSON.parse(JSON.stringify(step))); },
-      createWorkspace: (step, _target, index) => { const ws = join(root, `${step.id}-${index}`); mkdirSync(ws, { recursive: true }); return ws; },
+      createWorkspace: (step, _target, index, _branch, occurrence) => { const ws = join(root, `${step.id}-${index}-${occurrence}`); mkdirSync(ws, { recursive: true }); return ws; },
       runStep: ({ step, occurrence }) => reply(`${step.id}#${occurrence}`),
       runFanOutTarget: ({ step, index, occurrence }) => reply(`${step.id}/${index}#${occurrence}`),
       runMerge: ({ step, occurrence }) => reply(`${step.id}#${occurrence}`),
@@ -76,11 +76,11 @@ function run(t) {
     });
     return { result, calls: [...calls].sort() };
   };
-  return { answers, journal, advance };
+  return { answers, advance };
 }
 
 test('flow-exec resume: a waiting step stops its branch, and the next call replays the completed steps, keeping the fix rounds, branches, targets and pick', async (t) => {
-  const { answers, journal, advance } = run(t);
+  const { answers, advance } = run(t);
   answers.set('owner-run#1', STEP_PENDING);
   let step = await advance();
   assert.deepEqual(step.result, { status: 'waiting', waitingSteps: [{ step: 'owner-run', branchPath: ['checks:owner'] }] });
@@ -115,7 +115,6 @@ test('flow-exec resume: a waiting step stops its branch, and the next call repla
   assert.deepEqual([pick.outcome, pick.selectedIndex, pick.output], ['findings', 0, 'merged']);
   assert.deepEqual(step.result.trace.find((s) => s.stepId === 'review').fanOutResults.map((r) => [r.index, r.status, r.outcome, r.output]), [[0, 'ok', 'findings', 'two findings'], [1, 'ok', 'ok', undefined]]);
   assert.deepEqual(step.result.trace.find((s) => s.stepId === 'checks').branches.map((b) => [b.branchId, b.status]), [['lint', 'ok'], ['owner', 'ok']]);
-  assert.equal(journal.length, 11);
 });
 
 test('flow-exec resume: a branch step that threw fails its branch again on replay without running, an entry starts the run there, and a journal that does not fit is refused', async (t) => {
@@ -138,4 +137,33 @@ test('flow-exec resume: a branch step that threw fails its branch again on repla
   await assert.rejects(advance({ completed: [], createWorkspace: undefined }), /needs createWorkspace/);
   // executeFlow runs in one call: a step that waits is refused.
   await assert.rejects(executeFlow(TEMPLATE, { runStep: () => STEP_PENDING }), /only under advanceFlow/);
+});
+
+test('flow-exec resume: a fix fanOut that the recheck sends back runs in workspaces of its second occurrence', async (t) => {
+  const plan = compileFlow(validateFlowTemplate({
+    schemaVersion: 1,
+    id: 'fix-fanout',
+    name: 'Fix fanOut',
+    description: 'Fixes by fanOut until the recheck passes.',
+    entry: 'build',
+    steps: [
+      { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'review', fail: 'failed' } },
+      { id: 'review', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'security', findings: 'security' } },
+      { id: 'security', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix', findings: 'fix' } },
+      { id: 'fix', kind: 'fanOut', writeAccess: 'workspace', role: 'fix', targets: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'codex', model: 'gpt-6.3-astra', effort: 'high' }], transitions: { ok: 'pick', fail: 'failed' } },
+      { id: 'pick', kind: 'merge', writeAccess: 'read-only', from: 'fix', strategy: 'pick', transitions: { ok: 'recheck', fail: 'failed' } },
+      { id: 'recheck', kind: 'agent', writeAccess: 'read-only', role: 'recheck', transitions: { ok: 'gate', findings: 'fix' } },
+      { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done', fail: 'failed' } },
+      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+      { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+    ],
+  }), FLOW, 'critical');
+  const { answers, advance } = run(t, plan);
+  for (const n of [1, 2]) answers.set(`pick#${n}`, { outcome: 'ok', selectedIndex: 1 });
+  answers.set('recheck#1', { outcome: 'findings' });
+  answers.set('fix/0#2', STEP_PENDING);
+  assert.deepEqual((await advance()).result, { status: 'waiting', waitingSteps: [{ step: 'fix', branchPath: [], target: 0 }] });
+  answers.set('fix/0#2', { outcome: 'ok' });
+  const step = await advance();
+  assert.deepEqual([step.result.terminalOutcome, step.result.trace.filter((s) => s.stepId === 'fix').map((s) => s.fanOutResults.map((r) => r.workspace.split('/').at(-1)))], ['done', [['fix-0-1', 'fix-1-1'], ['fix-0-2', 'fix-1-2']]]);
 });

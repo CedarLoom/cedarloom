@@ -194,6 +194,53 @@ test('default flow: the verdict stands in for no review inside a parallel branch
   assert.throws(() => validateFlowTemplate(branch('a-done'), { risk: 'routine' }), /writing branch work\/a: workspace step a-build can reach a branch-success terminal without a passing fresh read-only review step/);
 });
 
+test('default flow: a compiled plan follows the steps of its risk class inside parallel branches too', () => {
+  const branchy = validateFlowTemplate({
+    schemaVersion: 1,
+    id: 'branchy',
+    name: 'Branchy',
+    description: 'A read-only branch that would skip its analysis on the behavior-free verdict.',
+    entry: 'build',
+    steps: [
+      { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'checks', fail: 'failed' } },
+      {
+        id: 'checks',
+        kind: 'parallel',
+        writeAccess: 'read-only',
+        branches: [
+          {
+            id: 'a',
+            entry: 'bf',
+            steps: [
+              { id: 'bf', kind: 'script', writeAccess: 'read-only', scriptId: 'behavior-free', transitions: { approved: 'a-done', ok: 'a-rev', fail: 'a-fail' } },
+              { id: 'a-rev', kind: 'agent', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 'a-done', fail: 'a-fail' } },
+              { id: 'a-done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+              { id: 'a-fail', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+            ],
+          },
+          {
+            id: 'b',
+            entry: 'b-run',
+            steps: [
+              { id: 'b-run', kind: 'agent', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 'b-done', fail: 'b-fail' } },
+              { id: 'b-done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+              { id: 'b-fail', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+            ],
+          },
+        ],
+        transitions: { ok: 'review', fail: 'failed' },
+      },
+      { id: 'review', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'security', findings: 'failed' } },
+      { id: 'security', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate', findings: 'failed' } },
+      { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done', fail: 'failed' } },
+      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+      { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+    ],
+  });
+  const plan = compileFlow(branchy, FLOW, 'critical');
+  assert.equal(plan.steps.find((s) => s.id === 'checks').branches[0].steps[0].transitions.approved, 'a-rev');
+});
+
 test('default flow: builtin/shape and builtin/deliver name a model role on each agent step; shape runs on the frontier grade until the owner approves the ticket', () => {
   const shape = builtin('shape');
   const deliver = builtin('deliver');

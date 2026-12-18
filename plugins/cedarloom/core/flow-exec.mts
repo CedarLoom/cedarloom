@@ -187,7 +187,8 @@ export type ExecuteFlowOptions = {
   maxWorkers?: number | undefined;
   limiter?: WorkerLimiter | undefined;
   workspaceRoot?: string | undefined;
-  createWorkspace?: ((step: FanOutFlowStep, target: FanOutTarget, index: number, branchId: string | null) => string | Promise<string>) | undefined;
+  // occurrence: as in FanOutTargetContext, so a fanOut a loop reaches again gets workspaces of its own.
+  createWorkspace?: ((step: FanOutFlowStep, target: FanOutTarget, index: number, branchId: string | null, occurrence: number) => string | Promise<string>) | undefined;
   cleanupWorkspace?: ((workspace: string) => void | Promise<void>) | undefined;
   runStep: (ctx: StepRunContext) => StepOutcome | Promise<StepOutcome>;
   runFanOutTarget?: ((ctx: FanOutTargetContext) => StepOutcome | Promise<StepOutcome>) | undefined;
@@ -197,8 +198,9 @@ export type ExecuteFlowOptions = {
 type Answer<T> = T | Pending | Promise<T | Pending>;
 
 // advanceFlow's options: the handlers may answer STEP_PENDING. completed: the steps onComplete gave on earlier calls for this run.
-// entry: the step to start at instead of the plan's. createWorkspace must give a fanOut target the same workspace on each call, and
-// cleanupWorkspace runs once the run ends.
+// entry: the step to start at instead of the plan's, with the plan's fix rounds. createWorkspace must give a fanOut target the same
+// workspace for the same occurrence on each call. cleanupWorkspace runs once the run is done; after a call that throws, the run's
+// workspaces are the caller's to remove.
 export type AdvanceFlowOptions = {
   maxWorkers?: number | undefined;
   limiter?: WorkerLimiter | undefined;
@@ -638,6 +640,12 @@ async function runFanOutTargets(step: FanOutFlowStep, branchId: string | null, b
   }
   const runTarget = opts.runFanOutTarget;
 
+  // Each target's occurrence, and its answer from an earlier call.
+  const reached = step.targets.map((_, index) => {
+    const at: WaitingStep = { step: step.id, branchPath: [...branchPath], target: index };
+    return { at, ...reach(walk, at) };
+  });
+
   // Allocate and verify a distinct, non-overlapping canonical workspace per target across the entire run.
   const workspaces: string[] = [];
   for (let i = 0; i < step.targets.length; i++) {
@@ -645,7 +653,7 @@ async function runFanOutTargets(step: FanOutFlowStep, branchId: string | null, b
     let ws: string;
     const isCustom = opts.createWorkspace !== undefined;
     if (opts.createWorkspace) {
-      ws = await opts.createWorkspace(step, target, i, branchId);
+      ws = await opts.createWorkspace(step, target, i, branchId, reached[i]!.occurrence);
     } else {
       ws = defaultCreateWorkspace(step, i, opts.workspaceRoot);
     }
@@ -667,8 +675,7 @@ async function runFanOutTargets(step: FanOutFlowStep, branchId: string | null, b
   const settled = await Promise.allSettled(
     step.targets.map(async (target, index): Promise<FanOutTargetResult | null> => {
       const workspace = workspaces[index]!;
-      const at: WaitingStep = { step: step.id, branchPath: [...branchPath], target: index };
-      const { occurrence, replayed } = reach(walk, at);
+      const { at, occurrence, replayed } = reached[index]!;
       const res = await answer(walk, at, replayed, async () => {
         const release = await limiter.acquire();
         try {
@@ -747,9 +754,8 @@ export async function executeFlow(rawTemplate: unknown, opts: ExecuteFlowOptions
   const resources = freshResources(effectiveGateFor(template, opts.validate?.risk ?? 'critical', opts.validate?.baseFloor ?? FLOW).fixRounds);
   const walk: Walk = { opts, limiter, resources, resumable: false, replay: new Map(), reached: new Map(), waiting: [] };
   try {
-    const out = await runGraph(template, null, [], false, walk);
-    // Without a handler that may wait, the walk always ends.
-    if (out === null) throw new FlowValidationError('executeFlow: a step waits');
+    // Not resumable: a handler that waits throws, so the walk ends.
+    const out = (await runGraph(template, null, [], false, walk))!;
     return { templateId: template.id, terminalStepId: out.terminalStepId, terminalOutcome: out.terminalOutcome, stepsExecuted: out.stepsExecuted, trace: out.trace, outputs: out.outputs, limiter };
   } finally {
     await cleanup(resources, opts.cleanupWorkspace);
