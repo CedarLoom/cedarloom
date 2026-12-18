@@ -91,6 +91,7 @@ export {
   GateDecided,
   GateDecision,
   Improvements,
+  DismissType,
   ProposalDismissed,
   ProposalFiled,
   ProposalId,

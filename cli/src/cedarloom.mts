@@ -22,7 +22,7 @@ function claudeSkillsInstalled(pin: SkillsPin): boolean {
 // watcher's own loader accepted the result, through a temporary file and a rename, config set and setup keeping the file it replaces
 // as <file>.bak, and wakes a running watcher so it reads it.
 // planned: for setup, the user config's bytes its plan was made from, null for none.
-function write(c: Command | Command[], planned?: Buffer | null) {
+function write(c: Command | Command[], planned?: Buffer | null, quiet = false) {
   const one = Array.isArray(c) ? undefined : c;
   const scope = one?.name === 'config set' ? one.scope : 'user';
   // The repository here, as the loader finds it from origin: the local scope's section, and the local layer a project value is checked over.
@@ -96,9 +96,11 @@ function write(c: Command | Command[], planned?: Buffer | null) {
   const backup = (!one || one.name === 'config set') && old ? `${target}.bak` : undefined;
   if (backup && old) replaceFile(`${backup}.tmp`, backup, old.bytes, scope === 'project', old.mode);
   replaceFile(`${target}.tmp`, target, next, scope === 'project', old?.mode ?? (scope === 'project' ? undefined : 0o600));
-  console.log(`written: ${file}`);
-  if (backup) console.log(`backup: ${backup}`);
-  wake();
+  if (!quiet) {
+    console.log(`written: ${file}`);
+    if (backup) console.log(`backup: ${backup}`);
+  }
+  wake(quiet ? () => undefined : console.log);
 }
 
 // Writes data in full to temporary, which must not exist yet where exclusive, then renames it onto target, so target is never
@@ -524,9 +526,9 @@ function handback(c: Extract<Command, { name: 'handback' }>) {
 }
 
 // Resolves a task's open owner gate through the watcher's gate command and wakes the watcher, so its next poll merges an approved
-// pull request. A refusal exits 2.
+// pull request, or goes on with the flow run whose gate it was (run and gate, no pr). A refusal exits 2.
 function gate(args: string[], json: boolean) {
-  let out: { task: string; pr: number; head: string; decision: string };
+  let out: { task: string; pr?: number; run?: string; gate?: string; head: string; decision: string };
   try {
     out = watcher('gate', ...args);
   } catch (e) {
@@ -534,14 +536,14 @@ function gate(args: string[], json: boolean) {
     process.exitCode = 2;
     return;
   }
-  console.log(json ? JSON.stringify(out) : `${out.task}: owner gate of #${out.pr} ${out.decision} at ${out.head}`);
+  console.log(json ? JSON.stringify(out) : `${out.task}: ${out.run === undefined ? `owner gate of #${out.pr}` : `gate ${out.gate} of flow run ${out.run}`} ${out.decision} at ${out.head}`);
   wake(json ? console.error : console.log);
 }
 
 // Ends one task's running or waiting job without stopping other workers, records it in tasks.jsonl, and wakes the watcher.
 function cancel(task: string) {
-  const out = watcher<{ task: string; job: string; stopped: boolean }>('cancel', task);
-  console.log(`${task}: job ${out.job} cancelled`);
+  const out = watcher<{ task: string; job: string; stopped: boolean } | { task: string; run: string; stopped: true }>('cancel', task);
+  console.log('run' in out ? `${task}: flow run ${out.run} stopped` : `${task}: job ${out.job} cancelled`);
   wake();
 }
 
@@ -1305,6 +1307,33 @@ async function main(c: Command) {
       const out = run(process.execPath, [join(pluginFolder(), ...script), ...c.args], { stdio: 'inherit', windowsHide: true });
       if (out.stderr) console.error(out.stderr);
       process.exitCode = out.status;
+      return;
+    }
+    case 'triggers': {
+      const args = [c.sub, ...(c.nameArg === undefined ? [] : [c.nameArg]), ...(c.json ? ['--json'] : [])];
+      const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'triggers-cli.mts'), ...args], { stdio: 'inherit', windowsHide: true });
+      process.exitCode = out.status ?? 1;
+      return;
+    }
+    case 'triggers toggle': {
+      const script = join(pluginFolder(), 'watcher', 'triggers-cli.mts');
+      const check = run(process.execPath, [script, 'show', c.trigger, '--json']);
+      if (check.status !== 0) {
+        if (check.stderr) console.error(check.stderr.trimEnd());
+        process.exitCode = check.status ?? 1;
+        return;
+      }
+      write({ name: 'config set', scope: c.scope, key: ['flow', 'triggers', c.trigger, 'enabled'], value: c.enable }, undefined, c.json);
+      const after = run(process.execPath, [script, 'show', c.trigger, '--json']);
+      if (after.status !== 0) {
+        if (after.stderr) console.error(after.stderr.trimEnd());
+        process.exitCode = after.status ?? 1;
+        return;
+      }
+      const effective = Boolean((JSON.parse(after.stdout) as { enabled?: boolean }).enabled);
+      const payload = { name: c.trigger, scope: c.scope, enabled: c.enable, effective };
+      if (c.json) console.log(JSON.stringify(payload));
+      else console.log(`${c.trigger}: set enabled=${String(c.enable)} in ${c.scope} (effective: ${effective ? 'enabled' : 'disabled'})`);
       return;
     }
     case 'tasks': case 'choices': {

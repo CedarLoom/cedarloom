@@ -121,12 +121,14 @@ Ends one task's running or waiting watcher job without stopping the other worker
 
 - Works on running jobs, jobs waiting on an answer or a usage limit, and set-aside jobs; refuses unknown tasks and already-ended jobs (preserving the outcome of a live worker that already exited).
 - If the job's session provider refuses to stop a live worker, exits non-zero and leaves `jobs.json` and `tasks.jsonl` unchanged.
+- A task with no such job whose flow run is open gets that run ended `stopped`: its worktree is removed and its issue comes back to you.
 
 ### `cedarloom gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>] [--json]`
 
 Resolves the open owner gate of a task's pull request, named by its issue or pull request, at its current head ([Merge grade](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/follow-ups.md#merge-grade)). It prints one line, or with `--json` `{"task", "pr", "head", "decision"}`, and wakes the watcher.
 
 - `cedarloom gate approve` lets the watcher merge that head past its high merge grade while the head is unchanged; `reject` keeps it with `cl:needs-human`. `--head` names the head you checked, `--reason` is kept with the decision.
+- A task without such a gate whose flow run waits on an owner or spec gate gets that gate resolved instead, and the run goes on at the watcher's next poll; `--json` then prints `{"task", "run", "gate", "head", "decision"}`.
 - It refuses, exit 2, a task with no open owner gate, a pull request that is not open, a gate on an older head than the pull request's, a `--head` that is not the gate's head (a full commit hash), and any worker the watcher lists, of any task, that ran without a sandbox, which could have written the decision itself.
 
 ### `cedarloom overview [--json] [--since <time>]`
@@ -629,7 +631,7 @@ Previews the approved actions of a backlog plan without writing, or applies them
 
 Validates a backlog proposals file and records `proposal.created` events (`origin: "backlog"`, deterministic fingerprint) directly in `$XDG_STATE_HOME/cedarloom/watcher/proposals.jsonl`, creating zero tracker issues.
 
-- Skips proposals whose fingerprint is already open, filed or dismissed.
+- Skips proposals whose fingerprint is already open, filed or dismissed as `wontfix`; one dismissed as `fixed` or `wrong` is recorded again with `recurrenceOf`.
 - `--dry-run` prints what would be added or skipped without writing `proposals.jsonl`.
 
 ### `cedarloom proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin <origin>] [--json]`
@@ -637,6 +639,7 @@ Validates a backlog proposals file and records `proposal.created` events (`origi
 Lists local proposals stored in `$XDG_STATE_HOME/cedarloom/watcher/proposals.jsonl` (open proposals by default).
 
 - Filter by `--status`, `--repo` or `--origin` (`backlog`, `kaizen`, `maintain`).
+- A proposal that recurs after one dismissed as `fixed` or `wrong` names that proposal's id in `recurrenceOf`.
 - `--json` prints `{"proposals": [...]}`.
 
 ### `cedarloom proposals file <id> [--json]`
@@ -645,10 +648,13 @@ Files an open local proposal as an issue through its repository's configured iss
 
 - Refuses unknown, dismissed or already filed proposals and exits 1.
 
-### `cedarloom proposals dismiss <id> [--reason <text>] [--json]`
+### `cedarloom proposals dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json]`
 
-Dismisses an open local proposal and appends a `proposal.dismissed` event to `proposals.jsonl` so its fingerprint stays suppressed across future `backlog propose` runs.
+Dismisses an open local proposal and appends a `proposal.dismissed` event with its `type` to `proposals.jsonl`.
 
+- `--type wontfix`, the default, keeps its fingerprint suppressed across future `backlog propose`, kaizen and maintain runs. A dismissal written without a type counts as `wontfix`.
+- `--type fixed` (the problem was fixed) or `--type wrong` (its analysis was wrong) lets the next proposal of the same fingerprint open again, with an id of its own and `recurrenceOf` naming the dismissed proposal's id.
+- `--json` prints `{"id", "status": "dismissed", "type", ...}`.
 - Refuses unknown, filed or already dismissed proposals and exits 1.
 
 ### `cedarloom flow list [--json]`
@@ -708,8 +714,24 @@ Writes the bytes of one artifact a run recorded to stdout, found by its ID in th
 
 - It refuses, exit 2, an invalid or unknown run ID, an ID the journal does not record, a file that is gone, a link or not a regular file, and a file whose size or SHA-256 is not the recorded one. A journal or folder it cannot read exits 1.
 
+### `cedarloom triggers list [--json]`
+
+Prints merged `flow.triggers` entries across the user, local and project layers (off wins; project config only narrows), sorted by name, with each trigger's layer (the last layer that mentions it), enabled state, event support (`supported` and `unsupportedReason`), and last cursor from `$XDG_STATE_HOME/cedarloom/watcher/triggers.json`.
+
+### `cedarloom triggers enable|disable <name> [--scope user|local|project] [--json]`
+
+Writes `flow.triggers.<name>.enabled` in the selected config scope (`user` by default) through the same validated `config set` path (refusing `enable` in `project` scope and honoring off-wins when an earlier layer keeps the trigger off). `--json` prints `{"name", "scope", "enabled", "effective"}`.
+
+### `cedarloom triggers test <name> [--json]`
+
+Runs a deterministic dry-run check of `<name>` against current repository context, config, `supportedEvents`, `activeHours` and `maxRunsPerWindow` with zero side effects (`flow.points.ready.before` hooks are not executed; their count is reported in `readyChecks`). `--json` prints `{"name", "repo", "dryRun": true, "wouldRun", "reasons", "readyChecks", ...}`.
+
+### `cedarloom triggers run <name> [--json]`
+
+Fires `<name>` immediately, recording a `run.started` journal entry under `triggers.json.lock` (`startTriggered`) without advancing the event cursor, while enforcing `enabled`, `supportedEvents` and `readyHold`. `--json` prints `{"name", "repo", "started", "runId", "template", "step", "cursor"}` (`step` is the configured entry step; `run.started` records `template`, `trigger` and `dedupKey`). Exits 1 if unknown, disabled, outside a git repository clone, unsupported, or held by `ready.before`.
+
 ## Files the commands write and read
 
-Every command that changes the config (`watch`, `pause`, `resume`, `merge`, `config set`) writes the user config, `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config` when the variable is unset or not absolute), except `config set --scope project`, which writes the repository's `cedarloom.json`. It checks the result with the plugin's config loader, the one the watcher uses, a project config over the user config and its local entry, and writes nothing that the loader refuses; `--scope project` and `--scope local` also write nothing while the loader refuses the config of the current folder; it writes through a temporary file, then wakes a running watcher so it reads the change on its next poll.
+Every command that changes the config (`watch`, `pause`, `resume`, `merge`, `config set`, `triggers enable|disable`) writes the user config, `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config` when the variable is unset or not absolute), except `config set --scope project`, which writes the repository's `cedarloom.json`. It checks the result with the plugin's config loader, the one the watcher uses, a project config over the user config and its local entry, and writes nothing that the loader refuses; `--scope project` and `--scope local` also write nothing while the loader refuses the config of the current folder; it writes through a temporary file, then wakes a running watcher so it reads the change on its next poll.
 
 `todo` writes only the script file you name and the run heads below, `report` with `--json` only `report-ready.json` in the state folder; `lint`, `mishaps`, `ext list`, `ext run` and `watch list` write nothing. `ext run` reads `$XDG_STATE_HOME/cedarloom/extensions/extensions.json`, optional `settings.json`, and the approved extension folder; `ext view` reads them too, and writes only `$XDG_STATE_HOME/cedarloom/extension-views/` and the store's `extensions.lock`. `ext add`, `ext approve`, `ext update`, `ext set` and `ext remove` write only under `$XDG_STATE_HOME/cedarloom/extensions/` (`extensions.json`, `settings.json`, `extensions.lock` and one folder per extension id). `list`, `logs`, `status`, `todo`, `queue` and `overview` read the watcher's own state files, and `cap` and `queue add|move|remove` have the watcher's script write `caps.json` and `queue.json` there; the command keeps none but `status-line.json`, the counts that `status` writes there and `statusline` dates when it starts a refresh, `run-heads.json` there, the head repository of each CI run the watcher, `todo` and `status` read, kept 30 days, and doctor's Directory cache and `usage-scan.json` there, the rows of the day's usage scan.

@@ -665,18 +665,25 @@ describe('the job cap route', () => {
 describe('the proposal routes', () => {
   const ID = '3f9a1c0b7d2e';
   const FILE = `cedarloom proposals file ${ID} --json`;
-  const DISMISS = `cedarloom proposals dismiss ${ID} --json`;
+  const DISMISS = `cedarloom proposals dismiss ${ID} --type wrong --json`;
 
   it('proposal routes: file and dismiss run only with the session and CSRF value and a proposal id', async () => {
     const { send, ran, post } = await served({
       [FILE]: JSON.stringify({ id: ID, repo: 'acme/site', issue: 90, url: 'https://github.com/acme/site/issues/90' }),
-      [DISMISS]: JSON.stringify({ id: ID, status: 'dismissed' }),
+      [DISMISS]: JSON.stringify({ id: ID, status: 'dismissed', type: 'wrong' }),
     });
     expect(await send('POST', '/api/proposals/file', { id: ID })).toEqual([
       200,
       { id: ID, repo: 'acme/site', issue: 90, url: 'https://github.com/acme/site/issues/90' },
     ]);
-    expect(await send('POST', '/api/proposals/dismiss', { id: ID })).toEqual([200, { id: ID, status: 'dismissed' }]);
+    expect(await send('POST', '/api/proposals/dismiss', { id: ID, type: 'wrong' })).toEqual([
+      200,
+      { id: ID, status: 'dismissed', type: 'wrong' },
+    ]);
+    expect(await send('POST', '/api/proposals/dismiss', { id: ID, type: 'later' })).toEqual([
+      400,
+      { code: 'api.bad-fields', params: { issues: ['type'] } },
+    ]);
     const cookie = { host: HOST, cookie: 'cedarloom_session_0=secret-1' };
     const routes = ['/api/proposals/file', '/api/proposals/dismiss'];
     const guarded = await Promise.all(
@@ -689,7 +696,11 @@ describe('the proposal routes', () => {
       ]),
     );
     const ids = ['--status', '3F9A1C0B7D2E', '3f9a1c0b7d2', '3f9a1c0b7d2e0', '../3f9a1c0b7d', 7, null];
-    const sent = await Promise.all(routes.flatMap((route) => ids.map((id) => send('POST', route, { id }))));
+    const sent = await Promise.all(
+      routes.flatMap((route) =>
+        ids.map((id) => send('POST', route, route.endsWith('dismiss') ? { id, type: 'wontfix' } : { id })),
+      ),
+    );
     expect(sent).toEqual(sent.map(() => [400, { code: 'api.bad-fields', params: { issues: ['id'] } }]));
     expect(ran).toEqual([FILE, DISMISS]);
   });
