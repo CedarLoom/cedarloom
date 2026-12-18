@@ -166,8 +166,7 @@
                 "threads",
                 "addressed",
                 "rate"
-              ],
-              "additionalProperties": false
+              ]
             }
           },
           "runs": {

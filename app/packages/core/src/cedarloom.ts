@@ -560,7 +560,7 @@ export const Measures = z.object({
   // The merged changes a commit reverted.
   reverts: z.int(),
   // Per review bot login, its threads on the merged changes and how many a later commit of the pull request addressed.
-  addressedRate: z.record(z.string(), z.strictObject({ threads: z.int(), addressed: z.int(), rate: z.number() })),
+  addressedRate: z.record(z.string(), z.object({ threads: z.int(), addressed: z.int(), rate: z.number() })),
   // The merged changes with an owner phase, what prToOwner and ownerToMerge rest on.
   runs: z.object({ withOwner: z.int() }),
   window: z.object({ since: z.iso.datetime(), until: z.iso.datetime() }),

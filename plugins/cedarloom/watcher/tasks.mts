@@ -1,7 +1,8 @@
 // The task records (docs/monitor.md#task-records): the watcher appends one event per line to tasks.jsonl in its state folder, keyed by
 // repository and issue or pull request, before a job leaves jobs.json; fold() reads them back as one record per task, from its queue
-// or claim to the merge or close of its pull request. An event holds times, counts, outcomes, agents, model names, CedarLoom versions and
-// hashed account ids only: no prompt, reply, code, path or command, apart from what a worker or its provider wrote in a reason's text.
+// or claim to the merge or close of its pull request. An event holds times, counts, outcomes, agents, model names, CedarLoom versions,
+// review bot logins and hashed account ids only: no prompt, reply, code, path or command, apart from what a worker or its provider
+// wrote in a reason's text.
 // Usage: node tasks.mts [--json] [--since <n>m|h|d | <date>]
 import { readFileSync, realpathSync } from 'node:fs';
 import type { CiRun, ComparedFile, ReviewComment } from '../providers/repository/contract.mts';
@@ -128,9 +129,11 @@ export function changedLines(patch: string): number[] {
 // The review bot threads of a merged pull request whose last head is head, each by its opening comment: addressed when a later commit
 // of it changed a line within ADDRESS_LINES of the comment's line in the file the comment was written on (compared: the files from a
 // commit to head, as the repository provider compares them, null where it gives none). A thread the forge names no file, line or
-// commit for, or a comparison or patch it does not give, counts for none.
+// commit for, or a comparison or patch it does not give (null: also where head did not grow from the commit, as after a rebase), counts
+// for none.
 // shortcut: the line is read on the side the comment was written on at its commit; a comment on a removed line reads as one on the new
-// file. Read the side once a forge's threads show how often that happens.
+// file, and a base merged in near the line after the comment reads as its fix. Read the side and leave the base's changes out once a
+// forge's threads show how often either happens.
 export function botThreads(comments: ReviewComment[], head: string, compared: (commit: string) => ComparedFile[] | null): BotThread[] {
   const opening = [...Map.groupBy(comments, (c) => c.thread).values()].map((cs) => cs.toSorted((a, b) => a.at.localeCompare(b.at))[0]!);
   return opening.flatMap((c) => {

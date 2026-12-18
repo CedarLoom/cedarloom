@@ -1171,12 +1171,14 @@ function closeTask(repo: string, n: number, issue: number | null): Event {
       log(`${repo}#${n}: runs not read, its task has no CI rounds: ${message(e)}`, 'warn');
     }
   }
-  // A merged one's review bot threads, each compared once per commit; unread (logged), the event has none.
+  // A merged one's review bot threads, each commit compared once: only one head grew from, since a rebase leaves the comparison running
+  // from the fork point, with the base's line numbers. Unread (logged), the event has none.
   let bots: BotThread[] | undefined;
   if (pr.mergedAt) {
     try {
       const compared = new Map<string, ComparedFile[] | null>();
-      const files = (commit: string) => compared.get(commit) ?? compared.set(commit, repositoryOf(repo).comparedFiles(repo, commit, pr.headRefOid)).get(commit)!;
+      const compare = (commit: string) => (repositoryOf(repo).compareStatus(repo, commit, pr.headRefOid, true) === 'ahead' ? repositoryOf(repo).comparedFiles(repo, commit, pr.headRefOid) : null);
+      const files = (commit: string) => (compared.has(commit) ? compared.get(commit)! : compared.set(commit, compare(commit)).get(commit)!);
       bots = botThreads(repositoryOf(repo).reviewComments(repo, n, true), pr.headRefOid, files);
     } catch (e) { log(`${repo}#${n}: review bot threads not read: ${message(e)}`, 'warn'); }
   }
