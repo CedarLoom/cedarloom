@@ -1248,6 +1248,7 @@ test('config: --capabilities prints resolved capabilities as JSON without extern
     features: { rules: true, guard: true, away: true, scores: true, judge: false, bench: true, kaizen: false },
     providers: { repository: 'github', issues: 'gitlab' },
     skills: ['assistant', 'away', 'setup', 'workflow'],
+    githubHost: 'github.com',
   });
 });
 

@@ -23,6 +23,7 @@ import { PROVIDERS } from '../providers/session/run.mts';
 import { NETWORK } from '../providers/sandbox/container.mts';
 import { CONTAINER_SANDBOXES, SANDBOXES } from '../providers/sandbox/contract.mts';
 import { HOST_NAME } from '../providers/sandbox/srt.mts';
+import { host as githubHost } from '../providers/repository/github.mts';
 import { HOSTED, names, originRepository, refusal, REPO_NAME, status, type Hosted } from './registry.mts';
 import { AT, AT_RULE, mergeTriggers, sooner, TRIGGERS_SCHEMA, triggerShapeErrors, type TriggerLayer, type TriggerSpec } from './triggers.mts';
 import { RULES, styleBody, withSharedRiskClasses } from '../hooks/hook-config.mts';
@@ -1990,7 +1991,8 @@ function activeSkills(features: Pick<Features, 'away'>): string[] {
   }
 }
 
-// The capabilities payload for cedarloom capabilities --json: active plugin version, features, providers and active skills.
+// The capabilities payload for cedarloom capabilities --json: active plugin version, features, providers, active skills, and the
+// GitHub host its links lead to.
 function capabilitiesOf(result: Pick<Resolved, 'features' | 'providers'>) {
   return {
     active: true as const,
@@ -1998,6 +2000,7 @@ function capabilitiesOf(result: Pick<Resolved, 'features' | 'providers'>) {
     features: result.features,
     providers: result.providers,
     skills: activeSkills(result.features),
+    githubHost: githubHost(),
   };
 }
 
