@@ -586,6 +586,8 @@ export const Measures = z.object({
   reverts: z.int(),
   // The share of the merged changes whose files a later commit changed within 14 days of the merge.
   fixedAfterRate: z.number(),
+  // Per review bot login, its threads on the merged changes and how many a later commit of the pull request addressed.
+  addressedRate: z.record(z.string(), z.object({ threads: z.int(), addressed: z.int(), rate: z.number() })),
   // The merged changes with an owner phase, what prToOwner and ownerToMerge rest on.
   runs: z.object({ withOwner: z.int() }),
   window: z.object({ since: z.iso.datetime(), until: z.iso.datetime() }),
@@ -652,6 +654,8 @@ export const Flow = z.strictObject({
   // The share of the merged changes a later commit changed a file of within 14 days, null without a merged change.
   fixedAfterRate: z.number().nullable(),
   heldByReason: z.record(z.string(), z.int()),
+  // Each review bot with threads on the merged changes: how many, and the share a later commit addressed.
+  bots: z.array(z.strictObject({ bot: z.string(), threads: z.int(), rate: z.number() })),
   days: z.array(
     z.strictObject({ day: z.iso.date(), opened: z.int(), merged: z.int(), reverted: z.int(), jobs: JobCounts }),
   ),
@@ -1248,9 +1252,8 @@ const FixConfigKey = z.string().regex(/^[A-Za-z][A-Za-z0-9._-]{0,63}$/);
 /** A scalar value `cedarloom config set` accepts from a suggested fix; single-line and never starts with "-". */
 const FixConfigValue = z.string().regex(/^[A-Za-z0-9._/:@]{1,128}$/);
 
-/** A validated `cedarloom` CLI fix action that the app can run on behalf of the owner. */
+/** A validated `cedarloom` CLI fix action that the app can run on behalf of the owner; an update runs as POST /api/cli/update. */
 export const CliFix = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('update') }),
   z.strictObject({ kind: z.literal('watcher-start') }),
   z.strictObject({ kind: z.literal('watcher-stop') }),
   z.strictObject({ kind: z.literal('watcher-poll') }),

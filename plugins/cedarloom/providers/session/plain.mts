@@ -209,6 +209,8 @@ export function readResult(worktree: string, origin: () => string): Result | nul
 // The brief every worker reads from its worktree, where each agent reads without asking; its prompt names it.
 export const BRIEF = '.cedarloom/brief.md';
 export const PROMPT = `Read ${BRIEF} in this folder and do what it says.`;
+// The worktree files of a job, which each start puts in the git folder's info/exclude, so commits and cleanup's count leave them out.
+export const EXCLUDED = [RESULT, BRIEF, VERDICTS, POINT_FILES, GATE_LOG];
 // The text of the brief file at path; a blank one starts no worker, which would idle on it. Every provider reads its brief here.
 export function readBrief(path: string) {
   const text = readFileSync(path, 'utf8');
@@ -438,7 +440,7 @@ function prepareJob({ repo, from, merge, beside, root, excluded, clone }: { repo
   // GitHub SSH origin whose ssh -G target matches the gh host is rewritten to its HTTPS clone URL so the job token pushes.
   const rawOrigin = clone ? git(repo, 'remote', 'get-url', 'origin') : '';
   if (credentialed(rawOrigin)) throw refusal('refused start: the origin URL of the clone carries a user name or password, which the sandboxed worker would read: remove it from the URL');
-  const origin = clone && clone.provider === 'github' && sshDestination(rawOrigin) !== null && !ownerSshCommand(repo) ? cloneOriginUrl(rawOrigin, clone.provider) : rawOrigin;
+  const origin = clone ? sandboxOrigin(repo, rawOrigin, clone.provider) : rawOrigin;
   // The checkout's top folder as git resolves it, never a subfolder --repo may name.
   const top = git(repo, 'rev-parse', '--show-toplevel');
   // The job folder first, private, before git makes anything in it; then the slot, which git takes as the empty folder it is.
@@ -552,7 +554,7 @@ function adoptJob({ repo, worktree, root, excluded, clone }: { repo: string; wor
   const holder = otherHolder(root, '', top);
   if (holder) throw new Error(`--worktree ${worktree}: job ${holder} holds it; clean it up first`);
   const raw = git(worktree, 'remote', 'get-url', 'origin');
-  const https = (url: string) => (clone && clone.provider === 'github' && sshDestination(url) !== null && !ownerSshCommand(repo) ? cloneOriginUrl(url, clone.provider) : url);
+  const https = (url: string) => (clone ? sandboxOrigin(repo, url, clone.provider) : url);
   const origin = https(raw);
   if (!foreign && origin !== https(git(repo, 'remote', 'get-url', 'origin'))) throw new Error(`--worktree ${worktree}: its origin is not ${repo}'s`);
   if (clone && credentialed(raw)) throw refusal('refused start: the origin URL of the worktree carries a user name or password, which the sandboxed worker would read: remove it from the URL');
@@ -838,6 +840,12 @@ function resolveSshHost(sshDest: { dest: string; port?: string }, deadline: numb
   } catch (e) {
     throw refuse(`ssh -G could not resolve origin's ssh destination ${sshDest.dest}: ${(e as Error).message.split('\n')[0] ?? ''}`);
   }
+}
+
+// The origin URL a sandboxed worker's repository of its own takes for url, the origin of repo's clone under the repository provider:
+// a GitHub SSH origin becomes its HTTPS clone URL (cloneOriginUrl), unless repo's git config sets core.sshCommand.
+export function sandboxOrigin(repo: string, url: string, provider: string): string {
+  return provider === 'github' && sshDestination(url) !== null && !ownerSshCommand(repo) ? cloneOriginUrl(url, provider) : url;
 }
 
 // Whether the owner's git config sets core.sshCommand (which can override ssh -G's default config).
@@ -1237,7 +1245,7 @@ function launch(job: string, dir: string, worktree: string, gitDir: string, repo
 function start(argv: string[]) {
   let boxed: ReturnType<typeof sandboxOf> | undefined;
   let account: string | undefined;
-  const excluded = [RESULT, BRIEF, VERDICTS, POINT_FILES, GATE_LOG];
+  const excluded = [...EXCLUDED];
   return startJob(argv, jobsDir(), excluded, ({ job, dir, worktree, gitDir, repo, branch, worker, brief, given }) => {
     refuseOldClaude(program(agent(worker.agent).program), worker, dir, boxed?.credentials ? VERSION_MS : undefined);
     refuseFallback(program(agent(worker.agent).program), inBox(worker, boxed?.box), dir);

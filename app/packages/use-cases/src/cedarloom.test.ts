@@ -988,6 +988,7 @@ const quiet = {
   ownerTouchesPerMerge: 0,
   reverts: 0,
   fixedAfterRate: 0,
+  addressedRate: {},
   runs: { tasks: 0, jobs: 0, tokensUnread: 0, withOwner: 0 },
 };
 const merging = {
@@ -1000,6 +1001,7 @@ const merging = {
   ownerTouchesPerMerge: 2,
   reverts: 1,
   fixedAfterRate: 0.5,
+  addressedRate: { 'review-bot[bot]': { threads: 4, addressed: 3, rate: 0.75 } },
   runs: { tasks: 1, jobs: 1, tokensUnread: 0, withOwner: 1 },
 };
 // The window's bounds, each UTC midnight it touches between them.
@@ -1451,7 +1453,6 @@ describe('cli compatibility use cases', () => {
 
 describe('allowlisted CLI fix commands', () => {
   it.each([
-    [{ kind: 'update' as const }, 'cedarloom update'],
     [{ kind: 'watcher-start' as const }, 'cedarloom start'],
     [{ kind: 'watcher-stop' as const }, 'cedarloom stop'],
     [{ kind: 'watcher-poll' as const }, 'cedarloom poll'],
