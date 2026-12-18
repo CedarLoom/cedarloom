@@ -16,6 +16,8 @@ The required checks:
 - `checks`, `conventional` and `dependency-review` are the ones to keep green. A job change keeps these names: a branch rule requires a check by its name, and a required check that no job reports stays pending and blocks the merge.
 - Each runs on pull requests into `main` and on pushes to `main`, except `conventional` (the pull request title) and `dependency-review`, which run on pull requests only.
 
+CI runs its own pull request checks (`checks.yml`, `pr-title.yml`), a deviation from the CI checklist in LandinHaus/workflows [`docs/ci-conventions.md`](https://github.com/LandinHaus/workflows/blob/main/docs/ci-conventions.md), which asks for its shared `gates.yml`. [CedarLoom/.github#49](https://github.com/CedarLoom/.github/issues/49) moves them to `gates.yml` after the docs pass.
+
 ### Checks
 
 `checks.yml` runs `checks-core`, `plugin-checks`, `plugin-tests`, `cli`, `cli-windows`, `contract` and `srt-linux` in parallel, and the app's jobs `app`, `app-e2e` and, on the release pull request, `app-platforms` when `app-changes` finds a change that reaches the app ([Build, CI and releases](../app/docs/agents/build-and-ci.md)); a weekly run also runs the app's jobs. The job `checks` gates them all and accepts a skipped app job only when `app-changes`, which must pass, found no such change.

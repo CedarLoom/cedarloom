@@ -32,7 +32,3 @@ The changed-files check: `node .github/scripts/check.mjs --changed origin/main`.
 ## Pointers
 
 - [Development](docs/development.md): workflows and checks. [Releasing](docs/releasing.md).
-
-## CI deviations
-
-- CI runs its own pull request checks (`checks.yml`, `pr-title.yml`) instead of calling the shared `gates.yml` of LandinHaus/workflows, as the CI checklist in LandinHaus/workflows [`docs/ci-conventions.md`](https://github.com/LandinHaus/workflows/blob/main/docs/ci-conventions.md) asks. [CedarLoom/.github#49](https://github.com/CedarLoom/.github/issues/49) moves them to `gates.yml` after the docs pass.
