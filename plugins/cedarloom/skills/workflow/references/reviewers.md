@@ -14,7 +14,7 @@ The configured reviewers are on the SessionStart model line, and with their run 
    - **Minor**: style, naming.
 
    Leave out a finding without a failure scenario (`review-findings.md`), like one whose only fix would add a layer, option, guard or test for a case that cannot happen; keep a Blocking finding, one on validation where data enters, and a missing test the project's test rule calls for. A defect the change neither made nor exposed is a follow-up; a Blocking one stays a finding tagged Pre-existing.
-5. **Merge.** This session drops duplicates (the same defect at the same file and line), keeping the first reviewer's. It checks each finding at its file and line (`review-findings.md`), then takes or rejects it with a one-line reason. The fix round fixes the taken ones.
+5. **Merge.** This session drops duplicates (the same defect at the same file and line), keeping the entry with the highest severity. It checks each finding at its file and line (`review-findings.md`), then takes or rejects it with a one-line reason. The fix round fixes the taken ones.
    - **Raise.** Run `node <this skill's folder>/scripts/review.mts findings <base> <findings file> --risk <class> [--round <n>]` on the findings taken, and take each raise it prints. Its exit 1 is a Blocking finding.
    - **Verdict.** Per reviewer, review and recheck: `node <this skill's folder>/scripts/review.mts verdict <base> --risk <class> --reviewer <name> [--round <n>] --findings <blocking>,<important>,<minor>`, the counts of its findings taken, or `--void` for a void review.
 6. **Report.** The report and the pull request body (the `pr` kind's `review` field) list the findings taken and rejected per reviewer, and each reviewer skipped, with the reason `review.mts run` printed.
