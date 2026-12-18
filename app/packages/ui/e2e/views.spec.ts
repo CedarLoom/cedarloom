@@ -432,7 +432,7 @@ const watcherRuns = {
 };
 const dashboards: Answers = {
   'GET /api/doctor': () => [200, doctor],
-  'GET /api/flow': () => [200, flow],
+  'GET /api/metrics': () => [200, flow],
   'GET /api/overview': () => [200, overview],
   'GET /api/queue': () => [200, queue],
   'GET /api/setup': () => [200, setup],
@@ -2823,7 +2823,7 @@ const flow = {
   repos: ['acme/site', 'acme/app'],
 };
 
-test('the Flow view shows the flow tiles and charts of a window, and the refusal of another', async ({ page }) => {
+test('the Metrics view shows the flow tiles and charts of a window, and the refusal of another', async ({ page }) => {
   const asked: (string | null)[] = [];
   const failed = {
     code: 'command.failed',
@@ -2831,10 +2831,10 @@ test('the Flow view shows the flow tiles and charts of a window, and the refusal
   };
   page.on('request', (request) => {
     const sent = new URL(request.url());
-    if (sent.pathname === '/api/flow') asked.push(sent.searchParams.get('since'));
+    if (sent.pathname === '/api/metrics') asked.push(sent.searchParams.get('since'));
   });
   let answered = 0;
-  await changesWith(page, { 'GET /api/flow': () => (answered++ === 0 ? [200, flow] : [502, failed]) }, '/flow');
+  await changesWith(page, { 'GET /api/metrics': () => (answered++ === 0 ? [200, flow] : [502, failed]) }, '/metrics');
   const panel = page.getByRole('main');
   const tiles = [
     'Median claim to pull request1.5 h',
@@ -2864,7 +2864,7 @@ test('the Flow view shows the flow tiles and charts of a window, and the refusal
     '2026-12-01010010',
     '2026-11-30101000',
   ]);
-  await inBothSchemes(page, 'flow');
+  await inBothSchemes(page, 'metrics');
   await panel.getByLabel('Window').selectOption({ label: 'Last 30 days' });
   await expect(panel.getByRole('alert')).toHaveText(
     'cedarloom measures --json --since 30d stopped with exit code 1. Run it in a terminal to see why.Try again',
@@ -2872,8 +2872,8 @@ test('the Flow view shows the flow tiles and charts of a window, and the refusal
   expect(asked).toEqual(['7d', '30d']);
 });
 
-test('the Flow view shows the revert rate per day, none on a day without a merged change', async ({ page }) => {
-  await changesWith(page, { 'GET /api/flow': () => [200, flow] }, '/flow');
+test('the Metrics view shows the revert rate per day, none on a day without a merged change', async ({ page }) => {
+  await changesWith(page, { 'GET /api/metrics': () => [200, flow] }, '/metrics');
   await expectTips(page, page.getByRole('main').getByRole('img', { name: 'Revert rate per day' }), [
     '2026-11-30Revertednone',
     '2026-12-01Reverted0%',
@@ -2882,7 +2882,7 @@ test('the Flow view shows the revert rate per day, none on a day without a merge
   ]);
 });
 
-test('the Flow view shows where task time went when waits are present', async ({ page }) => {
+test('the Metrics view shows where task time went when waits are present', async ({ page }) => {
   const byDay: Record<string, { active: number; queue: number; owner: number; ci: number; limit: number }> = {
     '2026-12-01': { active: 25.25, queue: 1.5, owner: 5, ci: 0.75, limit: 0.5 },
     '2026-12-02': { active: 1, queue: 0, owner: 0, ci: 0, limit: 0 },
@@ -2900,7 +2900,7 @@ test('the Flow view shows where task time went when waits are present', async ({
       ],
     },
   };
-  await changesWith(page, { 'GET /api/flow': () => [200, waitedFlow] }, '/flow');
+  await changesWith(page, { 'GET /api/metrics': () => [200, waitedFlow] }, '/metrics');
   const panel = page.getByRole('main');
   const summary = '34 h total: 26.3 h active, 1.5 h queued, 5 h on owner, 0.8 h in CI, 0.5 h on usage limit.';
   await expect(panel.getByRole('heading', { name: 'Where the time went' })).toBeVisible();
@@ -3143,11 +3143,11 @@ test('mishaps: /mishaps leads to the Mishaps tab of Kaizen, which ranks the caus
   await expect(panel.getByRole('img', { name: 'Pass rate of efficiency per day' })).toBeVisible();
 });
 
-test('a chart tooltip names each series value on hover and keyboard focus, and Cost and Flow pass axe with one open', async ({
+test('a chart tooltip names each series value on hover and keyboard focus, and Cost and Metrics pass axe with one open', async ({
   page,
 }) => {
   await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
-  await changesWith(page, { 'GET /api/cost': () => [200, cost], 'GET /api/flow': () => [200, flow] }, '/cost');
+  await changesWith(page, { 'GET /api/cost': () => [200, cost], 'GET /api/metrics': () => [200, flow] }, '/cost');
   const panel = page.getByRole('main');
   const tip = page.getByRole('tooltip');
   const bars = panel.getByRole('img', { name: 'Tokens per merged change per agent and day' });
@@ -3166,7 +3166,7 @@ test('a chart tooltip names each series value on hover and keyboard focus, and C
   await expect(tip).toHaveText('2026-12-08claude-code1.2Mcodex62.5K');
   await page.mouse.move(0, 0);
   await expect(tip).toHaveCount(0);
-  await viewLink(page, 'Flow').click();
+  await viewLink(page, 'Metrics').click();
   const pulls = panel.getByRole('img', { name: 'Pull requests per day' });
   await pulls.focus();
   await expect(tip).toHaveText('2026-12-03Opened0Merged0');
@@ -3220,27 +3220,29 @@ test('Cost lists its periods newest first, folds the empty ones and opens the pe
   await expect(rows).toHaveCount(3);
 });
 
-test('Cost and Flow ask the server for the chosen repositories and say what their figures cover', async ({ page }) => {
+test('Cost and Metrics ask the server for the chosen repositories and say what their figures cover', async ({
+  page,
+}) => {
   await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
   const asked: string[] = [];
   page.on('request', (request) => {
     const sent = new URL(request.url());
-    if (['/api/cost', '/api/flow'].includes(sent.pathname)) asked.push(`${sent.pathname}${sent.search}`);
+    if (['/api/cost', '/api/metrics'].includes(sent.pathname)) asked.push(`${sent.pathname}${sent.search}`);
   });
   await changesWith(
     page,
-    { 'GET /api/cost': () => [200, cost], 'GET /api/flow': () => [200, flow] },
+    { 'GET /api/cost': () => [200, cost], 'GET /api/metrics': () => [200, flow] },
     '/cost?repo=acme/site',
   );
   const panel = page.getByRole('main');
   const side = page.getByRole('group', { name: 'Filter' });
-  await viewLink(page, 'Flow').click();
+  await viewLink(page, 'Metrics').click();
   await side.getByRole('button', { name: 'Clear filter' }).click();
   await expect(panel).not.toContainText('Filtered to');
-  // Flow holds nothing per repository: its repositories go without a count; Cost counts the window's tasks of each.
+  // Metrics holds nothing per repository: its repositories go without a count; Cost counts the window's tasks of each.
   // The filter's options, not those of the window's native select, once the view's answer is in.
   const options = page.locator('[role="option"]');
-  await expect.poll(() => asked).toContain('/api/flow?since=7d');
+  await expect.poll(() => asked).toContain('/api/metrics?since=7d');
   await expect(panel.getByRole('table').locator('tbody tr')).toHaveCount(3);
   await side.getByLabel('Repositories').click();
   await expect(options).toHaveText(['acme/app', 'acme/site']);
@@ -3255,8 +3257,8 @@ test('Cost and Flow ask the server for the chosen repositories and say what thei
     .poll(() => asked)
     .toEqual([
       '/api/cost?since=7d&by=day&repo=acme%2Fsite',
-      '/api/flow?since=7d&repo=acme%2Fsite',
-      '/api/flow?since=7d',
+      '/api/metrics?since=7d&repo=acme%2Fsite',
+      '/api/metrics?since=7d',
       '/api/cost?since=7d&by=day',
     ]);
   await accessible(page);
@@ -3884,7 +3886,7 @@ test('at phone width a top bar opens the views in a drawer, and the views read i
     'Changes',
     'Tasks',
     'Cost',
-    'Flow',
+    'Metrics',
     'Bench',
     'Health',
     'Kaizen',
@@ -4246,7 +4248,7 @@ test('the views group into Work, Monitor and Setup, the main content takes the f
     'Changes',
     'Tasks',
     'Cost',
-    'Flow',
+    'Metrics',
     'Bench',
   ]);
   await expect(nav.getByRole('group', { name: 'Monitor' }).getByRole('link')).toHaveText(['Health', 'Kaizen']);

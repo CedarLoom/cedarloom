@@ -46,8 +46,19 @@ openapi_fresh() {
   fi
 }
 
+# The committed schemas of the CLI's JSON contract match the app's readers (cli/README.md#json-contract).
+contract_fresh() {
+  before=$(cat ../cli/contract/*.schema.json | cksum)
+  pnpm run contract
+  if [ "$(cat ../cli/contract/*.schema.json | cksum)" != "$before" ]; then
+    echo "check: a schema in cli/contract/ was stale; run pnpm run contract and commit the result" >&2
+    return 1
+  fi
+}
+
 step messages messages_fresh
 step openapi openapi_fresh
+step contract contract_fresh
 step typecheck pnpm run typecheck
 step strict-tsconfig node scripts/strict-tsconfig.ts
 step lint pnpm run lint

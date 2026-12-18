@@ -49,7 +49,7 @@ const SHOTS: { name: string; path: string; open?: (page: Page) => Promise<void> 
     },
   },
   { name: 'cost', path: '/cost' },
-  { name: 'flow', path: '/flow' },
+  { name: 'metrics', path: '/metrics' },
   { name: 'bench', path: '/bench' },
   { name: 'health', path: '/health' },
   { name: 'logs', path: '/health?tab=logs' },

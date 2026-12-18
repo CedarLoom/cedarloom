@@ -7,21 +7,18 @@
       "type": "object",
       "properties": {
         "repo": {
-          "default": null,
           "type": [
             "string",
             "null"
           ]
         },
         "agents": {
-          "default": [],
           "type": "array",
           "items": {
             "type": "string"
           }
         },
         "grades": {
-          "default": {},
           "type": "object",
           "propertyNames": {
             "type": "string"
@@ -337,7 +334,10 @@
           "required": [
             "build",
             "light",
-            "review"
+            "review",
+            "judge",
+            "improve",
+            "analyze"
           ]
         },
         "verifier": {
@@ -423,6 +423,9 @@
         }
       },
       "required": [
+        "repo",
+        "agents",
+        "grades",
         "models",
         "verifier",
         "schedules"
