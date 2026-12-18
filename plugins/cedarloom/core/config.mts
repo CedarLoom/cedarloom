@@ -107,7 +107,8 @@ const USER_ONLY = ['agents', 'accounts', 'grades', 'pluginAgent', 'usage', 'caps
 const NOT_PROJECT = [...USER_ONLY, 'daysKept', 'mode', 'dispatchWorkflows', 'bench', 'providers', 'labels', 'rules'];
 // The features each hook (scores: the usage scan and the task score; judge: the rubric scorers of score.mts; bench: bench.mts;
 // kaizen: the kaizen skill's improvement step) checks first, with their defaults and whether they call a model, as config show's
-// featureDetails gives them; the schema's features are the ones that call none (.github/scripts/skills-doc.mjs checks it). A project
+// featureDetails gives them; parts: the sub switches of what the watcher starts by itself with the feature on, each off by default
+// (bench.auto: its leftover and new-model bench runs; scoring.auto: its leftover scoring batches); the schema's features are the ones that call none (.github/scripts/skills-doc.mjs checks it). A project
 // config may turn a feature on, never off: a cloned repository must not weaken a check or what the owner set on this machine. A feature
 // that calls a model spends this machine's usage: only the user or local config sets it; a userOnly one, kaizen, which files issues
 // from this machine, only the user config.
@@ -116,8 +117,8 @@ export const FEATURES = {
   guard: { default: true, model: false },
   away: { default: true, model: false },
   scores: { default: true, model: false },
-  judge: { default: false, model: true },
-  bench: { default: false, model: true },
+  judge: { default: false, model: true, parts: ['scoring.auto'] },
+  bench: { default: false, model: true, parts: ['bench.auto'] },
   kaizen: { default: false, model: true, userOnly: true },
 };
 const featureDefaults = () => Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => [key, f.default])) as Features;
@@ -150,7 +151,7 @@ const SOURCE_KEYS = [
   ...REPO_SETTINGS.filter((k) => !['features', 'readyIssues', 'schedules', 'bench', 'providers', 'labels', 'reviewBots', 'flow'].includes(k)),
   'flow.followUps', 'flow.recheckShare', 'flow.defaultTemplate', ...RISKS.flatMap((r) => GATE_FIELDS.map((f) => `flow.gates.${r}.${f}`)),
   'providers.repository', 'providers.issues', 'providers.issueMap', ...Object.keys(LABELS).map((r) => `labels.${r}`), 'reviewBots.logins', ...RISKS.map((r) => `reviewBots.fix.${r}`),
-  'bench.suites', 'bench.k', 'bench.maxTokens', 'readyIssues.enabled', 'schedules.enabled', 'schedules.minRoom', 'schedules.spacing', 'schedules.runs',
+  'bench.suites', 'bench.k', 'bench.maxTokens', 'bench.auto', 'scoring.auto', 'readyIssues.enabled', 'schedules.enabled', 'schedules.minRoom', 'schedules.spacing', 'schedules.runs',
   ...USER_ONLY, 'priority', ...Object.keys(MONITOR).map((k) => `monitor.${k}`),
 ];
 // The switches any layer turns off, and the lists that add up over the layers (resolveConfig).
@@ -332,10 +333,12 @@ type Resolved = {
   // The project config's requested extensions (catalog ids or git URLs); CedarLoom only reports missing or unapproved ones and never installs them.
   extensions: string[];
   schedules: { enabled: boolean; minRoom: number; spacing: number; runs: Record<keyof typeof RUN_TIMES, ScheduledRun> };
-  // The judge's sample of finished jobs in percent, and the scorers it runs by name, null for all of them.
-  scoring: { sample: number; scorers: string[] | null };
-  // What a bench run takes: its suites, its runs per task and configuration, and the tokens one bench run may spend (null: no budget).
-  bench: { suites: string[]; k: number; maxTokens: number | null };
+  // The judge's sample of finished jobs in percent, the scorers it runs by name, null for all of them, and whether the watcher
+  // starts leftover scoring batches (with features.judge on).
+  scoring: { sample: number; scorers: string[] | null; auto: boolean };
+  // What a bench run takes: its suites, its runs per task and configuration, the tokens one bench run may spend (null: no budget),
+  // and whether the watcher starts leftover and new-model bench runs (with features.bench on).
+  bench: { suites: string[]; k: number; maxTokens: number | null; auto: boolean };
   watch: Watch;
 };
 type Env = Record<string, string | undefined>;
@@ -861,10 +864,11 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   if (section['schedules'] !== undefined) found.push(...scheduleErrors(section['schedules'], `${prefix}schedules`, inProject, ignored));
   const scoring = section['scoring'];
   if (scoring !== undefined) {
-    const bad = unknownKeys(scoring, `${prefix}scoring`, ['sample', 'scorers'], ignored);
+    const bad = unknownKeys(scoring, `${prefix}scoring`, ['sample', 'scorers', 'auto'], ignored);
     if (bad.length || !isObject(scoring)) found.push(...bad);
     else {
-      found.push(...ownerOnly(scoring['sample'], `${prefix}scoring.sample`, inProject));
+      found.push(...ownerOnly(scoring['sample'], `${prefix}scoring.sample`, inProject), ...ownerOnly(scoring['auto'], `${prefix}scoring.auto`, inProject));
+      if (scoring['auto'] !== undefined && typeof scoring['auto'] !== 'boolean') found.push(`${prefix}scoring.auto: must be true or false`);
       if (scoring['sample'] !== undefined && !isWhole(scoring['sample'], RANGE.sample)) found.push(`${prefix}scoring.sample: ${wholeRule(RANGE.sample)}`);
       const scorers = scoring['scorers'];
       if (scorers !== undefined && !(isStrings(scorers) && (scorers as string[]).length > 0 && once(scorers as string[]))) found.push(`${prefix}scoring.scorers: must be a non-empty list of scorer names, each once`);
@@ -872,13 +876,14 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   }
   const bench = section['bench'];
   if (bench !== undefined && !inProject) {
-    const bad = unknownKeys(bench, `${prefix}bench`, ['suites', 'k', 'maxTokens']);
+    const bad = unknownKeys(bench, `${prefix}bench`, ['suites', 'k', 'maxTokens', 'auto']);
     if (bad.length || !isObject(bench)) found.push(...bad);
     else {
       const suites = bench['suites'];
       if (suites !== undefined && !(Array.isArray(suites) && suites.length > 0 && suites.every((n) => typeof n === 'string' && SUITE_NAME.test(n)) && new Set(suites).size === suites.length)) found.push(`${prefix}bench.suites: must be a non-empty list of suite names, each once, of letters, digits, - and _`);
       if (bench['k'] !== undefined && !isWhole(bench['k'], RANGE.benchK)) found.push(`${prefix}bench.k: ${wholeRule(RANGE.benchK)}`);
       if (bench['maxTokens'] !== undefined && !isWhole(bench['maxTokens'], RANGE.maxTokens)) found.push(`${prefix}bench.maxTokens: must be a whole number of tokens above 0`);
+      if (bench['auto'] !== undefined && typeof bench['auto'] !== 'boolean') found.push(`${prefix}bench.auto: must be true or false`);
     }
   }
   if (days !== undefined && !isWhole(days, RANGE.daysKept)) found.push(`${prefix}daysKept: ${wholeRule(RANGE.daysKept)}`);
@@ -1808,8 +1813,8 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const shared = sharedLabels(labels);
   if (shared.length) throw new Refused(shared.map((pair) => `labels: ${pair} share a name over the layers: each role needs its own`).join('\n'), 'user');
   const schedules = { enabled: switched(['schedules', 'enabled'], true), minRoom: lastOf(found, ['schedules', 'minRoom'], MIN_ROOM), spacing: lastOf(found, ['schedules', 'spacing'], SPACING), runs };
-  const scoring = { sample: lastOf(found, ['scoring', 'sample'], SAMPLE), scorers: lastOf<string[] | null>(found, ['scoring', 'scorers'], null) };
-  const bench = { suites: lastOf(found, ['bench', 'suites'], BENCH_DEFAULTS.suites), k: lastOf(found, ['bench', 'k'], BENCH_DEFAULTS.k), maxTokens: lastOf<number | null>(found, ['bench', 'maxTokens'], null) };
+  const scoring = { sample: lastOf(found, ['scoring', 'sample'], SAMPLE), scorers: lastOf<string[] | null>(found, ['scoring', 'scorers'], null), auto: lastOf(found, ['scoring', 'auto'], false) };
+  const bench = { suites: lastOf(found, ['bench', 'suites'], BENCH_DEFAULTS.suites), k: lastOf(found, ['bench', 'k'], BENCH_DEFAULTS.k), maxTokens: lastOf<number | null>(found, ['bench', 'maxTokens'], null), auto: lastOf(found, ['bench', 'auto'], false) };
   const features = featureDefaults();
   for (const key of Object.keys(FEATURES) as (keyof Features)[]) {
     const on = found.findLast(({ settings }) => typeof (settings['features'] as Partial<Features> | undefined)?.[key] === 'boolean')?.settings['features'] as Features | undefined;
@@ -2145,8 +2150,10 @@ function agentModelsOf(defaults: Grades, lists?: Map<Agent, string[] | undefined
 // The --json object of a resolved config.
 function printedOf(result: Resolved, repo: string | undefined, lists?: Map<Agent, string[] | undefined>) {
   const instructions = instructionLayers(result.features, process.env, repo);
-  // featureDetails: each feature's value, default, the layer that set it and whether it calls a model.
-  const featureDetails = Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => [key, { value: result.features[key as keyof Features], default: f.default, layer: result.sources[`features.${key}`], model: f.model }]));
+  // featureDetails: each feature's value, default, the layer that set it, whether it calls a model, and its parts (FEATURES), each
+  // with its key, value, default and layer.
+  const partOf = (key: string) => ({ key, value: key.split('.').reduce<unknown>((o, k) => (isObject(o) ? o[k] : undefined), result) === true, default: false, layer: result.sources[key] });
+  const featureDetails = Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => [key, { value: result.features[key as keyof Features], default: f.default, layer: result.sources[`features.${key}`], model: f.model, parts: ('parts' in f ? f.parts : []).map(partOf) }]));
   // A credential's command shows its program alone: its arguments stay out, as in the text.
   const shownSecret = (source: Secret | null) => (source && 'command' in source ? { command: source.command[0] ?? '' } : source);
   const shownSource = (source: TokenSource | null) => (source && 'app' in source ? { app: { client: source.app.client, key: shownSecret(source.app.key) } } : shownSecret(source));
@@ -2304,8 +2311,8 @@ function main() {
   console.log(`priority, the project config's: ${result.priority ?? 'none'}`);
   if (result.ownerAsk) console.log(`ownerAsk: ${result.ownerAsk}`);
   console.log(`schedules: ${on(result.schedules.enabled)}, minRoom ${result.schedules.minRoom}, spacing ${result.schedules.spacing}`);
-  console.log(`scoring: sample ${result.scoring.sample}%, scorers ${result.scoring.scorers ? list(result.scoring.scorers) : 'all'}`);
-  console.log(`bench: suites ${list(result.bench.suites)}, k ${result.bench.k}, maxTokens ${result.bench.maxTokens ?? 'none'}`);
+  console.log(`scoring: sample ${result.scoring.sample}%, scorers ${result.scoring.scorers ? list(result.scoring.scorers) : 'all'}, auto ${on(result.scoring.auto)}`);
+  console.log(`bench: suites ${list(result.bench.suites)}, k ${result.bench.k}, maxTokens ${result.bench.maxTokens ?? 'none'}, auto ${on(result.bench.auto)}`);
   for (const [name, r] of Object.entries(result.schedules.runs)) console.log(`schedules.runs.${name}: ${on(r.enabled)}, time ${on(r.time.on)} ${r.time.at}, merges ${on(r.merges.on)} ${r.merges.count}${r.models ? `, models ${ranked(r.models)}` : ''}`);
   console.log(`watch.cleanupTime: ${result.watch.cleanupTime}`);
   console.log(`watch.logLevel: ${result.watch.logLevel}`);
@@ -2473,11 +2480,16 @@ export function configSchema(): Schema {
       ...Object.fromEntries(HOSTED.map((c) => [c, { enum: [...names(c)], default: d.providers[c], description: `The ${c} provider.` }])),
       issueMap: keyed(TRACKER_KEY, pattern(REPOSITORY, 'The watched repository, as owner/repo.'), 'The watched repository of each key of an outside tracker (a team or project key, as ENG, or a tracker path), each repository once.'),
     }, 'The repository and issue providers of the repository; the watcher starts no worker on one the guard does not cover.'),
-    scoring: fields({ sample: whole(RANGE.sample, 'The percent of finished jobs the judge grades.', d.scoring.sample), scorers: { type: 'array', items: strings, minItems: 1, uniqueItems: true, description: 'The rubric scorers the judge runs, by name; all of them when unset.' } }, 'The judge\'s grading.'),
+    scoring: fields({
+      sample: whole(RANGE.sample, 'The percent of finished jobs the judge grades.', d.scoring.sample),
+      scorers: { type: 'array', items: strings, minItems: 1, uniqueItems: true, description: 'The rubric scorers the judge runs, by name; all of them when unset.' },
+      auto: bool('true lets the watcher start leftover scoring batches by itself, with features.judge on; cedarloom score runs either way.', d.scoring.auto),
+    }, 'The judge\'s grading.'),
     bench: fields({
       suites: { type: 'array', items: pattern(SUITE_NAME, 'A suite name.'), minItems: 1, uniqueItems: true, default: d.bench.suites, description: 'The suites a bench run takes.' },
       k: whole(RANGE.benchK, 'The runs per task and configuration.', d.bench.k),
       maxTokens: whole(RANGE.maxTokens, 'The tokens one bench run may spend; no budget when unset.'),
+      auto: bool('true lets the watcher start leftover bench runs and a run for each new Claude model by itself, with features.bench on; cedarloom bench run runs either way.', d.bench.auto),
     }, 'What a bench run takes.'),
     agents: { type: 'array', items: { enum: [...AGENTS] }, uniqueItems: true, contains: { const: 'claude' }, default: d.agents, description: 'The agents a graded role runs on, claude among them; each needs a grades row.' },
     grades: fields(Object.fromEntries(AGENTS.map((agent) => [agent, agent === 'opencode'

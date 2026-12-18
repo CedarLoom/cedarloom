@@ -18,7 +18,7 @@ The watcher polls every 3 minutes, sooner after a change on a pull request it ha
 3. An open pull request with a failed check, a merge conflict or a trusted request for changes gets a follow-up worker on its branch ([Follow-ups](follow-ups.md#follow-ups)).
 4. An issue you mark ready gets a build worker, where `readyIssues` is on ([Ready issues](start-order.md#ready-issues)).
 5. An audit that `schedules` switches on runs at its time ([Scheduled runs](scheduled.md#scheduled-runs)).
-6. Once nothing else waits, usage room that the next 7-day reset would discard goes to a bench run or a scoring batch, where `features.bench` or `features.judge` is on ([Leftover runs](scheduled.md#leftover-runs)).
+6. Once nothing else waits, usage room that the next 7-day reset would discard goes to a bench run or a scoring batch, where `bench.auto` with `features.bench` or `scoring.auto` with `features.judge` is on ([Leftover runs](scheduled.md#leftover-runs)).
 
 Each start needs room under the [worker cap](start-order.md#worker-cap) and the [limits per scope](start-order.md#limits-per-scope) that apply to it: only a build worker needs room under `maxOpenPullRequests` and `maxNeedsOwner`. A green pull request merges where `merge` is on ([Merge](follow-ups.md#merge)). A decision that is yours gets the label `cl:needs-human`, and the watcher waits for you. Once a day it removes ended workers and merged branches ([Daily cleanup](scheduled.md#daily-cleanup)).
 

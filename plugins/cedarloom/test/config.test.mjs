@@ -481,11 +481,11 @@ test('config: feature keys, feature set: each feature and the mode come from the
   ]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
-test('config: bench key: suites, k and maxTokens come from the last of the user and local config, with their defaults; a project config may not set it', () => {
+test('config: bench key: suites, k, maxTokens and auto come from the last of the user and local config, with their defaults; a project config may not set it', () => {
   const resolved = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).bench;
-  assert.deepEqual(resolved(undefined, undefined), { suites: ['default'], k: 3, maxTokens: null });
-  assert.deepEqual(resolved({ bench: { suites: ['web', 'api'], maxTokens: 5000000 } }), { suites: ['web', 'api'], k: 3, maxTokens: 5000000 });
-  assert.deepEqual(resolved({ bench: { suites: ['web'], k: 5 }, repos: { 'owner/repo': { bench: { k: 1 } } } }), { suites: ['web'], k: 1, maxTokens: null });
+  assert.deepEqual(resolved(undefined, undefined), { suites: ['default'], k: 3, maxTokens: null, auto: false });
+  assert.deepEqual(resolved({ bench: { suites: ['web', 'api'], maxTokens: 5000000, auto: true } }), { suites: ['web', 'api'], k: 3, maxTokens: 5000000, auto: true });
+  assert.deepEqual(resolved({ bench: { suites: ['web'], k: 5 }, repos: { 'owner/repo': { bench: { k: 1 } } } }), { suites: ['web'], k: 1, maxTokens: null, auto: false });
   for (const [files, message] of [
     [{ project: { bench: { k: 1 } } }, /cedarloom\.json: bench: set it in the user or local config/],
     [{ user: { bench: { k: 0 } } }, /bench\.k: must be a whole number from 1 to 99/],
@@ -494,7 +494,16 @@ test('config: bench key: suites, k and maxTokens come from the last of the user 
     [{ user: { bench: { suites: ['../web'] } } }, /bench\.suites: must be a non-empty list of suite names/],
     [{ user: { bench: { maxTokens: 0 } } }, /bench\.maxTokens: must be a whole number of tokens above 0/],
     [{ user: { bench: { budget: 1 } } }, /bench\.budget: unknown key/],
+    [{ user: { bench: { auto: 'yes' } } }, /bench\.auto: must be true or false/],
   ]) assert.throws(() => resolveConfig(setup(files)), message);
+});
+
+test('config: scoring.auto is off by default, comes from the user or local config, and a project config may not set it', () => {
+  const resolved = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).scoring.auto;
+  assert.equal(resolved(undefined, undefined), false);
+  assert.equal(resolved({ repos: { 'owner/repo': { scoring: { auto: true } } } }), true);
+  assert.throws(() => resolveConfig(setup({ project: { scoring: { auto: true } } })), /scoring\.auto: set it in the user or local config/);
+  assert.throws(() => resolveConfig(setup({ user: { scoring: { auto: 1 } } })), /scoring\.auto: must be true or false/);
 });
 
 test('config: readyIssues and schedules switch on only in the user or local config, off in any layer wins, values come from the last layer', () => {
@@ -668,20 +677,20 @@ test('config: --json names the files by the layer names default, user, local and
 
 test('config: --json gives sources per key: the layer that decides each feature and setting, else default, and feature details: each feature with its value, default, layer and model use', () => {
   const at = setup({
-    user: { mode: 'away', maxWorkers: 2, features: { rules: false, judge: true }, monitor: { mishaps: true }, alerts: false, repos: { 'owner/repo': { features: { scores: false, bench: true }, trustedAuthors: ['app[bot]'], merge: true, labels: { ready: 'go' } } }, watch: { repos: { 'owner/repo': { maxOpenPullRequests: 3 } } } },
+    user: { mode: 'away', maxWorkers: 2, features: { rules: false, judge: true }, monitor: { mishaps: true }, alerts: false, repos: { 'owner/repo': { features: { scores: false, bench: true }, bench: { auto: true }, trustedAuthors: ['app[bot]'], merge: true, labels: { ready: 'go' } } }, watch: { repos: { 'owner/repo': { maxOpenPullRequests: 3 } } } },
     project: { features: { rules: true }, trustedAuthors: [], alerts: true, merge: true, limits: { maxWorkers: 1 }, schedules: { runs: {} } },
   });
   const printed = spawnSync(process.execPath, [script, '--repository', join(at.project, 'cedarloom.json'), '--repo', 'owner/repo', '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
   assert.equal(printed.status, 0, printed.stderr);
   const { sources, featureDetails } = JSON.parse(printed.stdout);
   assert.deepEqual(featureDetails, {
-    rules: { value: true, default: true, layer: 'project', model: false },
-    guard: { value: true, default: true, layer: 'default', model: false },
-    away: { value: true, default: true, layer: 'default', model: false },
-    scores: { value: false, default: true, layer: 'local', model: false },
-    judge: { value: true, default: false, layer: 'user', model: true },
-    bench: { value: true, default: false, layer: 'local', model: true },
-    kaizen: { value: false, default: false, layer: 'default', model: true },
+    rules: { value: true, default: true, layer: 'project', model: false, parts: [] },
+    guard: { value: true, default: true, layer: 'default', model: false, parts: [] },
+    away: { value: true, default: true, layer: 'default', model: false, parts: [] },
+    scores: { value: false, default: true, layer: 'local', model: false, parts: [] },
+    judge: { value: true, default: false, layer: 'user', model: true, parts: [{ key: 'scoring.auto', value: false, default: false, layer: 'default' }] },
+    bench: { value: true, default: false, layer: 'local', model: true, parts: [{ key: 'bench.auto', value: true, default: false, layer: 'local' }] },
+    kaizen: { value: false, default: false, layer: 'default', model: true, parts: [] },
   });
   assert.deepEqual(
     Object.fromEntries(['features.rules', 'features.scores', 'features.guard', 'monitor.scripts', 'monitor.mishaps', 'mode', 'maxWorkers', 'trustedAuthors', 'alerts', 'merge', 'readyIssues.enabled', 'labels.ready', 'daysKept', 'limits.maxWorkers', 'limits.maxOpenPullRequests', 'schedules.runs'].map((key) => [key, sources[key]])),

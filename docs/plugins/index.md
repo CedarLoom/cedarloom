@@ -52,8 +52,8 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 | `guard` | on | no | the [guard](github.md#guard) hook |
 | `away` | on | no | the [terminal-questions](questions.md#terminal-questions) hook: the question-tool switch and `/cedarloom:away` |
 | `scores` | on | no | the usage scan's count of repeated tool calls and the efficiency part of the [task score](../monitor.md#task-scores) |
-| `judge` | off | yes | the [rubric scores](../monitor.md#rubric-scores): `score.mts` grades a sample of finished jobs with a model, which spends your usage; the watcher runs a batch on [leftover room](../watcher/scheduled.md#leftover-runs) |
-| `bench` | off | yes | the [bench](bench.md#bench): `cedarloom bench run` runs workers on a suite's tasks, which spends your usage; the watcher runs one on [leftover room](../watcher/scheduled.md#leftover-runs) |
+| `judge` | off | yes | the [rubric scores](../monitor.md#rubric-scores): `score.mts` grades a sample of finished jobs with a model, which spends your usage; with `scoring.auto` on too, the watcher runs a batch on [leftover room](../watcher/scheduled.md#leftover-runs) by itself |
+| `bench` | off | yes | the [bench](bench.md#bench): `cedarloom bench run` runs workers on a suite's tasks, which spends your usage; with `bench.auto` on too, the watcher runs one on [leftover room](../watcher/scheduled.md#leftover-runs), and one for each new Claude model, by itself |
 | `kaizen` | off | yes | the kaizen skill's [improvement step](../monitor.md#improvements): it groups the week's failures by cause and files one [plan issue](questions.md#plan-issues) in the CedarLoom repository, at most three items, labelled `cl:from-improve` and `cl:needs-human` |
 
 - The block sits in the user config (`$XDG_CONFIG_HOME/cedarloom/cedarloom.json`, `~/.config/cedarloom/cedarloom.json` when that variable is unset or not absolute), in its `repos["<owner/repo>"]` section (the local config) and in the project config (`cedarloom.json`). Each feature comes from the last layer that sets it.
