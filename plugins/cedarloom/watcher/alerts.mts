@@ -150,7 +150,9 @@ const link = (repo: string, key: string, links: RepositoryLinks) => {
 // own text, which can name the package as its fix pull request would.
 export function issueText(repo: string, key: string, links: RepositoryLinks, failed?: FailedFix): { title: string; body: string } {
   const { kind, number, url } = link(repo, key, links);
-  const why = kind === 'secret-scanning' ? 'Only you can rotate this secret: revoke it where it was issued, then close the alert.' : 'No dependency update the CedarLoom watcher can apply fixes this alert, so it waits for you.';
+  const why = kind === 'secret-scanning' ? 'Only you can rotate this secret: revoke it where it was issued, then close the alert.'
+    : key.endsWith('-fix') ? 'A dependency update to the patched version fixes this alert. The CedarLoom watcher starts no fix worker while alerts.fix is off, so it waits for you.'
+    : 'No dependency update the CedarLoom watcher can apply fixes this alert, so it waits for you.';
   if (!failed) return { title: `Security alert: ${kind} #${number}`, body: `${url}\n\n${why}` };
   const said = failed.question ? ['', 'Its question:', '', typeof failed.question === 'string' ? quote(failed.question) : formatQuestion(failed.question)] : failed.reason ? ['', 'Why it gave up:', '', quote(failed.reason)] : [];
   return {

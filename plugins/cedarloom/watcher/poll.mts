@@ -420,7 +420,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
     return false;
   };
   const again = retry(alerts, handled, closed);
-  if (again.length) { writeJson(ALERTS, handled); note(poll, `${repo} alerts`, `owner issue closed: ${again.map((a) => `#${a.number}`).join(', ')} get a new fix job`); }
+  if (again.length) { writeJson(ALERTS, handled); note(poll, `${repo} alerts`, `owner issue closed: ${again.map((a) => `#${a.number}`).join(', ')} get ${fix ? 'a new fix job' : 'an owner issue, as alerts.fix is off'}`); }
   // A fix job that ended without a pull request, failed or stopped, holds no alert: alerts.json says whether it gets a new one.
   const inJobs = new Set(poll.jobs.filter((j) => !(j.handled && j.pr === undefined)).flatMap((j) => j.alerts ?? []));
   const { fixes, covered, reports } = todo(alerts, (k) => (Object.hasOwn(handled, k) && handled[k]?.retry === undefined) || inJobs.has(k), open, fix);

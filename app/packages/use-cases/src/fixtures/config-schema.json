@@ -2996,7 +2996,7 @@
                 "auto": {
                   "type": "boolean",
                   "default": false,
-                  "description": "true lets the watcher start leftover scoring batches by itself, with features.judge on; cedarloom score runs either way Only the user config sets it."
+                  "description": "true lets the watcher start leftover scoring batches by itself, with features.judge on; cedarloom score runs either way. Only the user config sets it."
                 }
               },
               "description": "The judge's grading."
@@ -3036,7 +3036,7 @@
                 "auto": {
                   "type": "boolean",
                   "default": false,
-                  "description": "true lets the watcher start leftover bench runs and a run for each new Claude model by itself, with features.bench on; cedarloom bench run runs either way Only the user config sets it."
+                  "description": "true lets the watcher start leftover bench runs and a run for each new Claude model by itself, with features.bench on; cedarloom bench run runs either way. Only the user config sets it."
                 }
               },
               "description": "What a bench run takes."
@@ -4181,7 +4181,7 @@
         "auto": {
           "type": "boolean",
           "default": false,
-          "description": "true lets the watcher start leftover scoring batches by itself, with features.judge on; cedarloom score runs either way Only the user config sets it."
+          "description": "true lets the watcher start leftover scoring batches by itself, with features.judge on; cedarloom score runs either way. Only the user config sets it."
         }
       },
       "description": "The judge's grading.",
@@ -4225,7 +4225,7 @@
         "auto": {
           "type": "boolean",
           "default": false,
-          "description": "true lets the watcher start leftover bench runs and a run for each new Claude model by itself, with features.bench on; cedarloom bench run runs either way Only the user config sets it."
+          "description": "true lets the watcher start leftover bench runs and a run for each new Claude model by itself, with features.bench on; cedarloom bench run runs either way. Only the user config sets it."
         }
       },
       "description": "What a bench run takes.",

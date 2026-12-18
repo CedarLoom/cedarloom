@@ -2504,13 +2504,13 @@ export function configSchema(): Schema {
     scoring: fields({
       sample: whole(RANGE.sample, 'The percent of finished jobs the judge grades.', d.scoring.sample),
       scorers: { type: 'array', items: strings, minItems: 1, uniqueItems: true, description: 'The rubric scorers the judge runs, by name; all of them when unset.' },
-      auto: bool('true lets the watcher start leftover scoring batches by itself, with features.judge on; cedarloom score runs either way Only the user config sets it.', d.scoring.auto),
+      auto: bool('true lets the watcher start leftover scoring batches by itself, with features.judge on; cedarloom score runs either way. Only the user config sets it.', d.scoring.auto),
     }, 'The judge\'s grading.'),
     bench: fields({
       suites: { type: 'array', items: pattern(SUITE_NAME, 'A suite name.'), minItems: 1, uniqueItems: true, default: d.bench.suites, description: 'The suites a bench run takes.' },
       k: whole(RANGE.benchK, 'The runs per task and configuration.', d.bench.k),
       maxTokens: whole(RANGE.maxTokens, 'The tokens one bench run may spend; no budget when unset.'),
-      auto: bool('true lets the watcher start leftover bench runs and a run for each new Claude model by itself, with features.bench on; cedarloom bench run runs either way Only the user config sets it.', d.bench.auto),
+      auto: bool('true lets the watcher start leftover bench runs and a run for each new Claude model by itself, with features.bench on; cedarloom bench run runs either way. Only the user config sets it.', d.bench.auto),
     }, 'What a bench run takes.'),
     agents: { type: 'array', items: { enum: [...AGENTS] }, uniqueItems: true, contains: { const: 'claude' }, default: d.agents, description: 'The agents a graded role runs on, claude among them; each needs a grades row.' },
     grades: fields(Object.fromEntries(AGENTS.map((agent) => [agent, agent === 'opencode'

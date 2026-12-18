@@ -133,7 +133,7 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 | Term | Meaning |
 |---|---|
 | Watcher | The Node.js loop of the plugin that follows pull requests, security alerts, ready issues and scheduled runs. It runs no model and spends no tokens until it starts a worker. One runs per machine, started with `cedarloom start`. |
-| Watcher switches | `readyIssues` and `schedules`, which say what the watcher does alone besides pull requests and alerts: ready issues (off by default) and each scheduled run (off by default). Only your user or local config switches one on; off in any layer wins, and a project config (`cedarloom.json`) may only switch them off. |
+| Watcher switches | `readyIssues`, `schedules` and `alerts`, which say what the watcher does alone besides pull requests: ready issues (off by default), each scheduled run (off by default), and reading security alerts and starting fix workers for them (`alerts.enabled` and `alerts.fix`, on by default). Only your user or local config switches one on; off in any layer wins, and a project config (`cedarloom.json`) may only switch them off. |
 | Poll | One pass of the watcher over its repositories, every 3 minutes. `cedarloom poll` starts one now. |
 | Change probe | One GraphQL query per repository, each minute between polls, that wakes the watcher early when a pull request it follows changed (a check finished, a review). The poll still decides. |
 | Machine check | A check the watcher runs on each poll when the user config's `containerEngine` is `"podman"`: Podman answers, and its VM disk is under 80 % ([machine checks](../../docs/watcher/scheduled.md#machine-checks)). Alert keeps meaning a GitHub security alert. |
