@@ -8176,13 +8176,17 @@ export interface components {
     FlowDraftBodyInput: {
       /** @enum {string} */
       scope: 'user' | 'project';
-      template: components['schemas']['JsonValueInput'];
+      template: {
+        [key: string]: components['schemas']['JsonValueInput'];
+      };
     };
     FlowSaveBodyInput: {
       /** @enum {string} */
       scope: 'user' | 'project';
       expect: string;
-      template: components['schemas']['JsonValueInput'];
+      template: {
+        [key: string]: components['schemas']['JsonValueInput'];
+      };
     };
     FlowValidateResultInput: {
       /** @constant */
@@ -8251,15 +8255,6 @@ export interface components {
           | components['schemas']['__shared']['$defs']['schema1'][]
           | {
               [key: string]: components['schemas']['__shared']['$defs']['schema1'];
-            };
-        schema2:
-          | string
-          | number
-          | boolean
-          | null
-          | components['schemas']['__shared']['$defs']['schema2'][]
-          | {
-              [key: string]: components['schemas']['__shared']['$defs']['schema2'];
             };
       };
     };
@@ -12017,7 +12012,7 @@ export interface components {
       /** @enum {string} */
       scope: 'user' | 'project';
       template: {
-        [key: string]: components['schemas']['__shared']['$defs']['schema2'];
+        [key: string]: components['schemas']['JsonValue'];
       };
     };
     FlowSaveBody: {
@@ -12025,7 +12020,7 @@ export interface components {
       scope: 'user' | 'project';
       expect: string;
       template: {
-        [key: string]: components['schemas']['__shared']['$defs']['schema2'];
+        [key: string]: components['schemas']['JsonValue'];
       };
     };
     FlowValidateResult: {

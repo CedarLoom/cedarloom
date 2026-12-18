@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { JsonValue } from './canonical-json.ts';
+import { JsonObject } from './canonical-json.ts';
 import { Refusal } from './finding.ts';
 
 /** Maximum serialized UTF-8 size of a flow template JSON file accepted by `cedarloom flow`. */
@@ -153,8 +153,8 @@ export const FlowSaveResult = z.object({
 });
 export type FlowSaveResult = z.infer<typeof FlowSaveResult>;
 
-/** A draft flow template object; `JsonValue` first refuses `"__proto__"` members. */
-const FlowTemplateDraft = JsonValue.pipe(z.record(z.string(), z.json()));
+/** A draft flow template object; `JsonObject` refuses `"__proto__"` members and emits `type: "object"` in OpenAPI. */
+const FlowTemplateDraft = JsonObject;
 
 /** Request body for `POST /api/flows/validate` and `POST /api/flows/preview`. */
 export const FlowDraftBody = z.strictObject({
