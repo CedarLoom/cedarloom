@@ -64,6 +64,7 @@
         "totalBytes",
         "usedBytes",
         "compressedBytes",
+        "freeBytes",
         "pressure",
         "load",
         "cores"
@@ -365,6 +366,7 @@
   "required": [
     "at",
     "machine",
+    "holds",
     "total",
     "components"
   ]

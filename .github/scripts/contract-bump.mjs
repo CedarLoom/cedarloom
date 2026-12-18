@@ -1,6 +1,7 @@
 // Fails a change to the CLI's JSON contract without its version bump (cli/README.md#json-contract). A schema in cli/contract/ changed,
 // added or removed since the merge base with <base> needs contract.json one step up: the minor, or the major with the minor at 0; a
-// removed schema needs the major. contract.json changes only with a schema. The working tree counts, uncommitted files included.
+// removed schema, or a changed one that does more than add fields, needs the major. contract.json changes only with a schema. The
+// working tree counts, uncommitted files included.
 // Usage: node .github/scripts/contract-bump.mjs <base>
 import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -10,6 +11,37 @@ import { isMain } from './main.mjs';
 
 const FOLDER = 'cli/contract';
 const VERSION = 'contract.json';
+// Keywords that only annotate a schema: a change to them changes no document.
+const ANNOTATIONS = new Set(['$comment', 'description']);
+// Keywords a schema may gain without a break: a new field, or a field it now always holds.
+const ADDITIONS = new Set(['properties', 'required']);
+// Keywords whose value maps names to schemas, compared name by name.
+const MAPS = new Set(['$defs', 'patternProperties']);
+
+/**
+ * Whether the schema after only adds to the one before: new properties and new required names, with annotations free to change.
+ * Anything else, a field removed, renamed or given another type, an enum value added or removed, a constraint changed, is a break.
+ * @param {unknown} before
+ * @param {unknown} after
+ * @returns {boolean}
+ */
+export function onlyAdds(before, after) {
+  if (Array.isArray(before) || Array.isArray(after)) {
+    return Array.isArray(before) && Array.isArray(after) && before.length === after.length && before.every((b, i) => onlyAdds(b, after[i]));
+  }
+  if (typeof before !== 'object' || before === null || typeof after !== 'object' || after === null) return before === after;
+  const keys = (o) => Object.keys(o).filter((k) => !ANNOTATIONS.has(k));
+  if (keys(after).some((k) => !(k in before) && !ADDITIONS.has(k))) return false;
+  // A new field where any other name already held its own values narrows what those names may hold.
+  const added = Object.keys(after.properties ?? {}).filter((name) => !(name in (before.properties ?? {})));
+  if (added.length && ((before.additionalProperties !== undefined && before.additionalProperties !== false) || 'patternProperties' in before)) return false;
+  return keys(before).every((k) => {
+    if (!(k in after)) return false;
+    if (k === 'required') return before.required.every((name) => after.required.includes(name));
+    if (k === 'properties' || MAPS.has(k)) return Object.entries(before[k]).every(([name, field]) => name in after[k] && onlyAdds(field, after[k][name]));
+    return onlyAdds(before[k], after[k]);
+  });
+}
 
 /**
  * The errors of a change from before to after, each `{ version, schemas }`: the contract version (null before the contract existed)
@@ -22,12 +54,14 @@ export function bumpErrors(before, after) {
   const names = [...new Set([...before.schemas.keys(), ...after.schemas.keys()])].sort();
   const changed = names.filter((n) => before.schemas.get(n) !== after.schemas.get(n));
   const removed = names.filter((n) => !after.schemas.has(n));
+  const broken = changed.filter((n) => before.schemas.has(n) && after.schemas.has(n) && !onlyAdds(JSON.parse(before.schemas.get(n)), JSON.parse(after.schemas.get(n))));
   const [was, is] = [before.version, after.version];
   const shown = (v) => `${v.major}.${v.minor}`;
   const major = is.major === was.major + 1 && is.minor === 0;
   const minor = is.major === was.major && is.minor === was.minor + 1;
   if (!changed.length) return is.major === was.major && is.minor === was.minor ? [] : [`${FOLDER}/${VERSION} moves from ${shown(was)} to ${shown(is)} with no schema changed: keep ${shown(was)}`];
   if (removed.length && !major) return [`${FOLDER}: ${removed.join(', ')} removed: a removed document raises the major, to ${was.major + 1}.0 (now ${shown(is)})`];
+  if (broken.length && !major) return [`${FOLDER}: ${broken.join(', ')} changed more than new fields: a field removed, renamed or retyped, an enum or a constraint changed raises the major, to ${was.major + 1}.0 (now ${shown(is)})`];
   if (major || minor) return [];
   return [`${FOLDER}: ${changed.join(', ')} changed: raise ${VERSION} one step from ${shown(was)}, to ${was.major}.${was.minor + 1} for a new document or field, to ${was.major + 1}.0 for a break (now ${shown(is)})`];
 }

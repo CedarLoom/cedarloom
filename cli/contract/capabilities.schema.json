@@ -2,65 +2,81 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://cedarloom.github.io/cedarloom/schema/cli/capabilities.schema.json",
   "title": "cedarloom capabilities --json",
-  "type": "object",
-  "properties": {
-    "active": {
-      "const": true
-    },
-    "version": {
-      "type": "string"
-    },
-    "contract": {
+  "allOf": [
+    {
       "type": "object",
       "properties": {
-        "major": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "minor": {
-          "type": "integer",
-          "minimum": 0
-        }
-      },
-      "required": [
-        "major",
-        "minor"
-      ]
-    },
-    "features": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "boolean"
-      }
-    },
-    "providers": {
-      "type": "object",
-      "properties": {
-        "repository": {
-          "type": "string"
-        },
-        "issues": {
+        "version": {
           "type": "string"
         }
       },
       "required": [
-        "repository",
-        "issues"
+        "version"
       ]
     },
-    "skills": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
+    {
+      "$comment": "Kept by hand: the fields readers outside this repository read.",
+      "type": "object",
+      "properties": {
+        "active": {
+          "const": true
+        },
+        "version": {
+          "type": "string"
+        },
+        "contract": {
+          "type": "object",
+          "properties": {
+            "major": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "minor": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "major",
+            "minor"
+          ]
+        },
+        "features": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          }
+        },
+        "providers": {
+          "type": "object",
+          "properties": {
+            "repository": {
+              "type": "string"
+            },
+            "issues": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "repository",
+            "issues"
+          ]
+        },
+        "skills": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "active",
+        "version",
+        "contract",
+        "features",
+        "providers",
+        "skills"
+      ]
     }
-  },
-  "required": [
-    "active",
-    "version",
-    "contract",
-    "features",
-    "providers",
-    "skills"
   ]
 }

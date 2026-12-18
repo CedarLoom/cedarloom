@@ -17,7 +17,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$"
+                "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
               },
               {
                 "type": "null"
@@ -48,12 +48,6 @@
               }
             ]
           },
-          "step": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "risk": {
             "anyOf": [
               {
@@ -69,8 +63,17 @@
               }
             ]
           },
+          "step": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "gates": {
             "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
             "additionalProperties": {
               "type": "object",
               "properties": {
@@ -108,8 +111,8 @@
           "repo",
           "issue",
           "pr",
-          "step",
           "risk",
+          "step",
           "gates"
         ]
       }
