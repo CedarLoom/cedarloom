@@ -1977,12 +1977,12 @@ describe('the local proposals', () => {
     );
   });
 
-  it('proposal dismiss: runs cedarloom proposals dismiss <id> --json and answers the dismissed proposal', async () => {
-    const line = `cedarloom proposals dismiss ${ID} --json`;
+  it('proposal dismiss: runs cedarloom proposals dismiss <id> --type <type> --json and answers the dismissed proposal', async () => {
+    const line = `cedarloom proposals dismiss ${ID} --type fixed --json`;
     const { exec, ran } = fake({
-      [line]: printed(JSON.stringify({ id: ID, status: 'dismissed', at: '2026-12-03T10:00:00.000Z' })),
+      [line]: printed(JSON.stringify({ id: ID, status: 'dismissed', type: 'fixed', at: '2026-12-03T10:00:00.000Z' })),
     });
-    const done = await proposalDismiss(exec, ID);
-    expect([ran, done]).toEqual([[line], { ok: true, value: { id: ID, status: 'dismissed' } }]);
+    const done = await proposalDismiss(exec, ID, 'fixed');
+    expect([ran, done]).toEqual([[line], { ok: true, value: { id: ID, status: 'dismissed', type: 'fixed' } }]);
   });
 });

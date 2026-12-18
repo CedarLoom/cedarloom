@@ -12,7 +12,7 @@ const root = mkdtempSync(join(tmpdir(), 'run-journal-'));
 process.env.XDG_STATE_HOME = join(root, 'state');
 const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true, mode: 0o700 });
-const { acquireClaim, activeClaims, foldRunToIndexes, listRuns, readJournal, releaseClaim } = await import('../core/journal.mts');
+const { acquireClaim, activeClaims, appendEvent, foldRunToIndexes, listRuns, readJournal, releaseClaim } = await import('../core/journal.mts');
 const { runEnded, runStarted } = await import('../watcher/run-journal.mts');
 const { expiredRuns, sweepRuns } = await import('../watcher/cleanup.mts');
 
@@ -68,6 +68,8 @@ test('run journal: the cleanup removes ended runs and released takes after daysK
   acquireClaim('d.take', { holder: 'owner', taskKeys: ['o/r#5'], repo: 'o/r' }, { at: started });
   acquireClaim('e.take', { holder: 'owner', taskKeys: ['o/r#6'], repo: 'o/r' }, { at: started });
   releaseClaim('e.take', { holder: 'owner' }, { at: started });
+  // An open flow run, which waits on its gate however long.
+  appendEvent('flow-f', { event: 'run.started', repo: 'o/r', template: 't', risk: 'routine', taskKeys: ['o/r#7'] }, { at: started });
   const day = 86_400_000, now = Date.parse('2026-12-30T00:00:00.000Z');
   // d runs and holds its take; e's take was released and its job is gone; a and b ended; c is unreadable.
   assert.deepEqual(expiredRuns([d], now, 7 * day).runs.sort(), ['a', 'b', 'e.take']);

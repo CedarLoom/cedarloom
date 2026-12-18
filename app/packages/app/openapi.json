@@ -4323,7 +4323,8 @@
                   "type": "string",
                   "format": "date-time",
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                }
+                },
+                "recurrenceOf": { "type": "string", "pattern": "^[a-f0-9]{12}$" }
               },
               "required": ["id", "origin", "repo", "title", "why", "impact", "evidence", "removal", "body", "createdAt"]
             }
@@ -4777,6 +4778,15 @@
         "required": ["id"],
         "additionalProperties": false
       },
+      "ProposalDismissInput": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-f0-9]{12}$" },
+          "type": { "type": "string", "enum": ["wontfix", "fixed", "wrong"] }
+        },
+        "required": ["id", "type"],
+        "additionalProperties": false
+      },
       "ProposalFiledInput": {
         "type": "object",
         "properties": {
@@ -4796,9 +4806,10 @@
         "type": "object",
         "properties": {
           "id": { "type": "string", "pattern": "^[a-f0-9]{12}$" },
-          "status": { "type": "string", "const": "dismissed" }
+          "status": { "type": "string", "const": "dismissed" },
+          "type": { "type": "string", "enum": ["wontfix", "fixed", "wrong"] }
         },
-        "required": ["id", "status"]
+        "required": ["id", "status", "type"]
       },
       "BenchRunsInput": {
         "type": "object",
@@ -6260,7 +6271,19 @@
                 "properties": {
                   "name": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
                   "kind": { "type": "string" },
-                  "command": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" }
+                  "command": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
+                  "slot": {
+                    "type": "string",
+                    "enum": [
+                      "accounts.header",
+                      "accounts.section",
+                      "accounts.row",
+                      "home.widgets",
+                      "board.toolbar",
+                      "task.detail",
+                      "settings.section"
+                    ]
+                  }
                 },
                 "required": ["name", "kind", "command"]
               }
@@ -6273,6 +6296,25 @@
                   "name": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
                   "description": { "type": "string" },
                   "view": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
+                  "slot": {
+                    "type": "string",
+                    "enum": [
+                      "accounts.header",
+                      "accounts.section",
+                      "accounts.row",
+                      "home.widgets",
+                      "board.toolbar",
+                      "task.detail",
+                      "settings.section"
+                    ]
+                  },
+                  "when": {
+                    "type": "object",
+                    "propertyNames": { "type": "string" },
+                    "additionalProperties": {
+                      "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }]
+                    }
+                  },
                   "row": { "type": "string" },
                   "input": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
                 },
@@ -6287,6 +6329,18 @@
                   "name": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
                   "description": { "type": "string" },
                   "schema": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] },
+                  "slot": {
+                    "type": "string",
+                    "enum": [
+                      "accounts.header",
+                      "accounts.section",
+                      "accounts.row",
+                      "home.widgets",
+                      "board.toolbar",
+                      "task.detail",
+                      "settings.section"
+                    ]
+                  },
                   "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
                 },
                 "required": ["name", "description", "schema"]
@@ -11561,7 +11615,8 @@
                   "type": "string",
                   "format": "date-time",
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                }
+                },
+                "recurrenceOf": { "type": "string", "pattern": "^[a-f0-9]{12}$" }
               },
               "required": [
                 "id",
@@ -12037,6 +12092,15 @@
         "required": ["id"],
         "additionalProperties": false
       },
+      "ProposalDismiss": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-f0-9]{12}$" },
+          "type": { "type": "string", "enum": ["wontfix", "fixed", "wrong"] }
+        },
+        "required": ["id", "type"],
+        "additionalProperties": false
+      },
       "ProposalFiled": {
         "type": "object",
         "properties": {
@@ -12057,9 +12121,10 @@
         "type": "object",
         "properties": {
           "id": { "type": "string", "pattern": "^[a-f0-9]{12}$" },
-          "status": { "type": "string", "const": "dismissed" }
+          "status": { "type": "string", "const": "dismissed" },
+          "type": { "type": "string", "enum": ["wontfix", "fixed", "wrong"] }
         },
-        "required": ["id", "status"],
+        "required": ["id", "status", "type"],
         "additionalProperties": false
       },
       "BenchRuns": {
@@ -13572,7 +13637,19 @@
                 "properties": {
                   "name": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
                   "kind": { "type": "string" },
-                  "command": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" }
+                  "command": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
+                  "slot": {
+                    "type": "string",
+                    "enum": [
+                      "accounts.header",
+                      "accounts.section",
+                      "accounts.row",
+                      "home.widgets",
+                      "board.toolbar",
+                      "task.detail",
+                      "settings.section"
+                    ]
+                  }
                 },
                 "required": ["name", "kind", "command"],
                 "additionalProperties": false
@@ -13586,6 +13663,25 @@
                   "name": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
                   "description": { "type": "string" },
                   "view": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
+                  "slot": {
+                    "type": "string",
+                    "enum": [
+                      "accounts.header",
+                      "accounts.section",
+                      "accounts.row",
+                      "home.widgets",
+                      "board.toolbar",
+                      "task.detail",
+                      "settings.section"
+                    ]
+                  },
+                  "when": {
+                    "type": "object",
+                    "propertyNames": { "type": "string" },
+                    "additionalProperties": {
+                      "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }]
+                    }
+                  },
                   "row": { "type": "string" },
                   "input": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] }
                 },
@@ -13601,6 +13697,18 @@
                   "name": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
                   "description": { "type": "string" },
                   "schema": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] },
+                  "slot": {
+                    "type": "string",
+                    "enum": [
+                      "accounts.header",
+                      "accounts.section",
+                      "accounts.row",
+                      "home.widgets",
+                      "board.toolbar",
+                      "task.detail",
+                      "settings.section"
+                    ]
+                  },
                   "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] }
                 },
                 "required": ["name", "description", "schema"],
@@ -16129,7 +16237,7 @@
       "post": {
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProposalPickInput" } } }
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProposalDismissInput" } } }
         },
         "responses": {
           "200": {

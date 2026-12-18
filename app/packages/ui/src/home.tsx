@@ -7,6 +7,7 @@ import { StatusBadge } from './badge.tsx';
 import { CapBar } from './cap-bar.tsx';
 import { chartColor } from './chart-color.ts';
 import { DayBars } from './day-bars.tsx';
+import { ExtensionSlotSection } from './extension-slot.tsx';
 import { FactoryMap } from './factory-map.tsx';
 import { WithFindings } from './findings.tsx';
 import { checkList } from './health-measures.ts';
@@ -369,6 +370,7 @@ export const Home = ({ client }: { client: Api }): ReactNode => {
           </Scoped>
         )}
       </Shown>
+      <ExtensionSlotSection client={client} slot="home.widgets" contexts={[{}]} />
     </Stack>
   );
 };

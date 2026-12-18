@@ -668,6 +668,22 @@ msgid "ui.extension.from"
 msgstr "From the extension {id}, drawn by the app from the data it printed."
 
 #. js-lingui-explicit-id
+msgid "ui.extension.dialog"
+msgstr "{action} of the extension {id}"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.close"
+msgstr "Close"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.stat-failed"
+msgstr "{view} not read"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.toolbar"
+msgstr "Extension controls"
+
+#. js-lingui-explicit-id
 msgid "ui.extension.empty"
 msgstr "This view holds nothing yet."
 
@@ -2109,19 +2125,27 @@ msgstr "It drops scope: each issue it closes, or whose Done when items it drops,
 
 #. js-lingui-explicit-id
 msgid "ui.proposals.dismiss-ask"
-msgstr "Dismissed proposals are not proposed again, and a dismissal cannot be undone."
+msgstr "Why dismiss it? A dismissal cannot be undone."
 
 #. js-lingui-explicit-id
 msgid "ui.proposals.confirm"
-msgstr "{act, select, file {File the issue} other {Dismiss for good}}"
+msgstr "{act, select, file {File the issue} other {Dismiss}}"
 
 #. js-lingui-explicit-id
 msgid "ui.proposals.filed"
 msgstr "Filed as"
 
 #. js-lingui-explicit-id
+msgid "ui.proposals.dismiss-type"
+msgstr "{type, select, wontfix {Not worth fixing: never propose it again} fixed {Already fixed: propose it again if it comes back} other {The analysis is wrong: propose it again if it comes back}}"
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.recurs"
+msgstr "Back after {id} was dismissed"
+
+#. js-lingui-explicit-id
 msgid "ui.proposals.dismissed"
-msgstr "Dismissed. It is not proposed again."
+msgstr "{type, select, wontfix {Dismissed. It is not proposed again.} other {Dismissed. It is proposed again if it comes back.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.proposals.close"

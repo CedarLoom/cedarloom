@@ -60,6 +60,12 @@ export type StepOutcome = (typeof STEP_OUTCOMES)[number];
 export type VerdictValue = (typeof VERDICTS)[number];
 export type GateDecision = (typeof GATE_DECISIONS)[number];
 export type ProposalOrigin = (typeof PROPOSAL_ORIGINS)[number];
+// Why a proposal was dismissed (wontfix where an event has none): wontfix keeps its fingerprint suppressed; fixed and wrong let a later
+// proposal.created of the fingerprint open again as a recurrence (recurrenceOf, the dismissed proposal's id).
+export const DISMISS_TYPES = ['wontfix', 'fixed', 'wrong'] as const;
+export type DismissType = (typeof DISMISS_TYPES)[number];
+// Whether a dismissal lets the fingerprint's next proposal open again.
+export const dismissalReturns = (type: DismissType | undefined) => type === 'fixed' || type === 'wrong';
 
 export type FindingsCount = { blocking: number; important: number; minor: number };
 export type JudgeCandidate = { agent: string; model: string; effort?: string | undefined };
@@ -97,6 +103,8 @@ export type JournalEventPayload =
       chainDepth?: number | undefined;
       // The hash of the flow template the run follows (core/flow-plan.mts planHash), so a resumed run follows the plan it started on.
       planHash?: string | undefined;
+      // The step a flow run starts at, where it does not start at its template's entry (watcher/flow-runner.mts).
+      entry?: string | undefined;
     }
   | {
       event: 'step.started';
@@ -206,6 +214,7 @@ export type JournalEventPayload =
       evidence: string;
       removal: boolean;
       body: string;
+      recurrenceOf?: string | undefined;
     }
   | {
       event: 'proposal.filed';
@@ -219,6 +228,7 @@ export type JournalEventPayload =
       event: 'proposal.dismissed';
       id: string;
       fingerprint: string;
+      type?: DismissType | undefined;
       reason?: string | undefined;
     }
   | {
@@ -370,7 +380,9 @@ export type JournalProposalState = {
   updatedAt: string;
   filedAt?: string | undefined;
   dismissedAt?: string | undefined;
+  dismissType?: DismissType | undefined;
   dismissReason?: string | undefined;
+  recurrenceOf?: string | undefined;
   issue?: number | null | undefined;
   url?: string | undefined;
 };
@@ -414,6 +426,8 @@ export type RunState = {
   template: string | null;
   // The planHash of template, null for a run that recorded none.
   planHash: string | null;
+  // The step the run started at, null for its template's entry.
+  entry: string | null;
   risk: Risk | null;
   taskKeys: string[];
   jobId: string | null;
@@ -813,6 +827,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       if (depth !== undefined && !(isNonNegInt(depth) && depth <= MAX_CHAIN_DEPTH)) throw new Error(`run.started.chainDepth must be an integer from 0 to ${MAX_CHAIN_DEPTH}`);
       if ((raw['parentRunId'] !== undefined) !== ((depth ?? 0) > 0)) throw new Error('run.started.parentRunId goes with a chainDepth of 1 or more, and only with one');
       if (raw['planHash'] !== undefined && !isPlanHash(raw['planHash'])) throw new Error('run.started.planHash must be 64 lowercase hex characters');
+      checkOptionalString(raw, 'entry', true);
       return (taskKeys !== undefined ? { ...raw, taskKeys } : raw) as JournalEvent;
     }
     case 'step.started': {
@@ -935,6 +950,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
           throw new Error('proposal.created.issues must be distinct positive integers');
         }
       }
+      if (raw['recurrenceOf'] !== undefined && (typeof raw['recurrenceOf'] !== 'string' || !PROPOSAL_ID.test(raw['recurrenceOf']))) throw new Error('proposal.created.recurrenceOf must be 12 lowercase hex');
       return raw as JournalEvent;
     }
     case 'proposal.filed': {
@@ -950,6 +966,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       if (typeof raw['id'] !== 'string' || !PROPOSAL_ID.test(raw['id'])) throw new Error(`${event}.id must be 12 lowercase hex`);
       if (typeof raw['fingerprint'] !== 'string' || !SHA256_HEX.test(raw['fingerprint'])) throw new Error(`${event}.fingerprint must be 64 lowercase hex`);
       checkOptionalString(raw, 'reason');
+      if (event === 'proposal.dismissed' && raw['type'] !== undefined && !(DISMISS_TYPES as readonly unknown[]).includes(raw['type'])) throw new Error(`proposal.dismissed.type must be one of ${DISMISS_TYPES.join(', ')}`);
       return raw as JournalEvent;
     }
     case 'proposal.linked': {
@@ -1020,6 +1037,7 @@ export function initialRunState(runId: string): RunState {
     branch: null,
     template: null,
     planHash: null,
+    entry: null,
     risk: null,
     taskKeys: [],
     jobId: null,
@@ -1068,6 +1086,7 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
       branch: event.branch ?? null,
       template: event.template,
       planHash: event.planHash ?? null,
+      entry: event.entry ?? null,
       risk: event.risk,
       taskKeys,
       jobId: event.jobId ?? null,
@@ -1263,7 +1282,9 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
       return { ...state, lastSeq: event.seq, questions: { ...state.questions, [event.questionId]: answered } };
     }
     case 'proposal.created': {
-      if (Object.hasOwn(state.proposals, event.fingerprint)) {
+      // A known fingerprint opens again only as a recurrence of its proposal dismissed as fixed or wrong.
+      const before = Object.hasOwn(state.proposals, event.fingerprint) ? state.proposals[event.fingerprint] : undefined;
+      if (before && !(before.status === 'dismissed' && dismissalReturns(before.dismissType) && event.recurrenceOf === before.id)) {
         return { ...state, lastSeq: event.seq };
       }
       const proposal: JournalProposalState = {
@@ -1279,6 +1300,7 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
         evidence: event.evidence,
         removal: event.removal,
         body: event.body,
+        ...(event.recurrenceOf !== undefined ? { recurrenceOf: event.recurrenceOf } : {}),
         status: 'open',
         createdAt: event.at,
         updatedAt: event.at,
@@ -1300,6 +1322,7 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
             status: 'dismissed',
             dismissedAt: event.at,
             updatedAt: event.at,
+            dismissType: event.type ?? 'wontfix',
             ...(event.reason !== undefined ? { dismissReason: event.reason } : {}),
           }
         : {
@@ -1309,6 +1332,7 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
             createdAt: event.at,
             updatedAt: event.at,
             dismissedAt: event.at,
+            ...(event.type !== undefined ? { dismissType: event.type } : {}),
             ...(event.reason !== undefined ? { dismissReason: event.reason } : {}),
           };
       return { ...state, lastSeq: event.seq, proposals: { ...state.proposals, [event.fingerprint]: dismissed } };
@@ -1320,6 +1344,7 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
       }
       const reopened: JournalProposalState = { ...existing, status: 'open', updatedAt: event.at };
       delete reopened.dismissedAt;
+      delete reopened.dismissType;
       delete reopened.dismissReason;
       return { ...state, lastSeq: event.seq, proposals: { ...state.proposals, [event.fingerprint]: reopened } };
     }

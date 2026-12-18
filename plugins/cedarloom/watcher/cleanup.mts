@@ -10,6 +10,7 @@ import { hiddenFiles, operations } from '../providers/session/salvage.mts';
 import { dropParts } from './log.mts';
 import { BRANCH } from './policy.mjs';
 import { claimRun, gateRun } from './run-journal.mts';
+import { isFlowRun } from './flow-runner.mts';
 import { grouped, read, rows } from './tasks.mts';
 
 type Git = (...args: string[]) => string;
@@ -392,7 +393,8 @@ export function expiredRuns(jobs: { job: string }[], now: number, keptMs: number
   const { runs, unreadable } = listRuns();
   return {
     runs: runs.filter((r) => {
-      const since = r.status === 'ended' ? r.endedAt : r.claim.active || listed.has(r.runId) ? null : r.runId.endsWith('.take') ? r.claim.releasedAt : r.startedAt;
+      // An open flow run waits for its next step, a gate's decision too, however long: it holds its worktree and its issue's claim.
+      const since = r.status === 'ended' ? r.endedAt : r.claim.active || listed.has(r.runId) || isFlowRun(r.runId) ? null : r.runId.endsWith('.take') ? r.claim.releasedAt : r.startedAt;
       return since !== null && now - Date.parse(since) >= keptMs;
     }).map((r) => r.runId),
     unreadable,

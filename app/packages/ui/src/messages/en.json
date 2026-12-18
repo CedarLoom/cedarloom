@@ -799,6 +799,8 @@
       "? It runs the extension's code as you, with your files and network."
     ],
     "ui.extension.ask.row-label": ["Confirm the action ", ["action"], " for ", ["row"]],
+    "ui.extension.close": ["Close"],
+    "ui.extension.dialog": [["action"], " of the extension ", ["id"]],
     "ui.extension.empty": ["This view holds nothing yet."],
     "ui.extension.from": ["From the extension ", ["id"], ", drawn by the app from the data it printed."],
     "ui.extension.no-settings": ["No installed extension has settings."],
@@ -808,6 +810,8 @@
     "ui.extension.settings": [
       "Each installed extension's settings, checked against the schema the extension declares and saved with cedarloom ext set. Saving runs no extension code."
     ],
+    "ui.extension.stat-failed": [["view"], " not read"],
+    "ui.extension.toolbar": ["Extension controls"],
     "ui.extension.unapproved": ["Not approved"],
     "ui.extension.yes-no": [["value", "select", { "true": ["Yes"], "other": ["No"] }]],
     "ui.factory.filter": [
@@ -1741,12 +1745,32 @@
     "ui.proposals.act": [["act", "select", { "file": ["File as issue"], "other": ["Dismiss"] }]],
     "ui.proposals.close": ["Close"],
     "ui.proposals.close-dialog": ["Close this dialog"],
-    "ui.proposals.confirm": [["act", "select", { "file": ["File the issue"], "other": ["Dismiss for good"] }]],
+    "ui.proposals.confirm": [["act", "select", { "file": ["File the issue"], "other": ["Dismiss"] }]],
     "ui.proposals.confirm-title": [
       ["act", "select", { "file": ["File as issue: ", ["title"]], "other": ["Dismiss: ", ["title"]] }]
     ],
-    "ui.proposals.dismiss-ask": ["Dismissed proposals are not proposed again, and a dismissal cannot be undone."],
-    "ui.proposals.dismissed": ["Dismissed. It is not proposed again."],
+    "ui.proposals.dismiss-ask": ["Why dismiss it? A dismissal cannot be undone."],
+    "ui.proposals.dismiss-type": [
+      [
+        "type",
+        "select",
+        {
+          "wontfix": ["Not worth fixing: never propose it again"],
+          "fixed": ["Already fixed: propose it again if it comes back"],
+          "other": ["The analysis is wrong: propose it again if it comes back"]
+        }
+      ]
+    ],
+    "ui.proposals.dismissed": [
+      [
+        "type",
+        "select",
+        {
+          "wontfix": ["Dismissed. It is not proposed again."],
+          "other": ["Dismissed. It is proposed again if it comes back."]
+        }
+      ]
+    ],
     "ui.proposals.empty": ["No open proposals. The watcher's backlog, kaizen and maintain runs add them here."],
     "ui.proposals.field": [["field", "select", { "why": ["Why:"], "impact": ["Impact:"], "other": ["Evidence:"] }]],
     "ui.proposals.file-ask": [
@@ -1767,6 +1791,7 @@
         }
       ]
     ],
+    "ui.proposals.recurs": ["Back after ", ["id"], " was dismissed"],
     "ui.proposals.removal": ["Drops scope"],
     "ui.proposals.removal-note": [
       "It drops scope: each issue it closes, or whose Done when items it drops, needs the cl:removal-ok label first."
