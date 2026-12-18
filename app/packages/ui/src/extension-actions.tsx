@@ -140,7 +140,10 @@ const LongActionAsk = ({
 }): ReactNode => {
   const input = useInput(action);
   const run = useExtensionRun({ client, id, action: action.name, row, refresh });
-  useEffect(() => onBusy?.(run.running), [run.running, onBusy]);
+  const lines = useRef<HTMLDivElement>(null);
+  // The dialog stays open from Run on: a run started and then left could not be stopped.
+  const busy = run.sending || run.running;
+  useEffect(() => onBusy?.(busy), [busy, onBusy]);
   return (
     <ConfirmBox
       {...askText(row, named)}
@@ -152,14 +155,14 @@ const LongActionAsk = ({
       onCancel={onCancel}
     >
       <ActionInput action={action} row={row} named={named} input={input} disabled={run.sending || run.running} />
-      <RunLines action={action.name} lines={run.state?.lines ?? []} />
+      <RunLines action={action.name} lines={run.state?.lines ?? []} ref={lines} />
       {run.state !== null && (
         <RunReply
           action={action.name}
           state={run.state}
           schema={action.reply}
           sending={run.sending}
-          onSend={(value) => void run.reply(value)}
+          onSend={(value) => void run.reply(value).then((taken) => taken && lines.current?.focus())}
         />
       )}
       <SentAnswer sent={run.outcome} focus />
