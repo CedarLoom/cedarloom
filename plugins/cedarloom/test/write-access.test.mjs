@@ -30,8 +30,11 @@ function repo(t) {
 
 test('writeAccess unchanged: a read-only step that leaves HEAD and the tree alone, or writes only excluded scratch files, passes, whatever another worker of the git folder sets', (t) => {
   const { dir, git } = repo(t);
-  // A name holding U+FFFD itself is a name like any other.
+  // A name holding U+FFFD itself is a name like any other, also for a staged file deleted since.
   writeFileSync(join(dir, 'new', 'valid\ufffd.txt'), 'v\n');
+  writeFileSync(join(dir, 'gone\ufffd.txt'), 'g\n');
+  git('add', 'gone\ufffd.txt');
+  unlinkSync(join(dir, 'gone\ufffd.txt'));
   const before = snapshotWorktree(dir);
   verifyWriteAccess(dir, 'read-only', before);
   mkdirSync(join(dir, '.cedarloom'));
@@ -41,6 +44,9 @@ test('writeAccess unchanged: a read-only step that leaves HEAD and the tree alon
   appendFileSync(join(dir, '.git', 'info', 'exclude'), '.scratch/\n');
   verifyWriteAccess(dir, 'read-only', before);
 });
+
+const validName = ({ dir }) => writeFileSync(join(dir, 'new', 'valid\ufffd.txt'), 'v\n');
+const oddName = Buffer.concat([Buffer.from('new/valid'), Buffer.from([0xff]), Buffer.from('.txt')]);
 
 test('writeAccess violation: a moved HEAD, an edit tracked, staged, flagged or of an untracked file, a new file, a mode, a link, a changed rule or an untracked repository fails, and so does git', (t) => {
   // Each case: the path the error names, or null where it names none.
@@ -65,6 +71,9 @@ test('writeAccess violation: a moved HEAD, an edit tracked, staged, flagged or o
     ['new/u.txt', ({ dir }) => { appendFileSync(join(dir, '.git', 'info', 'exclude'), 'new/\n'); writeFileSync(join(dir, 'new', 'u.txt'), 'v\n'); }],
     ['repo/', ({ dir }) => writeFileSync(join(dir, 'repo', 'r.txt'), 'edited\n')],
     [null, ({ dir }) => rmSync(join(dir, '.git'), { recursive: true })],
+    // A new name that is not UTF-8 beside one holding U+FFFD, which git's UTF-8 text would print alike, where the file system takes
+    // such a name (not APFS).
+    ...(process.platform === 'darwin' ? [] : [[null, ({ dir }) => writeFileSync(Buffer.concat([Buffer.from(`${dir}/`), oddName]), 'x\n'), validName]]),
   ];
   for (const [path, act, prep] of cases) {
     const r = repo(t);
@@ -78,6 +87,14 @@ test('writeAccess violation: a moved HEAD, an edit tracked, staged, flagged or o
     // A workspace step may change it.
     verifyWriteAccess(r.dir, 'workspace', before);
   }
+});
+
+test('writeAccess name: a snapshot refuses a path that is not UTF-8, which git\'s UTF-8 text prints as one holding U+FFFD, also beside a file of that name', (t) => {
+  const r = repo(t);
+  validName(r);
+  const blob = r.git('hash-object', '-w', 'a.txt').trim();
+  execFileSync(gitProgram(), ['-C', r.dir, 'update-index', '--add', '--index-info'], { input: Buffer.concat([Buffer.from(`100644 ${blob}\t`), oddName, Buffer.from('\n')]) });
+  assert.throws(() => snapshotWorktree(r.dir), /not UTF-8/);
 });
 
 test('writeAccess submodule: a snapshot of a worktree with a gitlink fails before git runs a command of the submodule\'s config', (t) => {

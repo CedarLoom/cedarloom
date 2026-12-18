@@ -64,28 +64,48 @@ function folderHash(folder: string | Buffer): string {
   return hash.digest('hex');
 }
 
-const split = (out: string) => out.split('\0').filter(Boolean);
+const lines = (out: string) => out.split('\n').filter(Boolean);
+const ESCAPES: Record<string, number> = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '"': 34, '\\': 92 };
+const UTF8 = new TextDecoder('utf-8', { fatal: true });
+
+// A path as git prints it under core.quotePath: bare ASCII, or in double quotes with C escapes and each byte past ASCII as \ooo, so
+// the text holds the name's bytes exactly. Throws for a name that is not UTF-8, which git's text output could not name exactly.
+function unquoted(name: string): string {
+  if (!name.startsWith('"')) return name;
+  const bytes: number[] = [];
+  for (let i = 1; i < name.length - 1; i++) {
+    if (name[i] !== '\\') { bytes.push(name.charCodeAt(i)); continue; }
+    const next = name[++i] ?? '';
+    if (/[0-3]/.test(next)) { bytes.push(parseInt(name.slice(i, i + 3), 8)); i += 2; }
+    else if (ESCAPES[next] !== undefined) bytes.push(ESCAPES[next]);
+    else throw new Error(`git printed a path this snapshot cannot read: ${JSON.stringify(name)}`);
+  }
+  try {
+    return UTF8.decode(Uint8Array.from(bytes));
+  } catch {
+    throw new Error('a path in the worktree is not UTF-8, so git cannot name it here exactly');
+  }
+}
 
 export function snapshotWorktree(worktree: string): WorktreeSnapshot {
-  const git = hookFreeGit(worktree);
+  // core.quotePath through the environment: hookFreeGit's gitlink check looks for status as the first argument.
+  const git = hookFreeGit(worktree, undefined, undefined, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.quotePath', GIT_CONFIG_VALUE_0: 'true' });
   // status first: hookFreeGit refuses a worktree with a gitlink before git looks inside one, under that repository's own config.
-  const listed = split(git('status', '--porcelain=v1', '-z', '-uall', '--no-renames')).map((e) => e.slice(3));
+  // Each listing quoted (core.quotePath), not -z: its text is ASCII, so no byte of a name is lost in hookFreeGit's UTF-8 output.
+  const listed = lines(git('status', '--porcelain=v1', '-uall', '--no-renames')).map((e) => unquoted(e.slice(3)));
   const head = git('rev-parse', '--verify', 'HEAD').trim();
   const ref = git('rev-parse', '--symbolic-full-name', 'HEAD').trim();
-  const index = git('ls-files', '--stage', '-z');
+  const index = git('ls-files', '--stage');
   // A lowercase tag is assume-unchanged, S skip-worktree: status shows no edit of such a file.
-  const flagged = split(git('ls-files', '-z', '-v')).filter((e) => /^[a-zS] /.test(e));
+  const flagged = lines(git('ls-files', '-v')).filter((e) => /^[a-zS] /.test(e)).map((e) => [e[0]!, unquoted(e.slice(2))] as const);
   // Only core.* and filter.* (which hookFreeGit refuses outside the global and system config): workers sharing the git directory write
   // other keys (branch.*, by a push) and info/exclude, which only hides files never listed, as a path listed before counts as changed
   // once hidden.
   const core = settings(git('config', '--list', '--show-scope', '-z')).filter(([, key]) => /^(?:core|filter)\./i.test(key));
   const rules = JSON.stringify([core, pathState(resolve(worktree, git('rev-parse', '--git-path', 'info/attributes').trim()))]);
-  const hashed = new Set([...listed, ...flagged.map((e) => e.slice(2))]);
-  const all = [...new Set([...hashed, ...split(index).map((e) => e.slice(e.indexOf('\t') + 1))])].sort();
-  // git gives a name that is not UTF-8 with U+FFFD in place of its bytes: such a name is not on disk as given. A name that holds the
-  // character itself is.
-  if (all.some((p) => p.includes('�') && statState(resolve(worktree, p)) === 'missing')) throw new Error('a path in the worktree is not UTF-8, so git cannot name it here exactly');
-  const tags = new Map(flagged.map((e) => [e.slice(2), e[0]]));
+  const hashed = new Set([...listed, ...flagged.map(([, path]) => path)]);
+  const all = [...new Set([...hashed, ...lines(index).map((e) => unquoted(e.slice(e.indexOf('\t') + 1)))])].sort();
+  const tags = new Map(flagged.map(([tag, path]) => [path, tag]));
   return { head, ref, index, rules, paths: Object.fromEntries(all.map((p) => [p, `${tags.get(p) ?? ''} ${hashed.has(p) ? pathState(resolve(worktree, p)) : statState(resolve(worktree, p))}`])) };
 }
 
