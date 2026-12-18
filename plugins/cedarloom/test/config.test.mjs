@@ -1128,6 +1128,19 @@ test('config: no project run at watcher points: a project run step at a point th
   assert.throws(() => resolveConfig(setup({ project: { flow: { points: { ready: { before: [{ container: 'make check' }] } } } } })), /flow\.points\.ready\.before\[0\]\.container: ready\.before takes no container step from the project config/);
 });
 
+test('config: app thresholds: a user config that sets one shows it with the defaults of the others, and a wrong value is refused', () => {
+  const { project, env } = setup({ user: { app: { failedTaskHours: 48 } } });
+  const shown = spawnSync(process.execPath, [script, project, '--json'], { env: { ...process.env, ...env }, encoding: 'utf8' });
+  assert.equal(shown.status, 0, shown.stderr);
+  assert.deepEqual(JSON.parse(shown.stdout).app, { stalePollMinutes: 10, failedTaskHours: 48, usageNearPoints: 5 });
+  for (const [files, message] of [
+    ...[0, -1, 2.5, '10'].map((minutes) => [{ user: { app: { stalePollMinutes: minutes } } }, /app\.stalePollMinutes: must be a whole number of 1 or more/]),
+    [{ user: { app: { usageNearPoints: 0 } } }, /app\.usageNearPoints: must be a whole number of 1 or more/],
+    [{ user: { app: { staleMinutes: 5 } } }, /app\.staleMinutes: unknown key/],
+    [{ project: { app: { failedTaskHours: 48 } } }, /cedarloom\.json: app: user-only/],
+  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+});
+
 test('config: known models and efforts per agent print in config show --json and config schema --json', () => {
   const { project, env } = setup({});
   const shown = spawnSync(process.execPath, [script, project, '--json'], { env: { ...process.env, ...env }, encoding: 'utf8' });
