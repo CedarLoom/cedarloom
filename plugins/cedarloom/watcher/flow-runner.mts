@@ -144,7 +144,9 @@ async function runScript(runId: string, state: RunState, step: Extract<LeafFlowS
   const { args, tmp } = contextArgs(runId, state, desc.context);
   let status: number | null = 0, said = '';
   try {
-    await run(process.execPath, [join(PLUGIN, desc.scriptPath), ...desc.fixedArgs, ...(step.args ?? []), ...args], { cwd: tree, env: gitEnv(), encoding: 'utf8', timeout: SCRIPT_MS, killSignal: 'SIGKILL', maxBuffer: 1 << 20, windowsHide: true });
+    const child = run(process.execPath, [join(PLUGIN, desc.scriptPath), ...desc.fixedArgs, ...(step.args ?? []), ...args], { cwd: tree, env: gitEnv(), encoding: 'utf8', timeout: SCRIPT_MS, killSignal: 'SIGKILL', maxBuffer: 1 << 20, windowsHide: true });
+    child.child.stdin?.end();
+    await child;
   } catch (e) {
     const x = e as { code?: unknown; signal?: unknown; stdout?: string; stderr?: string; message: string };
     status = typeof x.code === 'number' ? x.code : null;
@@ -158,17 +160,19 @@ async function runScript(runId: string, state: RunState, step: Extract<LeafFlowS
   return { outcome: outcome ?? 'fail', output: said };
 }
 
-// A gate step: opens its gate once, on the worktree's head, and waits until a person resolves it, and while its decision may not be the
-// owner's alone (untrusted).
+// A gate step: opens its gate once, on the worktree's head, and waits until a person resolves it. A run whose gate decision may not be
+// the owner's alone (untrusted) fails: that stays true for the rest of the run.
 function runGate(runId: string, state: RunState, step: Extract<LeafFlowStep, { kind: 'gate' }>, occurrence: number, hooks: FlowHooks): { outcome: TransitionOutcome } | typeof STEP_PENDING {
   const gateId = `${step.id}.${occurrence}`;
+  const why = hooks.untrusted?.(state);
+  if (why) throw new FlowValidationError(`gate ${gateId}: ${why}, so its decision would not be the owner's alone`);
   const gate = state.gates[gateId];
   if (!gate) {
     const head = hookFreeGit(flowWorktree(runId))('rev-parse', '--verify', 'HEAD').trim();
     appendEvent(runId, { event: 'gate.opened', gateId, kind: step.gateKind, headSha: head, step: step.id });
     return STEP_PENDING;
   }
-  if (gate.status !== 'resolved' || hooks.untrusted?.(state)) return STEP_PENDING;
+  if (gate.status !== 'resolved') return STEP_PENDING;
   return { outcome: gate.decision === 'approved' ? 'approved' : 'rejected' };
 }
 
@@ -221,6 +225,9 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
   }
   return reduceRun(runId, readJournal(runId).events);
 }
+
+// Ends an open flow run as stopped, at the owner's cancel; a poll that advances it meanwhile fails to record its step and logs it.
+export const stopFlowRun = (runId: string, hooks: FlowHooks = {}) => endRun(runId, 'stopped', 'cancelled by the owner', hooks);
 
 // The open flow runs, newest first.
 export const openFlowRuns = (): RunState[] => listRuns({ only: isFlowRun }).runs.filter((r) => r.status === 'open').sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? ''));

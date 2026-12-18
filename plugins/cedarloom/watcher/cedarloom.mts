@@ -47,7 +47,7 @@ import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, lat
 import { endRed, markRed } from './red.mts';
 import { COLAB_POOL_SESSION, emptyColabPool, reapIdleColabSession, syncColabPool } from './colab-routing.mts';
 import { flowEnded, openBlockers } from './issues.mts';
-import { advanceFlowRuns, openFlowRuns } from './flow-runner.mts';
+import { advanceFlowRuns, openFlowRuns, stopFlowRun } from './flow-runner.mts';
 import { endAnalysis, endRun, pollLeftover, stopLeftover } from './runs.mts';
 import { ALERT_POLL, counted, countJob, pollRepo, retireClosed } from './poll.mts';
 import { refreshViews } from '../extensions/views.mts';
@@ -1865,8 +1865,8 @@ function handBack(args: string[]) {
 // request, a pull request whose head has no open gate (its gate is on an older head), a --head that is not the gate's, and a worker that
 // ran outside a sandbox, listed or left after the build job started (run-journal.mts unsandboxed): such a worker could write the run
 // journal, so an approval would not be the owner's alone. A task without such a gate whose flow run waits on a gate (flow-runner.mts)
-// gets that gate resolved, the newest open one of its newest such run, under the same sandbox and --head checks; the run reads the
-// decision only while no worker ran without a sandbox since it started.
+// gets that gate resolved, the newest open one of its newest such run, under the same sandbox and --head checks; a flow run fails at its
+// gate once a worker ran without a sandbox since it started.
 export function gateCommand(args: string[]) {
   const usage = new Error(`usage: cedarloom.mts ${GATE_USAGE}`);
   const [verb = '', target = '', ...rest] = args;
@@ -1913,14 +1913,21 @@ export function gateCommand(args: string[]) {
 const isCancellable = (j: Job) => !j.closed && !j.handled && !j.stopped && !j.outOfTime && !j.ended && !j.stuck;
 
 // `cancel <owner/repo#n>`: ends one task's running or waiting watcher job (including one waiting on a usage limit or set aside)
-// without stopping other workers, records the stopped outcome in tasks.jsonl, and releases any active take claim in the run journal.
+// without stopping other workers, records the stopped outcome in tasks.jsonl, and releases any active take claim in the run journal. A
+// task with no such job whose flow run is open gets that run ended stopped, its worktree removed and its issue handed back.
 function cancelCommand(target: string) {
   const [, repo = '', n = ''] = ENTRY.exec(target) ?? [];
   if (!repo) throw new Error(`usage: cedarloom.mts ${CANCEL_USAGE}`);
   const key = `${repo.toLowerCase()}#${n}`;
   const initial = readJobs().jobs;
   const matched = initial.filter((j) => isCancellable(j) && keysOf(j, initial).includes(key)).at(-1);
-  if (!matched) throw new Error(`${target}: no running or waiting job of the watcher works on it`);
+  if (!matched) {
+    // A task with no such job whose flow run is open (flow-runner.mts): that run ends stopped, its newest one.
+    const flow = openFlowRuns().find((r) => r.taskKeys.includes(key));
+    if (!flow) throw new Error(`${target}: no running or waiting job or open flow run of the watcher works on it`);
+    stopFlowRun(flow.runId, { ended: flowEnded });
+    return { task: key, run: flow.runId, stopped: true };
+  }
   let stopped = false;
   // A job waiting on a usage limit has no live worker process; every other job (including a non-limited set-aside job) stops its worker.
   if (!matched.limited) {

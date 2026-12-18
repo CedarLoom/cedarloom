@@ -540,8 +540,8 @@ function gate(args: string[], json: boolean) {
 
 // Ends one task's running or waiting job without stopping other workers, records it in tasks.jsonl, and wakes the watcher.
 function cancel(task: string) {
-  const out = watcher<{ task: string; job: string; stopped: boolean }>('cancel', task);
-  console.log(`${task}: job ${out.job} cancelled`);
+  const out = watcher<{ task: string; job: string; stopped: boolean } | { task: string; run: string; stopped: true }>('cancel', task);
+  console.log('run' in out ? `${task}: flow run ${out.run} stopped` : `${task}: job ${out.job} cancelled`);
   wake();
 }
 
