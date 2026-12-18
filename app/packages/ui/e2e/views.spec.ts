@@ -4497,6 +4497,23 @@ test('cli restart: an update to another version restarts the app, keeps the bann
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
+test('cli restart: a tab whose CSRF value the restarted app refuses reloads, which reads the value for its cookie again', async ({
+  page,
+}) => {
+  await changesWith(
+    page,
+    {
+      'GET /api/cli/compat': () => [200, compatAnswer('mismatch', '0.13.0')],
+      'POST /api/cli/update': () => [403, { code: 'session.csrf', params: {} }],
+      'GET /api/tasks': () => [200, { tasks: [] }],
+    },
+    '/tasks',
+  );
+  await page.evaluate(() => Object.assign(window, { before: true }));
+  await page.getByRole('alert').first().getByRole('button', { name: 'Update CedarLoom' }).click();
+  await expect.poll(() => page.evaluate(() => 'before' in window)).toBe(false);
+});
+
 test('cli restart: an app that cannot restart itself says where it runs from and the step', async ({ page }) => {
   const from = '/opt/app/bin/cedarloom-app.js';
   const banner = await updatedWith(page, { kind: 'manual', version: '0.13.0', from, step: STEP }, () => false);
