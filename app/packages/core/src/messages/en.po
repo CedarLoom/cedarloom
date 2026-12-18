@@ -213,15 +213,11 @@ msgstr "{command} printed output this app cannot read. Update that command, then
 
 #. js-lingui-explicit-id
 msgid "command.shape"
-msgstr "{command} printed {field} in a form cedarloom-app {app} cannot read{version, select, null {} other {, with {program} {version} installed}}. {version, select, null {Update the older of the two, then load this page again; if both are the latest, report it at https://github.com/CedarLoom/cedarloom/issues.} other {{program, select, cedarloom {Its JSON contract fits this app; report it at https://github.com/CedarLoom/cedarloom/issues.} other {Update the older of the two, then load this page again; if both are the latest, report it at https://github.com/CedarLoom/cedarloom/issues.}}}}"
+msgstr "{command} printed {field} in a form cedarloom-app {app} cannot read{version, select, null {} other {, with {program} {version} installed}}. {version, select, null {Update the older of the two, then load this page again; if both are the latest, report it at https://github.com/CedarLoom/cedarloom/issues.} other {{program, select, cedarloom {It is at the version of this app; report it at https://github.com/CedarLoom/cedarloom/issues.} other {Update the older of the two, then load this page again; if both are the latest, report it at https://github.com/CedarLoom/cedarloom/issues.}}}}"
 
 #. js-lingui-explicit-id
-msgid "cli.too-old"
-msgstr "cedarloom {version} prints {contract, select, null {no JSON contract} other {JSON contract {contract}}}, older than contract {required} that cedarloom-app {app} reads. Update CedarLoom, then load this page again."
-
-#. js-lingui-explicit-id
-msgid "app.too-old"
-msgstr "cedarloom {version} prints JSON contract {contract}, newer than contract {required} that cedarloom-app {app} reads. Update cedarloom-app with npm install --global @cedarloom/app@latest, or see https://github.com/CedarLoom/cedarloom/releases."
+msgid "cli.mismatch"
+msgstr "cedarloom {version} and cedarloom-app {app} are different versions, and the app reads the documents of its own version. Update CedarLoom installs one version of both; if this still shows after the update, restart cedarloom-app."
 
 #. js-lingui-explicit-id
 msgid "command.stopped"

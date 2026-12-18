@@ -1675,10 +1675,10 @@ test('cli: update installs the command at the plugin\'s version from npm\'s glob
   symlinkSync(fileURLToPath(new URL('..', import.meta.url)), join(home, 'linked', '@cedarloom', 'cli'));
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\n', { mode: 0o755 });
   // The global scope folder, linked onto this checkout, also holds its app/, which update takes for a global app install: npm
-  // lists no app version, so the app stays.
+  // serves no app at the command's version, so the app stays.
   writeFileSync(join(bin, 'npm'), `#!/bin/sh
 case "$1 $2" in
-  'view @cedarloom/app@>=0.0.0') echo '[]'; exit;;
+  'view @cedarloom/app@'*) exit;;
 esac
 case "$1" in
   view) echo "0.0.0";;
@@ -1703,15 +1703,6 @@ esac
   assert.equal(existsSync(calls), false);
 });
 
-// What npm view @cedarloom/app@>=0.0.0 name version cedarloom --json prints: 0.1.0 names no range, 0.2.0 reads command and later,
-// 0.3.0 only a command no release has, and 0.4.0 only commands below 0.0.1.
-const appVersions = (command) => JSON.stringify([
-  { name: '@cedarloom/app', version: '0.1.0' },
-  { name: '@cedarloom/app', version: '0.2.0', cedarloom: { cli: `>=${command}` } },
-  { name: '@cedarloom/app', version: '0.3.0', cedarloom: { cli: '>=999.0.0' } },
-  { name: '@cedarloom/app', version: '0.4.0', cedarloom: { cli: '>=0.0.0 <0.0.1' } },
-]);
-
 test('cli: update app while release waits: with the plugin and the command at npm\'s version, the app follows the command', () => {
   const { home, cli } = setup('{}\n');
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
@@ -1723,20 +1714,20 @@ test('cli: update app while release waits: with the plugin and the command at np
   writeFileSync(join(app, 'package.json'), '{"version":"0.1.0"}');
   writeFileSync(join(bin, 'npm'), `#!/bin/sh
 case "$1 $2" in
-  'view @cedarloom/app@>=0.0.0') echo '${appVersions(VERSION)}';;
+  'view @cedarloom/app@'*) echo "\${2#@cedarloom/app@}";;
   view*) echo '${VERSION}';;
   root*) echo '${join(home, 'global')}';;
-  install*) echo "npm $*" >> '${calls}'; printf '{"version":"0.2.0"}' > '${join(app, 'package.json')}';;
+  install*) echo "npm $*" >> '${calls}'; printf '{"version":"${VERSION}"}' > '${join(app, 'package.json')}';;
 esac
 `, { mode: 0o755 });
   const out = cli.env({ PATH: `${bin}:/usr/bin:/bin`, ...released(home, 'v99.0.0') })('update');
   assert.equal(out.status, 0, out.stderr);
-  assert.equal(readFileSync(calls, 'utf8'), 'npm install --global @cedarloom/app@0.2.0\n');
-  assert.match(out.stdout, /^@cedarloom\/app: 0\.1\.0 to 0\.2\.0, the newest/m);
+  assert.equal(readFileSync(calls, 'utf8'), `npm install --global @cedarloom/app@${VERSION}\n`);
+  assert.ok(out.stdout.includes(`@cedarloom/app: 0.1.0 to ${VERSION}, the version of cedarloom;`), out.stdout);
   assert.match(out.stdout, /^v99\.0\.0 waits for npm /m);
 });
 
-test('cli: update installs the newest app whose range holds the command, names a linked one, and goes on when its install fails', () => {
+test('cli: update installs the app at the version of the command it runs, names a linked one, and goes on when its install fails', () => {
   const { home, cli } = setup('{}\n');
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: '0.0.0' }] } }));
   const bin = join(home, 'bin');
@@ -1746,35 +1737,35 @@ test('cli: update installs the newest app whose range holds the command, names a
   mkdirSync(app, { recursive: true });
   writeFileSync(join(app, 'package.json'), '{"version":"0.1.0"}');
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\n', { mode: 0o755 });
-  // npm serves this command's version, or 0.0.0 with FAKE_NPM_BEHIND; it installs the app at 0.2.0, or fails with FAKE_NPM_FAIL.
-  // The command itself is not in the global folder.
+  // npm serves this command's version, or 0.0.0 with FAKE_NPM_BEHIND; it serves the app at any version but none with FAKE_APP_NONE,
+  // and installs it, or fails with FAKE_NPM_FAIL. The command itself is not in the global folder.
   writeFileSync(join(bin, 'npm'), `#!/bin/sh
 case "$1 $2" in
-  'view @cedarloom/app@>=0.0.0') [ -z "$FAKE_APP_NONE" ] && echo '${appVersions(VERSION)}' || echo '{"name":"@cedarloom/app","version":"0.1.0"}';;
+  'view @cedarloom/app@'*) [ -n "$FAKE_APP_NONE" ] || echo "\${2#@cedarloom/app@}";;
   view*) [ -z "$FAKE_NPM_BEHIND" ] && echo '${VERSION}' || echo '0.0.0';;
   root*) echo '${join(home, 'global')}';;
-  install*) echo "npm $*" >> '${calls}'; [ -z "$FAKE_NPM_FAIL" ] || { echo 'npm error code E404' >&2; exit 1; }; printf '{"version":"0.2.0"}' > '${join(app, 'package.json')}';;
+  install*) echo "npm $*" >> '${calls}'; [ -z "$FAKE_NPM_FAIL" ] || { echo 'npm error code E404' >&2; exit 1; }; printf '{"version":"${VERSION}"}' > '${join(app, 'package.json')}';;
 esac
 `, { mode: 0o755 });
   const update = (extra = {}) => cli.env({ PATH: `${bin}:/usr/bin:/bin`, ...extra })('update');
-  // No app version on npm names this command in its range: the app stays, and a line says why.
+  // npm serves no app at the command's version yet: the app stays, and a line says why.
   const none = update({ FAKE_APP_NONE: '1' });
   assert.equal(none.status, 0, none.stderr);
-  assert.match(none.stdout, /^@cedarloom\/app stays as it is: no version on npm names cedarloom /m);
+  assert.ok(none.stdout.includes(`@cedarloom/app stays as it is: npm does not serve @cedarloom/app@${VERSION} yet;`), none.stdout);
   assert.equal(existsSync(calls), false);
 
-  // The newest app whose range holds the command it runs: 0.2.0, not 0.3.0 or 0.4.0, also while the command stays behind npm.
+  // The app at the version of the command it runs, not npm's, also while the command stays behind npm.
   const updated = update({ FAKE_NPM_BEHIND: '1' });
   assert.equal(updated.status, 0, updated.stderr);
-  assert.equal(readFileSync(calls, 'utf8'), 'npm install --global @cedarloom/app@0.2.0\n');
-  assert.match(updated.stdout, /^@cedarloom\/app: .*\b0\.1\.0\b.*\b0\.2\.0\b/m);
-  assert.match(update().stdout, /^@cedarloom\/app: 0\.2\.0, the newest/m);
+  assert.equal(readFileSync(calls, 'utf8'), `npm install --global @cedarloom/app@${VERSION}\n`);
+  assert.ok(updated.stdout.includes(`@cedarloom/app: 0.1.0 to ${VERSION}, the version of cedarloom;`), updated.stdout);
+  assert.ok(update().stdout.includes(`@cedarloom/app: ${VERSION}, the version of cedarloom\n`));
 
   // A failed install warns, and the update goes on to its last step: naming the release that still waits for npm.
   writeFileSync(join(app, 'package.json'), '{"version":"0.1.0"}');
   const failed = update({ FAKE_NPM_FAIL: '1', ...released(home, 'v99.0.0') });
   assert.equal(failed.status, 1);
-  assert.match(failed.stderr, /@cedarloom\/app .*0\.2\.0.*\nnpm error code E404/);
+  assert.ok(failed.stderr.includes(`@cedarloom/app@${VERSION} failed:\nnpm error code E404`), failed.stderr);
   assert.match(failed.stdout, /v99\.0\.0/);
 
   rmSync(calls);
@@ -1805,10 +1796,11 @@ test('cli: update installs the npm version across the CLI and every installed ho
   writeFileSync(join(bin, 'agy'), `#!/bin/sh
 if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join(PLUGINS, 'cedarloom'), version: '0.1.0' }])}'; else echo "agy $*" >> '${calls}'; fi
 `, { mode: 0o755 });
-  // This checkout's app/ in the global scope folder stands for a global app install: npm lists no app version, so it stays.
+  // This checkout's app/ in the global scope folder stands for a global app install: npm serves no app at the command's version,
+  // so it stays.
   writeFileSync(join(bin, 'npm'), `#!/bin/sh
 case "$1 $2" in
-  'view @cedarloom/app@>=0.0.0') echo '[]'; exit;;
+  'view @cedarloom/app@'*) exit;;
 esac
 case "$1" in
   view) echo "npm $*" >> '${calls}'; echo "0.4.0";;

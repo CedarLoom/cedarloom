@@ -1664,10 +1664,6 @@ msgid "ui.cli.update"
 msgstr "CedarLoom aktualisieren"
 
 #. js-lingui-explicit-id
-msgid "ui.cli.releases"
-msgstr "CedarLoom-App-Releases"
-
-#. js-lingui-explicit-id
 msgid "ui.cli.report"
 msgstr "Problem melden"
 
