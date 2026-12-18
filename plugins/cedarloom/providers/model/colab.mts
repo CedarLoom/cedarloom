@@ -10,7 +10,7 @@
 //   status  prints the server's record and whether it answers now
 import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -47,6 +47,19 @@ const readServer = (env: NodeJS.ProcessEnv): Server | null => {
   try { return JSON.parse(readFileSync(paths(env).server, 'utf8')) as Server; } catch { return null; }
 };
 const writeServer = (env: NodeJS.ProcessEnv, server: Server) => writeFileSync(paths(env).server, JSON.stringify(server, null, 2), { mode: 0o600 });
+// Replace the key file atomically with mode 600 so OpenCode's {file:...} reference never sees a missing or half-written file.
+function writeKey(p: ReturnType<typeof paths>, value: string) {
+  mkdirSync(p.dir, { recursive: true, mode: 0o700 });
+  const tmp = `${p.key}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
+  try {
+    writeFileSync(tmp, value, { flag: 'wx', mode: 0o600 });
+    chmodSync(tmp, 0o600);
+    renameSync(tmp, p.key);
+  } catch (e) {
+    rmSync(tmp, { force: true });
+    throw e;
+  }
+}
 
 // The last line of a failed call's error, where a Python CLI and ssh put the message.
 const failure = (e: unknown) => ((e as { code?: unknown }).code === 'ETIMEDOUT' ? 'ran past its time limit' : String((e as { stderr?: unknown }).stderr || (e as Error).message).trim().split('\n').at(-1) ?? '');
@@ -104,7 +117,8 @@ export async function down(env: NodeJS.ProcessEnv = process.env): Promise<{ stop
   if (server) {
     try { tools(env).colabCall(['stop', '-s', server.session], 2 * MINUTE); } catch (e) { stopError = failure(e); }
   }
-  rmSync(p.key, { force: true });
+  // Keep the key file in place, empty, so OpenCode's {file:...} reference stays valid while the server is down.
+  writeKey(p, '');
   rmSync(join(p.dir, 'ssh'), { recursive: true, force: true });
   if (stopError) throw new Error(`colab: could not stop session ${server?.session} (${stopError}); run colab sessions and colab stop -s ${server?.session} by hand`);
   rmSync(p.server, { force: true });
@@ -137,7 +151,7 @@ async function start(model: string, env: NodeJS.ProcessEnv, { gpus = GPUS, conte
   rmSync(join(p.dir, 'ssh'), { recursive: true, force: true });
   mkdirSync(join(p.dir, 'ssh'), { recursive: true, mode: 0o700 });
   const key = randomBytes(32).toString('hex');
-  writeFileSync(p.key, `${key}\n`, { mode: 0o600 });
+  writeKey(p, `${key}\n`);
   t.call(t.keygen, ['-q', '-t', 'ed25519', '-N', '', '-C', 'cedarloom-colab-model', '-f', p.identity], MINUTE);
   const listing = () => { try { return t.colabCall(['sessions'], 2 * MINUTE).trim(); } catch { return null; } };
   const before = listing();
