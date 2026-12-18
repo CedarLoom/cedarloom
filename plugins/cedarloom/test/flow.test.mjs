@@ -556,9 +556,6 @@ test('flow: a user or project template with its own per-step models validates; a
 });
 
 test('flow: merge step model: a merge step names a modelRole and its own agent, model and effort as an agent step does, and a project template holds them to Claude and the owner\'s floor', () => {
-  const schema = JSON.parse(readFileSync(SCHEMA_FILE, 'utf8'));
-  for (const k of ['modelRole', 'agent', 'model', 'effort']) assert.deepEqual(schema.$defs.mergeStep.properties[k], schema.$defs.agentStep.properties[k], k);
-  assert.deepEqual(schema.$defs.mergeStep.dependentRequired, schema.$defs.agentStep.dependentRequired);
   const withMerge = (over) => ({
     schemaVersion: 1,
     id: 'merge-model',

@@ -26,7 +26,7 @@ import { advanceFlow, type CompletedStep, type LeafFlowStep, type MergeRunContex
 import { compileFlow, type FlowPlan } from '../core/flow-plan.mts';
 import { type AgentFlowStep, effectiveGateFor, type FanOutFlowStep, type Flow, FlowAccessError, type MergeFlowStep, type FlowTemplate, FlowValidationError, type FlowStep, GATE_FIELDS, looser, resolveStaticScript, type Risk, RISKS, type TransitionOutcome } from '../core/flow.mts';
 import { selectTemplate, type Selected, type SelectInput } from '../core/flow-select.mts';
-import { loadFlowById } from '../core/flows.mts';
+import { FlowNotFoundError, loadFlowById } from '../core/flows.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { appendEvent, atPlace, foldRunToIndexes, type JournalEvent, listRuns, readArtifact, readJournal, recordArtifact, reduceRun, runsRoot, type RunState } from '../core/journal.mts';
 import { formatStepSkillBrief, resolveStepSkill } from '../core/skill-resolve.mts';
@@ -657,12 +657,13 @@ export function endFlowRun(runId: string, outcome: string, reason: string | unde
   if (failed.length) throw new Error(`flow run ${runId}: worktrees not removed: ${failed.join('; ')}`);
 }
 
-// The plan of a run that started. One that a template changed since its start (another planHash), that does not compile, or that the
-// worktree's project config refuses, which a worker of the run can write, ends failed (FlowValidationError). Any other error, as of a
+// The plan of a run that started. One that a template changed or deleted since its start (another planHash, or none), that does not
+// compile, or that the worktree's project config refuses, which a worker of the run can write, ends failed (FlowValidationError). Any other error, as of a
 // user config saved with a mistake or a slow git, throws, and the next poll tries again.
 function runPlan(state: RunState): FlowPlan {
   let planned: { plan: FlowPlan; planHash: string };
   try { planned = planOf(state.template ?? '', flowWorktree(state.runId), state.repo ?? '', state.risk ?? 'critical', state.entry ?? undefined); } catch (e) {
+    if (e instanceof FlowNotFoundError) throw new FlowValidationError(`template ${state.template} was deleted since the run started`);
     throw e instanceof Refused && e.file === 'project' ? new FlowValidationError(`the worktree's project config: ${e.message}`) : e;
   }
   if (planned.planHash !== state.planHash) throw new FlowValidationError(`template ${state.template} changed since the run started`);

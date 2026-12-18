@@ -606,6 +606,8 @@ const useDeleteModal = (client: Api, clone: string | undefined, onDeleted: () =>
     const res = await deleteFlow(client, target.clone, target);
     if (!res.ok) {
       if (tokenRef.current === token) setState((s) => ({ ...s, busy: false, error: res.error }));
+      // A stale planHash: the shown template is read again, so the next Delete asks with the current one.
+      if (res.code === 'flow.conflict') await queries.invalidateQueries({ queryKey: ['flows'] });
       return;
     }
     if (tokenRef.current === token) setState(CLOSED_DELETE);

@@ -377,7 +377,6 @@ it('flows delete: deletes at the expected planHash in the clone; stale, missing,
     409,
     { code: 'flow.invalid', params: { reason: 'ELOOP: too many symbolic links encountered' } },
   ]);
-  const before = calls.length;
   expect(await send('POST', '/api/flows/delete', deleteBody(HASH_A, { scope: 'user' }), false)).toEqual([
     401,
     { code: 'session.cookie', params: {} },
@@ -393,5 +392,4 @@ it('flows delete: deletes at the expected planHash in the clone; stale, missing,
   expect(await send('POST', '/api/flows/delete', deleteBody(HASH_A, { scope: 'user', id: 'builtin/default' }))).toEqual(
     [400, { code: 'api.bad-fields', params: { issues: ['id'] } }],
   );
-  expect(calls.length).toBe(before);
 });

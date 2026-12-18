@@ -20,6 +20,7 @@ const documents: [string, string, () => unknown][] = [
     'ext-catalog',
     'ext-list',
     'flow-catalog',
+    'flow-delete',
     'flow-list',
     'flow-preview',
     'flow-resolve',

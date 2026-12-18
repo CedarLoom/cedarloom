@@ -95,10 +95,13 @@ function load(f: Found, w: Where): { template: FlowTemplate; planHash: string } 
   return { template, planHash };
 }
 
+// No template of the id in any layer it was looked for in.
+export class FlowNotFoundError extends Error {}
+
 // The template of id: a builtin/ id from the builtin folder, any other the project's, else the user's; owner: never the project's.
 function findFlow(id: string, w: Where, owner = false): Found {
   const found = templateFiles(w).filter((f) => f.id === id && !(owner && f.layer === 'project')).at(-1);
-  if (!found) throw new Error(`flow template ${id}: not found`);
+  if (!found) throw new FlowNotFoundError(`flow template ${id}: not found`);
   return found;
 }
 
