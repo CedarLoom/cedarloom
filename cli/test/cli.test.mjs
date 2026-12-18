@@ -1707,6 +1707,32 @@ if [ "$2 $3" = "marketplace add" ] && grep -q v9.10.0 '${settingsFile}'; then ex
   assert.deepEqual(JSON.parse(readFileSync(settingsFile, 'utf8')).extraKnownMarketplaces.cedarloom, { source: { source: 'github', repo: 'CedarLoom/cedarloom', ref: 'v9.11.0' } });
 });
 
+test('cli: update moves a skills marketplace hand-added at an older tag as a git URL or in another case, keeping the form the settings declare', () => {
+  for (const source of [{ source: 'git', url: 'https://github.com/CedarLoom/skills.git' }, { source: 'github', repo: 'cedarloom/skills' }]) {
+    const { home, cli } = setup('{}\n');
+    const bin = join(home, 'bin');
+    mkdirSync(bin);
+    const calls = join(home, 'calls');
+    const marketDir = join(home, 'claude', 'plugins', 'marketplaces', 'cedarloom');
+    mkdirSync(join(marketDir, 'plugins', 'cedarloom', 'core'), { recursive: true });
+    writeFileSync(join(marketDir, 'plugins', 'cedarloom', 'core', 'skills-version.json'), JSON.stringify({ package: '@cedarloom/skills', version: '0.6.1', constraint: '~0.6.0', repo: 'CedarLoom/skills', marketplace: 'cedarloom-skills', bundle: 'cedarloom-skills', skills: ['audit'] }));
+    writeFileSync(join(home, 'claude', 'plugins', 'known_marketplaces.json'), JSON.stringify({ cedarloom: { installLocation: marketDir }, 'cedarloom-skills': { installLocation: join(home, 'skills-market') } }));
+    const settingsFile = join(home, 'claude', 'settings.json');
+    writeFileSync(settingsFile, JSON.stringify({ extraKnownMarketplaces: { 'cedarloom-skills': { source: { ...source, ref: 'v0.5.0' } } } }));
+    writeFileSync(join(bin, 'npm'), '#!/bin/sh\nif [ "$1" = view ]; then echo "9.11.0"; fi\n', { mode: 0o755 });
+    // Fake claude refuses `marketplace add` at another ref while the settings still declare v0.5.0, as Claude Code does.
+    writeFileSync(join(bin, 'claude'), `#!/bin/sh
+echo "claude $*" >> '${calls}'
+if [ "$2 $3" = "marketplace add" ] && [ "\${4%%#*}" != CedarLoom/cedarloom ] && grep -q v0.5.0 '${settingsFile}'; then exit 1; fi
+`, { mode: 0o755 });
+    const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('update');
+    assert.equal(out.status, 0, out.stderr);
+    const added = source.source === 'git' ? 'https://github.com/CedarLoom/skills.git' : 'cedarloom/skills';
+    assert.ok(readFileSync(calls, 'utf8').includes(`claude plugin marketplace add ${added}#v0.6.1\n`), readFileSync(calls, 'utf8'));
+    assert.deepEqual(JSON.parse(readFileSync(settingsFile, 'utf8')).extraKnownMarketplaces['cedarloom-skills'], { source: { ...source, ref: 'v0.6.1' } });
+  }
+});
+
 test('cli: update refreshes a skills marketplace in place when the user settings that declare it cannot be written', { skip: process.getuid?.() === 0 && 'root writes a read-only folder' }, () => {
   const { home, cli } = setup('{}\n');
   const bin = join(home, 'bin');
@@ -1734,7 +1760,7 @@ test('cli: update refreshes a skills marketplace in place when the user settings
   } finally { chmodSync(dotfiles, 0o755); }
 });
 
-test('cli: update installs the command at the plugin\'s version from npm\'s global folder before it updates the plugins, and names the command when npm cannot', () => {
+test('cli: update installs the command at the plugin\'s version from npm\'s global folder, which then moves the plugins with its own steps, and names the command when npm cannot', () => {
   const { home, cli } = setup('{}\n');
   // The plugin at 0.0.0, which update installs the command at.
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: '0.0.0' }] } }));
@@ -1762,13 +1788,13 @@ esac
 `, { mode: 0o755 });
   const update = (extra) => cli.env({ PATH: `${bin}:/usr/bin:/bin`, FAKE_NPM_ROOT: join(home, 'global'), ...extra })('update');
 
-  // The command installed, the rest of the update runs from it: the plugin steps come after, and it installs no command again.
+  // After the command install, the installed command runs the plugin steps once more.
   const updated = update({});
   assert.equal(updated.status, 0, updated.stderr);
   const steps = readFileSync(calls, 'utf8').split('\n');
-  assert.equal(steps[0], 'npm install --global @cedarloom/cli@0.0.0');
-  assert.ok(steps.includes('claude plugin update cedarloom@cedarloom --scope user'), steps.join('\n'));
-  assert.equal(steps.filter((l) => l.startsWith('npm install')).length, 1);
+  const installed = steps.indexOf('npm install --global @cedarloom/cli@0.0.0');
+  assert.ok(installed > 0, steps.join('\n'));
+  assert.ok(steps.slice(installed).includes('claude plugin update cedarloom@cedarloom --scope user'), steps.join('\n'));
   rmSync(calls);
 
   const late = update({ FAKE_NPM_LATE: '1' });
