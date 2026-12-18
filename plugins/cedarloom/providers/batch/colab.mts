@@ -11,7 +11,7 @@ import { program } from '../../core/git.mts';
 import type { Answer, BatchProvider } from './contract.mts';
 
 // Cheapest first: Colab bills an A100 fewer units per hour than an H100, and both hold the default FP8 model.
-const GPUS = ['A100', 'H100'];
+export const GPUS = ['A100', 'H100'];
 // A Hugging Face repo id, as it goes into the code the session runs.
 const REPO_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}\/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/;
 const PROMPTS = '/content/cedarloom-prompts.jsonl', ANSWERS = '/content/cedarloom-answers.jsonl';

@@ -4,6 +4,38 @@ CedarLoom ships two experimental Colab providers ([decision 0009](../decisions/0
 
 - The `colab` **batch** provider (`plugins/cedarloom/providers/batch/contract.mts`) runs a list of prompts as one vLLM batch on a Google Colab GPU session and brings back only the answers file. The rubric judge ([Rubric scores](../monitor.md#rubric-scores)) uses it to grade a whole scoring pass in one session instead of one hosted model call per prompt.
 - The `colab` **session** provider (`plugins/cedarloom/providers/session/colab.mts`, [Session providers](session.md)) runs a whole routine worker job inside one Colab GPU session (A100, else H100): vLLM serves `Qwen/Qwen3.8-27B-FP8` on `127.0.0.1` inside the VM only, OpenCode runs the brief against that local server with zero GitHub credentials, and the host downloads a git bundle from the VM and pushes the branch and opens or updates the pull request from the host.
+- The `colab` **model server** (`plugins/cedarloom/providers/model/colab.mts`) serves one open model from a Colab GPU session to this machine, and OpenCode runs it here as `colab/<Hugging Face repo id>` ([Model server](#model-server)).
+
+## Model server
+
+The model server runs vLLM alone on one Colab GPU session, `cedarloom-colab-model`, and reaches it through an SSH tunnel. The VM holds no repository, git credential or token. The worker, its worktree, its commits and their signatures stay on this machine.
+
+```sh
+node <plugin folder>/providers/model/colab.mts up [--model <Hugging Face repo id>]
+node <plugin folder>/providers/model/colab.mts status
+node <plugin folder>/providers/model/colab.mts down
+```
+
+- `up` starts the session on an A100, else an H100, and installs `vllm>=0.19.0`. It starts `vllm serve` on the VM's `127.0.0.1:8000` with a key made for this session, then opens `ssh -N -L 127.0.0.1:18000:127.0.0.1:8000` through `colab ssh --proxy-mode`, the Colab CLI's own signed-in WebSocket. It prints `{ session, gpu, model, baseUrl, reused }` once vLLM lists the model, and returns at once where the same model already answers. The default model is `Qwen/Qwen3.8-27B-FP8`. The first start downloads its weights; a start that gets no answer within 40 minutes, or fails at any step, stops the session.
+- The key sits in `~/.local/state/cedarloom/model/colab/key` with mode `600`. It reaches the VM on ssh's standard input and vLLM through its environment, never on a command line, in a log or in the Colab CLI's history. The tunnel uses an SSH key made for this server alone, in the same folder.
+- `down` closes the tunnel, stops the session, and deletes both keys. A session spends units until it stops: where `down` cannot stop it, it names the session for `colab stop -s <name>`.
+
+OpenCode reaches the server as its `colab` provider. Add it to `~/.config/opencode/opencode.json` ([OpenCode providers](https://opencode.ai/docs/providers)):
+
+```json
+{
+  "provider": {
+    "colab": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Colab",
+      "options": { "baseURL": "http://127.0.0.1:18000/v1", "apiKey": "{file:~/.local/state/cedarloom/model/colab/key}" },
+      "models": { "Qwen/Qwen3.8-27B-FP8": { "limit": { "context": 131072, "output": 16384 } } }
+    }
+  }
+}
+```
+
+`opencode models colab` then lists the model. `opencode run --model colab/Qwen/Qwen3.8-27B-FP8` runs it while the server is up.
 
 ## Session provider (`session: "colab"`)
 
