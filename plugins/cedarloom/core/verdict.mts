@@ -64,7 +64,7 @@ export function parseVerdict(line: string): Verdict | string {
 // base. The expected tree is the reviewed tree with the default branch's moves since merged in (git merge-tree, the reviewed base as the
 // merge base, with no attributes, so no merge driver keeps one side). carry: the merge had no conflict and the head's tree is that tree,
 // so the head only merged the default branch; recheck, of the files where the head differs from it (a new commit, a conflict
-// resolution), when those files' changed lines are at most recheckShare of the pull request's changed lines, each is a regular text file
+// resolution), when those files' changed lines are at most recheckShare of the pull request's changed lines outside lockfiles, each is a regular text file
 // with its mode kept, every conflicted file is among them and sensitive names none of them; review, in any other case, also at
 // recheckShare 0, with a repository's own attributes file, or where git cannot read a commit or tree. git runs git in a clone that
 // holds all four (core/git.mts hookFreeGit) and throws as execFileSync does, with status and stdout on its error.
@@ -112,10 +112,15 @@ export function freshness(git: (...args: string[]) => string, reviewed: Pick<Ver
   if (special || opaque.length) return { result: 'review', reason: `the change moved in a link, a submodule, a mode or a binary file${opaque.length ? `: ${opaque.join(', ')}` : ''}` };
   // A moved file counts with all its changed lines: the most of its own change on either side and its move.
   const moved = files.reduce((sum, f) => sum + Math.max(own.get(f) ?? 0, before.get(f) ?? 0, delta.get(f) ?? 0), 0);
-  const total = [...own.values()].reduce<number>((sum, n) => sum + (n ?? 0), 0);
+  // Lockfile lines stay out of the total, so a large lockfile diff cannot keep a new code change under the share; a moved lockfile still counts as moved.
+  const total = [...own].reduce<number>((sum, [f, n]) => sum + (isLockfile(f) ? 0 : (n ?? 0)), 0);
   if (moved > rule.recheckShare * total) return { result: 'review', reason: `the moved files hold ${moved} of the ${total} changed lines, more than ${rule.recheckShare} of them` };
   return { result: 'recheck', files };
 }
+
+// Lockfiles by name, in any folder: their lines do not count in the share of freshness.
+const LOCKFILES = new Set(['pnpm-lock.yaml', 'package-lock.json', 'yarn.lock', 'bun.lock', 'Cargo.lock', 'poetry.lock', 'uv.lock', 'Gemfile.lock', 'composer.lock', 'go.sum']);
+export const isLockfile = (path: string): boolean => LOCKFILES.has(path.slice(path.lastIndexOf('/') + 1));
 
 // Each setting that shapes a diff is fixed here, so neither the repository's git config nor its .gitmodules can hide a change.
 const DIFF = ['-c', 'core.quotePath=true', 'diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--no-relative', '--no-color', '--ignore-submodules=none', '--submodule=short', `-O${devNull}`];
