@@ -389,4 +389,21 @@ test('flow runner checks gate: the gate pushes the run\'s head to its branch, op
   assert.equal(held.outcome, 'failed');
   assert.match(held.reason, /\.github\/workflows\/ci\.yml/);
   assert.throws(() => git(origin, 'rev-parse', '--verify', '-q', `refs/heads/${s.branch}`));
+  // So does one whose head's root tree, as a loose object, takes the content of the base's, which a diff would then read as no change.
+  const forged = startFlowRun(start('checks'));
+  const tree = flowWorktree(forged);
+  gh({ origin: join(root, `origin-${n}`), branch: s.branch, checks: [] });
+  mkdirSync(join(tree, '.github', 'workflows'), { recursive: true });
+  writeFileSync(join(tree, '.github', 'workflows', 'ci.yml'), 'on: push\n');
+  git(tree, 'add', '.');
+  git(tree, 'commit', '-q', '-m', 'Change CI');
+  const id = git(tree, 'rev-parse', 'HEAD^{tree}');
+  const raw = execFileSync(gitProgram(), ['-C', tree, 'cat-file', 'tree', 'HEAD~1^{tree}']);
+  const file = join(git(tree, 'rev-parse', '--path-format=absolute', '--git-common-dir'), 'objects', id.slice(0, 2), id.slice(2));
+  unlinkSync(file);
+  writeFileSync(file, deflateSync(Buffer.concat([Buffer.from(`tree ${raw.length}\0`), raw])));
+  const hidden = await advanceFlowRun(forged);
+  assert.equal(hidden.outcome, 'failed');
+  // git's read of the forged tree, or the check of its hash, names it.
+  assert.match(hidden.reason, new RegExp(id));
 });

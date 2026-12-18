@@ -284,13 +284,41 @@ const read = <T,>(what: string, f: () => T): T => { try { return f(); } catch (e
 // How long after its push a head may lack a check its base branch requires, or report none.
 const FIRST_CHECK_MS = 10 * 60_000;
 
+// The strings that keep a commit from starting CI (GitHub's skip instructions, a skip-checks trailer).
+const SKIPS_CI = /\[(?:skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-checks:\s*true\s*$/im;
+
+// Checks that the worktree's objects give each commit of base..head, and each tree of head that base lacks, as their IDs name them: git
+// reads an object unchecked, and an ID the provider holds already, as one a worker pushed, would take its content there instead. base's
+// trees are checked by the run's record of its tree (treeOf). A commit that keeps CI from running fails too, as a checks gate could then
+// pass on checks that ran without it. Text git cannot give as it is stored (a name or message that is not UTF-8) fails the check.
+function verifyHead(git: (...args: string[]) => string, base: string, head: string) {
+  const hashOf = (type: string, body: Buffer) => createHash(head.length === 64 ? 'sha256' : 'sha1').update(`${type} ${body.length}\0`).update(body).digest('hex');
+  const forged = (id: string) => new Error(`the worktree's object ${id} reads otherwise than its ID`);
+  for (const id of git('rev-list', `${base}..${head}`).split('\n').filter(Boolean)) {
+    const commit = git('cat-file', 'commit', id);
+    if (hashOf('commit', Buffer.from(commit)) !== id) throw forged(id);
+    if (SKIPS_CI.test(commit.slice(commit.indexOf('\n\n')))) throw new Error(`commit ${id} keeps CI from running`);
+  }
+  const known = new Set([git('rev-parse', `${base}^{tree}`).trim(), ...git('ls-tree', '-r', '-t', '-z', '--full-tree', base).split('\0').flatMap((e) => /^\d+ tree ([0-9a-f]+)\t/.exec(e)?.[1] ?? [])]);
+  const walk = (id: string) => {
+    if (known.has(id)) return;
+    known.add(id);
+    const entries = git('ls-tree', '-z', id).split('\0').filter(Boolean).map((e) => /^(\d+) (\w+) ([0-9a-f]+)\t([\s\S]*)$/.exec(e) ?? []);
+    const body = Buffer.concat(entries.flatMap(([, mode = '', , oid = '', name = '']) => [Buffer.from(`${mode.replace(/^0/, '')} ${name}\0`), Buffer.from(oid, 'hex')]));
+    if (hashOf('tree', body) !== id) throw forged(id);
+    for (const [, , type, oid = ''] of entries) if (type === 'tree') walk(oid);
+  };
+  walk(/^tree ([0-9a-f]+)$/m.exec(git('cat-file', 'commit', head))?.[1] ?? '');
+}
+
 // The files head changes from the run's base in the worktree, a rename as both paths, and the base's links as ownerOnly takes them, each
-// target checked against its object ID. The worktree's objects must give the base the tree the clone gave (treeOf); head's need no such
-// check, as the provider hashes what a push sends again, so a forged object fails the push.
+// target checked against its object ID. The worktree's objects must give the base the tree the clone gave (treeOf), and head's commits
+// and new trees as their IDs name them (verifyHead).
 function changesOf(tree: string, state: RunState, head: string): { files: string[]; links: [string, () => string][] } {
   const { base, baseTree } = runStart(state);
   if (base === null || baseTree === null || treeOf(tree, base) !== baseTree) throw new Error("the worktree's objects give the base commit another tree than the watcher's clone");
   const git = hookFreeGit(tree);
+  verifyHead(git, base, head);
   const files = git('diff', '--name-only', '-z', '--no-renames', base, head).split('\0').filter(Boolean);
   const links = git('ls-tree', '-r', '-z', '--full-tree', base).split('\0').flatMap((entry): [string, () => string][] => {
     const [, mode, sha = '', path = ''] = /^(\d+) \w+ ([0-9a-f]+)\t([\s\S]*)$/.exec(entry) ?? [];
@@ -372,8 +400,8 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
   }
   const decided = read(`the reviews of #${push.pr}`, () => {
     const on = new Set(provider.reviewersAt(repo, push.pr, push.headSha));
-    return provider.reviews(repo, push.pr, true).filter((r) => r.author !== null && on.has(r.author) && r.at > push.at && (r.state === 'APPROVED' || r.state === 'CHANGES_REQUESTED'))
-      .sort((a, b) => a.at.localeCompare(b.at)).findLast((r) => ['admin', 'write'].includes(provider.permission(repo, r.author!)));
+    return provider.reviews(repo, push.pr, true).filter((r) => r.author !== null && on.has(r.author) && Date.parse(r.at) > Date.parse(push.at) && (r.state === 'APPROVED' || r.state === 'CHANGES_REQUESTED'))
+      .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).findLast((r) => ['admin', 'write'].includes(provider.permission(repo, r.author!)));
   });
   return decided ? { outcome: decided.state === 'APPROVED' ? 'approved' : 'rejected' } : STEP_PENDING;
 }
