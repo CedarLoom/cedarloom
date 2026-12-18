@@ -296,3 +296,29 @@ test('flow runner behavior-free forged base: a base tree the worktree\'s objects
   assert.equal(check.transition, 'fail');
   assert.match(check.reason, /another tree than the watcher's clone/);
 });
+
+test('flow runner behavior-free commit-graph: a commit-graph file that gives the base another tree does not hide a change from the script', async () => {
+  const runId = startFlowRun(start('behavior'));
+  const tree = flowWorktree(runId);
+  const git = (...args) => execFileSync(gitProgram(), ['-C', tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args]).toString().trim();
+  writeFileSync(join(tree, 'src', 'a.js'), 'y\n');
+  git('add', 'src/a.js');
+  // A real tree with the code change and no notes: the forged graph gives it to the base, so a diff against it shows notes.md alone.
+  const forged = Buffer.from(git('write-tree'), 'hex');
+  writeFileSync(join(tree, 'notes.md'), 'notes\n');
+  git('add', 'notes.md');
+  git('commit', '-q', '-m', 'code and notes');
+  git('commit-graph', 'write', '--reachable');
+  const file = join(git('rev-parse', '--path-format=absolute', '--git-common-dir'), 'objects', 'info', 'commit-graph');
+  const graph = readFileSync(file);
+  // Chunk table after the 8-byte header: a 4-byte id and an 8-byte offset each.
+  const chunk = (id) => Number(graph.readBigUInt64BE(Array.from({ length: graph[6] }, (_, i) => 8 + i * 12).find((o) => graph.toString('latin1', o, o + 4) === id) + 4));
+  const count = graph.readUInt32BE(chunk('OIDF') + 255 * 4);
+  const base = Buffer.from(git('rev-parse', 'HEAD~1'), 'hex');
+  const at = Array.from({ length: count }, (_, i) => i).find((i) => graph.subarray(chunk('OIDL') + i * 20, chunk('OIDL') + i * 20 + 20).equals(base));
+  forged.copy(graph, chunk('CDAT') + at * 36);
+  unlinkSync(file);
+  writeFileSync(file, graph);
+  const check = (await advanceFlowRun(runId)).steps.find((s) => s.step === 'check');
+  assert.equal(check.transition, 'ok');
+});

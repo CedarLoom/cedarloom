@@ -35,8 +35,8 @@ const PLUGIN = fileURLToPath(new URL('..', import.meta.url));
 const SCRIPT_MS = 5 * 60_000;
 const ISSUE_BODY = 'issue-body';
 // The artifact of a run's start, which no worker of the run writes: the sandbox it started under, which made its worktree a repository
-// of its own unless none, the commit its worktree started at, which the watcher fetched from its own clone, and that commit's tree as
-// the clone's objects give it (treeOf).
+// of its own unless none, the commit its worktree started at, which the watcher fetched from its own clone, and, where its plan compares
+// with that commit (comparesBase), the commit's tree as the clone's objects give it (treeOf).
 const START = 'start.json';
 // The run's start (START), each value null where it cannot be read: a null sandbox counts as one other than none.
 function runStart(state: RunState): { sandbox: string | null; base: string | null; baseTree: string | null } {
@@ -47,9 +47,12 @@ function runStart(state: RunState): { sandbox: string | null; base: string | nul
     return { sandbox: typeof sandbox === 'string' ? sandbox : null, base: hex(base, '40,64'), baseTree: hex(baseTree, '64') };
   } catch { return { sandbox: null, base: null, baseTree: null }; }
 }
-// The SHA-256 of commit's whole tree as git lists it in project (each path, mode and object, through every subtree): git reads a tree
-// without checking its hash, so a worker that wrote other content under the base's object IDs in the worktree's object store changes it.
-const treeOf = (project: string, commit: string) => createHash('sha256').update(hookFreeGit(project)('ls-tree', '-r', '-z', '--full-tree', commit)).digest('hex');
+// The SHA-256 of commit's whole tree as git lists it in project (each path, quoted, mode and object, through every subtree): git reads a
+// tree without checking its hash, so a worker that wrote other content under the base's object IDs in the worktree's object store
+// changes it. shortcut: the listing is held whole, up to sh's 64 MiB of output (about a million files); stream it for larger trees.
+const treeOf = (project: string, commit: string) => createHash('sha256').update(hookFreeGit(project)('ls-tree', '-r', '--full-tree', commit)).digest('hex');
+// Whether a plan runs a script that compares with the run's base, whose tree the run then records at its start.
+const comparesBase = (plan: FlowPlan) => plan.steps.some((s) => s.kind === 'script' && resolveStaticScript(s.scriptId).context === 'base');
 const runSandbox = (state: RunState) => runStart(state).sandbox;
 const run = promisify(execFile);
 
@@ -81,8 +84,8 @@ export type FlowStart = {
 
 // Makes tree the run's worktree at the fetched base of clone: a linked worktree of clone, or under a sandbox a repository of its own with
 // the origin URL the plain provider gives a sandboxed job clone of clone, which must be HTTPS (runScript), and the base's objects alone.
-// Gives the commit it starts at, with its tree as the clone gives it (treeOf).
-function addWorktree(clone: string, base: string, tree: string, sandbox: string): { head: string; baseTree: string } {
+// Gives the commit it starts at.
+function addWorktree(clone: string, base: string, tree: string, sandbox: string): string {
   const git = hookFreeGit(clone);
   let origin = '';
   if (sandbox !== 'none') {
@@ -91,10 +94,9 @@ function addWorktree(clone: string, base: string, tree: string, sandbox: string)
   }
   git('fetch', '--quiet', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`);
   const head = git('rev-parse', '--verify', `refs/remotes/origin/${base}^{commit}`).trim();
-  const baseTree = treeOf(clone, head);
   if (sandbox === 'none') {
     git('worktree', 'add', '--detach', tree, head);
-    return { head, baseTree };
+    return head;
   }
   const top = git('rev-parse', '--show-toplevel').trim();
   git('init', '--quiet', tree);
@@ -107,7 +109,7 @@ function addWorktree(clone: string, base: string, tree: string, sandbox: string)
     rmSync(tree, { recursive: true, force: true });
     throw e;
   }
-  return { head, baseTree };
+  return head;
 }
 
 // The roles whose agent step ends by its worker's verdict: pass approved, fail findings, void fail.
@@ -149,10 +151,12 @@ function planOf(template: string, project: string, repo: string, risk: Risk, ent
 export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
   const runId = `flow-${Date.now()}-${randomBytes(4).toString('hex')}`;
   const tree = flowWorktree(runId);
-  const { head, baseTree } = addWorktree(start.clone, start.base, tree, start.sandbox);
-  let planHash: string;
+  const head = addWorktree(start.clone, start.base, tree, start.sandbox);
+  let planHash: string, baseTree: string | null;
   try {
-    ({ planHash } = planOf(start.template, tree, start.repo, start.risk, start.step));
+    let plan: FlowPlan;
+    ({ plan, planHash } = planOf(start.template, tree, start.repo, start.risk, start.step));
+    baseTree = comparesBase(plan) ? treeOf(start.clone, head) : null;
   } catch (e) {
     removeWorktree(tree);
     throw e;
