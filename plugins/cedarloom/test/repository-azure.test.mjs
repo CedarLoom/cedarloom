@@ -214,6 +214,7 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     ]);
     assert.deepEqual(call('treeFiles', repo, 'main'), ['README.md', 'src/app.ts']);
     assert.deepEqual(call('treeLinks', repo, HEAD_SHA), { truncated: false, links: [['docs/link', LINK_SHA]] });
+    assert.deepEqual(call('treeBlobs', repo, HEAD_SHA, 'readme.md'), { truncated: false, blobs: [['README.md', '2222222222222222222222222222222222222222']] });
     assert.equal(call('blobText', repo, LINK_SHA), '../README.md');
     assert.deepEqual(call('folderFiles', repo, 'src'), ['app.ts']);
     assert.equal(call('rawFile', repo, 'README.md'), '# App\n');
