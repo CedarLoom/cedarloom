@@ -4065,7 +4065,8 @@ test('slot: approved extensions mount their slot parts on Home, the Board toolba
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toHaveCount(0);
 
-  await changesWith(page, slotAnswers, '/board?repo=acme%2Fapp');
+  // An organization and one of its repositories keep that one repository.
+  await changesWith(page, slotAnswers, '/board?org=acme&repo=acme%2Fapp');
   await expect(toolbar.getByRole('button')).toHaveText(['sync', 'reread']);
 
   await changesWith(page, slotAnswers, '/settings');

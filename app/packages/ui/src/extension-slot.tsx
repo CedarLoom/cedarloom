@@ -1,10 +1,10 @@
 import { type ExtensionSlot as Slot, type SlotContext, type Slotted as SlottedOf, slotted } from '@cedarloom/core';
 import { Group, Stack, Text } from '@mantine/core';
-import { Fragment, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { ExtensionActions, ExtensionDialogAction } from './extension-actions.tsx';
 import { ListedSetting } from './extension-settings.tsx';
-import { Drawing } from './extension-view.tsx';
+import { ViewWithActions } from './extension-view.tsx';
 import { dataOf, failureOf, Load, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
@@ -27,14 +27,14 @@ const useSlotted = ({ client, slot, contexts }: SlotProps): Slotted[] => {
   return listed === null ? [] : slotted(listed, slot, contexts);
 };
 
-// A view in a section slot under its name and its extension, drawn as on the extension's tab.
+// A view in a section slot under its name and its extension, drawn with the actions that target it as on the extension's tab.
 const SectionView = ({ client, id, view }: { client: Api; id: string; view: View }): ReactNode => (
   <Section title={view.name}>
     <Text size="sm" c="dimmed">
       {text('ui.extension.from', { id })}
     </Text>
     <Load queryKey={['extensions', id, view.name]} request={viewRead(client, id, view.name)}>
-      {(drawn) => <Drawing name={view.name} drawn={drawn} actions={null} />}
+      {(drawn) => <ViewWithActions client={client} id={id} view={view.name} drawn={drawn} />}
     </Load>
   </Section>
 );
@@ -105,22 +105,20 @@ const ExtensionSlotToolbar = (props: SlotProps): ReactNode => {
   return (
     parts.length > 0 && (
       <Group className="page-toolbar" gap="sm" wrap="nowrap" role="group" aria-label={text('ui.extension.toolbar')}>
-        {parts.map(({ id, views, actions }) => (
-          <Fragment key={id}>
-            {actions.map((action) => (
-              <ExtensionDialogAction
-                key={action.name}
-                client={client}
-                id={id}
-                refresh={['extensions', id]}
-                action={action}
-              />
-            ))}
-            {views.map((view) => (
-              <StatLine key={view.name} client={client} id={id} view={view} />
-            ))}
-          </Fragment>
-        ))}
+        {parts.flatMap(({ id, actions }) =>
+          actions.map((action) => (
+            <ExtensionDialogAction
+              key={`${id}:${action.name}`}
+              client={client}
+              id={id}
+              refresh={['extensions', id]}
+              action={action}
+            />
+          )),
+        )}
+        {parts.flatMap(({ id, views }) =>
+          views.map((view) => <StatLine key={`${id}:${view.name}`} client={client} id={id} view={view} />),
+        )}
       </Group>
     )
   );

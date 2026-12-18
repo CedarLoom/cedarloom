@@ -239,7 +239,14 @@ export const ExtensionRowActions = ({
 );
 
 // A dialog's confirmation and then the answer, each time it opens with fresh state; a refusal keeps the value typed in it.
-const DialogBody = ({ client, id, refresh, action, close }: Omit<ActionProps, 'row'> & { close: () => void }) => {
+const DialogBody = ({
+  client,
+  id,
+  refresh,
+  action,
+  close,
+  onBusy,
+}: Omit<ActionProps, 'row'> & { close: () => void; onBusy: (busy: boolean) => void }) => {
   const named = { id, action: action.name, row: '' };
   const { sent, run } = useRun({ client, id, refresh, action: action.name, row: undefined, done: () => undefined });
   const answered = sent !== null && sent !== 'sending' && 'shown' in sent;
@@ -252,7 +259,10 @@ const DialogBody = ({ client, id, refresh, action, close }: Omit<ActionProps, 'r
           row={undefined}
           named={named}
           sending={sent === 'sending'}
-          onRun={(input) => void run(input)}
+          onRun={(input) => {
+            onBusy(true);
+            void run(input).finally(() => onBusy(false));
+          }}
           onCancel={close}
         />
       )}
@@ -267,6 +277,11 @@ const DialogBody = ({ client, id, refresh, action, close }: Omit<ActionProps, 'r
  */
 export const ExtensionDialogAction = ({ client, id, refresh, action }: Omit<ActionProps, 'row'>): ReactNode => {
   const [open, setOpen] = useState(false);
+  // While the action runs the dialog stays open, so its answer shows and it cannot be sent again before that.
+  const [busy, setBusy] = useState(false);
+  const close = (): void => {
+    if (!busy) setOpen(false);
+  };
   return (
     <>
       <Button variant="default" size="xs" title={action.description} onClick={() => setOpen(true)}>
@@ -274,11 +289,13 @@ export const ExtensionDialogAction = ({ client, id, refresh, action }: Omit<Acti
       </Button>
       <Modal
         opened={open}
-        onClose={() => setOpen(false)}
+        onClose={close}
         title={text('ui.extension.dialog', { id, action: action.name })}
         closeButtonProps={{ 'aria-label': text('ui.extension.close') }}
       >
-        {open && <DialogBody client={client} id={id} refresh={refresh} action={action} close={() => setOpen(false)} />}
+        {open && (
+          <DialogBody client={client} id={id} refresh={refresh} action={action} close={close} onBusy={setBusy} />
+        )}
       </Modal>
     </>
   );
