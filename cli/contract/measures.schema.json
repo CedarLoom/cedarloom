@@ -64,6 +64,36 @@
       "minimum": -9007199254740991,
       "maximum": 9007199254740991
     },
+    "addressedRate": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "threads": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "addressed": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "rate": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "threads",
+          "addressed",
+          "rate"
+        ],
+        "additionalProperties": false
+      }
+    },
     "runs": {
       "type": "object",
       "properties": {
@@ -106,6 +136,7 @@
     "medianHours",
     "ownerTouchesPerMerge",
     "reverts",
+    "addressedRate",
     "runs",
     "window"
   ]

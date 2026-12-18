@@ -2810,6 +2810,7 @@ const flow = {
   medianHours: { claimToPr: 1.47, prToOwner: 23.53, ownerToMerge: 6, claimToMerge: 31 },
   ownerTouchesPerMerge: 2,
   heldByReason: { blocked: 1, 'worker cap': 3 },
+  bots: [{ bot: 'review-bot[bot]', threads: 4, rate: 0.75 }],
   days: [
     flowDay('2026-11-26'),
     flowDay('2026-11-27'),
@@ -2859,7 +2860,9 @@ test('the Metrics view shows the flow tiles and charts of a window, and the refu
     '2026-12-03Build0Fix0Follow-up0Conflict0',
   ]);
   await panel.getByRole('img', { name: 'Jobs per day by kind' }).blur();
-  await expect(panel.getByRole('table').locator('tbody tr')).toHaveText([
+  // The review bots, then the days with activity.
+  await expect(panel.getByRole('table').first().locator('tbody tr')).toHaveText(['review-bot[bot]475%']);
+  await expect(panel.getByRole('table').last().locator('tbody tr')).toHaveText([
     '2026-12-02001000',
     '2026-12-01010010',
     '2026-11-30101000',
@@ -3243,7 +3246,7 @@ test('Cost and Metrics ask the server for the chosen repositories and say what t
   // The filter's options, not those of the window's native select, once the view's answer is in.
   const options = page.locator('[role="option"]');
   await expect.poll(() => asked).toContain('/api/metrics?since=7d');
-  await expect(panel.getByRole('table').locator('tbody tr')).toHaveCount(3);
+  await expect(panel.getByRole('table').last().locator('tbody tr')).toHaveCount(3);
   await side.getByLabel('Repositories').click();
   await expect(options).toHaveText(['acme/app', 'acme/site']);
   await page.keyboard.press('Escape');

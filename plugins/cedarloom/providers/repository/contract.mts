@@ -68,6 +68,9 @@ export type ComparedFile = { path: string; previousPath: string | null; status: 
 // An unresolved review thread by its opening comment: comment its id, null where unreadable; bot whether a bot wrote it; author a
 // login (a bot's as <slug>[bot]); path and line where it sits; outdated once the code moved; answeredBy the login of its last reply
 // where that reply carries the agent line, else null.
+// A review comment with its thread (the id of the thread's opening comment); bot whether a bot wrote it; path, line and commit the file,
+// line and commit it was written on, each null where the forge names none.
+export type ReviewComment = Post & { thread: string; bot: boolean; path: string | null; line: number | null; commit: string | null };
 export type Thread = { id: string; comment: string | null; bot: boolean; author: string | null; path: string; line: number | null; outdated: boolean; url: string; body: string; answeredBy: string | null };
 
 // A CI run: its workflow (pipeline) by name, file path and id; what started it (push, pull_request, schedule, ...); its status (queued,
@@ -228,10 +231,10 @@ export type RepositoryProvider = RepositoryLinks & {
   reviewersAt(repo: string, n: number, head: string): string[];
   requestReviewers(repo: string, n: number, who: { users: string[]; teams: string[] }): void;
   // Its reviews, each with its state (APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED, PENDING) and at when it was submitted, and its
-  // review comments, each with its thread: the id of the thread's opening comment, as Thread names it; cached: by a conditional
-  // request, which a 304 answer, uncounted by GitHub, serves.
+  // review comments, each with its thread: the id of the thread's opening comment, as Thread names it (ReviewComment); cached: by a
+  // conditional request, which a 304 answer, uncounted by GitHub, serves.
   reviews(repo: string, n: number, cached: boolean): (Post & { state: string })[];
-  reviewComments(repo: string, n: number, cached: boolean): (Post & { thread: string })[];
+  reviewComments(repo: string, n: number, cached: boolean): ReviewComment[];
   // Its unresolved review threads, each by its opening comment; a reply in a comment's thread, returning the reply's link; and a
   // thread's resolve. repo null: the current folder's repository.
   unresolvedThreads(repo: string | null, n: number | string): Thread[];

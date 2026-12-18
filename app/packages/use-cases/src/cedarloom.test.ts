@@ -1033,6 +1033,7 @@ const quiet = {
   medianHours: { claimToPr: 0, prToOwner: 0, ownerToMerge: 0, claimToMerge: 0 },
   ownerTouchesPerMerge: 0,
   reverts: 0,
+  addressedRate: {},
   runs: { tasks: 0, jobs: 0, tokensUnread: 0, withOwner: 0 },
 };
 const merging = {
@@ -1044,6 +1045,7 @@ const merging = {
   medianHours: { claimToPr: 1.47, prToOwner: 23.53, ownerToMerge: 6, claimToMerge: 31 },
   ownerTouchesPerMerge: 2,
   reverts: 1,
+  addressedRate: { 'review-bot[bot]': { threads: 4, addressed: 3, rate: 0.75 } },
   runs: { tasks: 1, jobs: 1, tokensUnread: 0, withOwner: 1 },
 };
 // The window's bounds, each UTC midnight it touches between them.

@@ -550,6 +550,9 @@
           "freshness": ["Aktualität"],
           "size": ["Größe"],
           "head": ["Head"],
+          "bot": ["Review-Bot"],
+          "threads": ["Threads"],
+          "addressed": ["Umgesetzt"],
           "other": [["column"]]
         }
       ]
@@ -1074,6 +1077,7 @@
           "reverts": ["Revert-Quote je Tag"],
           "reverts_weekly": ["Revert-Quote je Woche"],
           "days": ["Tage mit Aktivität"],
+          "bots": ["Review-Bot-Threads, die ein späterer Commit umsetzte"],
           "other": [["section"]]
         }
       ]

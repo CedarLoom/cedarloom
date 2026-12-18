@@ -17,6 +17,7 @@
   },
   "ownerTouchesPerMerge": 2,
   "reverts": 0,
+  "addressedRate": { "review-bot[bot]": { "threads": 4, "addressed": 3, "rate": 0.75 } },
   "revertRate": 0,
   "runs": {
     "tasks": 2,

@@ -154,7 +154,7 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
     ['commitVerifications', ['o/r', 133], ['true', 'true']],
     ['requestedReviewers', ['o/r', 133], { users: ['user1'], teams: [] }],
     ['reviews', ['o/r', 133, false], [{ author: 'root', association: 'NONE', body: '', at: '2016-06-09T01:45:21.720Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133', state: 'APPROVED' }]],
-    ['reviewComments', ['o/r', 133, false], [{ author: 'root', association: 'NONE', body: 'diff comment', at: '2018-03-04T09:17:22.520Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133#note_1128', thread: '1128' }]],
+    ['reviewComments', ['o/r', 133, false], [{ author: 'root', association: 'NONE', body: 'diff comment', at: '2018-03-04T09:17:22.520Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133#note_1128', thread: '1128', bot: false, path: 'package.json', line: 27, commit: '4803c71e6b1833ca72b8b26ef2ecd5adc8a38031' }]],
     ['runHeadRepository', ['o/r', 287], 'o/r'],
     ['activeWorkflows', ['o/r'], [1]],
     ['runJobs', ['o/r', 287], [

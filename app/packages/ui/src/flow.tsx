@@ -230,12 +230,26 @@ const Charts = ({ days: all, since }: { days: readonly Day[]; since: MeasureWind
   );
 };
 
-// The tiles of the window, its waits breakdown when present, its charts, and a table of each day with a count, newest first.
+// Each review bot with threads on the window's merged changes: how many, and the share a later commit of the pull request addressed.
+const BotThreads = ({ bots }: Pick<Flow, 'bots'>): ReactNode => (
+  <Section title={text('ui.flow.section', { section: 'bots' })}>
+    <Listing
+      columns={['bot', 'threads', 'addressed']}
+      numbers={['threads', 'addressed']}
+      empty={text('ui.empty')}
+      rows={bots.map(({ bot, threads, rate }) => [bot, bot, numberText(threads), percentText(rate)])}
+    />
+  </Section>
+);
+
+// The tiles of the window, its waits breakdown when present, its charts, its review bots, and a table of each day with a count, newest
+// first.
 const Measured = ({ flow, since }: { flow: Flow; since: MeasureWindow }): ReactNode => (
   <Stack gap="xl">
     <FlowTiles medianHours={flow.medianHours} ownerTouchesPerMerge={flow.ownerTouchesPerMerge} days={flow.days} />
     {flow.waits !== undefined && <Waits waits={flow.waits} since={since} />}
     <Charts days={flow.days} since={since} />
+    <BotThreads bots={flow.bots} />
     <Section title={text('ui.flow.section', { section: 'days' })}>
       <Listing
         columns={['day', 'opened', 'merged', ...JOB_KINDS.map((kind) => KINDS[kind].column)]}

@@ -754,6 +754,9 @@ function validateTaskIndexEvent(v: unknown): TaskIndexEvent {
     if (v['mergeCommit'] !== undefined && v['mergeCommit'] !== null && !isNonEmptyString(v['mergeCommit'])) {
       throw new Error('taskEvent.mergeCommit must be a non-empty string or null');
     }
+    if (v['bots'] !== undefined && (!Array.isArray(v['bots']) || !v['bots'].every((b) => isObject(b) && isNonEmptyString(b['bot']) && typeof b['addressed'] === 'boolean'))) {
+      throw new Error('taskEvent.bots must be an array of { bot, addressed }');
+    }
     return v as TaskIndexEvent;
   }
   if (kind === 'reverted') {

@@ -3891,6 +3891,19 @@
             "propertyNames": { "type": "string" },
             "additionalProperties": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
           },
+          "bots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "bot": { "type": "string" },
+                "threads": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "rate": { "type": "number" }
+              },
+              "required": ["bot", "threads", "rate"],
+              "additionalProperties": false
+            }
+          },
           "days": {
             "type": "array",
             "items": {
@@ -4012,7 +4025,7 @@
             }
           }
         },
-        "required": ["medianHours", "ownerTouchesPerMerge", "heldByReason", "days", "repos"],
+        "required": ["medianHours", "ownerTouchesPerMerge", "heldByReason", "bots", "days", "repos"],
         "additionalProperties": false
       },
       "RubricScoresInput": {
@@ -10459,6 +10472,19 @@
             "propertyNames": { "type": "string" },
             "additionalProperties": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
           },
+          "bots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "bot": { "type": "string" },
+                "threads": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "rate": { "type": "number" }
+              },
+              "required": ["bot", "threads", "rate"],
+              "additionalProperties": false
+            }
+          },
           "days": {
             "type": "array",
             "items": {
@@ -10580,7 +10606,7 @@
             }
           }
         },
-        "required": ["medianHours", "ownerTouchesPerMerge", "heldByReason", "days", "repos"],
+        "required": ["medianHours", "ownerTouchesPerMerge", "heldByReason", "bots", "days", "repos"],
         "additionalProperties": false
       },
       "RubricScores": {
