@@ -518,6 +518,10 @@ test('config: default triggers: ready and shape come from the default layer, off
   ]) assert.equal(resolved(user, project).flow.triggers.ready.enabled, enabled, JSON.stringify({ user, project }));
   const on = resolved(ready(true));
   assert.deepEqual([on.sources['flow.triggers.ready'], on.flow.triggers.shape.enabled], ['user', false]);
+  // Comment keys (//) are no trigger and no field, at any depth.
+  const commented = resolved({ flow: { triggers: { '// why': 'labels start work', ready: { '// note': 'on here', enabled: true } } } }).flow.triggers;
+  assert.deepEqual(Object.keys(commented), ['ready', 'shape']);
+  assert.deepEqual(commented.ready, { enabled: true, trigger: 'issue.labeled', filter: { labels: ['cl:ready-for-agent'] }, template: 'builtin/default' });
   assert.throws(() => resolved(undefined, ready(true)), /cedarloom\.json: flow\.triggers\.ready\.enabled: a project config may only switch a trigger off/);
   // Their label and template follow labels and flow.defaultTemplate; a layer sets only their switch and activeHours.
   const renamed = resolved({ labels: { ready: 'go', shape: 'plan it' }, flow: { defaultTemplate: 'builtin/deliver', triggers: { ready: { activeHours: '22:00-06:00' } } } }).flow.triggers;

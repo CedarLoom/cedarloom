@@ -61,6 +61,8 @@ const RANGE = { runs: [1, 100], minutes: [1, 10_080] } as const;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isWhole = (v: unknown, [min, max]: readonly [number, number]) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
+// A trigger map without its comment keys (`//`) at any depth, as every config section takes them.
+const bare = (o: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith('//')).map(([k, v]) => [k, isObject(v) ? bare(v) : v]));
 const unknownKeys = (value: Record<string, unknown>, path: string, allowed: readonly string[]) =>
   Object.keys(value).filter((k) => !allowed.includes(k)).map((k) => `${path}.${JSON.stringify(k)}: unknown key, expected one of ${allowed.join(', ')}`);
 
@@ -181,7 +183,7 @@ export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, overr
   if (override === undefined) return { triggers, errors: [] };
   if (!isObject(override)) return { triggers, errors: [`${path}: must be an object`] };
   const errors: string[] = [];
-  for (const [name, entry] of Object.entries(override)) {
+  for (const [name, entry] of Object.entries(bare(override))) {
     if (!TRIGGER_NAME.test(name)) { errors.push(`${path}.${JSON.stringify(name)}: a trigger name is 2 to 64 lowercase letters, digits and -, from a letter to a letter or digit`); continue; }
     const at = `${path}.${name}`;
     if (!isObject(entry)) { errors.push(`${at}: must be an object`); continue; }

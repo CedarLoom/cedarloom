@@ -317,7 +317,7 @@ export function pollShape(repo: string, clone: () => string, base: string, cfg: 
       if (!(cfg.providers.issues === 'github' && poll.appBot === undefined && authorLogin(item.author).endsWith('[bot]'))) note(poll, at, `no shape run: ${bodyToOwner(repo, n, item, label, false)}`);
       continue;
     }
-    const branch = `shape/${n}`;
+    const branch = shapeBranch(n);
     const runId = startFlowRun({ repo, clone: clone(), base, branch, issue: n, body: item.body, risk: issueRisk(item.body), labels: has, taskKeys: [key(repo, n)], template, sandbox: poll.cfg.sandbox }, { ended: flowEnded });
     const run = reduceRun(runId, readJournal(runId).events);
     if (run.status === 'ended') { note(poll, at, `no shape run: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`); continue; }
@@ -327,6 +327,9 @@ export function pollShape(repo: string, clone: () => string, base: string, cfg: 
     note(poll, at, `flow run ${runId} of ${template} started on ${branch}${claim}`);
   }
 }
+// The branch a shape run records, which it never pushes: a ready issue's branch starts with feat/ or fix/ (ready.mts branchOf), so it names
+// the run's start (flowEnded).
+const shapeBranch = (n: number) => `shape/${n}`;
 // The issues of repo a build worker of jobs.json or an open flow run holds, also one whose claim was not labelled: not read again.
 const takenIn = (repo: string, poll: Poll) => new Set([...poll.jobs.filter((j) => j.ready !== undefined && !j.handled && j.repo.toLowerCase() === repo.toLowerCase()).map((j) => j.issue), ...openFlowRuns().filter((r) => r.repo?.toLowerCase() === repo.toLowerCase()).map((r) => r.issue)]);
 // Who last added label to an issue, from the timeline, read again only once the issue changed.
@@ -428,14 +431,14 @@ function pullState(ref: string): 'merged' | 'open' | 'closed' | { unread: string
   } catch (e) { return { unread: String((e as { stderr?: unknown }).stderr || (e as Error).message).trim().split('\n')[0] ?? '' }; }
 }
 // The issue of a flow run, once the run ends (flow-runner.mts), as settle leaves a build worker's: it loses cl:session and the label that
-// started the run, the shape label for a run of builtin/shape (the shape trigger's template) and else the ready label, and goes to the
+// started the run, the shape label for a shape run (its branch shape/<n>, whatever its template) and else the ready label, and goes to the
 // owner unless the run ended done, merged or with proposals only. The comment names the run, whose journal says why: a reason can hold
 // this machine's paths.
 export function flowEnded(state: RunState) {
   const { repo, issue } = state;
   if (repo === null || issue === null) return;
   const { session, ready, shape } = labelsOf(repo);
-  const label = state.template === 'builtin/shape' ? shape : ready;
+  const label = state.branch === shapeBranch(issue) ? shape : ready;
   try {
     dropLabel(repo, issue, session);
     dropLabel(repo, issue, label);
