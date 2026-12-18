@@ -1,0 +1,6 @@
+{
+  "name": "nightly",
+  "scope": "user",
+  "enabled": true,
+  "effective": true
+}

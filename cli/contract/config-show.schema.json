@@ -378,69 +378,6 @@
             "agent",
             "model"
           ]
-        },
-        "schedules": {
-          "type": "object",
-          "properties": {
-            "enabled": {
-              "type": "boolean"
-            },
-            "runs": {
-              "type": "object",
-              "propertyNames": {
-                "type": "string"
-              },
-              "additionalProperties": {
-                "type": "object",
-                "properties": {
-                  "enabled": {
-                    "type": "boolean"
-                  },
-                  "time": {
-                    "type": "object",
-                    "properties": {
-                      "on": {
-                        "type": "boolean"
-                      },
-                      "at": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "on",
-                      "at"
-                    ]
-                  },
-                  "merges": {
-                    "type": "object",
-                    "properties": {
-                      "on": {
-                        "type": "boolean"
-                      },
-                      "count": {
-                        "type": "integer",
-                        "minimum": -9007199254740991,
-                        "maximum": 9007199254740991
-                      }
-                    },
-                    "required": [
-                      "on",
-                      "count"
-                    ]
-                  }
-                },
-                "required": [
-                  "enabled",
-                  "time",
-                  "merges"
-                ]
-              }
-            }
-          },
-          "required": [
-            "enabled",
-            "runs"
-          ]
         }
       },
       "required": [
@@ -449,8 +386,7 @@
         "agents",
         "grades",
         "models",
-        "verifier",
-        "schedules"
+        "verifier"
       ]
     },
     {

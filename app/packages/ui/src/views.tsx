@@ -15,6 +15,7 @@ import {
   useParams,
   useSearch,
 } from '@tanstack/react-router';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Bug,
   ChartColumn,
@@ -44,7 +45,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { type Api, api } from './api.ts';
+import { type Api, api, staleCsrf } from './api.ts';
 import { useAttentionCount } from './attention.tsx';
 import { CliCompatBanner } from './cli-compat.tsx';
 import type { PaletteCommand } from './command-palette.ts';
@@ -216,9 +217,22 @@ const useWatched = (): WatchedRepos => {
 // The session, the client that reaches the server with its CSRF value once it opens, and the watched repositories and
 // their names.
 const useSession = (session: Session) => {
-  const opened = useAnswer(['session'], session);
+  const queries = useQueryClient();
+  // Set once the server refused the CSRF value: from then on the session is read again for the cookie, while the views
+  // keep their state and the refused write can be sent again.
+  const renewing = useRef(false);
+  const opened = useAnswer(['session'], () => (renewing.current ? api().GET('/api/session') : session()));
   const csrf = dataOf(opened.answered)?.csrf;
-  const client = useMemo(() => (csrf === undefined ? null : api({ 'x-cedarloom-csrf': csrf })), [csrf]);
+  const renew = useCallback(() => {
+    renewing.current = true;
+    void queries.invalidateQueries({ queryKey: ['session'] });
+  }, [queries]);
+  const client = useMemo(() => {
+    if (csrf === undefined) return null;
+    const made = api({ 'x-cedarloom-csrf': csrf });
+    made.use(staleCsrf(renew));
+    return made;
+  }, [csrf, renew]);
   const watched = useWatchedRepos(client);
   return { opened, client, watched, repos: dataOf(watched.answered)?.repos.map(({ repo }) => repo) ?? [] };
 };

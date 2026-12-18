@@ -4,18 +4,76 @@
   "title": "cedarloom triggers test --json",
   "type": "object",
   "properties": {
-    "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
-    "repo": { "type": ["string", "null"] },
-    "dryRun": { "const": true },
-    "wouldRun": { "type": "boolean" },
-    "reasons": { "type": "array", "items": { "type": "string" } },
-    "readyChecks": { "type": "integer", "minimum": 0 },
-    "trigger": { "type": "string", "enum": ["issue.labeled", "pr.merged", "schedule"] },
-    "template": { "type": "string" },
-    "step": { "type": ["string", "null"] },
-    "cursor": { "type": ["string", "null"] },
-    "supported": { "type": "boolean" },
-    "enabled": { "type": "boolean" }
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+    },
+    "repo": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "dryRun": {
+      "type": "boolean",
+      "const": true
+    },
+    "wouldRun": {
+      "type": "boolean"
+    },
+    "reasons": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "readyChecks": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "trigger": {
+      "type": "string",
+      "enum": [
+        "issue.labeled",
+        "pr.merged",
+        "schedule"
+      ]
+    },
+    "template": {
+      "type": "string"
+    },
+    "step": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "cursor": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "supported": {
+      "type": "boolean"
+    },
+    "enabled": {
+      "type": "boolean"
+    }
   },
-  "required": ["name", "repo", "dryRun", "wouldRun", "reasons", "readyChecks", "trigger", "template", "step", "cursor", "supported", "enabled"]
+  "required": [
+    "name",
+    "repo",
+    "dryRun",
+    "wouldRun",
+    "reasons",
+    "readyChecks",
+    "trigger",
+    "template",
+    "step",
+    "cursor",
+    "supported",
+    "enabled"
+  ]
 }

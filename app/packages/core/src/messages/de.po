@@ -149,7 +149,7 @@ msgstr "Keine gültige Sitzung. Öffnen Sie den Link, den cedarloom-app ausgegeb
 
 #. js-lingui-explicit-id
 msgid "session.csrf"
-msgstr "Der Anfrage fehlt ihre Sitzungsprüfung. Laden Sie die Seite neu."
+msgstr "Die Sitzungsprüfung der Anfrage passte nicht. Versuchen Sie es erneut."
 
 #. js-lingui-explicit-id
 msgid "server.port-in-use"
@@ -386,4 +386,12 @@ msgstr "{problems, plural, =0 {Keine Probleme} one {# Problem} other {# Probleme
 #. js-lingui-explicit-id
 msgid "attention.clear"
 msgstr "Alles in Ordnung"
+
+#. js-lingui-explicit-id
+msgid "trigger.unknown"
+msgstr "Kein Flow-Auslöser mit dem Namen {name} ist konfiguriert."
+
+#. js-lingui-explicit-id
+msgid "trigger.refused"
+msgstr "cedarloom triggers wurde für {name} nicht ausgeführt: {reason}"
 

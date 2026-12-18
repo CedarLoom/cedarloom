@@ -4,13 +4,42 @@
   "title": "cedarloom triggers run --json",
   "type": "object",
   "properties": {
-    "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
-    "repo": { "type": "string" },
-    "started": { "type": "boolean" },
-    "runId": { "type": "string" },
-    "template": { "type": "string" },
-    "step": { "type": ["string", "null"] },
-    "cursor": { "type": ["string", "null"] }
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+    },
+    "repo": {
+      "type": "string"
+    },
+    "started": {
+      "type": "boolean"
+    },
+    "runId": {
+      "type": "string"
+    },
+    "template": {
+      "type": "string"
+    },
+    "step": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "cursor": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
   },
-  "required": ["name", "repo", "started", "runId", "template", "step", "cursor"]
+  "required": [
+    "name",
+    "repo",
+    "started",
+    "runId",
+    "template",
+    "step",
+    "cursor"
+  ]
 }

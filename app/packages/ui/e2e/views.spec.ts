@@ -3574,11 +3574,6 @@ const agents = {
     },
   ],
   verifier: { agent: 'codex', model: 'gpt-6', effort: 'xhigh' },
-  schedulesEnabled: true,
-  automations: [
-    { run: 'maintain', enabled: true, on: true, timeOn: true, time: 'Mon 04:00', merges: null },
-    { run: 'backlog', enabled: false, on: false, timeOn: false, time: 'Thu 04:00', merges: 40 },
-  ],
 };
 
 const agentsAfterRole = {
@@ -3598,22 +3593,13 @@ const agentsAfterRole = {
   ],
 };
 
-const agentsAfterSchedule = {
-  ...agentsAfterRole,
-  automations: [
-    { run: 'maintain', enabled: false, on: false, timeOn: true, time: '2w Wed 06:30', merges: null },
-    agents.automations[1],
-  ],
-};
-
-test('the view of agents edits model roles and scheduled runs in the picked config layer', async ({ page }) => {
+test('the view of agents edits model roles in the picked config layer', async ({ page }) => {
   const sent: [string, unknown][] = [];
   await changesWith(
     page,
     {
       'GET /api/agents': () => [200, agents],
       'POST /api/agents/role': () => [200, agentsAfterRole],
-      'POST /api/agents/schedule': () => [200, agentsAfterSchedule],
     },
     '/agents',
   );
@@ -3630,13 +3616,6 @@ test('the view of agents edits model roles and scheduled runs in the picked conf
   await light.getByRole('button', { name: 'Move up 2' }).click();
   await light.getByRole('button', { name: 'Save' }).click();
   await expect(light.getByRole('status')).toHaveText('Saved light in the local config.');
-
-  const maintain = page.getByRole('group', { name: 'maintain' });
-  await maintain.getByRole('switch', { name: 'Enabled' }).click();
-  await maintain.getByLabel('Day').selectOption('2w Wed');
-  await maintain.getByLabel('Time').fill('06:30');
-  await maintain.getByRole('button', { name: 'Save' }).click();
-  await expect(maintain.getByRole('status')).toHaveText('Saved maintain in the local config.');
   expect(sent).toEqual([
     [
       '/api/agents/role',
@@ -3650,7 +3629,6 @@ test('the view of agents edits model roles and scheduled runs in the picked conf
         ],
       },
     ],
-    ['/api/agents/schedule', { run: 'maintain', scope: 'local', enabled: false, at: '2w Wed 06:30' }],
   ]);
 });
 
@@ -4584,6 +4562,43 @@ test('cli restart: an update to another version restarts the app, keeps the bann
   restarted = true;
   await expect.poll(() => exchanged, { timeout: 10_000 }).toEqual([{ token }]);
   await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('cli restart: a tab whose CSRF value the restarted app refuses reads it again and keeps its state, so the next try works', async ({
+  page,
+}) => {
+  // The app that followed holds `renewed`: the cookie both tabs share is its own, while this tab still sends `csrf`.
+  let restarted = false;
+  const sent: (string | undefined)[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/api/cli/update'))
+      sent.push(request.headers()['x-cedarloom-csrf']);
+  });
+  await changesWith(
+    page,
+    {
+      'GET /api/session': () => [200, { csrf: restarted ? 'renewed' : 'csrf' }],
+      'GET /api/cli/compat': () => [200, compatAnswer('mismatch', '0.13.0')],
+      'POST /api/cli/update': () =>
+        sent.at(-1) === 'renewed'
+          ? [200, { output: 'updated to 0.13.0\n', restart: null }]
+          : [403, { code: 'session.csrf', params: {} }],
+      'GET /api/tasks': () => [200, { tasks: [] }],
+    },
+    '/tasks',
+  );
+  restarted = true;
+  const banner = page.getByRole('alert').first();
+  // A mark on the banner's element: a reload, or views that unmount while the session is read again, drop it.
+  await banner.evaluate((element) => element.setAttribute('data-kept', ''));
+  const renewed = page.waitForResponse((response) => response.url().endsWith('/api/session'));
+  await banner.getByRole('button', { name: 'Update CedarLoom' }).click();
+  await renewed;
+  await banner.getByRole('button', { name: 'Update CedarLoom' }).click();
+  await expect(banner).toContainText('updated to 0.13.0');
+  // The second try sent the new value, so the client was built again before it.
+  expect(sent).toEqual(['csrf', 'renewed']);
+  await expect(banner).toHaveAttribute('data-kept', '');
 });
 
 test('cli restart: an app that cannot restart itself says where it runs from and the step', async ({ page }) => {

@@ -1,13 +1,18 @@
-// Fails a change to the CLI's JSON contract without its version bump (cli/README.md#json-contract). A schema in cli/contract/ changed,
-// added or removed since the merge base with <base> needs contract.json one step up: the minor, or the major with the minor at 0; a
-// removed schema, or a changed one that does more than add fields and required names or change an annotation, needs the major.
-// contract.json changes only with a schema, unless the merge base itself changed schemas without the required bump (then its first
-// parent sets the baseline for the catch-up). The working tree counts, uncommitted files included.
-// Usage: node .github/scripts/contract-bump.mjs <base>
+// The CLI's JSON contract version (cli/README.md#json-contract) follows from its schemas. A pull request changes schemas only: the
+// release pull request derives contract.json from the changes since the last release tag, so pull requests in parallel never meet on
+// the version. A schema removed, or changed beyond new fields and annotations, raises the major; any other change of cli/contract/
+// the minor.
+// Usage: node .github/scripts/contract-bump.mjs <base> [--title=<title>]
+//          fails where contract.json differs from the merge base with <base> other than as the release derives it and, with the pull
+//          request's title, where a schema breaks without the title marked breaking (`feat!:`: the squash commit is the title alone), or
+//          where the release pull request holds another version than the derived one. The working tree counts, uncommitted files included.
+//        node .github/scripts/contract-bump.mjs --derive [--write]
+//          prints (with --write, writes) the version the schemas at HEAD take from the last v<x.y.z> tag before it.
 import { spawnSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { isMain } from './main.mjs';
 
 const FOLDER = 'cli/contract';
@@ -27,7 +32,7 @@ const MAPS = new Set(['$defs', 'patternProperties']);
  * @param {unknown} after
  * @returns {boolean}
  */
-export function onlyAdds(before, after) {
+function onlyAdds(before, after) {
   if (Array.isArray(before) || Array.isArray(after)) {
     return Array.isArray(before) && Array.isArray(after) && before.length === after.length && before.every((b, i) => onlyAdds(b, after[i]));
   }
@@ -48,45 +53,58 @@ export function onlyAdds(before, after) {
 }
 
 /**
- * @param {{ schemas: Map<string, string> }} before
- * @param {{ schemas: Map<string, string> }} after
+ * The change from the schemas before to those after, each schema file's text by name: the schemas it breaks (removed, or changed
+ * beyond new fields), the schemas it changes or adds, and the step it takes, major, minor or none.
+ * @param {Map<string, string>} before
+ * @param {Map<string, string>} after
  */
-function changedSchemas(before, after) {
-  const names = [...new Set([...before.schemas.keys(), ...after.schemas.keys()])].sort();
-  return names.filter((n) => before.schemas.get(n) !== after.schemas.get(n));
+function changeOf(before, after) {
+  const names = [...new Set([...before.keys(), ...after.keys()])].sort();
+  const changed = names.filter((n) => before.get(n) !== after.get(n));
+  const broken = changed.filter((n) => !after.has(n) || (before.has(n) && !onlyAdds(JSON.parse(before.get(n)), JSON.parse(after.get(n)))));
+  return { changed, broken, step: broken.length ? 'major' : changed.length ? 'minor' : 'none' };
 }
 
 /**
- * The errors of a change from before to after, each `{ version, schemas }`: the contract version (null before the contract existed)
- * and each schema file's text by name.
- * @param {{ version: { major: number, minor: number } | null, schemas: Map<string, string> }} before
- * @param {{ version: { major: number, minor: number }, schemas: Map<string, string> }} after
+ * The version the schemas after take from a release at version with the schemas before.
+ * @param {{ major: number, minor: number }} version
+ * @param {Map<string, string>} before
+ * @param {Map<string, string>} after
  */
-export function bumpErrors(before, after) {
-  if (before.version === null) return [];
-  const changed = changedSchemas(before, after);
-  const removed = changed.filter((n) => !after.schemas.has(n));
-  const broken = changed.filter((n) => before.schemas.has(n) && after.schemas.has(n) && !onlyAdds(JSON.parse(before.schemas.get(n)), JSON.parse(after.schemas.get(n))));
-  const [was, is] = [before.version, after.version];
+export function derive(version, before, after) {
+  const { step } = changeOf(before, after);
+  return step === 'major' ? { major: version.major + 1, minor: 0 } : step === 'minor' ? { major: version.major, minor: version.minor + 1 } : version;
+}
+
+// A title marked breaking, as Conventional Commits and release-please read it: `!` before its colon.
+const markedBreaking = (title) => /^\w+(\([^)]*\))?!:/.test(title);
+// The release pull request's title (release-please-config.json pull-request-title-pattern).
+const RELEASE_TITLE = /^chore\(main\): release cedarloom v/;
+
+/**
+ * The errors of a pull request from base to head, each `{ version, schemas }`: the contract version and each schema file's text by
+ * name. release: the version the release derives at head (derive), null where no release tag precedes it. title: the pull request's,
+ * null where unknown, which leaves the breaking mark and the release pull request's version unchecked.
+ * @param {{ version: { major: number, minor: number }, schemas: Map<string, string> }} base
+ * @param {{ version: { major: number, minor: number }, schemas: Map<string, string> }} head
+ * @param {{ major: number, minor: number } | null} release
+ * @param {string | null} title
+ */
+export function contractErrors(base, head, release, title) {
   const shown = (v) => `${v.major}.${v.minor}`;
-  const major = is.major === was.major + 1 && is.minor === 0;
-  const minor = is.major === was.major && is.minor === was.minor + 1;
-  if (!changed.length) return is.major === was.major && is.minor === was.minor ? [] : [`${FOLDER}/${VERSION} moves from ${shown(was)} to ${shown(is)} with no schema changed: keep ${shown(was)}`];
-  if (removed.length && !major) return [`${FOLDER}: ${removed.join(', ')} removed: a removed document raises the major, to ${was.major + 1}.0 (now ${shown(is)})`];
-  if (broken.length && !major) return [`${FOLDER}: ${broken.join(', ')} changed more than new fields: a field removed, renamed or retyped, an enum or a constraint changed raises the major, to ${was.major + 1}.0 (now ${shown(is)})`];
-  if (major || minor) return [];
-  return [`${FOLDER}: ${changed.join(', ')} changed: raise ${VERSION} one step from ${shown(was)}, to ${was.major}.${was.minor + 1} for a new document or field, to ${was.major + 1}.0 for a break (now ${shown(is)})`];
-}
-
-/**
- * Returns parent when base itself changed schemas without the required bump (for example, two concurrent bumps from the same version
- * merged without a conflict), so the catch-up bump is checked against parent on both the fix pull request and main.
- * @param {{ version: { major: number, minor: number } | null, schemas: Map<string, string> }} base
- * @param {{ version: { major: number, minor: number } | null, schemas: Map<string, string> } | null} parent
- */
-export function effectiveBefore(base, parent) {
-  if (!parent || parent.version === null || base.version === null) return base;
-  return changedSchemas(parent, base).length && bumpErrors(parent, base).length ? parent : base;
+  const same = (a, b) => a.major === b.major && a.minor === b.minor;
+  const errors = [];
+  if (!same(base.version, head.version) && !(release && same(head.version, release))) {
+    errors.push(`${FOLDER}/${VERSION} changes only in the release pull request, which derives it from the schemas: keep ${shown(base.version)} (now ${shown(head.version)})`);
+  }
+  if (title !== null && RELEASE_TITLE.test(title) && release && !same(head.version, release)) {
+    errors.push(`${FOLDER}/${VERSION}: the release pull request takes ${shown(release)}, the version its schemas derive from the last release (now ${shown(head.version)})`);
+  }
+  const { broken } = changeOf(base.schemas, head.schemas);
+  if (broken.length && title !== null && !markedBreaking(title)) {
+    errors.push(`${FOLDER}: ${broken.join(', ')} removed, or changed beyond new fields: the release raises the major, so mark the title breaking, as in feat!:`);
+  }
+  return errors;
 }
 
 function git(root, ...args) {
@@ -95,33 +113,33 @@ function git(root, ...args) {
   return r.stdout;
 }
 
-function schemas(names, read) {
-  return new Map(names.filter((n) => n.endsWith('.schema.json')).map((n) => [n, read(n)]));
-}
-
-function snapshotAt(root, ref) {
-  // Empty where the commit has no contract yet.
-  const listed = git(root, 'ls-tree', '-z', '--name-only', ref, '--', `${FOLDER}/`).split('\0').filter(Boolean).map((p) => p.slice(FOLDER.length + 1));
-  const shown = (name) => git(root, 'show', `${ref}:${FOLDER}/${name}`);
-  return { version: listed.includes(VERSION) ? JSON.parse(shown(VERSION)) : null, schemas: schemas(listed, shown) };
-}
-
 if (isMain(import.meta.url)) {
-  const base = process.argv[2];
-  if (process.argv.length !== 3 || !base || base.startsWith('-')) {
-    console.error('usage: node .github/scripts/contract-bump.mjs <base>');
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { derive: { type: 'boolean' }, write: { type: 'boolean' }, title: { type: 'string' } } });
+  const [base] = positionals;
+  if (values.derive ? positionals.length || values.title !== undefined : positionals.length !== 1 || !base || base.startsWith('-') || values.write) {
+    console.error('usage: node .github/scripts/contract-bump.mjs <base> [--title=<title>] | --derive [--write]');
     process.exit(2);
   }
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-  const at = git(root, 'merge-base', base, 'HEAD').trim();
-  const parent = spawnSync('git', ['rev-parse', '--verify', '-q', `${at}^1`], { cwd: root, encoding: 'utf8' });
-  const before = effectiveBefore(snapshotAt(root, at), parent.status === 0 ? snapshotAt(root, parent.stdout.trim()) : null);
-  const here = readdirSync(join(root, FOLDER));
-  const errors = bumpErrors(
-    before,
-    { version: JSON.parse(readFileSync(join(root, FOLDER, VERSION), 'utf8')), schemas: schemas(here, (n) => readFileSync(join(root, FOLDER, n), 'utf8')) },
-  );
-  for (const e of errors) console.log(`::error::${e}`);
-  if (errors.length) process.exit(1);
-  console.log(`contract: ${FOLDER} and ${VERSION} agree with ${base}`);
+  const at = (commit) => {
+    const listed = git(root, 'ls-tree', '-z', '--name-only', commit, '--', `${FOLDER}/`).split('\0').filter(Boolean).map((p) => p.slice(FOLDER.length + 1));
+    const shown = (name) => git(root, 'show', `${commit}:${FOLDER}/${name}`);
+    return { version: listed.includes(VERSION) ? JSON.parse(shown(VERSION)) : null, schemas: new Map(listed.filter((n) => n.endsWith('.schema.json')).map((n) => [n, shown(n)])) };
+  };
+  const here = { version: JSON.parse(readFileSync(join(root, FOLDER, VERSION), 'utf8')), schemas: new Map(readdirSync(join(root, FOLDER)).filter((n) => n.endsWith('.schema.json')).map((n) => [n, readFileSync(join(root, FOLDER, n), 'utf8')])) };
+  // The last release before HEAD with a contract, null without one.
+  const tag = spawnSync('git', ['describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
+  const released = tag ? at(tag) : null;
+  const release = released?.version ? derive(released.version, released.schemas, here.schemas) : null;
+  if (values.derive) {
+    const version = release ?? here.version;
+    if (values.write) writeFileSync(join(root, FOLDER, VERSION), `${JSON.stringify(version, null, 2)}\n`);
+    console.log(`${version.major}.${version.minor}`);
+  } else {
+    const was = at(git(root, 'merge-base', base, 'HEAD').trim());
+    const errors = was.version === null ? [] : contractErrors({ version: was.version, schemas: was.schemas }, here, release, values.title ?? null);
+    for (const e of errors) console.log(`::error::${e}`);
+    if (errors.length) process.exit(1);
+    console.log(`contract: ${FOLDER} and ${VERSION} agree with ${base}${values.title === undefined ? '' : ' and the pull request title'}`);
+  }
 }

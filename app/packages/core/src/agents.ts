@@ -15,51 +15,10 @@ type ModelRoleName = z.infer<typeof ModelRoleName>;
 // Roles allowed in a repository's project config (cedarloom.json).
 const PROJECT_MODEL_ROLES: ReadonlySet<ModelRoleName> = new Set(['build', 'light', 'review']);
 
-/** Days of the week, as `schedules.runs.<run>.time.at` names them. */
-export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
-
-/** Day choices for `schedules.runs.<run>.time.at`: weekly, every two weeks and days 1st to 28th of the month. */
-export const MONTHLY_DAYS: readonly string[] = [
-  '1st',
-  '2nd',
-  '3rd',
-  '4th',
-  '5th',
-  '6th',
-  '7th',
-  '8th',
-  '9th',
-  '10th',
-  '11th',
-  '12th',
-  '13th',
-  '14th',
-  '15th',
-  '16th',
-  '17th',
-  '18th',
-  '19th',
-  '20th',
-  '21st',
-  '22nd',
-  '23rd',
-  '24th',
-  '25th',
-  '26th',
-  '27th',
-  '28th',
-];
-export const BIWEEKLY_DAYS: readonly string[] = WEEKDAYS.map((day) => `2w ${day}`);
-
-// Matches `schedules.runs.<run>.time.at` from cedarloom's config schema.
-const SCHEDULE_AT =
-  /^(?:(2w )?(Mon|Tue|Wed|Thu|Fri|Sat|Sun)|(1st|2nd|3rd|[4-9]th|1\dth|20th|21st|22nd|23rd|2[4-8]th)) ([01]\d|2[0-3]):([0-5]\d)$/;
-
 // Identifiers that reach `cedarloom config set`: non-empty, printable, no leading dash or whitespace.
 const AgentId = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/);
 const ModelId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,199}$/);
 const EffortId = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/);
-const RunName = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/);
 
 // A candidate of a model role: agent, model and optional effort (null when not set).
 const RoleCandidate = z.strictObject({
@@ -75,7 +34,7 @@ const ShowRow = z.object({ model: z.string(), effort: z.string().optional() });
 // An opencode grade lists several open-weight models.
 const ShowGrade = z.union([ShowRow, z.array(ShowRow)]);
 
-/** `cedarloom config show --json`: model roles with layers, grades, verifier, repo and scheduled runs. */
+/** `cedarloom config show --json`: model roles with layers, grades, verifier and repo. */
 export const ConfigShow = z.object({
   repo: z.string().nullable(),
   // error: why the rules hook does not add the layer.
@@ -91,17 +50,6 @@ export const ConfigShow = z.object({
     analyze: ShowRole,
   }),
   verifier: ShowCandidate,
-  schedules: z.object({
-    enabled: z.boolean(),
-    runs: z.record(
-      z.string(),
-      z.object({
-        enabled: z.boolean(),
-        time: z.object({ on: z.boolean(), at: z.string() }),
-        merges: z.object({ on: z.boolean(), count: z.int() }),
-      }),
-    ),
-  }),
 });
 export type ConfigShow = z.infer<typeof ConfigShow>;
 
@@ -118,21 +66,9 @@ export const RoleGroup = z.strictObject({
 });
 export type RoleGroup = z.infer<typeof RoleGroup>;
 
-/** A scheduled run: its own enabled switch, effective on state, time trigger state and schedule, and merge trigger count. */
-export const AutomationRun = z.strictObject({
-  run: z.string(),
-  enabled: z.boolean(),
-  on: z.boolean(),
-  timeOn: z.boolean(),
-  time: z.string(),
-  merges: z.int().nullable(),
-});
-export type AutomationRun = z.infer<typeof AutomationRun>;
-
 /**
  * The Agents tab read: the watched repository whose clone it ran in, which the local and project layers need, known
- * agents and CLI-reported models per agent, each model role's ordered candidates, the derived verifier, and each scheduled
- * run.
+ * agents and CLI-reported models per agent, each model role's ordered candidates, and the derived verifier.
  */
 export const AgentSetup = z.strictObject({
   repo: z.string().nullable(),
@@ -140,8 +76,6 @@ export const AgentSetup = z.strictObject({
   knownModels: z.record(z.string(), z.array(z.string())),
   roles: z.array(RoleGroup),
   verifier: ShownCandidate,
-  schedulesEnabled: z.boolean(),
-  automations: z.array(AutomationRun),
 });
 export type AgentSetup = z.infer<typeof AgentSetup>;
 
@@ -153,15 +87,6 @@ export const AgentRoleEdit = z.strictObject({
   candidates: z.array(RoleCandidate).min(1).max(20),
 });
 export type AgentRoleEdit = z.infer<typeof AgentRoleEdit>;
-
-const ScheduleAt = z.string().regex(SCHEDULE_AT);
-
-/** Changes a scheduled run's enabled switch, its day and time, or both, in a config scope. */
-export const AgentScheduleEdit = z.union([
-  z.strictObject({ run: RunName, scope: ConfigScope, enabled: z.boolean(), at: ScheduleAt.optional() }),
-  z.strictObject({ run: RunName, scope: ConfigScope, at: ScheduleAt }),
-]);
-export type AgentScheduleEdit = z.infer<typeof AgentScheduleEdit>;
 
 const GRADE_ORDER = ['frontier', 'standard', 'fast'] as const;
 
@@ -233,22 +158,12 @@ const rolesOf = (models: ConfigShow['models']): RoleGroup[] => {
 export const agentSetupOf = (shown: ConfigShow): AgentSetup => {
   const roles = rolesOf(shown.models);
   const { agents, knownModels } = knownOf(shown, roles);
-  const automations: AutomationRun[] = Object.entries(shown.schedules.runs).map(([run, { enabled, time, merges }]) => ({
-    run,
-    enabled,
-    on: shown.schedules.enabled && enabled && (time.on || merges.on),
-    timeOn: time.on,
-    time: time.at,
-    merges: merges.on ? merges.count : null,
-  }));
   return {
     repo: shown.repo,
     agents,
     knownModels,
     roles,
     verifier: toCandidate(shown.verifier),
-    schedulesEnabled: shown.schedules.enabled,
-    automations,
   };
 };
 
@@ -301,17 +216,3 @@ export const removeCandidate = <T>(candidates: readonly T[], index: number): T[]
   candidates.length <= 1 || index < 0 || index >= candidates.length
     ? [...candidates]
     : candidates.filter((_, at) => at !== index);
-
-/** Splits a `schedules.runs.<run>.time.at` string into its day selector and HH:MM time, or null when invalid. */
-export const parseScheduleAt = (at: string): { day: string; time: string } | null => {
-  const trimmed = at.trim();
-  if (!SCHEDULE_AT.test(trimmed)) return null;
-  const split = trimmed.lastIndexOf(' ');
-  return { day: trimmed.slice(0, split), time: trimmed.slice(split + 1) };
-};
-
-/** Combines a day selector and HH:MM time into a valid `time.at` string, or null when invalid. */
-export const formatScheduleAt = (day: string, time: string): string | null => {
-  const value = `${day.trim()} ${time.trim()}`;
-  return SCHEDULE_AT.test(value) ? value : null;
-};
