@@ -33,7 +33,7 @@ const BUILTIN: FlowShowResult = {
   template: {
     schemaVersion: 1,
     id: 'builtin/default',
-    name: 'Default delivery',
+    name: 'Default',
     description: 'Build and stop.',
     entry: 'build',
     steps: [
@@ -208,7 +208,7 @@ describe('flows inspector edits', () => {
 
 describe('flows duplicate', () => {
   it('duplicates a builtin starter into a new editable draft with expect none, and creates minimal new drafts', () => {
-    const dup = duplicateDraft(BUILTIN, 'project', 'Default delivery (copy)');
+    const dup = duplicateDraft(BUILTIN, 'project', 'Default (copy)');
     expect({
       readOnly: dup.readOnly,
       expect: dup.expect,

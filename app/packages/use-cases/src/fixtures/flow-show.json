@@ -6,7 +6,7 @@
   "template": {
     "schemaVersion": 1,
     "id": "builtin/default",
-    "name": "Default delivery",
+    "name": "Default",
     "description": "Classify, build, review, gate and merge.",
     "entry": "classify",
     "steps": [
