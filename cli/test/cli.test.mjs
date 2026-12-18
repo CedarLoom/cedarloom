@@ -527,8 +527,8 @@ test('cli: doctor notes a signed-in worker agent missing from the user config\'s
   assert.equal(note('{}', false), undefined);
 });
 
-test('cli: doctor counts the rulesets of every repository, notes a private one GitHub Free does not show, and fails any other failed read', () => {
-  const { home, cli } = setup(JSON.stringify({ repos: { 'o/free': {}, 'o/gone': {}, 'o/kept': {}, 'o/bare': {} } }));
+test('cli: doctor counts the rulesets of every watched repository, notes a private one GitHub Free does not show, names the keys of one GitHub does not find, and fails any other failed read', () => {
+  const { home, file, cli } = setup(JSON.stringify({ watch: { repos: { 'o/off': { enabled: false } } }, repos: { 'o/free': {}, 'o/gone': {}, 'o/kept': {}, 'o/bare': {}, 'o/off': {} } }));
   // GitHub Free shows no rulesets of a private repository: REST answers 403 with an upgrade message.
   fakeHost(home, (capability, operation, repo) => {
     if (operation !== 'rulesets') return new Error('not asked');
@@ -538,7 +538,9 @@ test('cli: doctor counts the rulesets of every repository, notes a private one G
   });
   const checks = Object.fromEntries(JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.map((c) => [c.id, c]));
   assert.deepEqual(['free', 'gone', 'kept', 'bare'].map((r) => checks[`ruleset:o/${r}`].status), ['advice', 'fail', 'pass', 'fail']);
-  assert.match(checks['ruleset:o/gone'].text, /Not Found/);
+  assert.ok(checks['ruleset:o/gone'].text.includes(`Remove repos.o/gone from ${file}`), checks['ruleset:o/gone'].text);
+  assert.ok(checks['ruleset:o/gone'].text.endsWith('cedarloom config set watch.repos.o/gone.enabled false'), checks['ruleset:o/gone'].text);
+  assert.equal(checks['ruleset:o/off'], undefined);
   assert.match(checks['ruleset:o/kept'].text, /rulesets: 2$/);
   assert.match(checks['ruleset:o/bare'].text, /no ruleset/);
 });

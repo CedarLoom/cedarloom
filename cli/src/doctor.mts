@@ -7,7 +7,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import { fileURLToPath } from 'node:url';
 import { run, started, startedLine } from './process.mts';
 import { type Doc, HOUR, isObject, same } from './command.mts';
-import { AGY_INSTALL, agyPlugin, agyPlugins, agySkillsInstall, below, claudeInstall, claudeLoadErrors, codexCache, codexHome, configsOf, copilotHome, entries, entryNames, GITHUB_REPO, host, hostEach, type Install, installedList, installOf, loaderOf, loaderPath, MARKETPLACE, newest, onPath, PLUGIN, PLUGIN_AGENTS, pluginAgent, readSkillsPin, REPO_SOURCE, type Resolved, type SkillsPin, SOURCE, stateFolder, userFile, VERSION, versionOf, watcherAsync } from './plugin.mts';
+import { AGY_INSTALL, agyPlugin, agyPlugins, agySkillsInstall, below, claudeInstall, claudeLoadErrors, codexCache, codexHome, configsOf, enabledOf, copilotHome, entries, entryNames, GITHUB_REPO, host, hostEach, type Install, installedList, installOf, loaderOf, loaderPath, MARKETPLACE, newest, onPath, PLUGIN, PLUGIN_AGENTS, pluginAgent, readSkillsPin, REPO_SOURCE, type Resolved, type SkillsPin, SOURCE, stateFolder, userFile, VERSION, versionOf, watcherAsync } from './plugin.mts';
 import { printable, quoted, releasedTag } from './todo.mts';
 
 export function codexSkillsInstalled(pin: SkillsPin, tables?: Map<string, Record<string, string>>): boolean {
@@ -126,14 +126,14 @@ export async function doctor(json: boolean) {
       line('config', cfg.status === 0, cfg.status === 0 ? `user config ${userFile()}` : `user config: ${cfg.stderr}`),
     ];
     if (cfg.status === 0) {
-      // The repositories the user config names; the rest of watch.owners need discovery, which the watcher does.
+      // The repositories the user config names that the watcher touches; the rest of watch.owners need discovery, which the watcher does.
       let doc: { repos?: Doc; notify?: Doc } = {};
       try { doc = JSON.parse(readFileSync(userFile(), 'utf8')); } catch { /* none: the loader accepted that */ }
       checks.push(heartbeat(doc.notify?.['heartbeat'] !== undefined));
       const resolved = JSON.parse(cfg.stdout) as Resolved;
-      const repos = [...new Set([...entryNames(resolved), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))];
+      const repos = [...new Set([...entryNames(resolved), ...Object.keys(doc.repos ?? {}).filter((r) => enabledOf(resolved, r))].filter((r) => !r.startsWith('//')))];
       const local = Object.entries(doc.repos ?? {}).filter(([r, entry]) => !r.startsWith('//') && isObject(entry) && entry['providers'] !== undefined).map(([r]) => r);
-      const [usage, rulesets, unlisted, hosts] = await Promise.all([usageLines(plugin, resolved), rulesetChecks(repos), unlistedAgents(plugin, resolved), providerChecks(resolved, local)]);
+      const [usage, rulesets, unlisted, hosts] = await Promise.all([usageLines(plugin, resolved), rulesetChecks(repos, resolved, Object.keys(doc.repos ?? {})), unlistedAgents(plugin, resolved), providerChecks(resolved, local)]);
       const sandbox = resolved.workers?.antigravityToken
         ? [line('sandbox:antigravity', true, `sandbox: Antigravity worker in ${resolved.sandbox === 'podman' || resolved.sandbox === 'docker' ? resolved.sandbox : 'a container'} (workers.antigravityToken) (experimental, untested live)`)]
         : [];
@@ -181,12 +181,19 @@ export async function doctor(json: boolean) {
       && r['accounts'].some((a) => isObject(a) && a['active'] === true && a['status'] === 'ok')).map((r) => String(r['agent'])).filter((a) => missing.includes(a));
     return signedIn.length ? [{ id: 'agents', status: 'advice', text: `${signedIn.join(', ')} signed in but not in the user config's agents, so no graded role runs there: cedarloom config set agents '${JSON.stringify([...resolved.agents, ...signedIn])}'` }] : [];
   };
-  const rulesetChecks = async (repos: string[]): Promise<Check[]> => {
+  // A repository GitHub does not find: the user config keys that name it, and the command that stops watching it.
+  const gone = (repo: string, resolved: Resolved, sections: string[]) => {
+    const owned = Object.entries(resolved.watch.owners).flatMap(([owner, o]) => Object.keys(o.repos).filter((k) => same(k, repo)).map((k) => `watch.owners.${owner}.repos.${k}`));
+    const keys = [...owned, ...Object.keys(resolved.watch.repos).filter((k) => same(k, repo)).map((k) => `watch.repos.${k}`), ...sections.filter((k) => same(k, repo)).map((k) => `repos.${k}`)];
+    return `${repo}: GitHub finds no such repository (HTTP 404): it no longer exists, was renamed, or this login cannot see it. Remove ${keys.join(' and ')} from ${userFile()}, or stop watching it: cedarloom config set ${owned[0] ?? `watch.repos.${repo}`}.enabled false`;
+  };
+  const rulesetChecks = async (repos: string[], resolved: Resolved, sections: string[]): Promise<Check[]> => {
     const read = await hostEach<unknown[]>('repository', 'rulesets', repos.map((repo) => ({ repo, args: [repo] })));
     return repos.map((repo, i): Check => {
       const rulesets = read[i];
       // GitHub Free shows no rulesets of a private repository: it answers 403 with an upgrade message. Nothing the owner fixes.
       if (rulesets instanceof Error && /Upgrade to GitHub .*\(HTTP 403\)/.test(rulesets.message)) return { id: `ruleset:${repo}`, status: 'advice', text: `${repo}: rulesets cannot be read on this GitHub plan` };
+      if (rulesets instanceof Error && /\(HTTP 404\)/.test(rulesets.message)) return line(`ruleset:${repo}`, false, gone(repo, resolved, sections));
       if (!Array.isArray(rulesets)) return line(`ruleset:${repo}`, false, `${repo}: rulesets not read: ${rulesets?.message ?? 'no answer'}`);
       return line(`ruleset:${repo}`, rulesets.length > 0, `${repo}: ${rulesets.length ? `rulesets: ${rulesets.length}` : 'no ruleset: protect the default branch with one that requires the checks'}`);
     });
