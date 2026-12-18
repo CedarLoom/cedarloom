@@ -5020,6 +5020,8 @@ const flowAnswers: Answers = {
   'GET /api/journal': () => [200, { runs: [], findings: [] }],
 };
 
+// Wide enough that the canvas beside the step panel shows the terminal lane the drags reach.
+const FLOW_VIEWPORT = { width: 1600, height: 1000 };
 const flowCard = (page: Page, id: string): Locator => page.locator(`.react-flow__node[data-id="${id}"]`);
 // The card's outcome handles, by the outcome each starts: `+` is the new-outcome handle.
 const outcomeHandles = (card: Locator): Promise<(string | null)[]> =>
@@ -5030,8 +5032,9 @@ const outcomeHandles = (card: Locator): Promise<(string | null)[]> =>
 test('flows canvas: a built-in flow opens fitted, groups its side outcomes and draws them on hover', async ({
   page,
 }) => {
+  await page.setViewportSize(FLOW_VIEWPORT);
   await changesWith(page, flowAnswers, '/flows?id=builtin/deliver');
-  const canvas = page.getByRole('group', { name: 'Flow diagram for Deliver' });
+  const canvas = page.getByRole('application', { name: 'Flow diagram for Deliver' });
   await expect(canvas.getByRole('group', { name: /^Step ready \(script\)/ })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await Promise.all(
@@ -5073,6 +5076,7 @@ const dragBetween = async (page: Page, from: Locator, to: Locator): Promise<void
 test('flows canvas: an editable flow connects a new outcome by drag, removes it with Delete and moves steps', async ({
   page,
 }) => {
+  await page.setViewportSize(FLOW_VIEWPORT);
   await changesWith(page, flowAnswers, '/flows?id=quick');
   const build = flowCard(page, 'build');
   await dragBetween(
@@ -5083,7 +5087,7 @@ test('flows canvas: an editable flow connects a new outcome by drag, removes it 
   await page.getByRole('menuitem', { name: 'retry' }).click();
   await expect.poll(() => outcomeHandles(build)).toEqual(['ok', 'fail', 'retry', '+']);
   await expect(page.getByRole('button', { name: 'Preview & save' })).toBeEnabled();
-  await page.getByRole('button', { name: 'Transition retry from build to refine' }).focus();
+  await page.getByRole('group', { name: 'Transition retry from build to refine' }).focus();
   await page.keyboard.press('Enter');
   await page.keyboard.press('Delete');
   await expect.poll(() => outcomeHandles(build)).toEqual(['ok', 'fail', '+']);

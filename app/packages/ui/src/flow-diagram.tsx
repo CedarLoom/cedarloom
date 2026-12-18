@@ -282,7 +282,6 @@ export const FlowDiagram = (p: DiagramProps): ReactNode => {
   return (
     <div className="flows-canvas" ref={ev.wrapRef}>
       <ReactFlow
-        role="group"
         aria-label={text('ui.flows.diagram-label', { name: p.name })}
         nodes={nodes}
         edges={edges}
