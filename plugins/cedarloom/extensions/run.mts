@@ -3,6 +3,7 @@
 // validation on stdout.
 // These limits are not a sandbox: the process runs as the user with their files and network.
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { StringDecoder } from 'node:string_decoder';
 import { lstatSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { devNull, tmpdir } from 'node:os';
@@ -11,7 +12,7 @@ import { program } from '../core/git.mts';
 import { stateFolder } from '../core/state.mts';
 import { escaped } from '../watcher/policy.mjs';
 import { FULL_SHA, ID, inFolder, isObject, manifestErrors, NAME, parseExtensionProvider, parseUrl } from './manifest.mts';
-import { hasSecretSchema, schemaErrors, validateSchema } from './schema.mts';
+import { hasNonFiniteNumber, hasSecretSchema, schemaErrors, validateSchema } from './schema.mts';
 import { gitStderr, readRegularJsonFile, type VerifiedExtension, verifyApprovedFolder, verifyStoreDir } from './verify.mts';
 
 // Same allowlist as CHECK_ENV in skills/workflow/scripts/text.mts: no GitHub, agent, cloud or provider tokens reach extension code.
@@ -19,6 +20,7 @@ const EXT_ENV_ALLOWLIST = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 
 const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_OUTPUT_BYTES = 1024 * 1024;
 const MAX_STDERR_BYTES = 64 * 1024;
+const MAX_REPLY_CHARS = 64 * 1024;
 
 export type RunOptions = {
   timeoutMs?: number;
@@ -305,7 +307,8 @@ function spawnExtensionProcess(
             const next = await replies.next();
             if (settled || inputDone) return;
             if (next.done) { inputDone = true; child.stdin.end(); return; }
-            child.stdin.write(`${next.value}\n`);
+            // An action that does not read its replies holds the next one here, not in this process's memory.
+            if (!child.stdin.write(`${next.value}\n`)) await once(child.stdin, 'drain');
           }
         } catch (e) { failRun((e as Error).message); }
       })();
@@ -441,7 +444,7 @@ export async function runExtensionCommand(store: string, id: string, commandName
     maxOutputBytes,
     env,
     ...(long && isObject(long.reply) && opts.replies ? { stdin: checkedReplies(label, long.reply, opts.replies()) } : {}),
-    ...(long ? { onLine: (line: string) => (long.output = actionLine(label, line, long.output, opts.onEvent)) !== undefined } : {}),
+    ...(long ? { onLine: (line: string) => (long.output = actionLine(label, line, long.output, long.reply !== undefined, opts.onEvent)) !== undefined } : {}),
   });
 
   if (res.signal !== null || res.code !== 0) {
@@ -472,21 +475,23 @@ export async function runExtensionCommand(store: string, id: string, commandName
 // Each reply line as one JSON text, after its check against the action's reply schema; a line that fails ends the run.
 async function* checkedReplies(label: string, schema: Record<string, unknown>, lines: AsyncIterable<string>): AsyncGenerator<string> {
   for await (const line of lines) {
+    if (line.length > MAX_REPLY_CHARS) throw new Error(`${label} reply is longer than ${MAX_REPLY_CHARS} characters`);
     let value: unknown;
     try {
       value = JSON.parse(line);
     } catch (e) {
       throw new Error(`${label} reply must be valid JSON: ${escaped((e as Error).message)}`);
     }
+    if (hasNonFiniteNumber(value)) throw new Error(`${label} reply must not hold a number too large for JSON`);
     const errs = validateSchema(schema, value);
     if (errs.length) throw new Error(`${label} reply failed schema:\n${errs.map((e) => `  ${e}`).join('\n')}`);
-    yield JSON.stringify(value);
+    yield safeJson(value);
   }
 }
 
-// One stdout line of a long-running action: {"progress": text} and {"ask": text} go to onEvent, {"output": value} is kept and
-// ends what it may print; a blank line is skipped, and any other line ends the run.
-function actionLine(label: string, line: string, output: { value: unknown } | undefined, onEvent: RunOptions['onEvent']): { value: unknown } | undefined {
+// One stdout line of a long-running action: {"progress": text} and {"ask": text}, where it declares reply, go to onEvent,
+// {"output": value} is kept and ends what it may print; a blank line is skipped, and any other line ends the run.
+function actionLine(label: string, line: string, output: { value: unknown } | undefined, replies: boolean, onEvent: RunOptions['onEvent']): { value: unknown } | undefined {
   if (!line.trim()) return output;
   if (output) throw new Error(`${label} printed a line after its output`);
   let parsed: unknown;
@@ -499,7 +504,11 @@ function actionLine(label: string, line: string, output: { value: unknown } | un
     const progress = own(parsed, 'progress');
     const ask = own(parsed, 'ask');
     if (typeof progress === 'string') { onEvent?.({ progress }); return undefined; }
-    if (typeof ask === 'string') { onEvent?.({ ask }); return undefined; }
+    if (typeof ask === 'string') {
+      if (!replies) throw new Error(`${label} asks, but declares no reply`);
+      onEvent?.({ ask });
+      return undefined;
+    }
     if (Object.hasOwn(parsed, 'output')) return { value: parsed['output'] };
   }
   throw new Error(`${label} printed a line other than {"progress": text}, {"ask": text} or {"output": value}`);

@@ -1292,8 +1292,14 @@ async function main(c: Command) {
       return;
     }
     case 'ext': {
-      const out = run(process.execPath, [join(pluginFolder(), 'extensions', 'ext.mts'), ...c.args], { stdio: 'inherit' });
-      process.exitCode = out.status;
+      // A signal that stops this command stops ext.mts too, which then kills the process group of the extension code it runs.
+      const child = spawn(process.execPath, [join(pluginFolder(), 'extensions', 'ext.mts'), ...c.args], { stdio: 'inherit', windowsHide: true });
+      const pass = (signal: NodeJS.Signals) => { child.kill(signal); };
+      for (const signal of ['SIGHUP', 'SIGINT', 'SIGTERM'] as const) process.on(signal, pass);
+      process.exitCode = await new Promise<number>((done) => {
+        child.on('error', () => done(127));
+        child.on('close', (status) => done(status ?? 1));
+      });
       return;
     }
     case 'backlog': {

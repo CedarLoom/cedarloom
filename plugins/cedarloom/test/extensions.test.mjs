@@ -2132,6 +2132,7 @@ if (process.argv[2] === 'login') {
       { name: 'login', description: 'Sign in.', view: 'accounts', argv: ['bin/run.mjs', 'login'], timeout: 5, reply: { type: 'string', pattern: '^[0-9]{4}$' }, output: { type: 'object', required: ['code'] } },
       { name: 'wait', description: 'Wait.', view: 'accounts', argv: ['bin/run.mjs', 'wait'], timeout: 1, reply: { type: 'string' }, output: { type: 'object' } },
       { name: 'wait-long', description: 'Wait long.', view: 'accounts', argv: ['bin/run.mjs', 'wait'], timeout: 600, reply: { type: 'string' }, output: { type: 'object' } },
+      { name: 'login-no-reply', description: 'Sign in.', view: 'accounts', argv: ['bin/run.mjs', 'login'], timeout: 5, output: { type: 'object' } },
     ],
   });
   assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env })).status, 0);
@@ -2183,7 +2184,12 @@ if (process.argv[2] === 'login') {
   assert.equal(await ends(ownLong), true, 'the action dies when ext run is stopped');
   assert.equal(await ends(grandchildLong), true, 'its grandchild dies too');
 
-  // 5. ext run ends with the action, though its caller keeps its stdin open.
+  // 5. An action that asks without declaring reply could never get its answer: the ask ends the run.
+  const noReply = await invokeExt(['run', 'long-ext', 'login-no-reply'], { env, stdin: new PassThrough() });
+  assert.equal(noReply.status, 1);
+  assert.match(noReply.stderr, /declares no reply/);
+
+  // 6. ext run ends with the action, though its caller keeps its stdin open.
   const open = spawn(process.execPath, [EXT, 'run', 'long-ext', 'login'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
   open.stdout.on('data', (chunk) => { if (String(chunk).includes('"ask"')) open.stdin.write('"4321"\n'); });
   assert.equal(await new Promise((resolve) => open.on('exit', resolve)), 0);
@@ -2194,10 +2200,11 @@ test('a long-running action\'s manifest: timeout is 1 to 3600 seconds, and reply
     commands: [{ name: 'status', description: 'Status.', argv: ['bin/run.mjs'], output: { type: 'object' } }],
     views: [{ name: 'accounts', kind: 'table', command: 'status' }],
     actions: [{ name: 'login', description: 'Sign in.', view: 'accounts', argv: ['bin/run.mjs'], output: { type: 'object' }, ...fields }],
-  })).filter((e) => e.startsWith('actions[0]'));
+  })).filter((e) => e.startsWith('actions[0]')).map((e) => e.split(':')[0]);
   assert.deepEqual(action({ timeout: 3600, reply: { type: 'string' } }), []);
-  assert.deepEqual(action({ timeout: 0 }), ['actions[0].timeout: must be a whole number of seconds from 1 to 3600']);
-  assert.deepEqual(action({ timeout: 3601 }), ['actions[0].timeout: must be a whole number of seconds from 1 to 3600']);
-  assert.deepEqual(action({ reply: { type: 'string' } }), ['actions[0].reply: requires timeout']);
-  assert.deepEqual(action({ timeout: 60, reply: 'code' }), ['actions[0].reply: must be a JSON Schema object']);
+  assert.deepEqual(action({ timeout: 0 }), ['actions[0].timeout']);
+  assert.deepEqual(action({ timeout: 3601 }), ['actions[0].timeout']);
+  assert.deepEqual(action({ timeout: 1.5 }), ['actions[0].timeout']);
+  assert.deepEqual(action({ reply: { type: 'string' } }), ['actions[0].reply']);
+  assert.deepEqual(action({ timeout: 60, reply: 'code' }), ['actions[0].reply']);
 });

@@ -159,9 +159,9 @@ A view with `refresh` shows recent data without running its command when it is o
 An action that declares `timeout` runs up to that many seconds and reports while it runs, for a sign-in that prints a link and waits for a code. Its standard output is JSON lines, each one of:
 
 - `{"progress": "<text>"}`: what it is doing, a link to open, for example.
-- `{"ask": "<text>"}`: a question its next reply answers.
+- `{"ask": "<text>"}`: a question its next reply answers; only an action that declares `reply` may ask.
 - `{"output": <value>}`: its result, which must pass `output`; it comes last, and its standard input closes then.
 
-`ext run` prints each line as it comes, with the checked output last; any other line, a line after the output, or no output line fails the call. Where the action declares `reply`, each line on `ext run`'s standard input must be JSON that passes `reply` and reaches the action as one line after the settings line; one that fails ends the call. An action without `reply` gets nothing after its settings.
+`ext run` prints each line as it comes, with the checked output last; any other line, a line after the output, or no output line fails the call. Where the action declares `reply`, each line on `ext run`'s standard input, from its start, must be JSON of at most 64 KiB that passes `reply`, and reaches the action as one line after the settings line; one that fails ends the call. An action without `reply` gets nothing after its settings.
 
 These limits are not a sandbox. The process runs as you, with your files and your network. They keep CedarLoom's secrets and decisions out of its reach; your approval of its code is what you trust it on.
