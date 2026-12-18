@@ -13,7 +13,8 @@ const own = (url: string): boolean => ATTACHMENT.test(url) || RELATIVE.test(url)
 // a code span) and no unclosed backtick run (a span may run across lines), on a line with no `|` (a table splits its cells before it
 // reads code spans).
 type Piece = { code: boolean; text: string };
-const FENCE = /^(?:(`{3,})[^`]*|(~{3,}).*)$/;
+// s: an info string may hold U+2028 or U+2029, which `.` alone does not match.
+const FENCE = /^(?:(`{3,})[^`]*|(~{3,}).*)$/s;
 // A closing fence: a run of one fence character with nothing after it but spaces and tabs.
 const CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 // A line that starts with `<`, inside a block quote or list item too.
@@ -123,7 +124,9 @@ const tagOwn = (tag: string): boolean => {
 // picture, video or audio tag shows as text. found holds each one as written, for a check to report.
 export function ownImages(text: string): { text: string; found: string[] } {
   const normal = text.replace(/\r\n?/g, '\n');
-  const parts = pieces(normal);
+  // GitHub skips one byte-order mark at the start, so the cut does too; it stays in the text, where a second one would be read.
+  const bom = normal.startsWith('\uFEFF') ? '\uFEFF' : '';
+  const parts = pieces(normal.slice(bom.length));
   // Every reference definition holds `]:`, in a quote, a list item, across lines or in code alike; without one no reference resolves.
   const defines = normal.includes(']:');
   const found: string[] = [];
@@ -163,5 +166,5 @@ export function ownImages(text: string): { text: string; found: string[] } {
     }
     return out;
   };
-  return { text: parts.map((p) => (p.code ? p.text : fix(p.text))).join(''), found };
+  return { text: bom + parts.map((p) => (p.code ? p.text : fix(p.text))).join(''), found };
 }
