@@ -64,6 +64,7 @@ const UI_PATHS = [
   '/usage',
   '/bench',
   '/flows',
+  '/triggers',
   '/metrics',
   '/health',
   '/health/held',

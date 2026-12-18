@@ -1,0 +1,405 @@
+import './triggers.css';
+import type { ConfigScope } from '@cedarloom/core';
+import { Anchor, Box, Button, Code, Group, Paper, Stack, Switch, Text, Title } from '@mantine/core';
+import { useQueryClient } from '@tanstack/react-query';
+import { Link, useNavigate } from '@tanstack/react-router';
+import { type ReactNode, useState } from 'react';
+import type { Api } from './api.ts';
+import { StatusBadge } from './badge.tsx';
+import { Choice } from './choice.tsx';
+import { cloneQuery } from './config-clone.ts';
+import { dataOf, Load } from './load.tsx';
+import { text } from './message.ts';
+import { ScopePick } from './scope-pick.tsx';
+import {
+  buildPutBody,
+  draftFromRow,
+  emptyDraft,
+  filterByTemplate,
+  formatFilter,
+  formatWindow,
+  runTrigger,
+  saveTrigger,
+  testTrigger,
+  toggleTrigger,
+  type TriggerDraft,
+  type TriggerList,
+  type TriggerRow,
+} from './trigger-draft.ts';
+import { TriggerModal } from './trigger-modal.tsx';
+import type { TriggersSearch } from './view-search.ts';
+import type { WatchedRepos } from './watched-repos.ts';
+
+type Feedback = { tone: 'ok' | 'bad' | 'info'; message: string } | null;
+
+const TriggerCloneChoice = ({
+  watched,
+  clone,
+  onPick,
+}: {
+  watched: WatchedRepos;
+  clone: string | undefined;
+  onPick: (next: string | undefined) => void;
+}): ReactNode => {
+  const repos = (dataOf(watched.answered)?.repos ?? []).filter((entry) => entry.clone !== null).map((e) => e.repo);
+  const selected = repos.find((name) => name.toLowerCase() === clone?.toLowerCase()) ?? clone ?? '';
+  const items = selected === '' || repos.includes(selected) ? ['', ...repos] : ['', selected, ...repos];
+  return (
+    <Box maw={320}>
+      <Choice
+        name={text('ui.settings.clone')}
+        value={selected}
+        values={items}
+        label={(repo) => (repo === '' ? text('ui.settings.clone-none') : repo)}
+        choose={(repo) => onPick(repo === '' ? undefined : repo)}
+      />
+    </Box>
+  );
+};
+
+const MetaField = ({ label, value }: { label: string; value: ReactNode }): ReactNode => (
+  <div className="triggers-field">
+    <Text size="xs" c="dimmed">
+      {label}
+    </Text>
+    <Text size="sm" className="triggers-field-value">
+      {value}
+    </Text>
+  </div>
+);
+
+interface CardProps {
+  client: Api;
+  clone: string | undefined;
+  scope: ConfigScope;
+  row: TriggerRow;
+  onEdit: (row: TriggerRow) => void;
+  onChanged: () => void;
+}
+
+const useCardActions = ({ client, clone, scope, row, onChanged }: CardProps) => {
+  const [busy, setBusy] = useState<'toggle' | 'test' | 'run' | null>(null);
+  const [feedback, setFeedback] = useState<Feedback>(null);
+  const runToggle = async (enabled: boolean): Promise<void> => {
+    setBusy('toggle');
+    setFeedback(null);
+    const res = await toggleTrigger(client, clone, row.name, { enabled, scope });
+    setBusy(null);
+    if (!res.ok) return setFeedback({ tone: 'bad', message: res.error });
+    setFeedback({
+      tone: 'info',
+      message: text('ui.triggers.toggled', { scope, state: res.data.effective ? 'on' : 'off' }),
+    });
+    onChanged();
+  };
+  const runDry = async (): Promise<void> => {
+    setBusy('test');
+    setFeedback(null);
+    const res = await testTrigger(client, clone, row.name);
+    setBusy(null);
+    if (!res.ok) return setFeedback({ tone: 'bad', message: res.error });
+    const d = res.data;
+    const message = d.wouldRun
+      ? text('ui.triggers.test-ok', { checks: d.readyChecks })
+      : text('ui.triggers.test-blocked', { reasons: d.reasons.join('; ') });
+    setFeedback({ tone: d.wouldRun ? 'ok' : 'info', message });
+  };
+  const runNow = async (): Promise<void> => {
+    setBusy('run');
+    setFeedback(null);
+    const res = await runTrigger(client, clone, row.name);
+    setBusy(null);
+    if (!res.ok) return setFeedback({ tone: 'bad', message: res.error });
+    setFeedback({ tone: 'ok', message: text('ui.triggers.run-started', { runId: res.data.runId }) });
+    onChanged();
+  };
+  return { busy, feedback, runToggle, runDry, runNow };
+};
+
+const CardTitle = ({ id, row }: { id: string; row: TriggerRow }): ReactNode => (
+  <Group gap="xs" wrap="wrap">
+    <Title order={3} size="h5" id={id}>
+      <Code fz="inherit">{row.name}</Code>
+    </Title>
+    <StatusBadge kind="trigger" status={row.enabled ? 'on' : 'off'}>
+      {text('ui.triggers.state', { state: row.enabled ? 'on' : 'off' })}
+    </StatusBadge>
+    {!row.supported && (
+      <StatusBadge kind="trigger" status="unsupported">
+        {text('ui.triggers.unsupported')}
+      </StatusBadge>
+    )}
+    <Text size="xs" c="dimmed">
+      {text('ui.agents.layer', { layer: row.layer })}
+    </Text>
+  </Group>
+);
+
+const CardControls = ({
+  row,
+  hasClone,
+  scope,
+  actions,
+  onEdit,
+}: {
+  row: TriggerRow;
+  hasClone: boolean;
+  scope: ConfigScope;
+  actions: ReturnType<typeof useCardActions>;
+  onEdit: (row: TriggerRow) => void;
+}): ReactNode => {
+  const { busy, runToggle, runDry, runNow } = actions;
+  const canToggle = busy === null && !(scope === 'project' && !row.enabled) && (hasClone || scope === 'user');
+  return (
+    <Group gap="xs" wrap="wrap">
+      <Switch
+        aria-label={text('ui.triggers.toggle-aria', { name: row.name })}
+        checked={row.enabled}
+        disabled={!canToggle}
+        onChange={(e) => void runToggle(e.currentTarget.checked)}
+      />
+      <Button
+        size="compact-xs"
+        variant="default"
+        disabled={!hasClone || busy !== null}
+        loading={busy === 'test'}
+        onClick={() => void runDry()}
+      >
+        {text('ui.triggers.action.test')}
+      </Button>
+      <Button
+        size="compact-xs"
+        variant="default"
+        disabled={!hasClone || busy !== null}
+        loading={busy === 'run'}
+        onClick={() => void runNow()}
+      >
+        {text('ui.triggers.action.run')}
+      </Button>
+      <Button size="compact-xs" variant="default" disabled={busy !== null} onClick={() => onEdit(row)}>
+        {text('ui.triggers.action.edit')}
+      </Button>
+    </Group>
+  );
+};
+
+const CardGrid = ({ row, clone }: { row: TriggerRow; clone: string | undefined }): ReactNode => {
+  const none = text('ui.settings.none');
+  const eventText = row.at === null ? row.trigger : `${row.trigger} (${row.at})`;
+  const templateLink = (
+    <Anchor
+      size="sm"
+      renderRoot={(linkProps) => <Link to="/flows" search={{ id: row.template, clone }} {...linkProps} />}
+    >
+      <Code fz="inherit">{row.template}</Code>
+    </Anchor>
+  );
+  return (
+    <div className="triggers-grid">
+      <MetaField label={text('ui.triggers.field.event')} value={<Code fz="inherit">{eventText}</Code>} />
+      <MetaField label={text('ui.triggers.field.template')} value={templateLink} />
+      <MetaField label={text('ui.triggers.field.step')} value={row.step ?? none} />
+      <MetaField label={text('ui.triggers.field.filter')} value={formatFilter(row.filter) ?? none} />
+      <MetaField label={text('ui.triggers.field.active-hours')} value={row.activeHours ?? none} />
+      <MetaField label={text('ui.triggers.field.window')} value={formatWindow(row.maxRunsPerWindow) ?? none} />
+    </div>
+  );
+};
+
+const TriggerCard = (props: CardProps): ReactNode => {
+  const { clone, scope, row, onEdit } = props;
+  const actions = useCardActions(props);
+  const { feedback } = actions;
+  const id = `trigger-card-${row.name}`;
+  return (
+    <Paper withBorder radius="md" p="md" role="group" aria-labelledby={id}>
+      <Stack gap="sm">
+        <Group justify="space-between" wrap="wrap" gap="xs">
+          <CardTitle id={id} row={row} />
+          <CardControls row={row} hasClone={clone !== undefined} scope={scope} actions={actions} onEdit={onEdit} />
+        </Group>
+        <CardGrid row={row} clone={clone} />
+        {!row.supported && row.unsupportedReason !== null && (
+          <Text size="xs" c="dimmed">
+            {row.unsupportedReason}
+          </Text>
+        )}
+        <div className="triggers-status" role={feedback?.tone === 'bad' ? 'alert' : 'status'}>
+          {feedback !== null && (
+            <Text size="xs" c={feedback.tone === 'bad' ? 'red' : 'dimmed'}>
+              {feedback.message}
+            </Text>
+          )}
+        </div>
+      </Stack>
+    </Paper>
+  );
+};
+
+interface ViewProps {
+  client: Api;
+  watched: WatchedRepos;
+  search: TriggersSearch;
+}
+
+const useTriggerEditor = (client: Api, clone: string | undefined) => {
+  const queries = useQueryClient();
+  const [draft, setDraft] = useState<TriggerDraft | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const refresh = () => void queries.invalidateQueries({ queryKey: ['triggers'] });
+  const submit = async (): Promise<void> => {
+    if (draft === null) return;
+    const built = buildPutBody(draft);
+    if (!built.ok) return setError(built.error);
+    setBusy(true);
+    setError(null);
+    const res = await saveTrigger(client, clone, draft.name.trim(), built.body);
+    setBusy(false);
+    if (!res.ok) return setError(res.error);
+    setDraft(null);
+    refresh();
+  };
+  return {
+    draft,
+    busy,
+    error,
+    setDraft,
+    openNew: (template: string | undefined, scope: ConfigScope) => {
+      setError(null);
+      setDraft(emptyDraft(template ?? 'builtin/default', scope));
+    },
+    openEdit: (row: TriggerRow, scope: ConfigScope) => {
+      setError(null);
+      setDraft(draftFromRow(row, scope));
+    },
+    close: () => setDraft(null),
+    submit,
+    refresh,
+  };
+};
+
+const TriggersListBody = ({
+  data,
+  template,
+  clone,
+  scope,
+  client,
+  onEdit,
+  onChanged,
+}: {
+  data: TriggerList;
+  template: string | undefined;
+  clone: string | undefined;
+  scope: ConfigScope;
+  client: Api;
+  onEdit: (row: TriggerRow) => void;
+  onChanged: () => void;
+}): ReactNode => {
+  const visible = filterByTemplate(data.triggers, template);
+  if (visible.length === 0) return <Text c="dimmed">{text('ui.triggers.empty')}</Text>;
+  return (
+    <Stack gap="sm">
+      {visible.map((row) => (
+        <TriggerCard
+          key={row.name}
+          client={client}
+          clone={clone}
+          scope={scope}
+          row={row}
+          onEdit={onEdit}
+          onChanged={onChanged}
+        />
+      ))}
+    </Stack>
+  );
+};
+
+const TriggersToolbar = ({
+  watched,
+  search,
+  onPickClone,
+  onAdd,
+}: {
+  watched: WatchedRepos;
+  search: TriggersSearch;
+  onPickClone: (clone: string | undefined) => void;
+  onAdd: () => void;
+}): ReactNode => {
+  const flowsBack =
+    search.template === undefined ? { clone: search.clone } : { id: search.template, clone: search.clone };
+  return (
+    <>
+      <Group justify="space-between" align="flex-end" wrap="wrap" gap="sm">
+        <Group align="flex-end" wrap="wrap" gap="sm">
+          <TriggerCloneChoice watched={watched} clone={search.clone} onPick={onPickClone} />
+          <Anchor size="sm" pb={6} renderRoot={(linkProps) => <Link to="/flows" search={flowsBack} {...linkProps} />}>
+            {text('ui.triggers.back-to-flows')}
+          </Anchor>
+        </Group>
+        <Button onClick={onAdd}>{text('ui.triggers.action.add')}</Button>
+      </Group>
+      {search.clone === undefined && (
+        <Text size="xs" c="dimmed">
+          {text('ui.triggers.clone-hint')}
+        </Text>
+      )}
+      {search.template !== undefined && (
+        <div className="triggers-filter-bar">
+          <Text size="sm">{text('ui.triggers.filtered', { template: search.template })}</Text>
+          <Anchor
+            size="sm"
+            renderRoot={(linkProps) => <Link to="/triggers" search={{ clone: search.clone }} {...linkProps} />}
+          >
+            {text('ui.triggers.clear-filter')}
+          </Anchor>
+        </div>
+      )}
+    </>
+  );
+};
+
+/** Declarative flow triggers view (`/triggers`), supporting `?template=<id>` filtering and CRUD/test/run actions. */
+export const TriggersView = ({ client, watched, search }: ViewProps): ReactNode => {
+  const navigate = useNavigate();
+  const [scope, setScope] = useState<ConfigScope>('user');
+  const effectiveScope: ConfigScope = search.clone === undefined ? 'user' : scope;
+  const editor = useTriggerEditor(client, search.clone);
+  const pickClone = (clone: string | undefined) => void navigate({ to: '/triggers', search: { ...search, clone } });
+  return (
+    <Stack gap="md">
+      <TriggersToolbar
+        watched={watched}
+        search={search}
+        onPickClone={pickClone}
+        onAdd={() => editor.openNew(search.template, effectiveScope)}
+      />
+      <ScopePick repo={search.clone ?? null} scope={effectiveScope} pick={setScope} label={text('ui.agents.scopes')} />
+      <Load
+        queryKey={['triggers', 'list', search.clone ?? null]}
+        request={() => client.GET('/api/triggers', { params: { query: cloneQuery(search.clone) } })}
+      >
+        {(data) => (
+          <TriggersListBody
+            data={data}
+            template={search.template}
+            clone={search.clone}
+            scope={effectiveScope}
+            client={client}
+            onEdit={(row) => editor.openEdit(row, effectiveScope)}
+            onChanged={editor.refresh}
+          />
+        )}
+      </Load>
+      <TriggerModal
+        draft={editor.draft}
+        hasClone={search.clone !== undefined}
+        busy={editor.busy}
+        error={editor.error}
+        onChange={editor.setDraft}
+        onClose={editor.close}
+        onSave={() => void editor.submit()}
+      />
+    </Stack>
+  );
+};

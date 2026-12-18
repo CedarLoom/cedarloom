@@ -31,6 +31,7 @@ import {
   SquareKanban,
   TrendingUp,
   Workflow,
+  Zap,
 } from 'lucide-react';
 import {
   createContext,
@@ -78,6 +79,7 @@ import {
   scoredTaskSearch,
   tasksSearch,
   toolCallSearch,
+  triggersSearch,
 } from './view-search.ts';
 import type { BoardTab } from './board-tabs.tsx';
 import { TopBar, useWatcherState } from './top-bar.tsx';
@@ -96,6 +98,7 @@ const VIEWS = [
   { to: '/tasks', view: 'tasks', group: 'work', filtered: true, icon: <Gauge size={16} aria-hidden /> },
   { to: '/cost', view: 'cost', group: 'work', filtered: true, icon: <Coins size={16} aria-hidden /> },
   { to: '/flows', view: 'flows', group: 'work', icon: <Workflow size={16} aria-hidden /> },
+  { to: '/triggers', view: 'triggers', group: 'work', icon: <Zap size={16} aria-hidden /> },
   { to: '/metrics', view: 'metrics', group: 'work', filtered: true, icon: <ChartColumn size={16} aria-hidden /> },
   { to: '/bench', view: 'bench', group: 'work', filtered: true, icon: <FlaskConical size={16} aria-hidden /> },
   { to: '/health', view: 'health', group: 'monitor', filtered: ['logs'], icon: <HeartPulse size={16} aria-hidden /> },
@@ -892,6 +895,15 @@ const routeTree = root.addChildren([
       createLazyRoute('/flows')({
         component: () => (
           <FlowsView client={useClient()} watched={useWatched()} search={useSearch({ from: '/flows' })} />
+        ),
+      }),
+    ),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/triggers', validateSearch: triggersSearch }).lazy(() =>
+    import('./triggers.tsx').then(({ TriggersView }) =>
+      createLazyRoute('/triggers')({
+        component: () => (
+          <TriggersView client={useClient()} watched={useWatched()} search={useSearch({ from: '/triggers' })} />
         ),
       }),
     ),

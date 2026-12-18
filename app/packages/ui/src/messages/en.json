@@ -1132,6 +1132,7 @@
       ]
     ],
     "ui.flows.transitions": ["Transitions"],
+    "ui.flows.triggers-link": ["Triggers"],
     "ui.gates.act": [["decision", "select", { "approve": ["Approve"], "other": ["Reject"] }]],
     "ui.gates.ask": [
       [
@@ -2312,6 +2313,45 @@
         { "running": ["Running"], "paused": ["Paused"], "failing": ["Checks failing"], "other": ["Stopped"] }
       ]
     ],
+    "ui.triggers.action.add": ["Add trigger"],
+    "ui.triggers.action.edit": ["Edit"],
+    "ui.triggers.action.run": ["Run now"],
+    "ui.triggers.action.test": ["Test"],
+    "ui.triggers.back-to-flows": ["Back to Flows"],
+    "ui.triggers.clear-filter": ["Show all triggers"],
+    "ui.triggers.clone-hint": [
+      "Showing user-layer triggers only. Pick a watched repository clone to view repository overrides, test, or run now."
+    ],
+    "ui.triggers.empty": ["No flow triggers match."],
+    "ui.triggers.field.active-hours": ["Active hours"],
+    "ui.triggers.field.at": ["Schedule (at)"],
+    "ui.triggers.field.branches": ["Branches (comma-separated)"],
+    "ui.triggers.field.enabled": ["Enabled"],
+    "ui.triggers.field.event": ["Event"],
+    "ui.triggers.field.filter": ["Filter"],
+    "ui.triggers.field.labels": ["Labels (comma-separated)"],
+    "ui.triggers.field.minutes": ["Window (minutes)"],
+    "ui.triggers.field.name": ["Name"],
+    "ui.triggers.field.project-disable": ["Disable in project config"],
+    "ui.triggers.field.runs": ["Max runs"],
+    "ui.triggers.field.scope": ["Scope"],
+    "ui.triggers.field.step": ["Step"],
+    "ui.triggers.field.template": ["Template"],
+    "ui.triggers.field.window": ["Rate limit"],
+    "ui.triggers.filtered": ["Filtered to template ", ["template"], "."],
+    "ui.triggers.modal.add": ["Add trigger"],
+    "ui.triggers.modal.cancel": ["Cancel"],
+    "ui.triggers.modal.edit": ["Edit trigger"],
+    "ui.triggers.modal.project-hint": [
+      "Project scope only narrows or disables an existing trigger. Omitted fields keep their current project override."
+    ],
+    "ui.triggers.run-started": ["Started run ", ["runId"], "."],
+    "ui.triggers.state": [["state", "select", { "on": ["On"], "other": ["Off"] }]],
+    "ui.triggers.test-blocked": ["Would not run: ", ["reasons"]],
+    "ui.triggers.test-ok": ["Would run (", ["checks"], " ready checks)."],
+    "ui.triggers.toggle-aria": ["Toggle trigger ", ["name"]],
+    "ui.triggers.toggled": ["Saved in ", ["scope"], " config (effective: ", ["state"], ")."],
+    "ui.triggers.unsupported": ["Unsupported"],
     "ui.undo": ["Undo"],
     "ui.undo.apply": ["Undo this change"],
     "ui.undo.done": ["Undone by change ", ["change"], "."],
@@ -2450,6 +2490,7 @@
           "tasks": ["Tasks"],
           "cost": ["Cost"],
           "flows": ["Flows"],
+          "triggers": ["Triggers"],
           "metrics": ["Metrics"],
           "bench": ["Bench"],
           "health": ["Health"],

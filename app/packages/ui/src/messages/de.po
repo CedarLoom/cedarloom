@@ -101,7 +101,7 @@ msgstr "Erneut versuchen"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, changes {Änderungen} projects {Projekte} steps {Ihre Schritte} board {Board} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} flows {Flows} metrics {Metriken} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} plugins {Plugins} settings {Einstellungen} other {{view}}}"
+msgstr "{view, select, changes {Änderungen} projects {Projekte} steps {Ihre Schritte} board {Board} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} flows {Flows} triggers {Auslöser} metrics {Metriken} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} plugins {Plugins} settings {Einstellungen} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -2390,3 +2390,147 @@ msgstr "{count, plural, one {# Schritt} other {# Schritte}}"
 #. js-lingui-explicit-id
 msgid "ui.flows.canvas.lane-group"
 msgstr "Parallele Spuren von {id}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.triggers-link"
+msgstr "Auslöser"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.back-to-flows"
+msgstr "Zurück zu Flows"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.empty"
+msgstr "Keine passenden Flow-Auslöser."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.clone-hint"
+msgstr "Es werden nur Auslöser der Benutzerebene angezeigt. Wählen Sie einen überwachten Repository-Klon, um Überschreibungen zu sehen, zu testen oder sofort zu starten."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.filtered"
+msgstr "Gefiltert auf Vorlage {template}."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.clear-filter"
+msgstr "Alle Auslöser anzeigen"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.state"
+msgstr "{state, select, on {An} other {Aus}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.unsupported"
+msgstr "Nicht unterstützt"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.toggle-aria"
+msgstr "Auslöser {name} umschalten"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.toggled"
+msgstr "In der {scope}-Konfiguration gespeichert (wirksam: {state})."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.test-ok"
+msgstr "Würde laufen ({checks} Bereitschaftsprüfungen)."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.test-blocked"
+msgstr "Würde nicht laufen: {reasons}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.run-started"
+msgstr "Lauf {runId} gestartet."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.action.add"
+msgstr "Auslöser hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.action.edit"
+msgstr "Bearbeiten"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.action.test"
+msgstr "Testen"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.action.run"
+msgstr "Jetzt starten"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.name"
+msgstr "Name"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.scope"
+msgstr "Ebene"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.enabled"
+msgstr "Aktiviert"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.project-disable"
+msgstr "In Projektkonfiguration deaktivieren"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.event"
+msgstr "Ereignis"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.template"
+msgstr "Vorlage"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.step"
+msgstr "Schritt"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.filter"
+msgstr "Filter"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.at"
+msgstr "Zeitplan (at)"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.active-hours"
+msgstr "Aktive Zeiten"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.labels"
+msgstr "Labels (kommagetrennt)"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.branches"
+msgstr "Branches (kommagetrennt)"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.window"
+msgstr "Ratenlimit"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.runs"
+msgstr "Max. Läufe"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.minutes"
+msgstr "Fenster (Minuten)"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.modal.add"
+msgstr "Auslöser hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.modal.edit"
+msgstr "Auslöser bearbeiten"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.modal.project-hint"
+msgstr "Die Projektebene schränkt bestehende Auslöser nur ein oder schaltet sie aus. Weggelassene Felder behalten ihre bisherige Projektüberschreibung."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.modal.cancel"
+msgstr "Abbrechen"

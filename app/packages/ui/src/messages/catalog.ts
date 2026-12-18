@@ -299,6 +299,7 @@ export const MESSAGE_IDS = [
   'ui.flows.select-prompt',
   'ui.flows.tab',
   'ui.flows.transitions',
+  'ui.flows.triggers-link',
   'ui.gates.act',
   'ui.gates.ask',
   'ui.gates.confirm-title',
@@ -564,6 +565,41 @@ export const MESSAGE_IDS = [
   'ui.top.free',
   'ui.top.usage',
   'ui.top.watcher',
+  'ui.triggers.action.add',
+  'ui.triggers.action.edit',
+  'ui.triggers.action.run',
+  'ui.triggers.action.test',
+  'ui.triggers.back-to-flows',
+  'ui.triggers.clear-filter',
+  'ui.triggers.clone-hint',
+  'ui.triggers.empty',
+  'ui.triggers.field.active-hours',
+  'ui.triggers.field.at',
+  'ui.triggers.field.branches',
+  'ui.triggers.field.enabled',
+  'ui.triggers.field.event',
+  'ui.triggers.field.filter',
+  'ui.triggers.field.labels',
+  'ui.triggers.field.minutes',
+  'ui.triggers.field.name',
+  'ui.triggers.field.project-disable',
+  'ui.triggers.field.runs',
+  'ui.triggers.field.scope',
+  'ui.triggers.field.step',
+  'ui.triggers.field.template',
+  'ui.triggers.field.window',
+  'ui.triggers.filtered',
+  'ui.triggers.modal.add',
+  'ui.triggers.modal.cancel',
+  'ui.triggers.modal.edit',
+  'ui.triggers.modal.project-hint',
+  'ui.triggers.run-started',
+  'ui.triggers.state',
+  'ui.triggers.test-blocked',
+  'ui.triggers.test-ok',
+  'ui.triggers.toggle-aria',
+  'ui.triggers.toggled',
+  'ui.triggers.unsupported',
   'ui.undo',
   'ui.undo.apply',
   'ui.undo.done',
@@ -903,6 +939,7 @@ export interface MessagePlaceholders {
   'ui.flows.select-prompt': never;
   'ui.flows.tab': 'tab';
   'ui.flows.transitions': never;
+  'ui.flows.triggers-link': never;
   'ui.gates.act': 'decision';
   'ui.gates.ask': 'decision' | 'task';
   'ui.gates.confirm-title': 'decision';
@@ -1168,6 +1205,41 @@ export interface MessagePlaceholders {
   'ui.top.free': 'name' | 'until';
   'ui.top.usage': 'five' | 'name' | 'week';
   'ui.top.watcher': 'light';
+  'ui.triggers.action.add': never;
+  'ui.triggers.action.edit': never;
+  'ui.triggers.action.run': never;
+  'ui.triggers.action.test': never;
+  'ui.triggers.back-to-flows': never;
+  'ui.triggers.clear-filter': never;
+  'ui.triggers.clone-hint': never;
+  'ui.triggers.empty': never;
+  'ui.triggers.field.active-hours': never;
+  'ui.triggers.field.at': never;
+  'ui.triggers.field.branches': never;
+  'ui.triggers.field.enabled': never;
+  'ui.triggers.field.event': never;
+  'ui.triggers.field.filter': never;
+  'ui.triggers.field.labels': never;
+  'ui.triggers.field.minutes': never;
+  'ui.triggers.field.name': never;
+  'ui.triggers.field.project-disable': never;
+  'ui.triggers.field.runs': never;
+  'ui.triggers.field.scope': never;
+  'ui.triggers.field.step': never;
+  'ui.triggers.field.template': never;
+  'ui.triggers.field.window': never;
+  'ui.triggers.filtered': 'template';
+  'ui.triggers.modal.add': never;
+  'ui.triggers.modal.cancel': never;
+  'ui.triggers.modal.edit': never;
+  'ui.triggers.modal.project-hint': never;
+  'ui.triggers.run-started': 'runId';
+  'ui.triggers.state': 'state';
+  'ui.triggers.test-blocked': 'reasons';
+  'ui.triggers.test-ok': 'checks';
+  'ui.triggers.toggle-aria': 'name';
+  'ui.triggers.toggled': 'scope' | 'state';
+  'ui.triggers.unsupported': never;
   'ui.undo': never;
   'ui.undo.apply': never;
   'ui.undo.done': 'change';

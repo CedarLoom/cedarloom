@@ -65,6 +65,16 @@ export const flowsSearch = (search: Record<string, unknown>): FlowsSearch => ({
   step: named(search['step']),
 });
 
+/** The selected clone and optional template filter of `/triggers`. */
+export type TriggersSearch = {
+  clone?: string | undefined;
+  template?: string | undefined;
+};
+export const triggersSearch = (search: Record<string, unknown>): TriggersSearch => ({
+  clone: named(search['clone']),
+  template: named(search['template']),
+});
+
 /** The window of Kaizen's Choices made for you and the risk and level it keeps, every one where none is named. */
 export type ChoicesSearch = {
   since?: ChoiceQuery['since'] | undefined;

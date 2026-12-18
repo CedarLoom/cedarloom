@@ -100,6 +100,7 @@ const LOOKS = {
     'needs-owner': ['warn', Hand],
     held: ['warn', CirclePause],
   },
+  trigger: { on: ['ok', Check], off: ['neutral', Minus], unsupported: ['warn', TriangleAlert] },
   feature: {
     on: ['ok', Check],
     off: ['neutral', Minus],

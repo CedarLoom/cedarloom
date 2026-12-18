@@ -1181,6 +1181,7 @@
       ]
     ],
     "ui.flows.transitions": ["Übergänge"],
+    "ui.flows.triggers-link": ["Auslöser"],
     "ui.gates.act": [["decision", "select", { "approve": ["Freigeben"], "other": ["Ablehnen"] }]],
     "ui.gates.ask": [
       [
@@ -2464,6 +2465,45 @@
         { "running": ["Läuft"], "paused": ["Pausiert"], "failing": ["Prüfungen scheitern"], "other": ["Gestoppt"] }
       ]
     ],
+    "ui.triggers.action.add": ["Auslöser hinzufügen"],
+    "ui.triggers.action.edit": ["Bearbeiten"],
+    "ui.triggers.action.run": ["Jetzt starten"],
+    "ui.triggers.action.test": ["Testen"],
+    "ui.triggers.back-to-flows": ["Zurück zu Flows"],
+    "ui.triggers.clear-filter": ["Alle Auslöser anzeigen"],
+    "ui.triggers.clone-hint": [
+      "Es werden nur Auslöser der Benutzerebene angezeigt. Wählen Sie einen überwachten Repository-Klon, um Überschreibungen zu sehen, zu testen oder sofort zu starten."
+    ],
+    "ui.triggers.empty": ["Keine passenden Flow-Auslöser."],
+    "ui.triggers.field.active-hours": ["Aktive Zeiten"],
+    "ui.triggers.field.at": ["Zeitplan (at)"],
+    "ui.triggers.field.branches": ["Branches (kommagetrennt)"],
+    "ui.triggers.field.enabled": ["Aktiviert"],
+    "ui.triggers.field.event": ["Ereignis"],
+    "ui.triggers.field.filter": ["Filter"],
+    "ui.triggers.field.labels": ["Labels (kommagetrennt)"],
+    "ui.triggers.field.minutes": ["Fenster (Minuten)"],
+    "ui.triggers.field.name": ["Name"],
+    "ui.triggers.field.project-disable": ["In Projektkonfiguration deaktivieren"],
+    "ui.triggers.field.runs": ["Max. Läufe"],
+    "ui.triggers.field.scope": ["Ebene"],
+    "ui.triggers.field.step": ["Schritt"],
+    "ui.triggers.field.template": ["Vorlage"],
+    "ui.triggers.field.window": ["Ratenlimit"],
+    "ui.triggers.filtered": ["Gefiltert auf Vorlage ", ["template"], "."],
+    "ui.triggers.modal.add": ["Auslöser hinzufügen"],
+    "ui.triggers.modal.cancel": ["Abbrechen"],
+    "ui.triggers.modal.edit": ["Auslöser bearbeiten"],
+    "ui.triggers.modal.project-hint": [
+      "Die Projektebene schränkt bestehende Auslöser nur ein oder schaltet sie aus. Weggelassene Felder behalten ihre bisherige Projektüberschreibung."
+    ],
+    "ui.triggers.run-started": ["Lauf ", ["runId"], " gestartet."],
+    "ui.triggers.state": [["state", "select", { "on": ["An"], "other": ["Aus"] }]],
+    "ui.triggers.test-blocked": ["Würde nicht laufen: ", ["reasons"]],
+    "ui.triggers.test-ok": ["Würde laufen (", ["checks"], " Bereitschaftsprüfungen)."],
+    "ui.triggers.toggle-aria": ["Auslöser ", ["name"], " umschalten"],
+    "ui.triggers.toggled": ["In der ", ["scope"], "-Konfiguration gespeichert (wirksam: ", ["state"], ")."],
+    "ui.triggers.unsupported": ["Nicht unterstützt"],
     "ui.undo": ["Rückgängig machen"],
     "ui.undo.apply": ["Diese Änderung rückgängig machen"],
     "ui.undo.done": ["Durch Änderung ", ["change"], " rückgängig gemacht."],
@@ -2614,6 +2654,7 @@
           "tasks": ["Aufgaben"],
           "cost": ["Kosten"],
           "flows": ["Flows"],
+          "triggers": ["Auslöser"],
           "metrics": ["Metriken"],
           "bench": ["Bench"],
           "health": ["Systemzustand"],

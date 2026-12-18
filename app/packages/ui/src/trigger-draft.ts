@@ -1,0 +1,215 @@
+import type { ConfigScope } from '@cedarloom/core';
+import type { Api } from './api.ts';
+import { cloneQuery } from './config-clone.ts';
+import { refusalText } from './load.tsx';
+import type { components } from './openapi.d.ts';
+
+export type TriggerList = components['schemas']['TriggerList'];
+export type TriggerRow = TriggerList['triggers'][number];
+export type TriggerKind = TriggerRow['trigger'];
+export type TriggerPutBody = components['schemas']['TriggerPutBody'];
+export type TriggerTestResult = components['schemas']['TriggerTestResult'];
+export type TriggerRunResult = components['schemas']['TriggerRunResult'];
+
+/** Supported trigger event kinds offered by the editor. */
+export const TRIGGER_KINDS: readonly TriggerKind[] = ['schedule', 'issue.labeled', 'pr.merged'];
+
+/** Form state for adding or editing a flow trigger definition or project override. */
+export interface TriggerDraft {
+  isNew: boolean;
+  name: string;
+  scope: ConfigScope;
+  enabled: boolean;
+  trigger: TriggerKind;
+  template: string;
+  step: string;
+  at: string;
+  labels: string;
+  branches: string;
+  activeHours: string;
+  runs: string;
+  minutes: string;
+}
+
+const NAME_RE = /^[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
+const csvOf = (items: readonly string[] | undefined): string => (items ?? []).join(', ');
+const splitCsv = (raw: string): string[] =>
+  raw
+    .split(',')
+    .map((part) => part.trim())
+    .filter((part) => part !== '');
+
+/** Initial draft for creating a new trigger, pre-filling `template` when filtered. */
+export const emptyDraft = (template = 'builtin/default', scope: ConfigScope = 'user'): TriggerDraft => ({
+  isNew: true,
+  name: '',
+  scope: scope === 'project' ? 'user' : scope,
+  enabled: true,
+  trigger: 'schedule',
+  template,
+  step: '',
+  at: 'Mon 04:00',
+  labels: '',
+  branches: '',
+  activeHours: '',
+  runs: '',
+  minutes: '',
+});
+
+/** Draft populated from an existing trigger row for editing in `scope`. */
+export const draftFromRow = (row: TriggerRow, scope: ConfigScope): TriggerDraft => ({
+  isNew: false,
+  name: row.name,
+  scope,
+  enabled: scope === 'project' ? false : row.enabled,
+  trigger: row.trigger,
+  template: row.template,
+  step: row.step ?? '',
+  at: row.at ?? '',
+  labels: csvOf(row.filter?.labels),
+  branches: csvOf(row.filter?.branches),
+  activeHours: row.activeHours ?? '',
+  runs: row.maxRunsPerWindow === null ? '' : String(row.maxRunsPerWindow.runs),
+  minutes: row.maxRunsPerWindow === null ? '' : String(row.maxRunsPerWindow.minutes),
+});
+
+/** Filters `triggers` to those targeting `template` when `template` is set. */
+export const filterByTemplate = (triggers: readonly TriggerRow[], template: string | undefined): TriggerRow[] =>
+  template === undefined || template === '' ? [...triggers] : triggers.filter((row) => row.template === template);
+
+/** Human-readable summary of a trigger's event filter, or null when absent. */
+export const formatFilter = (filter: TriggerRow['filter']): string | null => {
+  if (filter === null) return null;
+  const parts: string[] = [];
+  if (filter.labels !== undefined && filter.labels.length > 0) parts.push(`labels: ${filter.labels.join(', ')}`);
+  if (filter.branches !== undefined && filter.branches.length > 0)
+    parts.push(`branches: ${filter.branches.join(', ')}`);
+  return parts.length === 0 ? null : parts.join(' | ');
+};
+
+/** Human-readable summary of a trigger's rate limit window, or null when unset. */
+export const formatWindow = (window: TriggerRow['maxRunsPerWindow']): string | null =>
+  window === null ? null : `${String(window.runs)} / ${String(window.minutes)} min`;
+
+const parseWindow = (
+  runsRaw: string,
+  minutesRaw: string,
+): { ok: true; value: { runs: number; minutes: number } | undefined } | { ok: false; error: string } => {
+  const r = runsRaw.trim();
+  const m = minutesRaw.trim();
+  if (r === '' && m === '') return { ok: true, value: undefined };
+  const runs = Number(r);
+  const minutes = Number(m);
+  if (!Number.isInteger(runs) || runs < 1 || !Number.isInteger(minutes) || minutes < 1) {
+    return { ok: false, error: 'maxRunsPerWindow requires positive whole numbers for both runs and minutes.' };
+  }
+  return { ok: true, value: { runs, minutes } };
+};
+
+const parseFilter = (draft: TriggerDraft): { labels?: string[]; branches?: string[] } | undefined => {
+  const labels = splitCsv(draft.labels);
+  const branches = splitCsv(draft.branches);
+  if (labels.length === 0 && branches.length === 0) return undefined;
+  return { ...(labels.length > 0 ? { labels } : {}), ...(branches.length > 0 ? { branches } : {}) };
+};
+
+const buildProjectBody = (
+  draft: TriggerDraft,
+  filter: { labels?: string[]; branches?: string[] } | undefined,
+  maxRunsPerWindow: { runs: number; minutes: number } | undefined,
+): { ok: true; body: TriggerPutBody } | { ok: false; error: string } => {
+  const at = draft.at.trim();
+  const activeHours = draft.activeHours.trim();
+  const body: TriggerPutBody = {
+    scope: 'project',
+    ...(!draft.enabled ? { enabled: false as const } : {}),
+    ...(at !== '' ? { at } : {}),
+    ...(filter !== undefined ? { filter } : {}),
+    ...(activeHours !== '' ? { activeHours } : {}),
+    ...(maxRunsPerWindow !== undefined ? { maxRunsPerWindow } : {}),
+  };
+  if (Object.keys(body).length === 1) {
+    return { ok: false, error: 'Project scope requires at least one narrowing field.' };
+  }
+  return { ok: true, body };
+};
+
+/** Validates and converts a `TriggerDraft` into the request body for `PUT /api/triggers/:name`. */
+export const buildPutBody = (
+  draft: TriggerDraft,
+): { ok: true; body: TriggerPutBody } | { ok: false; error: string } => {
+  const name = draft.name.trim();
+  if (!NAME_RE.test(name)) {
+    return { ok: false, error: 'Name must be 2 to 64 lowercase letters, digits, or hyphens.' };
+  }
+  const win = parseWindow(draft.runs, draft.minutes);
+  if (!win.ok) return win;
+  const filter = parseFilter(draft);
+  if (draft.scope === 'project') return buildProjectBody(draft, filter, win.value);
+  const template = draft.template.trim();
+  if (template === '') return { ok: false, error: 'Template is required.' };
+  const step = draft.step.trim();
+  const at = draft.at.trim();
+  const activeHours = draft.activeHours.trim();
+  return {
+    ok: true,
+    body: {
+      scope: draft.scope,
+      enabled: draft.enabled,
+      trigger: draft.trigger,
+      template,
+      ...(step !== '' ? { step } : {}),
+      ...(at !== '' ? { at } : {}),
+      ...(filter !== undefined ? { filter } : {}),
+      ...(activeHours !== '' ? { activeHours } : {}),
+      ...(win.value !== undefined ? { maxRunsPerWindow: win.value } : {}),
+    },
+  };
+};
+
+type CallResult<T> = { ok: true; data: T } | { ok: false; error: string };
+
+const unwrap = <T>(res: { data?: T | undefined; error?: unknown }): CallResult<T> =>
+  res.data === undefined ? { ok: false, error: refusalText(res.error) } : { ok: true, data: res.data };
+
+const triggerParams = (name: string, clone: string | undefined) => ({ path: { name }, query: cloneQuery(clone) });
+
+/** Calls `POST /api/triggers/:name/enable` or `/disable`. */
+export const toggleTrigger = async (
+  client: Api,
+  clone: string | undefined,
+  name: string,
+  next: { enabled: boolean; scope: ConfigScope },
+): Promise<CallResult<{ effective: boolean }>> => {
+  const params = triggerParams(name, clone);
+  return unwrap<{ effective: boolean }>(
+    next.enabled
+      ? await client.POST('/api/triggers/{name}/enable', { params, body: { scope: next.scope } })
+      : await client.POST('/api/triggers/{name}/disable', { params, body: { scope: next.scope } }),
+  );
+};
+
+/** Calls `POST /api/triggers/:name/test`. */
+export const testTrigger = async (
+  client: Api,
+  clone: string | undefined,
+  name: string,
+): Promise<CallResult<TriggerTestResult>> =>
+  unwrap(await client.POST('/api/triggers/{name}/test', { params: triggerParams(name, clone) }));
+
+/** Calls `POST /api/triggers/:name/run`. */
+export const runTrigger = async (
+  client: Api,
+  clone: string | undefined,
+  name: string,
+): Promise<CallResult<TriggerRunResult>> =>
+  unwrap(await client.POST('/api/triggers/{name}/run', { params: triggerParams(name, clone) }));
+
+/** Calls `PUT /api/triggers/:name` and returns the refreshed trigger list. */
+export const saveTrigger = async (
+  client: Api,
+  clone: string | undefined,
+  name: string,
+  body: TriggerPutBody,
+): Promise<CallResult<TriggerList>> =>
+  unwrap(await client.PUT('/api/triggers/{name}', { params: triggerParams(name, clone), body }));

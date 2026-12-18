@@ -356,17 +356,18 @@ const flowExec = async (
   clone: string | undefined,
   scope?: FlowScope,
 ): Promise<Opened<Exec>> => {
-  if (clone === undefined) {
-    if (scope === 'project') {
-      return {
-        ok: false,
-        refusal: { code: 'config.scope', params: { key: 'flows', scope, reason: 'no_repo', layer: null } },
-      };
-    }
-    return { ok: true, value: machine.exec };
+  if (clone !== undefined) {
+    const root = await cloneRoot(listed, clone);
+    if (!root.ok) return { ok: false, refusal: root.refusal };
+    return { ok: true, value: machine.execIn(root.value) };
   }
-  const root = await cloneRoot(listed, clone);
-  return root.ok ? { ok: true, value: machine.execIn(root.value) } : { ok: false, refusal: root.refusal };
+  if (scope === 'project') {
+    return {
+      ok: false,
+      refusal: { code: 'config.scope', params: { key: 'flows', scope, reason: 'no_repo', layer: null } },
+    };
+  }
+  return { ok: true, value: machine.exec };
 };
 
 const FlowShowQuery = CloneQuery.extend({ id: FlowId });

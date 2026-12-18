@@ -1,7 +1,7 @@
 import './flows.css';
-import { Box, Button, Group, Stack, Text } from '@mantine/core';
+import { Anchor, Box, Button, Group, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import type { Api } from './api.ts';
 import { Choice } from './choice.tsx';
@@ -129,6 +129,7 @@ interface WorkspaceProps {
   runs: RunList['runs'];
   catalog: FlowCatalog | null;
   knownModels: KnownModels;
+  clone: string | undefined;
   hasClone: boolean;
   onPickStep: (step: string) => void;
   onChange: (next: FlowDraft) => void;
@@ -207,6 +208,46 @@ const FlowTabs = ({
   );
 };
 
+const FlowHeader = ({
+  name,
+  description,
+  templateId,
+  clone,
+  checks,
+}: {
+  name: string;
+  description: string | undefined;
+  templateId: string;
+  clone: string | undefined;
+  checks: NonNullable<WorkspaceProps['shown']>['extensionChecks'];
+}): ReactNode => (
+  <Stack gap={4}>
+    <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+      <Text fw={600} size="lg">
+        {name}
+      </Text>
+      {templateId !== '' && (
+        <Anchor
+          size="sm"
+          renderRoot={(linkProps) => (
+            <Link
+              to="/triggers"
+              search={{ template: templateId, ...(clone === undefined ? {} : { clone }) }}
+              {...linkProps}
+            />
+          )}
+        >
+          {text('ui.flows.triggers-link')}
+        </Anchor>
+      )}
+    </Group>
+    <Text size="sm" c="dimmed">
+      {description}
+    </Text>
+    <ExtensionChecks checks={checks} />
+  </Stack>
+);
+
 const FlowWorkspace = (p: WorkspaceProps): ReactNode => {
   const { draft, shown, onChange, onPickStep } = p;
   const { template } = draft;
@@ -215,15 +256,13 @@ const FlowWorkspace = (p: WorkspaceProps): ReactNode => {
     onChange({ ...draft, template: fn(template), dirty: true });
   return (
     <Stack gap="md">
-      <Stack gap={4}>
-        <Text fw={600} size="lg">
-          {template.name}
-        </Text>
-        <Text size="sm" c="dimmed">
-          {template.description}
-        </Text>
-        <ExtensionChecks checks={shown?.extensionChecks ?? []} />
-      </Stack>
+      <FlowHeader
+        name={template.name}
+        description={template.description}
+        templateId={shown?.id ?? template.id}
+        clone={p.clone}
+        checks={shown?.extensionChecks ?? []}
+      />
       <div className="flows-workspace">
         <FlowTabs p={p} selected={selected} />
         <FlowInspector
@@ -253,7 +292,7 @@ const FlowWorkspace = (p: WorkspaceProps): ReactNode => {
   );
 };
 
-interface StageProps extends Omit<WorkspaceProps, 'draft' | 'shown' | 'hasClone'> {
+interface StageProps extends Omit<WorkspaceProps, 'draft' | 'shown' | 'hasClone' | 'clone'> {
   client: Api;
   clone: string | undefined;
   activeId: string | undefined;
@@ -282,6 +321,7 @@ const FlowStage = (p: StageProps): ReactNode => {
     runs: p.runs,
     catalog: p.catalog,
     knownModels: p.knownModels,
+    clone: p.clone,
     hasClone: p.clone !== undefined,
     onPickStep: p.onPickStep,
     onChange: p.onChange,

@@ -101,7 +101,7 @@ msgstr "Try again"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, changes {Changes} projects {Projects} steps {Owner steps} board {Board} inbox {Inbox} home {Home} queue {Queue} tasks {Tasks} cost {Cost} flows {Flows} metrics {Metrics} bench {Bench} health {Health} kaizen {Kaizen} usage {Usage report} plugins {Plugins} settings {Settings} other {{view}}}"
+msgstr "{view, select, changes {Changes} projects {Projects} steps {Owner steps} board {Board} inbox {Inbox} home {Home} queue {Queue} tasks {Tasks} cost {Cost} flows {Flows} triggers {Triggers} metrics {Metrics} bench {Bench} health {Health} kaizen {Kaizen} usage {Usage report} plugins {Plugins} settings {Settings} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -2390,3 +2390,147 @@ msgstr "{count, plural, one {# step} other {# steps}}"
 #. js-lingui-explicit-id
 msgid "ui.flows.canvas.lane-group"
 msgstr "{id} parallel lanes"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.triggers-link"
+msgstr "Triggers"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.back-to-flows"
+msgstr "Back to Flows"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.empty"
+msgstr "No flow triggers match."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.clone-hint"
+msgstr "Showing user-layer triggers only. Pick a watched repository clone to view repository overrides, test, or run now."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.filtered"
+msgstr "Filtered to template {template}."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.clear-filter"
+msgstr "Show all triggers"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.state"
+msgstr "{state, select, on {On} other {Off}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.unsupported"
+msgstr "Unsupported"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.toggle-aria"
+msgstr "Toggle trigger {name}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.toggled"
+msgstr "Saved in {scope} config (effective: {state})."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.test-ok"
+msgstr "Would run ({checks} ready checks)."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.test-blocked"
+msgstr "Would not run: {reasons}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.run-started"
+msgstr "Started run {runId}."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.action.add"
+msgstr "Add trigger"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.action.edit"
+msgstr "Edit"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.action.test"
+msgstr "Test"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.action.run"
+msgstr "Run now"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.name"
+msgstr "Name"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.scope"
+msgstr "Scope"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.enabled"
+msgstr "Enabled"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.project-disable"
+msgstr "Disable in project config"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.event"
+msgstr "Event"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.template"
+msgstr "Template"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.step"
+msgstr "Step"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.filter"
+msgstr "Filter"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.at"
+msgstr "Schedule (at)"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.active-hours"
+msgstr "Active hours"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.labels"
+msgstr "Labels (comma-separated)"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.branches"
+msgstr "Branches (comma-separated)"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.window"
+msgstr "Rate limit"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.runs"
+msgstr "Max runs"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.minutes"
+msgstr "Window (minutes)"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.modal.add"
+msgstr "Add trigger"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.modal.edit"
+msgstr "Edit trigger"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.modal.project-hint"
+msgstr "Project scope only narrows or disables an existing trigger. Omitted fields keep their current project override."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.modal.cancel"
+msgstr "Cancel"
