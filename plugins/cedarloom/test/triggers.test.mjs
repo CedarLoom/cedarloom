@@ -86,7 +86,7 @@ test('validateTrigger: a malformed trigger, or an event the provider does not re
     'on',
     { ...ready, extra: 1 },
     { ...ready, enabled: 'yes' },
-    { ...ready, trigger: 'issue.opened' },
+    { ...ready, trigger: 'issue.created' },
     { ...weekly, at: 'Monday 04:00' },
     { ...weekly, at: '29th 04:00' },
     { ...ready, filter: { labels: [] } },
@@ -151,6 +151,12 @@ test('event catalog: a trigger takes only the filter fields its event declares, 
   assert.deepEqual(validateTrigger({ ...ready, filter: undefined }, path, GITHUB), ['flow.triggers.x.filter.labels: required for a trigger on issue.labeled']);
   assert.deepEqual(validateTrigger({ ...weekly, at: undefined }, path, GITHUB), ['flow.triggers.x.at: required for a trigger on schedule']);
   assert.deepEqual(validateTrigger({ ...merged, at: 'Mon 04:00' }, path, GITHUB), ['flow.triggers.x.at: only for a schedule trigger']);
+  const matched = { enabled: true, trigger: 'issue.matched', template: 'audit' };
+  assert.deepEqual(validateTrigger({ ...matched, filter: { query: ['is:open label:bug'] } }, path, GITHUB), []);
+  assert.deepEqual(validateTrigger({ ...matched, filter: { query: ['is:open', 'label:bug'] } }, path, GITHUB), ['flow.triggers.x.filter.query: must hold one query']);
+  const reviewed = { enabled: true, trigger: 'pr.reviewed', template: 'audit' };
+  assert.deepEqual(validateTrigger({ ...reviewed, filter: { states: ['approved', 'changes-requested'] } }, path, GITHUB), []);
+  assert.deepEqual(validateTrigger({ ...reviewed, filter: { states: ['APPROVED'] } }, path, GITHUB), ['flow.triggers.x.filter.states: must name only approved, changes-requested, commented']);
 
   // A local layer that changes the event keeps the fields the new event declares and drops the others.
   const both = { ...merged, filter: { branches: ['main'], labels: ['ship'] } };

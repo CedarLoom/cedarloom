@@ -6,19 +6,20 @@
 // missing labels or resources. A state is OPEN or CLOSED.
 import type { AnswerInput } from '../../core/question.mts';
 import type { HostedProvider, ProviderEnv } from '../../core/registry.mts';
-import type { TriggerEvent } from '../../core/trigger-events.mts';
+import type { EventReader, TriggerEvent } from '../../core/trigger-events.mts';
 import { AZURE_ENV, FORGEJO_ENV, GH_ENV, GITEA_ENV, GL_ENV } from '../repository/contract.mts';
 
 export const LINEAR_ENV: ProviderEnv = { token: () => 'LINEAR_API_KEY', host: 'LINEAR_HOST', config: [], repo: [] };
 export const JIRA_ENV: ProviderEnv = { token: () => 'JIRA_API_TOKEN', host: 'JIRA_URL', extra: ['JIRA_EMAIL'], config: [], repo: [] };
 
-// The trigger events an issue provider reports: each reads an issue's label additions (labelled).
+// The trigger events each issue provider reports, which its triggerEvents reads.
+const GITHUB_EVENTS: readonly TriggerEvent[] = ['issue.opened', 'issue.labeled', 'issue.unlabeled', 'issue.assigned', 'issue.commented', 'issue.closed', 'issue.reopened', 'issue.matched'];
 const ISSUE_EVENTS: readonly TriggerEvent[] = ['issue.labeled'];
 
 // The issue providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), the variables of its
 // CLI and the trigger events it reports.
 export const ISSUE_PROVIDERS: Record<string, HostedProvider> = {
-  github: { experimental: false, guarded: true, env: GH_ENV, supportedEvents: ISSUE_EVENTS },
+  github: { experimental: false, guarded: true, env: GH_ENV, supportedEvents: GITHUB_EVENTS },
   linear: { experimental: true, guarded: true, env: LINEAR_ENV, supportedEvents: ISSUE_EVENTS },
   jira: { experimental: true, guarded: true, env: JIRA_ENV, supportedEvents: ISSUE_EVENTS },
   gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: ISSUE_EVENTS },
@@ -138,6 +139,8 @@ export type IssueProvider = {
   // repository that holds it now, label with its last addition and removal as needsHuman, its newest 100 comments and label events, older
   // pages too while it is open, carries label and the viewer can push. Only GitHub's provider reads one; the others refuse it.
   questionRead(repo: string, n: number, label: string): QuestionRead;
+  // The trigger events of repo (core/trigger-events.mts EventReader), for each event supportedEvents names.
+  triggerEvents: EventReader;
   // The events and the timeline events of an issue or pull request, oldest first.
   events(repo: string, n: number, cached: boolean): IssueEvent[];
   timeline(repo: string, n: number): IssueEvent[];

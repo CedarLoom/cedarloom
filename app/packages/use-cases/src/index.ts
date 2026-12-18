@@ -101,6 +101,8 @@ export {
   triggerPut,
   triggerRemove,
   triggerRun,
+  triggersEvents,
+  triggersPreview,
   triggersList,
   triggerTest,
 } from './triggers.ts';

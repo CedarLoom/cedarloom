@@ -1,6 +1,7 @@
 // The Gitea and Forgejo issue provider (contract.mts), over the shared REST API v1 (/api/v1).
 // One implementation serves both provider names (`gitea` and `forgejo`).
 import type { Run } from '../repository/contract.mts';
+import { labelledOnly } from './labelled-events.mts';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from './contract.mts';
 import { UNKNOWN_EDITOR } from './contract.mts';
 import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, nextLink, parseSearch } from './http.mts';
@@ -204,7 +205,7 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
       state: stateOf(i.state),
     }));
 
-  return {
+  const issues: IssueProvider = {
     list: (repo, { state, label, search, limit }) => {
       const parsed = search !== undefined ? parseSearch(search) : null;
       const needLocal = Boolean(parsed?.text && (parsed.inTitle || parsed.inBody));
@@ -547,6 +548,7 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
     },
 
     questionRead: () => { throw new Error('questionRead is unsupported on Gitea and Forgejo: cedarloom answer reads questions on GitHub'); },
+    triggerEvents: (...ask) => labelledOnly(issues.list, 'Gitea and Forgejo')(...ask),
     commentPullRequest: (repo, n, body) => {
       const { api, headers } = config();
       return json<GiteaComment>(run, 'POST', `${api}/repos/${repoPath(repo)}/issues/${n}/comments`, { headers, body: { body } }).data.html_url;
@@ -569,6 +571,7 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
       json(run, 'DELETE', `${api}/repos/${repoPath(repo)}/issues/${n}/dependencies`, { headers, body: parseIssueMeta(repo, id) });
     },
   };
+  return issues;
 };
 
 export const forgejoIssues = (run: Run = httpRunner()): IssueProvider => giteaIssues(run, 'forgejo');

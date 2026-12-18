@@ -2713,7 +2713,7 @@ msgstr "Es werden nur Auslöser der Benutzerebene angezeigt. Wählen Sie einen �
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.filtered"
-msgstr "Gefiltert auf Vorlage {template}."
+msgstr "Gefiltert auf Flow {template}."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.clear-filter"
@@ -2801,7 +2801,7 @@ msgstr "Ereignis"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.template"
-msgstr "Vorlage"
+msgstr "Flow"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.step"
@@ -2811,9 +2811,6 @@ msgstr "Schritt"
 msgid "ui.triggers.field.filter"
 msgstr "Filter"
 
-#. js-lingui-explicit-id
-msgid "ui.triggers.field.at"
-msgstr "Zeitplan (at)"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.active-hours"
@@ -2821,11 +2818,71 @@ msgstr "Aktive Zeiten"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.labels"
-msgstr "Labels (eines pro Zeile)"
+msgstr "Labels"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.branches"
-msgstr "Branches (einer pro Zeile)"
+msgstr "Branches"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.authors"
+msgstr "Autoren"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.assignees"
+msgstr "Zuständige"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.reviewers"
+msgstr "Reviewer"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.states"
+msgstr "Review-Status"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.workflows"
+msgstr "Workflows"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.conclusions"
+msgstr "Ergebnisse"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.query"
+msgstr "Suche"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.query-hint"
+msgstr "Eine Suche in der Syntax des Issue-Trackers, etwa is:open label:bug."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.preview.title"
+msgstr "Vorschau"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.preview.state"
+msgstr "Treffer jetzt: {count}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.preview.since"
+msgstr "Treffer der letzten 7 Tage: {count}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.preview.next"
+msgstr "Nächster Lauf: {at}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.preview.more"
+msgstr "und {count} weitere"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.preview.clone"
+msgstr "Wählen Sie einen überwachten Repository-Klon, um zu sehen, was dieser Auslöser träfe."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.preview.incomplete"
+msgstr "Vervollständigen Sie das Ereignis und seine Felder, um zu sehen, was dieser Auslöser träfe."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.window"
@@ -2838,6 +2895,90 @@ msgstr "Max. Läufe"
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.minutes"
 msgstr "Fenster (Minuten)"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.action.duplicate"
+msgstr "Duplizieren"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.repeat"
+msgstr "Wiederholung"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.repeat.hours"
+msgstr "Alle paar Stunden"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.repeat.daily"
+msgstr "Jeden Tag"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.repeat.weekdays"
+msgstr "Montag bis Freitag"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.repeat.weekly"
+msgstr "Jede Woche"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.repeat.biweekly"
+msgstr "Alle 2 Wochen"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.repeat.monthly"
+msgstr "Jeden Monat"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.every"
+msgstr "Alle (Stunden)"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.time"
+msgstr "Uhrzeit"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.weekday"
+msgstr "Wochentag"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.day-of-month"
+msgstr "Tag im Monat"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.timezone"
+msgstr "Zeitzone"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.timezone-machine"
+msgstr "Zeit des Rechners mit dem Watcher"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.names-hint"
+msgstr "Nach jedem Namen Enter drücken."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.event-none"
+msgstr "Kein Ereignis passt."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.step-entry"
+msgstr "Der erste Schritt des Flows"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.limits"
+msgstr "Grenzen"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.limits-hint"
+msgstr "Aktive Stunden und eine Laufgrenze, ab Werk keine."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.narrow-time"
+msgstr "Eine spätere oder seltenere Zeit wählen"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.keep-time"
+msgstr "Die Zeit des Triggers behalten"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.modal.add"
@@ -2869,7 +3010,7 @@ msgstr "Die Projektebene erfordert mindestens ein einschränkendes Feld."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.err.template"
-msgstr "Eine Vorlage ist erforderlich."
+msgstr "Einen Flow wählen."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.err.duplicate"

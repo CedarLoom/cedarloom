@@ -1,6 +1,7 @@
 // The Linear issue provider (contract.mts), over Linear's GraphQL API (https://linear.app/developers/graphql).
 // A repository is a Linear team key (for example ENG); issues are addressed as <TEAM>-<n>.
 import type { Run } from '../repository/contract.mts';
+import { labelledOnly } from './labelled-events.mts';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from './contract.mts';
 import { UNKNOWN_EDITOR, type Editor } from './contract.mts';
 import { firstErrorLine, httpError, httpRunner, json, parseSearch } from './http.mts';
@@ -240,7 +241,7 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
     return historyEvents(all);
   };
 
-  return {
+  const issues: IssueProvider = {
     list: (repo, { state, label, search, limit }) => {
       const filter: Record<string, unknown> = { team: { key: { eq: repo } } };
       if (state === 'open') filter['state'] = { type: { nin: ['completed', 'canceled'] } };
@@ -586,6 +587,7 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
     },
 
     questionRead: () => { throw new Error('questionRead is unsupported on Linear: cedarloom answer reads questions on GitHub'); },
+    triggerEvents: (...ask) => labelledOnly(issues.list, 'Linear')(...ask),
     commentPullRequest: () => {
       throw new Error('Linear has no pull requests to comment on');
     },
@@ -622,4 +624,5 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
       gql(DELETE_RELATION, { id: found.id });
     },
   };
+  return issues;
 };

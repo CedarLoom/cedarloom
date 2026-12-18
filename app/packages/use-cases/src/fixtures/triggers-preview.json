@@ -1,0 +1,29 @@
+{
+  "repo": "acme/site",
+  "trigger": "issue.labeled",
+  "state": true,
+  "since": null,
+  "matches": [
+    {
+      "key": "issue:42",
+      "at": "2026-12-17T09:12:00Z",
+      "subject": {
+        "kind": "issue",
+        "number": 42,
+        "title": "Search drops accents",
+        "url": "https://github.com/acme/site/issues/42"
+      }
+    },
+    {
+      "key": "issue:37",
+      "at": "2026-12-15T16:40:00Z",
+      "subject": {
+        "kind": "issue",
+        "number": 37,
+        "title": "Dark theme contrast on charts",
+        "url": "https://github.com/acme/site/issues/37"
+      }
+    }
+  ],
+  "nextDue": null
+}

@@ -1,6 +1,7 @@
 // The GitLab issue provider (contract.mts), over GitLab's REST API v4 (https://docs.gitlab.com/api/issues/).
 // A repository is a project path (for example group/project or group/sub/project), URL-encoded on the API path.
 import type { Run } from '../repository/contract.mts';
+import { labelledOnly } from './labelled-events.mts';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from './contract.mts';
 import { UNKNOWN_EDITOR, type Editor } from './contract.mts';
 import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, nextLink, parseSearch } from './http.mts';
@@ -146,7 +147,7 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
       .filter((l) => l.link_type === type)
       .map((l): Blocker => ({ repo: repoFromUrl(l.web_url, repo), number: l.iid, state: stateOf(l.state) }));
 
-  return {
+  const issues: IssueProvider = {
     list: (repo, { state, label, search, limit }) => {
       const q = new URLSearchParams({
         state: state === 'open' ? 'opened' : state,
@@ -500,6 +501,7 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
     },
 
     questionRead: () => { throw new Error('questionRead is unsupported on GitLab: cedarloom answer reads questions on GitHub'); },
+    triggerEvents: (...ask) => labelledOnly(issues.list, 'GitLab')(...ask),
     commentPullRequest: (repo, n, body) => {
       const { base, api, headers } = config();
       const { data } = json<GitLabNote>(run, 'POST', `${api}${project(repo)}/merge_requests/${n}/notes`, { headers, body: { body } });
@@ -534,4 +536,5 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
       json(run, 'DELETE', `${api}${project(repo)}/issues/${n}/links/${found.issue_link_id}`, { headers });
     },
   };
+  return issues;
 };

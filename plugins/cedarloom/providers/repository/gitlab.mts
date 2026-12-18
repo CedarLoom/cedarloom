@@ -328,6 +328,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
     folderFiles: (repo, folder) => all<{ type: string; name: string }>(`${at(repo)}/repository/tree?pagination=keyset&path=${encodeURIComponent(folder)}`).filter((f) => f.type === 'blob').map((f) => f.name),
     rawFile: (repo, name) => fileText(repo, name, 'HEAD'),
 
+    triggerEvents: (_repo, event) => { throw new Error(`${event}: the GitLab repository provider reads no trigger event yet`); },
     pullRequests: (repo, { state, head, author: by, limit = 30 }) => all<MergeRequest>(`${at(repo)}/merge_requests?state=${state === 'open' ? 'opened' : state}&order_by=created_at&sort=desc${head === undefined ? '' : `&source_branch=${encodeURIComponent(head)}`}${by === undefined ? '' : `&author_username=${encodeURIComponent(by)}`}`, limit).map(refOf),
     openPullRequestList: (repo, limit) => opened(repo, limit).map((mr) => {
       const files = diffs(repo, mr.iid, 100).map((d) => ({ path: d.new_path }));

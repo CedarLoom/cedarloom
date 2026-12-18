@@ -3,6 +3,7 @@
 import { escaped, RATE_LIMIT } from '../../watcher/policy.mjs';
 import { conditional, parsed } from '../repository/github.mts';
 import type { Run } from '../repository/contract.mts';
+import { githubIssueEvents } from './github-events.mts';
 import type { ClosingPullRequest, Editor, Issue, IssueInventory, IssueProvider, Item, ListedIssue, QuestionRead, SolvedIssue, SolvedPullRequest } from './contract.mts';
 import { UNKNOWN_EDITOR } from './contract.mts';
 
@@ -226,9 +227,10 @@ export const githubIssues = (run: Run): IssueProvider => {
     }
   };
   const read = <T,>(repo: string, n: number, list: string, jq: string, cached: boolean) => (cached ? conditional<T>(run, LIST(repo, n, list), jq) : parsed<T>(gh('api', LIST(repo, n, list), '--paginate', '--jq', jq)));
+  const list: IssueProvider['list'] = (repo, { state, label, search, limit }) => (JSON.parse(gh('issue', 'list', '-R', repo, ...(label === undefined ? [] : ['--label', label]), '--state', state, ...(search === undefined ? [] : ['--search', search]), '--limit', String(limit), '--json', LISTED)) as ListedIssue[])
+    .map((i) => ({ ...i, closedAt: time(i.closedAt) }));
   return {
-    list: (repo, { state, label, search, limit }) => (JSON.parse(gh('issue', 'list', '-R', repo, ...(label === undefined ? [] : ['--label', label]), '--state', state, ...(search === undefined ? [] : ['--search', search]), '--limit', String(limit), '--json', LISTED)) as ListedIssue[])
-      .map((i) => ({ ...i, closedAt: time(i.closedAt) })),
+    list,
     inventory: (repo, state): IssueInventory => {
       const [owner = '', name = ''] = repo.split('/');
       const issues: Record<string, unknown>[] = [];
@@ -366,6 +368,7 @@ export const githubIssues = (run: Run): IssueProvider => {
     comment: (repo, n, body) => run(['issue', 'comment', String(n), '-R', repo, '--body-file', '-'], body).trim(),
     commentPullRequest: (repo, n, body) => run(['pr', 'comment', String(n), '-R', repo, '--body-file', '-'], body).trim(),
     questionRead: (repo, n, label) => questionRead(gh, repo, n, label),
+    triggerEvents: githubIssueEvents((path, jq, newest) => conditional(run, path, jq, newest), list),
     events: (repo, n, cached) => read(repo, n, 'events', `.[] | ${EVENT}`, cached),
     timeline: (repo, n) => read(repo, n, 'timeline', `.[] | ${EVENT}`, false),
 

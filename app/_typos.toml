@@ -13,3 +13,5 @@ extend-exclude = ["de.po", "de.json", "config-schema.json"]
 HPE = "HPE"
 # axe, the accessibility engine of the end-to-end tests.
 Axe = "Axe"
+# The ordinal suffix of 2nd and 22nd, which the schedule form writes.
+nd = "nd"
