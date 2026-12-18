@@ -55,14 +55,19 @@ test('trigger dedup: a crash between the marks never starts the event twice, and
   // A start that writes no run.started, or one for another event, fails and leaves the key to start again.
   const other = event({ dedupKey: 'acme/app#9' });
   assert.throws(() => startTriggered({ ...other, runId: 'r5' }, () => {}, { env }), /holds no run\.started/);
-  // Until that event starts, the cursor stays before it: another event's start and a move of the cursor fail.
+  // Until that event starts, the cursor stays before it: another event's start fails.
   const later = event({ dedupKey: 'acme/app#11', cursor: 'c3' });
-  assert.throws(() => startTriggered({ ...later, runId: 'r8' }, started(env, later), { env }));
-  assert.throws(() => advanceCursor('acme/app', 'ready', 'c3', { env }));
+  assert.throws(() => startTriggered({ ...later, runId: 'r8' }, started(env, later), { env }), /has not started yet/);
   assert.equal(triggerCursor('acme/app', 'ready', { env }), 'c1');
   assert.throws(() => startTriggered({ ...other, runId: 'r6' }, started(env, event({ dedupKey: 'acme/app#10' })), { env }), /holds no run\.started/);
   assert.equal(startTriggered({ ...other, runId: 'r7' }, started(env, other), { env }).started, true);
   assert.equal(reduceRun('r7', readJournal('r7', { env }).events).dedupKey, 'acme/app#9');
+  // The caller moves past an event that never started: its key goes, and the next event starts.
+  const stuck = event({ dedupKey: 'acme/app#12' });
+  assert.throws(() => startTriggered({ ...stuck, runId: 'r11' }, () => { throw new Error('no worktree'); }, { env }), /no worktree/);
+  advanceCursor('acme/app', 'ready', 'c4', { env });
+  assert.equal(triggerCursor('acme/app', 'ready', { env }), 'c4');
+  assert.equal(startTriggered({ ...later, runId: 'r12' }, started(env, later), { env }).started, true);
   // A key that names a property every object has is a key like any other.
   const proto = event({ dedupKey: '__proto__' });
   assert.equal(startTriggered({ ...proto, runId: 'r9' }, started(env, proto), { env }).started, true);
