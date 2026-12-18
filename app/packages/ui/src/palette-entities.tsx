@@ -2,10 +2,10 @@ import { type SettingsRead, settingFields, type TaskRecords, type WatcherOvervie
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { CircleDot, FolderGit2, GitPullRequest, Inbox, KeyRound, Workflow } from 'lucide-react';
-import { outcomeOf } from './action.tsx';
+import { type Outcome, outcomeOf } from './action.tsx';
 import type { Api } from './api.ts';
 import { useAttention } from './attention.tsx';
-import { restartText, updateCli } from './cli-update.tsx';
+import { restartText, type Updated, updateCli } from './cli-update.tsx';
 import type { PaletteCommand } from './command-palette.ts';
 import { configKey } from './config-clone.ts';
 import { GITHUB } from './github-page.ts';
@@ -91,6 +91,12 @@ const keyEntries = (read: SettingsRead | null, open: (key: string) => void): Pal
   }));
 };
 
+// What an update shows in the palette: its output and the restart that follows it, or why it failed.
+const outcomeOfUpdate = (updated: Updated): Outcome => {
+  if ('failed' in updated) return updated;
+  return { shown: 'restart' in updated ? `${updated.output}\n${restartText(updated.restart)}` : updated.output };
+};
+
 // An Inbox row in the palette: it opens its owner link, confirms and sends its CLI fix or the update in place, else shows its
 // Inbox group.
 const inboxEntry = (
@@ -123,11 +129,8 @@ const inboxEntry = (
     // As Update CedarLoom: an update that leaves the app at another version restarts it, and the page follows.
     command.send = {
       ask: text('ui.palette.fix-ask', { action: text('ui.cli.update') }),
-      run: async () => {
-        const updated = await updateCli(client, queries, () => undefined);
-        if ('failed' in updated) return updated;
-        return { shown: 'restart' in updated ? `${updated.output}\n${restartText(updated.restart)}` : updated.output };
-      },
+      run: async (shown) =>
+        outcomeOfUpdate(await updateCli(client, queries, (updated) => shown(outcomeOfUpdate(updated)))),
     };
   } else {
     command.navigates = true;

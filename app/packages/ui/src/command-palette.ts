@@ -21,8 +21,9 @@ export interface PaletteCommand {
   navigates?: boolean | undefined;
   /** Whether picking this entry stays out of browser pick history, as transient Inbox findings do. */
   ephemeral?: boolean | undefined;
-  /** A request the palette sends in place, after the question `ask` where the app asks it elsewhere, showing its outcome. */
-  send?: { ask: string | null; run: () => Promise<Outcome> } | undefined;
+  /** A request the palette sends in place, after the question `ask` where the app asks it elsewhere, showing its outcome and,
+   *  before it, any answer `run` gives `shown`. */
+  send?: { ask: string | null; run: (shown: (interim: Outcome) => void) => Promise<Outcome> } | undefined;
 }
 
 /** A row of the palette: an entry, or the one that shows the rest of its group. */
