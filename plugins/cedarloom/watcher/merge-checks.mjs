@@ -1,4 +1,6 @@
-// The path checks of the watcher's merge (docs/watcher/follow-ups.md#sensitive-paths): which changed files are the owner's, and which no command could quote.
+// The path checks of the watcher's merge (docs/watcher/follow-ups.md#sensitive-paths): which changed files are the owner's, which no command could quote, and
+// which package.json files change what runs on install and in CI.
+import { isDeepStrictEqual } from 'node:util';
 
 // A path entry covers the file or folder it names and everything below it.
 const under = (file, entry) => { const folder = entry.replace(/\/$/, ''); return file === folder || file.startsWith(`${folder}/`); };
@@ -82,3 +84,45 @@ export function ownerOnly(policy, files, tree) {
 }
 // Paths nobody types into a command: a single quote ends the quotes a path stands in, and a control character or a line break starts another line.
 export const unsafe = (files) => files.filter((file) => /['\p{Cc}\p{Zl}\p{Zp}]/u.test(file));
+
+// A package.json in any folder, as a checkout that ignores case opens it.
+export const isManifest = (path) => fold(path.split('/').at(-1)) === 'package.json';
+// The manifest keys that run code: scripts run on install and define what CI checks run, and pnpm's settings (overrides, patches,
+// allowed builds) change what installs and runs.
+const RUNS = ['scripts', 'pnpm'];
+const parsed = (text) => {
+  if (text === null) return {};
+  try {
+    // npm and pnpm read a file that starts with a byte order mark.
+    const value = JSON.parse(text.replace(/^\uFEFF/, ''));
+    return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : null;
+  } catch { return null; }
+};
+// The files among files that change a manifest manifestChanges, reading regular files only, does not see: a base link (tree holds
+// [path, read] pairs, as walk takes), which may name a manifest or a folder of one, and a file a base link named package.json opens.
+export function linkedManifests(files, tree) {
+  const links = new Set(tree.map(([path]) => fold(path)));
+  const { walked, reached } = walk([], isManifest, tree);
+  return files.filter((file) => {
+    const path = fold(file);
+    return links.has(path) || (!isManifest(file) && (reached.some((r) => r === '' || under(path, r)) || walked.some((w) => under(w, path))));
+  });
+}
+// The package.json files among files (a comparison's files) whose scripts or pnpm object differs as parsed JSON between the base and
+// the head, as "<path> <keys>", or that do not parse on either side, or are no regular file at the head. read(path) gives each side's
+// text, null where that side has no regular file of the path. A renamed file counts by both its paths, its old one gone at the head.
+export function manifestChanges(files, read) {
+  const checks = new Map();
+  for (const f of files) {
+    if (f.previousPath !== null && f.previousPath !== f.path) checks.set(f.previousPath, f.status === 'renamed' || checks.get(f.previousPath) === true);
+    checks.set(f.path, f.status === 'removed');
+  }
+  return [...checks].filter(([path]) => isManifest(path)).flatMap(([path, gone]) => {
+    const { base, head } = read(path);
+    if (!gone && head === null) return [`${path} is no file at the head`];
+    const [before, after] = [base, gone ? null : head].map(parsed);
+    if (before === null || after === null) return [`${path} does not parse`];
+    const changed = RUNS.filter((key) => !isDeepStrictEqual(before[key], after[key]));
+    return changed.length ? [`${path} ${changed.join(' and ')}`] : [];
+  });
+}

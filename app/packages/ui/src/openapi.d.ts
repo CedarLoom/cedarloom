@@ -1391,6 +1391,63 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/answer': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['QuestionAnswerInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CommandOutput'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/overview': {
     parameters: {
       query?: never;
@@ -5587,12 +5644,28 @@ export interface components {
             kind: string;
             target: string;
             reason: string;
+            question?: {
+              id: string;
+              options: {
+                letter: string;
+                label: string;
+                recommended?: boolean;
+              }[];
+            };
             command: string[];
           }
         | {
             kind: string;
             target: string;
             reason: string;
+            question?: {
+              id: string;
+              options: {
+                letter: string;
+                label: string;
+                recommended?: boolean;
+              }[];
+            };
             /** Format: uri */
             page: string;
           }
@@ -6909,6 +6982,12 @@ export interface components {
       head: string;
       /** @enum {string} */
       decision: 'approve' | 'reject';
+    };
+    QuestionAnswerInput: {
+      target: string;
+      /** @enum {string} */
+      letter: 'A' | 'B' | 'C' | 'D';
+      question: string;
     };
     GateDecidedInput: {
       task: string;
@@ -9418,12 +9497,28 @@ export interface components {
             kind: string;
             target: string;
             reason: string;
+            question?: {
+              id: string;
+              options: {
+                letter: string;
+                label: string;
+                recommended?: boolean;
+              }[];
+            };
             command: string[];
           }
         | {
             kind: string;
             target: string;
             reason: string;
+            question?: {
+              id: string;
+              options: {
+                letter: string;
+                label: string;
+                recommended?: boolean;
+              }[];
+            };
             /** Format: uri */
             page: string;
           }
@@ -10740,6 +10835,12 @@ export interface components {
       head: string;
       /** @enum {string} */
       decision: 'approve' | 'reject';
+    };
+    QuestionAnswer: {
+      target: string;
+      /** @enum {string} */
+      letter: 'A' | 'B' | 'C' | 'D';
+      question: string;
     };
     GateDecided: {
       task: string;
