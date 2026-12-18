@@ -35,6 +35,7 @@ test('contract bump: a field removed, renamed or retyped, a required name droppe
   breaks.push(
     ['{"type":"object","properties":{"beta":{"type":"string"}},"additionalProperties":{"type":"boolean"},"$defs":{"required":{"type":"string"}}}', map],
     ['{"type":"object","additionalProperties":{"type":"boolean"},"$defs":{"required":{"type":"string","pattern":"^a"}}}', map],
+    ['{"type":"object","patternProperties":{"^x":{"type":"string"},"^y":{"type":"number"}}}', '{"type":"object","patternProperties":{"^x":{"type":"string"}}}'],
   );
   for (const entry of breaks) {
     const [text, was = todo] = Array.isArray(entry) ? entry : [entry];

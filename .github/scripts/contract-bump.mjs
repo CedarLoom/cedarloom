@@ -38,6 +38,8 @@ export function onlyAdds(before, after) {
   return keys(before).every((k) => {
     if (!(k in after)) return false;
     if (k === 'required') return before.required.every((name) => after.required.includes(name));
+    // A new pattern constrains names that were free.
+    if (k === 'patternProperties' && Object.keys(after[k]).some((pattern) => !(pattern in before[k]))) return false;
     if (k === 'properties' || MAPS.has(k)) return Object.entries(before[k]).every(([name, field]) => name in after[k] && onlyAdds(field, after[k][name]));
     return onlyAdds(before[k], after[k]);
   });
