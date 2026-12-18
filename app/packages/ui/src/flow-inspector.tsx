@@ -179,9 +179,9 @@ const PromptField = ({ step, onPatch }: Pick<KindProps, 'step' | 'onPatch'>): Re
   />
 );
 
-const AgentFields = (p: KindProps): ReactNode => (
+// What an agent or merge step runs on: a model role of the catalog, and its own agent, model and effort, which win over it.
+const RunsOnFields = (p: KindProps): ReactNode => (
   <>
-    <SkillField {...p} />
     <Select
       label={text('ui.flows.edit.model-role')}
       value={stepField(p.step, 'modelRole') ?? ''}
@@ -189,6 +189,13 @@ const AgentFields = (p: KindProps): ReactNode => (
       onChange={(v) => p.onPatch({ modelRole: v })}
     />
     <ModelFields step={p.step} knownModels={p.knownModels} onPatch={p.onPatch} />
+  </>
+);
+
+const AgentFields = (p: KindProps): ReactNode => (
+  <>
+    <SkillField {...p} />
+    <RunsOnFields {...p} />
     <PromptField {...p} />
   </>
 );
@@ -341,6 +348,7 @@ const MergeFields = (p: KindProps): ReactNode => (
       onChange={(strategy) => p.onPatch({ strategy })}
     />
     <SkillField {...p} />
+    <RunsOnFields {...p} />
     <PromptField {...p} />
   </>
 );

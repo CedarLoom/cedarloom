@@ -4460,6 +4460,66 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/flows/delete': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['FlowDeleteBodyInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['FlowDeleteResult'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/bench': {
     parameters: {
       query?: never;
@@ -8542,6 +8602,13 @@ export interface components {
           layer: 'default' | 'user' | 'local' | 'project';
           model: boolean;
           effects: ('security' | 'merging')[];
+          parts: {
+            key: string;
+            on: boolean;
+            default: boolean;
+            /** @enum {string} */
+            layer: 'default' | 'user' | 'local' | 'project';
+          }[];
         };
       };
     };
@@ -8570,6 +8637,7 @@ export interface components {
     };
     FeatureSwitchInput: {
       feature: string;
+      part?: string;
       /** @enum {string} */
       scope: 'user' | 'local' | 'project';
       on: boolean;
@@ -8585,6 +8653,13 @@ export interface components {
           layer: 'default' | 'user' | 'local' | 'project';
           model: boolean;
           effects: ('security' | 'merging')[];
+          parts: {
+            key: string;
+            on: boolean;
+            default: boolean;
+            /** @enum {string} */
+            layer: 'default' | 'user' | 'local' | 'project';
+          }[];
         };
       };
       findings: {
@@ -9866,6 +9941,19 @@ export interface components {
       file: string;
       previousPlanHash: string | null;
       planHash: string;
+    };
+    FlowDeleteBodyInput: {
+      /** @enum {string} */
+      scope: 'user' | 'project';
+      id: string;
+      expect: string;
+    };
+    FlowDeleteResultInput: {
+      id: string;
+      /** @enum {string} */
+      scope: 'user' | 'project';
+      file: string;
+      deletedPlanHash: string;
     };
     SessionExchangeInput: {
       token: string;
@@ -13015,6 +13103,13 @@ export interface components {
           layer: 'default' | 'user' | 'local' | 'project';
           model: boolean;
           effects: ('security' | 'merging')[];
+          parts: {
+            key: string;
+            on: boolean;
+            default: boolean;
+            /** @enum {string} */
+            layer: 'default' | 'user' | 'local' | 'project';
+          }[];
         };
       };
     };
@@ -13049,6 +13144,7 @@ export interface components {
     };
     FeatureSwitch: {
       feature: string;
+      part?: string;
       /** @enum {string} */
       scope: 'user' | 'local' | 'project';
       on: boolean;
@@ -13064,6 +13160,13 @@ export interface components {
           layer: 'default' | 'user' | 'local' | 'project';
           model: boolean;
           effects: ('security' | 'merging')[];
+          parts: {
+            key: string;
+            on: boolean;
+            default: boolean;
+            /** @enum {string} */
+            layer: 'default' | 'user' | 'local' | 'project';
+          }[];
         };
       };
       findings: {
@@ -14345,6 +14448,19 @@ export interface components {
       file: string;
       previousPlanHash: string | null;
       planHash: string;
+    };
+    FlowDeleteBody: {
+      /** @enum {string} */
+      scope: 'user' | 'project';
+      id: string;
+      expect: string;
+    };
+    FlowDeleteResult: {
+      id: string;
+      /** @enum {string} */
+      scope: 'user' | 'project';
+      file: string;
+      deletedPlanHash: string;
     };
     SessionExchange: {
       token: string;

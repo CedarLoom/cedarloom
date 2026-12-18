@@ -1485,7 +1485,15 @@ msgstr "{area, select, sessions {Sessions and safety} scoring {Scoring} improvem
 
 #. js-lingui-explicit-id
 msgid "ui.settings.description"
-msgstr "{feature, select, rules {Adds CedarLoom's working rules to each session at start and after compaction.} guard {Refuses owner-only gh commands such as releases, admin settings and unmanaged merges.} away {Enables /away and refuses question prompts and plan mode while away.} scores {Counts failed and repeated tool calls in each task's efficiency score.} judge {Grades a sample of finished watcher jobs with rubric scorers.} bench {Runs benchmark suites to compare models and settings by solve rate, tokens and time.} kaizen {Ranks recurring mishap causes and files proposal issues for them.} other {Feature switch in CedarLoom config.}}"
+msgstr "{feature, select, rules {Adds CedarLoom's working rules to each session at start and after compaction.} guard {Refuses owner-only gh commands such as releases, admin settings and unmanaged merges.} away {Enables /away and refuses question prompts and plan mode while away.} scores {Counts failed and repeated tool calls in each task's efficiency score.} judge {Grades a sample of finished watcher jobs with rubric scorers when you run cedarloom score. Automatic batches need scoring.auto.} bench {Runs the benchmark suites you start, to compare models and settings by solve rate, tokens and time. Automatic runs need bench.auto.} kaizen {Ranks recurring mishap causes and files proposal issues for them.} other {Feature switch in CedarLoom config.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.part-description"
+msgstr "{feature, select, judge {Lets the watcher start scoring batches by itself, on usage room the next 7-day reset would discard. Off by default; needs judge on; only your user config sets it.} bench {Lets the watcher start bench runs by itself, on usage room the next 7-day reset would discard and once for each new Claude model. Off by default; needs bench on; only your user config sets it.} other {Lets the watcher start this feature's runs by itself.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.feature.part-on"
+msgstr "{key} is {on, select, true {on} other {off}}."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.scope-short"
@@ -2302,6 +2310,18 @@ msgstr "New"
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.duplicate"
 msgstr "Duplicate"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.delete"
+msgstr "Delete"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.delete-title"
+msgstr "Delete flow template"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.delete-confirm"
+msgstr "{scope, select, user {Delete the template {id} from your user folder?} other {Delete the template {id} from this repository's project folder?}} It cannot be undone."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.preview"

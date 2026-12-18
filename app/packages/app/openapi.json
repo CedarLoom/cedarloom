@@ -5383,9 +5383,23 @@
                 "default": { "type": "boolean" },
                 "layer": { "type": "string", "enum": ["default", "user", "local", "project"] },
                 "model": { "type": "boolean" },
-                "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } }
+                "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
+                "parts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}\\.[a-z][A-Za-z]{0,31}$" },
+                      "on": { "type": "boolean" },
+                      "default": { "type": "boolean" },
+                      "layer": { "type": "string", "enum": ["default", "user", "local", "project"] }
+                    },
+                    "required": ["key", "on", "default", "layer"],
+                    "additionalProperties": false
+                  }
+                }
               },
-              "required": ["on", "default", "layer", "model", "effects"],
+              "required": ["on", "default", "layer", "model", "effects", "parts"],
               "additionalProperties": false
             }
           }
@@ -5451,6 +5465,7 @@
         "type": "object",
         "properties": {
           "feature": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}$" },
+          "part": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}\\.[a-z][A-Za-z]{0,31}$" },
           "scope": { "type": "string", "enum": ["user", "local", "project"] },
           "on": { "type": "boolean" }
         },
@@ -5472,9 +5487,23 @@
                 "default": { "type": "boolean" },
                 "layer": { "type": "string", "enum": ["default", "user", "local", "project"] },
                 "model": { "type": "boolean" },
-                "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } }
+                "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
+                "parts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}\\.[a-z][A-Za-z]{0,31}$" },
+                      "on": { "type": "boolean" },
+                      "default": { "type": "boolean" },
+                      "layer": { "type": "string", "enum": ["default", "user", "local", "project"] }
+                    },
+                    "required": ["key", "on", "default", "layer"],
+                    "additionalProperties": false
+                  }
+                }
               },
-              "required": ["on", "default", "layer", "model", "effects"],
+              "required": ["on", "default", "layer", "model", "effects", "parts"],
               "additionalProperties": false
             }
           },
@@ -7843,6 +7872,26 @@
           "planHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
         },
         "required": ["id", "file", "previousPlanHash", "planHash"]
+      },
+      "FlowDeleteBodyInput": {
+        "type": "object",
+        "properties": {
+          "scope": { "type": "string", "enum": ["user", "project"] },
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "expect": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        },
+        "required": ["scope", "id", "expect"],
+        "additionalProperties": false
+      },
+      "FlowDeleteResultInput": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "scope": { "type": "string", "enum": ["user", "project"] },
+          "file": { "type": "string" },
+          "deletedPlanHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        },
+        "required": ["id", "scope", "file", "deletedPlanHash"]
       },
       "SessionExchangeInput": {
         "type": "object",
@@ -13422,9 +13471,23 @@
                 "default": { "type": "boolean" },
                 "layer": { "type": "string", "enum": ["default", "user", "local", "project"] },
                 "model": { "type": "boolean" },
-                "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } }
+                "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
+                "parts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}\\.[a-z][A-Za-z]{0,31}$" },
+                      "on": { "type": "boolean" },
+                      "default": { "type": "boolean" },
+                      "layer": { "type": "string", "enum": ["default", "user", "local", "project"] }
+                    },
+                    "required": ["key", "on", "default", "layer"],
+                    "additionalProperties": false
+                  }
+                }
               },
-              "required": ["on", "default", "layer", "model", "effects"],
+              "required": ["on", "default", "layer", "model", "effects", "parts"],
               "additionalProperties": false
             }
           }
@@ -13502,6 +13565,7 @@
         "type": "object",
         "properties": {
           "feature": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}$" },
+          "part": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}\\.[a-z][A-Za-z]{0,31}$" },
           "scope": { "type": "string", "enum": ["user", "local", "project"] },
           "on": { "type": "boolean" }
         },
@@ -13523,9 +13587,23 @@
                 "default": { "type": "boolean" },
                 "layer": { "type": "string", "enum": ["default", "user", "local", "project"] },
                 "model": { "type": "boolean" },
-                "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } }
+                "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
+                "parts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}\\.[a-z][A-Za-z]{0,31}$" },
+                      "on": { "type": "boolean" },
+                      "default": { "type": "boolean" },
+                      "layer": { "type": "string", "enum": ["default", "user", "local", "project"] }
+                    },
+                    "required": ["key", "on", "default", "layer"],
+                    "additionalProperties": false
+                  }
+                }
               },
-              "required": ["on", "default", "layer", "model", "effects"],
+              "required": ["on", "default", "layer", "model", "effects", "parts"],
               "additionalProperties": false
             }
           },
@@ -15968,6 +16046,27 @@
         "required": ["id", "file", "previousPlanHash", "planHash"],
         "additionalProperties": false
       },
+      "FlowDeleteBody": {
+        "type": "object",
+        "properties": {
+          "scope": { "type": "string", "enum": ["user", "project"] },
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "expect": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        },
+        "required": ["scope", "id", "expect"],
+        "additionalProperties": false
+      },
+      "FlowDeleteResult": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "scope": { "type": "string", "enum": ["user", "project"] },
+          "file": { "type": "string" },
+          "deletedPlanHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        },
+        "required": ["id", "scope", "file", "deletedPlanHash"],
+        "additionalProperties": false
+      },
       "SessionExchange": {
         "type": "object",
         "properties": { "token": { "type": "string" } },
@@ -18265,6 +18364,40 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FlowSaveResult" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/flows/delete": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FlowDeleteBodyInput" } } }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FlowDeleteResult" } } }
           },
           "4XX": {
             "description": "Default Response",
