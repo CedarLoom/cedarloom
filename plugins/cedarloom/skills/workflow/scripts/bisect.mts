@@ -63,8 +63,10 @@ function main(argv: string[]): number {
   const good = commit(ref('--good')), bad = commit(ref('--bad'));
   const folder = mkdtempSync(join(tmpdir(), 'cedarloom-bisect-'));
   const tree = join(folder, 'tree');
+  let added = false;
   try {
     git('worktree', 'add', '--quiet', '--detach', tree, good);
+    added = true;
     const inTree = hookFreeGit(tree);
     if (!passes(tree, inTree, steps)) throw new Error(`--good ${good} fails the checks`);
     inTree('checkout', '-q', '--detach', bad);
@@ -83,7 +85,7 @@ function main(argv: string[]): number {
   } finally {
     // Removing the worktree removes its bisect state with it.
     try {
-      git('worktree', 'remove', '--force', tree);
+      if (added) git('worktree', 'remove', '--force', tree);
     } catch (e) {
       console.error(escaped(`bisect: ${(e as Error).message.split('\n')[0] ?? ''}; remove the worktree ${tree} with git worktree remove --force`));
     }
