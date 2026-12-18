@@ -2133,6 +2133,7 @@ if (process.argv[2] === 'login') {
       { name: 'wait', description: 'Wait.', view: 'accounts', argv: ['bin/run.mjs', 'wait'], timeout: 1, reply: { type: 'string' }, output: { type: 'object' } },
       { name: 'wait-long', description: 'Wait long.', view: 'accounts', argv: ['bin/run.mjs', 'wait'], timeout: 600, reply: { type: 'string' }, output: { type: 'object' } },
       { name: 'login-no-reply', description: 'Sign in.', view: 'accounts', argv: ['bin/run.mjs', 'login'], timeout: 5, output: { type: 'object' } },
+      { name: 'login-secret', description: 'Sign in.', view: 'accounts', argv: ['bin/run.mjs', 'login'], timeout: 5, reply: { type: 'string', writeOnly: true }, output: { type: 'object' } },
     ],
   });
   assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env })).status, 0);
@@ -2189,7 +2190,15 @@ if (process.argv[2] === 'login') {
   assert.equal(noReply.status, 1);
   assert.match(noReply.stderr, /declares no reply/);
 
-  // 6. ext run ends with the action, though its caller keeps its stdin open.
+  // 6. A secret reply that is no JSON ends the run without the parser quoting any of it.
+  const secretIn = new PassThrough();
+  let secretErr = '';
+  const secret = await runExtDirect(['run', 'long-ext', 'login-secret'], { env, stdin: secretIn, stdout: () => secretIn.write('sk-ant-api03-secret\n'), stderr: (s) => { secretErr += s; } });
+  assert.equal(secret, 1);
+  assert.match(secretErr, /reply must be valid JSON/);
+  assert.equal(secretErr.includes('sk-ant'), false);
+
+  // 7. ext run ends with the action, though its caller keeps its stdin open.
   const open = spawn(process.execPath, [EXT, 'run', 'long-ext', 'login'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
   open.stdout.on('data', (chunk) => { if (String(chunk).includes('"ask"')) open.stdin.write('"4321"\n'); });
   assert.equal(await new Promise((resolve) => open.on('exit', resolve)), 0);
@@ -2207,4 +2216,16 @@ test('a long-running action\'s manifest: timeout is 1 to 3600 seconds, and reply
   assert.deepEqual(action({ timeout: 1.5 }), ['actions[0].timeout']);
   assert.deepEqual(action({ reply: { type: 'string' } }), ['actions[0].reply']);
   assert.deepEqual(action({ timeout: 60, reply: 'code' }), ['actions[0].reply']);
+});
+
+test('a secret mark (writeOnly) is allowed only in a long-running action\'s reply: an input reaches the command line and an output is shown', () => {
+  const action = (fields) => manifestErrors(validManifest({
+    commands: [{ name: 'status', description: 'Status.', argv: ['bin/run.mjs'], output: { type: 'object' } }],
+    views: [{ name: 'accounts', kind: 'table', command: 'status' }],
+    actions: [{ name: 'add-key', description: 'Add a key.', view: 'accounts', argv: ['bin/run.mjs'], output: { type: 'object' }, ...fields }],
+  })).filter((e) => e.startsWith('actions[0]')).map((e) => e.split(':')[0]);
+  assert.deepEqual(action({ timeout: 60, reply: { type: 'string', writeOnly: true } }), []);
+  assert.deepEqual(action({ input: { type: 'string', writeOnly: true } }), ['actions[0].input']);
+  assert.deepEqual(action({ output: { type: 'object', properties: { key: { type: 'string', writeOnly: true } } } }), ['actions[0].output']);
+  assert.deepEqual(action({ timeout: 60, reply: { type: 'string', writeOnly: 'yes' } }), ['actions[0].reply']);
 });

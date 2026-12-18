@@ -481,7 +481,8 @@ async function* checkedReplies(label: string, schema: Record<string, unknown>, l
     try {
       value = JSON.parse(line);
     } catch (e) {
-      throw new Error(`${label} reply must be valid JSON: ${escaped((e as Error).message)}`);
+      // The parser quotes the text it read: a secret reply keeps it out of the error.
+      throw new Error(`${label} reply must be valid JSON${hasSecretSchema(schema) ? '' : `: ${escaped((e as Error).message)}`}`);
     }
     if (hasNonFiniteNumber(value)) throw new Error(`${label} reply must not hold a number too large for JSON`);
     const errs = validateSchema(schema, value);

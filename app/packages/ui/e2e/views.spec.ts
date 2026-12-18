@@ -4404,12 +4404,12 @@ const loginRuns = (answerAfter: Promise<void> = Promise.resolve()) => {
   return { ids, answers, at: (state: Record<string, unknown>) => (now = state) };
 };
 
-// The cswap accounts view with a long-running login whose runs `runs` answers, its confirmation open; answers the
-// confirmation and the area of its lines.
-const withLogin = async (page: Page, runs: ReturnType<typeof loginRuns>) => {
+// The cswap accounts view with a long-running login whose runs `runs` answers and whose replies `reply` describes, its
+// confirmation open; answers the confirmation and the area of its lines.
+const withLogin = async (page: Page, runs: ReturnType<typeof loginRuns>, reply: Record<string, unknown> = { type: 'string' }) => {
   const listed = extensionFixture('ext-list.json');
   if (!Array.isArray(listed)) throw new Error('ext-list.json holds no list');
-  const login = { name: 'login', description: 'Sign in.', view: 'accounts', timeout: 600, reply: { type: 'string' } };
+  const login = { name: 'login', description: 'Sign in.', view: 'accounts', timeout: 600, reply };
   await changesWith(
     page,
     {
@@ -4466,6 +4466,29 @@ test('extension long-running action: its confirmation lists its lines and links,
   expect(sent).toEqual([
     ['/api/extensions/cswap/actions/login/runs', { confirm: true }],
     [`/api/extension-runs/${runs.ids[0]}/reply`, { value: '1234', ask: 1 }],
+  ]);
+});
+
+test('extension long-running action: a secret reply is typed masked, kept out of form history and emptied once sent', async ({
+  page,
+}) => {
+  const sent = postsOf(page);
+  const runs = loginRuns();
+  const { ask } = await withLogin(page, runs, { type: 'string', writeOnly: true });
+  await ask.getByRole('button', { name: 'Run' }).click();
+  await expect(ask.getByRole('button', { name: 'Stop' })).toBeVisible();
+  runs.at({ run: runs.ids[0], lines: [{ ask: 'Paste the key' }], asking: true, ended: false });
+  const key = ask.getByLabel('login', { exact: true });
+  await expect(key).toBeVisible();
+  await expect(key).toHaveAttribute('type', 'password');
+  await expect(key).toHaveAttribute('autocomplete', 'off');
+  await key.fill('sk-ant-api03-secret');
+  await ask.getByRole('button', { name: 'Send' }).click();
+  await expect(key).toBeHidden();
+  await expect(key).toHaveValue('');
+  expect(sent).toEqual([
+    ['/api/extensions/cswap/actions/login/runs', { confirm: true }],
+    [`/api/extension-runs/${runs.ids[0]}/reply`, { value: 'sk-ant-api03-secret', ask: 0 }],
   ]);
 });
 

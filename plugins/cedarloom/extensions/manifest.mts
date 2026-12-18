@@ -247,6 +247,9 @@ function whenErrors(value: unknown, spec: SlotSpec, at: string): string[] {
 }
 
 // Each way manifest breaks the contract, one line each; none for a manifest add may store.
+// An input reaches the command line and an output is shown: only a reply, which reaches the action on stdin, may be secret.
+const SECRET_ONLY_IN_REPLY = 'only a reply may be marked secret: an input reaches the command line and an output is shown';
+
 export function manifestErrors(manifest: unknown): string[] {
   if (!isObject(manifest)) return ['the manifest must be a JSON object'];
   const errors = unknown(manifest, ['id', 'version', 'description', ...Object.keys(POINTS)], '');
@@ -281,6 +284,8 @@ export function manifestErrors(manifest: unknown): string[] {
         } else if (point === 'settings' && key === 'schema') {
           if (hasSecretSchema(value)) errors.push(`${at}schema: secret settings are not allowed: tokens stay out of extensions`);
           else for (const err of schemaErrors(value)) errors.push(`${at}schema: ${err}`);
+        } else if (key === 'output' && hasSecretSchema(value)) {
+          errors.push(`${at}output: ${SECRET_ONLY_IN_REPLY}`);
         }
       }
       if (point === 'views') {
@@ -348,6 +353,7 @@ export function manifestErrors(manifest: unknown): string[] {
         if (inputVal !== undefined) {
           const [valid, rule] = RULES['input']!;
           if (!valid(inputVal, manifest, entry)) errors.push(`${at}input: ${rule}`);
+          else if (hasSecretSchema(inputVal)) errors.push(`${at}input: ${SECRET_ONLY_IN_REPLY}`);
           else for (const err of schemaErrors(inputVal)) errors.push(`${at}input: ${err}`);
         }
         const timeoutVal = own(entry, 'timeout');

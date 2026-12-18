@@ -1,5 +1,5 @@
 import { addCandidate, type JsonValue, type SettingField } from '@cedarloom/core';
-import { Button, Code, Group, NativeSelect, Pill, Stack, Switch, Text, Textarea, TextInput } from '@mantine/core';
+import { Button, Code, Group, NativeSelect, PasswordInput, Pill, Stack, Switch, Text, Textarea, TextInput } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import { text } from './message.ts';
 import { type CandidateItem, CandidateList } from './role-candidates.tsx';
@@ -359,6 +359,18 @@ const StringControl = ({
   edit: (next: string) => void;
 }): ReactNode => {
   const keyName = field.path.join('.');
+  // A secret shows masked, offers no suggestions and is not kept by the browser.
+  if (field.node.writeOnly === true)
+    return (
+      <PasswordInput
+        label={<Code fz="inherit">{keyName}</Code>}
+        description={field.node.description}
+        disabled={disabled}
+        autoComplete="off"
+        value={value}
+        onChange={(event) => edit(event.currentTarget.value)}
+      />
+    );
   const suggestions = stringSuggestions(field.node);
   const listId = `setting-list-${keyName.replaceAll('.', '-')}`;
   return (

@@ -317,7 +317,12 @@ const ReplyField = ({
         size="xs"
         loading={sending}
         disabled={value === undefined}
-        onClick={() => value !== undefined && onSend(value)}
+        onClick={() => {
+          if (value === undefined) return;
+          onSend(value);
+          // A secret leaves the page once sent: the field stays mounted, hidden, while the run asks nothing.
+          if (field.node.writeOnly === true) edit(initialDraft(field));
+        }}
       >
         {text('ui.extension.send')}
       </Button>
