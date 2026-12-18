@@ -282,6 +282,8 @@ function colabServer(pool: ColabPoolState, model: string): EnsureSessionResult {
   const started = child.pid ? startTime(child.pid) : null;
   if (!child.pid || !started) return { ok: false, reason: 'the Colab model server start did not run' };
   pool.starting = { pid: child.pid, started };
+  // Named before up's own write, so a `cedarloom stop` from here on finds the start and ends it.
+  writeFileSync(join(colabFolder(process.env), 'up.json'), JSON.stringify(pool.starting), { mode: 0o600 });
   return { ok: 'wait', reason: 'the Colab model server is starting' };
 }
 // Called right before startWorker (after scope, label, trust, regenerate and fresh risk checks pass): a routine job planned for Colab

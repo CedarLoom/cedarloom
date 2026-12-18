@@ -1,0 +1,85 @@
+{
+  "agents": [
+    {
+      "agent": "claude",
+      "provider": "cswap",
+      "vendor": "anthropic",
+      "state": "read",
+      "accounts": [
+        {
+          "id": "1",
+          "active": true,
+          "disabled": false,
+          "status": "ok",
+          "readAt": "2026-12-10T11:58:00.000Z",
+          "fiveHour": { "pct": 42, "resetsAt": "2026-12-10T15:00:00.000Z" },
+          "sevenDay": { "pct": 61, "resetsAt": "2026-12-14T16:00:00.000Z" },
+          "models": { "fable": { "fiveHour": null, "sevenDay": { "pct": 4, "resetsAt": "2026-12-14T16:00:00.000Z" } } },
+          "lines": { "fiveHour": 90, "weekly": 95, "from": "account" }
+        },
+        {
+          "id": "2",
+          "active": false,
+          "disabled": true,
+          "status": "ok",
+          "readAt": "2026-12-10T11:58:00.000Z",
+          "fiveHour": { "pct": 0, "resetsAt": null },
+          "sevenDay": { "pct": 100, "resetsAt": "2026-12-11T19:00:00.000Z" },
+          "models": {},
+          "lines": { "fiveHour": 90, "weekly": 95, "from": "account" }
+        }
+      ]
+    },
+    {
+      "agent": "codex",
+      "provider": "signed-in",
+      "vendor": "openai",
+      "state": "read",
+      "accounts": [
+        {
+          "id": "signed-in",
+          "active": true,
+          "disabled": false,
+          "status": "ok",
+          "readAt": null,
+          "fiveHour": { "pct": 10, "resetsAt": "2026-12-10T14:00:00.000Z" },
+          "sevenDay": { "pct": 22, "resetsAt": "2026-12-15T08:00:00.000Z" },
+          "models": {},
+          "lines": { "fiveHour": 70, "weekly": 95, "from": "user" }
+        }
+      ]
+    },
+    {
+      "agent": "antigravity",
+      "provider": "signed-in",
+      "vendor": "google",
+      "state": "read",
+      "accounts": [
+        {
+          "id": "signed-in",
+          "active": true,
+          "disabled": false,
+          "status": "ok",
+          "readAt": "2026-12-10T11:59:00.000Z",
+          "fiveHour": null,
+          "sevenDay": null,
+          "models": {
+            "gemini": {
+              "fiveHour": { "pct": 14, "resetsAt": "2026-12-10T16:00:00.000Z" },
+              "sevenDay": { "pct": 91, "resetsAt": "2026-12-14T12:00:00.000Z" }
+            }
+          },
+          "lines": { "fiveHour": 90, "weekly": 95, "from": "default" }
+        }
+      ]
+    },
+    {
+      "agent": "opencode",
+      "provider": "signed-in",
+      "vendor": null,
+      "state": "unknown",
+      "why": "opencode not on PATH",
+      "accounts": []
+    }
+  ]
+}
