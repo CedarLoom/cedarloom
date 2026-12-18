@@ -14,7 +14,7 @@ The JSON contract ([cli/README.md](../../cli/README.md#json-contract)) stops a r
 - One release-please package versions the plugin, the CLI and the app's packages, on the tag `v<x.y.z>`. `release.yml` publishes `@cedarloom/app` to npm with provenance by trusted publishing, in the environment `npm`.
 - The boundary holds: the app runs the `cedarloom` command and reads its output, and imports no plugin or CLI code. The plugin and the CLI import nothing of the app.
 - The app's CI jobs run only on a change that reaches the app, outside the plugin's jobs. The required check accepts them skipped only then.
-- The app came in as one commit. Its history, blame and release tags before the move stay in [CedarLoom/app](https://github.com/CedarLoom/app), which takes no more changes.
+- The app came in as one commit; its earlier history is not kept.
 
 ## Consequences
 
@@ -27,5 +27,5 @@ The JSON contract ([cli/README.md](../../cli/README.md#json-contract)) stops a r
 
 - **The separate repository with the contract alone.** A shape change still takes two pull requests, and app and CLI versions still drift.
 - **Linked release-please components.** Component tags change the tag `v<x.y.z>` that installed CLIs read for `cedarloom update`.
-- **The app's history in this repository.** It takes a merge commit on a `main` that takes squash merges only, and its screenshot baselines grow every clone; CedarLoom/app keeps it.
+- **The app's history in this repository.** It takes a merge commit on a `main` that takes squash merges only, and its screenshot baselines grow every clone.
 - **The app importing plugin code.** The watcher's state belongs to the installed plugin's version, which a bundled copy could differ from.
