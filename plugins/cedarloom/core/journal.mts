@@ -106,7 +106,7 @@ export type JournalEventPayload =
       // The step a flow run starts at, where it does not start at its template's entry (watcher/flow-runner.mts).
       entry?: string | undefined;
     }
-  | {
+  | ({
       event: 'step.started';
       step: string;
       kind: string;
@@ -114,17 +114,19 @@ export type JournalEventPayload =
       model?: string | undefined;
       effort?: string | undefined;
       skill?: string | undefined;
-    }
-  | {
+    } & StepPlace)
+  | ({
       event: 'step.ended';
       step: string;
       outcome: StepOutcome;
       // The outcome the flow graph moves on by (core/flow.mts TRANSITION_OUTCOMES), for a step that ran to an end (ok or failed): a
       // resumed run replays it instead of running the step again.
       transition?: TransitionOutcome | undefined;
+      // A pick merge's chosen fanOut target, which its replay takes again.
+      selectedIndex?: number | undefined;
       reason?: string | undefined;
       durationMs?: number | undefined;
-    }
+    } & StepPlace)
   | {
       event: 'claim.acquired';
       holder: string;
@@ -286,7 +288,13 @@ export type JournalEventPayload =
 
 export type JournalEvent = { seq: number; at: string } & JournalEventPayload;
 
-export type StepState = {
+// Where a step of a flow run ran, beside its id (core/flow-exec.mts WaitingStep): the parallel branches it ran in, outermost first, each
+// "<parallel step>:<branch>", and a fanOut target's index. A step at the run's top level and no target holds neither.
+export type StepPlace = { branchPath?: string[] | undefined; target?: number | undefined };
+// Whether a step event or state is at place.
+export const atPlace = (s: StepPlace, place: StepPlace): boolean => (s.target ?? null) === (place.target ?? null) && (s.branchPath ?? []).join('\0') === (place.branchPath ?? []).join('\0');
+
+export type StepState = StepPlace & {
   step: string;
   kind: string;
   status: 'running' | StepOutcome;
@@ -295,6 +303,7 @@ export type StepState = {
   reason?: string | undefined;
   durationMs?: number | undefined;
   transition?: TransitionOutcome | undefined;
+  selectedIndex?: number | undefined;
   agent?: string | undefined;
   model?: string | undefined;
   effort?: string | undefined;
@@ -806,6 +815,13 @@ export function checkSummary(value: unknown): void {
   }
 }
 
+// A step event's place (StepPlace): branchPath a non-empty list of non-empty strings, target a non-negative safe integer.
+function checkPlace(raw: Record<string, unknown>, name: string): void {
+  const path = raw['branchPath'];
+  if (path !== undefined && (!Array.isArray(path) || !path.length || !path.every(isNonEmptyString))) throw new Error(`${name}.branchPath must be a non-empty list of non-empty strings`);
+  if (raw['target'] !== undefined && !isNonNegInt(raw['target'])) throw new Error(`${name}.target must be a non-negative safe integer`);
+}
+
 function checkOptionalString(obj: Record<string, unknown>, key: string, nonEmpty = false): void {
   const val = obj[key];
   if (val === undefined) return;
@@ -846,6 +862,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       if (!isNonEmptyString(raw['step'])) throw new Error('step.started.step must be non-empty');
       if (!isNonEmptyString(raw['kind'])) throw new Error('step.started.kind must be non-empty');
       for (const k of ['agent', 'model', 'effort', 'skill']) checkOptionalString(raw, k);
+      checkPlace(raw, 'step.started');
       return raw as JournalEvent;
     }
     case 'step.ended': {
@@ -862,6 +879,8 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       if (raw['durationMs'] !== undefined && (typeof raw['durationMs'] !== 'number' || !Number.isFinite(raw['durationMs']) || raw['durationMs'] < 0)) {
         throw new Error('step.ended.durationMs must be a non-negative finite number');
       }
+      if (raw['selectedIndex'] !== undefined && (!isNonNegInt(raw['selectedIndex']) || raw['transition'] === undefined)) throw new Error('step.ended.selectedIndex must be a non-negative safe integer, with a transition');
+      checkPlace(raw, 'step.ended');
       return raw as JournalEvent;
     }
     case 'claim.acquired': {
@@ -1134,6 +1153,8 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
         ...(event.model !== undefined ? { model: event.model } : {}),
         ...(event.effort !== undefined ? { effort: event.effort } : {}),
         ...(event.skill !== undefined ? { skill: event.skill } : {}),
+        ...(event.branchPath !== undefined ? { branchPath: [...event.branchPath] } : {}),
+        ...(event.target !== undefined ? { target: event.target } : {}),
       };
       return { ...state, lastSeq: event.seq, steps: [...state.steps, nextStep] };
     }
@@ -1141,7 +1162,7 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
       let idx = -1;
       for (let i = state.steps.length - 1; i >= 0; i--) {
         const s = state.steps[i];
-        if (s && s.step === event.step && s.status === 'running') {
+        if (s && s.step === event.step && s.status === 'running' && atPlace(s, event)) {
           idx = i;
           break;
         }
@@ -1155,6 +1176,7 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
         ...(event.reason !== undefined ? { reason: event.reason } : {}),
         ...(event.durationMs !== undefined ? { durationMs: event.durationMs } : {}),
         ...(event.transition !== undefined ? { transition: event.transition } : {}),
+        ...(event.selectedIndex !== undefined ? { selectedIndex: event.selectedIndex } : {}),
       };
       const steps = [...state.steps.slice(0, idx), updated, ...state.steps.slice(idx + 1)];
       return { ...state, lastSeq: event.seq, steps };

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
@@ -38,7 +38,7 @@ else out('[]');
 `, { mode: 0o755 });
 const gh = (ctl) => { writeFileSync(join(root, 'gh.json'), JSON.stringify(ctl)); writeFileSync(join(root, 'gh.log'), ''); };
 process.env.PATH = `${ghBin}${delimiter}${process.env.PATH}`;
-// A session provider that starts worker job-<n> in the worktree its caller names, logging each start, and refuses one in a worktree that
+// A session provider that starts worker job-<n> in the worktree its caller names, logging each start and stop, and refuses one in a worktree that
 // another job's folder names until that job's cleanup, as the built-in providers do; a worker's status is the file status-<job>.json,
 // else running.
 const calls = join(root, 'provider.log');
@@ -48,7 +48,7 @@ const args = process.argv.slice(2);
 const file = (name) => ${JSON.stringify(root)} + '/' + name;
 const at = (name) => args[args.indexOf(name) + 1];
 const status = (id) => { try { return JSON.parse(readFileSync(file('status-' + id + '.json'), 'utf8')); } catch { return { status: 'running', result: null }; } };
-const holder = (tree) => file('holder-' + tree.split('/').pop());
+const holder = (tree) => file('holder-' + tree.replaceAll('/', '_'));
 if (args[0] === 'start') {
   if (existsSync(holder(at('--worktree')))) { console.error('the worktree is held by job ' + readFileSync(holder(at('--worktree')), 'utf8') + ': clean it up first'); process.exit(1); }
   appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');
@@ -59,11 +59,14 @@ if (args[0] === 'start') {
 } else if (args[0] === 'cleanup') {
   rmSync(holder(readFileSync(file(args[1]), 'utf8')), { force: true });
   console.log(JSON.stringify({ removed: true }));
-} else console.log(JSON.stringify(args[0] === 'capabilities' ? { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: false, link: false, account: false, worktree: true }
+} else {
+  if (args[0] === 'stop') appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');
+  console.log(JSON.stringify(args[0] === 'capabilities' ? { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: false, link: false, account: false, worktree: true }
   : args[0] === 'status' ? { job: args[1], ...status(args[1]) } : { job: args[1], stopped: true }));
+}
 `);
 const status = (job, s) => writeFileSync(join(root, `status-${job}.json`), JSON.stringify(s));
-const { advanceFlowRun, flowWorktree, pickTemplate, startFlowRun } = await import('../watcher/flow-runner.mts');
+const { advanceFlowRun, flowWorktree, pickTemplate, startFlowRun, stopFlowRun } = await import('../watcher/flow-runner.mts');
 const { resolveConfig } = await import('../core/config.mts');
 const { appendEvent, readJournal, reduceRun } = await import('../core/journal.mts');
 const { cycle } = await import('../watcher/cedarloom.mts');
@@ -155,6 +158,16 @@ const guarded = [
 ];
 template('guarded', 'build', guarded);
 template('guarded-strict', 'build', guarded, { routine: { securityReview: true } });
+// Two tries at a build side by side, each on its own model; the same, then a pick of one.
+const fan = (next) => ({ id: 'fan', kind: 'fanOut', writeAccess: 'workspace', prompt: 'Build it.', targets: [{ agent: 'claude', model: 'opus' }, { agent: 'claude', model: 'sonnet' }], transitions: { ok: next, fail: 'failed' } });
+template('fan', 'fan', [fan('built'), end('built', 'escalated'), end('failed', 'failed')]);
+template('fan-pick', 'fan', [fan('pick'), { id: 'pick', kind: 'merge', writeAccess: 'workspace', from: 'fan', strategy: 'pick', transitions: { ok: 'built', fail: 'failed' } }, end('built', 'escalated'), end('failed', 'failed')]);
+// A build beside a look, each branch's agent step on its own worker; the build's branch, unreviewed, ends escalated, and so does the run.
+const leg = (id, writeAccess) => ({ id, entry: `${id}-step`, steps: [{ ...agent(`${id}-step`, writeAccess, `${id}-end`), transitions: { ok: `${id}-end`, fail: `${id}-end` } }, end(`${id}-end`, writeAccess === 'workspace' ? 'escalated' : 'done')] });
+template('pair', 'both', [
+  { id: 'both', kind: 'parallel', writeAccess: 'workspace', branches: [leg('make', 'workspace'), leg('look', 'read-only')], transitions: { ok: 'built', fail: 'built' } },
+  end('built', 'escalated'),
+]);
 // A checks gate.
 template('checks', 'checks', [
   { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'done', rejected: 'failed' } },
@@ -192,9 +205,9 @@ test('flow runner step advance: a script step runs once, a gate waits across pol
   assert.equal(outside.outcome, 'failed');
   assert.match(outside.reason, /worker w ran without a sandbox/);
   assert.throws(() => startFlowRun(start('check-approve', { step: 'nowhere' })), /no step nowhere/);
-  // A template with a step that needs a worker, a workspace script or a script step missing a transition its script gives is refused
-  // before a run starts.
-  assert.throws(() => startFlowRun(start('two')), /step both is a parallel step/);
+  // A template with a merge step, a workspace script or a script step missing a transition its script gives is refused before a run
+  // starts.
+  assert.throws(() => startFlowRun(start('fan-pick')), /step pick is a merge step/);
   assert.throws(() => startFlowRun(start('bisect')), /script git-bisect, which writes the workspace/);
   assert.throws(() => startFlowRun(start('no-rejected')), /step ready has no transition for rejected/);
 });
@@ -465,4 +478,85 @@ test('flow runner template pick: a project rule is held to the owner\'s pick by 
   try {
     assert.throws(() => pickTemplate(resolveConfig({ project, repo: 'o/r' }).flow, { risk: 'routine', repo: 'o/r', paths: [], labels: [] }), /the project rule picking guarded: gates\.routine\.securityReview: false is looser/);
   } finally { writeFileSync(config, before); }
+});
+
+// The worktree each worker of the run started in, by the step its job names (with its target), as the provider's start log gives it.
+const startedIn = (runId) => Object.fromEntries(jobs().filter((j) => j.flow.run === runId).map((j) => [`${j.flow.step}${j.flow.target === undefined ? '' : `.t${j.flow.target}`}`, j.worktree]));
+
+test('flow runner parallel: each branch runs at once, a read-only one in a side worktree at the run\'s head, and the side worktrees go with the run', async () => {
+  // Two read-only script branches end in one advance.
+  const scripts = startFlowRun(start('two'));
+  let state = await advanceFlowRun(scripts);
+  assert.deepEqual(state.steps.map((s) => [s.step, s.branchPath, s.status]).sort(), [['one-check', ['both:one'], 'ok'], ['two-check', ['both:two'], 'ok']]);
+  assert.deepEqual([state.outcome, existsSync(`${flowWorktree(scripts)}.w`)], ['done', false]);
+  // A side worktree's folder that holds files but no repository is refused, as git there would find another one, and the run fails.
+  const taken = startFlowRun(start('two'));
+  mkdirSync(join(`${flowWorktree(taken)}.w`, 'branch-both.one'), { recursive: true });
+  writeFileSync(join(`${flowWorktree(taken)}.w`, 'branch-both.one', 'x'), 'x');
+  state = await advanceFlowRun(taken);
+  assert.equal(state.outcome, 'failed');
+  assert.match(state.reason, /holds files but no repository/);
+  // A writing branch's worker runs in the run's worktree, a reading one's beside it in a worktree of its own at the same head.
+  const runId = startFlowRun(start('pair'));
+  const tree = flowWorktree(runId);
+  await advanceFlowRun(runId);
+  poll();
+  const trees = startedIn(runId);
+  assert.equal(trees['make-step'], tree);
+  assert.equal(trees['look-step'], join(`${tree}.w`, 'branch-both.look'));
+  const head = (dir) => execFileSync(gitProgram(), ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8' });
+  assert.equal(head(trees['look-step']), head(tree));
+  for (const j of jobs().filter((x) => x.flow.run === runId)) status(j.job, { status: 'done', result: { summary: 'done', reason: null } });
+  poll();
+  state = await advanceFlowRun(runId);
+  assert.deepEqual([state.outcome, existsSync(`${tree}.w`), existsSync(tree)], ['escalated', false, false]);
+});
+
+test('flow runner fanOut: each target runs on its own model in a worktree of its own, under the worker cap, and the target worktrees go when the run ends or stops', async () => {
+  const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
+  // The workers of earlier tests' runs end first, so the cap below counts this run's alone.
+  for (const j of jobs()) status(j.job, { status: 'done', result: { summary: 'done', reason: null } });
+  poll();
+  const runId = startFlowRun(start('fan'));
+  const tree = flowWorktree(runId);
+  let state = await advanceFlowRun(runId);
+  assert.deepEqual(state.steps.map((s) => [s.step, s.target, s.status]), [['fan', 0, 'running'], ['fan', 1, 'running']]);
+  // At a cap of one worker, one target starts and the other waits for its end.
+  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), maxWorkers: 1 }));
+  try {
+    poll();
+    assert.deepEqual(Object.keys(startedIn(runId)), ['fan.t0']);
+    status(jobs().find((j) => j.flow.run === runId).job, { status: 'done', result: { summary: 'built', reason: null } });
+    poll();
+    poll();
+  } finally { writeFileSync(config, before); }
+  const trees = startedIn(runId);
+  assert.deepEqual(trees, { 'fan.t1': join(`${tree}.w`, 'fan.1.t1') });
+  assert.match(starts().at(-1), /--model sonnet/);
+  assert.ok(existsSync(join(`${tree}.w`, 'fan.1.t0')));
+  status(jobs().find((j) => j.flow.run === runId).job, { status: 'done', result: { summary: 'built', reason: null } });
+  poll();
+  state = await advanceFlowRun(runId);
+  assert.deepEqual(state.steps.map((s) => [s.step, s.target, s.transition]), [['fan', 0, 'ok'], ['fan', 1, 'ok']]);
+  assert.deepEqual([state.outcome, existsSync(`${tree}.w`)], ['escalated', false]);
+  // A run stopped while its targets run stops their workers and removes their worktrees.
+  const stopped = startFlowRun(start('fan'));
+  await advanceFlowRun(stopped);
+  poll();
+  const live = jobs().filter((j) => j.flow.run === stopped).map((j) => j.job).sort();
+  assert.equal(live.length, 2);
+  stopFlowRun(stopped);
+  assert.deepEqual([stateOf(stopped).outcome, existsSync(`${flowWorktree(stopped)}.w`)], ['stopped', false]);
+  assert.deepEqual(readFileSync(calls, 'utf8').split('\n').filter((l) => l.startsWith('stop ')).map((l) => l.split(' ')[1]).filter((j) => live.includes(j)).sort(), live);
+  // Under a sandbox, a target's worktree is a repository of its own at the run worktree's head.
+  const dir = clone(), url = `https://git.example.invalid/o/r-${n}.git`;
+  execFileSync(gitProgram(), ['-C', dir, 'remote', 'set-url', 'origin', url]);
+  mkdirSync(process.env.HOME, { recursive: true });
+  appendFileSync(join(process.env.HOME, '.gitconfig'), `[url "${join(root, `origin-${n}`)}"]\n\tinsteadOf = ${url}\n`);
+  const own = startFlowRun(start('fan', { sandbox: 'srt', clone: dir }));
+  await advanceFlowRun(own);
+  const side = join(`${flowWorktree(own)}.w`, 'fan.1.t0'), head = (at) => execFileSync(gitProgram(), ['-C', at, 'rev-parse', 'HEAD'], { encoding: 'utf8' });
+  assert.ok(lstatSync(join(side, '.git')).isDirectory());
+  assert.equal(head(side), head(flowWorktree(own)));
+  stopFlowRun(own);
 });
