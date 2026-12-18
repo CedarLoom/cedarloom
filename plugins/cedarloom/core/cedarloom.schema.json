@@ -425,6 +425,42 @@
           },
           "description": "Rules that pick the flow template a run follows, the first that matches winning, this file's before the user's and local config's. Here only a template that runs the same or tighter gates for every risk class and no more follow-ups than the owner's pick for the run, and no step: only the user's or local config picks the step a run starts at."
         },
+        "triggers": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^//": {},
+            "^[a-z][a-z0-9-]{0,62}[a-z0-9]$": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": { "^//": {} },
+              "properties": {
+                "enabled": { "const": false, "description": "A project config may only switch a trigger off; switch it on in the user or local config." },
+                "at": { "type": "string", "description": "A later or rarer schedule time than the user or local config names." },
+                "filter": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": { "^//": {} },
+                  "properties": {
+                    "labels": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" } },
+                    "branches": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" } }
+                  }
+                },
+                "activeHours": { "type": "string", "description": "A local time window (HH:MM-HH:MM) inside the owner's window." },
+                "maxRunsPerWindow": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["runs", "minutes"],
+                  "properties": {
+                    "runs": { "type": "integer", "minimum": 1, "maximum": 100 },
+                    "minutes": { "type": "integer", "minimum": 1, "maximum": 10080 }
+                  }
+                }
+              }
+            }
+          },
+          "description": "Overrides for declarative flow triggers defined in the user or local config. Here only narrowing or switching off (enabled: false)."
+        },
         "points": {
           "type": "object",
           "additionalProperties": false,

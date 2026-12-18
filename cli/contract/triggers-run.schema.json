@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/triggers-run.schema.json",
+  "title": "cedarloom triggers run --json",
+  "type": "object",
+  "properties": {
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+    "repo": { "type": "string" },
+    "started": { "type": "boolean" },
+    "runId": { "type": "string" },
+    "template": { "type": "string" },
+    "step": { "type": ["string", "null"] },
+    "cursor": { "type": "string" }
+  },
+  "required": ["name", "repo", "started", "runId", "template", "step", "cursor"]
+}

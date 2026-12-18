@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/triggers-list.schema.json",
+  "title": "cedarloom triggers list --json",
+  "type": "object",
+  "properties": {
+    "repo": {
+      "type": ["string", "null"]
+    },
+    "triggers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "layer": { "type": "string", "enum": ["user", "local", "project"] },
+          "enabled": { "type": "boolean" },
+          "supported": { "type": "boolean" },
+          "unsupportedReason": { "type": ["string", "null"] },
+          "cursor": { "type": ["string", "null"] },
+          "trigger": { "type": "string", "enum": ["issue.labeled", "pr.merged", "schedule"] },
+          "template": { "type": "string" },
+          "step": { "type": ["string", "null"] },
+          "at": { "type": ["string", "null"] },
+          "filter": {
+            "type": ["object", "null"],
+            "properties": {
+              "labels": { "type": "array", "items": { "type": "string" } },
+              "branches": { "type": "array", "items": { "type": "string" } }
+            },
+            "additionalProperties": false
+          },
+          "activeHours": { "type": ["string", "null"] },
+          "maxRunsPerWindow": {
+            "type": ["object", "null"],
+            "properties": {
+              "runs": { "type": "integer", "minimum": 1 },
+              "minutes": { "type": "integer", "minimum": 1 }
+            },
+            "required": ["runs", "minutes"],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "name",
+          "layer",
+          "enabled",
+          "supported",
+          "unsupportedReason",
+          "cursor",
+          "trigger",
+          "template",
+          "step",
+          "at",
+          "filter",
+          "activeHours",
+          "maxRunsPerWindow"
+        ]
+      }
+    }
+  },
+  "required": ["repo", "triggers"]
+}

@@ -22,7 +22,7 @@ function claudeSkillsInstalled(pin: SkillsPin): boolean {
 // watcher's own loader accepted the result, through a temporary file and a rename, config set and setup keeping the file it replaces
 // as <file>.bak, and wakes a running watcher so it reads it.
 // planned: for setup, the user config's bytes its plan was made from, null for none.
-function write(c: Command | Command[], planned?: Buffer | null) {
+function write(c: Command | Command[], planned?: Buffer | null, quiet = false) {
   const one = Array.isArray(c) ? undefined : c;
   const scope = one?.name === 'config set' ? one.scope : 'user';
   // The repository here, as the loader finds it from origin: the local scope's section, and the local layer a project value is checked over.
@@ -96,9 +96,11 @@ function write(c: Command | Command[], planned?: Buffer | null) {
   const backup = (!one || one.name === 'config set') && old ? `${target}.bak` : undefined;
   if (backup && old) replaceFile(`${backup}.tmp`, backup, old.bytes, scope === 'project', old.mode);
   replaceFile(`${target}.tmp`, target, next, scope === 'project', old?.mode ?? (scope === 'project' ? undefined : 0o600));
-  console.log(`written: ${file}`);
-  if (backup) console.log(`backup: ${backup}`);
-  wake();
+  if (!quiet) {
+    console.log(`written: ${file}`);
+    if (backup) console.log(`backup: ${backup}`);
+  }
+  wake(quiet ? () => undefined : console.log);
 }
 
 // Writes data in full to temporary, which must not exist yet where exclusive, then renames it onto target, so target is never
@@ -1284,6 +1286,29 @@ async function main(c: Command) {
       const out = run(process.execPath, [join(pluginFolder(), ...script), ...c.args], { stdio: 'inherit', windowsHide: true });
       if (out.stderr) console.error(out.stderr);
       process.exitCode = out.status;
+      return;
+    }
+    case 'triggers': {
+      const args = [c.sub, ...(c.nameArg === undefined ? [] : [c.nameArg]), ...(c.json ? ['--json'] : [])];
+      const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'triggers-cli.mts'), ...args], { stdio: 'inherit', windowsHide: true });
+      if (out.stderr) console.error(out.stderr);
+      process.exitCode = out.status;
+      return;
+    }
+    case 'triggers toggle': {
+      const script = join(pluginFolder(), 'watcher', 'triggers-cli.mts');
+      const check = run(process.execPath, [script, 'show', c.trigger, '--json']);
+      if (check.status !== 0) {
+        if (check.stderr) console.error(check.stderr.trimEnd());
+        process.exitCode = check.status;
+        return;
+      }
+      write({ name: 'config set', scope: c.scope, key: ['flow', 'triggers', c.trigger, 'enabled'], value: c.enable }, undefined, c.json);
+      const after = run(process.execPath, [script, 'show', c.trigger, '--json']);
+      const effective = after.status === 0 ? Boolean((JSON.parse(after.stdout) as { enabled?: boolean }).enabled) : c.enable;
+      const payload = { name: c.trigger, scope: c.scope, enabled: c.enable, effective };
+      if (c.json) console.log(JSON.stringify(payload));
+      else console.log(`${c.trigger}: set enabled=${String(c.enable)} in ${c.scope} (effective: ${effective ? 'enabled' : 'disabled'})`);
       return;
     }
     case 'tasks': case 'choices': {

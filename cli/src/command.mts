@@ -174,6 +174,11 @@ export const USAGE = `usage: cedarloom <command>
                                    compare a flow template file with the saved template of its id: planHash and steps changed
   flow save <file> --expect <planHash|none> [--scope user|project] [--json]
                                    save a flow template to the user or project folder while the saved one has the expected planHash
+  triggers list [--json]           list merged flow triggers with layer, enabled state, event support and cursor
+  triggers enable|disable <name> [--scope user|local|project] [--json]
+                                   switch a flow trigger on or off in the chosen config layer (off wins)
+  triggers test <name> [--json]    dry-run a flow trigger against current state with no side effects
+  triggers run <name> [--json]     fire a flow trigger now, checking supportedEvents, readyHold and locks
   run show <runId> [--json]        print a run of the watcher's run journal: its state and, with --json, its events
   run list [--since <t>] [--json]  each open run of the watcher, and each that ended since then (m, h, d or a date), as its state:
                                    task, flow, current step, status, claim, verdicts and gates
@@ -228,6 +233,8 @@ export type Command =
   | { name: 'backlog'; args: string[] }
   | { name: 'proposals'; args: string[] }
   | { name: 'flow'; args: string[] }
+  | { name: 'triggers'; sub: 'list' | 'test' | 'run'; nameArg?: string; json: boolean }
+  | { name: 'triggers toggle'; enable: boolean; trigger: string; scope: ConfigScope; json: boolean }
   | { name: 'run'; args: string[] }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 export class Usage extends Error {}
@@ -275,6 +282,7 @@ export function parse(argv: string[]): Command {
   if (first === 'backlog') return backlogArgs(argv.slice(1));
   if (first === 'proposals') return proposalsArgs(argv.slice(1));
   if (first === 'flow') return flowArgs(argv.slice(1));
+  if (first === 'triggers') return triggersArgs(argv.slice(1));
   if (first === 'run') return runArgs(argv.slice(1));
   if (first === 'issue') return issueArgs(argv.slice(1));
   if (first === 'kaizen') return kaizenArgs(argv.slice(1));
@@ -781,6 +789,28 @@ function flowArgs(args: string[]): Command {
   if (!ok) throw new Usage(FLOW_USAGE);
   const target = positional.map((p) => (sub === 'show' || sub === 'resolve' ? p : resolve(p)));
   return { name: 'flow', args: [sub, ...target, ...options, ...(json ? ['--json'] : [])] };
+}
+
+const TRIGGERS_USAGE = 'triggers list [--json], triggers enable|disable <name> [--scope user|local|project] [--json] or triggers run|test <name> [--json]';
+function triggersArgs(args: string[]): Command {
+  if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
+  const [sub = '', ...rest] = args;
+  let nameArg: string | undefined;
+  let scope: ConfigScope | undefined;
+  let json = false;
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i] ?? '', value = rest[i + 1];
+    if (arg === '--json' && !json) json = true;
+    else if (arg === '--scope' && scope === undefined && value && SCOPES.includes(value as ConfigScope)) { scope = value as ConfigScope; i++; }
+    else if (arg && !arg.startsWith('-') && nameArg === undefined) nameArg = arg;
+    else throw new Usage(TRIGGERS_USAGE);
+  }
+  if (sub === 'list' && nameArg === undefined && scope === undefined) return { name: 'triggers', sub: 'list', json };
+  if ((sub === 'test' || sub === 'run') && nameArg !== undefined && scope === undefined) return { name: 'triggers', sub, nameArg, json };
+  if ((sub === 'enable' || sub === 'disable') && nameArg !== undefined) {
+    return { name: 'triggers toggle', enable: sub === 'enable', trigger: nameArg, scope: scope ?? 'user', json };
+  }
+  throw new Usage(TRIGGERS_USAGE);
 }
 
 // run's arguments: show <runId> [--json], list [--since <t>] [--json] or artifact <runId> <artifactId>, forwarded to the plugin's

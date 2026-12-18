@@ -101,9 +101,16 @@ function fieldErrors(entry: Record<string, unknown>, path: string): string[] {
   return found;
 }
 
-// The errors of a merged trigger at path: each field, the fields its kind needs and takes, and an event the provider that would
-// report it does not declare (fail closed).
-export function validateTrigger(spec: unknown, path: string, providers: EventProviders): string[] {
+// Whether the configured providers report spec.trigger; schedules come from the watcher's clock.
+export function eventSupport(spec: TriggerSpec, providers: EventProviders): { supported: boolean; reason: string | null } {
+  if (spec.trigger === 'schedule') return { supported: true, reason: null };
+  const capability = REPORTED_BY[spec.trigger];
+  if (supportsEvent(capability, providers[capability], spec.trigger)) return { supported: true, reason: null };
+  return { supported: false, reason: `the ${capability} provider ${providers[capability]} does not report ${spec.trigger}` };
+}
+
+// The structural errors of a merged trigger at path, independent of whether the configured provider reports its event.
+export function triggerShapeErrors(spec: unknown, path: string): string[] {
   if (!isObject(spec)) return [`${path}: must be an object`];
   const found = fieldErrors(spec, path);
   for (const key of REQUIRED) if (spec[key] === undefined) found.push(`${path}.${key}: required`);
@@ -118,8 +125,16 @@ export function validateTrigger(spec: unknown, path: string, providers: EventPro
   // Without labels an issue.labeled trigger would start a run for every labeled issue.
   if (trigger === 'issue.labeled' && filter?.labels === undefined) found.push(`${path}.filter.labels: required for an issue.labeled trigger`);
   if (trigger === 'issue.labeled' && filter?.branches !== undefined) found.push(`${path}.filter.branches: only for a pr.merged trigger`);
-  const capability = REPORTED_BY[trigger];
-  if (!supportsEvent(capability, providers[capability], trigger)) found.push(`${path}.trigger: the ${capability} provider ${providers[capability]} does not report ${trigger}`);
+  return found;
+}
+
+// The errors of a merged trigger at path: each field, the fields its kind needs and takes, and an event the provider that would
+// report it does not declare (fail closed).
+export function validateTrigger(spec: unknown, path: string, providers: EventProviders): string[] {
+  const found = triggerShapeErrors(spec, path);
+  if (found.length) return found;
+  const support = eventSupport(spec as TriggerSpec, providers);
+  if (!support.supported && support.reason !== null) found.push(`${path}.trigger: ${support.reason}`);
   return found;
 }
 
@@ -210,3 +225,44 @@ export function withinRunWindow(spec: TriggerSpec, recent: readonly Date[], now:
   const end = now.getTime(), start = end - spec.maxRunsPerWindow.minutes * 60_000;
   return recent.filter((t) => t.getTime() > start && t.getTime() <= end).length < spec.maxRunsPerWindow.runs;
 }
+
+export const TRIGGERS_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  patternProperties: {
+    '^//': {},
+    [TRIGGER_NAME.source]: {
+      type: 'object',
+      additionalProperties: false,
+      patternProperties: { '^//': {} },
+      properties: {
+        enabled: { type: 'boolean', description: 'true switches the trigger on; off in an earlier layer wins.' },
+        trigger: { enum: [...TRIGGER_KINDS], description: 'The event kind that fires this trigger.' },
+        at: { type: 'string', pattern: AT.source, description: `Schedule time (${AT_RULE}).` },
+        filter: {
+          type: 'object',
+          additionalProperties: false,
+          patternProperties: { '^//': {} },
+          properties: {
+            labels: { type: 'array', minItems: 1, maxItems: MAX_FILTER, uniqueItems: true, items: { type: 'string', pattern: FILTER_NAME.source } },
+            branches: { type: 'array', minItems: 1, maxItems: MAX_FILTER, uniqueItems: true, items: { type: 'string', pattern: FILTER_NAME.source } },
+          },
+          description: 'Event filters for issue.labeled or pr.merged.',
+        },
+        template: { type: 'string', pattern: TEMPLATE_ID.source, description: 'Flow template id to run.' },
+        step: { type: 'string', pattern: STEP_ID.source, description: 'Optional step id to start at.' },
+        activeHours: { type: 'string', pattern: HOURS.source, description: 'Local time window as HH:MM-HH:MM.' },
+        maxRunsPerWindow: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['runs', 'minutes'],
+          properties: {
+            runs: { type: 'integer', minimum: RANGE.runs[0], maximum: RANGE.runs[1] },
+            minutes: { type: 'integer', minimum: RANGE.minutes[0], maximum: RANGE.minutes[1] },
+          },
+        },
+      },
+    },
+  },
+  description: 'Named declarative flow triggers merged across user, local and project layers (off wins; project config only narrows).',
+} as const;

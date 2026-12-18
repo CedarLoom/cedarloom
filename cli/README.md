@@ -699,6 +699,22 @@ Writes the bytes of one artifact a run recorded to stdout, found by its ID in th
 
 - It refuses, exit 2, an invalid or unknown run ID, an ID the journal does not record, a file that is gone, a link or not a regular file, and a file whose size or SHA-256 is not the recorded one. A journal or folder it cannot read exits 1.
 
+### `cedarloom triggers list [--json]`
+
+Prints merged `flow.triggers` entries across the user, local and project layers (off wins; project config only narrows), sorted by name, with each trigger's layer, enabled state, event support (`supported` and `unsupportedReason`), and last cursor from `$XDG_STATE_HOME/cedarloom/watcher/triggers.json`.
+
+### `cedarloom triggers enable|disable <name> [--scope user|local|project] [--json]`
+
+Writes `flow.triggers.<name>.enabled` in the selected config scope (`user` by default) through the same validated `config set` path (refusing `enable` in `project` scope and honoring off-wins when an earlier layer keeps the trigger off). `--json` prints `{"name", "scope", "enabled", "effective"}`.
+
+### `cedarloom triggers test <name> [--json]`
+
+Runs a deterministic dry-run check of `<name>` against current config, `supportedEvents`, `activeHours`, `maxRunsPerWindow` and `flow.points.ready.before` with zero side effects. `--json` prints `{"name", "repo", "dryRun": true, "wouldRun", "reasons", ...}`.
+
+### `cedarloom triggers run <name> [--json]`
+
+Fires `<name>` immediately, recording a `run.started` journal entry under `triggers.json.lock` (`startTriggered`) while still enforcing `supportedEvents` and `readyHold`. `--json` prints `{"name", "repo", "started", "runId", "template", "step", "cursor"}`. Exits 1 if unknown, outside a repository clone, unsupported, or held by `ready.before`.
+
 ## Files the commands write and read
 
 Every command that changes the config (`watch`, `pause`, `resume`, `merge`, `config set`) writes the user config, `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config` when the variable is unset or not absolute), except `config set --scope project`, which writes the repository's `cedarloom.json`. It checks the result with the plugin's config loader, the one the watcher uses, a project config over the user config and its local entry, and writes nothing that the loader refuses; `--scope project` and `--scope local` also write nothing while the loader refuses the config of the current folder; it writes through a temporary file, then wakes a running watcher so it reads the change on its next poll.
