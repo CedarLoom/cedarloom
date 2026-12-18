@@ -196,6 +196,8 @@ test('tasks: modelMismatch: main-session rows on another model than the pin set 
   assert.equal(modelMismatch('claude-opus-5-5[1m]', [row('claude-opus-5-5')]), false);
   assert.equal(modelMismatch('opus', [row('claude-opus-5-5'), row('claude-sonnet-5-5')]), true);
   assert.equal(modelMismatch('gpt-x', [row('gpt-y')]), true);
+  // An Antigravity subagent runs as a session of its own, on its own model.
+  assert.equal(modelMismatch('gemini-a', [{ ...row('gemini-a'), agent: 'antigravity' }, { ...row('gemini-b'), agent: 'antigravity' }]), false);
   // No pin, or no rows read: nothing to compare.
   assert.equal(modelMismatch(undefined, [row('claude-sonnet-5-5')]), false);
   assert.equal(modelMismatch('opus', 'unreadable'), false);

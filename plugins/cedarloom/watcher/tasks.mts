@@ -65,10 +65,11 @@ const first = (times: (string | null | undefined)[]) => times.filter((t): t is s
 
 // Whether the token rows of a job's own sessions (no subagent's, no external reviewer's) name a model other than pinned, the model the
 // watcher started it with: an alias such as opus matches a model name that holds it, and a pin's bracketed variant is no part of the name.
+// Antigravity's rows do not count: its subagents run as sessions of their own, on their own models, unmarked.
 export function modelMismatch(pinned: string | undefined, tokens: Tokens[] | 'unreadable'): boolean {
   if (pinned === undefined || tokens === 'unreadable') return false;
   const pin = pinned.replace(/\[[^\]]*\]$/, '').toLowerCase();
-  return tokens.some((r) => !r.subagent && !r.reviewer && !r.model.toLowerCase().includes(pin));
+  return tokens.some((r) => !r.subagent && !r.reviewer && r.agent !== 'antigravity' && !r.model.toLowerCase().includes(pin));
 }
 
 // The scan's token rows (scan.mts --json) summed per model, account, subagent mark and type and reviewer mark.

@@ -24,7 +24,7 @@ It reads transcripts and sessions.jsonl of the CedarLoom state folder and writes
 days, last use times, session ids, model names, hashed account ids, repository and project labels, token totals and CI-watch times only.
 It runs while monitor.scripts is on in the user config cedarloom.json, as it is by default.`;
 
-const SCHEMA_VERSION = 10;
+const SCHEMA_VERSION = 11;
 // Every key the output may hold; the output is checked against it before it is printed.
 const ALLOWED = new Set(['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'calls', 'tokens', 'agent', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'ci_waits', 'last_used', 'model', 'account', 'subagent', 'subagent_type', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens']);
 const TOKENS = ['input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'] as const;
