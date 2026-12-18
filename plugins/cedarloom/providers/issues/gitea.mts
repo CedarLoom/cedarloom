@@ -1,7 +1,8 @@
 // The Gitea and Forgejo issue provider (contract.mts), over the shared REST API v1 (/api/v1).
 // One implementation serves both provider names (`gitea` and `forgejo`).
 import type { Run } from '../repository/contract.mts';
-import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from './contract.mts';
+import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from './contract.mts';
+import { UNKNOWN_EDITOR } from './contract.mts';
 import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, nextLink, parseSearch } from './http.mts';
 
 type GiteaUser = { login?: string; is_admin?: boolean } | null;
@@ -23,7 +24,7 @@ type GiteaIssue = {
   pull_request?: unknown;
   repository?: { full_name?: string } | null;
 };
-type GiteaComment = { id: number; body: string; html_url: string; created_at: string; user?: GiteaUser };
+type GiteaComment = { id: number; body: string; html_url: string; created_at: string; updated_at?: string; user?: GiteaUser };
 type GiteaTimelineEvent = {
   id: number;
   type: string;
@@ -48,6 +49,9 @@ type GiteaPr = {
 };
 type GiteaPrFile = { filename: string; status: string };
 
+// Gitea and Forgejo name no editor of an issue or comment, and an issue's update time moves with any activity: a text changed since it was
+// created counts as edited by an unknown account.
+const editorsOf = (item: { created_at: string; updated_at?: string }) => (item.updated_at !== undefined && item.updated_at === item.created_at ? [] : [UNKNOWN_EDITOR]);
 const stateOf = (state: string) => (state.toLowerCase() === 'closed' ? 'CLOSED' : 'OPEN');
 // Do not trust user.is_admin or unverified commenters as repository MEMBER/OWNER (fail closed for cross-host trust checks).
 const associationOf = (user: GiteaUser | undefined, repo: string) => {
@@ -377,6 +381,7 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
       return {
         author: i.user?.login ?? null,
         association: associationOf(i.user, currentRepo),
+        editors: editorsOf(i),
         body: i.body ?? '',
         at: i.created_at,
         url: i.html_url,
@@ -534,7 +539,7 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
     comments: (repo, n, cached) =>
       getPages<GiteaComment>(`/repos/${repoPath(repo)}/issues/${n}/comments`, undefined, cached)
         .sort((a, b) => a.created_at.localeCompare(b.created_at))
-        .map((c): Post => ({ author: c.user?.login ?? null, association: associationOf(c.user, repo), body: c.body, at: c.created_at, url: c.html_url })),
+        .map((c): IssuePost => ({ author: c.user?.login ?? null, association: associationOf(c.user, repo), editors: editorsOf(c), body: c.body, at: c.created_at, url: c.html_url })),
 
     comment: (repo, n, body) => {
       const { api, headers } = config();

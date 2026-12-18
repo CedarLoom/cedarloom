@@ -24,6 +24,7 @@
       "resolutiondate": "2026-03-28T15:30:00.000+0000",
       "created": "2026-03-20T09:00:00.000+0000",
       "updated": "2026-03-28T15:30:00.000+0000",
+      "creator": { "accountId": "5b10ac8d", "emailAddress": "cat@example.com", "displayName": "Cat Clark" },
       "reporter": { "accountId": "5b10ac8d", "emailAddress": "cat@example.com", "displayName": "Cat Clark" },
       "issuelinks": [
         {

@@ -27,6 +27,9 @@ const withEnv = (vars, fn) => {
   }
 };
 
+// A work item's revisions, one per description given, each changed by the account at the same index of by.
+const revisionsOf = (descriptions, by = []) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ count: descriptions.length, value: descriptions.map((d, i) => ({ rev: i + 1, fields: { 'System.Description': d, ...(by[i] === undefined ? {} : { 'System.ChangedBy': by[i] }) } })) }) });
+
 const replay = (steps) => {
   const calls = [];
   let i = 0;
@@ -51,7 +54,7 @@ test('azure registry and Services reads', () => withEnv(
       body: JSON.stringify({ value: [{ name: 'New', category: 'Proposed' }, { name: 'Active', category: 'InProgress' }, { name: 'Resolved', category: 'Resolved' }, { name: 'Closed', category: 'Completed' }] }),
     });
     const { run, calls } = replay([
-      statesResp, 'wiql', 'batch', 'wiql', 'batch', 'work-item', 'work-item',
+      statesResp, 'wiql', 'batch', 'wiql', 'batch', 'work-item', 'work-item', revisionsOf(['Update session renewal flow.', 'Update session renewal flow.']),
       'work-item', 'pr-active', 'pr-abandoned', 'not-found',
       'work-item', 'pr-active', 'pr-abandoned', 'not-found',
       'work-item', 'updates', 'not-found', 'work-item', 'comments',
@@ -91,6 +94,7 @@ test('azure registry and Services reads', () => withEnv(
     assert.deepEqual(p.read(repo, 294), {
       author: 'fabrikamfiber4@hotmail.com',
       association: 'NONE',
+      editors: [],
       body: 'Update session renewal flow.',
       at: '2026-06-01T10:00:00Z',
       url: 'https://dev.azure.com/fabrikam/Fabrikam-Fiber-Git/_workitems/edit/294',
@@ -320,5 +324,24 @@ test('azure inventory and solved', () => withEnv(
     });
     const foreign = azureIssues(replay([onePrWorkItem, foreignPr, iters, changes]).run).solved(repo, [294]);
     assert.equal(foreign.issues.get(294).closedBy[0].baseRepository, 'fabrikam/OtherProject/OtherRepo');
+  },
+));
+
+test('azure outside edit: a revision that changed the description lists its account, an unnamed or unread one lists an unknown one, and a comment lists its modifier', () => withEnv(
+  { AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' },
+  () => {
+    const repo = 'fabrikam/Fabrikam-Fiber-Git/Fabrikam-Fiber-Git';
+    const jane = { uniqueName: 'jane@example.com' }, mallory = { uniqueName: 'mallory@example.com' };
+    const states = JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ value: [{ name: 'Active', category: 'InProgress' }] }) });
+    const editors = (revisions) => azureIssues(replay(['work-item', revisions, states]).run).read(repo, 294).editors;
+    assert.deepEqual(editors(revisionsOf(['a', 'b', 'b'], [jane, mallory, jane])), [{ author: 'mallory@example.com', association: 'NONE' }]);
+    assert.deepEqual(editors(revisionsOf(['a', 'b'], [jane])), [{ author: null, association: 'NONE' }]);
+    assert.deepEqual(editors(revisionsOf(['a', 'a', 'a'], [jane, mallory, mallory])), []);
+    assert.throws(() => editors('not-found'), /HTTP 404/);
+    const comment = (extra) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ comments: [{ id: 1, text: 'C', createdDate: '2026-06-01T10:00:00Z', createdBy: jane, ...extra }] }) });
+    const read = (extra) => azureIssues(replay([comment(extra)]).run).comments(repo, 294, false)[0].editors;
+    assert.deepEqual(read({ modifiedDate: '2026-06-02T10:00:00Z', modifiedBy: mallory }), [{ author: 'mallory@example.com', association: 'NONE' }]);
+    assert.deepEqual(read({ modifiedDate: '2026-06-02T10:00:00Z' }), [{ author: null, association: 'NONE' }]);
+    assert.deepEqual(read({ modifiedDate: '2026-06-01T10:00:00Z', modifiedBy: jane }), []);
   },
 ));
