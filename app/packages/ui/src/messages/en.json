@@ -2408,6 +2408,7 @@
     "ui.triggers.action.run": ["Run now"],
     "ui.triggers.action.test": ["Test"],
     "ui.triggers.back-to-flows": ["Back to Flows"],
+    "ui.triggers.builtin": ["Built-in"],
     "ui.triggers.clear-filter": ["Show all triggers"],
     "ui.triggers.clone-hint": [
       "Showing user-layer triggers only. Pick a watched repository clone to view repository overrides, test, or run now."
