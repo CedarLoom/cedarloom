@@ -4384,6 +4384,27 @@ test('cli compat banner: a CLI at another version offers Update CedarLoom and re
   await expect(page.getByRole('main')).toContainText('0 merged, 0 failed');
 });
 
+// The Tasks view of an app whose cedarloom is at 0.13.0, after Update CedarLoom answered `restart`; `restarted` says whether
+// the app answers at 0.13.0 yet. Returns the banner.
+const updatedWith = async (page: Page, restart: unknown, restarted: () => boolean) => {
+  await changesWith(
+    page,
+    {
+      'GET /api/cli/compat': () => [
+        200,
+        restarted() ? { status: 'ok', version: '0.13.0', app: '0.13.0' } : compatAnswer('mismatch', '0.13.0'),
+      ],
+      'POST /api/cli/update': () => [200, { output: 'updated to 0.13.0\n', restart }],
+      'GET /api/tasks': () => [200, { tasks: [] }],
+    },
+    '/tasks',
+  );
+  const banner = page.getByRole('alert').first();
+  await banner.getByRole('button', { name: 'Update CedarLoom' }).click();
+  return banner;
+};
+const STEP = 'npx @cedarloom/app@0.13.0';
+
 test('cli restart: an update to another version restarts the app, keeps the banner while it reconnects, then reloads', async ({
   page,
 }) => {
@@ -4392,26 +4413,7 @@ test('cli restart: an update to another version restarts the app, keeps the bann
   page.on('load', () => {
     loads += 1;
   });
-  await changesWith(
-    page,
-    {
-      'GET /api/cli/compat': () => [
-        200,
-        restarted ? { status: 'ok', version: '0.13.0', app: '0.13.0' } : compatAnswer('mismatch', '0.13.0'),
-      ],
-      'POST /api/cli/update': () => [
-        200,
-        {
-          output: 'updated to 0.13.0\n',
-          restart: { kind: 'restarting', version: '0.13.0', step: 'npx @cedarloom/app@0.13.0' },
-        },
-      ],
-      'GET /api/tasks': () => [200, { tasks: [] }],
-    },
-    '/tasks',
-  );
-  const banner = page.getByRole('alert').first();
-  await banner.getByRole('button', { name: 'Update CedarLoom' }).click();
+  const banner = await updatedWith(page, { kind: 'restarting', version: '0.13.0', step: STEP }, () => restarted);
   await expect(banner.getByRole('status')).toHaveText(
     'Restarting CedarLoom at 0.13.0. This page reconnects by itself.',
   );
@@ -4423,30 +4425,10 @@ test('cli restart: an update to another version restarts the app, keeps the bann
 });
 
 test('cli restart: an app that cannot restart itself says where it runs from and the step', async ({ page }) => {
-  await changesWith(
-    page,
-    {
-      'GET /api/cli/compat': () => [200, compatAnswer('mismatch', '0.13.0')],
-      'POST /api/cli/update': () => [
-        200,
-        {
-          output: 'updated to 0.13.0\n',
-          restart: {
-            kind: 'manual',
-            version: '0.13.0',
-            from: '/opt/app/bin/cedarloom-app.js',
-            step: 'npx @cedarloom/app@0.13.0',
-          },
-        },
-      ],
-      'GET /api/tasks': () => [200, { tasks: [] }],
-    },
-    '/tasks',
-  );
-  const banner = page.getByRole('alert').first();
-  await banner.getByRole('button', { name: 'Update CedarLoom' }).click();
-  await expect(banner).toContainText('/opt/app/bin/cedarloom-app.js');
-  await expect(banner).toContainText('npx @cedarloom/app@0.13.0');
+  const from = '/opt/app/bin/cedarloom-app.js';
+  const banner = await updatedWith(page, { kind: 'manual', version: '0.13.0', from, step: STEP }, () => false);
+  await expect(banner).toContainText(from);
+  await expect(banner).toContainText(STEP);
 });
 
 test('cli compat parse mismatch: a failure at the app version keeps the report link', async ({ page }) => {
