@@ -720,6 +720,10 @@ msgid "ui.extension.actions"
 msgstr "Aktionen"
 
 #. js-lingui-explicit-id
+msgid "ui.extension.no-action"
+msgstr "{action}: Die Ansicht hat keine solche Aktion"
+
+#. js-lingui-explicit-id
 msgid "ui.extension.ask.label"
 msgstr "Aktion {action} bestätigen"
 

@@ -1,4 +1,4 @@
-import { Paper, Stack, Table, Text } from '@mantine/core';
+import { Button, Paper, Stack, Table, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { ChartFrame } from './chart-frame.tsx';
@@ -6,7 +6,8 @@ import { chartColor } from './chart-color.ts';
 import { ChartLine } from './chart-line.tsx';
 import { ticks } from './chart-ticks.ts';
 import { Empty, None } from './listing.tsx';
-import { ExtensionActions, ExtensionRowActions } from './extension-actions.tsx';
+import { ExtensionActions, ExtensionDialogAction, ExtensionRowActions } from './extension-actions.tsx';
+import { cardActions, ExtensionCards } from './extension-cards.tsx';
 import { dataOf, Load, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
@@ -16,6 +17,7 @@ import { Tiles } from './tiles.tsx';
 type Drawn = components['schemas']['ExtensionViewData'];
 type Of<K extends Drawn['kind']> = Extract<Drawn, { kind: K }>['data'];
 type Cell = Of<'table'>['rows'][number][number];
+type Action = components['schemas']['ExtensionList'][number]['actions'][number];
 
 // A cell as text; the extension's text stays text, a yes or no stays a word.
 const CellText = ({ cell }: { cell: Cell }): ReactNode => {
@@ -148,10 +150,24 @@ const ExtensionChart = ({ name, data: { labels, series } }: { name: string; data
   );
 };
 
-/** A view's data drawn by its kind with the app's own components, with row actions on a table's rows where it has any. */
-const Drawing = ({ name, drawn, actions }: { name: string; drawn: Drawn; actions: RowActions }): ReactNode => {
+/**
+ * A view's data drawn by its kind with the app's own components, with row actions on a table's rows where it has any and
+ * a card's action buttons drawn by `action`.
+ */
+const Drawing = ({
+  name,
+  drawn,
+  actions,
+  action,
+}: {
+  name: string;
+  drawn: Drawn;
+  actions: RowActions;
+  action: (name: string, label: string) => ReactNode;
+}): ReactNode => {
   if (drawn.kind === 'table') return <ExtensionTable data={drawn.data} actions={actions} />;
   if (drawn.kind === 'list') return <ExtensionList data={drawn.data} />;
+  if (drawn.kind === 'cards') return <ExtensionCards data={drawn.data} action={action} />;
   if (drawn.kind === 'stat')
     return (
       <Tiles
@@ -163,6 +179,44 @@ const Drawing = ({ name, drawn, actions }: { name: string; drawn: Drawn; actions
       />
     );
   return <ExtensionChart name={name} data={drawn.data} />;
+};
+
+// The button of a view action a card names, which asks in a dialog; a name the view declares no action of shows, off, why.
+const CardAction = ({
+  client,
+  id,
+  refresh,
+  declared,
+  name,
+  label,
+}: {
+  client: Api;
+  id: string;
+  refresh: readonly unknown[];
+  declared: readonly Action[];
+  name: string;
+  label: string;
+}): ReactNode => {
+  const found = declared.find((one) => one.name === name && one.row === undefined);
+  return found ? (
+    <ExtensionDialogAction client={client} id={id} refresh={refresh} action={found} label={label} />
+  ) : (
+    <Button variant="default" size="xs" disabled title={text('ui.extension.no-action', { action: name })}>
+      {label}
+    </Button>
+  );
+};
+
+// The actions the view declares: those its rows take, and the others, but for those a card of it names.
+const useViewActions = (client: Api, id: string, view: string, drawn: Drawn) => {
+  const listed = dataOf(useAnswer(['extensions'], () => client.GET('/api/extensions')).answered);
+  const declared = listed?.find((one) => one.id === id)?.actions.filter((action) => action.view === view) ?? [];
+  const onCards = drawn.kind === 'cards' ? cardActions(drawn.data) : new Set<string>();
+  return {
+    declared,
+    actions: declared.filter((action) => action.row === undefined && !onCards.has(action.name)),
+    onRows: declared.filter((action) => action.row !== undefined),
+  };
 };
 
 /** A view's drawing with the actions that target it: its row actions on each row of a table, the others below it. */
@@ -177,15 +231,16 @@ export const ViewWithActions = ({
   view: string;
   drawn: Drawn;
 }) => {
-  const listed = dataOf(useAnswer(['extensions'], () => client.GET('/api/extensions')).answered);
-  const declared = listed?.find((one) => one.id === id)?.actions.filter((action) => action.view === view) ?? [];
-  const actions = declared.filter((action) => action.row === undefined);
-  const onRows = declared.filter((action) => action.row !== undefined);
+  const { declared, actions, onRows } = useViewActions(client, id, view, drawn);
+  const refresh = ['extensions', id, view];
   return (
     <>
       <Drawing
         name={view}
         drawn={drawn}
+        action={(name, label) => (
+          <CardAction client={client} id={id} refresh={refresh} declared={declared} name={name} label={label} />
+        )}
         actions={
           onRows.length > 0 && drawn.kind === 'table'
             ? {
@@ -193,7 +248,7 @@ export const ViewWithActions = ({
                   <ExtensionRowActions
                     client={client}
                     id={id}
-                    refresh={['extensions', id, view]}
+                    refresh={refresh}
                     actions={onRows}
                     columns={drawn.data.columns}
                     row={row}
@@ -209,7 +264,7 @@ export const ViewWithActions = ({
             : null
         }
       />
-      <ExtensionActions client={client} id={id} refresh={['extensions', id, view]} actions={actions} />
+      <ExtensionActions client={client} id={id} refresh={refresh} actions={actions} />
     </>
   );
 };

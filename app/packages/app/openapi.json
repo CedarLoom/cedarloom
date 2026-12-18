@@ -6658,6 +6658,86 @@
             },
             "required": ["kind", "data"],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "const": "cards" },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "cards": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "title": { "type": "string" },
+                        "detail": { "type": "string" },
+                        "stats": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": { "label": { "type": "string" }, "value": { "type": ["string", "number"] } },
+                            "required": ["label", "value"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "label": { "type": "string" },
+                              "detail": { "type": "string" },
+                              "url": { "type": "string", "format": "uri" }
+                            },
+                            "required": ["label"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "buttons": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "label": { "type": "string" },
+                                  "url": { "type": "string", "format": "uri" }
+                                },
+                                "required": ["label", "url"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": { "label": { "type": "string" }, "copy": { "type": "string" } },
+                                "required": ["label", "copy"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "label": { "type": "string" },
+                                  "action": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" }
+                                },
+                                "required": ["label", "action"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "required": ["title"],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": ["cards"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["kind", "data"],
+            "additionalProperties": false
           }
         ]
       },
@@ -14221,6 +14301,86 @@
                   }
                 },
                 "required": ["labels", "series"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["kind", "data"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "const": "cards" },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "cards": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "title": { "type": "string" },
+                        "detail": { "type": "string" },
+                        "stats": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": { "label": { "type": "string" }, "value": { "type": ["string", "number"] } },
+                            "required": ["label", "value"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "label": { "type": "string" },
+                              "detail": { "type": "string" },
+                              "url": { "type": "string", "format": "uri" }
+                            },
+                            "required": ["label"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "buttons": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "label": { "type": "string" },
+                                  "url": { "type": "string", "format": "uri" }
+                                },
+                                "required": ["label", "url"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": { "label": { "type": "string" }, "copy": { "type": "string" } },
+                                "required": ["label", "copy"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "label": { "type": "string" },
+                                  "action": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" }
+                                },
+                                "required": ["label", "action"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "required": ["title"],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": ["cards"],
                 "additionalProperties": false
               }
             },
