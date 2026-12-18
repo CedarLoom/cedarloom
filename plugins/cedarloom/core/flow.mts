@@ -23,6 +23,7 @@ import { withLock } from './lock.mts';
 import { SKILL_NAME } from './skills.mts';
 import { workerOf, type Agent } from '../providers/agent/contract.mts';
 import { rank } from '../providers/agent/claude.mts';
+import type { TriggerSpec } from './triggers.mts';
 
 export const RECHECKS = ['never', 'blocking', 'always'] as const;
 export type Gate = { review: number; fixRounds: number; recheck: (typeof RECHECKS)[number]; spec: boolean; securityReview: boolean };
@@ -31,7 +32,7 @@ export type Risk = (typeof RISKS)[number];
 // defaultTemplate: the flow template a run follows when no selection rule picks another (core/flow-plan.mts compiles it); select: those
 // rules, the later layer's first (core/flow-select.mts). recheckShare: the most of a pull request's changed lines, lockfiles left out, a
 // new head may move and still get a recheck of the moved files in place of a review (core/verdict.mts freshness).
-export type Flow = { followUps: number; recheckShare: number; gates: Record<Risk, Gate>; points: Points; defaultTemplate: string; select: LayeredRule[] };
+export type Flow = { followUps: number; recheckShare: number; gates: Record<Risk, Gate>; points: Points; defaultTemplate: string; select: LayeredRule[]; triggers: Record<string, TriggerSpec> };
 export const FLOW: Flow & { conflictFollowUps: number } = {
   followUps: 2,
   recheckShare: 0.25,
@@ -44,6 +45,7 @@ export const FLOW: Flow & { conflictFollowUps: number } = {
   points: { ready: { before: [] }, gate: { before: [] }, followUp: { conflict: null, redCi: [] }, merge: { before: [] }, review: { before: [], findings: [] }, pr: { before: [] } },
   defaultTemplate: 'builtin/default',
   select: [],
+  triggers: {},
 };
 export const GATE_FIELDS = Object.keys(FLOW.gates.routine) as (keyof Gate)[];
 
