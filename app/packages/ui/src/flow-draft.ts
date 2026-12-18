@@ -100,22 +100,63 @@ const KIND_FIELDS: Record<string, readonly string[]> = {
   merge: ['role', 'from', 'strategy', 'skill', 'prompt', 'transitions'],
 };
 
+export const MERGE_STRATEGIES = ['pick', 'combine'] as const;
+
+/** The format's bounds on a parallel step's branches and a fanOut step's targets. */
+export const LIST_BOUNDS = { min: 2, max: 16 } as const;
+
+// A branch that runs one read-only agent step and succeeds: the smallest branch the format accepts.
+const branchOf = (id: string): Record<string, unknown> => ({
+  id,
+  entry: 'run',
+  steps: [
+    { id: 'run', kind: 'agent', writeAccess: 'read-only', transitions: { ok: 'done' } },
+    { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+  ],
+});
+
+/** A new branch for a parallel step, with the first `branch-<n>` id its branches do not use. */
+export const newBranch = (branches: readonly Record<string, unknown>[]): Record<string, unknown> => {
+  const ids = new Set(branches.map((b) => b['id']));
+  let n = 1;
+  while (ids.has(`branch-${String(n)}`)) n += 1;
+  return branchOf(`branch-${String(n)}`);
+};
+
+/** Returns `list` with item `index` patched; a key patched to an empty value is dropped. */
+export const patchItem = (
+  list: readonly Record<string, unknown>[],
+  index: number,
+  patch: Record<string, unknown>,
+): Record<string, unknown>[] =>
+  list.map((item, i) =>
+    i === index ? Object.fromEntries(Object.entries({ ...item, ...patch }).filter(([, v]) => v !== '')) : item,
+  );
+
+// The fields a step of each kind starts with; a fanOut step's targets wait for the user's agent and model.
+const KIND_DEFAULTS: Record<string, () => Record<string, unknown>> = {
+  terminal: () => ({ outcome: 'done' }),
+  parallel: () => ({ branches: [branchOf('branch-1'), branchOf('branch-2')] }),
+  fanOut: () => ({ targets: [{}, {}] }),
+  merge: () => ({ strategy: 'pick' }),
+};
+
+const withKindDefaults = (step: FlowStep, kind: string): FlowStep => {
+  const next: FlowStep = { ...step };
+  for (const [key, value] of Object.entries(KIND_DEFAULTS[kind]?.() ?? {})) next[key] ??= value;
+  // A parallel step's write access follows its branches, which start read-only.
+  if (kind === 'terminal' || kind === 'gate' || kind === 'parallel') next.writeAccess = 'read-only';
+  if (kind !== 'terminal' && !isRecord(next['transitions'])) next['transitions'] = {};
+  return next;
+};
+
 const pruneKindFields = (step: FlowStep, kind: string): FlowStep => {
   const allowed = new Set([...REQUIRED_STEP_KEYS, ...(KIND_FIELDS[kind] ?? [])]);
   const next: FlowStep = { id: step.id, kind, writeAccess: step.writeAccess };
   for (const [key, value] of Object.entries(step)) {
     if (!REQUIRED_STEP_KEYS.has(key) && allowed.has(key)) next[key] = value;
   }
-  if (kind === 'terminal') {
-    next.writeAccess = 'read-only';
-    if (typeof next['outcome'] !== 'string') next['outcome'] = 'done';
-  } else if (kind === 'gate') {
-    next.writeAccess = 'read-only';
-    if (!isRecord(next['transitions'])) next['transitions'] = {};
-  } else if (!isRecord(next['transitions'])) {
-    next['transitions'] = {};
-  }
-  return next;
+  return withKindDefaults(next, kind);
 };
 
 const stripEmpty = (step: FlowStep, patch: Record<string, unknown>): FlowStep => {
@@ -168,10 +209,11 @@ export const addStep = (template: FlowTemplate, id: string, kind: string): FlowT
 
 const dropTarget = (step: FlowStep, stepId: string): FlowStep => {
   const raw = step['transitions'];
-  if (!isRecord(raw)) return step;
-  return Object.assign({}, step, {
-    transitions: Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== stepId)),
-  });
+  const next: FlowStep = isRecord(raw)
+    ? Object.assign({}, step, { transitions: Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== stepId)) })
+    : { ...step };
+  if (next['from'] === stepId) delete next['from'];
+  return next;
 };
 
 /** Removes a step and drops transitions targeting it. */

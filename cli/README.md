@@ -164,7 +164,7 @@ Asks the running watcher for its [daily cleanup](https://github.com/CedarLoom/ce
 
 ### `cedarloom ready <owner/repo#n>`
 
-Adds the ready label (`labels.ready` of the repository's config, as the watcher reads it) to an issue once the start checks pass: the issue is open and has no `cl:session` or `cl:needs-human`, `readyIssues` is on, the watcher polls the repository and your repository host login can push there, as the watcher starts only on a label set with write access ([Ready issues](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#ready-issues)). Then it wakes the watcher and names a pause.
+Adds the ready label (`labels.ready` of the repository's config, as the watcher reads it) to an issue once the start checks pass: the issue is open and has no `cl:session` or `cl:needs-human`, the default trigger `ready` is on, the watcher polls the repository and your repository host login can push there, as the watcher starts only on a label set with write access ([Ready issues](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#ready-issues)). Then it wakes the watcher and names a pause.
 
 - A failed check prints its reason and exits 1 with no label added.
 - It never adds `cl:removal-ok`, the owner's consent the [guard](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/github.md#removals-need-your-consent) keeps from sessions.
@@ -317,7 +317,7 @@ Prints the JSON Schema of every config key from the plugin's loader: its form, d
 
 The config for the current folder, as the loader resolves it: the files it read, the instruction layers the working rules hook adds with their files, each model role with its layer (a role's line is its `critical` level), each level a per-level map sets (`models.<role>.<risk>`, as `build.routine`) with its layer, the features, the monitor's switches, the mode and the watcher's settings, then each one set outside the defaults with its layer, `models` once per layer that sets a model role or level.
 
-- `--json` names the layer that decides each feature and setting in `sources` (`user`, `local`, `project` or `default`): for a switch any layer turns off (`merge`, `alerts`, `resumeOnReply`, `readyIssues.enabled`, `schedules.enabled`) the first layer turning it off, for `merge` on the last user or local layer turning it on, for a list that adds up over the layers the last one adding to it, else the last layer that sets the key (`schedules.runs`: any of its fields); for each of the repository's `limits` the project config where its value holds, else the user config where its watch entries change it, else the project config where its `priority` does.
+- `--json` names the layer that decides each feature and setting in `sources` (`user`, `local`, `project` or `default`): for a switch any layer turns off (`merge`, `alerts`, `resumeOnReply`, `schedules.enabled`) the first layer turning it off, for `merge` on the last user or local layer turning it on, for a list that adds up over the layers the last one adding to it, else the last layer that sets the key (`schedules.runs`: any of its fields); for each of the repository's `limits` the project config where its value holds, else the user config where its watch entries change it, else the project config where its `priority` does.
 - `featureDetails` gives each feature's `value`, `default`, `layer` and `model`, true for one that calls a model.
 - `agentModels` gives each supported agent's known `models`, valid `efforts`, and accepted model or effort patterns.
 - It also names the repository of the local layer in `repo`.
@@ -340,7 +340,7 @@ Compares each agent's CedarLoom setup (Claude Code, Codex, Antigravity, OpenCode
 Sets a key of the config file of the scope: `user` (the default) the user config; `project` the `cedarloom.json` of the repository whose top folder is the current folder; `local` the user config's `repos["<owner/repo>"]` entry of the repository whose origin the current folder has, an existing entry found ignoring case.
 
 - A key the scope may not hold is refused with the loader's rule, and with `project` or `local` so is a value the other layers of the current folder refuse (a `user` write is checked alone, as it applies in every folder); a project `cedarloom.json` that is a link or no regular file is refused, and a project write follows no link; a project key this plugin version does not know is written and named in a warning, as a newer version may read it.
-- The key is a dotted path (`watch.cleanupTime`); an `owner/repo` name keeps its dots, under `repos` up to the next key of a repository's section (`repos.acme/site.github.io.readyIssues.enabled`), under `watch.repos` and `watch.owners.<login>.repos` up to a key of its entry as the last segment (`watch.owners.acme.repos.acme/site.github.io.priority`).
+- The key is a dotted path (`watch.cleanupTime`); an `owner/repo` name keeps its dots, under `repos` up to the next key of a repository's section (`repos.acme/site.github.io.flow.triggers.ready.enabled`), under `watch.repos` and `watch.owners.<login>.repos` up to a key of its entry as the last segment (`watch.owners.acme.repos.acme/site.github.io.priority`).
 - The value is JSON (`2`, `true`, `["a"]`) or else text; `null` removes the key.
 - Before it replaces an existing file, it keeps that file as `<file>.bak` beside it (beside a link's target), replacing an older backup, and prints its path; the backup and the new file keep the replaced file's mode; a user config written for the first time is readable by its owner alone (0600), in a folder created for its owner alone (0700), and gets no backup, and a refused change writes none.
 
@@ -583,7 +583,7 @@ Fetches one commit of an extension repository into the user-scope store (`$XDG_S
 
 Prints each installed extension from `extensions.json` (`id`, `version`, `commit`, approval state, catalog status, `source` and contributions), or `No extensions.` when none are installed.
 
-- `--json` prints an array of `{ id, version, source, commit, approved, catalog, contributions, views, actions, settings }`, sorted by `id`, where `catalog` is `match`, `different-commit` or `unlisted`, each view and setting carries optional `slot`, each action carries `view` or `slot` plus optional `when`, `row` and `input`, and each setting carries `value` when stored.
+- `--json` prints an array of `{ id, version, source, commit, approved, catalog, contributions, views, actions, settings }`, sorted by `id`, where `catalog` is `match`, `different-commit` or `unlisted`, each view and setting carries optional `slot`, each action carries `view` or `slot` plus optional `when`, `row`, `input`, `timeout` and `reply`, and each setting carries `value` when stored.
 - `--catalog` prints the approved catalog entries sorted by `id` (as JSON with `--json`), or `No catalog extensions.` when empty.
 
 ### `cedarloom ext approve <id> [--yes | --confirm <id>]`
@@ -735,7 +735,7 @@ Writes the bytes of one artifact a run recorded to stdout, found by its ID in th
 
 ### `cedarloom triggers list [--json]`
 
-Prints merged `flow.triggers` entries across the user, local and project layers (off wins; project config only narrows), sorted by name, with each trigger's layer (the last layer that mentions it), enabled state, event support (`supported` and `unsupportedReason`), and last cursor from `$XDG_STATE_HOME/cedarloom/watcher/triggers.json`.
+Prints merged `flow.triggers` entries across the default, user, local and project layers (off wins; project config only narrows), sorted by name, with each trigger's layer (the last layer that mentions it, `default` for a default trigger no layer changed), `builtin` (true for the default triggers `ready` and `shape`, [`flow.triggers`](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#flowtriggers)), enabled state, event support (`supported` and `unsupportedReason`), and last cursor from `$XDG_STATE_HOME/cedarloom/watcher/triggers.json`.
 
 ### `cedarloom triggers enable|disable <name> [--scope user|local|project] [--json]`
 
@@ -751,7 +751,7 @@ Runs a deterministic dry-run check of `<name>` against current repository contex
 
 ### `cedarloom triggers run <name> [--json]`
 
-Fires `<name>` immediately, recording a `run.started` journal entry under `triggers.json.lock` (`startTriggered`) without advancing the event cursor, while enforcing `enabled`, `supportedEvents` and `readyHold`. `--json` prints `{"name", "repo", "started", "runId", "template", "step", "cursor"}` (`step` is the configured entry step; `run.started` records `template`, `trigger` and `dedupKey`). Exits 1 if unknown, disabled, outside a git repository clone, unsupported, or held by `ready.before`.
+Fires `<name>` immediately, recording a `run.started` journal entry under `triggers.json.lock` (`startTriggered`) without advancing the event cursor, while enforcing `enabled`, `supportedEvents` and `readyHold`. `--json` prints `{"name", "repo", "started", "runId", "template", "step", "cursor"}` (`step` is the configured entry step; `run.started` records `template`, `trigger` and `dedupKey`). Exits 1 if unknown, a default trigger (the watcher starts those), disabled, outside a git repository clone, unsupported, or held by `ready.before`.
 
 ## Capability list
 

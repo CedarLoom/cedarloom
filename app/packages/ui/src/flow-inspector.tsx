@@ -9,6 +9,10 @@ import {
   GATE_KINDS,
   isRecord,
   type KnownModels,
+  LIST_BOUNDS,
+  MERGE_STRATEGIES,
+  newBranch,
+  patchItem,
   RISK_CLASSES,
   STEP_KINDS,
   TERMINAL_OUTCOMES,
@@ -62,13 +66,20 @@ const Select = ({
   );
 };
 
-const StepIdField = ({
+// An id that is set when the field is left or Enter is pressed: an empty or taken id stays out of the draft.
+const IdField = ({
+  id,
+  label,
+  invalidLabel,
   value,
-  stepIds,
+  taken,
   onCommit,
 }: {
+  id?: string;
+  label: string;
+  invalidLabel: string;
   value: string;
-  stepIds: readonly string[];
+  taken: readonly string[];
   onCommit: (nextId: string) => void;
 }): ReactNode => {
   const [local, setLocal] = useState(value);
@@ -81,17 +92,17 @@ const StepIdField = ({
   }
   const commit = (): void => {
     const trimmed = local.trim();
-    const ok = trimmed !== '' && (trimmed === value || !stepIds.includes(trimmed));
+    const ok = trimmed !== '' && (trimmed === value || !taken.includes(trimmed));
     setInvalid(!ok);
     if (ok && trimmed !== value) onCommit(trimmed);
   };
   return (
     <TextInput
-      id={STEP_ID_FIELD}
-      label={text('ui.flows.edit.step-id')}
+      id={id}
+      label={label}
       size="xs"
       value={local}
-      error={invalid ? text('ui.flows.edit.id-invalid') : undefined}
+      error={invalid ? invalidLabel : undefined}
       onChange={(e) => {
         setLocal(e.currentTarget.value);
         if (invalid) setInvalid(false);
@@ -108,10 +119,20 @@ interface KindProps {
   step: FlowStep;
   catalog: FlowCatalog | null;
   knownModels: KnownModels;
+  /** The draft's fanOut steps, which a merge step can merge. */
+  fanOuts: readonly string[];
   onPatch: (patch: Record<string, unknown>) => void;
 }
 
-const ModelFields = ({ step, knownModels, onPatch }: Omit<KindProps, 'catalog'>): ReactNode => {
+const ModelFields = ({
+  step,
+  knownModels,
+  onPatch,
+}: {
+  step: Readonly<Record<string, unknown>>;
+  knownModels: KnownModels;
+  onPatch: (patch: Record<string, unknown>) => void;
+}): ReactNode => {
   const agent = stepField(step, 'agent') ?? '';
   return (
     <>
@@ -139,32 +160,196 @@ const ModelFields = ({ step, knownModels, onPatch }: Omit<KindProps, 'catalog'>)
   );
 };
 
-const AgentFields = ({ step, catalog, knownModels, onPatch }: KindProps): ReactNode => {
-  const extraSkills = catalog?.skills.map((s) => s.name).filter((n) => n !== 'workflow') ?? [];
+const SkillField = ({ step, catalog, onPatch }: Pick<KindProps, 'step' | 'catalog' | 'onPatch'>): ReactNode => (
+  <Select
+    label={text('ui.flows.edit.skill')}
+    value={stepField(step, 'skill') ?? ''}
+    options={['', 'workflow', ...(catalog?.skills.map((s) => s.name).filter((n) => n !== 'workflow') ?? [])]}
+    onChange={(v) => onPatch({ skill: v })}
+  />
+);
+
+const PromptField = ({ step, onPatch }: Pick<KindProps, 'step' | 'onPatch'>): ReactNode => (
+  <Textarea
+    label={text('ui.flows.edit.prompt')}
+    size="xs"
+    minRows={2}
+    value={stepField(step, 'prompt') ?? ''}
+    onChange={(e) => onPatch({ prompt: e.currentTarget.value })}
+  />
+);
+
+const AgentFields = (p: KindProps): ReactNode => (
+  <>
+    <SkillField {...p} />
+    <Select
+      label={text('ui.flows.edit.model-role')}
+      value={stepField(p.step, 'modelRole') ?? ''}
+      options={['', ...(p.catalog?.modelRoles ?? [])]}
+      onChange={(v) => p.onPatch({ modelRole: v })}
+    />
+    <ModelFields step={p.step} knownModels={p.knownModels} onPatch={p.onPatch} />
+    <PromptField {...p} />
+  </>
+);
+
+const records = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter(isRecord) : []);
+
+// A list the format bounds (a parallel step's branches, a fanOut step's targets): one fieldset per item, removable
+// above the minimum, and an add button below the maximum.
+const ListFields = ({
+  legend,
+  items,
+  addLabel,
+  removeLabel,
+  item,
+  onChange,
+  newItem,
+}: {
+  legend: string;
+  items: readonly Record<string, unknown>[];
+  addLabel: string;
+  removeLabel: (n: number) => string;
+  item: (entry: Record<string, unknown>, index: number) => ReactNode;
+  onChange: (next: Record<string, unknown>[]) => void;
+  newItem: () => Record<string, unknown>;
+}): ReactNode => (
+  <fieldset className="flows-fields">
+    <legend>{legend}</legend>
+    {items.map((entry, index) => (
+      <div className="flows-fields-item" key={index}>
+        {item(entry, index)}
+        {items.length > LIST_BOUNDS.min && (
+          <Button
+            size="compact-xs"
+            variant="subtle"
+            color="red"
+            onClick={() => onChange(items.filter((_, i) => i !== index))}
+          >
+            {removeLabel(index + 1)}
+          </Button>
+        )}
+      </div>
+    ))}
+    {items.length < LIST_BOUNDS.max && (
+      <Button size="compact-xs" variant="subtle" onClick={() => onChange([...items, newItem()])}>
+        {addLabel}
+      </Button>
+    )}
+  </fieldset>
+);
+
+const FanOutFields = (p: KindProps): ReactNode => {
+  const targets = records(p.step['targets']);
+  const onTargets = (next: Record<string, unknown>[]): void => p.onPatch({ targets: next });
   return (
     <>
-      <Select
-        label={text('ui.flows.edit.skill')}
-        value={stepField(step, 'skill') ?? ''}
-        options={['', 'workflow', ...extraSkills]}
-        onChange={(v) => onPatch({ skill: v })}
+      <SkillField {...p} />
+      <ListFields
+        legend={text('ui.flows.edit.targets')}
+        items={targets}
+        addLabel={text('ui.flows.edit.add-target')}
+        removeLabel={(n) => text('ui.flows.edit.remove-target', { n })}
+        onChange={onTargets}
+        newItem={() => ({})}
+        item={(target, index) => (
+          <fieldset className="flows-fields">
+            <legend>{text('ui.flows.edit.fan-target', { n: index + 1 })}</legend>
+            <ModelFields
+              step={target}
+              knownModels={p.knownModels}
+              onPatch={(patch) => onTargets(patchItem(targets, index, patch))}
+            />
+          </fieldset>
+        )}
       />
-      <Select
-        label={text('ui.flows.edit.model-role')}
-        value={stepField(step, 'modelRole') ?? ''}
-        options={['', ...(catalog?.modelRoles ?? [])]}
-        onChange={(v) => onPatch({ modelRole: v })}
-      />
-      <ModelFields step={step} knownModels={knownModels} onPatch={onPatch} />
-      <Textarea
-        label={text('ui.flows.edit.prompt')}
-        size="xs"
-        minRows={2}
-        value={stepField(step, 'prompt') ?? ''}
-        onChange={(e) => onPatch({ prompt: e.currentTarget.value })}
-      />
+      <PromptField {...p} />
     </>
   );
+};
+
+const BranchFields = ({
+  branch,
+  index,
+  taken,
+  onPatch,
+}: {
+  branch: Record<string, unknown>;
+  index: number;
+  taken: readonly string[];
+  onPatch: (patch: Record<string, unknown>) => void;
+}): ReactNode => {
+  const steps = records(branch['steps']).flatMap((s) => stepField(s, 'id') ?? []);
+  return (
+    <fieldset className="flows-fields">
+      <legend>{text('ui.flows.edit.branch', { n: index + 1 })}</legend>
+      <IdField
+        label={text('ui.flows.edit.branch-id')}
+        invalidLabel={text('ui.flows.edit.branch-id-invalid')}
+        value={stepField(branch, 'id') ?? ''}
+        taken={taken}
+        onCommit={(id) => onPatch({ id })}
+      />
+      <Select
+        label={text('ui.flows.edit.branch-entry')}
+        value={stepField(branch, 'entry') ?? ''}
+        options={['', ...steps]}
+        onChange={(entry) => onPatch({ entry })}
+      />
+      <Text size="xs" c="dimmed">
+        {text('ui.flows.edit.branch-steps', { count: steps.length })}
+      </Text>
+    </fieldset>
+  );
+};
+
+const ParallelFields = (p: KindProps): ReactNode => {
+  const branches = records(p.step['branches']);
+  const onBranches = (next: Record<string, unknown>[]): void => p.onPatch({ branches: next });
+  return (
+    <ListFields
+      legend={text('ui.flows.edit.branches')}
+      items={branches}
+      addLabel={text('ui.flows.edit.add-branch')}
+      removeLabel={(n) => text('ui.flows.edit.remove-branch', { n })}
+      onChange={onBranches}
+      newItem={() => newBranch(branches)}
+      item={(branch, index) => (
+        <BranchFields
+          branch={branch}
+          index={index}
+          taken={branches.flatMap((b) => stepField(b, 'id') ?? [])}
+          onPatch={(patch) => onBranches(patchItem(branches, index, patch))}
+        />
+      )}
+    />
+  );
+};
+
+const MergeFields = (p: KindProps): ReactNode => (
+  <>
+    <Select
+      label={text('ui.flows.edit.merge-from')}
+      value={stepField(p.step, 'from') ?? ''}
+      options={['', ...p.fanOuts]}
+      onChange={(from) => p.onPatch({ from })}
+    />
+    <Select
+      label={text('ui.flows.edit.strategy')}
+      value={stepField(p.step, 'strategy') ?? ''}
+      options={['', ...MERGE_STRATEGIES]}
+      onChange={(strategy) => p.onPatch({ strategy })}
+    />
+    <SkillField {...p} />
+    <PromptField {...p} />
+  </>
+);
+
+const KIND_FIELDS: Record<string, (p: KindProps) => ReactNode> = {
+  agent: AgentFields,
+  parallel: ParallelFields,
+  fanOut: FanOutFields,
+  merge: MergeFields,
 };
 
 // The single field a script, gate or terminal step adds to the fields every step has.
@@ -178,7 +363,8 @@ const ONE_FIELD: Record<
 };
 
 const KindFields = (p: KindProps): ReactNode => {
-  if (p.step.kind === 'agent') return <AgentFields {...p} />;
+  const Fields = KIND_FIELDS[p.step.kind];
+  if (Fields !== undefined) return <Fields {...p} />;
   const one = ONE_FIELD[p.step.kind];
   if (one === undefined) return null;
   return (
@@ -468,8 +654,15 @@ const StepRead = (p: InspectorProps & { step: FlowStep }): ReactNode => {
   );
 };
 
-// Gate and terminal steps are always read-only, so only the other kinds offer write access.
-const FIXED_ACCESS = new Set(['gate', 'terminal']);
+// Gate and terminal steps are always read-only and a parallel step's write access follows its branches, so only the
+// other kinds offer write access.
+const FIXED_ACCESS = new Set(['gate', 'terminal', 'parallel']);
+
+const RemoveStep = ({ onRemove }: { onRemove: () => void }): ReactNode => (
+  <Button size="compact-xs" variant="subtle" color="red" onClick={onRemove}>
+    {text('ui.flows.edit.remove-step')}
+  </Button>
+);
 
 const StepEdit = (p: InspectorProps & { step: FlowStep }): ReactNode => {
   const { step } = p;
@@ -477,7 +670,14 @@ const StepEdit = (p: InspectorProps & { step: FlowStep }): ReactNode => {
   const onPatch = (patch: Record<string, unknown>): void => p.onPatchStep(step.id, patch);
   return (
     <>
-      <StepIdField value={step.id} stepIds={stepIds} onCommit={(id) => onPatch({ id })} />
+      <IdField
+        id={STEP_ID_FIELD}
+        label={text('ui.flows.edit.step-id')}
+        invalidLabel={text('ui.flows.edit.id-invalid')}
+        value={step.id}
+        taken={stepIds}
+        onCommit={(id) => onPatch({ id })}
+      />
       <Select
         label={text('ui.flows.edit.kind')}
         value={step.kind}
@@ -492,7 +692,13 @@ const StepEdit = (p: InspectorProps & { step: FlowStep }): ReactNode => {
           onChange={(writeAccess) => onPatch({ writeAccess })}
         />
       )}
-      <KindFields step={step} catalog={p.catalog} knownModels={p.knownModels} onPatch={onPatch} />
+      <KindFields
+        step={step}
+        catalog={p.catalog}
+        knownModels={p.knownModels}
+        fanOuts={p.draft.template.steps.filter((s) => s.kind === 'fanOut').map((s) => s.id)}
+        onPatch={onPatch}
+      />
       {step.kind !== 'terminal' && (
         <TransitionsEditor
           step={step}
@@ -501,11 +707,7 @@ const StepEdit = (p: InspectorProps & { step: FlowStep }): ReactNode => {
           onPick={p.onPick}
         />
       )}
-      {stepIds.length > 1 && (
-        <Button size="compact-xs" variant="subtle" color="red" onClick={() => p.onRemoveStep(step.id)}>
-          {text('ui.flows.edit.remove-step')}
-        </Button>
-      )}
+      {stepIds.length > 1 && <RemoveStep onRemove={() => p.onRemoveStep(step.id)} />}
       <StepFacts {...p} />
     </>
   );

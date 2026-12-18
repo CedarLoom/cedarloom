@@ -462,7 +462,7 @@ console.log(JSON.stringify({ job: args[1], status: 'running', result: null }));
       maxWorkers: 4,
       session: prov,
       workerPermissionMode: 'bypassPermissions',
-      readyIssues: { enabled: true },
+      flow: { triggers: { ready: { enabled: true } } },
       models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
       watch: { repos: { 'o/r': { path: wRepo } } },
       ...extraCfg,

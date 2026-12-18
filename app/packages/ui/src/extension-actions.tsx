@@ -1,11 +1,12 @@
 import type { JsonValue, SettingField } from '@cedarloom/core';
 import { Button, Code, Group, Modal, Paper, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { SentAnswer, useSent } from './action.tsx';
 import type { Api } from './api.ts';
 import { ConfirmBox } from './confirm-box.tsx';
 import { extensionField } from './extension-field.ts';
+import { RunLines, RunReply, useExtensionRun } from './extension-run.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { type FieldDraft, SettingControl } from './setting-control.tsx';
@@ -49,6 +50,42 @@ const useInput = (
 
 type Named = { id: string; action: string; row: string };
 
+// The label and question of an action's confirmation, which name its row for a row action.
+const askText = (row: Key | undefined, named: Named): { label: string; prompt: string } =>
+  row === undefined
+    ? { label: text('ui.extension.ask.label', named), prompt: text('ui.extension.ask', named) }
+    : { label: text('ui.extension.ask.row-label', named), prompt: text('ui.extension.ask.row', named) };
+
+// The value an action's confirmation asks for, or the description of a row action that asks for none, and the command line.
+const ActionInput = ({
+  action,
+  row,
+  named,
+  input,
+  disabled,
+}: {
+  action: Action;
+  row: Key | undefined;
+  named: Named;
+  input: ReturnType<typeof useInput>;
+  disabled: boolean;
+}): ReactNode => (
+  <>
+    {input.field && input.draft ? (
+      <SettingControl
+        field={input.field}
+        draft={input.draft}
+        knownModels={{}}
+        disabled={disabled}
+        onChange={input.edit}
+      />
+    ) : (
+      row !== undefined && <Text size="sm">{action.description}</Text>
+    )}
+    <Code fz="xs">{commandLine(named.id, action.name, row, input.value)}</Code>
+  </>
+);
+
 // An action's confirmation: it names the action, its extension and the row a row action acts on, asks for the value the
 // action declares and shows the command line; Run stays off while the value is missing.
 const ActionAsk = ({
@@ -69,27 +106,71 @@ const ActionAsk = ({
   const input = useInput(action);
   return (
     <ConfirmBox
-      label={text(row === undefined ? 'ui.extension.ask.label' : 'ui.extension.ask.row-label', named)}
-      prompt={text(row === undefined ? 'ui.extension.ask' : 'ui.extension.ask.row', named)}
+      {...askText(row, named)}
       sending={sending}
       disabled={input.field !== null && input.value === undefined}
       confirmLabel={text('ui.extension.run')}
       onConfirm={() => onRun(input.value)}
       onCancel={onCancel}
     >
-      {input.field && input.draft ? (
-        <SettingControl
-          field={input.field}
-          draft={input.draft}
-          knownModels={{}}
-          disabled={sending}
-          onChange={input.edit}
-        />
-      ) : (
-        row !== undefined && <Text size="sm">{action.description}</Text>
-      )}
-      <Code fz="xs">{commandLine(named.id, action.name, row, input.value)}</Code>
+      <ActionInput action={action} row={row} named={named} input={input} disabled={sending} />
     </ConfirmBox>
+  );
+};
+
+/** The reads an action's answer refreshes: `['extensions', id, view]` for one view, `[]` for every read on screen. */
+type ActionProps = { client: Api; id: string; refresh: readonly unknown[]; action: Action; row?: Key };
+
+// A long-running action's confirmation: Run starts it, and the confirmation stays to list its lines, ask for its reply where
+// it asks, and offer Stop in place of Run while it runs, with Cancel off; its output or refusal shows when it ends.
+const LongActionAsk = ({
+  client,
+  id,
+  refresh,
+  action,
+  row,
+  named,
+  onCancel,
+  onBusy,
+}: Omit<ActionProps, 'row'> & {
+  row?: Key | undefined;
+  named: Named;
+  onCancel: () => void;
+  onBusy?: (busy: boolean) => void;
+}): ReactNode => {
+  const input = useInput(action);
+  const run = useExtensionRun({ client, id, action: action.name, row, refresh });
+  const lines = useRef<HTMLDivElement>(null);
+  // The dialog stays open from Run on: a run started and then left could not be stopped.
+  const busy = run.sending || run.running;
+  useEffect(() => onBusy?.(busy), [busy, onBusy]);
+  return (
+    <>
+      <ConfirmBox
+        {...askText(row, named)}
+        sending={run.sending}
+        locked={run.running}
+        disabled={!run.running && input.field !== null && input.value === undefined}
+        confirmLabel={text(run.running ? 'ui.extension.stop' : 'ui.extension.run')}
+        onConfirm={() => void (run.running ? run.stop() : run.start(input.value))}
+        onCancel={onCancel}
+      >
+        <ActionInput action={action} row={row} named={named} input={input} disabled={run.sending || run.running} />
+        <RunLines action={action.name} lines={run.lines} ref={lines} />
+        {action.reply !== undefined && (
+          <RunReply
+            action={action.name}
+            lines={run.lines}
+            asking={run.asking}
+            schema={action.reply}
+            sending={run.sending}
+            onSend={(value, ask) => void run.reply(value, ask).then((taken) => taken && lines.current?.focus())}
+          />
+        )}
+      </ConfirmBox>
+      {/* Below the confirmation, so the outcome showing moves none of its buttons. */}
+      <SentAnswer {...run.outcome} />
+    </>
   );
 };
 
@@ -130,9 +211,6 @@ const useRun = ({
   return { sent, run };
 };
 
-/** The reads an action's answer refreshes: `['extensions', id, view]` for one view, `[]` for every read on screen. */
-type ActionProps = { client: Api; id: string; refresh: readonly unknown[]; action: Action; row?: Key };
-
 // An action's button, which asks first, and only the confirmation's Run sends the request; the views of `refresh` read their
 // data again after an answer. A row action's button names its row.
 export const ExtensionAction = ({ client, id, refresh, action, row }: ActionProps) => {
@@ -140,6 +218,10 @@ export const ExtensionAction = ({ client, id, refresh, action, row }: ActionProp
   const trigger = useRef<HTMLButtonElement>(null);
   const named = { id, action: action.name, row: String(row) };
   const { sent, run } = useRun({ client, id, refresh, action: action.name, row, done: () => setAsking(false) });
+  const cancel = (): void => {
+    setAsking(false);
+    trigger.current?.focus();
+  };
   return (
     <Stack gap="xs" align="flex-start">
       <Group gap="sm" wrap="nowrap">
@@ -158,19 +240,19 @@ export const ExtensionAction = ({ client, id, refresh, action, row }: ActionProp
           </Text>
         )}
       </Group>
-      {asking && (
-        <ActionAsk
-          action={action}
-          row={row}
-          named={named}
-          sending={sent === 'sending'}
-          onRun={(input) => void run(input)}
-          onCancel={() => {
-            setAsking(false);
-            trigger.current?.focus();
-          }}
-        />
-      )}
+      {asking &&
+        (action.timeout === undefined ? (
+          <ActionAsk
+            action={action}
+            row={row}
+            named={named}
+            sending={sent === 'sending'}
+            onRun={(input) => void run(input)}
+            onCancel={cancel}
+          />
+        ) : (
+          <LongActionAsk {...{ client, id, refresh, action, row }} named={named} onCancel={cancel} />
+        ))}
       <SentAnswer sent={sent} focus />
     </Stack>
   );
@@ -250,6 +332,21 @@ const DialogBody = ({
   const named = { id, action: action.name, row: '' };
   const { sent, run } = useRun({ client, id, refresh, action: action.name, row: undefined, done: () => undefined });
   const answered = sent !== null && sent !== 'sending' && 'shown' in sent;
+  if (action.timeout !== undefined)
+    return (
+      <Stack gap="md">
+        <Text size="sm">{action.description}</Text>
+        <LongActionAsk
+          client={client}
+          id={id}
+          refresh={refresh}
+          action={action}
+          named={named}
+          onCancel={close}
+          onBusy={onBusy}
+        />
+      </Stack>
+    );
   return (
     <Stack gap="md">
       <Text size="sm">{action.description}</Text>

@@ -1111,7 +1111,7 @@ ${providerBody}
     workerPermissionMode: 'auto',
     worktreesBesideClone: true,
     terminalCommand: ['my-term', '-e'],
-    readyIssues: { enabled: true },
+    flow: { triggers: { ready: { enabled: true } } },
     models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
     watch: { repos: { 'o/r': { path: clone } } },
     ...configOver,
@@ -1233,7 +1233,7 @@ console.log(JSON.stringify(args[0] === 'start' ? { job: '${name}-' + args[args.i
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
     maxWorkers: 4,
     session: defaultProvider,
-    readyIssues: { enabled: true },
+    flow: { triggers: { ready: { enabled: true } } },
     models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
     watch: {
       owners: {
