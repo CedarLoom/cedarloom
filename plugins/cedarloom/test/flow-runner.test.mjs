@@ -376,4 +376,17 @@ test('flow runner checks gate: the gate pushes the run\'s head to its branch, op
   assert.deepEqual([passed.outcome, passed.steps.at(-1).transition], ['done', 'approved']);
   const failed = await run([{ name: 'test', status: 'COMPLETED', conclusion: 'FAILURE' }, { context: 'lint', state: 'SUCCESS' }]);
   assert.deepEqual([failed.outcome, failed.steps.at(-1).transition], ['failed', 'rejected']);
+  // A run that changed a workflow, which the watcher's credential could push where a worker's token cannot, fails without a push.
+  const s = start('checks');
+  const origin = join(root, `origin-${n}`);
+  gh({ origin, branch: s.branch, checks: [] });
+  const runId = startFlowRun(s);
+  mkdirSync(join(flowWorktree(runId), '.github', 'workflows'), { recursive: true });
+  writeFileSync(join(flowWorktree(runId), '.github', 'workflows', 'ci.yml'), 'on: push\n');
+  git(flowWorktree(runId), 'add', '.');
+  git(flowWorktree(runId), 'commit', '-q', '-m', 'Change CI');
+  const held = await advanceFlowRun(runId);
+  assert.equal(held.outcome, 'failed');
+  assert.match(held.reason, /\.github\/workflows\/ci\.yml/);
+  assert.throws(() => git(origin, 'rev-parse', '--verify', '-q', `refs/heads/${s.branch}`));
 });

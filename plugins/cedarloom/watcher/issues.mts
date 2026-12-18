@@ -18,7 +18,7 @@ import { addLabel, type Config, dropLabel, key, labelsOf, live, log, message, no
 import { admitted, areaScopes, hostRoom, queue, QUEUE_READ, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
 import { headOf, RETRY, RETRY_BRANCH, retryPost, toOwner, withBot } from './ends.mts';
 import { readyHold } from './start-points.mts';
-import { type RunState } from '../core/journal.mts';
+import { readJournal, reduceRun, type RunState } from '../core/journal.mts';
 import { openFlowRuns, startFlowRun } from './flow-runner.mts';
 
 // The config facts of a worker brief for the build candidate admitted() picked (config.mts configFacts), with the usage reading
@@ -266,6 +266,9 @@ export function pollIssues(repo: string, clone: () => string, base: string, head
       if (template !== 'builtin/default') {
         if (headOf({ repo, branch: trustedBrief.branch }) !== null) return hold(`not started: its branch ${trustedBrief.branch} is on origin, and a flow run pushes a branch of its own; delete it to start one`);
         const runId = startFlowRun({ repo, clone: clone(), base, branch: trustedBrief.branch, issue: n, body: item.body, risk: freshRisk, taskKeys: [key(repo, n)], template, sandbox: poll.cfg.sandbox }, { ended: flowEnded });
+        // A run whose start was not recorded ended at once, and its end gave the issue to the owner (flowEnded).
+        const run = reduceRun(runId, readJournal(runId).events);
+        if (run.status === 'ended') return hold(`not started: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`, null);
         record({ event: 'claimed', at: new Date().toISOString(), repo, issue: n, pr: null }, `${repo}#${n}`);
         let claim = '';
         try { addLabel(repo, n, names.session); dropLabel(repo, n, ready); } catch (e) { claim = `; claim not labelled, the run holds it: ${message(e)}`; }

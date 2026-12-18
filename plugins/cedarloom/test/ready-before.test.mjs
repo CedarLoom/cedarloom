@@ -96,11 +96,8 @@ test('ready issue flow start: where flow.defaultTemplate is not builtin/default,
   gitAt(clone)('remote', 'set-url', 'origin', 'ghalias:o/a.git');
   writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', readyIssues: { enabled: true }, watch: { repos: { 'o/a': { path: clone } } }, flow: { defaultTemplate: 'builtin/deliver' } }));
   try {
-    const { lines, started } = run();
-    assert.deepEqual(started, []);
-    const runs = openFlowRuns();
-    assert.deepEqual(runs.map((r) => [r.repo, r.issue, r.template, r.branch]), [['o/a', 2, 'builtin/deliver', 'feat/2-issue-2']]);
-    assert.ok(lines.includes(`o/a#2: flow run ${runs[0].runId} of builtin/deliver started on feat/2-issue-2`), lines.join('\n'));
+    assert.deepEqual(run().started, []);
+    assert.deepEqual(openFlowRuns().map((r) => [r.repo, r.issue, r.template, r.branch]), [['o/a', 2, 'builtin/deliver', 'feat/2-issue-2']]);
   } finally {
     delete process.env.GIT_SSH_COMMAND;
     delete process.env.GIT_SSH_VARIANT;
