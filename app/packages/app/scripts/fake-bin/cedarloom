@@ -7,6 +7,8 @@ import { notRecorded } from './not-recorded.mjs';
 
 const fixture = (name) => new URL(`../../../use-cases/src/fixtures/${name}`, import.meta.url);
 const recorded = (name) => readFileSync(fixture(name), 'utf8');
+// The app's own version, which the app reads documents of.
+const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 // config show --json: the recorded document, naming the fixtures' user and project configs as its files.
 const configShow = () => {
   const shown = JSON.parse(recorded('config-show.json'));
@@ -16,7 +18,7 @@ const configShow = () => {
 };
 const args = process.argv.slice(2);
 const answers = {
-  'capabilities --json': () => JSON.stringify({ version: '0.47.0', contract: { major: 1, minor: 2 } }),
+  'capabilities --json': () => JSON.stringify({ version }),
   'config compare': () => recorded('config-compare.json'),
   'config show --json': configShow,
   'config schema --json': () => recorded('config-schema.json'),

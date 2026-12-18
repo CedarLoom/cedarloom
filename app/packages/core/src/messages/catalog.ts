@@ -9,7 +9,6 @@ export const MESSAGE_IDS = [
   'api.bad-request',
   'api.internal',
   'api.not-found',
-  'app.too-old',
   'apply.backup-failed',
   'apply.no-hard-links',
   'apply.recovered',
@@ -38,9 +37,9 @@ export const MESSAGE_IDS = [
   'cli.bad-value',
   'cli.flag-conflict',
   'cli.internal',
+  'cli.mismatch',
   'cli.missing-argument',
   'cli.surplus-argument',
-  'cli.too-old',
   'cli.unknown-flag',
   'command.failed',
   'command.missing',
@@ -113,7 +112,6 @@ export interface MessagePlaceholders {
   'api.bad-request': never;
   'api.internal': never;
   'api.not-found': never;
-  'app.too-old': 'app' | 'contract' | 'required' | 'version';
   'apply.backup-failed': 'cause' | 'change' | 'path';
   'apply.no-hard-links': 'path';
   'apply.recovered': 'change' | 'path';
@@ -142,9 +140,9 @@ export interface MessagePlaceholders {
   'cli.bad-value': 'flag' | 'value';
   'cli.flag-conflict': 'flags';
   'cli.internal': never;
+  'cli.mismatch': 'app' | 'version';
   'cli.missing-argument': 'argument' | 'command';
   'cli.surplus-argument': 'argument' | 'command';
-  'cli.too-old': 'app' | 'contract' | 'required' | 'version';
   'cli.unknown-flag': 'command' | 'flag';
   'command.failed': 'command' | 'exitCode' | 'message';
   'command.missing': 'command';
