@@ -11,7 +11,7 @@ import { program } from '../../core/git.mts';
 import type { Answer, BatchProvider } from './contract.mts';
 
 // Cheapest first: Colab bills an A100 fewer units per hour than an H100, and both hold the default FP8 model.
-const GPUS = ['A100', 'H100'];
+export const GPUS = ['A100', 'H100'];
 // A Hugging Face repo id, as it goes into the code the session runs.
 const REPO_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}\/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/;
 const PROMPTS = '/content/cedarloom-prompts.jsonl', ANSWERS = '/content/cedarloom-answers.jsonl';
@@ -24,7 +24,7 @@ const MAX_TOKENS = 16_384, CONTEXT = 131_072;
 // The code the session runs: vLLM's OpenAI batch runner, its output streamed to the cell so the quiet timeout sees progress.
 const code = (model: string) => [
   'import subprocess',
-  `p = subprocess.Popen(['vllm', 'run-batch', '-i', '${PROMPTS}', '-o', '${ANSWERS}', '--model', '${model}', '--max-model-len', '${CONTEXT}'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)`,
+  `p = subprocess.Popen(['vllm', 'run-batch', '-i', '${PROMPTS}', '-o', '${ANSWERS}', '--model', '${model}', '--max-model-len', '${CONTEXT}', '--kv-cache-dtype', 'fp8', '--max-num-seqs', '128'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)`,
   'for line in p.stdout: print(line, end="", flush=True)',
   'if p.wait(): raise RuntimeError(f"vllm run-batch ended with {p.returncode}")',
   '',

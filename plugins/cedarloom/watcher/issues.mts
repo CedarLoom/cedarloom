@@ -86,9 +86,8 @@ export function pollIssues(repo: string, clone: () => string, base: string, head
   const colabFree = planColabRoutine({
     risk: 'routine',
     candidates: routineCandidates,
-    sessionProvider: repoSession,
     pool: poll.colabPool,
-    hasRunningColabJob: poll.jobs.some((j) => j.sessionProvider === 'colab' && !j.handled && poll.running.has(live(j))),
+    hasRunningColabJob: poll.jobs.some((j) => j.colabSession && !j.handled && poll.running.has(live(j))),
   }).eligible;
   const cap = admitted(poll, { build: { ...flatBuild, candidates: allCandidates }, session: repoSession });
   const room = Math.max(cap.limit - poll.running.size, colabFree ? 1 : 0);

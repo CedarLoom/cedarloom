@@ -3,13 +3,10 @@ import { describe, expect, it } from 'vitest';
 import {
   addCandidate,
   AgentRoleEdit,
-  AgentScheduleEdit,
   agentScopeRefusal,
   agentSetupOf,
   ConfigShow,
   formatCandidates,
-  formatScheduleAt,
-  parseScheduleAt,
   removeCandidate,
   reorderCandidates,
   roleAllowedInProject,
@@ -97,22 +94,8 @@ describe('agents layer pick', () => {
   });
 });
 
-describe('agents schedule edit', () => {
-  it('parses and formats weekly, biweekly and monthly day and time values', () => {
-    expect(parseScheduleAt('Mon 04:00')).toEqual({ day: 'Mon', time: '04:00' });
-    expect(parseScheduleAt('2w Tue 05:30')).toEqual({ day: '2w Tue', time: '05:30' });
-    expect(parseScheduleAt('28th 23:59')).toEqual({ day: '28th', time: '23:59' });
-    expect(parseScheduleAt('29th 04:00')).toBeNull();
-    expect(parseScheduleAt('Mon 24:00')).toBeNull();
-
-    expect(formatScheduleAt('Wed', '06:15')).toBe('Wed 06:15');
-    expect(formatScheduleAt('2w Fri', '00:00')).toBe('2w Fri 00:00');
-    expect(formatScheduleAt('1st', '04:00')).toBe('1st 04:00');
-    expect(formatScheduleAt('Foo', '04:00')).toBeNull();
-    expect(formatScheduleAt('Mon', '9:00')).toBeNull();
-  });
-
-  it('validates role and schedule edit payloads', () => {
+describe('agents role edit', () => {
+  it('validates role edit payloads', () => {
     expect(
       AgentRoleEdit.safeParse({
         role: 'build',
@@ -121,10 +104,5 @@ describe('agents schedule edit', () => {
       }).success,
     ).toBe(true);
     expect(AgentRoleEdit.safeParse({ role: 'build', scope: 'user', candidates: [] }).success).toBe(false);
-    expect(
-      AgentScheduleEdit.safeParse({ run: 'maintain', scope: 'local', enabled: true, at: 'Tue 05:30' }).success,
-    ).toBe(true);
-    expect(AgentScheduleEdit.safeParse({ run: 'maintain', scope: 'project', at: '2w Mon 05:00' }).success).toBe(true);
-    expect(AgentScheduleEdit.safeParse({ run: 'maintain', scope: 'user' }).success).toBe(false);
   });
 });

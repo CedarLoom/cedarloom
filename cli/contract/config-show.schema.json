@@ -378,69 +378,6 @@
             "agent",
             "model"
           ]
-        },
-        "schedules": {
-          "type": "object",
-          "properties": {
-            "enabled": {
-              "type": "boolean"
-            },
-            "runs": {
-              "type": "object",
-              "propertyNames": {
-                "type": "string"
-              },
-              "additionalProperties": {
-                "type": "object",
-                "properties": {
-                  "enabled": {
-                    "type": "boolean"
-                  },
-                  "time": {
-                    "type": "object",
-                    "properties": {
-                      "on": {
-                        "type": "boolean"
-                      },
-                      "at": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "on",
-                      "at"
-                    ]
-                  },
-                  "merges": {
-                    "type": "object",
-                    "properties": {
-                      "on": {
-                        "type": "boolean"
-                      },
-                      "count": {
-                        "type": "integer",
-                        "minimum": -9007199254740991,
-                        "maximum": 9007199254740991
-                      }
-                    },
-                    "required": [
-                      "on",
-                      "count"
-                    ]
-                  }
-                },
-                "required": [
-                  "enabled",
-                  "time",
-                  "merges"
-                ]
-              }
-            }
-          },
-          "required": [
-            "enabled",
-            "runs"
-          ]
         }
       },
       "required": [
@@ -449,8 +386,7 @@
         "agents",
         "grades",
         "models",
-        "verifier",
-        "schedules"
+        "verifier"
       ]
     },
     {
@@ -562,33 +498,33 @@
       "type": "object",
       "properties": {
         "app": {
-          "default": {
-            "stalePollMinutes": 10,
-            "failedTaskHours": 24,
-            "usageNearPoints": 5
-          },
           "type": "object",
           "properties": {
             "stalePollMinutes": {
-              "default": 10,
               "type": "integer",
               "exclusiveMinimum": 0,
               "maximum": 9007199254740991
             },
             "failedTaskHours": {
-              "default": 24,
               "type": "integer",
               "exclusiveMinimum": 0,
               "maximum": 9007199254740991
             },
             "usageNearPoints": {
-              "default": 5,
               "type": "number",
               "minimum": 0
             }
-          }
+          },
+          "required": [
+            "stalePollMinutes",
+            "failedTaskHours",
+            "usageNearPoints"
+          ]
         }
-      }
+      },
+      "required": [
+        "app"
+      ]
     },
     {
       "type": "object",
