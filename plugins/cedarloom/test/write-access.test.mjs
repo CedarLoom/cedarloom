@@ -64,6 +64,8 @@ test('writeAccess violation: a moved HEAD, an edit tracked, staged, flagged or o
     ['a.txt', ({ dir }) => chmodSync(join(dir, 'a.txt'), 0o755), ({ git }) => git('config', 'core.fileMode', 'false')],
     [null, ({ git }) => git('add', '-N', 'new/u.txt')],
     ['new/u.txt', ({ dir }) => writeFileSync(join(dir, 'new', 'u.txt'), 'v\n')],
+    // A name that starts with U+FEFF, which a decoder dropping a byte order mark would read as another name.
+    ['\ufeffbom.txt', ({ dir }) => writeFileSync(join(dir, '\ufeffbom.txt'), 'v\n'), ({ dir }) => writeFileSync(join(dir, '\ufeffbom.txt'), 'u\n')],
     ['new/v.txt', ({ dir }) => writeFileSync(join(dir, 'new', 'v.txt'), 'v\n')],
     ['new/u.txt', ({ dir }) => chmodSync(join(dir, 'new', 'u.txt'), 0o755)],
     ['new/u.txt', ({ dir }) => { unlinkSync(join(dir, 'new', 'u.txt')); symlinkSync('a.txt', join(dir, 'new', 'u.txt')); }],

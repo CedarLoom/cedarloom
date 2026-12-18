@@ -66,7 +66,8 @@ function folderHash(folder: string | Buffer): string {
 
 const lines = (out: string) => out.split('\n').filter(Boolean);
 const ESCAPES: Record<string, number> = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '"': 34, '\\': 92 };
-const UTF8 = new TextDecoder('utf-8', { fatal: true });
+// ignoreBOM: an initial U+FEFF is part of a name, not a byte order mark to drop.
+const UTF8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 // A path as git prints it under core.quotePath: bare ASCII, or in double quotes with C escapes and each byte past ASCII as \ooo, so
 // the text holds the name's bytes exactly. Throws for a name that is not UTF-8, which git's text output could not name exactly.
