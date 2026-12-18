@@ -43,7 +43,7 @@ test('without a free GPU no session starts, A100 is tried before H100, and no ke
 
 test('a start that fails after the session began stops the session, and the key reaches the VM only on ssh stdin', async () => {
   const f = fake();
-  await assert.rejects(up('Qwen/Qwen3.8-27B-FP8', f.env), /the tunnel ended \(bind \[127\.0\.0\.1\]:18000: Address already in use\)/);
+  await assert.rejects(up('Qwen/Qwen3.8-27B-FP8', f.env), /the tunnel ended; .*tunnel\.log says why/);
   const calls = f.calls();
   const keyWrite = calls.find((c) => c.program === 'ssh' && c.args.at(-1) === 'umask 077 && cat > /root/.cedarloom-vllm-key');
   assert.match(keyWrite.stdin, /^[0-9a-f]{64}\n$/);

@@ -33,7 +33,7 @@ const VM_KEY = '/root/.cedarloom-vllm-key';
 const VM_LOG = '/content/cedarloom-vllm.log';
 const LEFT = "the account's Colab sessions changed; colab sessions lists them, and colab stop -s <name or endpoint> or colab stop --all stops one this run left";
 
-type Server = { session: string; gpu: string; model: string; port: number; tunnel?: { pid: number; started: string } };
+type Server = { session: string; gpu: string; model: string; tunnel?: { pid: number; started: string } };
 
 export const folder = (env: NodeJS.ProcessEnv) => join(stateFolder(env), 'model', 'colab');
 const paths = (env: NodeJS.ProcessEnv) => {
@@ -71,9 +71,9 @@ function tools(env: NodeJS.ProcessEnv) {
 }
 
 // The server's models list, through the tunnel with its key: the ids it serves, or null where it does not answer 2xx.
-async function served(port: number, key: string): Promise<string[] | null> {
+async function served(key: string): Promise<string[] | null> {
   try {
-    const answer = await fetch(`http://127.0.0.1:${port}/v1/models`, { headers: { authorization: `Bearer ${key}` }, redirect: 'error', signal: AbortSignal.timeout(5_000) });
+    const answer = await fetch(`http://127.0.0.1:${PORT}/v1/models`, { headers: { authorization: `Bearer ${key}` }, redirect: 'error', signal: AbortSignal.timeout(5_000) });
     if (!answer.ok) return null;
     const body = (await answer.json()) as { data?: { id?: unknown }[] };
     return (body.data ?? []).flatMap((m) => (typeof m?.id === 'string' ? [m.id] : []));
@@ -81,7 +81,8 @@ async function served(port: number, key: string): Promise<string[] | null> {
     return null;
   }
 }
-const readKey = (env: NodeJS.ProcessEnv) => { try { return readFileSync(paths(env).key, 'utf8').trim(); } catch { return ''; } };
+// Whether vLLM answers through the tunnel: its /health takes no key, so the key file never goes into a request.
+const healthy = async () => { try { return (await fetch(`http://127.0.0.1:${PORT}/health`, { redirect: 'error', signal: AbortSignal.timeout(5_000) })).ok; } catch { return false; } };
 
 export async function down(env: NodeJS.ProcessEnv = process.env): Promise<{ stopped: string | null }> {
   const p = paths(env), server = readServer(env);
@@ -104,8 +105,8 @@ export async function up(model: string = DEFAULT_MODEL, env: NodeJS.ProcessEnv =
   const p = paths(env), t = tools(env);
   const known = readServer(env);
   if (known) {
-    if (known.model === model && known.tunnel && running(known.tunnel) && (await served(known.port, readKey(env)))?.includes(model)) {
-      return { session: known.session, gpu: known.gpu, model, baseUrl: `http://127.0.0.1:${known.port}/v1`, reused: true };
+    if (known.model === model && known.tunnel && running(known.tunnel) && (await healthy())) {
+      return { session: known.session, gpu: known.gpu, model, baseUrl: `http://127.0.0.1:${PORT}/v1`, reused: true };
     }
     await down(env);
   }
@@ -126,7 +127,7 @@ export async function up(model: string = DEFAULT_MODEL, env: NodeJS.ProcessEnv =
         if (before === null || listing() !== before) throw new Error(`colab: no session started (${errors.join('; ')}), and ${before === null ? 'colab sessions was unreadable before it' : LEFT}`);
         continue;
       }
-      server = { session: SESSION, gpu, model, port: PORT };
+      server = { session: SESSION, gpu, model };
       writeServer(env, server);
       console.error(`colab: session ${SESSION} started on ${gpu}`);
       break;
@@ -145,8 +146,8 @@ export async function up(model: string = DEFAULT_MODEL, env: NodeJS.ProcessEnv =
     server.tunnel = live;
     writeServer(env, server);
     for (const end = Date.now() + READY_MS; ;) {
-      if ((await served(PORT, key))?.includes(model)) break;
-      if (!running(live)) throw new Error(`colab: the tunnel ended (${readFileSync(p.tunnelLog, 'utf8').trim().split('\n').at(-1) ?? ''})`);
+      if ((await served(key))?.includes(model)) break;
+      if (!running(live)) throw new Error(`colab: the tunnel ended; ${p.tunnelLog} says why`);
       if (Date.now() > end) throw new Error(`colab: vLLM did not answer within ${READY_MS / MINUTE} minutes (${t.remote(SESSION, `tail -n 3 ${VM_LOG}`, MINUTE).trim().replace(/\s+/g, ' ')})`);
       await new Promise((r) => setTimeout(r, 10_000));
     }
@@ -162,7 +163,7 @@ export async function status(env: NodeJS.ProcessEnv = process.env) {
   const server = readServer(env);
   if (!server) return { up: false };
   const tunnel = Boolean(server.tunnel && running(server.tunnel));
-  return { up: tunnel && Boolean((await served(server.port, readKey(env)))?.includes(server.model)), session: server.session, gpu: server.gpu, model: server.model, tunnel };
+  return { up: tunnel && (await healthy()), session: server.session, gpu: server.gpu, model: server.model, tunnel };
 }
 
 const SELF = fileURLToPath(import.meta.url);
