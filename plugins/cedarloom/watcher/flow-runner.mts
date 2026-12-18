@@ -3,11 +3,13 @@
 // the template for the run's risk class under that worktree's config, and records run.started with the template's planHash and the step
 // it starts at; advanceFlowRun, on each poll, replays the steps that ended (step.ended with its transition) through core/flow-exec.mts
 // advanceFlow and runs the rest as far as they go: a read-only script step to its end, under a time limit, a gate step until its
-// gate.resolved, an agent step until the worker the poll starts for it in the worktree ends (queueFlowSteps, flowStepEnded), and a
-// terminal step ends the run (run.ended, folded into the indexes) and removes its worktree. A read-only script or agent step that changed
-// the worktree ends with the transition fail. Parallel, fanOut and merge steps, checks and review gates, workspace scripts and scripts
-// that read a pull request or an agent's output are refused at start. Its own git calls go through hookFreeGit; a script's or worker's git
-// and any commit made in the worktree run as the repository sets them.
+// gate.resolved, a checks or review gate until the run's pull request decides it (pullRequestGate), an agent step until the worker the
+// poll starts for it in the worktree ends (queueFlowSteps, flowStepEnded), and a terminal step ends the run (run.ended, folded into the
+// indexes) and removes its worktree. A read-only script or agent step that changed the worktree ends with the transition fail. The first
+// step that reads a pull request pushes the worktree's head to the run's branch and opens its pull request (pushPullRequest). Parallel,
+// fanOut and merge steps, workspace scripts and scripts that read an agent's output are refused at start. Its own git calls go through
+// hookFreeGit, its push too, so no hook of the worktree runs; a script's or worker's git and any commit made in the worktree run as the
+// repository sets them.
 import { execFile } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { lstatSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -22,10 +24,15 @@ import { compileFlow, type FlowPlan } from '../core/flow-plan.mts';
 import { type AgentFlowStep, FlowAccessError, FlowValidationError, type FlowStep, resolveStaticScript, type Risk, type TransitionOutcome } from '../core/flow.mts';
 import { loadFlowById } from '../core/flows.mts';
 import { hookFreeGit } from '../core/git.mts';
-import { appendEvent, foldRunToIndexes, listRuns, readArtifact, readJournal, recordArtifact, reduceRun, runsRoot, type RunState } from '../core/journal.mts';
+import { appendEvent, foldRunToIndexes, type JournalEvent, listRuns, readArtifact, readJournal, recordArtifact, reduceRun, runsRoot, type RunState } from '../core/journal.mts';
 import { formatStepSkillBrief, resolveStepSkill } from '../core/skill-resolve.mts';
 import { parseVerdict, VERDICTS } from '../core/verdict.mts';
-import { type Candidate, type Cleaned, cleaned, cloneOf, type Job, live, message, missingJob, note, type Poll, type Status, writeJobs } from './common.mts';
+import { type Candidate, type Cleaned, cleaned, cloneOf, type Job, live, log, message, missingJob, note, type Poll, repositoryOf, type Status, writeJobs } from './common.mts';
+import { checkStates } from './merge.mjs';
+import { ownerOnly, unsafe } from './merge-checks.mjs';
+import { CHECK_DEFINITION_NAMES, CHECK_DEFINITIONS, escaped } from './policy.mjs';
+import { headChecks } from './red.mts';
+import { agentPost } from './thread.mjs';
 import { admitted, provider, queue, scopeHeld, startWorker } from './starts.mts';
 import { gitFolderState, snapshotWorktree, verifyWriteAccess, type WorktreeSnapshot } from './write-access.mts';
 
@@ -35,25 +42,29 @@ const PLUGIN = fileURLToPath(new URL('..', import.meta.url));
 const SCRIPT_MS = 5 * 60_000;
 const ISSUE_BODY = 'issue-body';
 // The artifact of a run's start, which no worker of the run writes: the sandbox it started under, which made its worktree a repository
-// of its own unless none, the commit its worktree started at, which the watcher fetched from its own clone, and, where its plan compares
-// with that commit (comparesBase), the commit's tree as the clone's objects give it (treeOf).
+// of its own unless none, the branch its worktree started from, which its pull request goes into, the commit it started at, which the
+// watcher fetched from its own clone, and, where its plan compares with that commit (comparesBase), the commit's tree as the clone's
+// objects give it (treeOf).
 const START = 'start.json';
 // The run's start (START), each value null where it cannot be read: a null sandbox counts as one other than none.
-function runStart(state: RunState): { sandbox: string | null; base: string | null; baseTree: string | null } {
+function runStart(state: RunState): { sandbox: string | null; baseBranch: string | null; base: string | null; baseTree: string | null } {
   const art = state.artifacts.find((a) => a.name === START);
   try {
-    const { sandbox, base, baseTree } = JSON.parse(readArtifact(state.runId, art?.id ?? '').toString('utf8')) as { sandbox?: unknown; base?: unknown; baseTree?: unknown };
+    const { sandbox, baseBranch, base, baseTree } = JSON.parse(readArtifact(state.runId, art?.id ?? '').toString('utf8')) as { sandbox?: unknown; baseBranch?: unknown; base?: unknown; baseTree?: unknown };
     const hex = (v: unknown, n: string) => (typeof v === 'string' && new RegExp(`^[0-9a-f]{${n}}$`).test(v) ? v : null);
-    return { sandbox: typeof sandbox === 'string' ? sandbox : null, base: hex(base, '40,64'), baseTree: hex(baseTree, '64') };
-  } catch { return { sandbox: null, base: null, baseTree: null }; }
+    return { sandbox: typeof sandbox === 'string' ? sandbox : null, baseBranch: typeof baseBranch === 'string' && baseBranch ? baseBranch : null, base: hex(base, '40,64'), baseTree: hex(baseTree, '64') };
+  } catch { return { sandbox: null, baseBranch: null, base: null, baseTree: null }; }
 }
-// The SHA-256 of commit's whole tree as git lists it in project (each path, quoted, mode and object, through every subtree): git reads a
-// tree without checking its hash, so a worker that wrote other content under the base's object IDs in the worktree's object store
-// changes it. core.quotePath=true: each byte past ASCII is quoted, so names that are not UTF-8 stay distinct in the decoded text.
+// The SHA-256 of commit's whole tree as git lists it in project (each path, quoted, mode and object, every subtree's own entry with its ID
+// too): git reads a subtree without checking its hash, so a worker that wrote other content under the base's object IDs in the
+// worktree's object store changes it, and the subtree IDs a check of what a run changed takes as the base's (verifyHead) are bound. core.quotePath=true: each byte past ASCII is quoted, so names that are not UTF-8 stay distinct in the decoded text.
 // shortcut: the listing is held whole, up to sh's 64 MiB of output (about 700,000 files); stream it for larger trees.
-const treeOf = (project: string, commit: string) => createHash('sha256').update(hookFreeGit(project)('-c', 'core.quotePath=true', 'ls-tree', '-r', '--full-tree', commit)).digest('hex');
-// Whether steps, in parallel branches too, run a script that compares with the run's base, whose tree the run then records at its start.
-const comparesBase = (steps: readonly FlowStep[]): boolean => steps.some((s) => (s.kind === 'parallel' ? s.branches.some((b) => comparesBase(b.steps)) : s.kind === 'script' && resolveStaticScript(s.scriptId).context === 'base'));
+const treeOf = (project: string, commit: string) => createHash('sha256').update(hookFreeGit(project)('-c', 'core.quotePath=true', 'ls-tree', '-r', '-t', '--full-tree', commit)).digest('hex');
+// Whether a step reads the run's pull request: a checks or review gate, or a script whose context is pr.
+const readsPr = (s: FlowStep) => (s.kind === 'gate' ? s.gateKind === 'checks' || s.gateKind === 'review' : s.kind === 'script' && resolveStaticScript(s.scriptId).context === 'pr');
+// Whether steps, in parallel branches too, compare with the run's base: a script that does, or a step that reads a pull request, whose
+// push checks what the run changed since it (changesOf). The run then records the base's tree at its start.
+const comparesBase = (steps: readonly FlowStep[]): boolean => steps.some((s) => (s.kind === 'parallel' ? s.branches.some((b) => comparesBase(b.steps)) : readsPr(s) || (s.kind === 'script' && resolveStaticScript(s.scriptId).context === 'base')));
 const runSandbox = (state: RunState) => runStart(state).sandbox;
 const run = promisify(execFile);
 
@@ -119,12 +130,11 @@ const REVIEWS = new Set(['review', 'recheck', 'securityReview']);
 // Why this runner cannot run step yet, or null.
 function unsupported(step: FlowStep): string | null {
   if (step.kind === 'parallel' || step.kind === 'fanOut' || step.kind === 'merge') return `a ${step.kind} step`;
-  if (step.kind === 'gate' && (step.gateKind === 'checks' || step.gateKind === 'review')) return `a ${step.gateKind} gate, which reads a pull request`;
   if (step.kind === 'script') {
     const { context, requiredWriteAccess } = resolveStaticScript(step.scriptId);
     // A workspace script runs what the repository's config names (git-bisect its gate.before steps): only a sandboxed worker runs one.
     if (requiredWriteAccess !== 'read-only') return `script ${step.scriptId}, which writes the workspace`;
-    if (context === 'pr' || context === 'agent-output') return `script ${step.scriptId}, which reads ${context === 'pr' ? 'a pull request' : "an agent's output"}`;
+    if (context === 'agent-output') return `script ${step.scriptId}, which reads an agent's output`;
   }
   return null;
 }
@@ -168,7 +178,7 @@ export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
     try {
       writeFileSync(join(tmp, 'issue.md'), start.body);
       recordArtifact(runId, { sourcePath: join(tmp, 'issue.md'), name: 'issue.md', kind: ISSUE_BODY });
-      writeFileSync(join(tmp, START), JSON.stringify({ sandbox: start.sandbox, base: head, baseTree }));
+      writeFileSync(join(tmp, START), JSON.stringify({ sandbox: start.sandbox, baseBranch: start.base, base: head, baseTree }));
       recordArtifact(runId, { sourcePath: join(tmp, START), name: START, kind: 'run-start' });
     } finally { rmSync(tmp, { recursive: true, force: true }); }
   } catch (e) {
@@ -191,6 +201,10 @@ function started(runId: string, step: LeafFlowStep) {
 function contextArgs(runId: string, state: RunState, context: string | null): { args: string[]; tmp: string | null } {
   if (context === 'issue') return { args: [`${state.repo}#${state.issue}`], tmp: null };
   if (context === 'repo') return { args: [state.repo ?? ''], tmp: null };
+  if (context === 'pr') {
+    if (state.pr === null) throw new Error('the run has no pull request');
+    return { args: [String(state.pr), '-R', state.repo ?? ''], tmp: null };
+  }
   if (context === 'base') {
     const { base } = runStart(state);
     if (base === null) throw new Error('the run recorded no base commit');
@@ -262,6 +276,139 @@ function runGate(runId: string, state: RunState, step: Extract<LeafFlowStep, { k
   return { outcome: gate.decision === 'approved' ? 'approved' : 'rejected' };
 }
 
+// A read or push of the run's pull request that failed: its step waits, and the next poll tries again.
+class Unread extends Error {}
+type Pushed = Extract<JournalEvent, { event: 'pr.pushed' }>;
+const lastPush = (runId: string) => readJournal(runId).events.findLast((e): e is Pushed => e.event === 'pr.pushed');
+const read = <T,>(what: string, f: () => T): T => { try { return f(); } catch (e) { throw new Unread(`${what} not read: ${message(e)}`); } };
+// How long after its push a head may lack a check its base branch requires, or report none.
+const FIRST_CHECK_MS = 10 * 60_000;
+
+// The strings that keep a commit from starting CI: the skip instructions of GitHub Actions, GitLab CI, Gitea and Forgejo Actions and Azure
+// Pipelines, and a skip-checks trailer.
+const SKIPS_CI = /\[(?:skip ci|ci skip|no ci|skip actions|actions skip|skip azp|azp skip|skip azurepipelines|azurepipelines skip|skip azpipelines|azpipelines skip)\]|\*\*\*NO_CI\*\*\*|^skip-checks:\s*true\s*$/im;
+
+// Checks that the worktree's objects give each commit of base..head, and each tree of head that base lacks, as their IDs name them: git
+// reads an object unchecked, and an ID the provider holds already, as one a worker pushed, would take its content there instead. base's
+// trees are checked by the run's record of its tree (treeOf). A commit that keeps CI from running fails too, as a checks gate could then
+// pass on checks that ran without it. Text git cannot give as it is stored (a name or message that is not UTF-8) fails the check.
+// shortcut: two git calls per commit and new tree, each listing the config first; batch them through one cat-file --batch read as bytes
+// once a run's heads carry hundreds of commits or new folders.
+function verifyHead(git: (...args: string[]) => string, base: string, head: string) {
+  const hashOf = (type: string, body: Buffer) => createHash(head.length === 64 ? 'sha256' : 'sha1').update(`${type} ${body.length}\0`).update(body).digest('hex');
+  const forged = (id: string) => new Error(`the worktree's object ${id} reads otherwise than its ID`);
+  for (const id of git('rev-list', `${base}..${head}`).split('\n').filter(Boolean)) {
+    const commit = git('cat-file', 'commit', id);
+    if (hashOf('commit', Buffer.from(commit)) !== id) throw forged(id);
+    if (SKIPS_CI.test(commit.slice(commit.indexOf('\n\n')))) throw new Error(`commit ${id} keeps CI from running`);
+  }
+  const known = new Set([git('rev-parse', `${base}^{tree}`).trim(), ...git('ls-tree', '-r', '-t', '-z', '--full-tree', base).split('\0').flatMap((e) => /^\d+ tree ([0-9a-f]+)\t/.exec(e)?.[1] ?? [])]);
+  const walk = (id: string) => {
+    if (known.has(id)) return;
+    known.add(id);
+    const entries = git('ls-tree', '-z', id).split('\0').filter(Boolean).map((e) => /^(\d+) (\w+) ([0-9a-f]+)\t([\s\S]*)$/.exec(e) ?? []);
+    const body = Buffer.concat(entries.flatMap(([, mode = '', , oid = '', name = '']) => [Buffer.from(`${mode.replace(/^0/, '')} ${name}\0`), Buffer.from(oid, 'hex')]));
+    if (hashOf('tree', body) !== id) throw forged(id);
+    for (const [, , type, oid = ''] of entries) if (type === 'tree') walk(oid);
+  };
+  walk(/^tree ([0-9a-f]+)$/m.exec(git('cat-file', 'commit', head))?.[1] ?? '');
+}
+
+// The files head changes from the run's base in the worktree, a rename as both paths, and the base's links as ownerOnly takes them, each
+// target checked against its object ID. The worktree's objects must give the base the tree the clone gave (treeOf), and head's commits
+// and new trees as their IDs name them (verifyHead).
+function changesOf(tree: string, state: RunState, head: string): { files: string[]; links: [string, () => string][] } {
+  const { base, baseTree } = runStart(state);
+  if (base === null || baseTree === null || treeOf(tree, base) !== baseTree) throw new Error("the worktree's objects give the base commit another tree than the watcher's clone");
+  const git = hookFreeGit(tree);
+  verifyHead(git, base, head);
+  const files = git('diff', '--name-only', '-z', '--no-renames', base, head).split('\0').filter(Boolean);
+  const links = git('ls-tree', '-r', '-z', '--full-tree', base).split('\0').flatMap((entry): [string, () => string][] => {
+    const [, mode, sha = '', path = ''] = /^(\d+) \w+ ([0-9a-f]+)\t([\s\S]*)$/.exec(entry) ?? [];
+    return mode === '120000' ? [[path, () => {
+      const target = git('cat-file', 'blob', sha);
+      if (createHash(sha.length === 64 ? 'sha256' : 'sha1').update(`blob ${Buffer.byteLength(target)}\0${target}`).digest('hex') !== sha) throw new Error(`the base's link ${path} reads otherwise than its object ${sha}`);
+      return target;
+    }]] : [];
+  });
+  return { files, links };
+}
+
+// Puts the worktree's head on the run's pull request, recorded as pr.pushed: pushes it to the run's branch with a lease on the head the
+// run last pushed there, or on none, then opens the pull request, with the issue's closing line, where the run has none, or takes the one
+// it opened before its record. The push carries the watcher's own credential, which may change what a worker's token cannot, as
+// workflows: a change that defines the checks, or a path no command can quote, fails the step, as mergeHold gives such a change to the
+// owner. So does a worktree at the commit the run started at, a branch that holds a head the run did not push, or an open pull request of
+// the branch that the watcher did not open into the run's base branch; a failed read, push or open throws Unread. Under a sandbox the push
+// goes over HTTPS alone, as a script's git does (runScript).
+function pushPullRequest(runId: string, state: RunState) {
+  const repo = state.repo ?? '', branch = state.branch ?? '', issue = state.issue, { base, baseBranch } = runStart(state);
+  if (!repo || !branch || issue === null || baseBranch === null) throw new Error('the run recorded no repository, branch, issue or base branch');
+  const tree = flowWorktree(runId);
+  const git = hookFreeGit(tree, undefined, undefined, runSandbox(state) !== 'none' ? { GIT_ALLOW_PROTOCOL: 'https' } : {});
+  const head = git('rev-parse', '--verify', 'HEAD^{commit}').trim();
+  const pushed = lastPush(runId)?.headSha ?? null;
+  if (pushed === head) return;
+  if (head === base) throw new Error('the run made no commit since it started, so it has no pull request');
+  const { files, links } = changesOf(tree, state, head);
+  const held = [...ownerOnly({ merge: { ownerOnlyPaths: CHECK_DEFINITIONS, ownerOnlyNames: CHECK_DEFINITION_NAMES } }, files, links), ...unsafe(files)];
+  if (held.length) throw new Error(`the run changed ${held.map((f) => escaped(f)).join(', ')}, which define the checks or no command can quote, and the watcher pushes no such change`);
+  const provider = repositoryOf(repo);
+  const at = read(`branch ${branch}`, () => provider.branchHead(repo, branch));
+  if (at !== head) {
+    if (at !== pushed) throw new Error(`branch ${branch} holds ${at}, which the run did not push`);
+    try { git('push', '--quiet', `--force-with-lease=refs/heads/${branch}:${pushed ?? ''}`, 'origin', `${head}:refs/heads/${branch}`); } catch (e) { throw new Unread(`${head} not pushed to ${branch}: ${message(e)}`); }
+  }
+  let pr = state.pr;
+  if (pr === null) {
+    const open = read(`the pull requests of ${branch}`, () => provider.pullRequests(repo, { state: 'open', head: branch })).filter((p) => p.headRefName === branch && !p.isCrossRepository);
+    const login = read('the login', () => provider.login());
+    for (const p of open) {
+      const found = read(`pull request #${p.number}`, () => provider.pullRequest(repo, p.number));
+      if (found.author?.login !== login || found.baseRefName !== baseBranch) throw new Error(`pull request #${p.number} of ${branch} is not one the watcher opened into ${baseBranch}`);
+    }
+    pr = open[0]?.number ?? null;
+    if (pr === null) {
+      try {
+        const url = provider.createPullRequest(repo, branch, git('log', '-1', '--format=%s', head).trim(), agentPost(`${provider.closingLine(repo, issue)}\n\nFlow run ${runId} of ${state.template}.`)).trim();
+        const made = provider.parseWebUrl(url);
+        if (made?.kind !== 'pullRequest') throw new Error(`its link names none: ${url}`);
+        pr = made.number;
+      } catch (e) { throw new Unread(`pull request of ${branch} not opened: ${message(e)}`); }
+    }
+  }
+  appendEvent(runId, { event: 'pr.pushed', pr, headSha: head });
+}
+
+// A checks or review gate, on the run's pull request (pushPullRequest), which must be open, by the watcher's login, from the run's branch
+// at the head the run last pushed into its base branch. A checks gate reads that head's checks as the watcher judges a pull request's
+// (headChecks, checkStates) and waits until each check its base branch requires reported and every check ended: approved where each
+// passed, rejected where one did not; a head that lacks a required check, or reports none, 10 minutes after its push fails the step. A
+// review gate waits for an approval or change request of that head, given after its push by a reviewer with write access: the newest
+// decides.
+function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowStep, { kind: 'gate' }>): { outcome: TransitionOutcome } | typeof STEP_PENDING {
+  const repo = state.repo ?? '', { baseBranch } = runStart(state), push = lastPush(runId)!, provider = repositoryOf(repo);
+  const pr = read(`pull request #${push.pr}`, () => provider.pullRequest(repo, push.pr));
+  const login = read('the login', () => provider.login());
+  if (pr.state !== 'OPEN' || pr.author?.login !== login || pr.headRefName !== state.branch || pr.isCrossRepository || pr.headRefOid !== push.headSha || pr.baseRefName !== baseBranch) throw new Error(`pull request #${push.pr} is no longer the run's: open, by ${login}, from ${state.branch} at ${push.headSha} into ${baseBranch}`);
+  if (step.gateKind === 'checks') {
+    const checks = read(`the checks of ${push.headSha}`, () => checkStates(headChecks(repo, push.headSha, provider.commitChecks(repo, push.headSha))));
+    const missing = read(`the rules of ${baseBranch}`, () => provider.pullRequestRules(repo, baseBranch ?? '').checks).filter((name) => !checks.some((c) => c.name === name));
+    if (!checks.length || missing.length) {
+      if (Date.now() - Date.parse(push.at) < FIRST_CHECK_MS) return STEP_PENDING;
+      throw new Error(`${missing.length ? `the required checks ${missing.join(', ')} were` : 'no check was'} reported on ${push.headSha} ${FIRST_CHECK_MS / 60_000} minutes after its push`);
+    }
+    if (checks.some((c) => c.state === 'pending')) return STEP_PENDING;
+    return { outcome: checks.every((c) => c.state === 'green') ? 'approved' : 'rejected' };
+  }
+  const decided = read(`the reviews of #${push.pr}`, () => {
+    const on = new Set(provider.reviewersAt(repo, push.pr, push.headSha));
+    return provider.reviews(repo, push.pr, true).filter((r) => r.author !== null && on.has(r.author) && Date.parse(r.at) > Date.parse(push.at) && (r.state === 'APPROVED' || r.state === 'CHANGES_REQUESTED'))
+      .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).findLast((r) => ['admin', 'write'].includes(provider.permission(repo, r.author!)));
+  });
+  return decided ? { outcome: decided.state === 'APPROVED' ? 'approved' : 'rejected' } : STEP_PENDING;
+}
+
 function removeWorktree(tree: string) {
   try {
     const common = hookFreeGit(tree)('rev-parse', '--path-format=absolute', '--git-common-dir').trim();
@@ -306,15 +453,31 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
         else appendEvent(runId, { event: 'step.ended', step: done.step, outcome: done.outcome === 'fail' ? 'failed' : 'ok', transition: done.outcome, ...(done.outcome === 'fail' && typeof done.output === 'string' && done.output ? { reason: done.output } : {}) });
       },
       runStep: (ctx) => {
-        const now = reduceRun(runId, readJournal(runId).events);
-        if (ctx.step.kind === 'gate') {
-          if (!now.gates[`${ctx.step.id}.${ctx.occurrence}`]) started(runId, ctx.step);
-          return runGate(runId, now, ctx.step, ctx.occurrence, hooks);
+        let now = reduceRun(runId, readJournal(runId).events);
+        const step = ctx.step;
+        const onPr = readsPr(step);
+        if (step.kind === 'gate' && !onPr) {
+          if (!now.gates[`${step.id}.${ctx.occurrence}`]) started(runId, step);
+          return runGate(runId, now, step, ctx.occurrence, hooks);
         }
-        started(runId, ctx.step);
+        started(runId, step);
         // An agent step waits for its worker, which the next poll starts (queueFlowSteps) and whose end records the step's (flowStepEnded).
-        if (ctx.step.kind === 'agent') return STEP_PENDING;
-        return runScript(runId, now, ctx.step);
+        if (step.kind === 'agent') return STEP_PENDING;
+        if (onPr) {
+          // A gate's decision is checked first, so a run that would fail at its gate pushes nothing.
+          const why = step.kind === 'gate' ? hooks.untrusted?.(now) : null;
+          if (why) throw new FlowValidationError(`gate ${step.id}: ${why}, so its decision would not be the owner's alone`);
+          try {
+            pushPullRequest(runId, now);
+            now = reduceRun(runId, readJournal(runId).events);
+            if (step.kind === 'gate') return pullRequestGate(runId, now, step);
+          } catch (e) {
+            if (!(e instanceof Unread)) throw e;
+            log(`${now.repo} flow run ${runId} step ${step.id}: ${e.message}, tried again next poll`, 'warn');
+            return STEP_PENDING;
+          }
+        }
+        return runScript(runId, now, step as Extract<LeafFlowStep, { kind: 'script' }>);
       },
     });
     if (out.status === 'done') endRun(runId, out.terminalOutcome, undefined, hooks);

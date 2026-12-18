@@ -13,10 +13,30 @@ process.env.XDG_STATE_HOME = join(root, 'state');
 process.env.XDG_CONFIG_HOME = join(root, 'config');
 Object.assign(process.env, { HOME: join(root, 'home'), XDG_DATA_HOME: join(root, 'data'), CLAUDE_CONFIG_DIR: join(root, 'claude') });
 test.after(() => rmSync(root, { recursive: true, force: true }));
-// gh knows the watcher's login and answers every other call with nothing.
+// gh knows the watcher's login, logs each call to gh.log, and answers every other call with nothing, except as gh.json sets: of
+// pull request 7, on the branch it names in the repository origin, which the branch's head is read from, it opens and views that, writes
+// the body it opened with to pr-body.md, and gives its checks.
 const ghBin = join(root, 'gh-bin');
 mkdirSync(ghBin);
-writeFileSync(join(ghBin, 'gh'), '#!/bin/sh\ncat > /dev/null\ncase "$*" in "api user"*) echo me ;; *) echo "[]" ;; esac\n', { mode: 0o755 });
+writeFileSync(join(ghBin, 'gh'), `#!${process.execPath}
+const { appendFileSync, readFileSync, writeFileSync } = require('node:fs');
+const { execFileSync } = require('node:child_process');
+const args = process.argv.slice(2), file = (name) => ${JSON.stringify(root)} + '/' + name;
+let input = '';
+try { input = readFileSync(0, 'utf8'); } catch {}
+appendFileSync(file('gh.log'), args.join(' ') + '\\n');
+let ctl = {};
+try { ctl = JSON.parse(readFileSync(file('gh.json'), 'utf8')); } catch {}
+const head = (b) => { try { return execFileSync(${JSON.stringify(gitProgram())}, ['-C', ctl.origin, 'rev-parse', '--verify', '-q', 'refs/heads/' + b], { encoding: 'utf8' }).trim(); } catch { return null; } };
+const out = (v) => console.log(typeof v === 'string' ? v : JSON.stringify(v));
+if (args[0] === 'api' && args[1] === 'user') out('me');
+else if (ctl.origin && args[0] === 'api' && args[1].includes('/git/matching-refs/heads/')) { const b = args[1].split('/git/matching-refs/heads/')[1], h = head(b); out(h ? [{ ref: 'refs/heads/' + b, object: { sha: h } }] : []); }
+else if (ctl.origin && args[0] === 'pr' && args[1] === 'create') { writeFileSync(file('pr-body.md'), input); out('https://github.com/o/r/pull/7'); }
+else if (ctl.origin && args[0] === 'pr' && args[1] === 'view') out({ number: 7, url: 'https://github.com/o/r/pull/7', state: 'OPEN', author: { login: 'me' }, body: '', headRefName: ctl.branch, headRefOid: head(ctl.branch), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeStateStatus: 'BLOCKED', reviewDecision: '', autoMergeRequest: null, createdAt: '2026-12-01T00:00:00Z', closedAt: null, mergedAt: null, mergeCommit: null });
+else if (ctl.origin && args[0] === 'api' && args[1] === 'graphql' && args.join(' ').includes('statusCheckRollup')) { for (const c of ctl.checks ?? []) out(c); }
+else out('[]');
+`, { mode: 0o755 });
+const gh = (ctl) => { writeFileSync(join(root, 'gh.json'), JSON.stringify(ctl)); writeFileSync(join(root, 'gh.log'), ''); };
 process.env.PATH = `${ghBin}${delimiter}${process.env.PATH}`;
 // A session provider that starts worker job-<n> in the worktree its caller names, logging each start, and refuses one in a worktree that
 // another job's folder names until that job's cleanup, as the built-in providers do; a worker's status is the file status-<job>.json,
@@ -125,6 +145,11 @@ const jobs = () => JSON.parse(readFileSync(join(watcher, 'jobs.json'), 'utf8'));
 const agent = (id, writeAccess, ok) => ({ id, kind: 'agent', writeAccess, agent: 'claude', model: 'opus', prompt: `Do ${id}.`, transitions: { ok, fail: 'failed' } });
 template('agent-build', 'build', [agent('build', 'workspace', 'look'), agent('look', 'read-only', 'built'), end('built', 'escalated'), end('failed', 'failed')]);
 template('agent-look', 'look', [agent('look', 'read-only', 'done'), end('done', 'done'), end('failed', 'failed')]);
+// A checks gate.
+template('checks', 'checks', [
+  { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'done', rejected: 'failed' } },
+  end('done', 'done'), end('failed', 'failed'),
+]);
 
 test('flow runner step advance: a script step runs once, a gate waits across polls and restarts, its decision ends the run, and a run can start at a later step', async () => {
   const ended = [];
@@ -321,4 +346,64 @@ test('flow runner behavior-free commit-graph: a commit-graph file that gives the
   writeFileSync(file, graph);
   const check = (await advanceFlowRun(runId)).steps.find((s) => s.step === 'check');
   assert.equal(check.transition, 'ok');
+});
+
+test('flow runner checks gate: the gate pushes the run\'s head to its branch, opens its pull request once, waits while its checks run and moves on their result', async () => {
+  const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  // A run whose worktree gained a commit, as a build step leaves it, and whose head's checks are first none, then one running.
+  const run = async (checks) => {
+    const s = start('checks');
+    const origin = join(root, `origin-${n}`);
+    gh({ origin, branch: s.branch, checks: [] });
+    const runId = startFlowRun(s);
+    git(flowWorktree(runId), 'commit', '-q', '--allow-empty', '-m', 'Change a');
+    const head = git(flowWorktree(runId), 'rev-parse', 'HEAD');
+    let state = await advanceFlowRun(runId);
+    assert.equal(state.status, 'open');
+    assert.equal(state.pr, 7);
+    assert.equal(git(origin, 'rev-parse', `refs/heads/${s.branch}`), head);
+    assert.match(readFileSync(join(root, 'pr-body.md'), 'utf8'), /^Closes o\/r#1$/m);
+    gh({ origin, branch: s.branch, checks: [{ name: 'test', status: 'IN_PROGRESS', conclusion: null }, { context: 'lint', state: 'SUCCESS' }] });
+    state = await advanceFlowRun(runId);
+    assert.equal(state.status, 'open');
+    assert.deepEqual(state.steps.map((x) => [x.step, x.status]), [['checks', 'running']]);
+    gh({ origin, branch: s.branch, checks });
+    state = await advanceFlowRun(runId);
+    assert.doesNotMatch(readFileSync(join(root, 'gh.log'), 'utf8'), /pr create/);
+    return state;
+  };
+  const passed = await run([{ name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS' }, { context: 'lint', state: 'SUCCESS' }]);
+  assert.deepEqual([passed.outcome, passed.steps.at(-1).transition], ['done', 'approved']);
+  const failed = await run([{ name: 'test', status: 'COMPLETED', conclusion: 'FAILURE' }, { context: 'lint', state: 'SUCCESS' }]);
+  assert.deepEqual([failed.outcome, failed.steps.at(-1).transition], ['failed', 'rejected']);
+  // A run that changed a workflow, which the watcher's credential could push where a worker's token cannot, fails without a push.
+  const s = start('checks');
+  const origin = join(root, `origin-${n}`);
+  gh({ origin, branch: s.branch, checks: [] });
+  const runId = startFlowRun(s);
+  mkdirSync(join(flowWorktree(runId), '.github', 'workflows'), { recursive: true });
+  writeFileSync(join(flowWorktree(runId), '.github', 'workflows', 'ci.yml'), 'on: push\n');
+  git(flowWorktree(runId), 'add', '.');
+  git(flowWorktree(runId), 'commit', '-q', '-m', 'Change CI');
+  const held = await advanceFlowRun(runId);
+  assert.equal(held.outcome, 'failed');
+  assert.match(held.reason, /\.github\/workflows\/ci\.yml/);
+  assert.throws(() => git(origin, 'rev-parse', '--verify', '-q', `refs/heads/${s.branch}`));
+  // So does one whose head's root tree, as a loose object, takes the content of the base's, which a diff would then read as no change.
+  const forged = startFlowRun(start('checks'));
+  const tree = flowWorktree(forged);
+  gh({ origin: join(root, `origin-${n}`), branch: s.branch, checks: [] });
+  mkdirSync(join(tree, '.github', 'workflows'), { recursive: true });
+  writeFileSync(join(tree, '.github', 'workflows', 'ci.yml'), 'on: push\n');
+  git(tree, 'add', '.');
+  git(tree, 'commit', '-q', '-m', 'Change CI');
+  const id = git(tree, 'rev-parse', 'HEAD^{tree}');
+  const raw = execFileSync(gitProgram(), ['-C', tree, 'cat-file', 'tree', 'HEAD~1^{tree}']);
+  const file = join(git(tree, 'rev-parse', '--path-format=absolute', '--git-common-dir'), 'objects', id.slice(0, 2), id.slice(2));
+  unlinkSync(file);
+  writeFileSync(file, deflateSync(Buffer.concat([Buffer.from(`tree ${raw.length}\0`), raw])));
+  const hidden = await advanceFlowRun(forged);
+  assert.equal(hidden.outcome, 'failed');
+  // git's read of the forged tree, or the check of its hash, names it.
+  assert.match(hidden.reason, new RegExp(id));
 });

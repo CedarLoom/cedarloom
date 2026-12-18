@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { installSessionProvider } from './ext-provider.mjs';
-import { initRepo } from './git-repo.mjs';
+import { gitAt, initRepo } from './git-repo.mjs';
 import { SPEC } from './spec.mjs';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
@@ -51,6 +51,8 @@ mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 
 const { cycle } = await import('../watcher/cedarloom.mts');
 const { logAt } = await import('../watcher/common.mts');
+const { openFlowRuns } = await import('../watcher/flow-runner.mts');
+const { gitProgram } = await import('../core/git.mts');
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 // The log lines of one cycle with no job running, and the issues it started a build worker for.
 const run = () => {
@@ -82,4 +84,23 @@ test('ready before: a step that fails closed holds the start, and steps that pas
   assert.deepEqual(held(), ['not started: ready.before run crash (user): no verdict: exit 1']);
   configWith([{ run: ['ok'] }]);
   assert.deepEqual(run().started, [2]);
+});
+
+test('ready issue flow start: where flow.defaultTemplate is not builtin/default, a ready issue starts a flow run of that template on its branch, and no build worker', () => {
+  // The clone's origin, an SSH alias that names o/a, reaches a repository of one commit here through a fake ssh.
+  const origin = join(root, 'a-origin');
+  mkdirSync(origin);
+  initRepo(origin);
+  writeFileSync(join(bin, 'fake-ssh'), `#!/bin/sh\nexec '${gitProgram()}' upload-pack '${origin}'\n`, { mode: 0o755 });
+  Object.assign(process.env, { GIT_SSH_COMMAND: join(bin, 'fake-ssh'), GIT_SSH_VARIANT: 'simple' });
+  gitAt(clone)('remote', 'set-url', 'origin', 'ghalias:o/a.git');
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', readyIssues: { enabled: true }, watch: { repos: { 'o/a': { path: clone } } }, flow: { defaultTemplate: 'builtin/deliver' } }));
+  try {
+    assert.deepEqual(run().started, []);
+    assert.deepEqual(openFlowRuns().map((r) => [r.repo, r.issue, r.template, r.branch]), [['o/a', 2, 'builtin/deliver', 'feat/2-issue-2']]);
+  } finally {
+    delete process.env.GIT_SSH_COMMAND;
+    delete process.env.GIT_SSH_VARIANT;
+    gitAt(clone)('remote', 'set-url', 'origin', 'https://github.com/o/a.git');
+  }
 });

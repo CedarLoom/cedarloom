@@ -1,5 +1,5 @@
-// Review threads of a pull request in the repository of the current folder (gh picks it, or GH_REPO).
-// Usage: node threads.mts list <pr>: prints the unresolved threads as a JSON array, each by its opening comment: id (the thread),
+// Review threads of a pull request in the repository of the current folder (gh picks it, or GH_REPO), or for list of -R.
+// Usage: node threads.mts list <pr> [-R <owner/repo>]: prints the unresolved threads as a JSON array, each by its opening comment: id (the thread),
 //        comment (the opening comment's id, for reply), path, line (GitHub's, may be null), outdated, author, bot, url, body, answeredBy.
 // Usage: node threads.mts reply <pr> <comment id> <file>: posts the file's text as a reply in that comment's thread, ending with the agent line.
 // Usage: node threads.mts resolve <thread id>...: resolves each thread.
@@ -35,8 +35,8 @@ if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
   const [command, ...rest] = process.argv.slice(2);
   const [pr = '', comment = '', file = ''] = rest;
   try {
-    if (command === 'list' && rest.length === 1 && NUMBER.test(pr)) {
-      console.log(JSON.stringify(repositoryOf().unresolvedThreads(null, pr), null, 2));
+    if (command === 'list' && (rest.length === 1 || (rest.length === 3 && rest[1] === '-R' && REPO_NAME.test(rest[2]!))) && NUMBER.test(pr)) {
+      console.log(JSON.stringify(repositoryOf().unresolvedThreads(rest[2] ?? null, pr), null, 2));
     } else if (command === 'reply' && rest.length === 3 && NUMBER.test(pr) && NUMBER.test(comment)) {
       let text: string;
       try { text = readFileSync(file, 'utf8').trimEnd(); } catch (e) { text = ''; console.error(`${file}: ${(e as Error).message}`); }
@@ -48,7 +48,7 @@ if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
       const repository = repositoryOf();
       for (const id of rest) repository.resolveThread(id);
     } else {
-      console.error('usage: node threads.mts list <pr> | reply <pr> <comment id> <file> | resolve <thread id>...');
+      console.error('usage: node threads.mts list <pr> [-R <owner/repo>] | reply <pr> <comment id> <file> | resolve <thread id>...');
       process.exitCode = 2;
     }
   } catch (e) {

@@ -272,6 +272,12 @@ export type JournalEventPayload =
       planHash?: string | undefined;
     }
   | {
+      // A flow run pushed headSha to its branch, whose pull request pr then held it (watcher/flow-runner.mts).
+      event: 'pr.pushed';
+      pr: number;
+      headSha: string;
+    }
+  | {
       event: 'run.ended';
       outcome: string;
       reason?: string | undefined;
@@ -1018,6 +1024,11 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       if (raw['template'] !== undefined && raw['planHash'] === undefined) throw new Error('run.escalated.template goes with its planHash');
       return raw as JournalEvent;
     }
+    case 'pr.pushed': {
+      if (!isPosInt(raw['pr'])) throw new Error('pr.pushed.pr must be a positive integer');
+      if (typeof raw['headSha'] !== 'string' || !HASH_HEX.test(raw['headSha'])) throw new Error('pr.pushed.headSha must be 40 or 64 hex');
+      return raw as JournalEvent;
+    }
     case 'run.ended': {
       if (!isNonEmptyString(raw['outcome'])) throw new Error('run.ended.outcome must be non-empty');
       checkOptionalString(raw, 'reason');
@@ -1418,6 +1429,10 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
         planHash: event.planHash ?? state.planHash,
         escalations: [...state.escalations, esc],
       };
+    }
+    case 'pr.pushed': {
+      if (state.pr !== null && state.pr !== event.pr) throw new Error(`run ${state.runId}: pull request ${event.pr} is not the run's, ${state.pr}`);
+      return { ...state, lastSeq: event.seq, pr: event.pr };
     }
     case 'run.ended': {
       return {

@@ -18,7 +18,8 @@ import { addLabel, type Config, dropLabel, key, labelsOf, live, log, message, no
 import { admitted, areaScopes, hostRoom, queue, QUEUE_READ, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
 import { headOf, RETRY, RETRY_BRANCH, retryPost, toOwner, withBot } from './ends.mts';
 import { readyHold } from './start-points.mts';
-import { type RunState } from '../core/journal.mts';
+import { readJournal, reduceRun, type RunState } from '../core/journal.mts';
+import { openFlowRuns, startFlowRun } from './flow-runner.mts';
 
 // The config facts of a worker brief for the build candidate admitted() picked (config.mts configFacts), with the usage reading
 // it picked by, none without one, as startWorker then starts nothing. cfg is the loader's JSON of the whole resolved config, of
@@ -51,8 +52,8 @@ export function pollIssues(repo: string, clone: () => string, base: string, head
   }
   const listed = labelled ? trackerOf(repo).list(repo, { state: 'open', label: ready, limit: 100 }) : [];
   // shortcut: the newest 100 ready issues only; page through gh api once a repository keeps more ready.
-  // An issue a build worker of jobs.json holds is not read again, also one whose claim was not labelled.
-  const taken = new Set(poll.jobs.filter((j) => j.ready !== undefined && !j.handled && j.repo.toLowerCase() === repo.toLowerCase()).map((j) => j.issue));
+  // An issue a build worker of jobs.json or an open flow run holds is not read again, also one whose claim was not labelled.
+  const taken = new Set([...poll.jobs.filter((j) => j.ready !== undefined && !j.handled && j.repo.toLowerCase() === repo.toLowerCase()).map((j) => j.issue), ...openFlowRuns().filter((r) => r.repo?.toLowerCase() === repo.toLowerCase()).map((r) => r.issue)]);
   const issues: (Omit<Queued, 'queued'> & { queued?: number })[] = [...queued, ...listed.filter((i) => !queued.some((q) => q.number === i.number))].filter((i) => !taken.has(i.number));
   const free = (i: (typeof issues)[number]) => !i.labels.some((l) => [names.session, names.needsHuman].some((name) => sameLabel(l.name, name)));
   // A labelled read into ready.json (a queue-only read lists no labelled issue), without the issues a worker took; blockers null
@@ -259,6 +260,22 @@ export function pollIssues(repo: string, clone: () => string, base: string, head
       // ahead; a held one runs them again at the next read.
       const stepHeld = readyHold(cfg.flow.points.ready.before, { repo, issue: n, title: item.title, labels: item.labels.map((l) => l.name), risk: freshRisk, branch: trustedBrief.branch });
       if (stepHeld) return hold(`not started: ${stepHeld}`);
+      // Where flow.defaultTemplate is not builtin/default, the issue starts a flow run (flow-runner.mts) instead of a build worker; its agent
+      // steps' workers start on later polls. Its branch must not be on origin, which the run pushes only where it holds none.
+      const template = cfg.flow.defaultTemplate;
+      if (template !== 'builtin/default') {
+        if (headOf({ repo, branch: trustedBrief.branch }) !== null) return hold(`not started: its branch ${trustedBrief.branch} is on origin, and a flow run pushes a branch of its own; delete it to start one`);
+        const runId = startFlowRun({ repo, clone: clone(), base, branch: trustedBrief.branch, issue: n, body: item.body, risk: freshRisk, taskKeys: [key(repo, n)], template, sandbox: poll.cfg.sandbox }, { ended: flowEnded });
+        // A run whose start was not recorded ended at once, and its end gave the issue to the owner (flowEnded).
+        const run = reduceRun(runId, readJournal(runId).events);
+        if (run.status === 'ended') return hold(`not started: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`, null);
+        record({ event: 'claimed', at: new Date().toISOString(), repo, issue: n, pr: null }, `${repo}#${n}`);
+        let claim = '';
+        try { addLabel(repo, n, names.session); dropLabel(repo, n, ready); } catch (e) { claim = `; claim not labelled, the run holds it: ${message(e)}`; }
+        started.push(n);
+        board(blockersRead, started);
+        return note(poll, `${repo}#${n}`, `flow run ${runId} of ${template} started on ${trustedBrief.branch}${claim}`);
+      }
       const resolvedNow = resolveRoomBeforeStart(poll, candidateRoom, effectiveRole);
       if (!resolvedNow.fits) {
         poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
