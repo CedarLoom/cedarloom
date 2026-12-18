@@ -13,7 +13,7 @@ import { originRepo, resolveConfig } from '../core/config.mts';
 import { appendEvent, listRuns, TRIGGER_NAME } from '../core/journal.mts';
 import { nextDue } from '../core/schedule-time.mts';
 import { TRIGGER_EVENTS, TRIGGER_KINDS } from '../core/trigger-events.mts';
-import { eventSupport, inActiveHours, type TriggerLayer, type TriggerSpec, withinRunWindow } from '../core/triggers.mts';
+import { DEFAULT_TRIGGERS, eventSupport, inActiveHours, type TriggerLayer, type TriggerSpec, withinRunWindow } from '../core/triggers.mts';
 import { help } from '../core/help.mts';
 import { escaped, printableJson } from './policy.mjs';
 import { readyHold } from './start-points.mts';
@@ -23,9 +23,11 @@ const USAGE = 'usage: node watcher/triggers-cli.mts list|events [--json] | show|
 
 class BadInput extends Error {}
 
+// layer: the last layer that sets the trigger, default for a default trigger no layer changed; builtin: a default trigger.
 type TriggerRow = {
   name: string;
-  layer: TriggerLayer;
+  layer: TriggerLayer | 'default';
+  builtin: boolean;
   enabled: boolean;
   supported: boolean;
   unsupportedReason: string | null;
@@ -41,9 +43,9 @@ type TriggerRow = {
   nextDue: string | null;
 };
 
-function layerOf(sources: Record<string, string>, name: string): TriggerLayer {
+function layerOf(sources: Record<string, string>, name: string): TriggerRow['layer'] {
   const found = sources[`flow.triggers.${name}`];
-  return found === 'local' || found === 'project' ? found : 'user';
+  return found === 'local' || found === 'project' || found === 'default' ? found : 'user';
 }
 
 function cleanFilter(filter: TriggerSpec['filter']): TriggerRow['filter'] {
@@ -69,6 +71,7 @@ function buildRows(env: NodeJS.ProcessEnv, now: Date): {
       return {
         name,
         layer: layerOf(cfg.sources, name),
+        builtin: (DEFAULT_TRIGGERS as readonly string[]).includes(name),
         enabled: spec.enabled,
         supported: support.supported,
         unsupportedReason: support.reason,
@@ -195,6 +198,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
 
   // sub === 'run': check cheap guards before invoking ready.before hooks.
   if (repo === null) throw new Error(`trigger ${name}: no repository found here; run inside a git repository clone`);
+  if (row.builtin) throw new Error(`trigger ${name}: a default trigger; the watcher's read of labelled issues starts it for each labelled issue`);
   if (!row.enabled) throw new Error(`trigger ${name}: disabled`);
   if (!row.supported) throw new Error(`trigger ${name}: ${row.unsupportedReason ?? 'event not supported'}`);
   const hold = readyHold(cfg.flow.points.ready.before, {

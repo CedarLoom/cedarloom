@@ -23,11 +23,11 @@ const schema: SchemaNode = {
       'x-scopes': ['user'],
       'x-effect': ['security'],
     },
-    readyIssues: {
+    labels: {
       type: 'object',
-      'x-scopes': ['user', 'local', 'project'],
+      'x-scopes': ['user', 'local'],
       properties: {
-        label: { type: 'string' },
+        ready: { type: 'string' },
       },
     },
     models: {
@@ -114,8 +114,8 @@ describe('config inputs', () => {
       target: { kind: 'setting', path: ['daysKept'], scope: 'user' },
       input: { kind: 'text', draftKind: 'integer' },
     });
-    expect(modelOf('readyIssues.label', 'ready', 'go')).toMatchObject({
-      target: { kind: 'setting', path: ['readyIssues', 'label'], scope: 'user' },
+    expect(modelOf('labels.ready', 'ready', 'go')).toMatchObject({
+      target: { kind: 'setting', path: ['labels', 'ready'], scope: 'user' },
       input: { kind: 'text', draftKind: 'string' },
     });
     expect(modelOf('version', '0.41.0', '0.40.0')).toMatchObject({ target: null, input: null, security: false });

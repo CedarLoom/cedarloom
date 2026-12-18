@@ -4,6 +4,7 @@
     {
       "name": "nightly",
       "layer": "user",
+      "builtin": false,
       "enabled": true,
       "supported": true,
       "unsupportedReason": null,
@@ -22,8 +23,25 @@
       "nextDue": "2026-12-21T04:00:00.000Z"
     },
     {
+      "name": "ready",
+      "layer": "default",
+      "builtin": true,
+      "enabled": false,
+      "supported": true,
+      "unsupportedReason": null,
+      "cursor": null,
+      "trigger": "issue.labeled",
+      "template": "builtin/default",
+      "step": null,
+      "at": null,
+      "filter": { "labels": ["cl:ready-for-agent"] },
+      "activeHours": null,
+      "maxRunsPerWindow": null
+    },
+    {
       "name": "ready-issues",
       "layer": "local",
+      "builtin": false,
       "enabled": false,
       "supported": true,
       "unsupportedReason": null,

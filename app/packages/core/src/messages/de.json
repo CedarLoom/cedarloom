@@ -342,7 +342,7 @@
       ["id"],
       " hat die Art ",
       ["kind"],
-      ", die diese App nicht zeichnet. Sie zeichnet table, list, stat und chart."
+      ", die diese App nicht zeichnet. Sie zeichnet table, list, stat, chart und cards."
     ],
     "extension.not-installed": [
       "Es ist keine Erweiterung ",

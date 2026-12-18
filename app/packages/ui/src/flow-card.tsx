@@ -13,6 +13,7 @@ type StepCardData = {
   entry: boolean;
   editable: boolean;
   canAdd: boolean;
+  invalid: boolean;
 };
 
 export type StepCardNode = Node<StepCardData, 'step'>;
@@ -108,6 +109,7 @@ export const StepCard = ({ data, selected }: NodeProps<StepCardNode>): ReactNode
       data-active={String(data.active)}
       data-entry={String(data.entry)}
       data-selected={String(selected)}
+      data-invalid={String(data.invalid)}
       style={{ width: placed.width, height: placed.height }}
     >
       <Handle

@@ -263,14 +263,13 @@ test('config get: --get prints one resolved value as plain text, a list one item
     ['daysKept', '7\n'],
     ['trustedAuthors', 'review-bot\nlint-bot\n'],
     ['dispatchWorkflows', ''],
-    ['readyIssues', '{"enabled":false}\n'],
     ['models.review', `{"command":"my-review","run":"test -r review.txt && cat review.txt | sh -c 'my-review'","layer":"user"}\n`],
   ]) {
     const run = get(key);
     assert.equal(run.status, 0, run.stderr);
     assert.equal(run.stdout, out, key);
   }
-  for (const key of ['nope', 'readyIssues.nope', 'trustedAuthors.0', 'labels.ready.length', 'constructor', '']) {
+  for (const key of ['nope', 'schedules.nope', 'trustedAuthors.0', 'labels.ready.length', 'constructor', '']) {
     const run = get(key);
     assert.equal(run.status, 2, key);
     assert.equal(run.stdout, '');
@@ -315,13 +314,12 @@ test('config: a project key a newer plugin version brings, at any depth, is igno
     futureKey: ['a'],
     trustedAuthors: ['bob'],
     features: { rules: true, newSwitch: true, 'a\u001bb': false },
-    readyIssues: { future: 1 },
     limits: { future: 1 },
     schedules: { future: 1, runs: { weekly: { enabled: true }, maintain: { future: 1, time: { future: 1, at: 'Sun 04:00' } } } },
     models: { depth: {}, review: [[{ ...candidate('claude', 'opus', 'high'), future: 1 }]], light: [{ ...candidate('claude', 'opus', 'high'), future: 1 }] },
   } });
   const resolved = resolveConfig(at);
-  assert.deepEqual(resolved.ignored, ['futureKey', 'limits.future', 'features.newSwitch', 'features.a?b', 'readyIssues.future', 'schedules.future', 'schedules.runs.weekly', 'schedules.runs.maintain.future', 'schedules.runs.maintain.time.future', 'models.depth', 'models.review[0][0].future', 'models.light[0].future']);
+  assert.deepEqual(resolved.ignored, ['futureKey', 'limits.future', 'features.newSwitch', 'features.a?b', 'schedules.future', 'schedules.runs.weekly', 'schedules.runs.maintain.future', 'schedules.runs.maintain.time.future', 'models.depth', 'models.review[0][0].future', 'models.light[0].future']);
   assert.deepEqual(resolved.trustedAuthors, ['bob']);
   assert.equal(resolved.schedules.runs.maintain.time.at, 'Sun 04:00');
   const hook = spawnSync(process.execPath, [script, at.project, '--hook'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
@@ -336,20 +334,21 @@ test('config: a project key a newer plugin version brings, at any depth, is igno
     [{ limits: { future: 1, maxWorkers: 0 } }, /limits\.maxWorkers: must be a whole number from 1 to 64/],
     [{ models: { light: [{ ...candidate('claude', 'sonnet', 'low'), future: 1 }] } }, /models\.light\[0\]\.effort: must be one of/],
     [{ schedules: { runs: { maintain: { future: 1, enabled: true } } } }, /schedules\.runs\.maintain\.enabled: a project config may only switch off/],
-    [{ readyIssues: { future: 1, enabled: true } }, /readyIssues\.enabled: a project config may only switch off/],
   ]) assert.throws(() => resolveConfig(setup({ project })), message);
 });
 
-test('config: issueMap maps tracker keys to repositories in the user and local config, the last layer that sets it whole; a project config or a bad map is refused', () => {
+test('config: issueMap names each outside tracker\'s issue provider and repository in the user and local config, the last layer that sets it whole; a project config or a bad map is refused', () => {
   assert.deepEqual(resolveConfig(setup({})).issueMap, {});
-  const at = setup({ user: { providers: { issueMap: { ENG: 'acme/widget', 'group/issues': 'acme/api' } }, repos: { 'acme/widget': { providers: { issueMap: { PROJ: 'acme/widget' } } } } } });
-  assert.deepEqual(resolveConfig(at).issueMap, { ENG: 'acme/widget', 'group/issues': 'acme/api' });
-  assert.deepEqual(resolveConfig({ ...at, repo: 'acme/widget' }).issueMap, { PROJ: 'acme/widget' });
+  const eng = { issues: 'linear', repo: 'acme/widget' };
+  const at = setup({ user: { providers: { issueMap: { ENG: eng, 'group/issues': { issues: 'gitlab', repo: 'acme/api' } } }, repos: { 'acme/widget': { providers: { issueMap: { PROJ: { issues: 'jira', repo: 'acme/widget' } } } } } } });
+  assert.deepEqual(resolveConfig(at).issueMap, { ENG: eng, 'group/issues': { issues: 'gitlab', repo: 'acme/api' } });
+  assert.deepEqual(resolveConfig({ ...at, repo: 'acme/widget' }).issueMap, { PROJ: { issues: 'jira', repo: 'acme/widget' } });
   // An empty map sets nothing, so the user's holds, and its source says so.
-  const empty = resolveConfig({ ...setup({ user: { providers: { issueMap: { ENG: 'acme/widget' } }, repos: { 'acme/api': { providers: { issueMap: {} } } } } }), repo: 'acme/api' });
-  assert.deepEqual([empty.issueMap, empty.sources['providers.issueMap']], [{ ENG: 'acme/widget' }, 'user']);
-  assert.throws(() => resolveConfig(setup({ project: { providers: { issueMap: { ENG: 'acme/widget' } } } })), /cedarloom\.json: providers:/);
-  for (const issueMap of [['ENG'], { ENG: 'widget' }, { ENG: 'acme/widget', OPS: 'Acme/Widget' }, { 'bad key': 'acme/widget' }, { ENG: 7 }]) {
+  const empty = resolveConfig({ ...setup({ user: { providers: { issueMap: { ENG: eng } }, repos: { 'acme/api': { providers: { issueMap: {} } } } } }), repo: 'acme/api' });
+  assert.deepEqual([empty.issueMap, empty.sources['providers.issueMap']], [{ ENG: eng }, 'user']);
+  assert.throws(() => resolveConfig(setup({ project: { providers: { issueMap: { ENG: eng } } } })), /cedarloom\.json: providers:/);
+  for (const issueMap of [['ENG'], { ENG: 'acme/widget' }, { ENG: { issues: 'linear', repo: 'widget' } }, { ENG: { issues: 'bitbucket', repo: 'acme/widget' } }, { ENG: { repo: 'acme/widget' } },
+    { ENG: { issues: 'linear', repo: 'acme/widget', team: 'x' } }, { ENG: eng, OPS: { issues: 'jira', repo: 'Acme/Widget' } }, { 'bad key': eng }, { ENG: 7 }]) {
     assert.throws(() => resolveConfig(setup({ user: { providers: { issueMap } } })), /providers\.issueMap: must map tracker keys/, JSON.stringify(issueMap));
   }
 });
@@ -498,22 +497,54 @@ test('config: bench key: suites, k and maxTokens come from the last of the user 
   ]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
-test('config: readyIssues and schedules switch on only in the user or local config, off in any layer wins, values come from the last layer', () => {
+test('config: default triggers: ready and shape come from the default layer, off until the user or local config switches one on, off in any layer wins', () => {
+  const resolved = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' });
+  const local = (settings) => ({ repos: { 'owner/repo': settings } });
+  const ready = (enabled) => ({ flow: { triggers: { ready: { enabled } } } });
+  const none = resolved(undefined, undefined);
+  assert.deepEqual(none.flow.triggers, {
+    ready: { enabled: false, trigger: 'issue.labeled', filter: { labels: ['cl:ready-for-agent'] }, template: 'builtin/default' },
+    shape: { enabled: false, trigger: 'issue.labeled', filter: { labels: ['cl:shape'] }, template: 'builtin/shape' },
+  });
+  assert.equal(none.sources['flow.triggers.ready'], 'default');
+  const at = setup({});
+  const shown = spawnSync(process.execPath, [script, at.project], { encoding: 'utf8', env: { ...process.env, ...at.env } }).stdout;
+  assert.match(shown, /^flow\.triggers\.ready \(default\): off, issue\.labeled cl:ready-for-agent -> builtin\/default$/m);
+  assert.match(shown, /^flow\.triggers\.shape \(default\): off, issue\.labeled cl:shape -> builtin\/shape$/m);
+  for (const [user, project, enabled] of [
+    [ready(true), undefined, true],
+    [local(ready(true)), undefined, true],
+    [{ ...ready(true), ...local(ready(false)) }, undefined, false],
+    [{ ...ready(false), ...local(ready(true)) }, undefined, false],
+    [ready(true), ready(false), false],
+  ]) assert.equal(resolved(user, project).flow.triggers.ready.enabled, enabled, JSON.stringify({ user, project }));
+  const on = resolved(ready(true));
+  assert.deepEqual([on.sources['flow.triggers.ready'], on.flow.triggers.shape.enabled], ['user', false]);
+  // Comment keys (//) are no trigger and no field, at any depth.
+  const commented = resolved({ flow: { triggers: { '// why': 'labels start work', ready: { '// note': 'on here', enabled: true } } } }).flow.triggers;
+  assert.deepEqual(Object.keys(commented), ['ready', 'shape']);
+  assert.deepEqual(commented.ready, { enabled: true, trigger: 'issue.labeled', filter: { labels: ['cl:ready-for-agent'] }, template: 'builtin/default' });
+  assert.throws(() => resolved(undefined, ready(true)), /cedarloom\.json: flow\.triggers\.ready\.enabled: a project config may only switch a trigger off/);
+  // Their label and template follow labels and flow.defaultTemplate; a layer sets only their switch and activeHours.
+  const renamed = resolved({ labels: { ready: 'go', shape: 'plan it' }, flow: { defaultTemplate: 'builtin/deliver', triggers: { ready: { activeHours: '22:00-06:00' } } } }).flow.triggers;
+  assert.deepEqual([renamed.ready.filter, renamed.ready.template, renamed.ready.activeHours, renamed.ready.enabled, renamed.shape.filter], [{ labels: ['go'] }, 'builtin/deliver', '22:00-06:00', false, { labels: ['plan it'] }]);
+  assert.throws(() => resolved({ flow: { triggers: { ready: { filter: { labels: ['go'] } } } } }), /flow\.triggers\.ready\.filter: a default trigger takes only enabled and activeHours; its filter comes from labels\.ready/);
+  assert.throws(() => resolved({ flow: { triggers: { shape: { template: 'builtin/deliver' } } } }), /flow\.triggers\.shape\.template: a default trigger takes only enabled and activeHours/);
+});
+
+test('config: readyIssues refused in every layer, its message naming the switch of the default trigger ready', () => {
+  for (const [files, message] of [
+    [{ user: { readyIssues: { enabled: true } } }, /: readyIssues: not a setting; the default trigger ready starts the issues labelled ready, switched with flow\.triggers\.ready\.enabled/],
+    [{ user: { repos: { 'owner/repo': { readyIssues: { enabled: false } } } } }, /repos\["owner\/repo"\]\.readyIssues: not a setting; .* switched with repos\["owner\/repo"\]\.flow\.triggers\.ready\.enabled/],
+    [{ project: { readyIssues: { enabled: false } } }, /cedarloom\.json: readyIssues: not a setting/],
+  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+});
+
+test('config: schedules switch on only in the user or local config, off in any layer wins, values come from the last layer', () => {
   const resolved = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' });
   const local = (settings) => ({ repos: { 'owner/repo': settings } });
   const run = (at) => ({ enabled: false, time: { on: true, at }, merges: { on: false, count: 25 } });
-  const none = resolved(undefined, undefined);
-  assert.deepEqual({ readyIssues: none.readyIssues, schedules: none.schedules }, {
-    readyIssues: { enabled: false },
-    schedules: { enabled: true, minRoom: 30, spacing: 10, runs: { maintain: run('Mon 04:00'), backlog: run('Thu 04:00') } },
-  });
-  for (const [user, project, enabled] of [
-    [{ readyIssues: { enabled: true } }, undefined, true],
-    [local({ readyIssues: { enabled: true } }), undefined, true],
-    [{ readyIssues: { enabled: true }, ...local({ readyIssues: { enabled: false } }) }, undefined, false],
-    [{ readyIssues: { enabled: false }, ...local({ readyIssues: { enabled: true } }) }, undefined, false],
-    [{ readyIssues: { enabled: true } }, { readyIssues: { enabled: false } }, false],
-  ]) assert.equal(resolved(user, project).readyIssues.enabled, enabled, JSON.stringify({ user, project }));
+  assert.deepEqual(resolved(undefined, undefined).schedules, { enabled: true, minRoom: 30, spacing: 10, runs: { maintain: run('Mon 04:00'), backlog: run('Thu 04:00') } });
   // A run switched on locally, its time trigger switched off by the project config: the time stays.
   const maintain = { enabled: true, time: { on: true, at: 'Tue 05:00' }, merges: { on: true, count: 10 }, models: pair('opus', 'high') };
   const on = resolved({ schedules: { minRoom: 50 }, ...local({ schedules: { spacing: 0, runs: { maintain } } }) }, { schedules: { runs: { maintain: { time: { on: false }, merges: { count: 12 } } } } }).schedules;
@@ -536,11 +567,10 @@ test('config: project labels refused: a cedarloom.json that sets labels is refus
   assert.throws(() => resolveConfig({ ...setup({ project: { labels: { needsHuman: 'ok-to-merge' } } }), repo: 'owner/repo' }), /cedarloom\.json: labels: set it in the user or local config/);
 });
 
-test('config: a malformed readyIssues or schedules is refused', () => {
+test('config: a malformed schedules is refused', () => {
   for (const [files, message] of [
     [{ user: { schedules: { runs: { security: { enabled: true } } } } }, /schedules\.runs\.security: unknown key, expected one of maintain, backlog/],
     [{ user: { schedules: ['Mon 04:00'] } }, /schedules: must be an object/],
-    [{ user: { readyIssues: { enabled: 'yes' } } }, /readyIssues\.enabled: must be true or false/],
     ...[-1, 101, 2.5, '30'].map((room) => [{ user: { schedules: { minRoom: room } } }, /schedules\.minRoom: must be a whole number from 0 to 100/]),
     ...[-1, 1441, 2.5, '10'].map((spacing) => [{ user: { schedules: { spacing } } }, /schedules\.spacing: must be a whole number from 0 to 1440/]),
     ...[0, 1001, 2.5].map((count) => [{ user: { schedules: { runs: { maintain: { merges: { count } } } } } }, /merges\.count: must be a whole number from 1 to 1000/]),
@@ -549,7 +579,6 @@ test('config: a malformed readyIssues or schedules is refused', () => {
     [{ project: { scheduleHours: 4 } }, /cedarloom\.json: scheduleHours: user-only/],
     [{ user: { scheduleHours: 4, repos: { 'owner/repo': { scheduleHours: 4 } } } }, /repos\["owner\/repo"\]\.scheduleHours: unknown key/],
     ...[0, 169, 2.5, '8'].map((hours) => [{ user: { scheduleHours: hours } }, /scheduleHours: must be a whole number from 1 to 168/]),
-    [{ user: { readyIssues: { size: 2 } } }, /readyIssues\.size: unknown key, expected one of enabled$/m],
     ...[0, 1001, 2.5, '3'].flatMap((n) => [
       [{ user: { maxOpenPullRequests: n } }, /^.*: maxOpenPullRequests: must be a whole number from 1 to 1000/],
       [{ user: { watch: { owners: { acme: { maxOpenPullRequests: n } } } } }, /watch\.owners\["acme"\]\.maxOpenPullRequests: must be a whole number from 1 to 1000/],
@@ -575,7 +604,6 @@ test('config: a project config may only switch off, raise merges.count or name a
   const count = (n) => ({ schedules: { runs: { maintain: { merges: { count: n } } } } });
   const local = (settings) => ({ repos: { 'owner/repo': settings } });
   for (const [path, value] of [
-    ['readyIssues.enabled', { readyIssues: { enabled: true } }],
     ['schedules.enabled', { schedules: { enabled: true } }],
     ['schedules.runs.maintain.enabled', { schedules: { runs: { maintain: { enabled: true } } } }],
     ['schedules.runs.maintain.time.on', { schedules: { runs: { maintain: { time: { on: true } } } } }],
@@ -685,8 +713,8 @@ test('config: --json gives sources per key: the layer that decides each feature 
     kaizen: { value: false, default: false, layer: 'default', model: true },
   });
   assert.deepEqual(
-    Object.fromEntries(['features.rules', 'features.scores', 'features.guard', 'monitor.scripts', 'monitor.mishaps', 'mode', 'maxWorkers', 'trustedAuthors', 'alerts', 'merge', 'readyIssues.enabled', 'labels.ready', 'daysKept', 'limits.maxWorkers', 'limits.maxOpenPullRequests', 'schedules.runs'].map((key) => [key, sources[key]])),
-    { 'features.rules': 'project', 'features.scores': 'local', 'features.guard': 'default', 'monitor.scripts': 'default', 'monitor.mishaps': 'user', mode: 'user', maxWorkers: 'user', trustedAuthors: 'local', alerts: 'user', merge: 'local', 'readyIssues.enabled': 'default', 'labels.ready': 'local', daysKept: 'default', 'limits.maxWorkers': 'project', 'limits.maxOpenPullRequests': 'user', 'schedules.runs': 'default' },
+    Object.fromEntries(['features.rules', 'features.scores', 'features.guard', 'monitor.scripts', 'monitor.mishaps', 'mode', 'maxWorkers', 'trustedAuthors', 'alerts', 'merge', 'flow.triggers.ready', 'labels.ready', 'daysKept', 'limits.maxWorkers', 'limits.maxOpenPullRequests', 'schedules.runs'].map((key) => [key, sources[key]])),
+    { 'features.rules': 'project', 'features.scores': 'local', 'features.guard': 'default', 'monitor.scripts': 'default', 'monitor.mishaps': 'user', mode: 'user', maxWorkers: 'user', trustedAuthors: 'local', alerts: 'user', merge: 'local', 'flow.triggers.ready': 'default', 'labels.ready': 'local', daysKept: 'default', 'limits.maxWorkers': 'project', 'limits.maxOpenPullRequests': 'user', 'schedules.runs': 'default' },
   );
 });
 

@@ -1,7 +1,28 @@
 {
   "messages": {
+    "ui.accounts.group": [["name"], " (", ["count"], ")"],
+    "ui.accounts.lines": [
+      [
+        "from",
+        "select",
+        {
+          "account": ["cswap legt die Linien jedes Kontos fest."],
+          "user": ["Die Linien stammen aus usage.lines Ihrer Benutzerkonfiguration."],
+          "other": ["Standardlinien: usage.lines in Ihrer Benutzerkonfiguration ändert sie."]
+        }
+      ]
+    ],
     "ui.accounts.none": ["Keine Konten."],
-    "ui.accounts.provider": ["Kontenanbieter: ", ["provider"]],
+    "ui.accounts.source": [
+      [
+        "reader",
+        "select",
+        {
+          "opencode": ["Die API-Schlüssel von OpenCode haben keine Nutzungsfenster."],
+          "other": ["Vom Befehl ", ["reader"], " auf diesem Rechner."]
+        }
+      ]
+    ],
     "ui.accounts.state": [["state", "select", { "active": ["Aktiv"], "off": ["Aus"], "other": ["Bereit"] }]],
     "ui.accounts.unknown": ["Nicht gelesen: ", ["why"]],
     "ui.again": ["Erneut versuchen"],
@@ -834,6 +855,7 @@
     "ui.extension.dialog": [["action"], " der Erweiterung ", ["id"]],
     "ui.extension.empty": ["Diese Ansicht enthält noch nichts."],
     "ui.extension.from": ["Von der Erweiterung ", ["id"], ", von der App aus den ausgegebenen Daten gezeichnet."],
+    "ui.extension.no-action": [["action"], ": Die Ansicht hat keine solche Aktion"],
     "ui.extension.no-settings": ["Keine installierte Erweiterung hat Einstellungen."],
     "ui.extension.row-action": [["action"], " für ", ["row"]],
     "ui.extension.run": ["Ausführen"],
@@ -1124,14 +1146,19 @@
     "ui.flows.canvas.lane-group": ["Parallele Spuren von ", ["id"]],
     "ui.flows.canvas.minimap": ["Übersichtskarte des Flows"],
     "ui.flows.canvas.pick-outcome": ["Ergebnis von ", ["from"], " nach ", ["to"]],
+    "ui.flows.canvas.redo": ["Wiederholen"],
     "ui.flows.canvas.reset-layout": ["Layout zurücksetzen"],
     "ui.flows.canvas.side-outcome": [["outcome"], " → ", ["target"]],
+    "ui.flows.canvas.undo": ["Rückgängig"],
     "ui.flows.canvas.zoom-in": ["Vergrößern"],
     "ui.flows.canvas.zoom-out": ["Verkleinern"],
+    "ui.flows.check.checking": ["Prüfe…"],
+    "ui.flows.check.idle": ["Unverändert"],
+    "ui.flows.check.invalid": [["count", "plural", { "one": ["#", " Fehler"], "other": ["#", " Fehler"] }]],
+    "ui.flows.check.valid": ["Gültig"],
     "ui.flows.checks-count": [["count", "plural", { "one": ["#", " Prüfung"], "other": ["#", " Prüfungen"] }]],
     "ui.flows.checks-label": ["Erweiterungsprüfungen"],
     "ui.flows.diagram-label": ["Flow-Diagramm für ", ["name"]],
-    "ui.flows.edit.add-step": ["Schritt hinzufügen"],
     "ui.flows.edit.add-transition": ["Übergang hinzufügen"],
     "ui.flows.edit.added": ["Hinzugefügt"],
     "ui.flows.edit.agent": ["Agent"],
@@ -1146,7 +1173,7 @@
     "ui.flows.edit.gate-kind": ["Gate-Art"],
     "ui.flows.edit.gate-review": [["risk"], " Reviews"],
     "ui.flows.edit.id-invalid": ["Schritt-ID muss ausgefüllt und eindeutig sein."],
-    "ui.flows.edit.inspector": ["Schritt- und Vorlagen-Inspektor"],
+    "ui.flows.edit.inspector": ["Schritt- und Flow-Einstellungen"],
     "ui.flows.edit.kind": ["Art"],
     "ui.flows.edit.model": ["Modell"],
     "ui.flows.edit.model-role": ["Modellrolle"],
@@ -1157,7 +1184,7 @@
     "ui.flows.edit.preview": ["Vorschau & speichern"],
     "ui.flows.edit.preview-title": ["Flow-Änderungen prüfen"],
     "ui.flows.edit.prompt": ["Prompt"],
-    "ui.flows.edit.readonly": ["Standardvorlagen sind schreibgeschützt. Zum Bearbeiten duplizieren."],
+    "ui.flows.edit.readonly": ["Standardvorlagen sind schreibgeschützt."],
     "ui.flows.edit.reload": ["Neu laden"],
     "ui.flows.edit.remove-step": ["Schritt entfernen"],
     "ui.flows.edit.remove-transition": ["Übergang ", ["outcome"], " entfernen"],
@@ -1167,15 +1194,23 @@
     "ui.flows.edit.script": ["Skript"],
     "ui.flows.edit.skill": ["Skill"],
     "ui.flows.edit.stale-notice": ["Diese Vorlage wurde während der Bearbeitung auf der Festplatte geändert."],
-    "ui.flows.edit.step": ["Schritt"],
     "ui.flows.edit.step-id": ["Schritt-ID"],
     "ui.flows.edit.target": ["Ziel"],
-    "ui.flows.edit.template": ["Vorlage"],
     "ui.flows.edit.template-id": ["Vorlagen-ID"],
     "ui.flows.edit.unchanged": ["Keine Änderungen gegenüber der gespeicherten Vorlage."],
     "ui.flows.edit.write-access": ["Schreibzugriff"],
     "ui.flows.empty": ["Keine Flow-Vorlagen gefunden."],
     "ui.flows.invalid": ["Ungültig"],
+    "ui.flows.keys.delete": ["Den ausgewählten Schritt oder Übergang entfernen (auch Rücktaste)"],
+    "ui.flows.keys.escape": ["Die Auswahl aufheben und die Flow-Einstellungen zeigen"],
+    "ui.flows.keys.move": ["Den ausgewählten Schritt verschieben"],
+    "ui.flows.keys.palette": ["Auf einem Palette-Eintrag: diesen Schritt unter dem ausgewählten einfügen"],
+    "ui.flows.keys.redo": ["Die rückgängig gemachte Änderung wiederholen"],
+    "ui.flows.keys.rename": ["Den ausgewählten Schritt umbenennen (auch per Doppelklick)"],
+    "ui.flows.keys.select": ["Den fokussierten Schritt oder Übergang auswählen"],
+    "ui.flows.keys.tab": ["Zwischen Schritten, Übergängen und Bedienelementen wechseln"],
+    "ui.flows.keys.title": ["Tastenkürzel"],
+    "ui.flows.keys.undo": ["Die letzte Änderung rückgängig machen"],
     "ui.flows.layer": [
       [
         "layer",
@@ -1197,15 +1232,13 @@
       ", ",
       ["checks", "plural", { "one": ["#", " Erweiterungsprüfung"], "other": ["#", " Erweiterungsprüfungen"] }]
     ],
+    "ui.flows.palette.add": ["Schritt ", ["kind"], " hinzufügen: auf die Fläche ziehen oder Eingabe drücken"],
+    "ui.flows.palette.label": ["Schritt hinzufügen"],
+    "ui.flows.panel.duplicate": ["Zum Bearbeiten duplizieren"],
+    "ui.flows.panel.go-to": ["Zu Schritt ", ["id"]],
+    "ui.flows.panel.settings": ["Flow-Einstellungen"],
     "ui.flows.resolved-skill": ["Aufgelöster Skill"],
-    "ui.flows.select-prompt": ["Wählen Sie einen Schritt im Diagramm aus, um Details zu sehen."],
-    "ui.flows.tab": [
-      [
-        "tab",
-        "select",
-        { "diagram": ["Diagramm"], "definition": ["Definition"], "selection": ["Auswahl"], "other": [["tab"]] }
-      ]
-    ],
+    "ui.flows.tab": [["tab", "select", { "diagram": ["Diagramm"], "definition": ["Definition"], "other": [["tab"]] }]],
     "ui.flows.transitions": ["Übergänge"],
     "ui.flows.triggers-link": ["Auslöser"],
     "ui.gates.act": [["decision", "select", { "approve": ["Freigeben"], "other": ["Ablehnen"] }]],
@@ -2529,6 +2562,7 @@
     "ui.triggers.action.run": ["Jetzt starten"],
     "ui.triggers.action.test": ["Testen"],
     "ui.triggers.back-to-flows": ["Zurück zu Flows"],
+    "ui.triggers.builtin": ["Eingebaut"],
     "ui.triggers.clear-filter": ["Alle Auslöser anzeigen"],
     "ui.triggers.clone-hint": [
       "Es werden nur Auslöser der Benutzerebene angezeigt. Wählen Sie einen überwachten Repository-Klon, um Überschreibungen zu sehen, zu testen oder sofort zu starten."
@@ -2720,6 +2754,12 @@
     "ui.usage.since": [
       "Das Diagramm enthält die Messwerte, die diese App gelesen hat, während Home oder Health offen war."
     ],
+    "ui.usage.stop": ["Neue Arbeit stoppt bei ", ["line"], " %"],
+    "ui.usage.stop-tip": [
+      "Ab ",
+      ["line"],
+      " % startet der Watcher keine neue Arbeit, die dieses Fenster nutzt. Laufende Arbeit geht bis zum Limit bei 100 % weiter."
+    ],
     "ui.usage.tag": [["tag", "select", { "active": ["Aktiv"], "other": ["An der Linie"] }]],
     "ui.usage.tile": [
       [
@@ -2737,7 +2777,7 @@
       ]
     ],
     "ui.usage.title": ["Nutzung gegen die Linien"],
-    "ui.usage.value": [["pct"], " %, Linie ", ["line"], " %"],
+    "ui.usage.value": [["pct"], " %, neue Arbeit stoppt bei ", ["line"], " %"],
     "ui.usage.window": [["window", "select", { "fiveHour": ["5 h"], "other": ["7 T"] }]],
     "ui.view": [
       [

@@ -98,6 +98,16 @@ const EventTargetFields = ({ draft, busy, patch }: FieldProps): ReactNode => (
   </>
 );
 
+const ActiveHoursField = ({ draft, busy, patch }: FieldProps): ReactNode => (
+  <TextInput
+    label={text('ui.triggers.field.active-hours')}
+    placeholder="08:00-20:00"
+    value={draft.activeHours}
+    disabled={busy}
+    onChange={(e) => patch({ activeHours: e.currentTarget.value })}
+  />
+);
+
 const ScheduleFilterFields = ({ draft, busy, patch }: FieldProps): ReactNode => (
   <>
     <Group grow>
@@ -108,13 +118,7 @@ const ScheduleFilterFields = ({ draft, busy, patch }: FieldProps): ReactNode => 
         disabled={busy}
         onChange={(e) => patch({ at: e.currentTarget.value })}
       />
-      <TextInput
-        label={text('ui.triggers.field.active-hours')}
-        placeholder="08:00-20:00"
-        value={draft.activeHours}
-        disabled={busy}
-        onChange={(e) => patch({ activeHours: e.currentTarget.value })}
-      />
+      <ActiveHoursField draft={draft} busy={busy} patch={patch} />
     </Group>
     <Group grow align="flex-start">
       <Textarea
@@ -158,6 +162,19 @@ const WindowFields = ({ draft, busy, patch }: FieldProps): ReactNode => (
   </Group>
 );
 
+// A default trigger takes only its active hours beside its switch; any other trigger its whole definition, or in project scope
+// the fields that narrow it.
+const DefinitionFields = ({ draft, busy, patch }: FieldProps): ReactNode =>
+  draft.builtin ? (
+    <ActiveHoursField draft={draft} busy={busy} patch={patch} />
+  ) : (
+    <>
+      {draft.scope !== 'project' && <EventTargetFields draft={draft} busy={busy} patch={patch} />}
+      <ScheduleFilterFields draft={draft} busy={busy} patch={patch} />
+      <WindowFields draft={draft} busy={busy} patch={patch} />
+    </>
+  );
+
 /** Modal editor for creating a flow trigger or writing a scope override via `PUT /api/triggers/:name`. */
 export const TriggerModal = ({
   draft,
@@ -190,9 +207,7 @@ export const TriggerModal = ({
             </Text>
           )}
           <IdentityFields draft={draft} hasClone={hasClone} busy={busy} patch={patch} onScope={onScope} />
-          {draft.scope !== 'project' && <EventTargetFields draft={draft} busy={busy} patch={patch} />}
-          <ScheduleFilterFields draft={draft} busy={busy} patch={patch} />
-          <WindowFields draft={draft} busy={busy} patch={patch} />
+          <DefinitionFields draft={draft} busy={busy} patch={patch} />
           {error !== null && <Failed message={error} focus />}
           <Group justify="flex-end" mt="xs">
             <Button variant="default" disabled={busy} onClick={onClose}>

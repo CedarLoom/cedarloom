@@ -39,10 +39,12 @@ const TriggerFilterInput = z.strictObject({
   branches: z.array(FilterEntry).min(1).max(50).optional(),
 });
 
-// One merged declarative flow trigger row printed by `cedarloom triggers list --json`.
+// One merged declarative flow trigger row printed by `cedarloom triggers list --json`: layer is the last layer that sets it, default
+// for a default trigger no layer changed; builtin marks the default triggers (ready and shape).
 const TriggerRow = z.object({
   name: TriggerName,
-  layer: TriggerLayer,
+  layer: z.enum(['default', ...TriggerLayer.options]),
+  builtin: z.boolean(),
   enabled: z.boolean(),
   supported: z.boolean(),
   unsupportedReason: z.string().nullable(),
@@ -168,6 +170,12 @@ export const TriggerPutBody = z.union([
     activeHours: ActiveHours.optional(),
     timezone: Timezone.optional(),
     maxRunsPerWindow: RunWindow.optional(),
+  }),
+  // A default trigger's override at user or local scope: its switch and hours alone (plugins/cedarloom/core/triggers.mts).
+  z.strictObject({
+    scope: z.enum(['user', 'local']),
+    enabled: z.boolean(),
+    activeHours: ActiveHours.optional(),
   }),
   z
     .strictObject({

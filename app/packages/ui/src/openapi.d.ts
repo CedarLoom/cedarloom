@@ -8266,12 +8266,14 @@ export interface components {
       agents: {
         agent: string;
         provider: string;
+        reader: string;
         vendor: string | null;
         /** @enum {string} */
         state: 'read' | 'unknown';
         why?: string;
         accounts: {
           id: string;
+          name: string | null;
           active: boolean;
           disabled: boolean;
           status: string;
@@ -8294,6 +8296,7 @@ export interface components {
                 pct: number;
                 resetsAt: string | null;
               } | null;
+              group: string | null;
             };
           };
           lines: {
@@ -8711,6 +8714,41 @@ export interface components {
               values: (number | null)[];
             }[];
           };
+        }
+      | {
+          /** @constant */
+          kind: 'cards';
+          data: {
+            cards: {
+              title: string;
+              detail?: string;
+              stats?: {
+                label: string;
+                value: string | number;
+              }[];
+              items?: {
+                label: string;
+                detail?: string;
+                /** Format: uri */
+                url?: string;
+              }[];
+              buttons?: (
+                | {
+                    label: string;
+                    /** Format: uri */
+                    url: string;
+                  }
+                | {
+                    label: string;
+                    copy: string;
+                  }
+                | {
+                    label: string;
+                    action: string;
+                  }
+              )[];
+            }[];
+          };
         };
     ExtensionActionRunInput: {
       /** @constant */
@@ -8743,7 +8781,8 @@ export interface components {
       triggers: {
         name: string;
         /** @enum {string} */
-        layer: 'user' | 'local' | 'project';
+        layer: 'default' | 'user' | 'local' | 'project';
+        builtin: boolean;
         enabled: boolean;
         supported: boolean;
         unsupportedReason: string | null;
@@ -8835,6 +8874,12 @@ export interface components {
             runs: number;
             minutes: number;
           };
+        }
+      | {
+          /** @enum {string} */
+          scope: 'user' | 'local';
+          enabled: boolean;
+          activeHours?: string;
         }
       | {
           /** @constant */
@@ -12392,12 +12437,14 @@ export interface components {
       agents: {
         agent: string;
         provider: string;
+        reader: string;
         vendor: string | null;
         /** @enum {string} */
         state: 'read' | 'unknown';
         why?: string;
         accounts: {
           id: string;
+          name: string | null;
           active: boolean;
           disabled: boolean;
           status: string;
@@ -12420,6 +12467,7 @@ export interface components {
                 pct: number;
                 resetsAt: string | null;
               } | null;
+              group: string | null;
             };
           };
           lines: {
@@ -12837,6 +12885,41 @@ export interface components {
               values: (number | null)[];
             }[];
           };
+        }
+      | {
+          /** @constant */
+          kind: 'cards';
+          data: {
+            cards: {
+              title: string;
+              detail?: string;
+              stats?: {
+                label: string;
+                value: string | number;
+              }[];
+              items?: {
+                label: string;
+                detail?: string;
+                /** Format: uri */
+                url?: string;
+              }[];
+              buttons?: (
+                | {
+                    label: string;
+                    /** Format: uri */
+                    url: string;
+                  }
+                | {
+                    label: string;
+                    copy: string;
+                  }
+                | {
+                    label: string;
+                    action: string;
+                  }
+              )[];
+            }[];
+          };
         };
     ExtensionActionRun: {
       /** @constant */
@@ -12869,7 +12952,8 @@ export interface components {
       triggers: {
         name: string;
         /** @enum {string} */
-        layer: 'user' | 'local' | 'project';
+        layer: 'default' | 'user' | 'local' | 'project';
+        builtin: boolean;
         enabled: boolean;
         supported: boolean;
         unsupportedReason: string | null;
@@ -12961,6 +13045,12 @@ export interface components {
             runs: number;
             minutes: number;
           };
+        }
+      | {
+          /** @enum {string} */
+          scope: 'user' | 'local';
+          enabled: boolean;
+          activeHours?: string;
         }
       | {
           /** @constant */
