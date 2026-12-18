@@ -2,7 +2,7 @@
 // processes, the providers of each repository, owner labels and the read of a repository's default branch and config.
 import { type RunState, type Stage } from '../core/journal.mts';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,7 +22,7 @@ import { checkKey, ownChecks } from './merge.mjs';
 import { BRANCH, escaped, keep, watcherEnv } from './policy.mjs';
 import { logger, parsed as parsedLine, type Level, type LogLevel } from './log.mts';
 import { agentPost } from './thread.mjs';
-import { type Grades, type Labels, type Reviewer as ConfigReviewer } from '../core/config.mts';
+import { type Grades, type Labels, type Reviewer as ConfigReviewer, type TrackerEntry } from '../core/config.mts';
 import { type Pull } from './events.mts';
 import { type Incident } from './machine.mts';
 import { enabledOf, type Limits, type OwnerAsk, type Priority, type Scope, type Source, type Start, type Watch } from './order.mts';
@@ -47,7 +47,8 @@ import { processCwds } from './resources.mts';
 // sessionProvider: the session provider it started in, which status, stop and cleanup use; ready: a build worker's ready label (labels.ready), which marks a
 // job as one; outOfTime: the watcher stopped it at its time limit (late), or as stalled (stalled); followUp: a follow-up
 // worker the watcher started on pr; conflict: its follow-up merges the base in; begun: a continued run's own start, its continue (ISO);
-// schedule: the scheduled run it is; queued: a build worker's issue came from the owner's queue and has no ready label; role: what admitted() started it on, which its continuation takes again;
+// schedule: the scheduled run it is; queued: a build worker's issue came from the owner's queue and has no ready label; tracker: the outside tracker
+// that holds that issue (providers.issueMap), where it is read, claimed, commented on and closed, and key: its reference is KEY-number; role: what admitted() started it on, which its continuation takes again;
 // limited: it stopped at its agent's usage limit (limitEnd) and waits to continue on the next candidate (continueLimited); stuck: its
 // continue failed, so it ends as a worker that failed; quick: a follow-up that crashed within QUICK_MINUTES of its start, decided at the first read of its end; first: the first run's id of a job that continued, which its ended event names;
 // refused: its status read it as a start its agent refused; caps: its own usage cap per metric (metrics.mts capsOf), which the owner's
@@ -66,8 +67,9 @@ import { processCwds } from './resources.mts';
 // generated files it regenerates and the count comment its push posts (startRegenerate); it runs no agent. cancelled: ended by
 // `cedarloom cancel` alone (distinct from `cedarloom stop`, and preserved across concurrent poll writes of jobs.json). moved: the head
 // a review follow-up's pull request moved to, which stopped it (stopped set too). flow: the flow run, agent step and occurrence of that
-// step the job runs (flow-runner.mts queueFlowSteps), in the run's worktree; it records no run of its own and its end opens no pull request.
-export type Job = { job: string; sessionProvider: string; colabSession?: string; sandbox?: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; left?: string[]; followUp?: boolean; conflict?: boolean; review?: true; begun?: string; issue?: number; closesIssue?: true; files?: string[]; agent?: Agent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; session?: SessionLink; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run | 'analyze'; branch: string; started: string; count?: string; counted?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; moved?: string; cancelled?: true; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; prTried?: true; continued?: true; head?: string; requested?: true; version?: string; waitedOut?: true; paused?: true; hours?: number; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string; stage?: Stage; flow?: { run: string; step: string; occurrence: number; branchPath?: string[]; target?: number } };
+// step the job runs (flow-runner.mts queueFlowSteps), in the run's worktree, with the kind of its ended event (none in a job an earlier
+// watcher started: build); it records no run of its own and its end opens no pull request.
+export type Job = { job: string; sessionProvider: string; colabSession?: string; sandbox?: string; repo: string; queued?: true; tracker?: string; key?: true; pr?: number; alerts?: string[]; red?: string; left?: string[]; followUp?: boolean; conflict?: boolean; review?: true; begun?: string; issue?: number; closesIssue?: true; files?: string[]; agent?: Agent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; session?: SessionLink; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run | 'analyze'; branch: string; started: string; count?: string; counted?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; moved?: string; cancelled?: true; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; prTried?: true; continued?: true; head?: string; requested?: true; version?: string; waitedOut?: true; paused?: true; hours?: number; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string; stage?: Stage; flow?: { run: string; step: string; occurrence: number; branchPath?: string[]; target?: number; kind?: 'build' | 'review' | 'follow-up' } };
 // limit: the run stopped at its agent's usage limit, with the reset its output named; refused: the agent refused the worker's work, a
 // failed status that ends as a refused start (docs/providers/session.md#command).
 export type Limit = { agent: Agent; resetsAt: string | null };
@@ -83,7 +85,7 @@ export type Build = { grade?: string; candidates: AnyCandidate[]; sized?: (AnyCa
 // alone (claude), is a red default branch's fix (fix), critical work (critical) or the retry of a failed build worker's issue (retry).
 // judge: a scoring batch's judge, which runs in print mode rather than as a worker, so workerPermissionMode does not hold its agent.
 export type Role = { build: Build; risk?: Risk; session?: string; disallowColab?: true; claude?: true; fix?: true; critical?: true; retry?: true; judge?: true };
-export type Config = { files: { user?: string }; agents: Agent[]; grades: Grades; bench: { suites: string[] }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[]; levels?: { build: Record<Risk, Build> }; fableFallback?: FableFallback }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; reviewBots: { logins: string[]; fix: Record<Risk, boolean> }; flow: Flow; providers: Record<Hosted, string>; experimental: Hosted[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean }; labels: Labels; priority: Priority | null; ownerAsk: OwnerAsk | null; schedules: Schedules; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; accounts?: Record<Agent, { provider: AccountProviderName; layer: 'user' | 'default' }>; usage: { lines: Record<Agent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; maxNeedsOwner: number; mergeHours: string; limits: Limits | null; workerPermissionMode: string; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number } };
+export type Config = { files: { user?: string }; agents: Agent[]; grades: Grades; bench: { suites: string[] }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[]; levels?: { build: Record<Risk, Build> }; fableFallback?: FableFallback }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; reviewBots: { logins: string[]; fix: Record<Risk, boolean> }; flow: Flow; providers: Record<Hosted, string>; issueMap: Record<string, TrackerEntry>; experimental: Hosted[]; alerts: boolean; resumeOnReply: boolean; labels: Labels; priority: Priority | null; ownerAsk: OwnerAsk | null; schedules: Schedules; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; accounts?: Record<Agent, { provider: AccountProviderName; layer: 'user' | 'default' }>; usage: { lines: Record<Agent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; maxNeedsOwner: number; mergeHours: string; limits: Limits | null; workerPermissionMode: string; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number } };
 // A paused repository stays watched, but nothing new starts or merges there.
 export const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => r.toLowerCase() === repo.toLowerCase());
 export const HOUR = 60 * 60_000;
@@ -104,7 +106,7 @@ export const ORDER = join(DIR, 'order.json');
 export const READY = join(DIR, 'ready.json');
 // ready-comments.json: per repository, each issue whose body failed the ready check and the hash of the body it got a comment on (readyComments).
 export const READY_COMMENTS = join(DIR, 'ready-comments.json');
-// limits.json: each agent at its usage limit and its reset time (ISO), before which it gets no start (limitEnd).
+// limits.json: each account (agent@id, else the whole agent) at its usage limit and its reset time (ISO), before which it gets no start (limitEnd, heldBy).
 export const LIMITS = join(DIR, 'limits.json');
 // leftover.json: the leftover runs' state (leftover.mts keptOf) and the run that runs (pollLeftover); leftover.log, the output and
 // exit status of the last run; leftover-suite.json, the suite of the last bench run: a suite's configurations on one agent.
@@ -161,26 +163,49 @@ export const exec = (file: string, args: string[], input?: string) => execFileSy
 // The repository and issue provider names of each repository, by its name in lower case, as its config's last read gave them (read
 // at first need, then by repoConfig and continueLimited), and of the watcher's user config (cycle), which a call of no repository
 // takes (the watcher's login, the rate limits, an owner's listing). Each call gets its providers from the registry, over the
-// watcher's one API budget.
+// watcher's one API budget. An outside tracker of the user config's providers.issueMap takes its own issue provider and its mapped
+// repository's repository provider and labels.
 const providerNames = new Map<string, Record<Hosted, string>>();
-let userProviders: Record<Hosted, string> | undefined;
-export const setUserProviders = (providers: Record<Hosted, string>) => { userProviders = providers; };
-const userNames = () => (userProviders ??= loader([]).providers);
+let user: Pick<Config, 'providers' | 'issueMap'> | undefined;
+export const setUserConfig = (cfg: Pick<Config, 'providers' | 'issueMap'>) => { user = { providers: cfg.providers, issueMap: cfg.issueMap }; };
+const userConfig = () => (user ??= loader([]));
+const userNames = () => userConfig().providers;
+// The providers.issueMap entry of an outside tracker by its key, case aside; undefined for any other name.
+export function mappedOf(name: string): TrackerEntry | undefined {
+  const map = userConfig().issueMap;
+  const key = Object.keys(map).find((k) => k.toLowerCase() === name.toLowerCase());
+  return key === undefined ? undefined : map[key];
+}
 // The label names of each repository (core/config.mts LABELS) the same way: the user and local config set them, as they set the providers.
 const labelNames = new Map<string, Labels>();
 export const remember = (repo: string, cfg: Pick<Config, 'providers' | 'labels'>) => { providerNames.set(repo.toLowerCase(), cfg.providers); labelNames.set(repo.toLowerCase(), cfg.labels); };
-export function namesOf(repo: string) {
+// A repository the watcher read keeps its own providers and labels, also where providers.issueMap holds its name as a key.
+export function namesOf(repo: string): Record<Hosted, string> {
   const known = providerNames.get(repo.toLowerCase());
   if (known) return known;
+  const mapped = mappedOf(repo);
+  if (mapped) return { ...namesOf(mapped.repo), issues: mapped.issues };
   const cfg = loader(['--repo', repo]);
   remember(repo, cfg);
   return cfg.providers;
 }
+// Where a job's issue lives: its outside tracker, else its repository.
+export const homeOf = (job: Pick<Job, 'repo' | 'tracker'>) => job.tracker ?? job.repo;
+// Reads the providers and labels of each of repos not read yet in one config process, as namesOf and labelsOf would one process each; a
+// repository the config refuses is left to them.
+export function rememberAll(repos: readonly string[]) {
+  const unread = repos.filter((repo) => !providerNames.has(repo.toLowerCase()));
+  if (!unread.length) return;
+  const read = JSON.parse(exec(process.execPath, [LOADER, '--repos'], JSON.stringify(Object.fromEntries(unread.map((repo) => [repo, null]))))) as Record<string, Config | { error: string }>;
+  for (const [repo, cfg] of Object.entries(read)) if (!('error' in cfg)) remember(repo, cfg);
+}
 // Whether a label's name is label, case aside.
 export const sameLabel = (name: string, label: string) => name.toLowerCase() === label.toLowerCase();
-export function labelsOf(repo: string) {
+export function labelsOf(repo: string): Labels {
   const known = labelNames.get(repo.toLowerCase());
   if (known) return known;
+  const mapped = mappedOf(repo);
+  if (mapped) return labelsOf(mapped.repo);
   const cfg = loader(['--repo', repo]);
   remember(repo, cfg);
   return cfg.labels;
@@ -314,7 +339,8 @@ export function ownerStep(step: OwnerStep, repo: string, n: number) {
   all = Object.fromEntries(Object.entries(all).filter(([, at]) => at >= since));
   all[id] = new Date().toISOString();
   try { writeJson(NOTICES, all); } catch (e) { log(`notices.json not written, ${id} not noticed: ${message(e)}`, 'error'); return; }
-  pending.push(`CedarLoom owner step, ${step}: ${repo}#${n} ${repositoryOf(repo).webUrl(repo, { kind: 'issue', number: n })}`);
+  // An outside tracker's issue has no page of the repository provider.
+  pending.push(`CedarLoom owner step, ${step}: ${repo}#${n}${mappedOf(repo) ? '' : ` ${repositoryOf(repo).webUrl(repo, { kind: 'issue', number: n })}`}`);
 }
 // The REST call creates the label when the repository has none of that name.
 export const label = (repo: string, n: number, step: OwnerStep = 'needs-human') => { trackerOf(repo).addLabel(repo, n, labelsOf(repo).needsHuman); ownerStep(step, repo, n); };
@@ -451,8 +477,9 @@ export type PolledRepo = PolledEntry & { repo: string; prs: Pr[] };
 // caps: the owner's caps this poll read (caps.mts). begun: when this poll began. pulls: each repository read this poll, for pulls.json.
 export type Poll = Memory & { begun: number; cfg: Config; jobs: Job[]; caps: Caps; takes: TakesSnapshot; appBot: string | null | undefined; running: Set<string>; waiting: Map<string, Job>; aside: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; unguarded: Map<string, string | null>; queued: Map<string, Queued[]>; started: Partial<Record<string, number>>; handled: Pull[]; pulls: Map<string, PolledRepo>; colabPool: ColabPoolState };
 // An issue the owner's queue starts this poll, as pollIssues reads an issue, with the position of its queue entry; head: the queue's
-// first entry starts it.
-export type Queued = { number: number; title: string; labels: { name: string }[]; createdAt: string; updatedAt: string; body: string; queued: number; head?: true };
+// first entry starts it; tracker: the outside tracker (providers.issueMap) that holds it, absent for an issue of the repository itself,
+// and key: its entry is KEY-number.
+export type Queued = { number: number; title: string; labels: { name: string }[]; createdAt: string; updatedAt: string; body: string; queued: number; head?: true; tracker?: string; key?: boolean };
 // A start for startAll: tier, age and queued as order.mts reads them; at, its log key; number and title, of its issue or pull request
 // (a red fix's owner issue, an alert), for order.json; run starts it, or tells hold why it is held, or with notHeld null why it did not
 // start without being held.
@@ -577,6 +604,31 @@ export function cloneOf(repo: string, path: string | undefined, make = true): st
   if (origin === undefined) throw new Error(`the clone's origin names no repository on the host gh asks: set GH_HOST for an origin on another host`);
   if (origin.toLowerCase() !== repo.toLowerCase()) throw new Error(`the clone's origin is ${origin}, not ${repo}`);
   return dir;
+}
+// Whether the watcher would work in repo's clone: the folder is the top folder of a Git working tree whose origin names repo, as cloneOf
+// checks it, read by hook-free git. Any error or refusal gives false.
+export function isClone(repo: string, path: string | undefined): boolean {
+  const clone = cloneDir(repo, path);
+  // realpathSync.native: git names the folder in its case on disk, which a configured path may not use.
+  try { return cloneOf(repo, path, false) !== undefined && realpathSync.native(hookFreeGit(clone)('rev-parse', '--show-toplevel').trim()) === realpathSync.native(clone); } catch { /* no folder, no working tree, another origin, or a config hook-free git refuses */ return false; }
+}
+// Each watched repository with the clone the watcher works in, where isClone holds: the repositories of the watcher's last poll
+// (pulls.json) of an enabled watch.owners login and those with a watch entry, of them those enabledOf keeps, by name. It reads the config,
+// pulls.json and git, no GitHub.
+export function watchedClones(): { repo: string; clone: string }[] {
+  const { watch } = loader([]);
+  const entries = watchEntries(watch);
+  const polled = readJson<{ repos?: unknown } | null>(PULLS, null)?.repos;
+  // A poll's repository of an owner no longer watched stays in pulls.json until the next poll.
+  const owners = new Set(Object.keys(watch.owners).filter((owner) => watch.owners[owner]?.enabled !== false).map((owner) => owner.toLowerCase()));
+  const all = new Map(Object.keys(polled !== null && typeof polled === 'object' ? polled : {}).filter((repo) => REPO_NAME.test(repo) && owners.has((repo.split('/')[0] ?? '').toLowerCase())).map((repo) => [repo.toLowerCase(), repo]));
+  for (const [lower, [repo]] of entries) all.set(lower, repo);
+  const repos = [...all.values()].filter((repo) => enabledOf(watch, repo)).sort();
+  rememberAll(repos);
+  return repos.flatMap((repo) => {
+    const path = entries.get(repo.toLowerCase())?.[1];
+    return isClone(repo, path) ? [{ repo, clone: cloneDir(repo, path) }] : [];
+  });
 }
 // The watcher's process (once it runs) and its supervisor's; polled: when its last poll ended, or the watcher's before it until its first; ended: the log line of its end, or the
 // watcher runs, as ISO (at); level: the log level start gave them; polled: when its last poll ended, or the watcher's before it until its first; ended: the log line of its end, or

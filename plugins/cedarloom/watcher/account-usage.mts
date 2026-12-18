@@ -121,17 +121,60 @@ export function routed<C extends Candidate>(candidates: C[], { graded, critical,
   return candidates.map((c) => (room.get(c) === null ? c : (known.shift() as C)));
 }
 
-// The candidates of order whose agent is not at its usage limit at now; paused: each agent's reset time (ms) after a run stopped at
-// its limit. Critical work without a candidate within the bench margin keeps its first alone, so it waits for that agent's reset.
+// The candidates of order whose agent is not at its usage limit at now; paused: each agent's reset time (ms) (heldBy). Critical work
+// without a candidate within the bench margin keeps its first alone, so it waits for that agent's reset.
 export const unpaused = <C extends Candidate>(order: C[], paused: Partial<Record<Agent, number>>, now: number) => order.filter((c) => !((paused[c.agent] ?? 0) > now));
 
+// An account as a line names it: its number, as cswap gives it, else its place in accounts, since another reader's id can name a
+// person; null for another id that accounts lacks.
+export const accountName = (accounts: Account[], id: string) => {
+  const place = accounts.findIndex((a) => a.id === id) + 1;
+  return /^\d+$/.test(id) ? id : place ? `${place}` : null;
+};
+
+// limits.json applied to usage at now (limits: each key's reset time, ms). An account held at its limit (key agent@id) counts as
+// switched off in its agent's reading, so a start picks another account, and the burn samples still count it. A start that cannot
+// pick its account (no cswap --account, a sandbox, a leftover run) runs on the signed-in one, so its agent pauses while that account
+// is held, until its reset; it also pauses, until the earliest held reset, once no reachable account is left, and until the latest
+// while its reading is not read. held names the accounts it waits on. A key of a whole agent, written when the account was
+// unknown, pauses it while its reading is not read; a read reading decides alone. Any other key (agent:model) passes as it is.
+export function heldBy(usage: Usage, limits: Record<string, number>, now: number): { usage: Usage; paused: Record<string, number>; held: Partial<Record<Agent, string[]>> } {
+  const read = new Map(usage.state === 'on' ? usage.agents.flatMap((h) => (h.state === 'read' ? [[h.agent as string, h.accounts] as const] : [])) : []);
+  const paused: Record<string, number> = {};
+  const holds = new Map<Agent, Map<string, number>>();
+  for (const [k, t] of Object.entries(limits)) {
+    const at = k.indexOf('@');
+    if (at < 0) { if (!read.has(k)) paused[k] = Math.max(paused[k] ?? 0, t); continue; }
+    const agent = k.slice(0, at) as Agent;
+    if (t > now) holds.set(agent, (holds.get(agent) ?? new Map()).set(k.slice(at + 1), t));
+  }
+  const held: Partial<Record<Agent, string[]>> = {};
+  const marked = new Map<Agent, Account[]>();
+  const pause = (agent: Agent, until: number, ids: string[], accounts: Account[]) => {
+    paused[agent] = Math.max(paused[agent] ?? 0, until);
+    held[agent] = ids.flatMap((id) => accountName(accounts, id) ?? []);
+  };
+  for (const [agent, ids] of holds) {
+    const accounts = read.get(agent);
+    if (!accounts) { pause(agent, Math.max(...ids.values()), [...ids.keys()], []); continue; }
+    const next = accounts.map((a) => (ids.has(a.id) && !a.active ? { ...a, disabled: true } : a));
+    marked.set(agent, next);
+    const signedIn = accounts.find((a) => a.active && ids.has(a.id));
+    const out = accounts.filter((a) => ids.has(a.id));
+    if (signedIn) pause(agent, ids.get(signedIn.id) as number, [signedIn.id], accounts);
+    else if (out.length && !reachable(next).length) pause(agent, Math.min(...out.map((a) => ids.get(a.id) as number)), out.map((a) => a.id), accounts);
+  }
+  if (usage.state === 'off') return { usage, paused, held };
+  return { usage: { state: 'on', agents: usage.agents.map((h) => (h.state === 'read' && marked.has(h.agent) ? { ...h, accounts: marked.get(h.agent) as Account[] } : h)) }, paused, held };
+}
+
 // When agent has room again after a run stopped at its usage limit (ms): the reset its run output named (said), also one already past,
-// else the latest reset of the signed-in account's windows that its reading shows used up, else UNREAD_PAUSE from now.
+// else the latest reset of the run's account's windows (id, else the signed-in account's) that its reading shows used up, else UNREAD_PAUSE from now.
 const UNREAD_PAUSE = 60 * 60_000;
-export function resetOf(said: number | null, usage: Usage, agent: Agent, now: number): number {
+export function resetOf(said: number | null, usage: Usage, agent: Agent, now: number, id?: string): number {
   if (said !== null) return said;
   const reading = usage.state === 'on' ? usage.agents.find((h) => h.agent === agent) : undefined;
-  const a = reading?.state === 'read' ? counted(reading.accounts).find((x) => x.active) : undefined;
+  const a = reading?.state === 'read' ? counted(reading.accounts).find((x) => (id === undefined ? x.active : x.id === id)) : undefined;
   const resets = (a ? [a.five, a.seven, ...Object.values(a.models).flatMap((m) => [m.five, m.seven])] : [])
     .flatMap((w) => (w && w.pct >= 100 && w.resetsAt !== null && w.resetsAt > now ? [w.resetsAt] : []));
   return resets.length ? Math.max(...resets) : now + UNREAD_PAUSE;

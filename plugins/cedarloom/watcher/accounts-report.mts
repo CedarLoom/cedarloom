@@ -21,24 +21,26 @@ const iso = (ms: number | null) => {
 };
 const windowOf = (w: Window | null): ReportWindow => (w ? { pct: w.pct, resetsAt: iso(w.resetsAt) } : null);
 
-// Per agent, its accounts provider, its vendor and either its accounts or why the reading is unknown. An account's readAt is null where its
-// reader gives no age; its lines are its own where the provider gives them (cswap), else the agent's of the user config. Times are
-// ISO 8601 in UTC; now in milliseconds.
+// Per agent, its accounts provider, the command its reader runs, its vendor and either its accounts or why the reading is unknown. An
+// account's name is its provider's (cswap's alias), null where it gives none; a model's group the quota it shares, null where it has its
+// own. An account's readAt is null where its reader gives no age; its lines are its own where the provider gives them (cswap), else the
+// agent's of the user config. Times are ISO 8601 in UTC; now in milliseconds.
 export function accountsReport(readings: AgentUsage[], { accounts, usage }: Pick<Resolved, 'accounts' | 'usage'>, now: number) {
   return { agents: readings.map((r) => {
-    const head = { agent: r.agent, provider: accounts[r.agent].provider, vendor: VENDORS[r.agent] };
+    const head = { agent: r.agent, provider: accounts[r.agent].provider, reader: r.reader, vendor: VENDORS[r.agent] };
     if (r.state === 'unknown') return { ...head, state: r.state, why: r.why, accounts: [] };
     const { fiveHour, weekly, layer } = usage.lines[r.agent];
     return { ...head, state: r.state, accounts: r.accounts.map((a, i) => ({
       // Providers give opaque ids; one that holds an email address prints as #<its place in the reading>, which no provider's id is.
       id: a.id.includes('@') ? `#${i + 1}` : a.id,
+      name: a.name ?? null,
       active: a.active,
       disabled: a.disabled,
       status: a.status,
       readAt: iso(now - a.age * 1000),
       fiveHour: windowOf(a.five),
       sevenDay: windowOf(a.seven),
-      models: Object.fromEntries(Object.entries(a.models).map(([model, w]) => [model, { fiveHour: windowOf(w.five), sevenDay: windowOf(w.seven) }])),
+      models: Object.fromEntries(Object.entries(a.models).map(([model, w]) => [model, { fiveHour: windowOf(w.five), sevenDay: windowOf(w.seven), group: w.group ?? null }])),
       lines: a.lines ? { ...a.lines, from: 'account' as const } : { fiveHour, weekly, from: layer },
     })) };
   }) };

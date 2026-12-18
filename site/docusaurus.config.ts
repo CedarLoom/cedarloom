@@ -2,7 +2,7 @@ import {themes as prismThemes} from 'prism-react-renderer';
 import type {Config} from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
 import {cpSync, readFileSync} from 'node:fs';
-import {relative, resolve} from 'node:path';
+import {dirname, relative, resolve} from 'node:path';
 import {referencePages, repoLinks, repoRef} from './repo-links';
 import {repoFacts} from './scripts/repo-facts.mts';
 
@@ -15,9 +15,11 @@ const site = 'https://cedarloom.github.io/cedarloom/';
 const releaseTag = process.env.SITE_RELEASE_TAG || undefined;
 const next = process.env.SITE_NEXT === 'true';
 const ref = repoRef({next, releaseTag});
-// The top bar every CedarLoom site shares (brand/sites.json), in the navbar and the footer. Each link opens in the
-// same tab.
-const sites: {label: string; url: string; order: number}[] = JSON.parse(readFileSync(resolve(root, 'brand/sites.json'), 'utf8'));
+// The brand files of @cedarloom/brand: its folder, as the package exports its files and not its manifest.
+const brand = dirname(require.resolve('@cedarloom/brand/sites.json'));
+// The top bar every CedarLoom site shares (sites.json of the brand package), in the navbar and the footer. Each link
+// opens in the same tab.
+const sites: {label: string; url: string; order: number}[] = JSON.parse(readFileSync(resolve(brand, 'sites.json'), 'utf8'));
 const siteLinks = sites
   .sort((a, b) => a.order - b.order)
   .map(({label, url}) => ({label, href: url, target: '_self', className: 'site-link'}));
@@ -57,8 +59,8 @@ export default async (): Promise<Config> => ({
       return page ? {...result, frontMatter: {...result.frontMatter, ...page}} : result;
     },
   },
-  // static/ holds the cedarloom.json schema, written by .github/scripts/skills-doc.mjs. The logos stay in brand/ under their own terms; the site serves them from there.
-  staticDirectories: ['static', '../brand'],
+  // static/ holds the cedarloom.json schema, written by .github/scripts/skills-doc.mjs. The logos stay in the brand package under their own terms; the site serves them from there.
+  staticDirectories: ['static', brand],
   i18n: {defaultLocale: 'en', locales: ['en']},
   presets: [
     [

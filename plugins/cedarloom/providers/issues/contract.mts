@@ -5,7 +5,8 @@
 // cached, supported REST reads use conditional ETag requests. Each operation throws on a failed call, with "HTTP 404" in the error on
 // missing labels or resources. A state is OPEN or CLOSED.
 import type { AnswerInput } from '../../core/question.mts';
-import type { HostedProvider, ProviderEnv, TriggerEvent } from '../../core/registry.mts';
+import type { HostedProvider, ProviderEnv } from '../../core/registry.mts';
+import type { TriggerEvent } from '../../core/trigger-events.mts';
 import { AZURE_ENV, FORGEJO_ENV, GH_ENV, GITEA_ENV, GL_ENV } from '../repository/contract.mts';
 
 export const LINEAR_ENV: ProviderEnv = { token: () => 'LINEAR_API_KEY', host: 'LINEAR_HOST', config: [], repo: [] };

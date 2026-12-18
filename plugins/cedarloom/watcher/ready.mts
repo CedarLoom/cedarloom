@@ -113,10 +113,15 @@ export function pick(issues: ReadyIssue[], { trusted, room, waits, now, pull, la
 
 export type Entry = { kind: 'body' | 'comment'; author: string | null; at: string; url: string; agent: boolean; text: string };
 
-// The branch of an issue: fix for a bug label, else feat, and a slug of the title in lower-case letters, digits and hyphens.
-function branchOf(number: number, title: string, labels: string[]): string {
-  const slug = title.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50).replace(/-+$/, '');
-  return `${labels.some((l) => l.toLowerCase() === 'bug') ? 'fix' : 'feat'}/${number}-${slug || 'issue'}`;
+// Text in lower-case letters, digits and hyphens.
+const slugOf = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+// The part of an issue's branch that names it: its number, after an outside tracker's slug (tracker, null for the repository's own
+// issue), so the issues of a repository and of its trackers never share a branch.
+export const branchStem = (tracker: string | null, number: number) => (tracker === null ? `${number}` : `${slugOf(tracker)}-${number}`);
+// The branch of an issue: fix for a bug label, else feat, its stem and a slug of the title.
+function branchOf(stem: string, title: string, labels: string[]): string {
+  const slug = slugOf(title).slice(0, 50).replace(/-+$/, '');
+  return `${labels.some((l) => l.toLowerCase() === 'bug') ? 'fix' : 'feat'}/${stem}-${slug || 'issue'}`;
 }
 
 // An issue's trusted thread: its body, then the comments whose author trusted(item) accepts, oldest first, and how many it left out.
@@ -132,14 +137,17 @@ function thread(issue: Post, comments: Post[], trusted: (post: Post) => boolean)
 // body's author trusted(item) refuses gives null: none of its text reaches a brief. kept: the branch a retried worker pushed, which
 // the brief names in place of the issue's branch (branchOf). facts: the config facts (config.mts configFacts). reviewAfter: the issue's
 // class where the watcher's review follow-up reviews the pull request once green (watch.mts reviewAfterOf), which skips the worker's
-// own review and fix steps, else null.
-export function workerBrief({ repo, number, title, labels, base, issue, comments, trusted, template, kept, facts, reviewAfter }: { repo: string; number: number; title: string; labels: string[]; base: string; issue: Post; comments: Post[]; trusted: (post: Post) => boolean; template: string; kept?: string | undefined; facts: string; reviewAfter: Risk | null }): { branch: string; text: string } | null {
+// own review and fix steps, else null. outside: the outside tracker that holds the issue and its reference there, as PROJ-12: no
+// closing line of repo closes it, so the pull request names it and the watcher closes it once that merges.
+export function workerBrief({ repo, number, outside, title, labels, base, issue, comments, trusted, template, kept, facts, reviewAfter }: { repo: string; number: number; outside?: { tracker: string; ref: string }; title: string; labels: string[]; base: string; issue: Post; comments: Post[]; trusted: (post: Post) => boolean; template: string; kept?: string | undefined; facts: string; reviewAfter: Risk | null }): { branch: string; text: string } | null {
   if (!trusted(issue)) return null;
-  const branch = kept ?? branchOf(number, title, labels);
+  const branch = kept ?? branchOf(branchStem(outside?.tracker ?? null, number), title, labels);
+  const ref = outside?.ref ?? `${repo}#${number}`;
   const { thread: entries, left } = thread(issue, comments, trusted);
   const quoted = entries.map((e) => [`${e.agent ? 'Agent text' : e.kind === 'body' ? 'Issue body' : 'Comment'}, ${e.author ?? '(deleted)'}, ${e.at}, ${e.url}`, '', ...e.text.split(/\r?\n/).map((l) => (l ? `> ${l}` : '>'))].join('\n'));
   const values: Record<string, string> = {
-    'owner/repo': repo, number: String(number), title, branch, base,
+    issue: ref, title, branch, base,
+    closing: outside ? `that names \`${ref}\` in its title, without a closing line: the watcher closes \`${ref}\` once it merges` : `with the repository provider's closing line for \`${ref}\` (a done check, also in a template)`,
     'sibling issues, earlier attempts, the owner\'s answer; or none': 'none', 'devcontainer.mts': SCRIPT, thread: [...quoted, `Comments left out: ${left}`].join('\n\n'),
     'config facts': facts,
     review: reviewAfter ? ` At the issue's risk class, ${reviewAfter}, skip its review and fix steps (3 and 4, in the critical flow its review and fix rounds) and open the pull request after the gate: the watcher's review follow-up reviews it once its checks are green. A class you find higher runs them.` : '',

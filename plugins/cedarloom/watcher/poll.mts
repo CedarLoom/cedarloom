@@ -7,6 +7,7 @@ import { DEV_CONFIGS } from '../providers/sandbox/container.mts';
 import { ALERT_KINDS, type AlertKind, type CiRun, type ComparedFile, type PullRequest, type RequiredReviewer, type SecurityAlert, type Thread } from '../providers/repository/contract.mts';
 import { isManifest, manifestChanges } from './merge-checks.mjs';
 import { RISKS, type PointStep, type Risk } from '../core/flow.mts';
+import { inActiveHours } from '../core/triggers.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { listRuns, type RunState } from '../core/journal.mts';
 import { freshness, ruleHashOf, standing, type Standing } from '../core/verdict.mts';
@@ -28,13 +29,13 @@ import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } fro
 import { botThreads, closing, FIX_DAYS, fixesAfter, fold, read as readTasks, REVERT_DAYS, reverts, type BotThread, type Event } from './tasks.mts';
 import { acceptedPlans, acceptPlan } from './plan.mts';
 import { brief, isOwnAuthor, movedReviews, reviewAfterOf, reviewBrief, reviewLine, riskClass, sensitiveFiles, BYPASS, conflictedFiles, mergeConflicts, generatedOnly, moreOf, namedHead, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, PAUSED, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, sessionEnd, skipReason, staleSession, startedLine, WORKTREE_MINUTES, wantsReview, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun } from './watch.mts';
-import { ALERTS, branchKey, noTried, noTriesOf, restarted, restartsOf, type Build, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, key, labelsOf, live, log, message, namesOf, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, syncCancelled, task, TASKS, trackerOf, VERSION, writeJobs, writeJson } from './common.mts';
+import { ALERTS, branchKey, homeOf, noTried, noTriesOf, restarted, restartsOf, type Build, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, key, labelsOf, live, log, message, namesOf, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, syncCancelled, task, TASKS, trackerOf, VERSION, writeJobs, writeJson } from './common.mts';
 import { type AnyCandidate } from './colab-routing.mts';
 import { admitted, ended, endWaits, kindOf, markStopped, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
 import { recordRedCi, redCiContext } from './start-points.mts';
-import { chose, defaulted, issueState, isTaken, labelEvents, labelTimes, ownerIssue, prOf, settle, texts } from './ends.mts';
+import { chose, closeOutside, defaulted, issueState, isTaken, labelEvents, labelTimes, ownerIssue, prOf, settle, texts } from './ends.mts';
 import { closeRed, failedLogs, failedRuns, fixRed, headChecks, holdsRed, markRed, newestRuns, own, pollWorkflows, rerunAll, rerunLogs, withLogs } from './red.mts';
-import { factsOf, pollIssues } from './issues.mts';
+import { factsOf, pollIssues, pollShape } from './issues.mts';
 import { pollAnalyze, pollSchedules } from './runs.mts';
 
 export const ALERT_POLL = 10 * 60_000;
@@ -215,7 +216,7 @@ const buildOf = (repo: string, pr: Pr) => (j: Job) => j.repo.toLowerCase() === r
 function mergeGrade(repo: string, pr: Pr, jobs: Job[], self: string, appBot?: string | null): Graded {
   const built = jobs.findLast((j) => buildOf(repo, pr)(j) && j.agent !== undefined);
   const refs = new Map(repositoryOf(repo).closingIssues(repo, pr.number).map((i) => [`${i.repo}#${i.number}`.toLowerCase(), i]));
-  if (built?.issue !== undefined) refs.set(`${repo}#${built.issue}`.toLowerCase(), { repo, number: built.issue });
+  if (built?.issue !== undefined) refs.set(`${homeOf(built)}#${built.issue}`.toLowerCase(), { repo: homeOf(built), number: built.issue });
   return grade({
     body: isOwnAuthor(pr.author?.login, self, appBot) ? repositoryOf(repo).pullRequest(repo, pr.number).body : null,
     issues: [...refs.values()].map((i) => {
@@ -237,7 +238,7 @@ function prRisk(repo: string, pr: Pr, jobs: Job[]): Risk {
   if (builtCritical(jobs, repo, pr)) return 'critical';
   const built = jobs.findLast(buildOf(repo, pr));
   if (built?.role?.risk) return built.role.risk;
-  const named = built?.issue === undefined ? undefined : riskClass(trackerOf(repo).issue(repo, built.issue)?.body ?? null);
+  const named = built?.issue === undefined ? undefined : riskClass(trackerOf(homeOf(built)).issue(homeOf(built), built.issue)?.body ?? null);
   return (named?.toLowerCase() ?? 'critical') as Risk;
 }
 // Whether head, origin's branch as fetched now, descends from one of left and changes no sensitive path since it (sensitiveFiles, by the
@@ -822,8 +823,8 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         const unsigned = () => signs(pr.baseRefName) && unverified(repo, pr.number);
         // Once per job that names an issue, before any merge: a failed check throws and holds the pull request until the next poll. So
         // does a bot's pull request while the App bot login is not read this poll: it may be the App's, which would merge without its
-        // closing reference or lose the check for good.
-        const job = poll.jobs.find((j) => ofRepo(j) && j.pr === pr.number && j.issue !== undefined && !j.closesIssue);
+        // closing reference or lose the check for good. An outside tracker's issue has no closing reference here: its merge closes it (closeOutside).
+        const job = poll.jobs.find((j) => ofRepo(j) && j.pr === pr.number && j.issue !== undefined && j.tracker === undefined && !j.closesIssue);
         if (job?.issue !== undefined) {
           if (appUnread(pr)) throw new NextPoll('closing reference not checked: the GitHub App bot login was not read this poll');
           const added = closeLine(repo, pr.number, job.issue, poll.self ?? '', repoBot);
@@ -835,7 +836,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         // The review gate holds the watcher's own pull requests (reviewGate), read once its checks are green; one handed back at review
         // gets a full review whatever its verdicts say.
         const review = stage === 'review' ? () => ({ standing: { valid: false, failed: false, recheck: null }, fixRounds: cfg.flow.gates[riskOf()].fixRounds }) : ours ? () => reviewGate(repo, clone, pr, cfg, poll, riskOf()) : undefined;
-        d = decide(judged, { threads: openThreads, fixBots: () => fixesBots(cfg.reviewBots.fix, builtCritical(poll.jobs, repo, pr), () => (built?.issue === undefined ? null : trackerOf(repo).issue(repo, built.issue)?.body ?? null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict', followUps: cfg.flow.followUps, redHeads: () => redHeads(pr.headRefName, pr.headRefOid), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
+        d = decide(judged, { threads: openThreads, fixBots: () => fixesBots(cfg.reviewBots.fix, builtCritical(poll.jobs, repo, pr), () => (built?.issue === undefined ? null : trackerOf(homeOf(built)).issue(homeOf(built), built.issue)?.body ?? null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict', followUps: cfg.flow.followUps, redHeads: () => redHeads(pr.headRefName, pr.headRefOid), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
         // Handed back at merge, it gets no follow-up: only the merge checks decide, and one it needs goes to the owner, which ends the stage.
         if (stage === 'merge' && (d.action === 'follow-up' || d.action === 'review')) {
           const why = `handed back at merge, it needs ${d.action === 'review' ? `a review follow-up: ${d.reason}` : `a follow-up for ${d.reasons.join('; ')}`}`;
@@ -1104,13 +1105,23 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     prs: prs.filter((pr) => !mergedNumbers.has(pr.number)),
   });
 
+  // Shape issues with the ready issues' read, while the default trigger shape is on and within its activeHours; before them, so a shape
+  // run whose claim was not labelled still holds its issue from a ready start (takenIn).
+  const shape = cfg.flow.triggers['shape']!;
+  if (issuesDue && shape.enabled && inActiveHours(shape, new Date())) {
+    if (paused) noteHeld(poll, `${repo} shape issues`, `held: ${PAUSED}`);
+    else try { pollShape(repo, clone, base, cfg, writes, poll); } catch (e) { note(poll, `${repo} shape issues`, message(e), 'error'); }
+  }
   // Security alerts and ready issues, every 10 minutes: on the first poll at least that long after the last read; ready issues also on `poll`.
-  // The owner's queued issues on every poll, with readyIssues on or off; the labelled ones when their read is due.
-  const labelled = cfg.readyIssues.enabled && issuesDue;
+  // The owner's queued issues on every poll, with the default trigger ready on or off; the labelled ones when their read is due, while
+  // ready is on and within its activeHours.
+  const ready = cfg.flow.triggers['ready']!;
+  const readyOn = ready.enabled && inActiveHours(ready, new Date());
+  const labelled = readyOn && issuesDue;
   if ((labelled || queued.length) && paused) noteHeld(poll, `${repo} ready issues`, `held: ${PAUSED}`);
   else if (labelled || queued.length) {
     try { pollIssues(repo, clone, base, defaultHead?.oid, prs, cfg, writes, poll, queued, labelled); } catch (e) { note(poll, `${repo} ready issues`, message(e), 'error'); }
-  } else if (configRead && !cfg.readyIssues.enabled) poll.readyWaits.delete(repo.toLowerCase());
+  } else if (configRead && !readyOn) poll.readyWaits.delete(repo.toLowerCase());
   // Accepted plans, with the ready issues' read.
   if (issuesDue && paused) note(poll, `${repo} plans`, `held: ${PAUSED}`);
   else if (issuesDue) try { pollPlans(repo, cfg); } catch (e) { note(poll, `${repo} plans`, message(e), 'error'); }
@@ -1126,11 +1137,11 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   if (cfg.alerts && alertsDue) pollAlerts(repo, clone, base, prs, cfg.models.build, poll, paused);
 }
 // Each open plan of repo with the owner's planAccepted label (plan.mts acceptPlan): its accepted items filed as issues, labelled
-// the ready label where readyIssues is on and the item passes the ready check, else the plan label; then the plan closes. Each is logged.
+// the ready label where the default trigger ready is on and the item passes the ready check, else the plan label; then the plan closes. Each is logged.
 function pollPlans(repo: string, cfg: Config) {
   for (const n of acceptedPlans(repo, budget)) {
     try {
-      const r = acceptPlan({ repo, n, gh: budget, ready: cfg.readyIssues.enabled, trustedAuthors: cfg.trustedAuthors });
+      const r = acceptPlan({ repo, n, gh: budget, ready: cfg.flow.triggers['ready']!.enabled, trustedAuthors: cfg.trustedAuthors });
       if ('refused' in r) { log(`${repo}#${n}: plan not run, told on the plan: ${r.refused}`, 'warn'); continue; }
       log(`${repo}#${n}: plan accepted: ${r.filed.length ? `filed ${r.filed.map((f) => `item ${f.n} as #${f.issue}`).join(', ')}` : 'no item accepted'}${r.dropped.length ? `; dropped ${r.dropped.join(', ')}` : ''}`);
     } catch (e) { log(`${repo}#${n}: plan not run: ${message(e)}`, 'error'); }
@@ -1238,15 +1249,18 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName
       // The task's events first, so its jobs leave jobs.json only once they are written; a failed read or write keeps them for the next poll.
       const same = poll.jobs.filter((j) => ofRepo(j) && j.pr === job.pr);
       if (!same.some((j) => j.closed)) {
-        task(closeTask(repo, job.pr, same.find((j) => j.issue !== undefined)?.issue ?? null));
+        // An outside tracker's issue is no issue of the repository: its task is the pull request's alone.
+        task(closeTask(repo, job.pr, same.find((j) => j.issue !== undefined && j.tracker === undefined)?.issue ?? null));
         for (const j of same) j.closed = true;
       }
       // A worker linked above still holds its branch's slot; a stopped worker frees its slots for the starts later in this poll. A handled
       // job holds none: a running follow-up on the same pull request holds that key.
       const taken = job.handled ? [] : [key(repo, job.pr), ...(linked.has(job) ? [branchKey(repo, job.branch)] : [])].filter((k) => poll.running.has(k));
       if (taken.length) { provider(job.sessionProvider, 'stop', job.job); delete job.paused; endWaits(job, Date.now()); for (const k of taken) poll.running.delete(k); }
-      // A build worker decides its issue here, also after its end was handled: a pull request closed unmerged leaves it unfinished.
-      settle(job, `The pull request #${job.pr} of the CedarLoom worker for this issue ${state === 'MERGED' ? 'merged' : 'closed'} without closing it`);
+      // A build worker decides its issue here, also after its end was handled: a pull request closed unmerged leaves it unfinished, and
+      // one merged closes an outside tracker's issue, which no closing reference of the repository reaches.
+      if (state === 'MERGED' && job.tracker !== undefined) closeOutside(job, repositoryOf(repo).webUrl(repo, { kind: 'pullRequest', number: job.pr }));
+      else settle(job, `The pull request #${job.pr} of the CedarLoom worker for this issue ${state === 'MERGED' ? 'merged' : 'closed'} without closing it`);
       ended(job, job.handled ? null : 'stopped', { status: 'stopped', result: null, reason: `its pull request ${state.toLowerCase()} while it ran` }, true);
       const out = provider(job.sessionProvider, 'cleanup', job.job) as Cleaned;
       if (out.removed) drop(job);

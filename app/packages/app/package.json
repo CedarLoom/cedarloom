@@ -34,7 +34,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "vite build --ssr src/index.ts --outDir dist --emptyOutDir --target esnext && node --eval \"for (const language of ['en', 'de']) fs.cpSync('../core/src/messages/' + language + '.json', 'dist/core-messages.' + language + '.json')\" && node --eval \"for (const file of ['language.js', 'node-range.js']) fs.cpSync('../core/src/' + file, 'dist/' + file)\" && node --eval \"fs.cpSync('../../../brand/fonts/OFL.txt', 'dist/OFL.txt')\" && node scripts/copy-ui.ts",
+    "build": "vite build --ssr src/index.ts --outDir dist --emptyOutDir --target esnext && node --eval \"for (const language of ['en', 'de']) fs.cpSync('../core/src/messages/' + language + '.json', 'dist/core-messages.' + language + '.json')\" && node --eval \"for (const file of ['language.js', 'node-range.js']) fs.cpSync('../core/src/' + file, 'dist/' + file)\" && node --eval \"fs.cpSync(require.resolve('@cedarloom/brand/fonts/OFL.txt', { paths: ['../ui'] }), 'dist/OFL.txt')\" && node scripts/copy-ui.ts",
     "prepack": "pnpm run build && node --eval \"if (!fs.existsSync('dist/ui/index.html')) { console.error('pack: dist/ui/index.html is missing; build @cedarloom/ui first'); process.exit(1); }\"",
     "messages": "node ../core/scripts/compile-messages.ts && biome format --write src/messages",
     "typecheck": "tsc",

@@ -34,11 +34,7 @@
     },
     "trigger": {
       "type": "string",
-      "enum": [
-        "issue.labeled",
-        "pr.merged",
-        "schedule"
-      ]
+      "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$"
     },
     "template": {
       "type": "string"

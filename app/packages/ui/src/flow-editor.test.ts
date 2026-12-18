@@ -7,8 +7,11 @@ import {
   draftFromShown,
   duplicateDraft,
   type FlowShowResult,
+  isRecord,
+  newBranch,
   newDraft,
   parseDefinitionJson,
+  patchItem,
   previewFlow,
   removeStep,
   saveFlow,
@@ -17,6 +20,7 @@ import {
   updateMeta,
   updateStep,
 } from './flow-draft.ts';
+import { record, redo, undo, historyOf } from './flow-history.ts';
 import { FlowInspector } from './flow-inspector.tsx';
 import { FlowPreviewBody } from './flow-preview-modal.tsx';
 import type { paths } from './openapi.d.ts';
@@ -68,12 +72,16 @@ const renderInspector = (shown: FlowShowResult) => {
       createElement(FlowInspector, {
         draft,
         step: draft.template.steps[0],
+        shown,
+        runs: [],
         catalog: CATALOG,
         knownModels: { claude: ['claude-opus-4-6'] },
         hasClone: true,
+        error: undefined,
+        onPick: () => {},
+        onDuplicate: () => {},
         onPatchStep: () => {},
         onSetTransition: () => {},
-        onAddStep: () => {},
         onRemoveStep: () => {},
         onPatchMeta: () => {},
         onScope: () => {},
@@ -128,9 +136,7 @@ const mockFlowClient = (sent: { url: string; expect?: string }[]) =>
 describe('flows inspector', () => {
   it('updates draft steps, skill override, model assignment, transitions, meta, and gates while builtins stay read-only', async () => {
     const builtinHtml = await renderInspector(BUILTIN);
-    expect(builtinHtml).toContain('Built-in templates are read-only');
-    expect(builtinHtml).toContain('Step ID');
-    expect(builtinHtml).toContain('Template ID');
+    expect(builtinHtml).not.toMatch(/<(input|select|textarea)/);
     expect(draftFromShown(BUILTIN).readOnly).toBe(true);
 
     const withUnknownSkill: FlowShowResult = {
@@ -151,7 +157,7 @@ describe('flows inspector', () => {
     };
     const userHtml = await renderInspector(withUnknownSkill);
     expect(userHtml).toContain('custom-unlisted');
-    expect(userHtml).toContain('Add transition');
+    expect(userHtml).toContain('id="flows-step-id"');
   });
 });
 
@@ -189,7 +195,7 @@ describe('flows inspector edits', () => {
     });
 
     t = updateStep(
-      setTransition(setTransition(addStep(t, 'verify'), 'build', 'ok', 'verify'), 'verify', 'ok', 'done'),
+      setTransition(setTransition(addStep(t, 'verify', 'agent'), 'build', 'ok', 'verify'), 'verify', 'ok', 'done'),
       'verify',
       { id: 'check' },
     );
@@ -204,6 +210,60 @@ describe('flows inspector edits', () => {
     expect(parseDefinitionJson('not json').ok).toBe(false);
     expect(parseDefinitionJson(JSON.stringify(t)).ok).toBe(true);
   });
+});
+
+// A branch as id, first step and each step's id, kind, write access and transitions or outcome.
+const records = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter(isRecord) : []);
+const branchShape = (b: Record<string, unknown>): unknown => [
+  b['id'],
+  b['entry'],
+  records(b['steps']).map((st) => [st['id'], st['kind'], st['writeAccess'], st['transitions'] ?? st['outcome']]),
+];
+const RUN_THEN_DONE = [
+  ['run', 'agent', 'read-only', { ok: 'done' }],
+  ['done', 'terminal', 'read-only', 'done'],
+];
+
+it('flows kinds: a parallel, fanOut or merge step starts with the fields the format needs, and the panel offers its sources', async () => {
+  const base = draftFromShown(USER_SHOWN).template;
+  const t = addStep(addStep(addStep(base, 'fan', 'fanOut'), 'both', 'parallel'), 'pick', 'merge');
+  const [fan, both, pick] = t.steps.slice(-3);
+  expect(fan).toEqual({ id: 'fan', kind: 'fanOut', writeAccess: 'read-only', targets: [{}, {}], transitions: {} });
+  expect(pick).toEqual({ id: 'pick', kind: 'merge', writeAccess: 'read-only', strategy: 'pick', transitions: {} });
+  expect(both?.['writeAccess']).toBe('read-only');
+  expect(records(both?.['branches']).map(branchShape)).toEqual([
+    ['branch-1', 'run', RUN_THEN_DONE],
+    ['branch-2', 'run', RUN_THEN_DONE],
+  ]);
+  expect(branchShape(newBranch([{ id: 'branch-1' }, { id: 'branch-3' }]))).toEqual(['branch-2', 'run', RUN_THEN_DONE]);
+  expect(patchItem([{ agent: 'claude', model: 'opus' }, {}], 0, { agent: 'codex', model: '' })).toEqual([
+    { agent: 'codex' },
+    {},
+  ]);
+  const merge = t.steps.at(-1);
+  if (merge === undefined) throw new Error('no merge step');
+  const html = await renderInspector({ ...USER_SHOWN, template: { ...t, steps: [merge, ...t.steps] } });
+  expect(html).toContain('<option value="fan">');
+  const merged = updateStep(t, 'pick', { from: 'fan' });
+  expect(removeStep(merged, 'fan').steps.at(-1)).toEqual({
+    id: 'pick',
+    kind: 'merge',
+    writeAccess: 'read-only',
+    strategy: 'pick',
+    transitions: {},
+  });
+});
+
+it('flows history: undo and redo step through every recorded change, and a new change drops what was undone', () => {
+  let history = record(record(historyOf('a'), 'b'), 'c');
+  history = undo(undo(history));
+  expect(history.present).toBe('a');
+  expect(undo(history)).toBe(history);
+  history = redo(history);
+  expect(history.present).toBe('b');
+  history = record(history, 'd');
+  expect([history.past, history.present, history.future]).toEqual([['a', 'b'], 'd', []]);
+  expect(redo(history)).toBe(history);
 });
 
 describe('flows duplicate', () => {

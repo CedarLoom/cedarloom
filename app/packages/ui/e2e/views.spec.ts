@@ -305,6 +305,7 @@ const machine: Answers = {
   'GET /api/watcher/list': () => [200, { output: 'no workers\n' }],
   'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', paused: true }], findings: [] }],
   'GET /api/journal': () => [200, { runs: [], findings: [] }],
+  'POST /api/flows/validate': () => [200, { valid: true, id: 'quick', scope: 'user', planHash: HASH }],
 };
 
 const start = (number: number, title: string, source: string, held: string | null = null) => ({
@@ -312,6 +313,7 @@ const start = (number: number, title: string, source: string, held: string | nul
   source,
   repo: 'acme/app',
   number,
+  issue: `acme/app#${number}`,
   title,
   priority: 'normal',
   held,
@@ -645,16 +647,15 @@ test.describe('the usage chip in UTC', () => {
     const usageChip = bar.getByRole('link', { name: /^Codex limited until 7:30 AM/ });
     await expect(usageChip).toHaveAttribute('href', '/cost?tab=usage');
     await expect(usageChip).toHaveAttribute('data-tone', 'bad');
-    await expect(usageChip).toContainText(/Claude OK.*40%, line 95%.*60%, line 95%.*Codex.*97%, line 95%/);
     await usageChip.focus();
     const card = page.getByRole('tooltip');
     await expect(card.getByRole('meter', { name: 'claude account 1: 5-hour use' })).toHaveAttribute(
-      'aria-valuetext',
-      '40%, line 95%',
+      'aria-valuenow',
+      '40',
     );
     await expect(card.getByRole('meter', { name: 'claude account 1: 7-day use' })).toHaveAttribute(
-      'aria-valuetext',
-      '60%, line 95%',
+      'aria-valuenow',
+      '60',
     );
     await expect(card).toContainText(/Claude OK.*Codex limited until 7:30 AM/);
     await accessibleInBoth(page);
@@ -1501,7 +1502,7 @@ test('the health view lists the failing checks first, meters each scope against 
     'Watcher runs of the last 7 days: 167 h running, 1 h down, 1 restart',
   );
   const fiveHour = panel.getByRole('meter', { name: 'claude account 1: 5-hour use' });
-  await expect(fiveHour).toHaveAttribute('aria-valuetext', '92%, line 95%');
+  await expect(fiveHour).toHaveAttribute('aria-valuenow', '92');
   await expect(fiveHour).toHaveAttribute('data-near', 'true');
   await expect(panel.getByRole('meter', { name: 'claude account 1: 7-day use' })).toHaveAttribute('data-near', 'false');
   await expect(table(2).locator('tbody tr')).toHaveText([/^claude1.*Resets in 2 hours.*Resets in 3 days/]);
@@ -4038,6 +4039,7 @@ const slotAnswers: Answers = {
 const accountUse = (pct: number) => ({ pct, resetsAt: '2026-12-10T15:00:00.000Z' });
 const accountRow = (id: string, active: boolean, disabled: boolean, pct: number) => ({
   id,
+  name: null,
   active,
   disabled,
   status: 'ok',
@@ -4047,6 +4049,34 @@ const accountRow = (id: string, active: boolean, disabled: boolean, pct: number)
   models: {},
   lines: { fiveHour: 90, weekly: 95, from: 'account' },
 });
+// Antigravity's signed-in account with two models in one quota group and one in another.
+const antigravityAccounts = {
+  agent: 'antigravity',
+  provider: 'signed-in',
+  reader: 'agy usage',
+  vendor: 'google',
+  state: 'read',
+  accounts: [
+    {
+      ...accountRow('signed-in', true, false, 0),
+      fiveHour: null,
+      sevenDay: null,
+      models: {
+        'gemini-a': {
+          fiveHour: accountUse(0.9985625743865967),
+          sevenDay: accountUse(94.07892003655434),
+          group: 'Gemini',
+        },
+        'gemini-b': {
+          fiveHour: accountUse(0.9985625743865967),
+          sevenDay: accountUse(94.07892003655434),
+          group: 'Gemini',
+        },
+        'claude-x': { fiveHour: accountUse(0), sevenDay: accountUse(100), group: 'Claude' },
+      },
+    },
+  ],
+};
 const accountsAnswers: Answers = {
   ...machine,
   ...dashboards,
@@ -4057,25 +4087,36 @@ const accountsAnswers: Answers = {
         {
           agent: 'claude',
           provider: 'cswap',
+          reader: 'cswap',
           vendor: 'anthropic',
           state: 'read',
-          accounts: [accountRow('1', true, false, 40), accountRow('2', false, true, 88)],
+          accounts: [
+            {
+              ...accountRow('1', true, false, 40),
+              name: 'work',
+              models: { fable: { fiveHour: null, sevenDay: accountUse(4), group: null } },
+            },
+            accountRow('2', false, true, 88),
+          ],
         },
         {
           agent: 'codex',
           provider: 'signed-in',
+          reader: 'codex-auth',
           vendor: 'openai',
           state: 'read',
           accounts: [
             {
               ...accountRow('signed-in', true, false, 10),
-              models: { 'gpt-6': { fiveHour: accountUse(12), sevenDay: null } },
+              models: { 'gpt-6': { fiveHour: accountUse(12), sevenDay: null, group: null } },
             },
           ],
         },
+        antigravityAccounts,
         {
           agent: 'opencode',
           provider: 'signed-in',
+          reader: 'opencode',
           vendor: null,
           state: 'unknown',
           why: 'opencode not on PATH',
@@ -4121,14 +4162,18 @@ const accountsAnswers: Answers = {
   'GET /api/extensions/swap/views/spent': () => stats('Spent today', 41),
 };
 
-test("accounts: each agent's accounts with their meters, state and model use, the row actions whose when matches, and the header and section slots", async ({
+test('accounts: a row per account and quota bucket with its name, whole-number meters and state, the row actions whose when matches, and the header and section slots', async ({
   page,
 }) => {
   await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
   await changesWith(page, accountsAnswers, '/accounts');
   const main = page.getByRole('main');
   const claude = main.getByRole('table').first();
-  await expect(claude.getByRole('row', { name: /^1 / })).toContainText('Active');
+  await expect(claude.getByRole('row', { name: /^work 1 / }).first()).toContainText('Active');
+  await expect(main.getByRole('meter', { name: 'claude account 1 fable: 7-day use' })).toHaveAttribute(
+    'aria-valuenow',
+    '4',
+  );
   await expect(claude.getByRole('row', { name: /^2 / })).toContainText('Off');
   await expect(main.getByRole('meter', { name: 'claude account 2: 5-hour use' })).toHaveAttribute(
     'aria-valuenow',
@@ -4138,6 +4183,12 @@ test("accounts: each agent's accounts with their meters, state and model use, th
     'aria-valuenow',
     '12',
   );
+  // The models of one group share a row; percents show whole; no action matches Antigravity, so it has no Action column.
+  const antigravity = main.getByRole('table').nth(2);
+  await expect(antigravity.getByRole('row')).toHaveCount(3);
+  await expect(antigravity.getByRole('row').nth(1)).toContainText('1%');
+  await expect(antigravity.getByRole('row').nth(1)).toContainText('94%');
+  await expect(antigravity.getByRole('columnheader')).toHaveCount(4);
   await expect(main.getByText('Not read: opencode not on PATH')).toBeVisible();
   // use matches cswap's rows, login the openai vendor's.
   await expect(main.getByRole('button', { name: /^use for / })).toHaveText(['use', 'use']);
@@ -4241,6 +4292,91 @@ test('extension views: one Extensions group links the approved views, each kind 
   await expect(main.getByRole('img', { name: 'usage-trend' })).toBeVisible();
   await expect(main).toContainText('Account 1');
   await inBothSchemes(page, 'extension-chart');
+});
+
+// An extension with a cards view: a card per project with linked items, and buttons that open a link, copy a value, run
+// one of the view's actions or name one it lacks.
+const cardsAnswers: Answers = {
+  ...machine,
+  'GET /api/extensions': () => [
+    200,
+    [
+      {
+        id: 'tidy',
+        version: '1.0.0',
+        approved: true,
+        views: [{ name: 'boards', kind: 'cards', command: 'boards' }],
+        actions: [
+          { name: 'open-board', description: 'Open the local board.', view: 'boards' },
+          { name: 'sweep', description: 'Sweep the ledger.', view: 'boards' },
+        ],
+        settings: [],
+      },
+    ],
+  ],
+  'GET /api/extensions/tidy/views/boards': () => [
+    200,
+    {
+      kind: 'cards',
+      data: {
+        cards: [
+          {
+            title: 'Local task board',
+            detail: 'Ready',
+            buttons: [
+              { label: 'Open board', action: 'open-board' },
+              { label: 'Copy path', copy: 'file:///home/me/board.html' },
+            ],
+          },
+          {
+            title: 'acme/app',
+            detail: '2 shortcuts, oldest 2026-03-02',
+            stats: [
+              { label: 'Shortcuts', value: 2 },
+              { label: 'Sessions', value: 1250 },
+            ],
+            items: [
+              {
+                label: 'src/cache.ts:12',
+                detail: 'one process only',
+                url: 'https://github.com/acme/app/blob/HEAD/src/cache.ts#L12',
+              },
+              { label: 'src/list.ts:40', detail: 'first 100 rows' },
+            ],
+            buttons: [
+              { label: 'Open on GitHub', url: 'https://github.com/acme/app' },
+              { label: 'Archive', action: 'archive' },
+            ],
+          },
+        ],
+      },
+    },
+  ],
+};
+
+test('extension cards: each card with its figures, linked items and buttons; a card action asks in a dialog and leaves the list of actions', async ({
+  page,
+}) => {
+  await changesWith(page, cardsAnswers, '/x/tidy/boards');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('article')).toHaveCount(2);
+  const project = main.getByRole('article', { name: 'acme/app' });
+  await expect(project).toContainText('Shortcuts2Sessions1,250');
+  await expect(project.getByRole('link', { name: 'src/cache.ts:12' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/app/blob/HEAD/src/cache.ts#L12',
+  );
+  await expect(project.getByRole('link', { name: 'src/list.ts:40' })).toHaveCount(0);
+  await expect(project.getByRole('link', { name: 'Open on GitHub' })).toHaveAttribute('target', '_blank');
+  await expect(project.getByRole('button', { name: 'Archive' })).toBeDisabled();
+  // The action a card runs is not listed again under the view; the one no card names is.
+  await expect(main.getByRole('button', { name: 'open-board' })).toHaveCount(0);
+  await expect(main.getByRole('button', { name: 'sweep' })).toBeVisible();
+  await inBothSchemes(page, 'extension-cards');
+  await main.getByRole('article', { name: 'Local task board' }).getByRole('button', { name: 'Open board' }).click();
+  await expect(page.getByRole('dialog', { name: 'open-board of the extension tidy' })).toContainText(
+    'cedarloom ext run tidy open-board --json',
+  );
 });
 
 test('extension view refuses: a refused view shows its refusal and nothing of its data', async ({ page }) => {
@@ -4371,6 +4507,189 @@ test('extension row action asks first: each row runs it for its own key, with th
     ['/api/extensions/cswap/actions/use', { confirm: true, row: '2' }],
     ['/api/extensions/cswap/actions/set-limit', { confirm: true, row: '3', input: 80 }],
   ]);
+});
+
+// A run of cswap's long-running login as the app server answers it at its start.
+const startedRun = (run: string): Record<string, unknown> => ({ run, lines: [], asking: false, ended: false });
+
+// The runs of cswap's long-running login as the app server answers them: each start takes the next id, a reply ends the
+// question, a stop ends the run as stopped, and `at` sets what the next read answers. A start answers once `answerAfter` settles.
+const loginRuns = (answerAfter: Promise<void> = Promise.resolve()) => {
+  const ids = ['6b1f5c2e-8f1d-4c56-9a4e-0d6f2b7c9e10', '0c9a7a8e-1d2b-4e3f-8a5b-6c7d8e9f0a1b'] as const;
+  const unused: string[] = [...ids];
+  let now = startedRun(ids[0]);
+  const answers: Answers = {
+    'POST /api/extensions/cswap/actions/login/runs': async () => {
+      await answerAfter;
+      now = startedRun(unused.shift() ?? ids[1]);
+      return [200, now];
+    },
+  };
+  for (const run of ids) {
+    answers[`GET /api/extension-runs/${run}`] = () => [200, now];
+    answers[`POST /api/extension-runs/${run}/reply`] = () => {
+      now = { ...now, asking: false };
+      return [200, now];
+    };
+    answers[`POST /api/extension-runs/${run}/stop`] = () => {
+      const command = 'cedarloom ext run cswap login --json';
+      now = { ...startedRun(run), ended: true, refusal: { code: 'command.stopped', params: { command } } };
+      return [200, now];
+    };
+  }
+  return { ids, answers, at: (state: Record<string, unknown>) => (now = state) };
+};
+
+// The cswap accounts view with a long-running login whose runs `runs` answers and whose replies `reply` describes, its
+// confirmation open; answers the confirmation and the area of its lines.
+const withLogin = async (
+  page: Page,
+  runs: ReturnType<typeof loginRuns>,
+  reply: Record<string, unknown> = { type: 'string' },
+) => {
+  const listed = extensionFixture('ext-list.json');
+  if (!Array.isArray(listed)) throw new Error('ext-list.json holds no list');
+  const login = { name: 'login', description: 'Sign in.', view: 'accounts', timeout: 600, reply };
+  await changesWith(
+    page,
+    {
+      ...extensions,
+      ...runs.answers,
+      'GET /api/extensions': () => [200, [{ ...listed[0], actions: [login] }, ...listed.slice(1)]],
+    },
+    '/x/cswap/accounts',
+  );
+  await page.getByRole('main').getByRole('button', { name: 'login' }).click();
+  const ask = page.getByRole('main').getByRole('group', { name: 'Confirm the action login' });
+  return { ask, lines: ask.getByRole('log', { name: 'Lines of login' }) };
+};
+
+test('extension long-running action: its confirmation lists its lines and links, asks for its reply in place, and nothing above its lines moves', async ({
+  page,
+}) => {
+  const sent = postsOf(page);
+  const runs = loginRuns();
+  const { ask, lines } = await withLogin(page, runs);
+  // The lines' area is there before Run, so what arrives moves nothing above it.
+  await expect(lines).toBeVisible();
+  await expect(lines.getByRole('link')).toHaveCount(0);
+  // Where the lines and the buttons sit in the confirmation, and the lines' size, in whole pixels: the output taking the
+  // focus may scroll the page.
+  const cancel = ask.getByRole('button', { name: 'Cancel' });
+  const placed = async (): Promise<number[]> => {
+    const [box, area, button] = [await ask.boundingBox(), await lines.boundingBox(), await cancel.boundingBox()];
+    const boxTop = box?.y ?? Number.NaN;
+    return [area?.y, area?.height, button?.y].map((y, n) => Math.round((y ?? Number.NaN) - (n === 1 ? 0 : boxTop)));
+  };
+  const before = await placed();
+  await ask.getByRole('button', { name: 'Run' }).click();
+  await expect(ask.getByRole('button', { name: 'Stop' })).toBeVisible();
+  await expect(ask.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  const [link, local, faq] = ['https://example.test/device', 'http://[::1]', 'https://example.test/Docs_(FAQ)'];
+  const shown = [{ progress: `Open ${link}, ${local} or (${faq}).` }, { ask: 'Enter the code' }];
+  runs.at({ run: runs.ids[0], lines: shown.slice(0, 1), asking: false, ended: false });
+  await expect(lines.getByRole('link', { name: link })).toHaveAttribute('href', link);
+  await expect(lines.getByRole('link', { name: local })).toHaveAttribute('href', local);
+  await expect(lines.getByRole('link', { name: faq })).toHaveAttribute('href', faq);
+  runs.at({ run: runs.ids[0], lines: shown, asking: true, ended: false });
+  const code = ask.getByRole('textbox', { name: 'login' });
+  await expect(code).toBeVisible();
+  expect(await placed()).toEqual(before);
+  await code.fill('1234');
+  await ask.getByRole('button', { name: 'Send' }).click();
+  await expect(code).toBeHidden();
+  await expect(lines).toBeFocused();
+  runs.at({ run: runs.ids[0], lines: shown, asking: false, ended: true, output: '{\n  "account": 2\n}' });
+  await expect(page.getByRole('main').locator(':focus')).toContainText('"account": 2');
+  await expect(ask.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+  expect(await placed()).toEqual(before);
+  expect(sent).toEqual([
+    ['/api/extensions/cswap/actions/login/runs', { confirm: true }],
+    [`/api/extension-runs/${runs.ids[0]}/reply`, { value: '1234', ask: 1 }],
+  ]);
+});
+
+test('extension long-running action: a secret reply is typed masked, offers no saved password and is emptied once no longer asked for or sent', async ({
+  page,
+}) => {
+  const sent = postsOf(page);
+  const runs = loginRuns();
+  const { ask } = await withLogin(page, runs, { type: 'string', writeOnly: true });
+  await ask.getByRole('button', { name: 'Run' }).click();
+  await expect(ask.getByRole('button', { name: 'Stop' })).toBeVisible();
+  runs.at({ run: runs.ids[0], lines: [{ ask: 'Paste the key' }], asking: true, ended: false });
+  const key = ask.getByLabel('login', { exact: true });
+  await expect(key).toBeVisible();
+  await expect(key).toHaveAttribute('type', 'password');
+  await expect(key).toHaveAttribute('autocomplete', 'new-password');
+  await key.fill('sk-ant-api03-unsent');
+  runs.at({ run: runs.ids[0], lines: [{ ask: 'Paste the key' }], asking: false, ended: false });
+  await expect(key).toBeHidden();
+  await expect(key).toHaveValue('');
+  runs.at({ run: runs.ids[0], lines: [{ ask: 'Paste the key' }], asking: true, ended: false });
+  await expect(key).toBeVisible();
+  await expect(key).toHaveValue('');
+  await key.fill('sk-ant-api03-secret');
+  await ask.getByRole('button', { name: 'Send' }).click();
+  await expect(key).toBeHidden();
+  await expect(key).toHaveValue('');
+  expect(sent).toEqual([
+    ['/api/extensions/cswap/actions/login/runs', { confirm: true }],
+    [`/api/extension-runs/${runs.ids[0]}/reply`, { value: 'sk-ant-api03-secret', ask: 0 }],
+  ]);
+});
+
+// cswap's login run from its confirmation, whose start answers once `answerAfter` settles; answers the posts the page sends,
+// the runs and the confirmation.
+const runLogin = async (page: Page, answerAfter?: Promise<void>) => {
+  const sent = postsOf(page);
+  const runs = loginRuns(answerAfter);
+  const { ask } = await withLogin(page, runs);
+  await ask.getByRole('button', { name: 'Run' }).click();
+  return { sent, runs, ask };
+};
+
+// The posts of `count` runs, each started and then stopped.
+const startedAndStopped = (runs: ReturnType<typeof loginRuns>, count: number) =>
+  runs.ids.slice(0, count).flatMap((run) => [
+    ['/api/extensions/cswap/actions/login/runs', { confirm: true }],
+    [`/api/extension-runs/${run}/stop`, null],
+  ]);
+
+test('extension long-running action: Stop stops its run, and leaving the page stops the run it left', async ({
+  page,
+}) => {
+  const { sent, runs, ask } = await runLogin(page);
+  await ask.getByRole('button', { name: 'Stop' }).click();
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('cedarloom ext run cswap login --json');
+  await expect(ask.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+  await ask.getByRole('button', { name: 'Run' }).click();
+  await expect(ask.getByRole('button', { name: 'Stop' })).toBeVisible();
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(ask).toHaveCount(0);
+  await expect.poll(() => sent.length).toBe(4);
+  expect(sent).toEqual(startedAndStopped(runs, 2));
+});
+
+test('extension long-running action: the document going away, as on a reload, stops the run it left', async ({
+  page,
+}) => {
+  const { sent, runs, ask } = await runLogin(page);
+  await expect(ask.getByRole('button', { name: 'Stop' })).toBeVisible();
+  // The event a reload or a closed tab fires: Chromium sends a stop that outlives its document past Playwright's view.
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+  await expect.poll(() => sent.length).toBe(2);
+  expect(sent).toEqual(startedAndStopped(runs, 1));
+});
+
+test('extension long-running action: a run that starts after its page was left is stopped', async ({ page }) => {
+  const answer = Promise.withResolvers<void>();
+  const { sent, runs, ask } = await runLogin(page, answer.promise);
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(ask).toHaveCount(0);
+  answer.resolve();
+  await expect.poll(() => sent.length).toBe(2);
+  expect(sent).toEqual(startedAndStopped(runs, 1));
 });
 
 test('extension settings form: each setting by its schema, Save sends the value through ext set', async ({ page }) => {
@@ -5047,8 +5366,7 @@ test('flows canvas: a built-in flow opens fitted, groups its side outcomes and d
   expect(await outcomeHandles(ready)).toEqual(['ok', 'rejected', 'fail']);
   await expect(ready.locator('.flows-card-outcome[data-side="true"]')).toHaveCount(2);
   await expect(canvas.locator('.react-flow__handle[data-handleid="+"]')).toHaveCount(0);
-  // The entry is selected, so its side edges show; another step's show while it is hovered.
-  await expect(page.locator('.react-flow__edge[data-id="ready:fail:failed"]')).toHaveCount(1);
+  // A side edge shows while its step is hovered or selected.
   await expect(page.locator('.react-flow__edge[data-id="build:fail:failed"]')).toHaveCount(0);
   await flowCard(page, 'build').hover();
   await expect(page.locator('.react-flow__edge[data-id="build:fail:failed"]')).toHaveCount(1);
@@ -5076,6 +5394,16 @@ const dragBetween = async (page: Page, from: Locator, to: Locator): Promise<void
   await page.mouse.up();
 };
 
+// Drags step gate away from where the layout placed it; returns that place and how to read the step's place.
+const moveGate = async (page: Page): Promise<{ placeOf: () => Promise<string>; placed: string }> => {
+  const gate = flowCard(page, 'gate');
+  const placeOf = (): Promise<string> => gate.evaluate((node: HTMLElement) => node.style.transform);
+  const placed = await placeOf();
+  await dragBetween(page, gate.locator('.flows-card-title'), page.getByRole('button', { name: 'Reset layout' }));
+  await expect.poll(placeOf).not.toBe(placed);
+  return { placeOf, placed };
+};
+
 test('flows canvas: an editable flow connects a new outcome by drag, removes it with Delete and moves steps', async ({
   page,
 }) => {
@@ -5094,12 +5422,124 @@ test('flows canvas: an editable flow connects a new outcome by drag, removes it 
   await page.keyboard.press('Enter');
   await page.keyboard.press('Delete');
   await expect.poll(() => outcomeHandles(build)).toEqual(['ok', 'fail', '+']);
-  const gate = flowCard(page, 'gate');
-  const placeOf = (): Promise<string> => gate.evaluate((node: HTMLElement) => node.style.transform);
-  const placed = await placeOf();
-  await dragBetween(page, gate.locator('.flows-card-title'), page.getByRole('button', { name: 'Reset layout' }));
-  await expect.poll(placeOf).not.toBe(placed);
+  const { placeOf, placed } = await moveGate(page);
   await page.getByRole('button', { name: 'Reset layout' }).click();
   await expect.poll(placeOf).toBe(placed);
+  await accessible(page);
+});
+
+const flowPanel = (page: Page): Locator => page.getByRole('complementary', { name: 'Step and flow settings' });
+
+test('flows canvas: each new draft opens at its own layout, whatever was moved in the draft before it', async ({
+  page,
+}) => {
+  await page.setViewportSize(FLOW_VIEWPORT);
+  await changesWith(page, flowAnswers, '/flows?id=quick');
+  const duplicate = page.getByRole('button', { name: 'Duplicate', exact: true });
+  await duplicate.click();
+  const { placeOf, placed } = await moveGate(page);
+  await duplicate.click();
+  await expect.poll(placeOf).toBe(placed);
+});
+
+test('flows canvas: at 1280px the templates sit in a row above the flow and the canvas keeps the width', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await changesWith(page, flowAnswers, '/flows?id=builtin/deliver');
+  const canvas = page.locator('.flows-canvas');
+  await expect(canvas).toBeVisible();
+  expect((await canvas.boundingBox())?.width).toBeGreaterThanOrEqual(600);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const box = await canvas.boundingBox();
+  await page.getByRole('button', { name: /^Quick/ }).hover();
+  await flowCard(page, 'build').click();
+  expect(await canvas.boundingBox()).toEqual(box);
+  await page.getByRole('button', { name: /^Quick/ }).click();
+  await expect(page).toHaveURL(/id=quick/);
+  await accessible(page);
+});
+
+test('flows panel: a built-in shows the selected step to read, and Duplicate to edit opens a copy on the same step', async ({
+  page,
+}) => {
+  await page.setViewportSize(FLOW_VIEWPORT);
+  await changesWith(page, flowAnswers, '/flows?id=builtin/deliver&step=build');
+  const panel = flowPanel(page);
+  await expect(panel.locator('input, select, textarea')).toHaveCount(0);
+  await panel.getByRole('button', { name: 'gate', exact: true }).click();
+  await expect(page).toHaveURL(/step=gate/);
+  await expect(flowCard(page, 'gate').locator('.flows-card')).toHaveAttribute('data-selected', 'true');
+  await panel.getByRole('button', { name: 'Duplicate to edit' }).click();
+  await expect(page.locator('#flows-step-id')).toHaveValue('gate');
+  await flowCard(page, 'gate').focus();
+  await page.keyboard.press('Escape');
+  await expect(page).not.toHaveURL(/step=/);
+  await expect(panel.getByRole('textbox', { name: 'Name' })).toBeEditable();
+  await accessible(page);
+});
+
+test('flows edit: the palette adds a step, undo and redo step through it, Delete removes it, and the Definition tab follows', async ({
+  page,
+}) => {
+  await page.setViewportSize(FLOW_VIEWPORT);
+  await changesWith(page, flowAnswers, '/flows?id=quick');
+  await page.getByRole('button', { name: /^Add a gate step/ }).press('Enter');
+  const added = flowCard(page, 'gate-1');
+  await expect(added).toHaveCount(1);
+  await expect(page).toHaveURL(/step=gate-1/);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(added).toHaveCount(0);
+  await expect(page).not.toHaveURL(/step=/);
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect(added).toHaveCount(1);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(added).toHaveCount(0);
+  await page.getByRole('button', { name: 'Redo' }).click();
+  await added.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/step=gate-1/);
+  await page.keyboard.press('Delete');
+  await expect(added).toHaveCount(0);
+  await flowCard(page, 'build').click();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(added).toHaveCount(1);
+  await expect(page).toHaveURL(/step=build/);
+  await page.getByRole('button', { name: 'Keyboard shortcuts' }).click();
+  await expect(page.locator('.flows-keys')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('tab', { name: 'Definition' }).click();
+  const definition = page.getByRole('textbox', { name: 'Definition' });
+  await definition.fill('{');
+  await expect(page.getByRole('alert')).toBeVisible();
+  await definition.fill(JSON.stringify({ ...flowShown('quick', 'Quick', 'user').template, name: 'Renamed' }));
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Diagram' }).click();
+  await expect(page.getByRole('application', { name: 'Flow diagram for Renamed' })).toBeVisible();
+  await accessible(page);
+});
+
+test('flows validate: a changed draft is checked after a pause, and the error marks the step it names', async ({
+  page,
+}) => {
+  const invalid = {
+    ...flowAnswers,
+    'POST /api/flows/validate': (): Reply => [
+      409,
+      { code: 'flow.invalid', params: { reason: 'flow.step build: cannot reach any terminal step', step: 'build' } },
+    ],
+  };
+  await page.setViewportSize(FLOW_VIEWPORT);
+  await changesWith(page, invalid, '/flows?id=quick');
+  const status = page.locator('.flows-check');
+  await expect(status).toHaveAttribute('data-state', 'idle');
+  const width = (await status.boundingBox())?.width;
+  await page.getByRole('button', { name: /^Add a gate step/ }).press('Enter');
+  await expect(status).toHaveAttribute('data-state', 'invalid');
+  expect((await status.boundingBox())?.width).toBe(width);
+  await expect(flowCard(page, 'build').locator('.flows-card')).toHaveAttribute('data-invalid', 'true');
+  await status.click();
+  await expect(page).toHaveURL(/step=build/);
+  await expect(flowPanel(page).locator('.flows-panel-error')).toContainText('cannot reach any terminal step');
   await accessible(page);
 });

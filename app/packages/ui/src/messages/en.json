@@ -1,7 +1,28 @@
 {
   "messages": {
+    "ui.accounts.group": [["name"], " (", ["count"], ")"],
+    "ui.accounts.lines": [
+      [
+        "from",
+        "select",
+        {
+          "account": ["cswap sets each account's lines."],
+          "user": ["The lines come from usage.lines in your user config."],
+          "other": ["Default lines: usage.lines in your user config changes them."]
+        }
+      ]
+    ],
     "ui.accounts.none": ["No accounts."],
-    "ui.accounts.provider": ["Accounts provider: ", ["provider"]],
+    "ui.accounts.source": [
+      [
+        "reader",
+        "select",
+        {
+          "opencode": ["OpenCode's API keys have no usage windows to read."],
+          "other": ["From the ", ["reader"], " command on this machine."]
+        }
+      ]
+    ],
     "ui.accounts.state": [["state", "select", { "active": ["Active"], "off": ["Off"], "other": ["Ready"] }]],
     "ui.accounts.unknown": ["Not read: ", ["why"]],
     "ui.again": ["Try again"],
@@ -811,15 +832,21 @@
     "ui.extension.dialog": [["action"], " of the extension ", ["id"]],
     "ui.extension.empty": ["This view holds nothing yet."],
     "ui.extension.from": ["From the extension ", ["id"], ", drawn by the app from the data it printed."],
+    "ui.extension.no-action": [["action"], ": the view declares no such action"],
     "ui.extension.no-settings": ["No installed extension has settings."],
+    "ui.extension.reply": ["Your answer to the last question in the lines above."],
     "ui.extension.row-action": [["action"], " for ", ["row"]],
     "ui.extension.run": ["Run"],
+    "ui.extension.run-lines": ["Lines of ", ["action"]],
+    "ui.extension.run-waiting": ["Its progress shows here while it runs."],
     "ui.extension.saved": ["Saved ", ["setting"], "."],
+    "ui.extension.send": ["Send"],
     "ui.extension.settings": [
       "Each installed extension's settings, checked against the schema the extension declares and saved with cedarloom ext set. Saving runs no extension code."
     ],
     "ui.extension.settings-of": [["id"], " settings"],
     "ui.extension.stat-failed": [["view"], " not read"],
+    "ui.extension.stop": ["Stop"],
     "ui.extension.toolbar": ["Extension controls"],
     "ui.extension.unapproved": ["Not approved"],
     "ui.extension.yes-no": [["value", "select", { "true": ["Yes"], "other": ["No"] }]],
@@ -1079,17 +1106,36 @@
     "ui.flows.canvas.lane-group": [["id"], " parallel lanes"],
     "ui.flows.canvas.minimap": ["Minimap of the flow"],
     "ui.flows.canvas.pick-outcome": ["Outcome from ", ["from"], " to ", ["to"]],
+    "ui.flows.canvas.redo": ["Redo"],
     "ui.flows.canvas.reset-layout": ["Reset layout"],
     "ui.flows.canvas.side-outcome": [["outcome"], " → ", ["target"]],
+    "ui.flows.canvas.undo": ["Undo"],
     "ui.flows.canvas.zoom-in": ["Zoom in"],
     "ui.flows.canvas.zoom-out": ["Zoom out"],
+    "ui.flows.check.checking": ["Checking…"],
+    "ui.flows.check.idle": ["Unchanged"],
+    "ui.flows.check.invalid": [["count", "plural", { "one": ["#", " error"], "other": ["#", " errors"] }]],
+    "ui.flows.check.valid": ["Valid"],
     "ui.flows.checks-count": [["count", "plural", { "one": ["#", " check"], "other": ["#", " checks"] }]],
     "ui.flows.checks-label": ["Extension checks"],
     "ui.flows.diagram-label": ["Flow diagram for ", ["name"]],
-    "ui.flows.edit.add-step": ["Add step"],
+    "ui.flows.edit.add-branch": ["Add branch"],
+    "ui.flows.edit.add-target": ["Add target"],
     "ui.flows.edit.add-transition": ["Add transition"],
     "ui.flows.edit.added": ["Added"],
     "ui.flows.edit.agent": ["Agent"],
+    "ui.flows.edit.branch": ["Branch ", ["n"]],
+    "ui.flows.edit.branch-entry": ["First step"],
+    "ui.flows.edit.branch-id": ["Branch ID"],
+    "ui.flows.edit.branch-id-invalid": ["Branch ID must be non-empty and unique among the branches."],
+    "ui.flows.edit.branch-steps": [
+      [
+        "count",
+        "plural",
+        { "one": ["#", " step, edited in the Definition tab"], "other": ["#", " steps, edited in the Definition tab"] }
+      ]
+    ],
+    "ui.flows.edit.branches": ["Branches"],
     "ui.flows.edit.changed": ["Changed"],
     "ui.flows.edit.copy-name": [["name"], " (copy)"],
     "ui.flows.edit.custom-name": ["Custom flow"],
@@ -1097,12 +1143,14 @@
     "ui.flows.edit.duplicate": ["Duplicate"],
     "ui.flows.edit.effort": ["Effort"],
     "ui.flows.edit.entry": ["Entry step"],
+    "ui.flows.edit.fan-target": ["Target ", ["n"]],
     "ui.flows.edit.gate-fix": [["risk"], " fix rounds"],
     "ui.flows.edit.gate-kind": ["Gate kind"],
     "ui.flows.edit.gate-review": [["risk"], " reviews"],
     "ui.flows.edit.id-invalid": ["Step ID must be non-empty and unique."],
-    "ui.flows.edit.inspector": ["Step and template inspector"],
+    "ui.flows.edit.inspector": ["Step and flow settings"],
     "ui.flows.edit.kind": ["Kind"],
+    "ui.flows.edit.merge-from": ["Merges the results of"],
     "ui.flows.edit.model": ["Model"],
     "ui.flows.edit.model-role": ["Model role"],
     "ui.flows.edit.name": ["Name"],
@@ -1112,9 +1160,11 @@
     "ui.flows.edit.preview": ["Preview & save"],
     "ui.flows.edit.preview-title": ["Preview flow changes"],
     "ui.flows.edit.prompt": ["Prompt"],
-    "ui.flows.edit.readonly": ["Built-in templates are read-only. Duplicate to edit."],
+    "ui.flows.edit.readonly": ["Built-in templates are read-only."],
     "ui.flows.edit.reload": ["Reload"],
+    "ui.flows.edit.remove-branch": ["Remove branch ", ["n"]],
     "ui.flows.edit.remove-step": ["Remove step"],
+    "ui.flows.edit.remove-target": ["Remove target ", ["n"]],
     "ui.flows.edit.remove-transition": ["Remove transition ", ["outcome"]],
     "ui.flows.edit.removed": ["Removed"],
     "ui.flows.edit.save": ["Save"],
@@ -1122,15 +1172,25 @@
     "ui.flows.edit.script": ["Script"],
     "ui.flows.edit.skill": ["Skill"],
     "ui.flows.edit.stale-notice": ["This template changed on disk while you were editing."],
-    "ui.flows.edit.step": ["Step"],
     "ui.flows.edit.step-id": ["Step ID"],
+    "ui.flows.edit.strategy": ["Strategy"],
     "ui.flows.edit.target": ["Target"],
-    "ui.flows.edit.template": ["Template"],
+    "ui.flows.edit.targets": ["Targets"],
     "ui.flows.edit.template-id": ["Template ID"],
     "ui.flows.edit.unchanged": ["No changes from the saved template."],
     "ui.flows.edit.write-access": ["Write access"],
     "ui.flows.empty": ["No flow templates found."],
     "ui.flows.invalid": ["Invalid"],
+    "ui.flows.keys.delete": ["Remove the selected step or transition (also Backspace)"],
+    "ui.flows.keys.escape": ["Clear the selection and show the flow settings"],
+    "ui.flows.keys.move": ["Move the selected step"],
+    "ui.flows.keys.palette": ["On a palette entry: add that step below the selected one"],
+    "ui.flows.keys.redo": ["Redo the undone change"],
+    "ui.flows.keys.rename": ["Rename the selected step (also a double-click on it)"],
+    "ui.flows.keys.select": ["Select the focused step or transition"],
+    "ui.flows.keys.tab": ["Move between steps, transitions and controls"],
+    "ui.flows.keys.title": ["Keyboard shortcuts"],
+    "ui.flows.keys.undo": ["Undo the last change"],
     "ui.flows.layer": [
       ["layer", "select", { "builtin": ["Built-in"], "user": ["User"], "project": ["Project"], "other": [["layer"]] }]
     ],
@@ -1148,15 +1208,13 @@
       ", ",
       ["checks", "plural", { "one": ["#", " extension check"], "other": ["#", " extension checks"] }]
     ],
+    "ui.flows.palette.add": ["Add a ", ["kind"], " step: drag it onto the canvas or press Enter"],
+    "ui.flows.palette.label": ["Add a step"],
+    "ui.flows.panel.duplicate": ["Duplicate to edit"],
+    "ui.flows.panel.go-to": ["Go to step ", ["id"]],
+    "ui.flows.panel.settings": ["Flow settings"],
     "ui.flows.resolved-skill": ["Resolved skill"],
-    "ui.flows.select-prompt": ["Select a step in the diagram to inspect its details."],
-    "ui.flows.tab": [
-      [
-        "tab",
-        "select",
-        { "diagram": ["Diagram"], "definition": ["Definition"], "selection": ["Selection"], "other": [["tab"]] }
-      ]
-    ],
+    "ui.flows.tab": [["tab", "select", { "diagram": ["Diagram"], "definition": ["Definition"], "other": [["tab"]] }]],
     "ui.flows.transitions": ["Transitions"],
     "ui.flows.triggers-link": ["Triggers"],
     "ui.gates.act": [["decision", "select", { "approve": ["Approve"], "other": ["Reject"] }]],
@@ -2375,6 +2433,7 @@
     "ui.triggers.action.run": ["Run now"],
     "ui.triggers.action.test": ["Test"],
     "ui.triggers.back-to-flows": ["Back to Flows"],
+    "ui.triggers.builtin": ["Built-in"],
     "ui.triggers.clear-filter": ["Show all triggers"],
     "ui.triggers.clone-hint": [
       "Showing user-layer triggers only. Pick a watched repository clone to view repository overrides, test, or run now."
@@ -2543,6 +2602,12 @@
     ],
     "ui.usage.series": [["agent"], " account ", ["account"]],
     "ui.usage.since": ["The chart holds the readings this app took while Home or Health was open."],
+    "ui.usage.stop": ["New work stops at ", ["line"], "%"],
+    "ui.usage.stop-tip": [
+      "From ",
+      ["line"],
+      "%, the watcher starts no new work that uses this window. Work already running goes on until the limit at 100%."
+    ],
     "ui.usage.tag": [["tag", "select", { "active": ["Active"], "other": ["At line"] }]],
     "ui.usage.tile": [
       [
@@ -2560,7 +2625,7 @@
       ]
     ],
     "ui.usage.title": ["Usage against the lines"],
-    "ui.usage.value": [["pct"], "%, line ", ["line"], "%"],
+    "ui.usage.value": [["pct"], "%, new work stops at ", ["line"], "%"],
     "ui.usage.window": [["window", "select", { "fiveHour": ["5h"], "other": ["7d"] }]],
     "ui.view": [
       [

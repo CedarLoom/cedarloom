@@ -1127,26 +1127,6 @@
           "description": "How much the watcher asks the owner in this repository, which may only make stricter what the watch entry of your user config gives: a looser value than that entry's counts as the entry's. strict sends every stop to the owner; balanced and auto take a recorded default for a capped worker's pull request without a red check and one retry of a failed build run. Set strict for a repository where every stop should wait for you. bypass is set only as the user config's top-level ownerAsk.",
           "examples": ["strict"]
         },
-        "readyIssues": {
-          "type": "object",
-          "additionalProperties": false,
-          "patternProperties": {
-            "^//": {}
-          },
-          "properties": {
-            "enabled": {
-              "$ref": "#/$defs/project/$defs/off",
-              "default": false,
-              "description": "false keeps the watcher from building the issues marked ready here. Your user or local config switches it on; its labels.ready names the label."
-            }
-          },
-          "description": "The watcher's build workers for issues a person with write access labelled ready (cl:ready-for-agent by default). This file may only switch it off. Set it off for a repository whose issues you build yourself.",
-          "examples": [
-            {
-              "enabled": false
-            }
-          ]
-        },
         "limits": {
           "type": "object",
           "additionalProperties": false,
@@ -2728,21 +2708,6 @@
               "default": 7,
               "description": "The days the watcher keeps finished worktrees and their logs."
             },
-            "readyIssues": {
-              "type": "object",
-              "additionalProperties": false,
-              "patternProperties": {
-                "^//": {}
-              },
-              "properties": {
-                "enabled": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "true lets the watcher build the issues labelled ready (labels.ready)."
-                }
-              },
-              "description": "The issues the watcher builds on its own."
-            },
             "schedules": {
               "type": "object",
               "additionalProperties": false,
@@ -3877,25 +3842,6 @@
       "default": 7,
       "description": "The days the watcher keeps finished worktrees and their logs.",
       "x-scopes": ["user", "local"]
-    },
-    "readyIssues": {
-      "type": "object",
-      "additionalProperties": false,
-      "patternProperties": {
-        "^//": {}
-      },
-      "properties": {
-        "enabled": {
-          "type": "boolean",
-          "default": false,
-          "description": "true lets the watcher build the issues labelled ready (labels.ready)."
-        }
-      },
-      "description": "The issues the watcher builds on its own.",
-      "x-scopes": ["user", "local", "project"],
-      "x-project": {
-        "$ref": "#/$defs/project/properties/readyIssues"
-      }
     },
     "schedules": {
       "type": "object",
@@ -6167,7 +6113,9 @@
     "app": {
       "type": "object",
       "additionalProperties": false,
-      "patternProperties": { "^//": {} },
+      "patternProperties": {
+        "^//": {}
+      },
       "properties": {
         "stalePollMinutes": {
           "type": "integer",

@@ -213,6 +213,20 @@
         }
       ]
     ],
+    "extension.action-long": [
+      "The action ",
+      ["action"],
+      " of extension ",
+      ["id"],
+      " declares a timeout, so it runs as a run the page follows, not as one call."
+    ],
+    "extension.action-short": [
+      "The action ",
+      ["action"],
+      " of extension ",
+      ["id"],
+      " declares no timeout, so it runs as one call, not as a run."
+    ],
     "extension.action-size": [
       "The row and input of the action ",
       ["action"],
@@ -294,12 +308,26 @@
       ["id"],
       " has the kind ",
       ["kind"],
-      ", which this app does not draw. It draws table, list, stat and chart."
+      ", which this app does not draw. It draws table, list, stat, chart and cards."
     ],
     "extension.not-installed": [
       "No extension ",
       ["id"],
       " is installed. Run cedarloom ext list to see installed extensions."
+    ],
+    "extension.run-not-asking": [
+      "The run ",
+      ["run"],
+      " asks no question now, or asks a newer one than the reply answers, so it takes no reply."
+    ],
+    "extension.run-unknown": [
+      "No run ",
+      ["run"],
+      " of an extension action is known: the app keeps only its latest runs, and none from before it started."
+    ],
+    "extension.runs-busy": [
+      ["limit"],
+      " extension runs are still going, so no other starts until one ends or is stopped."
     ],
     "extension.setting-unknown": [
       "No installed extension ",

@@ -9,7 +9,6 @@ on:
   pull_request:
     paths:
       - 'site/**'
-      - 'brand/**'
       - 'README.md'
       - 'SECURITY.md'
       - 'docs/**'

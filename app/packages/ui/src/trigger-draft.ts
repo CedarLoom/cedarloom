@@ -17,6 +17,8 @@ export const TRIGGER_KINDS: readonly TriggerKind[] = ['schedule', 'issue.labeled
 /** Form state for adding or editing a flow trigger definition or project override. */
 export interface TriggerDraft {
   isNew: boolean;
+  // A default trigger (ready, shape): a layer sets only its switch and activeHours.
+  builtin: boolean;
   name: string;
   scope: ConfigScope;
   enabled: boolean;
@@ -27,6 +29,7 @@ export interface TriggerDraft {
   labels: string;
   branches: string;
   activeHours: string;
+  timezone: string;
   runs: string;
   minutes: string;
 }
@@ -42,6 +45,7 @@ const splitLines = (raw: string): string[] =>
 /** Initial draft for creating a new trigger, pre-filling `template` when filtered. */
 export const emptyDraft = (template = 'builtin/default', scope: ConfigScope = 'user'): TriggerDraft => ({
   isNew: true,
+  builtin: false,
   name: '',
   scope: scope === 'project' ? 'user' : scope,
   enabled: true,
@@ -52,6 +56,7 @@ export const emptyDraft = (template = 'builtin/default', scope: ConfigScope = 'u
   labels: '',
   branches: '',
   activeHours: '',
+  timezone: '',
   runs: '',
   minutes: '',
 });
@@ -72,6 +77,7 @@ export const triggersQueryKey = (clone: string | undefined): readonly ['triggers
 export const draftFromRow = (row: TriggerRow, scope: ConfigScope): TriggerDraft => {
   const full: TriggerDraft = {
     isNew: false,
+    builtin: row.builtin,
     name: row.name,
     scope,
     enabled: row.enabled,
@@ -82,11 +88,23 @@ export const draftFromRow = (row: TriggerRow, scope: ConfigScope): TriggerDraft 
     labels: linesOf(row.filter?.labels),
     branches: linesOf(row.filter?.branches),
     activeHours: row.activeHours ?? '',
+    timezone: row.timezone ?? '',
     runs: row.maxRunsPerWindow === null ? '' : String(row.maxRunsPerWindow.runs),
     minutes: row.maxRunsPerWindow === null ? '' : String(row.maxRunsPerWindow.minutes),
   };
   return scope === 'project'
-    ? { ...full, enabled: true, step: '', at: '', labels: '', branches: '', activeHours: '', runs: '', minutes: '' }
+    ? {
+        ...full,
+        enabled: true,
+        step: '',
+        at: '',
+        labels: '',
+        branches: '',
+        activeHours: '',
+        timezone: '',
+        runs: '',
+        minutes: '',
+      }
     : full;
 };
 
@@ -159,8 +177,28 @@ const buildProjectBody = (
   return { ok: true, body };
 };
 
+// The optional text fields of a full definition, each written only when set.
+const TEXT_FIELDS = ['step', 'at', 'activeHours', 'timezone'] as const;
+
+// A default trigger's override: its switch and active hours alone, which is all a layer may set on it.
+const builtinBody = (
+  draft: TriggerDraft,
+): { ok: true; body: TriggerPutBody } | { ok: false; errorKey: DraftErrorKey } => {
+  if (draft.scope === 'project') return buildProjectBody(draft, undefined, undefined);
+  const activeHours = draft.activeHours.trim();
+  return {
+    ok: true,
+    body: { scope: draft.scope, enabled: draft.enabled, ...(activeHours !== '' ? { activeHours } : {}) },
+  };
+};
+
 /** Validates and converts a `TriggerDraft` into the request body for `PUT /api/triggers/:name`. */
 export const buildPutBody = (
+  draft: TriggerDraft,
+): { ok: true; body: TriggerPutBody } | { ok: false; errorKey: DraftErrorKey } =>
+  draft.builtin ? builtinBody(draft) : definitionBody(draft);
+
+const definitionBody = (
   draft: TriggerDraft,
 ): { ok: true; body: TriggerPutBody } | { ok: false; errorKey: DraftErrorKey } => {
   const name = draft.name.trim();
@@ -173,9 +211,8 @@ export const buildPutBody = (
   if (draft.scope === 'project') return buildProjectBody(draft, filter, win.value);
   const template = draft.template.trim();
   if (template === '') return { ok: false, errorKey: 'ui.triggers.err.template' };
-  const step = draft.step.trim();
-  const at = draft.at.trim();
-  const activeHours = draft.activeHours.trim();
+  const texts: Partial<Record<(typeof TEXT_FIELDS)[number], string>> = {};
+  for (const key of TEXT_FIELDS) if (draft[key].trim() !== '') texts[key] = draft[key].trim();
   return {
     ok: true,
     body: {
@@ -183,10 +220,8 @@ export const buildPutBody = (
       enabled: draft.enabled,
       trigger: draft.trigger,
       template,
-      ...(step !== '' ? { step } : {}),
-      ...(at !== '' ? { at } : {}),
+      ...texts,
       ...(filter !== undefined ? { filter } : {}),
-      ...(activeHours !== '' ? { activeHours } : {}),
       ...(win.value !== undefined ? { maxRunsPerWindow: win.value } : {}),
     },
   };

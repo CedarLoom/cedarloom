@@ -57,7 +57,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'watch.cleanupTime', '04:30'], { name: 'config set', scope: 'user', key: ['watch', 'cleanupTime'], value: '04:30' }],
     [['config', 'set', 'session', 'null'], { name: 'config set', scope: 'user', key: ['session'], value: null }],
     [['config', 'set', '--scope', 'project', 'features.scores', 'true'], { name: 'config set', scope: 'project', key: ['features', 'scores'], value: true }],
-    [['config', 'set', 'repos.CedarLoom/cedarloom.github.io.readyIssues.enabled', 'true'], { name: 'config set', scope: 'user', key: ['repos', 'CedarLoom/cedarloom.github.io', 'readyIssues', 'enabled'], value: true }],
+    [['config', 'set', 'repos.CedarLoom/cedarloom.github.io.alerts', 'true'], { name: 'config set', scope: 'user', key: ['repos', 'CedarLoom/cedarloom.github.io', 'alerts'], value: true }],
     [['config', 'set', 'repos.o/site.github.io.dispatchWorkflows', '["snapshots.yml"]'], { name: 'config set', scope: 'user', key: ['repos', 'o/site.github.io', 'dispatchWorkflows'], value: ['snapshots.yml'] }],
     [['list', '--json'], { name: 'list', json: true }],
     [['cap', 'o/r#5', 'x2'], { name: 'cap', task: 'o/r#5', value: 'x2' }],
@@ -679,19 +679,19 @@ test('cli: config compare names a user grade row as the fix of a default role, a
 });
 
 test('cli: config show and config compare name each level a per-level model map sets', () => {
-  const { home, cli } = setup(JSON.stringify({ models: { build: { routine: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] }, review: { routine: [{ command: 'my-review' }] } } }));
+  const { home, cli } = setup(JSON.stringify({ models: { build: { routine: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, review: { routine: [{ command: 'my-review' }] } } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
   const shown = cli.env({ PATH: bin })('config', 'show');
   assert.equal(shown.status, 0, shown.stderr);
   const lines = shown.stdout.split('\n');
-  assert.ok(lines.includes('build.routine: claude sonnet medium (user)'), shown.stdout);
+  assert.ok(lines.includes('build.routine: claude opus high (user)'), shown.stdout);
   assert.ok(lines.some((l) => l.startsWith('review.routine: ') && l.includes('my-review')), shown.stdout);
   assert.match(shown.stdout, /^set outside the defaults: .*\bmodels \(user\)/m);
   const compared = cli.env({ ...released(home, 'v9.9.0'), PATH: bin })('config', 'compare');
   assert.equal(compared.status, 0, compared.stderr);
   assert.deepEqual(JSON.parse(compared.stdout).rows.find((r) => r.agent === 'claude-code' && r.key === 'models.build.routine'), {
-    agent: 'claude-code', key: 'models.build.routine', suggested: 'opus high', actual: 'sonnet medium', state: 'differs',
+    agent: 'claude-code', key: 'models.build.routine', suggested: 'sonnet medium', actual: 'opus high', state: 'differs',
     fix: 'cedarloom config set models.build null', set: { scope: 'user', key: 'models.build', value: null },
   });
 });
@@ -868,7 +868,7 @@ test('cli: todo lists the open owner steps, and its script checks each again, as
   // status counts them; the status line prints its counts, and without counts it prints none and starts a status that writes them.
   const order = join(home, 'state', 'cedarloom', 'watcher', 'order.json');
   mkdirSync(dirname(order), { recursive: true });
-  const start = (repo, number, held) => ({ class: 'issue', source: 'queue', repo, number, title: 't', priority: 'normal', held });
+  const start = (repo, number, held) => ({ class: 'issue', source: 'queue', repo, number, issue: `${repo}#${number}`, title: 't', priority: 'normal', held });
   writeFileSync(order, JSON.stringify([start('o/r', 4, null), start('o/r', 5, 'the worker cap')]));
   const line = 'cedarloom: 0 running, 4 owner steps, next o/r#5\n';
   const status = todo('status');
@@ -1257,7 +1257,7 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons wit
     { number: 14, title: 'T14', priority: null, size: null, blockers: [], blocks: 2 },
   ] }]);
 
-  writeFileSync(join(state, 'order.json'), JSON.stringify(Array.from({ length: 11 }, (_, i) => ({ class: 'ready', source: 'label', repo: 'o/r', number: 20 + i, title: 'T', priority: 'normal', held: null }))));
+  writeFileSync(join(state, 'order.json'), JSON.stringify(Array.from({ length: 11 }, (_, i) => ({ class: 'ready', source: 'label', repo: 'o/r', number: 20 + i, issue: `o/r#${20 + i}`, title: 'T', priority: 'normal', held: null }))));
   assert.deepEqual(JSON.parse(run('overview', '--json').stdout).next.map((r) => r.number), [20, 21, 22, 23, 24, 25, 26, 27, 28, 29]);
 
   const text = run('overview');
@@ -1584,7 +1584,7 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
   assert.match(elsewhere.stderr, /not installed in Claude Code, the plugin agent \(pluginAgent in .*\); it is installed in Codex \("pluginAgent": "codex"\): claude plugin/);
 });
 
-test('cli: update uses marketplace update when Claude extraKnownMarketplaces declares a registered marketplace, and warns on version drift; a skills marketplace the user settings declare moves to the pinned release, and retired per-skill plugins go', () => {
+test('cli: update uses marketplace update when Claude extraKnownMarketplaces declares a registered marketplace, and warns on version drift; a skills marketplace the user settings pin to an older tag moves to the pinned release, and retired per-skill plugins go', () => {
   const { home, cli } = setup('{}\n');
   const bin = join(home, 'bin');
   mkdirSync(bin);
@@ -1595,8 +1595,8 @@ test('cli: update uses marketplace update when Claude extraKnownMarketplaces dec
   mkdirSync(skillsMarketDir, { recursive: true });
   writeFileSync(join(marketDir, 'plugins', 'cedarloom', 'core', 'skills-version.json'), JSON.stringify({
     package: '@cedarloom/skills',
-    version: '0.5.0',
-    constraint: '~0.5.0',
+    version: '0.6.1',
+    constraint: '~0.6.0',
     repo: 'CedarLoom/skills',
     marketplace: 'cedarloom-skills',
     bundle: 'cedarloom-skills',
@@ -1614,7 +1614,7 @@ test('cli: update uses marketplace update when Claude extraKnownMarketplaces dec
   writeFileSync(settingsFile, `\uFEFF${JSON.stringify({
     extraKnownMarketplaces: {
       cedarloom: { source: { source: 'github', repo: 'CedarLoom/cedarloom', ref: 'stable' } },
-      'cedarloom-skills': { source: { source: 'github', repo: 'CedarLoom/skills', ref: 'main' } },
+      'cedarloom-skills': { source: { source: 'github', repo: 'CedarLoom/skills', ref: 'v0.5.0' } },
     },
   })}`);
   writeFileSync(join(bin, 'npm'), '#!/bin/sh\nif [ "$1" = view ]; then echo "9.11.0"; fi\n', { mode: 0o755 });
@@ -1641,7 +1641,7 @@ fi
   assert.equal(ok.status, 0, ok.stderr);
   assert.equal(readFileSync(calls, 'utf8'), [
     'claude plugin marketplace update cedarloom',
-    'claude plugin marketplace add CedarLoom/skills#v0.5.0',
+    'claude plugin marketplace add CedarLoom/skills#v0.6.1',
     'claude plugin update cedarloom@cedarloom --scope user',
     'claude plugin update cedarloom-skills@cedarloom-skills --scope user',
     'claude plugin uninstall cedarloom-audit@cedarloom-skills --scope user',
@@ -1650,7 +1650,7 @@ fi
   assert.equal(ok.stderr, '');
   assert.deepEqual(JSON.parse(readFileSync(settingsFile, 'utf8')).extraKnownMarketplaces, {
     cedarloom: { source: { source: 'github', repo: 'CedarLoom/cedarloom', ref: 'stable' } },
-    'cedarloom-skills': { source: { source: 'github', repo: 'CedarLoom/skills', ref: 'v0.5.0' } },
+    'cedarloom-skills': { source: { source: 'github', repo: 'CedarLoom/skills', ref: 'v0.6.1' } },
   });
   assert.ok(lstatSync(join(home, 'claude', 'settings.json')).isSymbolicLink());
 
@@ -1662,7 +1662,7 @@ fi
   assert.equal(drifted.status, 0, drifted.stderr);
   assert.equal(readFileSync(calls, 'utf8'), [
     'claude plugin marketplace update cedarloom',
-    'claude plugin marketplace add CedarLoom/skills#v0.5.0',
+    'claude plugin marketplace add CedarLoom/skills#v0.6.1',
     'claude plugin update cedarloom@cedarloom --scope user',
     'claude plugin update cedarloom-skills@cedarloom-skills --scope user',
     '',
@@ -1725,6 +1725,32 @@ if [ "$2 $3" = "marketplace add" ] && grep -q v9.10.0 '${settingsFile}'; then ex
   assert.deepEqual(JSON.parse(readFileSync(settingsFile, 'utf8')).extraKnownMarketplaces.cedarloom, { source: { source: 'github', repo: 'CedarLoom/cedarloom', ref: 'v9.11.0' } });
 });
 
+test('cli: update moves a skills marketplace hand-added at an older tag as a git URL or in another case, keeping the form the settings declare', () => {
+  for (const source of [{ source: 'git', url: 'https://github.com/CedarLoom/skills.git' }, { source: 'github', repo: 'cedarloom/skills' }]) {
+    const { home, cli } = setup('{}\n');
+    const bin = join(home, 'bin');
+    mkdirSync(bin);
+    const calls = join(home, 'calls');
+    const marketDir = join(home, 'claude', 'plugins', 'marketplaces', 'cedarloom');
+    mkdirSync(join(marketDir, 'plugins', 'cedarloom', 'core'), { recursive: true });
+    writeFileSync(join(marketDir, 'plugins', 'cedarloom', 'core', 'skills-version.json'), JSON.stringify({ package: '@cedarloom/skills', version: '0.6.1', constraint: '~0.6.0', repo: 'CedarLoom/skills', marketplace: 'cedarloom-skills', bundle: 'cedarloom-skills', skills: ['audit'] }));
+    writeFileSync(join(home, 'claude', 'plugins', 'known_marketplaces.json'), JSON.stringify({ cedarloom: { installLocation: marketDir }, 'cedarloom-skills': { installLocation: join(home, 'skills-market') } }));
+    const settingsFile = join(home, 'claude', 'settings.json');
+    writeFileSync(settingsFile, JSON.stringify({ extraKnownMarketplaces: { 'cedarloom-skills': { source: { ...source, ref: 'v0.5.0' } } } }));
+    writeFileSync(join(bin, 'npm'), '#!/bin/sh\nif [ "$1" = view ]; then echo "9.11.0"; fi\n', { mode: 0o755 });
+    // Fake claude refuses `marketplace add` at another ref while the settings still declare v0.5.0, as Claude Code does.
+    writeFileSync(join(bin, 'claude'), `#!/bin/sh
+echo "claude $*" >> '${calls}'
+if [ "$2 $3" = "marketplace add" ] && [ "\${4%%#*}" != CedarLoom/cedarloom ] && grep -q v0.5.0 '${settingsFile}'; then exit 1; fi
+`, { mode: 0o755 });
+    const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('update');
+    assert.equal(out.status, 0, out.stderr);
+    const added = source.source === 'git' ? 'https://github.com/CedarLoom/skills.git' : 'cedarloom/skills';
+    assert.ok(readFileSync(calls, 'utf8').includes(`claude plugin marketplace add ${added}#v0.6.1\n`), readFileSync(calls, 'utf8'));
+    assert.deepEqual(JSON.parse(readFileSync(settingsFile, 'utf8')).extraKnownMarketplaces['cedarloom-skills'], { source: { ...source, ref: 'v0.6.1' } });
+  }
+});
+
 test('cli: update refreshes a skills marketplace in place when the user settings that declare it cannot be written', { skip: process.getuid?.() === 0 && 'root writes a read-only folder' }, () => {
   const { home, cli } = setup('{}\n');
   const bin = join(home, 'bin');
@@ -1752,47 +1778,76 @@ test('cli: update refreshes a skills marketplace in place when the user settings
   } finally { chmodSync(dotfiles, 0o755); }
 });
 
-test('cli: update installs the command at the plugin\'s version from npm\'s global folder, and names the command when npm cannot', () => {
-  const { home, cli } = setup('{}\n');
+// A registry install of the command in npm's global folder global: a copy of this checkout's, at version; at(v) rewrites its
+// version, as npm install does in the fakes below, and run(env) runs its update.
+const globalCommand = (global, version, env) => {
+  const folder = join(global, '@cedarloom', 'cli');
+  cpSync(fileURLToPath(new URL('../src', import.meta.url)), join(folder, 'src'), { recursive: true });
+  const at = (v) => writeFileSync(join(folder, 'package.json'), JSON.stringify({ name: '@cedarloom/cli', version: v, type: 'module' }));
+  at(version);
+  const run = (extra) => spawnSync(process.execPath, [join(folder, 'src', 'cedarloom.mts'), 'update'], { env: { ...env, ...extra }, encoding: 'utf8' });
+  return { folder, at, run };
+};
+// The fake npm install's line that rewrites the command's version to the one it installs, or to $FAKE_NPM_INSTALLS.
+const installs = (folder) => `printf '{"name":"@cedarloom/cli","version":"%s","type":"module"}' "\${FAKE_NPM_INSTALLS:-\${3#@cedarloom/cli@}}" > '${join(folder, 'package.json')}'`;
+
+test('cli: update installs the command at the plugin\'s version from npm\'s global folder, which then moves the plugins with its own steps, and names the command when npm cannot', () => {
+  const { home, env } = setup('{}\n');
   // The plugin at 0.0.0, which update installs the command at.
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: '0.0.0' }] } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
   const calls = join(home, 'calls');
-  // A global install: the package is a folder in npm's global folder, here through a linked scope folder onto this checkout.
-  mkdirSync(join(home, 'global'));
-  symlinkSync(fileURLToPath(new URL('../..', import.meta.url)), join(home, 'global', '@cedarloom'));
-  // npm link: the package is a link onto the checkout.
+  const { folder: command, at, run } = globalCommand(join(home, 'global'), '0.0.1', env);
+  // npm link: the package is a link onto the command.
   mkdirSync(join(home, 'linked', '@cedarloom'), { recursive: true });
-  symlinkSync(fileURLToPath(new URL('..', import.meta.url)), join(home, 'linked', '@cedarloom', 'cli'));
-  writeFileSync(join(bin, 'claude'), '#!/bin/sh\n', { mode: 0o755 });
-  // The global scope folder, linked onto this checkout, also holds its app/, which update takes for a global app install: npm
-  // serves no app at the command's version, so the app stays.
+  symlinkSync(command, join(home, 'linked', '@cedarloom', 'cli'));
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\necho "claude $*" >> '${calls}'\n`, { mode: 0o755 });
   writeFileSync(join(bin, 'npm'), `#!/bin/sh
-case "$1 $2" in
-  'view @cedarloom/app@'*) exit;;
-esac
 case "$1" in
   view) echo "0.0.0";;
   root) echo "$FAKE_NPM_ROOT";;
-  install) echo "npm $*" >> '${calls}'; [ -z "$FAKE_NPM_LATE" ] || { echo 'npm error code ETARGET' >&2; exit 1; };;
+  install) echo "npm $*" >> '${calls}'; [ -z "$FAKE_NPM_LATE" ] || { echo 'npm error code ETARGET' >&2; exit 1; }; ${installs(command)};;
 esac
 `, { mode: 0o755 });
-  const update = (extra) => cli.env({ PATH: `${bin}:/usr/bin:/bin`, FAKE_NPM_ROOT: join(home, 'global'), ...extra })('update');
+  const update = (extra) => run({ PATH: `${bin}:/usr/bin:/bin`, FAKE_NPM_ROOT: join(home, 'global'), ...extra });
+  const steps = () => { const lines = existsSync(calls) ? readFileSync(calls, 'utf8').split('\n') : []; rmSync(calls, { force: true }); return lines; };
+  const pluginUpdate = 'claude plugin update cedarloom@cedarloom --scope user';
 
+  // After the command install, the installed command runs the plugin steps once more.
+  at('0.0.1');
   const updated = update({});
   assert.equal(updated.status, 0, updated.stderr);
-  assert.equal(readFileSync(calls, 'utf8'), 'npm install --global @cedarloom/cli@0.0.0\n');
+  let lines = steps();
+  const installed = lines.indexOf('npm install --global @cedarloom/cli@0.0.0');
+  assert.ok(installed > 0, lines.join('\n'));
+  assert.ok(lines.slice(installed).includes(pluginUpdate), lines.join('\n'));
 
+  // A command another update replaced before the hand-on refuses it, and the next update runs the plugin steps again, even while a
+  // newer release waits for npm, until they pass.
+  at('0.0.1');
+  const replaced = update({ FAKE_NPM_INSTALLS: '0.0.2' });
+  assert.equal(replaced.status, 1);
+  assert.match(replaced.stderr, /handed 0\.0\.0 on, but the cedarloom command is 0\.0\.2/);
+  lines = steps();
+  assert.ok(!lines.slice(lines.indexOf('npm install --global @cedarloom/cli@0.0.0')).includes(pluginUpdate), lines.join('\n'));
+  at('0.0.0');
+  const waiting = { ...released(home, 'v9.9.0') };
+  assert.equal(update(waiting).status, 0);
+  assert.ok(steps().includes(pluginUpdate));
+  assert.equal(update(waiting).status, 0);
+  assert.ok(!steps().includes(pluginUpdate));
+
+  at('0.0.1');
   const late = update({ FAKE_NPM_LATE: '1' });
   assert.equal(late.status, 1);
   assert.match(late.stderr, /run: cedarloom update$/m);
 
-  rmSync(calls);
+  steps();
   const linked = update({ FAKE_NPM_ROOT: join(home, 'linked') });
   assert.equal(linked.status, 0, linked.stderr);
   assert.match(linked.stdout, /to update it: npm install --global @cedarloom\/cli@0\.0\.0$/m);
-  assert.equal(existsSync(calls), false);
+  assert.ok(!steps().join('\n').includes('npm install'));
 });
 
 test('cli: update app while release waits: with the plugin and the command at npm\'s version, the app follows the command', () => {
@@ -1874,33 +1929,27 @@ esac
 });
 
 test('cli: update installs the npm version across the CLI and every installed host', () => {
-  const { home, cli } = setup('{}\n');
+  const { home, env } = setup('{}\n');
   const bin = join(home, 'bin');
   mkdirSync(bin);
   const calls = join(home, 'calls');
   const codex = join(home, 'codex');
   mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '0.1.0'), { recursive: true });
-  mkdirSync(join(home, 'global'));
-  symlinkSync(fileURLToPath(new URL('../..', import.meta.url)), join(home, 'global', '@cedarloom'));
+  const { folder, run } = globalCommand(join(home, 'global'), VERSION, env);
   // npm serves 0.4.0 while GitHub already has v1.0.0: update installs v0.4.0 everywhere and never v1.0.0.
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\nif [ "$1" = release ]; then echo "v1.0.0"; fi\n', { mode: 0o755 });
   for (const agent of ['claude', 'codex']) writeFileSync(join(bin, agent), `#!/bin/sh\necho "${agent} $*" >> '${calls}'\n`, { mode: 0o755 });
   writeFileSync(join(bin, 'agy'), `#!/bin/sh
 if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join(PLUGINS, 'cedarloom'), version: '0.1.0' }])}'; else echo "agy $*" >> '${calls}'; fi
 `, { mode: 0o755 });
-  // This checkout's app/ in the global scope folder stands for a global app install: npm serves no app at the command's version,
-  // so it stays.
   writeFileSync(join(bin, 'npm'), `#!/bin/sh
-case "$1 $2" in
-  'view @cedarloom/app@'*) exit;;
-esac
 case "$1" in
   view) echo "npm $*" >> '${calls}'; echo "0.4.0";;
   root) echo '${join(home, 'global')}';;
-  install) echo "npm $*" >> '${calls}';;
+  install) echo "npm $*" >> '${calls}'; ${installs(folder)};;
 esac
 `, { mode: 0o755 });
-  const out = cli.env({ PATH: `${bin}:/usr/bin:/bin`, CODEX_HOME: codex })('update');
+  const out = run({ PATH: `${bin}:/usr/bin:/bin`, CODEX_HOME: codex });
   assert.equal(out.status, 0, out.stderr);
   const log = readFileSync(calls, 'utf8').trim().split('\n');
   assert.equal(log[0], 'npm view @cedarloom/cli version');
@@ -2635,17 +2684,28 @@ test('cli: queue writes the queue file in the watcher\'s state folder, made its 
   assert.equal(twice.status, 1);
   assert.match(twice.stderr, /o\/r#5 is queued already, at 2/);
   // The last poll's order, then the queued issue it did not reach.
-  const follow = { class: 'follow-up', source: 'follow-up', repo: 'o/r', number: 4, title: 'Fix the build', priority: 'normal', held: null };
-  const queued = { class: 'ready', source: 'queue', repo: 'O/LIB', number: 2, title: 'Two', priority: 'low', held: 'not picked: it waits for room under the worker cap' };
+  const follow = { class: 'follow-up', source: 'follow-up', repo: 'o/r', number: 4, issue: null, title: 'Fix the build', priority: 'normal', held: null };
+  const queued = { class: 'ready', source: 'queue', repo: 'O/LIB', number: 2, issue: 'O/LIB#2', title: 'Two', priority: 'low', held: 'not picked: it waits for room under the worker cap' };
   writeFileSync(join(home, 'state', 'cedarloom', 'watcher', 'order.json'), JSON.stringify([follow, queued]));
   assert.deepEqual(JSON.parse(cli('queue', '--json').stdout), { starts: [follow, queued], unreached: ['o/r#5'] });
 });
 
-// A user config with readyIssues on that watches acme/site and owner me, and a fake host: acme/site's issue 5 is ready and 6 has
+test('cli: queue: an outside entry the last poll reached is listed in starts by its issue, not as unreached', () => {
+  const { home, cli } = setup('{}');
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(state, { recursive: true });
+  writeFileSync(join(state, 'queue.json'), JSON.stringify(['PROJ-5', 'o/lo#5']));
+  // PROJ-5 builds in o/lo as issue 5 of PROJ; o/lo's own issue 5 is not reached.
+  const reached = { class: 'ready', source: 'queue', repo: 'o/lo', number: 5, issue: 'PROJ-5', title: 'Five', priority: 'normal', held: null };
+  writeFileSync(join(state, 'order.json'), JSON.stringify([reached]));
+  assert.deepEqual(JSON.parse(cli('queue', '--json').stdout), { starts: [reached], unreached: ['o/lo#5'] });
+});
+
+// A user config with the default trigger ready on that watches acme/site and owner me, and a fake host: acme/site's issue 5 is ready and 6 has
 // cl:needs-human; acme/other, where the login is an admin, is not watched; the login only reads me/dots of the watched owner me. writes()
 // lists the labels added and the issues filed.
 function filing() {
-  const { home, cli } = setup(JSON.stringify({ readyIssues: { enabled: true }, watch: { owners: { me: {} }, repos: { 'acme/site': { path: '/srv/site' } } } }));
+  const { home, cli } = setup(JSON.stringify({ flow: { triggers: { ready: { enabled: true } } }, watch: { owners: { me: {} }, repos: { 'acme/site': { path: '/srv/site' } } } }));
   const issue = (labels) => ({ state: 'OPEN', stateReason: null, title: 't', body: '', labels: labels.map((name) => ({ name })), milestone: null, createdAt: '', updatedAt: '' });
   const host = fakeHost(home, hostAnswer, {
     items: { 'acme/site#5': issue([]), 'acme/site#6': issue(['cl:needs-human']), 'acme/other#7': issue([]), 'me/dots#8': issue([]) },

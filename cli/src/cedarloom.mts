@@ -103,6 +103,19 @@ function write(c: Command | Command[], planned?: Buffer | null, quiet = false) {
   wake(quiet ? () => undefined : console.log);
 }
 
+// triggers events: the plugin's event catalog for the folder here, with the repository's labels for the label fields. labels is null
+// with no repository, an issues provider that keeps no label list (null from labelNames) or a failed read, whose error labelsError names.
+async function triggerEvents(json: boolean) {
+  const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'triggers-cli.mts'), 'events', '--json']);
+  if (out.status !== 0) throw new Error(out.stderr.trimEnd() || `the watcher's triggers events failed with exit status ${out.status}`);
+  const doc = JSON.parse(out.stdout) as { repo: string | null; events: { name: string; category: string; description: string; supported: boolean; unsupportedReason: string | null }[] };
+  let labels: string[] | null = null, labelsError: string | null = null;
+  if (doc.repo) try { labels = await host<string[] | null>('issues', 'labelNames', doc.repo, doc.repo); } catch (e) { labelsError = (e as Error).message; }
+  if (json) return console.log(JSON.stringify({ ...doc, labels, labelsError }));
+  for (const e of doc.events) console.log(`${e.name} (${e.category}): ${e.description}${e.supported ? '' : ` [${e.unsupportedReason ?? 'unsupported'}]`}`);
+  console.log(printable(labelsError ? `labels: not read, ${labelsError}` : `labels: ${labels !== null ? labels.join(', ') || 'none' : doc.repo ? 'the issues provider keeps no label list' : 'no repository here'}`));
+}
+
 // The entries over the user config's trigger name that the loader would refuse once its definition goes: each repository's local
 // section in the user config, and the project config of the folder here. Other clones' project configs cannot be seen from here.
 function triggerOverrides(name: string): string[] {
@@ -267,7 +280,7 @@ async function setupCommand(command: Extract<Command, { name: 'setup' }>) {
 }
 
 // The watcher's local issue queue (the plugin's watcher/queue.mts reads it): queue.json in its state folder, a list of
-// owner/repo#number, the first to start first. An edit goes through the watcher's queue command, under the lock its own writes take,
+// issues as owner/repo#number or KEY-number, the first to start first. An edit goes through the watcher's queue command, under the lock its own writes take,
 // and prints the queue, which wakes the watcher; without one, the start order.
 function queue(c: Extract<Command, { name: 'queue' | 'queue add' | 'queue move' | 'queue remove' }>) {
   if (c.name !== 'queue') {
@@ -278,25 +291,26 @@ function queue(c: Extract<Command, { name: 'queue' | 'queue add' | 'queue move' 
   const file = join(stateFolder(), 'queue.json');
   let list: unknown = [];
   try { list = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${file}: not read, fix or remove it first: ${(e as Error).message}`); }
-  if (!(Array.isArray(list) && list.every((e) => typeof e === 'string'))) throw new Error(`${file}: not a list of owner/repo#number, fix or remove it first`);
+  if (!(Array.isArray(list) && list.every((e) => typeof e === 'string'))) throw new Error(`${file}: not a list of issues, fix or remove it first`);
   const entries = list;
   const starts = startOrder();
-  const unreached = entries.filter((e) => !starts.some((r) => r.source === 'queue' && same(`${r.repo}#${r.number}`, e)));
+  const unreached = entries.filter((e) => !starts.some((r) => r.source === 'queue' && r.issue !== null && same(r.issue, e)));
   if (c.json) return console.log(JSON.stringify({ starts, unreached }, null, 2));
   console.log(`Start order of the last poll (${starts.length})${starts.length ? `\n${startTable(starts)}` : ''}`);
   if (unreached.length) console.log(`\nQueued, not reached by the last poll (${unreached.length})\n${unreached.map((e, i) => `${i + 1}. ${printable(e)}`).join('\n')}`);
 }
 
 // A row of order.json, which the watcher writes on each poll (startAll in the plugin's watcher/starts.mts): its starts in the start
-// order, each held with its reason or null when it started; source queue marks the local queue's entries.
-type StartRow = { class: string; source: string; repo: string; number: number | null; title: string; priority: string; held: string | null };
+// order, each held with its reason or null when it started; source queue marks the local queue's entries; issue, a ready start's issue
+// as the queue writes it (owner/repo#12, PROJ-12), else null.
+type StartRow = { class: string; source: string; repo: string; number: number | null; issue: string | null; title: string; priority: string; held: string | null };
 function startOrder(): StartRow[] {
   const file = join(stateFolder(), 'order.json');
   let rows: unknown = [];
   try { rows = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${file}: not read: ${(e as Error).message}`); }
   const text = (v: unknown) => typeof v === 'string';
   const isRow = (r: Record<string, unknown> | null) => r !== null && typeof r === 'object' && ['class', 'source', 'repo', 'title', 'priority'].every((k) => text(r[k]))
-    && (r['number'] === null || Number.isInteger(r['number'])) && (r['held'] === null || text(r['held']));
+    && (r['number'] === null || Number.isInteger(r['number'])) && (r['issue'] === null || text(r['issue'])) && (r['held'] === null || text(r['held']));
   if (!(Array.isArray(rows) && rows.every(isRow))) throw new Error(`${file}: not a list of starts; the watcher writes it again on its next poll`);
   return rows as StartRow[];
 }
@@ -318,9 +332,11 @@ function readyBoard(): { repo: string; read: string; issues: ReadyIssue[] }[] {
   }
   return entries as { repo: string; read: string; issues: ReadyIssue[] }[];
 }
+// What a row starts: its issue, else its repository and number.
+const whatOf = (r: StartRow) => r.issue ?? `${r.repo}${r.number === null ? '' : `#${r.number}`}`;
 // The rows as a table, each start's hold on the line under it.
 const startTable = (rows: StartRow[]) => table(['#', 'CLASS', 'SOURCE', 'PRIORITY', 'WHAT', 'TITLE'],
-  rows.map((r, i) => [String(i + 1), r.class, r.source, r.priority, `${r.repo}${r.number === null ? '' : `#${r.number}`}`, r.title]), 5, rows.map((r) => r.held ?? 'started'));
+  rows.map((r, i) => [String(i + 1), r.class, r.source, r.priority, whatOf(r), r.title]), 5, rows.map((r) => r.held ?? 'started'));
 
 const shown = (value: unknown) => (value === null || value === undefined ? 'never' : String(value));
 
@@ -339,7 +355,7 @@ async function liveCounts(print: boolean): Promise<Counts | null> {
   const next = startOrder().find((r) => r.held !== null);
   let notRead = 0;
   const steps = await openSteps((text) => { notRead += 1; warn(text); });
-  const summary = { at: new Date().toISOString(), running: watcher<Job[]>('list').filter((j) => j.status === 'running' || j.status === 'taken').length, steps: steps.length, next: next ? `${next.repo}${next.number === null ? '' : `#${next.number}`}` : null };
+  const summary = { at: new Date().toISOString(), running: watcher<Job[]>('list').filter((j) => j.status === 'running' || j.status === 'taken').length, steps: steps.length, next: next ? whatOf(next) : null };
   const file = statusFile();
   const own = `${file}.${process.pid}`;
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
@@ -566,7 +582,7 @@ function cancel(task: string) {
 }
 
 // Adds the ready label of the issue's repository, as the watcher reads its config, once the start checks pass: the issue open,
-// without the session or needs-human label, readyIssues on, the repository watched and the host login able to push there, since the
+// without the session or needs-human label, the default trigger ready on, the repository watched and the host login able to push there, since the
 // watcher starts only on a label set with write access. Else it prints each failed check and adds nothing.
 async function ready(issue: string) {
   const [repo = '', n = ''] = issue.split('#');
@@ -585,7 +601,7 @@ async function ready(issue: string) {
     item.state !== 'OPEN' && `${issue} is not open`,
     labelled(item, session) && `${issue} has ${session}: work on it runs`,
     labelled(item, needsHuman) && `${issue} has ${needsHuman}: it waits for you to remove the label`,
-    !cfg.readyIssues.enabled && `readyIssues is off for ${r.nameWithOwner}`,
+    !cfg.flow.triggers.ready.enabled && `the default trigger ready is off for ${r.nameWithOwner}: cedarloom triggers enable ready`,
     !watched(cfg, r) && `${r.nameWithOwner} is not watched: cedarloom watch add`,
     !PUSH.includes(r.viewerPermission ?? '') && `the host login's access to ${r.nameWithOwner} is ${r.viewerPermission ?? 'none'}, not write: the watcher starts only on a label set with write access`,
   ].filter((f) => typeof f === 'string');
@@ -673,9 +689,17 @@ async function latestReleaseVersion(): Promise<string | null> {
 // anywhere. Its workers keep running: each runs outside the watcher, and the new watcher picks them up from jobs.json. Where the
 // plugin agent replaces the folder in place, the watcher ends before the install.
 async function update() {
+  // The version a command that installed this one hands on: this run then moves only the plugins, to that version.
+  const handedOn = process.env[HANDED_ON];
+  delete process.env[HANDED_ON];
+  if (handedOn !== undefined && !/^\d+\.\d+\.\d+$/.test(handedOn)) throw new Error(`${HANDED_ON} is no version: ${printable(handedOn)}`);
+  // Another update can replace the installed command before this one starts: its steps then belong to another release.
+  if (handedOn !== undefined && handedOn !== VERSION) throw new Error(`handed ${handedOn} on, but the cedarloom command is ${VERSION}: run cedarloom update`);
+  // Written when the new command's plugin steps fail, removed once a run's plugin steps pass: until then no update skips them.
+  const unfinished = join(stateFolder(), 'update-unfinished');
   const npm = onPath('npm');
   if (!npm) throw new Error(`npm not found on PATH: cannot read ${PACKAGE} version`);
-  const version = npmPublishedVersion(npm);
+  const version = handedOn ?? npmPublishedVersion(npm);
   if (version === null) {
     console.log(`${PACKAGE} waits for npm: nothing installed; run cedarloom update again once npm has it`);
     return;
@@ -687,7 +711,7 @@ async function update() {
   const latest = await latestReleaseVersion();
   const newerWaiting = latest !== null && below(versionOf(version)!, versionOf(latest)!);
   const allAtNpm = VERSION === version && hosts.every((h) => installOf(h)?.version === version);
-  if (newerWaiting && allAtNpm) {
+  if (newerWaiting && allAtNpm && handedOn === undefined && !existsSync(unfinished)) {
     // The command stays at npm's version: the app follows the command's version.
     updateApp(npm, npmGlobalFolder(npm), VERSION);
     console.log(`v${latest} waits for npm (${PACKAGE} on npm is ${version}); the plugins and the command stay at ${version}`);
@@ -700,7 +724,8 @@ async function update() {
     if (!bin) throw new Error(`${PLUGIN_AGENTS[host].program} not found on PATH: cannot update ${PLUGIN_AGENTS[host].name}`);
     bins.set(host, bin);
   }
-  const watched = installOf(active) !== undefined;
+  // A handed-on run leaves the watcher to the command that started it.
+  const watched = handedOn === undefined && installOf(active) !== undefined;
   const running = watched && watcher('status')['running'] === true;
   const kept = watched ? inProgress(watcher<Job[]>('list')) : [];
   // Without usage or session provider: the installed plugin, still the version before the update, need not list the fields this
@@ -726,18 +751,21 @@ async function update() {
       const claudeOpts = { cwd: claudeCwd, env: claudeEnv, stdio: 'inherit' as const, ...NPM_LIMITS };
       try {
         // The ref of a marketplace the user settings declare: moved, then added at, when moves allows it.
-        const declaredAt = (market: string, repo: string, ref: string, moves?: RegExp): true | undefined => {
+        // The source the user settings declare market at, once moved to ref where moves allows it.
+        const declaredAt = (market: string, repo: string, ref: string, moves?: RegExp): string | undefined => {
           // Settings that cannot be written, such as a link into a read-only folder, keep the ref: the marketplace then updates there.
-          try { return claudeUserMarketplaceRef(market, repo, ref, moves) ? true : undefined; } catch (e) {
+          try { return claudeUserMarketplaceRef(market, repo, ref, moves); } catch (e) {
             console.error(`warning: ${market} not moved to ${ref}, the Claude Code user settings were not written: ${(e as Error).message}`);
             return undefined;
           }
         };
-        const refreshMarket = (market: string, sourceRef: string, optionalWhenUnregisteredExtra?: true, userDeclared?: true) => {
-          // A marketplace the user's settings declare at sourceRef's ref takes `marketplace add` at it like an undeclared one.
-          const extraFile = userDeclared ? undefined : claudeExtraMarketplaceFile(market);
+        const refreshMarket = (market: string, repo: string, ref: string, optionalWhenUnregisteredExtra?: true, moves?: RegExp) => {
+          // A marketplace the user's settings declare at ref takes `marketplace add` at it like an undeclared one, from the source
+          // as declared.
+          const declared = declaredAt(market, repo, ref, moves);
+          const extraFile = declared === undefined ? claudeExtraMarketplaceFile(market) : undefined;
           const useUpdate = extraFile !== undefined && claudeHasKnownMarketplace(market);
-          const args = useUpdate ? ['plugin', 'marketplace', 'update', market] : ['plugin', 'marketplace', 'add', sourceRef];
+          const args = useUpdate ? ['plugin', 'marketplace', 'update', market] : ['plugin', 'marketplace', 'add', `${declared ?? repo}#${ref}`];
           const out = run(bin, args, claudeOpts);
           if (out.status !== 0) {
             const note = extraFile ? ` (declared under extraKnownMarketplaces in ${extraFile})` : '';
@@ -751,13 +779,13 @@ async function update() {
         };
         // A cedarloom marketplace at a release tag, as an earlier update added it, moves to this release; one that follows a branch
         // such as the README's #stable stays on it.
-        const extraFile = refreshMarket(MARKETPLACE, `${REPO_SOURCE}#${tag}`, undefined, declaredAt(MARKETPLACE, REPO_SOURCE, tag, /^v\d+\.\d+\.\d+$/));
+        const extraFile = refreshMarket(MARKETPLACE, REPO_SOURCE, tag, undefined, /^v\d+\.\d+\.\d+$/);
         const marketLoc = claudeMarketplaceLocation(MARKETPLACE);
         const targetPin = readSkillsPin(marketLoc ? join(marketLoc, 'plugins', PLUGIN) : installOf('claude')?.folder);
         // The skills marketplace moves to the release the plugin requires: one that follows another ref, such as the README's
         // #stable, serves skills releases outside the plugin's range, and Claude Code then refuses to load the plugin.
         const skillsRef = `v${targetPin.version}`;
-        const skillsExtraFile = refreshMarket(targetPin.marketplace, `${targetPin.repo}#${skillsRef}`, true, declaredAt(targetPin.marketplace, targetPin.repo, skillsRef));
+        const skillsExtraFile = refreshMarket(targetPin.marketplace, targetPin.repo, skillsRef, true);
         // The per-skill plugins the skills marketplace served before its one bundle, which Claude Code keeps installed.
         const records = (readJson(installedList()) as { plugins?: Record<string, { scope?: string }[]> } | undefined)?.plugins ?? {};
         const retired = targetPin.skills
@@ -810,8 +838,22 @@ async function update() {
       if (out.status !== 0) throw new Error(`${PLUGIN_AGENTS[host].program} plugin install ${url} failed`);
     }
   }
+  rmSync(unfinished, { force: true });
+  if (handedOn !== undefined) return;
   const global = npmGlobalFolder(npm);
-  updateApp(npm, global, updateCommand(npm, version, global));
+  const command = updateCommand(npm, version, global);
+  // The new command moves the plugins once more with its own steps, which know what its plugin needs, such as the skills release to
+  // move a marketplace to; the steps above are those of the release before. A failure here is recorded, so the next update runs the
+  // new steps again even while a newer release waits for npm.
+  if (command !== VERSION) {
+    const next = run(process.execPath, [realpathSync(process.argv[1] ?? ''), 'update'], { stdio: 'inherit', env: { ...process.env, [HANDED_ON]: version } });
+    if (next.status !== 0) {
+      mkdirSync(stateFolder(), { recursive: true });
+      writeFileSync(unfinished, `${version}\n`);
+      warn(`the cedarloom command ${command} did not finish its plugin steps (exit status ${String(next.status)}): run cedarloom update`);
+    }
+  }
+  updateApp(npm, global, command);
   const copilotBin = onPath('copilot');
   if (copilotBin) {
     const activePin = readSkillsPin(installOf(active)?.folder);
@@ -852,6 +894,7 @@ function ended(message: string) {
   return false;
 }
 const NPM_LIMITS = { timeout: 300_000, killSignal: 'SIGKILL' } as const;
+const HANDED_ON = 'CEDARLOOM_UPDATE_HANDED_ON';
 // The CedarLoom app's npm package, which update keeps current where it is installed globally.
 const APP = '@cedarloom/app';
 
@@ -1064,8 +1107,8 @@ async function overview(since: number) {
   let order: StartRow[] = [];
   try { order = startOrder(); } catch (e) { warn((e as Error).message); }
   // The hold text of each ready issue and follow-up the last poll held, from the start order: while a hold keeps its reason class, the
-  // log holds its changed text at level debug only. Only these starts log under owner/repo#number; an alert's number is the alert's.
-  const current = new Map(order.flatMap((r) => (r.held !== null && r.number !== null && ['ready', 'follow-up'].includes(r.class) ? [[`${r.repo}#${r.number}`.toLowerCase(), r.held] as const] : [])));
+  // log holds its changed text at level debug only. Only these starts log under what they start (whatOf); an alert's number is the alert's.
+  const current = new Map(order.flatMap((r) => (r.held !== null && r.number !== null && ['ready', 'follow-up'].includes(r.class) ? [[whatOf(r).toLowerCase(), r.held] as const] : [])));
   const itemOf = (key: string) => { const m = /^(\S+)#(\d+)$/.exec(key); return m?.[1] && REPO.test(m[1]) ? { repo: m[1], n: Number(m[2]) } : null; };
   const redRepo = (l: Note) => (l.hold === 'merges' && REPO.test(l.key.split(' ')[0] ?? '') ? l.key.split(' ')[0] : undefined);
 
@@ -1354,6 +1397,7 @@ async function main(c: Command) {
       return;
     }
     case 'triggers': {
+      if (c.sub === 'events') return triggerEvents(c.json);
       const args = [c.sub, ...(c.nameArg === undefined ? [] : [c.nameArg]), ...(c.json ? ['--json'] : [])];
       const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'triggers-cli.mts'), ...args], { stdio: 'inherit', windowsHide: true });
       process.exitCode = out.status ?? 1;

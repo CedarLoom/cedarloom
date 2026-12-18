@@ -448,7 +448,7 @@
                     "branches": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" }, "description": "Target branch names that match pr.merged events." }
                   }
                 },
-                "activeHours": { "type": "string", "description": "A local time window (HH:MM-HH:MM) inside the owner's window." },
+                "activeHours": { "type": "string", "description": "A time window (HH:MM-HH:MM), in the trigger's timezone, inside the owner's window." },
                 "maxRunsPerWindow": {
                   "type": "object",
                   "description": "Tighter rate limit for runs within a rolling window.",
@@ -462,7 +462,7 @@
               }
             }
           },
-          "description": "Overrides for declarative flow triggers defined in the user or local config. Here only narrowing or switching off (enabled: false)."
+          "description": "Overrides for the flow triggers of the defaults (ready, which starts the issues labelled ready, and shape) and of the user or local config. Here only narrowing or switching off (enabled: false); ready and shape take only enabled and activeHours."
         },
         "points": {
           "type": "object",
@@ -682,22 +682,6 @@
       "enum": ["strict", "balanced", "auto"],
       "description": "How much the watcher asks the owner in this repository, which may only make stricter what the watch entry of your user config gives: a looser value than that entry's counts as the entry's. strict sends every stop to the owner; balanced and auto take a recorded default for a capped worker's pull request without a red check and one retry of a failed build run. Set strict for a repository where every stop should wait for you. bypass is set only as the user config's top-level ownerAsk.",
       "examples": ["strict"]
-    },
-    "readyIssues": {
-      "type": "object",
-      "additionalProperties": false,
-      "patternProperties": {
-        "^//": {}
-      },
-      "properties": {
-        "enabled": {
-          "$ref": "#/$defs/off",
-          "default": false,
-          "description": "false keeps the watcher from building the issues marked ready here. Your user or local config switches it on; its labels.ready names the label."
-        }
-      },
-      "description": "The watcher's build workers for issues a person with write access labelled ready (cl:ready-for-agent by default). This file may only switch it off. Set it off for a repository whose issues you build yourself.",
-      "examples": [{ "enabled": false }]
     },
     "limits": {
       "type": "object",

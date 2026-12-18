@@ -132,9 +132,16 @@ execFileSync(gitProgram(), ['-C', watched, 'init', '-q']);
 execFileSync(gitProgram(), ['-C', watched, 'remote', 'add', 'origin', 'https://github.com/o/r.git']);
 mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
 writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, watch: { repos: { 'o/r': { path: watched } } } }));
-// The machine's load holds no start, so a busy machine does not hold the steps' workers.
+// The host's load, memory and usage hold no start, and small seeded memory samples keep Linux runners with low os.freemem() from holding parallel starts under the 3 GiB default seed.
 mkdirSync(watcher, { recursive: true });
-writeFileSync(join(watcher, 'host.json'), JSON.stringify({ load: { holdPerCore: 20, hardPerCore: 20 } }));
+writeFileSync(join(watcher, 'host.json'), JSON.stringify({ maxWorkers: 4, memory: { reservePct: 0, compressorPct: 90, hardCompressorPct: 95, minFreeMiB: 0, hardMinFreeMiB: 0 }, load: { holdPerCore: 20, hardPerCore: 20 }, usage: { enabled: false } }));
+const seedNow = Date.now();
+writeFileSync(join(watcher, 'worker-memory.json'), JSON.stringify({
+  swap: [],
+  reserves: [],
+  matched: [],
+  samples: Array.from({ length: 20 }, (_, i) => ({ pid: i + 1, bytes: 1024, at: seedNow - 60_000 })),
+}));
 // One watcher poll, each with the memory of a watcher just started; the provider's starts, each a line of its arguments.
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 const poll = () => {
@@ -249,7 +256,7 @@ test('flow runner agent step: a poll starts its worker in the run\'s worktree, t
   poll();
   // Its worker starts from the watched clone in the run's worktree, with no base of its own; the job names its step.
   const [build] = jobs();
-  assert.deepEqual([build.worktree, build.flow], [tree, { run: runId, step: 'build', occurrence: 1 }]);
+  assert.deepEqual([build.worktree, build.flow], [tree, { run: runId, step: 'build', occurrence: 1, kind: 'build' }]);
   const line = starts().at(-1);
   assert.match(line, new RegExp(`--repo ${watched} .*--worktree ${tree} `));
   assert.doesNotMatch(line, /--base|--merge|--worktrees-beside-clone/);
@@ -270,11 +277,34 @@ test('flow runner agent step: a poll starts its worker in the run\'s worktree, t
   assert.deepEqual(state.steps.map((s) => [s.step, s.status]), [['build', 'ok'], ['look', 'running']]);
   poll();
   const [look] = jobs();
-  assert.deepEqual([look.worktree, look.flow], [tree, { run: runId, step: 'look', occurrence: 1 }]);
+  assert.deepEqual([look.worktree, look.flow], [tree, { run: runId, step: 'look', occurrence: 1, kind: 'review' }]);
   status(look.job, { status: 'done', result: { summary: 'looked', reason: null } });
   poll();
   assert.equal((await advanceFlowRun(runId)).outcome, 'escalated');
   assert.deepEqual(jobs(), []);
+});
+
+test('flow runner step usage: each step job that ends writes one ended event to tasks.jsonl, its kind by its step', async () => {
+  const runId = startFlowRun(start('agent-build'));
+  const endedOf = (job) => readFileSync(join(watcher, 'tasks.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.event === 'ended' && e.job === job);
+  await advanceFlowRun(runId);
+  poll();
+  const build = jobs().find((j) => j.flow?.run === runId);
+  status(build.job, { status: 'done', result: { summary: 'built', reason: null } });
+  poll();
+  // A restart that lost the job's handled end, its record as it ran, ends it again, which writes no second row.
+  writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([...jobs(), build]));
+  poll();
+  const [row, ...more] = endedOf(build.job);
+  assert.deepEqual([row.kind, row.issue, row.agent, row.model, row.outcome, more.length], ['build', 1, 'claude', 'opus', null, 0]);
+  assert.ok('tokens' in row && 'active' in row);
+  // The read-only step's job is a review.
+  await advanceFlowRun(runId);
+  poll();
+  const look = jobs().find((j) => j.flow?.run === runId && j.flow.step === 'look');
+  status(look.job, { status: 'done', result: { summary: 'looked', reason: null } });
+  poll();
+  assert.deepEqual(endedOf(look.job).map((e) => e.kind), ['review']);
 });
 
 test('flow runner agent read-only: a read-only agent step whose worker changed the worktree ends with transition fail, naming the change', async () => {

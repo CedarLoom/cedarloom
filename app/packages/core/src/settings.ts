@@ -24,6 +24,8 @@ export interface SchemaNode {
   maximum?: number | undefined;
   minLength?: number | undefined;
   pattern?: string | undefined;
+  /** A secret, such as an extension's reply that carries a key: its field masks what is typed. */
+  writeOnly?: boolean | undefined;
 }
 
 export const SchemaNode: z.ZodType<SchemaNode> = z.object({
@@ -60,6 +62,7 @@ export const SchemaNode: z.ZodType<SchemaNode> = z.object({
   maximum: z.number().optional(),
   minLength: z.number().optional(),
   pattern: z.string().optional(),
+  writeOnly: z.boolean().optional(),
 });
 
 /**

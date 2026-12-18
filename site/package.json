@@ -4,7 +4,7 @@
   "description": "The CedarLoom GitHub Pages site, built with Docusaurus.",
   "scripts": {
     "start": "docusaurus start",
-    "build": "node ../brand/build-tokens.mjs --check && docusaurus build && node scripts/search-index.mts",
+    "build": "docusaurus build && node scripts/search-index.mts",
     "serve": "docusaurus serve",
     "clear": "docusaurus clear",
     "typecheck": "tsc",
@@ -12,6 +12,7 @@
     "a11y": "lhci collect && lhci assert"
   },
   "dependencies": {
+    "@cedarloom/brand": "1.0.0",
     "@docusaurus/core": "3.10.2",
     "@docusaurus/faster": "3.10.2",
     "@docusaurus/preset-classic": "3.10.2",

@@ -167,12 +167,13 @@ export const LogDocument = z.object({ lines: z.array(LogLine) });
 export const LogRead = z.strictObject({ lines: z.array(LogLine), cut: z.boolean() });
 export type LogRead = z.infer<typeof LogRead>;
 
-/** A start of the watcher's start order: held with its reason, or null when it started. */
+/** A start of the watcher's start order: held with its reason, or null when it started; issue, a ready start's issue as the queue writes it. */
 const Start = z.object({
   class: z.string(),
   source: z.string(),
   repo: z.string(),
   number: z.int().nullable(),
+  issue: z.string().nullable(),
   title: z.string(),
   priority: z.string(),
   held: z.string().nullable(),
@@ -308,27 +309,33 @@ export type UsageReport = z.infer<typeof UsageReport>;
 const AccountWindow = UsageWindow.nullable();
 
 /**
- * `cedarloom accounts --json`: each agent's accounts as its accounts provider reads them now, with the company they sign in
- * with (none for OpenCode), by their opaque ids, with their state, windows, model windows and the usage lines in force; an unknown reading says why and lists no accounts.
+ * `cedarloom accounts --json`: each agent's accounts as its accounts provider reads them now, with the command it reads from and
+ * the company they sign in with (none for OpenCode), by their opaque ids and provider names, with their state, windows, model
+ * windows with the quota group each shares, and the usage lines in force; an unknown reading says why and lists no accounts.
  */
 export const AccountsReport = z.object({
   agents: z.array(
     z.object({
       agent: z.string(),
       provider: z.string(),
+      reader: z.string(),
       vendor: z.string().nullable(),
       state: z.enum(['read', 'unknown']),
       why: z.string().optional(),
       accounts: z.array(
         z.object({
           id: z.string(),
+          name: z.string().nullable(),
           active: z.boolean(),
           disabled: z.boolean(),
           status: z.string(),
           readAt: z.iso.datetime().nullable(),
           fiveHour: AccountWindow,
           sevenDay: AccountWindow,
-          models: z.record(z.string(), z.object({ fiveHour: AccountWindow, sevenDay: AccountWindow })),
+          models: z.record(
+            z.string(),
+            z.object({ fiveHour: AccountWindow, sevenDay: AccountWindow, group: z.string().nullable() }),
+          ),
           lines: z.object({ fiveHour: z.number(), weekly: z.number(), from: z.enum(['account', 'user', 'default']) }),
         }),
       ),
