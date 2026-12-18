@@ -45,9 +45,13 @@ export const extractCliVersion = (stdout: string): string | null => {
   return null;
 };
 
-/** `cedarloom capabilities --json`: the version of the plugin whose scripts print every document the app reads. */
-export const Capabilities = z.object({ version: z.string() });
+/** `cedarloom capabilities --json`: the version of the plugin whose scripts print every document the app reads, and its active skills. */
+export const Capabilities = z.object({ version: z.string(), skills: z.array(z.string()) });
 export type Capabilities = z.infer<typeof Capabilities>;
+
+/** The version `cedarloom capabilities --json` or `cedarloom --version` prints, which the compatibility check compares. */
+export const PrintedVersion = Capabilities.pick({ version: true });
+export type PrintedVersion = z.infer<typeof PrintedVersion>;
 
 /** Whether the installed `cedarloom` is at this app's version: `missing` when not installed, `unknown` when unreadable. */
 const CliCompatStatus = z.enum(['ok', 'mismatch', 'missing', 'unknown']);
@@ -61,7 +65,7 @@ export const CliCompat = z.strictObject({
 export type CliCompat = z.infer<typeof CliCompat>;
 
 /** Compares the version `cedarloom capabilities --json` printed with the app's: the app reads the documents of its own version. */
-export const cliCompat = (printed: Capabilities | 'missing' | 'unknown', app: string): CliCompat => {
+export const cliCompat = (printed: PrintedVersion | 'missing' | 'unknown', app: string): CliCompat => {
   if (typeof printed === 'string') return { status: printed, version: null, app };
   const { version } = printed;
   return { status: extractCliVersion(version) === extractCliVersion(app) ? 'ok' : 'mismatch', version, app };
@@ -84,3 +88,23 @@ export const classifyShapeRefusal = (refusal: Refusal, app: string): Refusal => 
   }
   return { ...refusal, params: { ...refusal.params, app } };
 };
+
+/** What follows an update that left the app at another version than `cedarloom`: the app restarts itself at `version`, or it
+ *  cannot, and names the bin it runs `from`. `step` starts that version by hand. */
+export const AppRestart = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('restarting'),
+    version: z.string(),
+    step: z.string(),
+    // The app that follows signs the page in with `token` once it shows `proof`, so the page never sends the token to a
+    // program that took the port in between.
+    token: z.string(),
+    proof: z.string(),
+  }),
+  z.strictObject({ kind: z.literal('manual'), version: z.string(), from: z.string(), step: z.string() }),
+]);
+export type AppRestart = z.infer<typeof AppRestart>;
+
+/** `cedarloom update`'s output, and the app's restart when the update left it at another version; null when none is due. */
+export const CliUpdated = z.strictObject({ output: z.string(), restart: AppRestart.nullable() });
+export type CliUpdated = z.infer<typeof CliUpdated>;

@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { loadFlowById } from '../core/flows.mts';
 import {
   assertStepWriteAccess,
   effectiveGateFor,
@@ -550,6 +551,43 @@ test('flow: a user or project template with its own per-step models validates; a
     [{ agent: 'claude', effort: 'high' }, /steps\[1\]\.model: must be a non-empty string/],
   ];
   for (const [over, error] of refused) assert.throws(() => validateFlowTemplate(withSteps('bad', [triage(over)]), { layer: 'user' }), error, JSON.stringify(over));
+});
+
+test('flow: loadFlowById loads each shipped template and a user or project template for its layer, and refuses a linked project template or one a project may not run', (t) => {
+  const root = makeDir(t);
+  const env = { ...process.env, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state') };
+  for (const id of ['builtin/default', 'builtin/shape', 'builtin/deliver']) {
+    const { template, layer } = loadFlowById(id, { project: null, env });
+    assert.deepEqual([template.id, layer], [id, 'builtin']);
+  }
+  const userFlows = join(root, 'config', 'cedarloom', 'flows');
+  mkdirSync(userFlows, { recursive: true });
+  writeFileSync(join(userFlows, 'triage-proposals.flow.json'), JSON.stringify(readOnlyTriageTemplate()));
+  assert.equal(loadFlowById('triage-proposals', { project: null, env }).layer, 'user');
+  assert.throws(() => loadFlowById('missing', { project: null, env }), /not found/);
+
+  const project = join(root, 'repo'), flows = join(project, '.cedarloom', 'flows');
+  mkdirSync(flows, { recursive: true });
+  const put = (template) => writeFileSync(join(flows, `${template.id}.flow.json`), JSON.stringify(template));
+  put(readOnlyTriageTemplate());
+  assert.equal(loadFlowById('triage-proposals', { project, env }).layer, 'project');
+  // The owner's pick never loads the repository's template of its id.
+  assert.equal(loadFlowById('triage-proposals', { project, env, owner: true }).layer, 'user');
+  // A project template runs at the watcher's points: no script that is not watcher-safe, no step below the owner's model of its role.
+  const steps = readOnlyTriageTemplate().steps;
+  put(readOnlyTriageTemplate({ id: 'stale-first', steps: [{ ...steps[0], scriptId: 'stale-check' }, ...steps.slice(1)] }));
+  assert.throws(() => loadFlowById('stale-first', { project, env }), FlowValidationError);
+  put(readOnlyTriageTemplate({ id: 'weak-model', steps: [steps[0], { ...steps[1], role: 'review', agent: 'claude', model: 'haiku', effort: 'high' }, ...steps.slice(2)] }));
+  assert.throws(() => loadFlowById('weak-model', { project, env }), /below the owner's review role/);
+  // A link in place of a project template, or of its folder, is refused: a cloned repository would point it outside itself.
+  const outside = join(root, 'outside');
+  mkdirSync(outside);
+  writeFileSync(join(outside, 'linked.flow.json'), JSON.stringify(readOnlyTriageTemplate({ id: 'linked' })));
+  symlinkSync(join(outside, 'linked.flow.json'), join(flows, 'linked.flow.json'));
+  assert.throws(() => loadFlowById('linked', { project, env }));
+  rmSync(flows, { recursive: true });
+  symlinkSync(outside, flows);
+  assert.throws(() => loadFlowById('linked', { project, env }));
 });
 
 test('flow: previewFlowTemplate and saveFlowTemplate enforce CAS, policy upgrades, size limits, directory modes, dangling lock symlinks and path containment', (t) => {
