@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, closeSync, cpSync, existsSync, fchmodSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, cpSync, existsSync, fchmodSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, relative, resolve } from 'node:path';
@@ -1589,7 +1589,9 @@ test('cli: update uses marketplace update when Claude extraKnownMarketplaces dec
     cedarloom: { installLocation: marketDir },
     'cedarloom-skills': { installLocation: skillsMarketDir },
   }));
-  const settingsFile = join(home, 'claude', 'settings.json');
+  // The user settings link to a file kept elsewhere, as a dotfiles folder does.
+  const settingsFile = join(home, 'dotfiles-settings.json');
+  symlinkSync(settingsFile, join(home, 'claude', 'settings.json'));
   // Include a leading UTF-8 BOM to verify settings parsing handles BOM-prefixed JSON files.
   writeFileSync(settingsFile, `\uFEFF${JSON.stringify({
     extraKnownMarketplaces: {
@@ -1632,6 +1634,7 @@ fi
     cedarloom: { source: { source: 'github', repo: 'CedarLoom/cedarloom', ref: 'stable' } },
     'cedarloom-skills': { source: { source: 'github', repo: 'CedarLoom/skills', ref: 'v0.5.0' } },
   });
+  assert.ok(lstatSync(join(home, 'claude', 'settings.json')).isSymbolicLink());
 
   // Case 2: Declared marketplace whose ref moved ahead of npm -> warns and does not claim "installed everywhere".
   // A skills marketplace declared at the pinned release but NOT registered in known_marketplaces.json -> `marketplace add` at it.
