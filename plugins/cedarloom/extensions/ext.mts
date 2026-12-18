@@ -1,4 +1,4 @@
-// Usage: node ext.mts add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | run <id> <command> [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> --input <json> | remove <id>
+// Usage: node ext.mts add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | run <id> <command> [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> (JSON on stdin) | remove <id>
 // User-scope extension store ($XDG_STATE_HOME/cedarloom/extensions/): fetches one pinned commit with hooks, submodules and filters
 // off, checks cedarloom-extension.json from git's object database, records it as not approved, lists installed or catalog
 // extensions, approves an extension after showing its source, commit, catalog status and contributions, updates an extension
@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rename
 import { devNull } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 import { gitProgram, hookFreeGit } from '../core/git.mts';
 import { POINTS, type PointName } from '../core/flow.mts';
@@ -23,7 +24,7 @@ import { escapeLines, runExtensionCommand, safeJson } from './run.mts';
 import { hasSecretSchema, schemaErrors, validateSchema } from './schema.mts';
 import { MAX_JSON_FILE_BYTES, readRegularJsonFile, verifyStoreDir } from './verify.mts';
 
-const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | run <id> <command> [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> --input <json> | remove <id>';
+const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | run <id> <command> [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> (JSON on stdin) | remove <id>';
 const COMMIT = /^[0-9a-fA-F]{40}$|^[0-9a-fA-F]{64}$/;
 const UNADVERTISED = /unadvertised object|not our ref|Server does not allow request|couldn't find remote ref|no such remote ref/i;
 const MANIFEST_FILE = 'cedarloom-extension.json';
@@ -890,13 +891,12 @@ function setExtensionSetting(args: string[], rt: Runtime): void {
   rt.stdout(`Set ${id}.${key}.\n`);
 }
 
-const RUN_USAGE = 'ext run <id> <command> [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> --input <json>';
+const RUN_USAGE = 'ext run <id> <command> [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> (JSON on stdin)';
 
-function parseRunArgs(args: string[]): { id: string; command: string; hasInput: boolean; input?: unknown; row?: string | number; point?: string } {
+async function parseRunArgs(args: string[], stdin: NodeJS.ReadableStream): Promise<{ id: string; command: string; hasInput: boolean; input?: unknown; row?: string | number; point?: string }> {
   let id: string | undefined;
   let command: string | undefined;
   let json = false;
-  let hasInput = false;
   let rawInput: string | undefined;
   let rawRow: string | undefined;
   let point: string | undefined;
@@ -908,10 +908,9 @@ function parseRunArgs(args: string[]): { id: string; command: string; hasInput: 
       if (value === undefined) usage(RUN_USAGE);
       rawRow = value;
       i++;
-    } else if (arg === '--input' && !hasInput) {
+    } else if (arg === '--input' && rawInput === undefined) {
       const value = args[i + 1];
       if (value === undefined) usage(RUN_USAGE);
-      hasInput = true;
       rawInput = value;
       i++;
     } else if (arg === '--point' && point === undefined && args[i + 1] !== undefined) {
@@ -924,20 +923,23 @@ function parseRunArgs(args: string[]): { id: string; command: string; hasInput: 
   if (id === undefined || command === undefined) usage(RUN_USAGE);
   if (!ID.test(id)) usage(`ext run: invalid extension id: ${escaped(id)}`);
   if (!NAME.test(command)) usage(`ext run: invalid command name: ${escaped(command)}`);
+  if (point !== undefined) {
+    if (rawInput !== undefined || rawRow !== undefined) usage(RUN_USAGE);
+    rawInput = await text(stdin);
+  }
   let input: unknown;
-  if (hasInput) {
+  if (rawInput !== undefined) {
+    const source = point === undefined ? '--input' : 'stdin';
     try {
-      input = JSON.parse(rawInput!);
+      input = JSON.parse(rawInput);
     } catch (e) {
-      fail(`ext run: --input must be valid JSON: ${escaped((e as Error).message)}`);
+      fail(`ext run: ${source} must be valid JSON: ${escaped((e as Error).message)}`);
     }
     if (hasNonFiniteNumber(input)) {
-      fail('ext run: --input must not contain non-finite numbers');
+      fail(`ext run: ${source} must not contain non-finite numbers`);
     }
   }
-  // A check at a point takes its point's input and acts on no row.
-  if (point !== undefined && (!hasInput || rawRow !== undefined)) usage('ext run <id> <check> --point <point> --input <json>');
-  return { id, command, hasInput, ...(hasInput ? { input } : {}), ...(rawRow === undefined ? {} : { row: parseRow(rawRow) }), ...(point === undefined ? {} : { point }) };
+  return { id, command, hasInput: rawInput !== undefined, input, ...(rawRow === undefined ? {} : { row: parseRow(rawRow) }), ...(point === undefined ? {} : { point }) };
 }
 
 // A row key: the JSON text of one table cell that keys a row, a string or a finite number.
@@ -953,7 +955,7 @@ function parseRow(raw: string): string | number {
 }
 
 async function runExtension(args: string[], rt: Runtime): Promise<void> {
-  const { id, command, hasInput, input, row, point } = parseRunArgs(args);
+  const { id, command, hasInput, input, row, point } = await parseRunArgs(args, rt.stdin);
   let result: unknown;
   try {
     result = await runExtensionCommand(storeDir(rt.env), id, command, {

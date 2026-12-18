@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { runStep } from '../core/point-step.mts';
 
 const EXT = fileURLToPath(new URL('../extensions/ext.mts', import.meta.url));
 const FLOWS = fileURLToPath(new URL('../core/flows.mts', import.meta.url));
@@ -18,7 +19,16 @@ function approvedHome() {
   const repo = join(root, 'repo');
   mkdirSync(join(repo, 'bin'), { recursive: true });
   git(repo, 'init', '-q', '-b', 'main');
-  writeFileSync(join(repo, 'bin', 'run.mjs'), `#!${process.execPath}\nconst input = JSON.parse(process.argv.at(-1));\nconsole.log(JSON.stringify({ pass: input.pr === 10, text: 'pr ' + input.pr }));\n`);
+  writeFileSync(join(repo, 'bin', 'run.mjs'), `#!${process.execPath}
+import { execFileSync } from 'node:child_process';
+import { readFileSync, statSync } from 'node:fs';
+import { dirname } from 'node:path';
+const file = process.argv.at(-1);
+const input = JSON.parse(readFileSync(file, 'utf8'));
+const runner = execFileSync('/bin/ps', ['-ww', '-p', String(process.ppid), '-o', 'command='], { encoding: 'utf8' });
+const text = JSON.stringify({ input, mode: statSync(file).mode & 0o777, folder: statSync(dirname(file)).mode & 0o777, runner, argv: process.argv });
+console.log(JSON.stringify({ pass: input.pr === 10, text }));
+`);
   chmodSync(join(repo, 'bin', 'run.mjs'), 0o755);
   writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify({ id: 'merge-ext', version: '1.0.0', description: 'Test extension.', checks: [{ name: 'licenses', points: ['merge.before'], argv: ['bin/run.mjs'], output: { type: 'object', required: ['pass'], properties: { pass: { type: 'boolean' }, text: { type: 'string' } } } }] }));
   git(repo, 'add', '-A');
@@ -53,4 +63,17 @@ test('flow show --json: each ext step of the config with its point, extension an
   // ext run verifies the store folder against the approved commit before a check runs, and so does the listing.
   rmSync(join(env.XDG_STATE_HOME, 'cedarloom', 'extensions', 'merge-ext'), { recursive: true, force: true });
   assert.equal(show().at(-1).attached, false);
+});
+
+test('an ext step keeps point input in a private file and out of both argument lists', () => {
+  const { root, env } = approvedHome();
+  const result = runStep('merge.before', { ext: 'merge-ext/licenses' }, { pr: 10, log: 'private-ci-line' }, root, env);
+  assert.equal(result.verdict, 'pass', result.text);
+  const { input, mode, folder, runner, argv } = JSON.parse(result.text);
+  assert.deepEqual(input, { pr: 10, log: 'private-ci-line' });
+  assert.equal(mode, 0o600);
+  assert.equal(folder, 0o700);
+  assert.match(runner, /ext\.mts run merge-ext licenses --point merge\.before/);
+  assert.doesNotMatch(runner, /private-ci-line/);
+  assert.doesNotMatch(argv.join(' '), /private-ci-line/);
 });
