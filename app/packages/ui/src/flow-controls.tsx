@@ -54,8 +54,8 @@ const SHORTCUTS: readonly [string, keyof MessagePlaceholders][] = [
   ['F2', 'ui.flows.keys.rename'],
   ['Delete', 'ui.flows.keys.delete'],
   ['Escape', 'ui.flows.keys.escape'],
-  ['Ctrl/⌘ Z', 'ui.flows.keys.undo'],
-  ['Shift Ctrl/⌘ Z', 'ui.flows.keys.redo'],
+  ['Ctrl/Cmd Z', 'ui.flows.keys.undo'],
+  ['Shift Ctrl/Cmd Z', 'ui.flows.keys.redo'],
   ['Enter', 'ui.flows.keys.palette'],
 ];
 
