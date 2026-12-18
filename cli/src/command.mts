@@ -171,10 +171,10 @@ export const USAGE = `usage: cedarloom <command>
   flow catalog [--json]            list what template steps can name: skills that resolve, static scripts and model roles
   flow show <id> [--json]          print a flow template: its steps and transitions, and the extension checks at the flow points
   flow validate <file|-> [--scope user|project] [--json]
-                                   check a flow template file (or stdin for `-`) for the user or project folder (project by default)
+                                   check a flow template file (or stdin for -) for the user or project folder (project by default)
   flow resolve <id> [--json]       print the skill each agent step of a flow template resolves to
   flow preview <file|-> [--scope user|project] [--json]
-                                   compare a flow template file (or stdin for `-`) with the saved template of its id: planHash and steps changed
+                                   compare a flow template file (or stdin for -) with the saved template of its id: planHash and steps changed
   flow save <file|-> --expect <planHash|none> [--scope user|project] [--json]
                                    save a flow template to the user or project folder while the saved one has the expected planHash
   triggers list [--json]           list merged flow triggers with layer, enabled state, event support and cursor

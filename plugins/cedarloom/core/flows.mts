@@ -132,7 +132,9 @@ function readBoundedJson(fd: number, label: string): unknown {
     try { n = readSync(fd, buf, size, buf.length - size, null); } catch (e) {
       const code = (e as NodeJS.ErrnoException).code;
       if (code === 'EINTR') continue;
-      if (code === 'EAGAIN' && waited < STDIN_TIMEOUT_MS) {
+      if (code === 'EAGAIN') {
+        // Stdin can be non-blocking when inherited from a parent Node process that touched process.stdin.
+        if (waited >= STDIN_TIMEOUT_MS) throw new Error(`${label}: timed out waiting for input`);
         Atomics.wait(STDIN_WAIT_BUF, 0, 0, STDIN_WAIT_MS);
         waited += STDIN_WAIT_MS;
         continue;
@@ -141,7 +143,6 @@ function readBoundedJson(fd: number, label: string): unknown {
       throw e;
     }
     if (n === 0) break;
-    waited = 0;
     size += n;
   }
   if (size > MAX_FLOW_BYTES) throw new Error(`${label}: exceeds ${MAX_FLOW_BYTES} byte limit`);

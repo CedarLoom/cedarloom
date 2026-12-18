@@ -84,8 +84,9 @@ const runDraft = async <T>(
   const extra = 'expect' in body ? ['--expect', body.expect] : [];
   const draftArgs = ['flow', sub, '-', ...extra, '--scope', body.scope, '--json'];
   const capture: Exec = async (command, args) => {
-    const res = await exec(command, args, args === draftArgs ? serialized : undefined);
-    if (res !== null) rawStderr = res.stderr;
+    const isDraft = args === draftArgs;
+    const res = await exec(command, args, isDraft ? serialized : undefined);
+    if (isDraft && res !== null) rawStderr = res.stderr;
     return res;
   };
   const done = await whole(capture, 'cedarloom', draftArgs, schema);
