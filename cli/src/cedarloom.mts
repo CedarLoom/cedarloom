@@ -11,7 +11,7 @@ import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { run, runLine } from './process.mts';
 import { AGENTS, type Command, type Doc, edit, isObject, keyOf, parse, REPO, same, Usage, USAGE } from './command.mts';
-import { agentIn, agentLine, allowMismatch, agySkillsInstall, below, claudeExtraMarketplaceFile, claudeHasKnownMarketplace, claudeMarketplaceLocation, configIn, configsOf, host, hostEach, installedList, installOf, type Labels, labelsFor, labelsOf, loaderPath, MARKETPLACE, onPath, PACKAGE, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, pluginFolder, pluginInstall, readSkillsPin, REPO_SOURCE, repoConfigOf, type Resolved, resolved, type SkillsPin, stateFolder, userFile, VERSION, versionOf, watcher, watcherAsync } from './plugin.mts';
+import { agentIn, agentLine, allowMismatch, agySkillsInstall, below, claudeExtraMarketplaceFile, claudeHasKnownMarketplace, claudeMarketplaceLocation, claudeUserMarketplaceRef, configIn, configsOf, host, hostEach, installedList, installOf, type Labels, labelsFor, labelsOf, loaderPath, MARKETPLACE, onPath, PACKAGE, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, pluginFolder, pluginInstall, readSkillsPin, REPO_SOURCE, repoConfigOf, type Resolved, resolved, type SkillsPin, stateFolder, userFile, VERSION, versionOf, watcher, watcherAsync } from './plugin.mts';
 import { allGreen, cedarloomFile, cedarloomFiles, GOOD, labelled, type Listed, mergeSteps, type Note, openSteps, ownerRepositories, type PrCheck, printable, PUSH, readPolledPulls, releasedTag, todo, warn, watched, watchedRepos, watcherNotes } from './todo.mts';
 import { agySkillsInstalled, codexSkillsInstalled, compare, copilotSkillsInstalled, doctor, extensionFindings, gib, LIMITS, readJson, real } from './doctor.mts';
 function claudeSkillsInstalled(pin: SkillsPin): boolean {
@@ -707,8 +707,9 @@ async function update() {
         : process.env;
       const claudeOpts = { cwd: claudeCwd, env: claudeEnv, stdio: 'inherit' as const, ...NPM_LIMITS };
       try {
-        const refreshMarket = (market: string, sourceRef: string, optionalWhenUnregisteredExtra?: true) => {
-          const extraFile = claudeExtraMarketplaceFile(market);
+        const refreshMarket = (market: string, sourceRef: string, optionalWhenUnregisteredExtra?: true, userDeclared?: true) => {
+          // A marketplace the user's settings declare at sourceRef's ref takes `marketplace add` at it like an undeclared one.
+          const extraFile = userDeclared ? undefined : claudeExtraMarketplaceFile(market);
           const useUpdate = extraFile !== undefined && claudeHasKnownMarketplace(market);
           const args = useUpdate ? ['plugin', 'marketplace', 'update', market] : ['plugin', 'marketplace', 'add', sourceRef];
           const out = run(bin, args, claudeOpts);
@@ -725,10 +726,20 @@ async function update() {
         const extraFile = refreshMarket(MARKETPLACE, `${REPO_SOURCE}#${tag}`);
         const marketLoc = claudeMarketplaceLocation(MARKETPLACE);
         const targetPin = readSkillsPin(marketLoc ? join(marketLoc, 'plugins', PLUGIN) : installOf('claude')?.folder);
-        const skillsExtraFile = refreshMarket(targetPin.marketplace, `${targetPin.repo}#v${targetPin.version}`, true);
+        // The skills marketplace moves to the release the plugin requires: one that follows another ref, such as the README's
+        // #stable, serves skills releases outside the plugin's range, and Claude Code then refuses to load the plugin.
+        const skillsRef = `v${targetPin.version}`;
+        const skillsDeclared = claudeUserMarketplaceRef(targetPin.marketplace, targetPin.repo, skillsRef) ? true : undefined;
+        const skillsExtraFile = refreshMarket(targetPin.marketplace, `${targetPin.repo}#${skillsRef}`, true, skillsDeclared);
+        // The per-skill plugins the skills marketplace served before its one bundle, which Claude Code keeps installed.
+        const records = (readJson(installedList()) as { plugins?: Record<string, { scope?: string }[]> } | undefined)?.plugins ?? {};
+        const retired = targetPin.skills
+          .map((name) => `${PLUGIN}-${name}@${targetPin.marketplace}`)
+          .filter((id) => Object.hasOwn(records, id) && Array.isArray(records[id]) && records[id].some((install) => install.scope === 'user'));
         const cmds: { args: string[]; optional?: true }[] = [
           { args: ['plugin', 'update', `${PLUGIN}@${MARKETPLACE}`, '--scope', 'user'] },
           { args: ['plugin', 'update', `${targetPin.bundle}@${targetPin.marketplace}`, '--scope', 'user'], optional: true },
+          ...retired.map((id) => ({ args: ['plugin', 'uninstall', id, '--scope', 'user'], optional: true as const })),
         ];
         for (const { args, optional } of cmds) {
           const out = run(bin, args, claudeOpts);

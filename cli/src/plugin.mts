@@ -1,6 +1,6 @@
 // The installed CedarLoom plugin: which agent's install the command runs, where its folder is, the user config and the state folder,
 // and the plugin's watcher, config loader and providers run as child processes from that folder.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { call, calls, type Capability } from './host.mts';
@@ -121,9 +121,10 @@ function claudeManagedSettingsFiles(dir: string): string[] {
   files.push(join(dir, 'managed-settings.json'));
   return files;
 }
+// The user's Claude Code settings file.
+const claudeUserSettings = () => join(process.env['CLAUDE_CONFIG_DIR'] ? resolve(process.env['CLAUDE_CONFIG_DIR']) : join(homedir(), '.claude'), 'settings.json');
 // Claude Code settings files where extraKnownMarketplaces may be declared, in precedence order: managed settings first, then user settings.
 function claudeSettingsFiles(): string[] {
-  const claudeDir = process.env['CLAUDE_CONFIG_DIR'] ? resolve(process.env['CLAUDE_CONFIG_DIR']) : join(homedir(), '.claude');
   const managedDirs = process.platform === 'darwin'
     ? ['/Library/Application Support/ClaudeCode']
     : process.platform === 'win32'
@@ -132,7 +133,28 @@ function claudeSettingsFiles(): string[] {
           join(process.env['ProgramData'] || 'C:\\ProgramData', 'ClaudeCode'),
         ]
       : ['/etc/claude-code'];
-  return [...managedDirs.flatMap(claudeManagedSettingsFiles), join(claudeDir, 'settings.json')];
+  return [...managedDirs.flatMap(claudeManagedSettingsFiles), claudeUserSettings()];
+}
+// Moves market to ref where only the user's Claude Code settings declare it, as `claude plugin marketplace add` writes it there:
+// `marketplace add` at another ref is refused while the declaration names the old one. The declaration must name repo on GitHub;
+// a managed settings file, which an administrator owns, or another source is left alone. True when the user's declaration now
+// names ref.
+export function claudeUserMarketplaceRef(market: string, repo: string, ref: string): boolean {
+  const file = claudeUserSettings();
+  if (claudeExtraMarketplaceFile(market) !== file) return false;
+  const text = readFileSync(file, 'utf8');
+  const doc: unknown = JSON.parse(text.replace(/^\uFEFF/, ''));
+  const extra = isObject(doc) ? doc['extraKnownMarketplaces'] : undefined;
+  const entry = isObject(extra) ? extra[market] : undefined;
+  const source = isObject(entry) ? entry['source'] : undefined;
+  if (!isObject(source) || source['source'] !== 'github' || source['repo'] !== repo) return false;
+  if (source['ref'] === ref) return true;
+  source['ref'] = ref;
+  // Written beside and renamed over, so a failed write never leaves the user's settings half written.
+  const next = `${file}.cedarloom-${process.pid}`;
+  writeFileSync(next, `${JSON.stringify(doc, null, 2)}\n`, { mode: statSync(file).mode & 0o777 });
+  renameSync(next, file);
+  return true;
 }
 // Returns the highest-precedence Claude Code settings file declaring market under extraKnownMarketplaces, where `marketplace add`
 // from another source is refused; undefined when no managed or user settings file declares it.
