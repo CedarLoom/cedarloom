@@ -32,10 +32,10 @@ export interface TriggerDraft {
 }
 
 const NAME_RE = /^[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
-const csvOf = (items: readonly string[] | undefined): string => (items ?? []).join(', ');
-const splitCsv = (raw: string): string[] =>
+const linesOf = (items: readonly string[] | undefined): string => (items ?? []).join('\n');
+const splitLines = (raw: string): string[] =>
   raw
-    .split(',')
+    .split('\n')
     .map((part) => part.trim())
     .filter((part) => part !== '');
 
@@ -79,8 +79,8 @@ export const draftFromRow = (row: TriggerRow, scope: ConfigScope): TriggerDraft 
     template: row.template,
     step: row.step ?? '',
     at: row.at ?? '',
-    labels: csvOf(row.filter?.labels),
-    branches: csvOf(row.filter?.branches),
+    labels: linesOf(row.filter?.labels),
+    branches: linesOf(row.filter?.branches),
     activeHours: row.activeHours ?? '',
     runs: row.maxRunsPerWindow === null ? '' : String(row.maxRunsPerWindow.runs),
     minutes: row.maxRunsPerWindow === null ? '' : String(row.maxRunsPerWindow.minutes),
@@ -90,9 +90,13 @@ export const draftFromRow = (row: TriggerRow, scope: ConfigScope): TriggerDraft 
     : full;
 };
 
-/** Rebuilds the draft from `sourceRow` when switching scopes during edit so round-tripping through project scope never wipes fields. */
-export const switchDraftScope = (draft: TriggerDraft, sourceRow: TriggerRow | null, next: ConfigScope): TriggerDraft =>
-  sourceRow !== null ? draftFromRow(sourceRow, next) : { ...draft, scope: next };
+/** Switches the edit draft to `next`, reusing any previously edited draft for that scope or rebuilding from `sourceRow`. */
+export const switchDraftScope = (
+  draft: TriggerDraft,
+  sourceRow: TriggerRow | null,
+  next: ConfigScope,
+  saved?: Partial<Record<ConfigScope, TriggerDraft>>,
+): TriggerDraft => saved?.[next] ?? (sourceRow !== null ? draftFromRow(sourceRow, next) : { ...draft, scope: next });
 
 /** Filters `triggers` to those targeting `template` when `template` is set. */
 export const filterByTemplate = (triggers: readonly TriggerRow[], template: string | undefined): TriggerRow[] =>
@@ -128,8 +132,8 @@ const parseWindow = (
 };
 
 const parseFilter = (draft: TriggerDraft): { labels?: string[]; branches?: string[] } | undefined => {
-  const labels = splitCsv(draft.labels);
-  const branches = splitCsv(draft.branches);
+  const labels = splitLines(draft.labels);
+  const branches = splitLines(draft.branches);
   if (labels.length === 0 && branches.length === 0) return undefined;
   return { ...(labels.length > 0 ? { labels } : {}), ...(branches.length > 0 ? { branches } : {}) };
 };
@@ -193,44 +197,53 @@ type CallResult<T> = { ok: true; data: T } | { ok: false; error: string };
 const unwrap = <T>(res: { data?: T | undefined; error?: unknown }): CallResult<T> =>
   res.data === undefined ? { ok: false, error: refusalText(res.error) } : { ok: true, data: res.data };
 
+const callTrigger = async <T>(pending: Promise<{ data?: T | undefined; error?: unknown }>): Promise<CallResult<T>> => {
+  try {
+    return unwrap<T>(await pending);
+  } catch (err) {
+    reportError(err);
+    return { ok: false, error: refusalText(undefined) };
+  }
+};
+
 const triggerParams = (name: string, clone: string | undefined) => ({ path: { name }, query: cloneQuery(clone) });
 
 /** Calls `POST /api/triggers/:name/enable` or `/disable`. */
-export const toggleTrigger = async (
+export const toggleTrigger = (
   client: Api,
   clone: string | undefined,
   name: string,
   next: { enabled: boolean; scope: ConfigScope },
 ): Promise<CallResult<{ effective: boolean }>> => {
   const params = triggerParams(name, clone);
-  return unwrap<{ effective: boolean }>(
+  return callTrigger<{ effective: boolean }>(
     next.enabled
-      ? await client.POST('/api/triggers/{name}/enable', { params, body: { scope: next.scope } })
-      : await client.POST('/api/triggers/{name}/disable', { params, body: { scope: next.scope } }),
+      ? client.POST('/api/triggers/{name}/enable', { params, body: { scope: next.scope } })
+      : client.POST('/api/triggers/{name}/disable', { params, body: { scope: next.scope } }),
   );
 };
 
 /** Calls `POST /api/triggers/:name/test`. */
-export const testTrigger = async (
+export const testTrigger = (
   client: Api,
   clone: string | undefined,
   name: string,
 ): Promise<CallResult<TriggerTestResult>> =>
-  unwrap(await client.POST('/api/triggers/{name}/test', { params: triggerParams(name, clone) }));
+  callTrigger(client.POST('/api/triggers/{name}/test', { params: triggerParams(name, clone) }));
 
 /** Calls `POST /api/triggers/:name/run`. */
-export const runTrigger = async (
+export const runTrigger = (
   client: Api,
   clone: string | undefined,
   name: string,
 ): Promise<CallResult<TriggerRunResult>> =>
-  unwrap(await client.POST('/api/triggers/{name}/run', { params: triggerParams(name, clone) }));
+  callTrigger(client.POST('/api/triggers/{name}/run', { params: triggerParams(name, clone) }));
 
 /** Calls `PUT /api/triggers/:name` and returns the refreshed trigger list. */
-export const saveTrigger = async (
+export const saveTrigger = (
   client: Api,
   clone: string | undefined,
   name: string,
   body: TriggerPutBody,
 ): Promise<CallResult<TriggerList>> =>
-  unwrap(await client.PUT('/api/triggers/{name}', { params: triggerParams(name, clone), body }));
+  callTrigger(client.PUT('/api/triggers/{name}', { params: triggerParams(name, clone), body }));

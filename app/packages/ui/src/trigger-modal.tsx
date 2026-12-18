@@ -1,23 +1,17 @@
 import type { ConfigScope } from '@cedarloom/core';
-import { Button, Group, Modal, NativeSelect, Stack, Switch, Text, TextInput } from '@mantine/core';
+import { Button, Group, Modal, NativeSelect, Stack, Switch, Text, Textarea, TextInput } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { Failed } from './load.tsx';
 import { text } from './message.ts';
-import {
-  switchDraftScope,
-  TRIGGER_KINDS,
-  type TriggerDraft,
-  type TriggerKind,
-  type TriggerRow,
-} from './trigger-draft.ts';
+import { TRIGGER_KINDS, type TriggerDraft, type TriggerKind } from './trigger-draft.ts';
 
 interface ModalProps {
   draft: TriggerDraft | null;
-  sourceRow: TriggerRow | null;
   hasClone: boolean;
   busy: boolean;
   error: string | null;
   onChange: (next: TriggerDraft) => void;
+  onScope: (next: ConfigScope) => void;
   onClose: () => void;
   onSave: () => void;
 }
@@ -122,17 +116,21 @@ const ScheduleFilterFields = ({ draft, busy, patch }: FieldProps): ReactNode => 
         onChange={(e) => patch({ activeHours: e.currentTarget.value })}
       />
     </Group>
-    <Group grow>
-      <TextInput
+    <Group grow align="flex-start">
+      <Textarea
         label={text('ui.triggers.field.labels')}
-        placeholder="ready, priority"
+        placeholder={'ready\npriority'}
+        minRows={2}
+        autosize={false}
         value={draft.labels}
         disabled={busy}
         onChange={(e) => patch({ labels: e.currentTarget.value })}
       />
-      <TextInput
+      <Textarea
         label={text('ui.triggers.field.branches')}
         placeholder="main"
+        minRows={2}
+        autosize={false}
         value={draft.branches}
         disabled={busy}
         onChange={(e) => patch({ branches: e.currentTarget.value })}
@@ -163,24 +161,24 @@ const WindowFields = ({ draft, busy, patch }: FieldProps): ReactNode => (
 /** Modal editor for creating a flow trigger or writing a scope override via `PUT /api/triggers/:name`. */
 export const TriggerModal = ({
   draft,
-  sourceRow,
   hasClone,
   busy,
   error,
   onChange,
+  onScope,
   onClose,
   onSave,
 }: ModalProps): ReactNode => {
   const patch = (update: Partial<TriggerDraft>) => {
     if (draft !== null) onChange({ ...draft, ...update });
   };
-  const onScope = (next: ConfigScope) => {
-    if (draft !== null) onChange(switchDraftScope(draft, sourceRow, next));
-  };
   return (
     <Modal
       opened={draft !== null}
       onClose={onClose}
+      withCloseButton={!busy}
+      closeOnClickOutside={!busy}
+      closeOnEscape={!busy}
       title={text(draft?.isNew ? 'ui.triggers.modal.add' : 'ui.triggers.modal.edit')}
       size="md"
     >

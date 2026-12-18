@@ -3,7 +3,7 @@ import type { ConfigScope } from '@cedarloom/core';
 import { Anchor, Box, Button, Code, Group, Paper, Stack, Switch, Text, Title } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { Choice } from './choice.tsx';
@@ -20,10 +20,12 @@ import {
   formatWindow,
   runTrigger,
   saveTrigger,
+  switchDraftScope,
   testTrigger,
   toggleTrigger,
   type TriggerDraft,
   type TriggerList,
+  type TriggerPutBody,
   type TriggerRow,
   triggersQueryKey,
 } from './trigger-draft.ts';
@@ -253,49 +255,72 @@ export const hasCachedTrigger = (
   return (cached?.answer?.data?.triggers ?? []).some((row) => row.name === name);
 };
 
+interface EditorState {
+  draft: TriggerDraft | null;
+  sourceRow: TriggerRow | null;
+  byScope: Partial<Record<ConfigScope, TriggerDraft>>;
+  busy: boolean;
+  error: string | null;
+}
+
+const EMPTY_EDITOR: EditorState = { draft: null, sourceRow: null, byScope: {}, busy: false, error: null };
+
+const applyScope = (s: EditorState, next: ConfigScope): EditorState => {
+  if (s.draft === null) return s;
+  const target = switchDraftScope(s.draft, s.sourceRow, next, s.byScope);
+  return { ...s, draft: target, byScope: { ...s.byScope, [next]: target } };
+};
+
+const prepareSubmit = (
+  queries: ReturnType<typeof useQueryClient>,
+  owner: string | undefined,
+  draft: TriggerDraft,
+): { ok: true; name: string; body: TriggerPutBody } | { ok: false; error: string } => {
+  const name = draft.name.trim();
+  if (draft.isNew && hasCachedTrigger(queries, owner, name)) {
+    return { ok: false, error: text('ui.triggers.err.duplicate', { name }) };
+  }
+  const built = buildPutBody(draft);
+  return built.ok ? { ok: true, name, body: built.body } : { ok: false, error: text(built.errorKey) };
+};
+
 const useTriggerEditor = (client: Api, clone: string | undefined) => {
   const queries = useQueryClient();
-  const [draft, setDraft] = useState<TriggerDraft | null>(null);
-  const [sourceRow, setSourceRow] = useState<TriggerRow | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [state, setState] = useState<EditorState>(EMPTY_EDITOR);
+  const tokenRef = useRef(0);
+  useEffect(() => {
+    tokenRef.current += 1;
+    setState(EMPTY_EDITOR);
+  }, [clone]);
   const refresh = () => void queries.invalidateQueries({ queryKey: ['triggers'] });
   const submit = async (): Promise<void> => {
-    if (draft === null) return;
-    const name = draft.name.trim();
-    if (draft.isNew && hasCachedTrigger(queries, clone, name)) {
-      return setError(text('ui.triggers.err.duplicate', { name }));
-    }
-    const built = buildPutBody(draft);
-    if (!built.ok) return setError(text(built.errorKey));
-    setBusy(true);
-    setError(null);
-    const res = await saveTrigger(client, clone, name, built.body);
-    setBusy(false);
-    if (!res.ok) return setError(res.error);
-    setDraft(null);
-    refresh();
+    if (state.draft === null || state.busy) return;
+    const owner = clone;
+    const prepared = prepareSubmit(queries, owner, state.draft);
+    if (!prepared.ok) return setState((s) => ({ ...s, error: prepared.error }));
+    const token = ++tokenRef.current;
+    setState((s) => ({ ...s, busy: true, error: null }));
+    const res = await saveTrigger(client, owner, prepared.name, prepared.body);
+    if (tokenRef.current === token) setState((s) => (res.ok ? EMPTY_EDITOR : { ...s, busy: false, error: res.error }));
+    if (res.ok) refresh();
+  };
+  const openWith = (initial: TriggerDraft, sourceRow: TriggerRow | null) => {
+    tokenRef.current += 1;
+    setState({ draft: initial, sourceRow, byScope: { [initial.scope]: initial }, busy: false, error: null });
+  };
+  const reset = () => {
+    tokenRef.current += 1;
+    setState(EMPTY_EDITOR);
   };
   return {
-    draft,
-    sourceRow,
-    busy,
-    error,
-    setDraft,
-    openNew: (template: string | undefined, scope: ConfigScope) => {
-      setError(null);
-      setSourceRow(null);
-      setDraft(emptyDraft(template ?? 'builtin/default', scope));
-    },
-    openEdit: (row: TriggerRow, scope: ConfigScope) => {
-      setError(null);
-      setSourceRow(row);
-      setDraft(draftFromRow(row, scope));
-    },
-    close: () => {
-      setDraft(null);
-      setSourceRow(null);
-    },
+    ...state,
+    setDraft: (next: TriggerDraft) =>
+      setState((s) => ({ ...s, draft: next, byScope: { ...s.byScope, [next.scope]: next } })),
+    switchScope: (next: ConfigScope) => setState((s) => applyScope(s, next)),
+    openNew: (template: string | undefined, scope: ConfigScope) =>
+      openWith(emptyDraft(template ?? 'builtin/default', scope), null),
+    openEdit: (row: TriggerRow, scope: ConfigScope) => openWith(draftFromRow(row, scope), row),
+    close: reset,
     submit,
     refresh,
   };
@@ -415,11 +440,11 @@ export const TriggersView = ({ client, watched, search }: ViewProps): ReactNode 
       </Load>
       <TriggerModal
         draft={editor.draft}
-        sourceRow={editor.sourceRow}
         hasClone={search.clone !== undefined}
         busy={editor.busy}
         error={editor.error}
         onChange={editor.setDraft}
+        onScope={editor.switchScope}
         onClose={editor.close}
         onSave={() => void editor.submit()}
       />

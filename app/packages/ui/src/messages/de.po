@@ -2529,11 +2529,11 @@ msgstr "Aktive Zeiten"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.labels"
-msgstr "Labels (kommagetrennt)"
+msgstr "Labels (eines pro Zeile)"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.branches"
-msgstr "Branches (kommagetrennt)"
+msgstr "Branches (einer pro Zeile)"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.window"

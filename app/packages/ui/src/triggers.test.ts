@@ -129,7 +129,11 @@ it('triggers view: renders fields, unsupported badge, back link, and filters by 
 });
 
 it('triggers view: builds user and project drafts and delegates enable, disable, test, run and edit', async () => {
-  const builtUser = buildPutBody({ ...emptyDraft('builtin/default', 'user'), name: 'nightly', labels: 'ready' });
+  const builtUser = buildPutBody({
+    ...emptyDraft('builtin/default', 'user'),
+    name: 'nightly',
+    labels: 'ready, urgent\nprio',
+  });
   expect(builtUser).toEqual({
     ok: true,
     body: {
@@ -138,7 +142,7 @@ it('triggers view: builds user and project drafts and delegates enable, disable,
       trigger: 'schedule',
       template: 'builtin/default',
       at: 'Mon 04:00',
-      filter: { labels: ['ready'] },
+      filter: { labels: ['ready, urgent', 'prio'] },
     },
   });
   const first = LIST.triggers[0];
@@ -151,9 +155,9 @@ it('triggers view: builds user and project drafts and delegates enable, disable,
     ok: true,
     body: { scope: 'project', at: 'Tue 05:00' },
   });
-  expect(switchDraftScope(switchDraftScope(draftFromRow(first, 'user'), first, 'project'), first, 'user')).toEqual(
-    draftFromRow(first, 'user'),
-  );
+  const edited = { ...draftFromRow(first, 'user'), at: 'Wed 06:00' };
+  const saved = { user: edited };
+  expect(switchDraftScope(switchDraftScope(edited, first, 'project', saved), first, 'user', saved)).toEqual(edited);
   const queries = new QueryClient();
   queries.setQueryData(triggersQueryKey('acme/app'), okAnswer(LIST));
   expect(hasCachedTrigger(queries, 'acme/app', 'nightly')).toBe(true);
