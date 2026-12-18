@@ -24,7 +24,7 @@ const TOOLS = {
 };
 // The scripts that take the agent they run on.
 const AGENT_ARG = ['core/config.mts', 'hooks/ask/ask.mts', 'hooks/guard/guard.mts', 'hooks/working-rules.mts'];
-// The events the other agents get; UserPromptExpansion and SubagentStart stay with Claude Code.
+// The events the other agents get; UserPromptExpansion, UserPromptSubmit and SubagentStart stay with Claude Code.
 const EVENTS = ['SessionStart', 'PreToolUse'];
 // Codex cuts SessionStart context above about 2,500 tokens; the working rules and the agent notes arrive whole under this limit.
 const CONTEXT_LIMITS = { 'hooks/working-rules.mts': 4000, 'core/config.mts': 4000 };

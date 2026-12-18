@@ -30,9 +30,9 @@ const issues = {
 const read = (ref) => ({ pulled: false, ...issues[ref], blockers: () => issues[ref].blockers });
 const watched = (repo) => ['o/r', 'o/lib'].includes(repo);
 
-test('queue: a blocked queue head starts its open blockers first, depth first in their listed order, before the next entry; one with an open pull request waits for it', () => {
+test('queue: a blocked queue head starts its open blockers first, depth first in their listed order, as the head, before the next entry; one with an open pull request waits for it', () => {
   const { start, held, closed } = resolve(['o/r#5', 'o/r#11'], read, watched, () => LABELS);
-  assert.deepEqual(start, [{ ref: 'o/lib#2', position: 0 }, { ref: 'o/r#4', position: 1 }, { ref: 'o/r#11', position: 2 }]);
+  assert.deepEqual(start, [{ ref: 'o/lib#2', position: 0, head: true }, { ref: 'o/r#4', position: 1, head: true }, { ref: 'o/r#11', position: 2 }]);
   assert.deepEqual([held, closed], [[], []]);
 });
 
@@ -47,6 +47,11 @@ test('queue: a closed entry leaves; cl:needs-human, an open pull request that cl
     { entry: 'o/r#9', reason: 'its blockers form a cycle: o/r#9 -> o/r#10 -> o/r#9' },
     { entry: 'x/y#1', reason: 'x/y is not watched' },
   ]);
+});
+
+test('queue: the head is the first entry that is not closed, also when it is held', () => {
+  assert.deepEqual(resolve(['o/r#6', 'o/r#11', 'o/r#4'], read, watched, () => LABELS).start, [{ ref: 'o/r#11', position: 0, head: true }, { ref: 'o/r#4', position: 1 }]);
+  assert.deepEqual(resolve(['o/r#7', 'o/r#11'], read, watched, () => LABELS).start, [{ ref: 'o/r#11', position: 0 }]);
 });
 
 test('queue: a blocker closed since its issue read it starts nothing', () => {

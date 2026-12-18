@@ -2,7 +2,7 @@
   "templates": [
     {
       "id": "builtin/default",
-      "name": "Default delivery",
+      "name": "Default",
       "layer": "builtin",
       "file": "/plugin/skills/workflow/assets/flows/default.flow.json",
       "planHash": "1111111111111111111111111111111111111111111111111111111111111111"

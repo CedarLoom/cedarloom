@@ -54,9 +54,9 @@ test('model pick: Antigravity\'s grades list its Claude models beside Gemini, ea
     mkdirSync(join(dir, 'config', 'cedarloom'), { recursive: true });
     writeFileSync(join(dir, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ agents: ['claude', 'antigravity'] }));
     const { models } = resolveConfig({ project: null, env: { HOME: dir, XDG_CONFIG_HOME: join(dir, 'config'), PATH: '' } });
-    // By default build runs the frontier grade, light standard and judge fast.
+    // By default improve runs the frontier grade, light standard and judge fast.
     const onAgy = (role) => models[role].candidates.filter((c) => c.agent === 'antigravity');
-    const levels = { critical: onAgy('build'), elevated: onAgy('light'), routine: onAgy('judge') };
+    const levels = { critical: onAgy('improve'), elevated: onAgy('light'), routine: onAgy('judge') };
     const bucket = (window, remaining_fraction, reset_time) => ({ window, remaining_fraction, reset_time });
     const group = (name, listed, weekly, five) => ({ name, description: `Models within this group: ${listed}`, buckets: [bucket('weekly', ...weekly), bucket('5h', ...five)] });
     const modelsText = ['gemini-4-neon-high\tGemini 4 Neon (High)', 'gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)', 'gemini-4-hydrogen-medium\tGemini 4 Hydrogen (Medium)', 'claude-opus-5-5-high\tClaude Opus 5.5 (High)', 'claude-sonnet-5-5-high\tClaude Sonnet 5.5 (High)'].join('\n');

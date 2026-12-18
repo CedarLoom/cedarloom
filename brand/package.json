@@ -1,6 +1,6 @@
 {
   "name": "@cedarloom/design-tokens",
-  "version": "0.52.0",
+  "version": "0.53.0",
   "private": true,
   "description": "The CedarLoom design tokens, logos, capability list, site list and Albert Sans font files that every CedarLoom site shares.",
   "license": "MIT AND OFL-1.1 AND LicenseRef-Brand",

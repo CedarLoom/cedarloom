@@ -241,14 +241,14 @@ test('default flow: a compiled plan follows the steps of its risk class inside p
   assert.equal(plan.steps.find((s) => s.id === 'checks').branches[0].steps[0].transitions.approved, 'a-rev');
 });
 
-test('default flow: builtin/shape and builtin/deliver name a model role on each agent step; shape runs on the frontier grade until the owner approves the ticket', () => {
+test('default flow: builtin/shape and builtin/deliver name a model role on each agent step; shape runs on the standard grade until the owner approves the ticket', () => {
   const shape = builtin('shape');
   const deliver = builtin('deliver');
   for (const t of [shape, deliver]) for (const s of t.steps.filter((s) => s.kind === 'agent')) assert.ok(s.modelRole, `${t.id} ${s.id}`);
   const home = mkdtempSync(join(tmpdir(), 'cedarloom-shape-'));
   try {
     const { models } = resolveConfig({ project: home, skipProject: true, env: { HOME: home, XDG_CONFIG_HOME: join(home, 'config') } });
-    assert.deepEqual(shape.steps.filter((s) => s.kind === 'agent').map((s) => [s.id, models[s.modelRole].grade]), [['plan', 'frontier'], ['refine', 'frontier'], ['file', 'frontier']]);
+    assert.deepEqual(shape.steps.filter((s) => s.kind === 'agent').map((s) => [s.id, models[s.modelRole].grade]), [['plan', 'standard'], ['refine', 'standard'], ['file', 'standard']]);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
