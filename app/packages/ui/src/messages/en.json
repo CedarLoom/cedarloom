@@ -1053,6 +1053,11 @@
       " on usage limit."
     ],
     "ui.flows.active-runs": ["Active runs"],
+    "ui.flows.canvas.branch-steps": [["count", "plural", { "one": ["#", " step"], "other": ["#", " steps"] }]],
+    "ui.flows.canvas.connect-port": ["Connect transition from ", ["id"]],
+    "ui.flows.canvas.connecting": ["Connecting from ", ["id"], ". Select a target step or press Escape."],
+    "ui.flows.canvas.disconnect": ["Disconnect ", ["label"], " from ", ["from"], " to ", ["to"]],
+    "ui.flows.canvas.lane-group": [["id"], " parallel lanes"],
     "ui.flows.checks-count": [["count", "plural", { "one": ["#", " check"], "other": ["#", " checks"] }]],
     "ui.flows.checks-label": ["Extension checks"],
     "ui.flows.diagram-label": ["Flow diagram for ", ["name"]],

@@ -170,6 +170,50 @@ export const removeStep = (template: FlowTemplate, stepId: string): FlowTemplate
   return { ...template, entry: template.entry === stepId ? (steps[0]?.id ?? '') : template.entry, steps };
 };
 
+/** Moves `stepId` directly before `targetId` (or to the end when `targetId` is `null`) in `template.steps`. */
+export const reorderStep = (template: FlowTemplate, stepId: string, targetId: string | null): FlowTemplate => {
+  if (stepId === targetId) return template;
+  const from = template.steps.findIndex((s) => s.id === stepId);
+  if (from === -1) return template;
+  const moved = template.steps[from];
+  if (moved === undefined) return template;
+  const rest = template.steps.filter((_, i) => i !== from);
+  const at = targetId === null ? rest.length : rest.findIndex((s) => s.id === targetId);
+  if (at === -1) return template;
+  rest.splice(at, 0, moved);
+  return { ...template, steps: rest };
+};
+
+/** Shifts `stepId` one slot earlier (`-1`) or later (`1`) in `template.steps`. */
+export const shiftStep = (template: FlowTemplate, stepId: string, delta: -1 | 1): FlowTemplate => {
+  const from = template.steps.findIndex((s) => s.id === stepId);
+  const to = from + delta;
+  if (from === -1 || to < 0 || to >= template.steps.length) return template;
+  const steps = [...template.steps];
+  const [moved] = steps.splice(from, 1);
+  if (moved === undefined) return template;
+  steps.splice(to, 0, moved);
+  return { ...template, steps };
+};
+
+const pickOutcome = (used: ReadonlySet<string>): string => {
+  for (const base of ['ok', 'next']) if (!used.has(base)) return base;
+  let index = 1;
+  while (used.has(`branch-${String(index)}`)) index++;
+  return `branch-${String(index)}`;
+};
+
+/** Adds a transition from `fromId` to `toId` using the next unused outcome name, ignoring terminals or duplicates. */
+export const connectStep = (template: FlowTemplate, fromId: string, toId: string): FlowTemplate => {
+  const src = template.steps.find((s) => s.id === fromId);
+  const dst = template.steps.find((s) => s.id === toId);
+  if (src === undefined || dst === undefined || src.kind === 'terminal') return template;
+  const raw = src['transitions'];
+  const current: Record<string, unknown> = isRecord(raw) ? raw : {};
+  if (Object.values(current).includes(toId)) return template;
+  return setTransition(template, fromId, pickOutcome(new Set(Object.keys(current))), toId);
+};
+
 /** Sets or removes (`target === ''`) a transition on `stepId`. */
 export const setTransition = (
   template: FlowTemplate,

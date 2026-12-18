@@ -2366,3 +2366,23 @@ msgstr "This template changed on disk while you were editing."
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.reload"
 msgstr "Reload"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.connect-port"
+msgstr "Connect transition from {id}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.connecting"
+msgstr "Connecting from {id}. Select a target step or press Escape."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.disconnect"
+msgstr "Disconnect {label} from {from} to {to}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.branch-steps"
+msgstr "{count, plural, one {# step} other {# steps}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.lane-group"
+msgstr "{id} parallel lanes"

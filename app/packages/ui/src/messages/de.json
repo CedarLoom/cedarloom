@@ -1098,6 +1098,11 @@
       " am Nutzungslimit."
     ],
     "ui.flows.active-runs": ["Aktive Läufe"],
+    "ui.flows.canvas.branch-steps": [["count", "plural", { "one": ["#", " Schritt"], "other": ["#", " Schritte"] }]],
+    "ui.flows.canvas.connect-port": ["Übergang von ", ["id"], " verbinden"],
+    "ui.flows.canvas.connecting": ["Verbinde von ", ["id"], ". Zielschritt wählen oder Escape drücken."],
+    "ui.flows.canvas.disconnect": ["Verbindung ", ["label"], " von ", ["from"], " nach ", ["to"], " trennen"],
+    "ui.flows.canvas.lane-group": ["Parallele Spuren von ", ["id"]],
     "ui.flows.checks-count": [["count", "plural", { "one": ["#", " Prüfung"], "other": ["#", " Prüfungen"] }]],
     "ui.flows.checks-label": ["Erweiterungsprüfungen"],
     "ui.flows.diagram-label": ["Flow-Diagramm für ", ["name"]],

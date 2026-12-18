@@ -203,3 +203,110 @@
   display: block;
   min-height: 18px;
 }
+
+.flows-lane-group {
+  fill: var(--mantine-color-default-hover);
+  fill-opacity: 0.35;
+  stroke: var(--mantine-color-default-border);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+
+.flows-node-lane {
+  cursor: default;
+}
+
+.flows-node[data-dragging="true"] {
+  cursor: grabbing;
+  opacity: 0.88;
+}
+
+.flows-node[data-drop-target="true"] .flows-node-box,
+.flows-node[data-connecting="true"] .flows-node-box {
+  stroke: var(--cl-focus);
+  stroke-width: 2;
+  stroke-dasharray: 4 2;
+}
+
+.flows-port {
+  fill: var(--mantine-color-body);
+  stroke: var(--cl-accent);
+  stroke-width: 1.5;
+  cursor: crosshair;
+}
+
+.flows-port:hover,
+.flows-port[data-connecting="true"],
+.flows-port:focus-visible {
+  fill: var(--cl-accent);
+  outline: none;
+}
+
+.flows-edge-btn {
+  cursor: pointer;
+}
+
+.flows-edge-btn:focus-visible .flows-edge {
+  stroke: var(--cl-focus);
+  stroke-width: 2.5;
+}
+
+.flows-edge-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+}
+
+.flows-edge[data-active="true"] {
+  stroke: var(--cl-accent);
+  stroke-width: 2;
+  stroke-dasharray: 6 3;
+}
+
+.flows-node[data-active="true"] .flows-node-box {
+  stroke: var(--cl-accent);
+  stroke-width: 2;
+}
+
+@keyframes flows-dash {
+  to {
+    stroke-dashoffset: -18;
+  }
+}
+
+@keyframes flows-pulse {
+  0%,
+  100% {
+    stroke-opacity: 1;
+  }
+  50% {
+    stroke-opacity: 0.45;
+  }
+}
+
+.flows-svg[data-reduced-motion="false"] .flows-edge[data-animated="true"] {
+  animation: flows-dash 0.9s linear infinite;
+}
+
+.flows-svg[data-reduced-motion="false"] .flows-node[data-animated="true"] .flows-node-box {
+  animation: flows-pulse 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flows-edge,
+  .flows-node-box {
+    animation: none;
+  }
+}
+
+.flows-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
