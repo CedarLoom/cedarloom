@@ -9,7 +9,7 @@ const NPX = join(
   'u',
   '.npm',
   '_npx',
-  '1ba2',
+  '5f3c',
   'node_modules',
   '@cedarloom',
   'app',
