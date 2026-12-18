@@ -132,7 +132,7 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', resu
   assert.deepEqual([event.outcome, readFileSync(stops, 'utf8')], ['capped', 'c1\n']);
 });
 
-// One poll of o/r with readyIssues on and the ready issues given, each marked ready by me, who has write access, none blocked; a green
+// One poll of o/r with the default trigger ready on and the ready issues given, each marked ready by me, who has write access, none blocked; a green
 // default branch and no pull request, after the task events given. Returns jobs.json, the starts the provider recorded (branch, base, brief) and the gh calls.
 const clone = join(root, 'r');
 const readyPoll = (issues, listedBody = SPEC, events = []) => {
@@ -149,7 +149,7 @@ const branch = args[args.indexOf('--branch') + 1];
 if (args[0] === 'start') appendFileSync(${JSON.stringify(starts)}, JSON.stringify({ branch, base: args.includes('--base') ? args[args.indexOf('--base') + 1] : null, brief: readFileSync(args[args.indexOf('--brief-file') + 1], 'utf8') }) + '\\n');
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + branch.split('/')[1].split('-')[0] } : { job: args[1], status: 'running', result: null }));
 `, { id: 'cycle-rec', provider: 'p' });
-  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: recording, maxWorkers: 2, readyIssues: { enabled: true }, watch: { repos: { 'o/r': { path: clone } } } }));
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: recording, maxWorkers: 2, flow: { triggers: { ready: { enabled: true } } }, watch: { repos: { 'o/r': { path: clone } } } }));
   const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
   const listed = issues.map((i) => ({ number: i.number, title: i.title, labels: i.labels, createdAt: i.at, updatedAt: '2026-12-09T00:00:00Z', body: listedBody }));
   const gh = readFileSync(join(bin, 'gh'), 'utf8');
@@ -280,7 +280,7 @@ if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: t
 if (args[0] === 'start') appendFileSync(${JSON.stringify(startsFile)}, JSON.stringify(args) + '\\n');
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-ext-' + ${JSON.stringify(suffix)} } : { job: args[1], status: 'running', result: null }));
 `, { id: `ext-cap-${suffix}`, provider: 'p' });
-      writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: capProvider, maxWorkers: 2, readyIssues: { enabled: true }, watch: { repos: { 'o/r': { path: clone } } } }));
+      writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: capProvider, maxWorkers: 2, flow: { triggers: { ready: { enabled: true } } }, watch: { repos: { 'o/r': { path: clone } } } }));
       const issue = readyIssue(7);
       const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
       const listed = [{ number: issue.number, title: issue.title, labels: issue.labels, createdAt: issue.at, updatedAt: '2026-12-09T00:00:00Z', body: SPEC }];

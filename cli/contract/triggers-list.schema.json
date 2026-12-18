@@ -22,10 +22,14 @@
           "layer": {
             "type": "string",
             "enum": [
+              "default",
               "user",
               "local",
               "project"
             ]
+          },
+          "builtin": {
+            "type": "boolean"
           },
           "enabled": {
             "type": "boolean"
@@ -138,6 +142,7 @@
         "required": [
           "name",
           "layer",
+          "builtin",
           "enabled",
           "supported",
           "unsupportedReason",

@@ -53,6 +53,23 @@ const mismatchOf = (stderr: string, id: string): Refusal | null => {
   return null;
 };
 
+// The step a `cedarloom flow` message names, as `steps[<n>]` or `step <id>`, when the template holds that step.
+const namedStep = (reason: string, template: Record<string, unknown>): string | undefined => {
+  const steps: unknown[] = Array.isArray(template['steps']) ? template['steps'] : [];
+  const ids = steps.map((step) => {
+    const id: unknown = typeof step === 'object' && step !== null ? Reflect.get(step, 'id') : undefined;
+    return typeof id === 'string' ? id : undefined;
+  });
+  const index = /\bsteps\[(\d+)\]/.exec(reason)?.[1];
+  if (index !== undefined) return ids[Number(index)];
+  return [...reason.matchAll(/\bstep ([^\s:,()]+)/g)].map((m) => m[1]).find((id) => ids.includes(id));
+};
+
+const invalidOf = (reason: string, template: Record<string, unknown>): Refusal => {
+  const step = namedStep(reason, template);
+  return { code: 'flow.invalid', params: step === undefined ? { reason } : { reason, step } };
+};
+
 const DEFAULT_STEP_SKILL = 'workflow';
 const classifyDraftFailure = (
   sub: 'validate' | 'preview' | 'save',
@@ -68,7 +85,7 @@ const classifyDraftFailure = (
     if (conflict !== null) return conflict;
   }
   const reason = cleanMessage(full);
-  return (exitCode === 1 || exitCode === 2) && reason !== '' ? { code: 'flow.invalid', params: { reason } } : refusal;
+  return (exitCode === 1 || exitCode === 2) && reason !== '' ? invalidOf(reason, template) : refusal;
 };
 
 const runDraft = async <T>(

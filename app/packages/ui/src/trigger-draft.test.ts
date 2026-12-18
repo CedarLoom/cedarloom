@@ -70,6 +70,7 @@ it('a duplicate is a new trigger with every field of the row, named <name>-copy,
   const row: TriggerRow = {
     name: 'nightly',
     layer: 'project',
+    builtin: false,
     enabled: true,
     supported: true,
     unsupportedReason: null,
@@ -86,6 +87,7 @@ it('a duplicate is a new trigger with every field of the row, named <name>-copy,
   };
   expect(duplicateDraft({ ...row, enabled: false }, 'project')).toEqual({
     isNew: true,
+    builtin: false,
     name: 'nightly-copy',
     scope: 'user',
     enabled: true,

@@ -26,7 +26,7 @@ import { HOST_NAME } from '../providers/sandbox/srt.mts';
 import { host as githubHost } from '../providers/repository/github.mts';
 import { HOSTED, names, originRepository, refusal, REPO_NAME, status, type Hosted } from './registry.mts';
 import { AT, AT_RULE, sooner } from './schedule-time.mts';
-import { mergeTriggers, TRIGGERS_SCHEMA, triggerShapeErrors, type TriggerLayer, type TriggerSpec } from './triggers.mts';
+import { DEFAULT_TRIGGERS, defaultTriggerErrors, defaultTriggers, mergeTriggers, TRIGGERS_SCHEMA, triggerShapeErrors, type TriggerLayer, type TriggerSpec } from './triggers.mts';
 import { RULES, styleBody, withSharedRiskClasses } from '../hooks/hook-config.mts';
 import { roomOf, urgencyOf, type Usage } from '../watcher/account-usage.mts';
 import { onlyInLowerLevel } from '../watcher/model-pick.mts';
@@ -69,7 +69,7 @@ const SKILLS_DIR = fileURLToPath(new URL('../skills', import.meta.url));
 const AGENT_RUN = fileURLToPath(new URL('../providers/agent/run.mts', import.meta.url));
 // The label of each role by default (docs/watcher/config.md#labels): ready marks an issue a build worker may start, session an item a
 // worker holds, needsHuman one that waits for the owner, decision an issue whose question waits for the owner's answer, triage one
-// filed through the issue template, plan one CedarLoom may plan but not start, planAccepted the owner's acceptance of a plan, deferred
+// filed through the issue template, shape one a shape run may plan and refine, plan one CedarLoom may plan but not start, planAccepted the owner's acceptance of a plan, deferred
 // one the owner parked, followUp one found during other work, removalOk the owner's consent to a removal, fromBacklog, fromMaintain
 // and fromImprove a plan's source, and uncapped the lift of a task's usage caps.
 export const LABELS = {
@@ -78,6 +78,7 @@ export const LABELS = {
   needsHuman: 'cl:needs-human',
   decision: 'cl:needs-decision',
   triage: 'cl:needs-triage',
+  shape: 'cl:shape',
   plan: 'cl:plan',
   planAccepted: 'cl:plan-accepted',
   deferred: 'cl:deferred',
@@ -92,7 +93,7 @@ export type LabelRole = keyof typeof LABELS;
 export type Labels = Record<LabelRole, string>;
 const LABEL_ROLES = Object.keys(LABELS) as LabelRole[];
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
-const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'labels', 'flow'];
+const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'schedules', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'labels', 'flow'];
 // workerPermissionMode, workers, session, sandbox, sandboxDomains, sandboxNetwork and terminalCommand are user-only: a project config must
 // not raise what a worker may do, take it out of its sandbox, open its network or name a command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
@@ -142,20 +143,22 @@ const MODES = ['here', 'away'];
 // ownerAsk at its top level takes only bypass, which overrides every repository's level (watch entries and project configs take the others).
 const USER_KEYS = ['$schema', 'models', 'monitor', 'repos', 'rules', 'ownerAsk', 'kaizen', ...REPO_SETTINGS, ...USER_ONLY];
 const REPO_KEYS = ['models', 'rules', ...REPO_SETTINGS];
+// Keys settingErrors refuses in every layer with the key that replaces them, so none is an unknown or ignored key.
+const REFUSED_KEYS = ['readyIssues'];
 // The project config holds only these keys; priority, ownerAsk and limits, its repository's watcher limits, only there, as the user
 // config's watch entry sets them on this machine. Which layer may set which step at a flow point is POINTS' (core/flow.mts).
 const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'extensions', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
-// The keys sources names: each feature and each setting, readyIssues, labels and schedules by their fields; the model roles carry their own layer.
+// The keys sources names: each feature and each setting, labels and schedules by their fields; the model roles carry their own layer.
 const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
-  ...REPO_SETTINGS.filter((k) => !['features', 'readyIssues', 'schedules', 'bench', 'providers', 'labels', 'reviewBots', 'flow'].includes(k)),
+  ...REPO_SETTINGS.filter((k) => !['features', 'schedules', 'bench', 'providers', 'labels', 'reviewBots', 'flow'].includes(k)),
   'flow.followUps', 'flow.recheckShare', 'flow.defaultTemplate', ...RISKS.flatMap((r) => GATE_FIELDS.map((f) => `flow.gates.${r}.${f}`)),
   'providers.repository', 'providers.issues', 'providers.issueMap', ...Object.keys(LABELS).map((r) => `labels.${r}`), 'reviewBots.logins', ...RISKS.map((r) => `reviewBots.fix.${r}`),
-  'bench.suites', 'bench.k', 'bench.maxTokens', 'readyIssues.enabled', 'schedules.enabled', 'schedules.minRoom', 'schedules.spacing', 'schedules.runs',
+  'bench.suites', 'bench.k', 'bench.maxTokens', 'schedules.enabled', 'schedules.minRoom', 'schedules.spacing', 'schedules.runs',
   ...USER_ONLY, 'priority', ...Object.keys(MONITOR).map((k) => `monitor.${k}`),
 ];
 // The switches any layer turns off, and the lists that add up over the layers (resolveConfig).
-const OFF_WINS = ['merge', 'alerts', 'resumeOnReply', 'readyIssues.enabled', 'schedules.enabled', ...RISKS.map((r) => `reviewBots.fix.${r}`)];
+const OFF_WINS = ['merge', 'alerts', 'resumeOnReply', 'schedules.enabled', ...RISKS.map((r) => `reviewBots.fix.${r}`)];
 const ADDED_UP = ['sensitivePaths', 'trustedAuthors', 'reviewBots.logins', 'dispatchWorkflows'];
 const DAYS_KEPT = 7;
 const CLEANUP_TIME = '03:00';
@@ -215,6 +218,8 @@ const MERGES = 25;
 // A workflow file name as gh workflow run takes it: no folder, no leading - or ., no character a shell expands.
 const WORKFLOW_FILE = /^[A-Za-z0-9_][A-Za-z0-9._-]*\.ya?ml$/;
 // A key of an outside tracker in providers.issueMap: a team or project key, as Linear's ENG or Jira's PROJ, or a tracker path as a repository.
+// Its entry names the issue provider that serves it and the watched repository its issues build in.
+type TrackerEntry = { issues: string; repo: string };
 const TRACKER_KEY = new RegExp(`^(?:[A-Za-z0-9][A-Za-z0-9_-]{0,99}|${REPO_NAME.source.slice(1, -1)})$`);
 // A GitHub label name: at most 50 characters, no comma (gh's --label splits on it), no space at either end, no leading - (gh would
 // read an option), no control or format character.
@@ -287,9 +292,9 @@ type Resolved = {
   flow: Flow;
   // The repository and issue providers of the repository (core/registry.mts), each from the last layer that sets it, else github.
   providers: Record<Hosted, string>;
-  // providers.issueMap: the watched repository of each key of an outside tracker, as the last layer that sets a key gives the map; none
-  // by default.
-  issueMap: Record<string, string>;
+  // providers.issueMap: each key of an outside tracker with its issue provider (core/registry.mts) and the watched repository its
+  // issues build in, as the last layer that sets a key gives the map; none by default.
+  issueMap: Record<string, TrackerEntry>;
   // The capabilities whose provider is experimental, untested against a live account.
   experimental: Hosted[];
   alerts: boolean;
@@ -322,7 +327,6 @@ type Resolved = {
   sessionHours: number;
   app: AppThresholds;
   resumeOnReply: boolean;
-  readyIssues: { enabled: boolean };
   // The name of each label role (LABELS), each from the last layer that sets it.
   labels: Labels;
   priority: Priority | null;
@@ -835,8 +839,9 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
     else {
       for (const c of HOSTED) if (providers[c] !== undefined) { const why = refusal(c, providers[c]); if (why) found.push(`${prefix}providers.${why}`); }
       const map = providers['issueMap'];
-      if (map !== undefined && !(isObject(map) && entries(map).every(([key, repo]) => TRACKER_KEY.test(key) && typeof repo === 'string' && REPO_NAME.test(repo)) && once(entries(map).map(([, repo]) => repo as string)))) {
-        found.push(`${prefix}providers.issueMap: must map tracker keys (a team or project key, as ENG, or a tracker path, as owner/repo) to repositories as owner/repo, each repository once`);
+      const tracker = (key: string, entry: unknown) => isObject(entry) && !unknownKeys(entry, `${prefix}providers.issueMap.${shown(key)}`, ['issues', 'repo'], ignored).length && refusal('issues', entry['issues']) === null && typeof entry['repo'] === 'string' && REPO_NAME.test(entry['repo']);
+      if (map !== undefined && !(isObject(map) && entries(map).every(([key, entry]) => TRACKER_KEY.test(key) && tracker(key, entry)) && once(entries(map).map(([, entry]) => (entry as TrackerEntry).repo)))) {
+        found.push(`${prefix}providers.issueMap: must map tracker keys (a team or project key, as ENG, or a tracker path, as owner/repo) to { "issues": <issue provider>, "repo": <owner/repo> }, each repository once; issues: one of ${names('issues').join(', ')}`);
       }
     }
   }
@@ -844,12 +849,8 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   if (section['resumeOnReply'] !== undefined && typeof section['resumeOnReply'] !== 'boolean') found.push(`${prefix}resumeOnReply: must be true or false`);
   const days = section['daysKept'];
   const inProject = layer === 'project';
-  const ready = section['readyIssues'];
-  if (ready !== undefined) {
-    const bad = unknownKeys(ready, `${prefix}readyIssues`, ['enabled'], ignored);
-    if (bad.length || !isObject(ready)) found.push(...bad);
-    else found.push(...switchErrors(ready['enabled'], `${prefix}readyIssues.enabled`, inProject));
-  }
+  // Refused in every layer, the project config's too, whose other unknown keys are only ignored: its off must not be lost.
+  if (section['readyIssues'] !== undefined) found.push(`${prefix}readyIssues: not a setting; the default trigger ready starts the issues labelled ready, switched with ${prefix}flow.triggers.ready.enabled`);
   const labels = section['labels'];
   if (labels !== undefined && !inProject) {
     const bad = unknownKeys(labels, `${prefix}labels`, LABEL_ROLES, ignored);
@@ -960,7 +961,7 @@ function watchEntryErrors(entry: unknown, path: string, allowed: string[], sandb
 // watch.repos keyed by owner/repo, and the watch.paused list.
 function userErrors(doc: unknown): string[] {
   if (!isObject(doc)) return ['must be a JSON object'];
-  const found = entries(doc).filter(([k]) => !USER_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, expected one of ${USER_KEYS.join(', ')}`);
+  const found = entries(doc).filter(([k]) => !USER_KEYS.includes(k) && !REFUSED_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, expected one of ${USER_KEYS.join(', ')}`);
   if (doc['models'] !== undefined) found.push(...modelErrors(doc['models'], 'models'));
   if (doc['grades'] !== undefined) found.push(...gradeErrors(doc['grades'], 'grades'));
   if (doc['agents'] !== undefined) found.push(...agentsErrors(doc['agents'], 'agents'));
@@ -1117,7 +1118,7 @@ function userErrors(doc: unknown): string[] {
   }
   if (doc['repos'] === undefined) return found;
   return [...found, ...repoKeyErrors(doc['repos'], 'repos', (entry, at) => {
-    const bad = unknownKeys(entry, at, REPO_KEYS);
+    const bad = unknownKeys(entry, at, [...REPO_KEYS, ...REFUSED_KEYS]);
     if (bad.length || !isObject(entry)) return bad;
     return [...(entry['models'] !== undefined ? modelErrors(entry['models'], `${at}.models`) : []), ...(entry['rules'] !== undefined ? rulesErrors(entry['rules']).map((e) => `${at}.${e}`) : []), ...settingErrors(entry, `${at}.`, 'local')];
   })];
@@ -1242,7 +1243,7 @@ type Lookup = { project?: string | null; repository?: string | undefined; text?:
 // does not know, at any depth, go to ignored by their paths: a newer version's settings, which this one never reads, so they are
 // named instead of refusing the file. A user config key the project config may not hold is known and refused.
 function projectErrors(doc: Record<string, unknown>, ignored: string[]): string[] {
-  for (const [k] of entries(doc)) if (!PROJECT_KEYS.includes(k) && !USER_KEYS.includes(k)) ignored.push(shown(k));
+  for (const [k] of entries(doc)) if (!PROJECT_KEYS.includes(k) && !USER_KEYS.includes(k) && !REFUSED_KEYS.includes(k)) ignored.push(shown(k));
   const userOnly = USER_KEYS.filter((k) => doc[k] !== undefined && !PROJECT_KEYS.includes(k) && !NOT_PROJECT.includes(k)).map((k) => `${k}: user config only, set it there`);
   const limits = doc['limits'] === undefined ? [] : unknownKeys(doc['limits'], 'limits', ['maxWorkers', 'maxOpenPullRequests'], ignored);
   if (!limits.length && isObject(doc['limits'])) limits.push(...limitErrors(doc['limits'], 'limits'));
@@ -1551,7 +1552,7 @@ const sameReviewer = (a: Reviewer, b: Reviewer, agents: Agent[], grades: Grades)
   ('command' in a) === ('command' in b) && reviewerKey(a, agents, grades) === reviewerKey(b, agents, grades);
 
 // { files, ignored, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, trustedAuthors, reviewBots, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, maxNeedsOwner, workerPermissionMode, workers, session, terminalCommand,
-// containerEngine, worktreesBesideClone, allowRemovals, scheduleHours, sessionHours, app, resumeOnReply, readyIssues, priority, ownerAsk, schedules, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
+// containerEngine, worktreesBesideClone, allowRemovals, scheduleHours, sessionHours, app, resumeOnReply, priority, ownerAsk, schedules, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
 // list keeping the other agents' candidates before it. A grade names its row of the grade table on each of the user config's agents,
 // in their order (claude alone by default); the user config's grades replace the default rows one by one. A repo
 // layer (local or project) may raise a role above the layers before it, never lower it: each of its Claude candidates, a grade's by its row, ranks at least
@@ -1561,7 +1562,7 @@ const sameReviewer = (a: Reviewer, b: Reviewer, agents: Agent[], grades: Grades)
 // recheck, is the strongest Claude candidate of the reviewers, the default's counting too while only the project config names one,
 // so that file can raise it, never lower it. For the same reason merge is on only where the
 // user or local layer turns it on and no layer turns it off; sensitivePaths adds up over the layers, alerts and resumeOnReply are
-// on only while no layer turns them off. Each switch of readyIssues and schedules is off once any layer turns it off, else on once
+// on only while no layer turns them off. Each switch of schedules is off once any layer turns it off, else on once
 // one turns it on (only the user or local layer can), else its default; each of their values comes from the last layer that sets
 // it, a project time or merge count only moves later, rarer or higher than the layers before it, and a project limit only lower. trustedAuthors adds up over
 // the layers too, so a repo layer adds logins and never drops the user config's; so does dispatchWorkflows, which only the user and
@@ -1751,14 +1752,20 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     if (reason) loosened.push(`flow.${keys.join('.')}: ${String(value)} ${reason}`);
     return value;
   };
-  const mergedTriggers: Record<string, TriggerSpec> = {};
+  const labels = Object.fromEntries(LABEL_ROLES.map((r) => [r, lastOf<string>(owners, ['labels', r], LABELS[r])])) as Labels;
+  const shared = sharedLabels(labels);
+  if (shared.length) throw new Refused(shared.map((pair) => `labels: ${pair} share a name over the layers: each role needs its own`).join('\n'), 'user');
+  const defaultTemplate = lastOf(owners, ['flow', 'defaultTemplate'], FLOW.defaultTemplate);
+  const mergedTriggers: Record<string, TriggerSpec> = defaultTriggers(labels, defaultTemplate);
   const triggerLayer = new Map<string, TriggerLayer>();
-  const triggerSources: [string, TriggerLayer][] = [];
+  const triggerSources: [string, Layer][] = Object.keys(mergedTriggers).map((name) => [`flow.triggers.${name}`, 'default']);
+  const defaultsSwitched = new Set<string>();
   for (const { layer, path, settings } of found) {
     if (layer !== 'user' && layer !== 'local' && layer !== 'project') continue;
     const raw = valueAt(settings, ['flow', 'triggers']);
     if (raw === undefined) continue;
     const res = mergeTriggers(mergedTriggers, raw, layer, 'flow.triggers');
+    res.errors.push(...defaultTriggerErrors(raw, 'flow.triggers', defaultsSwitched));
     if (res.errors.length) throw new Refused(res.errors.map((e) => `${path}: ${e}`).join('\n'), layer === 'project' ? 'project' : 'user');
     for (const [k, v] of Object.entries(res.triggers)) mergedTriggers[k] = v;
     if (isObject(raw)) {
@@ -1769,6 +1776,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
       }
     }
   }
+  for (const name of DEFAULT_TRIGGERS) if (!defaultsSwitched.has(name)) mergedTriggers[name]!.enabled = false;
   for (const [name, spec] of Object.entries(mergedTriggers)) {
     const errs = triggerShapeErrors(spec, `flow.triggers.${name}`);
     if (errs.length) throw new Refused(errs.join('\n'), triggerLayer.get(name) === 'project' ? 'project' : 'user');
@@ -1778,7 +1786,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     recheckShare: flowValue(['recheckShare'], FLOW.recheckShare, (value, before) => (value > before ? `is looser than ${String(before)} from the layers before it; a project config may only lower it` : null)),
     gates: Object.fromEntries(RISKS.map((risk) => [risk, Object.fromEntries(GATE_FIELDS.map((field) => [field, flowValue(['gates', risk, field], FLOW.gates[risk][field], (value, before) => looser(risk, field, value, before))]))])) as Flow['gates'],
     points: pointsOf(found),
-    defaultTemplate: lastOf(owners, ['flow', 'defaultTemplate'], FLOW.defaultTemplate),
+    defaultTemplate,
     select: found.filter(({ layer }) => layer !== 'default').reduce<LayeredRule[]>((rules, { layer, settings }) => mergeSelectRules(rules, valueAt(settings, ['flow', 'select']), layer as SelectLayer, (v, at, allowed) => unknownKeys(v, at, allowed, layer === 'project' ? [] : undefined)).rules, []),
     triggers: mergedTriggers,
   };
@@ -1804,10 +1812,6 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   }
   const refused = [...earlier, ...loosened];
   if (refused.length && repoFile) throw new Refused(refused.map((e) => `${repoFile.path}: ${e}`).join('\n'), 'project');
-  const readyIssues = { enabled: switched(['readyIssues', 'enabled'], false) };
-  const labels = Object.fromEntries(LABEL_ROLES.map((r) => [r, lastOf<string>(owners, ['labels', r], LABELS[r])])) as Labels;
-  const shared = sharedLabels(labels);
-  if (shared.length) throw new Refused(shared.map((pair) => `labels: ${pair} share a name over the layers: each role needs its own`).join('\n'), 'user');
   const schedules = { enabled: switched(['schedules', 'enabled'], true), minRoom: lastOf(found, ['schedules', 'minRoom'], MIN_ROOM), spacing: lastOf(found, ['schedules', 'spacing'], SPACING), runs };
   const scoring = { sample: lastOf(found, ['scoring', 'sample'], SAMPLE), scorers: lastOf<string[] | null>(found, ['scoring', 'scorers'], null) };
   const bench = { suites: lastOf(found, ['bench', 'suites'], BENCH_DEFAULTS.suites), k: lastOf(found, ['bench', 'k'], BENCH_DEFAULTS.k), maxTokens: lastOf<number | null>(found, ['bench', 'maxTokens'], null) };
@@ -1886,7 +1890,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     dispatchWorkflows,
     flow,
     providers,
-    issueMap: Object.fromEntries(entries((found.findLast(({ settings }) => setsField(valueAt(settings, ['providers', 'issueMap'])))?.settings['providers'] as { issueMap: Record<string, string> } | undefined)?.issueMap ?? {})) as Record<string, string>,
+    issueMap: Object.fromEntries(entries((found.findLast(({ settings }) => setsField(valueAt(settings, ['providers', 'issueMap'])))?.settings['providers'] as { issueMap: Record<string, TrackerEntry> } | undefined)?.issueMap ?? {}).map(([key, entry]) => [key, { issues: (entry as TrackerEntry).issues, repo: (entry as TrackerEntry).repo }])) as Record<string, TrackerEntry>,
     experimental: HOSTED.filter((c) => status(c, providers[c]).experimental),
     alerts,
     daysKept,
@@ -1919,7 +1923,6 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     sessionHours: (user['sessionHours'] as number | undefined) ?? SESSION_HOURS,
     app: Object.fromEntries(APP_KEYS.map((key) => [key, (user['app'] as Partial<AppThresholds> | undefined)?.[key] ?? APP_THRESHOLDS[key]])) as AppThresholds,
     resumeOnReply,
-    readyIssues,
     labels,
     priority: (repoFile?.settings['priority'] as Priority | undefined) ?? null,
     ownerAsk: bypass ? 'bypass' : repo ? ownerAskOf(watch, repo, asked) : null,
@@ -2262,6 +2265,9 @@ function main() {
     const when = Object.entries(r.when).map(([k, v]) => `${k} ${(v as string[]).map(shown).join(', ')}`).join('; ') || 'any run';
     console.log(`flow.select[${i}] (${r.layer}): ${when} -> ${r.template}${r.step !== undefined ? ` at ${r.step}` : ''}`);
   }
+  for (const [name, t] of Object.entries(result.flow.triggers)) {
+    console.log(`flow.triggers.${name} (${result.sources[`flow.triggers.${name}`]}): ${t.enabled ? 'on' : 'off'}, ${t.trigger}${t.at ? ` ${t.at}` : ''}${t.filter?.labels ? ` ${t.filter.labels.map(shown).join(', ')}` : ''} -> ${t.template}`);
+  }
   for (const r of RISKS) console.log(`flow.gates.${r}: ${GATE_FIELDS.map((f) => `${f} ${result.flow.gates[r][f]} (${layerOf(`gates.${r}.${f}`)})`).join(', ')}`);
   const p = result.flow.points, { before } = p.gate, { conflict } = p.followUp;
   for (const name of POINT_NAMES) {
@@ -2306,7 +2312,6 @@ function main() {
   console.log(`app: stalePollMinutes ${result.app.stalePollMinutes}, failedTaskHours ${result.app.failedTaskHours}, usageNearPoints ${result.app.usageNearPoints}`);
   console.log(`resumeOnReply: ${result.resumeOnReply ? 'on' : 'off'}`);
   const on = (value: boolean) => (value ? 'on' : 'off');
-  console.log(`readyIssues: ${on(result.readyIssues.enabled)}`);
   console.log(`labels: ${LABEL_ROLES.map((r) => `${r} ${shown(result.labels[r])}`).join(', ')}`);
   console.log(`priority, the project config's: ${result.priority ?? 'none'}`);
   if (result.ownerAsk) console.log(`ownerAsk: ${result.ownerAsk}`);
@@ -2465,7 +2470,6 @@ export function configSchema(): Schema {
     alerts: bool('false keeps the watcher from reading the repository\'s security alerts.', d.alerts),
     resumeOnReply: bool('true lets your reply to a worker\'s question resume it.', d.resumeOnReply),
     daysKept: whole(RANGE.daysKept, 'The days the watcher keeps finished worktrees and their logs.', d.daysKept),
-    readyIssues: fields({ enabled: bool('true lets the watcher build the issues labelled ready (labels.ready).', d.readyIssues.enabled) }, 'The issues the watcher builds on its own.'),
     labels: fields(Object.fromEntries(LABEL_ROLES.map((r) => [r, { ...pattern(LABEL, `The name of the ${r} label.`), default: d.labels[r] }])), 'The name of each label role, each unique, case aside; the user and local configs set them.'),
     schedules: fields({
       enabled: bool('false switches every scheduled run off.', d.schedules.enabled),
@@ -2481,7 +2485,7 @@ export function configSchema(): Schema {
     dispatchWorkflows: { type: 'array', items: pattern(WORKFLOW_FILE, 'A workflow file name, as snapshots.yml.'), default: d.dispatchWorkflows, description: 'The workflows the guard lets a session dispatch; they add up over the layers.' },
     providers: fields({
       ...Object.fromEntries(HOSTED.map((c) => [c, { enum: [...names(c)], default: d.providers[c], description: `The ${c} provider.` }])),
-      issueMap: keyed(TRACKER_KEY, pattern(REPOSITORY, 'The watched repository, as owner/repo.'), 'The watched repository of each key of an outside tracker (a team or project key, as ENG, or a tracker path), each repository once.'),
+      issueMap: keyed(TRACKER_KEY, { ...fields({ issues: { enum: [...names('issues')], description: 'The issue provider that serves the tracker.' }, repo: pattern(REPOSITORY, 'The watched repository its issues build in, as owner/repo.') }, 'An outside tracker.'), required: ['issues', 'repo'] }, 'Each key of an outside tracker (a team or project key, as ENG, or a tracker path) with its issue provider and the watched repository its issues build in, each repository once.'),
     }, 'The repository and issue providers of the repository; the watcher starts no worker on one the guard does not cover.'),
     scoring: fields({ sample: whole(RANGE.sample, 'The percent of finished jobs the judge grades.', d.scoring.sample), scorers: { type: 'array', items: strings, minItems: 1, uniqueItems: true, description: 'The rubric scorers the judge runs, by name; all of them when unset.' } }, 'The judge\'s grading.'),
     bench: fields({

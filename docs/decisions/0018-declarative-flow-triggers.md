@@ -4,7 +4,7 @@ Builds on [0013](0013-flow-templates-and-run-journal.md): named triggers in `flo
 
 ## Context
 
-The watcher starts work in two fixed ways: `readyIssues` builds issues labelled ready, and `schedules` starts two named runs at a time or after a count of merges. Neither can start another template or one step of it, and a project cannot narrow when they run.
+The watcher starts work in two fixed ways: a switch builds issues labelled ready, and `schedules` starts two named runs at a time or after a count of merges. Neither can start another template or one step of it, and a project cannot narrow when they run.
 
 ## Decision
 
@@ -22,11 +22,15 @@ The watcher starts work in two fixed ways: `readyIssues` builds issues labelled 
   - Off wins: a trigger a layer switches off stays off in every later layer. An entry refused for another field still switches its trigger off.
   - A layer that changes a trigger's `trigger` drops the fields the new kind does not take, such as `at` or `filter`.
   - The project config only narrows. It may switch a trigger off, drop names from a filter list or add a list, narrow `activeHours`, lower `runs` or raise `minutes`, and name a later or rarer `at`, in the order every N hours (a larger N is rarer), daily, weekdays, weekly, every 2 weeks, monthly. It never adds a trigger, switches one on, or changes `trigger`, `template`, `step` or `timezone`.
+- The default layer holds two triggers, both off: `ready` starts the template `flow.select` picks, else `flow.defaultTemplate`, on an issue with the ready label (`labels.ready`), and `shape` starts `builtin/shape` on an issue with the shape label (`labels.shape`, default `cl:shape`). `cedarloom config show` and `cedarloom triggers list` name them with the layer `default`, and the app's Triggers page lists them as built-in.
+  - The default layer's off is no off-wins vote: the user or local config switches one on, and any layer switches it off.
+  - Their event, label and template come from `labels` and `flow.defaultTemplate`, each set in one place, so a renamed label needs no second edit. A layer sets only their `enabled` and `activeHours`.
+  - The watcher's read of labelled issues starts them, with its trust checks, worker cap and limits, which pace them in place of `maxRunsPerWindow`.
 - The watcher keeps each trigger's cursor, the place its event reading reached, and each started event key in `triggers.json`. The run's `run.started` names its trigger and `dedupKey`, so one event never starts two runs.
 
 ## Consequences
 
-- `readyIssues` becomes an `issue.labeled` trigger on the ready label, and each scheduled run becomes a `schedule` trigger.
+- The ready label's start is the default trigger `ready`, with no second switch; each scheduled run becomes a `schedule` trigger.
 - A cloned repository cannot start runs on the owner's machine. Its config can only hold back the triggers the owner set.
 
 ## Rejected options
@@ -34,3 +38,4 @@ The watcher starts work in two fixed ways: `readyIssues` builds issues labelled 
 - **Open trigger kinds, named by each provider.** A misspelt kind would never fire and never fail. A closed list fails closed.
 - **`issue.labeled` on the label event alone.** Issues labelled while the watcher was stopped, or before the trigger was on, would never start.
 - **Triggers in the project config.** A repository would choose what runs, and when, on its owner's machine and account.
+- **Default triggers in a static file.** It would hold a second copy of the ready label and the default template, which drifts once a user renames the label.

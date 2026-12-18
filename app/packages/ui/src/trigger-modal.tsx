@@ -6,7 +6,14 @@ import { cloneQuery } from './config-clone.ts';
 import { dataOf, Failed, failureOf, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { type DraftField, type TriggerDraft, type TriggerEvent, type TriggerRow, withEvent } from './trigger-draft.ts';
-import { type FieldProps, FilterFields, LimitsFields, ScheduleFields, TimezoneField } from './trigger-fields.tsx';
+import {
+  ActiveHoursField,
+  type FieldProps,
+  FilterFields,
+  LimitsFields,
+  ScheduleFields,
+  TimezoneField,
+} from './trigger-fields.tsx';
 
 /** A check of the draft that failed, on the field it belongs to. */
 export type FieldError = { field: DraftField; message: string };
@@ -279,7 +286,7 @@ const FormHead = ({
 );
 
 /** The form's fields: who and where, then for a definition the event and flow, then what the event declares, then limits. */
-const TriggerForm = (props: ModalProps & { draft: TriggerDraft }): ReactNode => {
+const DefinitionForm = (props: ModalProps & { draft: TriggerDraft }): ReactNode => {
   const { draft, busy, error, onChange } = props;
   const fields = { draft, busy, patch: (update: Partial<TriggerDraft>) => onChange({ ...draft, ...update }) };
   const answered = useEvents(props);
@@ -305,6 +312,22 @@ const TriggerForm = (props: ModalProps & { draft: TriggerDraft }): ReactNode => 
     </Stack>
   );
 };
+
+/** A default trigger's form: its switch and active hours, all a layer may set on it. */
+const BuiltinForm = (props: ModalProps & { draft: TriggerDraft }): ReactNode => {
+  const { draft, busy, error, onChange } = props;
+  const fields = { draft, busy, patch: (update: Partial<TriggerDraft>) => onChange({ ...draft, ...update }) };
+  return (
+    <Stack gap="sm">
+      <FormHead {...props} fields={fields} failed={null} />
+      <ActiveHoursField {...fields} />
+      {error?.field === 'form' && <Failed message={error.message} focus />}
+    </Stack>
+  );
+};
+
+const TriggerForm = (props: ModalProps & { draft: TriggerDraft }): ReactNode =>
+  props.draft.builtin ? <BuiltinForm {...props} /> : <DefinitionForm {...props} />;
 
 /** Modal editor for creating a flow trigger or writing a scope override via `PUT /api/triggers/:name`. */
 export const TriggerModal = (props: ModalProps): ReactNode => {

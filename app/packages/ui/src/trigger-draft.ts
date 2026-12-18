@@ -14,6 +14,8 @@ export type TriggerRunResult = components['schemas']['TriggerRunResult'];
 /** Form state for adding or editing a flow trigger definition or project override. */
 export interface TriggerDraft {
   isNew: boolean;
+  // A default trigger (ready, shape): a layer sets only its switch and activeHours.
+  builtin: boolean;
   name: string;
   scope: ConfigScope;
   enabled: boolean;
@@ -34,6 +36,7 @@ const NAME_RE = /^[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 /** Initial draft for creating a new trigger, pre-filling `template` when filtered. */
 export const emptyDraft = (template = 'builtin/default', scope: ConfigScope = 'user'): TriggerDraft => ({
   isNew: true,
+  builtin: false,
   name: '',
   scope: scope === 'project' ? 'user' : scope,
   enabled: true,
@@ -73,6 +76,7 @@ export const triggersQueryKey = (clone: string | undefined): readonly ['triggers
 export const draftFromRow = (row: TriggerRow, scope: ConfigScope): TriggerDraft => {
   const full: TriggerDraft = {
     isNew: false,
+    builtin: row.builtin,
     name: row.name,
     scope,
     enabled: row.enabled,
@@ -196,8 +200,25 @@ const buildProjectBody = (
 // The optional text fields of a full definition, each written only when set.
 const TEXT_FIELDS = ['step', 'at', 'activeHours', 'timezone'] as const;
 
+// A default trigger's override: its switch and active hours alone, which is all a layer may set on it.
+const builtinBody = (
+  draft: TriggerDraft,
+): { ok: true; body: TriggerPutBody } | { ok: false; errorKey: DraftErrorKey } => {
+  if (draft.scope === 'project') return buildProjectBody(draft, undefined, undefined);
+  const activeHours = draft.activeHours.trim();
+  return {
+    ok: true,
+    body: { scope: draft.scope, enabled: draft.enabled, ...(activeHours !== '' ? { activeHours } : {}) },
+  };
+};
+
 /** Validates and converts a `TriggerDraft` into the request body for `PUT /api/triggers/:name`. */
 export const buildPutBody = (
+  draft: TriggerDraft,
+): { ok: true; body: TriggerPutBody } | { ok: false; errorKey: DraftErrorKey } =>
+  draft.builtin ? builtinBody(draft) : definitionBody(draft);
+
+const definitionBody = (
   draft: TriggerDraft,
 ): { ok: true; body: TriggerPutBody } | { ok: false; errorKey: DraftErrorKey } => {
   const name = draft.name.trim();

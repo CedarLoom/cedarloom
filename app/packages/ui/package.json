@@ -15,6 +15,7 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@cedarloom/brand": "catalog:",
     "@cedarloom/core": "workspace:*",
     "@dagrejs/dagre": "catalog:",
     "@mantine/core": "catalog:",

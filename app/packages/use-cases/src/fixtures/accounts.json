@@ -3,22 +3,31 @@
     {
       "agent": "claude",
       "provider": "cswap",
+      "reader": "cswap",
       "vendor": "anthropic",
       "state": "read",
       "accounts": [
         {
           "id": "1",
+          "name": "work",
           "active": true,
           "disabled": false,
           "status": "ok",
           "readAt": "2026-12-10T11:58:00.000Z",
           "fiveHour": { "pct": 42, "resetsAt": "2026-12-10T15:00:00.000Z" },
           "sevenDay": { "pct": 61, "resetsAt": "2026-12-14T16:00:00.000Z" },
-          "models": { "fable": { "fiveHour": null, "sevenDay": { "pct": 4, "resetsAt": "2026-12-14T16:00:00.000Z" } } },
+          "models": {
+            "fable": {
+              "fiveHour": null,
+              "sevenDay": { "pct": 4, "resetsAt": "2026-12-14T16:00:00.000Z" },
+              "group": null
+            }
+          },
           "lines": { "fiveHour": 90, "weekly": 95, "from": "account" }
         },
         {
           "id": "2",
+          "name": null,
           "active": false,
           "disabled": true,
           "status": "ok",
@@ -33,11 +42,13 @@
     {
       "agent": "codex",
       "provider": "signed-in",
+      "reader": "codex-auth",
       "vendor": "openai",
       "state": "read",
       "accounts": [
         {
           "id": "signed-in",
+          "name": null,
           "active": true,
           "disabled": false,
           "status": "ok",
@@ -52,11 +63,13 @@
     {
       "agent": "antigravity",
       "provider": "signed-in",
+      "reader": "agy usage",
       "vendor": "google",
       "state": "read",
       "accounts": [
         {
           "id": "signed-in",
+          "name": null,
           "active": true,
           "disabled": false,
           "status": "ok",
@@ -66,7 +79,8 @@
           "models": {
             "gemini": {
               "fiveHour": { "pct": 14, "resetsAt": "2026-12-10T16:00:00.000Z" },
-              "sevenDay": { "pct": 91, "resetsAt": "2026-12-14T12:00:00.000Z" }
+              "sevenDay": { "pct": 91, "resetsAt": "2026-12-14T12:00:00.000Z" },
+              "group": "Gemini Models"
             }
           },
           "lines": { "fiveHour": 90, "weekly": 95, "from": "default" }
@@ -76,6 +90,7 @@
     {
       "agent": "opencode",
       "provider": "signed-in",
+      "reader": "opencode",
       "vendor": null,
       "state": "unknown",
       "why": "opencode not on PATH",

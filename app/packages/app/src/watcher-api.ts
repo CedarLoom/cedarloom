@@ -576,11 +576,14 @@ const triggerKey = (name: string, scope: ConfigScope, suffix = ''): Written => (
   scope,
 });
 
-// Without a clone only user-layer triggers apply, and `repo` stays null even when the home folder is a git repository.
+// Without a clone only the default and user-layer triggers apply, and `repo` stays null even when the home folder is a git repository.
 const maskUserList = (clone: string | undefined, done: Opened<TriggerList>): Opened<TriggerList> =>
   !done.ok || clone !== undefined
     ? done
-    : { ok: true, value: { repo: null, triggers: done.value.triggers.filter((t) => t.layer === 'user') } };
+    : {
+        ok: true,
+        value: { repo: null, triggers: done.value.triggers.filter((t) => t.layer === 'default' || t.layer === 'user') },
+      };
 
 // Without a clone the CLI runs in the app's own folder: its repository's labels are no user-scope trigger's.
 const maskUserEvents = (clone: string | undefined, done: Opened<TriggerEvents>): Opened<TriggerEvents> =>

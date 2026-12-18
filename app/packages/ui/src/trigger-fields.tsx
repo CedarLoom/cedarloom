@@ -137,18 +137,23 @@ export const FilterFields = ({
     );
   });
 
+/** The hours a trigger may fire in, the one field a default trigger takes beside its switch. */
+export const ActiveHoursField = ({ draft, busy, patch }: FieldProps): ReactNode => (
+  <TextInput
+    label={text('ui.triggers.field.active-hours')}
+    placeholder="08:00-20:00"
+    value={draft.activeHours}
+    disabled={busy}
+    onChange={(e) => patch({ activeHours: e.currentTarget.value })}
+  />
+);
+
 type LimitsProps = FieldProps & { error: string | undefined; withTimezone: boolean };
 
 const LimitsBody = ({ draft, busy, patch, error, withTimezone }: LimitsProps): ReactNode => (
   <Stack gap="sm">
     <Group grow align="flex-start">
-      <TextInput
-        label={text('ui.triggers.field.active-hours')}
-        placeholder="08:00-20:00"
-        value={draft.activeHours}
-        disabled={busy}
-        onChange={(e) => patch({ activeHours: e.currentTarget.value })}
-      />
+      <ActiveHoursField draft={draft} busy={busy} patch={patch} />
       {withTimezone && <TimezoneField draft={draft} busy={busy} patch={patch} />}
     </Group>
     <Group grow align="flex-start">
