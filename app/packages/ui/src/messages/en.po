@@ -2624,6 +2624,10 @@ msgid "ui.triggers.back-to-flows"
 msgstr "Back to Flows"
 
 #. js-lingui-explicit-id
+msgid "ui.triggers.builtin"
+msgstr "Built-in"
+
+#. js-lingui-explicit-id
 msgid "ui.triggers.empty"
 msgstr "No flow triggers match."
 

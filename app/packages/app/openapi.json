@@ -6885,7 +6885,8 @@
               "type": "object",
               "properties": {
                 "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
-                "layer": { "type": "string", "enum": ["user", "local", "project"] },
+                "layer": { "type": "string", "enum": ["default", "user", "local", "project"] },
+                "builtin": { "type": "boolean" },
                 "enabled": { "type": "boolean" },
                 "supported": { "type": "boolean" },
                 "unsupportedReason": { "type": ["string", "null"] },
@@ -6926,6 +6927,7 @@
               "required": [
                 "name",
                 "layer",
+                "builtin",
                 "enabled",
                 "supported",
                 "unsupportedReason",
@@ -7075,6 +7077,19 @@
               }
             },
             "required": ["scope", "enabled", "trigger", "template"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "scope": { "type": "string", "enum": ["user", "local"] },
+              "enabled": { "type": "boolean" },
+              "activeHours": {
+                "type": "string",
+                "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)-([01]\\d|2[0-3]):([0-5]\\d)$"
+              }
+            },
+            "required": ["scope", "enabled"],
             "additionalProperties": false
           },
           {
@@ -14601,7 +14616,8 @@
               "type": "object",
               "properties": {
                 "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
-                "layer": { "type": "string", "enum": ["user", "local", "project"] },
+                "layer": { "type": "string", "enum": ["default", "user", "local", "project"] },
+                "builtin": { "type": "boolean" },
                 "enabled": { "type": "boolean" },
                 "supported": { "type": "boolean" },
                 "unsupportedReason": { "type": ["string", "null"] },
@@ -14642,6 +14658,7 @@
               "required": [
                 "name",
                 "layer",
+                "builtin",
                 "enabled",
                 "supported",
                 "unsupportedReason",
@@ -14798,6 +14815,19 @@
               }
             },
             "required": ["scope", "enabled", "trigger", "template"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "scope": { "type": "string", "enum": ["user", "local"] },
+              "enabled": { "type": "boolean" },
+              "activeHours": {
+                "type": "string",
+                "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)-([01]\\d|2[0-3]):([0-5]\\d)$"
+              }
+            },
+            "required": ["scope", "enabled"],
             "additionalProperties": false
           },
           {

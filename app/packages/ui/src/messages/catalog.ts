@@ -625,6 +625,7 @@ export const MESSAGE_IDS = [
   'ui.triggers.action.run',
   'ui.triggers.action.test',
   'ui.triggers.back-to-flows',
+  'ui.triggers.builtin',
   'ui.triggers.clear-filter',
   'ui.triggers.clone-hint',
   'ui.triggers.delete-label',
@@ -1330,6 +1331,7 @@ export interface MessagePlaceholders {
   'ui.triggers.action.run': never;
   'ui.triggers.action.test': never;
   'ui.triggers.back-to-flows': never;
+  'ui.triggers.builtin': never;
   'ui.triggers.clear-filter': never;
   'ui.triggers.clone-hint': never;
   'ui.triggers.delete-label': 'name';

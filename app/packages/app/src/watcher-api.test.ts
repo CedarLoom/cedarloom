@@ -1855,9 +1855,9 @@ it('triggers api: lists, masks without a clone, toggles, tests and runs triggers
   expect([status, uncloned.repo, uncloned.triggers.map((t: { name: string }) => t.name)]).toEqual([
     200,
     null,
-    ['nightly'],
+    ['nightly', 'ready'],
   ]);
-  expect((await send('GET', '/api/triggers?clone=acme/app'))[1].triggers).toHaveLength(2);
+  expect((await send('GET', '/api/triggers?clone=acme/app'))[1].triggers).toHaveLength(3);
   expect(await send('POST', '/api/triggers/nightly/enable', { scope: 'user' })).toEqual([
     200,
     { name: 'nightly', scope: 'user', enabled: true, effective: true },
@@ -1908,7 +1908,7 @@ it('triggers api: saves user definitions and atomically merges project-scope ove
     }),
     { '/work/acme/app/cedarloom.json': projectFile },
   );
-  expect((await send('PUT', '/api/triggers/nightly', { scope: 'user', ...spec }))[1].triggers).toHaveLength(1);
+  expect((await send('PUT', '/api/triggers/nightly', { scope: 'user', ...spec }))[1].triggers).toHaveLength(2);
   expect((await send('PUT', '/api/triggers/nightly?clone=acme/app', { scope: 'project', at: 'Wed 06:00' }))[0]).toBe(
     200,
   );
