@@ -6729,7 +6729,8 @@
               }
             },
             "required": ["scope"],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "minProperties": 2
           }
         ]
       },
@@ -14051,7 +14052,8 @@
               }
             },
             "required": ["scope"],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "minProperties": 2
           }
         ]
       },

@@ -136,6 +136,7 @@ export const TriggerPutBody = z.union([
       activeHours: ActiveHours.optional(),
       maxRunsPerWindow: RunWindow.optional(),
     })
+    .meta({ minProperties: 2 })
     .refine(
       (v) =>
         v.enabled !== undefined ||
