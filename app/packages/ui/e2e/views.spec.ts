@@ -4499,9 +4499,7 @@ test('projects: each watched repository under its organization shows what the wa
   await accessibleInBoth(page);
 });
 
-test('the command palette lists watched projects in a Projects group and opens a searched project', async ({
-  page,
-}) => {
+test('palette: lists watched projects in a Projects group and opens a searched project', async ({ page }) => {
   await changesWith(page, projectAnswers, '/');
   await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
   const { palette, search } = await openPalette(page);
@@ -4511,7 +4509,9 @@ test('the command palette lists watched projects in a Projects group and opens a
     /^beta\/docs/,
   ]);
   await search.fill('acme/site');
-  await expect(palette.getByRole('option').first()).toHaveAccessibleName(/^acme\/site/);
+  const options = palette.getByRole('option');
+  await expect(options.first()).toHaveAccessibleName(/^acme\/site/);
+  await expect(options.nth(1)).toHaveAccessibleName(/^Pause acme\/site/);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/projects\?repo=acme(%2F|\/)site$/);
   await expect(page.getByRole('region', { name: 'acme' }).getByRole('row', { name: /^site/ })).toBeVisible();

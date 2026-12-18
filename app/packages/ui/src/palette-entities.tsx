@@ -123,7 +123,7 @@ const inboxEntry = (
   return command;
 };
 
-// Each watched repository in the Projects group, matching the Projects page's order; picking one opens it there.
+// Each watched repository in the Projects group, sorted alphabetically; picking one opens it there.
 const projectEntries = (watched: WatchedRepos, open: (repo: string) => void): PaletteCommand[] =>
   (dataOf(watched.answered)?.repos ?? [])
     .map(({ repo }) => repo)

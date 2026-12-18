@@ -527,6 +527,7 @@ const SessionPalette = ({
     <CommandPalette
       opened={palette.opened}
       onClose={palette.close}
+      // Projects precede actions so a repository query wins matchScore ties over "Pause <repo>"; each group caps at 4 rows.
       commands={[...palette.commands, ...projects, ...actions, ...entities]}
       fitting={[...needed, ...fitting]}
     />
