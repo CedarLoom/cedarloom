@@ -1,6 +1,6 @@
 import './usage-lines.css';
 import { type AccountUsage, type UsageMeter, type UsageResult, usageMeters } from '@cedarloom/core';
-import { Group, Stack, Text, VisuallyHidden } from '@mantine/core';
+import { Group, Stack, Text, Tooltip, VisuallyHidden } from '@mantine/core';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { ChartFrame, type Place } from './chart-frame.tsx';
@@ -33,6 +33,9 @@ export const Resets = ({ at }: { at: string | null }): ReactNode => {
   );
 };
 
+// Tooltips show on keyboard focus as on hover.
+const FOCUS_TOO = { hover: true, focus: true, touch: false };
+
 /** An account's use of a window as a meter up to 100 percent with a tick at its line, amber once near it. */
 export const UsageBar = ({ label, meter: { pct, line, near } }: { label: string; meter: UsageMeter }): ReactNode => (
   <div
@@ -42,7 +45,7 @@ export const UsageBar = ({ label, meter: { pct, line, near } }: { label: string;
     aria-valuemin={0}
     aria-valuemax={100}
     aria-valuenow={Math.min(pct, 100)}
-    aria-valuetext={text('ui.usage.value', { pct, line })}
+    aria-valuetext={text('ui.usage.value', { pct: Math.round(pct), line })}
     data-near={near}
   >
     <div className="usage-bar-fill" style={{ width: `${String(Math.min(pct, 100))}%` }} />
@@ -50,19 +53,31 @@ export const UsageBar = ({ label, meter: { pct, line, near } }: { label: string;
   </div>
 );
 
-/** An account's meter of a window with its use, line and reset beside it. */
+/**
+ * An account's meter of a window with its whole-number use beside it, then its reset and its line as a label whose tooltip
+ * says what the line stops and what it does not.
+ */
 export const UsageWindow = ({ label, meter }: { label: string; meter: UsageMeter }): ReactNode => {
   const { pct, line, resetsAt } = meter;
+  const tip = text('ui.usage.stop-tip', { line });
   return (
-    <Group gap="xs" wrap="nowrap">
-      <UsageBar label={label} meter={meter} />
-      <Stack gap={0}>
-        <Text size="sm">{text('ui.usage.value', { pct, line })}</Text>
-        <Text size="xs" c="dimmed">
-          <Resets at={resetsAt} />
+    <Stack gap={0}>
+      <Group gap="xs" wrap="nowrap">
+        <UsageBar label={label} meter={meter} />
+        <Text size="sm" className="usage-pct">
+          {percentText(pct / 100)}
         </Text>
-      </Stack>
-    </Group>
+      </Group>
+      <Text size="xs" c="dimmed">
+        <Resets at={resetsAt} />
+      </Text>
+      <Tooltip label={tip} multiline w={280} events={FOCUS_TOO}>
+        <Text size="xs" c="dimmed" className="usage-tip" tabIndex={0}>
+          {text('ui.usage.stop', { line })}
+          <VisuallyHidden>{` ${tip}`}</VisuallyHidden>
+        </Text>
+      </Tooltip>
+    </Stack>
   );
 };
 

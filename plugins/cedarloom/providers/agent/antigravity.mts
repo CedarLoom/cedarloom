@@ -2,19 +2,19 @@
 // (`agy usage --json` with `agy models`) and its model list (`agy models`, one "<slug>\t<name>" line each).
 import { execFileSync } from 'node:child_process';
 import { program } from '../../core/git.mts';
-import type { Account, AgentUsage, Windows, Worker, WorkerProvider } from './contract.mts';
+import type { Account, AgentUsage, Worker, WorkerProvider } from './contract.mts';
 import { blank, call, iso, isObject, json, lastJson, LIST_MS, reading, text, unknown } from './usage.mts';
 
 const flags = ({ mode, model }: Worker) => [...(mode === 'auto' ? ['--mode', 'auto'] : mode === 'bypassPermissions' ? ['--dangerously-skip-permissions'] : []), ...(model === undefined ? [] : ['--model', model])];
 
 // `agy usage --json` with the "<slug>\t<name>" lines of `agy models`: the signed-in account. Each group's buckets are the windows of
-// every model it lists, by the slug whose name is a listed name, or one with its "(Effort)" suffix.
+// every model it lists, by the slug whose name is a listed name, or one with its "(Effort)" suffix, with the group's name as their group.
 export function parseAgyUsage(usageText: string, modelsText: string): Account {
   const doc = json(usageText, 'agy usage');
   const groups = isObject(doc) && isObject(doc['command']) && isObject(doc['command']['data']) ? doc['command']['data']['groups'] : undefined;
   if (!isObject(doc) || doc['status'] !== 'SUCCESS' || !Array.isArray(groups)) throw new Error('agy usage printed no groups');
   const slugs = modelsText.split('\n').flatMap((line) => { const m = /^(\S+)\t(.+)$/.exec(line); return m ? [{ slug: (m[1] as string).toLowerCase(), name: (m[2] as string).trim() }] : []; });
-  const models: Record<string, Windows> = {};
+  const models: Account['models'] = {};
   for (const g of groups) {
     if (!isObject(g) || !Array.isArray(g['buckets'])) throw new Error('agy usage printed a group without buckets');
     const windows = blank();
@@ -25,7 +25,8 @@ export function parseAgyUsage(usageText: string, modelsText: string): Account {
       else if (b['window'] === 'weekly') windows.seven = window;
     }
     const listed = /Models within this group:\s*([^\n]*)/.exec(String(g['description'] ?? ''))?.[1]?.split(',').map((n) => n.trim()) ?? [];
-    for (const { slug, name } of slugs) if (listed.includes(name) || listed.includes(name.replace(/\s*\([^)]*\)$/, ''))) models[slug] = windows;
+    const group = typeof g['name'] === 'string' ? { group: g['name'] } : {};
+    for (const { slug, name } of slugs) if (listed.includes(name) || listed.includes(name.replace(/\s*\([^)]*\)$/, ''))) models[slug] = { ...windows, ...group };
   }
   if (!Object.keys(models).length) throw new Error('agy usage matched no model of agy models');
   return { agent: 'antigravity', id: 'signed-in', active: true, disabled: false, status: 'ok', age: 0, five: null, seven: null, models };
