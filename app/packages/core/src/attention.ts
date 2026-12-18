@@ -7,6 +7,7 @@ import type {
   WatcherOverview,
   WatcherRuns,
 } from './cedarloom.ts';
+import { choiceEntry, entryState, GAVE_UP, type Marks, taskRef } from './attention-entries.ts';
 import type { ChoiceMade } from './choices.ts';
 import type { Code, Finding, Params } from './finding.ts';
 import { failureReason } from './task-reason.ts';
@@ -23,6 +24,8 @@ export interface AttentionReads {
   usage: UsageReport | null;
   runs: WatcherRuns | null;
   choices: readonly ChoiceMade[] | null;
+  /** The owner's seen and resolved marks. */
+  marks: Marks;
 }
 
 /** What Home says first: the count of problems and waiting items, all clear, or nothing found in the reads that answered. */
@@ -34,8 +37,6 @@ interface Verdict {
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-// The task outcomes after which the watcher starts no further job; capped, limit and stopped ones go on or were the owner's.
-const GAVE_UP = new Set(['failed', 'refused', 'timed out', 'stalled']);
 
 const red = (code: Code, params: Params = {}): Finding => ({ code, severity: 'error', params });
 const amber = (code: Code, params: Params = {}): Finding => ({ code, severity: 'warning', params });
@@ -54,16 +55,10 @@ const watcherItems = (
     : [];
 };
 
-const taskRef = ({ repo, issue, pr }: TaskRecords[number]): string => {
-  const number = issue ?? pr;
-  return number === null ? repo : `${repo}#${String(number)}`;
-};
-
 const gaveUp = (tasks: TaskRecords, { failedTaskHours }: AttentionThresholds, now: number): Finding[] =>
   tasks
     .filter(
-      ({ outcome, end }) =>
-        outcome !== null && GAVE_UP.has(outcome) && end !== null && now - Date.parse(end) <= failedTaskHours * HOUR,
+      ({ outcome, end }) => GAVE_UP.has(outcome) && end !== null && now - Date.parse(end) <= failedTaskHours * HOUR,
     )
     .map((task) =>
       red('attention.task-gave-up', { task: taskRef(task), outcome: task.outcome, reason: failureReason(task) }),
@@ -134,11 +129,22 @@ const setAsideItems = ({ inProgress }: NonNullable<AttentionReads['overview']>):
       amber('attention.job-set-aside', { job, task: number === undefined ? repo : `${repo}#${String(number)}` }),
     );
 
-// The defaults taken in place of asking the owner in the last day: a red row counts the critical ones, an amber row the others.
-const choiceItems = (choices: readonly ChoiceMade[] | null, now: number, critical: boolean): Finding[] => {
-  const count = (choices ?? []).filter(
-    ({ at, risk }) => now - Date.parse(at) <= DAY && (risk === 'critical') === critical,
-  ).length;
+/** The defaults taken in place of asking the owner in the last day that are new, the critical ones or the others. */
+export const newChoices = (
+  { choices, marks }: Pick<AttentionReads, 'choices' | 'marks'>,
+  now: number,
+  critical: boolean,
+): ChoiceMade[] =>
+  (choices ?? []).filter(
+    (choice) =>
+      now - Date.parse(choice.at) <= DAY &&
+      (choice.risk === 'critical') === critical &&
+      entryState(choiceEntry(choice), marks) === 'new',
+  );
+
+// The new defaults of the last day: a red row counts the critical ones, an amber row the others.
+const choiceItems = (reads: Pick<AttentionReads, 'choices' | 'marks'>, now: number, critical: boolean): Finding[] => {
+  const count = newChoices(reads, now, critical).length;
   if (count === 0) return [];
   return critical ? [red('attention.choices-critical', { count })] : [amber('attention.choices-made', { count })];
 };
@@ -150,23 +156,21 @@ const choiceItems = (choices: readonly ChoiceMade[] | null, now: number, critica
  * near their usage lines, the watcher's restarts of the last 24 hours and the other defaults of the last day. `now` in
  * milliseconds.
  */
-export const attentionItems = (
-  { overview, setup, tasks, steps, thresholds, usage, runs, choices }: AttentionReads,
-  now: number,
-): Finding[] => {
+export const attentionItems = (reads: AttentionReads, now: number): Finding[] => {
+  const { overview, setup, tasks, steps, thresholds, usage, runs } = reads;
   const stopped = overview !== null && !overview.health.running;
   return [
     ...(overview === null ? [] : watcherItems(overview, thresholds, now)),
     ...(tasks === null || thresholds === null ? [] : gaveUp(tasks, thresholds, now)),
     ...(setup === null ? [] : checkItems(setup, 'fail', stopped)),
-    ...choiceItems(choices, now, true),
+    ...choiceItems(reads, now, true),
     ...ownerItems(overview, steps, stopped),
     ...(setup === null ? [] : checkItems(setup, 'warn', stopped)),
     ...(overview === null ? [] : cappedItems(overview)),
     ...(overview === null ? [] : setAsideItems(overview)),
     ...usageItems(usage, thresholds, now),
     ...restartItems(runs, now),
-    ...choiceItems(choices, now, false),
+    ...choiceItems(reads, now, false),
   ];
 };
 

@@ -64,11 +64,11 @@ import {
   MeasureScope,
   MeasureWindow,
   MishapLog,
+  AttentionMark,
   AttentionMarks,
   DismissType,
-  EntryId,
-  MarkAction,
   ProposalDismissed,
+  ProposalRestored,
   ProposalFiled,
   ProposalId,
   ProposalList,
@@ -95,6 +95,9 @@ import {
   TaskList,
   TriggerDisabled,
   TriggerEnabled,
+  TriggerEvents,
+  TriggerPreview,
+  TriggerPreviewBody,
   TriggerList,
   TriggerNameParam,
   TriggerPutBody,
@@ -155,6 +158,7 @@ import {
   attentionMark,
   attentionMarks,
   proposalDismiss,
+  proposalRestore,
   proposalFile,
   proposalList,
   runList,
@@ -164,6 +168,8 @@ import {
   triggerPut,
   triggerRemove,
   triggerRun,
+  triggersEvents,
+  triggersPreview,
   triggersList,
   triggerTest,
   choicesMade,
@@ -267,8 +273,9 @@ const BODIES = {
   dismiss: z.strictObject({ id: ProposalId, type: DismissType }).meta({ id: 'ProposalDismiss' }),
   filed: ProposalFiled.meta({ id: 'ProposalFiled' }),
   dismissed: ProposalDismissed.meta({ id: 'ProposalDismissed' }),
+  restored: ProposalRestored.meta({ id: 'ProposalRestored' }),
   marks: AttentionMarks.meta({ id: 'AttentionMarks' }),
-  mark: z.strictObject({ action: MarkAction, ids: z.array(EntryId).min(1).max(500) }).meta({ id: 'AttentionMark' }),
+  mark: AttentionMark.meta({ id: 'AttentionMark' }),
   bench: BenchRuns.meta({ id: 'BenchRuns' }),
   benchAdd: BenchAdd.meta({ id: 'BenchAdd' }),
   suites: BenchSuites.meta({ id: 'BenchSuites' }),
@@ -303,6 +310,9 @@ const BODIES = {
   extensionApprove: ExtensionApprove.meta({ id: 'ExtensionApprove' }),
   extensionConfirm: ExtensionConfirm.meta({ id: 'ExtensionConfirm' }),
   triggerList: TriggerList.meta({ id: 'TriggerList' }),
+  triggerEvents: TriggerEvents.meta({ id: 'TriggerEvents' }),
+  triggerPreview: TriggerPreview.meta({ id: 'TriggerPreview' }),
+  triggerPreviewBody: TriggerPreviewBody.meta({ id: 'TriggerPreviewBody' }),
   triggerEnabled: TriggerEnabled.meta({ id: 'TriggerEnabled' }),
   triggerDisabled: TriggerDisabled.meta({ id: 'TriggerDisabled' }),
   triggerTest: TriggerTestResult.meta({ id: 'TriggerTestResult' }),
@@ -608,7 +618,13 @@ const maskUserList = (clone: string | undefined, done: Opened<TriggerList>): Ope
         value: { repo: null, triggers: done.value.triggers.filter((t) => t.layer === 'default' || t.layer === 'user') },
       };
 
-const missingCloneRefusal = (action: 'test' | 'run', name: string): Opened<never> => ({
+// Without a clone the CLI runs in the app's own folder: its repository's labels are no user-scope trigger's.
+const maskUserEvents = (clone: string | undefined, done: Opened<TriggerEvents>): Opened<TriggerEvents> =>
+  !done.ok || clone !== undefined
+    ? done
+    : { ok: true, value: { ...done.value, repo: null, labels: null, labelsError: null } };
+
+const missingCloneRefusal = (action: 'test' | 'run' | 'preview', name: string): Opened<never> => ({
   ok: false,
   refusal: {
     code: 'trigger.refused',
@@ -621,10 +637,32 @@ const triggerInClone =
   <T>(
     listed: Listed,
     clone: string | undefined,
-    target: { action: 'test' | 'run'; name: string },
+    target: { action: 'test' | 'run' | 'preview'; name: string },
     use: (e: Exec) => Promise<Opened<T>>,
   ) =>
     clone === undefined ? Promise.resolve(missingCloneRefusal(target.action, target.name)) : run(listed, clone, use);
+
+// POST /api/triggers/preview: a draft's matches in a watched clone, as a dry run.
+const triggerPreviewRoute = (
+  app: FastifyInstance,
+  version: string,
+  lists: ReturnType<typeof watchLists>,
+  run: ReturnType<typeof triggerRunner>,
+): void => {
+  const { answer } = replies(version);
+  const inWatched = triggerInClone(run);
+  const route = cloneWrite(BODIES.triggerPreviewBody, BODIES.triggerPreview);
+  app
+    .withTypeProvider<ZodTypeProvider>()
+    .post('/api/triggers/preview', route, async ({ query, body }, reply) =>
+      answer(
+        reply,
+        await inWatched(lists.read, query.clone, { action: 'preview', name: 'preview' }, (e) =>
+          triggersPreview(e, body),
+        ),
+      ),
+    );
+};
 
 const triggerActionRoutes = (
   app: FastifyInstance,
@@ -636,6 +674,9 @@ const triggerActionRoutes = (
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const inWatched = triggerInClone(run);
   const remove = triggerNamedWrite(BODIES.triggerToggle, BODIES.triggerRemoved);
+  routes.get('/api/triggers/events', cloneRead(BODIES.triggerEvents), async ({ query }, reply) =>
+    answer(reply, maskUserEvents(query.clone, await run(lists.read, query.clone, triggersEvents))),
+  );
   routes.post('/api/triggers/:name/remove', remove, async ({ params, query, body }, reply) =>
     answer(
       reply,
@@ -665,7 +706,8 @@ const triggerActionRoutes = (
   );
 };
 
-// GET /api/triggers, POST /api/triggers/:name/{enable,disable,remove,test,run}, PUT /api/triggers/:name.
+// GET /api/triggers and /api/triggers/events, POST /api/triggers/preview and /api/triggers/:name/{enable,disable,remove,test,run},
+// PUT /api/triggers/:name.
 const triggerRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<typeof watchLists>): void => {
   const { answer } = replies(machine.version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -713,6 +755,7 @@ const triggerRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType
     ),
   );
   triggerActionRoutes(app, machine.version, lists, run);
+  triggerPreviewRoute(app, machine.version, lists, run);
 };
 
 // GET /api/features: each feature switch and its state. POST /api/features/switch: turns one on or off in a config scope.
@@ -993,8 +1036,9 @@ const kaizenRoutes = (app: FastifyInstance, { exec, version }: Machine): void =>
   routes.post('/api/score', runScore, async ({ body }, reply) => output(reply, await scoreTask(exec, body)));
 };
 
-// GET /api/proposals: the watcher's open local proposals. POST /api/proposals/file files one as an issue in its repository,
-// POST /api/proposals/dismiss dismisses one as wontfix, fixed or wrong; only a checked proposal id and type reach either command line.
+// GET /api/proposals: the watcher's local proposals. POST /api/proposals/file files one as an issue in its repository,
+// POST /api/proposals/dismiss dismisses one as wontfix, fixed or wrong, POST /api/proposals/restore opens a dismissed one
+// again; only a checked proposal id and type reach a command line.
 const proposalRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -1004,6 +1048,10 @@ const proposalRoutes = (app: FastifyInstance, { exec, version }: Machine): void 
   const dismiss = { schema: { body: BODIES.dismiss, response: { 200: BODIES.dismissed, ...ERRORS } } };
   routes.post('/api/proposals/dismiss', dismiss, async ({ body }, reply) =>
     answer(reply, await proposalDismiss(exec, body.id, body.type)),
+  );
+  const restore = { schema: { body: BODIES.proposal, response: { 200: BODIES.restored, ...ERRORS } } };
+  routes.post('/api/proposals/restore', restore, async ({ body }, reply) =>
+    answer(reply, await proposalRestore(exec, body.id)),
   );
 };
 

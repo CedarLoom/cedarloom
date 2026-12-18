@@ -947,6 +947,62 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/triggers/events': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['TriggerEvents'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/triggers/{name}/remove': {
     parameters: {
       query?: never;
@@ -1097,6 +1153,66 @@ export interface paths {
           };
           content: {
             'application/json': components['schemas']['TriggerRunResult'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/triggers/preview': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['TriggerPreviewBodyInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['TriggerPreview'];
           };
         };
         /** @description Default Response */
@@ -3651,6 +3767,63 @@ export interface paths {
           };
           content: {
             'application/json': components['schemas']['ProposalDismissed'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/proposals/restore': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['ProposalPickInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ProposalRestored'];
           };
         };
         /** @description Default Response */
@@ -7839,6 +8012,10 @@ export interface components {
         body: string;
         /** Format: date-time */
         createdAt: string;
+        /** @enum {string} */
+        status: 'open' | 'filed' | 'dismissed';
+        /** Format: date-time */
+        updatedAt: string;
         recurrenceOf?: string;
       }[];
     };
@@ -8174,6 +8351,11 @@ export interface components {
       status: 'dismissed';
       /** @enum {string} */
       type: 'wontfix' | 'fixed' | 'wrong';
+    };
+    ProposalRestoredInput: {
+      id: string;
+      /** @constant */
+      status: 'open';
     };
     AttentionMarksInput: {
       marks: {
@@ -9435,8 +9617,7 @@ export interface components {
         step: string | null;
         at: string | null;
         filter: {
-          labels?: string[];
-          branches?: string[];
+          [key: string]: string[];
         } | null;
         activeHours: string | null;
         timezone: string | null;
@@ -9446,6 +9627,66 @@ export interface components {
         } | null;
         nextDue: string | null;
       }[];
+    };
+    TriggerEventsInput: {
+      repo: string | null;
+      providers: {
+        issues: string;
+        repository: string;
+      };
+      events: {
+        name: string;
+        category: string;
+        /** @enum {string} */
+        capability: 'issues' | 'repository' | 'clock';
+        state: boolean;
+        description: string;
+        filter: {
+          key: string;
+          required: boolean;
+          /** @enum {string} */
+          values: 'labels' | 'branches' | 'logins' | 'names' | 'query';
+          options?: string[];
+        }[];
+        supported: boolean;
+        unsupportedReason: string | null;
+      }[];
+      labels: string[] | null;
+      labelsError: string | null;
+    };
+    TriggerPreviewInput: {
+      repo: string | null;
+      trigger: string;
+      state: boolean;
+      since: string | null;
+      matches: {
+        key: string;
+        at: string;
+        subject: {
+          /** @enum {string} */
+          kind: 'issue' | 'pull-request' | 'release' | 'run' | 'branch';
+          number: number | null;
+          title: string | null;
+          url: string;
+        };
+      }[];
+      nextDue: string | null;
+    };
+    TriggerPreviewBodyInput: {
+      enabled: boolean;
+      trigger: string;
+      template: string;
+      step?: string;
+      at?: string;
+      filter?: {
+        [key: string]: string[];
+      };
+      activeHours?: string;
+      timezone?: string;
+      maxRunsPerWindow?: {
+        runs: number;
+        minutes: number;
+      };
     };
     TriggerEnabledInput: {
       name: string;
@@ -9500,16 +9741,13 @@ export interface components {
     };
     TriggerPutBodyInput:
       | {
-          /** @enum {string} */
-          scope: 'user' | 'local';
           enabled: boolean;
           trigger: string;
           template: string;
           step?: string;
           at?: string;
           filter?: {
-            labels?: string[];
-            branches?: string[];
+            [key: string]: string[];
           };
           activeHours?: string;
           timezone?: string;
@@ -9517,6 +9755,8 @@ export interface components {
             runs: number;
             minutes: number;
           };
+          /** @enum {string} */
+          scope: 'user' | 'local';
         }
       | {
           /** @enum {string} */
@@ -9531,8 +9771,7 @@ export interface components {
           enabled?: false;
           at?: string;
           filter?: {
-            labels?: string[];
-            branches?: string[];
+            [key: string]: string[];
           };
           activeHours?: string;
           maxRunsPerWindow?: {
@@ -12283,6 +12522,10 @@ export interface components {
         body: string;
         /** Format: date-time */
         createdAt: string;
+        /** @enum {string} */
+        status: 'open' | 'filed' | 'dismissed';
+        /** Format: date-time */
+        updatedAt: string;
         recurrenceOf?: string;
       }[];
     };
@@ -12618,6 +12861,11 @@ export interface components {
       status: 'dismissed';
       /** @enum {string} */
       type: 'wontfix' | 'fixed' | 'wrong';
+    };
+    ProposalRestored: {
+      id: string;
+      /** @constant */
+      status: 'open';
     };
     AttentionMarks: {
       marks: {
@@ -13885,8 +14133,7 @@ export interface components {
         step: string | null;
         at: string | null;
         filter: {
-          labels?: string[];
-          branches?: string[];
+          [key: string]: string[];
         } | null;
         activeHours: string | null;
         timezone: string | null;
@@ -13896,6 +14143,66 @@ export interface components {
         } | null;
         nextDue: string | null;
       }[];
+    };
+    TriggerEvents: {
+      repo: string | null;
+      providers: {
+        issues: string;
+        repository: string;
+      };
+      events: {
+        name: string;
+        category: string;
+        /** @enum {string} */
+        capability: 'issues' | 'repository' | 'clock';
+        state: boolean;
+        description: string;
+        filter: {
+          key: string;
+          required: boolean;
+          /** @enum {string} */
+          values: 'labels' | 'branches' | 'logins' | 'names' | 'query';
+          options?: string[];
+        }[];
+        supported: boolean;
+        unsupportedReason: string | null;
+      }[];
+      labels: string[] | null;
+      labelsError: string | null;
+    };
+    TriggerPreview: {
+      repo: string | null;
+      trigger: string;
+      state: boolean;
+      since: string | null;
+      matches: {
+        key: string;
+        at: string;
+        subject: {
+          /** @enum {string} */
+          kind: 'issue' | 'pull-request' | 'release' | 'run' | 'branch';
+          number: number | null;
+          title: string | null;
+          url: string;
+        };
+      }[];
+      nextDue: string | null;
+    };
+    TriggerPreviewBody: {
+      enabled: boolean;
+      trigger: string;
+      template: string;
+      step?: string;
+      at?: string;
+      filter?: {
+        [key: string]: string[];
+      };
+      activeHours?: string;
+      timezone?: string;
+      maxRunsPerWindow?: {
+        runs: number;
+        minutes: number;
+      };
     };
     TriggerEnabled: {
       name: string;
@@ -13950,16 +14257,13 @@ export interface components {
     };
     TriggerPutBody:
       | {
-          /** @enum {string} */
-          scope: 'user' | 'local';
           enabled: boolean;
           trigger: string;
           template: string;
           step?: string;
           at?: string;
           filter?: {
-            labels?: string[];
-            branches?: string[];
+            [key: string]: string[];
           };
           activeHours?: string;
           timezone?: string;
@@ -13967,6 +14271,8 @@ export interface components {
             runs: number;
             minutes: number;
           };
+          /** @enum {string} */
+          scope: 'user' | 'local';
         }
       | {
           /** @enum {string} */
@@ -13981,8 +14287,7 @@ export interface components {
           enabled?: false;
           at?: string;
           filter?: {
-            labels?: string[];
-            branches?: string[];
+            [key: string]: string[];
           };
           activeHours?: string;
           maxRunsPerWindow?: {

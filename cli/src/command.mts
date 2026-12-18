@@ -174,6 +174,7 @@ export const USAGE = `usage: cedarloom <command>
   proposals dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json]
                                    dismiss a local proposal: as wontfix (the default) its fingerprint stays suppressed; as fixed or wrong
                                    a later proposal of it opens again, naming the dismissed one in recurrenceOf
+  proposals restore <id> [--json]  restore a dismissed local proposal to open
   flow list [--json]               list the flow templates: builtin, user and project, each with its planHash or why it is invalid
   flow catalog [--json]            list what template steps can name: skills that resolve, static scripts and model roles
   flow show <id> [--json]          print a flow template: its steps and transitions, and the extension checks at the flow points
@@ -188,6 +189,8 @@ export const USAGE = `usage: cedarloom <command>
                                    delete a flow template from the user or project folder while it has the expected planHash
   triggers list [--json]           list merged flow triggers with layer, enabled state, event support and cursor
   triggers events [--json]         list the events a trigger can fire on, whether the providers here report each, and the labels here
+  triggers preview <file|-> [--json]
+                                   dry-run a draft trigger (a file, or stdin for -): what it would match here now, with no write
   triggers enable|disable <name> [--scope user|local|project] [--json]
                                    switch a flow trigger on or off in the chosen config layer (off wins)
   triggers remove <name> [--scope user|local|project] [--json]
@@ -249,7 +252,7 @@ export type Command =
   | { name: 'backlog'; args: string[] }
   | { name: 'proposals'; args: string[] }
   | { name: 'flow'; args: string[] }
-  | { name: 'triggers'; sub: 'list' | 'events' | 'test' | 'run'; nameArg?: string; json: boolean }
+  | { name: 'triggers'; sub: 'list' | 'events' | 'preview' | 'test' | 'run'; nameArg?: string; json: boolean }
   | { name: 'triggers toggle'; enable: boolean; trigger: string; scope: ConfigScope; json: boolean }
   | { name: 'triggers remove'; trigger: string; scope: ConfigScope; json: boolean }
   | { name: 'run'; args: string[] }
@@ -756,7 +759,7 @@ function backlogArgs(args: string[]): Command {
   }
   throw new Usage('backlog fetch <owner/repo> [--state open|closed|all] [--trusted-only], backlog apply --plan <file> [--apply] or backlog propose <file> [--dry-run]');
 }
-// proposals's arguments: list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin <origin>] [--json], file <id> [--json], dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json].
+// proposals's arguments: list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin <origin>] [--json], file <id> [--json], dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json], restore <id> [--json].
 function proposalsArgs(args: string[]): Command {
   if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
   const [sub, ...rest] = args;
@@ -772,16 +775,17 @@ function proposalsArgs(args: string[]): Command {
     }
     return { name: 'proposals', args: ['list', ...(status === undefined ? [] : ['--status', status]), ...(repo === undefined ? [] : ['--repo', repo]), ...(origin === undefined ? [] : ['--origin', origin]), ...(json ? ['--json'] : [])] };
   }
-  if (sub === 'file') {
+  if (sub === 'file' || sub === 'restore') {
     let id: string | undefined, json = false;
+    const usage = `proposals ${sub} <id> [--json]`;
     for (let i = 0; i < rest.length; i++) {
       const arg = rest[i] ?? '';
       if (arg === '--json' && !json) json = true;
       else if (id === undefined && arg && !arg.startsWith('-')) id = arg;
-      else throw new Usage('proposals file <id> [--json]');
+      else throw new Usage(usage);
     }
-    if (id === undefined) throw new Usage('proposals file <id> [--json]');
-    return { name: 'proposals', args: ['file', id, ...(json ? ['--json'] : [])] };
+    if (id === undefined) throw new Usage(usage);
+    return { name: 'proposals', args: [sub, id, ...(json ? ['--json'] : [])] };
   }
   if (sub === 'dismiss') {
     let id: string | undefined, type: string | undefined, reason: string | undefined, json = false;
@@ -797,7 +801,7 @@ function proposalsArgs(args: string[]): Command {
     if (id === undefined) throw new Usage(usage);
     return { name: 'proposals', args: ['dismiss', id, ...(type === undefined ? [] : ['--type', type]), ...(reason === undefined ? [] : ['--reason', reason]), ...(json ? ['--json'] : [])] };
   }
-  throw new Usage('proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json], proposals file <id> [--json] or proposals dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json]');
+  throw new Usage('proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json], proposals file <id> [--json], proposals dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json] or proposals restore <id> [--json]');
 }
 const FLOW_USAGE = 'flow list|catalog [--json], flow show|resolve <id> [--json], flow validate|preview <file|-> [--scope user|project] [--json], flow save <file|-> --expect <planHash|none> [--scope user|project] [--json] or flow delete <id> --expect <planHash> [--scope user|project] [--json]';
 // A flow template id, as the plugin's core/flow.mts checks it: a builtin/ one is refused there, as read-only.
@@ -828,7 +832,7 @@ function flowArgs(args: string[]): Command {
   return { name: 'flow', args: [sub, ...target, ...options, ...(json ? ['--json'] : [])] };
 }
 
-const TRIGGERS_USAGE = 'triggers list|events [--json], triggers enable|disable|remove <name> [--scope user|local|project] [--json] or triggers run|test <name> [--json]';
+const TRIGGERS_USAGE = 'triggers list|events [--json], triggers preview <file|-> [--json], triggers enable|disable|remove <name> [--scope user|local|project] [--json] or triggers run|test <name> [--json]';
 // A trigger name, as the plugin's core/journal.mts checks it: 2 to 64 lowercase letters, digits and -, from a letter to a letter or digit.
 const TRIGGER_NAME = /^[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 function triggersArgs(args: string[]): Command {
@@ -841,11 +845,11 @@ function triggersArgs(args: string[]): Command {
     const arg = rest[i] ?? '', value = rest[i + 1];
     if (arg === '--json' && !json) json = true;
     else if (arg === '--scope' && scope === undefined && value && SCOPES.includes(value as ConfigScope)) { scope = value as ConfigScope; i++; }
-    else if (arg && !arg.startsWith('-') && nameArg === undefined) nameArg = arg;
+    else if (arg && (!arg.startsWith('-') || (arg === '-' && sub === 'preview')) && nameArg === undefined) nameArg = arg;
     else throw new Usage(TRIGGERS_USAGE);
   }
   if ((sub === 'list' || sub === 'events') && nameArg === undefined && scope === undefined) return { name: 'triggers', sub, json };
-  if ((sub === 'test' || sub === 'run') && nameArg !== undefined && scope === undefined) return { name: 'triggers', sub, nameArg, json };
+  if ((sub === 'test' || sub === 'run' || sub === 'preview') && nameArg !== undefined && scope === undefined) return { name: 'triggers', sub, nameArg, json };
   if ((sub === 'enable' || sub === 'disable') && nameArg !== undefined) {
     return { name: 'triggers toggle', enable: sub === 'enable', trigger: nameArg, scope: scope ?? 'user', json };
   }

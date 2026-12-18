@@ -1,6 +1,7 @@
 // The Jira issue provider (contract.mts), for Jira Cloud (/rest/api/3, ADF) and Jira Data Center (/rest/api/2, Bearer token).
 // A repository is a Jira project key (for example PROJ); issues are addressed as <PROJ>-<n>.
 import type { Run } from '../repository/contract.mts';
+import { labelledOnly } from './labelled-events.mts';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from './contract.mts';
 import { UNKNOWN_EDITOR, type Editor } from './contract.mts';
 import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, parseSearch } from './http.mts';
@@ -348,7 +349,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     return changelogEvents(issue.changelog?.histories ?? []);
   };
 
-  return {
+  const issues: IssueProvider = {
     list: (repo, { state, label, search, limit }) => {
       const { base } = config();
       const parts = [`project = "${escapeJql(repo)}"`];
@@ -729,6 +730,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     },
 
     questionRead: () => { throw new Error('questionRead is unsupported on Jira: cedarloom answer reads questions on GitHub'); },
+    triggerEvents: (...ask) => labelledOnly(issues.list, 'Jira')(...ask),
     commentPullRequest: () => {
       throw new Error('Jira has no pull requests to comment on');
     },
@@ -778,4 +780,5 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
       json(run, 'DELETE', `${api}/issueLink/${encodeURIComponent(found.id)}`, { headers });
     },
   };
+  return issues;
 };

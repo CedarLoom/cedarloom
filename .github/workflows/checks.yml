@@ -309,7 +309,8 @@ jobs:
           python -m pip install --require-hashes -r app/tools/schemathesis-requirements.txt
           node app/packages/app/scripts/schemathesis.ts
 
-  # The app's UI: Playwright and axe tests in Chromium and Firefox, against the built app.
+  # The app's UI: Playwright and axe tests in Chromium, and the showcase screenshots, against the built app. Firefox
+  # runs on the release pull request only (app-e2e-firefox).
   app-e2e:
     needs: [release-pr, app-changes]
     if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.app-changes.outputs.app == 'true' }}
@@ -324,9 +325,9 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/app-setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
       # The browser builds of the installed @playwright/test, with the system libraries they need.
-      - run: pnpm --filter @cedarloom/ui exec playwright install --with-deps chromium firefox
+      - run: pnpm --filter @cedarloom/ui exec playwright install --with-deps chromium
       - run: pnpm --dir app run build
-      - run: pnpm --filter @cedarloom/ui run e2e
+      - run: pnpm --filter @cedarloom/ui exec playwright test --project chromium --project showcase
       # Playwright writes a missing baseline and passes: a screenshot the run wrote fails the job.
       - name: Refuse new screenshots
         run: |
@@ -337,6 +338,39 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-screenshots
+          path: |
+            app/packages/ui/test-results
+            app/packages/ui/e2e/*-snapshots
+            app/docs/screenshots
+          retention-days: 7
+
+  # The UI's Playwright and axe tests in Firefox, on the release pull request only (its branch starts with
+  # release-please--), also when it is light: a failure holds the release.
+  app-e2e-firefox:
+    needs: app-changes
+    if: needs.app-changes.outputs.app == 'true' && startsWith(github.head_ref, 'release-please--')
+    # The screenshots' baselines are this image's renders.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/app-setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
+      - run: pnpm --filter @cedarloom/ui exec playwright install --with-deps firefox
+      - run: pnpm --dir app run build
+      - run: pnpm --filter @cedarloom/ui exec playwright test --project firefox
+      - name: Refuse new screenshots
+        run: |
+          git status --porcelain --untracked-files=all -- app/packages/ui/e2e
+          test -z "$(git status --porcelain --untracked-files=all -- app/packages/ui/e2e)"
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-screenshots-firefox
+          # app/docs/screenshots roots the artifact at app/, as e2e-screenshots, so scripts/screenshots.ts finds its files.
           path: |
             app/packages/ui/test-results
             app/packages/ui/e2e/*-snapshots
@@ -368,12 +402,12 @@ jobs:
   # Required check: passes when all parallel jobs pass.
   checks:
     if: always() && github.repository == 'CedarLoom/cedarloom'
-    needs: [release-pr, checks-core, plugin-checks, plugin-tests, cli, cli-windows, contract, srt-linux, app-changes, app, app-e2e, app-platforms]
+    needs: [release-pr, checks-core, plugin-checks, plugin-tests, cli, cli-windows, contract, srt-linux, app-changes, app, app-e2e, app-e2e-firefox, app-platforms]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       # A skipped app job passes only where app-changes, which must pass itself, found no change that reaches the app;
-      # app-platforms also where the branch is not the release pull request's. release-pr skips on every other pull
+      # app-e2e-firefox and app-platforms also where the branch is not the release pull request's. release-pr skips on every other pull
       # request; the jobs it gates may skip only where it found a light release pull request.
       - name: Every needed job passed
         env:
@@ -389,7 +423,7 @@ jobs:
                   and (.key == "release-pr"
                     or (.key | IN("plugin-tests", "cli", "contract", "srt-linux", "app", "app-e2e")) and $light
                     or (.key == "app" or .key == "app-e2e") and $quiet
-                    or .key == "app-platforms" and ($quiet or $release != "true"))))' > /dev/null ||
+                    or (.key | IN("app-e2e-firefox", "app-platforms")) and ($quiet or $release != "true"))))' > /dev/null ||
             { echo "::error::a needed job did not pass: $(echo "$NEEDS" | jq -c 'map_values(.result)')"; exit 1; }
 
   dependency-review:

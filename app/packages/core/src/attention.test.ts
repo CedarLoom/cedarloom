@@ -1,7 +1,9 @@
 import { NO_WAITS, QUIET_COUNTS } from './task-samples.ts';
 import { describe, expect, it } from 'vitest';
+import { type Entry, type EntryReads, entryState, itemEntry } from './attention-entries.ts';
 import { type AttentionReads, attentionItems, attentionVerdict } from './attention.ts';
 import { ConfigThresholds } from './cedarloom.ts';
+import type { Finding } from './finding.ts';
 
 const NOW = Date.parse('2026-12-14T12:00:00.000Z');
 const ago = (minutes: number): string => new Date(NOW - minutes * 60_000).toISOString();
@@ -71,6 +73,7 @@ const calm: AttentionReads = {
   usage: usageOf(40, 60),
   runs,
   choices: [],
+  marks: [],
 };
 
 // A read of each kind that needs the owner, beside ones that do not.
@@ -114,6 +117,7 @@ const troubled: AttentionReads = {
   usage: usageOf(40, 60),
   runs,
   choices: [],
+  marks: [],
 };
 
 // The red row of a task that gave up, with its failure reason.
@@ -269,5 +273,73 @@ describe('usage thresholds', () => {
     ]);
     // Once its window reset, a reading from before it holds no use.
     expect(attentionItems({ ...calm, overview: null, usage: usageOf(96, 60) }, NOW + 2 * 60 * 60_000)).toEqual([]);
+  });
+});
+
+const mark = (id: string, state: 'seen' | 'resolved', minutesAgo: number) => ({ id, state, at: ago(minutesAgo) });
+
+// The entry an item stands for, failing the test where it stands for none.
+const entryOf = (item: Finding | undefined, reads: EntryReads): Entry => {
+  const entry = item === undefined ? null : itemEntry(item, reads);
+  if (entry === null) throw new Error('no entry');
+  return entry;
+};
+
+describe('attention entries', () => {
+  it('keeps a task that gave up resolved until it gives up again after the mark', () => {
+    const [item] = attentionItems({ ...calm, tasks: [task] }, NOW);
+    const entry = entryOf(item, { overview: null, tasks: [task], runs: null });
+    expect(entry).toEqual({ id: 'task-gave-up:acme/app#13', event: ago(60) });
+    expect(entryState(entry, [mark('task-gave-up:acme/app#13', 'resolved', 30)])).toBe('resolved');
+    const again = entryOf(item, { overview: null, tasks: [task, { ...task, end: ago(10) }], runs: null });
+    expect(entryState(again, [mark('task-gave-up:acme/app#13', 'resolved', 30)])).toBe('new');
+    // A retry that merged gives up nothing, so the mark holds.
+    const merged = entryOf(item, {
+      overview: null,
+      tasks: [task, { ...task, outcome: 'merged', end: ago(10) }],
+      runs: null,
+    });
+    expect(entryState(merged, [mark('task-gave-up:acme/app#13', 'resolved', 30)])).toBe('resolved');
+    expect(entryState(entry, [mark('task-gave-up:acme/app#9', 'resolved', 30)])).toBe('new');
+  });
+
+  it('keeps an entry without an event marked, and names a step with a space as one argument', () => {
+    const check = { code: 'attention.check-failed', severity: 'error', params: { check: 'ruleset:acme/app' } } as const;
+    expect(
+      entryState(entryOf(check, { overview: null, tasks: null, runs: null }), [
+        mark('check-failed:ruleset:acme/app', 'seen', 9_000),
+      ]),
+    ).toBe('seen');
+    const step = { code: 'attention.owner-step', severity: 'warning', params: { step: 'login', reason: 'x' } } as const;
+    expect(
+      itemEntry({ ...step, params: { step: 'merge acme/app#12' } }, { overview: null, tasks: null, runs: null })?.id,
+    ).toBe('owner-step:merge%20acme/app#12');
+  });
+});
+
+describe('the choices rows', () => {
+  it('counts only the new choices made for the owner in the choices rows', () => {
+    const choice = (ref: string, risk: 'routine' | 'critical') =>
+      ({
+        at: ago(60),
+        task: ref,
+        reason: 'r',
+        ask: 'auto',
+        asks: 'balanced',
+        choice: 'merge',
+        url: null,
+        risk,
+      }) as const;
+    const reads = {
+      ...calm,
+      choices: [choice('acme/app#1', 'critical'), choice('acme/app#2', 'critical'), choice('acme/app#3', 'routine')],
+    };
+    const seen = [
+      mark(`choice:acme/app#1@${ago(60)}`, 'seen', 30),
+      mark(`choice:acme/app#3@${ago(60)}`, 'resolved', 30),
+    ];
+    expect(attentionItems({ ...reads, marks: seen }, NOW)).toEqual([
+      { code: 'attention.choices-critical', severity: 'error', params: { count: 1 } },
+    ]);
   });
 });

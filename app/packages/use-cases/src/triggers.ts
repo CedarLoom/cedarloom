@@ -3,7 +3,10 @@ import {
   type ConfigScope,
   TriggerDisabled,
   TriggerEnabled,
+  TriggerEvents,
   TriggerList,
+  TriggerPreview,
+  type TriggerPreviewBody,
   type TriggerPutBody,
   TriggerRemoved,
   TriggerRunResult,
@@ -15,8 +18,10 @@ import type { Opened } from './store.ts';
 
 const MAX_REASON = 500;
 
-const classify = <T>(name: string, done: Opened<T>): Opened<T> => {
-  if (done.ok || done.refusal.code !== 'command.failed' || done.refusal.params['exitCode'] !== 1) return done;
+// A failed command's exit status as a refusal with its reason: exits lists the statuses that carry one, 1 by default.
+const classify = <T>(name: string, done: Opened<T>, exits: readonly unknown[] = [1]): Opened<T> => {
+  if (done.ok || done.refusal.code !== 'command.failed' || !exits.includes(done.refusal.params['exitCode']))
+    return done;
   const raw = typeof done.refusal.params['message'] === 'string' ? done.refusal.params['message'] : '';
   const flat = raw
     .trim()
@@ -31,6 +36,22 @@ const classify = <T>(name: string, done: Opened<T>): Opened<T> => {
 /** Lists merged declarative flow triggers via `cedarloom triggers list --json`. */
 export const triggersList = (exec: Exec): Promise<Opened<TriggerList>> =>
   whole(exec, 'cedarloom', ['triggers', 'list', '--json'], TriggerList);
+
+/** The trigger event catalog via `cedarloom triggers events --json`, with the repository's labels. */
+export const triggersEvents = (exec: Exec): Promise<Opened<TriggerEvents>> =>
+  whole(exec, 'cedarloom', ['triggers', 'events', '--json'], TriggerEvents);
+
+/** A draft trigger's matches in the clone, as a dry run that writes nothing, via `cedarloom triggers preview - --json` with the draft on
+ * stdin; a draft the CLI refuses (exit 2) or a read that fails (exit 1) answers `trigger.refused` with its reason. */
+export const triggersPreview = async (exec: Exec, draft: TriggerPreviewBody): Promise<Opened<TriggerPreview>> => {
+  const args = ['triggers', 'preview', '-', '--json'];
+  const input = `${JSON.stringify(draft)}\n`;
+  return classify(
+    'preview',
+    await whole((command, a) => exec(command, a, a === args ? input : undefined), 'cedarloom', args, TriggerPreview),
+    [1, 2],
+  );
+};
 
 /** Enables a trigger in `scope` via `cedarloom triggers enable <name> --scope <scope> --json`. */
 export const triggerEnable = async (exec: Exec, name: string, scope: ConfigScope): Promise<Opened<TriggerEnabled>> => {

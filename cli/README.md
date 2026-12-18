@@ -294,7 +294,7 @@ Prints your marks on the entries that ask for you in the app ([attention states]
 
 Marks one or more entries at once: `seen` takes them off Home, the bell and the badges and keeps them in their list; `resolve` takes them out of their list too, where a filter still shows them; `restore` makes them new again and refuses an id that has no mark. `--json` prints the marks after the edit, as `attention list --json` does.
 
-- A proposal resolves through [`cedarloom proposals file` or `dismiss`](#cedarloom-proposals-file-id---json), which decide whether the backlog proposes it again: `resolve` refuses it, `seen` takes it.
+- A proposal resolves through [`cedarloom proposals file` or `dismiss`](#cedarloom-proposals-file-id---json), which decide whether the backlog proposes it again, and a dismissed one opens again through [`cedarloom proposals restore`](#cedarloom-proposals-restore-id---json): `resolve` refuses it, `seen` takes it.
 
 ### `cedarloom update`
 
@@ -367,7 +367,7 @@ Checks the plugin's install, its setup on this machine and each agent's hooks, t
   - when the user config sets `workers.antigravityToken`, a passing line marking container-sandboxed Antigravity workers `(experimental, untested live)` ([Sandbox](../docs/providers/sandbox.md#the-container-sandboxes));
   - each agent's usage lines with their source (Claude's per cswap account from the plugin's accounts provider while `accounts.claude` resolves to `cswap`, which fails when they cannot be read, as the watcher then holds Claude starts; else the user config's `usage.lines` or the default; skipped while `host.json` sets `usage.enabled` to `false`);
   - a `note` line naming each worker agent (`claude`, `codex`, `antigravity`) that the plugin's usage reader finds signed in (an active account read ok) but the user config's `agents` lacks, where no graded role runs, with the `config set agents` command that adds it (none while `usage.enabled` is `false`);
-  - a ruleset in each repository the user config names, read for all of them at once (a `note` line where a private repository answers with GitHub's 403 upgrade message: GitHub Free shows no rulesets of a private repository);
+  - a ruleset in each repository the user config names that the watcher polls (a watch entry, or a `repos` section of a watched owner's repository; none for one switched off with `enabled: false`), read for all of them at once (a `note` line where a private repository answers with GitHub's 403 upgrade message: GitHub Free shows no rulesets of a private repository; one its host answers 404 for fails with the config keys that name it and the `cedarloom config set ... enabled false` command that stops watching it);
   - the watcher;
   - the hooks of each agent with the plugin that the user config's `agents` lists, and of the plugin agent; another agent's hooks get a `skip` line.
 - It runs these reads at once, and prints its lines in a fixed order once all are read.
@@ -676,6 +676,13 @@ Dismisses an open local proposal and appends a `proposal.dismissed` event with i
 - `--json` prints `{"id", "status": "dismissed", "type", ...}`.
 - Refuses unknown, filed or already dismissed proposals and exits 1.
 
+### `cedarloom proposals restore <id> [--json]`
+
+Opens a dismissed local proposal again and appends a `proposal.undismissed` event to `proposals.jsonl`; its fingerprint is no longer suppressed.
+
+- `--json` prints `{"id", "status": "open", ...}`, a document of the [JSON contract](#json-contract).
+- Refuses unknown, open or filed proposals, and one a later proposal of the same problem replaced, and exits 1.
+
 ### `cedarloom flow list [--json]`
 
 Lists every flow template (`*.flow.json`, [ADR 0013](../docs/decisions/0013-flow-templates-and-run-journal.md)) with its layer, file and `planHash`, or why it is invalid, and exits 1 when one is. Each `flow` command runs the plugin's `core/flows.mts` as a child process. Templates live in three folders:
@@ -743,7 +750,11 @@ Prints merged `flow.triggers` entries across the default, user, local and projec
 
 ### `cedarloom triggers events [--json]`
 
-Prints the trigger event catalog: each event a flow trigger can fire on, with its category, the capability that reports it (`issues`, `repository` or `clock`), a one-line description, its filter fields (`key`, `required`, and `values`: `labels` or `branches`), and whether the providers configured for the current folder report it (`supported`, `unsupportedReason`). Inside a clone it also reads the repository's label names for label fields; `--json` prints `{"repo", "providers", "events", "labels", "labelsError"}`, with `labels` null outside a clone, for an issues provider that keeps no label list, and for a failed read, whose error `labelsError` names.
+Prints the trigger event catalog: each event a flow trigger can fire on, with its category, the capability that reports it (`issues`, `repository` or `clock`), a one-line description, whether it is a state event (`state`: it matches what holds now, also before the trigger was switched on, rather than what happens after it), its filter fields (`key`, `required`, `values`: `labels`, `branches`, `logins`, `names` or `query`, one search in the provider's syntax, and for a closed set its `options`), and whether the providers configured for the current folder report it (`supported`, `unsupportedReason`). Inside a clone it also reads the repository's label names for label fields; `--json` prints `{"repo", "providers", "events", "labels", "labelsError"}`, with `labels` null outside a clone, for an issues provider that keeps no label list, and for a failed read, whose error `labelsError` names.
+
+### `cedarloom triggers preview <file|-> [--json]`
+
+Dry-runs a draft trigger, a JSON object as one `flow.triggers` entry holds it, from a file or stdin for `-`, and writes nothing. It checks the draft as the config loader does and exits 2 with the errors when it fails. For a state event it prints what matches now, for another event what happened in the last 7 days, each match with its dedup `key`, time and subject (an issue, pull request, release, CI run or branch, with its number, title and link), through the provider that reports the event; for a schedule it prints the next time instead. `--json` prints `{"repo", "trigger", "state", "since", "matches", "nextDue"}`: `since` is null for a state event and a schedule, `nextDue` null for any other event. Outside a git repository clone, or when the provider's read fails, it exits 1.
 
 ### `cedarloom triggers enable|disable <name> [--scope user|local|project] [--json]`
 

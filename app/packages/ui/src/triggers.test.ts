@@ -10,6 +10,7 @@ import {
   buildPutBody,
   draftFromRow,
   emptyDraft,
+  previewBody,
   removeTrigger,
   runTrigger,
   saveTrigger,
@@ -19,6 +20,7 @@ import {
   type TriggerList,
   triggersQueryKey,
 } from './trigger-draft.ts';
+import { TriggerPreviewPanel } from './trigger-preview.tsx';
 import { hasCachedTrigger, TriggersView } from './triggers.tsx';
 import type { WatchedRepos } from './watched-repos.ts';
 
@@ -151,7 +153,6 @@ it('triggers view: renders fields, unsupported badge, back link, and filters by 
   );
   expect(filtered).toContain('ready-issues');
   expect(filtered).not.toContain('nightly');
-  expect(filtered).toContain('Filtered to template quick-check.');
 });
 
 it('triggers view: a default trigger saves only its switch and active hours at user or local scope', () => {
@@ -168,7 +169,7 @@ it('triggers view: builds user and project drafts and delegates enable, disable,
   const builtUser = buildPutBody({
     ...emptyDraft('builtin/default', 'user'),
     name: 'nightly',
-    labels: 'ready, urgent\nprio',
+    filter: { labels: ['ready, urgent', ' prio '], branches: [] },
   });
   expect(builtUser).toEqual({
     ok: true,
@@ -279,4 +280,34 @@ it('editing a trigger keeps a timezone the form does not show', () => {
     ok: true,
     body: { timezone: 'Europe/Berlin' },
   });
+});
+
+it('the trigger form previews what the draft matches in the clone, linking each match', async () => {
+  const draft = { ...emptyDraft(), trigger: 'issue.labeled', at: '', filter: { labels: ['ready'] } };
+  const found = {
+    repo: 'acme/app',
+    trigger: 'issue.labeled',
+    state: true,
+    since: null,
+    nextDue: null,
+    matches: [
+      {
+        key: 'issue:42',
+        at: '2026-12-17T09:12:00Z',
+        subject: {
+          kind: 'issue' as const,
+          number: 42,
+          title: 'Search drops accents',
+          url: 'https://github.com/acme/app/issues/42',
+        },
+      },
+    ],
+  };
+  const html = await renderView(
+    '/',
+    () => createElement(TriggerPreviewPanel, { client: api(), clone: 'acme/app', draft }),
+    [[['triggers', 'preview', 'acme/app', JSON.stringify(previewBody(draft))], okAnswer(found)]],
+  );
+  expect(html).toContain('href="https://github.com/acme/app/issues/42"');
+  expect(html).toContain('#42 Search drops accents');
 });

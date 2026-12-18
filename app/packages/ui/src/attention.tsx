@@ -1,11 +1,17 @@
 import './attention.css';
 import {
+  type AttentionMarks,
   type AttentionReads,
   type AttentionThresholds,
   attentionItems,
   attentionVerdict,
   type ChoicesMade,
+  choiceEntry,
+  type EntryState,
+  entryState,
   type Finding,
+  itemEntry,
+  newChoices,
   type OwnerSteps,
   type SetupChecks,
   type TaskList,
@@ -18,6 +24,15 @@ import { CircleX } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { type AttentionLayout, attentionLayout } from './attention-groups.ts';
+import {
+  approvesItem,
+  MarkButtons,
+  type Marks,
+  PickBox,
+  type Picked,
+  useHeld,
+  useMarksAnswer,
+} from './attention-marks.tsx';
 import { useChoices } from './choices.tsx';
 import { referencePage } from './github-page.ts';
 import { useInboxJournal } from './inbox-gates.tsx';
@@ -42,6 +57,7 @@ export interface AttentionAnswers {
   usage: Asked<UsageReport>;
   runs: Asked<WatcherRuns>;
   choices: Asked<ChoicesMade>;
+  marks: Asked<AttentionMarks>;
 }
 
 // The rows that count the last day's choices made for the owner, each with the risk Choices made for you keeps.
@@ -101,23 +117,34 @@ const ItemReason = ({ item: { code, params } }: { item: Finding }): ReactNode =>
 // A failed check reads as its name alone; its raw output waits behind Details unless the fix already shows it.
 const isCheck = (item: Finding): boolean => item.code === 'attention.check-failed';
 
-/** The problems as cards: icon, short title, readable message, any failure reason, then its link, details and fix. */
+/**
+ * The problems as cards: icon, short title, readable message, any failure reason, then its link, details, fix and marks;
+ * with `picked`, a box that picks each for a bulk action. `lists` as for MarkButtons.
+ */
 export const Problems = ({
   items,
-  reads,
+  attention,
   client,
+  lists = false,
+  picked,
 }: {
   items: readonly Finding[];
-  reads: Pick<AttentionReads, 'overview' | 'steps'>;
+  attention: Attention;
   client: Api;
+  lists?: boolean;
+  picked?: Picked;
 }): ReactNode => (
   <ul className="problem-cards">
-    {items.map((item) => {
-      const fix = attentionFix(item, reads);
+    {items.map((item, index) => {
+      const fix = attentionFix(item, attention.reads);
       const target = targetOf(item);
+      const key = attention.keyOf(item);
+      // Keyed by the entry, so an open Details stays with its card when a refresh reorders them or changes their text;
+      // two items of one entry, such as two give-ups of a task, keep apart by how often it came before.
+      const seen = items.slice(0, index).filter((before) => attention.keyOf(before) === key).length;
       return (
-        // Keyed by the finding, so an open Details stays with its card when a refresh reorders them.
-        <li key={`${item.code}:${JSON.stringify(item.params)}`} className="problem-card">
+        <li key={`${key}#${String(seen)}`} className="problem-card" data-picks={picked !== undefined || undefined}>
+          {picked === undefined ? null : <PickBox marks={attention} item={item} picked={picked} />}
           <CircleX className="problem-icon" size={18} role="img" aria-label={text('ui.attention.problem-icon')} />
           <Stack gap={4} miw={0}>
             <Text size="sm" fw={600}>
@@ -133,6 +160,7 @@ export const Problems = ({
                 <GuideButton guide={String(item.params['detail'])} label={text('ui.attention.details')} />
               )}
               <RowAction client={client} fix={fix} />
+              <MarkButtons marks={attention} item={item} lists={lists} />
             </Group>
           </Stack>
         </li>
@@ -154,6 +182,7 @@ const useAttentionAnswers = (
   usage: useUsage(client),
   runs: useAnswer(['runs'], () => client.GET('/api/watcher/runs'), REFRESH_MS),
   choices: useChoices(client, '24h'),
+  marks: useMarksAnswer(client),
 });
 
 // Why a read failed, or why the read after a remembered answer did, which leaves its items as they were.
@@ -176,6 +205,7 @@ const readsOf = (answers: AttentionAnswers): AttentionReads => {
     usage: dataOf(answers.usage.answered),
     runs: dataOf(answers.runs.answered),
     choices: dataOf(answers.choices.answered)?.choices ?? null,
+    marks: dataOf(answers.marks.answered)?.marks ?? null,
   };
 };
 
@@ -194,28 +224,83 @@ const failuresOf = (answers: AttentionAnswers, excludeOverview: boolean): Map<st
   return failures;
 };
 
-/** What waits for the owner: the answers, their reads and items, the items as problems and groups, and the verdict. */
-export interface Attention {
+/**
+ * What waits for the owner: the answers, their reads and items, the items as problems and groups, and the verdict. Each
+ * item has a state (docs/decisions/0021-attention-states.md); an item the owner marks here keeps its slot until the view
+ * opens again.
+ */
+export interface Attention extends Marks<Finding> {
   answers: ReturnType<typeof useAttentionAnswers>;
   reads: AttentionReads;
+  /** The new items, for Home, the bell and its drawer. */
   layout: AttentionLayout;
-  /** The verdict over every read, or null while one has yet to answer. */
+  /** The new and seen items, for the Inbox. */
+  listed: AttentionLayout;
+  /** The resolved items, which the Inbox shows on their own. */
+  resolved: AttentionLayout;
+  /** The verdict over every read and the new items, or null while one has yet to answer. */
   verdict: ReturnType<typeof attentionVerdict> | null;
 }
+
+// The entry ids an item stands for: its own, or for a choices row each new choice it counts.
+const idsOf = (item: Finding, reads: AttentionReads, now: number): string[] => {
+  if (approvesItem(item)) {
+    return newChoices(reads, now, item.code === 'attention.choices-critical').map((choice) => choiceEntry(choice).id);
+  }
+  const entry = itemEntry(item, reads);
+  return entry === null ? [] : [entry.id];
+};
+
+// An item's state by the owner's marks; a choices row stands for no entry of its own, so it is new while it shows.
+const markedState = (item: Finding, reads: AttentionReads): EntryState => {
+  const entry = itemEntry(item, reads);
+  return entry === null ? 'new' : entryState(entry, reads.marks);
+};
 
 /** What waits for the owner, reading GitHub only where `lists` asks, as `useAttentionAnswers` does. */
 export const useAttention = (client: Api, lists: boolean): Attention => {
   const answers = useAttentionAnswers(client, lists);
   const reads = readsOf(answers);
-  const items = attentionItems(reads, useNow());
+  const now = useNow();
+  const items = attentionItems(reads, now);
+  const keyOf = (item: Finding): string => itemEntry(item, reads)?.id ?? item.code;
+  const { held, mark } = useHeld(client, keyOf, (item) => idsOf(item, reads, now));
+  // A held choices row counting a choice its mark did not send is new again.
+  const stateOf = (item: Finding): EntryState => {
+    const hold = held.get(keyOf(item));
+    return hold !== undefined && idsOf(item, reads, now).every((id) => hold.ids.includes(id))
+      ? hold.state
+      : markedState(item, reads);
+  };
+  // A held item a refresh dropped, such as a choices row once its choices are seen, keeps its slot at the end.
+  const dropped = [...held.values()].filter(({ item }) => !items.some((one) => keyOf(one) === keyOf(item)));
+  const shown = (keep: (state: EntryState) => boolean): AttentionLayout =>
+    attentionLayout(
+      [...items, ...dropped.map(({ item }) => item)].filter((item) => keep(stateOf(item)) || held.has(keyOf(item))),
+      reads,
+    );
   const asked: Asked<unknown>[] = Object.values(answers);
   return {
     answers,
     reads,
-    layout: attentionLayout(items, reads),
+    layout: shown((state) => state === 'new'),
+    listed: shown((state) => state !== 'resolved'),
+    resolved: shown((state) => state === 'resolved'),
+    stateOf,
+    keyOf,
+    nameOf: (item) => text(item.code, item.params),
+    approves: approvesItem,
+    holds: (item) => held.has(keyOf(item)),
+    resolves: true,
+    restores: () => true,
+    mark,
     verdict: asked.some(({ answered }) => answered === null)
       ? null
-      : attentionVerdict(reads, items, anyFailed(answers)),
+      : attentionVerdict(
+          reads,
+          items.filter((item) => markedState(item, reads) === 'new'),
+          anyFailed(answers),
+        ),
   };
 };
 
@@ -283,7 +368,7 @@ export const AttentionSummary = ({
   attention: Attention;
   excludeOverview?: boolean;
 }): ReactNode => {
-  const { answers, reads, layout, verdict } = attention;
+  const { answers, layout, verdict } = attention;
   return (
     <Stack gap="sm">
       <div className="attention-verdict">
@@ -295,7 +380,7 @@ export const AttentionSummary = ({
           </Title>
         )}
       </div>
-      {layout.problems.length > 0 && <Problems items={layout.problems} reads={reads} client={client} />}
+      {layout.problems.length > 0 && <Problems items={layout.problems} attention={attention} client={client} />}
       {layout.groups.length > 0 && <GroupChips groups={layout.groups} />}
       <AttentionFailures answers={answers} excludeOverview={excludeOverview} />
     </Stack>

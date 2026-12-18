@@ -72,21 +72,16 @@
             "anyOf": [
               {
                 "type": "object",
-                "properties": {
-                  "labels": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  },
-                  "branches": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  }
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[a-z]{1,32}$"
                 },
-                "additionalProperties": false
+                "additionalProperties": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
               },
               {
                 "type": "null"

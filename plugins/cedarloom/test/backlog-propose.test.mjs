@@ -14,6 +14,7 @@ import {
   proposalsFile,
   readProposalEvents,
   recordProposals,
+  restoreProposal,
 } from '../watcher/proposals.mts';
 
 const BACKLOG_SCRIPT = fileURLToPath(new URL('../watcher/backlog.mts', import.meta.url));
@@ -124,6 +125,25 @@ test('dismissing a proposal suppresses its fingerprint permanently across future
   // Filing or re-dismissing a dismissed proposal is refused
   assert.throws(() => dismissProposal({ id, file }), /already dismissed/);
   assert.throws(() => fileProposal({ id, file, gh: () => { throw new Error('must not call gh'); } }), /was dismissed/);
+});
+
+test('restoring a dismissed proposal opens it again, and an open one is refused', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'propose-restore-'));
+  const file = join(dir, 'proposals.jsonl');
+  const { proposals } = parseProposals({ repo: 'acme/app', proposals: [card([7])] });
+  const id = recordProposals({ origin: 'backlog', repo: 'acme/app', items: proposals, now: new Date('2026-12-16T09:00:00Z'), file }).added[0].id;
+  dismissProposal({ id, now: new Date('2026-12-16T09:05:00Z'), file });
+
+  assert.equal(restoreProposal({ id, now: new Date('2026-12-16T09:10:00Z'), file }).status, 'open');
+  const [open] = listProposals({ file });
+  assert.equal(open.id, id);
+  assert.equal(open.updatedAt, '2026-12-16T09:10:00.000Z');
+  assert.throws(() => restoreProposal({ id, file }), /is open, not dismissed/);
+
+  // Dismissed as fixed, it is replaced by its recurrence, which restore leaves to the recurrence.
+  dismissProposal({ id, type: 'fixed', now: new Date('2026-12-16T09:15:00Z'), file });
+  const next = recordProposals({ origin: 'backlog', repo: 'acme/app', items: proposals, now: new Date('2026-12-16T09:20:00Z'), file }).added[0].id;
+  assert.throws(() => restoreProposal({ id, file }), new RegExp(`was replaced by ${next}`));
 });
 
 test('filing an open proposal creates a tracker issue via IssueProvider, appends removal notice, records proposal.filed and prevents duplicate filing', () => {

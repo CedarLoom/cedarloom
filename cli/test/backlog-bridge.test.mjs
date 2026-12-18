@@ -57,6 +57,7 @@ test('cli backlog and proposals: parse valid forms and reject invalid arguments'
     [['proposals', 'file', 'abcdef012345', '--json'], { name: 'proposals', args: ['file', 'abcdef012345', '--json'] }],
     [['proposals', 'dismiss', 'abcdef012345', '--reason', 'out of scope', '--json'], { name: 'proposals', args: ['dismiss', 'abcdef012345', '--reason', 'out of scope', '--json'] }],
     [['proposals', 'dismiss', 'abcdef012345', '--type', 'fixed', '--json'], { name: 'proposals', args: ['dismiss', 'abcdef012345', '--type', 'fixed', '--json'] }],
+    [['proposals', 'restore', 'abcdef012345', '--json'], { name: 'proposals', args: ['restore', 'abcdef012345', '--json'] }],
   ]) {
     assert.deepEqual(parse(argv), expected, argv.join(' '));
   }
@@ -75,6 +76,8 @@ test('cli backlog and proposals: parse valid forms and reject invalid arguments'
     ['proposals', 'list', '--origin', 'other'],
     ['proposals', 'file'],
     ['proposals', 'dismiss'],
+    ['proposals', 'restore'],
+    ['proposals', 'restore', 'abcdef012345', '--type', 'fixed'],
     ['proposals', 'dismiss', 'abcdef012345', '--reason', ''],
     ['proposals', 'dismiss', 'abcdef012345', '--reason', '--json'],
     ['proposals', 'dismiss', 'abcdef012345', '--type', 'later'],
@@ -232,6 +235,12 @@ process.exit(1);
   const dismissed = run(['proposals', 'dismiss', firstId, '--reason', 'not needed', '--json'], { extraEnv });
   assert.equal(dismissed.status, 0, dismissed.stderr);
   assert.equal(JSON.parse(dismissed.stdout).status, 'dismissed');
+
+  // proposals restore opens it again, and a second dismiss suppresses it once more
+  const restored = run(['proposals', 'restore', firstId, '--json'], { extraEnv });
+  assert.equal(restored.status, 0, restored.stderr);
+  assert.equal(JSON.parse(restored.stdout).status, 'open');
+  assert.equal(run(['proposals', 'dismiss', firstId, '--json'], { extraEnv }).status, 0);
 
   // proposals file files second proposal through IssueProvider
   const filed = run(['proposals', 'file', secondId, '--json'], { extraEnv });

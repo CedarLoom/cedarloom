@@ -6,6 +6,7 @@ import { executable } from '../../core/git.mts';
 import { escaped, keep, RATE_LIMIT, watcherEnv } from '../../watcher/policy.mjs';
 import { validLogin } from '../../watcher/precheck.mjs';
 import { AGENT_LINE } from '../../watcher/thread.mjs';
+import { githubRepositoryEvents } from './github-events.mts';
 import type { AlertKind, Check, DefaultBranch, ListedPullRequest, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from './contract.mts';
 type RunOptions = { tool?: string; program?: string; env?: () => NodeJS.ProcessEnv; cwd?: string; timeout?: number; maxBuffer?: number; stderr?: 'pipe' | 'inherit' | 'echo' };
 // gh as an executable file in an absolute folder of PATH, undefined where none is: Windows looks for a bare name in the working folder first.
@@ -103,8 +104,9 @@ const answers = new Map<string, { etag: string; out: string }>();
 // Each line of a GET of path through --jq jq, as parsed gives it, by a conditional request: it sends the ETag of its last answer, and
 // a 304, which GitHub's rate limit does not count, reuses that answer. A full page is read again with --paginate and not kept: a 304
 // of the first page says nothing of the next, where a new item of these oldest-first lists lands. An answer that is an object, such
-// as a list of workflow runs, is one page: its length counts its keys.
-export function conditional<T>(run: Run, path: string, jq: string): T[] {
+// as a list of workflow runs, is one page: its length counts its keys. newest: a newest-first list, of which the first page alone is
+// read, as what follows it is older.
+export function conditional<T>(run: Run, path: string, jq: string, newest = false): T[] {
   const url = `${path}${path.includes('?') ? '&' : '?'}per_page=${PAGE}`;
   const key = `${url} ${jq}`;
   const known = answers.get(key);
@@ -121,7 +123,7 @@ export function conditional<T>(run: Run, path: string, jq: string): T[] {
   const split = /\r?\n\r?\n/.exec(out);
   const head = split ? out.slice(0, split.index) : out;
   const [length = '', ...items] = (split ? out.slice(split.index + split[0].length) : '').split('\n');
-  if (Number(length) >= PAGE) {
+  if (!newest && Number(length) >= PAGE) {
     answers.delete(key);
     return parsed<T>(run(['api', '--paginate', url, '--jq', jq]));
   }
@@ -265,7 +267,7 @@ export const github = (run: Run): RepositoryProvider => {
     ...Object.entries(variables).flatMap(([k, v]) => [typeof v === 'number' ? '-F' : '-f', `${k}=${v}`]), ...(read.jq === undefined ? [] : ['--jq', read.jq]));
   const nodeId = (repo: string, n: number) => gh('pr', 'view', String(n), '-R', repo, '--json', 'id', '--jq', '.id').trim();
   const texts = <T,>(repo: string, n: number, list: string, jq: string, cached: boolean) => (cached ? conditional<T>(run, TEXTS(repo, n, list), jq) : parsed<T>(gh('api', TEXTS(repo, n, list), '--paginate', '--jq', jq)));
-  return {
+  const provider: RepositoryProvider = {
     ...githubLinks,
     login: () => gh('api', 'user', '--jq', '.login').trim(),
     viewerPermission: (repo) => gh('repo', 'view', repo, '--json', 'viewerPermission', '--jq', '.viewerPermission').trim(),
@@ -328,6 +330,7 @@ export const github = (run: Run): RepositoryProvider => {
     folderFiles: (repo, path) => listed(gh('api', `repos/${repo}/contents/${path}`, '--jq', 'if type == "array" then .[] | select(.type == "file") | .name else empty end')),
     rawFile: (repo, path) => gh('api', '-H', 'Accept: application/vnd.github.raw+json', `repos/${repo}/contents/${path}`),
 
+    triggerEvents: (...ask) => githubRepositoryEvents((path, jq, newest) => conditional(run, path, jq, newest), provider.openPullRequestList)(...ask),
     pullRequests: (repo, { state, head, author, limit }) => {
       const by = author === undefined ? [] : author.startsWith('app/') ? ['--app', author.slice(4)] : ['--author', author];
       return (JSON.parse(gh('pr', 'list', '-R', repo, ...(head === undefined ? [] : ['--head', head]), '--state', state, ...by, ...(limit === undefined ? [] : ['--limit', String(limit)]), '--json', 'number,title,url,headRefName,headRefOid,isCrossRepository,labels,createdAt,closedAt')) as PullRequestRef[])
@@ -454,4 +457,5 @@ export const github = (run: Run): RepositoryProvider => {
     },
     pullRequestDigest: (repo, numbers) => graphql(`query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${numbers.map((n) => `p${n}: pullRequest(number: ${n}) { ${DIGEST} }`).join(' ')} } }`, ownerName(repo)),
   };
+  return provider;
 };

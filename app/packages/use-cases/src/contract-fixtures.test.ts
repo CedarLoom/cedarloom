@@ -47,6 +47,7 @@ const documents: [string, string, () => unknown][] = [
     'triggers-enable',
     'triggers-events',
     'triggers-list',
+    'triggers-preview',
     'triggers-remove',
     'triggers-run',
     'triggers-test',

@@ -34,6 +34,7 @@ export {
   attentionMark,
   attentionMarks,
   proposalDismiss,
+  proposalRestore,
   proposalFile,
   proposalList,
   runArtifact,
@@ -101,6 +102,8 @@ export {
   triggerPut,
   triggerRemove,
   triggerRun,
+  triggersEvents,
+  triggersPreview,
   triggersList,
   triggerTest,
 } from './triggers.ts';

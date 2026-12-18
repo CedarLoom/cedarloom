@@ -179,6 +179,46 @@ test('triggers events lists the catalog with support for the providers here and 
   assert.equal(failed.labelsError, 'issues labelNames: HTTP 401');
 });
 
+test('triggers preview prints what a draft would match here through the provider, or a schedule\'s next time, and writes nothing', () => {
+  assert.deepEqual(parse(['triggers', 'preview', '-', '--json']), { name: 'triggers', sub: 'preview', nameArg: '-', json: true });
+  for (const argv of [['triggers', 'preview'], ['triggers', 'preview', 'a', 'b'], ['triggers', 'preview', 'a', '--scope', 'user']]) assert.throws(() => parse(argv), Usage, argv.join(' '));
+
+  const { home, repo, env } = makeEnv({});
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const calls = join(home, 'gh-calls.txt');
+  writeFileSync(join(bin, 'gh'), `#!/usr/bin/env node
+const args = process.argv.slice(2);
+require('node:fs').appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');
+if (args[0] === 'issue' && args[1] === 'list' && args.includes('ready')) {
+  process.stdout.write(JSON.stringify([{ number: 42, title: 'Search drops accents', state: 'OPEN', body: '', url: 'https://github.com/acme/app/issues/42', labels: [{ name: 'ready' }], createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-17T09:12:00Z', closedAt: null }]));
+} else { process.stderr.write('unexpected gh ' + args.join(' ') + '\\n'); process.exit(1); }
+`, { mode: 0o755 });
+  const withGh = { ...env, PATH: `${bin}:${env.PATH}` };
+  const preview = (args, input) => spawnSync(process.execPath, [CLI, 'triggers', 'preview', ...args, '--json'], { cwd: repo, env: withGh, input, encoding: 'utf8' });
+
+  const draft = join(home, 'draft.json');
+  writeFileSync(draft, JSON.stringify({ enabled: true, trigger: 'issue.labeled', filter: { labels: ['ready'] }, template: 'builtin/default' }));
+  const labeled = preview([draft]);
+  assert.equal(labeled.status, 0, labeled.stderr);
+  assert.deepEqual(JSON.parse(labeled.stdout), {
+    repo: 'acme/app', trigger: 'issue.labeled', state: true, since: null, nextDue: null,
+    matches: [{ key: 'issue:42', at: '2026-12-17T09:12:00Z', subject: { kind: 'issue', number: 42, title: 'Search drops accents', url: 'https://github.com/acme/app/issues/42' } }],
+  });
+  assert.deepEqual(readFileSync(calls, 'utf8').trim().split('\n').map((line) => line.split(' ').slice(0, 2).join(' ')), ['issue list']);
+
+  const schedule = preview(['-'], JSON.stringify({ enabled: true, trigger: 'schedule', at: 'daily 04:00', timezone: 'UTC', template: 'builtin/default' }));
+  assert.equal(schedule.status, 0, schedule.stderr);
+  const due = JSON.parse(schedule.stdout);
+  assert.deepEqual([due.matches, due.since], [[], null]);
+  assert.match(due.nextDue, /T04:00:00\.000Z$/);
+
+  const invalid = preview(['-'], JSON.stringify({ enabled: true, trigger: 'issue.labeled', template: 'builtin/default' }));
+  assert.equal(invalid.status, 2);
+  assert.match(invalid.stderr, /draft\.filter\.labels: required for a trigger on issue\.labeled/);
+  assert.equal(existsSync(join(home, 'state', 'cedarloom', 'watcher')), false);
+});
+
 test('triggers remove deletes the entry from the named layer only, and refuses a name that layer does not set', () => {
   assert.deepEqual(parse(['triggers', 'remove', 'nightly', '--scope', 'project', '--json']), { name: 'triggers remove', trigger: 'nightly', scope: 'project', json: true });
   assert.deepEqual(parse(['triggers', 'remove', 'nightly']), { name: 'triggers remove', trigger: 'nightly', scope: 'user', json: false });

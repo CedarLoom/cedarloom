@@ -1,8 +1,7 @@
 // Flow triggers (flow.triggers, docs/decisions/0018-declarative-flow-triggers.md): each named trigger starts a run of a flow template, or of one step of it, on
-// an event. issue.labeled matches an issue carrying a label of filter.labels, also one that carried it before the trigger was on;
-// pr.merged a pull request merged into a branch of filter.branches and carrying a label of filter.labels, each where set; schedule a
-// time (at, core/schedule-time.mts), as the watcher's clock tells it in timezone, else in its machine's local time. activeHours,
-// in the same zone, and maxRunsPerWindow hold a start back.
+// an event of the catalog (core/trigger-events.mts), narrowed by the filter fields the event declares; schedule fires at a time (at,
+// core/schedule-time.mts), as the watcher's clock tells it in timezone, else in its machine's local time. activeHours, in the same
+// zone, and maxRunsPerWindow hold a start back.
 //
 // The layers merge in order (user, local, project) by mergeTriggers: a trigger an earlier layer switched off stays off, and the project
 // config, which comes with the repository, only narrows. validateTrigger checks a merged trigger against the providers that report
@@ -10,7 +9,7 @@
 import { STEP_ID, TEMPLATE_ID } from './flow.mts';
 import { TRIGGER_NAME } from './journal.mts';
 import { supportsEvent } from './registry.mts';
-import { FILTER_KEYS, type FilterKey, TRIGGER_EVENTS, TRIGGER_KINDS, type TriggerKind } from './trigger-events.mts';
+import { FILTER_KEYS, type FilterField, type FilterKey, TRIGGER_EVENTS, TRIGGER_KINDS, type TriggerKind } from './trigger-events.mts';
 import { isTimezone, SCHEDULE_AT, SCHEDULE_AT_RULE, sooner, wallClock } from './schedule-time.mts';
 import { HOURS, inHours } from '../watcher/grade.mts';
 
@@ -108,7 +107,17 @@ export function triggerShapeErrors(spec: unknown, path: string): string[] {
   for (const key of Object.keys(filter ?? {})) {
     if (!declared.includes(key)) found.push(`${path}.filter.${key}: a trigger on ${trigger} takes ${declared.length ? `only ${declared.join(', ')}` : 'no filter'}`);
   }
-  for (const field of event.filter) if (field.required && filter?.[field.key] === undefined) found.push(`${path}.filter.${field.key}: required for a trigger on ${trigger}`);
+  const fields: readonly FilterField[] = event.filter;
+  for (const field of fields) {
+    const names = filter?.[field.key];
+    if (names === undefined) {
+      if (field.required) found.push(`${path}.filter.${field.key}: required for a trigger on ${trigger}`);
+      continue;
+    }
+    if (field.values === 'query' && names.length !== 1) found.push(`${path}.filter.${field.key}: must hold one query`);
+    const { options } = field;
+    if (options !== undefined && names.some((n) => !options.includes(n))) found.push(`${path}.filter.${field.key}: must name only ${options.join(', ')}`);
+  }
   return found;
 }
 

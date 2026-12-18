@@ -523,6 +523,7 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
     },
     rawFile: (repo, name) => getRaw(`/repos/${repoPath(repo)}/raw/${safePath(name, 'file path')}`),
 
+    triggerEvents: (_repo, event) => { throw new Error(`${event}: the Gitea and Forgejo repository provider reads no trigger event yet`); },
     pullRequests: (repo, { state, head, author, limit = 30 }) => {
       let targetAuthor = author;
       if (targetAuthor === '@me') {

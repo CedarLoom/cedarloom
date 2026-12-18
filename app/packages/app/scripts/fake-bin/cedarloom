@@ -60,17 +60,21 @@ const answers = {
   pause: () => `paused ${args[1]}\n`,
   resume: () => `resumed ${args[1]}\n`,
   cap: () => `${args[1]}: cap ${args[2]}\n`,
-  'proposals list --json': () => recorded('proposals.json'),
+  'proposals list --status all --json': () => recorded('proposals.json'),
   'run list --json': () => recorded('run-list.json'),
   // run list --since <time> --json: the recorded open runs, whatever the time.
   'run list --since': () => recorded('run-list.json'),
-  // proposals file|dismiss <id> [--type <type>] --json: filed as issue 90 of its repository, or dismissed as the type asked for
-  // (wontfix without one), whatever the id.
+  // proposals file|dismiss|restore <id> [--type <type>] --json: filed as issue 90 of its repository, dismissed as the type
+  // asked for (wontfix without one), or open again, whatever the id.
   'proposals file': () =>
     JSON.stringify({ id: args[2], repo: 'acme/site', issue: 90, url: 'https://github.com/acme/site/issues/90' }),
   'proposals dismiss': () =>
     JSON.stringify({ id: args[2], status: 'dismissed', type: args[3] === '--type' ? args[4] : 'wontfix' }),
+  'proposals restore': () => JSON.stringify({ id: args[2], status: 'open' }),
   'triggers list --json': () => recorded('triggers-list.json'),
+  'triggers events --json': () => recorded('triggers-events.json'),
+  // triggers preview - --json: the recorded matches, whatever the draft on stdin.
+  'triggers preview - --json': () => recorded('triggers-preview.json'),
   'attention list --json': () => JSON.stringify({ marks: [] }),
   // attention seen|resolve|restore <id>... --json: the marks after the edit, as if none were there before it.
   attention: () =>
