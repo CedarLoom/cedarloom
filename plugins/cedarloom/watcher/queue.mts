@@ -33,7 +33,7 @@ export function resolve(entries: string[], read: (ref: string) => Read, watched:
   // Whether no entry before this one is left in the queue: a closed one leaves it.
   let top = true;
   for (const entry of entries) {
-    const head = top;
+    const head: boolean = top;
     top = false;
     const repo = ENTRY.exec(entry)?.[1];
     if (!repo) { held.push({ entry, reason: 'not an issue as owner/repo#number' }); continue; }
