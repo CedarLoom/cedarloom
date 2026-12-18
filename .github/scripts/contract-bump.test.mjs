@@ -18,6 +18,14 @@ test('contract derive: new fields or an added schema take the minor, nothing cha
   assert.deepEqual(derive(v(1, 2), released, released), v(1, 2));
 });
 
+test('contract derive: a default removed, added or changed is an annotation, which takes the minor', () => {
+  const withDefault = (value) => `{"type":"object","properties":{"near":{"type":"integer"${value}}},"required":["near"]}`;
+  const shape = (value) => schemas({ 'thresholds.schema.json': withDefault(value) });
+  for (const [from, to] of [[',"default":5', ''], ['', ',"default":5'], [',"default":5', ',"default":10']]) {
+    assert.deepEqual(derive(v(1, 2), shape(from), shape(to)), v(1, 3), `${from} to ${to}`);
+  }
+});
+
 test('contract derive: a field removed, renamed or retyped, a required name dropped, an enum or a constraint changed, or a removed schema take the major', () => {
   const breaks = [
     '{"type":"object","properties":{},"required":[]}',
@@ -56,7 +64,7 @@ test('contract check: two pull requests that each add a field keep the version, 
 test('contract check: a break needs the title marked breaking', () => {
   const base = { version: v(1, 2), schemas: released };
   const head = { version: v(1, 2), schemas: schemas({ 'todo.schema.json': todo }) };
-  const error = 'cli/contract: list.schema.json removed, or changed beyond new fields: the release raises the major, so mark the title breaking, as in feat!:';
+  const error = 'cli/contract: list.schema.json removed, or changed beyond new fields and annotations: the release raises the major, so mark the title breaking, as in feat!:';
   assert.deepEqual(contractErrors(base, head, v(2, 0), 'feat(cli): drop list'), [error]);
   for (const title of ['feat(cli)!: drop list', 'fix!: drop list']) assert.deepEqual(contractErrors(base, head, v(2, 0), title), [], title);
   // Without the title, as in a local check, the mark goes unchecked.

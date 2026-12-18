@@ -4101,6 +4101,59 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/accounts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Accounts'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/watcher/runs': {
     parameters: {
       query?: never;
@@ -7725,6 +7778,49 @@ export interface components {
         fiveHour: {
           account: number;
           pct: number;
+        }[];
+      }[];
+    };
+    AccountsInput: {
+      agents: {
+        agent: string;
+        provider: string;
+        vendor: string | null;
+        /** @enum {string} */
+        state: 'read' | 'unknown';
+        why?: string;
+        accounts: {
+          id: string;
+          active: boolean;
+          disabled: boolean;
+          status: string;
+          readAt: string | null;
+          fiveHour: {
+            pct: number;
+            resetsAt: string | null;
+          } | null;
+          sevenDay: {
+            pct: number;
+            resetsAt: string | null;
+          } | null;
+          models: {
+            [key: string]: {
+              fiveHour: {
+                pct: number;
+                resetsAt: string | null;
+              } | null;
+              sevenDay: {
+                pct: number;
+                resetsAt: string | null;
+              } | null;
+            };
+          };
+          lines: {
+            fiveHour: number;
+            weekly: number;
+            /** @enum {string} */
+            from: 'account' | 'user' | 'default';
+          };
         }[];
       }[];
     };
@@ -11503,6 +11599,49 @@ export interface components {
         fiveHour: {
           account: number;
           pct: number;
+        }[];
+      }[];
+    };
+    Accounts: {
+      agents: {
+        agent: string;
+        provider: string;
+        vendor: string | null;
+        /** @enum {string} */
+        state: 'read' | 'unknown';
+        why?: string;
+        accounts: {
+          id: string;
+          active: boolean;
+          disabled: boolean;
+          status: string;
+          readAt: string | null;
+          fiveHour: {
+            pct: number;
+            resetsAt: string | null;
+          } | null;
+          sevenDay: {
+            pct: number;
+            resetsAt: string | null;
+          } | null;
+          models: {
+            [key: string]: {
+              fiveHour: {
+                pct: number;
+                resetsAt: string | null;
+              } | null;
+              sevenDay: {
+                pct: number;
+                resetsAt: string | null;
+              } | null;
+            };
+          };
+          lines: {
+            fiveHour: number;
+            weekly: number;
+            /** @enum {string} */
+            from: 'account' | 'user' | 'default';
+          };
         }[];
       }[];
     };

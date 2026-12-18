@@ -74,6 +74,9 @@
           "items": {
             "type": "string"
           }
+        },
+        "githubHost": {
+          "type": "string"
         }
       },
       "required": [
@@ -82,7 +85,8 @@
         "contract",
         "features",
         "providers",
-        "skills"
+        "skills",
+        "githubHost"
       ]
     }
   ]

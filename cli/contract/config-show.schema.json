@@ -498,33 +498,33 @@
       "type": "object",
       "properties": {
         "app": {
-          "default": {
-            "stalePollMinutes": 10,
-            "failedTaskHours": 24,
-            "usageNearPoints": 5
-          },
           "type": "object",
           "properties": {
             "stalePollMinutes": {
-              "default": 10,
               "type": "integer",
               "exclusiveMinimum": 0,
               "maximum": 9007199254740991
             },
             "failedTaskHours": {
-              "default": 24,
               "type": "integer",
               "exclusiveMinimum": 0,
               "maximum": 9007199254740991
             },
             "usageNearPoints": {
-              "default": 5,
               "type": "number",
               "minimum": 0
             }
-          }
+          },
+          "required": [
+            "stalePollMinutes",
+            "failedTaskHours",
+            "usageNearPoints"
+          ]
         }
-      }
+      },
+      "required": [
+        "app"
+      ]
     },
     {
       "type": "object",
