@@ -750,6 +750,17 @@ describe('the artifact route', () => {
   });
 });
 
+// The replies to a POST without the session cookie, then with it but without the CSRF value.
+const unguarded = (post: Awaited<ReturnType<typeof served>>['post'], route: string, body: object) =>
+  Promise.all([
+    post(route, body, { host: HOST }),
+    post(route, body, { host: HOST, cookie: 'cedarloom_session_0=secret-1' }),
+  ]);
+const REFUSED = [
+  [401, { code: 'session.cookie', params: {} }],
+  [403, { code: 'session.csrf', params: {} }],
+];
+
 describe('the gate route', () => {
   const HEAD = '0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d';
   const APPROVE = `cedarloom gate approve acme/app#14 --head ${HEAD} --json`;
@@ -759,11 +770,7 @@ describe('the gate route', () => {
   it("gate route guard: runs only with the session and CSRF value, with the row's head as --head", async () => {
     const decided = (decision: string) => JSON.stringify({ task: 'acme/app#14', pr: 14, head: HEAD, decision });
     const { send, post, ran } = await served({ [APPROVE]: decided('approved'), [REJECT]: decided('rejected') });
-    const cookie = { host: HOST, cookie: 'cedarloom_session_0=secret-1' };
-    expect(await Promise.all([post('/api/gate', BODY, { host: HOST }), post('/api/gate', BODY, cookie)])).toEqual([
-      [401, { code: 'session.cookie', params: {} }],
-      [403, { code: 'session.csrf', params: {} }],
-    ]);
+    expect(await unguarded(post, '/api/gate', BODY)).toEqual(REFUSED);
     expect(ran).toEqual([]);
     expect(await send('POST', '/api/gate', BODY)).toEqual([
       200,
@@ -806,11 +813,7 @@ describe('the answer route', () => {
 
   it("runs cedarloom answer only with the session and CSRF value, with the step's question as --question", async () => {
     const { send, post, ran } = await served({ [ANSWER]: 'acme/app#14: answered B (Keep Sunday)\n' });
-    const cookie = { host: HOST, cookie: 'cedarloom_session_0=secret-1' };
-    expect(await Promise.all([post('/api/answer', BODY, { host: HOST }), post('/api/answer', BODY, cookie)])).toEqual([
-      [401, { code: 'session.cookie', params: {} }],
-      [403, { code: 'session.csrf', params: {} }],
-    ]);
+    expect(await unguarded(post, '/api/answer', BODY)).toEqual(REFUSED);
     expect(ran).toEqual([]);
     expect(await send('POST', '/api/answer', BODY)).toEqual([
       200,
