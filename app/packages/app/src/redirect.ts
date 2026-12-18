@@ -60,17 +60,15 @@ export const writeRedirect = (parent: string, url: string): Redirect => {
 
 const missing = (error: unknown): boolean => error instanceof Error && 'code' in error && error.code === 'ENOENT';
 
-// A link (ELOOP, EMLINK on BSD), a folder (EISDIR on Windows) or a socket (ENXIO): no page, as with the stat before.
-const notRegular = (error: unknown): boolean =>
-  error instanceof Error && 'code' in error && ['ELOOP', 'EMLINK', 'EISDIR', 'ENXIO'].includes(String(error.code));
-
-// The text of a real file no larger than a page, or undefined; opened without following links so the stat matches the read.
+// The text of a real file no larger than a page, or undefined. The stat and the read share one open file; the open follows
+// no link where the platform can refuse one (not on Windows, where a link to a page reads as that page).
 const pageText = (path: string): string | undefined => {
   let fd: number;
   try {
     fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
   } catch (error) {
-    if (notRegular(error)) return undefined;
+    // A link, a socket or a folder the open refuses, with a code each platform names its own way, is no page.
+    if (!missing(error) && !lstatSync(path).isFile()) return undefined;
     throw error;
   }
   try {
