@@ -147,8 +147,11 @@ const POINTS = {
   checks: ['points', 'argv', 'output'],
 } as const;
 
+// The interval a view's refresh may set, in minutes: the watcher polls every 3 minutes, and refreshes a view at most once a day.
+const REFRESH_MINUTES = [5, 1440] as const;
+
 const OPTIONAL_POINTS: Partial<Record<keyof typeof POINTS, readonly string[]>> = {
-  views: ['slot'],
+  views: ['slot', 'refresh'],
   actions: ['view', 'slot', 'when', 'input', 'row'],
   settings: ['slot'],
 };
@@ -279,6 +282,10 @@ export function manifestErrors(manifest: unknown): string[] {
         }
       }
       if (point === 'views') {
+        const refresh = own(entry, 'refresh');
+        if (refresh !== undefined && !(Number.isInteger(refresh) && (refresh as number) >= REFRESH_MINUTES[0] && (refresh as number) <= REFRESH_MINUTES[1])) {
+          errors.push(`${at}refresh: must be a whole number of minutes from ${REFRESH_MINUTES[0]} to ${REFRESH_MINUTES[1]}`);
+        }
         const slot = own(entry, 'slot');
         if (slot !== undefined) {
           if (!isUiSlot(slot) || UI_SLOTS[slot].viewKinds.length === 0) {

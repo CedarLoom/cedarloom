@@ -87,13 +87,15 @@ export function approvedAgentPlugins(env: NodeJS.ProcessEnv = process.env): stri
       continue;
     }
 
-    const source = own(record, 'source');
+    // An extension that adds no agent plugin is left out before its record is checked, so a record this version cannot read, such
+    // as one a later version wrote, stops only the discovery of agent plugins it adds.
     const manifest = own(record, 'manifest');
+    const rawPlugins = isObject(manifest) ? own(manifest, 'agentPlugins') : undefined;
+    if (rawPlugins === undefined) continue;
+    const source = own(record, 'source');
     if (typeof source !== 'string' || parseUrl(source) === null || !isObject(manifest) || manifestErrors(manifest).length > 0 || own(manifest, 'id') !== id) {
       throw new Error(`extensions.json: invalid approved record for ${id}`);
     }
-
-    const rawPlugins = own(manifest, 'agentPlugins');
     if (!Array.isArray(rawPlugins) || rawPlugins.length === 0) continue;
 
     if (!git) {

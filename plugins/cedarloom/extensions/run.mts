@@ -202,6 +202,13 @@ function buildScrubbedEnv(sourceEnv: NodeJS.ProcessEnv, extra: Record<string, st
 }
 
 // Spawns an extension executable in its own process group with scrubbed env, stdin settings JSON, timeout, and output caps.
+// The process group of each extension process that runs, killed when this process exits, as a watcher that a signal ends mid-poll
+// does: the group was started detached, so it would outlive its timeout.
+const live = new Set<number>();
+process.on('exit', () => {
+  for (const group of live) { try { process.kill(-group, 'SIGKILL'); } catch { /* the group already ended */ } }
+});
+
 function spawnExtensionProcess(
   label: string,
   realFolder: string,
@@ -219,6 +226,7 @@ function spawnExtensionProcess(
       detached: true,
       windowsHide: true,
     });
+    if (child.pid) live.add(child.pid);
 
     let settled = false;
     let exited = false;
@@ -284,6 +292,7 @@ function spawnExtensionProcess(
     child.on('exit', () => {
       if (!settled) killGroup();
       exited = true;
+      if (child.pid) live.delete(child.pid);
     });
 
     child.on('close', (code, signal) => {

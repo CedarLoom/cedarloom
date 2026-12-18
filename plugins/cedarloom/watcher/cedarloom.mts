@@ -48,6 +48,7 @@ import { COLAB_POOL_SESSION, emptyColabPool, reapIdleColabSession, syncColabPool
 import { openBlockers } from './issues.mts';
 import { endAnalysis, endRun, pollLeftover, stopLeftover } from './runs.mts';
 import { ALERT_POLL, counted, countJob, pollRepo, retireClosed } from './poll.mts';
+import { refreshViews } from '../extensions/views.mts';
 
 // The least time between the end of a poll and one a change or `poll` wakes early, so they cost at most a poll a minute (docs/watcher/index.md#change-probe).
 const HINT_GAP = 60_000;
@@ -1287,6 +1288,8 @@ async function run(level: LogLevel) {
       try { rotate(DIR); } catch (e) { log(`watcher.log not rotated: ${message(e)}`, 'warn'); }
       await sendNotices(cfg.files.user);
       await heartbeat(cfg.files.user, memory.machine.incident !== null);
+      // A minute for the views due, so a slow extension delays the poll only so long; the rest run at the next poll.
+      try { await refreshViews(process.env, Date.now(), (line) => log(line, 'warn'), Date.now() + 60_000); } catch (e) { log(`extension views not refreshed: ${message(e)}`, 'warn'); }
       log(`poll done: ${repos.length} repositories`, 'debug');
     } catch (e) { log(`poll failed: ${message(e)}`, 'error'); }
     if (!pollDone) pollEnded();
