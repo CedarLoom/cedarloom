@@ -14,7 +14,7 @@ The view drew each template with its own SVG layout code. A template of twenty s
 - The panel beside the canvas belongs to the selected step, or to the flow settings when none is selected. A built-in template shows them to read, with Duplicate to edit; a draft shows only the fields of the step's kind. A palette adds a step of a kind where it is dropped, or below the selected step with Enter.
 - Every change of a draft, from the canvas, the panel or the Definition tab, goes on one undo history kept in the page. A changed draft goes to `cedarloom flow validate` (the template on stdin) once editing pauses; the refusal names the step the CLI's message names, and the canvas marks that step.
 - A flow opens fitted when the whole fits at a readable zoom, else at that zoom from its entry side with the selected step in view. Fit to view shows the whole flow.
-- Moved steps keep their place while the template stays open in the page. The flow file holds no layout: the template schema refuses keys it does not know, and positions in the file would change its `planHash`, which runs and saves compare, whenever a step moves. Reset layout returns to dagre's layout.
+- Moved steps keep their place while the template stays open in the page, and each unsaved draft keeps its own. The flow file holds no layout: the template schema refuses keys it does not know, and positions in the file would change its `planHash`, which runs and saves compare, whenever a step moves. Reset layout returns to dagre's layout.
 
 ## Consequences
 

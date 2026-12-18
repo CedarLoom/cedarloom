@@ -19,6 +19,9 @@ import {
   CostReport,
   CostWindow,
   ExtensionActionPath,
+  ExtensionRunPath,
+  ExtensionRunReply,
+  ExtensionRunState,
   ExtensionActionRun,
   ExtensionApprove,
   ExtensionCatalog,
@@ -129,6 +132,9 @@ import {
   extensionSettingSet,
   extensionUpdate,
   extensionView,
+  extensionRunStart,
+  extensionRuns,
+  type Spawn,
   featureStates,
   featureSwitch,
   settingSet,
@@ -191,6 +197,7 @@ import {
   watcherState,
   type ConfigRead,
 } from '@cedarloom/use-cases';
+import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -205,6 +212,8 @@ export interface Machine {
   execIn: (cwd: string) => Exec;
   /** Runs a cedarloom command that prints bytes, such as a run's artifact. */
   execBytes: ExecBytes;
+  /** Starts a cedarloom command the page follows while it runs: a long-running extension action. */
+  spawn: Spawn;
   /** The path of bench.jsonl, which may not exist. */
   bench: string;
   /** The watcher's state folder, which holds its run journals and local proposals and may not exist. */
@@ -281,6 +290,8 @@ const BODIES = {
   extensionCatalog: ExtensionCatalog.meta({ id: 'ExtensionCatalog' }),
   extensionView: ExtensionViewData.meta({ id: 'ExtensionViewData' }),
   extensionRun: ExtensionActionRun.meta({ id: 'ExtensionActionRun' }),
+  extensionRunState: ExtensionRunState.meta({ id: 'ExtensionRunState' }),
+  extensionRunReply: ExtensionRunReply.meta({ id: 'ExtensionRunReply' }),
   extensionSet: ExtensionSettingSet.meta({ id: 'ExtensionSettingSet' }),
   extensionInstallApproved: ExtensionInstallApproved.meta({ id: 'ExtensionInstallApproved' }),
   extensionInstallUrl: ExtensionInstallUrl.meta({ id: 'ExtensionInstallUrl' }),
@@ -822,6 +833,35 @@ const extensionManageRoutes = (app: FastifyInstance, { exec, version }: Machine,
   );
 };
 
+// POST /api/extensions/{id}/actions/{action}/runs starts a confirmed long-running action as a run the page follows; GET
+// /api/extension-runs/{run} reads it, POST /api/extension-runs/{run}/reply answers its question, and /stop stops it.
+const extensionRunRoutes = (app: FastifyInstance, { exec, spawn, version }: Machine): void => {
+  const { answer } = replies(version);
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  const runs = extensionRuns(spawn, randomUUID);
+  // A run must not outlive the app: its close, on a stop or a self-restart, stops every run still going.
+  app.addHook('onClose', async () => runs.close());
+  const state = { 200: BODIES.extensionRunState, ...ERRORS };
+  const start = { schema: { params: ExtensionActionPath, body: BODIES.extensionRun, response: state } };
+  routes.post('/api/extensions/:id/actions/:action/runs', start, async ({ params, body }, reply) =>
+    answer(reply, await extensionRunStart(exec, runs, params, body)),
+  );
+  routes.get(
+    '/api/extension-runs/:run',
+    { schema: { params: ExtensionRunPath, response: state } },
+    async ({ params }, reply) => answer(reply, runs.read(params.run)),
+  );
+  const answered = { schema: { params: ExtensionRunPath, body: BODIES.extensionRunReply, response: state } };
+  routes.post('/api/extension-runs/:run/reply', answered, async ({ params, body }, reply) =>
+    answer(reply, runs.reply(params.run, body.value, body.ask)),
+  );
+  routes.post(
+    '/api/extension-runs/:run/stop',
+    { schema: { params: ExtensionRunPath, response: state } },
+    async ({ params }, reply) => answer(reply, runs.stop(params.run)),
+  );
+};
+
 // GET /api/extensions and /api/extensions/catalog: installed extensions and the approved catalog.
 // POST /api/extensions/install-approved, /install-url, /{id}/approve, /{id}/update, /{id}/remove and /{id}/settings/{setting}:
 // serialized mutations through cedarloom ext. GET /api/extensions/{id}/views/{view} and POST /api/extensions/{id}/actions/{action}:
@@ -847,6 +887,7 @@ const extensionRoutes = (app: FastifyInstance, machine: Machine): void => {
   routes.post('/api/extensions/:id/actions/:action', run, async ({ params, body }, reply) =>
     output(reply, await extensionAction(exec, params, body)),
   );
+  extensionRunRoutes(app, machine);
   // Only a setting the list names and a JSON value reach the command line.
   const set = {
     schema: {

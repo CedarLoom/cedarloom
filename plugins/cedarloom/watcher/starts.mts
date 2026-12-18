@@ -14,7 +14,7 @@ import { approvedAgentPlugins } from '../extensions/plugins.mts';
 import { budget, provider as registered } from '../core/registry.mts';
 import { RISKS, type Risk } from '../core/flow.mts';
 import { claudeProjects } from '../core/state.mts';
-import { roomOf, routed, unpaused, type Usage } from './account-usage.mts';
+import { heldBy, roomOf, routed, unpaused, type Usage } from './account-usage.mts';
 import { nonColabCandidates, planColabRoutine, provisionColabRoutine, type AnyCandidate, type ColabPoolState, type EnsureSessionResult } from './colab-routing.mts';
 import { bucketKeyOf, pickModel } from './model-pick.mts';
 import { capacity, measure, readings as hostReadings, reserved, type Measured } from './capacity.mts';
@@ -222,9 +222,10 @@ export function hostRoom(poll: Poll, role: Role) {
   if (!candidates.length) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: claude ? `models.build names no Claude candidate, and a scheduled run starts on Claude Code${refused}` : alone && usable[0] ? `${retry ? `a retry starts on ${usable[0].agent} alone, which` : `critical work starts on ${usable[0].agent} or a candidate within the bench margin, and those`} refused a worker since the watcher started, until it restarts: ${poll.refused.get(usable[0].agent) ?? ''}` : `models.build names no candidate whose agent runs a worker in workerPermissionMode ${cfg.workerPermissionMode}: Codex, Antigravity and OpenCode run in auto and bypassPermissions only${refused}`, candidate: null, room: null, role };
   const fallback = cfg.models.fableFallback && cfg.models.fableFallback !== 'wait' && !poll.refused.has(cfg.models.fableFallback.agent) && (claude ? cfg.models.fableFallback.agent === 'claude' : judge || runs(cfg.models.fableFallback.agent, cfg.workerPermissionMode)) ? cfg.models.fableFallback : undefined;
   const agentsToMeasure = [...new Set([...candidates.map((c) => c.agent), ...(fallback ? [fallback.agent] : [])])];
-  const measured = measure(DIR, agentsToMeasure, () => hostReadings(accountsMap(cfg.accounts)));
   const now = Date.now();
-  const paused = Object.fromEntries(Object.entries(readJson<Record<string, string>>(LIMITS, {})).map(([h, t]) => [h, Date.parse(t)]));
+  const read = measure(DIR, agentsToMeasure, () => hostReadings(accountsMap(cfg.accounts)));
+  const { usage, paused, held } = heldBy(read.usage, Object.fromEntries(Object.entries(readJson<Record<string, string>>(LIMITS, {})).map(([k, t]) => [k, Date.parse(t)])), now);
+  const measured = { ...read, usage };
   const quiet = (h: Agent) => poll.noResult?.get(h)?.until ?? 0;
   let order: Candidate[];
   let skipWhy = '';
@@ -241,7 +242,7 @@ export function hostRoom(poll: Poll, role: Role) {
     order = unpaused(routed(candidates, { graded: build.grade !== undefined, critical: alone && candidates[0] === usable[0], usage: measured.usage, started: poll.started, now }), paused, now).filter((c) => quiet(c.agent) <= now);
   }
   if (!order.length) {
-    const why = [...new Set(candidates.map((c) => c.agent))].flatMap((h) => ((paused[h] ?? 0) > now ? [`${h} at its usage limit until ${new Date(paused[h] as number).toISOString()}`] : quiet(h) > now ? [`${h} after ${NO_RESULT_ENDS} workers in a row without a result until ${new Date(quiet(h)).toISOString()}`] : []));
+    const why = [...new Set(candidates.map((c) => c.agent))].flatMap((h) => ((paused[h] ?? 0) > now ? [`${h} at its usage limit until ${new Date(paused[h] as number).toISOString()}${held[h]?.length ? ` (account ${held[h].join(', ')})` : ''}`] : quiet(h) > now ? [`${h} after ${NO_RESULT_ENDS} workers in a row without a result until ${new Date(quiet(h)).toISOString()}`] : []));
     return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: `no agent starts: ${why.length ? why.join(', ') : skipWhy || 'every candidate is at its usage limit'}`, candidate: null, room: null, role };
   }
   const decision = local(poll, measured, order);
@@ -482,8 +483,9 @@ export const queue = (poll: Poll, s: Omit<Queuing, 'priority' | 'tier' | 'age' |
   const open = poll.unguarded.get(s.repo.toLowerCase()) ?? null;
   poll.starts.push({ tier: 0, age: '', ...s, priority: priorityOf(poll.cfg.watch, s.repo, poll.committed.get(s.repo.toLowerCase())), run: open === null ? run : (hold) => hold(open) });
 };
-// A row of order.json; source: where a start came from, a ready issue's from the owner's queue or the ready label.
-const row = ({ start: s, held }: { start: Queuing; held: string | null }) => ({ class: s.work, source: s.work !== 'ready' ? s.work : sourceOf(s), repo: s.repo, number: s.number ?? null, title: s.title, priority: s.priority, held });
+// A row of order.json; source: where a start came from, a ready issue's from the owner's queue or the ready label; issue: a ready
+// start's issue as the queue writes it (owner/repo#12, PROJ-12), null for any other start.
+const row = ({ start: s, held }: { start: Queuing; held: string | null }) => ({ class: s.work, source: s.work !== 'ready' ? s.work : sourceOf(s), repo: s.repo, number: s.number ?? null, issue: s.work === 'ready' ? s.at : null, title: s.title, priority: s.priority, held });
 // Starts what the poll queued in the one start order (order.mts) across all repositories: each start checks its room as it comes, so
 // one earlier in the order takes a free slot first, and a held one logs once per reason the start before it in the order, which it waits
 // behind. After a rate limit, or while the GitHub budget is kept, the rest wait for the next poll, as a start reads GitHub; a ready issue's read is due again then. Writes
@@ -498,8 +500,9 @@ export function startAll(poll: Poll) {
       held = `held: GitHub calls paused ${budget.why()}, it waits for the next poll`;
     } else try { s.run((why, notHeld) => { held = why; if (notHeld === null) kind = null; }); } catch (e) { failed = message(e); note(poll, s.at, failed, 'error'); }
     if (held && poll.seen.get(s.at) !== held) log(`${s.at}: ${held}${before ? `, behind ${before}` : ''}`, 'info', kind);
-    // An issue's first hold in this watcher run starts its queued phase (tasks.mts takes the first); its claim clears seen.
-    if (held && s.work === 'ready' && s.number !== undefined && !poll.seen.has(s.at)) record({ event: 'queued', at: new Date().toISOString(), repo: s.repo, issue: s.number, pr: null }, s.at);
+    // An issue's first hold in this watcher run starts its queued phase (tasks.mts takes the first); its claim clears seen. Task records
+    // hold the repository's own issues only, so an outside tracker's (at names that tracker) records none.
+    if (held && s.work === 'ready' && s.number !== undefined && s.at === `${s.repo}#${s.number}` && !poll.seen.has(s.at)) record({ event: 'queued', at: new Date().toISOString(), repo: s.repo, issue: s.number, pr: null }, s.at);
     if (held) poll.seen.set(s.at, held);
     else if (!failed && s.work === 'ready') poll.lastReady = sourceOf(s);
     before = s.at;

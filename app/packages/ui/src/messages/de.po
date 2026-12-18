@@ -764,6 +764,26 @@ msgid "ui.extension.run"
 msgstr "Ausführen"
 
 #. js-lingui-explicit-id
+msgid "ui.extension.stop"
+msgstr "Stoppen"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.send"
+msgstr "Senden"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.reply"
+msgstr "Ihre Antwort auf die letzte Frage in den Zeilen darüber."
+
+#. js-lingui-explicit-id
+msgid "ui.extension.run-lines"
+msgstr "Zeilen von {action}"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.run-waiting"
+msgstr "Sein Fortschritt erscheint hier, während es läuft."
+
+#. js-lingui-explicit-id
 msgid "ui.extension.settings"
 msgstr "Die Einstellungen jeder installierten Erweiterung, geprüft gegen das Schema, das die Erweiterung angibt, und gespeichert mit cedarloom ext set. Speichern führt keinen Code der Erweiterung aus."
 
@@ -2318,6 +2338,62 @@ msgstr "Standardvorlagen sind schreibgeschützt."
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.remove-step"
 msgstr "Schritt entfernen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.targets"
+msgstr "Ziele"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.fan-target"
+msgstr "Ziel {n}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.add-target"
+msgstr "Ziel hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.remove-target"
+msgstr "Ziel {n} entfernen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.branches"
+msgstr "Zweige"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.branch"
+msgstr "Zweig {n}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.add-branch"
+msgstr "Zweig hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.remove-branch"
+msgstr "Zweig {n} entfernen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.branch-id"
+msgstr "Zweig-ID"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.branch-id-invalid"
+msgstr "Zweig-ID muss ausgefüllt und unter den Zweigen eindeutig sein."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.branch-entry"
+msgstr "Erster Schritt"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.branch-steps"
+msgstr "{count, plural, one {# Schritt, im Tab Definition bearbeitbar} other {# Schritte, im Tab Definition bearbeitbar}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.merge-from"
+msgstr "Führt die Ergebnisse zusammen von"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.strategy"
+msgstr "Strategie"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.kind"

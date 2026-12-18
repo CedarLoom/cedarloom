@@ -1,8 +1,8 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { envFor, execBytesIn, execIn, onPath, timeoutFor } from './command-runner.ts';
+import { envFor, execBytesIn, execIn, onPath, spawnIn, timeoutFor } from './command-runner.ts';
 
 describe('onPath', () => {
   it('skips relative PATH folders, where a project could plant the command', () => {
@@ -38,18 +38,24 @@ describe('envFor', () => {
   });
 });
 
+// A folder holding a cedarloom that runs `script`, and an empty one; both go, and PATH comes back, when the test finishes.
+const withCedarloom = (script: string): { bin: string; empty: string } => {
+  const bin = mkdtempSync(join(tmpdir(), 'bin-'));
+  const empty = mkdtempSync(join(tmpdir(), 'empty-'));
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+    for (const folder of [bin, empty]) rmSync(folder, { recursive: true });
+  });
+  writeFileSync(join(bin, 'cedarloom'), script);
+  chmodSync(join(bin, 'cedarloom'), 0o755);
+  return { bin, empty };
+};
+
 describe('execBytesIn', () => {
   it.skipIf(process.platform === 'win32')(
     'answers the bytes a command printed unchanged, and null when it is not on PATH',
     async () => {
-      const bin = mkdtempSync(join(tmpdir(), 'bin-'));
-      const empty = mkdtempSync(join(tmpdir(), 'empty-'));
-      onTestFinished(() => {
-        vi.unstubAllEnvs();
-        for (const folder of [bin, empty]) rmSync(folder, { recursive: true });
-      });
-      writeFileSync(join(bin, 'cedarloom'), "#!/bin/sh\nprintf '\\211PNG\\377\\000'\necho refused >&2\nexit 2\n");
-      chmodSync(join(bin, 'cedarloom'), 0o755);
+      const { bin, empty } = withCedarloom("#!/bin/sh\nprintf '\\211PNG\\377\\000'\necho refused >&2\nexit 2\n");
       vi.stubEnv('PATH', bin);
       expect(await execBytesIn(bin)('cedarloom', ['run', 'artifact'])).toEqual({
         exitCode: 2,
@@ -62,20 +68,38 @@ describe('execBytesIn', () => {
   );
 });
 
+describe('spawnIn', () => {
+  it.skipIf(process.platform === 'win32')(
+    'reads lines as they come, writes a line to stdin, and a stop ends the whole process group; null when not on PATH',
+    async () => {
+      // A cedarloom that starts a child of its own, which writes `stopped` beside the script when SIGTERM reaches it (dash
+      // reports its stopped sleep on stderr, which the child drops), says it is ready, echoes one line and waits.
+      const { bin, empty } = withCedarloom(
+        '#!/bin/sh\nmark="$(dirname "$0")/stopped"\n(trap \'echo stopped > "$mark"; exit 0\' TERM; while :; do sleep 0.1; done) 2>/dev/null &\necho ready\nread line\necho "got $line"\nwait\n',
+      );
+      vi.stubEnv('PATH', `${bin}:/bin:/usr/bin`);
+      const child = spawnIn(bin)('cedarloom', ['ext', 'run']);
+      if (child === null) throw new Error('cedarloom not found');
+      // A failed step before the stop leaves no process behind.
+      onTestFinished(() => child.stop());
+      const lines = child.lines[Symbol.asyncIterator]();
+      expect((await lines.next()).value).toBe('ready');
+      child.write('1234');
+      expect((await lines.next()).value).toBe('got 1234');
+      child.stop();
+      expect(await child.exited).toEqual({ exitCode: 1, stderr: '' });
+      await vi.waitFor(() => expect(existsSync(join(bin, 'stopped'))).toBe(true), { timeout: 5000 });
+      vi.stubEnv('PATH', empty);
+      expect(spawnIn(bin)('cedarloom', [])).toBeNull();
+    },
+  );
+});
+
 describe('execIn stdin', () => {
   it.skipIf(process.platform === 'win32')(
     'pipes optional input to stdin, closes it, and ignores EPIPE when the child exits early',
     async () => {
-      const bin = mkdtempSync(join(tmpdir(), 'bin-stdin-'));
-      onTestFinished(() => {
-        vi.unstubAllEnvs();
-        rmSync(bin, { recursive: true });
-      });
-      writeFileSync(
-        join(bin, 'cedarloom'),
-        '#!/bin/sh\nif [ "$1" = "early" ]; then echo nope >&2; exit 3; fi\n/bin/cat\n',
-      );
-      chmodSync(join(bin, 'cedarloom'), 0o755);
+      const { bin } = withCedarloom('#!/bin/sh\nif [ "$1" = "early" ]; then echo nope >&2; exit 3; fi\n/bin/cat\n');
       vi.stubEnv('PATH', bin);
       expect(await execIn(bin)('cedarloom', ['echo'], '{"ok":true}\n')).toEqual({
         exitCode: 0,

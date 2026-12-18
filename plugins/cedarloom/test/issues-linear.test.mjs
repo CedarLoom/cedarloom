@@ -69,7 +69,7 @@ test('linear reads: list, updatedSince, view, read, closing, issue, labelled, id
   {
     const { run } = replay(['updated-since']);
     assert.deepEqual(linearIssues(run).updatedSince('ENG', '2026-12-10T00:00:00.000Z', 20), [
-      { title: 'Fix OAuth token expiration bug', user: { login: 'jdoe' }, labels: ['cl:ready'] },
+      { title: 'Fix OAuth token expiration bug', user: { login: 'jane@acme.example' }, labels: ['cl:ready'] },
     ]);
   }
   {
@@ -88,7 +88,7 @@ test('linear reads: list, updatedSince, view, read, closing, issue, labelled, id
   {
     const { run } = replay(['read']);
     assert.deepEqual(linearIssues(run).read('ENG', 42), {
-      author: 'jdoe',
+      author: 'jane@acme.example',
       association: 'OWNER',
       body: 'Users are logged out randomly.',
       at: '2026-12-10T10:00:00.000Z',
@@ -133,7 +133,7 @@ test('linear reads: list, updatedSince, view, read, closing, issue, labelled, id
     assert.deepEqual(linearIssues(run).labelled([{ repo: 'ENG', number: 42 }, { repo: 'ENG', number: 999 }]), [
       {
         labels: ['cl:ready'],
-        added: [{ label: 'cl:ready', labelUpdatedAt: '2026-12-01T00:00:00.000Z', at: '2026-12-10T11:00:00.000Z', actor: 'jdoe' }],
+        added: [{ label: 'cl:ready', labelUpdatedAt: '2026-12-01T00:00:00.000Z', at: '2026-12-10T11:00:00.000Z', actor: 'jane@acme.example' }],
       },
       null,
     ]);
@@ -195,8 +195,8 @@ test('linear writes: create, edit, close, reopen, labels, comments, history and 
     const { run } = replay(['comments', 'comment']);
     const p = linearIssues(run);
     assert.deepEqual(p.comments('ENG', 42, false), [
-      { author: 'jdoe', association: 'OWNER', body: 'First comment', at: '2026-12-10T11:00:00.000Z', url: 'https://linear.app/acme/issue/ENG-42#comment-1' },
-      { author: 'jsmith', association: 'NONE', body: 'Second comment', at: '2026-12-10T12:00:00.000Z', url: 'https://linear.app/acme/issue/ENG-42#comment-2' },
+      { author: 'jane@acme.example', association: 'OWNER', body: 'First comment', at: '2026-12-10T11:00:00.000Z', url: 'https://linear.app/acme/issue/ENG-42#comment-1' },
+      { author: 'john@acme.example', association: 'NONE', body: 'Second comment', at: '2026-12-10T12:00:00.000Z', url: 'https://linear.app/acme/issue/ENG-42#comment-2' },
     ]);
     assert.equal(p.comment('ENG', 42, 'New note'), 'https://linear.app/acme/issue/ENG-42#comment-3');
     assert.throws(() => p.commentPullRequest('ENG', 42, 'Note'), /no pull requests/);
@@ -205,9 +205,9 @@ test('linear writes: create, edit, close, reopen, labels, comments, history and 
     const { run } = replay(['history', 'history']);
     const p = linearIssues(run);
     const expected = [
-      { event: 'labeled', label: 'cl:ready', actor: 'jdoe', at: '2026-12-10T10:30:00.000Z' },
-      { event: 'unlabeled', label: 'cl:ready', actor: 'jdoe', at: '2026-12-10T13:00:00.000Z' },
-      { event: 'closed', label: null, actor: 'jdoe', at: '2026-12-10T13:00:00.000Z' },
+      { event: 'labeled', label: 'cl:ready', actor: 'jane@acme.example', at: '2026-12-10T10:30:00.000Z' },
+      { event: 'unlabeled', label: 'cl:ready', actor: 'jane@acme.example', at: '2026-12-10T13:00:00.000Z' },
+      { event: 'closed', label: null, actor: 'jane@acme.example', at: '2026-12-10T13:00:00.000Z' },
     ];
     assert.deepEqual(p.events('ENG', 42, false), expected);
     assert.deepEqual(p.timeline('ENG', 42), expected);
@@ -242,11 +242,11 @@ test('linear inventory and solved', () => {
               completedAt: null,
               canceledAt: null,
               state: { id: 's1', name: 'In Progress', type: 'started' },
-              creator: { displayName: 'jdoe' },
-              assignee: { displayName: 'alice' },
+              creator: { displayName: 'jdoe', email: 'jane@acme.example' },
+              assignee: { displayName: 'alice', email: 'alice@acme.example' },
               projectMilestone: { id: 'm1', name: 'v1.2' },
               labels: { nodes: [{ id: 'l1', name: 'bug' }] },
-              comments: { nodes: [{ body: 'Looks good', createdAt: '2026-12-10T11:00:00.000Z', url: 'https://linear.app/c/1', user: { displayName: 'bob' } }], pageInfo: { hasNextPage: false } },
+              comments: { nodes: [{ body: 'Looks good', createdAt: '2026-12-10T11:00:00.000Z', url: 'https://linear.app/c/1', user: { displayName: 'bob', email: 'bob@acme.example' } }], pageInfo: { hasNextPage: false } },
               attachments: { nodes: [{ url: 'https://github.com/acme/repo/pull/101', metadata: { number: 101, status: 'merged' } }] },
             }],
             pageInfo: { hasNextPage: false, endCursor: null },
@@ -264,8 +264,8 @@ test('linear inventory and solved', () => {
   assert.deepEqual(inv.failures, []);
   assert.equal(inv.issues.length, 1);
   assert.equal(inv.issues[0].number, 42);
-  assert.deepEqual(inv.issues[0].author, { login: 'jdoe' });
-  assert.deepEqual(inv.issues[0].comments.nodes, [{ author: { login: 'bob' }, body: 'Looks good', createdAt: '2026-12-10T11:00:00.000Z', url: 'https://linear.app/c/1' }]);
+  assert.deepEqual(inv.issues[0].author, { login: 'jane@acme.example' });
+  assert.deepEqual(inv.issues[0].comments.nodes, [{ author: { login: 'bob@acme.example' }, body: 'Looks good', createdAt: '2026-12-10T11:00:00.000Z', url: 'https://linear.app/c/1' }]);
   assert.deepEqual(inv.issues[0].closedByPullRequestsReferences.nodes, [{ number: 101, state: 'MERGED', mergedAt: null }]);
 
   const solved = p.solved('ENG', [42, 999]);
