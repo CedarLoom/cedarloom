@@ -2,33 +2,36 @@
 // as it found it. snapshotWorktree records the worktree's state before the step, through hookFreeGit; verifyWriteAccess compares the
 // state after a read-only step with it and throws FlowAccessError naming what changed, or when git fails.
 //
-// A snapshot holds HEAD's commit and the ref it is on, the staged blobs (git diff --cached --raw), and each path whose working-tree copy
-// differs from the index or is untracked and not ignored, by the hash of its bytes, its mode or its link target. Ignored files, such
-// as .cedarloom/verdicts.jsonl, which .git/info/exclude holds, are the step's scratch space. The bytes are read here, not from git's
-// diff output, which hookFreeGit gives as UTF-8 text: two different edits of a file that is not UTF-8 would read the same there.
+// A snapshot holds HEAD's commit and the ref it is on, the staged blobs (git diff --cached --raw), git's config and the info/exclude
+// and info/attributes files, which decide what git reports, and the state of each path git status lists or ls-files flags
+// assume-unchanged or skip-worktree: the hash of its bytes, its mode, its link target or, for a folder (an untracked repository), the
+// hash of all it holds. Ignored files, such as .cedarloom/verdicts.jsonl, which .git/info/exclude holds, are the step's scratch
+// space: they never enter a commit, and a path listed before that a new ignore rule hides counts as changed. The bytes are read here,
+// not from git's diff output, which hookFreeGit gives as UTF-8 text: two different edits of a file that is not UTF-8 would read the
+// same there, and a path whose name is not UTF-8 fails the snapshot.
 import { createHash } from 'node:crypto';
-import { closeSync, constants, fstatSync, lstatSync, openSync, readlinkSync, readSync } from 'node:fs';
-import { join } from 'node:path';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readlinkSync, readSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { FlowAccessError, type WriteAccess } from '../core/flow.mts';
 import { hookFreeGit } from '../core/git.mts';
 
-export type WorktreeSnapshot = { head: string; ref: string; staged: string; paths: Record<string, string> };
+export type WorktreeSnapshot = { head: string; ref: string; staged: string; rules: string; paths: Record<string, string> };
 
-// What a path holds now: its file's bytes and mode, its link's target, or nothing.
-function pathState(worktree: string, path: string): string {
-  const file = join(worktree, path);
+// What a path holds now: its file's bytes and mode, its link's target, its folder's contents, or nothing.
+function pathState(file: string | Buffer): string {
   let st;
   try { st = lstatSync(file); } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT') return 'missing';
     throw e;
   }
-  if (st.isSymbolicLink()) return `link ${readlinkSync(file)}`;
+  if (st.isSymbolicLink()) return `link ${readlinkSync(file, { encoding: 'buffer' }).toString('hex')}`;
   if (st.isFile()) return `file ${st.mode.toString(8)} ${fileHash(file)}`;
+  if (st.isDirectory()) return `folder ${st.mode.toString(8)} ${folderHash(file)}`;
   return `other ${st.mode.toString(8)}`;
 }
 
 // The SHA-256 of a file's bytes, read in chunks, opened without following a link or waiting for a writer.
-function fileHash(file: string): string {
+function fileHash(file: string | Buffer): string {
   const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | (constants.O_NONBLOCK ?? 0));
   try {
     if (!fstatSync(fd).isFile()) return 'replaced';
@@ -39,16 +42,31 @@ function fileHash(file: string): string {
   } finally { closeSync(fd); }
 }
 
+// The SHA-256 of a folder's entries, each by its name's bytes and its state, so any edit below it changes the hash.
+function folderHash(folder: string | Buffer): string {
+  const hash = createHash('sha256');
+  for (const name of readdirSync(folder, { encoding: 'buffer' }).sort(Buffer.compare)) {
+    hash.update(`${name.length}:`).update(name).update(`${pathState(Buffer.concat([Buffer.from(folder), Buffer.from('/'), name]))}\n`);
+  }
+  return hash.digest('hex');
+}
+
 const split = (out: string) => out.split('\0').filter(Boolean);
 
 export function snapshotWorktree(worktree: string): WorktreeSnapshot {
   const git = hookFreeGit(worktree);
+  // status first: hookFreeGit refuses a worktree with a gitlink before git looks inside one, under that repository's own config.
+  const listed = split(git('status', '--porcelain=v1', '-z', '-uall', '--no-renames')).map((e) => e.slice(3));
   const head = git('rev-parse', '--verify', 'HEAD').trim();
   const ref = git('rev-parse', '--symbolic-full-name', 'HEAD').trim();
   const staged = git('diff', '--cached', '--raw', '-z', '--no-abbrev', '--no-renames', '--no-ext-diff', 'HEAD');
-  const changed = split(git('diff', '--name-only', '-z', '--no-renames', '--no-ext-diff'));
-  const untracked = split(git('status', '--porcelain=v1', '-z', '-uall', '--no-renames')).filter((e) => e.startsWith('?? ')).map((e) => e.slice(3));
-  return { head, ref, staged, paths: Object.fromEntries([...changed, ...untracked].sort().map((p) => [p, pathState(worktree, p)])) };
+  // A lowercase tag is assume-unchanged, S skip-worktree: status shows no edit of such a file.
+  const flagged = split(git('ls-files', '-z', '-v')).filter((e) => /^[a-zS] /.test(e));
+  const rules = [git('config', '--list', '--show-scope', '-z'), ...['info/exclude', 'info/attributes'].map((p) => pathState(resolve(worktree, git('rev-parse', '--git-path', p).trim())))].join('\0');
+  const paths = [...listed, ...flagged.map((e) => e.slice(2))];
+  if (paths.some((p) => p.includes('�'))) throw new Error('a path in the worktree is not UTF-8, so git cannot name it here exactly');
+  const tags = new Map(flagged.map((e) => [e.slice(2), e[0]]));
+  return { head, ref, staged, rules, paths: Object.fromEntries([...new Set(paths)].sort().map((p) => [p, `${tags.get(p) ?? ''} ${pathState(resolve(worktree, p))}`])) };
 }
 
 // What differs between two snapshots, each item a line.
@@ -57,6 +75,7 @@ function differences(before: WorktreeSnapshot, after: WorktreeSnapshot): string[
   if (after.head !== before.head) found.push(`HEAD moved from ${before.head} to ${after.head}`);
   if (after.ref !== before.ref) found.push(`HEAD moved from ${before.ref} to ${after.ref}`);
   if (after.staged !== before.staged) found.push('the staged changes changed');
+  if (after.rules !== before.rules) found.push('the git config, info/exclude or info/attributes changed');
   for (const path of [...new Set([...Object.keys(before.paths), ...Object.keys(after.paths)])].sort()) {
     if (before.paths[path] !== after.paths[path]) found.push(`${path} changed`);
   }
@@ -69,7 +88,9 @@ export function verifyWriteAccess(worktree: string, writeAccess: WriteAccess, be
   if (writeAccess !== 'read-only') return;
   let after: WorktreeSnapshot;
   try { after = snapshotWorktree(worktree); } catch (e) {
-    throw new FlowAccessError(`read-only step: the worktree ${worktree} cannot be read, so it counts as changed: ${(e as Error).message.split('\n')[0]}`);
+    // git's reason is on its stderr; Node's message starts with the command line.
+    const reason = String((e as { stderr?: unknown }).stderr ?? '').split('\n').find((l) => l.trim()) ?? (e as Error).message.split('\n')[0];
+    throw new FlowAccessError(`read-only step: the worktree ${worktree} cannot be read, so it counts as changed: ${reason}`);
   }
   const found = differences(before, after);
   if (found.length) throw new FlowAccessError(`read-only step changed the worktree ${worktree}: ${found.join('; ')}`);

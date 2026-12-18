@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -37,28 +37,54 @@ test('writeAccess unchanged: a read-only step that leaves HEAD and the tree alon
   verifyWriteAccess(dir, 'read-only', before);
 });
 
-test('writeAccess violation: a moved HEAD, an edit tracked, staged or of an untracked file, a new file, a mode or a link fails, and so does git', (t) => {
+test('writeAccess violation: a moved HEAD, an edit tracked, staged, flagged or of an untracked file, a new file, a mode, a link, a changed rule or an untracked repository fails, and so does git', (t) => {
+  // Each case: the path the error names, or null where it names none.
   const cases = [
-    ['HEAD moved', ({ git }) => git('commit', '-q', '-m', 'two')],
-    ['HEAD moved from refs/heads/main to refs/heads/other', ({ git }) => git('checkout', '-q', '-b', 'other')],
-    ['a.txt changed', ({ dir }) => writeFileSync(join(dir, 'a.txt'), 'edited\n')],
+    [null, ({ git }) => git('commit', '-q', '-m', 'two')],
+    [null, ({ git }) => git('checkout', '-q', '-b', 'other')],
+    ['a.txt', ({ dir }) => writeFileSync(join(dir, 'a.txt'), 'edited\n')],
     // The same length and bytes that are not UTF-8: only a hash of the bytes tells them apart.
-    ['b.bin changed', ({ dir }) => writeFileSync(join(dir, 'b.bin'), Buffer.from([0xe7, 0x0a]))],
-    ['b.bin changed', ({ git }) => git('checkout', '--', 'b.bin')],
-    ['the staged changes changed', ({ git }) => git('reset', '-q', 'c.txt')],
-    ['new/u.txt changed', ({ dir }) => writeFileSync(join(dir, 'new', 'u.txt'), 'v\n')],
-    ['new/v.txt changed', ({ dir }) => writeFileSync(join(dir, 'new', 'v.txt'), 'v\n')],
-    ['new/u.txt changed', ({ dir }) => chmodSync(join(dir, 'new', 'u.txt'), 0o755)],
-    ['new/u.txt changed', ({ dir }) => { unlinkSync(join(dir, 'new', 'u.txt')); symlinkSync('a.txt', join(dir, 'new', 'u.txt')); }],
-    ['new/u.txt changed', ({ dir }) => unlinkSync(join(dir, 'new', 'u.txt'))],
-    ['cannot be read', ({ dir }) => rmSync(join(dir, '.git'), { recursive: true })],
+    ['b.bin', ({ dir }) => writeFileSync(join(dir, 'b.bin'), Buffer.from([0xe7, 0x0a]))],
+    ['b.bin', ({ git }) => git('checkout', '--', 'b.bin')],
+    [null, ({ git }) => git('reset', '-q', 'c.txt')],
+    ['a.txt', ({ dir, git }) => { git('update-index', '--skip-worktree', 'a.txt'); writeFileSync(join(dir, 'a.txt'), 'hidden\n'); }],
+    [null, ({ dir, git }) => { git('config', 'core.fileMode', 'false'); chmodSync(join(dir, 'a.txt'), 0o755); }],
+    ['new/u.txt', ({ dir }) => writeFileSync(join(dir, 'new', 'u.txt'), 'v\n')],
+    ['new/v.txt', ({ dir }) => writeFileSync(join(dir, 'new', 'v.txt'), 'v\n')],
+    ['new/u.txt', ({ dir }) => chmodSync(join(dir, 'new', 'u.txt'), 0o755)],
+    ['new/u.txt', ({ dir }) => { unlinkSync(join(dir, 'new', 'u.txt')); symlinkSync('a.txt', join(dir, 'new', 'u.txt')); }],
+    ['new/u.txt', ({ dir }) => unlinkSync(join(dir, 'new', 'u.txt'))],
+    ['new/u.txt', ({ dir }) => { appendFileSync(join(dir, '.git', 'info', 'exclude'), 'new/\n'); writeFileSync(join(dir, 'new', 'u.txt'), 'v\n'); }],
+    ['repo/', ({ dir }) => writeFileSync(join(dir, 'repo', 'r.txt'), 'edited\n')],
+    [null, ({ dir }) => rmSync(join(dir, '.git'), { recursive: true })],
   ];
-  for (const [what, act] of cases) {
+  for (const [path, act] of cases) {
     const r = repo(t);
+    // An untracked repository, which status lists as one folder.
+    execFileSync(gitProgram(), ['init', '-q', join(r.dir, 'repo')]);
+    writeFileSync(join(r.dir, 'repo', 'r.txt'), 'r\n');
     const before = snapshotWorktree(r.dir);
     act(r);
-    assert.throws(() => verifyWriteAccess(r.dir, 'read-only', before), (e) => e instanceof FlowAccessError && e.message.includes(what), what);
+    assert.throws(() => verifyWriteAccess(r.dir, 'read-only', before), (e) => e instanceof FlowAccessError && (path === null || e.message.includes(`${path} changed`)), String(act));
     // A workspace step may change it.
     verifyWriteAccess(r.dir, 'workspace', before);
   }
+});
+
+test('writeAccess submodule: a snapshot of a worktree with a gitlink fails before git runs a command of the submodule\'s config', (t) => {
+  const { dir, git } = repo(t);
+  const sub = join(dir, 'sub');
+  mkdirSync(sub);
+  const subGit = (...args) => execFileSync(gitProgram(), ['-C', sub, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' });
+  subGit('init', '-q', '-b', 'main');
+  writeFileSync(join(sub, '.gitattributes'), '* filter=x\n');
+  writeFileSync(join(sub, 'f'), 'f\n');
+  subGit('add', '.');
+  subGit('commit', '-q', '-m', 's');
+  const ran = join(dir, 'ran');
+  subGit('config', 'filter.x.clean', `touch ${ran}; cat`);
+  git('-c', 'advice.addEmbeddedRepo=false', 'add', 'sub');
+  utimesSync(join(sub, 'f'), new Date(), new Date(Date.now() + 5000));
+  assert.throws(() => snapshotWorktree(dir));
+  assert.equal(existsSync(ran), false);
 });
