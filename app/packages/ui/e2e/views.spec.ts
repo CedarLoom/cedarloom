@@ -2988,7 +2988,7 @@ test('kaizen proposals: the tab lists each open proposal as text, and File asks 
   await expect(panel.getByRole('article')).toHaveCount(1);
 });
 
-test('kaizen proposals: Dismiss asks first and says it cannot be undone, shows a refusal, and drops the proposal once dismissed', async ({
+test('kaizen proposals: Dismiss asks why and says it cannot be undone, shows a refusal, and drops the proposal once dismissed', async ({
   page,
 }) => {
   const refused = {
@@ -3001,28 +3001,31 @@ test('kaizen proposals: Dismiss asks first and says it cannot be undone, shows a
   };
   let refuse = true;
   const { panel, sent } = await proposalsOn(page, {
-    'POST /api/proposals/dismiss': () => (refuse ? [502, refused] : [200, { id: '8c41e2a95b07', status: 'dismissed' }]),
+    'POST /api/proposals/dismiss': () =>
+      refuse ? [502, refused] : [200, { id: '8c41e2a95b07', status: 'dismissed', type: 'fixed' }],
   });
   const card = panel.getByRole('article', { name: 'Drop the CSV export that no screen links to' });
+  await expect(card).toContainText('Back after 5d0b7e31c4a9 was dismissed');
   await card.getByRole('button', { name: 'Dismiss' }).click();
   const dialog = page.getByRole('dialog', { name: 'Dismiss: Drop the CSV export that no screen links to' });
-  await expect(dialog).toContainText('a dismissal cannot be undone');
+  await expect(dialog).toContainText('A dismissal cannot be undone.');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
   expect(sent).toEqual([]);
   await card.getByRole('button', { name: 'Dismiss' }).click();
-  await dialog.getByRole('button', { name: 'Dismiss for good' }).click();
+  await dialog.getByRole('button', { name: 'Dismiss', exact: true }).click();
   await expect(dialog.getByRole('alert')).toContainText('proposal 8c41e2a95b07 is already filed');
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   refuse = false;
   await card.getByRole('button', { name: 'Dismiss' }).click();
-  await dialog.getByRole('button', { name: 'Dismiss for good' }).click();
-  await expect(dialog).toContainText('Dismissed. It is not proposed again.');
+  await dialog.getByRole('radio', { name: 'Already fixed: propose it again if it comes back' }).check();
+  await dialog.getByRole('button', { name: 'Dismiss', exact: true }).click();
+  await expect(dialog).toContainText('Dismissed. It is proposed again if it comes back.');
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(card).toBeHidden();
   expect(sent).toEqual([
-    ['/api/proposals/dismiss', { id: '8c41e2a95b07' }],
-    ['/api/proposals/dismiss', { id: '8c41e2a95b07' }],
+    ['/api/proposals/dismiss', { id: '8c41e2a95b07', type: 'wontfix' }],
+    ['/api/proposals/dismiss', { id: '8c41e2a95b07', type: 'fixed' }],
   ]);
 });
 

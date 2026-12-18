@@ -32,6 +32,7 @@ import {
   type FeatureSwitch,
   type FeatureSwitched,
   featureEffects,
+  type DismissType,
   type Finding,
   type Flow,
   flowWaits,
@@ -677,9 +678,12 @@ export const gateDecide = (exec: Exec, { repo, pr, head, decision }: GateDecisio
 export const proposalFile = (exec: Exec, id: ProposalId): Promise<Opened<ProposalFiled>> =>
   whole(exec, 'cedarloom', ['proposals', 'file', id, '--json'], ProposalFiled);
 
-/** Dismisses an open proposal with `cedarloom proposals dismiss`, which keeps it from being proposed again. */
-export const proposalDismiss = (exec: Exec, id: ProposalId): Promise<Opened<ProposalDismissed>> =>
-  whole(exec, 'cedarloom', ['proposals', 'dismiss', id, '--json'], ProposalDismissed);
+/**
+ * Dismisses an open proposal with `cedarloom proposals dismiss`: as wontfix it is not proposed again, as fixed or wrong a later
+ * proposal of the same problem opens again.
+ */
+export const proposalDismiss = (exec: Exec, id: ProposalId, type: DismissType): Promise<Opened<ProposalDismissed>> =>
+  whole(exec, 'cedarloom', ['proposals', 'dismiss', id, '--type', type, '--json'], ProposalDismissed);
 
 /** The mishap log by cause with the date and repository of each Seen line, from `cedarloom mishaps --json`. */
 export const mishapLog = (exec: Exec): Promise<Opened<MishapLog>> =>

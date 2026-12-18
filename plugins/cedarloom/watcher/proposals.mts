@@ -1,8 +1,9 @@
 // Local proposals store in the watcher's state folder (proposals.jsonl): list open, filed or dismissed proposals, file an open
-// proposal as an issue through its repository's configured issue provider, or dismiss one so its fingerprint stays suppressed.
+// proposal as an issue through its repository's configured issue provider, or dismiss one. A dismissal as wontfix (the default) keeps
+// its fingerprint suppressed; one as fixed or wrong lets the next proposal of that fingerprint open again, as a recurrence of it.
 // Usage: node watcher/proposals.mts list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json]
 //        node watcher/proposals.mts file <id> [--json]
-//        node watcher/proposals.mts dismiss <id> [--reason <text>] [--json]
+//        node watcher/proposals.mts dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json]
 // Exit 0 ok, 1 refused or failed, 2 bad input.
 import { createHash } from 'node:crypto';
 import { closeSync, constants, fstatSync, mkdirSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -11,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { resolveConfig } from '../core/config.mts';
 import { help } from '../core/help.mts';
+import { DISMISS_TYPES, type DismissType } from '../core/journal.mts';
 import { withLock } from '../core/lock.mts';
 import { hosted, REPO_NAME, standalone, type Hosted } from '../core/registry.mts';
 import { stateFolder } from '../core/state.mts';
@@ -47,6 +49,8 @@ export type ProposalCreatedEvent = {
   evidence: string;
   removal: boolean;
   body: string;
+  // The id of the proposal of the same fingerprint dismissed as fixed or wrong, which this one recurs after.
+  recurrenceOf?: string;
   at: string;
 };
 
@@ -54,6 +58,8 @@ export type ProposalDismissedEvent = {
   event: 'proposal.dismissed';
   id: string;
   fingerprint: string;
+  // wontfix where absent.
+  type?: DismissType;
   reason?: string;
   at: string;
 };
@@ -110,7 +116,9 @@ export type Proposal = {
   createdAt: string;
   updatedAt: string;
   dismissedAt?: string;
+  dismissType?: DismissType;
   dismissReason?: string;
+  recurrenceOf?: string;
   filedAt?: string;
   issue?: number | null;
   url?: string;
@@ -242,13 +250,14 @@ export function readProposalEvents(file: string = proposalsFile()): ProposalEven
         typeof parsed['evidence'] !== 'string' ||
         typeof parsed['removal'] !== 'boolean' ||
         typeof parsed['body'] !== 'string' ||
-        !validIssues
+        !validIssues ||
+        (parsed['recurrenceOf'] !== undefined && (typeof parsed['recurrenceOf'] !== 'string' || !PROPOSAL_ID.test(parsed['recurrenceOf'])))
       ) {
         throw new Error(`${file}:${i + 1}: invalid proposal.created event`);
       }
       events.push(parsed as ProposalCreatedEvent);
     } else if (kind === 'proposal.dismissed') {
-      if (parsed['reason'] !== undefined && typeof parsed['reason'] !== 'string') {
+      if ((parsed['reason'] !== undefined && typeof parsed['reason'] !== 'string') || (parsed['type'] !== undefined && !(DISMISS_TYPES as readonly unknown[]).includes(parsed['type']))) {
         throw new Error(`${file}:${i + 1}: invalid proposal.dismissed event`);
       }
       events.push(parsed as ProposalDismissedEvent);
@@ -289,13 +298,23 @@ export function readProposalEvents(file: string = proposalsFile()): ProposalEven
   return events;
 }
 
-// Folds proposal events into current proposals and suppressed fingerprints (open, dismissed, or filed).
+// Whether a dismissal lets the fingerprint's next proposal open again.
+const returns = (type: DismissType | undefined) => type === 'fixed' || type === 'wrong';
+// The id of a proposal that recurs after the dismissed proposal dismissed: a fingerprint's first proposal takes its fingerprint's prefix.
+const recurrenceIdOf = (fingerprint: string, dismissed: string) => createHash('sha256').update(`${fingerprint}\0${dismissed}`).digest('hex').slice(0, 12);
+
+// Folds proposal events into current proposals, suppressed fingerprints (open, filed, or dismissed as wontfix) and recurring ones: each
+// fingerprint dismissed as fixed or wrong, by the dismissed proposal's id. A proposal.created of a fingerprint already known opens only
+// as a recurrence of such a dismissal (its recurrenceOf names the dismissed id), and then takes the fingerprint's place.
 export function foldProposalEvents(events: ProposalEvent[]) {
   const byFingerprint = new Map<string, Proposal>();
-  const dismissedOnly = new Set<string>();
+  const dismissedOnly = new Map<string, { id: string; type: DismissType | undefined }>();
   for (const e of events) {
     if (e.event === 'proposal.created') {
-      if (byFingerprint.has(e.fingerprint) || dismissedOnly.has(e.fingerprint)) continue;
+      const before = byFingerprint.get(e.fingerprint) ?? dismissedOnly.get(e.fingerprint);
+      const dismissed = before && ('status' in before ? before.status === 'dismissed' && returns(before.dismissType) : returns(before.type));
+      if (before && !(dismissed && e.recurrenceOf === before.id)) continue;
+      dismissedOnly.delete(e.fingerprint);
       byFingerprint.set(e.fingerprint, {
         id: e.id,
         fingerprint: e.fingerprint,
@@ -309,6 +328,7 @@ export function foldProposalEvents(events: ProposalEvent[]) {
         evidence: e.evidence,
         removal: e.removal,
         body: e.body,
+        ...(e.recurrenceOf !== undefined ? { recurrenceOf: e.recurrenceOf } : {}),
         status: 'open',
         createdAt: e.at,
         updatedAt: e.at,
@@ -319,9 +339,10 @@ export function foldProposalEvents(events: ProposalEvent[]) {
         existing.status = 'dismissed';
         existing.dismissedAt = e.at;
         existing.updatedAt = e.at;
+        if (e.type !== undefined) existing.dismissType = e.type;
         if (e.reason !== undefined) existing.dismissReason = e.reason;
       } else {
-        dismissedOnly.add(e.fingerprint);
+        dismissedOnly.set(e.fingerprint, { id: e.id, type: e.type });
       }
     } else if (e.event === 'proposal.undismissed') {
       dismissedOnly.delete(e.fingerprint);
@@ -329,6 +350,7 @@ export function foldProposalEvents(events: ProposalEvent[]) {
       if (existing && existing.status === 'dismissed') {
         existing.status = 'open';
         delete existing.dismissedAt;
+        delete existing.dismissType;
         delete existing.dismissReason;
         existing.updatedAt = e.at;
       }
@@ -351,13 +373,18 @@ export function foldProposalEvents(events: ProposalEvent[]) {
     }
   }
   const suppressed = new Map<string, string>();
-  for (const fp of dismissedOnly) suppressed.set(fp, 'suppressed (dismissed)');
+  const recurring = new Map<string, string>();
+  for (const [fp, d] of dismissedOnly) {
+    if (returns(d.type)) recurring.set(fp, d.id);
+    else suppressed.set(fp, 'suppressed (dismissed)');
+  }
   for (const p of byFingerprint.values()) {
-    if (p.status === 'dismissed') suppressed.set(p.fingerprint, 'suppressed (dismissed)');
+    if (p.status === 'dismissed' && returns(p.dismissType)) recurring.set(p.fingerprint, p.id);
+    else if (p.status === 'dismissed') suppressed.set(p.fingerprint, 'suppressed (dismissed)');
     else if (p.status === 'filed') suppressed.set(p.fingerprint, p.issue !== null && p.issue !== undefined ? `already filed as #${p.issue}` : 'already filed');
     else suppressed.set(p.fingerprint, 'already proposed');
   }
-  return { proposals: [...byFingerprint.values()], suppressed };
+  return { proposals: [...byFingerprint.values()], suppressed, recurring };
 }
 
 export const foldProposals = (events: ProposalEvent[]): Proposal[] => foldProposalEvents(events).proposals;
@@ -383,19 +410,21 @@ export function recordProposals({
   const at = now.toISOString();
 
   const plan = () => {
-    const { suppressed } = foldProposalEvents(readProposalEvents(file));
-    const added: { id: string; fingerprint: string; title: string }[] = [];
+    const { suppressed, recurring } = foldProposalEvents(readProposalEvents(file));
+    const added: { id: string; fingerprint: string; title: string; recurrenceOf?: string }[] = [];
     const skipped: { id: string; fingerprint: string; title: string; why: string }[] = [];
     const toAppend: ProposalCreatedEvent[] = [];
     for (const item of checked) {
       const fingerprint = fingerprintOf(origin, repo, item.key);
-      const id = proposalIdOf(fingerprint);
+      const recurrenceOf = recurring.get(fingerprint);
+      const id = recurrenceOf === undefined ? proposalIdOf(fingerprint) : recurrenceIdOf(fingerprint, recurrenceOf);
       const why = suppressed.get(fingerprint);
       if (why) {
         skipped.push({ id, fingerprint, title: item.title, why });
         continue;
       }
       suppressed.set(fingerprint, 'already proposed');
+      recurring.delete(fingerprint);
       toAppend.push({
         event: 'proposal.created',
         id,
@@ -410,9 +439,10 @@ export function recordProposals({
         evidence: item.evidence,
         removal: item.removal,
         body: item.body,
+        ...(recurrenceOf !== undefined ? { recurrenceOf } : {}),
         at,
       });
-      added.push({ id, fingerprint, title: item.title });
+      added.push({ id, fingerprint, title: item.title, ...(recurrenceOf !== undefined ? { recurrenceOf } : {}) });
     }
     if (!dryRun) appendEvents(file, toAppend);
     return { ...(dryRun ? { dryRun: true as const } : {}), file, added, skipped };
@@ -441,14 +471,16 @@ export function listProposals({
     (origin === undefined || p.origin === origin));
 }
 
-// Dismisses an open proposal so its fingerprint stays suppressed across future runs.
+// Dismisses an open proposal: as wontfix its fingerprint stays suppressed across future runs, as fixed or wrong its next proposal opens again.
 export function dismissProposal({
   id,
+  type = 'wontfix',
   reason,
   now = new Date(),
   file = proposalsFile(),
 }: {
   id: string;
+  type?: DismissType;
   reason?: string;
   now?: Date;
   file?: string;
@@ -465,8 +497,8 @@ export function dismissProposal({
     if (p.status === 'dismissed') throw new ProposalRefused(`proposal ${id} is already dismissed`);
     if (p.status === 'filed') throw new ProposalRefused(`proposal ${id} is already filed${p.url ? `: ${p.url}` : ''}`);
     const at = now.toISOString();
-    appendEvents(file, [{ event: 'proposal.dismissed', id: p.id, fingerprint: p.fingerprint, ...(cleanedReason !== undefined ? { reason: cleanedReason } : {}), at }]);
-    return { id: p.id, fingerprint: p.fingerprint, status: 'dismissed' as const, ...(cleanedReason !== undefined ? { reason: cleanedReason } : {}), at };
+    appendEvents(file, [{ event: 'proposal.dismissed', id: p.id, fingerprint: p.fingerprint, type, ...(cleanedReason !== undefined ? { reason: cleanedReason } : {}), at }]);
+    return { id: p.id, fingerprint: p.fingerprint, status: 'dismissed' as const, type, ...(cleanedReason !== undefined ? { reason: cleanedReason } : {}), at };
   }, LOCK_WAIT_MS);
 }
 
@@ -521,7 +553,7 @@ export function fileProposal({
 // Issue text reaches the terminal: JSON escapes C0 controls, this DEL, C1 controls and bidirectional marks.
 
 function runCli(argv: string[], print: (s: string) => void): number {
-  const usage = 'usage: node watcher/proposals.mts list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json] | file <id> [--json] | dismiss <id> [--reason <text>] [--json]';
+  const usage = 'usage: node watcher/proposals.mts list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json] | file <id> [--json] | dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json]';
   let parsed;
   try {
     parsed = parseArgs({
@@ -533,6 +565,7 @@ function runCli(argv: string[], print: (s: string) => void): number {
         repo: { type: 'string' },
         origin: { type: 'string' },
         reason: { type: 'string' },
+        type: { type: 'string' },
         json: { type: 'boolean' },
       },
     });
@@ -543,7 +576,7 @@ function runCli(argv: string[], print: (s: string) => void): number {
   const [command, ...rest] = positionals;
   const json = values.json === true;
 
-  if (command === 'list' && rest.length === 0 && values.reason === undefined) {
+  if (command === 'list' && rest.length === 0 && values.reason === undefined && values.type === undefined) {
     const status = values.status ?? 'open';
     if (status !== 'all' && !(STATUSES as readonly string[]).includes(status)) {
       throw new ProposalBadInput(`--status must be one of ${STATUSES.join(', ')}, all`);
@@ -568,13 +601,13 @@ function runCli(argv: string[], print: (s: string) => void): number {
       return 0;
     }
     for (const p of proposals) {
-      const ref = p.status === 'filed' && p.issue ? ` (#${p.issue})` : '';
+      const ref = `${p.status === 'filed' && p.issue ? ` (#${p.issue})` : ''}${p.recurrenceOf ? ` (recurs after ${p.recurrenceOf})` : ''}`;
       print(`${p.id}  ${p.status}  ${p.origin}  ${escaped(p.repo)}  ${escaped(p.title)}${ref}`);
     }
     return 0;
   }
 
-  if (command === 'file' && rest.length === 1 && values.status === undefined && values.repo === undefined && values.origin === undefined && values.reason === undefined) {
+  if (command === 'file' && rest.length === 1 && values.status === undefined && values.repo === undefined && values.origin === undefined && values.reason === undefined && values.type === undefined) {
     const result = fileProposal({ id: rest[0] ?? '' });
     if (json) print(printableJson(result, 2));
     else print(`${result.id} filed: ${result.issue !== null ? `${result.repo}#${result.issue} ` : ''}${escaped(result.url)}`);
@@ -582,9 +615,10 @@ function runCli(argv: string[], print: (s: string) => void): number {
   }
 
   if (command === 'dismiss' && rest.length === 1 && values.status === undefined && values.repo === undefined && values.origin === undefined) {
-    const result = dismissProposal({ id: rest[0] ?? '', ...(values.reason !== undefined ? { reason: values.reason } : {}) });
+    if (values.type !== undefined && !(DISMISS_TYPES as readonly string[]).includes(values.type)) throw new ProposalBadInput(`--type must be one of ${DISMISS_TYPES.join(', ')}`);
+    const result = dismissProposal({ id: rest[0] ?? '', ...(values.type !== undefined ? { type: values.type as DismissType } : {}), ...(values.reason !== undefined ? { reason: values.reason } : {}) });
     if (json) print(printableJson(result, 2));
-    else print(`${result.id} dismissed`);
+    else print(`${result.id} dismissed as ${result.type}`);
     return 0;
   }
 

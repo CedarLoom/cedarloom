@@ -628,6 +628,7 @@ Validates a backlog proposals file and records `proposal.created` events (`origi
 Lists local proposals stored in `$XDG_STATE_HOME/cedarloom/watcher/proposals.jsonl` (open proposals by default).
 
 - Filter by `--status`, `--repo` or `--origin` (`backlog`, `kaizen`, `maintain`).
+- A proposal that recurs after one dismissed as `fixed` or `wrong` names that proposal's id in `recurrenceOf`.
 - `--json` prints `{"proposals": [...]}`.
 
 ### `cedarloom proposals file <id> [--json]`
@@ -636,10 +637,13 @@ Files an open local proposal as an issue through its repository's configured iss
 
 - Refuses unknown, dismissed or already filed proposals and exits 1.
 
-### `cedarloom proposals dismiss <id> [--reason <text>] [--json]`
+### `cedarloom proposals dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json]`
 
-Dismisses an open local proposal and appends a `proposal.dismissed` event to `proposals.jsonl` so its fingerprint stays suppressed across future `backlog propose` runs.
+Dismisses an open local proposal and appends a `proposal.dismissed` event with its `type` to `proposals.jsonl`.
 
+- `--type wontfix`, the default, keeps its fingerprint suppressed across future `backlog propose`, kaizen and maintain runs. A dismissal written without a type counts as `wontfix`.
+- `--type fixed` (the problem was fixed) or `--type wrong` (its analysis was wrong) lets the next proposal of the same fingerprint open again, with an id of its own and `recurrenceOf` naming the dismissed proposal's id.
+- `--json` prints `{"id", "status": "dismissed", "type", ...}`.
 - Refuses unknown, filed or already dismissed proposals and exits 1.
 
 ### `cedarloom flow list [--json]`
