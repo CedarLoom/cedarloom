@@ -272,10 +272,16 @@ const DialogBody = ({
 };
 
 /**
- * An action as a toolbar button whose confirmation, input and answer open in a dialog, so the toolbar keeps its height; it
- * runs only after the owner confirms it.
+ * An action as a toolbar or card button, labeled with its name or `label`, whose confirmation, input and answer open in a
+ * dialog, so the toolbar or card keeps its height; it runs only after the owner confirms it.
  */
-export const ExtensionDialogAction = ({ client, id, refresh, action }: Omit<ActionProps, 'row'>): ReactNode => {
+export const ExtensionDialogAction = ({
+  client,
+  id,
+  refresh,
+  action,
+  label,
+}: Omit<ActionProps, 'row'> & { label?: string }): ReactNode => {
   const [open, setOpen] = useState(false);
   // While the action runs the dialog stays open, so its answer shows and it cannot be sent again before that.
   const [busy, setBusy] = useState(false);
@@ -285,7 +291,7 @@ export const ExtensionDialogAction = ({ client, id, refresh, action }: Omit<Acti
   return (
     <>
       <Button variant="default" size="xs" title={action.description} onClick={() => setOpen(true)}>
-        {action.name}
+        {label ?? action.name}
       </Button>
       <Modal
         opened={open}

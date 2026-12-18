@@ -5,8 +5,10 @@
  * @public a catalog lists every id, whether its package reads the list or not.
  */
 export const MESSAGE_IDS = [
+  'ui.accounts.group',
+  'ui.accounts.lines',
   'ui.accounts.none',
-  'ui.accounts.provider',
+  'ui.accounts.source',
   'ui.accounts.state',
   'ui.accounts.unknown',
   'ui.again',
@@ -186,6 +188,7 @@ export const MESSAGE_IDS = [
   'ui.extension.dialog',
   'ui.extension.empty',
   'ui.extension.from',
+  'ui.extension.no-action',
   'ui.extension.no-settings',
   'ui.extension.row-action',
   'ui.extension.run',
@@ -664,6 +667,8 @@ export const MESSAGE_IDS = [
   'ui.usage.section',
   'ui.usage.series',
   'ui.usage.since',
+  'ui.usage.stop',
+  'ui.usage.stop-tip',
   'ui.usage.tag',
   'ui.usage.tile',
   'ui.usage.title',
@@ -679,8 +684,10 @@ export const MESSAGE_IDS = [
  * @public a catalog lists every id's arguments, whether its package reads the map or not.
  */
 export interface MessagePlaceholders {
+  'ui.accounts.group': 'count' | 'name';
+  'ui.accounts.lines': 'from';
   'ui.accounts.none': never;
-  'ui.accounts.provider': 'provider';
+  'ui.accounts.source': 'reader';
   'ui.accounts.state': 'state';
   'ui.accounts.unknown': 'why';
   'ui.again': never;
@@ -860,6 +867,7 @@ export interface MessagePlaceholders {
   'ui.extension.dialog': 'action' | 'id';
   'ui.extension.empty': never;
   'ui.extension.from': 'id';
+  'ui.extension.no-action': 'action';
   'ui.extension.no-settings': never;
   'ui.extension.row-action': 'action' | 'row';
   'ui.extension.run': never;
@@ -1338,6 +1346,8 @@ export interface MessagePlaceholders {
   'ui.usage.section': 'section';
   'ui.usage.series': 'account' | 'agent';
   'ui.usage.since': never;
+  'ui.usage.stop': 'line';
+  'ui.usage.stop-tip': 'line';
   'ui.usage.tag': 'tag';
   'ui.usage.tile': 'tile';
   'ui.usage.title': never;

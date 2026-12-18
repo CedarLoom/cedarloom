@@ -196,6 +196,35 @@ export const VIEW_DATA = {
     .refine(({ labels, series }) => series.every(({ values }) => values.length === labels.length), {
       path: ['series'],
     }),
+  // A card per item: its figures, its items, linked where they name a URL, and its buttons, each opening a link, copying a
+  // value or running an action of the view by its name. Links are https only: the app opens nothing else from an extension.
+  cards: z.strictObject({
+    cards: z.array(
+      z.strictObject({
+        title: z.string(),
+        detail: z.string().optional(),
+        stats: z.array(z.strictObject({ label: z.string(), value: z.union([z.string(), z.number()]) })).optional(),
+        items: z
+          .array(
+            z.strictObject({
+              label: z.string(),
+              detail: z.string().optional(),
+              url: z.url({ protocol: /^https$/ }).optional(),
+            }),
+          )
+          .optional(),
+        buttons: z
+          .array(
+            z.union([
+              z.strictObject({ label: z.string(), url: z.url({ protocol: /^https$/ }) }),
+              z.strictObject({ label: z.string(), copy: z.string() }),
+              z.strictObject({ label: z.string(), action: ExtensionName }),
+            ]),
+          )
+          .optional(),
+      }),
+    ),
+  }),
 } as const;
 
 /** A view's data, checked against its kind. */
@@ -204,6 +233,7 @@ export const ExtensionViewData = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('list'), data: VIEW_DATA.list }),
   z.strictObject({ kind: z.literal('stat'), data: VIEW_DATA.stat }),
   z.strictObject({ kind: z.literal('chart'), data: VIEW_DATA.chart }),
+  z.strictObject({ kind: z.literal('cards'), data: VIEW_DATA.cards }),
 ]);
 export type ExtensionViewData = z.infer<typeof ExtensionViewData>;
 
