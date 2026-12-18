@@ -122,8 +122,6 @@ jobs:
           node-version: 26.13.0
           package-manager-cache: false
       # release-please finds the last release by the tag v<x.y.z>, which the Release creates on the merge commit.
-      # The Release carries the packed brand files (brand/README.md#package) from its creation: a published Release is
-      # immutable and takes no upload. With a file, gh creates a draft, uploads and publishes; a rerun finishes a draft.
       - if: ${{ steps.pr.outputs.number != '' }}
         name: Tag and create the GitHub Release
         env:
@@ -131,14 +129,8 @@ jobs:
         run: |
           # The notes: the first section of CHANGELOG.md, and only when its heading names this version.
           notes=$(awk -v v="$VERSION" '/^## /{if (f || !index($0, "[" v "]")) exit; f=1; next} f' CHANGELOG.md)
-          file=$(npm pack ./brand --ignore-scripts --pack-destination "$RUNNER_TEMP")
-          [ "$file" = "cedarloom-design-tokens-$VERSION.tgz" ] || { echo "::error::packed $file, expected cedarloom-design-tokens-$VERSION.tgz"; exit 1; }
-          if ! draft=$(gh release view "v$VERSION" --repo "$REPO" --json isDraft --jq .isDraft 2>/dev/null); then
-            gh release create "v$VERSION" "$RUNNER_TEMP/$file" --repo "$REPO" --target "$SHA" --notes "$notes" --latest
-          elif [ "$draft" = true ]; then
-            gh release upload "v$VERSION" "$RUNNER_TEMP/$file" --repo "$REPO" --clobber
-            gh release edit "v$VERSION" --repo "$REPO" --draft=false --latest
-          fi
+          gh release view "v$VERSION" --repo "$REPO" >/dev/null 2>&1 ||
+            gh release create "v$VERSION" --repo "$REPO" --target "$SHA" --notes "$notes" --latest
       # stable only moves forward: each release tag descends from the one before, so this fast-forwards, and a rerun finds it in place.
       - if: ${{ steps.pr.outputs.number != '' }}
         name: Move stable to the release tag
