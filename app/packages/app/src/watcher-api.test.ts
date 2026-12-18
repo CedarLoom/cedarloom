@@ -857,8 +857,8 @@ const TASKS = [
   taskOf(5, null, null),
 ];
 
-describe('the payload of the cost and flow routes', () => {
-  it('Cost answers only the tasks that ended in its window and distinct repositories, and Flow distinct repositories', async () => {
+describe('the payload of the cost and api metrics routes', () => {
+  it('Cost answers only the tasks that ended in its window and distinct repositories, and Metrics distinct repositories', async () => {
     const { send } = await served({
       'cedarloom measures --json --since 7d --by day': JSON.stringify(PERIODS),
       'cedarloom measures --json --since 7d --rows': JSON.stringify(ROWS),
@@ -872,12 +872,12 @@ describe('the payload of the cost and flow routes', () => {
       [2, 3],
       ['acme/site', 'acme/app'],
     ]);
-    const [, flow] = await send('GET', '/api/flow?since=7d');
-    expect(flow.repos).toEqual(['acme/site', 'acme/app']);
+    const [metricsStatus, flow] = await send('GET', '/api/metrics?since=7d');
+    expect([metricsStatus, flow.repos]).toEqual([200, ['acme/site', 'acme/app']]);
   });
 });
 
-describe('the scope of the cost and flow routes', () => {
+describe('the scope of the cost and api metrics routes', () => {
   it('passes one repository or several owners as flags, and runs nothing for a name a command could take for a flag', async () => {
     const { send, ran } = await served({
       'cedarloom measures --json --since 7d --by day --repo acme/site': '[]',
@@ -888,7 +888,7 @@ describe('the scope of the cost and flow routes', () => {
     const empty = { periods: [], rows: [], tasks: [], repos: [] };
     expect(await send('GET', '/api/cost?since=7d&by=day&repo=acme/site')).toEqual([200, empty]);
     expect(await send('GET', '/api/cost?since=7d&by=day&owner=acme&owner=beta')).toEqual([200, empty]);
-    expect(await send('GET', '/api/flow?since=7d&repo=--help/x')).toEqual([
+    expect(await send('GET', '/api/metrics?since=7d&repo=--help/x')).toEqual([
       400,
       { code: 'api.bad-fields', params: { issues: ['repo'] } },
     ]);
@@ -899,15 +899,15 @@ describe('the scope of the cost and flow routes', () => {
   });
 });
 
-describe('the flow route', () => {
+describe('the api metrics route', () => {
   it('passes a window of the flow to cedarloom as --since, and runs nothing for another', async () => {
     const { send, ran } = await served({});
-    expect(await send('GET', '/api/flow?since=1y')).toEqual([
+    expect(await send('GET', '/api/metrics?since=1y')).toEqual([
       400,
       { code: 'api.bad-fields', params: { issues: ['since'] } },
     ]);
     expect(ran).toEqual([]);
-    expect(await send('GET', '/api/flow?since=30d')).toEqual([
+    expect(await send('GET', '/api/metrics?since=30d')).toEqual([
       503,
       { code: 'command.missing', params: { command: 'cedarloom' } },
     ]);

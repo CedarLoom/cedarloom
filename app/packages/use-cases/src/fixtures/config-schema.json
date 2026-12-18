@@ -6164,6 +6164,36 @@
       "description": "The container engine whose failure holds the watcher's starts.",
       "x-scopes": ["user"]
     },
+    "app": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": { "^//": {} },
+      "properties": {
+        "stalePollMinutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "default": 10,
+          "description": "The minutes after which Home marks the watcher's last poll red."
+        },
+        "failedTaskHours": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "default": 24,
+          "description": "The hours within which Home marks a task that gave up red."
+        },
+        "usageNearPoints": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "default": 5,
+          "description": "The points below its usage line within which Home marks an account amber."
+        }
+      },
+      "description": "The thresholds of the app's Home.",
+      "x-scopes": ["user"]
+    },
     "priority": {
       "$ref": "#/$defs/project/properties/priority",
       "x-scopes": ["project"]
