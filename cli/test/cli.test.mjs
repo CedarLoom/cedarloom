@@ -668,16 +668,34 @@ test('cli: config compare finds an OpenCode install by its plugins entry, turned
 });
 
 test('cli: config compare names a user grade row as the fix of a default role, and a user reviewer list by its candidates', () => {
-  const { home, cli } = setup(JSON.stringify({ grades: { claude: { frontier: { model: 'fable', effort: 'high' } } }, models: { review: [[{ agent: 'claude', model: 'sonnet', effort: 'high' }]] } }));
+  const { home, cli } = setup(JSON.stringify({ grades: { claude: { standard: { model: 'fable', effort: 'high' } } }, models: { review: [[{ agent: 'claude', model: 'sonnet', effort: 'high' }]] } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
   const out = cli.env({ ...released(home, 'v9.9.0'), PATH: bin })('config', 'compare');
   assert.equal(out.status, 0, out.stderr);
   const row = (key) => JSON.parse(out.stdout).rows.find((r) => r.agent === 'claude-code' && r.key === key);
-  assert.deepEqual(row('models.build'), { agent: 'claude-code', key: 'models.build', suggested: 'opus high', actual: 'fable high', state: 'differs', fix: 'cedarloom config set grades.claude.frontier null', set: { scope: 'user', key: 'grades.claude.frontier', value: null } });
+  assert.deepEqual(row('models.build'), { agent: 'claude-code', key: 'models.build', suggested: 'sonnet medium', actual: 'fable high', state: 'differs', fix: 'cedarloom config set grades.claude.standard null', set: { scope: 'user', key: 'grades.claude.standard', value: null } });
   assert.equal(row('models.review').actual, 'claude sonnet high');
   assert.equal(row('models.review').fix, 'cedarloom config set models.review null');
   assert.deepEqual(row('models.review').set, { scope: 'user', key: 'models.review', value: null });
+});
+
+test('cli: config show and config compare name each level a per-level model map sets', () => {
+  const { home, cli } = setup(JSON.stringify({ models: { build: { routine: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] }, review: { routine: [{ command: 'my-review' }] } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const shown = cli.env({ PATH: bin })('config', 'show');
+  assert.equal(shown.status, 0, shown.stderr);
+  const lines = shown.stdout.split('\n');
+  assert.ok(lines.includes('build.routine: claude sonnet medium (user)'), shown.stdout);
+  assert.ok(lines.some((l) => l.startsWith('review.routine: ') && l.includes('my-review')), shown.stdout);
+  assert.match(shown.stdout, /^set outside the defaults: .*\bmodels \(user\)/m);
+  const compared = cli.env({ ...released(home, 'v9.9.0'), PATH: bin })('config', 'compare');
+  assert.equal(compared.status, 0, compared.stderr);
+  assert.deepEqual(JSON.parse(compared.stdout).rows.find((r) => r.agent === 'claude-code' && r.key === 'models.build.routine'), {
+    agent: 'claude-code', key: 'models.build.routine', suggested: 'opus high', actual: 'sonnet medium', state: 'differs',
+    fix: 'cedarloom config set models.build null', set: { scope: 'user', key: 'models.build', value: null },
+  });
 });
 
 test('cli: config compare formats Antigravity grade lists and reports drift when a grade row is changed', () => {
@@ -689,7 +707,7 @@ test('cli: config compare formats Antigravity grade lists and reports drift when
   const out = cli.env({ ...released(home, 'v9.9.0'), PATH: bin })('config', 'compare');
   assert.equal(out.status, 0, out.stderr);
   const row = (key) => JSON.parse(out.stdout).rows.find((r) => r.agent === 'antigravity' && r.key === key);
-  assert.deepEqual(row('models.build'), { agent: 'antigravity', key: 'models.build', suggested: 'gemini-4-neon-high, claude-opus-5-5-high', actual: 'gemini-4-neon-high', state: 'differs', fix: 'cedarloom config set grades.antigravity.frontier null', set: { scope: 'user', key: 'grades.antigravity.frontier', value: null } });
+  assert.deepEqual(row('models.build'), { agent: 'antigravity', key: 'models.build', suggested: 'gemini-4-hydrogen-high, claude-sonnet-5-5-high', actual: 'gemini-4-hydrogen-high, claude-sonnet-5-5-high', state: 'match' });
   assert.deepEqual(row('models.light'), { agent: 'antigravity', key: 'models.light', suggested: 'gemini-4-hydrogen-high, claude-sonnet-5-5-high', actual: 'gemini-4-hydrogen-high, claude-sonnet-5-5-high', state: 'match' });
   assert.equal(row('models.review').suggested, 'frontier gemini-4-neon-high, claude-opus-5-5-high');
   assert.equal(row('models.review').actual, 'frontier gemini-4-neon-high');
@@ -700,7 +718,7 @@ test('cli: config compare formats Antigravity grade lists and reports drift when
 test('cli: config compare structured set covers CedarLoom rows and omits matching, verifier, and vendor rows', () => {
   const { home, cli } = setup(JSON.stringify({
     features: { guard: false },
-    grades: { claude: { frontier: { model: 'fable', effort: 'high' } } },
+    grades: { claude: { standard: { model: 'fable', effort: 'high' } } },
     models: { light: [{ agent: 'claude', model: 'haiku', effort: 'medium' }], review: [[{ agent: 'claude', model: 'sonnet', effort: 'high' }]] },
   }));
   const bin = join(home, 'bin');
@@ -711,7 +729,7 @@ test('cli: config compare structured set covers CedarLoom rows and omits matchin
   const row = (key) => rows.find((r) => r.agent === 'claude-code' && r.key === key);
   assert.deepEqual(row('features.guard').set, { scope: 'user', key: 'features.guard', value: true });
   assert.equal(row('features.guard').fix, 'cedarloom config set features.guard true');
-  assert.deepEqual(row('models.build').set, { scope: 'user', key: 'grades.claude.frontier', value: null });
+  assert.deepEqual(row('models.build').set, { scope: 'user', key: 'grades.claude.standard', value: null });
   assert.deepEqual(row('models.light').set, { scope: 'user', key: 'models.light', value: null });
   assert.deepEqual(row('models.review').set, { scope: 'user', key: 'models.review', value: null });
   // Matching, verifier, and vendor rows omit `set`.

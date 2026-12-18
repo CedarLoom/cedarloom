@@ -1,4 +1,4 @@
-// The owner's marks on the entries that ask for them (docs/decisions/0019-attention-states.md), without I/O: attention.json in the
+// The owner's marks on the entries that ask for them (docs/decisions/0020-attention-states.md), without I/O: attention.json in the
 // watcher's state folder lists each marked entry's id, its state and when it was set. A reader applies a mark while the entry's latest
 // event is no newer than it.
 

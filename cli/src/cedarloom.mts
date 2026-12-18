@@ -103,6 +103,22 @@ function write(c: Command | Command[], planned?: Buffer | null, quiet = false) {
   wake(quiet ? () => undefined : console.log);
 }
 
+// The entries over the user config's trigger name that the loader would refuse once its definition goes: each repository's local
+// section in the user config, and the project config of the folder here. Other clones' project configs cannot be seen from here.
+function triggerOverrides(name: string): string[] {
+  const sets = (doc: unknown) => {
+    const triggers = isObject(doc) && isObject(doc['flow']) ? doc['flow']['triggers'] : undefined;
+    return isObject(triggers) && Object.hasOwn(triggers, name);
+  };
+  const user = readJson(userFile());
+  const repos = isObject(user) && isObject(user['repos']) ? user['repos'] : {};
+  const found = Object.entries(repos).filter(([, entry]) => sets(entry)).map(([repo]) => `repos.${repo}.flow.triggers.${name} in ${userFile()}`);
+  // Only a regular file: a FIFO there would hang the read.
+  const project = join(process.cwd(), 'cedarloom.json');
+  if (existsSync(project) && lstatSync(project).isFile() && sets(readJson(project))) found.push(`flow.triggers.${name} in ${project}`);
+  return found;
+}
+
 // Writes data in full to temporary, which must not exist yet where exclusive, then renames it onto target, so target is never
 // part-written. Only a temporary file this run created is removed, so a failed write leaves none to refuse the next one.
 function replaceFile(temporary: string, target: string, data: string | Buffer, exclusive: boolean, mode?: number) {
@@ -1382,6 +1398,14 @@ async function main(c: Command) {
       const payload = { name: c.trigger, scope: c.scope, enabled: c.enable, effective };
       if (c.json) console.log(JSON.stringify(payload));
       else console.log(`${c.trigger}: set enabled=${String(c.enable)} in ${c.scope} (effective: ${effective ? 'enabled' : 'disabled'})`);
+      return;
+    }
+    case 'triggers remove': {
+      const overrides = c.scope === 'user' ? triggerOverrides(c.trigger) : [];
+      if (overrides.length) throw new Error(`not written: ${overrides.join(' and ')} still change trigger ${c.trigger}; remove them first (--scope local or --scope project)`);
+      write({ name: 'config set', scope: c.scope, key: ['flow', 'triggers', c.trigger], value: null, present: true }, undefined, c.json);
+      if (c.json) console.log(JSON.stringify({ name: c.trigger, scope: c.scope, removed: true }));
+      else console.log(`${c.trigger}: removed from the ${c.scope} config`);
       return;
     }
     case 'tasks': case 'choices': {

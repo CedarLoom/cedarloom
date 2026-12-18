@@ -5,7 +5,7 @@ import type { Post } from '../providers/issues/contract.mts';
 import { SCRIPT } from '../providers/sandbox/devcontainer.mts';
 import { byAgent } from './thread.mjs';
 import { ready, startsAfter } from '../skills/workflow/scripts/text.mts';
-import { SHARED, type Area } from './order.mts';
+import { SHARED, sourceOf, type Area } from './order.mts';
 import type { Labels } from '../core/config.mts';
 import { fnmatch } from './watch.mts';
 
@@ -72,10 +72,12 @@ export const inAreas = (paths: string[], areas: Area[]): string[] => [...new Set
 // watcher cannot read it. An issue whose body fails the ready check (text.mts ready) waits with its problems. An issue waits for each
 // item of its Starts after line (text.mts startsAfter) that still holds: a time not yet passed or a pull request not merged, read only
 // once nothing before it holds the issue. An issue whose area has no room waits for it and takes no slot of room. Queued issues go
-// first in queue order, then by tier, then the oldest.
+// first in queue order, then by tier, then the oldest. Each source, the queue and the ready label, picks up to room: the start order
+// (order.mts startInOrder) decides their turns, and each start checks its own room.
 export function pick(issues: ReadyIssue[], { trusted, room, waits, now, pull, labels: names, areas = [], areaRoom = [] }: { trusted: (login: string) => boolean; room: number; labels: Labels; waits: string; now: number; pull: (ref: string) => 'merged' | 'open' | 'closed' | { unread: string }; areas?: Area[]; areaRoom?: { area: string; room: number; by: string }[] }): { picked: number[]; skipped: { number: number; reason: string; problems?: string[] }[] } {
   const picked: number[] = [], skipped: { number: number; reason: string; problems?: string[] }[] = [];
   const left = new Map(areaRoom.map((a) => [a.area, { ...a }]));
+  const taken = { queue: 0, label: 0 };
   const queued = (i: ReadyIssue) => i.queued ?? Number.MAX_SAFE_INTEGER;
   // Why a body's Starts after line holds it, naming each item that holds, or null.
   const after = (body: string) => {
@@ -98,10 +100,11 @@ export function pick(issues: ReadyIssue[], { trusted, room, waits, now, pull, la
     const reason = session ? `a worker holds it (${names.session})`
       : owner ? `it waits for the owner (${names.needsHuman})`
       : untrusted ?? (problems.length ? `its body fails the ready check: ${problems.join('; ')}`
-      : issue.blockers.length ? `blocked by ${issue.blockers.join(', ')}` : after(issue.body) ?? (full ? `it waits for room under ${full.by}` : picked.length >= room ? `it waits for ${waits}` : null));
+      : issue.blockers.length ? `blocked by ${issue.blockers.join(', ')}` : after(issue.body) ?? (full ? `it waits for room under ${full.by}` : taken[sourceOf(issue)] >= room ? `it waits for ${waits}` : null));
     if (reason) skipped.push({ number: issue.number, reason, ...(problems.length ? { problems } : {}) });
     else {
       picked.push(issue.number);
+      taken[sourceOf(issue)] += 1;
       for (const a of mineAreas) Object.assign(a, { room: a.room - 1, by: `${a.by}, with #${issue.number} picked` });
     }
   }

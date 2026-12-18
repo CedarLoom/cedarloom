@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.53.0](https://github.com/CedarLoom/cedarloom/compare/v0.52.0...v0.53.0) (2026-12-18)
+
+
+### Features
+
+* **cli:** ship the capability list in @cedarloom/cli ([#2183](https://github.com/CedarLoom/cedarloom/issues/2183)) ([b065ca1](https://github.com/CedarLoom/cedarloom/commit/b065ca1f70fefa6262135d9e84b572d691509472))
+* **watcher:** flow runs run parallel branches and fanOut targets side by side, each in a worktree of its own ([#2153](https://github.com/CedarLoom/cedarloom/issues/2153)) ([c1f81a3](https://github.com/CedarLoom/cedarloom/commit/c1f81a3f30788777af3efa04ca8014fa10bcc6e5))
+
 ## [0.52.0](https://github.com/CedarLoom/cedarloom/compare/v0.51.0...v0.52.0) (2026-12-18)
 
 

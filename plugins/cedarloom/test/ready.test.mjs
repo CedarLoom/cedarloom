@@ -104,13 +104,6 @@ test('ready: the paths an issue body names', () => {
   assert.deepEqual(paths('See https://github.com/o/r/blob/main/docs/plugins.md.'), ['docs/plugins.md']);
 });
 
-test('ready: a queued issue needs no ready label and starts before a labelled cl:p1 issue', () => {
-  const queued = { ...issue(9, null), queued: 0 };
-  const { picked, skipped } = pick([issue(1, 'owner', ['cl:p1']), queued], { trusted, labels: LABELS, room: 1, waits: 'room' });
-  assert.deepEqual(picked, [9]);
-  assert.deepEqual(skipped, [{ number: 1, reason: 'it waits for room' }]);
-});
-
 test('ready: the worker brief drops untrusted text: a comment by an author without write access, and an issue whose body is by one', () => {
   const item = (author, body, day) => ({ author, association: author === 'stranger' ? 'NONE' : 'COLLABORATOR', body, at: `2026-12-0${day}T00:00:00Z`, url: `https://github.com/o/r/issues/7#${day}` });
   const brief = (body, comments) => workerBrief({ repo: 'o/r', number: 7, title: 'Add a flag', labels: [], base: 'main', issue: body, comments, trusted: (i) => trusted(i.author), template: '# Worker brief\n\nFill each {...}.\n\nIssue: {owner/repo}#{number}: {title}\n\n{thread}\n' });
@@ -137,10 +130,16 @@ test('ready: brief config facts: the build brief names the model line, each revi
   const template = readFileSync(fileURLToPath(new URL('../instructions/worker.md', import.meta.url)), 'utf8');
   const { text } = workerBrief({ repo: 'o/r', number: 7, title: 'Add a flag', labels: [], base: 'main', issue: item, comments: [], trusted: () => true, template, facts: configFacts(config, 'claude', { state: 'off', why: 'not read in this test' }) });
   for (const line of [
-    '- CedarLoom model roles: build opus high',
+    '- CedarLoom model roles: build sonnet medium',
     "- Reviewer command `my-review --findings` by run line `test -r review.txt && cat review.txt | sh -c 'my-review --findings'`",
     '- Reviewer codex gpt-5-codex high by run line `codex exec --json --sandbox read-only --skip-git-repo-check -m gpt-5-codex -c model_reasoning_effort="high" -`',
     '- Reviewer frontier: claude opus high as review agent',
     '- trustedAuthors: review-bot',
   ]) assert.ok(text.includes(line), line);
+});
+
+test('ready pick: a queued issue needs no ready label, and each source, the queue and the ready label, picks up to the free room', () => {
+  const queued = (number, position) => ({ ...issue(number, null), queued: position });
+  const { picked, skipped } = pick([issue(10, 'owner'), issue(11, 'owner'), queued(20, 0), queued(30, 1)], { trusted, room: 1, waits: 'room under the worker cap', now: 0, pull: () => 'merged', labels: LABELS });
+  assert.deepEqual([picked, skipped.map((s) => s.number)], [[20, 10], [30, 11]]);
 });

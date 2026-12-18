@@ -77,7 +77,7 @@ node plugins/cedarloom/core/config.mts --schema
 
 | Role | Default | Runs |
 |---|---|---|
-| `build` | `frontier` | a session CedarLoom starts to build and fix, such as a worker; a session you start builds on your own model |
+| `build` | `standard` | a session CedarLoom starts to build and fix, such as a worker; a session you start builds on your own model |
 | `review` | one reviewer, `frontier` | the reviewers of a change and the docs pass's analysts ([Reviewers](#reviewers)) |
 | `light` | `standard` | research, and the recheck of a fix |
 | `judge` | `fast` | the judge of the [rubric scores](../monitor.md#rubric-scores) |
@@ -88,8 +88,8 @@ node plugins/cedarloom/core/config.mts --schema
 
 Why each default:
 
-- Planning, refining and filing issues run on `frontier`: a mistake there carries into every later step. That covers `improve` and `analyze`, which file plan issues, and `build`, which a scheduled run takes. A skill you run in your own session, such as the spec skill, runs on your session's model.
-- `build` (which also fixes), `review` and the verifier run on `frontier`. Anthropic recommends Opus as the model to start most work on, agentic coding included ([Choosing a model](https://platform.claude.com/docs/en/about-claude/models/choosing-a-model)), and review is the step that catches what the build missed.
+- `improve` and `analyze` run on `frontier`: they file plan issues, where a mistake carries into every later step. A skill you run in your own session, such as the spec skill, runs on your session's model.
+- `build` (which also fixes, and which scheduled runs and the shape template take) runs on `standard` to save tokens on multi-turn implementation work. `review` and the verifier run on `frontier`, as review catches what the build missed.
 - `light` runs on `standard`: research and a recheck of a fix diff are narrow, well-specified tasks. A critical change's recheck runs on the verifier instead.
 - `judge` runs on `fast`: a rubric label per transcript is short, high-volume classification. It runs on an open model only through a `colab/` candidate you name in `models.judge` ([Colab](../providers/colab.md)).
 
@@ -138,7 +138,7 @@ Each role takes a grade (balanced) or a candidate list (strict):
 - Each file it reads by path is a regular file of at most 1,000,000 bytes, a link to one included; any other file is refused. Piped input goes through `--repository -`.
 - The watcher passes `cedarloom.json` as it reads it from the default branch, piped to `--repository -`, and the project's `--repo`, so a local edit or another checked-out branch does not change its lookup.
 - `--repos` resolves many repositories in one process, as `cedarloom watch list` and `cedarloom todo` read them: stdin holds `{ "<owner/repo>": <the cedarloom.json text of its default branch, or null without one> }`, and it prints `{ "<owner/repo>": <the --json object of --repository - --repo <owner/repo>> }`, or `{ "error": <the refusal> }` for a repository whose config is refused. Each agent's model list is read once for all of them.
-- A repo layer (`local` or `project`) may raise `build` or `light`, and the local config a monitor role, but not lower it below the default and user layers: each of its Claude candidates, a grade's by its Claude row, ranks at least the first Claude candidate the layers before it give. Rank: the model first (`haiku`, `sonnet`, `opus`, `fable`), then the effort (`medium`, `high`, `xhigh`, `max`). So a project `standard` under the default `frontier` is refused.
+- A repo layer (`local` or `project`) may raise `build` or `light`, and the local config a monitor role, but not lower it below the default and user layers: each of its Claude candidates, a grade's by its Claude row, ranks at least the first Claude candidate the layers before it give. Rank: the model first (`haiku`, `sonnet`, `opus`, `fable`), then the effort (`medium`, `high`, `xhigh`, `max`). So a project `fast` under the default `standard` is refused.
 - A refused file exits 1 with each error, the file that holds it and the key.
 - `--get <key>` prints one value of the `--json` object as plain text. `<key>` is a dotted path of its object keys, such as `trustedAuthors`, `labels.ready` or `models.review`; a list's items are no keys. A string or number prints as it is, a list one item per line, an object as JSON on one line. A key the object lacks exits 2 with the usage.
 - `--schema` prints the JSON Schema of every config key with its scopes, effects and `x-agents` model and effort choices per agent, which `cedarloom config schema --json` prints ([Keys](../watcher/config.md#keys)); `--json` prints the same table under `agentModels` (with live agent model lists when read). `--schema` takes no other argument.

@@ -151,6 +151,8 @@ const DOCUMENTS = [
   ['triggers-enable', () => ['triggers', 'enable', 'nightly', '--scope', 'user', '--json']],
   ['triggers-test', () => ['triggers', 'test', 'nightly', '--json']],
   ['triggers-run', () => ['triggers', 'run', 'nightly', '--json']],
+  // Last: it deletes the trigger the documents above read.
+  ['triggers-remove', () => ['triggers', 'remove', 'nightly', '--scope', 'user', '--json']],
 ];
 
 test('contract: every schema in cli/contract/ has a document checked here', () => {
