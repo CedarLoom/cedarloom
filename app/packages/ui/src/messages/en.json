@@ -1488,6 +1488,7 @@
           "actions": ["Actions"],
           "suggested": ["Suggested"],
           "repos": ["Repositories"],
+          "projects": ["Projects"],
           "features": ["Features"],
           "settings": ["Settings"],
           "pulls": ["Pull requests"],
@@ -2041,6 +2042,13 @@
     "ui.start.started": ["Started"],
     "ui.steps.empty": ["No open steps."],
     "ui.steps.machine": ["This machine"],
+    "ui.steps.option": [
+      ["letter"],
+      ": ",
+      ["label"],
+      ["recommended", "select", { "yes": [" (recommended)"], "other": [] }]
+    ],
+    "ui.steps.options": ["Answer options for ", ["target"]],
     "ui.steps.script": [
       "This command writes all open steps as one bash script, which checks each step again and asks before it runs it:"
     ],

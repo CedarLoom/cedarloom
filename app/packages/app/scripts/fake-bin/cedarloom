@@ -139,8 +139,12 @@ const gate = () =>
     head: args[4],
     decision: args[1] === 'approve' ? 'approved' : 'rejected',
   });
+// answer <owner/repo#n> <letter> --question <id>: answered with that letter, whatever the task and question.
+const isAnswer =
+  args.length === 5 && args[0] === 'answer' && ['A', 'B', 'C', 'D'].includes(args[2]) && args[3] === '--question';
 const answer =
   answers[args.join(' ')] ??
+  (isAnswer ? () => `${args[1]}: answered ${args[2]} (option ${args[2]})\n` : undefined) ??
   (isGate ? gate : undefined) ??
   (isConfigSet ? configSet : undefined) ??
   (isExtRun ? extRun : undefined) ??

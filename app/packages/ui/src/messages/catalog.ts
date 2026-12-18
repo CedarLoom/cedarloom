@@ -475,6 +475,8 @@ export const MESSAGE_IDS = [
   'ui.start.started',
   'ui.steps.empty',
   'ui.steps.machine',
+  'ui.steps.option',
+  'ui.steps.options',
   'ui.steps.script',
   'ui.tasks.all',
   'ui.tasks.back',
@@ -1019,6 +1021,8 @@ export interface MessagePlaceholders {
   'ui.start.started': never;
   'ui.steps.empty': never;
   'ui.steps.machine': never;
+  'ui.steps.option': 'label' | 'letter' | 'recommended';
+  'ui.steps.options': 'target';
   'ui.steps.script': never;
   'ui.tasks.all': 'filter';
   'ui.tasks.back': never;

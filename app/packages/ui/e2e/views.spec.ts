@@ -3279,6 +3279,74 @@ test('the Config and Owner steps views show what cedarloom prints, with editable
   await inBothSchemes(page, 'steps');
 });
 
+test('an Owner step with an open question posts the pressed option as the answer to that question', async ({
+  page,
+}) => {
+  const sent: unknown[] = [];
+  const asked = {
+    kind: 'owner-issue',
+    target: 'acme/docs#9',
+    reason: 'labeled cl:needs-decision: week start',
+    page: 'https://github.com/acme/docs/issues/9',
+    question: {
+      id: 'IC_kwDOA1b2',
+      options: [
+        { letter: 'A', label: 'Keep Sunday', recommended: true },
+        { letter: 'B', label: 'Start on Monday' },
+      ],
+    },
+  };
+  await changesWith(
+    page,
+    {
+      ...machine,
+      'GET /api/todo': () => [200, { steps: [asked], findings: [] }],
+      'POST /api/answer': () => [200, { output: 'acme/docs#9: answered B (Start on Monday)\n' }],
+    },
+    '/board?tab=steps',
+  );
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/api/answer')) sent.push(request.postDataJSON());
+  });
+  const options = page.getByRole('group', { name: 'Answer options for acme/docs#9' });
+  await expect(options.getByRole('button', { name: 'A: Keep Sunday (recommended)' })).toBeVisible();
+  await accessible(page);
+  await options.getByRole('button', { name: 'B: Start on Monday' }).click();
+  await expect(page.getByText('acme/docs#9: answered B (Start on Monday)')).toBeVisible();
+  expect(sent).toEqual([{ target: 'acme/docs#9', letter: 'B', question: 'IC_kwDOA1b2' }]);
+  await expect(options.getByRole('button', { name: 'A: Keep Sunday (recommended)' })).toBeDisabled();
+});
+
+test('an Owner step shows a refused answer in its row and reads the steps again', async ({ page }) => {
+  const step = {
+    kind: 'owner-issue',
+    target: 'acme/docs#9',
+    reason: 'r',
+    page: 'https://github.com/acme/docs/issues/9',
+  };
+  const first = { id: 'IC_kwDOA1b2', options: [{ letter: 'A', label: 'Keep Sunday' }] };
+  const newer = { id: 'IC_kwDOA1c3', options: [{ letter: 'A', label: 'Start on Monday' }] };
+  let question = first;
+  const command = 'cedarloom answer acme/docs#9 A --question IC_kwDOA1b2';
+  await changesWith(
+    page,
+    {
+      ...machine,
+      'GET /api/todo': () => [200, { steps: [{ ...step, question }], findings: [] }],
+      'POST /api/answer': () => {
+        question = newer;
+        return [502, { code: 'command.failed', params: { command, exitCode: 1, message: 'a newer question exists' } }];
+      },
+    },
+    '/board?tab=steps',
+  );
+  const options = page.getByRole('group', { name: 'Answer options for acme/docs#9' });
+  await options.getByRole('button', { name: 'A: Keep Sunday' }).click();
+  await expect(page.getByText(`${command} stopped with exit code 1: a newer question exists`)).toBeVisible();
+  await expect(options.getByRole('button', { name: 'A: Start on Monday' })).toBeEnabled();
+  await accessible(page);
+});
+
 const editableCompare = {
   rows: [
     { agent: 'claude-code', key: 'version', suggested: '0.41.0', actual: '0.41.0', state: 'match' },
@@ -4456,19 +4524,16 @@ const projectCost = [
   { repo: 'acme/app', tokens: 1_200_000 },
   { repo: 'acme/app', tokens: 300_000 },
 ];
+const projectAnswers: Answers = {
+  ...dashboards,
+  'GET /api/watcher/repos': () => [200, { repos: projectRepos, findings: [] }],
+  'GET /api/projects': () => [200, { projects, findings: [] }],
+  'GET /api/cost?by=day&since=7d': () => [200, { periods: [], rows: projectCost, tasks: [], repos: ['acme/app'] }],
+};
 test('projects: each watched repository under its organization shows what the watcher and GitHub say of it and links its views', async ({
   page,
 }) => {
-  await changesWith(
-    page,
-    {
-      ...dashboards,
-      'GET /api/watcher/repos': () => [200, { repos: projectRepos, findings: [] }],
-      'GET /api/projects': () => [200, { projects, findings: [] }],
-      'GET /api/cost?by=day&since=7d': () => [200, { periods: [], rows: projectCost, tasks: [], repos: ['acme/app'] }],
-    },
-    '/projects',
-  );
+  await changesWith(page, projectAnswers, '/projects');
   await expect(viewLink(page, 'Projects')).toHaveAttribute('aria-current', 'page');
   const acme = page.getByRole('region', { name: 'acme' });
   await expect(acme.getByRole('row')).toHaveCount(3);
@@ -4544,4 +4609,23 @@ test('inventory: each empty part of the inventory says so', async ({ page }) => 
   await expect(main.getByRole('list')).toHaveCount(0);
   await expect(main.locator('code')).toHaveCount(0);
   await accessibleInBoth(page);
+});
+
+test('palette: lists watched projects in a Projects group and opens a searched project', async ({ page }) => {
+  await changesWith(page, projectAnswers, '/');
+  await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
+  const { palette, search } = await openPalette(page);
+  await expect(palette.getByRole('group', { name: 'Projects' }).getByRole('option')).toHaveText([
+    /^acme\/app/,
+    /^acme\/site/,
+    /^beta\/docs/,
+  ]);
+  await search.fill('acme/site');
+  const options = palette.getByRole('option');
+  await expect(options.first()).toHaveAccessibleName(/^acme\/site/);
+  await expect(options.nth(1)).toHaveAccessibleName(/^Pause acme\/site/);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/projects\?repo=acme(%2F|\/)site$/);
+  await expect(page.getByRole('region', { name: 'acme' }).getByRole('row', { name: /^site/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'beta' })).toHaveCount(0);
 });

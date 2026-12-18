@@ -44,6 +44,7 @@ export {
   ownerSteps,
   projectStates,
   queueMove,
+  questionAnswer,
   report,
   resources,
   resourcesPast,

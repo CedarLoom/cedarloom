@@ -731,6 +731,17 @@ describe('the artifact route', () => {
   });
 });
 
+// The replies to a POST without the session cookie, then with it but without the CSRF value.
+const unguarded = (post: Awaited<ReturnType<typeof served>>['post'], route: string, body: object) =>
+  Promise.all([
+    post(route, body, { host: HOST }),
+    post(route, body, { host: HOST, cookie: 'cedarloom_session_0=secret-1' }),
+  ]);
+const REFUSED = [
+  [401, { code: 'session.cookie', params: {} }],
+  [403, { code: 'session.csrf', params: {} }],
+];
+
 describe('the gate route', () => {
   const HEAD = '0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d';
   const APPROVE = `cedarloom gate approve acme/app#14 --head ${HEAD} --json`;
@@ -740,11 +751,7 @@ describe('the gate route', () => {
   it("gate route guard: runs only with the session and CSRF value, with the row's head as --head", async () => {
     const decided = (decision: string) => JSON.stringify({ task: 'acme/app#14', pr: 14, head: HEAD, decision });
     const { send, post, ran } = await served({ [APPROVE]: decided('approved'), [REJECT]: decided('rejected') });
-    const cookie = { host: HOST, cookie: 'cedarloom_session_0=secret-1' };
-    expect(await Promise.all([post('/api/gate', BODY, { host: HOST }), post('/api/gate', BODY, cookie)])).toEqual([
-      [401, { code: 'session.cookie', params: {} }],
-      [403, { code: 'session.csrf', params: {} }],
-    ]);
+    expect(await unguarded(post, '/api/gate', BODY)).toEqual(REFUSED);
     expect(ran).toEqual([]);
     expect(await send('POST', '/api/gate', BODY)).toEqual([
       200,
@@ -818,6 +825,83 @@ describe('the inventory route', () => {
       502,
       { code: 'command.failed', params: { command: 'cedarloom config compare', exitCode: 1, message: null } },
     ]);
+  });
+});
+
+// A todo step with its open question, as todo prints it before the answer.
+const asked = {
+  kind: 'owner-issue',
+  target: 'acme/app#14',
+  reason: 'r',
+  page: 'https://github.com/acme/app/issues/14',
+};
+const question = {
+  id: 'IC_kwDOA1b2',
+  options: [
+    { letter: 'A', label: 'Keep' },
+    { letter: 'B', label: 'Drop' },
+  ],
+};
+
+describe('the answer route', () => {
+  const ANSWER = 'cedarloom answer acme/app#14 B --question IC_kwDOA1b2';
+  const BODY = { target: 'acme/app#14', letter: 'B', question: 'IC_kwDOA1b2' };
+
+  it("runs cedarloom answer only with the session and CSRF value, with the step's question as --question", async () => {
+    const { send, post, ran } = await served({ [ANSWER]: 'acme/app#14: answered B (Drop)\n' });
+    expect(await unguarded(post, '/api/answer', BODY)).toEqual(REFUSED);
+    expect(ran).toEqual([]);
+    expect(await send('POST', '/api/answer', BODY)).toEqual([200, { output: 'acme/app#14: answered B (Drop)\n' }]);
+    const bad = [
+      [{ ...BODY, target: '--help' }, 'target'],
+      [{ ...BODY, letter: 'E' }, 'letter'],
+      [{ ...BODY, letter: 'b' }, 'letter'],
+      [{ ...BODY, question: '--json' }, 'question'],
+      [{ ...BODY, question: 'IC_1 --x' }, 'question'],
+      [{ ...BODY, question: 'IC_1\u0000' }, 'question'],
+    ] as const;
+    expect(await Promise.all(bad.map(([body]) => send('POST', '/api/answer', body)))).toEqual(
+      bad.map(([, field]) => [400, { code: 'api.bad-fields', params: { issues: [field] } }]),
+    );
+    expect(ran).toEqual([ANSWER]);
+  });
+
+  it('reads the steps anew after an answer, so the answered question leaves', async () => {
+    const { send } = await served({
+      'cedarloom todo --json': [
+        JSON.stringify({ steps: [{ ...asked, question }] }),
+        JSON.stringify({ steps: [asked] }),
+      ],
+      [ANSWER]: 'answered\n',
+    });
+    expect(await send('GET', '/api/todo')).toEqual([200, { steps: [{ ...asked, question }], findings: [] }]);
+    await send('POST', '/api/answer', BODY);
+    expect(await send('GET', '/api/todo')).toEqual([200, { steps: [asked], findings: [] }]);
+  });
+});
+
+describe('the answer route after a refusal', () => {
+  const ANSWER = 'cedarloom answer acme/app#14 B --question IC_kwDOA1b2';
+  const BODY = { target: 'acme/app#14', letter: 'B', question: 'IC_kwDOA1b2' };
+
+  it('answers a refusal with what cedarloom said, and reads the steps anew after it too', async () => {
+    const newer = { ...question, id: 'IC_kwDOA1c3' };
+    const { send } = await served({
+      'cedarloom todo --json': [
+        JSON.stringify({ steps: [{ ...asked, question }] }),
+        JSON.stringify({ steps: [{ ...asked, question: newer }] }),
+      ],
+      [ANSWER]: { exitCode: 1, stdout: '', stderr: 'acme/app#14: a newer CedarLoom question exists\n' },
+    });
+    await send('GET', '/api/todo');
+    expect(await send('POST', '/api/answer', BODY)).toEqual([
+      502,
+      {
+        code: 'command.failed',
+        params: { command: ANSWER, exitCode: 1, message: 'acme/app#14: a newer CedarLoom question exists' },
+      },
+    ]);
+    expect(await send('GET', '/api/todo')).toEqual([200, { steps: [{ ...asked, question: newer }], findings: [] }]);
   });
 });
 
