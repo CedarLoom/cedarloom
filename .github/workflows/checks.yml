@@ -251,8 +251,8 @@ jobs:
           CEDARLOOM_SRT_LIVE: '1'
         run: node --import ./.github/scripts/plugin-test-env.mjs --test plugins/cedarloom/test/sandbox.test.mjs plugins/cedarloom/test/proxy.test.mjs
 
-  # Whether a change reaches the app: its folder, the CLI contract its fixtures read, the brand tokens its UI imports, the
-  # workspace's manifest, catalogs and lockfile, the tools and setup its jobs install, its license policy and this workflow.
+  # Whether a change reaches the app: its folder, the CLI contract its fixtures read, the workspace's manifest, catalogs
+  # and lockfile, the tools and setup its jobs install, its license policy and this workflow.
   # HEAD^1 is the base branch's head in a pull request's merge commit, and the commit before on main. The weekly run checks
   # the app on unchanged code.
   app-changes:
@@ -272,7 +272,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
         run: |
-          if [ "$EVENT" != schedule ] && git diff --quiet HEAD^1 HEAD -- app cli/contract brand package.json pnpm-workspace.yaml pnpm-lock.yaml \
+          if [ "$EVENT" != schedule ] && git diff --quiet HEAD^1 HEAD -- app cli/contract package.json pnpm-workspace.yaml pnpm-lock.yaml \
             .github/tools .github/actions/app-setup .github/dependency-review-config.json .github/scripts/check.mjs .github/workflows/checks.yml; then
             echo app=false >> "$GITHUB_OUTPUT"
           else

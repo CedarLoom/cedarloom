@@ -9,6 +9,9 @@
   },
   "ignoreBinaries": ["icacls", "schemathesis"],
   "workspaces": {
+    "app/packages/ui": {
+      "ignoreDependencies": ["@cedarloom/brand"]
+    },
     "app/packages/app": {
       "ignoreDependencies": ["diff"],
       "entry": ["scripts/schemathesis.ts"]

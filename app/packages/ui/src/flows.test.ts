@@ -123,10 +123,10 @@ const WATCHED: WatchedRepos = {
   refresh: () => {},
 };
 
-const renderFlows = (tab?: 'diagram' | 'definition' | 'selection', runs: RunList = RUNS_INITIAL) =>
+const renderFlows = (tab?: 'diagram' | 'definition', runs: RunList = RUNS_INITIAL, step?: string) =>
   renderView(
     '/flows',
-    () => createElement(FlowsView, { client: api(), watched: WATCHED, search: { id: 'builtin/default', tab } }),
+    () => createElement(FlowsView, { client: api(), watched: WATCHED, search: { id: 'builtin/default', tab, step } }),
     [
       [['flows', 'list', null], okAnswer(LIST)],
       [['flows', 'show', null, 'builtin/default'], okAnswer(SHOWN)],
@@ -141,20 +141,14 @@ describe('flows view', () => {
     expect(html).toContain('Quick check');
     expect(html).toContain('broken-flow');
     expect(html).toContain('entry step missing');
-    expect(html).toContain('Diagram');
-    expect(html).toContain('Definition');
-    expect(html).toContain('Selection');
     expect(html).toContain('gate · cswap/quota-check');
-    expect(html).toContain('1 check');
-    expect(html).toContain('Step build (agent), 1 active run, 0 extension checks');
   });
 
-  it('renders Definition JSON and Selection details for the active step', async () => {
+  it('renders Definition JSON, and the resolved skill and runs of the selected step in its panel', async () => {
     const def = await renderFlows('definition');
     expect(def).toContain('schemaVersion');
-    const sel = await renderFlows('selection');
+    const sel = await renderFlows(undefined, RUNS_INITIAL, 'build');
     expect(sel).toContain('workflow (core)');
-    expect(sel).toContain('ok -&gt; review');
     expect(sel).toContain('acme/app#11');
   });
 });

@@ -27,3 +27,18 @@
   margin-left: -1px;
   background: var(--cl-ink);
 }
+
+/* The use beside its meter: wide enough for 100 percent, so a new reading never moves the row. */
+.usage-pct {
+  min-width: 5ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A label with a tooltip: the line's, which says what it stops, or a quota group's, which lists its models. */
+.usage-tip {
+  width: fit-content;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+  cursor: help;
+}

@@ -32,8 +32,9 @@ export function parseCswapConfig(text: string): CswapLines {
   return { threshold, weeklyThreshold: weekly };
 }
 
-// `cswap list --json` (schemaVersion 1): every account it stores. Only number, active, disabled, status, reading age, the usage
-// windows and the threshold that `cswap threshold` sets for one account are read; a scoped window is the 7-day window of its model.
+// `cswap list --json` (schemaVersion 1): every account it stores. Only number, alias, active, disabled, status, reading age, the usage
+// windows and the threshold that `cswap threshold` sets for one account are read; an alias that holds an @ is dropped, as it may be an
+// email address; a scoped window is the 7-day window of its model.
 // An account's 5-hour line is its own threshold, else autoswitch.threshold; its weekly line is autoswitch.weeklyThreshold, else its
 // 5-hour line, as cswap switches. An unreadable threshold throws an error marked lines, as unreadable lines hold the starts.
 export function parseCswap(text: string, cswapLines: CswapLines): Account[] {
@@ -58,7 +59,8 @@ export function parseCswap(text: string, cswapLines: CswapLines): Account[] {
     const own = a['threshold'];
     if (own !== undefined && !line(own)) throw Object.assign(new Error(`cswap printed account ${String(a['number'])} with a threshold outside 1 to 100`), { lines: true });
     const fiveHour = own ?? cswapLines.threshold;
-    const account: Account = { agent: 'claude', id: String(a['number']), active: a['active'], disabled: a['disabled'] === true, status: a['usageStatus'], age: typeof age === 'number' && Number.isFinite(age) && age >= 0 ? age : Infinity, five: window(usage['fiveHour']), seven: window(usage['sevenDay']), models, lines: { fiveHour, weekly: cswapLines.weeklyThreshold ?? fiveHour } };
+    const alias = a['alias'];
+    const account: Account = { agent: 'claude', id: String(a['number']), ...(typeof alias === 'string' && alias !== '' && !alias.includes('@') ? { name: alias } : {}), active: a['active'], disabled: a['disabled'] === true, status: a['usageStatus'], age: typeof age === 'number' && Number.isFinite(age) && age >= 0 ? age : Infinity, five: window(usage['fiveHour']), seven: window(usage['sevenDay']), models, lines: { fiveHour, weekly: cswapLines.weeklyThreshold ?? fiveHour } };
     if (account.status === 'ok' && (!account.five || !account.seven)) throw new Error(`cswap printed account ${account.id} as ok without its 5-hour and 7-day windows`);
     return account;
   });
