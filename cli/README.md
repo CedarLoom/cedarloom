@@ -265,9 +265,9 @@ In a terminal only: lists the `merge` steps of `todo` without `cl:needs-human`, 
 
 ### `cedarloom queue [--json]`
 
-Prints what starts next from every source, in the watcher's [start order](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#start-order) as its last poll wrote it to `order.json`: each start's class, source (`queue` marks your local queue's entries), priority, repository and number and title, with its held reason or `started` under it. Then the entries of the local queue ([Queue](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#queue)) that poll did not reach.
+Prints what starts next from every source, in the watcher's [start order](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#start-order) as its last poll wrote it to `order.json`: each start's class, source (`queue` marks your local queue's entries), priority, what it starts (a ready issue as the queue writes it, `owner/repo#12` or `PROJ-12`, else repository and number) and title, with its held reason or `started` under it. Then the entries of the local queue ([Queue](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#queue)) that poll did not reach.
 
-- `--json` prints `{ "starts", "unreached" }`.
+- `--json` prints `{ "starts", "unreached" }`: each start with `issue`, a ready start's issue as the queue writes it, else `null`.
 
 ### `cedarloom queue add <entry> [<position>]`
 
@@ -568,7 +568,7 @@ Fetches one commit of an extension repository into the user-scope store (`$XDG_S
 
 Prints each installed extension from `extensions.json` (`id`, `version`, `commit`, approval state, catalog status, `source` and contributions), or `No extensions.` when none are installed.
 
-- `--json` prints an array of `{ id, version, source, commit, approved, catalog, contributions, views, actions, settings }`, sorted by `id`, where `catalog` is `match`, `different-commit` or `unlisted`, each view and setting carries optional `slot`, each action carries `view` or `slot` plus optional `when`, `row` and `input`, and each setting carries `value` when stored.
+- `--json` prints an array of `{ id, version, source, commit, approved, catalog, contributions, views, actions, settings }`, sorted by `id`, where `catalog` is `match`, `different-commit` or `unlisted`, each view and setting carries optional `slot`, each action carries `view` or `slot` plus optional `when`, `row`, `input`, `timeout` and `reply`, and each setting carries `value` when stored.
 - `--catalog` prints the approved catalog entries sorted by `id` (as JSON with `--json`), or `No catalog extensions.` when empty.
 
 ### `cedarloom ext approve <id> [--yes | --confirm <id>]`
@@ -720,7 +720,11 @@ Writes the bytes of one artifact a run recorded to stdout, found by its ID in th
 
 ### `cedarloom triggers list [--json]`
 
-Prints merged `flow.triggers` entries across the default, user, local and project layers (off wins; project config only narrows), sorted by name, with each trigger's layer (the last layer that mentions it, `default` for a default trigger no layer changed), `builtin` (true for the default triggers `ready` and `shape`, [`flow.triggers`](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#flowtriggers)), enabled state, event support (`supported` and `unsupportedReason`), and last cursor from `$XDG_STATE_HOME/cedarloom/watcher/triggers.json`.
+Prints merged `flow.triggers` entries across the default, user, local and project layers (off wins; project config only narrows), sorted by name, with each trigger's layer (the last layer that mentions it, `default` for a default trigger no layer changed), `builtin` (true for the default triggers `ready` and `shape`, [`flow.triggers`](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#flowtriggers)), enabled state, event support (`supported` and `unsupportedReason`), last cursor from `$XDG_STATE_HOME/cedarloom/watcher/triggers.json`, and for a schedule trigger its next time (`nextDue`, an ISO 8601 UTC time), worked out by the clock of its `timezone`, else the machine's local time.
+
+### `cedarloom triggers events [--json]`
+
+Prints the trigger event catalog: each event a flow trigger can fire on, with its category, the capability that reports it (`issues`, `repository` or `clock`), a one-line description, its filter fields (`key`, `required`, and `values`: `labels` or `branches`), and whether the providers configured for the current folder report it (`supported`, `unsupportedReason`). Inside a clone it also reads the repository's label names for label fields; `--json` prints `{"repo", "providers", "events", "labels", "labelsError"}`, with `labels` null outside a clone, for an issues provider that keeps no label list, and for a failed read, whose error `labelsError` names.
 
 ### `cedarloom triggers enable|disable <name> [--scope user|local|project] [--json]`
 

@@ -15,6 +15,7 @@ export {
 export {
   TriggerDisabled,
   TriggerEnabled,
+  TriggerEvents,
   TriggerList,
   TriggerNameParam,
   TriggerPutBody,
@@ -47,6 +48,9 @@ export {
 export {
   ExtensionActionPath,
   ExtensionActionRun,
+  ExtensionRunPath,
+  ExtensionRunReply,
+  ExtensionRunState,
   ExtensionApprove,
   ExtensionCatalog,
   ExtensionConfirm,

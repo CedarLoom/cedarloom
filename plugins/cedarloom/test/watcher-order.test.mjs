@@ -90,8 +90,8 @@ test('watcher start order: with one slot free, the high repository\'s ready issu
   assert.deepEqual(started, [['o/hi', 2]]);
   assert.ok(lines.includes('o/lo#1: not picked: it waits for room under the worker cap, behind o/hi#2'), lines.join('\n'));
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'order.json'), 'utf8')), [
-    { class: 'ready', source: 'label', repo: 'o/hi', number: 2, title: 'Issue 2', priority: 'high', held: null },
-    { class: 'ready', source: 'label', repo: 'o/lo', number: 1, title: 'Issue 1', priority: 'low', held: 'not picked: it waits for room under the worker cap' },
+    { class: 'ready', source: 'label', repo: 'o/hi', number: 2, issue: 'o/hi#2', title: 'Issue 2', priority: 'high', held: null },
+    { class: 'ready', source: 'label', repo: 'o/lo', number: 1, issue: 'o/lo#1', title: 'Issue 1', priority: 'low', held: 'not picked: it waits for room under the worker cap' },
   ]);
   const ready = JSON.parse(readFileSync(join(dir, 'ready.json'), 'utf8'));
   assert.deepEqual([ready['o/hi'].issues, ready['o/lo'].issues], [

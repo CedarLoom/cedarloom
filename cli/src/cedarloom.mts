@@ -103,6 +103,19 @@ function write(c: Command | Command[], planned?: Buffer | null, quiet = false) {
   wake(quiet ? () => undefined : console.log);
 }
 
+// triggers events: the plugin's event catalog for the folder here, with the repository's labels for the label fields. labels is null
+// with no repository, an issues provider that keeps no label list (null from labelNames) or a failed read, whose error labelsError names.
+async function triggerEvents(json: boolean) {
+  const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'triggers-cli.mts'), 'events', '--json']);
+  if (out.status !== 0) throw new Error(out.stderr.trimEnd() || `the watcher's triggers events failed with exit status ${out.status}`);
+  const doc = JSON.parse(out.stdout) as { repo: string | null; events: { name: string; category: string; description: string; supported: boolean; unsupportedReason: string | null }[] };
+  let labels: string[] | null = null, labelsError: string | null = null;
+  if (doc.repo) try { labels = await host<string[] | null>('issues', 'labelNames', doc.repo, doc.repo); } catch (e) { labelsError = (e as Error).message; }
+  if (json) return console.log(JSON.stringify({ ...doc, labels, labelsError }));
+  for (const e of doc.events) console.log(`${e.name} (${e.category}): ${e.description}${e.supported ? '' : ` [${e.unsupportedReason ?? 'unsupported'}]`}`);
+  console.log(printable(labelsError ? `labels: not read, ${labelsError}` : `labels: ${labels !== null ? labels.join(', ') || 'none' : doc.repo ? 'the issues provider keeps no label list' : 'no repository here'}`));
+}
+
 // The entries over the user config's trigger name that the loader would refuse once its definition goes: each repository's local
 // section in the user config, and the project config of the folder here. Other clones' project configs cannot be seen from here.
 function triggerOverrides(name: string): string[] {
@@ -281,22 +294,23 @@ function queue(c: Extract<Command, { name: 'queue' | 'queue add' | 'queue move' 
   if (!(Array.isArray(list) && list.every((e) => typeof e === 'string'))) throw new Error(`${file}: not a list of issues, fix or remove it first`);
   const entries = list;
   const starts = startOrder();
-  const unreached = entries.filter((e) => !starts.some((r) => r.source === 'queue' && same(`${r.repo}#${r.number}`, e)));
+  const unreached = entries.filter((e) => !starts.some((r) => r.source === 'queue' && r.issue !== null && same(r.issue, e)));
   if (c.json) return console.log(JSON.stringify({ starts, unreached }, null, 2));
   console.log(`Start order of the last poll (${starts.length})${starts.length ? `\n${startTable(starts)}` : ''}`);
   if (unreached.length) console.log(`\nQueued, not reached by the last poll (${unreached.length})\n${unreached.map((e, i) => `${i + 1}. ${printable(e)}`).join('\n')}`);
 }
 
 // A row of order.json, which the watcher writes on each poll (startAll in the plugin's watcher/starts.mts): its starts in the start
-// order, each held with its reason or null when it started; source queue marks the local queue's entries.
-type StartRow = { class: string; source: string; repo: string; number: number | null; title: string; priority: string; held: string | null };
+// order, each held with its reason or null when it started; source queue marks the local queue's entries; issue, a ready start's issue
+// as the queue writes it (owner/repo#12, PROJ-12), else null.
+type StartRow = { class: string; source: string; repo: string; number: number | null; issue: string | null; title: string; priority: string; held: string | null };
 function startOrder(): StartRow[] {
   const file = join(stateFolder(), 'order.json');
   let rows: unknown = [];
   try { rows = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${file}: not read: ${(e as Error).message}`); }
   const text = (v: unknown) => typeof v === 'string';
   const isRow = (r: Record<string, unknown> | null) => r !== null && typeof r === 'object' && ['class', 'source', 'repo', 'title', 'priority'].every((k) => text(r[k]))
-    && (r['number'] === null || Number.isInteger(r['number'])) && (r['held'] === null || text(r['held']));
+    && (r['number'] === null || Number.isInteger(r['number'])) && (r['issue'] === null || text(r['issue'])) && (r['held'] === null || text(r['held']));
   if (!(Array.isArray(rows) && rows.every(isRow))) throw new Error(`${file}: not a list of starts; the watcher writes it again on its next poll`);
   return rows as StartRow[];
 }
@@ -318,9 +332,11 @@ function readyBoard(): { repo: string; read: string; issues: ReadyIssue[] }[] {
   }
   return entries as { repo: string; read: string; issues: ReadyIssue[] }[];
 }
+// What a row starts: its issue, else its repository and number.
+const whatOf = (r: StartRow) => r.issue ?? `${r.repo}${r.number === null ? '' : `#${r.number}`}`;
 // The rows as a table, each start's hold on the line under it.
 const startTable = (rows: StartRow[]) => table(['#', 'CLASS', 'SOURCE', 'PRIORITY', 'WHAT', 'TITLE'],
-  rows.map((r, i) => [String(i + 1), r.class, r.source, r.priority, `${r.repo}${r.number === null ? '' : `#${r.number}`}`, r.title]), 5, rows.map((r) => r.held ?? 'started'));
+  rows.map((r, i) => [String(i + 1), r.class, r.source, r.priority, whatOf(r), r.title]), 5, rows.map((r) => r.held ?? 'started'));
 
 const shown = (value: unknown) => (value === null || value === undefined ? 'never' : String(value));
 
@@ -339,7 +355,7 @@ async function liveCounts(print: boolean): Promise<Counts | null> {
   const next = startOrder().find((r) => r.held !== null);
   let notRead = 0;
   const steps = await openSteps((text) => { notRead += 1; warn(text); });
-  const summary = { at: new Date().toISOString(), running: watcher<Job[]>('list').filter((j) => j.status === 'running' || j.status === 'taken').length, steps: steps.length, next: next ? `${next.repo}${next.number === null ? '' : `#${next.number}`}` : null };
+  const summary = { at: new Date().toISOString(), running: watcher<Job[]>('list').filter((j) => j.status === 'running' || j.status === 'taken').length, steps: steps.length, next: next ? whatOf(next) : null };
   const file = statusFile();
   const own = `${file}.${process.pid}`;
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
@@ -1091,8 +1107,8 @@ async function overview(since: number) {
   let order: StartRow[] = [];
   try { order = startOrder(); } catch (e) { warn((e as Error).message); }
   // The hold text of each ready issue and follow-up the last poll held, from the start order: while a hold keeps its reason class, the
-  // log holds its changed text at level debug only. Only these starts log under owner/repo#number; an alert's number is the alert's.
-  const current = new Map(order.flatMap((r) => (r.held !== null && r.number !== null && ['ready', 'follow-up'].includes(r.class) ? [[`${r.repo}#${r.number}`.toLowerCase(), r.held] as const] : [])));
+  // log holds its changed text at level debug only. Only these starts log under what they start (whatOf); an alert's number is the alert's.
+  const current = new Map(order.flatMap((r) => (r.held !== null && r.number !== null && ['ready', 'follow-up'].includes(r.class) ? [[whatOf(r).toLowerCase(), r.held] as const] : [])));
   const itemOf = (key: string) => { const m = /^(\S+)#(\d+)$/.exec(key); return m?.[1] && REPO.test(m[1]) ? { repo: m[1], n: Number(m[2]) } : null; };
   const redRepo = (l: Note) => (l.hold === 'merges' && REPO.test(l.key.split(' ')[0] ?? '') ? l.key.split(' ')[0] : undefined);
 
@@ -1381,6 +1397,7 @@ async function main(c: Command) {
       return;
     }
     case 'triggers': {
+      if (c.sub === 'events') return triggerEvents(c.json);
       const args = [c.sub, ...(c.nameArg === undefined ? [] : [c.nameArg]), ...(c.json ? ['--json'] : [])];
       const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'triggers-cli.mts'), ...args], { stdio: 'inherit', windowsHide: true });
       process.exitCode = out.status ?? 1;

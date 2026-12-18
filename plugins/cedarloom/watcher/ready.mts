@@ -139,6 +139,16 @@ function thread(issue: Post, comments: Post[], trusted: (post: Post) => boolean)
   return { thread: [entry('body', issue), ...kept.map((c) => entry('comment', c))], left: comments.length - kept.length };
 }
 
+// An issue's trusted thread as a brief quotes it: each entry under its author, date and link, then the number of comments left out,
+// never their text.
+export function threadText(issue: Post, comments: Post[], trusted: (post: Post) => boolean): string {
+  const { thread: entries, left } = thread(issue, comments, trusted);
+  const quoted = entries.map((e) => [`${e.agent ? 'Agent text' : e.kind === 'body' ? 'Issue body' : 'Comment'}, ${e.author ?? '(deleted)'}, ${e.at}, ${e.url}`, '', ...e.text.split(/\r?\n/).map((l) => (l ? `> ${l}` : '>'))].join('\n'));
+  return [...quoted, `Comments left out: ${left}`].join('\n\n');
+}
+// The rules every worker the watcher starts follows: the Rules section of the worker brief template (instructions/worker.md), filled.
+export const workerRules = (template: string) => template.slice(template.indexOf('\n## Rules\n') + 1).replaceAll('{devcontainer.mts}', SCRIPT).trimEnd();
+
 // The build worker's brief for issue number of repo: the worker brief template (instructions/worker.md) filled in one pass, so
 // issue text that holds a {placeholder} stays as written, without the template's line for the person who fills it. An issue whose
 // body's author trusted(item) refuses gives null: none of its text reaches a brief. kept: the branch a retried worker pushed, which
@@ -150,12 +160,10 @@ export function workerBrief({ repo, number, outside, title, labels, base, issue,
   if (!trusted(issue)) return null;
   const branch = kept ?? branchOf(branchStem(outside?.tracker ?? null, number), title, labels);
   const ref = outside?.ref ?? `${repo}#${number}`;
-  const { thread: entries, left } = thread(issue, comments, trusted);
-  const quoted = entries.map((e) => [`${e.agent ? 'Agent text' : e.kind === 'body' ? 'Issue body' : 'Comment'}, ${e.author ?? '(deleted)'}, ${e.at}, ${e.url}`, '', ...e.text.split(/\r?\n/).map((l) => (l ? `> ${l}` : '>'))].join('\n'));
   const values: Record<string, string> = {
     issue: ref, title, branch, base,
     closing: outside ? `that names \`${ref}\` in its title, without a closing line: the watcher closes \`${ref}\` once it merges` : `with the repository provider's closing line for \`${ref}\` (a done check, also in a template)`,
-    'sibling issues, earlier attempts, the owner\'s answer; or none': 'none', 'devcontainer.mts': SCRIPT, thread: [...quoted, `Comments left out: ${left}`].join('\n\n'),
+    'sibling issues, earlier attempts, the owner\'s answer; or none': 'none', 'devcontainer.mts': SCRIPT, thread: threadText(issue, comments, trusted),
     'config facts': facts,
     review: reviewAfter ? ` At the issue's risk class, ${reviewAfter}, skip its review and fix steps (3 and 4, in the critical flow its review and fix rounds) and open the pull request after the gate: the watcher's review follow-up reviews it once its checks are green. A class you find higher runs them.` : '',
   };

@@ -19,6 +19,7 @@ const start = (overrides: Partial<QueueStart> = {}): QueueStart => ({
   source: 'queue',
   repo: 'acme/app',
   number: 1,
+  issue: 'acme/app#1',
   title: 'Default title',
   priority: 'normal',
   held: null,

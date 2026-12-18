@@ -51,11 +51,7 @@
           },
           "trigger": {
             "type": "string",
-            "enum": [
-              "issue.labeled",
-              "pr.merged",
-              "schedule"
-            ]
+            "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$"
           },
           "template": {
             "type": "string"
@@ -103,6 +99,12 @@
               "null"
             ]
           },
+          "timezone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "maxRunsPerWindow": {
             "anyOf": [
               {
@@ -129,6 +131,12 @@
                 "type": "null"
               }
             ]
+          },
+          "nextDue": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -145,7 +153,9 @@
           "at",
           "filter",
           "activeHours",
-          "maxRunsPerWindow"
+          "timezone",
+          "maxRunsPerWindow",
+          "nextDue"
         ]
       }
     }

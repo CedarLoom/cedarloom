@@ -29,6 +29,7 @@ export interface TriggerDraft {
   labels: string;
   branches: string;
   activeHours: string;
+  timezone: string;
   runs: string;
   minutes: string;
 }
@@ -55,6 +56,7 @@ export const emptyDraft = (template = 'builtin/default', scope: ConfigScope = 'u
   labels: '',
   branches: '',
   activeHours: '',
+  timezone: '',
   runs: '',
   minutes: '',
 });
@@ -86,11 +88,23 @@ export const draftFromRow = (row: TriggerRow, scope: ConfigScope): TriggerDraft 
     labels: linesOf(row.filter?.labels),
     branches: linesOf(row.filter?.branches),
     activeHours: row.activeHours ?? '',
+    timezone: row.timezone ?? '',
     runs: row.maxRunsPerWindow === null ? '' : String(row.maxRunsPerWindow.runs),
     minutes: row.maxRunsPerWindow === null ? '' : String(row.maxRunsPerWindow.minutes),
   };
   return scope === 'project'
-    ? { ...full, enabled: true, step: '', at: '', labels: '', branches: '', activeHours: '', runs: '', minutes: '' }
+    ? {
+        ...full,
+        enabled: true,
+        step: '',
+        at: '',
+        labels: '',
+        branches: '',
+        activeHours: '',
+        timezone: '',
+        runs: '',
+        minutes: '',
+      }
     : full;
 };
 
@@ -163,6 +177,9 @@ const buildProjectBody = (
   return { ok: true, body };
 };
 
+// The optional text fields of a full definition, each written only when set.
+const TEXT_FIELDS = ['step', 'at', 'activeHours', 'timezone'] as const;
+
 // A default trigger's override: its switch and active hours alone, which is all a layer may set on it.
 const builtinBody = (
   draft: TriggerDraft,
@@ -194,9 +211,8 @@ const definitionBody = (
   if (draft.scope === 'project') return buildProjectBody(draft, filter, win.value);
   const template = draft.template.trim();
   if (template === '') return { ok: false, errorKey: 'ui.triggers.err.template' };
-  const step = draft.step.trim();
-  const at = draft.at.trim();
-  const activeHours = draft.activeHours.trim();
+  const texts: Partial<Record<(typeof TEXT_FIELDS)[number], string>> = {};
+  for (const key of TEXT_FIELDS) if (draft[key].trim() !== '') texts[key] = draft[key].trim();
   return {
     ok: true,
     body: {
@@ -204,10 +220,8 @@ const definitionBody = (
       enabled: draft.enabled,
       trigger: draft.trigger,
       template,
-      ...(step !== '' ? { step } : {}),
-      ...(at !== '' ? { at } : {}),
+      ...texts,
       ...(filter !== undefined ? { filter } : {}),
-      ...(activeHours !== '' ? { activeHours } : {}),
       ...(win.value !== undefined ? { maxRunsPerWindow: win.value } : {}),
     },
   };
