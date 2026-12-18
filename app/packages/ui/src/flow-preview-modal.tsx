@@ -86,3 +86,42 @@ export const FlowPreviewModal = ({ opened, ...rest }: PreviewModalProps): ReactN
     <FlowPreviewBody {...rest} />
   </Modal>
 );
+
+interface DeleteModalProps {
+  /** The template to delete, or null while the modal is closed. */
+  target: { id: string; layer: 'user' | 'project' } | null;
+  error: string | null;
+  busy: boolean;
+  onClose: () => void;
+  onDelete: () => void;
+}
+
+/** Confirmation modal for `POST /api/flows/delete`: names the template and its folder, and shows a refusal (a stale `planHash`). */
+export const FlowDeleteModal = ({ target, error, busy, onClose, onDelete }: DeleteModalProps): ReactNode => (
+  <Modal
+    opened={target !== null}
+    onClose={onClose}
+    withCloseButton={!busy}
+    closeOnClickOutside={!busy}
+    closeOnEscape={!busy}
+    title={text('ui.flows.edit.delete-title')}
+    size="md"
+  >
+    <Stack gap="md">
+      <Text size="sm">
+        {target === null ? '' : text('ui.flows.edit.delete-confirm', { id: target.id, scope: target.layer })}
+      </Text>
+      <Text size="sm" c="red" role={error === null ? undefined : 'alert'} className="flows-error-slot">
+        {error ?? ''}
+      </Text>
+      <Group justify="flex-end" gap="xs">
+        <Button variant="default" onClick={onClose} disabled={busy}>
+          {text('ui.feature.cancel')}
+        </Button>
+        <Button color="red" onClick={onDelete} loading={busy}>
+          {text('ui.flows.edit.delete')}
+        </Button>
+      </Group>
+    </Stack>
+  </Modal>
+);

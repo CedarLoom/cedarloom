@@ -700,7 +700,7 @@ Checks a template file (or stdin when `<file>` is `-`) for that folder (project 
 
 ### `cedarloom flow resolve <id> [--json]`
 
-Prints the skill file each agent step resolves to, with its layer and SHA-256.
+Prints the skill file each agent or merge step resolves to, with its layer and SHA-256.
 
 ### `cedarloom flow preview <file|-> [--scope user|project] [--json]`
 
@@ -709,6 +709,10 @@ Compares the file (or stdin for `-`) with the saved template of its id in that f
 ### `cedarloom flow save <file|-> --expect <planHash|none> [--scope user|project] [--json]`
 
 Writes the file (or stdin for `-`) to that folder only while the saved template's `planHash` is the one expected (`none`: no template yet); a stale `--expect` or an invalid template exits 1 and makes no folder.
+
+### `cedarloom flow delete <id> --expect <planHash> [--scope user|project] [--json]`
+
+Deletes the template of `<id>` from that folder (project by default) only while its `planHash` is the one expected, and prints `{"id", "scope", "file", "deletedPlanHash"}`. A stale `--expect`, a missing template, a link in its place and a `builtin/` id exit 1; an id that is no template id, or `--expect` that is no `planHash` (`none` included), exits 2.
 
 ### `cedarloom run show <runId> [--json]`
 

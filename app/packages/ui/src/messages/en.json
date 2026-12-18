@@ -1142,6 +1142,19 @@
     "ui.flows.edit.changed": ["Changed"],
     "ui.flows.edit.copy-name": [["name"], " (copy)"],
     "ui.flows.edit.custom-name": ["Custom flow"],
+    "ui.flows.edit.delete": ["Delete"],
+    "ui.flows.edit.delete-confirm": [
+      [
+        "scope",
+        "select",
+        {
+          "user": ["Delete the template ", ["id"], " from your user folder?"],
+          "other": ["Delete the template ", ["id"], " from this repository's project folder?"]
+        }
+      ],
+      " It cannot be undone."
+    ],
+    "ui.flows.edit.delete-title": ["Delete flow template"],
     "ui.flows.edit.description": ["Description"],
     "ui.flows.edit.duplicate": ["Duplicate"],
     "ui.flows.edit.effort": ["Effort"],

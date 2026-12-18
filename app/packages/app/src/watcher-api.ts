@@ -44,6 +44,8 @@ import {
   FlowId,
   FlowList,
   FlowPreviewResult,
+  FlowDeleteBody,
+  FlowDeleteResult,
   FlowSaveBody,
   FlowSaveResult,
   type FlowScope,
@@ -141,6 +143,7 @@ import {
   settingsRead,
   flow,
   flowCatalog,
+  flowDelete,
   flowList,
   flowPreview,
   flowSave,
@@ -315,6 +318,8 @@ const BODIES = {
   flowValidate: FlowValidateResult.meta({ id: 'FlowValidateResult' }),
   flowPreview: FlowPreviewResult.meta({ id: 'FlowPreviewResult' }),
   flowSaved: FlowSaveResult.meta({ id: 'FlowSaveResult' }),
+  flowDelete: FlowDeleteBody.meta({ id: 'FlowDeleteBody' }),
+  flowDeleted: FlowDeleteResult.meta({ id: 'FlowDeleteResult' }),
 };
 
 // Each watched repository with the real path of its clone where that is a working tree's top, as Changes takes it.
@@ -398,7 +403,7 @@ const flowExec = async (
 
 const FlowShowQuery = CloneQuery.extend({ id: FlowId });
 
-// GET /api/flows, /catalog, /show and POST /api/flows/validate, /preview, /save: flow templates via `cedarloom flow`.
+// GET /api/flows, /catalog, /show and POST /api/flows/validate, /preview, /save, /delete: flow templates via `cedarloom flow`.
 const flowRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<typeof watchLists>): void => {
   const { answer } = replies(machine.version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -432,6 +437,9 @@ const flowRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<ty
   );
   routes.post('/api/flows/save', cloneWrite(BODIES.flowSave, BODIES.flowSaved), async ({ query, body }, reply) =>
     answer(reply, await run(lists.write, query.clone, body.scope, (exec) => flowSave(exec, body))),
+  );
+  routes.post('/api/flows/delete', cloneWrite(BODIES.flowDelete, BODIES.flowDeleted), async ({ query, body }, reply) =>
+    answer(reply, await run(lists.write, query.clone, body.scope, (exec) => flowDelete(exec, body))),
   );
 };
 

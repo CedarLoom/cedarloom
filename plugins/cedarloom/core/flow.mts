@@ -15,6 +15,7 @@ import {
   renameSync,
   rmSync,
   type Stats,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -264,6 +265,11 @@ export type MergeFlowStep = {
   role?: StepRole | undefined;
   from: string;
   strategy: MergeStrategy;
+  // As an agent step's: the config's model role it runs on, unless it names its own agent, model and effort, which then win.
+  modelRole?: ModelRole | undefined;
+  agent?: Agent | undefined;
+  model?: string | undefined;
+  effort?: string | undefined;
   skill?: string | undefined;
   prompt?: string | undefined;
   transitions: StepTransitions;
@@ -359,7 +365,7 @@ const PARALLEL_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'branches', 
 const BRANCH_KEYS = new Set(['id', 'entry', 'steps']);
 const FANOUT_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'skill', 'prompt', 'targets', 'transitions']);
 const FANOUT_TARGET_KEYS = new Set(['agent', 'model', 'effort']);
-const MERGE_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'from', 'strategy', 'skill', 'prompt', 'transitions']);
+const MERGE_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'from', 'strategy', 'modelRole', 'agent', 'model', 'effort', 'skill', 'prompt', 'transitions']);
 const PARTIAL_GATE_KEYS = new Set(['review', 'fixRounds', 'recheck', 'spec', 'securityReview']);
 const RISK_KEY_SET = new Set<string>(RISKS);
 const TRANSITION_SET = new Set<string>(TRANSITION_OUTCOMES);
@@ -522,6 +528,16 @@ function validateFanOutTarget(raw: unknown, at: string): FanOutTarget {
   };
 }
 
+// What an agent or merge step runs on: its modelRole, and its own agent, model and effort, checked as a fanOut target is.
+function validateStepModel(raw: Record<string, unknown>, at: string): { modelRole?: ModelRole } & Partial<FanOutTarget> {
+  const modelRole = raw['modelRole'];
+  if (modelRole !== undefined && !(MODEL_ROLES as readonly unknown[]).includes(modelRole)) {
+    throw new FlowValidationError(`${at}.modelRole: must be one of ${MODEL_ROLES.join(', ')}`);
+  }
+  const own = raw['agent'] === undefined && raw['model'] === undefined && raw['effort'] === undefined ? {} : validateFanOutTarget({ agent: raw['agent'], model: raw['model'], ...(raw['effort'] !== undefined ? { effort: raw['effort'] } : {}) }, at);
+  return { ...(modelRole !== undefined ? { modelRole: modelRole as ModelRole } : {}), ...own };
+}
+
 function validateStep(raw: unknown, idx: number, prefix: string, depth: number, stepBudget: { remaining: number }): FlowStep {
   const at = `${prefix}steps[${idx}]`;
   if (!isObject(raw)) throw new FlowValidationError(`${at}: must be an object`);
@@ -548,20 +564,14 @@ function validateStep(raw: unknown, idx: number, prefix: string, depth: number, 
       rejectUnknownKeys(raw, AGENT_KEYS, at);
       if (role === 'gate') throw new FlowValidationError(`${at}.role: agent steps cannot declare role=gate`);
       const sp = validateSkillAndPrompt(raw, at);
-      const modelRole = raw['modelRole'];
-      if (modelRole !== undefined && !(MODEL_ROLES as readonly unknown[]).includes(modelRole)) {
-        throw new FlowValidationError(`${at}.modelRole: must be one of ${MODEL_ROLES.join(', ')}`);
-      }
-      // The step's own model, checked as a fanOut target is.
-      const own = raw['agent'] === undefined && raw['model'] === undefined && raw['effort'] === undefined ? {} : validateFanOutTarget({ agent: raw['agent'], model: raw['model'], ...(raw['effort'] !== undefined ? { effort: raw['effort'] } : {}) }, at);
+      const runsOn = validateStepModel(raw, at);
       const transitions = validateTransitions(raw['transitions'], at);
       return {
         id,
         kind: 'agent',
         writeAccess: writeAccess as WriteAccess,
         ...(role !== undefined ? { role } : {}),
-        ...(modelRole !== undefined ? { modelRole: modelRole as ModelRole } : {}),
-        ...own,
+        ...runsOn,
         ...sp,
         transitions,
       };
@@ -715,6 +725,7 @@ function validateStep(raw: unknown, idx: number, prefix: string, depth: number, 
         throw new FlowValidationError(`${at}.strategy: must be one of ${MERGE_STRATEGIES.join(', ')}`);
       }
       const sp = validateSkillAndPrompt(raw, at);
+      const runsOn = validateStepModel(raw, at);
       const transitions = validateTransitions(raw['transitions'], at);
       return {
         id,
@@ -723,6 +734,7 @@ function validateStep(raw: unknown, idx: number, prefix: string, depth: number, 
         ...(role !== undefined ? { role } : {}),
         from,
         strategy: strategy as MergeStrategy,
+        ...runsOn,
         ...sp,
         transitions,
       };
@@ -1212,18 +1224,18 @@ function verifyWatcherScripts(steps: readonly FlowStep[], prefix: string): void 
 const roleOf = (role: StepRole | undefined): ModelRole => (role === 'review' || role === 'securityReview' ? 'review' : role === 'recheck' ? 'verify' : 'build');
 
 // A cloned repository must not send code to an agent the owner did not choose, nor weaken a check or a worker, as in a project config's
-// models: a project template's steps and fanOut targets name Claude models only, and what a step runs on, its own model, else its
+// models: a project template's agent and merge steps and fanOut targets name Claude models only, and what a step runs on, its own model, else its
 // modelRole's, ranks at least floor's model of the role its review role runs on; no step runs on a monitor role. Without a floor, a step
 // names no model.
 function verifyProjectModels(steps: readonly FlowStep[], prefix: string, floor: ModelFloor | undefined): void {
   for (const step of steps) {
     if (step.kind === 'parallel') for (const b of step.branches) verifyProjectModels(b.steps, `${prefix}${step.id}/${b.id}: `, floor);
-    if (step.kind !== 'agent' && step.kind !== 'fanOut') continue;
+    if (step.kind !== 'agent' && step.kind !== 'fanOut' && step.kind !== 'merge') continue;
     const at = `${prefix}step ${step.id}: a project template`;
     const own = step.kind === 'fanOut' ? step.targets : step.agent === undefined ? [] : [{ agent: step.agent, model: step.model!, effort: step.effort }];
     const other = own.find((t) => t.agent !== 'claude');
     if (other !== undefined) throw new FlowValidationError(`${at} names Claude models only, not ${other.agent}`);
-    const modelRole = step.kind === 'agent' ? step.modelRole : undefined;
+    const modelRole = step.kind === 'fanOut' ? undefined : step.modelRole;
     if (own.length === 0 && modelRole === undefined) continue;
     if (floor === undefined) throw new FlowValidationError(`${at} names a model, and no model floor of the owner's was given to check it against`);
     if (modelRole !== undefined && (MONITOR_ROLES as readonly string[]).includes(modelRole)) throw new FlowValidationError(`${at} cannot run a step on the ${modelRole} role`);
@@ -1740,6 +1752,31 @@ export function saveFlowTemplate(
     }
 
     return { file: verified.file, template, previousPlanHash: currentPlanHash, planHash: nextPlanHash };
+  }, opts.lockWaitMs ?? DEFAULT_FLOW_LOCK_WAIT_MS);
+}
+
+// Deletes a user or project template file while its planHash is expectedPlanHash, under the lock save takes. A missing file is a
+// mismatch against null; a link, a builtin template or a parent that changed meanwhile is refused.
+export function deleteFlowTemplate(
+  file: string,
+  opts: { layer: 'user' | 'project'; expectedPlanHash: string; rootDir?: string | undefined; lockWaitMs?: number | undefined },
+): { file: string; deletedPlanHash: string } {
+  const strictGroupWrite = opts.layer === 'user';
+  const verified = resolveVerifiedFlowFile(file, { rootDir: opts.rootDir, create: false, strictGroupWrite });
+  if (verified === null) throw new FlowPlanHashMismatchError(opts.expectedPlanHash, null);
+  return withLock(`${verified.file}.lock`, () => {
+    assertVerifiedParentUnchanged(file, verified, { rootDir: opts.rootDir, strictGroupWrite });
+    const existingBytes = readBoundedFlowBytes(verified.file);
+    if (existingBytes === null) throw new FlowPlanHashMismatchError(opts.expectedPlanHash, null);
+    const existing = inspectExistingFlow(existingBytes);
+    if (existing.template?.id.startsWith('builtin/')) {
+      throw new FlowValidationError('builtin flow templates are read-only and cannot be deleted');
+    }
+    if (existing.planHash !== opts.expectedPlanHash) throw new FlowPlanHashMismatchError(opts.expectedPlanHash, existing.planHash);
+    assertVerifiedParentUnchanged(file, verified, { rootDir: opts.rootDir, strictGroupWrite });
+    // unlink removes the entry itself: a link put there since the read goes, never its target.
+    unlinkSync(verified.file);
+    return { file: verified.file, deletedPlanHash: existing.planHash };
   }, opts.lockWaitMs ?? DEFAULT_FLOW_LOCK_WAIT_MS);
 }
 

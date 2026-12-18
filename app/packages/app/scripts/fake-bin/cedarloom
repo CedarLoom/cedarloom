@@ -214,6 +214,10 @@ const answer =
   (args[0] === 'flow' && (args[1] === 'validate' || args[1] === 'preview' || args[1] === 'save') && args.at(-1) === '--json'
     ? () => recorded(`flow-${args[1]}.json`)
     : undefined) ??
+  // flow delete <id> --expect <planHash> --scope <scope> --json.
+  (args[0] === 'flow' && args[1] === 'delete' && args.length === 8 && args[7] === '--json'
+    ? () => JSON.stringify({ ...JSON.parse(recorded('flow-delete.json')), id: args[2], scope: args[6], deletedPlanHash: args[4] })
+    : undefined) ??
   (args[0] === 'run' && args[1] === 'artifact' && args.length === 4 ? runArtifact : undefined) ??
   (args[0] === 'run' && args[1] === 'list' && args[2] === '--since' && args.length === 5 && args[4] === '--json'
     ? answers['run list --since']
