@@ -4238,6 +4238,105 @@ test('extension row action asks first: each row runs it for its own key, with th
   ]);
 });
 
+// A run of cswap's long-running login as the app server answers it: `at` sets what the next read answers.
+const loginRuns = () => {
+  const first = '6b1f5c2e-8f1d-4c56-9a4e-0d6f2b7c9e10';
+  const second = '0c9a7a8e-1d2b-4e3f-8a5b-6c7d8e9f0a1b';
+  const started = (run: string) => ({ run, lines: [], asking: false, ended: false });
+  let now: unknown = started(first);
+  const runs = [first, second];
+  const answers: Answers = {
+    'POST /api/extensions/cswap/actions/login/runs': () => {
+      now = started(runs.shift() ?? second);
+      return [200, now];
+    },
+    [`GET /api/extension-runs/${first}`]: () => [200, now],
+    [`GET /api/extension-runs/${second}`]: () => [200, now],
+    [`POST /api/extension-runs/${first}/reply`]: () => {
+      now = { ...(now as object), asking: false };
+      return [200, now];
+    },
+    [`POST /api/extension-runs/${second}/stop`]: () => {
+      now = {
+        ...started(second),
+        ended: true,
+        refusal: { code: 'command.stopped', params: { command: 'cedarloom ext run cswap login --json' } },
+      };
+      return [200, now];
+    },
+  };
+  return { first, second, answers, at: (state: object) => (now = state) };
+};
+
+test('extension long-running action: its confirmation lists its lines, asks for its reply in place and offers Stop, and nothing above its lines moves', async ({
+  page,
+}) => {
+  const sent = postsOf(page);
+  const runs = loginRuns();
+  const listed = extensionFixture('ext-list.json');
+  if (!Array.isArray(listed)) throw new Error('ext-list.json holds no list');
+  const login = { name: 'login', description: 'Sign in.', view: 'accounts', timeout: 600, reply: { type: 'string' } };
+  await changesWith(
+    page,
+    {
+      ...extensions,
+      ...runs.answers,
+      'GET /api/extensions': () => [200, [{ ...listed[0], actions: [login] }, ...listed.slice(1)]],
+    },
+    '/x/cswap/accounts',
+  );
+  const main = page.getByRole('main');
+  await main.getByRole('button', { name: 'login' }).click();
+  const ask = main.getByRole('group', { name: 'Confirm the action login' });
+  const lines = ask.getByRole('log', { name: 'Lines of login' });
+  // The lines' area is there before Run, so what arrives moves nothing above it.
+  await expect(lines).toHaveText('Its progress shows here while it runs.');
+  // Where the lines sit in the confirmation, and their size, in whole pixels: the output taking the focus may scroll the page.
+  const placed = async (): Promise<number[]> => {
+    const [box, area] = [await ask.boundingBox(), await lines.boundingBox()];
+    return [Math.round((area?.y ?? Number.NaN) - (box?.y ?? Number.NaN)), Math.round(area?.height ?? Number.NaN)];
+  };
+  const before = await placed();
+  await ask.getByRole('button', { name: 'Run' }).click();
+  await expect(ask.getByRole('button', { name: 'Stop' })).toBeVisible();
+  await expect(ask.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  const link = 'https://example.test/device';
+  runs.at({ run: runs.first, lines: [{ progress: `open ${link}` }], asking: false, ended: false });
+  await expect(lines.getByRole('link', { name: link })).toHaveAttribute('href', link);
+  runs.at({
+    run: runs.first,
+    lines: [{ progress: `open ${link}` }, { ask: 'Enter the code' }],
+    asking: true,
+    ended: false,
+  });
+  const code = ask.getByRole('textbox', { name: 'login' });
+  await expect(code).toBeVisible();
+  expect(await placed()).toEqual(before);
+  await code.fill('1234');
+  await ask.getByRole('button', { name: 'Send' }).click();
+  await expect(code).toHaveCount(0);
+  runs.at({
+    run: runs.first,
+    lines: [{ progress: `open ${link}` }, { ask: 'Enter the code' }],
+    asking: false,
+    ended: true,
+    output: '{\n  "account": 2\n}',
+  });
+  await expect(main.locator(':focus')).toContainText('"account": 2');
+  await expect(ask.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+  expect(await placed()).toEqual(before);
+  // A second run, stopped: Stop ends it, and it says it was stopped.
+  await ask.getByRole('button', { name: 'Run' }).click();
+  await ask.getByRole('button', { name: 'Stop' }).click();
+  await expect(ask.getByRole('alert')).toContainText('cedarloom ext run cswap login --json was stopped');
+  expect(sent).toEqual([
+    ['/api/extensions/cswap/actions/login/runs', { confirm: true }],
+    [`/api/extension-runs/${runs.first}/reply`, { value: '1234' }],
+    ['/api/extensions/cswap/actions/login/runs', { confirm: true }],
+    [`/api/extension-runs/${runs.second}/stop`, null],
+  ]);
+});
+
 test('extension settings form: each setting by its schema, Save sends the value through ext set', async ({ page }) => {
   const sent = postsOf(page);
   await changesWith(

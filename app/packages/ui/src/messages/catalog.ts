@@ -185,9 +185,13 @@ export const MESSAGE_IDS = [
   'ui.extension.no-settings',
   'ui.extension.row-action',
   'ui.extension.run',
+  'ui.extension.run-lines',
+  'ui.extension.run-waiting',
   'ui.extension.saved',
+  'ui.extension.send',
   'ui.extension.settings',
   'ui.extension.stat-failed',
+  'ui.extension.stop',
   'ui.extension.toolbar',
   'ui.extension.unapproved',
   'ui.extension.yes-no',
@@ -733,9 +737,13 @@ export interface MessagePlaceholders {
   'ui.extension.no-settings': never;
   'ui.extension.row-action': 'action' | 'row';
   'ui.extension.run': never;
+  'ui.extension.run-lines': 'action';
+  'ui.extension.run-waiting': never;
   'ui.extension.saved': 'setting';
+  'ui.extension.send': never;
   'ui.extension.settings': never;
   'ui.extension.stat-failed': 'view';
+  'ui.extension.stop': never;
   'ui.extension.toolbar': never;
   'ui.extension.unapproved': never;
   'ui.extension.yes-no': 'value';

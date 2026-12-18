@@ -807,11 +807,15 @@
     "ui.extension.no-settings": ["No installed extension has settings."],
     "ui.extension.row-action": [["action"], " for ", ["row"]],
     "ui.extension.run": ["Run"],
+    "ui.extension.run-lines": ["Lines of ", ["action"]],
+    "ui.extension.run-waiting": ["Its progress shows here while it runs."],
     "ui.extension.saved": ["Saved ", ["setting"], "."],
+    "ui.extension.send": ["Send"],
     "ui.extension.settings": [
       "Each installed extension's settings, checked against the schema the extension declares and saved with cedarloom ext set. Saving runs no extension code."
     ],
     "ui.extension.stat-failed": [["view"], " not read"],
+    "ui.extension.stop": ["Stop"],
     "ui.extension.toolbar": ["Extension controls"],
     "ui.extension.unapproved": ["Not approved"],
     "ui.extension.yes-no": [["value", "select", { "true": ["Yes"], "other": ["No"] }]],

@@ -724,6 +724,22 @@ msgid "ui.extension.run"
 msgstr "Run"
 
 #. js-lingui-explicit-id
+msgid "ui.extension.stop"
+msgstr "Stop"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.send"
+msgstr "Send"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.run-lines"
+msgstr "Lines of {action}"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.run-waiting"
+msgstr "Its progress shows here while it runs."
+
+#. js-lingui-explicit-id
 msgid "ui.extension.settings"
 msgstr "Each installed extension's settings, checked against the schema the extension declares and saved with cedarloom ext set. Saving runs no extension code."
 

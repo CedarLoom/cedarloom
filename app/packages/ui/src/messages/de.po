@@ -724,6 +724,22 @@ msgid "ui.extension.run"
 msgstr "Ausführen"
 
 #. js-lingui-explicit-id
+msgid "ui.extension.stop"
+msgstr "Stoppen"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.send"
+msgstr "Senden"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.run-lines"
+msgstr "Zeilen von {action}"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.run-waiting"
+msgstr "Sein Fortschritt erscheint hier, während es läuft."
+
+#. js-lingui-explicit-id
 msgid "ui.extension.settings"
 msgstr "Die Einstellungen jeder installierten Erweiterung, geprüft gegen das Schema, das die Erweiterung angibt, und gespeichert mit cedarloom ext set. Speichern führt keinen Code der Erweiterung aus."
 
