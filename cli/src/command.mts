@@ -39,7 +39,7 @@ export const USAGE = `usage: cedarloom <command>
                                    head origin holds; --stage build continues the worker, review starts a review follow-up on the
                                    head, merge starts no follow-up and leaves the pull request to the merge checks; --summary
                                    records what you did
-  cancel <owner/repo#n>            end a task's running or waiting watcher job without stopping the others
+  cancel <owner/repo#n>            end a task's running or waiting watcher job without stopping the others, else its open flow run
   gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>] [--json]
                                    resolve the open owner gate of a task's pull request at its current head; refused when a
                                    worker of the task ran without a sandbox

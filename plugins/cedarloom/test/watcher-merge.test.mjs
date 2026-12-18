@@ -455,6 +455,26 @@ test('watcher merge: gate approve head: approve on the open owner gate appends g
   }
 });
 
+test('watcher merge: gate flow run: a task whose flow run waits on a gate gets that gate resolved, while no worker ran without a sandbox', () => {
+  const jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
+  const runId = 'flow-gate-77', head = 'a'.repeat(40);
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'routine', issue: 77, taskKeys: ['o/a#77'] });
+  appendEvent(runId, { event: 'gate.opened', gateId: 'approve.1', kind: 'owner', headSha: head, step: 'approve' });
+  const listed = (sandbox) => JSON.stringify([...JSON.parse(before).map((j) => ({ ...j, sandbox: 'srt' })), { job: 'loose', sessionProvider: providerScript, repo: 'o/a', branch: 'x', started: '2026-12-08T10:00:00Z', sandbox }]);
+  try {
+    writeFileSync(jobsFile, listed('none'));
+    assert.throws(() => gateCommand(['approve', 'o/a#77']), /worker loose ran without a sandbox/);
+    writeFileSync(jobsFile, listed('srt'));
+    assert.throws(() => gateCommand(['approve', 'o/a#77', '--head', 'b'.repeat(40)]), /is not the head of its gate/);
+    assert.deepEqual(gateCommand(['reject', 'o/a#77']), { task: 'o/a#77', run: runId, gate: 'approve.1', head, decision: 'rejected' });
+    assert.equal(reduceRun(runId, readJournal(runId).events).gates['approve.1'].decision, 'rejected');
+    assert.throws(() => gateCommand(['approve', 'o/a#77']), /no open owner gate/);
+  } finally {
+    writeFileSync(jobsFile, before);
+    rmSync(runDir(runId), { recursive: true, force: true });
+  }
+});
+
 test('watcher merge: approved head merges once its threads are resolved', () => {
   holdsMain();
   const head = tip('feat/7-x'), jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
