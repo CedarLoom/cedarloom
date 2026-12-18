@@ -1033,6 +1033,6 @@ export async function runExt(argv: string[], opts: ExtOptions = {}): Promise<num
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
   // A caller that stops ext run stops the extension's process group too: exit runs run.mts's kill of each live group.
-  for (const [signal, code] of [['SIGHUP', 129], ['SIGINT', 130], ['SIGTERM', 143]] as const) process.once(signal, () => process.exit(code));
+  for (const [signal, code] of [['SIGHUP', 129], ['SIGINT', 130], ['SIGTERM', 143]] as const) process.on(signal, () => process.exit(code));
   process.exitCode = await runExt(process.argv.slice(2));
 }

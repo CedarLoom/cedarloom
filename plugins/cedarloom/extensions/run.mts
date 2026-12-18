@@ -3,7 +3,6 @@
 // validation on stdout.
 // These limits are not a sandbox: the process runs as the user with their files and network.
 import { spawn } from 'node:child_process';
-import { once } from 'node:events';
 import { StringDecoder } from 'node:string_decoder';
 import { lstatSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { devNull, tmpdir } from 'node:os';
@@ -20,7 +19,7 @@ const EXT_ENV_ALLOWLIST = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 
 const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_OUTPUT_BYTES = 1024 * 1024;
 const MAX_STDERR_BYTES = 64 * 1024;
-const MAX_REPLY_CHARS = 64 * 1024;
+const MAX_REPLY_BYTES = 64 * 1024;
 
 export type RunOptions = {
   timeoutMs?: number;
@@ -308,7 +307,9 @@ function spawnExtensionProcess(
             if (settled || inputDone) return;
             if (next.done) { inputDone = true; child.stdin.end(); return; }
             // An action that does not read its replies holds the next one here, not in this process's memory.
-            if (!child.stdin.write(`${next.value}\n`)) await once(child.stdin, 'drain');
+            if (child.stdin.destroyed) return;
+            // A write error goes to the stdin error listener above: the exit and output decide the run.
+            if (!child.stdin.write(`${next.value}\n`)) await new Promise((go) => { child.stdin.once('drain', go); child.stdin.once('close', go); });
           }
         } catch (e) { failRun((e as Error).message); }
       })();
@@ -475,7 +476,7 @@ export async function runExtensionCommand(store: string, id: string, commandName
 // Each reply line as one JSON text, after its check against the action's reply schema; a line that fails ends the run.
 async function* checkedReplies(label: string, schema: Record<string, unknown>, lines: AsyncIterable<string>): AsyncGenerator<string> {
   for await (const line of lines) {
-    if (line.length > MAX_REPLY_CHARS) throw new Error(`${label} reply is longer than ${MAX_REPLY_CHARS} characters`);
+    if (Buffer.byteLength(line, 'utf8') > MAX_REPLY_BYTES) throw new Error(`${label} reply is longer than ${MAX_REPLY_BYTES} bytes`);
     let value: unknown;
     try {
       value = JSON.parse(line);
