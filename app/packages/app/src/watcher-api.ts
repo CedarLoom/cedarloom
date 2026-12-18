@@ -572,7 +572,7 @@ const triggerRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType
         await run(
           lists.write,
           query.clone,
-          (e) => triggerPut(e, params.name, body),
+          (e) => triggerPut(e, machine.config, params.name, body),
           triggerKey(params.name, body.scope),
         ),
       ),

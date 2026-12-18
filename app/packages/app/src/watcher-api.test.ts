@@ -1836,55 +1836,56 @@ it('triggers api: lists, masks without a clone, toggles, tests and runs triggers
   ]);
 });
 
-it('triggers api: saves user definitions and writes project-scope fields individually', async () => {
+it('triggers api: saves user definitions and atomically merges project-scope overrides', async () => {
+  const show = triggerFixture('config-show.json');
   const spec = { enabled: true, trigger: 'schedule', template: 'builtin/default', at: 'Tue 05:00' };
   const putLine = `cedarloom config set --scope user flow.triggers.nightly ${JSON.stringify(spec)}`;
-  const projAt = 'cedarloom config set --scope project flow.triggers.nightly.at "Wed 06:00"';
-  const wideLine = 'cedarloom config set --scope project flow.triggers.nightly.at "Mon 01:00"';
+  const merged = { enabled: false, at: 'Wed 06:00' };
+  const projLine = `cedarloom config set --scope project flow.triggers.nightly ${JSON.stringify(merged)}`;
+  const wide = { enabled: false, at: 'Wed 06:00', activeHours: '00:00-23:59' };
+  const wideLine = `cedarloom config set --scope project flow.triggers.nightly ${JSON.stringify(wide)}`;
+  const projectFile = JSON.stringify({ flow: { triggers: { nightly: { enabled: false, at: 'Tue 05:00' } } } });
   const { send, ran } = await served(
     triggerAnswers({
+      [SHOW]: show,
       [putLine]: 'written\n',
-      [projAt]: 'written\n',
-      [wideLine]: { exitCode: 1, stdout: '', stderr: 'project config may not widen at\n' },
+      [projLine]: 'written\n',
+      [wideLine]: { exitCode: 1, stdout: '', stderr: 'project config may not widen activeHours\n' },
     }),
+    { '/work/acme/app/cedarloom.json': projectFile },
   );
   expect((await send('PUT', '/api/triggers/nightly', { scope: 'user', ...spec }))[1].triggers).toHaveLength(1);
   expect((await send('PUT', '/api/triggers/nightly?clone=acme/app', { scope: 'project', at: 'Wed 06:00' }))[0]).toBe(
     200,
   );
-  expect((await send('PUT', '/api/triggers/nightly?clone=acme/app', { scope: 'project' }))[1].code).toBe(
-    'config.refused',
-  );
-  expect((await send('PUT', '/api/triggers/nightly?clone=acme/app', { scope: 'project', at: 'Mon 01:00' }))[0]).toBe(
+  expect(
+    await send('PUT', '/api/triggers/nightly?clone=acme/app', {
+      scope: 'project',
+      at: 'Wed 06:00',
+      activeHours: '00:00-23:59',
+    }),
+  ).toEqual([
     409,
-  );
+    {
+      code: 'config.refused',
+      params: { key: 'flow.triggers.nightly', reason: 'project config may not widen activeHours' },
+    },
+  ]);
   expect(ran).toEqual([
     putLine,
     'cedarloom triggers list --json',
     LIST,
-    projAt,
+    SHOW,
+    projLine,
     'cedarloom triggers list --json',
     LIST,
-    LIST,
+    SHOW,
     wideLine,
   ]);
 });
 
-it('triggers api: enforces CSRF, input validation, clone scoping and typed refusals', async () => {
-  const { send, app, cookie, ran } = await served({
-    'cedarloom triggers test missing-one --json': {
-      exitCode: 1,
-      stdout: '',
-      stderr: 'trigger missing-one: not found\n',
-    },
-    'cedarloom triggers test bad-tpl --json': { exitCode: 1, stdout: '', stderr: 'template builtin/x: not found\n' },
-    'cedarloom triggers run nightly --json': {
-      exitCode: 1,
-      stdout: '',
-      stderr: 'trigger nightly: held by ready-gate\n',
-    },
-    ...IN_APP,
-  });
+it('triggers api: enforces CSRF, input validation and no-clone refusals before running cedarloom', async () => {
+  const { send, app, cookie, ran } = await served({ ...IN_APP });
   const noCsrf = { host: HOST, cookie };
   const putNoCsrf = await app.inject({
     method: 'PUT',
@@ -1902,19 +1903,55 @@ it('triggers api: enforces CSRF, input validation, clone scoping and typed refus
   ).toBe(403);
   expect((await send('POST', '/api/triggers/BAD/test?clone=acme/app'))[0]).toBe(400);
   expect((await send('PUT', '/api/triggers/nightly', { scope: 'project', enabled: true }))[0]).toBe(400);
+  expect((await send('PUT', '/api/triggers/nightly?clone=acme/app', { scope: 'project' }))[0]).toBe(400);
+  expect(await send('POST', '/api/triggers/nightly/enable', { scope: 'project' })).toEqual([
+    409,
+    {
+      code: 'config.scope',
+      params: { key: 'flow.triggers.nightly.enabled', scope: 'project', reason: 'no_repo', layer: null },
+    },
+  ]);
+  expect((await send('POST', '/api/triggers/nightly/disable', { scope: 'local' }))[1].params.reason).toBe('no_repo');
+  expect((await send('PUT', '/api/triggers/nightly', { scope: 'project', at: 'Wed 06:00' }))[1].params.reason).toBe(
+    'no_repo',
+  );
   expect((await send('POST', '/api/triggers/nightly/run'))[1].code).toBe('trigger.refused');
   expect((await send('POST', '/api/triggers/nightly/test'))[1].code).toBe('trigger.refused');
   expect(ran).toEqual([]);
+});
+
+it('triggers api: returns typed refusals for unknown clones, missing triggers and CLI rejections', async () => {
+  const { send } = await served({
+    'cedarloom triggers test missing-one --json': {
+      exitCode: 1,
+      stdout: '',
+      stderr: 'trigger missing-one: not found\n',
+    },
+    'cedarloom triggers test bad-tpl --json': { exitCode: 1, stdout: '', stderr: 'template builtin/x: not found\n' },
+    'cedarloom triggers run nightly --json': {
+      exitCode: 1,
+      stdout: '',
+      stderr: 'trigger nightly: held by ready-gate\n',
+    },
+    ...IN_APP,
+  });
   expect((await send('GET', '/api/triggers?clone=acme/missing'))[0]).toBe(404);
   expect(await send('POST', '/api/triggers/missing-one/test?clone=acme/app')).toEqual([
     404,
     { code: 'trigger.unknown', params: { name: 'missing-one' } },
   ]);
   expect((await send('POST', '/api/triggers/bad-tpl/test?clone=acme/app'))[0]).toBe(409);
-  expect((await send('POST', '/api/triggers/nightly/run?clone=acme/app'))[0]).toBe(409);
-  expect((await send('POST', '/api/triggers/nightly/enable?clone=acme/app', { scope: 'project' }))[1].code).toBe(
-    'config.scope',
-  );
+  expect(await send('POST', '/api/triggers/nightly/run?clone=acme/app')).toEqual([
+    409,
+    { code: 'trigger.refused', params: { name: 'nightly', reason: 'trigger nightly: held by ready-gate' } },
+  ]);
+  expect(await send('POST', '/api/triggers/nightly/enable?clone=acme/app', { scope: 'project' })).toEqual([
+    409,
+    {
+      code: 'config.scope',
+      params: { key: 'flow.triggers.nightly.enabled', scope: 'project', reason: 'schema', layer: null },
+    },
+  ]);
 });
 
 describe('POST /api/fix', () => {

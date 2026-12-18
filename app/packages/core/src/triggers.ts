@@ -127,14 +127,24 @@ export const TriggerPutBody = z.union([
     activeHours: ActiveHours.optional(),
     maxRunsPerWindow: RunWindow.optional(),
   }),
-  z.strictObject({
-    scope: z.literal('project'),
-    enabled: z.literal(false).optional(),
-    at: TriggerAt.optional(),
-    filter: TriggerFilterInput.optional(),
-    activeHours: ActiveHours.optional(),
-    maxRunsPerWindow: RunWindow.optional(),
-  }),
+  z
+    .strictObject({
+      scope: z.literal('project'),
+      enabled: z.literal(false).optional(),
+      at: TriggerAt.optional(),
+      filter: TriggerFilterInput.optional(),
+      activeHours: ActiveHours.optional(),
+      maxRunsPerWindow: RunWindow.optional(),
+    })
+    .refine(
+      (v) =>
+        v.enabled !== undefined ||
+        v.at !== undefined ||
+        v.filter !== undefined ||
+        v.activeHours !== undefined ||
+        v.maxRunsPerWindow !== undefined,
+      'at least one narrowing field is required',
+    ),
 ]);
 export type TriggerPutBody = z.infer<typeof TriggerPutBody>;
 

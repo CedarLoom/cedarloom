@@ -1,4 +1,5 @@
 import {
+  ConfigFiles,
   type ConfigScope,
   TriggerDisabled,
   TriggerEnabled,
@@ -7,7 +8,7 @@ import {
   TriggerRunResult,
   TriggerTestResult,
 } from '@cedarloom/core';
-import { configSet, whole } from './cedarloom.ts';
+import { type ConfigRead, configSet, isEntry, settingsAt, whole } from './cedarloom.ts';
 import type { Exec } from './command-runner.ts';
 import type { Opened } from './store.ts';
 
@@ -62,36 +63,38 @@ export const triggerTest = async (exec: Exec, name: string): Promise<Opened<Trig
 export const triggerRun = async (exec: Exec, name: string): Promise<Opened<TriggerRunResult>> =>
   classify(name, await whole(exec, 'cedarloom', ['triggers', 'run', name, '--json'], TriggerRunResult));
 
-// Writes each supplied field of a project-scope narrowing override individually so an omitted `enabled: false` stays intact.
-const putProjectFields = async (
+// Reads an existing project-layer override for `name` (never through a symlink) so a project PUT preserves omitted
+// fields such as `enabled: false` and writes once atomically through `cedarloom config set`.
+const existingProjectTrigger = async (
   exec: Exec,
+  config: ConfigRead,
   name: string,
-  entries: readonly [string, unknown][],
-): Promise<Opened<null>> => {
-  const [first, ...rest] = entries;
-  if (first === undefined) return { ok: true, value: null };
-  const [field, value] = first;
-  const set = await configSet(exec, 'project', `flow.triggers.${name}.${field}`, JSON.stringify(value));
-  return set.ok ? putProjectFields(exec, name, rest) : { ok: false, refusal: set.refusal };
+): Promise<Opened<Record<string, unknown>>> => {
+  const shown = await whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigFiles);
+  if (!shown.ok) return { ok: false, refusal: shown.refusal };
+  const file = await settingsAt(config, shown.value.files.project, false);
+  if (!file.ok) return { ok: false, refusal: file.refusal };
+  const flow = file.value['flow'];
+  const triggers = isEntry(flow) ? flow['triggers'] : undefined;
+  const entry = isEntry(triggers) && Object.hasOwn(triggers, name) ? triggers[name] : undefined;
+  return { ok: true, value: isEntry(entry) ? entry : {} };
 };
 
-/** Writes a trigger definition or narrowing override via `cedarloom config set` and returns the refreshed list. */
-export const triggerPut = async (exec: Exec, name: string, body: TriggerPutBody): Promise<Opened<TriggerList>> => {
-  const { scope, ...spec } = body;
+/** Writes a trigger definition or merged narrowing override via `cedarloom config set` and returns the refreshed list. */
+export const triggerPut = async (
+  exec: Exec,
+  config: ConfigRead,
+  name: string,
+  body: TriggerPutBody,
+): Promise<Opened<TriggerList>> => {
+  const { scope, ...raw } = body;
+  const defined = Object.fromEntries(Object.entries(raw).filter(([, value]) => value !== undefined));
+  let payload: Record<string, unknown> = defined;
   if (scope === 'project') {
-    const entries = Object.entries(spec).filter(([, value]) => value !== undefined);
-    if (entries.length === 0) {
-      return {
-        ok: false,
-        refusal: {
-          code: 'config.refused',
-          params: { key: `flow.triggers.${name}`, reason: 'at least one narrowing field is required in project scope' },
-        },
-      };
-    }
-    const set = await putProjectFields(exec, name, entries);
-    return set.ok ? triggersList(exec) : { ok: false, refusal: set.refusal };
+    const existing = await existingProjectTrigger(exec, config, name);
+    if (!existing.ok) return { ok: false, refusal: existing.refusal };
+    payload = { ...existing.value, ...defined };
   }
-  const set = await configSet(exec, scope, `flow.triggers.${name}`, JSON.stringify(spec));
+  const set = await configSet(exec, scope, `flow.triggers.${name}`, JSON.stringify(payload));
   return set.ok ? triggersList(exec) : { ok: false, refusal: set.refusal };
 };

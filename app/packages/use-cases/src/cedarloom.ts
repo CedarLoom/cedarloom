@@ -318,11 +318,11 @@ export const featureSwitch = async (
 /** Reads a cedarloom.json that `cedarloom config show` names; null when it does not exist. */
 export type ConfigRead = (path: string, read: ConfigFileRead) => Promise<Opened<SettingValues | null>>;
 
-const isEntry = (value: JsonValue | undefined): value is SettingValues =>
+export const isEntry = (value: JsonValue | undefined): value is SettingValues =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 // The settings of a config file config show names, none where it names none or the file does not exist.
-const settingsAt = async (
+export const settingsAt = async (
   config: ConfigRead,
   path: string | undefined,
   link: boolean,
