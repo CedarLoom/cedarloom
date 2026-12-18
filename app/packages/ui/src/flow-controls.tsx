@@ -166,6 +166,18 @@ const iconButton = (label: string, icon: ReactNode, run: () => void, disabled = 
   </Tooltip>
 );
 
+// One button for both states, so it keeps its focus when it turns into Exit full screen.
+const FullScreenButton = ({ full, onFull }: { full: boolean; onFull: (full: boolean) => void }): ReactNode => {
+  const label = text(full ? 'ui.flows.canvas.exit-full-screen' : 'ui.flows.canvas.full-screen');
+  return (
+    <Tooltip label={label} withArrow>
+      <ActionIcon variant="default" size="lg" aria-label={label} onClick={() => onFull(!full)}>
+        {full ? <Minimize size={16} /> : <Expand size={16} />}
+      </ActionIcon>
+    </Tooltip>
+  );
+};
+
 /**
  * The diagram's controls, in the sticky sidebar: Full screen, reset layout and the shortcuts; on an editable draft also
  * undo and redo, the live check and a palette of step kinds to drag onto the canvas or add with Enter. Full screen
@@ -181,11 +193,7 @@ export const ControlBar = (p: ControlBarProps): ReactNode => {
     <div className="flows-controls">
       <Group gap="xs" wrap="wrap">
         <ActionIcon.Group aria-label={text('ui.flows.canvas.controls')}>
-          {iconButton(
-            text(p.full ? 'ui.flows.canvas.exit-full-screen' : 'ui.flows.canvas.full-screen'),
-            p.full ? <Minimize size={16} /> : <Expand size={16} />,
-            () => p.onFull(!p.full),
-          )}
+          <FullScreenButton full={p.full} onFull={p.onFull} />
           {p.full && [
             iconButton(text('ui.flows.canvas.zoom-out'), <ZoomOut size={16} />, () => void flow.zoomOut(STEP)),
             iconButton(text('ui.flows.canvas.zoom-in'), <ZoomIn size={16} />, () => void flow.zoomIn(STEP)),

@@ -181,7 +181,8 @@ export const layoutFlow = (steps: readonly FlowStep[], entry: string, editable: 
   );
   const lane = cards.filter(inLane);
   placeTerminalLane(lane, ranked, edges);
-  const reading = (a: PlacedStep, b: PlacedStep): number => a.y - b.y || a.x - b.x;
+  // By the middle of the card: dagre centers the cards of one rank, so their top edges differ with their heights.
+  const reading = (a: PlacedStep, b: PlacedStep): number => a.y + a.height / 2 - (b.y + b.height / 2) || a.x - b.x;
   return { steps: [...ranked.toSorted(reading), ...lane.toSorted(reading)], edges };
 };
 

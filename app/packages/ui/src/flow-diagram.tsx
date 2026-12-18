@@ -2,6 +2,7 @@ import '@xyflow/react/dist/style.css';
 import { Menu } from '@mantine/core';
 import {
   Background,
+  type CoordinateExtent,
   type Edge,
   type EdgeChangeset,
   type FinalConnectionState,
@@ -16,7 +17,16 @@ import {
   type Viewport,
   type XYPosition,
 } from '@xyflow/react';
-import { type DragEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  type DragEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { ADD_HANDLE, SIDE_HANDLE, StepCard, type StepCardNode } from './flow-card.tsx';
 import type { DraftCheck } from './flow-check.ts';
 import { ControlBar, type ControlBarProps, FIT, type HistoryControls, PALETTE_TYPE } from './flow-controls.tsx';
@@ -67,8 +77,6 @@ const READABLE_ZOOM = 0.7;
 const EDGE_INSET = 24;
 // Space around the steps in the page view.
 const PAGE_PAD = 24;
-// Below the control bar and the palette.
-const TOP_INSET = 120;
 // Where a step added beside the selected one goes: below it, this far.
 const BESIDE_GAP = 28;
 
@@ -144,17 +152,21 @@ const toEdges = (edges: readonly PlacedEdge[], view: EdgeView, editable: boolean
     };
   });
 
-// Full screen: the whole flow when it fits at a readable zoom; a longer flow opens at that zoom from its entry side,
+// Full screen: the whole flow when it fits at a readable zoom; a longer flow opens at that zoom from its entry at the top,
 // with the selected step in view.
 const openingView = (nodes: readonly StepCardNode[], box: HTMLElement | null): Viewport => {
   const bounds = getNodesBounds([...nodes]);
   const { clientWidth: width, clientHeight: height } = box ?? { clientWidth: 0, clientHeight: 0 };
   const view = getViewportForBounds(bounds, width, height, READABLE_ZOOM, FIT.maxZoom, FIT.padding);
   if (bounds.width * view.zoom <= width && bounds.height * view.zoom <= height) return view;
-  const left = EDGE_INSET - bounds.x * view.zoom;
   const picked = nodes.find((n) => n.selected);
-  const centered = picked ? width / 2 - (picked.position.x + (picked.width ?? 0) / 2) * view.zoom : left;
-  return { zoom: view.zoom, x: Math.min(left, centered), y: TOP_INSET - bounds.y * view.zoom };
+  const top = EDGE_INSET - bounds.y * view.zoom;
+  const centered = picked ? height / 2 - (picked.position.y + (picked.height ?? 0) / 2) * view.zoom : top;
+  return {
+    zoom: view.zoom,
+    x: view.x,
+    y: Math.min(top, Math.max(centered, height - (bounds.y + bounds.height) * view.zoom - EDGE_INSET)),
+  };
 };
 
 const OutcomeMenu = ({
@@ -205,14 +217,14 @@ const linkOf = (state: FinalConnectionState): { from: string; outcome: string; t
 };
 
 // Where a step added from the palette goes: under the pointer that dropped it, else below the selected step, else in
-// the middle of the canvas.
+// the middle of the window.
 type Point = { clientX: number; clientY: number };
 
 const middleOf = (box: HTMLElement | null): Point => {
   const rect = box?.getBoundingClientRect();
   return rect === undefined
     ? { clientX: 0, clientY: 0 }
-    : { clientX: rect.left + rect.width / 2, clientY: rect.top + TOP_INSET * 2 };
+    : { clientX: rect.left + rect.width / 2, clientY: window.innerHeight / 2 };
 };
 
 const placeOf = (
@@ -384,6 +396,12 @@ const CANVAS = {
   attributionPosition: 'bottom-left',
 } as const;
 
+// Steps stay below and right of the layout's corner, so the page view has nothing to scroll to above or left of it.
+const PAGE_EXTENT: CoordinateExtent = [
+  [0, 0],
+  [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY],
+];
+
 // The page view shrinks the flow to its width down to this zoom, then scrolls sideways.
 const PAGE_MIN_ZOOM = 0.75;
 
@@ -396,30 +414,30 @@ const PAGE_ONLY = {
   panOnScroll: false,
   preventScrolling: false,
   autoPanOnNodeFocus: false,
+  autoPanOnNodeDrag: false,
+  autoPanOnConnect: false,
   minZoom: PAGE_MIN_ZOOM,
   maxZoom: 1,
 } as const;
 
 // The page view: the layout's top left corner PAGE_PAD in, shrunk to `avail` pixels of width when it is wider; and the size
-// that holds every step, moved ones too.
+// that holds every step, moved ones too. The zoom follows the layout alone, so dragging a step rescales nothing.
 const pageViewOf = (steps: readonly PlacedStep[], nodes: readonly StepCardNode[], avail: number) => {
-  const left = Math.min(0, ...steps.map((c) => c.x));
-  const top = Math.min(0, ...steps.map((c) => c.y));
+  const wide = Math.max(0, ...steps.map((c) => c.x + c.width)) + 2 * PAGE_PAD;
+  const zoom = avail > 0 ? Math.min(1, Math.max(PAGE_MIN_ZOOM, avail / wide)) : 1;
   const right = Math.max(0, ...nodes.map((n) => n.position.x + (n.width ?? 0)));
   const bottom = Math.max(0, ...nodes.map((n) => n.position.y + (n.height ?? 0)));
-  const width = right - left + 2 * PAGE_PAD;
-  const zoom = avail > 0 ? Math.min(1, Math.max(PAGE_MIN_ZOOM, avail / width)) : 1;
   return {
-    view: { x: (PAGE_PAD - left) * zoom, y: (PAGE_PAD - top) * zoom, zoom },
-    width: width * zoom,
-    height: (bottom - top + 2 * PAGE_PAD) * zoom,
+    view: { x: PAGE_PAD * zoom, y: PAGE_PAD * zoom, zoom },
+    width: (right + 2 * PAGE_PAD) * zoom,
+    height: (bottom + 2 * PAGE_PAD) * zoom,
   };
 };
 
 // The width of the page view's scroll box.
 const useWidth = (ref: RefObject<HTMLElement | null>): number => {
   const [width, setWidth] = useState(0);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const box = ref.current;
     if (box === null) return undefined;
     const measure = (): void => setWidth(box.clientWidth);
@@ -448,7 +466,12 @@ const useFullScreen = (
   useEffect(() => {
     if (!full) return undefined;
     const onKey = (event: globalThis.KeyboardEvent): void => {
-      if (event.key === 'Escape') setFull(false);
+      // A menu or tooltip over the canvas takes its own Escape.
+      if (
+        event.key === 'Escape' &&
+        !(event.target instanceof Element && event.target.closest('[role="menu"], [role="tooltip"]'))
+      )
+        setFull(false);
     };
     // Captured, so no key handler of the page takes the Escape first.
     document.addEventListener('keydown', onKey, true);
@@ -461,7 +484,7 @@ const useFullScreen = (
   return { full, goFull };
 };
 
-const handlersOf = (p: DiagramProps, ev: ReturnType<typeof useCanvasEvents>) => ({
+const handlersOf = (p: DiagramProps, ev: ReturnType<typeof useCanvasEvents>, rename: (id: string) => void) => ({
   isValidConnection: (c: { source: string; target: string }) => c.source !== c.target,
   ariaLabelConfig: ariaLabels(),
   onNodesChange: ev.onNodesChange,
@@ -469,7 +492,7 @@ const handlersOf = (p: DiagramProps, ev: ReturnType<typeof useCanvasEvents>) => 
   onDelete: ev.onDelete,
   onConnectEnd: ev.onConnectEnd,
   onPaneClick: () => p.onSelect(undefined),
-  onNodeDoubleClick: (_: unknown, node: { id: string }) => !p.readOnly && p.onRename(node.id),
+  onNodeDoubleClick: (_: unknown, node: { id: string }) => !p.readOnly && rename(node.id),
   onNodeMouseEnter: (_: unknown, node: { id: string }) => ev.setHovered(node.id),
   onNodeMouseLeave: () => ev.setHovered(null),
 });
@@ -507,27 +530,54 @@ interface CanvasProps {
   edges: Edge[];
   full: boolean;
   view: Viewport;
+  rename: (id: string) => void;
 }
 
-const FlowCanvas = ({ p, ev, props, nodes, edges, full, view }: CanvasProps): ReactNode => (
-  <ReactFlow
-    aria-label={text('ui.flows.diagram-label', { name: p.name })}
-    nodes={nodes}
-    edges={edges}
-    nodeTypes={NODE_TYPES}
-    onInit={(flow) => {
-      ev.flowRef.current = flow;
-      void flow.setViewport(view);
-    }}
-    {...CANVAS}
-    {...(full ? {} : PAGE_ONLY)}
-    {...props}
-    {...handlersOf(p, ev)}
-  >
-    <Background gap={20} size={1} />
-    {full && <MiniMap pannable zoomable className="flows-minimap" nodeColor="var(--cl-ink-2)" />}
-  </ReactFlow>
+const FlowCanvas = ({ p, ev, props, nodes, edges, full, view, rename }: CanvasProps): ReactNode => (
+  <>
+    <ReactFlow
+      aria-label={text('ui.flows.diagram-label', { name: p.name })}
+      nodes={nodes}
+      edges={edges}
+      nodeTypes={NODE_TYPES}
+      onInit={(flow) => {
+        ev.flowRef.current = flow;
+        void flow.setViewport(view);
+      }}
+      {...CANVAS}
+      {...(full ? {} : { ...PAGE_ONLY, nodeExtent: PAGE_EXTENT })}
+      {...props}
+      {...handlersOf(p, ev, rename)}
+    >
+      <Background gap={20} size={1} />
+      {full && <MiniMap pannable zoomable className="flows-minimap" nodeColor="var(--cl-ink-2)" />}
+    </ReactFlow>
+    {ev.picking !== null && (
+      <OutcomeMenu picking={ev.picking} steps={p.steps} onConnect={p.onConnect} onClose={() => ev.setPicking(null)} />
+    )}
+  </>
 );
+
+// In Full screen Tab stays on the diagram, and F2 (rename) leaves it for the step panel.
+const keepInside = (event: KeyboardEvent<HTMLElement>, leave: () => void): void => {
+  if (event.key === 'F2') leave();
+  if (event.key !== 'Tab') return;
+  const items = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), [tabindex="0"]')];
+  const [first, last] = [items[0], items.at(-1)];
+  const edge = event.shiftKey ? first : last;
+  if (event.target !== edge) return;
+  event.preventDefault();
+  (event.shiftKey ? last : first)?.focus();
+};
+
+// Full screen is a modal dialog over the page.
+const fullAttrs = (name: string, full: boolean, goFull: (full: boolean) => void) => ({
+  'data-full': String(full),
+  role: full ? 'dialog' : undefined,
+  'aria-modal': full ? true : undefined,
+  'aria-label': full ? text('ui.flows.diagram-label', { name }) : undefined,
+  onKeyDown: (event: KeyboardEvent<HTMLElement>) => full && keepInside(event, () => goFull(false)),
+});
 
 export const FlowDiagram = (p: DiagramProps): ReactNode => {
   const layout = layoutFlow(p.steps, p.entry, !p.readOnly);
@@ -539,6 +589,11 @@ export const FlowDiagram = (p: DiagramProps): ReactNode => {
   const opening = () => openingView(toNodes({ ...p, moved: {} }, layout.steps, activeSteps), ev.wrapRef.current);
   const { full, goFull } = useFullScreen(ev.flowRef, page.view, opening);
   const viewFor = (isFull: boolean): Viewport => (isFull ? opening() : page.view);
+  // The step panel is behind Full screen: renaming leaves it first.
+  const rename = (id: string): void => {
+    if (full) goFull(false);
+    p.onRename(id);
+  };
   const controls = {
     onAdd: (kind: string) => editing.addStep(kind, null),
     onFull: goFull,
@@ -547,7 +602,7 @@ export const FlowDiagram = (p: DiagramProps): ReactNode => {
   return (
     // The provider holds the nodes up front, so the controls beside the canvas share its store and a server render draws it.
     <ReactFlowProvider initialNodes={nodes} initialEdges={edges} initialWidth={page.width} initialHeight={page.height}>
-      <div className="flows-diagram" data-full={String(full)}>
+      <div className="flows-diagram" {...fullAttrs(p.name, full, goFull)}>
         <DiagramSide p={p} nodes={nodes} box={ev.wrapRef} view={page.view} full={full} controls={controls} />
         <div className="flows-scroll" ref={scrollRef}>
           <div
@@ -563,15 +618,8 @@ export const FlowDiagram = (p: DiagramProps): ReactNode => {
               edges={edges}
               full={full}
               view={viewFor(full)}
+              rename={rename}
             />
-            {ev.picking !== null && (
-              <OutcomeMenu
-                picking={ev.picking}
-                steps={p.steps}
-                onConnect={p.onConnect}
-                onClose={() => ev.setPicking(null)}
-              />
-            )}
           </div>
         </div>
       </div>

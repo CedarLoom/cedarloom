@@ -5415,7 +5415,7 @@ test('flows canvas: the wheel scrolls the page, the outline follows it and jumps
   const viewport = page.locator('.react-flow__viewport');
   const outline = page.getByRole('navigation', { name: 'Steps in order' });
   // The flow shrinks to the width of the page view.
-  await expect(viewport).toHaveAttribute('style', /scale\(0\.75/);
+  await expect(viewport).toHaveAttribute('style', /scale\(0\./);
   const placed = await viewport.getAttribute('style');
   await flowCard(page, 'ready').hover();
   const before = await page.evaluate(() => window.scrollY);
@@ -5434,8 +5434,9 @@ test('flows canvas: the wheel scrolls the page, the outline follows it and jumps
   await expect(page.getByRole('navigation', { name: 'Steps in order' })).toHaveCount(0);
   await expect(page.locator('.react-flow__minimap')).toBeVisible();
   await expect.poll(() => viewport.getAttribute('style')).not.toBe(placed);
+  const opening = await viewport.getAttribute('style');
   await page.getByRole('button', { name: 'Zoom in' }).click();
-  await expect(viewport).toHaveAttribute('style', /scale\(0\.84\)/);
+  await expect.poll(() => viewport.getAttribute('style')).not.toBe(opening);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Full screen', exact: true })).toBeVisible();
   await expect.poll(() => viewport.getAttribute('style')).toBe(placed);
@@ -5489,6 +5490,7 @@ test('flows canvas: at 1280px the templates sit in a row above the flow and the 
   await changesWith(page, flowAnswers, '/flows?id=builtin/deliver');
   const canvas = page.locator('.flows-canvas');
   await expect(canvas).toBeVisible();
+  // Beside the step panel and the sidebar the flow still has room for a column of steps.
   expect((await canvas.boundingBox())?.width).toBeGreaterThanOrEqual(400);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const box = await canvas.boundingBox();

@@ -803,7 +803,7 @@ const FlowsBody = (props: BodyProps): ReactNode => {
   );
 };
 
-// Changes the search of the page in place; the page stays where it is scrolled to.
+// Changes the search of the page in place; picking a step leaves the page where it is scrolled to.
 const useFlowsUpdate = (): ((patch: Partial<FlowsSearch>) => void) => {
   const navigate = useNavigate();
   return (patch) =>
@@ -811,7 +811,7 @@ const useFlowsUpdate = (): ((patch: Partial<FlowsSearch>) => void) => {
       to: '/flows',
       search: (prev: FlowsSearch) => ({ ...prev, ...patch }),
       replace: true,
-      resetScroll: false,
+      resetScroll: !('step' in patch),
     });
 };
 
