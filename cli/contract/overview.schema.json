@@ -432,6 +432,12 @@
                   }
                 ]
               },
+              "issue": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "title": {
                 "type": "string"
               },
@@ -450,6 +456,7 @@
               "source",
               "repo",
               "number",
+              "issue",
               "title",
               "priority",
               "held"

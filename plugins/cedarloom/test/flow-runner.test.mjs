@@ -152,9 +152,16 @@ execFileSync(gitProgram(), ['-C', watched, 'init', '-q']);
 execFileSync(gitProgram(), ['-C', watched, 'remote', 'add', 'origin', 'https://github.com/o/r.git']);
 mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
 writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, watch: { repos: { 'o/r': { path: watched } } } }));
-// The machine's load holds no start, so a busy machine does not hold the steps' workers.
+// The host's load, memory and usage hold no start, and small seeded memory samples keep Linux runners with low os.freemem() from holding parallel starts under the 3 GiB default seed.
 mkdirSync(watcher, { recursive: true });
-writeFileSync(join(watcher, 'host.json'), JSON.stringify({ load: { holdPerCore: 20, hardPerCore: 20 } }));
+writeFileSync(join(watcher, 'host.json'), JSON.stringify({ maxWorkers: 4, memory: { reservePct: 0, compressorPct: 90, hardCompressorPct: 95, minFreeMiB: 0, hardMinFreeMiB: 0 }, load: { holdPerCore: 20, hardPerCore: 20 }, usage: { enabled: false } }));
+const seedNow = Date.now();
+writeFileSync(join(watcher, 'worker-memory.json'), JSON.stringify({
+  swap: [],
+  reserves: [],
+  matched: [],
+  samples: Array.from({ length: 20 }, (_, i) => ({ pid: i + 1, bytes: 1024, at: seedNow - 60_000 })),
+}));
 // One watcher poll, each with the memory of a watcher just started; the provider's starts, each a line of its arguments.
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 const poll = () => {

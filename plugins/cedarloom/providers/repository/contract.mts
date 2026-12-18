@@ -3,7 +3,8 @@
 // file beside this one, github.mts or gitlab.mts, which REPOSITORY_PROVIDERS lists for the registry. A repository is a path
 // the provider names and parses (parseRepository): the caller keeps it as it is. Each operation throws the runner's error, with gh's
 // stderr, on a failed call.
-import type { HostedProvider, ProviderEnv, TriggerEvent } from '../../core/registry.mts';
+import type { HostedProvider, ProviderEnv } from '../../core/registry.mts';
+import type { TriggerEvent } from '../../core/trigger-events.mts';
 import type { Post } from '../issues/contract.mts';
 
 // One call of the provider's command line tool by its arguments and stdin: its stdout; a failed call throws with the tool's status,
