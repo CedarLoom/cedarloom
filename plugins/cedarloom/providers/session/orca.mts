@@ -275,8 +275,10 @@ function start(argv: string[]) {
 // which may be its caller's own. A launch that fails closes each agent terminal it may have opened, also when Orca's reply was lost,
 // and takes the job's folder and the worker settings.
 function startIn(worktree: string, repo: string, branch: string, worker: Worker, brief: string) {
-  // The session providers' folders hold every built-in provider's job folders and slots.
-  if (inside(realOr(worktree), realOr(dirname(jobsDir())))) throw new Error(`--worktree ${worktree} lies in the session providers' own folders`);
+  // The session providers' folders hold every built-in provider's job folders and slots, as the folder beside the clone holds the plain
+  // and terminal providers' slots there.
+  if ([dirname(jobsDir()), `${dirname(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir'))}.worktrees`].some((own) => inside(realOr(worktree), realOr(own)))) throw new Error(`--worktree ${worktree} lies in the session providers' own folders`);
+  mkdirSync(jobsDir(), { recursive: true, mode: 0o700 });
   // A job that ended still reads its result there until its cleanup.
   const holder = otherHolder(jobsDir(), '', worktree);
   if (holder) throw new Error(`--worktree ${worktree}: job ${holder} holds it; clean it up first`);
@@ -323,7 +325,12 @@ function continueJob(id: string, argv: string[]) {
   // A job of an earlier provider version may predate the settings' exclude line.
   excludeFiles(old.repo);
   // In a worktree its caller made, only the job's own settings are replaced.
-  if (old.given && worker.agent === 'claude' && !old.settings && existsSync(join(old.worktree, SETTINGS))) throw new Error(`the worktree ${old.worktree} holds ${SETTINGS}, where the worker settings go`);
+  if (old.given && worker.agent === 'claude' && !old.settings) {
+    if (existsSync(join(old.worktree, SETTINGS))) throw new Error(`the worktree ${old.worktree} holds ${SETTINGS}, where the worker settings go`);
+    // Recorded before they are written, so the old job's cleanup removes them when this continue fails.
+    old.settings = true;
+    writeJob(old);
+  }
   if (worker.agent === 'claude') writeSettings(old.worktree);
   const open = workerTerminal(old);
   if (open?.agentIdentity) orca('terminal', 'close', `--terminal=${open.handle}`);
@@ -333,7 +340,7 @@ function continueJob(id: string, argv: string[]) {
   if (folder) rmSync(join(old.worktree, RESULT), { force: true });
   const job = randomUUID();
   const dir = join(jobsDir(), job);
-  const record: Job = { ...old, job, paneKey: '', stopped: false, nudged: false, ...(old.given && worker.agent === 'claude' ? { settings: true as const } : {}) };
+  const record: Job = { ...old, job, paneKey: '', stopped: false, nudged: false };
   const before = new Set(terminalsOf(old).map(paneOf));
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   try {

@@ -48,6 +48,32 @@ function setup() {
   return { git, provider, orca, repo, root, ...started.out };
 }
 
+test('orca provider: start worktree: the first start on a fresh state folder runs the agent in a linked worktree its caller made, which Orca makes none of', () => {
+  const root = mkdtempSync(join(tmpdir(), 'session-orca-given-'));
+  const origin = join(root, 'origin.git');
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
+  const repo = join(root, 'repo');
+  execFileSync('git', ['clone', '-q', origin, repo], { stdio: 'ignore' });
+  execFileSync('git', ['-C', repo, '-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'init']);
+  const given = join(root, 'given');
+  execFileSync('git', ['-C', repo, 'worktree', 'add', '-q', '--detach', given]);
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  for (const name of ['orca', 'orca-ide']) writeFileSync(join(bin, name), `#!/bin/sh\nexec '${process.execPath}' '${FAKE}' "$@"\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\necho '[{"id":"cedarloom@cedarloom"}]'\n`, { mode: 0o755 });
+  const stateFile = join(root, 'orca.json');
+  writeFileSync(stateFile, JSON.stringify({ repos: [], agents: [], terminals: [], log: [] }));
+  const { ORCA_CLI_COMMAND, ORCA_ENVIRONMENT, ...env } = process.env;
+  Object.assign(env, { PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), FAKE_ORCA: stateFile });
+  writeFileSync(join(root, 'brief.md'), 'do it\n');
+  const r = spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', repo, '--branch', 'feat/12-x', '--worktree', given, '--brief-file', join(root, 'brief.md')], { env, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(JSON.parse(r.stdout).worktree, given);
+  const calls = JSON.parse(readFileSync(stateFile, 'utf8')).log.map((a) => a.slice(0, 2).join(' '));
+  assert.deepEqual([calls.includes('worktree show'), calls.includes('worktree create')], [true, false]);
+  assert.equal(existsSync(join(given, '.claude', 'settings.local.json')), true);
+});
+
 // An agent row as Orca 1.4.287 prints it in agent list.
 const agent = (state, paneKey = PANE) => ({
   orcaSessionId: '14020311-c287-4b56-80af-df2ee0ad0a24', kind: 'terminal', agent: 'claude', state, worktreeId: 'repo::wt', workspace: 'wt', repo: 'repo',
