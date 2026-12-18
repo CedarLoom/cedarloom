@@ -71,6 +71,7 @@ const UI_PATHS = [
   '/kaizen',
   // A wildcard, as a mishap's slug has no length limit.
   '/kaizen/mishaps/*',
+  '/accounts',
   '/scores',
   '/mishaps',
   '/logs',

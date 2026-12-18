@@ -108,6 +108,7 @@ import {
   type TaskList,
   TaskRecords,
   UsageReport,
+  AccountsReport,
   WatcherOverview,
   WatcherRuns,
   withoutSecrets,
@@ -395,7 +396,7 @@ export const settingSet = async (
   return set.ok ? settingsRead(exec, config) : set;
 };
 
-/** Home's thresholds from `cedarloom config show --json`, the defaults where the command prints none. */
+/** Home's thresholds as `cedarloom config show --json` prints them under `app`. */
 export const attentionThresholds = (exec: Exec): Promise<Opened<AttentionThresholds>> =>
   whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigThresholds);
 
@@ -928,6 +929,10 @@ export const setupChecks = async (exec: Exec): Promise<Opened<SetupChecks>> => {
 /** Each agent's accounts with their 5-hour and 7-day use and usage lines, from `cedarloom usage --json`, which reads only local files. */
 export const usageReport = (exec: Exec): Promise<Opened<UsageReport>> =>
   whole(exec, 'cedarloom', ['usage', '--json'], UsageReport);
+
+/** `cedarloom accounts --json`: each agent's accounts as its accounts provider reads them now. */
+export const accountsReport = (exec: Exec): Promise<Opened<AccountsReport>> =>
+  whole(exec, 'cedarloom', ['accounts', '--json'], AccountsReport);
 
 /**
  * Whether the watcher runs, since when, and its runs of the last 7 days, from `cedarloom status --json`; a warning when

@@ -95,6 +95,7 @@ import {
   TriggerToggleBody,
   type UsageReading,
   UsageResult,
+  AccountsReport,
   usagePast,
   WatchedRepos,
   WatcherOverviewResult,
@@ -176,6 +177,7 @@ import {
   startQueue,
   taskList,
   usageReport,
+  accountsReport,
   watcherCommand,
   watcherOverview,
   watcherRuns,
@@ -262,6 +264,7 @@ const BODIES = {
   fix: CliFix.meta({ id: 'CliFix' }),
   logs: LogRead.meta({ id: 'LogRead' }),
   usage: UsageResult.meta({ id: 'Usage' }),
+  accounts: AccountsReport.meta({ id: 'Accounts' }),
   runs: WatcherRunsResult.meta({ id: 'WatcherRuns' }),
   resources: Resources.meta({ id: 'Resources' }),
   resourcesPast: ResourcesPast.meta({ id: 'ResourcesPast' }),
@@ -825,6 +828,7 @@ const usageRoutes = (app: FastifyInstance, { exec, version }: Machine): void => 
     past = usagePast(past, done.value);
     return { ...done.value, past };
   });
+  routes.get('/api/accounts', read(BODIES.accounts), async (_req, reply) => answer(reply, await accountsReport(exec)));
   routes.get('/api/watcher/runs', read(BODIES.runs), async (_req, reply) => answer(reply, await watcherRuns(exec)));
   routes.get('/api/resources', read(BODIES.resources), async (_req, reply) => {
     const done = await resources(exec);

@@ -1,5 +1,9 @@
 {
   "messages": {
+    "ui.accounts.none": ["No accounts."],
+    "ui.accounts.provider": ["Accounts provider: ", ["provider"]],
+    "ui.accounts.state": [["state", "select", { "active": ["Active"], "off": ["Off"], "other": ["Ready"] }]],
+    "ui.accounts.unknown": ["Not read: ", ["why"]],
     "ui.again": ["Try again"],
     "ui.agents.add-agent": ["Add agent"],
     "ui.agents.agent": ["Agent"],
@@ -811,6 +815,7 @@
     "ui.extension.settings": [
       "Each installed extension's settings, checked against the schema the extension declares and saved with cedarloom ext set. Saving runs no extension code."
     ],
+    "ui.extension.settings-of": [["id"], " settings"],
     "ui.extension.stat-failed": [["view"], " not read"],
     "ui.extension.toolbar": ["Extension controls"],
     "ui.extension.unapproved": ["Not approved"],
@@ -2525,6 +2530,7 @@
         "view",
         "select",
         {
+          "accounts": ["Accounts"],
           "changes": ["Changes"],
           "projects": ["Projects"],
           "steps": ["Owner steps"],

@@ -263,7 +263,10 @@ export const stateFolder = () => {
   return join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.local', 'state'), 'cedarloom', 'watcher');
 };
 // A user tool as the watcher's capacity check finds it: a file in PATH's absolute folders.
-export const onPath = (name: string) => (process.env['PATH'] ?? '').split(delimiter).filter((f) => isAbsolute(f)).map((f) => join(f, name)).find((p) => { try { return statSync(p).isFile(); } catch { return false; } });
+// The file names a program goes by: on Windows its name with each extension in PATHEXT, such as npm.cmd, as Windows looks it up.
+const programFiles = (name: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform) =>
+  platform === 'win32' ? (env['PATHEXT'] ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean).map((ext) => name + ext.toLowerCase()) : [name];
+export const onPath = (name: string, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform) => (env['PATH'] ?? '').split(delimiter).filter((f) => isAbsolute(f)).flatMap((f) => programFiles(name, env, platform).map((file) => join(f, file))).find((p) => { try { return statSync(p).isFile(); } catch { return false; } });
 export const versionOf = (text: string) => /(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1).map(Number);
 export const below = (a: number[], b: number[]) => { const i = a.findIndex((n, k) => n !== b[k]); return i >= 0 && (a[i] ?? 0) < (b[i] ?? 0); };
 export const entries = (folder: string) => { try { return readdirSync(folder); } catch { return []; } };

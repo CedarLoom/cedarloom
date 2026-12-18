@@ -1,4 +1,4 @@
-import { type JsonValue, type SettingField, standalone } from '@cedarloom/core';
+import { type JsonValue, type SettingField } from '@cedarloom/core';
 import { Button, Code, Group, Paper, Stack, Text, Title } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
@@ -91,8 +91,9 @@ export const ListedSetting = ({
   />
 );
 
-// The settings an extension shows here: all of an unapproved one, whose slots mount nothing, else those of no mounted slot.
-const shownHere = ({ approved, settings }: Extension) => (approved ? settings.filter(standalone) : settings);
+// The settings an extension shows here: all of an unapproved one, whose slots mount nothing, else those without a slot.
+const shownHere = ({ approved, settings }: Extension) =>
+  approved ? settings.filter(({ slot }) => slot === undefined) : settings;
 
 // An extension's settings shown here under its id, version and approval.
 const ExtensionSection = ({ client, extension }: { client: Api; extension: Extension }): ReactNode => {
@@ -123,7 +124,7 @@ const ExtensionSection = ({ client, extension }: { client: Api; extension: Exten
 };
 
 /**
- * The Extensions tab of Settings: each installed extension's settings outside the slots the app's pages mount as a form
+ * The Extensions tab of Settings: each installed extension's settings without a slot as a form
  * from the JSON Schema its manifest gives them, saved through `cedarloom ext set`, which checks the value against that schema. No
  * extension code runs.
  */

@@ -50,8 +50,8 @@ export const UsageBar = ({ label, meter: { pct, line, near } }: { label: string;
   </div>
 );
 
-// The meter with its use, line and reset beside it.
-const UsageWindow = ({ label, meter }: { label: string; meter: UsageMeter }): ReactNode => {
+/** An account's meter of a window with its use, line and reset beside it. */
+export const UsageWindow = ({ label, meter }: { label: string; meter: UsageMeter }): ReactNode => {
   const { pct, line, resetsAt } = meter;
   return (
     <Group gap="xs" wrap="nowrap">

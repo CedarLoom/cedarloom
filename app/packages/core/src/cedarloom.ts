@@ -47,20 +47,8 @@ export const AttentionThresholds = z.strictObject({
 });
 export type AttentionThresholds = z.infer<typeof AttentionThresholds>;
 
-const THRESHOLD_DEFAULTS: AttentionThresholds = { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 };
-
-/** The thresholds of `cedarloom config show --json`; a command that prints none of them gets the defaults. */
-export const ConfigThresholds = z
-  .object({
-    app: z
-      .object({
-        stalePollMinutes: z.int().positive().default(THRESHOLD_DEFAULTS.stalePollMinutes),
-        failedTaskHours: z.int().positive().default(THRESHOLD_DEFAULTS.failedTaskHours),
-        usageNearPoints: z.number().nonnegative().default(THRESHOLD_DEFAULTS.usageNearPoints),
-      })
-      .default(THRESHOLD_DEFAULTS),
-  })
-  .transform(({ app }) => app);
+/** The thresholds `cedarloom config show --json` prints under `app`, each its user setting or its default. */
+export const ConfigThresholds = z.object({ app: z.object(AttentionThresholds.shape) }).transform(({ app }) => app);
 
 /** An option letter of a CedarLoom question. */
 export const QuestionLetter = z.enum(['A', 'B', 'C', 'D']);
@@ -320,14 +308,15 @@ export type UsageReport = z.infer<typeof UsageReport>;
 const AccountWindow = UsageWindow.nullable();
 
 /**
- * `cedarloom accounts --json`: each agent's accounts as its accounts provider reads them now, by their opaque ids, with their
- * state, windows, model windows and the usage lines in force; an unknown reading says why and lists no accounts.
+ * `cedarloom accounts --json`: each agent's accounts as its accounts provider reads them now, with the company they sign in
+ * with (none for OpenCode), by their opaque ids, with their state, windows, model windows and the usage lines in force; an unknown reading says why and lists no accounts.
  */
 export const AccountsReport = z.object({
   agents: z.array(
     z.object({
       agent: z.string(),
       provider: z.string(),
+      vendor: z.string().nullable(),
       state: z.enum(['read', 'unknown']),
       why: z.string().optional(),
       accounts: z.array(

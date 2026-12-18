@@ -1,6 +1,5 @@
 import './views.css';
 import { Burger, Drawer, Text, Title } from '@mantine/core';
-import { standalone } from '@cedarloom/core';
 import {
   createLazyRoute,
   createRootRouteWithContext,
@@ -32,6 +31,7 @@ import {
   Sparkles,
   SquareKanban,
   TrendingUp,
+  UsersRound,
   Workflow,
   Zap,
 } from 'lucide-react';
@@ -84,6 +84,7 @@ import {
   triggersSearch,
 } from './view-search.ts';
 import type { BoardTab } from './board-tabs.tsx';
+import { AccountsToolbar } from './accounts-slot.tsx';
 import { BoardToolbar } from './extension-slot.tsx';
 import { TopBar, useWatcherState } from './top-bar.tsx';
 import { useWatchedRepos, type WatchedRepos } from './watched-repos.ts';
@@ -112,6 +113,7 @@ const VIEWS = [
     filtered: true,
     icon: <TrendingUp size={16} aria-hidden />,
   },
+  { to: '/accounts', view: 'accounts', group: 'monitor', icon: <UsersRound size={16} aria-hidden /> },
   { to: '/plugins', view: 'plugins', group: 'setup', icon: <Puzzle size={16} aria-hidden /> },
   { to: '/settings', view: 'settings', group: 'setup', icon: <Cog size={16} aria-hidden /> },
 ] as const;
@@ -191,7 +193,7 @@ const Nav = ({
   );
 };
 
-// The views of the approved extensions outside the slots the app's pages mount. A list that fails, as with a CLI without `ext`, shows no group: the app reads
+// The views of the approved extensions without a slot. A list that fails, as with a CLI without `ext`, shows no group: the app reads
 // CLIs without extensions too, and an extension's view by its address shows the refusal.
 const useExtensionLinks = (client: Api | null): ExtensionLink[] => {
   const listed = dataOf(
@@ -199,7 +201,7 @@ const useExtensionLinks = (client: Api | null): ExtensionLink[] => {
   );
   return (listed ?? [])
     .filter(({ approved }) => approved)
-    .flatMap(({ id, views }) => views.filter(standalone).map(({ name }) => ({ id, view: name })));
+    .flatMap(({ id, views }) => views.filter(({ slot }) => slot === undefined).map(({ name }) => ({ id, view: name })));
 };
 
 // A phone's width, where the navigation and the filter move into a drawer.
@@ -330,6 +332,12 @@ const Brand = (): ReactNode => (
     {text('ui.title')}
   </Text>
 );
+
+// The toolbar slot of each view that has one, by its path.
+const TOOLBARS: Partial<Record<string, (props: { client: Api }) => ReactNode>> = {
+  '/board': BoardToolbar,
+  '/accounts': AccountsToolbar,
+};
 
 // The view's heading, and the toolbar of the view where it has one.
 const PageHeader = ({ title, toolbar }: { title: string | undefined; toolbar: ReactNode }): ReactNode =>
@@ -623,6 +631,7 @@ const Sidebar = ({
 const Shell = (): ReactNode => {
   const opened = useSession(root.useRouteContext({ select: (context) => context.session }));
   const { filtered, main, title, top } = useShellRoute();
+  const Toolbar = TOOLBARS[top];
   const [offer, setOffer] = useState<Offer | null>(null);
   const narrow = useNarrow();
   const extensions = useExtensionLinks(opened.client);
@@ -656,7 +665,7 @@ const Shell = (): ReactNode => {
           <main id="main" tabIndex={-1} ref={main}>
             <PageHeader
               title={title}
-              toolbar={top === '/board' && opened.client !== null ? <BoardToolbar client={opened.client} /> : null}
+              toolbar={Toolbar !== undefined && opened.client !== null ? <Toolbar client={opened.client} /> : null}
             />
             <OfferContext value={setOffer}>
               <Views {...opened} />
@@ -680,6 +689,11 @@ const root = createRootRouteWithContext<{ session: Session }>()({
 const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: '/' }).lazy(() =>
     import('./home.tsx').then(({ Home }) => createLazyRoute('/')({ component: () => <Home client={useClient()} /> })),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/accounts' }).lazy(() =>
+    import('./accounts.tsx').then(({ Accounts }) =>
+      createLazyRoute('/accounts')({ component: () => <Accounts client={useClient()} /> }),
+    ),
   ),
   createRoute({
     getParentRoute: () => root,

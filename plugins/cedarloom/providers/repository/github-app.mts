@@ -1,5 +1,5 @@
 // A GitHub App's short-lived credentials, minted on the host from the App's client ID and RSA private key: an installation token
-// limited to one repository (mintAppToken), for a sandboxed worker of the plain session provider and the colab provider, and the
+// limited to one repository (mintAppToken), for a sandboxed worker of the plain session provider, and the
 // App's bot login (appLogin), which the watcher counts as the owner's workers. The key, the JWT and the token never reach an argument,
 // a variable or an error. Usage: node github-app.mts mint|login, with the input as JSON on stdin; prints the answer as JSON (appSync).
 import { execFile, execFileSync } from 'node:child_process';

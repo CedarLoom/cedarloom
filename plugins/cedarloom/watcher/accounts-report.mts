@@ -11,6 +11,9 @@ import { AGENTS, type AgentUsage, type Window } from '../providers/agent/contrac
 type ReportWindow = { pct: number; resetsAt: string | null } | null;
 type Resolved = ReturnType<typeof resolveConfig>;
 
+// The company each agent's accounts sign in with, which a slot's `when.vendor` matches; OpenCode signs in with none of its own.
+const VENDORS: Record<(typeof AGENTS)[number], string | null> = { claude: 'anthropic', codex: 'openai', antigravity: 'google', opencode: null };
+
 // A time past what a Date holds, as a reader may give, prints as none rather than ending the report.
 const iso = (ms: number | null) => {
   const at = new Date(ms ?? Number.NaN);
@@ -18,12 +21,12 @@ const iso = (ms: number | null) => {
 };
 const windowOf = (w: Window | null): ReportWindow => (w ? { pct: w.pct, resetsAt: iso(w.resetsAt) } : null);
 
-// Per agent, its accounts provider and either its accounts or why the reading is unknown. An account's readAt is null where its
+// Per agent, its accounts provider, its vendor and either its accounts or why the reading is unknown. An account's readAt is null where its
 // reader gives no age; its lines are its own where the provider gives them (cswap), else the agent's of the user config. Times are
 // ISO 8601 in UTC; now in milliseconds.
 export function accountsReport(readings: AgentUsage[], { accounts, usage }: Pick<Resolved, 'accounts' | 'usage'>, now: number) {
   return { agents: readings.map((r) => {
-    const head = { agent: r.agent, provider: accounts[r.agent].provider };
+    const head = { agent: r.agent, provider: accounts[r.agent].provider, vendor: VENDORS[r.agent] };
     if (r.state === 'unknown') return { ...head, state: r.state, why: r.why, accounts: [] };
     const { fiveHour, weekly, layer } = usage.lines[r.agent];
     return { ...head, state: r.state, accounts: r.accounts.map((a, i) => ({

@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { linkGit } from './ext-provider.mjs';
+
+// One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
+const root = mkdtempSync(join(tmpdir(), 'watcher-unlisted-'));
+process.env.XDG_STATE_HOME = join(root, 'state');
+const dir = join(root, 'state', 'cedarloom', 'watcher');
+mkdirSync(dir, { recursive: true });
+mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
+// acme/entry has a watch entry; acme/gone and acme/kept come from acme's listing.
+writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { owners: { acme: { repos: { 'acme/entry': {} } } } } }));
+
+// gh: acme's listing now holds acme/kept alone; every other call fails, so each repository's poll fails.
+const bin = join(root, 'bin');
+mkdirSync(bin);
+writeFileSync(join(bin, 'gh'), `#!/bin/sh
+case "$*" in
+  "api graphql"*"owner=acme"*) echo '{"nameWithOwner":"acme/kept","isArchived":false,"isFork":false,"viewerPermission":"WRITE"}' ;;
+  *) exit 1 ;;
+esac
+`, { mode: 0o755 });
+linkGit(bin);
+process.env.PATH = bin;
+Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data'), CLAUDE_CODE_TMPDIR: join(root, 'scratch') });
+const { cycle } = await import('../watcher/cedarloom.mts');
+
+test('watcher poll: a listed repository whose poll fails and that its owner no longer lists leaves pulls.json; one still listed or with a watch entry stays', () => {
+  const polled = '2026-12-18T00:00:00.000Z';
+  writeFileSync(join(dir, 'pulls.json'), JSON.stringify({ owners: {}, repos: { 'acme/gone': { polled }, 'acme/kept': { polled }, 'acme/entry': { polled } }, pulls: {} }));
+  const listed = (name) => ({ nameWithOwner: name, isArchived: false, isFork: false, viewerPermission: 'WRITE' });
+  const memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(),
+    discovered: new Map([['acme', { at: Date.now() - 60_000, listed: [listed('acme/gone'), listed('acme/kept')] }]]) };
+  const { repos, unread } = cycle(memory);
+  assert.deepEqual(repos.map(([repo]) => repo).sort(), ['acme/entry', 'acme/kept']);
+  assert.deepEqual(unread.sort(), ['acme/entry', 'acme/kept']);
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(dir, 'pulls.json'), 'utf8')).repos).sort(), ['acme/entry', 'acme/kept']);
+});
