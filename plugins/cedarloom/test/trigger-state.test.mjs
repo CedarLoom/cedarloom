@@ -62,10 +62,13 @@ test('trigger dedup: a crash between the marks never starts the event twice, and
   assert.throws(() => startTriggered({ ...other, runId: 'r6' }, started(env, event({ dedupKey: 'acme/app#10' })), { env }), /holds no run\.started/);
   assert.equal(startTriggered({ ...other, runId: 'r7' }, started(env, other), { env }).started, true);
   assert.equal(reduceRun('r7', readJournal('r7', { env }).events).dedupKey, 'acme/app#9');
-  // The caller moves past an event that never started: its key goes, and the next event starts.
+  // The caller moves past an event that never started by naming its key: the key goes, and the next event starts. Moving past
+  // another event keeps it.
   const stuck = event({ dedupKey: 'acme/app#12' });
   assert.throws(() => startTriggered({ ...stuck, runId: 'r11' }, () => { throw new Error('no worktree'); }, { env }), /no worktree/);
-  advanceCursor('acme/app', 'ready', 'c4', { env });
+  assert.throws(() => advanceCursor('acme/app', 'ready', 'c4', { env }), /has not started yet/);
+  assert.throws(() => advanceCursor('acme/app', 'ready', 'c4', { env, drop: 'acme/app#13' }), /has not started yet/);
+  advanceCursor('acme/app', 'ready', 'c4', { env, drop: 'acme/app#12' });
   assert.equal(triggerCursor('acme/app', 'ready', { env }), 'c4');
   assert.equal(startTriggered({ ...later, runId: 'r12' }, started(env, later), { env }).started, true);
   // A key that names a property every object has is a key like any other.

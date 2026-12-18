@@ -6,8 +6,8 @@
 // append run.started, then marks it started and moves the cursor in one write. A key marked either way starts no second run; a key
 // left starting by a failed start or a crash counts as started once its run's journal holds run.started, and starts anew when it does
 // not, as its run never started. Until then the trigger's cursor stays where it is: another key's start throws, so the caller reads
-// that event again from the cursor and retries it first, or moves past it with advanceCursor, which drops such a key. The caller passes
-// cursors in the order of its events.
+// that event again from the cursor and retries it first, or moves past it with advanceCursor naming its key, which drops it. The caller
+// passes cursors in the order of its events.
 import { constants, closeSync, fstatSync, mkdirSync, openSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEDUP_KEY, readJournal, reduceRun, TRIGGER_NAME, validateRunId } from '../core/journal.mts';
@@ -106,13 +106,13 @@ function startedFor(runId: string, repo: string, trigger: string, dedupKey: stri
 }
 
 // Settles the keys of entry left starting, but for except: each whose run wrote run.started is started. One whose run did not throws,
-// as the cursor must not move past its event before it starts, or with drop goes: the caller moves past its event.
-function settle(entry: Entry, repo: string, trigger: string, env: NodeJS.ProcessEnv, { except, drop = false }: { except?: string; drop?: boolean }): void {
+// as the cursor must not move past its event before it starts, unless it is drop: the caller moves past that event.
+function settle(entry: Entry, repo: string, trigger: string, env: NodeJS.ProcessEnv, { except, drop }: { except?: string; drop?: string | undefined }): void {
   for (const [key, seen] of Object.entries(entry.seen)) {
     if (seen.state !== 'starting' || key === except) continue;
     if (startedFor(seen.runId, repo, trigger, key, env)) entry.seen[key] = { ...seen, state: 'started' };
-    else if (drop) delete entry.seen[key];
-    else throw new Error(`trigger state: ${repo} ${trigger}: the event ${key} has not started yet; start it or move the cursor past it`);
+    else if (key === drop) delete entry.seen[key];
+    else throw new Error(`trigger state: ${repo} ${trigger}: the event ${key} has not started yet; start it, or move the cursor past it naming its key`);
   }
 }
 
@@ -122,14 +122,15 @@ export function triggerCursor(repo: string, trigger: string, opts: Options = {})
   return read(triggerStateFile(opts.env ?? process.env)).repos[repoKey(repo)]?.[trigger]?.cursor ?? null;
 }
 
-// Moves a trigger's cursor past events that start no run, an event left starting without its run.started among them.
-export function advanceCursor(repo: string, trigger: string, cursor: string, opts: Options = {}): void {
+// Moves a trigger's cursor past events that start no run. drop: the key of an event left starting without its run.started that the
+// caller gives up; any other such key throws.
+export function advanceCursor(repo: string, trigger: string, cursor: string, opts: Options & { drop?: string } = {}): void {
   check(repo, trigger);
   if (!CURSOR.test(cursor)) throw new Error(`trigger state: cursor ${cursor}: 1 to 256 printable ASCII characters without a space`);
   const env = opts.env ?? process.env;
   edit(env, (state) => {
     const entry = entryOf(state, repo, trigger);
-    settle(entry, repo, trigger, env, { drop: true });
+    settle(entry, repo, trigger, env, { drop: opts.drop });
     entry.cursor = cursor;
     write(triggerStateFile(env), state);
   });
