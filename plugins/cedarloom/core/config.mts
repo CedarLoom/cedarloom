@@ -691,7 +691,7 @@ function flowErrors(flow: unknown, path: string, layer: PointLayer, ignored?: st
   else if (template !== undefined && (typeof template !== 'string' || !BUILTIN_TEMPLATES.includes(template))) found.push(`${path}.defaultTemplate: must be a shipped flow template: ${BUILTIN_TEMPLATES.join(', ')}`);
   if (flow['points'] !== undefined) found.push(...pointsErrors(flow['points'], `${path}.points`, layer, ignored));
   // A project's rules may pick its own templates; selectTemplate holds them to the owner's pick for each run.
-  found.push(...mergeSelectRules([], flow['select'], layer, `${path}.select`).errors);
+  found.push(...mergeSelectRules([], flow['select'], layer, (v, at, allowed) => unknownKeys(v, at, allowed, ignored), `${path}.select`).errors);
   const gates = flow['gates'];
   if (gates === undefined) return found;
   const badGates = unknownKeys(gates, `${path}.gates`, [...RISKS], ignored);
@@ -1754,7 +1754,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     gates: Object.fromEntries(RISKS.map((risk) => [risk, Object.fromEntries(GATE_FIELDS.map((field) => [field, flowValue(['gates', risk, field], FLOW.gates[risk][field], (value, before) => looser(risk, field, value, before))]))])) as Flow['gates'],
     points: pointsOf(found),
     defaultTemplate: lastOf(owners, ['flow', 'defaultTemplate'], FLOW.defaultTemplate),
-    select: found.filter(({ layer }) => layer !== 'default').reduce<LayeredRule[]>((rules, { layer, settings }) => mergeSelectRules(rules, valueAt(settings, ['flow', 'select']), layer as SelectLayer).rules, []),
+    select: found.filter(({ layer }) => layer !== 'default').reduce<LayeredRule[]>((rules, { layer, settings }) => mergeSelectRules(rules, valueAt(settings, ['flow', 'select']), layer as SelectLayer, (v, at, allowed) => unknownKeys(v, at, allowed, layer === 'project' ? [] : undefined)).rules, []),
   };
   const given = (user['watch'] as Partial<Watch> | undefined) ?? {};
   const watch: Watch = {

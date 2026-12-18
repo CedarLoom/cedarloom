@@ -93,19 +93,19 @@ function load(f: Found, w: Where): { template: FlowTemplate; planHash: string } 
   return { template, planHash };
 }
 
-// The template of id: a builtin/ id from the builtin folder, any other the project's, else the user's.
-function findFlow(id: string, w: Where): Found {
-  const found = templateFiles(w).filter((f) => f.id === id).at(-1);
+// The template of id: a builtin/ id from the builtin folder, any other the project's, else the user's; owner: never the project's.
+function findFlow(id: string, w: Where, owner = false): Found {
+  const found = templateFiles(w).filter((f) => f.id === id && !(owner && f.layer === 'project')).at(-1);
   if (!found) throw new Error(`flow template ${id}: not found`);
   return found;
 }
 
 // The template of id as a run takes it: a builtin/ id from the builtin folder, any other the project's, else the user's, checked for its
 // layer as load checks it (a project one with its folder refusing links, held to the watcher's points and the config's model roles).
-// project: the repository top, null outside one.
-export function loadFlowById(id: string, opts: { project: string | null; env?: NodeJS.ProcessEnv | undefined }): { template: FlowTemplate; planHash: string; layer: FlowLayer } {
+// project: the repository top, null outside one. owner: the builtin and user templates alone, for a pick of the owner's config.
+export function loadFlowById(id: string, opts: { project: string | null; env?: NodeJS.ProcessEnv | undefined; owner?: boolean }): { template: FlowTemplate; planHash: string; layer: FlowLayer } {
   const w = { project: opts.project, env: opts.env ?? process.env };
-  const found = findFlow(id, w);
+  const found = findFlow(id, w, opts.owner);
   return { ...load(found, w), layer: found.layer };
 }
 

@@ -1038,9 +1038,9 @@ test('config: flow.defaultTemplate is builtin/default unless the user or local c
   assert.throws(() => resolveConfig(setup({ project: { flow: { defaultTemplate: 'mine' } } })), /cedarloom\.json: flow\.defaultTemplate: set it in the user or local config/);
 });
 
-test('config: flow.select takes the rules of every layer, the later layer\'s first, and refuses a malformed rule in any layer', () => {
+test('config: flow.select takes the rules of every layer, the later layer\'s first, and refuses a malformed rule in any layer and a project rule\'s step', () => {
   const at = setup({
-    user: { flow: { select: [{ when: { risk: ['critical'] }, template: 'builtin/deliver' }] }, repos: { 'owner/repo': { flow: { select: [{ when: { labels: [' Docs ', 'docs'] }, template: 'docs', step: 'write' }] } } } },
+    user: { flow: { select: [{ '//': 'releases', when: { '//': 'only', risk: ['critical'] }, template: 'builtin/deliver' }] }, repos: { 'owner/repo': { flow: { select: [{ when: { labels: [' Docs ', 'docs'] }, template: 'docs', step: 'write' }] } } } },
     project: { flow: { select: [{ when: { paths: ['src/**'] }, template: 'strict' }] } },
     origin: 'git@github.com:owner/repo.git',
   });
@@ -1058,13 +1058,18 @@ test('config: flow.select takes the rules of every layer, the later layer\'s fir
     [[{ when: { paths: ['/src'] }, template: 'mine' }], /flow\.select\[0\]\.when\.paths:/],
     [[{ when: { labels: [] }, template: 'mine' }], /flow\.select\[0\]\.when\.labels:/],
     [[{ when: { repo: ['acme'] }, template: 'mine' }], /flow\.select\[0\]\.when\.repo:/],
-    [[{ when: { branch: ['main'] }, template: 'mine' }], /flow\.select\[0\]\.when\."branch":/],
     [[{ template: 'mine' }], /flow\.select\[0\]\.when:/],
   ];
   for (const [select, error] of refused) {
     assert.throws(() => resolveConfig(setup({ user: { flow: { select } } })), error, JSON.stringify(select));
     assert.throws(() => resolveConfig(setup({ project: { flow: { select } } })), error, JSON.stringify(select));
   }
+  // An unknown key refuses the user's file; in a project file it is a newer version's, set aside.
+  const branch = [{ when: { branch: ['main'] }, template: 'mine' }];
+  assert.throws(() => resolveConfig(setup({ user: { flow: { select: branch } } })), /flow\.select\[0\]\.when\.branch: unknown key/);
+  assert.deepEqual(resolveConfig(setup({ project: { flow: { select: branch } } })).flow.select, [{ when: {}, template: 'mine', layer: 'project' }]);
+  // A repository never picks the step a run starts at.
+  assert.throws(() => resolveConfig(setup({ project: { flow: { select: [{ when: {}, template: 'mine', step: 'write' }] } } })), /flow\.select\[0\]\.step: only the user's or local config/);
 });
 
 test('config: recheckShare tighten only: a project config may lower flow.recheckShare, never raise it', () => {
