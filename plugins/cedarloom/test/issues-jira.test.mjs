@@ -195,7 +195,7 @@ test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv
       const displayOnly = JSON.stringify({
         status: 200,
         headers: {},
-        body: JSON.stringify({ id: '1', key: 'PROJ-2', fields: { summary: 'Test', status: { name: 'Open' }, reporter: { displayName: 'trusted-login', accountId: 'acct-99' } } }),
+        body: JSON.stringify({ id: '1', key: 'PROJ-2', fields: { summary: 'Test', status: { name: 'Open' }, creator: { displayName: 'trusted-login', accountId: 'acct-99' } } }),
       });
       assert.equal(jiraIssues(replay([displayOnly]).run).read('PROJ', 2).author, 'acct-99');
     }

@@ -337,7 +337,7 @@ test('azure outside edit: a revision that changed the description lists its acco
     assert.deepEqual(editors(revisionsOf(['a', 'b', 'b'], [jane, mallory, jane])), [{ author: 'mallory@example.com', association: 'NONE' }]);
     assert.deepEqual(editors(revisionsOf(['a', 'b'], [jane])), [{ author: null, association: 'NONE' }]);
     assert.deepEqual(editors(revisionsOf(['a', 'a', 'a'], [jane, mallory, mallory])), []);
-    assert.deepEqual(editors('not-found'), [{ author: null, association: 'NONE' }]);
+    assert.throws(() => editors('not-found'), /HTTP 404/);
     const comment = (extra) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ comments: [{ id: 1, text: 'C', createdDate: '2026-06-01T10:00:00Z', createdBy: jane, ...extra }] }) });
     const read = (extra) => azureIssues(replay([comment(extra)]).run).comments(repo, 294, false)[0].editors;
     assert.deepEqual(read({ modifiedDate: '2026-06-02T10:00:00Z', modifiedBy: mallory }), [{ author: 'mallory@example.com', association: 'NONE' }]);

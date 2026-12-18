@@ -309,17 +309,13 @@ export const githubIssues = (run: Run): IssueProvider => {
       const issue = JSON.parse(gh('issue', 'view', String(n), '-R', repo, '--json', VIEWED)) as Omit<Issue, 'milestone'> & { milestone: { title: string } | null };
       return { ...issue, stateReason: issue.stateReason || null, milestone: issue.milestone?.title ?? null };
     },
-    read: (repo, n) => {
+    read: (repo, n, withEditors = false) => {
       const item = JSON.parse(gh('api', `repos/${repo}/issues/${n}`, '--jq', `${POST} + {number, title, state: (.state | ascii_upcase), labels: [.labels[] | {name}], repo: (.repository_url | sub("^.*/repos/"; "")), pullRequest: (.pull_request != null)}`)) as Item;
-      // The body's editors, which only GraphQL names; unknown where that read fails or is cut short.
-      let editors: Editor[];
-      try {
-        const [owner = '', name = ''] = repo.split('/');
-        const edits = (JSON.parse(gh('api', 'graphql', '-f', `query=${EDITS_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`)) as { data?: { repository?: { issueOrPullRequest?: { userContentEdits: { pageInfo: { hasNextPage: boolean }; nodes: ({ editor: { login: string } | null } | null)[] } } | null } | null } }).data?.repository?.issueOrPullRequest?.userContentEdits;
-        editors = !edits || edits.pageInfo.hasNextPage ? [UNKNOWN_EDITOR] : edits.nodes.map((e) => (e?.editor ? { author: e.editor.login, association: 'NONE' } : UNKNOWN_EDITOR));
-      } catch {
-        editors = [UNKNOWN_EDITOR];
-      }
+      // The body's editors, which only GraphQL names; unknown unless asked for, or where the answer names none or is cut short. A failed call throws, as a failed read does.
+      if (!withEditors) return { ...item, editors: [UNKNOWN_EDITOR] };
+      const [owner = '', name = ''] = repo.split('/');
+      const edits = (JSON.parse(gh('api', 'graphql', '-f', `query=${EDITS_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`)) as { data?: { repository?: { issueOrPullRequest?: { userContentEdits: { pageInfo: { hasNextPage: boolean }; nodes: ({ editor: { login: string } | null } | null)[] } } | null } | null } }).data?.repository?.issueOrPullRequest?.userContentEdits;
+      const editors: Editor[] = !edits || edits.pageInfo.hasNextPage ? [UNKNOWN_EDITOR] : edits.nodes.map((e) => (e?.editor ? { author: e.editor.login, association: 'NONE' } : UNKNOWN_EDITOR));
       return { ...item, editors };
     },
     closing: (repo, n) => {

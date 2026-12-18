@@ -528,8 +528,8 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     read: (repo, n) => {
       const { base } = config();
       const i = getJson<JiraIssue>(`/issue/${encodeURIComponent(issueKey(repo, n))}?expand=changelog`);
-      // The creator never changes; the reporter is a field anyone who edits the issue sets.
-      const author = userLogin(i.fields.creator ?? i.fields.reporter);
+      // The creator never changes; the reporter is a field anyone who edits the issue sets, so a missing creator leaves no author.
+      const author = userLogin(i.fields.creator);
       const parsed = parseKey(i.key);
       return {
         author,

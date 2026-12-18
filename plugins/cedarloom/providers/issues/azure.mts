@@ -173,17 +173,13 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
     return pat ? { Authorization: `Basic ${Buffer.from(`:${pat}`).toString('base64')}` } : {};
   };
 
-  // The accounts that changed a work item's description, from its revisions; unknown where they are not all read.
+  // The accounts that changed a work item's description, from its revisions; unknown where they are not all read. A failed call throws.
   const descriptionEditors = (base: string, project: string, n: number): Editor[] => {
     const page = 200;
-    try {
-      const { value } = getJson<{ value: AzureRevision[] }>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/revisions?$top=${page}&api-version=${API_VERSION}`);
-      if (value.length >= page) return [UNKNOWN_EDITOR];
-      const sorted = value.toSorted((a, b) => (a.rev ?? 0) - (b.rev ?? 0));
-      return sorted.slice(1).flatMap((r, i): Editor[] => (r.fields['System.Description'] ?? '') === (sorted[i]?.fields['System.Description'] ?? '') ? [] : [r.fields['System.ChangedBy'] ? { author: identityLogin(r.fields['System.ChangedBy']), association: 'NONE' } : UNKNOWN_EDITOR]);
-    } catch {
-      return [UNKNOWN_EDITOR];
-    }
+    const { value } = getJson<{ value: AzureRevision[] }>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/revisions?$top=${page}&api-version=${API_VERSION}`);
+    if (value.length >= page) return [UNKNOWN_EDITOR];
+    const sorted = value.toSorted((a, b) => (a.rev ?? 0) - (b.rev ?? 0));
+    return sorted.slice(1).flatMap((r, i): Editor[] => (r.fields['System.Description'] ?? '') === (sorted[i]?.fields['System.Description'] ?? '') ? [] : [r.fields['System.ChangedBy'] ? { author: identityLogin(r.fields['System.ChangedBy']), association: 'NONE' } : UNKNOWN_EDITOR]);
   };
 
   const getJson = <T,>(url: string, cached = false, cacheable?: (data: T) => boolean): T => {

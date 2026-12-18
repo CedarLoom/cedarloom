@@ -74,20 +74,16 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
   };
   const project = (repo: string) => `/projects/${encodeURIComponent(repo)}`;
 
-  // The account that last edited an issue's description, which only GraphQL names; unknown where that read fails.
+  // The account that last edited an issue's description, which only GraphQL names (no earlier editor); unknown where the answer lacks the issue. A failed call throws.
   const descriptionEditors = (repo: string, n: number): Editor[] => {
     const { base, headers } = config();
-    try {
-      const res = json<{ data?: { project?: { issue?: { lastEditedAt: string | null; lastEditedBy: { username: string } | null } | null } | null }; errors?: unknown }>(run, 'POST', `${base}/api/graphql`, {
-        headers,
-        body: { query: 'query($path: ID!, $iid: String!) { project(fullPath: $path) { issue(iid: $iid) { lastEditedAt lastEditedBy { username } } } }', variables: { path: repo, iid: String(n) } },
-      }).data;
-      const issue = res.errors ? undefined : res.data?.project?.issue;
-      if (!issue) return [UNKNOWN_EDITOR];
-      return issue.lastEditedAt === null ? [] : [{ author: issue.lastEditedBy?.username ?? null, association: 'NONE' }];
-    } catch {
-      return [UNKNOWN_EDITOR];
-    }
+    const res = json<{ data?: { project?: { issue?: { lastEditedAt: string | null; lastEditedBy: { username: string } | null } | null } | null }; errors?: unknown }>(run, 'POST', `${base}/api/graphql`, {
+      headers,
+      body: { query: 'query($path: ID!, $iid: String!) { project(fullPath: $path) { issue(iid: $iid) { lastEditedAt lastEditedBy { username } } } }', variables: { path: repo, iid: String(n) } },
+    }).data;
+    const issue = res.errors ? undefined : res.data?.project?.issue;
+    if (!issue) return [UNKNOWN_EDITOR];
+    return issue.lastEditedAt === null ? [] : [{ author: issue.lastEditedBy?.username ?? null, association: 'NONE' }];
   };
 
   const getJson = <T,>(path: string, cached = false): T => {

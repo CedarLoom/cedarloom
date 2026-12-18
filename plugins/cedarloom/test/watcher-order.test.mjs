@@ -131,7 +131,7 @@ test('watcher queue: an outside edit of a trusted author\'s body by an account t
       edits([{ editor: { login: 'me' } }, { editor }]);
       const { lines, started } = run();
       assert.deepEqual(started, []);
-      assert.ok(lines.some((l) => l.startsWith('o/tracker#5: not started: its body is by me and was edited, and not every author of it counts')), lines.join('\n'));
+      assert.ok(lines.some((l) => l.startsWith('o/tracker#5: not started: its body is by me')), lines.join('\n'));
     }
     writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/tracker#5']));
     edits([{ editor: { login: 'me' } }]);

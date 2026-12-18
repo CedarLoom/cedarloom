@@ -27,7 +27,7 @@ type LinearIssue = {
   labels?: { nodes: LinearLabel[] };
   comments?: { nodes: LinearComment[]; pageInfo?: { hasNextPage: boolean } };
   attachments?: { nodes: LinearAttachment[] };
-  history?: { nodes: { updatedDescription?: boolean | null; actor?: LinearUser; actors?: LinearUser[] | null }[]; pageInfo?: { hasNextPage: boolean } };
+  history?: { nodes: { updatedDescription?: boolean | null; actor?: LinearUser; actors?: LinearUser[] | null; descriptionUpdatedBy?: LinearUser[] | null }[]; pageInfo?: { hasNextPage: boolean } };
 };
 type LinearHistory = {
   createdAt: string;
@@ -53,7 +53,8 @@ const associationOf = (user?: LinearUser): string => (user?.admin ? 'OWNER' : 'N
 const descriptionEditors = (history: LinearIssue['history']): Editor[] => {
   if (!history || history.pageInfo?.hasNextPage !== false) return [UNKNOWN_EDITOR];
   return history.nodes.filter((h) => h.updatedDescription).flatMap((h): Editor[] => {
-    const who = h.actors?.length ? h.actors : h.actor ? [h.actor] : [];
+    // A grouped entry credits its edits to descriptionUpdatedBy; actor and actors may name only the last of them, so all count.
+    const who = [...(h.descriptionUpdatedBy ?? []), ...(h.actors ?? []), ...(h.actor ? [h.actor] : [])];
     return who.length ? who.map((u) => ({ author: userLogin(u), association: associationOf(u) })) : [UNKNOWN_EDITOR];
   });
 };
@@ -130,7 +131,7 @@ const LIST_QUERY = 'query($filter: IssueFilter, $first: Int!, $after: String) { 
 const INVENTORY_QUERY = 'query($filter: IssueFilter, $first: Int!, $after: String, $includeArchived: Boolean) { issues(filter: $filter, first: $first, after: $after, includeArchived: $includeArchived, orderBy: createdAt) { nodes { id number title description url createdAt updatedAt completedAt canceledAt state { id name type } creator { displayName name email } assignee { displayName name email } projectMilestone { id name } labels(first: 100) { nodes { id name } } comments(first: 100) { nodes { body createdAt url user { displayName name email } } pageInfo { hasNextPage } } attachments(first: 50) { nodes { sourceType url metadata } } } pageInfo { hasNextPage endCursor } } }';
 const UPDATED_QUERY = 'query($filter: IssueFilter, $first: Int!, $after: String) { issues(filter: $filter, first: $first, after: $after, orderBy: updatedAt) { nodes { title creator { displayName name email } labels(first: 50) { nodes { name } } } pageInfo { hasNextPage endCursor } } }';
 const VIEW_QUERY = 'query($id: String!) { issue(id: $id) { id number title description url createdAt updatedAt completedAt canceledAt state { id name type } projectMilestone { id name } labels(first: 50) { nodes { id name } } } }';
-const READ_QUERY = 'query($id: String!) { issue(id: $id) { id number title description url createdAt state { id name type } creator { displayName name email admin } team { id key } labels(first: 50) { nodes { id name } } history(first: 100) { pageInfo { hasNextPage } nodes { updatedDescription actor { email admin } actors { email admin } } } } }';
+const READ_QUERY = 'query($id: String!) { issue(id: $id) { id number title description url createdAt state { id name type } creator { displayName name email admin } team { id key } labels(first: 50) { nodes { id name } } history(first: 100) { pageInfo { hasNextPage } nodes { updatedDescription actor { email admin } actors { email admin } descriptionUpdatedBy { email admin } } } } }';
 const CLOSING_QUERY = 'query($id: String!) { issue(id: $id) { state { id name type } labels(first: 100) { nodes { id name } } attachments(first: 50) { nodes { sourceType url metadata } } } }';
 const ISSUE_QUERY = 'query($id: String!) { issue(id: $id) { state { id name type } title description createdAt updatedAt labels(first: 100) { nodes { id name } } attachments(first: 50) { nodes { sourceType url metadata } } } }';
 const ID_QUERY = 'query($id: String!) { issue(id: $id) { id } }';

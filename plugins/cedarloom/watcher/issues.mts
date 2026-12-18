@@ -180,7 +180,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
   const trusted = inside ? byPolicy : outsideTrust(byPolicy);
   // A bot's body while the App bot login is unread may be the App's: it waits for the next poll, its labels kept.
   const appPending = (item: Post) => appBot && poll.appBot === undefined && authorLogin(item.author).endsWith('[bot]');
-  readyComments(home, issues, skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), { labelled, trusted, appPending, ready }, poll);
+  readyComments(home, issues, skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), { labelled, trusted, appPending, ready, outside: !inside }, poll);
   for (const { number, reason } of skipped) {
     // An area's room (it waits for room under area ...) holds no scheduled run, which counts in no area: its issue is read again at the next read.
     if (reason === `it waits for ${limit.waits}`) {
@@ -230,7 +230,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
         return hold(`not picked: it waits for room under ${limit ?? 'the worker cap'}`);
       }
       // Read again as it starts: its text, author and state now, not those of the listing.
-      const item = trackerOf(home).read(home, n);
+      const item = trackerOf(home).read(home, n, !inside);
       // A transferred issue redirects to its new repository, whose trust this read does not decide.
       if (item.pullRequest || item.number !== n || item.state !== 'OPEN' || item.repo.toLowerCase() !== home.toLowerCase()) return hold(`not started: it is no longer an open issue of ${home}`, null);
       // Its labels now: a session that claimed it, the owner who took it or took its label off since the listing holds it.
@@ -381,7 +381,7 @@ function createLabels(repo: string, labels: (readonly [string, string])[], poll:
 // Not picked again: an issue whose body's author is not trusted goes to the owner, without its text. Gives why, for the log.
 function bodyToOwner(repo: string, n: number, item: Post & { editors?: Editor[] }, ready: string, queued: boolean) {
   const by = item.author ?? 'a deleted account';
-  const why = item.editors?.length ? `its body is by ${by} and was edited, and not every author of it counts` : `its body is by ${by}, whose text does not count`;
+  const why = `its body is by ${by}, whose text does not count, or was edited by an account whose text does not`;
   // needs-human first: a failed call keeps the label, so the next poll tries again, and needs-human alone already holds it.
   toOwner(repo, n, `No CedarLoom worker started for this issue: ${why}`, ready, queued, null);
   dropLabel(repo, n, ready);
@@ -392,7 +392,7 @@ function bodyToOwner(repo: string, n: number, item: Post & { editors?: Editor[] 
 // that author may be the App's bot (appPending): it is read again on the next poll, its labels kept.
 // ready-comments.json keeps the versions commented on across restarts; a labelled read drops the issues it no longer lists. A failed
 // comment is tried again on the next read; an unreadable file starts over, so each failing issue gets its comment again.
-function readyComments(repo: string, issues: { number: number; body: string; queued?: number }[], failing: { number: number; problems: string[] }[], { labelled, trusted, appPending, ready }: { labelled: boolean; trusted: (post: Post) => boolean; appPending: (post: Post) => boolean; ready: string }, poll: Poll) {
+function readyComments(repo: string, issues: { number: number; body: string; queued?: number }[], failing: { number: number; problems: string[] }[], { labelled, trusted, appPending, ready, outside }: { labelled: boolean; outside: boolean; trusted: (post: Post) => boolean; appPending: (post: Post) => boolean; ready: string }, poll: Poll) {
   let all: Record<string, Record<string, string>> = {};
   try {
     const kept = readJson<unknown>(READY_COMMENTS, {});
@@ -405,7 +405,7 @@ function readyComments(repo: string, issues: { number: number; body: string; que
     if (mine[number] === hash) continue;
     const text = `No CedarLoom worker starts for this issue yet: its body fails the ready check.\n\n${fenced(problems.join('\n'))}\n\nEdit the body to fix them, and the watcher checks it again on its next ready read.`;
     try {
-      const item = trackerOf(repo).read(repo, number);
+      const item = trackerOf(repo).read(repo, number, outside);
       if (!trusted(item) && appPending(item)) {
         poll.issuesRead.delete(issue?.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
         note(poll, `${key(repo, number)} ready check`, 'not commented: its body is by a bot, and the GitHub App bot login was not read this poll');

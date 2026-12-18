@@ -95,7 +95,9 @@ export type IssueProvider = {
   updatedSince(repo: string, since: string, limit: number): { title: string; user: { login: string | null }; labels: string[] }[];
   // One issue, and one issue or pull request with its body as a post.
   view(repo: string, n: number): Issue;
-  read(repo: string, n: number): Item;
+  // editors: whether to read who edited the body, a call of its own on GitHub; without it a GitHub item lists UNKNOWN_EDITOR, the other
+  // providers always list them.
+  read(repo: string, n: number, editors?: boolean): Item;
   // Its state, OPEN or CLOSED, its label names and the pull requests that close it, closed ones too; null for an issue that is deleted,
   // moved or no issue.
   closing(repo: string, n: number): { state: string; labels: string[]; closedBy: ClosingPullRequest[] } | null;
