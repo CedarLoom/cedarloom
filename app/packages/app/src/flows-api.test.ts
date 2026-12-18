@@ -77,6 +77,7 @@ const machineOf = (makeExec: (folder: string | null) => Exec): Machine => ({
   version: '0.49.0',
   bench: '/state/bench.jsonl',
   watcher: '/state/watcher',
+  restart: async () => null,
 });
 
 const start = async (handle: (args: readonly string[], folder: string | null) => Executed | null) => {
