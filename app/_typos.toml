@@ -1,7 +1,7 @@
 # US spelling everywhere.
 [default]
 locale = "en-us"
-# Unicode ranges, as in the font faces of brand/tokens.css.
+# Unicode ranges, as in the font faces of the brand tokens.
 extend-ignore-re = ["U\\+[0-9A-F]{4}(-[0-9A-F]{4})?"]
 
 [files]
