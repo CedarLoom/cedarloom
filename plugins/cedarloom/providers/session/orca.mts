@@ -7,15 +7,16 @@ import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync,
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { agent, workerOf, type Worker } from '../agent/contract.mts';
-import { capabilitiesAgent, clearRun, continuedBrief, git, jobContainers, mergeArg, mergeInto, NUDGE, program, quoted, readBrief, readResult, removeContainers, RESULT, stateDir, workerEnv, workerSettings, type Result } from './plain.mts';
+import { capabilitiesAgent, clearRun, continuedBrief, createdSince, git, inside, otherHolder, realOr, jobContainers, mergeArg, mergeInto, NUDGE, program, quoted, readBrief, readResult, removeContainers, RESULT, stateDir, workerEnv, workerSettings, type Result } from './plain.mts';
 import type { Capabilities, SessionLink } from './run.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 import { VERDICTS } from '../../core/verdict.mts';
 import { GATE_LOG, POINT_FILES } from '../../core/point-step.mts';
 
 // nudged: nudge sent the worker its one nudge.
-// given: the worktree is its caller's (start --worktree): cleanup closes the worker's terminal and keeps the worktree.
-type Job = { job: string; repo: string; worktreeId: string; worktree: string; gitDir: string; paneKey: string; branch: string; stopped: boolean; nudged?: boolean; given?: true };
+// given: the worktree is its caller's (start --worktree), when the job took it (ISO): cleanup closes the worker's terminal, removes the
+// containers created since and keeps the worktree. settings: the job wrote the worker settings there, which cleanup removes.
+type Job = { job: string; repo: string; worktreeId: string; worktree: string; gitDir: string; paneKey: string; branch: string; stopped: boolean; nudged?: boolean; given?: string; settings?: true };
 type Launch = { outcome?: { kind?: string; paneKey?: string }; receipt?: { detail?: string }; prompt?: { outcome?: string } };
 type Terminal = { handle: string; tabId: string; leafId: string; agentIdentity?: string };
 
@@ -157,14 +158,6 @@ const worktreeName = (repo: string, branch: string, job: string) =>
   [basename(repo).toLowerCase().replace(/[^a-z0-9_-]/g, '').replace(/^[-_]+/, ''), /(?:^|\/)(\d+)(?=-|\/|$)/.exec(branch)?.[1], job.slice(0, 8)].filter(Boolean).join('-');
 
 // Writes a Claude Code worker's settings to SETTINGS in the worktree, replacing the job's earlier copy. The worktree is the branch's: a tracked file there, or a link at .claude, is refused.
-// Removes the worker settings from a worktree its caller keeps: only a file in a real .claude folder, so a link there sends no removal
-// elsewhere.
-function dropSettings(worktree: string) {
-  let folder = false;
-  try { folder = lstatSync(join(worktree, '.claude')).isDirectory(); } catch { /* none */ }
-  if (folder) rmSync(join(worktree, SETTINGS), { force: true });
-}
-
 function writeSettings(worktree: string) {
   if (git(worktree, 'ls-files', '--', SETTINGS)) throw new Error(`the branch tracks ${SETTINGS}, where the worker settings go`);
   const settings = `${JSON.stringify(workerSettings(worktree), null, 2)}\n`;
@@ -173,6 +166,14 @@ function writeSettings(worktree: string) {
   if (!lstatSync(folder).isDirectory()) throw new Error('.claude in the worktree is no folder');
   rmSync(join(worktree, SETTINGS), { force: true });
   writeFileSync(join(worktree, SETTINGS), settings, { flag: 'wx' });
+}
+
+// Removes the worker settings from a worktree its caller keeps: only a file in a real .claude folder, so a link there sends no removal
+// elsewhere.
+function dropSettings(worktree: string) {
+  let folder = false;
+  try { folder = lstatSync(join(worktree, '.claude')).isDirectory(); } catch { /* none */ }
+  if (folder) rmSync(join(worktree, SETTINGS), { force: true });
 }
 
 // Starts the worker's agent in the job's worktree as an Orca terminal agent with the brief as its first prompt, and records its pane key in job.json before the prompt check, so stop reaches its terminal.
@@ -274,11 +275,16 @@ function start(argv: string[]) {
 // which may be its caller's own. A launch that fails closes each agent terminal it may have opened, also when Orca's reply was lost,
 // and takes the job's folder and the worker settings.
 function startIn(worktree: string, repo: string, branch: string, worker: Worker, brief: string) {
+  // The session providers' folders hold every built-in provider's job folders and slots.
+  if (inside(realOr(worktree), realOr(dirname(jobsDir())))) throw new Error(`--worktree ${worktree} lies in the session providers' own folders`);
+  // A job that ended still reads its result there until its cleanup.
+  const holder = otherHolder(jobsDir(), '', worktree);
+  if (holder) throw new Error(`--worktree ${worktree}: job ${holder} holds it; clean it up first`);
   if (worker.agent === 'claude' && existsSync(join(worktree, SETTINGS))) throw new Error(`--worktree ${worktree} holds ${SETTINGS}, where the worker settings go`);
   const shown = orca<{ worktree: { id: string; path: string } }>('worktree', 'show', `--worktree=path:${worktree}`);
   const job = randomUUID();
   const dir = join(jobsDir(), job);
-  const record: Job = { job, repo, worktreeId: shown.worktree.id, worktree: shown.worktree.path, gitDir: git(worktree, 'rev-parse', '--absolute-git-dir'), paneKey: '', branch, stopped: false, given: true };
+  const record: Job = { job, repo, worktreeId: shown.worktree.id, worktree: shown.worktree.path, gitDir: git(worktree, 'rev-parse', '--absolute-git-dir'), paneKey: '', branch, stopped: false, given: new Date().toISOString(), ...(worker.agent === 'claude' ? { settings: true as const } : {}) };
   const terminals = terminalsOf(record);
   if (terminals.some((t) => t.agentIdentity)) throw new Error(`--worktree ${worktree}: an agent runs in it`);
   const before = new Set(terminals.map(paneOf));
@@ -291,7 +297,7 @@ function startIn(worktree: string, repo: string, branch: string, worker: Worker,
     launch(record, worker, brief);
   } catch (e) {
     rmSync(dir, { recursive: true, force: true });
-    dropSettings(record.worktree);
+    if (record.settings) dropSettings(record.worktree);
     try {
       for (const t of terminalsOf(record)) if (t.agentIdentity && !before.has(paneOf(t))) orca('terminal', 'close', `--terminal=${t.handle}`);
     } catch (undo) {
@@ -316,6 +322,8 @@ function continueJob(id: string, argv: string[]) {
   agent(worker.agent).refuseBranchHooks(old.worktree, dirname(git(old.worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
   // A job of an earlier provider version may predate the settings' exclude line.
   excludeFiles(old.repo);
+  // In a worktree its caller made, only the job's own settings are replaced.
+  if (old.given && worker.agent === 'claude' && !old.settings && existsSync(join(old.worktree, SETTINGS))) throw new Error(`the worktree ${old.worktree} holds ${SETTINGS}, where the worker settings go`);
   if (worker.agent === 'claude') writeSettings(old.worktree);
   const open = workerTerminal(old);
   if (open?.agentIdentity) orca('terminal', 'close', `--terminal=${open.handle}`);
@@ -325,7 +333,7 @@ function continueJob(id: string, argv: string[]) {
   if (folder) rmSync(join(old.worktree, RESULT), { force: true });
   const job = randomUUID();
   const dir = join(jobsDir(), job);
-  const record: Job = { ...old, job, paneKey: '', stopped: false, nudged: false };
+  const record: Job = { ...old, job, paneKey: '', stopped: false, nudged: false, ...(old.given && worker.agent === 'claude' ? { settings: true as const } : {}) };
   const before = new Set(terminalsOf(old).map(paneOf));
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   try {
@@ -388,8 +396,8 @@ function cleanup(id: string, mode: Mode) {
       if (!gone(e)) throw e;
     }
     if (open?.agentIdentity) orca('terminal', 'close', `--terminal=${open.handle}`);
-    const containers = jobContainers([job.worktree]);
-    dropSettings(job.worktree);
+    const containers = createdSince(jobContainers([job.worktree]), job.given);
+    if (job.settings) dropSettings(job.worktree);
     rmSync(join(jobsDir(), id), { recursive: true, force: true });
     return { job: id, removed: true, worktree: 'kept: its caller\'s', containers: removeContainers(containers) };
   }

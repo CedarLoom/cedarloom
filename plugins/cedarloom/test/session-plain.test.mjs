@@ -517,6 +517,8 @@ test('plain provider: start worktree: a start in a worktree its caller made runs
   assert.equal(execFileSync('git', ['-C', given, 'log', '-1', '--format=%s'], { encoding: 'utf8' }), 'x\n');
   assert.equal(execFileSync('git', ['-C', repo, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' }).split('\n').filter((l) => l.startsWith('worktree ')).length, 2);
   assert.equal(existsSync(join(root, 'state', 'cedarloom', 'session', 'plain', 'slots')), false);
+  // The ended job holds the worktree until its cleanup.
+  assert.throws(() => start('clean', '--worktree', given), { status: 2 });
   const salvage = spawnSync(process.execPath, [SCRIPT, 'cleanup', job.job, '--salvage', join(root, 'salvage')], { env: { ...process.env, XDG_STATE_HOME: join(root, 'state') }, encoding: 'utf8' });
   assert.deepEqual([salvage.status, JSON.parse(salvage.stdout).removed], [1, false]);
   assert.deepEqual(run('cleanup', job.job), { job: job.job, removed: true, worktree: 'kept: its caller\'s', containers: { stopped: [], removed: [], images: [], volumes: [], kept: [] } });

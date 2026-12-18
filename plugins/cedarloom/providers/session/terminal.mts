@@ -30,8 +30,8 @@ import { GATE_LOG, POINT_FILES } from '../../core/point-step.mts';
 // sandbox, the worker, the sandbox job and the command its runner wraps, none of it a secret; its pid is the runner's, which leads the
 // window's process group with the sandboxed CLI in it.
 type Boxed = { worker: Worker; job: SandboxJob; run: Command };
-// given: the worktree is its caller's (start --worktree), which cleanup keeps.
-type Job = { job: string; repo: string; worktree: string; gitDir: string; branch: string; given?: true; pid?: number; started?: string; sandbox?: string; box?: Boxed };
+// given: the worktree is its caller's (start --worktree), which cleanup keeps: when the job took it (ISO).
+type Job = { job: string; repo: string; worktree: string; gitDir: string; branch: string; given?: string; pid?: number; started?: string; sandbox?: string; box?: Boxed };
 type Status = 'running' | 'needs-you' | 'done' | 'failed' | 'stopped';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -88,7 +88,7 @@ function start(argv: string[]) {
     const launcher = isAbsolute(first) ? first : program(first);
     const cli = program(agent(worker.agent).program);
     writeBrief(worktree, brief);
-    const record: Job = { job, repo, worktree, gitDir, branch, ...(given ? { given: true as const } : {}), ...(boxed ? { sandbox: boxed.box.name } : {}) };
+    const record: Job = { job, repo, worktree, gitDir, branch, ...(given ? { given } : {}), ...(boxed ? { sandbox: boxed.box.name } : {}) };
     const states = stateFolder(dir, record);
     if (boxed) mkdirSync(states, { mode: 0o700 });
     // Hooks of a Claude Code worker's session: a notification that it waits for a person (a permission prompt, an idle prompt, a form) means
