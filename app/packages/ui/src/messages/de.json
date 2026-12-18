@@ -2591,6 +2591,7 @@
     "ui.triggers.field.weekday": ["Wochentag"],
     "ui.triggers.field.window": ["Ratenlimit"],
     "ui.triggers.filtered": ["Gefiltert auf Flow ", ["template"], "."],
+    "ui.triggers.keep-time": ["Die Zeit des Triggers behalten"],
     "ui.triggers.limits": ["Grenzen"],
     "ui.triggers.limits-hint": ["Aktive Stunden und eine Laufgrenze, ab Werk keine."],
     "ui.triggers.modal.add": ["Auslöser hinzufügen"],

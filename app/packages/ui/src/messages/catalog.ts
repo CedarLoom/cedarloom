@@ -633,6 +633,7 @@ export const MESSAGE_IDS = [
   'ui.triggers.field.weekday',
   'ui.triggers.field.window',
   'ui.triggers.filtered',
+  'ui.triggers.keep-time',
   'ui.triggers.limits',
   'ui.triggers.limits-hint',
   'ui.triggers.modal.add',
@@ -1326,6 +1327,7 @@ export interface MessagePlaceholders {
   'ui.triggers.field.weekday': never;
   'ui.triggers.field.window': never;
   'ui.triggers.filtered': 'template';
+  'ui.triggers.keep-time': never;
   'ui.triggers.limits': never;
   'ui.triggers.limits-hint': never;
   'ui.triggers.modal.add': never;

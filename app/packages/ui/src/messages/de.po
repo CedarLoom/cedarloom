@@ -2713,6 +2713,10 @@ msgid "ui.triggers.narrow-time"
 msgstr "Eine spätere oder seltenere Zeit wählen"
 
 #. js-lingui-explicit-id
+msgid "ui.triggers.keep-time"
+msgstr "Die Zeit des Triggers behalten"
+
+#. js-lingui-explicit-id
 msgid "ui.triggers.modal.add"
 msgstr "Auslöser hinzufügen"
 

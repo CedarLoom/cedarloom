@@ -1872,6 +1872,9 @@ it('triggers api: serves the event catalog with the labels of the clone', async 
     ['bug', 'cl:ready'],
   ]);
   expect(ran).toContain('cedarloom triggers events --json');
+  // Without a clone the folder the CLI runs in names no repository of a user-scope trigger.
+  const [, uncloned] = await send('GET', '/api/triggers/events');
+  expect([uncloned.repo, uncloned.labels, uncloned.events.length]).toEqual([null, null, 3]);
 });
 
 it('triggers api: saves user definitions and atomically merges project-scope overrides', async () => {

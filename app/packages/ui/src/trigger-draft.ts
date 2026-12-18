@@ -113,11 +113,12 @@ export const withEvent = (draft: TriggerDraft, event: TriggerEvent): TriggerDraf
   };
 };
 
-/** A new trigger's draft with every field of `row`, named `<name>-copy`, in the user or local config. */
+/** A new trigger's draft with every field of `row`, named `<name>-copy`, switched on, in the user or local config. */
 export const duplicateDraft = (row: TriggerRow, scope: ConfigScope): TriggerDraft => ({
   ...draftFromRow(row, scope === 'project' ? 'user' : scope),
   isNew: true,
-  name: `${row.name}-copy`.slice(0, 64),
+  enabled: true,
+  name: `${row.name.slice(0, 59)}-copy`,
 });
 
 /** Switches the edit draft to `next`, reusing any previously edited draft for that scope or rebuilding from `sourceRow`. */

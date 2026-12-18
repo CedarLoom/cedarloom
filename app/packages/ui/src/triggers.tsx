@@ -33,7 +33,7 @@ import {
   type TriggerRow,
   triggersQueryKey,
 } from './trigger-draft.ts';
-import { type FieldError, TriggerModal } from './trigger-modal.tsx';
+import { type FieldError, TriggerModal, useEvents } from './trigger-modal.tsx';
 import type { TriggersSearch } from './view-search.ts';
 import type { WatchedRepos } from './watched-repos.ts';
 
@@ -505,6 +505,8 @@ export const TriggersView = ({ client, watched, search }: ViewProps): ReactNode 
   const [scope, setScope] = useState<ConfigScope>('user');
   const effectiveScope: ConfigScope = search.clone === undefined ? 'user' : scope;
   const editor = useTriggerEditor(client, search.clone);
+  // Asked for before the form opens, so the form shows its fields at once.
+  useEvents({ client, clone: search.clone });
   const pickClone = (clone: string | undefined) => void navigate({ to: '/triggers', search: { ...search, clone } });
   return (
     <Stack gap="md">
@@ -536,7 +538,7 @@ export const TriggersView = ({ client, watched, search }: ViewProps): ReactNode 
         client={client}
         clone={search.clone}
         draft={editor.clone === search.clone ? editor.draft : null}
-        baseAt={editor.sourceRow?.at ?? ''}
+        base={editor.sourceRow}
         hasClone={search.clone !== undefined}
         busy={editor.busy}
         error={editor.error}

@@ -1,14 +1,7 @@
 import { createElement } from 'react';
 import { expect, it } from 'vitest';
 import { renderView } from './render-view.ts';
-import {
-  duplicateDraft,
-  draftFromRow,
-  emptyDraft,
-  type TriggerEvent,
-  type TriggerRow,
-  withEvent,
-} from './trigger-draft.ts';
+import { duplicateDraft, emptyDraft, type TriggerEvent, type TriggerRow, withEvent } from './trigger-draft.ts';
 import { FilterFields } from './trigger-fields.tsx';
 import { scheduleAt, scheduleParts } from './trigger-schedule.ts';
 
@@ -33,7 +26,14 @@ it('the form renders each event its declared filter fields and no other', async 
   const names = async (e: TriggerEvent, labels: string[] | null) => {
     const html = await renderView(
       '/',
-      () => createElement(FilterFields, { draft, busy: false, patch: () => undefined, event: e, labels }),
+      () =>
+        createElement(FilterFields, {
+          draft,
+          busy: false,
+          patch: () => undefined,
+          event: e,
+          optionsOf: (_key: string, values: string) => (values === 'labels' ? labels : null),
+        }),
       [],
     );
     return [...html.matchAll(/name="(labels|branches)"/g)].map((m) => m[1]);
@@ -84,5 +84,20 @@ it('a duplicate is a new trigger with every field of the row, named <name>-copy,
     maxRunsPerWindow: null,
     nextDue: null,
   };
-  expect(duplicateDraft(row, 'project')).toEqual({ ...draftFromRow(row, 'user'), isNew: true, name: 'nightly-copy' });
+  expect(duplicateDraft({ ...row, enabled: false }, 'project')).toEqual({
+    isNew: true,
+    name: 'nightly-copy',
+    scope: 'user',
+    enabled: true,
+    trigger: 'issue.labeled',
+    template: 'builtin/default',
+    step: 'build',
+    at: '',
+    filter: { labels: ['ready'] },
+    activeHours: '08:00-20:00',
+    timezone: 'Europe/Berlin',
+    runs: '',
+    minutes: '',
+  });
+  expect(duplicateDraft({ ...row, name: 'a'.repeat(64) }, 'user').name).toBe(`${'a'.repeat(59)}-copy`);
 });

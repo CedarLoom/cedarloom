@@ -2430,6 +2430,7 @@
     "ui.triggers.field.weekday": ["Weekday"],
     "ui.triggers.field.window": ["Rate limit"],
     "ui.triggers.filtered": ["Filtered to flow ", ["template"], "."],
+    "ui.triggers.keep-time": ["Keep the trigger's time"],
     "ui.triggers.limits": ["Limits"],
     "ui.triggers.limits-hint": ["Active hours and a run limit, none set by default."],
     "ui.triggers.modal.add": ["Add trigger"],

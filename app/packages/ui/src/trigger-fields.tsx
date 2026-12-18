@@ -96,7 +96,9 @@ export const TimezoneField = ({ draft, busy, patch }: FieldProps): ReactNode => 
   <Select
     label={text('ui.triggers.field.timezone')}
     placeholder={text('ui.triggers.field.timezone-machine')}
-    data={Intl.supportedValuesOf('timeZone')}
+    data={[
+      ...new Set(['UTC', ...Intl.supportedValuesOf('timeZone'), ...(draft.timezone === '' ? [] : [draft.timezone])]),
+    ]}
     value={draft.timezone === '' ? null : draft.timezone}
     searchable
     clearable
@@ -106,14 +108,17 @@ export const TimezoneField = ({ draft, busy, patch }: FieldProps): ReactNode => 
   />
 );
 
-/** One field per filter field the event declares: label names from the repository's labels where it lists them. */
+/** One field per filter field the event declares: a pick from the names `optionsOf` lists for it, else free names. */
 export const FilterFields = ({
   draft,
   busy,
   patch,
   event,
-  labels,
-}: FieldProps & { event: TriggerEvent; labels: readonly string[] | null }): ReactNode =>
+  optionsOf,
+}: FieldProps & {
+  event: TriggerEvent;
+  optionsOf: (key: string, values: string) => readonly string[] | null;
+}): ReactNode =>
   event.filter.map((field) => {
     const value = draft.filter[field.key] ?? [];
     const common = {
@@ -124,8 +129,9 @@ export const FilterFields = ({
       disabled: busy,
       onChange: (names: string[]) => patch({ filter: { ...draft.filter, [field.key]: names } }),
     };
-    return field.values === 'labels' && labels !== null ? (
-      <MultiSelect key={field.key} {...common} data={[...new Set([...labels, ...value])]} searchable />
+    const options = optionsOf(field.key, field.values);
+    return options !== null ? (
+      <MultiSelect key={field.key} {...common} data={[...new Set([...options, ...value])]} searchable />
     ) : (
       <TagsInput key={field.key} {...common} description={text('ui.triggers.field.names-hint')} />
     );

@@ -582,6 +582,12 @@ const maskUserList = (clone: string | undefined, done: Opened<TriggerList>): Ope
     ? done
     : { ok: true, value: { repo: null, triggers: done.value.triggers.filter((t) => t.layer === 'user') } };
 
+// Without a clone the CLI runs in the app's own folder: its repository's labels are no user-scope trigger's.
+const maskUserEvents = (clone: string | undefined, done: Opened<TriggerEvents>): Opened<TriggerEvents> =>
+  !done.ok || clone !== undefined
+    ? done
+    : { ok: true, value: { ...done.value, repo: null, labels: null, labelsError: null } };
+
 const missingCloneRefusal = (action: 'test' | 'run', name: string): Opened<never> => ({
   ok: false,
   refusal: {
@@ -611,7 +617,7 @@ const triggerActionRoutes = (
   const inWatched = triggerInClone(run);
   const remove = triggerNamedWrite(BODIES.triggerToggle, BODIES.triggerRemoved);
   routes.get('/api/triggers/events', cloneRead(BODIES.triggerEvents), async ({ query }, reply) =>
-    answer(reply, await run(lists.read, query.clone, triggersEvents)),
+    answer(reply, maskUserEvents(query.clone, await run(lists.read, query.clone, triggersEvents))),
   );
   routes.post('/api/triggers/:name/remove', remove, async ({ params, query, body }, reply) =>
     answer(
