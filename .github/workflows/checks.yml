@@ -19,6 +19,13 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Light for a release pull request that changes only versions and changelogs (LandinHaus/workflows release-pr.yml): the
+  # test, pack and app jobs skip, and the core checks, the plugin manifests and app-platforms still run. Skipped on every
+  # other pull request and event, which run everything.
+  release-pr:
+    permissions: { contents: read }
+    uses: LandinHaus/workflows/.github/workflows/release-pr.yml@7b6be3e759716fafd6e16b4a8994202bcf0a3959 # unreleased, LandinHaus/workflows#85
+
   checks-core:
     if: github.repository == 'CedarLoom/cedarloom'
     runs-on: ubuntu-latest
@@ -111,7 +118,8 @@ jobs:
 
   # The plugins' scripts and hooks under Node.js alone: no app and no install.
   plugin-tests:
-    if: github.repository == 'CedarLoom/cedarloom'
+    needs: release-pr
+    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && github.repository == 'CedarLoom/cedarloom' }}
     strategy:
       fail-fast: false
       matrix:
@@ -134,7 +142,8 @@ jobs:
   # The cedarloom command (cli/): its tests, then the package as npm installs it: packed (prepack builds the JavaScript), installed
   # into an empty prefix and run.
   cli:
-    if: github.repository == 'CedarLoom/cedarloom'
+    needs: release-pr
+    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && github.repository == 'CedarLoom/cedarloom' }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
@@ -161,7 +170,8 @@ jobs:
   # The CLI's programs on Windows: a .cmd program such as npm.cmd found on PATH and run, and one past its time limit ended with
   # the program it started (cli/test/windows-programs.test.mjs).
   cli-windows:
-    if: github.repository == 'CedarLoom/cedarloom'
+    needs: release-pr
+    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && github.repository == 'CedarLoom/cedarloom' }}
     runs-on: windows-latest
     timeout-minutes: 8
     permissions:
@@ -180,7 +190,8 @@ jobs:
   # contract.json unchanged but in the release pull request, which derives it from the last release tag (the whole history, tags
   # included). HEAD^1 is the base branch's head in a pull request's merge commit, and the commit before on main.
   contract:
-    if: github.repository == 'CedarLoom/cedarloom'
+    needs: release-pr
+    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && github.repository == 'CedarLoom/cedarloom' }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
@@ -202,7 +213,8 @@ jobs:
   # The live srt tests on Linux, which no other job runs: srt pinned by `.github/srt/pnpm-lock.yaml` at SRT_VERSION of srt.mts, bumped
   # by hand, bubblewrap, socat and ripgrep from apt, Claude Code as plugin-checks pins it, and the runner's gh.
   srt-linux:
-    if: github.repository == 'CedarLoom/cedarloom'
+    needs: release-pr
+    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && github.repository == 'CedarLoom/cedarloom' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -271,8 +283,8 @@ jobs:
   # The app's gates (app/scripts/check.sh, through check.mjs --only app), then Schemathesis against the running server and
   # its openapi.json.
   app:
-    needs: app-changes
-    if: needs.app-changes.outputs.app == 'true'
+    needs: [release-pr, app-changes]
+    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.app-changes.outputs.app == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -300,8 +312,8 @@ jobs:
 
   # The app's UI: Playwright and axe tests in Chromium and Firefox, against the built app.
   app-e2e:
-    needs: app-changes
-    if: needs.app-changes.outputs.app == 'true'
+    needs: [release-pr, app-changes]
+    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.app-changes.outputs.app == 'true' }}
     # The screenshots' baselines are this image's renders.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -357,12 +369,13 @@ jobs:
   # Required check: passes when all parallel jobs pass.
   checks:
     if: always() && github.repository == 'CedarLoom/cedarloom'
-    needs: [checks-core, plugin-checks, plugin-tests, cli, cli-windows, contract, srt-linux, app-changes, app, app-e2e, app-platforms]
+    needs: [release-pr, checks-core, plugin-checks, plugin-tests, cli, cli-windows, contract, srt-linux, app-changes, app, app-e2e, app-platforms]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       # A skipped app job passes only where app-changes, which must pass itself, found no change that reaches the app;
-      # app-platforms also where the branch is not the release pull request's.
+      # app-platforms also where the branch is not the release pull request's. release-pr skips on every other pull
+      # request; the jobs it gates may skip only where it found a light release pull request.
       - name: Every needed job passed
         env:
           NEEDS: ${{ toJSON(needs) }}
@@ -370,10 +383,13 @@ jobs:
         run: |
           echo "$NEEDS" | jq -e --arg release "$RELEASE_PR" '
             (.["app-changes"].outputs.app == "false") as $quiet
+            | (.["release-pr"].outputs.light == "true") as $light
             | to_entries
             | all(.value.result == "success"
                 or (.value.result == "skipped"
-                  and ((.key == "app" or .key == "app-e2e") and $quiet
+                  and (.key == "release-pr"
+                    or (.key | IN("plugin-tests", "cli", "cli-windows", "contract", "srt-linux", "app", "app-e2e")) and $light
+                    or (.key == "app" or .key == "app-e2e") and $quiet
                     or .key == "app-platforms" and ($quiet or $release != "true"))))' > /dev/null ||
             { echo "::error::a needed job did not pass: $(echo "$NEEDS" | jq -c 'map_values(.result)')"; exit 1; }
 
