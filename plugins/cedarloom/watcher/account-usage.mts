@@ -132,11 +132,12 @@ export const accountName = (accounts: Account[], id: string) => {
   return /^\d+$/.test(id) ? id : place ? `${place}` : null;
 };
 
-// limits.json applied to usage at now (limits: each key's reset time, ms). An account held at its limit (key agent@id) leaves its
-// agent's reading, so a start takes another account. An agent with no reachable account left, or whose reading is not read while one
-// of its accounts is held, pauses until the earliest of the held resets, and held names those accounts. A key of a whole agent,
-// written when the account was unknown, pauses it while its reading is not read; a read reading decides alone. Any other key
-// (agent:model) passes as it is.
+// limits.json applied to usage at now (limits: each key's reset time, ms). An account held at its limit (key agent@id) counts as
+// switched off in its agent's reading, so a start picks another account, and the burn samples still count it. A start that cannot
+// pick its account (no cswap --account, a sandbox, a leftover run) runs on the signed-in one, so its agent pauses while that account
+// is held, until its reset; it also pauses, until the earliest held reset, once no reachable account is left, and until the latest
+// while its reading is not read. held names the accounts it waits on. A key of a whole agent, written when the account was
+// unknown, pauses it while its reading is not read; a read reading decides alone. Any other key (agent:model) passes as it is.
 export function heldBy(usage: Usage, limits: Record<string, number>, now: number): { usage: Usage; paused: Record<string, number>; held: Partial<Record<Agent, string[]>> } {
   const read = new Map(usage.state === 'on' ? usage.agents.flatMap((h) => (h.state === 'read' ? [[h.agent as string, h.accounts] as const] : [])) : []);
   const paused: Record<string, number> = {};
@@ -148,17 +149,23 @@ export function heldBy(usage: Usage, limits: Record<string, number>, now: number
     if (t > now) holds.set(agent, (holds.get(agent) ?? new Map()).set(k.slice(at + 1), t));
   }
   const held: Partial<Record<Agent, string[]>> = {};
-  const left = new Map<Agent, Account[]>();
+  const marked = new Map<Agent, Account[]>();
+  const pause = (agent: Agent, until: number, ids: string[], accounts: Account[]) => {
+    paused[agent] = Math.max(paused[agent] ?? 0, until);
+    held[agent] = ids.flatMap((id) => accountName(accounts, id) ?? []);
+  };
   for (const [agent, ids] of holds) {
     const accounts = read.get(agent);
-    const out = accounts ? [...ids].filter(([id]) => accounts.some((a) => a.id === id)) : [...ids];
-    if (accounts) left.set(agent, accounts.filter((a) => !ids.has(a.id)));
-    if (!out.length || (accounts && reachable(left.get(agent) as Account[]).length)) continue;
-    paused[agent] = Math.max(paused[agent] ?? 0, Math.min(...out.map(([, t]) => t)));
-    held[agent] = out.flatMap(([id]) => accountName(accounts ?? [], id) ?? []);
+    if (!accounts) { pause(agent, Math.max(...ids.values()), [...ids.keys()], []); continue; }
+    const next = accounts.map((a) => (ids.has(a.id) && !a.active ? { ...a, disabled: true } : a));
+    marked.set(agent, next);
+    const signedIn = accounts.find((a) => a.active && ids.has(a.id));
+    const out = accounts.filter((a) => ids.has(a.id));
+    if (signedIn) pause(agent, ids.get(signedIn.id) as number, [signedIn.id], accounts);
+    else if (out.length && !reachable(next).length) pause(agent, Math.min(...out.map((a) => ids.get(a.id) as number)), out.map((a) => a.id), accounts);
   }
   if (usage.state === 'off') return { usage, paused, held };
-  return { usage: { state: 'on', agents: usage.agents.map((h) => (h.state === 'read' && left.has(h.agent) ? { ...h, accounts: left.get(h.agent) as Account[] } : h)) }, paused, held };
+  return { usage: { state: 'on', agents: usage.agents.map((h) => (h.state === 'read' && marked.has(h.agent) ? { ...h, accounts: marked.get(h.agent) as Account[] } : h)) }, paused, held };
 }
 
 // When agent has room again after a run stopped at its usage limit (ms): the reset its run output named (said), also one already past,
