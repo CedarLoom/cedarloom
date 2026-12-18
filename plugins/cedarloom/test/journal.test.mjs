@@ -151,6 +151,38 @@ test('journal: appends schema-checked events with monotonic seq, rejects invalid
   assert.deepEqual(listed.unreadable.map((u) => u.runId).sort(), ['linked-run', 'sym-journal']);
 });
 
+test('journal trigger fields: run.started records and reduces trigger, dedupKey, parentRunId and chainDepth, refusing a chainDepth above 3', (t) => {
+  const { env } = makeEnv(t);
+  const start = { event: 'run.started', repo: 'acme/app', template: 'builtin/default', risk: 'routine' };
+  appendEvent('plain', start, { env });
+  const plain = reduceRun('plain', readJournal('plain', { env }).events);
+  assert.deepEqual([plain.trigger, plain.dedupKey, plain.parentRunId, plain.chainDepth], [null, null, null, 0]);
+  appendEvent('chained', { ...start, trigger: 'after-merge', dedupKey: 'run.ended:plain', parentRunId: 'plain', chainDepth: 3 }, { env });
+  const chained = reduceRun('chained', readJournal('chained', { env }).events);
+  assert.deepEqual([chained.trigger, chained.dedupKey, chained.parentRunId, chained.chainDepth], ['after-merge', 'run.ended:plain', 'plain', 3]);
+  appendEvent('first', { ...start, trigger: 'ready', dedupKey: 'acme/app#7@2026-12-18T00:00:00Z', chainDepth: 0 }, { env });
+  assert.equal(reduceRun('first', readJournal('first', { env }).events).chainDepth, 0);
+  for (const [extra, why] of [
+    [{ parentRunId: 'plain', chainDepth: 4 }, /chainDepth must be an integer from 0 to 3/],
+    [{ chainDepth: -1 }, /chainDepth/],
+    [{ parentRunId: 'plain', chainDepth: 1.5 }, /chainDepth/],
+    [{ parentRunId: 'plain', chainDepth: '1' }, /chainDepth/],
+    [{ chainDepth: 1 }, /parentRunId goes with a chainDepth/],
+    [{ parentRunId: 'plain' }, /parentRunId goes with a chainDepth/],
+    [{ parentRunId: 'plain', chainDepth: 0 }, /parentRunId goes with a chainDepth/],
+    [{ parentRunId: '../x', chainDepth: 1 }, /parentRunId must be a run id/],
+    [{ trigger: 'ready' }, /trigger and run.started.dedupKey go together/],
+    [{ dedupKey: 'k' }, /trigger and run.started.dedupKey go together/],
+    [{ trigger: 'Ready', dedupKey: 'k' }, /trigger must be a trigger name/],
+    [{ trigger: 'ready', dedupKey: 'a key' }, /dedupKey must be/],
+    [{ trigger: 'ready', dedupKey: 'k'.repeat(257) }, /dedupKey must be/],
+    [{ parentRunId: 'refused', chainDepth: 1 }, /names the run itself/],
+  ]) {
+    assert.throws(() => appendEvent('refused', { ...start, ...extra }, { env }), why, JSON.stringify(extra));
+  }
+  assert.equal(readJournal('refused', { env }).events.length, 0);
+});
+
 test('journal: recovers UTF-8 truncated tails, heals missing newline on valid tail, and fails closed on corrupt interior or tampered tails', (t) => {
   const { env } = makeEnv(t);
   const runId = 'run-tail-1';

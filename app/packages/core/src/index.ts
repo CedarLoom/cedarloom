@@ -155,7 +155,6 @@ export {
   classifyShapeRefusal,
   cliCompat,
   compatRefusal,
-  contractName,
   extractCliVersion,
 } from './cli-compat.ts';
 export { Code, Finding, Params, Refusal } from './finding.ts';

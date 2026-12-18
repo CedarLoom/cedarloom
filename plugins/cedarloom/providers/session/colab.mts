@@ -1,5 +1,5 @@
 // The experimental colab session provider (docs/providers/colab.md, docs/providers/session.md): runs a routine worker job in one
-// Google Colab GPU session (H100, else A100) through the Colab CLI (`colab`). Zero GitHub credentials ever enter the Colab VM:
+// Google Colab GPU session (A100, else H100) through the Colab CLI (`colab`). Zero GitHub credentials ever enter the Colab VM:
 // Step 1 mints a single-repository read-only GitHub App token on the host, clones/bundles the repository locally and uploads the
 // bundle to the VM; Step 2 runs localhost-only vLLM + pinned OpenCode with zero GitHub credentials; Step 3 exports a git bundle
 // from the VM (zero tokens) and pushes the branch and opens/reuses the PR from the host with a fresh single-repository write token.
@@ -30,7 +30,8 @@ const DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
 
 export const DEFAULT_MODEL = 'Qwen/Qwen3.8-27B-FP8';
 export const OPENCODE_VERSION = '1.19.6';
-const GPUS = ['H100', 'A100'];
+// Cheapest first: Colab bills an A100 fewer units per hour than an H100, and both hold the default FP8 model.
+const GPUS = ['A100', 'H100'];
 // A Hugging Face repo id (<owner>/<repo>), validated before interpolation into VM code.
 const REPO_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}\/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/;
 const OWNER_REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\/[A-Za-z0-9._-]{1,100}$/;
@@ -842,7 +843,7 @@ function stopColabSession(session: string, colabConfig: string | null, env: Node
   }
 }
 
-// Executes the full Colab job lifecycle inside the detached runner: provision (H100 else A100), Step 1 host-side read-only clone
+// Executes the full Colab job lifecycle inside the detached runner: provision (A100 else H100), Step 1 host-side read-only clone
 // + bundle upload + zero-token VM unpack, Step 2 localhost vLLM + pinned OpenCode with zero GitHub credentials (best-effort log
 // and result.json download in finally), Step 3 zero-token VM bundle + host-side write-token push & PR, and guaranteed stop in
 // finally (reporting teardown failures in job status).

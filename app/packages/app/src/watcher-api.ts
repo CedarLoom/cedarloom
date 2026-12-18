@@ -749,7 +749,7 @@ const shortcutRoutes = (
   routes.post('/api/watcher/cap', cap, async ({ body }, reply) => output(reply, await capTask(exec, body)));
 };
 
-// GET /api/cli/compat: the installed command's JSON contract against the one the app reads. POST /api/cli/update and /api/fix: the CLI's
+// GET /api/cli/compat: the installed command's version against the app's. POST /api/cli/update and /api/fix: the CLI's
 // update and its allowlisted fix actions; a successful update or watcher start/stop drops every kept answer, so the next read is fresh.
 const cliRoutes = (
   app: FastifyInstance,
