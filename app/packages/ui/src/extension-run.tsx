@@ -320,7 +320,7 @@ const ReplyField = ({
         onClick={() => {
           if (value === undefined) return;
           onSend(value);
-          // A secret leaves the page once sent: the field stays mounted, hidden, while the run asks nothing.
+          // A secret leaves the page once sent, before the run stops asking and the field remounts.
           if (field.node.writeOnly === true) edit(initialDraft(field));
         }}
       >
@@ -353,7 +353,14 @@ export const RunReply = ({
   const open = asking && at !== -1;
   return (
     <Box className={open ? undefined : 'extension-run-reply-closed'} inert={!open}>
-      <ReplyField key={at} action={action} schema={schema} sending={sending} onSend={(value) => onSend(value, at)} />
+      {/* A field the run no longer asks for remounts empty, so an unsent reply, a secret too, leaves the page. */}
+      <ReplyField
+        key={open ? at : -1}
+        action={action}
+        schema={schema}
+        sending={sending}
+        onSend={(value) => onSend(value, at)}
+      />
     </Box>
   );
 };

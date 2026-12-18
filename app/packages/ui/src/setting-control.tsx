@@ -371,14 +371,18 @@ const StringControl = ({
   edit: (next: string) => void;
 }): ReactNode => {
   const keyName = field.path.join('.');
-  // A secret shows masked, offers no suggestions and is not kept by the browser.
+  // A secret shows masked, offers no suggestions and no saved password, goes to no spell checker, and password managers skip it.
   if (field.node.writeOnly === true)
     return (
       <PasswordInput
         label={<Code fz="inherit">{keyName}</Code>}
         description={field.node.description}
         disabled={disabled}
-        autoComplete="off"
+        autoComplete="new-password"
+        spellCheck={false}
+        data-1p-ignore
+        data-lpignore="true"
+        data-bwignore
         value={value}
         onChange={(event) => edit(event.currentTarget.value)}
       />

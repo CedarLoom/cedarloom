@@ -246,7 +246,6 @@ function whenErrors(value: unknown, spec: SlotSpec, at: string): string[] {
   return errors;
 }
 
-// Each way manifest breaks the contract, one line each; none for a manifest add may store.
 // An input reaches the command line and an output is shown: only a reply, which reaches the action on stdin, may be secret.
 const SECRET_ONLY_IN_REPLY = 'only a reply may be marked secret, with "writeOnly": true: an input reaches the command line and an output is shown';
 // The app masks a secret reply only as one plain text field: the mark sits on the reply itself, a string.
@@ -262,6 +261,7 @@ function secretReplyError(reply: Record<string, unknown>): string | null {
   return plain ? null : SECRET_REPLY;
 }
 
+// Each way manifest breaks the contract, one line each; none for a manifest add may store.
 export function manifestErrors(manifest: unknown): string[] {
   if (!isObject(manifest)) return ['the manifest must be a JSON object'];
   const errors = unknown(manifest, ['id', 'version', 'description', ...Object.keys(POINTS)], '');

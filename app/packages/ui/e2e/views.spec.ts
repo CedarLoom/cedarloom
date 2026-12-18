@@ -4473,7 +4473,7 @@ test('extension long-running action: its confirmation lists its lines and links,
   ]);
 });
 
-test('extension long-running action: a secret reply is typed masked, kept out of form history and emptied once sent', async ({
+test('extension long-running action: a secret reply is typed masked, offers no saved password and is emptied once no longer asked for or sent', async ({
   page,
 }) => {
   const sent = postsOf(page);
@@ -4485,7 +4485,14 @@ test('extension long-running action: a secret reply is typed masked, kept out of
   const key = ask.getByLabel('login', { exact: true });
   await expect(key).toBeVisible();
   await expect(key).toHaveAttribute('type', 'password');
-  await expect(key).toHaveAttribute('autocomplete', 'off');
+  await expect(key).toHaveAttribute('autocomplete', 'new-password');
+  await key.fill('sk-ant-api03-unsent');
+  runs.at({ run: runs.ids[0], lines: [{ ask: 'Paste the key' }], asking: false, ended: false });
+  await expect(key).toBeHidden();
+  await expect(key).toHaveValue('');
+  runs.at({ run: runs.ids[0], lines: [{ ask: 'Paste the key' }], asking: true, ended: false });
+  await expect(key).toBeVisible();
+  await expect(key).toHaveValue('');
   await key.fill('sk-ant-api03-secret');
   await ask.getByRole('button', { name: 'Send' }).click();
   await expect(key).toBeHidden();
