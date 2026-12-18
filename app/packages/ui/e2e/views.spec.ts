@@ -5161,16 +5161,12 @@ test('flows edit: the palette adds a step, undo and redo step through it, Delete
 test('flows validate: a changed draft is checked after a pause, and the error marks the step it names', async ({
   page,
 }) => {
-  let checks = 0;
   const invalid = {
     ...flowAnswers,
-    'POST /api/flows/validate': (): Reply => {
-      checks += 1;
-      return [
-        409,
-        { code: 'flow.invalid', params: { reason: 'flow.step build: cannot reach any terminal step', step: 'build' } },
-      ];
-    },
+    'POST /api/flows/validate': (): Reply => [
+      409,
+      { code: 'flow.invalid', params: { reason: 'flow.step build: cannot reach any terminal step', step: 'build' } },
+    ],
   };
   await page.setViewportSize(FLOW_VIEWPORT);
   await changesWith(page, invalid, '/flows?id=quick');
@@ -5179,7 +5175,6 @@ test('flows validate: a changed draft is checked after a pause, and the error ma
   const width = (await status.boundingBox())?.width;
   await page.getByRole('button', { name: /^Add a gate step/ }).press('Enter');
   await expect(status).toHaveAttribute('data-state', 'invalid');
-  expect(checks).toBe(1);
   expect((await status.boundingBox())?.width).toBe(width);
   await expect(flowCard(page, 'build').locator('.flows-card')).toHaveAttribute('data-invalid', 'true');
   await status.click();

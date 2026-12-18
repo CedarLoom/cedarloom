@@ -18,7 +18,7 @@ import {
   updateStep,
 } from './flow-draft.ts';
 import { record, redo, undo, historyOf } from './flow-history.ts';
-import { FlowInspector, STEP_ID_FIELD } from './flow-inspector.tsx';
+import { FlowInspector } from './flow-inspector.tsx';
 import { FlowPreviewBody } from './flow-preview-modal.tsx';
 import type { paths } from './openapi.d.ts';
 import { renderView } from './render-view.ts';
@@ -154,7 +154,7 @@ describe('flows inspector', () => {
     };
     const userHtml = await renderInspector(withUnknownSkill);
     expect(userHtml).toContain('custom-unlisted');
-    expect(userHtml).toContain(`id="${STEP_ID_FIELD}"`);
+    expect(userHtml).toContain('id="flows-step-id"');
   });
 });
 

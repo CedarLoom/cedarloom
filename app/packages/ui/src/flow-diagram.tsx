@@ -15,7 +15,7 @@ import {
   type Viewport,
   type XYPosition,
 } from '@xyflow/react';
-import { type DragEvent, type ReactNode, useRef, useState } from 'react';
+import { type DragEvent, type KeyboardEvent, type ReactNode, useRef, useState } from 'react';
 import { ADD_HANDLE, SIDE_HANDLE, StepCard, type StepCardNode } from './flow-card.tsx';
 import type { DraftCheck } from './flow-check.ts';
 import { ControlBar, FIT, type HistoryControls, PALETTE_TYPE } from './flow-controls.tsx';
@@ -244,8 +244,12 @@ const useCanvasEvents = (p: DiagramProps, edges: readonly PlacedEdge[]) => {
   const onNodesChange = (changes: NodeChangeset<StepCardNode>): void => {
     for (const change of changes) {
       if (change.type === 'position' && change.position !== undefined) p.onMove(change.id, change.position);
-      if (change.type === 'select' && change.selected) p.onSelect(change.id);
     }
+    // The selection lives in the page address, so a deselect (a click on an edge) clears it there too.
+    const selects = [...changes].flatMap((change) => (change.type === 'select' ? [change] : []));
+    const picked = selects.find((change) => change.selected);
+    if (picked !== undefined) p.onSelect(picked.id);
+    else if (selects.some((change) => change.id === p.selectedId)) p.onSelect(undefined);
   };
   const onEdgesChange = (changes: EdgeChangeset): void => {
     for (const change of changes) {
@@ -280,6 +284,9 @@ const useCanvasEvents = (p: DiagramProps, edges: readonly PlacedEdge[]) => {
   };
 };
 
+const isCanvasItem = (target: EventTarget): boolean =>
+  target instanceof Element && target.closest('.react-flow__node, .react-flow__edge') !== null;
+
 const onDragOver = (event: DragEvent): void => {
   if (!event.dataTransfer.types.includes(PALETTE_TYPE)) return;
   event.preventDefault();
@@ -305,10 +312,18 @@ const editingOf = (p: DiagramProps, ev: ReturnType<typeof useCanvasEvents>, node
     event.preventDefault();
     addStep(kind, event);
   };
-  const props = p.readOnly
-    ? { deleteKeyCode: null }
-    : { deleteKeyCode: ['Delete', 'Backspace'], nodesConnectable: true, onDragOver, onDrop };
-  return { addStep, props };
+  // React Flow's own Delete key listens on the whole page, so Delete here reaches only a focused step or edge.
+  const onKeyDown = (event: KeyboardEvent): void => {
+    const flow = ev.flowRef.current;
+    if (flow === null || (event.key !== 'Delete' && event.key !== 'Backspace') || !isCanvasItem(event.target)) return;
+    event.preventDefault();
+    void flow.deleteElements({
+      nodes: flow.getNodes().filter((n) => n.selected),
+      edges: flow.getEdges().filter((e) => e.selected),
+    });
+  };
+  const props = p.readOnly ? {} : { nodesConnectable: true, onDragOver, onDrop };
+  return { addStep, props, onKeyDown: p.readOnly ? undefined : onKeyDown };
 };
 
 // The nodes and edges React Flow draws: side edges show while their step or target is hovered or selected.
@@ -321,7 +336,13 @@ const modelOf = (p: DiagramProps, layout: ReturnType<typeof layoutFlow>, ev: Ret
   return { activeSteps, nodes, edges };
 };
 
-const CANVAS = { minZoom: 0.2, maxZoom: 2, connectionRadius: 48, attributionPosition: 'bottom-left' } as const;
+const CANVAS = {
+  deleteKeyCode: null,
+  minZoom: 0.2,
+  maxZoom: 2,
+  connectionRadius: 48,
+  attributionPosition: 'bottom-left',
+} as const;
 
 export const FlowDiagram = (p: DiagramProps): ReactNode => {
   const layout = layoutFlow(p.steps, p.entry, !p.readOnly);
@@ -340,7 +361,7 @@ export const FlowDiagram = (p: DiagramProps): ReactNode => {
     />
   );
   return (
-    <div className="flows-canvas" ref={ev.wrapRef}>
+    <div className="flows-canvas" ref={ev.wrapRef} onKeyDown={editing.onKeyDown}>
       <ReactFlow
         aria-label={text('ui.flows.diagram-label', { name: p.name })}
         nodes={nodes}

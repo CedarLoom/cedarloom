@@ -233,6 +233,8 @@ const useEditing = (p: WorkspaceProps, selected: string | undefined, positions: 
     rename: focusIdField,
   };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    // Keys in a menu or popover bubble here through the portal; they belong to it.
+    if (event.defaultPrevented || !(event.target instanceof Node && event.currentTarget.contains(event.target))) return;
     const action = keyActionOf(event, !draft.readOnly, selected !== undefined);
     if (action === null) return;
     event.preventDefault();
@@ -243,10 +245,12 @@ const useEditing = (p: WorkspaceProps, selected: string | undefined, positions: 
     check,
     invalidStep: check.state === 'invalid' ? check.step : undefined,
     onDelete: (stepIds, transitions) => {
+      // A flow keeps at least one step.
+      const removed = stepIds.length < draft.template.steps.length ? stepIds : [];
       mutate((t) =>
-        transitions.reduce((acc, e) => setTransition(acc, e.from, e.outcome, ''), stepIds.reduce(removeStep, t)),
+        transitions.reduce((acc, e) => setTransition(acc, e.from, e.outcome, ''), removed.reduce(removeStep, t)),
       );
-      if (selected !== undefined && stepIds.includes(selected)) onPickStep(undefined);
+      if (selected !== undefined && removed.includes(selected)) onPickStep(undefined);
     },
     onAddStep: (kind, position) => {
       const id = nextStepId(draft.template.steps, kind);

@@ -415,32 +415,20 @@ const SettingsRead = ({ draft, shown, onPick }: Pick<InspectorProps, 'draft' | '
 
 const READ_KEYS = ['role', 'modelRole', 'agent', 'model', 'effort', 'skill', 'scriptId', 'gateKind', 'outcome'];
 
-const StepRead = (p: InspectorProps & { step: FlowStep }): ReactNode => {
-  const { step } = p;
-  const resolved = p.shown?.resolvedSteps?.find((r) => r.step === step.id);
+// What the step resolves to and runs, shown for every template.
+const StepFacts = (p: InspectorProps & { step: FlowStep }): ReactNode => {
+  const resolved = p.shown?.resolvedSteps?.find((r) => r.step === p.step.id);
   return (
     <>
-      <dl className="flows-panel-rows">
-        <Row label={text('ui.flows.edit.write-access')} value={step.writeAccess} />
-        {READ_KEYS.flatMap((key) => {
-          const value = stepField(step, key);
-          return value === undefined ? [] : [<Row key={key} label={key} value={value} />];
-        })}
-        {resolved !== undefined && (
+      {resolved !== undefined && (
+        <dl className="flows-panel-rows">
           <Row
             label={text('ui.flows.resolved-skill')}
             value={`${resolved.skill} (${resolved.layer}) · ${resolved.sha256.slice(0, 12)}`}
           />
-        )}
-      </dl>
-      {p.shown?.resolveError != null && <Failed message={refusalText(p.shown.resolveError)} focus={false} />}
-      {transitionsOf(step).length > 0 && (
-        <dl className="flows-panel-rows" aria-label={text('ui.flows.transitions')}>
-          {transitionsOf(step).map(([outcome, target]) => (
-            <Row key={outcome} label={outcome} value={target} onPick={() => p.onPick(target)} />
-          ))}
         </dl>
       )}
+      {p.shown?.resolveError != null && <Failed message={refusalText(p.shown.resolveError)} focus={false} />}
       {p.runs.length > 0 && (
         <dl className="flows-panel-rows" aria-label={text('ui.flows.active-runs')}>
           {p.runs.map((run) => (
@@ -452,7 +440,30 @@ const StepRead = (p: InspectorProps & { step: FlowStep }): ReactNode => {
           ))}
         </dl>
       )}
-      <ExtensionChecks checks={checksForStep(p.shown?.extensionChecks ?? [], step)} />
+      <ExtensionChecks checks={checksForStep(p.shown?.extensionChecks ?? [], p.step)} />
+    </>
+  );
+};
+
+const StepRead = (p: InspectorProps & { step: FlowStep }): ReactNode => {
+  const { step } = p;
+  return (
+    <>
+      <dl className="flows-panel-rows">
+        <Row label={text('ui.flows.edit.write-access')} value={step.writeAccess} />
+        {READ_KEYS.flatMap((key) => {
+          const value = stepField(step, key);
+          return value === undefined ? [] : [<Row key={key} label={key} value={value} />];
+        })}
+      </dl>
+      {transitionsOf(step).length > 0 && (
+        <dl className="flows-panel-rows" aria-label={text('ui.flows.transitions')}>
+          {transitionsOf(step).map(([outcome, target]) => (
+            <Row key={outcome} label={outcome} value={target} onPick={() => p.onPick(target)} />
+          ))}
+        </dl>
+      )}
+      <StepFacts {...p} />
     </>
   );
 };
@@ -490,9 +501,12 @@ const StepEdit = (p: InspectorProps & { step: FlowStep }): ReactNode => {
           onPick={p.onPick}
         />
       )}
-      <Button size="compact-xs" variant="subtle" color="red" onClick={() => p.onRemoveStep(step.id)}>
-        {text('ui.flows.edit.remove-step')}
-      </Button>
+      {stepIds.length > 1 && (
+        <Button size="compact-xs" variant="subtle" color="red" onClick={() => p.onRemoveStep(step.id)}>
+          {text('ui.flows.edit.remove-step')}
+        </Button>
+      )}
+      <StepFacts {...p} />
     </>
   );
 };
