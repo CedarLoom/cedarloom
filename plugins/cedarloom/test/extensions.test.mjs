@@ -8,6 +8,8 @@ import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runExt as runExtDirect } from '../extensions/ext.mts';
 import { approvedAgentPlugins } from '../extensions/plugins.mts';
+import { manifestErrors } from '../extensions/manifest.mts';
+import { refreshViews, viewData } from '../extensions/views.mts';
 
 const EXT = fileURLToPath(new URL('../extensions/ext.mts', import.meta.url));
 
@@ -1532,6 +1534,44 @@ test('ext run passes settings', async (t) => {
   const ran = await invokeExt(['run', 'set-run-ext', 'echo', '--json'], { env });
   assert.equal(ran.status, 0, ran.stderr);
   assert.deepEqual(JSON.parse(ran.stdout), { received: { interval: 15, mode: 'fast' } });
+});
+
+test('a view with refresh is refreshed by the watcher, and ext view prints what it kept while fresh', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-view-refresh-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { env } = makeEnv(root);
+  const runs = join(root, 'runs');
+  const repo = makeRunnableExtension(
+    root,
+    'gauge-ext',
+    `#!${process.execPath}\nimport { appendFileSync, readFileSync } from 'node:fs';\nappendFileSync(process.argv[2], 'x');\nconsole.log(JSON.stringify({ runs: readFileSync(process.argv[2], 'utf8').length }));\n`,
+    {
+      commands: [{ name: 'gauges', description: 'Prints gauges.', argv: ['bin/run.mjs', runs], output: { type: 'object' } }],
+      views: [{ name: 'accounts', kind: 'stat', command: 'gauges', refresh: 10 }, { name: 'now', kind: 'stat', command: 'gauges' }],
+    },
+  );
+  assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env })).status, 0);
+  const t0 = Date.parse('2026-12-18T10:00:00Z');
+  const minutes = (n) => t0 + n * 60_000;
+  const logged = [];
+  await refreshViews(env, t0, (line) => logged.push(line));
+  assert.equal(existsSync(runs), false, 'an extension not approved is not refreshed');
+
+  assert.equal((await invokeExt(['approve', 'gauge-ext', '--confirm', 'gauge-ext'], { env })).status, 0);
+  await refreshViews(env, t0, (line) => logged.push(line));
+  await refreshViews(env, minutes(9), (line) => logged.push(line));
+  assert.equal(readFileSync(runs, 'utf8'), 'x', 'the view with refresh ran once, the one without none');
+  assert.deepEqual(await viewData(env, 'gauge-ext', 'accounts', minutes(19)), { runs: 1 });
+  await refreshViews(env, minutes(10), (line) => logged.push(line));
+  assert.deepEqual(await viewData(env, 'gauge-ext', 'accounts', minutes(29)), { runs: 2 });
+  assert.deepEqual(await viewData(env, 'gauge-ext', 'accounts', minutes(30)), { runs: 3 }, 'output older than twice the interval is read anew');
+  assert.deepEqual(await viewData(env, 'gauge-ext', 'now', minutes(30)), { runs: 4 });
+  assert.deepEqual(logged, []);
+
+  for (const refresh of [4, 1441, 7.5, '10']) {
+    const shown = manifestErrors(validManifest({ views: [{ name: 'overview', kind: 'table', command: 'status', refresh }] }));
+    assert.ok(shown.includes('views[0].refresh: must be a whole number of minutes from 5 to 1440'), JSON.stringify(refresh));
+  }
 });
 
 test('action input in the manifest', async (t) => {

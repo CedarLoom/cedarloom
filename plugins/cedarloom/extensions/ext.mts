@@ -1,10 +1,10 @@
-// Usage: node ext.mts add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | run <id> <command> [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> --input <json> | remove <id>
+// Usage: node ext.mts add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | run <id> <command> [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> --input <json> | view <id> <view> [--json] | remove <id>
 // User-scope extension store ($XDG_STATE_HOME/cedarloom/extensions/): fetches one pinned commit with hooks, submodules and filters
 // off, checks cedarloom-extension.json from git's object database, records it as not approved, lists installed or catalog
 // extensions, approves an extension after showing its source, commit, catalog status and contributions, updates an extension
 // (clearing approval when changed), stores schema-checked settings, runs an approved extension command or action with a scrubbed
-// environment, timeout, output cap and schema check, or a check at a flow point (core/point-step.mts), or removes one. Only ext run
-// executes extension code.
+// environment, timeout, output cap and schema check, or a check at a flow point (core/point-step.mts), prints a view's data (views.mts),
+// or removes one. Only ext run and ext view execute extension code.
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { devNull } from 'node:os';
@@ -20,10 +20,12 @@ import { escaped, sh } from '../watcher/policy.mjs';
 import { catalogStatus, DEFAULT_CATALOG, loadCatalog } from './catalog.mts';
 import { contributions, FULL_SHA, ID, isObject, manifestErrors, NAME, parseUrl, type Scheme } from './manifest.mts';
 import { escapeLines, runExtensionCommand, safeJson } from './run.mts';
+import { viewData } from './views.mts';
 import { hasSecretSchema, schemaErrors, validateSchema } from './schema.mts';
 import { MAX_JSON_FILE_BYTES, readRegularJsonFile, verifyStoreDir } from './verify.mts';
 
-const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | run <id> <command> [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> --input <json> | remove <id>';
+const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | run <id> <command> [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> --input <json> | view <id> <view> [--json] | remove <id>';
+const VIEW_USAGE = 'ext view <id> <view> [--json]';
 const COMMIT = /^[0-9a-fA-F]{40}$|^[0-9a-fA-F]{64}$/;
 const UNADVERTISED = /unadvertised object|not our ref|Server does not allow request|couldn't find remote ref|no such remote ref/i;
 const MANIFEST_FILE = 'cedarloom-extension.json';
@@ -972,6 +974,22 @@ async function runExtension(args: string[], rt: Runtime): Promise<void> {
   rt.stdout(`${safeJson(result, 2)}\n`);
 }
 
+// view <id> <view> [--json]: prints the view's data as ext run prints its command's output (views.mts).
+async function showView(args: string[], rt: Runtime): Promise<void> {
+  const names = args.filter((a) => a !== '--json');
+  const [id, view] = names;
+  if (names.length !== 2 || args.length - names.length > 1 || id === undefined || view === undefined) usage(VIEW_USAGE);
+  if (!ID.test(id)) usage(`ext view: invalid extension id: ${escaped(id)}`);
+  if (!NAME.test(view)) usage(`ext view: invalid view name: ${escaped(view)}`);
+  let shown: unknown;
+  try {
+    shown = await viewData(rt.env, id, view, Date.now());
+  } catch (e) {
+    fail(escapeLines(e instanceof Error ? e.message : String(e)));
+  }
+  rt.stdout(`${safeJson(shown, 2)}\n`);
+}
+
 export async function runExt(argv: string[], opts: ExtOptions = {}): Promise<number> {
   const rt: Runtime = {
     catalogFile: opts.catalogFile ?? DEFAULT_CATALOG,
@@ -991,6 +1009,7 @@ export async function runExt(argv: string[], opts: ExtOptions = {}): Promise<num
     else if (sub === 'update') updateExtension(rest, rt);
     else if (sub === 'set') setExtensionSetting(rest, rt);
     else if (sub === 'run') await runExtension(rest, rt);
+    else if (sub === 'view') await showView(rest, rt);
     else if (sub === 'remove') removeExtension(rest, rt);
     else usage(USAGE);
     return 0;

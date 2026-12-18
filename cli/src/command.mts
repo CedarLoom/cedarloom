@@ -143,6 +143,8 @@ export const USAGE = `usage: cedarloom <command>
   ext set <id> <key> <value>       validate a JSON setting value against an installed extension's settings schema and store it in the user-scope store
   ext run <id> <command> [--row <json>] [--input <json>] [--json]
                                    run a declared command or action of an approved extension from its approved commit, with a scrubbed environment, timeout, output cap and JSON Schema check (not a sandbox)
+  ext view <id> <view> [--json]    print a view's data as ext run prints it: the watcher's last refresh of a view with refresh
+                                   while younger than twice its interval, else its command's output now
   ext remove <id>                  delete an extension's folder and record from the user-scope store
   backlog fetch <owner/repo> [--state open|closed|all] [--trusted-only]
                                    fetch every issue of the repository through its configured issue provider into .cedarloom/backlog/
@@ -557,7 +559,8 @@ function bench(args: string[]): Command {
   return c;
 }
 // ext's arguments: add <git url | catalog id> [--commit <sha>], list [--json] [--catalog], approve <id> [--yes | --confirm <id>],
-// update <id> [--commit <sha>], set <id> <key> <value>, run <id> <command> [--row <json>] [--input <json>] [--json], remove <id>.
+// update <id> [--commit <sha>], set <id> <key> <value>, run <id> <command> [--row <json>] [--input <json>] [--json], view <id> <view>
+// [--json], remove <id>.
 // ext.mts checks the URL, commit, catalog, command, setting, row, input and id values.
 function ext(args: string[]): Command {
   const [sub, ...rest] = args;
@@ -624,11 +627,16 @@ function ext(args: string[]): Command {
     if (!id || !command) throw new Usage('ext run <id> <command> [--row <json>] [--input <json>] [--json]');
     return { name: 'ext', args };
   }
+  if (sub === 'view') {
+    const names = rest.filter((arg) => arg !== '--json');
+    if (names.length !== 2 || rest.length - names.length > 1 || names.some((arg) => !arg || arg.startsWith('-'))) throw new Usage('ext view <id> <view> [--json]');
+    return { name: 'ext', args };
+  }
   if (sub === 'remove') {
     if (rest.length !== 1 || !rest[0] || rest[0].startsWith('-')) throw new Usage('ext remove <id>');
     return { name: 'ext', args };
   }
-  throw new Usage('ext add <git url | catalog id> [--commit <sha>], ext list [--json] [--catalog], ext approve <id> [--yes | --confirm <id>], ext update <id> [--commit <sha>], ext set <id> <key> <value>, ext run <id> <command> [--row <json>] [--input <json>] [--json] or ext remove <id>');
+  throw new Usage('ext add <git url | catalog id> [--commit <sha>], ext list [--json] [--catalog], ext approve <id> [--yes | --confirm <id>], ext update <id> [--commit <sha>], ext set <id> <key> <value>, ext run <id> <command> [--row <json>] [--input <json>] [--json], ext view <id> <view> [--json] or ext remove <id>');
 }
 // backlog's arguments: fetch <owner/repo> [--state open|closed|all] [--trusted-only], apply --plan <file> [--apply], propose <file> [--dry-run].
 function backlogArgs(args: string[]): Command {
