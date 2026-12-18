@@ -1,12 +1,5 @@
 import { readFileSync } from 'node:fs';
-import {
-  type AttentionReads,
-  attentionItems,
-  ConfigThresholds,
-  TaskRecords,
-  uptimeOf,
-  usageMeters,
-} from '@cedarloom/core';
+import { type AttentionReads, attentionItems, TaskRecords, uptimeOf, usageMeters } from '@cedarloom/core';
 import { describe, expect, it } from 'vitest';
 import {
   agentRoleSet,
@@ -1253,13 +1246,13 @@ describe('the mishap log', () => {
   });
 });
 
-// Home's reads with only the thresholds' defaults and the read under test answered.
+// Home's reads with the default thresholds and only the read under test answered.
 const unread: AttentionReads = {
   overview: null,
   setup: null,
   tasks: null,
   steps: null,
-  thresholds: ConfigThresholds.parse({}),
+  thresholds: { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 },
   usage: null,
   runs: null,
   choices: null,

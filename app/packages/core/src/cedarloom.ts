@@ -47,20 +47,8 @@ export const AttentionThresholds = z.strictObject({
 });
 export type AttentionThresholds = z.infer<typeof AttentionThresholds>;
 
-const THRESHOLD_DEFAULTS: AttentionThresholds = { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 };
-
-/** The thresholds of `cedarloom config show --json`; a command that prints none of them gets the defaults. */
-export const ConfigThresholds = z
-  .object({
-    app: z
-      .object({
-        stalePollMinutes: z.int().positive().default(THRESHOLD_DEFAULTS.stalePollMinutes),
-        failedTaskHours: z.int().positive().default(THRESHOLD_DEFAULTS.failedTaskHours),
-        usageNearPoints: z.number().nonnegative().default(THRESHOLD_DEFAULTS.usageNearPoints),
-      })
-      .default(THRESHOLD_DEFAULTS),
-  })
-  .transform(({ app }) => app);
+/** The thresholds `cedarloom config show --json` prints under `app`, each its user setting or its default. */
+export const ConfigThresholds = z.object({ app: z.object(AttentionThresholds.shape) }).transform(({ app }) => app);
 
 /** An option letter of a CedarLoom question. */
 export const QuestionLetter = z.enum(['A', 'B', 'C', 'D']);
