@@ -122,6 +122,23 @@ describe('extension runs that end without output', () => {
     });
   });
 
+  it('keeps the output of a run stopped after its clean exit', async () => {
+    const fake = driven();
+    const runs = extensionRuns(fake.spawn, () => '5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b');
+    const run = '5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b';
+    await extensionRunStart(exec, runs, { id: 'cswap', action: 'login' }, confirmed);
+    fake.say({ output: { account: 2 } });
+    fake.end(0);
+    runs.stop(run);
+    await settle();
+    expect(runs.read(run)).toEqual({
+      ok: true,
+      value: { run, lines: [], asking: false, ended: true, output: '{\n  "account": 2\n}' },
+    });
+  });
+});
+
+describe('stopped extension runs', () => {
   it('says a stopped run was stopped, and knows no other run', async () => {
     const fake = driven();
     const runs = extensionRuns(fake.spawn, () => '0c9a7a8e-1d2b-4e3f-8a5b-6c7d8e9f0a1b');

@@ -46,10 +46,10 @@ const follow = async (run: Run, args: readonly string[]): Promise<void> => {
   }
   const done = await child.exited;
   const command = ['cedarloom', ...args].join(' ');
-  if (run.stopped) state.refusal = { code: 'command.stopped', params: { command } };
+  // A stop that came after a clean exit stopped nothing: the run keeps its output.
+  if (run.stopped && done.exitCode !== 0) state.refusal = { code: 'command.stopped', params: { command } };
   else if (done.exitCode !== 0) state.refusal = failed('cedarloom', args, done).refusal;
-  else if (state.output === undefined)
-    state.refusal = { code: 'command.unreadable', params: { command } };
+  else if (state.output === undefined) state.refusal = { code: 'command.unreadable', params: { command } };
   state.asking = false;
   state.ended = true;
 };
