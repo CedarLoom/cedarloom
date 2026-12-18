@@ -12,7 +12,7 @@ const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
 const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
-function makeEnv(userConfig, projectConfig = undefined) {
+function makeEnv(userConfig, projectConfig) {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'cli-triggers-')));
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
   writeFileSync(
@@ -91,7 +91,7 @@ test('triggers cli: parses all five subcommands, prints valid JSON, and enforces
 });
 
 test('triggers run and test: dry-run starts no run, run enforces supportedEvents and readyHold and records run.started', () => {
-  const { home, cli, json } = makeEnv({
+  const { home, json } = makeEnv({
     flow: {
       triggers: {
         nightly: { enabled: true, trigger: 'schedule', at: 'Mon 04:00', template: 'builtin/default' },

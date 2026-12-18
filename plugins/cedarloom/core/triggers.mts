@@ -233,6 +233,7 @@ export const TRIGGERS_SCHEMA = {
     '^//': {},
     [TRIGGER_NAME.source]: {
       type: 'object',
+      description: 'Definition of one declarative flow trigger.',
       additionalProperties: false,
       patternProperties: { '^//': {} },
       properties: {
@@ -244,8 +245,8 @@ export const TRIGGERS_SCHEMA = {
           additionalProperties: false,
           patternProperties: { '^//': {} },
           properties: {
-            labels: { type: 'array', minItems: 1, maxItems: MAX_FILTER, uniqueItems: true, items: { type: 'string', pattern: FILTER_NAME.source } },
-            branches: { type: 'array', minItems: 1, maxItems: MAX_FILTER, uniqueItems: true, items: { type: 'string', pattern: FILTER_NAME.source } },
+            labels: { type: 'array', minItems: 1, maxItems: MAX_FILTER, uniqueItems: true, items: { type: 'string', pattern: FILTER_NAME.source }, description: 'Issue labels that match issue.labeled events.' },
+            branches: { type: 'array', minItems: 1, maxItems: MAX_FILTER, uniqueItems: true, items: { type: 'string', pattern: FILTER_NAME.source }, description: 'Target branch names that match pr.merged events.' },
           },
           description: 'Event filters for issue.labeled or pr.merged.',
         },
@@ -254,11 +255,12 @@ export const TRIGGERS_SCHEMA = {
         activeHours: { type: 'string', pattern: HOURS.source, description: 'Local time window as HH:MM-HH:MM.' },
         maxRunsPerWindow: {
           type: 'object',
+          description: 'Rate limit for how many runs this trigger may start within a rolling window.',
           additionalProperties: false,
           required: ['runs', 'minutes'],
           properties: {
-            runs: { type: 'integer', minimum: RANGE.runs[0], maximum: RANGE.runs[1] },
-            minutes: { type: 'integer', minimum: RANGE.minutes[0], maximum: RANGE.minutes[1] },
+            runs: { type: 'integer', minimum: RANGE.runs[0], maximum: RANGE.runs[1], description: 'Maximum runs allowed in the window.' },
+            minutes: { type: 'integer', minimum: RANGE.minutes[0], maximum: RANGE.minutes[1], description: 'Rolling window length in minutes.' },
           },
         },
       },

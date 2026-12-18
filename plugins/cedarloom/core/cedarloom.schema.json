@@ -432,6 +432,7 @@
             "^//": {},
             "^[a-z][a-z0-9-]{0,62}[a-z0-9]$": {
               "type": "object",
+              "description": "Narrowing override for one declarative flow trigger.",
               "additionalProperties": false,
               "patternProperties": { "^//": {} },
               "properties": {
@@ -439,21 +440,23 @@
                 "at": { "type": "string", "description": "A later or rarer schedule time than the user or local config names." },
                 "filter": {
                   "type": "object",
+                  "description": "Narrower event filters for issue.labeled or pr.merged.",
                   "additionalProperties": false,
                   "patternProperties": { "^//": {} },
                   "properties": {
-                    "labels": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" } },
-                    "branches": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" } }
+                    "labels": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" }, "description": "Issue labels that match issue.labeled events." },
+                    "branches": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" }, "description": "Target branch names that match pr.merged events." }
                   }
                 },
                 "activeHours": { "type": "string", "description": "A local time window (HH:MM-HH:MM) inside the owner's window." },
                 "maxRunsPerWindow": {
                   "type": "object",
+                  "description": "Tighter rate limit for runs within a rolling window.",
                   "additionalProperties": false,
                   "required": ["runs", "minutes"],
                   "properties": {
-                    "runs": { "type": "integer", "minimum": 1, "maximum": 100 },
-                    "minutes": { "type": "integer", "minimum": 1, "maximum": 10080 }
+                    "runs": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum runs allowed in the window." },
+                    "minutes": { "type": "integer", "minimum": 1, "maximum": 10080, "description": "Rolling window length in minutes." }
                   }
                 }
               }
