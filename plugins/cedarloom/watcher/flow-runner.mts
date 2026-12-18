@@ -9,7 +9,7 @@
 // that read a pull request or an agent's output are refused at start. Its own git calls go through hookFreeGit; a script's or worker's git
 // and any commit made in the worktree run as the repository sets them.
 import { execFile } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { lstatSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -35,16 +35,21 @@ const PLUGIN = fileURLToPath(new URL('..', import.meta.url));
 const SCRIPT_MS = 5 * 60_000;
 const ISSUE_BODY = 'issue-body';
 // The artifact of a run's start, which no worker of the run writes: the sandbox it started under, which made its worktree a repository
-// of its own unless none, and the commit its worktree started at, which the watcher fetched from its own clone.
+// of its own unless none, the commit its worktree started at, which the watcher fetched from its own clone, and that commit's tree as
+// the clone's objects give it (treeOf).
 const START = 'start.json';
 // The run's start (START), each value null where it cannot be read: a null sandbox counts as one other than none.
-function runStart(state: RunState): { sandbox: string | null; base: string | null } {
+function runStart(state: RunState): { sandbox: string | null; base: string | null; baseTree: string | null } {
   const art = state.artifacts.find((a) => a.name === START);
   try {
-    const { sandbox, base } = JSON.parse(readArtifact(state.runId, art?.id ?? '').toString('utf8')) as { sandbox?: unknown; base?: unknown };
-    return { sandbox: typeof sandbox === 'string' ? sandbox : null, base: typeof base === 'string' && /^[0-9a-f]{40,64}$/.test(base) ? base : null };
-  } catch { return { sandbox: null, base: null }; }
+    const { sandbox, base, baseTree } = JSON.parse(readArtifact(state.runId, art?.id ?? '').toString('utf8')) as { sandbox?: unknown; base?: unknown; baseTree?: unknown };
+    const hex = (v: unknown, n: string) => (typeof v === 'string' && new RegExp(`^[0-9a-f]{${n}}$`).test(v) ? v : null);
+    return { sandbox: typeof sandbox === 'string' ? sandbox : null, base: hex(base, '40,64'), baseTree: hex(baseTree, '64') };
+  } catch { return { sandbox: null, base: null, baseTree: null }; }
 }
+// The SHA-256 of commit's whole tree as git lists it in project (each path, mode and object, through every subtree): git reads a tree
+// without checking its hash, so a worker that wrote other content under the base's object IDs in the worktree's object store changes it.
+const treeOf = (project: string, commit: string) => createHash('sha256').update(hookFreeGit(project)('ls-tree', '-r', '-z', '--full-tree', commit)).digest('hex');
 const runSandbox = (state: RunState) => runStart(state).sandbox;
 const run = promisify(execFile);
 
@@ -76,8 +81,8 @@ export type FlowStart = {
 
 // Makes tree the run's worktree at the fetched base of clone: a linked worktree of clone, or under a sandbox a repository of its own with
 // the origin URL the plain provider gives a sandboxed job clone of clone, which must be HTTPS (runScript), and the base's objects alone.
-// Gives the commit it starts at.
-function addWorktree(clone: string, base: string, tree: string, sandbox: string): string {
+// Gives the commit it starts at, with its tree as the clone gives it (treeOf).
+function addWorktree(clone: string, base: string, tree: string, sandbox: string): { head: string; baseTree: string } {
   const git = hookFreeGit(clone);
   let origin = '';
   if (sandbox !== 'none') {
@@ -86,9 +91,10 @@ function addWorktree(clone: string, base: string, tree: string, sandbox: string)
   }
   git('fetch', '--quiet', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`);
   const head = git('rev-parse', '--verify', `refs/remotes/origin/${base}^{commit}`).trim();
+  const baseTree = treeOf(clone, head);
   if (sandbox === 'none') {
     git('worktree', 'add', '--detach', tree, head);
-    return head;
+    return { head, baseTree };
   }
   const top = git('rev-parse', '--show-toplevel').trim();
   git('init', '--quiet', tree);
@@ -101,7 +107,7 @@ function addWorktree(clone: string, base: string, tree: string, sandbox: string)
     rmSync(tree, { recursive: true, force: true });
     throw e;
   }
-  return head;
+  return { head, baseTree };
 }
 
 // The roles whose agent step ends by its worker's verdict: pass approved, fail findings, void fail.
@@ -143,7 +149,7 @@ function planOf(template: string, project: string, repo: string, risk: Risk, ent
 export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
   const runId = `flow-${Date.now()}-${randomBytes(4).toString('hex')}`;
   const tree = flowWorktree(runId);
-  const head = addWorktree(start.clone, start.base, tree, start.sandbox);
+  const { head, baseTree } = addWorktree(start.clone, start.base, tree, start.sandbox);
   let planHash: string;
   try {
     ({ planHash } = planOf(start.template, tree, start.repo, start.risk, start.step));
@@ -157,7 +163,7 @@ export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
     try {
       writeFileSync(join(tmp, 'issue.md'), start.body);
       recordArtifact(runId, { sourcePath: join(tmp, 'issue.md'), name: 'issue.md', kind: ISSUE_BODY });
-      writeFileSync(join(tmp, START), JSON.stringify({ sandbox: start.sandbox, base: head }));
+      writeFileSync(join(tmp, START), JSON.stringify({ sandbox: start.sandbox, base: head, baseTree }));
       recordArtifact(runId, { sourcePath: join(tmp, START), name: START, kind: 'run-start' });
     } finally { rmSync(tmp, { recursive: true, force: true }); }
   } catch (e) {
@@ -203,6 +209,14 @@ async function runScript(runId: string, state: RunState, step: Extract<LeafFlowS
   const tree = flowWorktree(runId);
   let before: WorktreeSnapshot;
   try { before = snapshotWorktree(tree); } catch (e) { return { outcome: 'fail', output: `the worktree was not read, so the script did not run: ${message(e)}` }; }
+  // A script that compares with the base reads its tree from the worktree's objects: they must give the tree the clone gave.
+  if (desc.context === 'base') {
+    const { base, baseTree } = runStart(state);
+    if (base === null || baseTree === null) throw new Error('the run recorded no base commit');
+    let listed: string;
+    try { listed = treeOf(tree, base); } catch (e) { return { outcome: 'fail', output: `the base commit was not read in the worktree, so the script did not run: ${message(e)}` }; }
+    if (listed !== baseTree) return { outcome: 'fail', output: "the worktree's objects give the base commit another tree than the watcher's clone, so the script did not run" };
+  }
   const { args, tmp } = contextArgs(runId, state, desc.context);
   // In a sandboxed run's repository of its own, whose git folder its workers wrote, the script's git fetches over HTTPS alone
   // (GIT_ALLOW_PROTOCOL wins over any config): an origin set to a path or another transport, also after the check of the git folder,

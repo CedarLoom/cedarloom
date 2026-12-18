@@ -109,8 +109,8 @@ export type TransitionOutcome = (typeof TRANSITION_OUTCOMES)[number];
 // What a script step needs of its run, which the watcher's flow runner passes after the fixed and the template's args
 // (watcher/flow-runner.mts): issue, the run's issue as <owner/repo#n>; issue-body, a file holding the issue's body; pr, the run's pull
 // request as <n> -R <owner/repo>; repo, <owner/repo>; base, --changed and the commit the run's worktree started at, which the watcher
-// fetched from its own clone, so a worker's git config or refs cannot move it; agent-output, a file an agent step writes, which no runner
-// passes yet.
+// fetched from its own clone, once the worktree's objects give it the clone's tree; agent-output, a file an agent step writes, which no
+// runner passes yet.
 export type ScriptContext = 'issue' | 'issue-body' | 'pr' | 'repo' | 'base' | 'agent-output';
 // exits: the transition of each exit status a script documents; any other status, a timeout or a signal is fail.
 export type StaticScriptDescriptor = {

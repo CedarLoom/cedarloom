@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
+import { deflateSync } from 'node:zlib';
 import { gitProgram } from '../core/git.mts';
 import { installSessionProvider } from './ext-provider.mjs';
 
@@ -74,7 +75,7 @@ template('two', 'both', [
   { id: 'both', kind: 'parallel', writeAccess: 'read-only', branches: [branch('one'), branch('two')], transitions: { ok: 'done', fail: 'failed' } },
   end('done', 'done'), end('failed', 'failed'),
 ]);
-// The behavior-free check, which fetches origin.
+// The behavior-free check, on the commit the run started at.
 template('behavior', 'check', [
   { id: 'check', kind: 'script', writeAccess: 'read-only', scriptId: 'behavior-free', transitions: { approved: 'done', ok: 'done', fail: 'failed' } },
   end('done', 'done'), end('failed', 'failed'),
@@ -88,6 +89,8 @@ function clone() {
   const git = (...args) => execFileSync(gitProgram(), ['-C', origin, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
   git('init', '-q', '-b', 'main');
   writeFileSync(join(origin, 'a.md'), 'a\n');
+  mkdirSync(join(origin, 'src'));
+  writeFileSync(join(origin, 'src', 'a.js'), 'x\n');
   git('add', '.');
   git('commit', '-q', '-m', 'one');
   execFileSync(gitProgram(), ['clone', '-q', origin, dir]);
@@ -273,4 +276,23 @@ test('flow runner behavior-free base: the script compares with the commit the ru
   git('remote', 'set-url', 'origin', join(root, 'no-such-origin'));
   const check = (await advanceFlowRun(runId)).steps.find((s) => s.step === 'check');
   assert.equal(check.transition, 'approved');
+});
+
+test('flow runner behavior-free forged base: a base tree the worktree\'s objects give otherwise than the clone did fails the step without the script', async () => {
+  const runId = startFlowRun(start('behavior'));
+  const tree = flowWorktree(runId);
+  const git = (...args) => execFileSync(gitProgram(), ['-C', tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args]);
+  writeFileSync(join(tree, 'src', 'a.js'), 'y\n');
+  writeFileSync(join(tree, 'notes.md'), 'notes\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'code and notes');
+  // The base's src tree, as a loose object, takes the content of HEAD's: a diff against the base then shows notes.md alone.
+  const id = git('rev-parse', 'HEAD~1:src').toString().trim();
+  const raw = git('cat-file', 'tree', 'HEAD:src');
+  const file = join(git('rev-parse', '--path-format=absolute', '--git-common-dir').toString().trim(), 'objects', id.slice(0, 2), id.slice(2));
+  unlinkSync(file);
+  writeFileSync(file, deflateSync(Buffer.concat([Buffer.from(`tree ${raw.length}\0`), raw])));
+  const check = (await advanceFlowRun(runId)).steps.find((s) => s.step === 'check');
+  assert.equal(check.transition, 'fail');
+  assert.match(check.reason, /another tree than the watcher's clone/);
 });
