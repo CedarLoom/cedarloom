@@ -95,7 +95,7 @@ const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAu
 // agents and grades are user-only for the same reason: only the owner names an agent other than Claude. pluginAgent names the agent whose
 // plugin install the cedarloom command runs on this machine. usage sets the accounts this machine's workers use up, and caps the usage
 // metrics that stop them. allowRemovals lets a session remove issues and their requirements without the owner's consent (the guard).
-const USER_ONLY = ['agents', 'accounts', 'grades', 'pluginAgent', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'maxNeedsOwner', 'mergeHours', 'workerPermissionMode', 'workers', 'session', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'worktreesBesideClone', 'allowRemovals', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
+const USER_ONLY = ['agents', 'accounts', 'grades', 'pluginAgent', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'maxNeedsOwner', 'mergeHours', 'workerPermissionMode', 'workers', 'session', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'worktreesBesideClone', 'allowRemovals', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine', 'app'];
 // daysKept decides what this machine deletes, mode whether its sessions ask the user, and dispatchWorkflows which workflows the
 // guard lets a session dispatch: a project config, which any merged pull request can change, may set none of them. Of scoring, it
 // sets only scorers: sample decides how much of this machine's usage the judge spends. bench sets what a bench run spends, as
@@ -146,7 +146,7 @@ const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
   ...REPO_SETTINGS.filter((k) => !['features', 'readyIssues', 'schedules', 'bench', 'providers', 'labels', 'reviewBots', 'flow'].includes(k)),
   'flow.followUps', 'flow.recheckShare', 'flow.defaultTemplate', ...RISKS.flatMap((r) => GATE_FIELDS.map((f) => `flow.gates.${r}.${f}`)),
-  'providers.repository', 'providers.issues', ...Object.keys(LABELS).map((r) => `labels.${r}`), 'reviewBots.logins', ...RISKS.map((r) => `reviewBots.fix.${r}`),
+  'providers.repository', 'providers.issues', 'providers.issueMap', ...Object.keys(LABELS).map((r) => `labels.${r}`), 'reviewBots.logins', ...RISKS.map((r) => `reviewBots.fix.${r}`),
   'bench.suites', 'bench.k', 'bench.maxTokens', 'readyIssues.enabled', 'schedules.enabled', 'schedules.minRoom', 'schedules.spacing', 'schedules.runs',
   ...USER_ONLY, 'priority', ...Object.keys(MONITOR).map((k) => `monitor.${k}`),
 ];
@@ -161,6 +161,11 @@ const LOG_LEVEL: LogLevel = 'info';
 const SCHEDULE_HOURS = 8;
 // The hours a pull request with cl:session and no worker on it stays unchanged before the watcher removes the label.
 const SESSION_HOURS = 2;
+// When the app's Home marks the watcher's last poll red (older than these minutes), a task that gave up red (within these hours)
+// and an account amber (within these points of its usage line).
+const APP_THRESHOLDS = { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 };
+type AppThresholds = typeof APP_THRESHOLDS;
+const APP_KEYS = Object.keys(APP_THRESHOLDS) as (keyof AppThresholds)[];
 // The agents whose plugin install the cedarloom command runs (pluginAgent), claude by default.
 const PLUGIN_AGENTS = ['claude', 'codex', 'antigravity'];
 // The used percent of an account's 5-hour and weekly windows at which the watcher starts no more workers on it, by default, for each
@@ -173,7 +178,7 @@ const MAX_OPEN = 1000;
 // The default maxNeedsOwner: the watcher's open pull requests with the needs-human label at which no ready issue starts.
 const NEEDS_OWNER_MAX = 10;
 // The range of each bounded number, which the loader checks and --schema prints: [lowest, highest].
-const RANGE = { ...FLOW_RANGES, unusedFenceDays: [1, 365], minRoom: [0, 100], spacing: [0, 1440], merges: [1, 1000], sample: [0, 100], benchK: [1, 99], daysKept: [0, 365], usageLine: [1, 100], hours: [1, 168], logDays: [7, 365], maxTokens: [1, Number.MAX_SAFE_INTEGER] } as const;
+const RANGE = { ...FLOW_RANGES, unusedFenceDays: [1, 365], minRoom: [0, 100], spacing: [0, 1440], merges: [1, 1000], sample: [0, 100], benchK: [1, 99], daysKept: [0, 365], usageLine: [1, 100], hours: [1, 168], logDays: [7, 365], maxTokens: [1, Number.MAX_SAFE_INTEGER], positive: [1, Number.MAX_SAFE_INTEGER] } as const;
 const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 // The credentials a sandboxed worker gets (providers/session/plain.mts), each named by a file or a command, never given as the secret:
 // these, and workers.tokens, the token of each repository and issue provider by its name (TOKEN_PROVIDERS).
@@ -209,6 +214,8 @@ const AT = /^(?:(2w )?(Mon|Tue|Wed|Thu|Fri|Sat|Sun)|(1st|2nd|3rd|[4-9]th|1\dth|2
 const AT_RULE = 'must be a weekday and time as "Mon 04:00", every 2 weeks as "2w Tue 04:00", or a day of the month from 1st to 28th as "1st 04:00", time 00:00 to 23:59';
 // A workflow file name as gh workflow run takes it: no folder, no leading - or ., no character a shell expands.
 const WORKFLOW_FILE = /^[A-Za-z0-9_][A-Za-z0-9._-]*\.ya?ml$/;
+// A key of an outside tracker in providers.issueMap: a team or project key, as Linear's ENG or Jira's PROJ, or a tracker path as a repository.
+const TRACKER_KEY = new RegExp(`^(?:[A-Za-z0-9][A-Za-z0-9_-]{0,99}|${REPO_NAME.source.slice(1, -1)})$`);
 // A GitHub label name: at most 50 characters, no comma (gh's --label splits on it), no space at either end, no leading - (gh would
 // read an option), no control or format character.
 const LABEL = /^(?![\s-])(?!.*\s$)[^,\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,50}$/u;
@@ -280,6 +287,9 @@ type Resolved = {
   flow: Flow;
   // The repository and issue providers of the repository (core/registry.mts), each from the last layer that sets it, else github.
   providers: Record<Hosted, string>;
+  // providers.issueMap: the watched repository of each key of an outside tracker, as the last layer that sets a key gives the map; none
+  // by default.
+  issueMap: Record<string, string>;
   // The capabilities whose provider is experimental, untested against a live account.
   experimental: Hosted[];
   alerts: boolean;
@@ -310,6 +320,7 @@ type Resolved = {
   allowRemovals: boolean;
   scheduleHours: number;
   sessionHours: number;
+  app: AppThresholds;
   resumeOnReply: boolean;
   readyIssues: { enabled: boolean };
   // The name of each label role (LABELS), each from the last layer that sets it.
@@ -823,9 +834,15 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   if (section['flow'] !== undefined) found.push(...flowErrors(section['flow'], `${prefix}flow`, layer as PointLayer, ignored));
   const providers = section['providers'];
   if (providers !== undefined) {
-    const bad = unknownKeys(providers, `${prefix}providers`, [...HOSTED], ignored);
+    const bad = unknownKeys(providers, `${prefix}providers`, [...HOSTED, 'issueMap'], ignored);
     if (bad.length || !isObject(providers)) found.push(...bad);
-    else for (const c of HOSTED) if (providers[c] !== undefined) { const why = refusal(c, providers[c]); if (why) found.push(`${prefix}providers.${why}`); }
+    else {
+      for (const c of HOSTED) if (providers[c] !== undefined) { const why = refusal(c, providers[c]); if (why) found.push(`${prefix}providers.${why}`); }
+      const map = providers['issueMap'];
+      if (map !== undefined && !(isObject(map) && entries(map).every(([key, repo]) => TRACKER_KEY.test(key) && typeof repo === 'string' && REPO_NAME.test(repo)) && once(entries(map).map(([, repo]) => repo as string)))) {
+        found.push(`${prefix}providers.issueMap: must map tracker keys (a team or project key, as ENG, or a tracker path, as owner/repo) to repositories as owner/repo, each repository once`);
+      }
+    }
   }
   if (section['alerts'] !== undefined && typeof section['alerts'] !== 'boolean') found.push(`${prefix}alerts: must be true or false`);
   if (section['resumeOnReply'] !== undefined && typeof section['resumeOnReply'] !== 'boolean') found.push(`${prefix}resumeOnReply: must be true or false`);
@@ -1048,6 +1065,12 @@ function userErrors(doc: unknown): string[] {
   for (const key of ['scheduleHours', 'sessionHours']) {
     const hours = doc[key];
     if (hours !== undefined && !isWhole(hours, RANGE.hours)) found.push(`${key}: ${wholeRule(RANGE.hours)}`);
+  }
+  const app = doc['app'];
+  if (app !== undefined) {
+    const bad = unknownKeys(app, 'app', APP_KEYS);
+    if (bad.length || !isObject(app)) found.push(...bad);
+    else for (const key of APP_KEYS) if (app[key] !== undefined && !isWhole(app[key], RANGE.positive)) found.push(`app.${key}: must be a whole number of 1 or more`);
   }
   if (doc['containerEngine'] !== undefined && !CONTAINER_SANDBOXES.includes(doc['containerEngine'] as string)) found.push(`containerEngine: must be ${CONTAINER_SANDBOXES.map((e) => `"${e}"`).join(' or ')}, the engines the machine checks know`);
   const notify = doc['notify'];
@@ -1532,7 +1555,7 @@ const sameReviewer = (a: Reviewer, b: Reviewer, agents: Agent[], grades: Grades)
   ('command' in a) === ('command' in b) && reviewerKey(a, agents, grades) === reviewerKey(b, agents, grades);
 
 // { files, ignored, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, trustedAuthors, reviewBots, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, maxNeedsOwner, workerPermissionMode, workers, session, terminalCommand,
-// containerEngine, worktreesBesideClone, allowRemovals, scheduleHours, sessionHours, resumeOnReply, readyIssues, priority, ownerAsk, schedules, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
+// containerEngine, worktreesBesideClone, allowRemovals, scheduleHours, sessionHours, app, resumeOnReply, readyIssues, priority, ownerAsk, schedules, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
 // list keeping the other agents' candidates before it. A grade names its row of the grade table on each of the user config's agents,
 // in their order (claude alone by default); the user config's grades replace the default rows one by one. A repo
 // layer (local or project) may raise a role above the layers before it, never lower it: each of its Claude candidates, a grade's by its row, ranks at least
@@ -1845,6 +1868,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     dispatchWorkflows,
     flow,
     providers,
+    issueMap: Object.fromEntries(entries((found.findLast(({ settings }) => setsField(valueAt(settings, ['providers', 'issueMap'])))?.settings['providers'] as { issueMap: Record<string, string> } | undefined)?.issueMap ?? {})) as Record<string, string>,
     experimental: HOSTED.filter((c) => status(c, providers[c]).experimental),
     alerts,
     daysKept,
@@ -1875,6 +1899,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     allowRemovals: user['allowRemovals'] === true,
     scheduleHours: (user['scheduleHours'] as number | undefined) ?? SCHEDULE_HOURS,
     sessionHours: (user['sessionHours'] as number | undefined) ?? SESSION_HOURS,
+    app: Object.fromEntries(APP_KEYS.map((key) => [key, (user['app'] as Partial<AppThresholds> | undefined)?.[key] ?? APP_THRESHOLDS[key]])) as AppThresholds,
     resumeOnReply,
     readyIssues,
     labels,
@@ -2248,6 +2273,7 @@ function main() {
   console.log(`allowRemovals: ${result.allowRemovals ? 'on' : 'off'}`);
   console.log(`scheduleHours: ${result.scheduleHours}`);
   console.log(`sessionHours: ${result.sessionHours}`);
+  console.log(`app: stalePollMinutes ${result.app.stalePollMinutes}, failedTaskHours ${result.app.failedTaskHours}, usageNearPoints ${result.app.usageNearPoints}`);
   console.log(`resumeOnReply: ${result.resumeOnReply ? 'on' : 'off'}`);
   const on = (value: boolean) => (value ? 'on' : 'off');
   console.log(`readyIssues: ${on(result.readyIssues.enabled)}`);
@@ -2418,7 +2444,10 @@ export function configSchema(): Schema {
       }, `The ${name} run.`)])), 'Each scheduled run.'),
     }, 'The watcher\'s scheduled runs.'),
     dispatchWorkflows: { type: 'array', items: pattern(WORKFLOW_FILE, 'A workflow file name, as snapshots.yml.'), default: d.dispatchWorkflows, description: 'The workflows the guard lets a session dispatch; they add up over the layers.' },
-    providers: fields(Object.fromEntries(HOSTED.map((c) => [c, { enum: [...names(c)], default: d.providers[c], description: `The ${c} provider.` }])), 'The repository and issue providers of the repository; the watcher starts no worker on one the guard does not cover.'),
+    providers: fields({
+      ...Object.fromEntries(HOSTED.map((c) => [c, { enum: [...names(c)], default: d.providers[c], description: `The ${c} provider.` }])),
+      issueMap: keyed(TRACKER_KEY, pattern(REPOSITORY, 'The watched repository, as owner/repo.'), 'The watched repository of each key of an outside tracker (a team or project key, as ENG, or a tracker path), each repository once.'),
+    }, 'The repository and issue providers of the repository; the watcher starts no worker on one the guard does not cover.'),
     scoring: fields({ sample: whole(RANGE.sample, 'The percent of finished jobs the judge grades.', d.scoring.sample), scorers: { type: 'array', items: strings, minItems: 1, uniqueItems: true, description: 'The rubric scorers the judge runs, by name; all of them when unset.' } }, 'The judge\'s grading.'),
     bench: fields({
       suites: { type: 'array', items: pattern(SUITE_NAME, 'A suite name.'), minItems: 1, uniqueItems: true, default: d.bench.suites, description: 'The suites a bench run takes.' },
@@ -2469,6 +2498,11 @@ export function configSchema(): Schema {
     }, 'What the watcher polls and how it logs.'),
     notify: fields({ ntfy: pattern(/^https:\/\//, 'The https URL of an ntfy topic.'), heartbeat: pattern(/^https:\/\//, 'The https ping URL of a heartbeat check.'), command: { type: 'array', minItems: 1, prefixItems: [pattern(ABSOLUTE, 'The absolute path of the program.')], items: strings, description: 'A program and its arguments, run with no shell, that gets each notification as one JSON line on stdin.' } }, 'Where the watcher sends notifications.'),
     containerEngine: { enum: [...CONTAINER_SANDBOXES], description: 'The container engine whose failure holds the watcher\'s starts.' },
+    app: fields({
+      stalePollMinutes: whole(RANGE.positive, 'The minutes after which Home marks the watcher\'s last poll red.', d.app.stalePollMinutes),
+      failedTaskHours: whole(RANGE.positive, 'The hours within which Home marks a task that gave up red.', d.app.failedTaskHours),
+      usageNearPoints: whole(RANGE.positive, 'The points below its usage line within which Home marks an account amber.', d.app.usageNearPoints),
+    }, 'The thresholds of the app\'s Home.'),
   };
   forms['repos'] = keyed(REPOSITORY, fields(Object.fromEntries(REPO_KEYS.map((k) => [k, forms[k] ?? {}])), 'A repository\'s settings.'), 'The local config: each repository\'s settings, by owner/repo.');
   const effects: Record<string, Effect[]> = {

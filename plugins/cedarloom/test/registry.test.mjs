@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { hosted, hostProgram, links, originRepository, provider, REPO_NAME, status, unguarded } from '../core/registry.mts';
+import { hosted, hostProgram, links, names, originRepository, provider, REPO_NAME, status, supportsEvent, unguarded } from '../core/registry.mts';
 
 test('registry: a capability refuses a provider name it does not know, and returns the provider of one it knows', () => {
   assert.throws(() => provider('session', 'tmux'));
@@ -12,6 +12,14 @@ test('registry: a capability refuses a provider name it does not know, and retur
 
 test('registry: a repository or issue provider name the capability does not list is refused, an inherited key too', () => {
   assert.throws(() => status('issues', 'toString'), /issues: must be one of github/);
+});
+
+test('registry: supportedEvents: each issue provider reports issue.labeled and each repository provider pr.merged; any other event or name fails closed', () => {
+  assert.deepEqual(names('issues').filter((n) => !supportsEvent('issues', n, 'issue.labeled')), []);
+  assert.deepEqual(names('repository').filter((n) => !supportsEvent('repository', n, 'pr.merged')), []);
+  for (const [capability, name, event] of [['issues', 'github', 'pr.merged'], ['repository', 'github', 'issue.labeled'], ['issues', 'github', 'schedule'], ['issues', 'github', 'toString'], ['issues', 'toString', 'issue.labeled'], ['repository', 'bitbucket', 'pr.merged']]) {
+    assert.equal(supportsEvent(capability, name, event), false, `${capability} ${name} ${event}`);
+  }
 });
 
 test('registry: gitlab is experimental and guarded, routes hosted calls through run.of("glab"), and parses origins', () => {

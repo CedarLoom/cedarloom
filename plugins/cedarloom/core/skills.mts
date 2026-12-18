@@ -94,7 +94,7 @@ export function resolveSkillsPackageRoot(opts: ResolveOptions = {}): string | nu
   }
 }
 
-function claudeSkillPaths(skillName: string, pin: SkillsPin, env: NodeJS.ProcessEnv, home: string): string[] {
+function claudePluginRoots(pin: SkillsPin, env: NodeJS.ProcessEnv, home: string): string[] {
   const pluginsDir = absEnv(env, 'CLAUDE_CODE_PLUGIN_CACHE_DIR') ?? join(absEnv(env, 'CLAUDE_CONFIG_DIR') ?? join(home, '.claude'), 'plugins');
   const raw = readText(join(pluginsDir, 'installed_plugins.json'));
   if (!raw) return [];
@@ -103,22 +103,21 @@ function claudeSkillPaths(skillName: string, pin: SkillsPin, env: NodeJS.Process
     const entries = parsed.plugins?.[`${pin.bundle}@${pin.marketplace}`] ?? [];
     return entries
       .map((e) => e.installPath)
-      .filter((p): p is string => typeof p === 'string' && p.length > 0 && isAbsolute(p))
-      .map((p) => join(p, 'skills', skillName, 'SKILL.md'));
+      .filter((p): p is string => typeof p === 'string' && p.length > 0 && isAbsolute(p));
   } catch {
     return [];
   }
 }
 
-function codexSkillPaths(skillName: string, pin: SkillsPin, env: NodeJS.ProcessEnv, home: string): string[] {
+function codexPluginRoots(pin: SkillsPin, env: NodeJS.ProcessEnv, home: string): string[] {
   const codexHome = absEnv(env, 'CODEX_HOME') ?? join(home, '.codex');
   const cache = join(codexHome, 'plugins', 'cache', pin.marketplace, pin.bundle);
   return listDirs(cache)
     .toSorted((a, b) => b.localeCompare(a, 'en', { numeric: true }))
-    .map((ver) => join(cache, ver, 'skills', skillName, 'SKILL.md'));
+    .map((ver) => join(cache, ver));
 }
 
-function hostPluginSkillPaths(skillName: string, pin: SkillsPin, env: NodeJS.ProcessEnv, home: string): string[] {
+function otherPluginRoots(pin: SkillsPin, env: NodeJS.ProcessEnv, home: string): string[] {
   const agyHome = absEnv(env, 'ANTIGRAVITY_HOME');
   const agyBases = [
     agyHome ? join(agyHome, 'plugins') : join(home, '.gemini', 'antigravity', 'plugins'),
@@ -126,14 +125,17 @@ function hostPluginSkillPaths(skillName: string, pin: SkillsPin, env: NodeJS.Pro
   ];
   const copilotPlugins = join(absEnv(env, 'COPILOT_HOME') ?? join(home, '.copilot'), 'installed-plugins');
   const copilotBases = [join(copilotPlugins, pin.marketplace), join(copilotPlugins, '_direct')];
-  return [...agyBases, ...copilotBases].map((base) => join(base, pin.bundle, 'skills', skillName, 'SKILL.md'));
+  return [...agyBases, ...copilotBases].map((base) => join(base, pin.bundle));
 }
 
-// Candidate real package roots for skillName across explicit skillsDir/CEDARLOOM_SKILLS_DIR, host plugin caches, and
-// node_modules/@cedarloom/skills, without reading SKILL.md. Resolves ONLY realpathSync(pkgRoot) so pnpm's symlinked package root
-// works while keeping any symlinked skills/ or <skill>/ subdirectory visible to the caller's lstatSync checks.
-export function externalSkillRoots(skillName: string, opts: ResolveOptions = {}): string[] {
-  if (!SKILL_NAME.test(skillName)) return [];
+// The skills plugin's install folders on each host, each holding skills/<skill>/SKILL.md: Claude Code's, Codex's newest version
+// first, then Antigravity's and Copilot's.
+const hostPluginRoots = (pin: SkillsPin, env: NodeJS.ProcessEnv, home: string) => [...claudePluginRoots(pin, env, home), ...codexPluginRoots(pin, env, home), ...otherPluginRoots(pin, env, home)];
+
+// Candidate real package roots across explicit skillsDir/CEDARLOOM_SKILLS_DIR, host plugin caches, and node_modules/@cedarloom/skills,
+// without reading SKILL.md. Resolves ONLY realpathSync(pkgRoot) so pnpm's symlinked package root works while keeping any symlinked
+// skills/ or <skill>/ subdirectory visible to the caller's lstatSync checks.
+export function externalSkillRoots(opts: ResolveOptions = {}): string[] {
   const env = opts.env ?? process.env;
   const seen = new Set<string>();
   const out: string[] = [];
@@ -157,15 +159,7 @@ export function externalSkillRoots(skillName: string, opts: ResolveOptions = {})
 
   const pin = skillsVersion();
   const home = absEnv(env, 'HOME') ?? homedir();
-  const hostCandidates = [
-    ...claudeSkillPaths(skillName, pin, env, home),
-    ...codexSkillPaths(skillName, pin, env, home),
-    ...hostPluginSkillPaths(skillName, pin, env, home),
-  ];
-  // Each host candidate has the shape <pluginRoot>/skills/<skillName>/SKILL.md.
-  for (const candidate of hostCandidates) {
-    pushRoot(dirname(dirname(dirname(candidate))));
-  }
+  for (const root of hostPluginRoots(pin, env, home)) pushRoot(root);
   const pkgRoot = resolveSkillsPackageRoot(opts);
   if (pkgRoot) pushRoot(pkgRoot);
   return out;
@@ -183,11 +177,7 @@ export function resolveSkillFile(skillName: string, opts: ResolveOptions = {}): 
   }
   const pin = skillsVersion();
   const home = absEnv(env, 'HOME') ?? homedir();
-  const candidates = [
-    ...claudeSkillPaths(skillName, pin, env, home),
-    ...codexSkillPaths(skillName, pin, env, home),
-    ...hostPluginSkillPaths(skillName, pin, env, home),
-  ];
+  const candidates = hostPluginRoots(pin, env, home).map((root) => join(root, 'skills', skillName, 'SKILL.md'));
   for (const candidate of candidates) {
     if (readText(candidate) !== null) return candidate;
   }

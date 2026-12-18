@@ -3,7 +3,7 @@
 // file beside this one, github.mts or gitlab.mts, which REPOSITORY_PROVIDERS lists for the registry. A repository is a path
 // the provider names and parses (parseRepository): the caller keeps it as it is. Each operation throws the runner's error, with gh's
 // stderr, on a failed call.
-import type { HostedProvider, ProviderEnv } from '../../core/registry.mts';
+import type { HostedProvider, ProviderEnv, TriggerEvent } from '../../core/registry.mts';
 import type { Post } from '../issues/contract.mts';
 
 // One call of the provider's command line tool by its arguments and stdin: its stdout; a failed call throws with the tool's status,
@@ -26,14 +26,17 @@ export const GITEA_ENV: ProviderEnv = { token: () => 'GITEA_TOKEN', host: 'GITEA
 export const FORGEJO_ENV: ProviderEnv = { token: () => 'FORGEJO_TOKEN', host: 'FORGEJO_HOST', config: [], repo: [] };
 export const AZURE_ENV: ProviderEnv = { token: () => 'AZURE_DEVOPS_EXT_PAT', host: 'AZURE_DEVOPS_ORG_URL', config: ['AZURE_CONFIG_DIR'], repo: [] };
 
-// The repository providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), and the
-// variables of its CLI.
+// The trigger events a repository provider reports: each reads the default branch's history (defaultBranch), its merges.
+const REPOSITORY_EVENTS: readonly TriggerEvent[] = ['pr.merged'];
+
+// The repository providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), the variables
+// of its CLI and the trigger events it reports.
 export const REPOSITORY_PROVIDERS: Record<string, HostedProvider> = {
-  github: { experimental: false, guarded: true, env: GH_ENV },
-  gitlab: { experimental: true, guarded: true, env: GL_ENV },
-  gitea: { experimental: true, guarded: true, env: GITEA_ENV },
-  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV },
-  azure: { experimental: true, guarded: true, env: AZURE_ENV },
+  github: { experimental: false, guarded: true, env: GH_ENV, supportedEvents: REPOSITORY_EVENTS },
+  gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: REPOSITORY_EVENTS },
+  gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: REPOSITORY_EVENTS },
+  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: REPOSITORY_EVENTS },
+  azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: REPOSITORY_EVENTS },
 };
 
 // A web page of a repository: an issue, a pull request, a CI run, a commit, the checks of a commit, or a security alert by its kind

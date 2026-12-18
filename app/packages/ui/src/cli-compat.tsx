@@ -6,7 +6,7 @@ import { RefusalAction } from './cli-update.tsx';
 import { dataOf, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 
-/** When the installed `cedarloom` command's JSON contract does not fit this app, a banner with both contracts and the update or releases action. */
+/** When the installed `cedarloom` is at another version than this app, a banner with both versions and the update button. */
 export const CliCompatBanner = ({ client }: { client: Api }): ReactNode => {
   const compat = dataOf(useAnswer(['cli-compat'], () => client.GET('/api/cli/compat')).answered);
   const refusal = compat === null ? null : compatRefusal(compat);
