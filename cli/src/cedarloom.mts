@@ -731,7 +731,11 @@ async function update() {
         // The skills marketplace moves to the release the plugin requires: one that follows another ref, such as the README's
         // #stable, serves skills releases outside the plugin's range, and Claude Code then refuses to load the plugin.
         const skillsRef = `v${targetPin.version}`;
-        const skillsDeclared = claudeUserMarketplaceRef(targetPin.marketplace, targetPin.repo, skillsRef) ? true : undefined;
+        let skillsDeclared: true | undefined;
+        // Settings that cannot be written, such as a link into a read-only folder, keep the ref: the marketplace then updates there.
+        try { skillsDeclared = claudeUserMarketplaceRef(targetPin.marketplace, targetPin.repo, skillsRef) ? true : undefined; } catch (e) {
+          console.error(`warning: ${targetPin.marketplace} not moved to ${skillsRef}, the Claude Code user settings were not written: ${(e as Error).message}`);
+        }
         const skillsExtraFile = refreshMarket(targetPin.marketplace, `${targetPin.repo}#${skillsRef}`, true, skillsDeclared);
         // The per-skill plugins the skills marketplace served before its one bundle, which Claude Code keeps installed.
         const records = (readJson(installedList()) as { plugins?: Record<string, { scope?: string }[]> } | undefined)?.plugins ?? {};

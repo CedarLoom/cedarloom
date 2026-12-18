@@ -1,6 +1,6 @@
 // The installed CedarLoom plugin: which agent's install the command runs, where its folder is, the user config and the state folder,
 // and the plugin's watcher, config loader and providers run as child processes from that folder.
-import { readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { call, calls, type Capability } from './host.mts';
@@ -154,8 +154,15 @@ export function claudeUserMarketplaceRef(market: string, repo: string, ref: stri
   // and a settings file linked from elsewhere stays linked.
   const target = realpathSync(file);
   const next = `${target}.cedarloom-${process.pid}`;
-  writeFileSync(next, `${JSON.stringify(doc, null, 2)}\n`, { mode: statSync(target).mode & 0o777 });
-  renameSync(next, target);
+  try {
+    writeFileSync(next, `${JSON.stringify(doc, null, 2)}\n`);
+    // Set after the write: the umask filters a mode given to it.
+    chmodSync(next, statSync(target).mode & 0o7777);
+    renameSync(next, target);
+  } catch (e) {
+    rmSync(next, { force: true });
+    throw e;
+  }
   return true;
 }
 // Returns the highest-precedence Claude Code settings file declaring market under extraKnownMarketplaces, where `marketplace add`

@@ -1684,6 +1684,33 @@ fi
   assert.doesNotMatch(isolatedCalls, new RegExp(projectDir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
 });
 
+test('cli: update refreshes a skills marketplace in place when the user settings that declare it cannot be written', { skip: process.getuid?.() === 0 && 'root writes a read-only folder' }, () => {
+  const { home, cli } = setup('{}\n');
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const calls = join(home, 'calls');
+  const skillsMarketDir = join(home, 'claude', 'plugins', 'marketplaces', 'cedarloom-skills');
+  mkdirSync(skillsMarketDir, { recursive: true });
+  writeFileSync(join(home, 'claude', 'plugins', 'known_marketplaces.json'), JSON.stringify({ 'cedarloom-skills': { installLocation: skillsMarketDir } }));
+  // The user settings link into a folder the user cannot write, as a read-only dotfiles checkout is.
+  const dotfiles = join(home, 'dotfiles');
+  mkdirSync(dotfiles);
+  const declared = { extraKnownMarketplaces: { 'cedarloom-skills': { source: { source: 'github', repo: 'CedarLoom/skills', ref: 'main' } } } };
+  writeFileSync(join(dotfiles, 'settings.json'), JSON.stringify(declared));
+  symlinkSync(join(dotfiles, 'settings.json'), join(home, 'claude', 'settings.json'));
+  chmodSync(dotfiles, 0o555);
+  writeFileSync(join(bin, 'npm'), '#!/bin/sh\nif [ "$1" = view ]; then echo "9.11.0"; fi\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\necho "claude $*" >> '${calls}'\n`, { mode: 0o755 });
+  try {
+    const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('update');
+    assert.match(out.stderr, /warning: cedarloom-skills not moved to v\d+\.\d+\.\d+, the Claude Code user settings were not written: EACCES/);
+    assert.ok(readFileSync(calls, 'utf8').includes('claude plugin marketplace update cedarloom-skills\n'));
+    assert.ok(readFileSync(calls, 'utf8').includes('claude plugin update cedarloom@cedarloom --scope user\n'));
+    assert.deepEqual(readdirSync(dotfiles), ['settings.json']);
+    assert.deepEqual(JSON.parse(readFileSync(join(dotfiles, 'settings.json'), 'utf8')), declared);
+  } finally { chmodSync(dotfiles, 0o755); }
+});
+
 test('cli: update installs the command at the plugin\'s version from npm\'s global folder, and names the command when npm cannot', () => {
   const { home, cli } = setup('{}\n');
   // The plugin at 0.0.0, which update installs the command at.
