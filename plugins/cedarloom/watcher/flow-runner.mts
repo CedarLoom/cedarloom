@@ -17,7 +17,7 @@ import { execFile } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, relative } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { configFacts, gitEnv, Refused, resolveConfig } from '../core/config.mts';
@@ -57,8 +57,8 @@ const ISSUE_BODY = 'issue-body';
 // of its own unless none, the branch its worktree started from, which its pull request goes into, the commit it compares with, which the
 // watcher fetched from its own clone (the base branch's tip, or the merge base with the head of the run's branch it continues), that
 // head (continued) or null, where its plan compares with the base commit (comparesBase), the commit's tree as the clone's objects
-// give it (treeOf), its issue's labels, under a sandbox the origin its worktree got (addWorktree), which its side worktrees get too, and the
-// review config of the clone (ReviewConfig).
+// give it (treeOf), its issue's labels, under a sandbox the origin its worktree got (addWorktree), which its side worktrees get too, the
+// review config of the clone (ReviewConfig), and the clone, where the watcher judges what its workers' objects could forge (adoptHead).
 const START = 'start.json';
 // What a review step's standing reads of the repository's config (reviewStanding), as the clone resolves it at the run's start, never as
 // the worktree's cedarloom.json, which the run's workers write: each risk class's gates, flow.recheckShare and sensitivePaths.
@@ -74,13 +74,13 @@ function reviewOf(review: unknown): ReviewConfig | null {
   return { gates: gates as unknown as Record<Risk, Gate>, recheckShare: r.recheckShare, sensitivePaths: r.sensitivePaths };
 }
 // The run's start (START), each value null where it cannot be read: a null sandbox counts as one other than none.
-function runStart(state: RunState): { sandbox: string | null; baseBranch: string | null; base: string | null; continued: string | null; baseTree: string | null; labels: string[]; origin: string | null; review: ReviewConfig | null } {
+function runStart(state: RunState): { sandbox: string | null; baseBranch: string | null; base: string | null; continued: string | null; baseTree: string | null; labels: string[]; origin: string | null; review: ReviewConfig | null; clone: string | null } {
   const art = state.artifacts.find((a) => a.name === START);
   try {
-    const { sandbox, baseBranch, base, continued, baseTree, labels, origin, review } = JSON.parse(readArtifact(state.runId, art?.id ?? '').toString('utf8')) as { sandbox?: unknown; baseBranch?: unknown; base?: unknown; continued?: unknown; baseTree?: unknown; labels?: unknown; origin?: unknown; review?: unknown };
+    const { sandbox, baseBranch, base, continued, baseTree, labels, origin, review, clone } = JSON.parse(readArtifact(state.runId, art?.id ?? '').toString('utf8')) as { sandbox?: unknown; baseBranch?: unknown; base?: unknown; continued?: unknown; baseTree?: unknown; labels?: unknown; origin?: unknown; review?: unknown; clone?: unknown };
     const hex = (v: unknown, n: string) => (typeof v === 'string' && new RegExp(`^[0-9a-f]{${n}}$`).test(v) ? v : null);
-    return { sandbox: typeof sandbox === 'string' ? sandbox : null, baseBranch: typeof baseBranch === 'string' && baseBranch ? baseBranch : null, base: hex(base, '40,64'), continued: hex(continued, '40,64'), baseTree: hex(baseTree, '64'), labels: Array.isArray(labels) ? labels.filter((l): l is string => typeof l === 'string') : [], origin: typeof origin === 'string' && origin ? origin : null, review: reviewOf(review) };
-  } catch { return { sandbox: null, baseBranch: null, base: null, continued: null, baseTree: null, labels: [], origin: null, review: null }; }
+    return { sandbox: typeof sandbox === 'string' ? sandbox : null, baseBranch: typeof baseBranch === 'string' && baseBranch ? baseBranch : null, base: hex(base, '40,64'), continued: hex(continued, '40,64'), baseTree: hex(baseTree, '64'), labels: Array.isArray(labels) ? labels.filter((l): l is string => typeof l === 'string') : [], origin: typeof origin === 'string' && origin ? origin : null, review: reviewOf(review), clone: typeof clone === 'string' && isAbsolute(clone) ? clone : null };
+  } catch { return { sandbox: null, baseBranch: null, base: null, continued: null, baseTree: null, labels: [], origin: null, review: null, clone: null }; }
 }
 // The SHA-256 of commit's whole tree as git lists it in project (each path, quoted, mode and object, every subtree's own entry with its ID
 // too): git reads a subtree without checking its hash, so a worker that wrote other content under the base's object IDs in the
@@ -371,7 +371,7 @@ export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
     try {
       writeFileSync(join(tmp, 'issue.md'), start.body);
       recordArtifact(runId, { sourcePath: join(tmp, 'issue.md'), name: 'issue.md', kind: ISSUE_BODY });
-      writeFileSync(join(tmp, START), JSON.stringify({ sandbox: start.sandbox, baseBranch: start.base, base: head, continued, baseTree, labels: start.labels, origin, review: reviewConfigOf(resolveConfig({ project: start.clone, repo: start.repo })) }));
+      writeFileSync(join(tmp, START), JSON.stringify({ sandbox: start.sandbox, baseBranch: start.base, base: head, continued, baseTree, labels: start.labels, origin, review: reviewConfigOf(resolveConfig({ project: start.clone, repo: start.repo })), clone: start.clone }));
       recordArtifact(runId, { sourcePath: join(tmp, START), name: START, kind: 'run-start' });
     } finally { rmSync(tmp, { recursive: true, force: true }); }
   } catch (e) {
@@ -642,30 +642,33 @@ function followUpOf(state: RunState, push: Pushed): 'running' | string[] {
 
 // Takes head, which the run's pull request holds, as the run's: as a follow-up of the watcher on the run's last push left it, or as a merge
 // of the base branch into that push (by the poll, or a person's update of the branch) while the pull request is open, or once it merged
-// there. Fetched into the worktree with the base branch's tip (the run's branch, or head itself once merged, as its branch may be gone), it
-// must descend from that push; a merge must have that push and a commit of the base branch as its parents and give the tree git merges them
-// to; and its commits and new trees, and that commit's trees, read as their IDs name them, none but the base branch's own keeping CI from
-// running (verifyHead). The worktree moves to it, recorded as pr.pushed, and the gate reads it again. Else the step fails as for a push by
-// anyone else, also where the head of a merged pull request cannot be fetched.
+// there. A merge is judged in the watcher's clone, whose objects no worker of the run writes, as git merges a file's contents too: fetched
+// there by its ID with the base branch's tip the repository provider gives, its parents must be that push and a commit of the base branch,
+// and its tree the one git merges them to. Fetched into the worktree with the base branch's tip (the run's branch, or head itself once
+// merged, as its branch may be gone), head must descend from that push, and its commits and new trees read as their IDs name them, none
+// but the base branch's own keeping CI from running (verifyHead). The worktree moves to it, recorded as pr.pushed, and the gate reads it
+// again. Else the step fails as for a push by anyone else, also where the head of a merged pull request cannot be fetched.
 function adoptHead(runId: string, state: RunState, push: Pushed, head: string, as: 'follow-up' | 'open' | 'merged'): typeof STEP_PENDING {
-  const branch = state.branch ?? '', { baseBranch } = runStart(state), tree = flowWorktree(runId);
+  const repo = state.repo ?? '', branch = state.branch ?? '', { baseBranch, clone } = runStart(state), tree = flowWorktree(runId);
   if (baseBranch === null) throw new Error('the run recorded no base branch');
+  const lead = `pull request #${push.pr} ${as === 'merged' ? `merged at ${head}, which the run did not push` : 'is no longer the run\'s'}`;
+  const unfetched = (what: string, e: unknown) => (as === 'merged' ? new Error(`${lead}, and ${what} was not fetched: ${message(e)}`) : new Unread(`${what} not fetched: ${message(e)}`));
+  if (as !== 'follow-up') {
+    if (clone === null) throw new Error(`${lead}: the run recorded no clone to judge its merge in`);
+    const at = read(`branch ${baseBranch}`, () => repositoryOf(repo).branchHead(repo, baseBranch));
+    if (at === null) throw new Error(`${lead}: its base branch ${baseBranch} is gone`);
+    const own = hookFreeGit(clone);
+    try { own('fetch', '--quiet', '--no-tags', '--no-write-fetch-head', 'origin', head, at); } catch (e) { throw unfetched(`its head ${head} with ${baseBranch} at ${at}`, e); }
+    const based = baseParent(own, push.headSha, head, at);
+    if (based === null || !mergedTo(own, push.headSha, based, head)) throw new Error(`${lead}: its head ${head} is no merge of ${baseBranch} into the run's ${push.headSha}`);
+  }
   const git = hookFreeGit(tree, undefined, undefined, runSandbox(state) !== 'none' ? { GIT_ALLOW_PROTOCOL: 'https' } : {});
   const ref = (b: string) => `refs/remotes/origin/${b}`;
-  const lead = `pull request #${push.pr} ${as === 'merged' ? `merged at ${head}, which the run did not push` : 'is no longer the run\'s'}`;
-  const unmerged = new Error(`${lead}: its head ${head} is no merge of ${baseBranch} into the run's ${push.headSha}`);
-  try { git('fetch', '--quiet', '--no-tags', 'origin', as === 'merged' ? head : `+refs/heads/${branch}:${ref(branch)}`, `+refs/heads/${baseBranch}:${ref(baseBranch)}`); } catch (e) {
-    if (as === 'merged') throw new Error(`${lead}, and its head was not fetched: ${message(e)}`);
-    throw new Unread(`branches ${branch} and ${baseBranch} not fetched: ${message(e)}`);
-  }
+  try { git('fetch', '--quiet', '--no-tags', 'origin', as === 'merged' ? head : `+refs/heads/${branch}:${ref(branch)}`, `+refs/heads/${baseBranch}:${ref(baseBranch)}`); } catch (e) { throw unfetched(as === 'merged' ? `its head ${head}` : `branches ${branch} and ${baseBranch}`, e); }
   const fetched = git('rev-parse', '--verify', `${as === 'merged' ? head : ref(branch)}^{commit}`).trim(), tip = git('rev-parse', '--verify', `${ref(baseBranch)}^{commit}`).trim();
   if (fetched !== head) throw new Unread(`branch ${branch} moved on to ${fetched} while it was read`);
   try { git('merge-base', '--is-ancestor', push.headSha, head); } catch { throw new Error(`the ${as === 'follow-up' ? 'follow-up' : 'pull request'}'s head ${head} does not descend from the run's ${push.headSha}`); }
-  const based = as === 'follow-up' ? null : baseParent(git, push.headSha, head, tip);
-  if (as !== 'follow-up' && based === null) throw unmerged;
-  // A merge is judged by the tree git merges its parents to, so the base parent's trees must read as their IDs name them too.
-  verifyHead(git, push.headSha, head, { merged: tip, trees: based === null ? [] : [git('rev-parse', '--verify', `${based}^{tree}`).trim()] });
-  if (based !== null && !mergedTo(git, push.headSha, based, head)) throw unmerged;
+  verifyHead(git, push.headSha, head, { merged: tip });
   git('checkout', '--quiet', '--detach', head);
   appendEvent(runId, { event: 'pr.pushed', pr: push.pr, headSha: head });
   return STEP_PENDING;
