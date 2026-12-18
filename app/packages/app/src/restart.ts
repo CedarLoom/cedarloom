@@ -44,5 +44,11 @@ export const restartPlan = (started: StartedAs, version: string, port: number): 
   ];
   const program = programOf(started, version);
   if (program === null) return { kind: 'manual', from: started.bin, step };
-  return { kind: 'restart', command: started.execPath, args: [...program, ...flags], probe: [...program, '--version'], step };
+  return {
+    kind: 'restart',
+    command: started.execPath,
+    args: [...program, ...flags],
+    probe: [...program, '--version'],
+    step,
+  };
 };

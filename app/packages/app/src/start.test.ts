@@ -219,7 +219,10 @@ describe('start, handing over to the app that follows', () => {
     };
     const { result, port, base, bin, answer } = await updatedApp(io, out);
     const restart = { kind: 'restarting', version: '2.0.0', step: 'npx @cedarloom/app@2.0.0' };
-    expect(answer).toEqual([200, { output: 'updated\n', restart: { ...restart, token: 'secret-3', proof: 'secret-4' } }]);
+    expect(answer).toEqual([
+      200,
+      { output: 'updated\n', restart: { ...restart, token: 'secret-3', proof: 'secret-4' } },
+    ]);
     await handedOver.promise;
     expect(respawned).toEqual([
       [
