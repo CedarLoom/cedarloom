@@ -24,7 +24,7 @@ const MAX_TOKENS = 16_384, CONTEXT = 131_072;
 // The code the session runs: vLLM's OpenAI batch runner, its output streamed to the cell so the quiet timeout sees progress.
 const code = (model: string) => [
   'import subprocess',
-  `p = subprocess.Popen(['vllm', 'run-batch', '-i', '${PROMPTS}', '-o', '${ANSWERS}', '--model', '${model}', '--max-model-len', '${CONTEXT}'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)`,
+  `p = subprocess.Popen(['vllm', 'run-batch', '-i', '${PROMPTS}', '-o', '${ANSWERS}', '--model', '${model}', '--max-model-len', '${CONTEXT}', '--kv-cache-dtype', 'fp8', '--max-num-seqs', '128'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)`,
   'for line in p.stdout: print(line, end="", flush=True)',
   'if p.wait(): raise RuntimeError(f"vllm run-batch ended with {p.returncode}")',
   '',
