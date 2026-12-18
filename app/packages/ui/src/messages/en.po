@@ -769,7 +769,27 @@ msgstr "Not approved"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.tab"
-msgstr "{tab, select, installed {Installed} approved {Approved} url {Add from URL} other {{tab}}}"
+msgstr "{tab, select, installed {Installed} approved {Approved} inventory {Inventory} url {Add from URL} other {{tab}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inventory.lead"
+msgstr "What CedarLoom adds to the agents on this machine, from cedarloom capabilities --json, config compare, config show --json and ext list --json."
+
+#. js-lingui-explicit-id
+msgid "ui.inventory.part"
+msgstr "{part, select, skills {Skills} hooks {Hooks} rules {Rules} extensions {Extensions} other {{part}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inventory.empty"
+msgstr "{part, select, skills {No CedarLoom skill is active.} hooks {No agent with CedarLoom reports its hooks.} rules {The rules hook adds no rule layer.} extensions {No extension is approved.} other {None.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inventory.hooks"
+msgstr "{state, select, on {On} off {Off} other {Not read}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inventory.notAdded"
+msgstr "Not added: {error}"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.installed.lead"
@@ -1686,6 +1706,18 @@ msgstr "The watcher runs no workers now."
 #. js-lingui-explicit-id
 msgid "ui.cli.update"
 msgstr "Update CedarLoom"
+
+#. js-lingui-explicit-id
+msgid "ui.cli.restarting"
+msgstr "Restarting CedarLoom at {version}. This page reconnects by itself."
+
+#. js-lingui-explicit-id
+msgid "ui.cli.restart-failed"
+msgstr "CedarLoom did not come back. Start it in a terminal with: {step}"
+
+#. js-lingui-explicit-id
+msgid "ui.cli.restart-manual"
+msgstr "This app runs from {from} and cannot restart itself at {version}. Start that version in a terminal with: {step}"
 
 #. js-lingui-explicit-id
 msgid "ui.cli.report"

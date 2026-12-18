@@ -12,6 +12,7 @@ import { type Answer, dataOf, Failed, failureOf, focused, Load, received, refusa
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { canApproveInstalled, canInstallFromUrl, shortCommit } from './plugins-state.ts';
+import { InventoryTab } from './inventory.tsx';
 import { PLUGINS_TABS, type PluginsTab } from './plugins-tab.ts';
 import { ViewTabs } from './view-tabs.tsx';
 
@@ -533,7 +534,7 @@ const AddPluginFromUrl = ({ client }: { client: Api }): ReactNode => {
   );
 };
 
-/** Plugins page with three tabs: Installed, Approved, and Add from URL. */
+/** Plugins page with four tabs: Installed, Approved, Inventory and Add from URL. */
 export const Plugins = ({ client, tab }: { client: Api; tab: PluginsTab }): ReactNode => (
   <ViewTabs
     tabs={PLUGINS_TABS}
@@ -542,6 +543,7 @@ export const Plugins = ({ client, tab }: { client: Api; tab: PluginsTab }): Reac
     panels={{
       installed: <InstalledPlugins client={client} />,
       approved: <ApprovedPlugins client={client} />,
+      inventory: <InventoryTab client={client} />,
       url: <AddPluginFromUrl client={client} />,
     }}
   />
