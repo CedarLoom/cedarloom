@@ -219,7 +219,7 @@
               "select",
               {
                 "cedarloom": [
-                  "Sein JSON-Vertrag passt zu dieser App; melden Sie es unter https://github.com/CedarLoom/cedarloom/issues."
+                  "Es hat die Version dieser App; melden Sie es unter https://github.com/CedarLoom/cedarloom/issues."
                 ],
                 "other": [
                   "Aktualisieren Sie das ältere der beiden Programme und laden Sie diese Seite dann neu; sind beide aktuell, melden Sie es unter https://github.com/CedarLoom/cedarloom/issues."

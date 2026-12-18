@@ -173,7 +173,7 @@
               "select",
               {
                 "cedarloom": [
-                  "Its JSON contract fits this app; report it at https://github.com/CedarLoom/cedarloom/issues."
+                  "It is at the version of this app; report it at https://github.com/CedarLoom/cedarloom/issues."
                 ],
                 "other": [
                   "Update the older of the two, then load this page again; if both are the latest, report it at https://github.com/CedarLoom/cedarloom/issues."
