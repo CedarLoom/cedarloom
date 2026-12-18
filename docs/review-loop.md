@@ -74,7 +74,7 @@ The session checks each finding at its file and line before it acts.
 - A finding is real when a failure scenario holds there: the inputs or state, and the wrong result.
 - It is also real when it breaks a written rule: `AGENTS.md`, `CLAUDE.md`, rule files, the workflow skill or the change's spec.
 - A nit, a style preference, a "consider" or a rule from an outside style guide is not real.
-- Duplicates (the same defect at the same file and line) drop; the first reviewer's entry stays.
+- Duplicates (the same defect at the same file and line) drop; the entry with the highest severity stays.
 - The session takes or rejects each finding with a one-line reason.
 - `review.mts findings` runs the project's [`review.findings`](watcher/config.md#flowpoints) steps on the findings taken: each may raise a finding to Important or Blocking, never lower one, and the session takes the raise.
 - The report and the pull request body list the findings taken and rejected, per reviewer.
