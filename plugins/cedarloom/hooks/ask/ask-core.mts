@@ -1,21 +1,27 @@
 // Usage, as a hook command: node ask.mts [--agent claude|codex|antigravity|opencode]
-// The question tool's switch for three hooks: SessionStart starts the session in the mode setting and says the state while away or alone, and here on a resume, compaction or fork,
-// UserPromptExpansion sets it for the away command, PreToolUse refuses while away or where nobody answers.
+// The question tool's switch for four hooks: SessionStart starts the session in the mode setting and says the state while away or alone, and here on a resume, compaction or fork,
+// UserPromptExpansion sets it for the away command, PreToolUse refuses while away or where nobody answers, and UserPromptSubmit starts
+// the return once after an away span ended.
 // On an agent other than Claude Code, the state is the mode and the machine-wide file of Claude Code's marketplace install: no file per
 // process, and no entrypoint that tells an unattended run apart.
 import { type Dirent, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { FORMS, HERE, QUEUE_LINE, SESSION, alone, away, awayUntil, everyone } from './window.mts';
-import { awayEnd, configSettings, machineBy, machineEnd, machineFile, processId, startsAway, windowDir, windowFile } from './window-file.mts';
+import { FORMS, HERE, SESSION, alone, away, awayUntil, everyone, returnLine } from './window.mts';
+import { awayEnd, configSettings, machineEnd, machineFile, machineText, processId, startsAway, windowDir, windowFile } from './window-file.mts';
 
 // The hook input fields this hook reads; JSON.parse gives them unchecked.
 type HookInput = { hook_event_name?: string; permission_mode?: string; source?: string; command_name?: string; command_args?: unknown; cwd?: string };
 // The permission modes a person can answer in. Any other value, a mode added later too, refuses until it is judged.
 const ATTENDED = new Set<string | undefined>(['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions']);
+// The question queue the return follows, named in the return line of a session where the away skill is not loaded.
+const QUEUE = fileURLToPath(new URL('../../skills/away/references/queue.md', import.meta.url));
 // The age after which a quit process's window file goes even while it holds an away: no session runs that long untouched.
 const STALE = 30 * 86_400_000;
+// The marker of a span whose return started, by its end in epoch ms.
+const RETURNED = /^returned-\d+\.json$/;
 
 // Whether no process has this id (ESRCH); a process of another user (EPERM) runs.
 const quit = (pid: number) => {
@@ -70,7 +76,7 @@ export async function runAsk(rawInput: string | (() => Promise<string>), options
   const awayLine = (now: number) => {
     const own = awayEnd(file, now, modeSetting);
     const all = machineEnd(now, env);
-    if (all !== null) return `${away(Math.max(all, own ?? all), now)} ${everyone(machineBy(env))}`;
+    if (all !== null) return `${away(Math.max(all, own ?? all), now)} ${everyone(machineText('by', env))}`;
     return own === null ? null : away(own, now);
   };
   // The rule while away or where nobody answers, else null.
@@ -154,7 +160,10 @@ export async function runAsk(rawInput: string | (() => Promise<string>), options
       if (current !== null && end < current) {
         say(event, { additionalContext: `The away command with ${args.trim()} would end before the current away, so nothing changed. ${awayLine(now)}` });
       } else {
-        save({ awayUntil: end === Infinity ? SESSION : new Date(end).toISOString(), by: `${input.cwd ?? '?'}, process ${processId(env)}` }, machine);
+        // A new away begins now and takes the returns of earlier spans away; one that extends the current away keeps its start.
+        const since = (current === null ? null : machineText('since', env)) ?? new Date(now).toISOString();
+        save({ awayUntil: end === Infinity ? SESSION : new Date(end).toISOString(), since, by: `${input.cwd ?? '?'}, process ${processId(env)}` }, machine);
+        if (current === null) for (const name of readdirSync(dir!)) if (RETURNED.test(name)) rmSync(join(dir!, name), { force: true });
         say(event, { additionalContext: awayLine(now) });
       }
     } else {
@@ -167,9 +176,24 @@ export async function runAsk(rawInput: string | (() => Promise<string>), options
         say(event, { additionalContext: `The away command's off changed nothing: ${refused}.${agent === 'claude' ? ' Typed into an interactive terminal session, it ends the away.' : ''} ${refusal(input, now)}` });
       } else {
         // An attended off ends the away of every session, and the away the mode started this one in.
+        const since = machineText('since', env);
         rmSync(machine, { force: true });
         if (file) save({ here: true });
-        say(event, { additionalContext: `${HERE}\n${QUEUE_LINE}` });
+        say(event, { additionalContext: `${HERE}\n${returnLine(since)}` });
+      }
+    }
+  } else if (event === 'UserPromptSubmit' && agent === 'claude' && !unattended(input) && !env['ORCA_STRUCTURED_SESSION']) {
+    // The first prompt a person types after a span ended starts the return, in one session only: the first to create the span's
+    // marker file. It reads the state and writes only the marker, so no away ends or shortens here. An Orca structured worker gets
+    // its prompts from its coordinator, not the owner.
+    const until = machineText('awayUntil', env);
+    const end = until === null ? NaN : Date.parse(until);
+    if (dir && machineEnd(now, env) === null && end <= now) {
+      try {
+        writeFileSync(join(dir, `returned-${end}.json`), '{}\n', { flag: 'wx' });
+        say(event, { additionalContext: returnLine(machineText('since', env), QUEUE) });
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
       }
     }
   }
