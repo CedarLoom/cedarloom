@@ -149,10 +149,12 @@ const POINTS = {
 
 // The interval a view's refresh may set, in minutes: the watcher polls every 3 minutes, and refreshes a view at most once a day.
 const REFRESH_MINUTES = [5, 1440] as const;
+// The limit a long-running action may declare, in seconds; every other run of extension code ends at 30 seconds (run.mts).
+const ACTION_TIMEOUT_SECONDS = [1, 3600] as const;
 
 const OPTIONAL_POINTS: Partial<Record<keyof typeof POINTS, readonly string[]>> = {
   views: ['slot', 'refresh'],
-  actions: ['view', 'slot', 'when', 'input', 'row'],
+  actions: ['view', 'slot', 'when', 'input', 'row', 'timeout', 'reply'],
   settings: ['slot'],
 };
 
@@ -347,6 +349,16 @@ export function manifestErrors(manifest: unknown): string[] {
           const [valid, rule] = RULES['input']!;
           if (!valid(inputVal, manifest, entry)) errors.push(`${at}input: ${rule}`);
           else for (const err of schemaErrors(inputVal)) errors.push(`${at}input: ${err}`);
+        }
+        const timeoutVal = own(entry, 'timeout');
+        if (timeoutVal !== undefined && !(Number.isInteger(timeoutVal) && (timeoutVal as number) >= ACTION_TIMEOUT_SECONDS[0] && (timeoutVal as number) <= ACTION_TIMEOUT_SECONDS[1])) {
+          errors.push(`${at}timeout: must be a whole number of seconds from ${ACTION_TIMEOUT_SECONDS[0]} to ${ACTION_TIMEOUT_SECONDS[1]}`);
+        }
+        const replyVal = own(entry, 'reply');
+        if (replyVal !== undefined) {
+          if (timeoutVal === undefined) errors.push(`${at}reply: requires timeout`);
+          if (!isObject(replyVal)) errors.push(`${at}reply: must be a JSON Schema object`);
+          else for (const err of schemaErrors(replyVal)) errors.push(`${at}reply: ${err}`);
         }
       }
     });

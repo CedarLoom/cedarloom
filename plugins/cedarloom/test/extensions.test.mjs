@@ -2088,3 +2088,123 @@ test('ext run validates --row and --input identically for slot actions', async (
   assert.equal(globalRes.status, 0, globalRes.stderr);
   assert.deepEqual(JSON.parse(globalRes.stdout), { argv: ['--global', '90'] });
 });
+
+// Whether pid ends within a second, as the kernel reaps a killed process.
+async function ends(pid) {
+  for (let i = 0; i < 40; i++) {
+    try { process.kill(pid, 0); } catch { return true; }
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  return false;
+}
+
+test('extension long-running action: runs under its declared limit, prints its lines, takes a reply on stdin, and its group dies at the limit or when ext run is stopped', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-long-'));
+  const pids = [];
+  t.after(() => {
+    for (const pid of pids) { try { process.kill(pid, 'SIGKILL'); } catch { /* ended */ } }
+    rmSync(root, { recursive: true, force: true });
+  });
+  const { env } = makeEnv(root);
+  const pidFile = join(root, 'pids');
+  // login asks for a code and prints it back; wait starts a grandchild, writes both pids and waits for a reply that never comes.
+  const repo = makeRunnableExtension(root, 'long-ext', `#!${process.execPath}
+import { spawn } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
+const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
+await lines.next();
+if (process.argv[2] === 'login') {
+  console.log(JSON.stringify({ progress: 'open https://example.test/device' }));
+  console.log(JSON.stringify({ ask: 'Enter the code' }));
+  const reply = await lines.next();
+  console.log(JSON.stringify({ output: { code: JSON.parse(reply.value) } }));
+} else {
+  const g = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
+  writeFileSync(${JSON.stringify(pidFile)}, process.pid + ' ' + g.pid);
+  console.log(JSON.stringify({ ask: 'Enter the code' }));
+  await lines.next();
+}
+`, {
+    commands: [{ name: 'status', description: 'Status.', argv: ['bin/run.mjs'], output: { type: 'object' } }],
+    views: [{ name: 'accounts', kind: 'table', command: 'status' }],
+    actions: [
+      { name: 'login', description: 'Sign in.', view: 'accounts', argv: ['bin/run.mjs', 'login'], timeout: 5, reply: { type: 'string', pattern: '^[0-9]{4}$' }, output: { type: 'object', required: ['code'] } },
+      { name: 'wait', description: 'Wait.', view: 'accounts', argv: ['bin/run.mjs', 'wait'], timeout: 1, reply: { type: 'string' }, output: { type: 'object' } },
+      { name: 'wait-long', description: 'Wait long.', view: 'accounts', argv: ['bin/run.mjs', 'wait'], timeout: 600, reply: { type: 'string' }, output: { type: 'object' } },
+      { name: 'login-no-reply', description: 'Sign in.', view: 'accounts', argv: ['bin/run.mjs', 'login'], timeout: 5, output: { type: 'object' } },
+    ],
+  });
+  assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env })).status, 0);
+  assert.equal((await invokeExt(['approve', 'long-ext', '--confirm', 'long-ext'], { env })).status, 0);
+
+  // 1. Each line as it comes, the reply passed on once the action asks, and the checked output last.
+  const stdin = new PassThrough();
+  let stdout = '';
+  let stderr = '';
+  const login = runExtDirect(['run', 'long-ext', 'login', '--json'], {
+    env,
+    stdin,
+    stdout: (s) => { stdout += s; if (s.includes('"ask"')) stdin.write('"1234"\n'); },
+    stderr: (s) => { stderr += s; },
+  });
+  assert.equal(await login, 0, stderr);
+  assert.deepEqual(stdout.trim().split('\n').map((line) => JSON.parse(line)), [
+    { progress: 'open https://example.test/device' },
+    { ask: 'Enter the code' },
+    { output: { code: '1234' } },
+  ]);
+
+  // 2. A reply the reply schema refuses ends the run before it reaches the action.
+  const refusedIn = new PassThrough();
+  let refusedErr = '';
+  const refused = await runExtDirect(['run', 'long-ext', 'login'], { env, stdin: refusedIn, stdout: () => refusedIn.write('"abc"\n'), stderr: (s) => { refusedErr += s; } });
+  assert.equal(refused, 1);
+  assert.match(refusedErr, /reply failed schema/);
+
+  // 3. At its declared limit, not the 30-second one, the action's process group is killed.
+  const limited = await invokeExt(['run', 'long-ext', 'wait'], { env, stdin: new PassThrough() });
+  assert.equal(limited.status, 1);
+  assert.match(limited.stderr, /timed out after 1000ms/);
+  const [own, grandchild] = readFileSync(pidFile, 'utf8').split(' ').map(Number);
+  pids.push(own, grandchild);
+  assert.equal(await ends(grandchild), true, 'the grandchild dies with its group at the limit');
+
+  // 4. A caller that stops ext run stops the action's process group.
+  rmSync(pidFile);
+  const { spawn } = await import('node:child_process');
+  const running = spawn(process.execPath, [EXT, 'run', 'long-ext', 'wait-long'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+  const asked = await new Promise((resolve) => running.stdout.on('data', (chunk) => { if (String(chunk).includes('"ask"')) resolve(true); }));
+  assert.equal(asked, true);
+  const [ownLong, grandchildLong] = readFileSync(pidFile, 'utf8').split(' ').map(Number);
+  pids.push(ownLong, grandchildLong);
+  const exited = new Promise((resolve) => running.on('exit', (code, signal) => resolve(code ?? signal)));
+  running.kill('SIGTERM');
+  assert.equal(await exited, 143);
+  assert.equal(await ends(ownLong), true, 'the action dies when ext run is stopped');
+  assert.equal(await ends(grandchildLong), true, 'its grandchild dies too');
+
+  // 5. An action that asks without declaring reply could never get its answer: the ask ends the run.
+  const noReply = await invokeExt(['run', 'long-ext', 'login-no-reply'], { env, stdin: new PassThrough() });
+  assert.equal(noReply.status, 1);
+  assert.match(noReply.stderr, /declares no reply/);
+
+  // 6. ext run ends with the action, though its caller keeps its stdin open.
+  const open = spawn(process.execPath, [EXT, 'run', 'long-ext', 'login'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+  open.stdout.on('data', (chunk) => { if (String(chunk).includes('"ask"')) open.stdin.write('"4321"\n'); });
+  assert.equal(await new Promise((resolve) => open.on('exit', resolve)), 0);
+});
+
+test('a long-running action\'s manifest: timeout is 1 to 3600 seconds, and reply is a JSON Schema that needs timeout', () => {
+  const action = (fields) => manifestErrors(validManifest({
+    commands: [{ name: 'status', description: 'Status.', argv: ['bin/run.mjs'], output: { type: 'object' } }],
+    views: [{ name: 'accounts', kind: 'table', command: 'status' }],
+    actions: [{ name: 'login', description: 'Sign in.', view: 'accounts', argv: ['bin/run.mjs'], output: { type: 'object' }, ...fields }],
+  })).filter((e) => e.startsWith('actions[0]')).map((e) => e.split(':')[0]);
+  assert.deepEqual(action({ timeout: 3600, reply: { type: 'string' } }), []);
+  assert.deepEqual(action({ timeout: 0 }), ['actions[0].timeout']);
+  assert.deepEqual(action({ timeout: 3601 }), ['actions[0].timeout']);
+  assert.deepEqual(action({ timeout: 1.5 }), ['actions[0].timeout']);
+  assert.deepEqual(action({ reply: { type: 'string' } }), ['actions[0].reply']);
+  assert.deepEqual(action({ timeout: 60, reply: 'code' }), ['actions[0].reply']);
+});

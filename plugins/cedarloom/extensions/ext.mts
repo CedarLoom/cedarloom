@@ -22,7 +22,7 @@ import { catalogStatus, DEFAULT_CATALOG, loadCatalog } from './catalog.mts';
 import { contributions, FULL_SHA, ID, isObject, manifestErrors, NAME, parseUrl, type Scheme } from './manifest.mts';
 import { escapeLines, runExtensionCommand, safeJson } from './run.mts';
 import { forgetViews, hasKeptViews, viewData } from './views.mts';
-import { hasSecretSchema, schemaErrors, validateSchema } from './schema.mts';
+import { hasNonFiniteNumber, hasSecretSchema, schemaErrors, validateSchema } from './schema.mts';
 import { MAX_JSON_FILE_BYTES, readRegularJsonFile, storeLock, verifyStoreDir } from './verify.mts';
 
 const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | run <id> <command> [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>';
@@ -146,13 +146,6 @@ function readAllSettings(realStore: string): Record<string, Record<string, unkno
     out[k] = { ...v };
   }
   return out;
-}
-
-function hasNonFiniteNumber(value: unknown): boolean {
-  if (typeof value === 'number') return !Number.isFinite(value);
-  if (Array.isArray(value)) return value.some(hasNonFiniteNumber);
-  if (isObject(value)) return Object.values(value).some(hasNonFiniteNumber);
-  return false;
 }
 
 function writeAllSettings(realStore: string, allSettings: Record<string, Record<string, unknown>>): void {
@@ -415,6 +408,7 @@ function formatContributionLines(manifest: Record<string, unknown>): string[] {
     const slot = own(e, 'slot');
     const when = own(e, 'when');
     const row = own(e, 'row');
+    const timeout = own(e, 'timeout');
     const target = typeof slot === 'string' ? `slot ${escaped(slot)}` : `view ${escaped(String(view ?? ''))}`;
     const whenParts = isObject(when)
       ? Object.entries(when)
@@ -425,6 +419,7 @@ function formatContributionLines(manifest: Record<string, unknown>): string[] {
       target,
       ...(whenParts.length ? [`when ${whenParts.join(', ')}`] : []),
       ...(typeof row === 'string' ? [`row ${escaped(row)}`] : []),
+      ...(typeof timeout === 'number' ? [`runs up to ${timeout} seconds${own(e, 'reply') === undefined ? '' : ' and takes replies while it runs'}`] : []),
       formatArgv(own(e, 'argv')),
     ].join(', ');
     lines.push(`  actions: ${escaped(String(own(e, 'name') ?? ''))} (${meta}) - ${escaped(String(own(e, 'description') ?? ''))}`);
@@ -962,6 +957,9 @@ function parseRow(raw: string): string | number {
 async function runExtension(args: string[], rt: Runtime): Promise<void> {
   const { id, command, hasInput, input, row, point } = await parseRunArgs(args, rt.stdin);
   let result: unknown;
+  // A long-running action prints each line as it comes, its output last; one that declares reply reads stdin from its start.
+  let lines = false;
+  let replies: ReturnType<typeof createInterface> | undefined;
   try {
     result = await runExtensionCommand(storeDir(rt.env), id, command, {
       env: rt.env,
@@ -971,12 +969,16 @@ async function runExtension(args: string[], rt: Runtime): Promise<void> {
       // A check gets its point's timeout (core/flow.mts POINTS); point-step.mts waits longer, so this one kills the check's group.
       ...(rt.timeoutMs !== undefined ? { timeoutMs: rt.timeoutMs } : point !== undefined && Object.hasOwn(POINTS, point) ? { timeoutMs: POINTS[point as PointName].timeout * 1000 } : {}),
       ...(rt.maxOutputBytes !== undefined ? { maxOutputBytes: rt.maxOutputBytes } : {}),
+      replies: () => (replies ??= createInterface({ input: rt.stdin, crlfDelay: Infinity })),
+      onEvent: (event) => { lines = true; rt.stdout(`${safeJson(event)}\n`); },
     });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     fail(escapeLines(msg));
+  } finally {
+    replies?.close();
   }
-  rt.stdout(`${safeJson(result, 2)}\n`);
+  if (!lines) rt.stdout(`${safeJson(result, 2)}\n`);
 }
 
 // view <id> <view> [--json]: prints the view's data as ext run prints its command's output (views.mts).
@@ -1030,5 +1032,7 @@ export async function runExt(argv: string[], opts: ExtOptions = {}): Promise<num
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+  // A caller that stops ext run stops the extension's process group too: exit runs run.mts's kill of each live group.
+  for (const [signal, code] of [['SIGHUP', 129], ['SIGINT', 130], ['SIGTERM', 143]] as const) process.on(signal, () => process.exit(code));
   process.exitCode = await runExt(process.argv.slice(2));
 }

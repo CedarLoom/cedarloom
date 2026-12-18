@@ -459,3 +459,11 @@ export function validateSchema(schema: unknown, value: unknown): string[] {
   validateNode(schema as Record<string, unknown>, value, '$', 0, errors);
   return errors;
 }
+
+// Whether a JSON value holds a number JSON cannot carry (1e999 parses as Infinity), which no schema check refuses.
+export function hasNonFiniteNumber(value: unknown): boolean {
+  if (typeof value === 'number') return !Number.isFinite(value);
+  if (Array.isArray(value)) return value.some(hasNonFiniteNumber);
+  if (isObject(value)) return Object.values(value).some(hasNonFiniteNumber);
+  return false;
+}
