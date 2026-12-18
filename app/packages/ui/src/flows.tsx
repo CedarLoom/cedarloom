@@ -9,6 +9,7 @@ import { cloneQuery, configKey } from './config-clone.ts';
 import { FlowDiagram } from './flow-diagram.tsx';
 import {
   addStep,
+  connectStep,
   draftFromShown,
   duplicateDraft,
   type FlowCatalog,
@@ -20,8 +21,10 @@ import {
   parseDefinitionJson,
   previewFlow,
   removeStep,
+  reorderStep,
   saveFlow,
   setTransition,
+  shiftStep,
   updateGate,
   updateMeta,
   updateStep,
@@ -170,6 +173,10 @@ const FlowTabs = ({
 }): ReactNode => {
   const { template, readOnly } = p.draft;
   const runsMap = runsByStep(p.runs, p.shown?.id ?? template.id);
+  const mutate = (fn: (t: FlowDraft['template']) => FlowDraft['template']): void => {
+    const next = fn(template);
+    if (next !== template) p.onChange({ ...p.draft, template: next, dirty: true });
+  };
   const diagram = (
     <FlowDiagram
       name={template.name}
@@ -178,7 +185,12 @@ const FlowTabs = ({
       selectedId={selected?.id}
       checks={p.shown?.extensionChecks ?? []}
       runsMap={runsMap}
+      readOnly={readOnly}
       onSelect={p.onPickStep}
+      onReorderStep={(id, targetId) => mutate((t) => reorderStep(t, id, targetId))}
+      onShiftStep={(id, delta, columnIds) => mutate((t) => shiftStep(t, id, delta, columnIds))}
+      onConnect={(fromId, toId) => mutate((t) => connectStep(t, fromId, toId))}
+      onDisconnect={(fromId, outcome) => mutate((t) => setTransition(t, fromId, outcome, ''))}
     />
   );
   const definition = (

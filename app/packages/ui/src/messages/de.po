@@ -2366,3 +2366,19 @@ msgstr "Diese Vorlage wurde während der Bearbeitung auf der Festplatte geänder
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.reload"
 msgstr "Neu laden"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.connecting"
+msgstr "Verbinde von {id}. Zielschritt wählen oder Escape drücken."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.disconnect"
+msgstr "Verbindung {label} von {from} nach {to} trennen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.branch-steps"
+msgstr "{count, plural, one {# Schritt} other {# Schritte}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.lane-group"
+msgstr "Parallele Spuren von {id}"
