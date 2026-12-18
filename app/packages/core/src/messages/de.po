@@ -149,7 +149,7 @@ msgstr "Keine gültige Sitzung. Öffnen Sie den Link, den cedarloom-app ausgegeb
 
 #. js-lingui-explicit-id
 msgid "session.csrf"
-msgstr "Der Anfrage fehlt ihre Sitzungsprüfung. Laden Sie die Seite neu."
+msgstr "Die Sitzungsprüfung der Anfrage passte nicht. Versuchen Sie es erneut."
 
 #. js-lingui-explicit-id
 msgid "server.port-in-use"
@@ -388,15 +388,6 @@ msgid "attention.clear"
 msgstr "Alles in Ordnung"
 
 #. js-lingui-explicit-id
-msgid "trigger.unknown"
-msgstr "Kein Flow-Auslöser mit dem Namen {name} ist konfiguriert."
-
-#. js-lingui-explicit-id
-msgid "trigger.refused"
-msgstr "cedarloom triggers wurde für {name} nicht ausgeführt: {reason}"
-
-
-#. js-lingui-explicit-id
 msgid "flow.unknown"
 msgstr "Flow-Vorlage {id} wurde nicht gefunden."
 
@@ -411,3 +402,11 @@ msgstr "Flow-Vorlage ist ungültig: {reason}"
 #. js-lingui-explicit-id
 msgid "flow.size"
 msgstr "Flow-Vorlage überschreitet das Limit von {max} Byte."
+
+#. js-lingui-explicit-id
+msgid "trigger.unknown"
+msgstr "Kein Flow-Auslöser mit dem Namen {name} ist konfiguriert."
+
+#. js-lingui-explicit-id
+msgid "trigger.refused"
+msgstr "cedarloom triggers wurde für {name} nicht ausgeführt: {reason}"

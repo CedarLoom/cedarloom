@@ -178,6 +178,7 @@ const AddTransition = ({
 }): ReactNode => {
   const [outcome, setOutcome] = useState('');
   const [target, setTarget] = useState(stepIds[0] ?? '');
+  const selected = target === '' || stepIds.includes(target) ? target : (stepIds[0] ?? '');
   return (
     <Group gap="xs" align="flex-end">
       <TextInput
@@ -191,7 +192,7 @@ const AddTransition = ({
       <NativeSelect
         size="xs"
         style={{ flex: 1 }}
-        value={target}
+        value={selected}
         data={['', ...stepIds]}
         onChange={(e) => setTarget(e.currentTarget.value)}
         aria-label={text('ui.flows.edit.target')}
@@ -201,8 +202,8 @@ const AddTransition = ({
         variant="default"
         aria-label={text('ui.flows.edit.add-transition')}
         onClick={() => {
-          if (outcome.trim() !== '' && target !== '') {
-            onAdd(outcome.trim(), target);
+          if (outcome.trim() !== '' && selected !== '') {
+            onAdd(outcome.trim(), selected);
             setOutcome('');
           }
         }}

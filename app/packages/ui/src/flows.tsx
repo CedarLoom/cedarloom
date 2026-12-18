@@ -2,7 +2,7 @@ import './flows.css';
 import { Anchor, Box, Button, Group, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { Choice } from './choice.tsx';
 import { cloneQuery, configKey } from './config-clone.ts';
@@ -47,10 +47,19 @@ interface ModalState {
   preview: FlowPreview | null;
   error: string | null;
   busy: boolean;
+  draft: FlowDraft | null;
+  clone: string | undefined;
 }
 
 const REFRESH_MS = 60_000;
-const CLOSED_MODAL: ModalState = { open: false, preview: null, error: null, busy: false };
+const CLOSED_MODAL: ModalState = {
+  open: false,
+  preview: null,
+  error: null,
+  busy: false,
+  draft: null,
+  clone: undefined,
+};
 
 const CloneSelect = ({ watched, clone }: { watched: WatchedRepos; clone: string | undefined }): ReactNode => {
   const navigate = useNavigate();
@@ -377,25 +386,53 @@ interface BodyProps {
   onUpdate: (patch: Partial<FlowsSearch>) => void;
 }
 
-const useSaveModal = (client: Api, clone: string | undefined, onSaved: (id: string) => void) => {
+const useSaveModal = (
+  client: Api,
+  clone: string | undefined,
+  onSaved: (id: string, draft: FlowDraft, owner: string | undefined) => void,
+) => {
   const queries = useQueryClient();
   const [modal, setModal] = useState<ModalState>(CLOSED_MODAL);
+  const tokenRef = useRef(0);
+  useEffect(() => {
+    tokenRef.current += 1;
+    setModal(CLOSED_MODAL);
+  }, [clone]);
   const open = async (draft: FlowDraft | null): Promise<void> => {
     if (draft === null) return;
-    setModal({ open: true, preview: null, error: null, busy: true });
-    const res = await previewFlow(client, clone, draft);
-    setModal({ open: true, preview: res.ok ? res.data : null, error: res.ok ? null : res.error, busy: false });
+    const token = ++tokenRef.current;
+    const owner = clone;
+    setModal({ open: true, preview: null, error: null, busy: true, draft, clone: owner });
+    const res = await previewFlow(client, owner, draft);
+    if (tokenRef.current !== token) return;
+    setModal({
+      open: true,
+      preview: res.ok ? res.data : null,
+      error: res.ok ? null : res.error,
+      busy: false,
+      draft,
+      clone: owner,
+    });
   };
-  const save = async (draft: FlowDraft | null): Promise<void> => {
-    if (draft === null) return;
+  const save = async (): Promise<void> => {
+    const { draft, clone: owner } = modal;
+    if (draft === null || modal.busy) return;
+    const token = ++tokenRef.current;
     setModal((m) => ({ ...m, busy: true, error: null }));
-    const res = await saveFlow(client, clone, draft);
-    if (!res.ok) return setModal((m) => ({ ...m, busy: false, error: res.error }));
-    setModal(CLOSED_MODAL);
+    const res = await saveFlow(client, owner, draft);
+    if (!res.ok) {
+      if (tokenRef.current === token) setModal((m) => ({ ...m, busy: false, error: res.error }));
+      return;
+    }
+    if (tokenRef.current === token) setModal(CLOSED_MODAL);
     await queries.invalidateQueries({ queryKey: ['flows'] });
-    onSaved(res.data.id);
+    if (tokenRef.current === token) onSaved(res.data.id, draft, owner);
   };
-  return { modal, open, save, close: () => setModal((m) => ({ ...m, open: false })) };
+  const close = (): void => {
+    tokenRef.current += 1;
+    setModal(CLOSED_MODAL);
+  };
+  return { modal, open, save, close };
 };
 
 interface KeyedDraft {
@@ -448,8 +485,8 @@ const useFlowsBody = (props: BodyProps) => {
   const matched = matchShown(lastShown, search.clone, activeId);
   const draft = matchesKey(keyed, search.clone, activeId);
   const scope = search.clone === undefined ? 'user' : 'project';
-  const saver = useSaveModal(client, search.clone, (savedId) => {
-    setKeyed(null);
+  const saver = useSaveModal(client, search.clone, (savedId, savedDraft, owner) => {
+    setKeyed((prev) => (prev !== null && prev.draft === savedDraft && prev.clone === owner ? null : prev));
     onUpdate({ id: savedId });
   });
   const startDraft = (next: FlowDraft): void => {
@@ -503,7 +540,7 @@ const FlowsOverlays = ({
       error={s.saver.modal.error}
       busy={s.saver.modal.busy}
       onClose={s.saver.close}
-      onSave={() => void s.saver.save(s.current)}
+      onSave={() => void s.saver.save()}
     />
   </>
 );

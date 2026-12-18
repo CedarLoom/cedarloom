@@ -360,7 +360,10 @@ const buildLaneEdges = (
     const joins = joinTargetsOf(step, steps, src.rank, placed);
     const labels = new Map<string, string>();
     for (const [outcome, target] of transitionsOf(step)) if (!labels.has(target)) labels.set(target, outcome);
-    for (const jt of joins) bypassed.add(`${step.id}->${jt}`);
+    for (const jt of joins) {
+      const outcome = labels.get(jt);
+      if (outcome !== undefined) bypassed.add(`${step.id}:${outcome}:${jt}`);
+    }
     lanes.forEach((lane, index) => {
       const ln = placed.get(lane.id);
       if (ln === undefined) return;
@@ -406,7 +409,7 @@ const edgesForStep = (
   const edges: LayoutEdge[] = [];
   for (const [label, target] of transitionsOf(step)) {
     const dst = placed.get(target);
-    if (dst === undefined || (dst.rank > src.rank && ctx.bypassed.has(`${step.id}->${target}`))) continue;
+    if (dst === undefined || (dst.rank > src.rank && ctx.bypassed.has(`${step.id}:${label}:${target}`))) continue;
     const count = seen.get(target) ?? 0;
     seen.set(target, count + 1);
     edges.push({
