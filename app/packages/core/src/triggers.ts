@@ -79,7 +79,7 @@ const TriggerEventRow = z.object({
   unsupportedReason: z.string().nullable(),
 });
 
-/** `cedarloom triggers events --json`: the event catalog, and the repository's labels (null with no repository, an issues provider without labels or a failed read, which labelsError names). */
+/** `cedarloom triggers events --json`: the event catalog, and the repository's labels (null with no repository, an issues provider that keeps no label list, or a failed read, which labelsError names). */
 export const TriggerEvents = z.object({
   repo: z.string().nullable(),
   providers: z.object({ issues: z.string(), repository: z.string() }),
