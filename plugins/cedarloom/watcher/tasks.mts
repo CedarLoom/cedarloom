@@ -28,7 +28,7 @@ type Lead = 'schedule';
 type Findings = { blocking: number; important: number; minor: number };
 // A job's tokens per agent, model, account, whether a subagent spent them and whether an external reviewer it started did, summed from
 // the usage scan's rows of its worktree and its temporary folder.
-export type Tokens = { agent: string; model: string; account: string | null; subagent: boolean; reviewer: boolean; input_tokens: number; output_tokens: number; cache_creation_input_tokens: number; cache_read_input_tokens: number };
+export type Tokens = { agent: string; model: string; account: string | null; subagent: boolean; subagent_type?: string; reviewer: boolean; input_tokens: number; output_tokens: number; cache_creation_input_tokens: number; cache_read_input_tokens: number };
 // A job's failed tool calls and its repeated ones (the same tool and input as an earlier call of its session), from the usage scan.
 export type Calls = { failed: number; repeated: number };
 // Why a job ended failed, refused, timed out, stalled, stopped or capped: its class and the text the watcher logs for it.
@@ -41,12 +41,12 @@ export type WaitCause = 'owner' | 'limit' | 'unwatched' | 'ci';
 // queued: the start order first held the issue; claimed: a build worker started for it; ended: one of the watcher's jobs ended
 // (exitAt: its newest Claude Code transcript write, null without one and when the watcher stopped it out of time; active and waits: its
 // run's active time and waits per cause in minutes, up to exitAt, else at; ownerWaits: its run's owner waits up to that end; outcome null: done, a worker's pull request decides; sessions: the ids of its agent's sessions in its worktree; calls: null with
-// features.scores off; tokens, sessions and calls: unreadable where the usage scan could not read them; first: the first run of a job that continued after its usage limit; overridden: the owner's cap of its task applied to it, so its usage leaves its kind's caps; waitedOut: the watcher set it aside past the wait limit, so it has no worker outcome and leaves its kind's caps; maxGap: a worker's longest active time without progress in minutes, where the watcher read its progress; reason: why it ended failed, refused, timed out, stalled, stopped or capped; version: the CedarLoom version
+// features.scores off; tokens, sessions and calls: unreadable where the usage scan could not read them; first: the first run of a job that continued after its usage limit; overridden: the owner's cap of its task applied to it, so its usage leaves its kind's caps; waitedOut: the watcher set it aside past the wait limit, so it has no worker outcome and leaves its kind's caps; modelMismatch: its own sessions ran on another model than its pin (modelMismatch); maxGap: a worker's longest active time without progress in minutes, where the watcher read its progress; reason: why it ended failed, refused, timed out, stalled, stopped or capped; version: the CedarLoom version
 // of the watcher that started it); closed: its pull request merged or closed, with what GitHub holds of it (mergeCommit: the commit a merge
 // made; a line before it has none); reverted: a default-branch commit, at its time, reverts the merge commit of a merged task.
 export type Event = { at: string; repo: string; issue: number | null; pr: number | null } & (
   | { event: 'queued' | 'claimed' }
-  | { event: 'ended'; job: string; kind: Kind | Lead; start: string; exitAt: string | null; active: number; waits: Record<WaitCause, number>; ownerWaits: Interval[]; outcome: Exclude<Outcome, 'merged'> | null; sessionProvider: string; agent: string | null; model: string | null; effort: string | null; tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null; first?: string; overridden?: true; waitedOut?: true; maxGap?: number; reason?: Reason; version?: string }
+  | { event: 'ended'; job: string; kind: Kind | Lead; start: string; exitAt: string | null; active: number; waits: Record<WaitCause, number>; ownerWaits: Interval[]; outcome: Exclude<Outcome, 'merged'> | null; sessionProvider: string; agent: string | null; model: string | null; effort: string | null; tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null; first?: string; overridden?: true; waitedOut?: true; modelMismatch?: true; maxGap?: number; reason?: Reason; version?: string }
   | { event: 'closed'; state: 'merged' | 'closed'; pushed: string; opened: string; ci: Ci[]; reviews: Review[]; questions: number; owner: Span[]; mergeCommit?: string | null }
   | { event: 'reverted'; merge: string; commit: string }
 );
@@ -63,12 +63,21 @@ export type Task = {
 const iso = (t: string) => new Date(t).toISOString();
 const first = (times: (string | null | undefined)[]) => times.filter((t): t is string => typeof t === 'string').sort()[0] ?? null;
 
-// The scan's token rows (scan.mts --json) summed per model, account, subagent mark and reviewer mark.
+// Whether the token rows of a job's own sessions (no subagent's, no external reviewer's) name a model other than pinned, the model the
+// watcher started it with: an alias such as opus matches a model name that holds it, and a pin's bracketed variant is no part of the name.
+// Antigravity's rows do not count: its subagents run as sessions of their own, on their own models, unmarked.
+export function modelMismatch(pinned: string | undefined, tokens: Tokens[] | 'unreadable'): boolean {
+  if (pinned === undefined || tokens === 'unreadable') return false;
+  const pin = pinned.replace(/\[[^\]]*\]$/, '').toLowerCase();
+  return tokens.some((r) => !r.subagent && !r.reviewer && r.agent !== 'antigravity' && !r.model.toLowerCase().includes(pin));
+}
+
+// The scan's token rows (scan.mts --json) summed per model, account, subagent mark and type and reviewer mark.
 export function tokensOf(rows: Tokens[]): Tokens[] {
   const sums = new Map<string, Tokens>();
   for (const r of rows) {
-    const k = `${r.agent}\0${r.model}\0${r.account}\0${r.subagent}\0${r.reviewer}`;
-    const sum = sums.get(k) ?? { agent: r.agent, model: r.model, account: r.account, subagent: r.subagent, reviewer: r.reviewer, input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
+    const k = `${r.agent}\0${r.model}\0${r.account}\0${r.subagent}\0${r.subagent_type}\0${r.reviewer}`;
+    const sum = sums.get(k) ?? { agent: r.agent, model: r.model, account: r.account, subagent: r.subagent, ...(r.subagent_type === undefined ? {} : { subagent_type: r.subagent_type }), reviewer: r.reviewer, input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
     for (const n of ['input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'] as const) sum[n] += r[n];
     sums.set(k, sum);
   }

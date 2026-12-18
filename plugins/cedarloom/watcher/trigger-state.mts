@@ -142,13 +142,13 @@ export function advanceCursor(repo: string, trigger: string, cursor: string, opt
 // key starting and the cursor where it was; the error goes to the caller. Another key left starting without its run.started throws,
 // until it starts or advanceCursor moves past it.
 export function startTriggered(
-  { repo, trigger, dedupKey, cursor, runId }: { repo: string; trigger: string; dedupKey: string; cursor: string; runId: string },
+  { repo, trigger, dedupKey, cursor, runId }: { repo: string; trigger: string; dedupKey: string; cursor?: string | null | undefined; runId: string },
   start: (runId: string) => void,
   opts: Options = {},
 ): { started: boolean; runId: string } {
   check(repo, trigger);
   if (!DEDUP_KEY.test(dedupKey)) throw new Error(`trigger state: dedupKey ${dedupKey}: 1 to 256 printable ASCII characters without a space`);
-  if (!CURSOR.test(cursor)) throw new Error(`trigger state: cursor ${cursor}: 1 to 256 printable ASCII characters without a space`);
+  if (cursor !== undefined && cursor !== null && !CURSOR.test(cursor)) throw new Error(`trigger state: cursor ${cursor}: 1 to 256 printable ASCII characters without a space`);
   validateRunId(runId);
   const env = opts.env ?? process.env;
   const file = triggerStateFile(env);
@@ -169,7 +169,7 @@ export function startTriggered(
     start(runId);
     if (!startedFor(runId, repo, trigger, dedupKey, env)) throw new Error(`trigger state: run ${runId} holds no run.started for ${repo} ${trigger} ${dedupKey}`);
     entry.seen[dedupKey] = { runId, at, state: 'started' };
-    entry.cursor = cursor;
+    if (cursor !== undefined && cursor !== null) entry.cursor = cursor;
     prune(entry);
     write(file, state);
     return { started: true, runId };

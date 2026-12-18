@@ -3104,7 +3104,7 @@ export interface paths {
       };
       requestBody: {
         content: {
-          'application/json': components['schemas']['ProposalPickInput'];
+          'application/json': components['schemas']['ProposalDismissInput'];
         };
       };
       responses: {
@@ -6566,6 +6566,7 @@ export interface components {
         body: string;
         /** Format: date-time */
         createdAt: string;
+        recurrenceOf?: string;
       }[];
     };
     RunListInput: {
@@ -6858,6 +6859,11 @@ export interface components {
     ProposalPickInput: {
       id: string;
     };
+    ProposalDismissInput: {
+      id: string;
+      /** @enum {string} */
+      type: 'wontfix' | 'fixed' | 'wrong';
+    };
     ProposalFiledInput: {
       id: string;
       repo: string;
@@ -6869,6 +6875,8 @@ export interface components {
       id: string;
       /** @constant */
       status: 'dismissed';
+      /** @enum {string} */
+      type: 'wontfix' | 'fixed' | 'wrong';
     };
     BenchRunsInput: {
       runs: {
@@ -10172,6 +10180,7 @@ export interface components {
         body: string;
         /** Format: date-time */
         createdAt: string;
+        recurrenceOf?: string;
       }[];
     };
     RunList: {
@@ -10464,6 +10473,11 @@ export interface components {
     ProposalPick: {
       id: string;
     };
+    ProposalDismiss: {
+      id: string;
+      /** @enum {string} */
+      type: 'wontfix' | 'fixed' | 'wrong';
+    };
     ProposalFiled: {
       id: string;
       repo: string;
@@ -10475,6 +10489,8 @@ export interface components {
       id: string;
       /** @constant */
       status: 'dismissed';
+      /** @enum {string} */
+      type: 'wontfix' | 'fixed' | 'wrong';
     };
     BenchRuns: {
       runs: {

@@ -1102,6 +1102,8 @@ export const ProposalList = z.object({
       removal: z.boolean(),
       body: z.string(),
       createdAt: z.iso.datetime(),
+      /** The proposal of the same fingerprint dismissed as fixed or wrong, which this one recurs after. */
+      recurrenceOf: ProposalId.optional(),
     }),
   ),
 });
@@ -1235,8 +1237,15 @@ export const ProposalFiled = z.object({
 });
 export type ProposalFiled = z.infer<typeof ProposalFiled>;
 
-/** `cedarloom proposals dismiss <id> --json`: the proposal it dismissed. */
-export const ProposalDismissed = z.object({ id: ProposalId, status: z.literal('dismissed') });
+/**
+ * Why a proposal is dismissed: wontfix keeps it from being proposed again; fixed (the problem was fixed) and wrong (its
+ * analysis was wrong) let a later proposal of the same problem open again.
+ */
+export const DismissType = z.enum(['wontfix', 'fixed', 'wrong']);
+export type DismissType = z.infer<typeof DismissType>;
+
+/** `cedarloom proposals dismiss <id> --type <type> --json`: the proposal it dismissed, and why. */
+export const ProposalDismissed = z.object({ id: ProposalId, status: z.literal('dismissed'), type: DismissType });
 export type ProposalDismissed = z.infer<typeof ProposalDismissed>;
 
 /** A config key `cedarloom config set` accepts from a suggested fix; never starts with "-". */
