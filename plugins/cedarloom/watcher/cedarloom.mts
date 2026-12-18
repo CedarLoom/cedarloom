@@ -427,14 +427,16 @@ function resolveAppBot(memory: Memory): string | null | undefined {
   }
 }
 
-// A repository of a watch.owners listing whose poll failed may be gone (deleted or renamed): its owner is listed again now, and one the
-// new listing leaves out is dropped from this poll's repositories, so pulls.json loses it. One with a watch entry is kept: its error
-// is a config mistake the owner must see. A listing that fails keeps the last one (watched), so a transient error drops nothing.
-function dropUnlisted(cfg: Config, memory: Memory, repos: [string, string | undefined][], unread: string[]) {
+// A repository of a watch.owners listing whose poll failed with a new error may be gone (deleted or renamed): its owner is listed again
+// now, unless this poll listed it already, and one the new listing leaves out is dropped from this poll's repositories, so pulls.json
+// loses it. One with a watch entry is kept: its error is a config mistake the owner must see. A listing that fails keeps the last one
+// (watched), so a transient error drops nothing, and an error that repeats waits for the hourly listing.
+function dropUnlisted(cfg: Config, memory: Memory, listedFrom: number, repos: [string, string | undefined][], failed: string[]) {
   const entries = watchEntries(cfg.watch);
-  const failed = unread.filter((r) => !entries.has(r));
-  if (!failed.length) return repos;
-  for (const r of failed) { const listing = memory.discovered.get(r.split('/')[0] ?? ''); if (listing) listing.at = 0; }
+  const owners = new Set(failed.filter((r) => !entries.has(r)).map((r) => r.split('/')[0] ?? ''));
+  const stale = [...owners].map((o) => memory.discovered.get(o)).filter((l) => l !== undefined && l.at < listedFrom);
+  if (!stale.length) return repos;
+  for (const listing of stale) listing.at = 0;
   const still = new Set(watched(cfg, memory).map(([repo]) => repo.toLowerCase()));
   return repos.filter(([repo]) => {
     if (still.has(repo.toLowerCase())) return true;
@@ -888,6 +890,8 @@ export function cycle(memory: Memory) {
   // This poll's: a `poll` during it counts for the next one.
   const asked = memory.asked === true;
   memory.asked = false;
+  // A listing at or after listedFrom is this poll's own.
+  const listedFrom = Date.now();
   const listedRepos = watched(cfg, memory);
   for (const k of memory.scoped.keys()) if (!listedRepos.some(([repo]) => repo.toLowerCase() === k)) memory.scoped.delete(k);
   readHeads(listedRepos, memory);
@@ -906,6 +910,8 @@ export function cycle(memory: Memory) {
   const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, jobs, caps, takes, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(listedRepos, memory) : new Map(), started: {}, handled: [], pulls: new Map(), colabPool: memory.colabPool, waitingRoutine: 0 };
   // The repositories whose poll failed: the change probe keeps reading their pull requests.
   const unread: string[] = [];
+  // The repositories whose poll failed with an error the last poll did not log for them.
+  const newlyFailed: string[] = [];
   for (const [repo, path] of listedRepos) {
     try {
       // The watcher's login, read once; without it no repository is polled, while the workers above are still handled.
@@ -915,10 +921,11 @@ export function cycle(memory: Memory) {
       poll.seen.delete(repo);
     } catch (e) {
       unread.push(repo.toLowerCase());
+      if (poll.seen.get(repo) !== message(e)) newlyFailed.push(repo.toLowerCase());
       note(poll, repo, message(e), 'error');
     }
   }
-  const repos = dropUnlisted(cfg, memory, listedRepos, unread);
+  const repos = dropUnlisted(cfg, memory, listedFrom, listedRepos, newlyFailed);
   // A repository of jobs.json that is not polled (switched off, say) still frees the jobs of its merged and closed pull requests.
   const polled = new Set(repos.map(([repo]) => repo.toLowerCase()));
   for (const repo of new Map(jobs.filter((j) => !polled.has(j.repo.toLowerCase())).map((j) => [j.repo.toLowerCase(), j.repo])).values()) {

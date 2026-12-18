@@ -33,7 +33,7 @@ test('watcher poll: a listed repository whose poll fails and that its owner no l
   writeFileSync(join(dir, 'pulls.json'), JSON.stringify({ owners: {}, repos: { 'acme/gone': { polled }, 'acme/kept': { polled }, 'acme/entry': { polled } }, pulls: {} }));
   const listed = (name) => ({ nameWithOwner: name, isArchived: false, isFork: false, viewerPermission: 'WRITE' });
   const memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(),
-    discovered: new Map([['acme', { at: Date.now(), listed: [listed('acme/gone'), listed('acme/kept')] }]]) };
+    discovered: new Map([['acme', { at: Date.now() - 60_000, listed: [listed('acme/gone'), listed('acme/kept')] }]]) };
   const { repos, unread } = cycle(memory);
   assert.deepEqual(repos.map(([repo]) => repo).sort(), ['acme/entry', 'acme/kept']);
   assert.deepEqual(unread.sort(), ['acme/entry', 'acme/kept']);
