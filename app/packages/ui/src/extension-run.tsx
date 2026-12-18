@@ -101,19 +101,23 @@ const useRefreshOnEnd = (state: RunState | null, refresh: readonly unknown[]): v
   }, [state, queries, refresh]);
 };
 
-// A run still going when the page leaves it is stopped: no page could reach it again.
-const useStopOnLeave = (client: Api, going: string | null): void => {
+const stopRun = (client: Api, run: string) =>
+  client.POST('/api/extension-runs/{run}/stop', { params: { path: { run } } });
+
+// A run still going when the page leaves it is stopped: no page could reach it again. `left` says the page left, for a
+// start that answers after that.
+const useStopOnLeave = (client: Api, going: string | null, left: RefObject<boolean>): void => {
   const live = useRef<string | null>(null);
   useEffect(() => {
     live.current = going;
   }, [going]);
-  useEffect(
-    () => () => {
-      if (live.current !== null)
-        void client.POST('/api/extension-runs/{run}/stop', { params: { path: { run: live.current } } });
-    },
-    [client],
-  );
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
+      if (live.current !== null) void stopRun(client, live.current);
+    };
+  }, [client, left]);
 };
 
 // A start's body: the confirmation, and the row key and input where the action takes them.
@@ -142,12 +146,16 @@ export const useExtensionRun = ({
   refresh: readonly unknown[];
 }) => {
   const [run, setRun] = useState<string | null>(null);
-  const { sending, refused, sent } = useRequest(run, setRun);
+  const left = useRef(false);
+  // A run that starts after the page was left is stopped at once.
+  const { sending, refused, sent } = useRequest(run, (started) =>
+    left.current ? void stopRun(client, started) : setRun(started),
+  );
   const read = useRead(client, run);
   const state = read?.state ?? null;
   const going = goingOf(read);
   useRefreshOnEnd(state, refresh);
-  useStopOnLeave(client, going);
+  useStopOnLeave(client, going, left);
   const path = { params: { path: { run: run ?? '' } } };
   return {
     state,

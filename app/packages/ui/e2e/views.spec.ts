@@ -4242,13 +4242,14 @@ test('extension row action asks first: each row runs it for its own key, with th
 const startedRun = (run: string): Record<string, unknown> => ({ run, lines: [], asking: false, ended: false });
 
 // The runs of cswap's long-running login as the app server answers them: each start takes the next id, a reply ends the
-// question, a stop ends the run as stopped, and `at` sets what the next read answers.
-const loginRuns = () => {
+// question, a stop ends the run as stopped, and `at` sets what the next read answers. A start answers once `answerAfter` settles.
+const loginRuns = (answerAfter: Promise<void> = Promise.resolve()) => {
   const ids = ['6b1f5c2e-8f1d-4c56-9a4e-0d6f2b7c9e10', '0c9a7a8e-1d2b-4e3f-8a5b-6c7d8e9f0a1b'] as const;
   const unused: string[] = [...ids];
   let now = startedRun(ids[0]);
   const answers: Answers = {
-    'POST /api/extensions/cswap/actions/login/runs': () => {
+    'POST /api/extensions/cswap/actions/login/runs': async () => {
+      await answerAfter;
       now = startedRun(unused.shift() ?? ids[1]);
       return [200, now];
     },
@@ -4348,6 +4349,22 @@ test('extension long-running action: Stop stops its run, and leaving the page st
     [`/api/extension-runs/${runs.ids[0]}/stop`, null],
     ['/api/extensions/cswap/actions/login/runs', { confirm: true }],
     [`/api/extension-runs/${runs.ids[1]}/stop`, null],
+  ]);
+});
+
+test('extension long-running action: a run that starts after its page was left is stopped', async ({ page }) => {
+  const sent = postsOf(page);
+  const answer = Promise.withResolvers<void>();
+  const runs = loginRuns(answer.promise);
+  const { ask } = await withLogin(page, runs);
+  await ask.getByRole('button', { name: 'Run' }).click();
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(ask).toHaveCount(0);
+  answer.resolve();
+  await expect.poll(() => sent.length).toBe(2);
+  expect(sent).toEqual([
+    ['/api/extensions/cswap/actions/login/runs', { confirm: true }],
+    [`/api/extension-runs/${runs.ids[0]}/stop`, null],
   ]);
 });
 
