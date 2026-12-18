@@ -1,7 +1,7 @@
 // Fails a change to the CLI's JSON contract without its version bump (cli/README.md#json-contract). A schema in cli/contract/ changed,
 // added or removed since the merge base with <base> needs contract.json one step up: the minor, or the major with the minor at 0; a
-// removed schema, or a changed one that does more than add fields, needs the major. contract.json changes only with a schema. The
-// working tree counts, uncommitted files included.
+// removed schema, or a changed one that does more than add fields and required names or change an annotation, needs the major.
+// contract.json changes only with a schema. The working tree counts, uncommitted files included.
 // Usage: node .github/scripts/contract-bump.mjs <base>
 import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
