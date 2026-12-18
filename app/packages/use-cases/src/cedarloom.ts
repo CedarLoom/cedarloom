@@ -15,7 +15,6 @@ import {
   type CliCompat,
   cliCompat,
   type CommandOutput,
-  contractName,
   extractCliVersion,
   type OwnerAskBypass,
   type CapChange,
@@ -192,15 +191,14 @@ const document = async <T>(
 };
 
 // The version of a command that printed a document of another shape, so the owner can tell which side is older; for cedarloom
-// also its JSON contract (`major.minor`, null for none), which tells whether the app reads it.
+// the version of its plugin, whose scripts print the documents.
 const printedBy = async (exec: Exec, command: Command): Promise<Record<string, string | null>> => {
   if (command !== 'cedarloom') {
     const asked = await exec(command, ['--version']);
     return { version: asked !== null && asked.exitCode === 0 ? extractCliVersion(asked.stdout) : null };
   }
   const asked = await capabilities(exec);
-  if (typeof asked === 'string') return { version: null };
-  return { version: asked.version, contract: asked.contract === undefined ? null : contractName(asked.contract) };
+  return { version: typeof asked === 'string' ? null : asked.version };
 };
 
 // The document of a command that prints a whole one only with exit code 0.
@@ -1163,8 +1161,8 @@ const askCedarloom = async (exec: Exec, args: readonly string[]): Promise<Execut
   }
 };
 
-// What `cedarloom capabilities --json` printed: `missing` when cedarloom is not installed, `unknown` when its answer is unreadable.
-// A command that refuses it (one before `capabilities`, or without its plugin) prints no contract and still tells its version.
+// The version `cedarloom capabilities --json` printed: `missing` when cedarloom is not installed, `unknown` when its answer is
+// unreadable. A command that refuses it (one without its plugin) still tells its own version.
 const capabilities = async (exec: Exec): Promise<Capabilities | 'missing' | 'unknown'> => {
   const asked = await askCedarloom(exec, ['capabilities', '--json']);
   if (asked === null) return 'missing';
@@ -1177,7 +1175,7 @@ const capabilities = async (exec: Exec): Promise<Capabilities | 'missing' | 'unk
   return version === null ? 'unknown' : { version };
 };
 
-/** Compares the JSON contract the installed `cedarloom` prints with the one this app reads. */
+/** Compares the version of the installed `cedarloom` with this app's. */
 export const cliCompatibility = async (exec: Exec, app: string): Promise<CliCompat> => {
   return cliCompat(await capabilities(exec), app);
 };

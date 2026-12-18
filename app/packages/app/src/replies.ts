@@ -36,7 +36,7 @@ const withFindings = (value: unknown): value is { findings: Finding[] } =>
 
 /**
  * The replies of the routes over the cedarloom command; a shape refusal, a route's own or one a value carries as a finding, is
- * classified by the command's JSON contract.
+ * classified by the version of the command that printed it.
  */
 export const replies = (version: string) => {
   const named = (refusal: Refusal): Refusal => classifyShapeRefusal(refusal, version);
