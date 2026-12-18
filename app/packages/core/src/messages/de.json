@@ -363,7 +363,11 @@
       ["id"],
       " installiert. Führen Sie cedarloom ext list aus, um installierte Erweiterungen zu sehen."
     ],
-    "extension.run-not-asking": ["Der Lauf ", ["run"], " fragt gerade nichts, daher nimmt er keine Antwort an."],
+    "extension.run-not-asking": [
+      "Der Lauf ",
+      ["run"],
+      " stellt gerade keine Frage oder eine neuere, als die Antwort beantwortet, daher nimmt er keine Antwort an."
+    ],
     "extension.run-unknown": [
       "Kein Lauf ",
       ["run"],

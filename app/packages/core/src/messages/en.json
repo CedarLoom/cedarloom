@@ -315,7 +315,11 @@
       ["id"],
       " is installed. Run cedarloom ext list to see installed extensions."
     ],
-    "extension.run-not-asking": ["The run ", ["run"], " asks for nothing now, so it takes no reply."],
+    "extension.run-not-asking": [
+      "The run ",
+      ["run"],
+      " asks no question now, or asks a newer one than the reply answers, so it takes no reply."
+    ],
     "extension.run-unknown": [
       "No run ",
       ["run"],

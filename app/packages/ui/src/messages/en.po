@@ -752,6 +752,10 @@ msgid "ui.extension.send"
 msgstr "Send"
 
 #. js-lingui-explicit-id
+msgid "ui.extension.reply"
+msgstr "Your answer to the last question in the lines above."
+
+#. js-lingui-explicit-id
 msgid "ui.extension.run-lines"
 msgstr "Lines of {action}"
 

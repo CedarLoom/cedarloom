@@ -273,7 +273,7 @@ msgstr "Kein Lauf {run} einer Erweiterungsaktion ist bekannt: Die App behält nu
 
 #. js-lingui-explicit-id
 msgid "extension.run-not-asking"
-msgstr "Der Lauf {run} fragt gerade nichts, daher nimmt er keine Antwort an."
+msgstr "Der Lauf {run} stellt gerade keine Frage oder eine neuere, als die Antwort beantwortet, daher nimmt er keine Antwort an."
 
 #. js-lingui-explicit-id
 msgid "extension.action-unknown"

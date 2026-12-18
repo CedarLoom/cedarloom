@@ -273,7 +273,7 @@ msgstr "No run {run} of an extension action is known: the app keeps only its lat
 
 #. js-lingui-explicit-id
 msgid "extension.run-not-asking"
-msgstr "The run {run} asks for nothing now, so it takes no reply."
+msgstr "The run {run} asks no question now, or asks a newer one than the reply answers, so it takes no reply."
 
 #. js-lingui-explicit-id
 msgid "extension.action-unknown"

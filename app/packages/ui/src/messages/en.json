@@ -812,6 +812,7 @@
     "ui.extension.empty": ["This view holds nothing yet."],
     "ui.extension.from": ["From the extension ", ["id"], ", drawn by the app from the data it printed."],
     "ui.extension.no-settings": ["No installed extension has settings."],
+    "ui.extension.reply": ["Your answer to the last question in the lines above."],
     "ui.extension.row-action": [["action"], " for ", ["row"]],
     "ui.extension.run": ["Run"],
     "ui.extension.run-lines": ["Lines of ", ["action"]],

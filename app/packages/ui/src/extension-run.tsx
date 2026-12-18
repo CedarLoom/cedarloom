@@ -245,21 +245,22 @@ export const RunLines = ({
   );
 };
 
-// The field a question asks for, built from the action's reply schema, and Send, which passes its value on.
+// The field a question asks for, built from the action's reply schema, and Send, which passes its value on. Its
+// description is the same for every question, which the lines above show, so a long question moves nothing below it.
 const ReplyField = ({
   action,
-  ask,
   schema,
   sending,
   onSend,
 }: {
   action: string;
-  ask: string;
   schema: unknown;
   sending: boolean;
   onSend: (value: JsonValue) => void;
 }): ReactNode => {
-  const [field] = useState(() => extensionField({ name: action, description: ask, schema, value: undefined }));
+  const [field] = useState(() =>
+    extensionField({ name: action, description: text('ui.extension.reply'), schema, value: undefined }),
+  );
   const [draft, edit] = useState<FieldDraft>(() => initialDraft(field));
   const value = currentDraftValue(field, draft);
   return (
@@ -297,18 +298,10 @@ export const RunReply = ({
   const lines = state?.lines ?? [];
   const at = lines.findLastIndex((line) => 'ask' in line);
   const asked = lines[at];
-  const question = state?.asking === true && asked !== undefined && 'ask' in asked ? asked.ask : null;
+  const open = state?.asking === true && asked !== undefined && 'ask' in asked;
   return (
-    <Box className={question === null ? 'extension-run-reply-closed' : undefined} inert={question === null}>
-      <ReplyField
-        key={at}
-        action={action}
-        // A blank description keeps its line, so the field is as high before a question as with one.
-        ask={question ?? '\u00a0'}
-        schema={schema}
-        sending={sending}
-        onSend={(value) => onSend(value, at)}
-      />
+    <Box className={open ? undefined : 'extension-run-reply-closed'} inert={!open}>
+      <ReplyField key={at} action={action} schema={schema} sending={sending} onSend={(value) => onSend(value, at)} />
     </Box>
   );
 };

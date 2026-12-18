@@ -835,6 +835,7 @@
     "ui.extension.empty": ["Diese Ansicht enthält noch nichts."],
     "ui.extension.from": ["Von der Erweiterung ", ["id"], ", von der App aus den ausgegebenen Daten gezeichnet."],
     "ui.extension.no-settings": ["Keine installierte Erweiterung hat Einstellungen."],
+    "ui.extension.reply": ["Ihre Antwort auf die letzte Frage in den Zeilen darüber."],
     "ui.extension.row-action": [["action"], " für ", ["row"]],
     "ui.extension.run": ["Ausführen"],
     "ui.extension.run-lines": ["Zeilen von ", ["action"]],
