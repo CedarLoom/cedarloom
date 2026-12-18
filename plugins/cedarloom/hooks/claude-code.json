@@ -27,6 +27,11 @@
         "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/ask/ask.mts"] }]
       }
     ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/ask/ask.mts"] }]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "AskUserQuestion|EnterPlanMode",

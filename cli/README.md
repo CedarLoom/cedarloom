@@ -300,7 +300,7 @@ Prints the JSON Schema of every config key from the plugin's loader: its form, d
 
 ### `cedarloom config show [--json]`
 
-The config for the current folder, as the loader resolves it: the files it read, the instruction layers the working rules hook adds with their files, each model role with its layer, the features, the monitor's switches, the mode and the watcher's settings, then each one set outside the defaults with its layer.
+The config for the current folder, as the loader resolves it: the files it read, the instruction layers the working rules hook adds with their files, each model role with its layer (a role's line is its `critical` level), each level a per-level map sets (`models.<role>.<risk>`, as `build.routine`) with its layer, the features, the monitor's switches, the mode and the watcher's settings, then each one set outside the defaults with its layer, `models` once per layer that sets a model role or level.
 
 - `--json` names the layer that decides each feature and setting in `sources` (`user`, `local`, `project` or `default`): for a switch any layer turns off (`merge`, `alerts`, `resumeOnReply`, `readyIssues.enabled`, `schedules.enabled`) the first layer turning it off, for `merge` on the last user or local layer turning it on, for a list that adds up over the layers the last one adding to it, else the last layer that sets the key (`schedules.runs`: any of its fields); for each of the repository's `limits` the project config where its value holds, else the user config where its watch entries change it, else the project config where its `priority` does.
 - `featureDetails` gives each feature's `value`, `default`, `layer` and `model`, true for one that calls a model.
@@ -312,7 +312,8 @@ The config for the current folder, as the loader resolves it: the files it read,
 Compares each agent's CedarLoom setup (Claude Code, Codex, Antigravity, OpenCode) with CedarLoom's suggestions and prints one JSON document, `{"rows": [...]}`.
 
 - Each row has the `agent` (`claude-code`, `codex`, `antigravity`, `opencode`), the `key`, the `suggested` and the `actual` value, the `state` (`match`, `differs`, or `missing` where a value is not set or not read) and, unless it matches, the `fix`: a command, or the setting to change.
-- Each differing CedarLoom-owned row (`features.*`, `models.build`, `models.light`, `models.review`) also carries `set`: `{"scope": "user" | "local" | "project", "key": "<dotted key>", "value": <JSON value>}` matching its `cedarloom config set` command; matching rows, `verifier`, and vendor rows omit `set`.
+- A level a per-level map sets has its own row, `models.<role>.<risk>` (as `models.build.routine`), beside the suggested config's level; its `set` resets that level, or the whole role's map where that level is the only one its layer sets.
+- Each differing CedarLoom-owned row (`features.*`, `models.build`, `models.light`, `models.review`, `models.<role>.<risk>`) also carries `set`: `{"scope": "user" | "local" | "project", "key": "<dotted key>", "value": <JSON value>}` matching its `cedarloom config set` command; matching rows, `verifier`, and vendor rows omit `set`.
 - An agent without the plugin is one row, `installed`, `missing`, with the install command.
 - OpenCode counts as installed where `opencode` is on the PATH and the `plugins` list of `$XDG_CONFIG_HOME/opencode/opencode.json` (`~/.config` when the variable is unset or not absolute) names the plugin folder; `enabled` is false where a later entry of that list, such as `-cedarloom`, turns it off; OpenCode has no `models.*` or `verifier` rows.
 - An installed agent has `installed`, `version` (against the latest release, read from GitHub's REST API without a login), `source` (Claude Code and Codex: the marketplace, suggested `CedarLoom/cedarloom#stable`), `enabled`, `hooks` (Claude Code: not turned off by `disableAllHooks` in the user settings; Codex: each CedarLoom hook trusted in `/hooks` for the plugin folder as it is now, since Codex runs a plugin hook only while the folder's contents match the ones you trusted, with the plugin enabled and Codex's `hooks` and `plugins` features on; the plugin's own check, which Orca runs before a Codex worker starts), each `features.<name>`, `models.build`, `models.light`, `models.review` and `verifier`, as that agent runs them.
@@ -732,6 +733,18 @@ Runs a deterministic dry-run check of `<name>` against current repository contex
 ### `cedarloom triggers run <name> [--json]`
 
 Fires `<name>` immediately, recording a `run.started` journal entry under `triggers.json.lock` (`startTriggered`) without advancing the event cursor, while enforcing `enabled`, `supportedEvents` and `readyHold`. `--json` prints `{"name", "repo", "started", "runId", "template", "step", "cursor"}` (`step` is the configured entry step; `run.started` records `template`, `trigger` and `dedupKey`). Exits 1 if unknown, disabled, outside a git repository clone, unsupported, or held by `ready.before`.
+
+## Capability list
+
+`capabilities.json` lists what CedarLoom itself does. The npm package ships it, and the CedarLoom Directory reads it as `@cedarloom/cli/capabilities.json` at a pinned version and labels each of its items as one that complements CedarLoom, overlaps it or may conflict with it. A change reaches the Directory once it moves to the release that carries it.
+
+- `version`: rises when the shape of the file changes.
+- `capabilities`: one entry per capability, each with:
+  - `id`: a stable kebab-case name the Directory refers to.
+  - `text`: one plain sentence on what the capability does.
+  - `owner`: the plugin that owns it, or `@cedarloom/cli` for the `cedarloom` command.
+
+The list names no other product. `.github/scripts/capabilities.test.mjs` checks its shape in CI.
 
 ## Files the commands write and read
 

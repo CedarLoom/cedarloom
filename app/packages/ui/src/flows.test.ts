@@ -20,7 +20,7 @@ const LIST: FlowList = {
   templates: [
     {
       id: 'builtin/default',
-      name: 'Default delivery',
+      name: 'Default',
       layer: 'builtin',
       file: '/p/default.flow.json',
       planHash: HASH_1,
@@ -37,7 +37,7 @@ const SHOWN: FlowShowResult = {
   template: {
     schemaVersion: 1,
     id: 'builtin/default',
-    name: 'Default delivery',
+    name: 'Default',
     description: 'Build, review, gate and merge.',
     entry: 'build',
     steps: [
@@ -137,7 +137,7 @@ const renderFlows = (tab?: 'diagram' | 'definition' | 'selection', runs: RunList
 describe('flows view', () => {
   it('renders the template list (including invalid error), tabs, SVG nodes, and extension check badges', async () => {
     const html = await renderFlows();
-    expect(html).toContain('Default delivery');
+    expect(html).toContain('Default');
     expect(html).toContain('Quick check');
     expect(html).toContain('broken-flow');
     expect(html).toContain('entry step missing');

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "builtin/default",
-  "name": "Default delivery",
+  "name": "Default",
   "description": "Classify, spec, build, review, fix, gate and merge, as flow.gates, flow.followUps and flow.points set them per risk class; a task found done elsewhere ends without a pull request, and a routine change the behavior-free script passes skips its review.",
   "entry": "classify",
   "steps": [
