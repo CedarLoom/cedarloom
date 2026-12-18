@@ -681,19 +681,19 @@ test('cli: config compare names a user grade row as the fix of a default role, a
 });
 
 test('cli: config show and config compare name each level a per-level model map sets', () => {
-  const { home, cli } = setup(JSON.stringify({ models: { build: { routine: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] }, review: { routine: [{ command: 'my-review' }] } } }));
+  const { home, cli } = setup(JSON.stringify({ models: { build: { routine: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, review: { routine: [{ command: 'my-review' }] } } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
   const shown = cli.env({ PATH: bin })('config', 'show');
   assert.equal(shown.status, 0, shown.stderr);
   const lines = shown.stdout.split('\n');
-  assert.ok(lines.includes('build.routine: claude sonnet medium (user)'), shown.stdout);
+  assert.ok(lines.includes('build.routine: claude opus high (user)'), shown.stdout);
   assert.ok(lines.some((l) => l.startsWith('review.routine: ') && l.includes('my-review')), shown.stdout);
   assert.match(shown.stdout, /^set outside the defaults: .*\bmodels \(user\)/m);
   const compared = cli.env({ ...released(home, 'v9.9.0'), PATH: bin })('config', 'compare');
   assert.equal(compared.status, 0, compared.stderr);
   assert.deepEqual(JSON.parse(compared.stdout).rows.find((r) => r.agent === 'claude-code' && r.key === 'models.build.routine'), {
-    agent: 'claude-code', key: 'models.build.routine', suggested: 'opus high', actual: 'sonnet medium', state: 'differs',
+    agent: 'claude-code', key: 'models.build.routine', suggested: 'sonnet medium', actual: 'opus high', state: 'differs',
     fix: 'cedarloom config set models.build null', set: { scope: 'user', key: 'models.build', value: null },
   });
 });
