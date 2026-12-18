@@ -8,8 +8,11 @@ test('agent text images: outside-host embeds outside code become links or text, 
   const demoted = {
     'See ![chart](https://example.com/c.png?d=1).': 'See [chart](https://example.com/c.png?d=1).',
     '![a](//example.com/a.png) ![b](\\/\\/example.com/b.png) ![c](&#104;ttps://example.com/c)': '[a](//example.com/a.png) [b](\\/\\/example.com/b.png) [c](&#104;ttps://example.com/c)',
-    // A definition anywhere, in a quote too, counts for every reference.
+    // A definition anywhere, in a quote, across lines or with code in its label, makes every reference a link.
     '![x][r] ![r]\n\n> [r]: https://example.com/x.png': '[x][r] [r]\n\n> [r]: https://example.com/x.png',
+    '![x][r s]\n\n[r\ns]: https://example.com/l.png': '[x][r s]\n\n[r\ns]: https://example.com/l.png',
+    '![x][`r`]\n\n[`r`]: https://example.com/a.png': '[x][`r`]\n\n[`r`]: https://example.com/a.png',
+    '![logo](docs/logo.png) ![r][logo]\n\n[logo]: /docs/logo.png': '![logo](docs/logo.png) [r][logo]\n\n[logo]: /docs/logo.png',
     // An inline image this check cannot read is no reference, whatever the definitions say.
     '![a](https://example.com/(x))\n\n[a]: /ok.png': '[a](https://example.com/(x))\n\n[a]: /ok.png',
     '![a ![b](/u.png)](https://example.com/v)': '[a ![b](/u.png)](https://example.com/v)',
@@ -19,8 +22,12 @@ test('agent text images: outside-host embeds outside code become links or text, 
     'x <a title="`"><img src="https://example.com/y"></a> `': 'x <a title="`">&lt;img src="https://example.com/y"></a> `',
     '<div>\n`<img src="https://example.com/x">`\n</div>': '<div>\n`&lt;img src="https://example.com/x">`\n</div>',
     '<pre>\n\n```\n<img src="https://example.com/p">\n```\n</pre>': '<pre>\n\n```\n&lt;img src="https://example.com/p">\n```\n</pre>',
-    // An unclosed or indented fence, and a table cell, hold no code here.
+    // An unclosed or indented fence, a fence after an indented one, a fence after a line only Unicode spaces fill, a code span across
+    // lines and a table cell hold no code here.
     '- a\n  ```\n![x](https://example.com/l.png)': '- a\n  ```\n[x](https://example.com/l.png)',
+    '  ```\n```\n<img src="https://example.com/f.png">\n```': '  ```\n```\n&lt;img src="https://example.com/f.png">\n```',
+    '<div>\n\u00a0\n```\n<img src="https://example.com/n.png">\n```': '<div>\n\u00a0\n```\n&lt;img src="https://example.com/n.png">\n```',
+    'a `b\nc` ![x](https://example.com/s.png) `d`': 'a `b\nc` [x](https://example.com/s.png) `d`',
     '| `![x](https://example.com/t)|` |': '| `[x](https://example.com/t)|` |',
     '\\`![x](https://example.com/a)\\`': '\\`[x](https://example.com/a)\\`',
   };
@@ -29,7 +36,7 @@ test('agent text images: outside-host embeds outside code become links or text, 
   const kept = [
     '![shot](https://github.com/user-attachments/assets/0f1e2d3c)',
     '![shot](https://private-user-images.githubusercontent.com/1/2.png?jwt=a&b=c)',
-    '![logo](docs/logo.png) ![r][logo]\n\n[logo]: /docs/logo.png',
+    '![logo](docs/logo.png) and ![r][logo] with no definition',
     '<img src="https://github.com/user-attachments/assets/0f1e" width="300">',
     'Run `![x](https://example.com/a.png)` here.',
     'Intro.\n\n```md\n![x](https://example.com/a.png)\n<img src="https://example.com/b.png">\n```\nAfter.',

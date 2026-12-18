@@ -178,7 +178,7 @@ function shows(view: View, plan: Plan, a: Action, me: string, issueProvider: str
   const labels = view.labels.map((l) => l.name);
   switch (a.kind) {
     case 'comment': return posted(view, plan, a, me);
-    case 'edit': return (a.title === undefined || view.title === a.title) && (a.body === undefined || trimmed(view.body) === trimmed(a.body));
+    case 'edit': return (a.title === undefined || view.title === a.title) && (a.body === undefined || trimmed(view.body) === trimmed(ownImages(a.body).text));
     case 'labels': return (a.add ?? []).every((l) => labels.some((n) => same(n, l))) && !(a.remove ?? []).some((l) => labels.some((n) => same(n, l)));
     case 'defer': return labels.some((n) => same(n, deferredOf(plan.repo)));
     case 'milestone': return a.milestone === null || a.milestone === undefined ? view.milestone === null : view.milestone === a.milestone;

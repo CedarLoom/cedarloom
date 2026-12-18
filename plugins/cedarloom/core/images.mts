@@ -8,9 +8,10 @@ const RELATIVE = /^(?:\/(?![/\\])|[\w.~-])[^\s:&\\]*$/;
 const own = (url: string): boolean => ATTACHMENT.test(url) || RELATIVE.test(url);
 
 // Where the cut between code and the rest is unsure, the text counts as outside code: there an embed is changed too, which can cost a code
-// sample a character but never lets an image through. So code is only a closed fence at the margin outside an HTML block, and a code
-// span within one line of a paragraph that holds no `<` (raw HTML and autolinks win over a code span) and no `|` (a table splits its
-// cells before it reads code spans).
+// sample a character but never lets an image through. So code is only a closed fence at the margin outside an HTML block and before any
+// fence indented 1 to 3 spaces, and a code span within one line of a paragraph that holds no `<` (raw HTML and autolinks win over a code
+// span) and no unclosed backtick run (a span may run across lines), on a line with no `|` (a table splits its cells before it reads code
+// spans).
 type Piece = { code: boolean; text: string };
 // HTML blocks that run to an end marker, blank lines and fences included (CommonMark 4.6, kinds 1 to 5); any other line that starts with
 // `<` counts as an HTML block to the next blank line.
@@ -22,9 +23,13 @@ const HTML_BLOCKS: [RegExp, RegExp][] = [
   [/^ {0,3}<!\[CDATA\[/, /\]\]>/],
 ];
 const FENCE = /^(?:(`{3,})[^`]*|(~{3,}).*)$/;
+// A blank line as CommonMark reads one: JavaScript's trim() also drops form feeds and Unicode spaces.
+const BLANK = /^[ \t]*$/;
 
 function blocks(text: string): Piece[] {
   const lines = text.split('\n');
+  const indented = lines.findIndex((l) => /^ {1,3}(?:`{3}|~{3})/.test(l));
+  const last = indented < 0 ? lines.length : indented;
   const out: Piece[] = [];
   const add = (code: boolean, from: number, to: number) => {
     const part = lines.slice(from, to + 1).join('\n') + (to < lines.length - 1 ? '\n' : '');
@@ -38,7 +43,7 @@ function blocks(text: string): Piece[] {
     if (marked || /^ {0,3}</.test(line)) {
       let j = i;
       if (marked) while (j < lines.length - 1 && !marked[1].test(lines[j] ?? '')) j++;
-      else while (j < lines.length - 1 && (lines[j + 1] ?? '').trim() !== '') j++;
+      else while (j < lines.length - 1 && !BLANK.test(lines[j + 1] ?? '')) j++;
       add(false, i, j);
       i = j + 1;
       continue;
@@ -47,7 +52,8 @@ function blocks(text: string): Piece[] {
     const mark = fence ? fence[1] ?? fence[2] ?? '' : '';
     const close = new RegExp(`^ {0,3}${mark}${mark[0] === '`' ? '`' : '~'}*[ \\t]*$`);
     const end = fence ? lines.findIndex((l, k) => k > i && close.test(l)) : -1;
-    if (end > i) {
+    // From an indented fence on, which this cut does not pair, no fence counts as code.
+    if (end > i && end < last) {
       add(true, i, end);
       i = end + 1;
       continue;
@@ -58,18 +64,20 @@ function blocks(text: string): Piece[] {
   return out;
 }
 
-// The code spans of one prose piece, each within a line of a paragraph without `<` and a line without `|`.
+// The code spans of one prose piece, each within a line of a paragraph without `<` or an unclosed backtick run, on a line without `|`.
 function spans(text: string): Piece[] {
   const out: Piece[] = [];
-  const add = (code: boolean, part: string) => {
-    const last = out.at(-1);
+  const add = (code: boolean, part: string, to = out) => {
+    const last = to.at(-1);
     if (last && last.code === code) last.text += part;
-    else if (part) out.push({ code, text: part });
+    else if (part) to.push({ code, text: part });
   };
   for (const paragraph of text.split(/(\n[ \t]*\n)/)) {
     if (paragraph.includes('<')) { add(false, paragraph); continue; }
+    const found: Piece[] = [];
+    let unclosed = false;
     for (const line of paragraph.split(/(?<=\n)/)) {
-      if (line.includes('|')) { add(false, line); continue; }
+      if (line.includes('|')) { add(false, line, found); continue; }
       let i = 0;
       let plain = '';
       while (i < line.length) {
@@ -89,14 +97,16 @@ function spans(text: string): Piece[] {
           if (m === n) { closed = j + m; break; }
           j += m;
         }
-        if (closed < 0) { plain += line.slice(i, i + n); i += n; continue; }
-        add(false, plain);
+        if (closed < 0) { unclosed = true; plain += line.slice(i, i + n); i += n; continue; }
+        add(false, plain, found);
         plain = '';
-        add(true, line.slice(i, closed));
+        add(true, line.slice(i, closed), found);
         i = closed;
       }
-      add(false, plain);
+      add(false, plain, found);
     }
+    if (unclosed) add(false, paragraph);
+    else for (const piece of found) add(piece.code, piece.text);
   }
   return out;
 }
@@ -104,11 +114,8 @@ function spans(text: string): Piece[] {
 const pieces = (text: string): Piece[] => blocks(text).flatMap((p) => (p.code ? [p] : spans(p.text)));
 
 const destination = (s: string) => (s.startsWith('<') && s.endsWith('>') ? s.slice(1, -1) : s);
-const label = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
 // An image at its `![`: inline with a URL in one plain form, or a reference ([label][ref], [label][], [label]).
 const IMAGE = /!\[((?:[^[\]\\\n]|\\.)*)\](?:\(\s*(<[^<>\n]*>|[^\s()<>]+)(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)|\[((?:[^[\]\\\n]|\\.)*)\])?/y;
-// A reference definition anywhere, in a quote, a list or a footnote too, as GitHub reads every one of them for the whole text.
-const DEFINITION = /\[((?:[^[\]\\\n]|\\.)+)\]:[ \t]*\n?[ \t]*(<[^<>\n]*>|\S+)/g;
 // The tags a browser loads an image or media from, and their attributes that name one.
 const TAG = /^<(?:img|image|picture|video|audio)(?=[\s/>])/i;
 const SOURCE = /(?:^|[\s/"'])([\w-]*src(?:set)?|background|poster)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
@@ -123,16 +130,10 @@ const tagOwn = (tag: string): boolean => {
 // The text with each image embed from an outside host outside code made harmless: a markdown image becomes a link, an img, image,
 // picture, video or audio tag shows as text. found holds each one as written, for a check to report.
 export function ownImages(text: string): { text: string; found: string[] } {
-  const parts = pieces(text.replace(/\r\n?/g, '\n'));
-  const prose = parts.filter((p) => !p.code).map((p) => p.text).join('\n');
-  const defined = new Map<string, string>();
-  let outsideDefinition = false;
-  for (const m of prose.matchAll(DEFINITION)) {
-    const url = destination(m[2] ?? '');
-    if (!own(url)) outsideDefinition = true;
-    const key = label(m[1] ?? '');
-    if (!defined.has(key)) defined.set(key, url);
-  }
+  const normal = text.replace(/\r\n?/g, '\n');
+  const parts = pieces(normal);
+  // Every reference definition holds `]:`, in a quote, a list item, across lines or in code alike; without one no reference resolves.
+  const defines = normal.includes(']:');
   const found: string[] = [];
   const fix = (s: string) => {
     let out = '';
@@ -147,10 +148,8 @@ export function ownImages(text: string): { text: string; found: string[] } {
         // A reference GitHub may resolve: a `(` after it starts an inline image this pattern cannot read.
         const inline = m?.[2] !== undefined;
         const unread = !m || (!inline && s[end] === '(');
-        const reference = m && !inline && !unread ? defined.get(label(m[3] || m[1] || '')) : undefined;
-        // A reference is kept only where no definition names an outside host: labels fold by Unicode case rules this check does not copy.
-        const keep = m && !unread && (inline ? own(destination(m[2] ?? '')) : reference === undefined ? !outsideDefinition : own(reference) && !outsideDefinition);
-        // A reference with no definition at all shows as text.
+        // A reference is kept only in a text with no definition, where it shows as text: labels match by rules this check does not copy.
+        const keep = m && !unread && (inline ? own(destination(m[2] ?? '')) : !defines);
         if (m && keep) { out += m[0]; i = end; continue; }
         found.push(m && !unread ? m[0] : (s.slice(i, i + 60).split('\n')[0] ?? ''));
         i++;
