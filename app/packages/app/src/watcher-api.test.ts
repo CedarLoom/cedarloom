@@ -2012,6 +2012,36 @@ describe('the extension routes', () => {
   });
 });
 
+describe('extension runs', () => {
+  it('start a long-running action only as a run, and answer a run they do not know with its refusal', async () => {
+    const actions = [
+      { name: 'login', description: 'Sign in.', view: 'accounts', timeout: 600, reply: { type: 'string' } },
+      { name: 'switch-next', description: 'Switch to the next account.', view: 'accounts' },
+    ];
+    const listed = [{ id: 'cswap', version: '1.0.0', approved: true, views: [], actions, settings: [] }];
+    const { send } = await served({ 'cedarloom ext list --json': JSON.stringify(listed) });
+    expect(await send('POST', '/api/extensions/cswap/actions/login', { confirm: true })).toEqual([
+      409,
+      { code: 'extension.action-long', params: { id: 'cswap', action: 'login' } },
+    ]);
+    expect(await send('POST', '/api/extensions/cswap/actions/switch-next/runs', { confirm: true })).toEqual([
+      409,
+      { code: 'extension.action-short', params: { id: 'cswap', action: 'switch-next' } },
+    ]);
+    // The machine of this test has no cedarloom to spawn.
+    expect(await send('POST', '/api/extensions/cswap/actions/login/runs', { confirm: true })).toEqual([
+      503,
+      { code: 'command.missing', params: { command: 'cedarloom' } },
+    ]);
+    const run = '6b1f5c2e-8f1d-4c56-9a4e-0d6f2b7c9e10';
+    const unknown = [404, { code: 'extension.run-unknown', params: { run } }];
+    expect(await send('GET', `/api/extension-runs/${run}`)).toEqual(unknown);
+    expect(await send('POST', `/api/extension-runs/${run}/reply`, { value: '1234' })).toEqual(unknown);
+    expect(await send('POST', `/api/extension-runs/${run}/stop`, {})).toEqual(unknown);
+    expect((await send('GET', '/api/extension-runs/..%2Fetc'))[0]).toBe(400);
+  });
+});
+
 describe('extension action asks first', () => {
   it('runs an action only with the confirmation in its body, and only one the extension declares', async () => {
     const actions = [{ name: 'switch-next', description: 'Switch to the next account.', view: 'accounts' }];

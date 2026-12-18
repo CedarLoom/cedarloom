@@ -46,7 +46,7 @@ const driven = () => {
       seen.args = args;
       return child;
     },
-    say: (line: object) => void stdout.write(`${JSON.stringify(line)}\n`),
+    say: (line: object | string) => void stdout.write(`${typeof line === 'string' ? line : JSON.stringify(line)}\n`),
     end,
   };
 };
@@ -70,6 +70,9 @@ describe('extension runs', () => {
     });
 
     fake.say({ progress: 'open https://example.test/device' });
+    // A line that is no JSON, or of another shape, is left out.
+    fake.say('npm warn: something');
+    fake.say({ note: 'other' });
     fake.say({ ask: 'Enter the code' });
     fake.say({ progress: 'waiting for the code' });
     await settle();
