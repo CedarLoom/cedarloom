@@ -339,16 +339,18 @@ test('config: a project key a newer plugin version brings, at any depth, is igno
   ]) assert.throws(() => resolveConfig(setup({ project })), message);
 });
 
-test('config: issueMap maps tracker keys to repositories in the user and local config, the last layer that sets it whole; a project config or a bad map is refused', () => {
+test('config: issueMap names each outside tracker\'s issue provider and repository in the user and local config, the last layer that sets it whole; a project config or a bad map is refused', () => {
   assert.deepEqual(resolveConfig(setup({})).issueMap, {});
-  const at = setup({ user: { providers: { issueMap: { ENG: 'acme/widget', 'group/issues': 'acme/api' } }, repos: { 'acme/widget': { providers: { issueMap: { PROJ: 'acme/widget' } } } } } });
-  assert.deepEqual(resolveConfig(at).issueMap, { ENG: 'acme/widget', 'group/issues': 'acme/api' });
-  assert.deepEqual(resolveConfig({ ...at, repo: 'acme/widget' }).issueMap, { PROJ: 'acme/widget' });
+  const eng = { issues: 'linear', repo: 'acme/widget' };
+  const at = setup({ user: { providers: { issueMap: { ENG: eng, 'group/issues': { issues: 'gitlab', repo: 'acme/api' } } }, repos: { 'acme/widget': { providers: { issueMap: { PROJ: { issues: 'jira', repo: 'acme/widget' } } } } } } });
+  assert.deepEqual(resolveConfig(at).issueMap, { ENG: eng, 'group/issues': { issues: 'gitlab', repo: 'acme/api' } });
+  assert.deepEqual(resolveConfig({ ...at, repo: 'acme/widget' }).issueMap, { PROJ: { issues: 'jira', repo: 'acme/widget' } });
   // An empty map sets nothing, so the user's holds, and its source says so.
-  const empty = resolveConfig({ ...setup({ user: { providers: { issueMap: { ENG: 'acme/widget' } }, repos: { 'acme/api': { providers: { issueMap: {} } } } } }), repo: 'acme/api' });
-  assert.deepEqual([empty.issueMap, empty.sources['providers.issueMap']], [{ ENG: 'acme/widget' }, 'user']);
-  assert.throws(() => resolveConfig(setup({ project: { providers: { issueMap: { ENG: 'acme/widget' } } } })), /cedarloom\.json: providers:/);
-  for (const issueMap of [['ENG'], { ENG: 'widget' }, { ENG: 'acme/widget', OPS: 'Acme/Widget' }, { 'bad key': 'acme/widget' }, { ENG: 7 }]) {
+  const empty = resolveConfig({ ...setup({ user: { providers: { issueMap: { ENG: eng } }, repos: { 'acme/api': { providers: { issueMap: {} } } } } }), repo: 'acme/api' });
+  assert.deepEqual([empty.issueMap, empty.sources['providers.issueMap']], [{ ENG: eng }, 'user']);
+  assert.throws(() => resolveConfig(setup({ project: { providers: { issueMap: { ENG: eng } } } })), /cedarloom\.json: providers:/);
+  for (const issueMap of [['ENG'], { ENG: 'acme/widget' }, { ENG: { issues: 'linear', repo: 'widget' } }, { ENG: { issues: 'bitbucket', repo: 'acme/widget' } }, { ENG: { repo: 'acme/widget' } },
+    { ENG: { issues: 'linear', repo: 'acme/widget', team: 'x' } }, { ENG: eng, OPS: { issues: 'jira', repo: 'Acme/Widget' } }, { 'bad key': eng }, { ENG: 7 }]) {
     assert.throws(() => resolveConfig(setup({ user: { providers: { issueMap } } })), /providers\.issueMap: must map tracker keys/, JSON.stringify(issueMap));
   }
 });
