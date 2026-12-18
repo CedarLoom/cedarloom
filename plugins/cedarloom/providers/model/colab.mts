@@ -142,11 +142,12 @@ export async function up(model: string = DEFAULT_MODEL, env: NodeJS.ProcessEnv =
       }
     }
     // vLLM starts from the kernel, detached, so no ssh connection stays open for it; the code reads the key on the VM, never holds it.
-    // shortcut: the tool-call and reasoning parsers fit the Qwen3 family alone; name them per model once another model serves here.
+    // shortcut: the parsers fit the Qwen3 family alone; name them per model once another family serves here. A Qwen3-Coder model never
+    // thinks, and the qwen3 reasoning parser would take its whole answer, tool calls included, for thinking.
     t.colabCall(['exec', '-s', SESSION], 2 * MINUTE, [
       'import os, subprocess',
       `env = dict(os.environ, VLLM_API_KEY=open('${VM_KEY}').read().strip())`,
-      `subprocess.Popen(['vllm', 'serve', '${model}', '--host', '127.0.0.1', '--port', '8000', '--max-model-len', '${context}', '--enable-auto-tool-choice', '--tool-call-parser', 'qwen3_coder', '--reasoning-parser', 'qwen3'], cwd='/content', env=env, stdin=subprocess.DEVNULL, stdout=open('${VM_LOG}', 'w'), stderr=subprocess.STDOUT, start_new_session=True)`,
+      `subprocess.Popen(['vllm', 'serve', '${model}', '--host', '127.0.0.1', '--port', '8000', '--max-model-len', '${context}', '--enable-auto-tool-choice', '--tool-call-parser', 'qwen3_coder'${/coder/i.test(model) ? '' : ", '--reasoning-parser', 'qwen3'"}], cwd='/content', env=env, stdin=subprocess.DEVNULL, stdout=open('${VM_LOG}', 'w'), stderr=subprocess.STDOUT, start_new_session=True)`,
       '',
     ].join('\n'));
     const log = openSync(p.tunnelLog, 'a', 0o600);
