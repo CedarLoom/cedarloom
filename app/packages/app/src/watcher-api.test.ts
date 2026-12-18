@@ -66,19 +66,9 @@ const served = async (
     folders.push(folder);
     return exec;
   };
-  const machine = {
-    exec,
-    execIn,
-    execBytes: bytesOf(exec),
-    ...FILES,
-    read,
-    config,
-    now: () => time,
-    version: '0.9.0',
-    restart,
-  };
+  const machine = { exec, execIn, execBytes: bytesOf(exec), ...FILES, read, config, now: () => time, version: '0.9.0' };
   const logged: string[] = [];
-  const { app, headers } = await withSession(machine, (text) => void logged.push(text));
+  const { app, headers } = await withSession({ ...machine, restart }, (text) => void logged.push(text));
   const send = async (method: 'GET' | 'POST', url: string, payload?: object) => {
     const reply = await app.inject({ method, url, headers, ...(payload === undefined ? {} : { payload }) });
     return [reply.statusCode, reply.json()];
@@ -326,7 +316,9 @@ describe('CLI compatibility routes', () => {
     expect(await send('POST', '/api/cli/update')).toEqual([200, { output: 'updated cedarloom\n', restart: null }]);
     expect(ran).toContain('cedarloom update');
   });
+});
 
+describe('CLI update and the app restart', () => {
   it('an update that leaves the command at another version answers the restart, then hands over once the answer is sent', async () => {
     const asked: string[] = [];
     let handedOver = false;

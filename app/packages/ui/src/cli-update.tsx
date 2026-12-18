@@ -30,15 +30,12 @@ const answersAt = async (client: Api, version: string): Promise<boolean> => {
 };
 
 // Waits for the restarted app, then reloads the page from it, which keeps the session; false when it never answered.
-const reconnected = async (client: Api, version: string): Promise<boolean> => {
-  for (let tries = 0; tries < RECONNECT_TRIES; tries += 1) {
-    await new Promise((done) => setTimeout(done, RECONNECT_MS));
-    if (await answersAt(client, version)) {
-      window.location.reload();
-      return true;
-    }
-  }
-  return false;
+const reconnected = async (client: Api, version: string, tries = RECONNECT_TRIES): Promise<boolean> => {
+  if (tries === 0) return false;
+  await new Promise((done) => setTimeout(done, RECONNECT_MS));
+  if (!(await answersAt(client, version))) return reconnected(client, version, tries - 1);
+  window.location.reload();
+  return true;
 };
 
 /** What follows the update when it left the app at another version: the restart under way, or the step to restart by hand. */
@@ -55,6 +52,23 @@ const RestartNote = ({ restart }: { restart: AppRestart }): ReactNode =>
       {text('ui.cli.restart-manual', { version: restart.version, from: restart.from, step: restart.step })}
     </Text>
   );
+
+/** The update's output, then the restart that follows it, or why it failed. */
+const UpdateResult = ({ state }: { state: Exclude<UpdateState, string> }): ReactNode => (
+  <>
+    {'output' in state && state.output.trim() !== '' && (
+      <Code block style={{ whiteSpace: 'pre-wrap' }}>
+        {state.output}
+      </Code>
+    )}
+    {'restart' in state && <RestartNote restart={state.restart} />}
+    {'failed' in state && (
+      <Text size="sm" c="red">
+        {state.failed}
+      </Text>
+    )}
+  </>
+);
 
 /** Button that runs `cedarloom update` through the app server, shows its output or refusal, and refreshes views on success;
  *  when the app restarts at the updated version, it waits for it and reloads the page. */
@@ -95,17 +109,7 @@ const CliUpdateButton = ({ client }: { client: Api }): ReactNode => {
       >
         {text('ui.cli.update')}
       </Button>
-      {typeof state === 'object' && 'output' in state && state.output.trim() !== '' && (
-        <Code block style={{ whiteSpace: 'pre-wrap' }}>
-          {state.output}
-        </Code>
-      )}
-      {typeof state === 'object' && 'restart' in state && <RestartNote restart={state.restart} />}
-      {typeof state === 'object' && 'failed' in state && (
-        <Text size="sm" c="red">
-          {state.failed}
-        </Text>
-      )}
+      {typeof state === 'object' && <UpdateResult state={state} />}
     </Stack>
   );
 };

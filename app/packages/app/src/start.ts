@@ -279,6 +279,34 @@ const announce = async (
   if (mismatch !== null && !server.json) io.stderr(text(io.env, mismatch.code, mismatch.params));
 };
 
+/** The restart of the running app at another version: the Machine's restart, and the server it closes once it listens. The
+ *  port is free once the server closes; the app that follows takes it and the grant, and this process ends with it. */
+const restarter = (io: AppIo, session: Session, removePage: () => void) => {
+  const server = { port: 0, close: async (): Promise<void> => undefined };
+  let stopNext: (() => void) | undefined;
+  const handOver = async (plan: Extract<RestartPlan, { kind: 'restart' }>, grant: Grant): Promise<void> => {
+    removePage();
+    await closed(io, server.close());
+    stopNext = io.respawn(plan.command, plan.args, JSON.stringify(grant));
+  };
+  const restart: Machine['restart'] = (version) => {
+    const plan = restartPlan(io.startedAs(), version, server.port);
+    const { grant } = session;
+    if (plan === null || grant === null) return null;
+    if (plan.kind === 'manual') return { answer: { kind: 'manual', version, from: plan.from, step: plan.step } };
+    return { answer: { kind: 'restarting', version, step: plan.step }, handOver: () => void handOver(plan, grant) };
+  };
+  return {
+    restart,
+    listening: (port: number, close: () => Promise<void>): void => {
+      server.port = port;
+      server.close = close;
+    },
+    /** How to stop the app that followed, once one did. */
+    next: () => stopNext,
+  };
+};
+
 /** Starts the server on 127.0.0.1, wherever it starts, and prints its URL with the one-time token in the fragment. */
 export const start = async (io: AppIo): Promise<Started> => {
   const json = io.argv.includes('--json');
@@ -302,23 +330,9 @@ export const start = async (io: AppIo): Promise<Started> => {
   if (options.resume && kept === null)
     return stop({ code: 'cli.bad-value', params: { flag: '--resume', value: 'stdin' } }, 2);
   const session = new Session(io, removePage, kept);
-  let port = 0;
-  let stopNext: (() => void) | undefined;
-  // The port is free once the server closes; the app that follows takes it and the grant, and this process ends with it.
-  const handOver = async (plan: Extract<RestartPlan, { kind: 'restart' }>, grant: Grant): Promise<void> => {
-    removePage();
-    await closed(io, app.close());
-    stopNext = io.respawn(plan.command, plan.args, JSON.stringify(grant));
-  };
-  const restart: Machine['restart'] = (version) => {
-    const plan = restartPlan(io.startedAs(), version, port);
-    const { grant } = session;
-    if (plan === null || grant === null) return null;
-    if (plan.kind === 'manual') return { answer: { kind: 'manual', version, from: plan.from, step: plan.step } };
-    return { answer: { kind: 'restarting', version, step: plan.step }, handOver: () => void handOver(plan, grant) };
-  };
+  const restarts = restarter(io, session, removePage);
   const project = { storeDir: io.storeDir, clock: io.clock, node: io.node, required: io.required };
-  const machine = machineOf(io, restart);
+  const machine = machineOf(io, restarts.restart);
   const app = await buildServer({ session, log: io.stderr, project, machine, ui: io.uiDir });
   try {
     await app.listen({ host: '127.0.0.1', port: options.port });
@@ -328,13 +342,15 @@ export const start = async (io: AppIo): Promise<Started> => {
     if (refusal === undefined) throw error;
     return stop(refusal, 3);
   }
-  port = portOf(app.server);
+  const port = portOf(app.server);
+  restarts.listening(port, () => app.close());
   // A restarted app's session is the one the browser holds already: its URL carries no token.
   const url = options.resume ? `http://127.0.0.1:${port}/` : `http://127.0.0.1:${port}/#t=${session.token}`;
   await announce(io, machine.exec, { port, url, json, close: () => app.close() });
   if (options.open) redirect = openPage(io, url, json);
   return {
     close: () => {
+      const stopNext = restarts.next();
       if (stopNext === undefined) {
         removePage();
         return closed(io, app.close());

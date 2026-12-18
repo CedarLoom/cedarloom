@@ -8,6 +8,7 @@ import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 import { printable } from '@cedarloom/core';
 import { cedarloomState, execBytesIn, execIn, readConfigFile, stateDir, storeDir } from '@cedarloom/use-cases';
+import { z } from 'zod';
 import { opener } from './opener.ts';
 import type { StartedAs } from './restart.ts';
 import { type AppIo, crashed, type Started, start } from './start.ts';
@@ -33,13 +34,13 @@ const binPath = (): string => {
   }
 };
 
+const Manifest = z.object({ version: z.string() });
+
 // The version of the package the bin lies in now, which an update may have replaced; null when unreadable.
 const installedVersion = (bin: string): string | null => {
   try {
-    const { version } = JSON.parse(readFileSync(join(dirname(bin), '..', 'package.json'), 'utf8')) as {
-      version?: unknown;
-    };
-    return typeof version === 'string' ? version : null;
+    const manifest = Manifest.safeParse(JSON.parse(readFileSync(join(dirname(bin), '..', 'package.json'), 'utf8')));
+    return manifest.success ? manifest.data.version : null;
   } catch {
     return null;
   }
@@ -79,6 +80,19 @@ export const closeOnSignal = (started: Exclude<Started, { exitCode: number }>, h
 const exit = (exitCode: number): void => {
   process.exitCode = exitCode;
   process.stdout.write('', () => process.stderr.write('', () => process.exit()));
+};
+
+// The app that follows a restart, not detached and on this terminal, so Ctrl+C reaches it; the kept session goes through a
+// pipe, never argv or env. This process ends with it.
+const respawn: AppIo['respawn'] = (command, args, input) => {
+  const child = spawn(command, args, { stdio: ['pipe', 'inherit', 'inherit'] });
+  child.on('error', (error) => {
+    process.stderr.write(`${printable(error.message)}\n`);
+    exit(1);
+  });
+  child.on('exit', (code) => exit(code ?? 1));
+  child.stdin.end(input);
+  return () => child.kill('SIGTERM');
 };
 
 /** The bin's entry: serves until SIGINT or SIGTERM, then closes the server and exits with the close's code; the manifest is the package's own. */
@@ -121,17 +135,7 @@ export const run = (manifest: { version: string; engines: { node: string } }): v
     stderr: (line) => process.stderr.write(line),
     input: () => text(process.stdin),
     startedAs,
-    // Not detached and on this terminal, so Ctrl+C reaches it; the kept session goes through a pipe, never argv or env.
-    respawn: (command, args, input) => {
-      const child = spawn(command, args, { stdio: ['pipe', 'inherit', 'inherit'] });
-      child.on('error', (error) => {
-        process.stderr.write(`${printable(error.message)}\n`);
-        exit(1);
-      });
-      child.on('exit', (code) => exit(code ?? 1));
-      child.stdin.end(input);
-      return () => child.kill('SIGTERM');
-    },
+    respawn,
   };
   start(io).then(
     (started) => {

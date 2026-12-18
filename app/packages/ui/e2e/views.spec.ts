@@ -4401,7 +4401,10 @@ test('cli restart: an update to another version restarts the app, keeps the bann
       ],
       'POST /api/cli/update': () => [
         200,
-        { output: 'updated to 0.13.0\n', restart: { kind: 'restarting', version: '0.13.0', step: 'npx @cedarloom/app@0.13.0' } },
+        {
+          output: 'updated to 0.13.0\n',
+          restart: { kind: 'restarting', version: '0.13.0', step: 'npx @cedarloom/app@0.13.0' },
+        },
       ],
       'GET /api/tasks': () => [200, { tasks: [] }],
     },
@@ -4409,7 +4412,9 @@ test('cli restart: an update to another version restarts the app, keeps the bann
   );
   const banner = page.getByRole('alert').first();
   await banner.getByRole('button', { name: 'Update CedarLoom' }).click();
-  await expect(banner.getByRole('status')).toHaveText('Restarting CedarLoom at 0.13.0. This page reconnects by itself.');
+  await expect(banner.getByRole('status')).toHaveText(
+    'Restarting CedarLoom at 0.13.0. This page reconnects by itself.',
+  );
   await inBothSchemes(page, 'cli-restarting');
   const before = loads;
   restarted = true;
@@ -4426,7 +4431,12 @@ test('cli restart: an app that cannot restart itself says where it runs from and
         200,
         {
           output: 'updated to 0.13.0\n',
-          restart: { kind: 'manual', version: '0.13.0', from: '/opt/app/bin/cedarloom-app.js', step: 'npx @cedarloom/app@0.13.0' },
+          restart: {
+            kind: 'manual',
+            version: '0.13.0',
+            from: '/opt/app/bin/cedarloom-app.js',
+            step: 'npx @cedarloom/app@0.13.0',
+          },
         },
       ],
       'GET /api/tasks': () => [200, { tasks: [] }],

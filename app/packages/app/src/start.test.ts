@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { writeRedirect } from './redirect.ts';
 import { type AppIo, closed, crashed, openPage, type Started, start } from './start.ts';
 
@@ -140,9 +141,9 @@ describe('start', () => {
   });
 });
 
-describe('start, restarting at another version', () => {
-  const KEPT = { cookie: 'c'.repeat(43), csrf: 'x'.repeat(43) };
+const KEPT = { cookie: 'c'.repeat(43), csrf: 'x'.repeat(43) };
 
+describe('start, resuming the session of the app before', () => {
   it('--resume keeps the session it reads from stdin, so the old cookie and CSRF value work and the URL has no token', async () => {
     const { io, out } = appIo(['--port', '0', '--no-open', '--resume', '--json']);
     io.input = async () => JSON.stringify(KEPT);
@@ -161,13 +162,18 @@ describe('start, restarting at another version', () => {
     expect(token.status).toBe(401);
   });
 
-  it.each(['', '{"cookie":"short","csrf":"short"}', 'not json'])('--resume refuses stdin %j with exit 2', async (input) => {
-    const { io, errors } = appIo(['--resume']);
-    io.input = async () => input;
-    expect(await start(io)).toEqual({ exitCode: 2 });
-    expect(errors.join('')).toContain('--resume');
-  });
+  it.each(['', '{"cookie":"short","csrf":"short"}', 'not json'])(
+    '--resume refuses stdin %j with exit 2',
+    async (input) => {
+      const { io, errors } = appIo(['--resume']);
+      io.input = async () => input;
+      expect(await start(io)).toEqual({ exitCode: 2 });
+      expect(errors.join('')).toContain('--resume');
+    },
+  );
+});
 
+describe('start, handing over to the app that follows', () => {
   it('after an update to another version, answers the restart, closes its server and hands the session to the app that follows', async () => {
     const { io, out } = appIo(['--no-open', '--json']);
     io.exec = () => async (command, args) => {
@@ -195,7 +201,7 @@ describe('start, restarting at another version', () => {
       body: '{"token":"secret-0"}',
     });
     const cookie = String(exchanged.headers.get('set-cookie')).split(';')[0] ?? '';
-    const { csrf } = (await exchanged.json()) as { csrf: string };
+    const { csrf } = z.object({ csrf: z.string() }).parse(await exchanged.json());
     const updated = await fetch(`${base}/api/cli/update`, {
       method: 'POST',
       headers: { cookie, 'x-cedarloom-csrf': csrf },
@@ -206,7 +212,11 @@ describe('start, restarting at another version', () => {
     ]);
     await handedOver.promise;
     expect(respawned).toEqual([
-      ['node', [bin, '--port', String(port), '--no-open', '--resume', '--json'], { cookie: cookie.split('=')[1], csrf }],
+      [
+        'node',
+        [bin, '--port', String(port), '--no-open', '--resume', '--json'],
+        { cookie: cookie.split('=')[1], csrf },
+      ],
     ]);
     await expect(fetch(`${base}/api/session`)).rejects.toThrow();
   });
