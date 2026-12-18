@@ -149,7 +149,7 @@ const ExtensionChart = ({ name, data: { labels, series } }: { name: string; data
 };
 
 /** A view's data drawn by its kind with the app's own components, with row actions on a table's rows where it has any. */
-export const Drawing = ({ name, drawn, actions }: { name: string; drawn: Drawn; actions: RowActions }): ReactNode => {
+const Drawing = ({ name, drawn, actions }: { name: string; drawn: Drawn; actions: RowActions }): ReactNode => {
   if (drawn.kind === 'table') return <ExtensionTable data={drawn.data} actions={actions} />;
   if (drawn.kind === 'list') return <ExtensionList data={drawn.data} />;
   if (drawn.kind === 'stat')
@@ -165,52 +165,69 @@ export const Drawing = ({ name, drawn, actions }: { name: string; drawn: Drawn; 
   return <ExtensionChart name={name} data={drawn.data} />;
 };
 
-/**
- * The view `view` of the extension `id`: the data its command printed, drawn by the view's kind, and the actions it declares
- * for the view, a row action on each row of a table. The app runs no code of the extension; a refusal of its data shows alone.
- */
-export const ExtensionView = ({ client, id, view }: { client: Api; id: string; view: string }): ReactNode => {
+/** A view's drawing with the actions that target it: its row actions on each row of a table, the others below it. */
+export const ViewWithActions = ({
+  client,
+  id,
+  view,
+  drawn,
+}: {
+  client: Api;
+  id: string;
+  view: string;
+  drawn: Drawn;
+}) => {
   const listed = dataOf(useAnswer(['extensions'], () => client.GET('/api/extensions')).answered);
   const declared = listed?.find((one) => one.id === id)?.actions.filter((action) => action.view === view) ?? [];
   const actions = declared.filter((action) => action.row === undefined);
   const onRows = declared.filter((action) => action.row !== undefined);
   return (
-    <Load
-      queryKey={['extensions', id, view]}
-      request={() => client.GET('/api/extensions/{id}/views/{view}', { params: { path: { id, view } } })}
-    >
-      {(drawn) => (
-        <Stack gap="md">
-          <Text c="dimmed">{text('ui.extension.from', { id })}</Text>
-          <Drawing
-            name={view}
-            drawn={drawn}
-            actions={
-              onRows.length > 0 && drawn.kind === 'table'
-                ? {
-                    draw: (row) => (
-                      <ExtensionRowActions
-                        client={client}
-                        id={id}
-                        refresh={['extensions', id, view]}
-                        actions={onRows}
-                        columns={drawn.data.columns}
-                        row={row}
-                      />
+    <>
+      <Drawing
+        name={view}
+        drawn={drawn}
+        actions={
+          onRows.length > 0 && drawn.kind === 'table'
+            ? {
+                draw: (row) => (
+                  <ExtensionRowActions
+                    client={client}
+                    id={id}
+                    refresh={['extensions', id, view]}
+                    actions={onRows}
+                    columns={drawn.data.columns}
+                    row={row}
+                  />
+                ),
+                key: (row) =>
+                  JSON.stringify(
+                    [...new Set(onRows.map((action) => action.row))].map(
+                      (column) => row[drawn.data.columns.indexOf(column ?? '')] ?? null,
                     ),
-                    key: (row) =>
-                      JSON.stringify(
-                        [...new Set(onRows.map((action) => action.row))].map(
-                          (column) => row[drawn.data.columns.indexOf(column ?? '')] ?? null,
-                        ),
-                      ),
-                  }
-                : null
-            }
-          />
-          <ExtensionActions client={client} id={id} refresh={['extensions', id, view]} actions={actions} />
-        </Stack>
-      )}
-    </Load>
+                  ),
+              }
+            : null
+        }
+      />
+      <ExtensionActions client={client} id={id} refresh={['extensions', id, view]} actions={actions} />
+    </>
   );
 };
+
+/**
+ * The view `view` of the extension `id`: the data its command printed, drawn by the view's kind, and the actions it declares
+ * for the view, a row action on each row of a table. The app runs no code of the extension; a refusal of its data shows alone.
+ */
+export const ExtensionView = ({ client, id, view }: { client: Api; id: string; view: string }): ReactNode => (
+  <Load
+    queryKey={['extensions', id, view]}
+    request={() => client.GET('/api/extensions/{id}/views/{view}', { params: { path: { id, view } } })}
+  >
+    {(drawn) => (
+      <Stack gap="md">
+        <Text c="dimmed">{text('ui.extension.from', { id })}</Text>
+        <ViewWithActions client={client} id={id} view={view} drawn={drawn} />
+      </Stack>
+    )}
+  </Load>
+);
