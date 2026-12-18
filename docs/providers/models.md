@@ -48,11 +48,11 @@ A pick tries the routes in this order and takes the first that is configured, se
 
 ```json
 {
-  "providers": {
+  "provider": {
     "openai-compatible": {
       "name": "Own endpoint",
-      "package": "@opencode/ai/providers/openai-compatible",
-      "settings": { "baseURL": "{env:OPENAI_COMPATIBLE_BASE_URL}", "apiKey": "{env:OPENAI_COMPATIBLE_API_KEY}" },
+      "npm": "@ai-sdk/openai-compatible",
+      "options": { "baseURL": "{env:OPENAI_COMPATIBLE_BASE_URL}", "apiKey": "{env:OPENAI_COMPATIBLE_API_KEY}" },
       "models": {
         "openai/gpt-oss-120b": {},
         "openai/gpt-oss-20b": {}

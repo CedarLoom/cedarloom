@@ -331,7 +331,7 @@ Sets a key of the config file of the scope: `user` (the default) the user config
 
 Verifies the installed CedarLoom plugin in the plugin agent (`pluginAgent`) and prints its resolved capabilities for the current folder as JSON, with zero network or model calls.
 
-- Prints `{"active": true, "version", "features", "providers", "skills", "contract"}`: `version` is the installed plugin version, `contract` the version of the [JSON contract](#json-contract), `features` holds each resolved feature switch, `providers` holds the resolved `repository` and `issues` providers, and `skills` lists the plugin's active skills (`away` stays out while `features.away` is off).
+- Prints `{"active": true, "version", "features", "providers", "skills", "githubHost", "contract"}`: `version` is the installed plugin version, `contract` the version of the [JSON contract](#json-contract), `features` holds each resolved feature switch, `providers` holds the resolved `repository` and `issues` providers, `skills` lists the plugin's active skills (`away` stays out while `features.away` is off), and `githubHost` is the GitHub host CedarLoom's GitHub links lead to: the `GH_HOST` of the environment the command runs in, in lower case and with a subdomain of `github.com` as `github.com`, else `github.com`.
 - Exits 0 when a matching plugin is installed and readable and the config resolves; exits non-zero otherwise.
 
 ### `cedarloom doctor [--json]`
@@ -396,7 +396,7 @@ Prints each agent's accounts as its accounts provider of the user config (`accou
 - It runs each agent's usage reader, as the watcher's capacity check does, so it waits up to that read's limit of 20 seconds.
 - The id is the provider's opaque account id (`1`, `2` for cswap; `signed-in`; an account key for Codex; `api-keys` for OpenCode), never an email address: an id that holds one prints as `#` and the account's place in the reading.
 - The lines are the account's own where its provider gives them (cswap), else the user config's `usage.lines` or the default; `from` names which.
-- `--json` prints one JSON document, `{"agents": [{"agent", "provider", "state": "read" | "unknown", "why", "accounts": [{"id", "active", "disabled", "status", "readAt", "fiveHour", "sevenDay", "models", "lines": {"fiveHour", "weekly", "from"}}]}]}`. A window is `{"pct", "resetsAt"}` or `null` where the reading has none; `models` holds each model's own `fiveHour` and `sevenDay` windows by its name (Antigravity's model groups); `readAt` is `null` where the reader gives no age; `why` is there only on an unknown reading, whose `accounts` is empty.
+- `--json` prints one JSON document, `{"agents": [{"agent", "provider", "vendor", "state": "read" | "unknown", "why", "accounts": [{"id", "active", "disabled", "status", "readAt", "fiveHour", "sevenDay", "models", "lines": {"fiveHour", "weekly", "from"}}]}]}`. A window is `{"pct", "resetsAt"}` or `null` where the reading has none; `models` holds each model's own `fiveHour` and `sevenDay` windows by its name (Antigravity's model groups); `vendor` is the company the agent's accounts sign in with (`anthropic`, `openai`, `google`), `null` for OpenCode; `readAt` is `null` where the reader gives no age; `why` is there only on an unknown reading, whose `accounts` is empty.
 
 ### `cedarloom usage [--json]`
 
@@ -598,7 +598,8 @@ Runs a command or action declared in the approved extension's `cedarloom-extensi
 - Refuses unapproved extensions, mismatched `approvedCommit`, modified or untracked store folders, tampered manifests, or symlinked executables before running any code.
 - Passes only an allowlist of environment variables (`PATH`, `HOME`, `USER`, `LOGNAME`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TZ`, plus `GIT_TERMINAL_PROMPT=0`); no GitHub, agent or provider tokens are forwarded.
 - Passes the extension's validated settings from `$XDG_STATE_HOME/cedarloom/extensions/settings.json` (or `{}` when unset) as JSON on stdin.
-- Runs the process in its own process group, kills the group when the command finishes, times out (30 seconds) or exceeds the stdout cap (1 MiB), and refuses non-JSON or schema-failing output.
+- Runs the process in its own process group, kills the group when the command finishes, times out (30 seconds) or exceeds the stdout cap (1 MiB), or when `ext run` gets `SIGINT`, `SIGTERM` or `SIGHUP`, and refuses non-JSON or schema-failing output.
+- An action that declares `timeout` (1 to 3600 seconds) runs up to it and prints JSON lines as they come: `{"progress": text}`, `{"ask": text}` and, last, `{"output": value}`, its checked output. Where it declares `reply`, each line on standard input must be JSON that passes `reply`, and is passed on to it ([Long-running actions](https://github.com/CedarLoom/cedarloom/blob/main/site/docs/extensions.mdx#long-running-actions)).
 - These limits are not a sandbox: the process runs as you, with your files and your network.
 
 ### `cedarloom ext view <id> <view> [--json]`

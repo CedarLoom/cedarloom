@@ -1,5 +1,9 @@
 {
   "messages": {
+    "ui.accounts.none": ["Keine Konten."],
+    "ui.accounts.provider": ["Kontenanbieter: ", ["provider"]],
+    "ui.accounts.state": [["state", "select", { "active": ["Aktiv"], "off": ["Aus"], "other": ["Bereit"] }]],
+    "ui.accounts.unknown": ["Nicht gelesen: ", ["why"]],
     "ui.again": ["Erneut versuchen"],
     "ui.agents.add-agent": ["Agent hinzufügen"],
     "ui.agents.agent": ["Agent"],
@@ -834,6 +838,7 @@
     "ui.extension.settings": [
       "Die Einstellungen jeder installierten Erweiterung, geprüft gegen das Schema, das die Erweiterung angibt, und gespeichert mit cedarloom ext set. Speichern führt keinen Code der Erweiterung aus."
     ],
+    "ui.extension.settings-of": ["Einstellungen von ", ["id"]],
     "ui.extension.stat-failed": [["view"], " nicht gelesen"],
     "ui.extension.toolbar": ["Erweiterungen"],
     "ui.extension.unapproved": ["Nicht freigegeben"],
@@ -2636,6 +2641,7 @@
         "view",
         "select",
         {
+          "accounts": ["Konten"],
           "changes": ["Änderungen"],
           "projects": ["Projekte"],
           "steps": ["Ihre Schritte"],

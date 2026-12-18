@@ -101,7 +101,7 @@ msgstr "Try again"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, changes {Changes} projects {Projects} steps {Owner steps} board {Board} inbox {Inbox} home {Home} queue {Queue} tasks {Tasks} cost {Cost} flows {Flows} metrics {Metrics} bench {Bench} health {Health} kaizen {Kaizen} usage {Usage report} plugins {Plugins} settings {Settings} other {{view}}}"
+msgstr "{view, select, accounts {Accounts} changes {Changes} projects {Projects} steps {Owner steps} board {Board} inbox {Inbox} home {Home} queue {Queue} tasks {Tasks} cost {Cost} flows {Flows} metrics {Metrics} bench {Bench} health {Health} kaizen {Kaizen} usage {Usage report} plugins {Plugins} settings {Settings} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -682,6 +682,26 @@ msgstr "Close"
 #. js-lingui-explicit-id
 msgid "ui.extension.stat-failed"
 msgstr "{view} not read"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.provider"
+msgstr "Accounts provider: {provider}"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.unknown"
+msgstr "Not read: {why}"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.none"
+msgstr "No accounts."
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.state"
+msgstr "{state, select, active {Active} off {Off} other {Ready}}"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.settings-of"
+msgstr "{id} settings"
 
 #. js-lingui-explicit-id
 msgid "ui.extension.toolbar"

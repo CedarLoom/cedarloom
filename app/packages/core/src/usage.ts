@@ -19,16 +19,24 @@ export interface AccountUsage {
 }
 
 /**
- * Each account's 5-hour and 7-day use against its lines, in the report's order; near within `nearPoints` of a line or past
- * it. A window whose reset passed by `now` holds no use, as a reading taken before it may be the last one while the watcher
- * is down. `now` in milliseconds.
+ * A window's use against its line; near within `nearPoints` of the line or past it. A window whose reset passed by `now`
+ * holds no use, as a reading taken before it may be the last one while the watcher is down. `now` in milliseconds.
  */
+export const usageMeter = (
+  { pct, resetsAt }: { pct: number; resetsAt: string | null },
+  line: number,
+  nearPoints: number,
+  now: number,
+): UsageMeter => {
+  const reset = resetsAt !== null && Date.parse(resetsAt) <= now;
+  const use = reset ? 0 : pct;
+  return { pct: use, line, resetsAt: reset ? null : resetsAt, near: use >= line - nearPoints };
+};
+
+/** Each account's 5-hour and 7-day use against its lines, in the report's order, as `usageMeter` gives them. */
 export const usageMeters = ({ agents }: UsageReport, nearPoints: number, now: number): AccountUsage[] => {
-  const meter = ({ pct, resetsAt }: UsageReport['agents'][number]['accounts'][number]['fiveHour'], line: number) => {
-    const reset = resetsAt !== null && Date.parse(resetsAt) <= now;
-    const use = reset ? 0 : pct;
-    return { pct: use, line, resetsAt: reset ? null : resetsAt, near: use >= line - nearPoints };
-  };
+  const meter = (window: UsageReport['agents'][number]['accounts'][number]['fiveHour'], line: number) =>
+    usageMeter(window, line, nearPoints, now);
   return agents.flatMap(({ agent, accounts }) =>
     accounts.map(({ account, fiveHour, sevenDay, lines }) => ({
       agent,

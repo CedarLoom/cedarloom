@@ -122,17 +122,17 @@ test('accounts report: each agent prints its provider and each account by its id
   };
   const account = (id, extra) => ({ id, active: true, disabled: false, status: 'ok', readAt: '2026-12-14T08:59:00.000Z', fiveHour: null, sevenDay: null, models: {}, ...extra });
   assert.deepEqual(accountsReport(readings, resolved, now), { agents: [
-    { agent: 'claude', provider: 'cswap', state: 'read', accounts: [
+    { agent: 'claude', provider: 'cswap', vendor: 'anthropic', state: 'read', accounts: [
       account('2', { fiveHour: { pct: 91, resetsAt: '2026-12-14T12:00:00.000Z' }, sevenDay: { pct: 40, resetsAt: null }, lines: { fiveHour: 90, weekly: 95, from: 'account' } }),
       account('3', { active: false, disabled: true, status: 'relogin_required', readAt: null, lines: { fiveHour: 90, weekly: 95, from: 'default' } }),
     ] },
-    { agent: 'codex', provider: 'signed-in', state: 'read', accounts: [account('#1', { readAt: null, lines: { fiveHour: 70, weekly: 95, from: 'user' } })] },
-    { agent: 'antigravity', provider: 'signed-in', state: 'read', accounts: [account('signed-in', {
+    { agent: 'codex', provider: 'signed-in', vendor: 'openai', state: 'read', accounts: [account('#1', { readAt: null, lines: { fiveHour: 70, weekly: 95, from: 'user' } })] },
+    { agent: 'antigravity', provider: 'signed-in', vendor: 'google', state: 'read', accounts: [account('signed-in', {
       readAt: '2026-12-14T09:00:00.000Z',
       models: { 'gemini-3-pro': { fiveHour: { pct: 20, resetsAt: '2026-12-14T12:00:00.000Z' }, sevenDay: null } },
       lines: { fiveHour: 90, weekly: 95, from: 'default' },
     })] },
-    { agent: 'opencode', provider: 'signed-in', state: 'unknown', why: 'opencode not on PATH', accounts: [] },
+    { agent: 'opencode', provider: 'signed-in', vendor: null, state: 'unknown', why: 'opencode not on PATH', accounts: [] },
   ] });
 });
 
