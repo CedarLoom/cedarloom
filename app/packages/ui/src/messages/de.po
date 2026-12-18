@@ -700,6 +700,22 @@ msgid "ui.extension.from"
 msgstr "Von der Erweiterung {id}, von der App aus den ausgegebenen Daten gezeichnet."
 
 #. js-lingui-explicit-id
+msgid "ui.extension.dialog"
+msgstr "{action} der Erweiterung {id}"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.close"
+msgstr "Schließen"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.stat-failed"
+msgstr "{view} nicht gelesen"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.toolbar"
+msgstr "Erweiterungen"
+
+#. js-lingui-explicit-id
 msgid "ui.extension.empty"
 msgstr "Diese Ansicht enthält noch nichts."
 
@@ -2141,19 +2157,27 @@ msgstr "Er streicht Umfang: Jedes Issue, das er schließt oder dessen Done-when-
 
 #. js-lingui-explicit-id
 msgid "ui.proposals.dismiss-ask"
-msgstr "Verworfene Vorschläge werden nicht erneut vorgeschlagen, und das Verwerfen lässt sich nicht rückgängig machen."
+msgstr "Warum verwerfen? Das Verwerfen lässt sich nicht rückgängig machen."
 
 #. js-lingui-explicit-id
 msgid "ui.proposals.confirm"
-msgstr "{act, select, file {Issue anlegen} other {Endgültig verwerfen}}"
+msgstr "{act, select, file {Issue anlegen} other {Verwerfen}}"
 
 #. js-lingui-explicit-id
 msgid "ui.proposals.filed"
 msgstr "Angelegt als"
 
 #. js-lingui-explicit-id
+msgid "ui.proposals.dismiss-type"
+msgstr "{type, select, wontfix {Nicht lohnend: nie wieder vorschlagen} fixed {Bereits behoben: wieder vorschlagen, wenn er zurückkehrt} other {Die Analyse ist falsch: wieder vorschlagen, wenn er zurückkehrt}}"
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.recurs"
+msgstr "Zurück, nachdem {id} verworfen wurde"
+
+#. js-lingui-explicit-id
 msgid "ui.proposals.dismissed"
-msgstr "Verworfen. Er wird nicht erneut vorgeschlagen."
+msgstr "{type, select, wontfix {Verworfen. Er wird nicht erneut vorgeschlagen.} other {Verworfen. Er wird erneut vorgeschlagen, wenn er zurückkehrt.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.proposals.close"

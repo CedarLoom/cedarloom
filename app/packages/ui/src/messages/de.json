@@ -832,6 +832,8 @@
       " ausführen? Sie führt den Code der Erweiterung als Sie aus, mit Ihren Dateien und Ihrem Netzwerk."
     ],
     "ui.extension.ask.row-label": ["Aktion ", ["action"], " für ", ["row"], " bestätigen"],
+    "ui.extension.close": ["Schließen"],
+    "ui.extension.dialog": [["action"], " der Erweiterung ", ["id"]],
     "ui.extension.empty": ["Diese Ansicht enthält noch nichts."],
     "ui.extension.from": ["Von der Erweiterung ", ["id"], ", von der App aus den ausgegebenen Daten gezeichnet."],
     "ui.extension.no-settings": ["Keine installierte Erweiterung hat Einstellungen."],
@@ -841,6 +843,8 @@
     "ui.extension.settings": [
       "Die Einstellungen jeder installierten Erweiterung, geprüft gegen das Schema, das die Erweiterung angibt, und gespeichert mit cedarloom ext set. Speichern führt keinen Code der Erweiterung aus."
     ],
+    "ui.extension.stat-failed": [["view"], " nicht gelesen"],
+    "ui.extension.toolbar": ["Erweiterungen"],
     "ui.extension.unapproved": ["Nicht freigegeben"],
     "ui.extension.yes-no": [["value", "select", { "true": ["Ja"], "other": ["Nein"] }]],
     "ui.factory.filter": [
@@ -1843,14 +1847,32 @@
     "ui.proposals.act": [["act", "select", { "file": ["Als Issue anlegen"], "other": ["Verwerfen"] }]],
     "ui.proposals.close": ["Schließen"],
     "ui.proposals.close-dialog": ["Diesen Dialog schließen"],
-    "ui.proposals.confirm": [["act", "select", { "file": ["Issue anlegen"], "other": ["Endgültig verwerfen"] }]],
+    "ui.proposals.confirm": [["act", "select", { "file": ["Issue anlegen"], "other": ["Verwerfen"] }]],
     "ui.proposals.confirm-title": [
       ["act", "select", { "file": ["Als Issue anlegen: ", ["title"]], "other": ["Verwerfen: ", ["title"]] }]
     ],
-    "ui.proposals.dismiss-ask": [
-      "Verworfene Vorschläge werden nicht erneut vorgeschlagen, und das Verwerfen lässt sich nicht rückgängig machen."
+    "ui.proposals.dismiss-ask": ["Warum verwerfen? Das Verwerfen lässt sich nicht rückgängig machen."],
+    "ui.proposals.dismiss-type": [
+      [
+        "type",
+        "select",
+        {
+          "wontfix": ["Nicht lohnend: nie wieder vorschlagen"],
+          "fixed": ["Bereits behoben: wieder vorschlagen, wenn er zurückkehrt"],
+          "other": ["Die Analyse ist falsch: wieder vorschlagen, wenn er zurückkehrt"]
+        }
+      ]
     ],
-    "ui.proposals.dismissed": ["Verworfen. Er wird nicht erneut vorgeschlagen."],
+    "ui.proposals.dismissed": [
+      [
+        "type",
+        "select",
+        {
+          "wontfix": ["Verworfen. Er wird nicht erneut vorgeschlagen."],
+          "other": ["Verworfen. Er wird erneut vorgeschlagen, wenn er zurückkehrt."]
+        }
+      ]
+    ],
     "ui.proposals.empty": [
       "Keine offenen Vorschläge. Die Backlog-, Kaizen- und Wartungsläufe des Watchers legen sie hier ab."
     ],
@@ -1873,6 +1895,7 @@
         }
       ]
     ],
+    "ui.proposals.recurs": ["Zurück, nachdem ", ["id"], " verworfen wurde"],
     "ui.proposals.removal": ["Streicht Umfang"],
     "ui.proposals.removal-note": [
       "Er streicht Umfang: Jedes Issue, das er schließt oder dessen Done-when-Punkte er streicht, braucht zuerst das Label cl:removal-ok."

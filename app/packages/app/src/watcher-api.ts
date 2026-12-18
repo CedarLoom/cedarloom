@@ -60,6 +60,7 @@ import {
   MeasureScope,
   MeasureWindow,
   MishapLog,
+  DismissType,
   ProposalDismissed,
   ProposalFiled,
   ProposalId,
@@ -231,6 +232,7 @@ const BODIES = {
   gateDecided: GateDecided.meta({ id: 'GateDecided' }),
   taskRuns: TaskRuns.meta({ id: 'TaskRuns' }),
   proposal: z.strictObject({ id: ProposalId }).meta({ id: 'ProposalPick' }),
+  dismiss: z.strictObject({ id: ProposalId, type: DismissType }).meta({ id: 'ProposalDismiss' }),
   filed: ProposalFiled.meta({ id: 'ProposalFiled' }),
   dismissed: ProposalDismissed.meta({ id: 'ProposalDismissed' }),
   bench: BenchRuns.meta({ id: 'BenchRuns' }),
@@ -756,16 +758,16 @@ const kaizenRoutes = (app: FastifyInstance, { exec, version }: Machine): void =>
 };
 
 // GET /api/proposals: the watcher's open local proposals. POST /api/proposals/file files one as an issue in its repository,
-// POST /api/proposals/dismiss dismisses one; only a checked proposal id reaches either command line.
+// POST /api/proposals/dismiss dismisses one as wontfix, fixed or wrong; only a checked proposal id and type reach either command line.
 const proposalRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
   routes.get('/api/proposals', read(BODIES.proposals), async (_req, reply) => answer(reply, await proposalList(exec)));
   const file = { schema: { body: BODIES.proposal, response: { 200: BODIES.filed, ...ERRORS } } };
   routes.post('/api/proposals/file', file, async ({ body }, reply) => answer(reply, await proposalFile(exec, body.id)));
-  const dismiss = { schema: { body: BODIES.proposal, response: { 200: BODIES.dismissed, ...ERRORS } } };
+  const dismiss = { schema: { body: BODIES.dismiss, response: { 200: BODIES.dismissed, ...ERRORS } } };
   routes.post('/api/proposals/dismiss', dismiss, async ({ body }, reply) =>
-    answer(reply, await proposalDismiss(exec, body.id)),
+    answer(reply, await proposalDismiss(exec, body.id, body.type)),
   );
 };
 
