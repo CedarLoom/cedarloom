@@ -46,6 +46,7 @@ const QuestionOptions = ({
     );
     if (answered) await queries.invalidateQueries({ queryKey: ['todo'] });
   };
+  if (question === undefined && sent === null) return null;
   return (
     <Stack gap={4} align="flex-start">
       {question !== undefined && (
