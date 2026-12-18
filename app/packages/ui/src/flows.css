@@ -108,7 +108,6 @@
 }
 
 .flows-workspace {
-  --flows-canvas-height: clamp(440px, calc(100vh - 320px), 760px);
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
   gap: var(--mantine-spacing-md);
@@ -125,13 +124,21 @@
   outline: none;
 }
 .flows-inspector {
-  /* The tab list above the canvas plus the canvas, so selecting a step moves nothing on the page. */
-  height: calc(var(--flows-canvas-height) + 3.25rem);
+  /* Beside a tall diagram it stays in view: one height, so selecting a step moves nothing on the page. */
+  position: sticky;
+  top: 3.5rem;
+  height: clamp(440px, calc(100dvh - 5rem), 760px);
   overflow: auto;
   padding: var(--mantine-spacing-md);
   border: 1px solid var(--mantine-color-default-border);
   border-radius: var(--mantine-radius-md);
   background: var(--mantine-color-body);
+}
+
+@media (max-width: 1180px) {
+  .flows-inspector {
+    position: static;
+  }
 }
 
 .flows-json-edit {
@@ -145,13 +152,180 @@
   min-height: 18px;
 }
 
-.flows-canvas {
-  position: relative;
-  height: var(--flows-canvas-height);
+/* The page view: a sidebar that stays in view (controls, then the outline) beside the diagram, which is as tall as its
+   steps. Full screen covers the page with the sidebar's controls and a canvas that zooms and pans. */
+.flows-diagram {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  gap: var(--cl-space-sm);
+  align-items: start;
+}
+
+/* The step panel stays usable beside Full screen, so a step can be renamed or edited there. */
+.flows-workspace:has(.flows-diagram[data-full="true"]) .flows-inspector {
+  position: fixed;
+  top: var(--cl-space-sm);
+  right: var(--cl-space-sm);
+  bottom: var(--cl-space-sm);
+  z-index: 101;
+  width: 300px;
+  height: auto;
+}
+
+.flows-diagram[data-full="true"] {
+  grid-template-columns: 18rem minmax(0, 1fr);
+  position: fixed;
+  inset: 0 calc(300px + 2 * var(--cl-space-sm)) 0 0;
+  z-index: 100;
+  padding: var(--cl-space-sm);
+  background: var(--cl-page);
+}
+
+.flows-side {
+  position: sticky;
+  top: 3.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-sm);
+  max-height: calc(100dvh - 4.5rem);
+  overflow-y: auto;
+}
+
+.flows-diagram[data-full="true"] .flows-side {
+  position: static;
+  max-height: 100%;
+}
+
+.flows-scroll {
+  min-width: 0;
+  overflow-x: auto;
   border: 1px solid var(--cl-line);
   border-radius: var(--cl-radius-md);
-  overflow: hidden;
   background: var(--cl-page);
+}
+
+.flows-diagram[data-full="true"] .flows-scroll {
+  height: 100%;
+  overflow: hidden;
+}
+
+.flows-canvas {
+  position: relative;
+  min-width: 100%;
+  overflow: hidden;
+}
+
+.flows-diagram[data-full="true"] .flows-canvas {
+  height: 100%;
+}
+
+.flows-diagram[data-full="false"] .react-flow__pane {
+  cursor: default;
+}
+
+.flows-outline ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-2xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.flows-outline-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cl-space-xs);
+  width: 100%;
+  padding: var(--cl-space-2xs) var(--cl-space-xs);
+  border: 1px solid transparent;
+  border-radius: var(--cl-radius-sm);
+  background: none;
+  color: var(--cl-ink);
+  font: inherit;
+  font-size: var(--cl-type-caption-font-size);
+  text-align: left;
+  cursor: pointer;
+}
+
+.flows-outline-step:hover {
+  background: var(--cl-surface);
+}
+
+.flows-outline-step[data-seen="true"] {
+  border-color: var(--cl-line);
+  background: var(--cl-surface);
+  font-weight: 600;
+}
+
+.flows-outline-step[data-selected="true"] {
+  border-color: var(--cl-accent);
+}
+
+.flows-outline-id {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A fixed slot, so a run count or a mark moves no step. */
+.flows-outline-state {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: var(--cl-space-2xs);
+  min-width: 2.75rem;
+}
+
+.flows-outline-invalid {
+  color: var(--cl-danger-text);
+}
+
+@media (max-width: 700px) {
+  .flows-diagram {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The outline becomes a strip under the top bar; the controls scroll away with the page. */
+  .flows-side {
+    display: contents;
+  }
+
+  .flows-outline {
+    position: sticky;
+    top: 2.75rem;
+    z-index: 2;
+    overflow-x: auto;
+    background: var(--cl-page);
+  }
+
+  .flows-outline ol {
+    flex-direction: row;
+  }
+
+  .flows-outline-step {
+    width: auto;
+    white-space: nowrap;
+  }
+
+  .flows-diagram[data-full="true"] {
+    display: flex;
+    flex-direction: column;
+    inset: 0 0 40dvh;
+  }
+
+  .flows-workspace:has(.flows-diagram[data-full="true"]) .flows-inspector {
+    top: auto;
+    left: var(--cl-space-sm);
+    width: auto;
+    height: calc(40dvh - 2 * var(--cl-space-sm));
+  }
+
+  .flows-diagram[data-full="true"] .flows-scroll {
+    flex: 1;
+    min-height: 0;
+  }
 }
 
 .flows-canvas .react-flow {
@@ -395,10 +569,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--cl-space-xs);
-  margin: var(--cl-space-sm);
 }
 .flows-check {
-  width: 13rem;
+  width: 100%;
 }
 .flows-check .mantine-Button-inner {
   justify-content: flex-start;
@@ -497,7 +670,7 @@
   height: 1px;
 }
 
-.flows-card .react-flow__handle-top {
+.flows-card .flows-card-side {
   visibility: hidden;
 }
 .flows-fields {

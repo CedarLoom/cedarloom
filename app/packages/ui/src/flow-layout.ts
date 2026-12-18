@@ -114,10 +114,10 @@ const cardHeight = (step: FlowStep, outcomes: number, lanes: number, addRow: boo
   return CARD.head + laneBlock + (outcomes + (addRow ? 1 : 0)) * CARD.row + CARD.pad;
 };
 
-// dagre breaks cycles in the order nodes were added, so the entry goes first to stay at the left.
+// dagre breaks cycles in the order nodes were added, so the entry goes first to stay at the top.
 const rankedLayout = (cards: readonly PlacedStep[], edges: readonly PlacedEdge[], entry: string): void => {
   const graph = new Graph();
-  graph.setGraph({ rankdir: 'LR', nodesep: GAP.node, ranksep: GAP.rank, marginx: 0, marginy: 0 });
+  graph.setGraph({ rankdir: 'TB', nodesep: GAP.node, ranksep: GAP.rank, marginx: 0, marginy: 0 });
   graph.setDefaultEdgeLabel(() => ({}));
   const ordered = cards.toSorted((a, b) => Number(b.step.id === entry) - Number(a.step.id === entry));
   for (const card of ordered) graph.setNode(card.step.id, { width: card.width, height: card.height });
@@ -130,24 +130,25 @@ const rankedLayout = (cards: readonly PlacedStep[], edges: readonly PlacedEdge[]
   }
 };
 
-// Terminal steps that only side outcomes reach sit in one lane below the flow, each under its leftmost source.
+// Terminal steps that only side outcomes reach sit in one column beside the flow, each level with its topmost source.
 const placeTerminalLane = (lane: PlacedStep[], ranked: readonly PlacedStep[], edges: readonly PlacedEdge[]): void => {
   const byId = new Map(ranked.map((card) => [card.step.id, card]));
-  const sourceX = (id: string): number =>
-    Math.min(...edges.filter((e) => e.to === id).map((e) => byId.get(e.from)?.x ?? Number.POSITIVE_INFINITY));
-  const top = ranked.length === 0 ? 0 : Math.max(...ranked.map((c) => c.y + c.height)) + GAP.lane;
-  let next = ranked.length === 0 ? 0 : Math.min(...ranked.map((c) => c.x));
-  for (const card of lane.toSorted((a, b) => sourceX(a.step.id) - sourceX(b.step.id))) {
-    const wanted = sourceX(card.step.id);
-    card.x = Math.max(next, Number.isFinite(wanted) ? wanted : next);
-    card.y = top;
-    next = card.x + card.width + GAP.terminal;
+  const sourceY = (id: string): number =>
+    Math.min(...edges.filter((e) => e.to === id).map((e) => byId.get(e.from)?.y ?? Number.POSITIVE_INFINITY));
+  const left = ranked.length === 0 ? 0 : Math.max(...ranked.map((c) => c.x + c.width)) + GAP.lane;
+  let next = ranked.length === 0 ? 0 : Math.min(...ranked.map((c) => c.y));
+  for (const card of lane.toSorted((a, b) => sourceY(a.step.id) - sourceY(b.step.id))) {
+    const wanted = sourceY(card.step.id);
+    card.x = left;
+    card.y = Math.max(next, Number.isFinite(wanted) ? wanted : next);
+    next = card.y + card.height + GAP.terminal;
   }
 };
 
 /**
- * Lays a flow template out left to right with dagre, ranking the steps along their main outcomes. Side outcomes into
- * terminal steps take no part in the ranking, and the terminal steps only they reach sit in one lane below the flow.
+ * Lays a flow template out top to bottom with dagre, ranking the steps along their main outcomes, with steps of one rank
+ * side by side. Side outcomes into terminal steps take no part in the ranking, and the terminal steps only they reach
+ * sit in one column beside the flow. The steps come back in reading order: the ranked ones, then that column.
  */
 export const layoutFlow = (steps: readonly FlowStep[], entry: string, editable: boolean): FlowLayout => {
   const ids = new Set(steps.map((s) => s.id));
@@ -178,8 +179,11 @@ export const layoutFlow = (steps: readonly FlowStep[], entry: string, editable: 
     edges.filter((e) => !e.side),
     entry,
   );
-  placeTerminalLane(cards.filter(inLane), ranked, edges);
-  return { steps: cards, edges };
+  const lane = cards.filter(inLane);
+  placeTerminalLane(lane, ranked, edges);
+  // By the middle of the card: dagre centers the cards of one rank, so their top edges differ with their heights.
+  const reading = (a: PlacedStep, b: PlacedStep): number => a.y + a.height / 2 - (b.y + b.height / 2) || a.x - b.x;
+  return { steps: [...ranked.toSorted(reading), ...lane.toSorted(reading)], edges };
 };
 
 const bfsParents = (steps: readonly FlowStep[], entry: string): Map<string, { from: string; edgeId: string }> => {

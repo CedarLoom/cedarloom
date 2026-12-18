@@ -108,7 +108,7 @@ const placed = (layout: ReturnType<typeof layoutFlow>, id: string) => {
   return card;
 };
 
-it('flows layout: runs the main path left to right and puts terminals only side outcomes reach in one lane below', () => {
+it('flows layout: runs the main path top to bottom and puts terminals only side outcomes reach in one column beside it', () => {
   const layout = layoutFlow(FAILING, 'ready', false);
   const ready = placed(layout, 'ready');
   const spec = placed(layout, 'spec');
@@ -116,10 +116,11 @@ it('flows layout: runs the main path left to right and puts terminals only side 
   const done = placed(layout, 'done');
   const failed = placed(layout, 'failed');
   const refine = placed(layout, 'refine');
-  expect(ready.x < spec.x && spec.x < build.x && build.x < done.x).toBe(true);
-  const bottom = Math.max(...[ready, spec, build, done].map((c) => c.y + c.height));
-  expect(failed.y).toBe(refine.y);
-  expect(failed.y).toBeGreaterThan(bottom);
+  expect(ready.y < spec.y && spec.y < build.y && build.y < done.y).toBe(true);
+  const right = Math.max(...[ready, spec, build, done].map((c) => c.x + c.width));
+  expect(failed.x).toBe(refine.x);
+  expect(failed.x).toBeGreaterThan(right);
+  expect(layout.steps.map((c) => c.step.id)).toEqual(['ready', 'spec', 'build', 'done', 'failed', 'refine']);
   expect(layout.edges.filter((e) => e.side).map((e) => e.id)).toEqual([
     'ready:rejected:refine',
     'ready:fail:failed',
@@ -140,7 +141,20 @@ it('flows layout: an editable step gets a new-outcome row while outcomes remain,
   expect(placed(editable, 'done').height).toBe(placed(readOnly, 'done').height);
 });
 
-it('flows layout: keeps the entry at the left when a loop leads back to it', () => {
+it('flows layout: puts the steps of one rank side by side', () => {
+  const fork: FlowStep[] = [
+    { id: 'root', kind: 'gate', writeAccess: 'read-only', transitions: { approved: 'left', rejected: 'right' } },
+    { id: 'left', kind: 'agent', writeAccess: 'read-only', transitions: { ok: 'done' } },
+    { id: 'right', kind: 'agent', writeAccess: 'read-only', transitions: { ok: 'done' } },
+    DONE,
+  ];
+  const layout = layoutFlow(fork, 'root', false);
+  expect(placed(layout, 'left').y).toBe(placed(layout, 'right').y);
+  expect(placed(layout, 'left').x).not.toBe(placed(layout, 'right').x);
+  expect(placed(layout, 'done').y).toBeGreaterThan(placed(layout, 'left').y);
+});
+
+it('flows layout: keeps the entry at the top when a loop leads back to it', () => {
   const loop: FlowStep[] = [
     { id: 'gate', kind: 'gate', writeAccess: 'read-only', transitions: { approved: 'done', rejected: 'refine' } },
     { id: 'refine', kind: 'agent', writeAccess: 'read-only', transitions: { ok: 'build' } },
@@ -148,8 +162,8 @@ it('flows layout: keeps the entry at the left when a loop leads back to it', () 
     DONE,
   ];
   const layout = layoutFlow(loop, 'refine', false);
-  expect(placed(layout, 'refine').x).toBeLessThan(placed(layout, 'build').x);
-  expect(placed(layout, 'build').x).toBeLessThan(placed(layout, 'gate').x);
+  expect(placed(layout, 'refine').y).toBeLessThan(placed(layout, 'build').y);
+  expect(placed(layout, 'build').y).toBeLessThan(placed(layout, 'gate').y);
 });
 
 it('flows canvas: shows parallel branches and fanOut targets as lanes, and the new-outcome handle only when editable', async () => {

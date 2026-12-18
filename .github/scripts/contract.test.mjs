@@ -113,6 +113,7 @@ const DOCUMENTS = [
   ['overview', () => ['overview', '--json', '--since', '7d'], 1],
   ['list', () => ['list', '--json']],
   ['queue', () => ['queue', '--json']],
+  ['attention', () => ['attention', 'seen', 'mishap:slow-ci', '--json']],
   ['tasks', () => ['tasks', '--json', '--since', '7d']],
   ['scores', () => ['scores', '--json', '--since', '7d']],
   ['score-dry-run', () => ['score', `${REPO}#1`, '--dry-run', '--json']],

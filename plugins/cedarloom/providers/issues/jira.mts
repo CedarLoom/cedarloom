@@ -1,8 +1,9 @@
 // The Jira issue provider (contract.mts), for Jira Cloud (/rest/api/3, ADF) and Jira Data Center (/rest/api/2, Bearer token).
 // A repository is a Jira project key (for example PROJ); issues are addressed as <PROJ>-<n>.
 import type { Run } from '../repository/contract.mts';
-import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from './contract.mts';
 import { labelledOnly } from './labelled-events.mts';
+import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from './contract.mts';
+import { UNKNOWN_EDITOR, type Editor } from './contract.mts';
 import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, parseSearch } from './http.mts';
 
 type AdfMark = { type: string; attrs?: Record<string, unknown> };
@@ -39,9 +40,9 @@ type JiraIssue = {
     comment?: { comments?: JiraComment[]; total?: number };
     issuelinks?: JiraLink[];
   };
-  changelog?: { histories: JiraHistory[] };
+  changelog?: { total?: number; histories: JiraHistory[] };
 };
-type JiraComment = { id: string; author?: JiraUser; body?: unknown; created: string; updated?: string };
+type JiraComment = { id: string; author?: JiraUser; updateAuthor?: JiraUser; body?: unknown; created: string; updated?: string };
 type JiraTransition = { id: string; name: string; to: { name: string; statusCategory?: { key?: string } }; fields?: Record<string, unknown> };
 type JiraRemoteLink = { id?: number; relationship?: string; object?: { url?: string; title?: string; summary?: string; status?: { resolved?: boolean; icon?: { title?: string } } } };
 
@@ -225,6 +226,13 @@ function solvedFromLinks(key: string, links: JiraRemoteLink[]): SolvedPullReques
     out.push({ title, merged, mergedAt: null, baseRefOid: '', mergeCommit: null, baseRepository: m[1], changedFiles: 0, files: [] });
   }
   return out;
+}
+
+// The accounts that changed an issue's description, from its changelog; unknown where the changelog came back cut short or without authors.
+function descriptionEditors(changelog: JiraIssue['changelog']): Editor[] {
+  if (!changelog || (changelog.total ?? changelog.histories.length) > changelog.histories.length) return [UNKNOWN_EDITOR];
+  const edits = changelog.histories.filter((h) => h.items.some((item) => item.field === 'description'));
+  return edits.map((h) => (h.author ? { author: userLogin(h.author), association: 'NONE' } : UNKNOWN_EDITOR));
 }
 
 // Converts Jira changelog histories into chronological IssueEvents.
@@ -520,12 +528,14 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
 
     read: (repo, n) => {
       const { base } = config();
-      const i = getJson<JiraIssue>(`/issue/${encodeURIComponent(issueKey(repo, n))}`);
-      const author = userLogin(i.fields.reporter ?? i.fields.creator);
+      const i = getJson<JiraIssue>(`/issue/${encodeURIComponent(issueKey(repo, n))}?expand=changelog`);
+      // The creator never changes; the reporter is a field anyone who edits the issue sets, so a missing creator leaves no author.
+      const author = userLogin(i.fields.creator);
       const parsed = parseKey(i.key);
       return {
         author,
         association: 'NONE',
+        editors: descriptionEditors(i.changelog),
         body: adfToMarkdown(i.fields.description),
         at: i.fields.created ?? '',
         url: `${base}/browse/${i.key}`,
@@ -700,9 +710,12 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
       }
       return all
         .sort((a, b) => a.created.localeCompare(b.created))
-        .map((c): Post => {
+        .map((c): IssuePost => {
           const author = userLogin(c.author);
-          return { author, association: 'NONE', body: adfToMarkdown(c.body), at: c.created, url: `${base}/browse/${key}?focusedCommentId=${c.id}` };
+          // Jira names a comment's last editor only; an edit with none named is unknown.
+          const edited = c.updated !== undefined && c.updated !== c.created;
+          const editors = c.updateAuthor ? (edited ? [{ author: userLogin(c.updateAuthor), association: 'NONE' }] : []) : edited ? [UNKNOWN_EDITOR] : [];
+          return { author, association: 'NONE', editors, body: adfToMarkdown(c.body), at: c.created, url: `${base}/browse/${key}?focusedCommentId=${c.id}` };
         });
     },
 

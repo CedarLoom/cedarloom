@@ -2272,6 +2272,10 @@ msgid "ui.flows.node-label"
 msgstr "Schritt {id} ({kind}), {runs, plural, one {# aktiver Lauf} other {# aktive Läufe}}, {checks, plural, one {# Erweiterungsprüfung} other {# Erweiterungsprüfungen}}"
 
 #. js-lingui-explicit-id
+msgid "ui.flows.outline.invalid"
+msgstr "Ungültig"
+
+#. js-lingui-explicit-id
 msgid "ui.flows.resolved-skill"
 msgstr "Aufgelöster Skill"
 
@@ -2528,8 +2532,16 @@ msgid "ui.flows.canvas.minimap"
 msgstr "Übersichtskarte des Flows"
 
 #. js-lingui-explicit-id
+msgid "ui.flows.canvas.outline"
+msgstr "Schritte in Reihenfolge"
+
+#. js-lingui-explicit-id
 msgid "ui.flows.canvas.edge"
 msgstr "Übergang {outcome} von {from} nach {to}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.exit-full-screen"
+msgstr "Vollbild beenden"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.canvas.controls"
@@ -2546,6 +2558,10 @@ msgstr "Verkleinern"
 #. js-lingui-explicit-id
 msgid "ui.flows.canvas.fit"
 msgstr "An Ansicht anpassen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.full-screen"
+msgstr "Vollbild"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.canvas.reset-layout"
