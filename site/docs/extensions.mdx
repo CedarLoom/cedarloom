@@ -120,7 +120,7 @@ For example, `cswap` extends the built-in Accounts page by attaching row actions
 - A check runs where a config's `flow.points` names it as an `ext` step ([`flow.points`](../../docs/watcher/config.md#flowpoints)), from the approved commit with the `ext run` limits, its input as its last argument, git without its system or global config and gh with an empty config folder. It prints a verdict, `{ "pass": true | false, "text": "<why>" }`, which its `output` schema must allow. A check that does not name the point, or an extension you have not approved, runs nothing and has no verdict. `cedarloom flow show <id>` lists each such step with whether it runs ([commands](../../cli/README.md)).
 - `cedarloom ext set <id> <key> <value>` parses `<value>` as JSON, checks it against the setting's declared JSON Schema (refusing secret schemas), and stores it in `$XDG_STATE_HOME/cedarloom/extensions/settings.json` (mode `0600`).
 - `cedarloom ext update <id> [--commit <sha>]` fetches the remote `HEAD` (or given commit) from the stored `source`, validates the manifest, swaps the store folder atomically when changed, and clears approval so you approve the new commit again before use.
-- `cedarloom ext remove <id>` removes the extension's record and folder from the store.
+- `cedarloom ext remove <id>` removes the extension's record and folder from the store, and its views' kept outputs.
 - `cedarloom ext view <id> <view> [--json]` prints the data of a view, as `ext run` prints its command's output ([Scheduled refreshes](#scheduled-refreshes)).
 - A new commit or a changed manifest needs your approval again before it runs.
 - A project `cedarloom.json` may only request extensions: `doctor` and `setup` name the missing ones. It never installs or approves one.
@@ -130,7 +130,8 @@ For example, `cswap` extends the built-in Accounts page by attaching row actions
 
 A view with `refresh` shows recent data without running its command when it is opened:
 
-- Each poll, the running watcher runs the command of every view with `refresh` of each extension you approved, once its last run is `refresh` minutes old, with the `ext run` limits. It keeps the output in `$XDG_STATE_HOME/cedarloom/extension-views/<id>/<view>.json` (mode `0600`), with when it ran and the approved commit and settings it ran under. A failed run is kept too, so it waits the same interval, and logs a warning.
+- Each poll, the running watcher runs the command of every view with `refresh` of each extension you approved, once its last run is `refresh` minutes old, with the `ext run` limits. It keeps the output in `$XDG_STATE_HOME/cedarloom/extension-views/<id>/<view>.json` (mode `0600`), with when it ran and the approved commit and settings it ran under. A failed run is kept too, so it waits the same interval, and logs a warning. An output whose run saw the approved commit or settings change is not kept. A poll starts no view after a minute of refreshes; the views left run at the next poll.
+- `ext approve` names the interval of each view with `refresh`.
 - `cedarloom ext view <id> <view>` prints the kept output while it is younger than twice the interval and its commit and settings are the current ones. Otherwise, and for a view without `refresh`, it runs the command at once; a view with `refresh` keeps that output too.
 
 ## Approval

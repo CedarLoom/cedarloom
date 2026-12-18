@@ -1288,7 +1288,8 @@ async function run(level: LogLevel) {
       try { rotate(DIR); } catch (e) { log(`watcher.log not rotated: ${message(e)}`, 'warn'); }
       await sendNotices(cfg.files.user);
       await heartbeat(cfg.files.user, memory.machine.incident !== null);
-      try { await refreshViews(process.env, Date.now(), (line) => log(line, 'warn')); } catch (e) { log(`extension views not refreshed: ${message(e)}`, 'warn'); }
+      // A minute for the views due, so a slow extension delays the poll only so long; the rest run at the next poll.
+      try { await refreshViews(process.env, Date.now(), (line) => log(line, 'warn'), Date.now() + 60_000); } catch (e) { log(`extension views not refreshed: ${message(e)}`, 'warn'); }
       log(`poll done: ${repos.length} repositories`, 'debug');
     } catch (e) { log(`poll failed: ${message(e)}`, 'error'); }
     if (!pollDone) pollEnded();

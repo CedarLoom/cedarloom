@@ -20,7 +20,7 @@ import { escaped, sh } from '../watcher/policy.mjs';
 import { catalogStatus, DEFAULT_CATALOG, loadCatalog } from './catalog.mts';
 import { contributions, FULL_SHA, ID, isObject, manifestErrors, NAME, parseUrl, type Scheme } from './manifest.mts';
 import { escapeLines, runExtensionCommand, safeJson } from './run.mts';
-import { viewData } from './views.mts';
+import { forgetViews, viewData } from './views.mts';
 import { hasSecretSchema, schemaErrors, validateSchema } from './schema.mts';
 import { MAX_JSON_FILE_BYTES, readRegularJsonFile, verifyStoreDir } from './verify.mts';
 
@@ -406,7 +406,8 @@ function formatContributionLines(manifest: Record<string, unknown>): string[] {
   }
   for (const e of listOf('views')) {
     const slot = own(e, 'slot');
-    lines.push(`  views: ${escaped(String(own(e, 'name') ?? ''))} (${escaped(String(own(e, 'kind') ?? ''))} -> ${escaped(String(own(e, 'command') ?? ''))}${typeof slot === 'string' ? `, slot ${escaped(slot)}` : ''})`);
+    const refresh = own(e, 'refresh');
+    lines.push(`  views: ${escaped(String(own(e, 'name') ?? ''))} (${escaped(String(own(e, 'kind') ?? ''))} -> ${escaped(String(own(e, 'command') ?? ''))}${typeof slot === 'string' ? `, slot ${escaped(slot)}` : ''}${typeof refresh === 'number' ? `, the watcher runs it every ${refresh} minutes` : ''})`);
   }
   for (const e of listOf('actions')) {
     const view = own(e, 'view');
@@ -828,6 +829,7 @@ function removeExtension(args: string[], rt: Runtime): void {
       writeAllSettings(realStore, allSettings);
     }
     if (folder) rmSync(join(realStore, folder), { recursive: true, force: true });
+    forgetViews(rt.env, id);
   }, LOCK_WAIT_MS);
   rt.stdout(`Removed ${id}.\n`);
 }
@@ -983,7 +985,7 @@ async function showView(args: string[], rt: Runtime): Promise<void> {
   if (!NAME.test(view)) usage(`ext view: invalid view name: ${escaped(view)}`);
   let shown: unknown;
   try {
-    shown = await viewData(rt.env, id, view, Date.now());
+    shown = await viewData(rt.env, id, view, Date.now(), (line) => rt.stderr(`${line}\n`));
   } catch (e) {
     fail(escapeLines(e instanceof Error ? e.message : String(e)));
   }

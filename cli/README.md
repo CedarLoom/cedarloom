@@ -586,7 +586,7 @@ Prints the data of a view of an approved extension as `ext run` prints its comma
 
 ### `cedarloom ext remove <id>`
 
-Deletes an extension's record from `extensions.json` and its folder from `$XDG_STATE_HOME/cedarloom/extensions/`.
+Deletes an extension's record from `extensions.json`, its folder from `$XDG_STATE_HOME/cedarloom/extensions/` and its views' kept outputs from `$XDG_STATE_HOME/cedarloom/extension-views/`.
 
 - Exits 1 when the id has neither a record nor a folder in the store; removes an orphan folder left without a record.
 
