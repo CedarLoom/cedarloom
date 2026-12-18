@@ -14,19 +14,18 @@ The JSON contract ([cli/README.md](../../cli/README.md#json-contract)) stops a r
 - One release-please package versions the plugin, the CLI and the app's packages, on the tag `v<x.y.z>`. `release.yml` publishes `@cedarloom/app` to npm with provenance by trusted publishing, in the environment `npm`.
 - The boundary holds: the app runs the `cedarloom` command and reads its output, and imports no plugin or CLI code. The plugin and the CLI import nothing of the app.
 - The app's CI jobs run only on a change that reaches the app, outside the plugin's jobs. The required check accepts them skipped only then.
-- The app's history came along through `git filter-repo --to-subdirectory-filter app`, with old screenshot blobs stripped and its tags renamed `app-v*`.
+- The app came in as one commit. Its history, blame and release tags before the move stay in [CedarLoom/app](https://github.com/CedarLoom/app), which takes no more changes.
 
 ## Consequences
 
 - A `--json` change and the app's fix land in one pull request, and the app's tests run against the schemas of `cli/contract/` in the same tree. The contract version stays for readers outside this repository, such as the Orca panel.
 - Every app `feat` or `fix` releases the plugin and the CLI too, and moves `stable`.
-- A clone of the marketplace carries the app: about 20 MiB more packed.
+- A clone of the marketplace carries the app: about 15 MiB more packed.
 - The app keeps its own Node.js floor (26, above the plugin's 22.18) and toolchain (Vite, Vitest, Biome, knip, jscpd) inside `app/`.
 
 ## Rejected options
 
 - **The separate repository with the contract alone.** A shape change still takes two pull requests, and app and CLI versions still drift.
 - **Linked release-please components.** Component tags change the tag `v<x.y.z>` that installed CLIs read for `cedarloom update`.
-- **The full history.** Its screenshot baselines would about triple the size of every clone.
-- **A squashed import.** It loses the history and blame of the app's code.
+- **The app's history in this repository.** It takes a merge commit on a `main` that takes squash merges only, and its screenshot baselines grow every clone; CedarLoom/app keeps it.
 - **The app importing plugin code.** The watcher's state belongs to the installed plugin's version, which a bundled copy could differ from.
