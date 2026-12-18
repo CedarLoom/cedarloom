@@ -465,7 +465,7 @@ export const ownerSteps = (exec: Exec): Promise<Opened<OwnerSteps & { findings: 
 type InProgress = WatcherOverview['inProgress'][number];
 
 // The jobs of `cedarloom list --json`, with the fields an overview row takes from them.
-const ListedJobs = z.array(
+export const ListedJobs = z.array(
   z.object({
     job: z.string(),
     sessionProvider: z.string(),
@@ -996,7 +996,7 @@ const WatchedClone = z.object({
   cloned: z.boolean(),
 });
 export type WatchedClone = z.infer<typeof WatchedClone>;
-const WatchList = z.object({ repos: z.array(WatchedClone) });
+export const WatchList = z.object({ repos: z.array(WatchedClone) });
 
 /** The watched repositories, each with its clone's path and whether the watcher would work there. */
 export type WatchedClones = z.infer<typeof WatchList> & { findings: Finding[] };
@@ -1218,7 +1218,7 @@ export const benchAdd = (exec: Exec, add: BenchAdd): Promise<Opened<string>> =>
 
 // Each suite file of `cedarloom bench list --json` with its scope, or with why the command refused it. bench add --suite
 // <name> writes <name>.json, so a suite goes by its file's name, not the name inside it; a file no --suite names is left out.
-const BenchList = z
+export const BenchList = z
   .array(z.object({ scope: BenchScope, file: z.string(), error: z.string().optional() }))
   .transform((listed) => ({
     suites: listed.flatMap(({ scope, file, error }) => {
@@ -1232,7 +1232,7 @@ export const benchSuites = (exec: Exec): Promise<Opened<BenchSuites>> =>
   partial(exec, ['bench', 'list', '--json'], BenchList);
 
 // What `cedarloom bench add --dry-run --json` prints: the suite file, the task, and why bench suggest ranks it.
-const BenchDryRun = z.object({
+export const BenchDryRun = z.object({
   file: z.string(),
   task: z.object({ successCriteria: z.array(z.string()), tags: z.array(z.string()) }),
   reason: z.string().nullable(),

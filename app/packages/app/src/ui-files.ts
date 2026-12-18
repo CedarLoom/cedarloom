@@ -80,7 +80,7 @@ export const uiRoutes = (app: FastifyInstance, root: string): void => {
     '/cost/usage/call',
     '/usage',
     '/bench',
-    '/flow',
+    '/metrics',
     '/health',
     '/health/held',
     '/kaizen',

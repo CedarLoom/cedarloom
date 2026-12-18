@@ -1335,7 +1335,7 @@ export const ANSWERS: Record<string, unknown> = {
     tasks: tasks.filter(({ end }) => DAYS.some((day) => onDay(day, end))),
     repos: flow.repos,
   }),
-  'GET /api/flow': Flow.parse(flow),
+  'GET /api/metrics': Flow.parse(flow),
   'GET /api/scores': RubricScores.parse(scores),
   'GET /api/improvements': Improvements.parse(improvements),
   'GET /api/mishaps': MishapLog.parse(mishaps),

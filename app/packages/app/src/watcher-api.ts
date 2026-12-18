@@ -597,7 +597,7 @@ const scopeOf = ({ repo, owner }: MeasureScope): { repos: string[]; owners: stri
   owners: owner === undefined ? [] : [owner].flat(),
 });
 
-// GET /api/cost and /api/flow: the measures of a window for a scope. GET /api/report: the usage report's data of a window.
+// GET /api/cost and /api/metrics: the measures of a window for a scope. GET /api/report: the usage report's data of a window.
 const measureRoutes = (
   app: FastifyInstance,
   { exec, now, version }: Machine,
@@ -618,7 +618,7 @@ const measureRoutes = (
       response: { 200: BODIES.flow, ...ERRORS },
     },
   };
-  routes.get('/api/flow', window, async ({ query: { since, ...scope } }, reply) =>
+  routes.get('/api/metrics', window, async ({ query: { since, ...scope } }, reply) =>
     answer(reply, await flow(exec, since, scopeOf(scope))),
   );
   // cedarloom report takes a minute or more, so each window answers with its last read while a fresh one runs. The read is
@@ -829,7 +829,7 @@ const configRoute = (
  * The watcher routes and the bench routes:
  * GET /api/config, /api/agents, /api/thresholds, /api/inventory, /api/todo, /api/watcher (the watcher's status), /api/watcher/logs,
  * /api/watcher/list, /api/watcher/repos, /api/needs-owner, /api/overview, /api/projects, /api/queue, /api/setup, /api/tasks, /api/cost,
- * /api/flow, /api/report, /api/scores, /api/score/estimate, /api/improvements, /api/mishaps, /api/features, /api/usage, /api/watcher/runs, /api/resources, /api/resources/past and
+ * /api/metrics, /api/report, /api/scores, /api/score/estimate, /api/improvements, /api/mishaps, /api/features, /api/usage, /api/watcher/runs, /api/resources, /api/resources/past and
  * /api/logs (the watcher's log lines of a window and least level), /api/choices, /api/bypass, /api/bench/suites and
  * /api/bench/candidate: the reads of the cedarloom command and gh. GET /api/bench: the bench's recorded runs.
  * The config, todo, status, repos, overview, projects, setup and report reads take seconds, most of them crawling GitHub: they answer at

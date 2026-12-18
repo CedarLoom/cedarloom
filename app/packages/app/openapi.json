@@ -4306,7 +4306,7 @@
                     "properties": {
                       "kind": { "type": "string" },
                       "status": { "type": "string", "enum": ["open", "resolved"] },
-                      "headSha": { "type": "string" },
+                      "headSha": { "type": "string", "pattern": "^[0-9a-f]{40}(?:[0-9a-f]{24})?$" },
                       "openedAt": {
                         "type": "string",
                         "format": "date-time",
@@ -4536,7 +4536,7 @@
                   "items": {
                     "type": "object",
                     "properties": {
-                      "id": { "type": "string" },
+                      "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$" },
                       "name": { "type": "string" },
                       "kind": { "type": "string" },
                       "bytes": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
@@ -10800,7 +10800,7 @@
                     "properties": {
                       "kind": { "type": "string" },
                       "status": { "type": "string", "enum": ["open", "resolved"] },
-                      "headSha": { "type": "string" },
+                      "headSha": { "type": "string", "pattern": "^[0-9a-f]{40}(?:[0-9a-f]{24})?$" },
                       "openedAt": {
                         "type": "string",
                         "format": "date-time",
@@ -11036,7 +11036,7 @@
                   "items": {
                     "type": "object",
                     "properties": {
-                      "id": { "type": "string" },
+                      "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$" },
                       "name": { "type": "string" },
                       "kind": { "type": "string" },
                       "bytes": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
@@ -14080,7 +14080,7 @@
         }
       }
     },
-    "/api/flow": {
+    "/api/metrics": {
       "get": {
         "parameters": [
           {
