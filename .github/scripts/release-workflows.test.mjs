@@ -39,23 +39,34 @@ test('release.yml creates the tagged label before it marks the release pull requ
   assert.match(block, /^gh label create 'autorelease: tagged' .*--force\ngh pr edit /m);
 });
 
-// Stub: each gh call lands in calls/<n> as NUL-separated arguments; no Release exists yet.
-test('release.yml creates one Release on the tag v<version>, with the changelog section of that version', () => {
+// Runs the step on a CHANGELOG.md. Stub: each gh call lands in calls/<n> as NUL-separated arguments; `gh release view`
+// succeeds when the Release exists.
+function createRelease(exists) {
   const dir = mkdtempSync(join(tmpdir(), 'release-notes-'));
   try {
     writeFileSync(join(dir, 'CHANGELOG.md'), '# Changelog\n\n## [0.14.0](x) (2026-12-05)\n\n### Features\n\n* one\n\n## [0.13.0](x)\n\n* old\n');
     mkdirSync(join(dir, 'calls'));
     const stubs = `n=0
-gh() { n=$((n + 1)); printf '%s\\0' "$@" > "calls/$n"; case "$1 $2" in 'release view') return 1 ;; esac; }
+gh() { n=$((n + 1)); printf '%s\\0' "$@" > "calls/$n"; case "$1 $2" in 'release view') return ${exists ? 0 : 1} ;; esac; }
 `;
     const out = spawnSync('bash', ['-e', '-c', stubs + runBlock(release, 'Tag and create the GitHub Release')], { cwd: dir, env: { ...process.env, REPO: 'o/r', SHA: 'abc', VERSION: '0.14.0' }, encoding: 'utf8' });
     assert.equal(out.status, 0, out.stdout + out.stderr);
-    const calls = readdirSync(join(dir, 'calls')).sort((a, b) => a - b).map((f) => readFileSync(join(dir, 'calls', f), 'utf8').split('\0').slice(0, -1));
-    assert.deepEqual(calls, [
-      ['release', 'view', 'v0.14.0', '--repo', 'o/r'],
-      ['release', 'create', 'v0.14.0', '--repo', 'o/r', '--target', 'abc', '--notes', '\n### Features\n\n* one', '--latest'],
-    ]);
+    return readdirSync(join(dir, 'calls')).sort((a, b) => a - b).map((f) => readFileSync(join(dir, 'calls', f), 'utf8').split('\0').slice(0, -1));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+const view = ['release', 'view', 'v0.14.0', '--repo', 'o/r'];
+
+test('release.yml creates one Release on the tag v<version>, with the changelog section of that version', () => {
+  assert.deepEqual(createRelease(false), [
+    view,
+    ['release', 'create', 'v0.14.0', '--repo', 'o/r', '--target', 'abc', '--notes', '\n### Features\n\n* one', '--latest'],
+  ]);
+});
+
+// A rerun after the Release step finishes the job's later steps and creates no second Release.
+test('release.yml leaves an existing Release alone', () => {
+  assert.deepEqual(createRelease(true), [view]);
 });

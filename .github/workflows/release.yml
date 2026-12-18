@@ -115,12 +115,6 @@ jobs:
         run: |
           version=$(jq -er '."."' .release-please-manifest.json)
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      # Node.js at the repository's version, with no package manager cache: the job writes to the repository.
-      - if: ${{ steps.pr.outputs.number != '' }}
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.13.0
-          package-manager-cache: false
       # release-please finds the last release by the tag v<x.y.z>, which the Release creates on the merge commit.
       - if: ${{ steps.pr.outputs.number != '' }}
         name: Tag and create the GitHub Release
