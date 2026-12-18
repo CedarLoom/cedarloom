@@ -6778,8 +6778,10 @@ export interface components {
         repo: string | null;
         issue: number | null;
         pr: number | null;
+        template?: string | null;
         risk: ('routine' | 'elevated' | 'critical') | null;
         step: string | null;
+        status?: string;
         gates: {
           [key: string]: {
             kind: string;
@@ -10607,8 +10609,10 @@ export interface components {
         repo: string | null;
         issue: number | null;
         pr: number | null;
+        template?: string | null;
         risk: ('routine' | 'elevated' | 'critical') | null;
         step: string | null;
+        status?: string;
         gates: {
           [key: string]: {
             kind: string;

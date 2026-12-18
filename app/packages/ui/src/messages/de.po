@@ -101,7 +101,7 @@ msgstr "Erneut versuchen"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, changes {Änderungen} projects {Projekte} steps {Ihre Schritte} board {Board} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} metrics {Metriken} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} plugins {Plugins} settings {Einstellungen} other {{view}}}"
+msgstr "{view, select, changes {Änderungen} projects {Projekte} steps {Ihre Schritte} board {Board} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} flows {Flows} metrics {Metriken} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} plugins {Plugins} settings {Einstellungen} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -2130,3 +2130,67 @@ msgstr "{view, select, changes {Änderungen} board {Board} settings {Einstellung
 #. js-lingui-explicit-id
 msgid "ui.projects.empty"
 msgstr "Der Watcher beobachtet noch kein Repository."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.empty"
+msgstr "Keine Flow-Vorlagen gefunden."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.list-label"
+msgstr "Flow-Vorlagen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.invalid"
+msgstr "Ungültig"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.layer"
+msgstr "{layer, select, builtin {Standard} user {Benutzer} project {Projekt} other {{layer}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.tab"
+msgstr "{tab, select, diagram {Diagramm} definition {Definition} selection {Auswahl} other {{tab}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.needs-you"
+msgstr "Benötigt Sie"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.checks-label"
+msgstr "Erweiterungsprüfungen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.checks-count"
+msgstr "{count, plural, one {# Prüfung} other {# Prüfungen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.diagram-label"
+msgstr "Flow-Diagramm für {name}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.node-label"
+msgstr "Schritt {id} ({kind}), {runs, plural, one {# aktiver Lauf} other {# aktive Läufe}}, {checks, plural, one {# Erweiterungsprüfung} other {# Erweiterungsprüfungen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.select-prompt"
+msgstr "Wählen Sie einen Schritt im Diagramm aus, um Details zu sehen."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.resolved-skill"
+msgstr "Aufgelöster Skill"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.transitions"
+msgstr "Übergänge"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.active-runs"
+msgstr "Aktive Läufe"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.no-valid"
+msgstr "Keine gültige Flow-Vorlage zum Anzeigen."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.local"
+msgstr "lokal"

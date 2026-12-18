@@ -4301,10 +4301,12 @@
                     { "type": "null" }
                   ]
                 },
+                "template": { "type": ["string", "null"] },
                 "risk": {
                   "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
                 },
                 "step": { "type": ["string", "null"] },
+                "status": { "type": "string" },
                 "gates": {
                   "type": "object",
                   "propertyNames": { "type": "string" },
@@ -11167,10 +11169,12 @@
                     { "type": "null" }
                   ]
                 },
+                "template": { "type": ["string", "null"] },
                 "risk": {
                   "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
                 },
                 "step": { "type": ["string", "null"] },
+                "status": { "type": "string" },
                 "gates": {
                   "type": "object",
                   "propertyNames": { "type": "string" },
