@@ -12,7 +12,7 @@ import { hookFreeGit } from '../core/git.mts';
 import { GATE_LOG, POINT_FILES, stepName, stepsHash } from '../core/point-step.mts';
 import { parseVerdict, ruleHashOf, type Verdict } from '../core/verdict.mts';
 import { keysOf } from './caps.mts';
-import { type Job, log, message, repositoryOf, task, TASKS } from './common.mts';
+import { type Job, log, message, outsideSandbox, readJson, repositoryOf, task, TASKS, UNSANDBOXED } from './common.mts';
 import { riskSection } from './grade.mts';
 import { type Level } from './log.mts';
 import { type Event } from './tasks.mts';
@@ -68,11 +68,19 @@ export function ownerGate(job: Job, pr: number, head: string, summary: string, j
   } catch (e) { log(`${job.repo}#${pr}: owner gate at ${head} not recorded: ${message(e)}`, 'warn'); }
 }
 
-// Why no owner gate is the owner's alone, or null: a listed worker of the watcher, of any task, that ran outside a sandbox could write
-// every run journal, a gate's decision too. A regenerate job runs no agent. A job leaves jobs.json once its state is gone (cleanup).
-export function unsandboxed(jobs: Job[]): string | null {
-  const open = jobs.find((j) => !j.regenerate && (j.sandbox ?? 'none') === 'none');
-  return open ? `worker ${open.job} ran without a sandbox` : null;
+// Why the owner gate of a build job that started at since is not the owner's alone, or null: a worker of the watcher, of any task, that
+// ran outside a sandbox could write every run journal, a gate's decision too. Any such worker in jobs.json counts, and so does one that
+// left jobs.json (cleanup) after since, as UNSANDBOXED records; an unreadable record or start counts as such a worker.
+export function unsandboxed(jobs: Job[], since: string): string | null {
+  const open = jobs.find(outsideSandbox);
+  if (open) return `worker ${open.job} ran without a sandbox`;
+  const unreadable = 'the record of the workers that ran without a sandbox is unreadable';
+  let left: { job?: unknown; until?: unknown } | null;
+  try { left = readJson<{ job?: unknown; until?: unknown } | null>(UNSANDBOXED, null); } catch (e) { return `${unreadable}: ${message(e)}`; }
+  if (left === null) return null;
+  if (typeof left !== 'object' || typeof left.job !== 'string' || typeof left.until !== 'string' || Number.isNaN(Date.parse(left.until))) return unreadable;
+  if (Number.isNaN(Date.parse(since))) return `its build job's start, ${since}, is unreadable`;
+  return Date.parse(left.until) >= Date.parse(since) ? `worker ${left.job} ran without a sandbox until ${left.until}, after its build job started` : null;
 }
 // The decision on the owner gate of head in the gate run of job (gateRun), null while it is open or missing; an unreadable run throws.
 export function gateDecision(job: string, head: string): GateDecision | null {
