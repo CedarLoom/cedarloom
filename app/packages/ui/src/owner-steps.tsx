@@ -1,7 +1,7 @@
 import { shellLine } from '@cedarloom/core';
 import { Anchor, Button, Group, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { SentAnswer, useSent } from './action.tsx';
 import type { Api } from './api.ts';
 import { CopyLine } from './copy-line.tsx';
@@ -18,10 +18,12 @@ import type { components } from './openapi.d.ts';
 const SCRIPT = 'cedarloom todo --script owner-steps.sh';
 
 type Step = components['schemas']['OwnerSteps']['steps'][number];
+type Letter = NonNullable<Step['question']>['options'][number]['letter'];
 
 /**
  * The options of a step's open question, the recommended one filled: a press posts that letter as the owner's answer to
- * this question, shows what cedarloom said and reads the steps again; once posted, the options take no second press.
+ * that question and reads the steps again. What cedarloom said stays with the step, and takes the focus, after the
+ * answered question leaves; a posted question takes no second press, a newer one of the step takes one.
  */
 const QuestionOptions = ({
   client,
@@ -30,34 +32,38 @@ const QuestionOptions = ({
 }: {
   client: Api;
   target: string;
-  question: NonNullable<Step['question']>;
+  question: Step['question'];
 }): ReactNode => {
   const { sent, send } = useSent();
+  const [asked, setAsked] = useState<string | null>(null);
   const queries = useQueryClient();
-  const posted = sent !== null && sent !== 'sending' && 'shown' in sent;
+  const posted = asked === question?.id && sent !== null && sent !== 'sending' && 'shown' in sent;
+  const press = async (id: string, letter: Letter): Promise<void> => {
+    setAsked(id);
+    const answered = await send(
+      () => client.POST('/api/answer', { body: { target, letter, question: id } }),
+      ({ output }) => output,
+    );
+    if (answered) await queries.invalidateQueries({ queryKey: ['todo'] });
+  };
   return (
     <Stack gap={4} align="flex-start">
-      <Group gap="xs" wrap="wrap" role="group" aria-label={text('ui.steps.options', { target })}>
-        {question.options.map(({ letter, label, recommended }) => (
-          <Button
-            key={letter}
-            size="compact-xs"
-            variant={recommended === true ? 'filled' : 'default'}
-            disabled={sent === 'sending' || posted}
-            onClick={() =>
-              void send(
-                () => client.POST('/api/answer', { body: { target, letter, question: question.id } }),
-                ({ output }) => output,
-              ).then(async (answered) => {
-                if (answered) await queries.invalidateQueries({ queryKey: ['todo'] });
-              })
-            }
-          >
-            {text('ui.steps.option', { letter, label, recommended: recommended === true ? 'yes' : 'no' })}
-          </Button>
-        ))}
-      </Group>
-      <SentAnswer sent={sent} />
+      {question !== undefined && (
+        <Group gap="xs" wrap="wrap" role="group" aria-label={text('ui.steps.options', { target })}>
+          {question.options.map(({ letter, label, recommended }) => (
+            <Button
+              key={letter}
+              size="compact-xs"
+              variant={recommended === true ? 'filled' : 'default'}
+              disabled={sent === 'sending' || posted}
+              onClick={() => void press(question.id, letter)}
+            >
+              {text('ui.steps.option', { letter, label, recommended: recommended === true ? 'yes' : 'no' })}
+            </Button>
+          ))}
+        </Group>
+      )}
+      <SentAnswer sent={sent} focus />
     </Stack>
   );
 };
@@ -81,13 +87,8 @@ export const OwnerSteps = ({ client }: { client: Api }): ReactNode => (
                   step.target === '' ? text('ui.steps.machine') : <ItemLink item={step.target} />,
                   step.reason,
                   <Group gap="xs" wrap="wrap" align="flex-start">
-                    {step.question !== undefined && (
-                      <QuestionOptions
-                        key={step.question.id}
-                        client={client}
-                        target={step.target}
-                        question={step.question}
-                      />
+                    {step.target !== '' && (
+                      <QuestionOptions client={client} target={step.target} question={step.question} />
                     )}
                     <RowAction client={client} fix={ownerStepFix(step)} />
                     {'page' in step ? (
