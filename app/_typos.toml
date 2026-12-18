@@ -1,0 +1,15 @@
+# US spelling everywhere.
+[default]
+locale = "en-us"
+# Unicode ranges, as in the font faces of brand/tokens.css.
+extend-ignore-re = ["U\\+[0-9A-F]{4}(-[0-9A-F]{4})?"]
+
+[files]
+# de.po and de.json are the German message catalogs; config-schema.json is cedarloom's output, in its own spelling.
+extend-exclude = ["de.po", "de.json", "config-schema.json"]
+
+# The prefix of Node's HTTP parser error codes.
+[default.extend-words]
+HPE = "HPE"
+# axe, the accessibility engine of the end-to-end tests.
+Axe = "Axe"

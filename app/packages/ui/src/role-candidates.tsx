@@ -1,0 +1,213 @@
+import { EFFORT_LEVELS, removeCandidate, reorderCandidates } from '@cedarloom/core';
+import { Button, Group, NativeSelect, Stack, Text, TextInput } from '@mantine/core';
+import type { ReactNode } from 'react';
+import { text } from './message.ts';
+
+/** One model role candidate in preference order. */
+export interface CandidateItem {
+  agent: string;
+  model: string;
+  effort: string | null;
+}
+
+const effortOptions = (current: string | null) => {
+  const known: readonly string[] = EFFORT_LEVELS;
+  const extra = current !== null && !known.includes(current) ? [{ value: current, label: current }] : [];
+  return [
+    { value: '', label: text('ui.settings.none') },
+    ...EFFORT_LEVELS.map((level) => ({ value: level, label: level })),
+    ...extra,
+  ];
+};
+
+// Reorder and remove buttons for one candidate row.
+const OrderButtons = ({
+  index,
+  total,
+  disabled,
+  move,
+  remove,
+}: {
+  index: number;
+  total: number;
+  disabled: boolean;
+  move: (to: number) => void;
+  remove: () => void;
+}): ReactNode => (
+  <Group gap={4}>
+    <Button
+      size="xs"
+      variant="default"
+      disabled={disabled || index === 0}
+      aria-label={`${text('ui.agents.move-up')} ${index + 1}`}
+      onClick={() => move(index - 1)}
+    >
+      {text('ui.agents.move-up')}
+    </Button>
+    <Button
+      size="xs"
+      variant="default"
+      disabled={disabled || index === total - 1}
+      aria-label={`${text('ui.agents.move-down')} ${index + 1}`}
+      onClick={() => move(index + 1)}
+    >
+      {text('ui.agents.move-down')}
+    </Button>
+    <Button
+      size="xs"
+      variant="default"
+      disabled={disabled || total <= 1}
+      aria-label={`${text('ui.agents.remove-agent')} ${index + 1}`}
+      onClick={remove}
+    >
+      {text('ui.agents.remove-agent')}
+    </Button>
+  </Group>
+);
+
+// Free-text model input with optional CLI-known datalist suggestions.
+const ModelInput = ({
+  listId,
+  models,
+  value,
+  disabled,
+  change,
+}: {
+  listId: string;
+  models: readonly string[];
+  value: string;
+  disabled: boolean;
+  change: (model: string) => void;
+}): ReactNode => (
+  <>
+    <TextInput
+      label={text('ui.agents.model')}
+      size="xs"
+      w={220}
+      list={models.length > 0 ? listId : undefined}
+      disabled={disabled}
+      value={value}
+      onChange={(event) => change(event.currentTarget.value)}
+    />
+    {models.length > 0 && (
+      <datalist id={listId}>
+        {models.map((model) => (
+          <option key={model} value={model} />
+        ))}
+      </datalist>
+    )}
+  </>
+);
+
+// Switches a candidate's agent and fills a known default model when the old model is not known for the new agent.
+const switchedAgent = (
+  candidate: CandidateItem,
+  nextAgent: string,
+  knownModels: Record<string, readonly string[]>,
+): CandidateItem => {
+  const nextModels = knownModels[nextAgent] ?? [];
+  const model =
+    nextModels.length > 0 && !nextModels.includes(candidate.model) ? (nextModels[0] ?? '') : candidate.model;
+  return { agent: nextAgent, model, effort: nextAgent === 'antigravity' ? null : candidate.effort };
+};
+
+interface CandidateRowProps {
+  idPrefix: string;
+  index: number;
+  total: number;
+  candidate: CandidateItem;
+  agents: readonly string[];
+  knownModels: Record<string, readonly string[]>;
+  disabled: boolean;
+  update: (next: CandidateItem) => void;
+  move: (to: number) => void;
+  remove: () => void;
+}
+
+// Candidate row: position, agent select, model input, effort select and order controls.
+const CandidateRow = ({
+  idPrefix,
+  index,
+  total,
+  candidate,
+  agents,
+  knownModels,
+  disabled,
+  update,
+  move,
+  remove,
+}: CandidateRowProps): ReactNode => {
+  const agentOptions = agents.includes(candidate.agent) ? agents : [...agents, candidate.agent];
+  return (
+    <Group gap="xs" align="flex-end" wrap="wrap">
+      <Text size="sm" c="dimmed" pb={6} w={24}>
+        {`${index + 1}.`}
+      </Text>
+      <NativeSelect
+        label={text('ui.agents.agent')}
+        size="xs"
+        w={130}
+        disabled={disabled}
+        data={agentOptions.map((option) => ({ value: option, label: option }))}
+        value={candidate.agent}
+        onChange={(event) => update(switchedAgent(candidate, event.currentTarget.value, knownModels))}
+      />
+      <ModelInput
+        listId={`${idPrefix}-models-${index}`}
+        models={knownModels[candidate.agent] ?? []}
+        value={candidate.model}
+        disabled={disabled}
+        change={(model) => update({ ...candidate, model })}
+      />
+      <NativeSelect
+        label={text('ui.agents.effort')}
+        size="xs"
+        w={115}
+        disabled={disabled}
+        data={effortOptions(candidate.effort)}
+        value={candidate.effort ?? ''}
+        onChange={(event) =>
+          update({ ...candidate, effort: event.currentTarget.value === '' ? null : event.currentTarget.value })
+        }
+      />
+      <OrderButtons index={index} total={total} disabled={disabled} move={move} remove={remove} />
+    </Group>
+  );
+};
+
+interface CandidateListProps {
+  idPrefix: string;
+  candidates: readonly CandidateItem[];
+  agents: readonly string[];
+  knownModels: Record<string, readonly string[]>;
+  disabled: boolean;
+  onChange: (next: CandidateItem[]) => void;
+}
+
+/** Ordered list of editable model role candidates with agent, model, effort and reorder/remove controls. */
+export const CandidateList = ({
+  idPrefix,
+  candidates,
+  agents,
+  knownModels,
+  disabled,
+  onChange,
+}: CandidateListProps): ReactNode => (
+  <Stack gap="xs">
+    {candidates.map((candidate, index) => (
+      <CandidateRow
+        key={index}
+        idPrefix={idPrefix}
+        index={index}
+        total={candidates.length}
+        candidate={candidate}
+        agents={agents}
+        knownModels={knownModels}
+        disabled={disabled}
+        update={(next) => onChange(candidates.map((one, at) => (at === index ? next : one)))}
+        move={(to) => onChange(reorderCandidates(candidates, index, to))}
+        remove={() => onChange(removeCandidate(candidates, index))}
+      />
+    ))}
+  </Stack>
+);

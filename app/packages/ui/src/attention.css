@@ -1,0 +1,79 @@
+/* What waits for the owner: reserved verdict slot, problem cards, and one tile per warning group. */
+.attention-verdict {
+  display: flex;
+  align-items: center;
+  min-height: 2rem;
+}
+
+.problem-cards {
+  display: grid;
+  gap: var(--cl-space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.problem-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--cl-space-xs);
+  padding: var(--cl-space-sm);
+  border: 1px solid var(--cl-line);
+  border-left: 3px solid var(--cl-danger-text);
+  border-radius: var(--cl-radius-md);
+}
+
+.problem-icon {
+  margin-top: 1px;
+  color: var(--cl-danger-text);
+}
+
+.problem-actions:empty {
+  display: none;
+}
+
+.attention-chips {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: var(--cl-space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attention-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cl-space-sm);
+  min-height: 2rem;
+  padding: 0 var(--cl-space-sm);
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-md);
+  color: var(--cl-ink);
+  font-size: var(--cl-type-ui-small-font-size);
+  text-decoration: none;
+}
+
+.attention-chip:hover {
+  background: var(--cl-raised);
+}
+
+.attention-chip:focus-visible {
+  outline: 2px solid var(--cl-focus);
+  outline-offset: 2px;
+}
+
+.attention-chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attention-chip-count {
+  min-width: 2ch;
+  color: var(--cl-ink-2);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+}

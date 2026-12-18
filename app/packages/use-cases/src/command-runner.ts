@@ -1,0 +1,122 @@
+import { execFile } from 'node:child_process';
+import { constants, accessSync, statSync } from 'node:fs';
+import { posix, win32 } from 'node:path';
+
+/** What a finished command printed, and its exit code. */
+export interface Executed {
+  exitCode: number;
+  stdout: string;
+  stderr: string;
+}
+
+/** Runs one of the commands the app reads; null when it is not installed. */
+export type Exec = (command: 'cedarloom' | 'gh' | 'git', args: readonly string[]) => Promise<Executed | null>;
+
+/** Runs a cedarloom command that prints bytes, such as a run's artifact; null when it is not installed. */
+export type ExecBytes = (
+  command: 'cedarloom',
+  args: readonly string[],
+) => Promise<{ exitCode: number; stdout: Buffer; stderr: string } | null>;
+
+/**
+ * The first file of a command in the absolute folders of PATH that `runnable` accepts, or null. By a bare name, Windows
+ * looks in the working folder, the project, before PATH, and a relative PATH folder is the project's too.
+ */
+export const onPath = (
+  command: string,
+  path: string | undefined,
+  platform: NodeJS.Platform,
+  runnable: (file: string) => boolean,
+): string | null => {
+  const paths = platform === 'win32' ? win32 : posix;
+  // execFile starts no .cmd or .bat file without a shell, so only these.
+  const names = platform === 'win32' ? [`${command}.com`, `${command}.exe`] : [command];
+  for (const folder of (path ?? '').split(paths.delimiter).filter((entry) => paths.isAbsolute(entry))) {
+    const found = names.map((name) => paths.join(folder, name)).find(runnable);
+    if (found !== undefined) return found;
+  }
+  return null;
+};
+
+const runnable = (file: string): boolean => {
+  try {
+    accessSync(file, constants.X_OK);
+    return statSync(file).isFile();
+  } catch (error) {
+    // A system error (a missing file, no permission) means not runnable; any other is a bug.
+    if (error instanceof Error && 'code' in error) return false;
+    throw error;
+  }
+};
+
+/** Whether `execIn` rejected for a command it stopped at its timeout or output limit, or that a signal ended. */
+export const stoppedEarly = (error: unknown): boolean =>
+  error instanceof Error &&
+  (('signal' in error && typeof error.signal === 'string') ||
+    ('code' in error && error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'));
+
+/** How long `execIn` waits before stopping a command: score runs, report and update need longer than other reads. */
+export const timeoutFor = (command: Parameters<Exec>[0], args: readonly string[]): number => {
+  if (command === 'cedarloom' && args[0] === 'score' && !args.includes('--dry-run')) return 600_000;
+  if (command === 'cedarloom' && (args[0] === 'report' || args[0] === 'update')) return 300_000;
+  return 120_000;
+};
+
+/**
+ * The environment a command runs with, or undefined to inherit `base`: `cedarloom update` drops ORCA_PROVIDER_TREE so
+ * a restarted watcher from an older CLI outlives the Orca session that started the app.
+ */
+export const envFor = (
+  command: Parameters<Exec>[0],
+  args: readonly string[],
+  base: NodeJS.ProcessEnv,
+): NodeJS.ProcessEnv | undefined => {
+  if (command !== 'cedarloom' || args[0] !== 'update' || !('ORCA_PROVIDER_TREE' in base)) return undefined;
+  const { ORCA_PROVIDER_TREE: _dropped, ...rest } = base;
+  return rest;
+};
+
+// Runs a command from PATH in cwd by its full path and without a shell, so no argument is parsed again, and answers what it
+// printed as bytes; a command killed by its timeout or over the output limit rejects.
+// shortcut: on Windows npm installs cedarloom as a .cmd file, which execFile cannot start without a shell; add a cmd.exe path when the watcher runs there.
+const run = (
+  cwd: string,
+  command: Parameters<Exec>[0],
+  args: readonly string[],
+): Promise<{ exitCode: number; stdout: Buffer; stderr: Buffer } | null> =>
+  new Promise((resolve, reject) => {
+    const file = onPath(command, process.env['PATH'], process.platform, runnable);
+    if (file === null) {
+      resolve(null);
+      return;
+    }
+    const timeout = timeoutFor(command, args);
+    const env = envFor(command, args, process.env);
+    execFile(
+      file,
+      args,
+      { cwd, timeout, maxBuffer: 16 * 1024 * 1024, encoding: 'buffer', ...(env === undefined ? {} : { env }) },
+      (error, stdout, stderr) => {
+        if (error === null) resolve({ exitCode: 0, stdout, stderr });
+        else if (error.code === 'ENOENT') resolve(null);
+        else if (typeof error.code === 'number') resolve({ exitCode: error.code, stdout, stderr });
+        else reject(error);
+      },
+    );
+  });
+
+/** Runs a command from PATH in cwd as `run` does, and answers what it printed as text. */
+export const execIn =
+  (cwd: string): Exec =>
+  async (command, args) => {
+    const done = await run(cwd, command, args);
+    return done === null ? null : { ...done, stdout: done.stdout.toString(), stderr: done.stderr.toString() };
+  };
+
+/** Runs a cedarloom command in cwd as `run` does, and answers its output as bytes and what it said as text. */
+export const execBytesIn =
+  (cwd: string): ExecBytes =>
+  async (command, args) => {
+    const done = await run(cwd, command, args);
+    return done === null ? null : { ...done, stderr: done.stderr.toString() };
+  };

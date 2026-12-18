@@ -1,0 +1,58 @@
+/* The watcher's week: green while it ran, neutral for planned stops, red while it was down, a dark mark at each unplanned restart; no color where no run says. */
+.uptime-band {
+  position: relative;
+  height: 1rem;
+  border: 1px solid var(--cl-control-line);
+  border-radius: var(--cl-radius-sm);
+  background: var(--cl-raised);
+}
+
+.uptime-band > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.uptime-running {
+  background: var(--cl-chart-1);
+}
+
+.uptime-planned {
+  z-index: 1;
+  min-width: 2px;
+  background: var(--cl-ink-2);
+}
+
+.uptime-down {
+  z-index: 2;
+  min-width: 2px;
+  background: var(--cl-danger);
+}
+
+.uptime-band > .uptime-restart {
+  z-index: 3;
+  top: -0.25rem;
+  bottom: -0.25rem;
+  width: 2px;
+  margin-left: -1px;
+}
+
+.uptime-restart {
+  background: var(--cl-ink);
+}
+
+.uptime-key {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+/* Reserved single-line row so planned stop labels never shift sections below when they appear, change or expire. */
+.uptime-planned-row {
+  height: 1.5rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  display: flex;
+  align-items: center;
+}

@@ -1,0 +1,61 @@
+import type { UsageReading, UsageReport } from './cedarloom.ts';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** An account's use of a window against its usage line, in percent; near once it is within the near points of the line. */
+export interface UsageMeter {
+  pct: number;
+  line: number;
+  resetsAt: string | null;
+  near: boolean;
+}
+
+/** An account of an agent with its 5-hour and 7-day use against their lines. */
+export interface AccountUsage {
+  agent: string;
+  account: number;
+  fiveHour: UsageMeter;
+  sevenDay: UsageMeter;
+}
+
+/**
+ * Each account's 5-hour and 7-day use against its lines, in the report's order; near within `nearPoints` of a line or past
+ * it. A window whose reset passed by `now` holds no use, as a reading taken before it may be the last one while the watcher
+ * is down. `now` in milliseconds.
+ */
+export const usageMeters = ({ agents }: UsageReport, nearPoints: number, now: number): AccountUsage[] => {
+  const meter = ({ pct, resetsAt }: UsageReport['agents'][number]['accounts'][number]['fiveHour'], line: number) => {
+    const reset = resetsAt !== null && Date.parse(resetsAt) <= now;
+    const use = reset ? 0 : pct;
+    return { pct: use, line, resetsAt: reset ? null : resetsAt, near: use >= line - nearPoints };
+  };
+  return agents.flatMap(({ agent, accounts }) =>
+    accounts.map(({ account, fiveHour, sevenDay, lines }) => ({
+      agent,
+      account,
+      fiveHour: meter(fiveHour, lines.fiveHour),
+      sevenDay: meter(sevenDay, lines.weekly),
+    })),
+  );
+};
+
+/**
+ * `past` with each agent's reading of `report` added once, by its time, keeping the readings of the 24 hours before each
+ * agent's last one, oldest first.
+ */
+export const usagePast = (past: readonly UsageReading[], { agents }: UsageReport): UsageReading[] => {
+  const known = new Set(past.map(({ agent, at }) => `${agent} ${at}`));
+  const added = agents
+    .filter(({ agent, readAt }) => !known.has(`${agent} ${readAt}`))
+    .map(({ agent, readAt, accounts }) => ({
+      agent,
+      at: readAt,
+      fiveHour: accounts.map(({ account, fiveHour: { pct } }) => ({ account, pct })),
+    }));
+  const all = [...past, ...added];
+  const last = new Map<string, number>();
+  for (const { agent, at } of all) last.set(agent, Math.max(last.get(agent) ?? -Infinity, Date.parse(at)));
+  return all
+    .filter(({ agent, at }) => Date.parse(at) >= (last.get(agent) ?? 0) - DAY_MS)
+    .toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at));
+};

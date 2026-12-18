@@ -1,0 +1,43 @@
+@import "../../../../brand/tokens.css";
+
+/* Mantine draws the focus ring in the primary color; the brand draws it in the focus token. */
+.mantine-focus-auto:focus-visible,
+.mantine-focus-always:focus,
+.mantine-Switch-input:focus-visible + .mantine-Switch-track {
+  outline-color: var(--cl-focus);
+}
+
+.mantine-Switch-root {
+  --switch-color: var(--cl-accent);
+}
+
+.mantine-Switch-input:checked + .mantine-Switch-track .mantine-Switch-thumb {
+  --switch-thumb-bg: var(--mantine-primary-color-contrast);
+}
+
+/* Let clicks and hit-testing reach the switch input directly instead of stopping on the decorative track. */
+.mantine-Switch-track {
+  pointer-events: none;
+}
+
+.mantine-Switch-input:not(:disabled) {
+  cursor: pointer;
+}
+
+/* Mantine inputs and radios default to gray-4/dark-4 instead of --mantine-color-default-border; radios and selected combobox options use white on accent fills. */
+[data-mantine-color-scheme] .mantine-Input-wrapper[data-variant="default"]:not([data-error]) {
+  --input-bd: var(--mantine-color-default-border);
+}
+
+[data-mantine-color-scheme] .mantine-Radio-radio:not(:checked, :disabled, [data-error]) {
+  border-color: var(--mantine-color-default-border);
+}
+
+.mantine-Radio-root {
+  --radio-icon-color: var(--mantine-primary-color-contrast);
+}
+
+[data-combobox-option][data-combobox-selected] {
+  color: var(--mantine-primary-color-contrast);
+  --mantine-color-dimmed: var(--mantine-primary-color-contrast);
+}

@@ -1,0 +1,6 @@
+{
+  "repos": [
+    { "repo": "acme/docs", "paused": false, "merge": true, "clone": "/home/sam/src/docs", "cloned": true },
+    { "repo": "acme/site", "paused": true, "merge": false, "clone": "/home/sam/src/site", "cloned": false }
+  ]
+}

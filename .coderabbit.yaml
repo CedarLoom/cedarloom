@@ -17,6 +17,8 @@ reviews:
     - "!**/pnpm-lock.yaml"
     - "!**/CHANGELOG.md"
     - "!.release-please-manifest.json"
+    - "!**/package-lock.json"
+    - "!**/*requirements.txt"
   path_instructions:
     - path: "plugins/**/skills/**/SKILL.md"
       instructions: "Check that every referenced file exists and that rules state what holds."
@@ -29,6 +31,9 @@ reviews:
     shellcheck: { enabled: true }
     markdownlint: { enabled: true }
     yamllint: { enabled: true }
+    # The app's formatter and the linter of the plugin, the CLI and the app, each with its committed config.
+    biome: { enabled: true }
+    oxc: { enabled: true }
     # Off: no rule set committed, or a second linter that contradicts the repository's own.
     ast-grep: { enabled: false }
     languagetool: { enabled: false }
@@ -41,3 +46,5 @@ knowledge_base:
     filePatterns:
       - "AGENTS.md"
       - "docs/agents/**/*.md"
+      - "app/AGENTS.md"
+      - "app/docs/agents/*.md"

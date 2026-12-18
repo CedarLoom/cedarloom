@@ -28,7 +28,8 @@
         { "type": "json", "path": "plugins/*/.antigravity-plugin/plugin.json", "jsonpath": "$.version", "glob": true },
         { "type": "json", "path": "plugins/*/package.json", "jsonpath": "$.version", "glob": true },
         { "type": "json", "path": "cli/package.json", "jsonpath": "$.version" },
-        { "type": "json", "path": "brand/package.json", "jsonpath": "$.version" }
+        { "type": "json", "path": "brand/package.json", "jsonpath": "$.version" },
+        { "type": "json", "path": "app/packages/*/package.json", "jsonpath": "$.version", "glob": true }
       ]
     }
   }

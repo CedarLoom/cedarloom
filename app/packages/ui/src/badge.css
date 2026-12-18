@@ -1,0 +1,43 @@
+/* A status badge: the icon and text carry the status, the tone's fill and color from brand/tokens.css repeat it. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 22px;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.badge svg {
+  flex: none;
+}
+
+.badge[data-tone="ok"] {
+  background: color-mix(in oklab, var(--cl-success) 12%, var(--cl-page));
+  color: var(--cl-success);
+}
+
+.badge[data-tone="bad"] {
+  background: var(--cl-danger-fill);
+  color: var(--cl-danger-text);
+}
+
+.badge[data-tone="warn"] {
+  background: var(--cl-warn-fill);
+  border-color: color-mix(in oklab, var(--cl-warn-line) 40%, transparent);
+  color: var(--cl-warn-text);
+}
+
+.badge[data-tone="accent"] {
+  background: var(--cl-accent-soft);
+  color: var(--cl-accent);
+}
+
+.badge[data-tone="neutral"] {
+  border-color: var(--cl-line);
+  color: var(--cl-ink-2);
+}

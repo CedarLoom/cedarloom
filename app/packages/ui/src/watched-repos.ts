@@ -1,0 +1,41 @@
+import { useEffect, useRef } from 'react';
+import type { Api } from './api.ts';
+import { type Renewed, useAnswer } from './load.tsx';
+import type { components } from './openapi.d.ts';
+
+export type WatchedRepos = Renewed<components['schemas']['WatchedRepos']>;
+
+/** Whether the read after the list failed, as a pause's read anew can: the list may hold the state before the pause. */
+export const unsureRepos = ({ answered }: WatchedRepos): boolean =>
+  answered !== null && answered !== 'unreachable' && answered.kept !== null && answered.kept.failure !== null;
+
+// How old the list may grow before the window's focus reads it again.
+const STALE_MS = 5 * 60_000;
+
+/**
+ * The repositories the watcher polls, read once `client` opens the session, again on the window's focus once the list
+ * is older than STALE_MS, and on `refresh`, as after a pause or resume; the server reads a list older than STALE_MS anew
+ * before it answers.
+ */
+export const useWatchedRepos = (client: Api | null): WatchedRepos => {
+  const watched = useAnswer(
+    ['watcher', 'repos'],
+    client === null
+      ? null
+      : () => client.GET('/api/watcher/repos', { headers: { 'cache-control': `max-age=${STALE_MS / 1000}` } }),
+  );
+  const read = useRef(Date.now());
+  const { answered, refresh } = watched;
+  useEffect(() => {
+    // A list from the server's memory is as old as its read, so the next focus asks again for the read it started.
+    read.current = answered === null || answered === 'unreachable' ? Date.now() : (answered.kept?.at ?? Date.now());
+  }, [answered]);
+  useEffect(() => {
+    const focused = (): void => {
+      if (Date.now() - read.current >= STALE_MS) refresh();
+    };
+    addEventListener('focus', focused);
+    return () => removeEventListener('focus', focused);
+  }, [refresh]);
+  return watched;
+};

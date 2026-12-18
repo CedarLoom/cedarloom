@@ -1,0 +1,2018 @@
+[
+  {
+    "repo": "acme/app",
+    "issue": 101,
+    "counts": {
+      "ciRed": 0,
+      "ciGreen": 1,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "followUps": 0,
+      "conflicts": 0,
+      "questions": 0
+    },
+    "pr": 201,
+    "outcome": "merged",
+    "start": "2026-12-07T05:00:00.000Z",
+    "waits": {
+      "queue": 0,
+      "owner": 0,
+      "ci": 0,
+      "limit": 0
+    },
+    "end": "2026-12-07T08:00:00.000Z",
+    "phases": {
+      "queued": null,
+      "claimed": {
+        "start": "2026-12-07T05:00:00.000Z",
+        "end": "2026-12-07T06:00:00.000Z"
+      },
+      "build": {
+        "start": "2026-12-07T05:00:00.000Z",
+        "end": "2026-12-07T06:00:00.000Z"
+      },
+      "push": {
+        "start": "2026-12-07T06:00:00.000Z",
+        "end": "2026-12-07T06:02:00.000Z"
+      },
+      "ci": [
+        {
+          "start": "2026-12-07T06:00:00.000Z",
+          "end": "2026-12-07T06:15:00.000Z",
+          "result": "green"
+        }
+      ],
+      "review": [],
+      "fix": [],
+      "owner": [],
+      "merge": {
+        "start": "2026-12-07T07:30:00.000Z",
+        "end": "2026-12-07T08:00:00.000Z"
+      }
+    },
+    "jobs": [
+      {
+        "job": "build-acme-app-101",
+        "kind": "build",
+        "start": "2026-12-07T05:00:00.000Z",
+        "end": "2026-12-07T06:00:00.000Z",
+        "outcome": null,
+        "reason": null,
+        "sessionProvider": "plain",
+        "agent": "claude-code",
+        "tokens": [
+          {
+            "agent": "claude-code",
+            "model": "claude-opus-5-5",
+            "account": null,
+            "input_tokens": 60000,
+            "output_tokens": 20000,
+            "cache_creation_input_tokens": 20000,
+            "cache_read_input_tokens": 400000
+          }
+        ],
+        "calls": {
+          "failed": 0,
+          "repeated": 1
+        }
+      }
+    ],
+    "score": 100,
+    "shares": {
+      "time": {},
+      "tokens": null
+    }
+  },
+  {
+    "repo": "acme/app",
+    "issue": 102,
+    "counts": {
+      "ciRed": 0,
+      "ciGreen": 1,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "followUps": 1,
+      "conflicts": 0,
+      "questions": 0
+    },
+    "pr": 202,
+    "outcome": "merged",
+    "start": "2026-12-07T06:00:00.000Z",
+    "waits": {
+      "queue": 0,
+      "owner": 0,
+      "ci": 0,
+      "limit": 0
+    },
+    "end": "2026-12-07T09:00:00.000Z",
+    "phases": {
+      "queued": null,
+      "claimed": {
+        "start": "2026-12-07T06:00:00.000Z",
+        "end": "2026-12-07T07:00:00.000Z"
+      },
+      "build": {
+        "start": "2026-12-07T06:00:00.000Z",
+        "end": "2026-12-07T07:00:00.000Z"
+      },
+      "push": {
+        "start": "2026-12-07T07:00:00.000Z",
+        "end": "2026-12-07T07:02:00.000Z"
+      },
+      "ci": [
+        {
+          "start": "2026-12-07T07:00:00.000Z",
+          "end": "2026-12-07T07:15:00.000Z",
+          "result": "green"
+        }
+      ],
+      "review": [],
+      "fix": [
+        {
+          "start": "2026-12-07T08:00:00.000Z",
+          "end": "2026-12-07T08:30:00.000Z"
+        }
+      ],
+      "owner": [],
+      "merge": {
+        "start": "2026-12-07T08:30:00.000Z",
+        "end": "2026-12-07T09:00:00.000Z"
+      }
+    },
+    "jobs": [
+      {
+        "job": "build-acme-app-102",
+        "kind": "build",
+        "start": "2026-12-07T06:00:00.000Z",
+        "end": "2026-12-07T07:00:00.000Z",
+        "outcome": null,
+        "reason": null,
+        "sessionProvider": "plain",
+        "agent": "claude-code",
+        "tokens": [
+          {
+            "agent": "claude-code",
+            "model": "claude-opus-5-5",
+            "account": null,
+            "input_tokens": 120000,
+            "output_tokens": 40000,
+            "cache_creation_input_tokens": 40000,
+            "cache_read_input_tokens": 800000
+          }
+        ],
+        "calls": {
+          "failed": 1,
+          "repeated": 2
+        }
+      },
+      {
+        "job": "follow-up-acme-app-102",
+        "kind": "follow-up",
+        "start": "2026-12-07T08:00:00.000Z",
+        "end": "2026-12-07T08:30:00.000Z",
+        "outcome": null,
+        "reason": null,
+        "sessionProvider": "plain",
+        "agent": "codex",
+        "tokens": [
+          {
+            "agent": "codex",
+            "model": "gpt-6",
+            "account": null,
+            "input_tokens": 2000000,
+            "output_tokens": 300000,
+            "cache_creation_input_tokens": 200000,
+            "cache_read_input_tokens": 0
+          }
+        ],
+        "calls": {
+          "failed": 2,
+          "repeated": 0
+        }
+      }
+    ],
+    "score": 70,
+    "shares": {
+      "time": {},
+      "tokens": null
+    }
+  },
+  {
+    "repo": "acme/app",
+    "issue": 103,
+    "counts": {
+      "ciRed": 0,
+      "ciGreen": 1,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "followUps": 0,
+      "conflicts": 0,
+      "questions": 0
+    },
+    "pr": 203,
+    "outcome": "merged",
+    "start": "2026-12-07T07:00:00.000Z",
+    "waits": {
+      "queue": 0,
+      "owner": 0,
+      "ci": 0,
+      "limit": 0
+    },
+    "end": "2026-12-07T10:00:00.000Z",
+    "phases": {
+      "queued": null,
+      "claimed": {
+        "start": "2026-12-07T07:00:00.000Z",
+        "end": "2026-12-07T08:00:00.000Z"
+      },
+      "build": {
+        "start": "2026-12-07T07:00:00.000Z",
+        "end": "2026-12-07T08:00:00.000Z"
+      },
+      "push": {
+        "start": "2026-12-07T08:00:00.000Z",
+        "end": "2026-12-07T08:02:00.000Z"
+      },
+      "ci": [
+        {
+          "start": "2026-12-07T08:00:00.000Z",
+          "end": "2026-12-07T08:15:00.000Z",
+          "result": "green"
+        }
+      ],
+      "review": [],
+      "fix": [],
+      "owner": [],
+      "merge": {
+        "start": "2026-12-07T09:30:00.000Z",
+        "end": "2026-12-07T10:00:00.000Z"
+      }
+    },
+    "jobs": [
+      {
+        "job": "build-acme-app-103",
+        "kind": "build",
+        "start": "2026-12-07T07:00:00.000Z",
+        "end": "2026-12-07T08:00:00.000Z",
+        "outcome": null,
+        "reason": null,
+        "sessionProvider": "plain",
+        "agent": "claude-code",
+        "tokens": [
+          {
+            "agent": "claude-code",
+            "model": "claude-opus-5-5",
+            "account": null,
+            "input_tokens": 180000,
+            "output_tokens": 60000,
+            "cache_creation_input_tokens": 60000,
+            "cache_read_input_tokens": 1200000
+          }
+        ],
+        "calls": {
+          "failed": 0,
+          "repeated": 1
+        }
+      }
+    ],
+    "score": 100,
+    "shares": {
+      "time": {},
+      "tokens": null
+    }
+  },
+  {
+    "repo": "acme/app",
+    "issue": 104,
+    "counts": {
+      "ciRed": 0,
+      "ciGreen": 1,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "followUps": 0,
+      "conflicts": 0,
+      "questions": 0
+    },
+    "pr": 204,
+    "outcome": "merged",
+    "start": "2026-12-07T08:00:00.000Z",
+    "waits": {
+      "queue": 0,
+      "owner": 0,
+      "ci": 0,
+      "limit": 0
+    },
+    "end": "2026-12-07T11:00:00.000Z",
+    "phases": {
+      "queued": null,
+      "claimed": {
+        "start": "2026-12-07T08:00:00.000Z",
+        "end": "2026-12-07T09:00:00.000Z"
+      },
+      "build": {
+        "start": "2026-12-07T08:00:00.000Z",
+        "end": "2026-12-07T09:00:00.000Z"
+      },
+      "push": {
+        "start": "2026-12-07T09:00:00.000Z",
+        "end": "2026-12-07T09:02:00.000Z"
+      },
+      "ci": [
+        {
+          "start": "2026-12-07T09:00:00.000Z",
+          "end": "2026-12-07T09:15:00.000Z",
+          "result": "green"
+        }
+      ],
+      "review": [],
+      "fix": [],
+      "owner": [],
+      "merge": {
+        "start": "2026-12-07T10:30:00.000Z",
+        "end": "2026-12-07T11:00:00.000Z"
+      }
+    },
+    "jobs": [
+      {
+        "job": "build-acme-app-104",
+        "kind": "build",
+        "start": "2026-12-07T08:00:00.000Z",
+        "end": "2026-12-07T09:00:00.000Z",
+        "outcome": null,
+        "reason": null,
+        "sessionProvider": "plain",
+        "agent": "claude-code",
+        "tokens": [
+          {
+            "agent": "claude-code",
+            "model": "claude-opus-5-5",
+            "account": null,
+            "input_tokens": 240000,
+            "output_tokens": 80000,
+            "cache_creation_input_tokens": 80000,
+            "cache_read_input_tokens": 1600000
+          }
+        ],
+        "calls": {
+          "failed": 1,
+          "repeated": 2
+        }
+      }
+    ],
+    "score": 100,
+    "shares": {
+      "time": {},
+      "tokens": null
+    }
+  },
+  {
+    "repo": "acme/app",
+    "issue": 105,
+    "counts": {
+      "ciRed": 0,
+      "ciGreen": 1,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "followUps": 0,
+      "conflicts": 0,
+      "questions": 0
+    },
+    "pr": 205,
+    "outcome": "merged",
+    "start": "2026-12-07T09:00:00.000Z",
+    "waits": {
+      "queue": 0,
+      "owner": 0,
+      "ci": 0,
+      "limit": 0
+    },
+    "end": "2026-12-07T12:00:00.000Z",
+    "phases": {
+      "queued": null,
+      "claimed": {
+        "start": "2026-12-07T09:00:00.000Z",
+        "end": "2026-12-07T10:00:00.000Z"
+      },
+      "build": {
+        "start": "2026-12-07T09:00:00.000Z",
+        "end": "2026-12-07T10:00:00.000Z"
+      },
+      "push": {
+        "start": "2026-12-07T10:00:00.000Z",
+        "end": "2026-12-07T10:02:00.000Z"
+      },
+      "ci": [
+        {
+          "start": "2026-12-07T10:00:00.000Z",
+          "end": "2026-12-07T10:15:00.000Z",
+          "result": "green"
+        }
+      ],
+      "review": [],
+      "fix": [],
+      "owner": [],
+      "merge": {
+        "start": "2026-12-07T11:30:00.000Z",
+        "end": "2026-12-07T12:00:00.000Z"
+      }
+    },
+    "jobs": [
+      {
+        "job": "build-acme-app-105",
+        "kind": "build",
+        "start": "2026-12-07T09:00:00.000Z",
+        "end": "2026-12-07T10:00:00.000Z",
+        "outcome": null,
+        "reason": null,
+        "sessionProvider": "plain",
+        "agent": "claude-code",
+        "tokens": [
+          {
+            "agent": "claude-code",
+            "model": "claude-opus-5-5",
+            "account": null,
+            "input_tokens": 300000,
+            "output_tokens": 100000,
+            "cache_creation_input_tokens": 100000,
+            "cache_read_input_tokens": 2000000
+          }
+        ],
+        "calls": {
+          "failed": 0,
+          "repeated": 1
+        }
+      }
+    ],
+    "score": 100,
+    "shares": {
+      "time": {},
+      "tokens": null
+    }
+  },
+  {
+    "repo": "acme/app",
+    "issue": 106,
+    "counts": {
+      "ciRed": 0,
+      "ciGreen": 1,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "followUps": 0,
+      "conflicts": 0,
+      "questions": 0
+    },
+    "pr": 206,
+    "outcome": "merged",
+    "start": "2026-12-07T10:00:00.000Z",
+    "waits": {
+      "queue": 0,
+      "owner": 0,
+      "ci": 0,
+      "limit": 0
+    },
+    "end": "2026-12-07T13:00:00.000Z",
+    "phases": {
+      "queued": null,
+      "claimed": {
+        "start": "2026-12-07T10:00:00.000Z",
+        "end": "2026-12-07T11:00:00.000Z"
+      },
+      "build": {
+        "start": "2026-12-07T10:00:00.000Z",
+        "end": "2026-12-07T11:00:00.000Z"
+      },
+      "push": {
+        "start": "2026-12-07T11:00:00.000Z",
+        "end": "2026-12-07T11:02:00.000Z"
+      },
+      "ci": [
+        {
+          "start": "2026-12-07T11:00:00.000Z",
+          "end": "2026-12-07T11:15:00.000Z",
+          "result": "green"
+        }
+      ],
+      "review": [],
+      "fix": [],
+      "owner": [],
+      "merge": {
+        "start": "2026-12-07T12:30:00.000Z",
+        "end": "2026-12-07T13:00:00.000Z"
+      }
+    },
+    "jobs": [
+      {
+        "job": "build-acme-app-106",
+        "kind": "build",
+        "start": "2026-12-07T10:00:00.000Z",
+        "end": "2026-12-07T11:00:00.000Z",
+        "outcome": null,
+        "reason": null,
+        "sessionProvider": "plain",
+        "agent": "claude-code",
+        "tokens": [
+          {
+            "agent": "claude-code",
+            "model": "claude-opus-5-5",
+            "account": null,
+            "input_tokens": 360000,
+            "output_tokens": 120000,
+            "cache_creation_input_tokens": 120000,
+            "cache_read_input_tokens": 2400000
+          }
+        ],
+        "calls": {
+          "failed": 1,
+          "repeated": 2
+        }
+      }
+    ],
+    "score": 100,
+    "shares": {
+      "time": {},
+      "tokens": null
+    }
+  },
+  {
+    "repo": "acme/app",
+    "issue": 107,
+    "counts": {
+      "ciRed": 0,
+      "ciGreen": 1,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "followUps": 0,
+      "conflicts": 0,
+      "questions": 0
+    },
+    "pr": 207,
+    "outcome": "merged",
+    "start": "2026-12-07T11:00:00.000Z",
+    "waits": {
+      "queue": 0,
+      "owner": 0,
+      "ci": 0,
+      "limit": 0
+    },
+    "end": "2026-12-07T14:00:00.000Z",
+    "phases": {
+      "queued": null,
+      "claimed": {
+        "start": "2026-12-07T11:00:00.000Z",
+        "end": "2026-12-07T12:00:00.000Z"
+      },
+      "build": {
+        "start": "2026-12-07T11:00:00.000Z",
+        "end": "2026-12-07T12:00:00.000Z"
+      },
+      "push": {
+        "start": "2026-12-07T12:00:00.000Z",
+        "end": "2026-12-07T12:02:00.000Z"
+      },
+      "ci": [
+        {
+          "start": "2026-12-07T12:00:00.000Z",
+          "end": "2026-12-07T12:15:00.000Z",
+          "result": "green"
+        }
+      ],
+      "review": [],
+      "fix": [],
+      "owner": [],
+      "merge": {
+        "start": "2026-12-07T13:30:00.000Z",
+        "end": "2026-12-07T14:00:00.000Z"
+      }
+    },
+    "jobs": [
+      {
+        "job": "build-acme-app-107",
+        "kind": "build",
+        "start": "2026-12-07T11:00:00.000Z",
+        "end": "2026-12-07T12:00:00.000Z",
+        "outcome": null,
+        "reason": null,
+        "sessionProvider": "plain",
+        "agent": "claude-code",
+        "tokens": [
+          {
+            "agent": "claude-code",
+            "model": "claude-opus-5-5",
+            "account": null,
+            "input_tokens": 420000,
+            "output_tokens": 140000,
+            "cache_creation_input_tokens": 140000,
+            "cache_read_input_tokens": 2800000
+          }
+        ],
+        "calls": {
+          "failed": 0,
+          "repeated": 1
+        }
+      }
+    ],
+    "score": 100,
+    "shares": {
+      "time": {},
+      "tokens": null
+    }
+  },
+  {
+    "repo": "acme/app",
+    "issue": 108,
+    "counts": {
+      "ciRed": 0,
+      "ciGreen": 1,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "followUps": 0,
+      "conflicts": 0,
+      "questions": 0
+    },
+    "pr": 208,
+    "outcome": "merged",
+    "start": "2026-12-08T05:00:00.000Z",
+    "waits": {
+      "queue": 0,
+      "owner": 0,
+      "ci": 0,
+      "limit": 0
+    },
+    "end": "2026-12-08T08:00:00.000Z",
+    "phases": {
+      "queued": null,
+      "claimed": {
+        "start": "2026-12-08T05:00:00.000Z",
+        "end": "2026-12-08T06:00:00.000Z"
+      },
+      "build": {
+        "start": "2026-12-08T05:00:00.000Z",
+        "end": "2026-12-08T06:00:00.000Z"
+      },
+      "push": {
+        "start": "2026-12-08T06:00:00.000Z",
+        "end": "2026-12-08T06:02:00.000Z"
+      },
+      "ci": [
+        {
+          "start": "2026-12-08T06:00:00.000Z",
+          "end": "2026-12-08T06:15:00.000Z",
+          "result": "green"
+        }
+      ],
+      "review": [],
+      "fix": [],
+      "owner": [],
+      "merge": {
+        "start": "2026-12-08T07:30:00.000Z",
+        "end": "2026-12-08T08:00:00.000Z"
+      }
+    },
+    "jobs": [
+      {
+        "job": "build-acme-app-108",
+        "kind": "build",
+        "start": "2026-12-08T05:00:00.000Z",
+        "end": "2026-12-08T06:00:00.000Z",
+        "outcome": null,
+        "reason": null,
+        "sessionProvider": "plain",
+        "agent": "claude-code",
+        "tokens": [
+          {
+            "agent": "claude-code",
+            "model": "claude-opus-5-5",
+            "account": null,
+            "input_tokens": 480000,
+            "output_tokens": 160000,
+            "cache_creation_input_tokens": 160000,
+            "cache_read_input_tokens": 3200000
+          }
+        ],
+        "calls": {
+          "failed": 1,
+          "repeated": 2
+        }
+      }
+    ],
+    "score": 100,
+    "shares": {
+      "time": {},
+      "tokens": null
+    }
+  },
+  {
+    "repo": "acme/app",
+    "issue": 109,
+    "counts": {
+      "ciRed": 0,
+      "ciGreen": 1,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "followUps": 0,
+      "conflicts": 0,
+      "questions": 0
+    },
+    "pr": 209,
+    "outcome": "merged",
+    "start": "2026-12-08T06:00:00.000Z",
+    "waits": {
+      "queue": 0,
+      "owner": 0,
+      "ci": 0,
+      "limit": 0
+    },
+    "end": "2026-12-08T09:00:00.000Z",
+    "phases": {
+      "queued": null,
+      "claimed": {
+        "start": "2026-12-08T06:00:00.000Z",
+        "end": "2026-12-08T07:00:00.000Z"
+      },
+      "build": {
+        "start": "2026-12-08T06:00:00.000Z",
+        "end": "2026-12-08T07:00:00.000Z"
+      },
+      "push": {
+        "start": "2026-12-08T07:00:00.000Z",
+        "end": "2026-12-08T07:02:00.000Z"
+      },
+      "ci": [
+        {
+          "start": "2026-12-08T07:00:00.000Z",
+          "end": "2026-12-08T07:15:00.000Z",
+          "result": "green"
+        }
+      ],
+      "review": [],
+      "fix": [],
+      "owner": [],
+      "merge": {
+        "start": "2026-12-08T08:30:00.000Z",
+        "end": "2026-12-08T09:00:00.000Z"
+      }
+    },
+    "jobs": [
+      {
+        "job": "build-acme-app-109",
+        "kind": "build",
+        "start": "2026-12-08T06:00:00.000Z",
+        "end": "2026-12-08T07:00:00.000Z",
+        "outcome": null,
+        "reason": null,
+        "sessionProvider": "plain",
+        "agent": "claude-code",
+        "tokens": [
+          {
+            "agent": "claude-code",
+            "model": "claude-opus-5-5",
+            "account": null,
+            "input_tokens": 540000,
+            "output_tokens": 180000,
+            "cache_creation_input_tokens": 180000,
+            "cache_read_input_tokens": 3600000
+          }
+        ],
+        "calls": {
+          "failed": 0,
+          "repeated": 1
+        }
+      }
+    ],
+    "score": 100,
+    "shares": {
+      "time": {},
+      "tokens": null
+    }
+  },
+  {
+    "repo": "acme/app",
+    "issue": 110,
+    "counts": {
+      "ciRed": 0,
+      "ciGreen": 1,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "followUps": 0,
+      "conflicts": 0,
+      "questions": 0
+    },
+    "pr": 210,
+    "outcome": "merged",
+    "start": "2026-12-08T07:00:00.000Z",
+    "waits": {
+      "queue": 0,
+      "owner": 0,
+      "ci": 0,
+      "limit": 0
+    },
+    "end": "2026-12-08T10:00:00.000Z",
+    "phases": {
+      "queued": null,
+      "claimed": {
+        "start": "2026-12-08T07:00:00.000Z",
+        "end": "2026-12-08T08:00:00.000Z"
+      },
+      "build": {
+        "start": "2026-12-08T07:00:00.000Z",
+        "end": "2026-12-08T08:00:00.000Z"
+      },
+      "push": {
+        "start": "2026-12-08T08:00:00.000Z",
+        "end": "2026-12-08T08:02:00.000Z"
+      },
+      "ci": [
+        {
+          "start": "2026-12-08T08:00:00.000Z",
+          "end": "2026-12-08T08:15:00.000Z",
+          "result": "green"
+        }
+      ],
+      "review": [],
+      "fix": [],
+      "owner": [],
+      "merge": {
+        "start": "2026-12-08T09:30:00.000Z",
+        "end": "2026-12-08T10:00:00.000Z"
+      }
+    },
+    "jobs": [
+      {
+        "job": "build-acme-app-110",
+        "kind": "build",
+        "start": "2026-12-08T07:00:00.000Z",
+        "end": "2026-12-08T08:00:00.000Z",
+        "outcome": null,
+        "reason": null,
+        "sessionProvider": "plain",
+        "agent": "claude-code",
+        "tokens": [
+          {
+            "agent": "claude-code",
+            "model": "claude-opus-5-5",
+            "account": null,
+            "input_tokens": 600000,
+            "output_tokens": 200000,
+            "cache_creation_input_tokens": 200000,
+            "cache_read_input_tokens": 4000000
+          }
+        ],
+        "calls": {
+          "failed": 1,
+          "repeated": 2
+        }
+      }
+    ],
+    "score": 100,
+    "shares": {
+      "time": {},
+      "tokens": null
+    }
+  },
+  {
+    "repo": "acme/app",
+    "issue": 111,
+    "counts": {
+      "ciRed": 0,
+      "ciGreen": 1,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "followUps": 0,
+      "conflicts": 0,
+      "questions": 0
+    },
+    "pr": 211,
+    "outcome": "merged",
+    "start": "2026-12-08T08:00:00.000Z",
+    "waits": {
+      "queue": 0,
+      "owner": 0,
+      "ci": 0,
+      "limit": 0
+    },
+    "end": "2026-12-08T11:00:00.000Z",
+    "phases": {
+      "queued": null,
+      "claimed": {
+        "start": "2026-12-08T08:00:00.000Z",
+        "end": "2026-12-08T09:00:00.000Z"
+      },
+      "build": {
+        "start": "2026-12-08T08:00:00.000Z",
+        "end": "2026-12-08T09:00:00.000Z"
+      },
+      "push": {
+        "start": "2026-12-08T09:00:00.000Z",
+        "end": "2026-12-08T09:02:00.000Z"
+      },
+      "ci": [
+        {
+          "start": "2026-12-08T09:00:00.000Z",
+          "end": "2026-12-08T09:15:00.000Z",
+          "result": "green"
+        }
+      ],
+      "review": [],
+      "fix": [],
+      "owner": [],
+      "merge": {
+        "start": "2026-12-08T10:30:00.000Z",
+        "end": "2026-12-08T11:00:00.000Z"
+      }
+    },
+    "jobs": [
+      {
+        "job": "build-acme-app-111",
+        "kind": "build",
+        "start": "2026-12-08T08:00:00.000Z",
+        "end": "2026-12-08T09:00:00.000Z",
+        "outcome": null,
+        "reason": null,
+        "sessionProvider": "plain",
+        "agent": "claude-code",
+        "tokens": [
+          {
+            "agent": "claude-code",
+            "model": "claude-opus-5-5",
+            "account": null,
+            "input_tokens": 660000,
+            "output_tokens": 220000,
+            "cache_creation_input_tokens": 220000,
+            "cache_read_input_tokens": 4400000
+          }
+        ],
+        "calls": {
+          "failed": 0,
+          "repeated": 1
+        }
+      }
+    ],
+    "score": 100,
+    "shares": {
+      "time": {},
+      "tokens": null
+    }
+  },
+  {
+    "repo": "acme/app",
+    "issue": 112,
+    "counts": {
+      "ciRed": 0,
+      "ciGreen": 1,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "followUps": 0,
+      "conflicts": 0,
+      "questions": 0
+    },
+    "pr": 212,
+    "outcome": "merged",
+    "start": "2026-12-08T09:00:00.000Z",
+    "waits": {
+      "queue": 0,
+      "owner": 0,
+      "ci": 0,
+      "limit": 0
+    },
+    "end": "2026-12-08T12:00:00.000Z",
+    "phases": {
+      "queued": null,
+      "claimed": {
+        "start": "2026-12-08T09:00:00.000Z",
+        "end": "2026-12-08T10:00:00.000Z"
+      },
+      "build": {
+        "start": "2026-12-08T09:00:00.000Z",
+        "end": "2026-12-08T10:00:00.000Z"
+      },
+      "push": {
+        "start": "2026-12-08T10:00:00.000Z",
+        "end": "2026-12-08T10:02:00.000Z"
+      },
+      "ci": [
+        {
+          "start": "2026-12-08T10:00:00.000Z",
+          "end": "2026-12-08T10:15:00.000Z",
+          "result": "green"
+        }
+      ],
+      "review": [],
+      "fix": [],
+      "owner": [],
+      "merge": {
+        "start": "2026-12-08T11:30:00.000Z",
+        "end": "2026-12-08T12:00:00.000Z"
+      }
+    },
+    "jobs": [
+      {
+        "job": "build-acme-app-112",
+        "kind": "build",
+        "start": "2026-12-08T09:00:00.000Z",
+        "end": "2026-12-08T10:00:00.000Z",
+        "outcome": null,
+        "reason": null,
+        "sessionProvider": "plain",
+        "agent": "claude-code",
+        "tokens": [
+          {
+            "agent": "claude-code",
+            "model": "claude-opus-5-5",
+            "account": null,
+            "input_tokens": 720000,
+            "output_tokens": 240000,
+            "cache_creation_input_tokens": 240000,
+            "cache_read_input_tokens": 4800000
+          }
+        ],
+        "calls": {
+          "failed": 1,
+          "repeated": 2
+        }
+      }
+    ],
+    "score": 100,
+    "shares": {
+      "time": {},
+      "tokens": null
+    }
+  },
+  {
+    "repo": "acme/app",
+    "issue": 113,
+    "counts": {
+      "ciRed": 0,
+      "ciGreen": 1,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "followUps": 0,
+      "conflicts": 0,
+      "questions": 0
+    },
+    "pr": 213,
+    "outcome": "merged",
+    "start": "2026-12-08T10:00:00.000Z",
+    "waits": {
+      "queue": 0,
+      "owner": 0,
+      "ci": 0,
+      "limit": 0
+    },
+    "end": "2026-12-08T13:00:00.000Z",
+    "phases": {
+      "queued": null,
+      "claimed": {
+        "start": "2026-12-08T10:00:00.000Z",
+        "end": "2026-12-08T11:00:00.000Z"
+      },
+      "build": {
+        "start": "2026-12-08T10:00:00.000Z",
+        "end": "2026-12-08T11:00:00.000Z"
+      },
+      "push": {
+        "start": "2026-12-08T11:00:00.000Z",
+        "end": "2026-12-08T11:02:00.000Z"
+      },
+      "ci": [
+        {
+          "start": "2026-12-08T11:00:00.000Z",
+          "end": "2026-12-08T11:15:00.000Z",
+          "result": "green"
+        }
+      ],
+      "review": [],
+      "fix": [],
+      "owner": [],
+      "merge": {
+        "start": "2026-12-08T12:30:00.000Z",
+        "end": "2026-12-08T13:00:00.000Z"
+      }
+    },
+    "jobs": [
+      {
+        "job": "build-acme-app-113",
+        "kind": "build",
+        "start": "2026-12-08T10:00:00.000Z",
+        "end": "2026-12-08T11:00:00.000Z",
+        "outcome": null,
+        "reason": null,
+        "sessionProvider": "plain",
+        "agent": "claude-code",
+        "tokens": [
+          {
+            "agent": "claude-code",
+            "model": "claude-opus-5-5",
+            "account": null,
+            "input_tokens": 780000,
+            "output_tokens": 260000,
+            "cache_creation_input_tokens": 260000,
+            "cache_read_input_tokens": 5200000
+          }
+        ],
+        "calls": {
+          "failed": 0,
+          "repeated": 1
+        }
+      }
+    ],
+    "score": 100,
+    "shares": {
+      "time": {},
+      "tokens": null
+    }
+  },
+  {
+    "repo": "acme/app",
+    "issue": 114,
+    "counts": {
+      "ciRed": 0,
+      "ciGreen": 1,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "followUps": 0,
+      "conflicts": 0,
+      "questions": 0
+    },
+    "pr": 214,
+    "outcome": "merged",
+    "start": "2026-12-08T11:00:00.000Z",
+    "waits": {
+      "queue": 0,
+      "owner": 0,
+      "ci": 0,
+      "limit": 0
+    },
+    "end": "2026-12-08T14:00:00.000Z",
+    "phases": {
+      "queued": null,
+      "claimed": {
+        "start": "2026-12-08T11:00:00.000Z",
+        "end": "2026-12-08T12:00:00.000Z"
+      },
+      "build": {
+        "start": "2026-12-08T11:00:00.000Z",
+        "end": "2026-12-08T12:00:00.000Z"
+      },
+      "push": {
+        "start": "2026-12-08T12:00:00.000Z",
+        "end": "2026-12-08T12:02:00.000Z"
+      },
+      "ci": [
+        {
+          "start": "2026-12-08T12:00:00.000Z",
+          "end": "2026-12-08T12:15:00.000Z",
+          "result": "green"
+        }
+      ],
+      "review": [],
+      "fix": [],
+      "owner": [],
+      "merge": {
+        "start": "2026-12-08T13:30:00.000Z",
+        "end": "2026-12-08T14:00:00.000Z"
+      }
+    },
+    "jobs": [
+      {
+        "job": "build-acme-app-114",
+        "kind": "build",
+        "start": "2026-12-08T11:00:00.000Z",
+        "end": "2026-12-08T12:00:00.000Z",
+        "outcome": null,
+        "reason": null,
+        "sessionProvider": "plain",
+        "agent": "claude-code",
+        "tokens": [
+          {
+            "agent": "claude-code",
+            "model": "claude-opus-5-5",
+            "account": null,
+            "input_tokens": 840000,
+            "output_tokens": 280000,
+            "cache_creation_input_tokens": 280000,
+            "cache_read_input_tokens": 5600000
+          }
+        ],
+        "calls": {
+          "failed": 1,
+          "repeated": 2
+        }
+      }
+    ],
+    "score": 100,
+    "shares": {
+      "time": {},
+      "tokens": null
+    }
+  },
+  {
+    "repo": "acme/app",
+    "issue": 115,
+    "counts": {
+      "ciRed": 0,
+      "ciGreen": 1,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "followUps": 0,
+      "conflicts": 0,
+      "questions": 0
+    },
+    "pr": 215,
+    "outcome": "merged",
+    "start": "2026-12-08T12:00:00.000Z",
+    "waits": {
+      "queue": 0,
+      "owner": 0,
+      "ci": 0,
+      "limit": 0
+    },
+    "end": "2026-12-08T15:00:00.000Z",
+    "phases": {
+      "queued": null,
+      "claimed": {
+        "start": "2026-12-08T12:00:00.000Z",
+        "end": "2026-12-08T13:00:00.000Z"
+      },
+      "build": {
+        "start": "2026-12-08T12:00:00.000Z",
+        "end": "2026-12-08T13:00:00.000Z"
+      },
+      "push": {
+        "start": "2026-12-08T13:00:00.000Z",
+        "end": "2026-12-08T13:02:00.000Z"
+      },
+      "ci": [
+        {
+          "start": "2026-12-08T13:00:00.000Z",
+          "end": "2026-12-08T13:15:00.000Z",
+          "result": "green"
+        }
+      ],
+      "review": [],
+      "fix": [],
+      "owner": [],
+      "merge": {
+        "start": "2026-12-08T14:30:00.000Z",
+        "end": "2026-12-08T15:00:00.000Z"
+      }
+    },
+    "jobs": [
+      {
+        "job": "build-acme-app-115",
+        "kind": "build",
+        "start": "2026-12-08T12:00:00.000Z",
+        "end": "2026-12-08T13:00:00.000Z",
+        "outcome": null,
+        "reason": null,
+        "sessionProvider": "plain",
+        "agent": "claude-code",
+        "tokens": [
+          {
+            "agent": "claude-code",
+            "model": "claude-opus-5-5",
+            "account": null,
+            "input_tokens": 900000,
+            "output_tokens": 300000,
+            "cache_creation_input_tokens": 300000,
+            "cache_read_input_tokens": 6000000
+          }
+        ],
+        "calls": {
+          "failed": 0,
+          "repeated": 1
+        }
+      }
+    ],
+    "score": 100,
+    "shares": {
+      "time": {},
+      "tokens": null
+    }
+  },
+  {
+    "repo": "acme/app",
+    "issue": 116,
+    "counts": {
+      "ciRed": 0,
+      "ciGreen": 1,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "followUps": 0,
+      "conflicts": 0,
+      "questions": 0
+    },
+    "pr": 216,
+    "outcome": "merged",
+    "start": "2026-12-09T05:00:00.000Z",
+    "waits": {
+      "queue": 0,
+      "owner": 0,
+      "ci": 0,
+      "limit": 0
+    },
+    "end": "2026-12-09T08:00:00.000Z",
+    "phases": {
+      "queued": null,
+      "claimed": {
+        "start": "2026-12-09T05:00:00.000Z",
+        "end": "2026-12-09T06:00:00.000Z"
+      },
+      "build": {
+        "start": "2026-12-09T05:00:00.000Z",
+        "end": "2026-12-09T06:00:00.000Z"
+      },
+      "push": {
+        "start": "2026-12-09T06:00:00.000Z",
+        "end": "2026-12-09T06:02:00.000Z"
+      },
+      "ci": [
+        {
+          "start": "2026-12-09T06:00:00.000Z",
+          "end": "2026-12-09T06:15:00.000Z",
+          "result": "green"
+        }
+      ],
+      "review": [],
+      "fix": [],
+      "owner": [],
+      "merge": {
+        "start": "2026-12-09T07:30:00.000Z",
+        "end": "2026-12-09T08:00:00.000Z"
+      }
+    },
+    "jobs": [
+      {
+        "job": "build-acme-app-116",
+        "kind": "build",
+        "start": "2026-12-09T05:00:00.000Z",
+        "end": "2026-12-09T06:00:00.000Z",
+        "outcome": null,
+        "reason": null,
+        "sessionProvider": "plain",
+        "agent": "claude-code",
+        "tokens": [
+          {
+            "agent": "claude-code",
+            "model": "claude-opus-5-5",
+            "account": null,
+            "input_tokens": 960000,
+            "output_tokens": 320000,
+            "cache_creation_input_tokens": 320000,
+            "cache_read_input_tokens": 6400000
+          }
+        ],
+        "calls": {
+          "failed": 1,
+          "repeated": 2
+        }
+      }
+    ],
+    "score": 100,
+    "shares": {
+      "time": {},
+      "tokens": null
+    }
+  },
+  {
+    "repo": "acme/app",
+    "issue": 117,
+    "counts": {
+      "ciRed": 0,
+      "ciGreen": 1,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "followUps": 0,
+      "conflicts": 0,
+      "questions": 0
+    },
+    "pr": 217,
+    "outcome": "merged",
+    "start": "2026-12-09T06:00:00.000Z",
+    "waits": {
+      "queue": 0,
+      "owner": 0,
+      "ci": 0,
+      "limit": 0
+    },
+    "end": "2026-12-09T09:00:00.000Z",
+    "phases": {
+      "queued": null,
+      "claimed": {
+        "start": "2026-12-09T06:00:00.000Z",
+        "end": "2026-12-09T07:00:00.000Z"
+      },
+      "build": {
+        "start": "2026-12-09T06:00:00.000Z",
+        "end": "2026-12-09T07:00:00.000Z"
+      },
+      "push": {
+        "start": "2026-12-09T07:00:00.000Z",
+        "end": "2026-12-09T07:02:00.000Z"
+      },
+      "ci": [
+        {
+          "start": "2026-12-09T07:00:00.000Z",
+          "end": "2026-12-09T07:15:00.000Z",
+          "result": "green"
+        }
+      ],
+      "review": [],
+      "fix": [],
+      "owner": [],
+      "merge": {
+        "start": "2026-12-09T08:30:00.000Z",
+        "end": "2026-12-09T09:00:00.000Z"
+      }
+    },
+    "jobs": [
+      {
+        "job": "build-acme-app-117",
+        "kind": "build",
+        "start": "2026-12-09T06:00:00.000Z",
+        "end": "2026-12-09T07:00:00.000Z",
+        "outcome": null,
+        "reason": null,
+        "sessionProvider": "plain",
+        "agent": "claude-code",
+        "tokens": [
+          {
+            "agent": "claude-code",
+            "model": "claude-opus-5-5",
+            "account": null,
+            "input_tokens": 1020000,
+            "output_tokens": 340000,
+            "cache_creation_input_tokens": 340000,
+            "cache_read_input_tokens": 6800000
+          }
+        ],
+        "calls": {
+          "failed": 0,
+          "repeated": 1
+        }
+      }
+    ],
+    "score": 100,
+    "shares": {
+      "time": {},
+      "tokens": null
+    }
+  },
+  {
+    "repo": "acme/app",
+    "issue": 118,
+    "counts": {
+      "ciRed": 0,
+      "ciGreen": 1,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "followUps": 0,
+      "conflicts": 0,
+      "questions": 0
+    },
+    "pr": 218,
+    "outcome": "merged",
+    "start": "2026-12-09T07:00:00.000Z",
+    "waits": {
+      "queue": 0,
+      "owner": 0,
+      "ci": 0,
+      "limit": 0
+    },
+    "end": "2026-12-09T10:00:00.000Z",
+    "phases": {
+      "queued": null,
+      "claimed": {
+        "start": "2026-12-09T07:00:00.000Z",
+        "end": "2026-12-09T08:00:00.000Z"
+      },
+      "build": {
+        "start": "2026-12-09T07:00:00.000Z",
+        "end": "2026-12-09T08:00:00.000Z"
+      },
+      "push": {
+        "start": "2026-12-09T08:00:00.000Z",
+        "end": "2026-12-09T08:02:00.000Z"
+      },
+      "ci": [
+        {
+          "start": "2026-12-09T08:00:00.000Z",
+          "end": "2026-12-09T08:15:00.000Z",
+          "result": "green"
+        }
+      ],
+      "review": [],
+      "fix": [],
+      "owner": [],
+      "merge": {
+        "start": "2026-12-09T09:30:00.000Z",
+        "end": "2026-12-09T10:00:00.000Z"
+      }
+    },
+    "jobs": [
+      {
+        "job": "build-acme-app-118",
+        "kind": "build",
+        "start": "2026-12-09T07:00:00.000Z",
+        "end": "2026-12-09T08:00:00.000Z",
+        "outcome": null,
+        "reason": null,
+        "sessionProvider": "plain",
+        "agent": "claude-code",
+        "tokens": [
+          {
+            "agent": "claude-code",
+            "model": "claude-opus-5-5",
+            "account": null,
+            "input_tokens": 1080000,
+            "output_tokens": 360000,
+            "cache_creation_input_tokens": 360000,
+            "cache_read_input_tokens": 7200000
+          }
+        ],
+        "calls": {
+          "failed": 1,
+          "repeated": 2
+        }
+      }
+    ],
+    "score": 100,
+    "shares": {
+      "time": {},
+      "tokens": null
+    }
+  },
+  {
+    "repo": "acme/app",
+    "issue": 119,
+    "counts": {
+      "ciRed": 0,
+      "ciGreen": 1,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "followUps": 0,
+      "conflicts": 0,
+      "questions": 0
+    },
+    "pr": 219,
+    "outcome": "merged",
+    "start": "2026-12-09T08:00:00.000Z",
+    "waits": {
+      "queue": 0,
+      "owner": 0,
+      "ci": 0,
+      "limit": 0
+    },
+    "end": "2026-12-09T11:00:00.000Z",
+    "phases": {
+      "queued": null,
+      "claimed": {
+        "start": "2026-12-09T08:00:00.000Z",
+        "end": "2026-12-09T09:00:00.000Z"
+      },
+      "build": {
+        "start": "2026-12-09T08:00:00.000Z",
+        "end": "2026-12-09T09:00:00.000Z"
+      },
+      "push": {
+        "start": "2026-12-09T09:00:00.000Z",
+        "end": "2026-12-09T09:02:00.000Z"
+      },
+      "ci": [
+        {
+          "start": "2026-12-09T09:00:00.000Z",
+          "end": "2026-12-09T09:15:00.000Z",
+          "result": "green"
+        }
+      ],
+      "review": [],
+      "fix": [],
+      "owner": [],
+      "merge": {
+        "start": "2026-12-09T10:30:00.000Z",
+        "end": "2026-12-09T11:00:00.000Z"
+      }
+    },
+    "jobs": [
+      {
+        "job": "build-acme-app-119",
+        "kind": "build",
+        "start": "2026-12-09T08:00:00.000Z",
+        "end": "2026-12-09T09:00:00.000Z",
+        "outcome": null,
+        "reason": null,
+        "sessionProvider": "plain",
+        "agent": "claude-code",
+        "tokens": [
+          {
+            "agent": "claude-code",
+            "model": "claude-opus-5-5",
+            "account": null,
+            "input_tokens": 1140000,
+            "output_tokens": 380000,
+            "cache_creation_input_tokens": 380000,
+            "cache_read_input_tokens": 7600000
+          }
+        ],
+        "calls": {
+          "failed": 0,
+          "repeated": 1
+        }
+      }
+    ],
+    "score": 100,
+    "shares": {
+      "time": {},
+      "tokens": null
+    }
+  },
+  {
+    "repo": "acme/app",
+    "issue": 120,
+    "counts": {
+      "ciRed": 0,
+      "ciGreen": 1,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "followUps": 0,
+      "conflicts": 0,
+      "questions": 0
+    },
+    "pr": 220,
+    "outcome": "merged",
+    "start": "2026-12-09T09:00:00.000Z",
+    "waits": {
+      "queue": 0,
+      "owner": 0,
+      "ci": 0,
+      "limit": 0
+    },
+    "end": "2026-12-09T12:00:00.000Z",
+    "phases": {
+      "queued": null,
+      "claimed": {
+        "start": "2026-12-09T09:00:00.000Z",
+        "end": "2026-12-09T10:00:00.000Z"
+      },
+      "build": {
+        "start": "2026-12-09T09:00:00.000Z",
+        "end": "2026-12-09T10:00:00.000Z"
+      },
+      "push": {
+        "start": "2026-12-09T10:00:00.000Z",
+        "end": "2026-12-09T10:02:00.000Z"
+      },
+      "ci": [
+        {
+          "start": "2026-12-09T10:00:00.000Z",
+          "end": "2026-12-09T10:15:00.000Z",
+          "result": "green"
+        }
+      ],
+      "review": [],
+      "fix": [],
+      "owner": [],
+      "merge": {
+        "start": "2026-12-09T11:30:00.000Z",
+        "end": "2026-12-09T12:00:00.000Z"
+      }
+    },
+    "jobs": [
+      {
+        "job": "build-acme-app-120",
+        "kind": "build",
+        "start": "2026-12-09T09:00:00.000Z",
+        "end": "2026-12-09T10:00:00.000Z",
+        "outcome": null,
+        "reason": null,
+        "sessionProvider": "plain",
+        "agent": "claude-code",
+        "tokens": [
+          {
+            "agent": "claude-code",
+            "model": "claude-opus-5-5",
+            "account": null,
+            "input_tokens": 1200000,
+            "output_tokens": 400000,
+            "cache_creation_input_tokens": 400000,
+            "cache_read_input_tokens": 8000000
+          }
+        ],
+        "calls": {
+          "failed": 1,
+          "repeated": 2
+        }
+      }
+    ],
+    "score": 100,
+    "shares": {
+      "time": {},
+      "tokens": null
+    }
+  },
+  {
+    "repo": "acme/app",
+    "issue": 121,
+    "counts": {
+      "ciRed": 0,
+      "ciGreen": 1,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "followUps": 0,
+      "conflicts": 0,
+      "questions": 0
+    },
+    "pr": 221,
+    "outcome": "merged",
+    "start": "2026-12-09T10:00:00.000Z",
+    "waits": {
+      "queue": 0,
+      "owner": 0,
+      "ci": 0,
+      "limit": 0
+    },
+    "end": "2026-12-09T13:00:00.000Z",
+    "phases": {
+      "queued": null,
+      "claimed": {
+        "start": "2026-12-09T10:00:00.000Z",
+        "end": "2026-12-09T11:00:00.000Z"
+      },
+      "build": {
+        "start": "2026-12-09T10:00:00.000Z",
+        "end": "2026-12-09T11:00:00.000Z"
+      },
+      "push": {
+        "start": "2026-12-09T11:00:00.000Z",
+        "end": "2026-12-09T11:02:00.000Z"
+      },
+      "ci": [
+        {
+          "start": "2026-12-09T11:00:00.000Z",
+          "end": "2026-12-09T11:15:00.000Z",
+          "result": "green"
+        }
+      ],
+      "review": [],
+      "fix": [],
+      "owner": [],
+      "merge": {
+        "start": "2026-12-09T12:30:00.000Z",
+        "end": "2026-12-09T13:00:00.000Z"
+      }
+    },
+    "jobs": [
+      {
+        "job": "build-acme-app-121",
+        "kind": "build",
+        "start": "2026-12-09T10:00:00.000Z",
+        "end": "2026-12-09T11:00:00.000Z",
+        "outcome": null,
+        "reason": null,
+        "sessionProvider": "plain",
+        "agent": "claude-code",
+        "tokens": [
+          {
+            "agent": "claude-code",
+            "model": "claude-opus-5-5",
+            "account": null,
+            "input_tokens": 1260000,
+            "output_tokens": 420000,
+            "cache_creation_input_tokens": 420000,
+            "cache_read_input_tokens": 8400000
+          }
+        ],
+        "calls": {
+          "failed": 0,
+          "repeated": 1
+        }
+      }
+    ],
+    "score": 100,
+    "shares": {
+      "time": {},
+      "tokens": null
+    }
+  },
+  {
+    "repo": "acme/app",
+    "issue": 122,
+    "counts": {
+      "ciRed": 0,
+      "ciGreen": 1,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "followUps": 0,
+      "conflicts": 0,
+      "questions": 0
+    },
+    "pr": 222,
+    "outcome": "merged",
+    "start": "2026-12-09T11:00:00.000Z",
+    "waits": {
+      "queue": 0,
+      "owner": 0,
+      "ci": 0,
+      "limit": 0
+    },
+    "end": "2026-12-09T14:00:00.000Z",
+    "phases": {
+      "queued": null,
+      "claimed": {
+        "start": "2026-12-09T11:00:00.000Z",
+        "end": "2026-12-09T12:00:00.000Z"
+      },
+      "build": {
+        "start": "2026-12-09T11:00:00.000Z",
+        "end": "2026-12-09T12:00:00.000Z"
+      },
+      "push": {
+        "start": "2026-12-09T12:00:00.000Z",
+        "end": "2026-12-09T12:02:00.000Z"
+      },
+      "ci": [
+        {
+          "start": "2026-12-09T12:00:00.000Z",
+          "end": "2026-12-09T12:15:00.000Z",
+          "result": "green"
+        }
+      ],
+      "review": [],
+      "fix": [],
+      "owner": [],
+      "merge": {
+        "start": "2026-12-09T13:30:00.000Z",
+        "end": "2026-12-09T14:00:00.000Z"
+      }
+    },
+    "jobs": [
+      {
+        "job": "build-acme-app-122",
+        "kind": "build",
+        "start": "2026-12-09T11:00:00.000Z",
+        "end": "2026-12-09T12:00:00.000Z",
+        "outcome": null,
+        "reason": null,
+        "sessionProvider": "plain",
+        "agent": "claude-code",
+        "tokens": [
+          {
+            "agent": "claude-code",
+            "model": "claude-opus-5-5",
+            "account": null,
+            "input_tokens": 1320000,
+            "output_tokens": 440000,
+            "cache_creation_input_tokens": 440000,
+            "cache_read_input_tokens": 8800000
+          }
+        ],
+        "calls": {
+          "failed": 1,
+          "repeated": 2
+        }
+      }
+    ],
+    "score": 100,
+    "shares": {
+      "time": {},
+      "tokens": null
+    }
+  },
+  {
+    "repo": "acme/site",
+    "issue": 7,
+    "counts": {
+      "ciRed": 0,
+      "ciGreen": 0,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "followUps": 0,
+      "conflicts": 0,
+      "questions": 0
+    },
+    "pr": null,
+    "outcome": "failed",
+    "start": "2026-12-08T12:30:00.000Z",
+    "waits": {
+      "queue": 0,
+      "owner": 0,
+      "ci": 0,
+      "limit": 0
+    },
+    "end": "2026-12-08T15:30:00.000Z",
+    "phases": {
+      "queued": null,
+      "claimed": {
+        "start": "2026-12-08T12:30:00.000Z",
+        "end": "2026-12-08T13:30:00.000Z"
+      },
+      "build": {
+        "start": "2026-12-08T12:30:00.000Z",
+        "end": "2026-12-08T13:30:00.000Z"
+      },
+      "push": null,
+      "ci": [],
+      "review": [],
+      "fix": [],
+      "owner": [],
+      "merge": null
+    },
+    "jobs": [
+      {
+        "job": "build-acme-site-7",
+        "kind": "build",
+        "start": "2026-12-08T12:30:00.000Z",
+        "end": "2026-12-08T15:30:00.000Z",
+        "outcome": "failed",
+        "reason": null,
+        "sessionProvider": "plain",
+        "agent": "codex",
+        "tokens": [
+          {
+            "agent": "codex",
+            "model": "gpt-6",
+            "account": null,
+            "input_tokens": 400000,
+            "output_tokens": 80000,
+            "cache_creation_input_tokens": 20000,
+            "cache_read_input_tokens": 0
+          }
+        ],
+        "calls": null
+      }
+    ],
+    "score": 20,
+    "shares": {
+      "time": {},
+      "tokens": null
+    }
+  }
+]

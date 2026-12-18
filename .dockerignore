@@ -1,4 +1,5 @@
-# The dev container build (.devcontainer/compose.yaml) reads only the lockfile folder of its tools.
+# The dev container build (.devcontainer/compose.yaml) reads only the lockfile folder of its tools and the uv pin.
 *
 !.github/tools/package.json
 !.github/tools/package-lock.json
+!app/tools/uv-requirements.txt

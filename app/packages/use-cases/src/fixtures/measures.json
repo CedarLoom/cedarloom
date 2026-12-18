@@ -1,0 +1,31 @@
+{
+  "tokensPerMerge": 3900000,
+  "tokensPerMergeByAgent": {
+    "codex": 3900000
+  },
+  "merges": 1,
+  "mergesPerDay": 0.14,
+  "firstTryRate": 0,
+  "ownerStops": 0,
+  "heldStarts": 0,
+  "heldByReason": {},
+  "medianHours": {
+    "claimToPr": 1.47,
+    "prToOwner": 23.53,
+    "ownerToMerge": 6,
+    "claimToMerge": 31
+  },
+  "ownerTouchesPerMerge": 2,
+  "reverts": 0,
+  "revertRate": 0,
+  "runs": {
+    "tasks": 2,
+    "jobs": 3,
+    "tokensUnread": 1,
+    "withOwner": 1
+  },
+  "window": {
+    "since": "2026-11-26T12:00:00.000Z",
+    "until": "2026-12-03T12:00:00.000Z"
+  }
+}

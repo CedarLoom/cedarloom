@@ -1,0 +1,93 @@
+/* The usage tooltip on the page's own raised surface in either scheme; fixed columns, so a new reading moves nothing. */
+.usage-card {
+  --tooltip-bg: var(--cl-page);
+  --tooltip-color: var(--cl-ink);
+
+  max-width: calc(100vw - 2rem);
+  padding: var(--cl-space-sm) var(--cl-space-sm-md);
+  border: 1px solid var(--cl-line);
+  box-shadow: var(--cl-shadow-raised);
+  font-size: var(--cl-type-caption-font-size);
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-sections {
+  display: grid;
+  gap: var(--cl-space-sm);
+}
+
+.usage-vendor {
+  display: flex;
+  align-items: center;
+  gap: var(--cl-space-xs);
+  font-weight: 600;
+}
+
+.usage-accounts {
+  display: grid;
+  gap: 2px;
+  margin: var(--cl-space-xs) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.usage-account {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--cl-space-sm-md);
+  align-items: start;
+  padding: var(--cl-space-xs);
+  border-radius: var(--cl-radius-sm);
+}
+
+.usage-account[data-limited="true"] {
+  background: var(--cl-danger-fill);
+}
+
+.usage-account-name {
+  display: grid;
+}
+
+.usage-account-tag {
+  justify-self: start;
+  padding: 0 4px;
+  border: 1px solid var(--cl-accent);
+  border-radius: var(--cl-radius-sm);
+  color: var(--cl-ink);
+  font-size: 0.6875rem;
+}
+
+.usage-account[data-limited="true"] .usage-account-tag {
+  border-color: var(--cl-danger);
+  color: var(--cl-danger-text);
+}
+
+/* A window: its name, the meter and its use on one line, its reset below the meter. */
+.usage-window {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) 2.5rem;
+  column-gap: var(--cl-space-xs);
+  align-items: center;
+}
+
+.usage-window .usage-bar {
+  width: 100%;
+}
+
+.usage-window[data-over="true"] .usage-bar-fill {
+  background: var(--cl-danger);
+}
+
+.usage-window-pct {
+  text-align: end;
+}
+
+.usage-window[data-over="true"] .usage-window-pct {
+  color: var(--cl-danger-text);
+  font-weight: 600;
+}
+
+.usage-window-reset {
+  grid-column: 2 / 4;
+  color: var(--cl-ink-2);
+}

@@ -1,0 +1,2 @@
+# Version of typos, the gate tool that scripts/check.sh runs through uvx; Dependabot updates it.
+typos==1.53.0

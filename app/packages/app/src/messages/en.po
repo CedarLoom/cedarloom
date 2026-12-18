@@ -1,0 +1,24 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=utf-8\n"
+"Language: en\n"
+
+#. js-lingui-explicit-id
+msgid "help.cedarloom-app"
+msgstr ""
+"Usage: cedarloom-app [--port <n>] [--no-open] [--json]\n"
+"\n"
+"Starts the CedarLoom app: a local server on 127.0.0.1 that runs until\n"
+"interrupted. Prints its URL with a one-time token and opens it in the\n"
+"default browser.\n"
+"\n"
+"Options:\n"
+"  --port <n>           Listen on port <n>. 0, the default, takes a free port.\n"
+"  --no-open            Print the URL without opening the browser.\n"
+"  --json               Print one JSON document instead of text.\n"
+"  --help, -h           Show this usage.\n"
+"  --version, -V        Print the version of cedarloom-app."
+
+#. js-lingui-explicit-id
+msgid "server.open-hint"
+msgstr "If the browser shows an error about a file instead of CedarLoom, open the URL printed above."

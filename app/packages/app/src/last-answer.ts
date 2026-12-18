@@ -1,0 +1,129 @@
+import type { Refusal } from '@cedarloom/core';
+import type { Opened } from '@cedarloom/use-cases';
+
+/** An answer; one from memory has its age in whole seconds, and the refusal of the read after it when that one failed. */
+export interface Kept<T> {
+  answer: Opened<T>;
+  age: number | null;
+  failure: Refusal | null;
+}
+
+/** How long, in milliseconds, after the start of a read the next one may start: the reads behind it crawl GitHub. */
+const minAge = 60_000;
+
+/**
+ * A slow read from memory, which waits for the read that is due or running when its answer is older than `maxAge`
+ * seconds, and `renew`, which reads it anew after a change and waits for that read; the error of a read before it that no
+ * request threw yet goes to `log`, as the renewed read supersedes it.
+ */
+export interface Remembered<T> {
+  (maxAge?: number): Promise<Kept<T>>;
+  renew: (log: (error: unknown) => void) => Promise<void>;
+  /** Retires any in-flight read, clears cached failure and deferred error, and forces the next request to read anew. */
+  reset: (log: (error: unknown) => void) => void;
+}
+
+// What the reads of a slow read left: its last answer and when its read ended, the refusal of the last read, the read that
+// runs, when the last one started and the generation so a reset retires any in-flight read.
+interface Reads<T> {
+  last: { value: T; at: number } | undefined;
+  failure: Refusal | null;
+  running: Promise<Opened<T>> | undefined;
+  started: number;
+  generation: number;
+}
+
+// `read`, one at a time: a call while one runs gets that one; each read records in `reads` what it gave unless retired.
+const freshRead =
+  <T>(reads: Reads<T>, read: () => Promise<Opened<T>>, now: () => number) =>
+  (): Promise<Opened<T>> => {
+    if (reads.running !== undefined) return reads.running;
+    const current = reads.generation;
+    reads.started = now();
+    reads.running = read()
+      .then((done) => {
+        if (reads.generation === current) {
+          if (done.ok) reads.last = { value: done.value, at: now() };
+          reads.failure = done.ok ? null : done.refusal;
+        }
+        return done;
+      })
+      .catch((error: unknown) => {
+        if (reads.generation === current) reads.failure = { code: 'api.internal', params: {} };
+        throw error;
+      })
+      .finally(() => {
+        if (reads.generation === current) reads.running = undefined;
+      });
+    return reads.running;
+  };
+
+// Forgets what the reads left and retires the running one, so the next request waits for a read of its own.
+const retire = <T>(reads: Reads<T>): void => {
+  reads.generation += 1;
+  reads.running = undefined;
+  reads.started = -Infinity;
+  reads.failure = null;
+  reads.last = undefined;
+};
+
+/**
+ * A slow read that answers at once with its last answer, or before the first one with the refusal of its last read, and
+ * starts a fresh read, one at a time and at most one per `minAge`, after it; only the first request, and one whose
+ * `maxAge` the last answer exceeds, waits for a read.
+ * `now` is a monotonic clock in milliseconds.
+ */
+export const lastAnswer = <T>(read: () => Promise<Opened<T>>, now: () => number): Remembered<T> => {
+  const reads: Reads<T> = { last: undefined, failure: null, running: undefined, started: -Infinity, generation: 0 };
+  const fresh = freshRead(reads, read, now);
+  // The error of a read that threw in the background, after the first answer or a change, for the next request to throw.
+  let thrown: { error: unknown } | undefined;
+  // Logger set by reset so a retired in-flight background read that later rejects is logged rather than overwriting thrown.
+  let retiredLog: ((error: unknown) => void) | undefined;
+  // A read after the last answer, whose refusal or error shows with it.
+  const after = (): Promise<unknown> => {
+    const current = reads.generation;
+    return fresh().catch((error: unknown) => {
+      if (reads.generation === current) thrown = { error };
+      else retiredLog?.(error);
+    });
+  };
+  // The server's error handler logs it, which the refusal api.internal points to.
+  const rethrow = (): void => {
+    const rethrown = thrown;
+    thrown = undefined;
+    if (rethrown !== undefined) throw rethrown.error;
+  };
+  const ageOf = (at: number): number => Math.floor((now() - at) / 1000);
+  // Without an answer yet, the refusal of the last read stands in for it until the next read is due.
+  const first = async (due: boolean): Promise<Kept<T>> =>
+    reads.failure !== null && reads.running === undefined && !due
+      ? { answer: { ok: false, refusal: reads.failure }, age: null, failure: null }
+      : { answer: await fresh(), age: null, failure: null };
+  const answer = async (maxAge = Infinity): Promise<Kept<T>> => {
+    rethrow();
+    const due = reads.running === undefined && now() - reads.started >= minAge;
+    if (reads.last === undefined) return first(due);
+    if (ageOf(reads.last.at) > maxAge && (due || reads.running !== undefined)) {
+      // An answer older than the request takes waits for the read that renews it, whose error throws here.
+      await after();
+      rethrow();
+    } else if (due) void after();
+    return { answer: { ok: true, value: reads.last.value }, age: ageOf(reads.last.at), failure: reads.failure };
+  };
+  return Object.assign(answer, {
+    renew: async (log: (error: unknown) => void): Promise<void> => {
+      // A read that started before the change may answer with the state before it.
+      await Promise.allSettled([reads.running]);
+      if (thrown !== undefined) log(thrown.error);
+      thrown = undefined;
+      await after();
+    },
+    reset: (log: (error: unknown) => void): void => {
+      retiredLog = log;
+      retire(reads);
+      if (thrown !== undefined) log(thrown.error);
+      thrown = undefined;
+    },
+  });
+};

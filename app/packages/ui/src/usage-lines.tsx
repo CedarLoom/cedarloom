@@ -1,0 +1,222 @@
+import './usage-lines.css';
+import { type AccountUsage, type UsageMeter, type UsageResult, usageMeters } from '@cedarloom/core';
+import { Group, Stack, Text, VisuallyHidden } from '@mantine/core';
+import type { ReactNode } from 'react';
+import type { Api } from './api.ts';
+import { ChartFrame, type Place } from './chart-frame.tsx';
+import { chartColor } from './chart-color.ts';
+import { ticks } from './chart-ticks.ts';
+import { Empty, Listing } from './listing.tsx';
+import { type Renewed, Shown, useAnswer } from './load.tsx';
+import { text } from './message.ts';
+import { Section } from './section.tsx';
+import { percentText, timeText } from './task-format.ts';
+import { relativeText, useNow } from './when.tsx';
+
+// cedarloom usage reads only local files; the watcher takes a reading every few minutes.
+const REFRESH_MS = 60_000;
+const HOUR = 3_600_000;
+const HOURS = 24;
+/** Readings further apart than this many hours left a gap nobody read, where a chart's line breaks. */
+export const GAP_HOURS = 0.5;
+
+/** When a window resets, as how long until then, with the time itself on hover and for screen readers. */
+export const Resets = ({ at }: { at: string | null }): ReactNode => {
+  const now = useNow();
+  if (at === null) return text('ui.usage.resets', { when: null });
+  const absolute = timeText(at);
+  return (
+    <time dateTime={at} title={absolute}>
+      {text('ui.usage.resets', { when: relativeText(Date.parse(at), now) })}
+      <VisuallyHidden>{` (${absolute})`}</VisuallyHidden>
+    </time>
+  );
+};
+
+/** An account's use of a window as a meter up to 100 percent with a tick at its line, amber once near it. */
+export const UsageBar = ({ label, meter: { pct, line, near } }: { label: string; meter: UsageMeter }): ReactNode => (
+  <div
+    className="usage-bar"
+    role="meter"
+    aria-label={label}
+    aria-valuemin={0}
+    aria-valuemax={100}
+    aria-valuenow={Math.min(pct, 100)}
+    aria-valuetext={text('ui.usage.value', { pct, line })}
+    data-near={near}
+  >
+    <div className="usage-bar-fill" style={{ width: `${String(Math.min(pct, 100))}%` }} />
+    <div className="usage-bar-line" style={{ left: `${String(Math.min(line, 100))}%` }} />
+  </div>
+);
+
+// The meter with its use, line and reset beside it.
+const UsageWindow = ({ label, meter }: { label: string; meter: UsageMeter }): ReactNode => {
+  const { pct, line, resetsAt } = meter;
+  return (
+    <Group gap="xs" wrap="nowrap">
+      <UsageBar label={label} meter={meter} />
+      <Stack gap={0}>
+        <Text size="sm">{text('ui.usage.value', { pct, line })}</Text>
+        <Text size="xs" c="dimmed">
+          <Resets at={resetsAt} />
+        </Text>
+      </Stack>
+    </Group>
+  );
+};
+
+// A row per agent and account: its 5-hour and 7-day meters.
+const Meters = ({ accounts }: { accounts: readonly AccountUsage[] }): ReactNode => (
+  <Listing
+    columns={['agent', 'account', 'five_hour', 'seven_day']}
+    rows={accounts.map(({ agent, account, fiveHour, sevenDay }) => [
+      `${agent} ${String(account)}`,
+      agent,
+      String(account),
+      <UsageWindow label={text('ui.usage.meter', { agent, account, window: 'fiveHour' })} meter={fiveHour} />,
+      <UsageWindow label={text('ui.usage.meter', { agent, account, window: 'sevenDay' })} meter={sevenDay} />,
+    ])}
+  />
+);
+
+/**
+ * An account's 5-hour use now and at each reading of the last 24 hours, by the hours before `now` counted from the
+ * left.
+ */
+interface Series {
+  name: string;
+  color: string;
+  pct: number;
+  points: { at: string; x: number; pct: number }[];
+}
+
+// The use now as the meters show it, 0 for a window whose reset passed; how near the line it is plays no part.
+const seriesOf = (usage: UsageResult, now: number): Series[] =>
+  usageMeters(usage, 0, now).map(({ agent, account, fiveHour: { pct: current } }, index) => ({
+    name: text('ui.usage.series', { agent, account }),
+    color: chartColor(index),
+    pct: current,
+    points: usage.past.flatMap(({ agent: read, at, fiveHour }) => {
+      const pct = read === agent ? fiveHour.find((one) => one.account === account)?.pct : undefined;
+      // The clock reads up to a minute late, so a reading after it shows at now.
+      const x = Math.min(HOURS, HOURS - (now - Date.parse(at)) / HOUR);
+      return pct === undefined || x < 0 ? [] : [{ at, x, pct }];
+    }),
+  }));
+
+// Each account's line through its readings, and a dashed rule at each 5-hour line.
+const Lines = ({ place, series, lines }: { place: Place; series: Series[]; lines: number[] }): ReactNode => (
+  <>
+    {lines.map((line) => (
+      <line
+        key={line}
+        x1={place.left}
+        x2={place.left + place.plot}
+        y1={place.yOf(line)}
+        y2={place.yOf(line)}
+        stroke="var(--cl-warn-line)"
+        strokeWidth={1.5}
+        strokeDasharray="6 4"
+      />
+    ))}
+    {series.map(({ name, color, points }) => (
+      <g key={name}>
+        <path
+          d={points
+            .map(({ x, pct }, at) => {
+              const joined = at > 0 && x - (points[at - 1]?.x ?? x) <= GAP_HOURS;
+              return `${joined ? 'L' : 'M'}${String(place.xOf(x))},${String(place.yOf(pct))}`;
+            })
+            .join('')}
+          fill="none"
+          stroke={color}
+          strokeWidth={2}
+          strokeLinejoin="round"
+        />
+        {points.map(({ at, x, pct }) => (
+          <circle key={at} cx={place.xOf(x)} cy={place.yOf(pct)} r={3} fill={color} />
+        ))}
+      </g>
+    ))}
+  </>
+);
+
+const LineSwatch = (): ReactNode => (
+  <svg width={14} height={10} aria-hidden style={{ flex: 'none' }}>
+    <line x1={0} x2={14} y1={5} y2={5} stroke="var(--cl-warn-line)" strokeWidth={2} strokeDasharray="4 2" />
+  </svg>
+);
+
+// The 5-hour use of each account over the last 24 hours, against its line; the chart's name holds each use now.
+const PastDay = ({ usage }: { usage: UsageResult }): ReactNode => {
+  const now = useNow();
+  const title = text('ui.usage.chart');
+  const series = seriesOf(usage, now);
+  const lines = [...new Set(usage.agents.flatMap(({ accounts }) => accounts.map((one) => one.lines.fiveHour)))];
+  const top = Math.max(100, ...series.flatMap(({ points }) => points.map(({ pct }) => pct)));
+  const last = series.map(({ name, pct }) => `${name} ${percentText(pct / 100)}`);
+  return (
+    <Stack gap={4}>
+      <Text fw={600}>{title}</Text>
+      <ChartFrame
+        label={[title, ...last].join('; ')}
+        legend={[
+          ...series.map(({ name, color }) => ({ name, color })),
+          ...lines.map((line) => ({ name: text('ui.usage.line', { line }), color: '', swatch: <LineSwatch /> })),
+        ]}
+        x={{ ticks: [0, 6, 12, 18, 24], text: (x) => text('ui.usage.ago', { hours: HOURS - x }) }}
+        y={{ ticks: ticks(top), text: (pct) => percentText(pct / 100) }}
+        tips={series
+          .flatMap(({ name, color, points }) =>
+            points.map(({ at, x, pct }) => ({
+              title: timeText(at),
+              x,
+              y: pct,
+              values: [{ name, color, value: percentText(pct / 100) }],
+            })),
+          )
+          .toSorted((a, b) => a.x - b.x)}
+        marks={(place) => <Lines place={place} series={series} lines={lines} />}
+      />
+      <Text size="sm" c="dimmed">
+        {text('ui.usage.since')}
+      </Text>
+    </Stack>
+  );
+};
+
+/** The usage, asked again every minute: each answer adds a reading to the server's last 24 hours. */
+export const useUsage = (client: Api): Renewed<UsageResult> =>
+  useAnswer(['usage'], () => client.GET('/api/usage'), REFRESH_MS);
+
+/**
+ * Each agent's accounts against their usage lines from `cedarloom usage`: the 5-hour and 7-day use as meters with a tick
+ * at the line and when the window resets, amber within `app.usageNearPoints` of the line; then the 5-hour use of the
+ * last 24 hours as a line chart.
+ */
+export const UsageLines = ({ client }: { client: Api }): ReactNode => {
+  const now = useNow();
+  const usage = useUsage(client);
+  const thresholds = useAnswer(['thresholds'], () => client.GET('/api/thresholds'));
+  return (
+    <Section title={text('ui.usage.title')}>
+      <Shown {...usage}>
+        {(report) =>
+          report.agents.length === 0 ? (
+            <Empty>{text('ui.usage.none')}</Empty>
+          ) : (
+            <Shown {...thresholds}>
+              {({ usageNearPoints }) => (
+                <>
+                  <Meters accounts={usageMeters(report, usageNearPoints, now)} />
+                  <PastDay usage={report} />
+                </>
+              )}
+            </Shown>
+          )
+        }
+      </Shown>
+    </Section>
+  );
+};

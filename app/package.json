@@ -1,0 +1,35 @@
+{
+  "name": "cedarloom-app",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "api": "pnpm --filter @cedarloom/app run openapi && pnpm --filter @cedarloom/ui run client",
+    "build": "pnpm --recursive --filter !@cedarloom/app run build && pnpm --filter @cedarloom/app run build",
+    "typecheck": "pnpm --recursive --parallel run typecheck && tsc --project tsconfig.json",
+    "lint": "oxlint",
+    "format": "biome check --write .",
+    "format:check": "biome ci .",
+    "test": "vitest run --coverage",
+    "knip": "knip --directory .. --config app/knip.json --max-issues 0",
+    "jscpd": "jscpd .",
+    "licenses": "pnpm licenses list --recursive --json | node scripts/licenses.ts",
+    "screenshots": "node scripts/screenshots.ts",
+    "check": "sh scripts/check.sh"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "catalog:",
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "jscpd": "catalog:",
+    "knip": "catalog:",
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "zod": "catalog:"
+  }
+}

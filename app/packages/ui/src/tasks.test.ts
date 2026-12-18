@@ -1,0 +1,182 @@
+import { NO_WAITS, QUIET_COUNTS } from '@cedarloom/core/task-samples';
+import { describe, expect, it } from 'vitest';
+import { filtered, outliersOf, scoreCosts, type Task, tasksTiles, typicalTimes } from './task-measures.ts';
+import { timelineOf } from './task-timeline.ts';
+
+// A time `hours` after midnight of 1 December 2026.
+const at = (hours: number): string => new Date(Date.UTC(2026, 11, 1) + hours * 3_600_000).toISOString();
+const span = (from: number, to: number) => ({ start: at(from), end: at(to) });
+
+const task: Task = {
+  repo: 'acme/app',
+  issue: 1,
+  pr: 2,
+  outcome: 'merged',
+  start: at(0),
+  end: at(10),
+  phases: {
+    queued: null,
+    claimed: null,
+    build: span(0, 2),
+    push: span(3, 3.5),
+    ci: [
+      { ...span(2, 2.5), result: 'red' },
+      { ...span(7, 7.5), result: 'green' },
+    ],
+    review: [span(2, 3)],
+    fix: [span(6, 7)],
+    owner: [span(7.5, 9)],
+    merge: { start: at(7.5), end: null },
+  },
+  counts: { ...QUIET_COUNTS, followUps: 1 },
+  jobs: [],
+  score: 90,
+  shares: { time: {}, tokens: null },
+  waits: NO_WAITS,
+};
+
+describe('task timeline', () => {
+  it('draws a bar per phase in its role lane, and the gap of two and a half hours in no phase as idle', () => {
+    expect(timelineOf(task, 0)).toEqual({
+      lanes: [
+        { lane: 'build', bars: [{ from: 0, to: 0.2, ms: 7_200_000 }] },
+        { lane: 'review', bars: [{ from: 0.2, to: 0.3, ms: 3_600_000 }] },
+        { lane: 'fix', bars: [{ from: 0.6, to: 0.7, ms: 3_600_000 }] },
+        {
+          lane: 'ci',
+          bars: [
+            { from: 0.2, to: 0.25, ms: 1_800_000 },
+            { from: 0.7, to: 0.75, ms: 1_800_000 },
+          ],
+        },
+        { lane: 'owner', bars: [{ from: 0.75, to: 0.9, ms: 5_400_000 }] },
+        { lane: 'merge', bars: [{ from: 0.75, to: 1, ms: 9_000_000 }] },
+      ],
+      idle: [{ from: 0.35, to: 0.6, ms: 9_000_000 }],
+    });
+  });
+});
+
+describe('task status filter', () => {
+  const running = { ...task, repo: 'acme/running', outcome: null, end: null };
+  const tasks: Task[] = [
+    task,
+    { ...task, repo: 'acme/failed', outcome: 'failed' },
+    { ...task, repo: 'acme/stopped', outcome: 'stopped' },
+    { ...task, repo: 'acme/closed', outcome: 'closed' },
+    running,
+    { ...running, repo: 'acme/owner', phases: { ...task.phases, owner: [span(1, 2), { start: at(3), end: null }] } },
+  ];
+  const listed = (status: Parameters<typeof filtered>[1]['status']): string[] =>
+    filtered(tasks, { model: '', status, period: 'all' }, 0).map(({ repo }) => repo);
+
+  it('lists the tasks of each status, and all of them without one', () => {
+    expect(listed('running')).toEqual(['acme/running']);
+    expect(listed('owner')).toEqual(['acme/owner']);
+    expect(listed('merged')).toEqual(['acme/app']);
+    expect(listed('failed')).toEqual(['acme/failed']);
+    expect(listed('stopped')).toEqual(['acme/stopped']);
+    expect(listed('')).toHaveLength(6);
+  });
+});
+
+// A task of eight hours with its time shares; `shares` exact in binary, so the times are whole hours.
+const timed = (repo: string, time: Task['shares']['time'], ended = true): Task => ({
+  ...task,
+  repo,
+  outcome: ended ? 'merged' : null,
+  start: at(0),
+  end: ended ? at(8) : null,
+  shares: { time, tokens: null },
+});
+
+describe('task phase times', () => {
+  const a = timed('acme/app', { build: 0.25, review: 0.125, owner: 0.5, wait: 0.125 });
+  const b = timed('acme/app', { build: 0.5, review: 0.125, owner: 0.125, wait: 0.25 });
+  const c = timed('acme/app', { build: 0.125, review: 0.375, wait: 0.5 });
+  const running = timed('acme/app', { build: 0.75, owner: 0.25 }, false);
+  const other = timed('acme/site', { build: 1 });
+  const typical = typicalTimes([a, b, c, running, other], 'acme/app');
+
+  it('typical: the median time of each phase over the finished tasks of the repository that spent time in it', () => {
+    expect(typical).toEqual({ build: 7_200_000, review: 3_600_000, owner: 9_000_000, wait: 7_200_000 });
+  });
+
+  it('typical: a phase over twice its typical time is an outlier, one at twice it is not', () => {
+    const now = Date.parse(at(8));
+    expect(outliersOf(a, typical, now)).toEqual([]);
+    expect(outliersOf(b, typical, now)).toEqual([]);
+    expect(outliersOf(c, typical, now)).toEqual(['review']);
+    expect(outliersOf(running, typical, now)).toEqual(['build']);
+  });
+});
+
+// A merged task of eight hours, its CI rounds an hour and its needs-owner span half an hour of it, with its owner waits in hours.
+const waited = (owner: number): Task => ({
+  ...timed('acme/app', { build: 0.25, review: 0.125, ci: 0.125, owner: 0.375, wait: 0.125 }),
+  waits: { queue: 0, owner, ci: 1, limit: 0 },
+});
+
+describe('task score costs', () => {
+  it('cost the score: the counted phases of a merged task over its free hour, longest first, without the owner and CI', () => {
+    expect(scoreCosts(waited(3))).toEqual(['build', 'review', 'wait']);
+  });
+
+  it('cost the score: a needs-owner span during a CI round counts once', () => {
+    const phases = { ...task.phases, ci: [{ ...span(1, 7), result: 'green' as const }], owner: [span(1, 7)] };
+    expect(scoreCosts({ ...waited(6), phases, waits: { queue: 0, owner: 6, ci: 6, limit: 0 } })).toEqual([
+      'build',
+      'review',
+      'wait',
+    ]);
+  });
+
+  it('cost the score: none within the free hour, or for a task that did not merge', () => {
+    expect(scoreCosts(waited(6))).toEqual([]);
+    expect(scoreCosts({ ...waited(3), outcome: 'failed' })).toEqual([]);
+  });
+});
+
+const spent = (tokens: number): Task['jobs'] => [
+  {
+    kind: 'build',
+    agent: 'claude-code',
+    outcome: null,
+    tokens: [{ model: 'm', account: null, input_tokens: tokens, output_tokens: 0, cache_creation_input_tokens: 0 }],
+    calls: null,
+    reason: null,
+  },
+];
+const ran = (outcome: string | null, score: number | null, ci: Task['phases']['ci'], jobs: Task['jobs']): Task => ({
+  ...task,
+  outcome,
+  score,
+  phases: { ...task.phases, ci },
+  jobs,
+});
+
+describe('Tasks tiles', () => {
+  const red = { ...span(1, 2), result: 'red' as const };
+  const green = { ...span(1, 2), result: 'green' as const };
+
+  it('tiles: the count with merged and failed, the median score, the first-time green rate and median tokens per merged change', () => {
+    expect(
+      tasksTiles([
+        ran('merged', 90, [red, green], spent(100)),
+        ran('merged', 80, [green], spent(300)),
+        ran('failed', 30, [], spent(50)),
+        ran(null, null, [green], spent(10)),
+        ran(
+          'merged',
+          70,
+          [green],
+          [{ kind: 'build', agent: null, outcome: null, tokens: null, calls: null, reason: null }],
+        ),
+      ]),
+    ).toEqual({ count: 5, merged: 3, failed: 1, score: 75, green: 0.75, tokens: 200 });
+  });
+
+  it('tiles: no task leaves each median and the rate without a value', () => {
+    expect(tasksTiles([])).toEqual({ count: 0, merged: 0, failed: 0, score: null, green: null, tokens: null });
+  });
+});

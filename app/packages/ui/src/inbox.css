@@ -1,0 +1,118 @@
+/* The Inbox: the groups as filters on the left, the rows on the right; one column on a phone. */
+.inbox {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  align-items: start;
+  gap: var(--cl-space-lg);
+}
+
+.inbox-rail {
+  display: grid;
+  gap: var(--cl-space-lg);
+}
+
+.inbox-groups ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inbox-groups a[aria-current="page"] {
+  background: var(--cl-raised);
+  box-shadow: inset 2px 0 0 var(--cl-accent);
+}
+
+.inbox-rows {
+  display: grid;
+  gap: var(--cl-space-lg);
+  min-width: 0;
+}
+
+/* The proposals link keeps its line while hidden, so the rows below never move. */
+.inbox-proposals {
+  justify-self: start;
+}
+
+.inbox-proposals[data-none] {
+  visibility: hidden;
+}
+
+.inbox-count {
+  display: inline-block;
+  min-width: 3ch;
+  color: var(--cl-ink-2);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  text-align: right;
+}
+
+/* Fixed columns, so each group's table lines up with the next and no row widens them. */
+.inbox-table {
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+
+.inbox-table thead th:nth-child(2) {
+  width: 12rem;
+}
+
+.inbox-table thead th:nth-child(3) {
+  width: 7.5rem;
+}
+
+.inbox-table thead th:nth-child(4),
+.inbox-table thead th:nth-child(5) {
+  width: 9rem;
+}
+
+.inbox-owner th,
+.inbox-repo th {
+  font-weight: 600;
+}
+
+.inbox-owner th {
+  background: var(--cl-surface);
+}
+
+.inbox-header {
+  display: flex;
+  align-items: center;
+  gap: var(--cl-space-sm);
+}
+
+/* Only the item and action output wrap; the reference, age and state keep one line. */
+.inbox-table td:nth-child(2),
+.inbox-table td:nth-child(3),
+.inbox-table td:nth-child(4) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inbox-repo th {
+  padding-left: var(--cl-space-lg);
+}
+
+.inbox-groups a:focus-visible,
+[data-inbox-row]:focus-visible {
+  outline: 2px solid var(--cl-focus);
+  outline-offset: -2px;
+}
+
+@media (forced-colors: active) {
+  .inbox-groups a {
+    border-left: 2px solid transparent;
+  }
+
+  .inbox-groups a[aria-current="page"] {
+    border-left-color: Highlight;
+  }
+}
+
+@media (max-width: 48em) {
+  .inbox {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

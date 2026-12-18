@@ -1,0 +1,6 @@
+{
+  "//": "The project config of acme/app the e2e tests and Schemathesis read through the fake cedarloom.",
+  "merge": true,
+  "priority": "normal",
+  "sensitivePaths": ["deploy/"]
+}

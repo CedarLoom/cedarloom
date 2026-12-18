@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest';
+import { hiddenOf, inScope, measureQuery, optionsFor, scopeOf, searchOf, withOrgs } from './repo-filter.ts';
+
+describe('the repository filter', () => {
+  it('keeps everything while empty, else the chosen organizations narrowed by the chosen repositories', () => {
+    const refs = ['acme/app#3', 'acme/site', 'beta/api#1', 'beta', 'gamma/web'];
+    const kept = (orgs: string[], repos: string[]) => refs.filter((ref) => inScope({ orgs, repos }, ref));
+    expect(kept([], [])).toEqual(refs);
+    expect(kept(['acme', 'beta'], [])).toEqual(['acme/app#3', 'acme/site', 'beta/api#1', 'beta']);
+    expect(kept(['acme', 'beta'], ['acme/app'])).toEqual(['acme/app#3', 'beta']);
+    expect(kept([], ['gamma/web'])).toEqual(['beta', 'gamma/web']);
+  });
+
+  it('drops the chosen repositories outside newly chosen organizations', () => {
+    expect(withOrgs({ orgs: [], repos: ['acme/app', 'beta/api'] }, ['beta'])).toEqual({
+      orgs: ['beta'],
+      repos: ['beta/api'],
+    });
+    expect(withOrgs({ orgs: ['beta'], repos: ['beta/api'] }, [])).toEqual({ orgs: [], repos: ['beta/api'] });
+  });
+
+  it('reads the address without names GitHub cannot have and writes it without empty lists', () => {
+    expect(scopeOf({ org: 'acme,-x,acme,2024', repo: 'acme/app,nope' })).toEqual({
+      orgs: ['acme', '2024'],
+      repos: ['acme/app'],
+    });
+    expect(scopeOf({ org: 2024 })).toEqual({ orgs: ['2024'], repos: [] });
+    expect(scopeOf({ org: 'beta', repo: 'acme/app,beta/api' })).toEqual({ orgs: ['beta'], repos: ['beta/api'] });
+    const many = Array.from({ length: 60 }, (_, index) => `acme/r${String(index)}`);
+    expect(scopeOf({ repo: many.join(',') }).repos).toEqual(many.slice(0, 50));
+    expect(scopeOf({ repo: ['acme/app'] })).toEqual({ orgs: [], repos: [] });
+    expect(searchOf({ orgs: ['acme', 'beta'], repos: [] })).toEqual({ org: 'acme,beta', repo: undefined });
+  });
+
+  it('offers the counted values of the data and keeps a chosen one it lacks at zero', () => {
+    const refs = ['acme/app#1', 'acme/app#2', 'acme/site', 'beta/api', 'beta', ''];
+    expect(optionsFor({ refs, names: [] }, { orgs: [], repos: [] })).toEqual({
+      orgs: [
+        { value: 'acme', count: 3 },
+        { value: 'beta', count: 1 },
+      ],
+      repos: [
+        { value: 'acme/app', count: 2 },
+        { value: 'acme/site', count: 1 },
+        { value: 'beta/api', count: 1 },
+      ],
+      unknown: 0,
+    });
+    expect(optionsFor({ refs, names: [] }, { orgs: ['acme'], repos: ['acme/gone'] }).repos).toEqual([
+      { value: 'acme/app', count: 2 },
+      { value: 'acme/gone', count: 0 },
+      { value: 'acme/site', count: 1 },
+    ]);
+  });
+});
+
+describe('records without a repository', () => {
+  it('groups them as the unknown repository while no filter is on, and hides and counts them while one is', () => {
+    const refs = ['acme/app', null, 'acme/app#2', null];
+    expect(optionsFor({ refs, names: [] }, { orgs: [], repos: [] })).toEqual({
+      orgs: [{ value: 'acme', count: 2 }],
+      repos: [{ value: 'acme/app', count: 2 }],
+      unknown: 2,
+    });
+    expect(refs.filter((ref) => inScope({ orgs: [], repos: [] }, ref))).toEqual(refs);
+    expect(refs.filter((ref) => inScope({ orgs: ['acme'], repos: [] }, ref))).toEqual(['acme/app', 'acme/app#2']);
+    expect(refs.filter((ref) => inScope({ orgs: [], repos: ['beta/api'] }, ref))).toEqual([]);
+    expect(optionsFor({ refs, names: [] }, { orgs: ['acme'], repos: [] }).unknown).toBe(0);
+    expect(hiddenOf({ orgs: [], repos: [] }, refs)).toBe(0);
+    expect(hiddenOf({ orgs: ['acme'], repos: [] }, refs)).toBe(2);
+  });
+});
+
+it('matches organizations and repositories in any case', () => {
+  expect(inScope({ orgs: ['acme'], repos: ['acme/app'] }, 'Acme/App#3')).toBe(true);
+  expect(inScope({ orgs: ['ACME'], repos: [] }, 'acme/site')).toBe(true);
+  expect(inScope({ orgs: [], repos: ['acme/app'] }, 'Acme/Site')).toBe(false);
+});
+
+describe('the options a view names', () => {
+  it('offers the named repositories, at zero beside counted items and without a count where the view counts none', () => {
+    const names = ['acme/site', 'beta/api'];
+    expect(optionsFor({ refs: ['acme/site', 'acme/site'], names }, { orgs: [], repos: [] })).toEqual({
+      orgs: [
+        { value: 'acme', count: 2 },
+        { value: 'beta', count: 0 },
+      ],
+      repos: [
+        { value: 'acme/site', count: 2 },
+        { value: 'beta/api', count: 0 },
+      ],
+      unknown: 0,
+    });
+    expect(optionsFor({ refs: null, names }, { orgs: ['beta'], repos: [] })).toEqual({
+      orgs: [
+        { value: 'acme', count: null },
+        { value: 'beta', count: null },
+      ],
+      repos: [{ value: 'beta/api', count: null }],
+      unknown: 0,
+    });
+  });
+});
+
+describe('the scope of the measures', () => {
+  it('asks the measures for the chosen repositories, else the chosen organizations, else everything', () => {
+    expect(measureQuery({ orgs: ['acme'], repos: ['acme/app'] })).toEqual({ repo: ['acme/app'] });
+    expect(measureQuery({ orgs: ['acme', 'beta'], repos: [] })).toEqual({ owner: ['acme', 'beta'] });
+    expect(measureQuery({ orgs: [], repos: [] })).toEqual({});
+  });
+});

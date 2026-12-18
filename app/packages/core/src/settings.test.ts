@@ -1,0 +1,166 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import {
+  type SettingsRead,
+  SchemaNode,
+  SettingSet,
+  settingFields,
+  settingRefusal,
+  withoutSecrets,
+  valueRefusal,
+} from './settings.ts';
+
+// cedarloom's config schema as `cedarloom config schema --json` prints it, the fixture the fake cedarloom answers with.
+const schema = SchemaNode.parse(
+  JSON.parse(readFileSync(new URL('../../use-cases/src/fixtures/config-schema.json', import.meta.url), 'utf8')),
+);
+
+const user = {
+  '//': 'a comment',
+  merge: false,
+  workerPermissionMode: 'auto',
+  watch: {
+    owners: { acme: { priority: 'normal', repos: { 'acme/site.github.io': { priority: 'low' } } } },
+    repos: { 'acme/app': { path: '/work/acme/app', areas: { ui: ['packages/ui/**'] } } },
+  },
+};
+const { values: shownUser, hidden } = withoutSecrets({ ...user, notify: { ntfy: 'https://ntfy.example/t' } });
+
+const read: SettingsRead = {
+  schema,
+  values: { user: shownUser, local: { daysKept: 14 }, project: { merge: true } },
+  hidden: { user: hidden, local: [], project: [] },
+  sources: { merge: 'user', daysKept: 'local' },
+  repo: 'acme/app',
+};
+
+const paths = (scope: 'user' | 'local' | 'project') => settingFields(read, scope).map(({ path }) => path.join('.'));
+
+describe('settings from schema', () => {
+  it('lists each field of a scope in schema order, with the map entries the scope holds and no features or repos', () => {
+    const shown = paths('user');
+    expect(shown.slice(0, 3)).toEqual(['models.build', 'models.review', 'models.verify']);
+    expect(shown).toContain('watch.owners.acme.priority');
+    expect(shown).toContain('watch.owners.acme.repos.acme/site.github.io.priority');
+    expect(shown).toContain('watch.repos.acme/app.areas');
+    expect(shown).not.toContain('watch.repos');
+    expect(shown).not.toContain('watch.owners.acme.repos');
+    expect(shown.filter((key) => /^(features|repos)(\.|$)/.test(key))).toEqual([]);
+    expect(shown.filter((key) => key.includes('//'))).toEqual([]);
+  });
+
+  it('gives a field its value in the scope, the layer config show names and its key effects', () => {
+    const merge = settingFields(read, 'project').find(({ path }) => path.join('.') === 'merge');
+    expect(merge).toMatchObject({ value: true, source: 'user', effects: ['merging'], hidden: false });
+    const areas = settingFields(read, 'user').find(({ path }) => path.join('.') === 'watch.repos.acme/app.areas');
+    expect(areas?.value).toEqual({ ui: ['packages/ui/**'] });
+  });
+
+  it('reads the project scope in the project form and leaves out the keys a scope may not set', () => {
+    expect(paths('project')).toContain('models.build');
+    expect(paths('project')).not.toContain('models.judge');
+    expect(paths('project')).not.toContain('daysKept');
+    expect(paths('project')).not.toContain('workerPermissionMode');
+    expect(paths('local')).toContain('daysKept');
+    expect(paths('local')).not.toContain('workerPermissionMode');
+  });
+
+  it('never gives a secret, only that the scope sets it', () => {
+    expect(JSON.stringify(read.values)).not.toContain('ntfy.example');
+    const ntfy = settingFields(read, 'user').find(({ path }) => path.join('.') === 'notify.ntfy');
+    expect(ntfy).toMatchObject({ value: undefined, hidden: true });
+  });
+
+  it('lets every field it lists through', () => {
+    for (const scope of ['user', 'local', 'project'] as const)
+      for (const { path } of settingFields(read, scope)) expect(settingRefusal(read, { path, scope })).toBeNull();
+  });
+});
+
+const refusal = (key: string | string[], scope: 'user' | 'local' | 'project' = 'user', change = {}) =>
+  settingRefusal({ ...read, ...change }, { path: typeof key === 'string' ? key.split('.') : key, scope });
+const unknown = (key: string) => ({ code: 'setting.unknown', params: { key } });
+const scoped = (key: string, scope: string, reason: string) => ({
+  code: 'config.scope',
+  params: { key, scope, reason, layer: null },
+});
+const set = (path: string[], value: unknown) => SettingSet.safeParse({ path, scope: 'user', value }).success;
+
+describe('setting refusal', () => {
+  it('refuses a key the schema does not name as a field of the scope', () => {
+    for (const key of [
+      'nothing',
+      '__proto__',
+      'constructor',
+      'features.guard',
+      'repos.acme/app.merge',
+      'watch',
+      'watch.repos',
+    ])
+      expect(refusal(key)).toEqual(unknown(key));
+    expect(refusal(['watch', 'owners', 'acme', '//x'])).toEqual(unknown('watch.owners.acme.//x'));
+    expect(refusal('scoring.sample', 'project')).toEqual(unknown('scoring.sample'));
+  });
+
+  it('refuses a map entry the scope does not hold', () => {
+    expect(refusal('watch.owners.constructor.priority')).toEqual(unknown('watch.owners.constructor.priority'));
+    expect(refusal('watch.repos.acme/new.priority')).toEqual(unknown('watch.repos.acme/new.priority'));
+    expect(refusal(['watch', 'owners', 'acme', 'repos', 'acme/site.github.io', 'priority'])).toBeNull();
+  });
+
+  it('refuses a dot in a segment except an entry name right before its key', () => {
+    expect(refusal(['watch', 'logLevel.x'])).toEqual(unknown('watch.logLevel.x'));
+    expect(refusal(['watch', 'repos', 'acme/app', 'areas'])).toBeNull();
+  });
+
+  it('refuses a scope the schema does not allow, and local and project without a repository', () => {
+    expect(refusal('workerPermissionMode', 'project')).toEqual(scoped('workerPermissionMode', 'project', 'schema'));
+    expect(refusal('daysKept', 'local', { repo: null })).toEqual(scoped('daysKept', 'local', 'no_repo'));
+    expect(refusal('merge', 'project', { repo: null })).toEqual(scoped('merge', 'project', 'no_repo'));
+  });
+
+  it('config set null and scope: allows null removal for grade entries, model roles, and scoped features while refusing non-null objects or sections', () => {
+    expect(settingRefusal(read, { path: ['grades', 'claude', 'frontier'], scope: 'user', value: null })).toBeNull();
+    expect(settingRefusal(read, { path: ['grades', 'claude', 'frontier'], scope: 'user', value: 'bad' })).toEqual(
+      unknown('grades.claude.frontier'),
+    );
+    expect(settingRefusal(read, { path: ['grades', 'claude'], scope: 'user', value: null })).toEqual(
+      unknown('grades.claude'),
+    );
+    expect(settingRefusal(read, { path: ['models', 'review'], scope: 'project', value: null })).toBeNull();
+    expect(settingRefusal(read, { path: ['models', 'light'], scope: 'local', value: null })).toBeNull();
+    expect(settingRefusal(read, { path: ['features', 'guard'], scope: 'project', value: null })).toBeNull();
+    expect(settingRefusal(read, { path: ['features', 'guard'], scope: 'local', value: null })).toBeNull();
+    expect(settingRefusal(read, { path: ['features', 'kaizen'], scope: 'project', value: null })).toEqual(
+      scoped('features.kaizen', 'project', 'schema'),
+    );
+    expect(settingRefusal(read, { path: ['features', 'guard'], scope: 'user', value: false })).toEqual(
+      unknown('features.guard'),
+    );
+  });
+});
+
+describe('setting change', () => {
+  it('takes a path of at most 12 segments', () => {
+    expect(
+      set(
+        Array.from({ length: 12 }, () => 'a'),
+        null,
+      ),
+    ).toBe(true);
+    expect(
+      set(
+        Array.from({ length: 13 }, () => 'a'),
+        null,
+      ),
+    ).toBe(false);
+  });
+
+  it('refuses a value of more than 8192 characters as JSON', () => {
+    expect(valueRefusal({ path: ['rules', 'extra'], value: 'x'.repeat(8190) })).toBeNull();
+    expect(valueRefusal({ path: ['rules', 'extra'], value: 'x'.repeat(8191) })).toEqual({
+      code: 'setting.size',
+      params: { key: 'rules.extra', max: 8192 },
+    });
+  });
+});

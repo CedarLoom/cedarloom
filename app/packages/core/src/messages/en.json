@@ -1,0 +1,512 @@
+{
+  "messages": {
+    "api.bad-fields": ["The request is not valid. Fields with issues: ", ["issues"]],
+    "api.bad-request": ["The request is not valid."],
+    "api.internal": ["Something went wrong in CedarLoom. The details are in the terminal where cedarloom-app runs."],
+    "api.not-found": ["Not found."],
+    "app.too-old": [
+      "cedarloom ",
+      ["version"],
+      " prints JSON contract ",
+      ["contract"],
+      ", newer than contract ",
+      ["required"],
+      " that cedarloom-app ",
+      ["app"],
+      " reads. Update cedarloom-app with npm install --global @cedarloom/app@latest, or see https://github.com/CedarLoom/cedarloom/releases."
+    ],
+    "apply.backup-failed": [
+      "The backup of ",
+      ["path"],
+      " failed (",
+      ["cause", "select", { "mismatch": ["the backup did not match the file when read back"], "other": [["cause"]] }],
+      "), so change ",
+      ["change"],
+      " stopped and the file was not changed."
+    ],
+    "apply.no-hard-links": [
+      ["path"],
+      " is on a volume without hard links, such as exFAT, FAT or some network shares. CedarLoom needs them to replace a file, or put one back, without leaving it half written. Move the project to a volume with hard links, such as APFS, NTFS or ext4."
+    ],
+    "apply.recovered": [["path"], " was left from the interrupted change ", ["change"], " and was settled."],
+    "apply.unsettled": [
+      "The interrupted change ",
+      ["change"],
+      " is not settled yet at ",
+      ["path"],
+      ", so nothing was changed. Check that CedarLoom may change the files there and that no link is on the way, then try again."
+    ],
+    "apply.write-mismatch": [
+      ["path"],
+      " does not match the plan after the write. Change ",
+      ["change"],
+      " stopped; the Changes view of cedarloom-app shows which steps were written."
+    ],
+    "artifact.unknown": ["Run ", ["run"], " recorded no artifact ", ["id"], "."],
+    "attention.check-failed": ["The check ", ["check"], " failed: ", ["detail"]],
+    "attention.check-warned": ["The check ", ["check"], " warns: ", ["detail"]],
+    "attention.choices-critical": [
+      ["count", "plural", { "one": ["#", " critical choice was"], "other": ["#", " critical choices were"] }],
+      " made for you in the last day."
+    ],
+    "attention.choices-made": [
+      [
+        "count",
+        "plural",
+        { "one": ["#", " routine or elevated choice was"], "other": ["#", " routine or elevated choices were"] }
+      ],
+      " made for you in the last day."
+    ],
+    "attention.clear": ["All clear"],
+    "attention.job-capped": ["The job ", ["job"], " on ", ["at"], " stopped at its usage cap."],
+    "attention.job-set-aside": [
+      "The job ",
+      ["job"],
+      " on ",
+      ["task"],
+      " was set aside after its long wait; its work stays until you look."
+    ],
+    "attention.owner-step": ["Owner step ", ["step"], ": ", ["reason"]],
+    "attention.poll-stale": [
+      "The watcher's last poll ended ",
+      ["minutes"],
+      " minutes ago, more than the ",
+      ["limit"],
+      " minutes of app.stalePollMinutes."
+    ],
+    "attention.pull-needs-owner": [["pull"], " needs you: ", ["reason"]],
+    "attention.task-gave-up": [["task"], " gave up: ", ["outcome"], "."],
+    "attention.usage-near": [
+      ["agent"],
+      " account ",
+      ["account"],
+      " used ",
+      ["pct"],
+      "% of its ",
+      ["window", "select", { "fiveHour": ["5-hour"], "other": ["7-day"] }],
+      " usage, ",
+      ["over", "select", { "true": ["at or past"], "other": ["near"] }],
+      " its line of ",
+      ["line"],
+      "%."
+    ],
+    "attention.verdict": [
+      ["problems", "plural", { "0": ["No problems"], "one": ["#", " problem"], "other": ["#", " problems"] }],
+      ", ",
+      [
+        "waiting",
+        "plural",
+        { "0": ["nothing waits for you"], "one": ["#", " item waits for you"], "other": ["#", " items wait for you"] }
+      ],
+      ["complete", "select", { "true": [], "other": [" in the reads that answered; the others did not answer"] }],
+      "."
+    ],
+    "attention.watcher-restarted": [
+      "The watcher started again ",
+      ["count", "plural", { "one": ["once"], "other": ["#", " times"] }],
+      " in the last 24 hours; the run before the last start ended ",
+      ["cause", "select", { "null": ["without an end in its log"], "other": ["with ", ["cause"]] }],
+      "."
+    ],
+    "attention.watcher-stopped": ["The watcher is not running. Start it with cedarloom start."],
+    "bench.truncated": ["Line ", ["line"], " of ", ["path"], " holds a cut-off bench run, which was skipped."],
+    "bench.unreadable": [
+      "Line ",
+      ["line"],
+      " of ",
+      ["path"],
+      " is no bench run this app can read. Update cedarloom-app, then load this page again."
+    ],
+    "change.already-undone": ["Change ", ["change"], " was already undone by change ", ["by"], "."],
+    "change.not-found": ["No change with the id ", ["change"], "."],
+    "cli.bad-value": [["value"], " is not a valid value for ", ["flag"], "."],
+    "cli.flag-conflict": ["These options cannot be used together: ", ["flags"], "."],
+    "cli.internal": ["CedarLoom stopped on an unexpected error. Please report it with the output above."],
+    "cli.missing-argument": [["command"], " needs ", ["argument"], "."],
+    "cli.surplus-argument": [
+      ["command"],
+      " does not take the argument ",
+      ["argument"],
+      ". Run ",
+      ["command"],
+      " --help for usage."
+    ],
+    "cli.too-old": [
+      "cedarloom ",
+      ["version"],
+      " prints ",
+      ["contract", "select", { "null": ["no JSON contract"], "other": ["JSON contract ", ["contract"]] }],
+      ", older than contract ",
+      ["required"],
+      " that cedarloom-app ",
+      ["app"],
+      " reads. Update CedarLoom, then load this page again."
+    ],
+    "cli.unknown-flag": [["command"], " has no option ", ["flag"], "."],
+    "command.failed": [
+      ["command"],
+      " stopped with exit code ",
+      ["exitCode"],
+      ["message", "select", { "null": [". Run it in a terminal to see why."], "other": [": ", ["message"]] }]
+    ],
+    "command.missing": [
+      "The ",
+      ["command"],
+      " command is not installed or not on the PATH of cedarloom-app. ",
+      [
+        "command",
+        "select",
+        { "cedarloom": ["Install it with npm install --global @cedarloom/cli"], "other": ["Install it"] }
+      ],
+      ", then load this page again."
+    ],
+    "command.partial": [
+      ["command"],
+      " stopped with exit code ",
+      ["exitCode"],
+      " after a warning, so parts of this view may be missing. Run it in a terminal to see the warning."
+    ],
+    "command.shape": [
+      ["command"],
+      " printed ",
+      ["field"],
+      " in a form cedarloom-app ",
+      ["app"],
+      " cannot read",
+      ["version", "select", { "null": [], "other": [", with ", ["program"], " ", ["version"], " installed"] }],
+      ". ",
+      [
+        "version",
+        "select",
+        {
+          "null": [
+            "Update the older of the two, then load this page again; if both are the latest, report it at https://github.com/CedarLoom/cedarloom/issues."
+          ],
+          "other": [
+            [
+              "program",
+              "select",
+              {
+                "cedarloom": [
+                  "Its JSON contract fits this app; report it at https://github.com/CedarLoom/cedarloom/issues."
+                ],
+                "other": [
+                  "Update the older of the two, then load this page again; if both are the latest, report it at https://github.com/CedarLoom/cedarloom/issues."
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    ],
+    "command.stopped": [
+      ["command"],
+      " was stopped before it ended: it ran past its time limit, printed past its output limit or received a signal. Run it in a terminal to see why."
+    ],
+    "command.unreadable": [
+      ["command"],
+      " printed output this app cannot read. Update that command, then load this page again."
+    ],
+    "config.feature": ["cedarloom config show lists no feature ", ["key"]],
+    "config.refused": ["cedarloom config set did not change ", ["key"], ": ", ["reason"]],
+    "config.scope": [
+      ["key"],
+      " cannot be set in the ",
+      ["scope"],
+      " config: ",
+      [
+        "reason",
+        "select",
+        {
+          "spends": ["a project config may not set it, as it spends this machine's usage"],
+          "on_only": ["a project config only turns a feature on, never off"],
+          "user_only": ["only the user config sets it"],
+          "overridden": ["your ", ["layer"], " config sets it and overrides that one"],
+          "no_repo": ["the local and project configs belong to a watched repository, and none with a clone is picked"],
+          "schema": ["cedarloom's config schema does not allow it there"],
+          "other": [["reason"]]
+        }
+      ]
+    ],
+    "extension.action-size": [
+      "The row and input of the action ",
+      ["action"],
+      " of the extension ",
+      ["id"],
+      " take more than ",
+      ["max"],
+      " characters as JSON."
+    ],
+    "extension.action-unknown": [
+      "No installed extension ",
+      ["id"],
+      " has an action ",
+      ["action"],
+      ". Run cedarloom ext list to see the actions."
+    ],
+    "extension.ambiguous": [
+      "The view ",
+      ["view"],
+      " of extension ",
+      ["id"],
+      " runs the command ",
+      ["command"],
+      ", which is also the name of one of its actions, so the view does not run: cedarloom ext run could take it for the action. The extension must name them apart."
+    ],
+    "extension.catalog-unknown": [
+      "The catalog lists no extension ",
+      ["id"],
+      ". Run cedarloom ext list --catalog to see the catalog."
+    ],
+    "extension.commit-changed": [
+      "The installed commit of extension ",
+      ["id"],
+      " changed before approval. Reload and review it before approving."
+    ],
+    "extension.confirm-id": [
+      "The extension ",
+      ["id"],
+      " is not a catalog match, so confirming it requires typing ",
+      ["id"],
+      "."
+    ],
+    "extension.data": [
+      "The view ",
+      ["view"],
+      " of extension ",
+      ["id"],
+      " printed ",
+      ["field"],
+      " in a form a ",
+      ["kind"],
+      " view cannot show, so nothing of it is shown."
+    ],
+    "extension.id-mismatch": [
+      "The repository at that URL declared extension ",
+      ["actual"],
+      ", not ",
+      ["expected"],
+      ", so it was removed without approval."
+    ],
+    "extension.id-mismatch-kept": [
+      "The repository at that URL declared extension ",
+      ["actual"],
+      ", not ",
+      ["expected"],
+      ", and automatic removal failed for ",
+      ["kept"],
+      ". Remove it with cedarloom ext remove."
+    ],
+    "extension.installed": [
+      "The extension ",
+      ["id"],
+      " is already installed. Remove or update it from Installed first."
+    ],
+    "extension.kind": [
+      "The view ",
+      ["view"],
+      " of extension ",
+      ["id"],
+      " has the kind ",
+      ["kind"],
+      ", which this app does not draw. It draws table, list, stat and chart."
+    ],
+    "extension.not-installed": [
+      "No extension ",
+      ["id"],
+      " is installed. Run cedarloom ext list to see installed extensions."
+    ],
+    "extension.setting-unknown": [
+      "No installed extension ",
+      ["id"],
+      " has a setting ",
+      ["setting"],
+      ". Run cedarloom ext list to see the settings."
+    ],
+    "extension.unapproved": [
+      "The extension ",
+      ["id"],
+      " is not approved at its pinned commit, so none of its views run. Approve it with cedarloom ext approve ",
+      ["id"],
+      ", then load this page again."
+    ],
+    "extension.unknown": [
+      "No installed extension ",
+      ["id"],
+      " has a view ",
+      ["view"],
+      ". Run cedarloom ext list to see the views."
+    ],
+    "journal.unreadable": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " run of the watcher's run journal cannot be read, so this view leaves it out"],
+          "other": ["#", " runs of the watcher's run journal cannot be read, so this view leaves them out"]
+        }
+      ],
+      "."
+    ],
+    "node.version-unsupported": ["Node.js ", ["found"], " is running; CedarLoom needs Node.js ", ["required"], "."],
+    "plan.file-changed": [
+      ["path"],
+      " changed after CedarLoom read it, so CedarLoom did not overwrite it. Review the file, then run the command again."
+    ],
+    "plan.folder-denied": [
+      "The permissions of ",
+      ["denied"],
+      " keep CedarLoom from reading or writing ",
+      ["path"],
+      ", so it leaves ",
+      ["path"],
+      " as it is. Check those permissions, then try again."
+    ],
+    "plan.name-not-portable": [
+      ["path"],
+      " holds a name Windows does not keep as written (one with < > \" | ? * or a control character, a trailing dot or space, or a device name such as NUL), so the plan cannot be applied."
+    ],
+    "plan.name-too-long": [
+      "The path of ",
+      ["path"],
+      " leaves no room for the temporary names CedarLoom writes beside it, so the plan cannot be applied. Use shorter names, or a project folder with a shorter path."
+    ],
+    "plan.not-text": [
+      ["path"],
+      " is not a UTF-8 text file of at most 16 MiB, or CedarLoom may not read it. CedarLoom writes only text files it can read."
+    ],
+    "plan.path-nested": [
+      ["path"],
+      " and another path of the plan use one name as both a file and a folder, so the plan cannot be applied."
+    ],
+    "plan.path-outside-roots": [
+      ["path"],
+      " is outside the folders CedarLoom writes to (.claude/ and .cedarloom/workflows/)."
+    ],
+    "plan.path-through-file": [
+      "A folder on the way to ",
+      ["path"],
+      " is a file, so CedarLoom cannot write ",
+      ["path"],
+      "."
+    ],
+    "plan.spelling-clash": [
+      ["path"],
+      " and ",
+      ["other"],
+      " differ only in letter case or Unicode form, and this volume keeps them as two files. CedarLoom treats them as one path, so the plan cannot be applied."
+    ],
+    "plan.stale": ["The plan changed since it was shown. Review the new plan before you apply it."],
+    "plan.symlink": [["path"], " is a symbolic link. CedarLoom does not write through links."],
+    "plan.text-mismatch": [
+      "The new text of ",
+      ["path"],
+      " does not match the plan's hash, so the plan cannot be applied. Make the plan again."
+    ],
+    "project.clone-unknown": [
+      ["clone"],
+      " is no watched repository whose clone the watcher works in, at the top folder of a Git working tree. Check cedarloom watch list."
+    ],
+    "project.path-unresolvable": [
+      "The real path of ",
+      ["path"],
+      " cannot be resolved, so CedarLoom cannot tell which state store belongs to this project. Nothing was changed."
+    ],
+    "recovery.skipped": [
+      ["path"],
+      " was left from the interrupted change ",
+      ["change"],
+      " and could not be settled: the filesystem refused a change there, or a link is on the way. No change is made until it is settled."
+    ],
+    "server.listen-failed": [
+      "The server cannot listen on ",
+      ["port", "plural", { "0": ["a free port"], "other": ["port ", "#"] }],
+      " of 127.0.0.1: the system answered ",
+      ["error"],
+      "."
+    ],
+    "server.port-in-use": [
+      "Port ",
+      ["port"],
+      " is in use. Choose another with --port, or leave it out to use a free port."
+    ],
+    "session.cookie": ["No valid session. Open the link that cedarloom-app printed."],
+    "session.csrf": ["The request is missing its session check. Reload the page."],
+    "session.host": ["This server answers only at 127.0.0.1."],
+    "session.origin": ["Requests from other sites are refused."],
+    "session.token": ["This link was already used or has expired. Run cedarloom-app again for a new one."],
+    "setting.file": [
+      "The config file ",
+      ["path"],
+      " cannot be read: ",
+      [
+        "reason",
+        "select",
+        {
+          "name": ["it is no absolute path to a cedarloom.json"],
+          "kind": ["it is no regular file"],
+          "link": ["the project config is a link, which cedarloom does not read"],
+          "size": ["it is larger than 1,000,000 bytes"],
+          "json": ["it holds no JSON object"],
+          "other": [["reason"]]
+        }
+      ]
+    ],
+    "setting.size": [
+      "The value of ",
+      ["key"],
+      " takes more than ",
+      ["max"],
+      " characters as JSON, more than a setting takes"
+    ],
+    "setting.unknown": [
+      ["key"],
+      " is no setting the Settings view can change in this config: cedarloom's config schema does not name it there, or it names an entry that config does not hold"
+    ],
+    "store.locked": [
+      "The CedarLoom state store ",
+      ["path"],
+      " is in use by another CedarLoom process, for example a running cedarloom-app. Stop it, or make the change from the UI."
+    ],
+    "store.unreadable": ["The CedarLoom state store ", ["path"], " cannot be read or written."],
+    "store.version-unsupported": [
+      "The CedarLoom state store has version ",
+      ["found"],
+      ", and this version of CedarLoom reads only version ",
+      ["supported"],
+      "."
+    ],
+    "undo.backup-changed": [
+      "The backup of ",
+      ["path"],
+      " no longer matches its recorded hash, so the change cannot be undone."
+    ],
+    "undo.backup-missing": ["The backup of ", ["path"], " is missing, so the change cannot be undone."],
+    "undo.file-changed": [
+      ["path"],
+      " was edited after the change, so undo would lose that edit. Nothing was restored."
+    ],
+    "undo.replaced": [
+      "Change ",
+      ["change"],
+      " was undone again later by change ",
+      ["by"],
+      ", so an older undo of it can no longer be brought back."
+    ],
+    "undo.result-kept": [
+      ["path"],
+      " is still as change ",
+      ["change"],
+      " left it, and this undo would leave change ",
+      ["change"],
+      " counted as undone. Nothing was restored."
+    ],
+    "undo.unsettled": [
+      "Change ",
+      ["unsettled"],
+      " is still running, or it was interrupted and is not settled yet, so no undo of change ",
+      ["change"],
+      " is planned. Wait for it to end, or choose Settle to settle an interrupted change and plan the undo again."
+    ]
+  }
+}

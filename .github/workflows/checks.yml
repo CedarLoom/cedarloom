@@ -1,15 +1,21 @@
 name: Checks
 
-# `checks` is the required check, a gate over the parallel jobs it needs.
+# `checks` is the required check, a gate over the parallel jobs it needs. The app's jobs run only on a change that reaches
+# the app (app-changes), never inside the plugin's jobs.
 on:
   push:
     branches: [main]
   pull_request:
+  # Monday 05:37: the app's dependency audit on unchanged code.
+  schedule:
+    - cron: '37 5 * * 1'
+      timezone: Europe/Berlin
 
 permissions: {}
 
+# The event is part of the group, so a scheduled run never replaces a push's run waiting on main.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -216,20 +222,142 @@ jobs:
           CEDARLOOM_SRT_LIVE: '1'
         run: node --import ./.github/scripts/plugin-test-env.mjs --test plugins/cedarloom/test/sandbox.test.mjs plugins/cedarloom/test/proxy.test.mjs
 
+  # Whether a change reaches the app: its folder, the CLI contract its fixtures read, the brand tokens its UI imports, the
+  # workspace's manifest, catalogs and lockfile, the tools and setup its jobs install, its license policy and this workflow.
+  # HEAD^1 is the base branch's head in a pull request's merge commit, and the commit before on main. The weekly run checks
+  # the app on unchanged code.
+  app-changes:
+    if: github.repository == 'CedarLoom/cedarloom'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      app: ${{ steps.diff.outputs.app }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != schedule ] && git diff --quiet HEAD^1 HEAD -- app cli/contract brand package.json pnpm-workspace.yaml pnpm-lock.yaml \
+            .github/tools .github/actions/app-setup .github/dependency-review-config.json .github/scripts/check.mjs .github/workflows/checks.yml; then
+            echo app=false >> "$GITHUB_OUTPUT"
+          else
+            echo app=true >> "$GITHUB_OUTPUT"
+          fi
+
+  # The app's gates (app/scripts/check.sh, through check.mjs --only app), then Schemathesis against the running server and
+  # its openapi.json.
+  app:
+    needs: app-changes
+    if: needs.app-changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: ./.github/actions/app-setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Install uv
+        run: python -m pip install --require-hashes --no-deps -r app/tools/uv-requirements.txt
+      - name: App check
+        env:
+          COVERAGE_BASE: HEAD^1
+        run: node .github/scripts/check.mjs --only app
+      # Schemathesis from app/tools/schemathesis-requirements.txt.
+      - name: Schemathesis
+        run: |
+          python -m pip install --require-hashes -r app/tools/schemathesis-requirements.txt
+          node app/packages/app/scripts/schemathesis.ts
+
+  # The app's UI: Playwright and axe tests in Chromium and Firefox, against the built app.
+  app-e2e:
+    needs: app-changes
+    if: needs.app-changes.outputs.app == 'true'
+    # The screenshots' baselines are this image's renders.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/app-setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
+      # The browser builds of the installed @playwright/test, with the system libraries they need.
+      - run: pnpm --filter @cedarloom/ui exec playwright install --with-deps chromium firefox
+      - run: pnpm --dir app run build
+      - run: pnpm --filter @cedarloom/ui run e2e
+      # Playwright writes a missing baseline and passes: a screenshot the run wrote fails the job.
+      - name: Refuse new screenshots
+        run: |
+          git status --porcelain --untracked-files=all -- app/packages/ui/e2e app/docs/screenshots
+          test -z "$(git status --porcelain --untracked-files=all -- app/packages/ui/e2e app/docs/screenshots)"
+      # A changed or new screenshot fails the job: the artifact holds the new ones, which become the committed baselines.
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-screenshots
+          path: |
+            app/packages/ui/test-results
+            app/packages/ui/e2e/*-snapshots
+            app/docs/screenshots
+          retention-days: 7
+
+  # The app on Windows, on the release pull request only (its branch starts with release-please--): typecheck, tests, and
+  # the packed tarball installed and run.
+  app-platforms:
+    needs: app-changes
+    if: needs.app-changes.outputs.app == 'true' && startsWith(github.head_ref, 'release-please--')
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/app-setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
+      - run: pnpm run typecheck
+      - run: pnpm run test
+      - run: sh scripts/packed.sh
+
   # Required check: passes when all parallel jobs pass.
   checks:
     if: always() && github.repository == 'CedarLoom/cedarloom'
-    needs: [checks-core, plugin-checks, plugin-tests, cli, contract, srt-linux]
+    needs: [checks-core, plugin-checks, plugin-tests, cli, contract, srt-linux, app-changes, app, app-e2e, app-platforms]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # A skipped app job passes only where app-changes, which must pass itself, found no change that reaches the app;
+      # app-platforms also where the branch is not the release pull request's.
       - name: Every needed job passed
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          NEEDS: ${{ toJSON(needs) }}
+          RELEASE_PR: ${{ startsWith(github.head_ref, 'release-please--') }}
         run: |
-          for r in $RESULTS; do
-            if [ "$r" != success ]; then echo "::error::a needed job ended as $r"; exit 1; fi
-          done
+          echo "$NEEDS" | jq -e --arg release "$RELEASE_PR" '
+            (.["app-changes"].outputs.app == "false") as $quiet
+            | to_entries
+            | all(.value.result == "success"
+                or (.value.result == "skipped"
+                  and ((.key == "app" or .key == "app-e2e") and $quiet
+                    or .key == "app-platforms" and ($quiet or $release != "true"))))' > /dev/null ||
+            { echo "::error::a needed job did not pass: $(echo "$NEEDS" | jq -c 'map_values(.result)')"; exit 1; }
 
   dependency-review:
     if: github.repository == 'CedarLoom/cedarloom' && github.event_name == 'pull_request' && !github.event.repository.private
@@ -238,7 +366,15 @@ jobs:
     permissions:
       contents: read
     steps:
+      # The config file below, alone.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/dependency-review-config.json
+          sparse-checkout-cone-mode: false
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: high
           fail-on-scopes: runtime, development, unknown
+          # The license allow-list, which the app's licenses check reads too.
+          config-file: ./.github/dependency-review-config.json
