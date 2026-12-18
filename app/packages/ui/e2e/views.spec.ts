@@ -4508,10 +4508,13 @@ test('inventory: Plugins lists the skills, hooks, rules and approved extensions 
   const inventory = {
     skills: ['workflow', 'kaizen'],
     hooks: [
-      { agent: 'claude-code', on: true, fix: null },
-      { agent: 'codex', on: false, fix: 'trust hooks in Codex' },
+      { agent: 'claude-code', state: 'on', fix: null },
+      { agent: 'codex', state: 'off', fix: 'trust hooks in Codex' },
     ],
-    rules: [{ name: 'working rules', file: '/plugin/instructions/global.md' }],
+    rules: [
+      { name: 'working rules', file: '/plugin/instructions/global.md', error: null },
+      { name: 'organization', file: '/org/rules.md', error: 'ENOENT' },
+    ],
     extensions: [{ id: 'ponytail', version: '0.2.0' }],
   };
   await changesWith(page, { ...machine, 'GET /api/inventory': () => [200, inventory] }, '/plugins?tab=inventory');
@@ -4522,6 +4525,12 @@ test('inventory: Plugins lists the skills, hooks, rules and approved extensions 
   await expect(codex.getByText('Off')).toBeVisible();
   await expect(codex.getByText('trust hooks in Codex')).toBeVisible();
   await expect(main.getByText('/plugin/instructions/global.md')).toBeVisible();
+  await expect(
+    main
+      .getByRole('listitem')
+      .filter({ hasText: '/org/rules.md' })
+      .getByText(/ENOENT/),
+  ).toBeVisible();
   await expect(main.getByText('ponytail', { exact: true })).toBeVisible();
   await accessibleInBoth(page);
 });

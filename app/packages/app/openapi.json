@@ -1607,10 +1607,10 @@
               "type": "object",
               "properties": {
                 "agent": { "type": "string" },
-                "on": { "type": "boolean" },
+                "state": { "type": "string", "enum": ["on", "off", "unknown"] },
                 "fix": { "type": ["string", "null"] }
               },
-              "required": ["agent", "on", "fix"],
+              "required": ["agent", "state", "fix"],
               "additionalProperties": false
             }
           },
@@ -1618,8 +1618,12 @@
             "type": "array",
             "items": {
               "type": "object",
-              "properties": { "name": { "type": "string" }, "file": { "type": "string" } },
-              "required": ["name", "file"],
+              "properties": {
+                "name": { "type": "string" },
+                "file": { "type": "string" },
+                "error": { "type": ["string", "null"] }
+              },
+              "required": ["name", "file", "error"],
               "additionalProperties": false
             }
           },
@@ -8004,10 +8008,10 @@
               "type": "object",
               "properties": {
                 "agent": { "type": "string" },
-                "on": { "type": "boolean" },
+                "state": { "type": "string", "enum": ["on", "off", "unknown"] },
                 "fix": { "type": ["string", "null"] }
               },
-              "required": ["agent", "on", "fix"],
+              "required": ["agent", "state", "fix"],
               "additionalProperties": false
             }
           },
@@ -8015,8 +8019,12 @@
             "type": "array",
             "items": {
               "type": "object",
-              "properties": { "name": { "type": "string" }, "file": { "type": "string" } },
-              "required": ["name", "file"],
+              "properties": {
+                "name": { "type": "string" },
+                "file": { "type": "string" },
+                "error": { "type": ["string", "null"] }
+              },
+              "required": ["name", "file", "error"],
               "additionalProperties": false
             }
           },

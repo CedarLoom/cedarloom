@@ -5257,12 +5257,14 @@ export interface components {
       skills: string[];
       hooks: {
         agent: string;
-        on: boolean;
+        /** @enum {string} */
+        state: 'on' | 'off' | 'unknown';
         fix: string | null;
       }[];
       rules: {
         name: string;
         file: string;
+        error: string | null;
       }[];
       extensions: {
         id: string;
@@ -8804,12 +8806,14 @@ export interface components {
       skills: string[];
       hooks: {
         agent: string;
-        on: boolean;
+        /** @enum {string} */
+        state: 'on' | 'off' | 'unknown';
         fix: string | null;
       }[];
       rules: {
         name: string;
         file: string;
+        error: string | null;
       }[];
       extensions: {
         id: string;

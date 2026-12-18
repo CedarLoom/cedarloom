@@ -150,6 +150,7 @@ export {
   APP_RELEASES_URL,
   APP_REPO_URL,
   Capabilities,
+  PrintedVersion,
   CliCompat,
   classifyShapeRefusal,
   cliCompat,

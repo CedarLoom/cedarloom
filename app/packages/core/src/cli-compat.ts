@@ -45,12 +45,13 @@ export const extractCliVersion = (stdout: string): string | null => {
   return null;
 };
 
-/**
- * `cedarloom capabilities --json`: the version of the plugin whose scripts print every document the app reads, and the
- * skills it names active, which only the inventory reads, so a command without them still tells its version.
- */
-export const Capabilities = z.object({ version: z.string(), skills: z.array(z.string()).optional() });
+/** `cedarloom capabilities --json`: the version of the plugin whose scripts print every document the app reads, and its active skills. */
+export const Capabilities = z.object({ version: z.string(), skills: z.array(z.string()) });
 export type Capabilities = z.infer<typeof Capabilities>;
+
+/** The version `cedarloom capabilities --json` or `cedarloom --version` prints, which the compatibility check compares. */
+export const PrintedVersion = Capabilities.pick({ version: true });
+export type PrintedVersion = z.infer<typeof PrintedVersion>;
 
 /** Whether the installed `cedarloom` is at this app's version: `missing` when not installed, `unknown` when unreadable. */
 const CliCompatStatus = z.enum(['ok', 'mismatch', 'missing', 'unknown']);
@@ -64,7 +65,7 @@ export const CliCompat = z.strictObject({
 export type CliCompat = z.infer<typeof CliCompat>;
 
 /** Compares the version `cedarloom capabilities --json` printed with the app's: the app reads the documents of its own version. */
-export const cliCompat = (printed: Capabilities | 'missing' | 'unknown', app: string): CliCompat => {
+export const cliCompat = (printed: PrintedVersion | 'missing' | 'unknown', app: string): CliCompat => {
   if (typeof printed === 'string') return { status: printed, version: null, app };
   const { version } = printed;
   return { status: extractCliVersion(version) === extractCliVersion(app) ? 'ok' : 'mismatch', version, app };

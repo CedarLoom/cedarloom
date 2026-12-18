@@ -761,7 +761,11 @@ msgstr "{part, select, skills {No CedarLoom skill is active.} hooks {No agent wi
 
 #. js-lingui-explicit-id
 msgid "ui.inventory.hooks"
-msgstr "{on, select, yes {On} other {Off}}"
+msgstr "{state, select, on {On} off {Off} other {Not read}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inventory.notAdded"
+msgstr "Not added: {error}"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.installed.lead"

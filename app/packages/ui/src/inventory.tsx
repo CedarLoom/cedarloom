@@ -18,17 +18,19 @@ const Part = ({ part, count, children }: { part: Part; count: number; children: 
 
 type Hook = components['schemas']['Inventory']['hooks'][number];
 
-/** Each agent's CedarLoom hooks: on, or off with the fix that turns them on. */
+const BADGE = { on: 'pass', off: 'fail', unknown: 'skipped' } as const;
+
+/** Each agent's CedarLoom hooks: on, or off or unknown with the fix that turns them on. */
 const Hooks = ({ hooks }: { hooks: Hook[] }): ReactNode => (
   <Part part="hooks" count={hooks.length}>
     <Table>
       <Table.Tbody>
-        {hooks.map(({ agent, on, fix }) => (
+        {hooks.map(({ agent, state, fix }) => (
           <Table.Tr key={agent}>
             <Table.Td>{agent}</Table.Td>
             <Table.Td>
-              <StatusBadge kind="doctor" status={on ? 'pass' : 'fail'}>
-                {text('ui.inventory.hooks', { on: on ? 'yes' : 'no' })}
+              <StatusBadge kind="doctor" status={BADGE[state]}>
+                {text('ui.inventory.hooks', { state })}
               </StatusBadge>
             </Table.Td>
             <Table.Td>{fix}</Table.Td>
@@ -41,7 +43,7 @@ const Hooks = ({ hooks }: { hooks: Hook[] }): ReactNode => (
 
 /**
  * What CedarLoom adds to the agents on this machine, read-only: its active skills, each agent's CedarLoom hooks (on, or
- * off with the fix), the rule layers its rules hook adds, and the approved extensions.
+ * off or unknown with the fix), the rule layers of its rules hook (with why one is not added), and the approved extensions.
  */
 export const InventoryTab = ({ client }: { client: Api }): ReactNode => (
   <Load queryKey={['inventory']} request={() => client.GET('/api/inventory')}>
@@ -60,9 +62,14 @@ export const InventoryTab = ({ client }: { client: Api }): ReactNode => (
         <Hooks hooks={hooks} />
         <Part part="rules" count={rules.length}>
           <List>
-            {rules.map(({ name, file }) => (
+            {rules.map(({ name, file, error }) => (
               <List.Item key={file}>
                 {name} <Code>{file}</Code>
+                {error === null ? null : (
+                  <Text size="sm" c="dimmed">
+                    {text('ui.inventory.notAdded', { error })}
+                  </Text>
+                )}
               </List.Item>
             ))}
           </List>

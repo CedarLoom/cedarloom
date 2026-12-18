@@ -1199,10 +1199,11 @@
         }
       ]
     ],
-    "ui.inventory.hooks": [["on", "select", { "yes": ["On"], "other": ["Off"] }]],
+    "ui.inventory.hooks": [["state", "select", { "on": ["On"], "off": ["Off"], "other": ["Not read"] }]],
     "ui.inventory.lead": [
       "What CedarLoom adds to the agents on this machine, from cedarloom capabilities --json, config compare, config show --json and ext list --json."
     ],
+    "ui.inventory.notAdded": ["Not added: ", ["error"]],
     "ui.inventory.part": [
       [
         "part",

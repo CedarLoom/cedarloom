@@ -11,7 +11,7 @@ import {
   BenchScope,
   BenchSuiteName,
   type BenchSuites,
-  Capabilities,
+  PrintedVersion,
   type CliCompat,
   cliCompat,
   type CommandOutput,
@@ -1167,11 +1167,11 @@ const askCedarloom = async (exec: Exec, args: readonly string[]): Promise<Execut
 
 // The version `cedarloom capabilities --json` printed: `missing` when cedarloom is not installed, `unknown` when its answer is
 // unreadable. A command that refuses it (one without its plugin) still tells its own version.
-const capabilities = async (exec: Exec): Promise<Capabilities | 'missing' | 'unknown'> => {
+const capabilities = async (exec: Exec): Promise<PrintedVersion | 'missing' | 'unknown'> => {
   const asked = await askCedarloom(exec, ['capabilities', '--json']);
   if (asked === null) return 'missing';
   if (asked === 'stopped') return 'unknown';
-  const parsed = Capabilities.safeParse(asked.exitCode === 0 ? parsedJson(asked.stdout) : undefined);
+  const parsed = PrintedVersion.safeParse(asked.exitCode === 0 ? parsedJson(asked.stdout) : undefined);
   if (parsed.success) return parsed.data;
   if (asked.exitCode === 0) return 'unknown';
   const told = await askCedarloom(exec, ['--version']);
