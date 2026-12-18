@@ -133,6 +133,9 @@ export const SALVAGE = join(DIR, '..', 'salvage'), CLEAN_NOW = join(DIR, 'clean-
 // unsandboxed.json: the newest worker that ran without a sandbox and left jobs.json, { job, until }, until being when it left: it could have
 // written any run journal while it ran, so the owner gate of a build that started before then takes no approval (run-journal.mts unsandboxed).
 export const UNSANDBOXED = join(DIR, 'unsandboxed.json');
+// attention.json: the owner's seen and resolved marks on the entries that ask for them (attention-marks.mts), which only the cedarloom
+// command writes.
+export const ATTENTION = join(DIR, 'attention.json');
 // Whether job's worker ran without a sandbox: a regenerate job runs no agent, and a record without sandbox counts as one without.
 export const outsideSandbox = (job: Job) => !job.regenerate && (job.sandbox ?? 'none') === 'none';
 export const JOBS = join(DIR, 'jobs.json'), WATCHER = join(DIR, 'watcher.json'), STOP_REASON = join(DIR, 'stop-reason.json'), ALERTS = join(DIR, 'alerts.json'), SCHEDULES = join(DIR, 'schedules.json'), TASKS = join(DIR, 'tasks.jsonl'), CHOICES = join(DIR, 'choices.jsonl');

@@ -41,6 +41,9 @@ import {
   type GateDecision,
   type QuestionAnswer,
   Improvements,
+  AttentionMarks,
+  type EntryId,
+  type MarkAction,
   ProposalDismissed,
   ProposalFiled,
   type ProposalId,
@@ -652,6 +655,17 @@ export const proposalFile = (exec: Exec, id: ProposalId): Promise<Opened<Proposa
  */
 export const proposalDismiss = (exec: Exec, id: ProposalId, type: DismissType): Promise<Opened<ProposalDismissed>> =>
   whole(exec, 'cedarloom', ['proposals', 'dismiss', id, '--type', type, '--json'], ProposalDismissed);
+
+/** The owner's attention marks, from `cedarloom attention list --json`. */
+export const attentionMarks = (exec: Exec): Promise<Opened<AttentionMarks>> =>
+  whole(exec, 'cedarloom', ['attention', 'list', '--json'], AttentionMarks);
+
+/** Marks entries seen or resolved, or restores them to new, with `cedarloom attention`, and answers the marks after it. */
+export const attentionMark = (
+  exec: Exec,
+  action: MarkAction,
+  ids: readonly EntryId[],
+): Promise<Opened<AttentionMarks>> => whole(exec, 'cedarloom', ['attention', action, ...ids, '--json'], AttentionMarks);
 
 /** The mishap log by cause with the date and repository of each Seen line, from `cedarloom mishaps --json`. */
 export const mishapLog = (exec: Exec): Promise<Opened<MishapLog>> =>
