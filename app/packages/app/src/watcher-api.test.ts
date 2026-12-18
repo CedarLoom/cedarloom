@@ -822,6 +822,7 @@ describe('the answer route', () => {
       [{ ...BODY, letter: 'b' }, 'letter'],
       [{ ...BODY, question: '--json' }, 'question'],
       [{ ...BODY, question: 'IC_1 --x' }, 'question'],
+      [{ ...BODY, question: 'IC_1\u0000' }, 'question'],
     ] as const;
     expect(await Promise.all(bad.map(([body]) => send('POST', '/api/answer', body)))).toEqual(
       bad.map(([, field]) => [400, { code: 'api.bad-fields', params: { issues: [field] } }]),

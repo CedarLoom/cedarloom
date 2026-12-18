@@ -65,8 +65,8 @@ export const ConfigThresholds = z
 /** An option letter of a CedarLoom question. */
 export const QuestionLetter = z.enum(['A', 'B', 'C', 'D']);
 export type QuestionLetter = z.infer<typeof QuestionLetter>;
-/** The id `cedarloom answer --question` checks a question by: a comment or issue id or a timestamp, never a flag or a space. */
-const QuestionId = z.string().regex(/^[A-Za-z0-9_]\S{0,199}$/);
+/** The id `cedarloom answer --question` checks a question by: a comment or issue id or a timestamp in printable ASCII, never a flag. */
+const QuestionId = z.string().regex(/^[A-Za-z0-9_][\x21-\x7E]{0,199}$/);
 
 /**
  * The open CedarLoom question of a step's issue or pull request: its id and options, the recommended one marked. A letter is

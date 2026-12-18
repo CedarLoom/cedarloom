@@ -1627,7 +1627,7 @@
                           "items": {
                             "type": "object",
                             "properties": {
-                              "letter": { "type": "string", "enum": ["A", "B", "C", "D"] },
+                              "letter": { "type": "string" },
                               "label": { "type": "string" },
                               "recommended": { "type": "boolean" }
                             },
@@ -1656,7 +1656,7 @@
                           "items": {
                             "type": "object",
                             "properties": {
-                              "letter": { "type": "string", "enum": ["A", "B", "C", "D"] },
+                              "letter": { "type": "string" },
                               "label": { "type": "string" },
                               "recommended": { "type": "boolean" }
                             },
@@ -4477,7 +4477,7 @@
             "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
           },
           "letter": { "type": "string", "enum": ["A", "B", "C", "D"] },
-          "question": { "type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9_:.+-]{0,199}$" }
+          "question": { "type": "string", "pattern": "^[A-Za-z0-9_][\\x21-\\x7E]{0,199}$" }
         },
         "required": ["target", "letter", "question"],
         "additionalProperties": false
@@ -8051,7 +8051,7 @@
                           "items": {
                             "type": "object",
                             "properties": {
-                              "letter": { "type": "string", "enum": ["A", "B", "C", "D"] },
+                              "letter": { "type": "string" },
                               "label": { "type": "string" },
                               "recommended": { "type": "boolean" }
                             },
@@ -8083,7 +8083,7 @@
                           "items": {
                             "type": "object",
                             "properties": {
-                              "letter": { "type": "string", "enum": ["A", "B", "C", "D"] },
+                              "letter": { "type": "string" },
                               "label": { "type": "string" },
                               "recommended": { "type": "boolean" }
                             },
@@ -11005,7 +11005,7 @@
             "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
           },
           "letter": { "type": "string", "enum": ["A", "B", "C", "D"] },
-          "question": { "type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9_:.+-]{0,199}$" }
+          "question": { "type": "string", "pattern": "^[A-Za-z0-9_][\\x21-\\x7E]{0,199}$" }
         },
         "required": ["target", "letter", "question"],
         "additionalProperties": false

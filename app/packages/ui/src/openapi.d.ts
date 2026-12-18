@@ -5274,8 +5274,7 @@ export interface components {
             question?: {
               id: string;
               options: {
-                /** @enum {string} */
-                letter: 'A' | 'B' | 'C' | 'D';
+                letter: string;
                 label: string;
                 recommended?: boolean;
               }[];
@@ -5289,8 +5288,7 @@ export interface components {
             question?: {
               id: string;
               options: {
-                /** @enum {string} */
-                letter: 'A' | 'B' | 'C' | 'D';
+                letter: string;
                 label: string;
                 recommended?: boolean;
               }[];
@@ -8850,8 +8848,7 @@ export interface components {
             question?: {
               id: string;
               options: {
-                /** @enum {string} */
-                letter: 'A' | 'B' | 'C' | 'D';
+                letter: string;
                 label: string;
                 recommended?: boolean;
               }[];
@@ -8865,8 +8862,7 @@ export interface components {
             question?: {
               id: string;
               options: {
-                /** @enum {string} */
-                letter: 'A' | 'B' | 'C' | 'D';
+                letter: string;
                 label: string;
                 recommended?: boolean;
               }[];

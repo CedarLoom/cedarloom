@@ -22,7 +22,7 @@ type Step = components['schemas']['OwnerSteps']['steps'][number];
 /** Whether a press posted an answer: what cedarloom printed, not a refusal. */
 const postedAnswer = (sent: Sent): boolean => sent !== null && sent !== 'sending' && 'shown' in sent;
 
-/** One button per option of a question with a letter A to D, the recommended one filled. */
+/** One button per option of a question with a letter A to D, the recommended one filled; none without such an option. */
 const OptionButtons = ({
   target,
   question,
@@ -33,13 +33,15 @@ const OptionButtons = ({
   question: NonNullable<Step['question']>;
   disabled: boolean;
   press: (letter: QuestionLetter) => void;
-}): ReactNode => (
-  <Group gap="xs" wrap="wrap" role="group" aria-label={text('ui.steps.options', { target })}>
-    {question.options.flatMap(({ letter: raw, label, recommended }) => {
-      const read = QuestionLetter.safeParse(raw);
-      if (!read.success) return [];
-      const letter = read.data;
-      return (
+}): ReactNode => {
+  const options = question.options.flatMap(({ letter, ...option }) => {
+    const read = QuestionLetter.safeParse(letter);
+    return read.success ? [{ ...option, letter: read.data }] : [];
+  });
+  if (options.length === 0) return null;
+  return (
+    <Group gap="xs" wrap="wrap" role="group" aria-label={text('ui.steps.options', { target })}>
+      {options.map(({ letter, label, recommended }) => (
         <Button
           key={letter}
           size="compact-xs"
@@ -49,10 +51,10 @@ const OptionButtons = ({
         >
           {text('ui.steps.option', { letter, label, recommended: recommended === true ? 'yes' : 'no' })}
         </Button>
-      );
-    })}
-  </Group>
-);
+      ))}
+    </Group>
+  );
+};
 
 /**
  * The options of a step's open question: a press posts that letter as the owner's answer to that question and reads the steps again, after a refusal too. What cedarloom said stays with the step,
