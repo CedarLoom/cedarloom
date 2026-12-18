@@ -818,6 +818,61 @@ describe('the gate route', () => {
   });
 });
 
+// The four reads of the inventory route.
+const INVENTORY_READS = {
+  'cedarloom capabilities --json': JSON.stringify({ version: '0.9.0', skills: ['workflow', 'kaizen'] }),
+  'cedarloom config compare': JSON.stringify({
+    rows: [
+      { agent: 'antigravity', key: 'hooks', suggested: true, actual: true, state: 'match' },
+      { agent: 'claude-code', key: 'enabled', suggested: true, actual: false, state: 'differs', fix: 'enable it' },
+      { agent: 'claude-code', key: 'hooks', suggested: true, actual: true, state: 'match' },
+      { agent: 'codex', key: 'enabled', suggested: true, actual: true, state: 'match' },
+      { agent: 'codex', key: 'hooks', suggested: true, actual: null, state: 'missing', fix: 'trust not read' },
+      { agent: 'codex', key: 'mode', suggested: 'here', actual: 'away', state: 'differs' },
+    ],
+  }),
+  'cedarloom config show --json': JSON.stringify({
+    instructions: [
+      { name: 'working rules', file: '/plugin/instructions/global.md' },
+      { name: 'organization', file: '/org/rules.md', error: 'ENOENT' },
+    ],
+  }),
+  'cedarloom ext list --json': JSON.stringify([
+    { id: 'ponytail', version: '0.2.0', approved: true, views: [], actions: [], settings: [] },
+    { id: 'cswap', version: '0.1.0', approved: false, views: [], actions: [], settings: [] },
+  ]),
+};
+
+describe('the inventory route', () => {
+  it('answers the active skills, each agent hooks with its enabled row, the rule layers with their errors and the approved extensions', async () => {
+    const { send } = await served(INVENTORY_READS);
+    expect(await send('GET', '/api/inventory')).toEqual([
+      200,
+      {
+        skills: ['workflow', 'kaizen'],
+        hooks: [
+          { agent: 'antigravity', state: 'on', fix: null },
+          { agent: 'claude-code', state: 'off', fix: 'enable it' },
+          { agent: 'codex', state: 'unknown', fix: 'trust not read' },
+        ],
+        rules: [
+          { name: 'working rules', file: '/plugin/instructions/global.md', error: null },
+          { name: 'organization', file: '/org/rules.md', error: 'ENOENT' },
+        ],
+        extensions: [{ id: 'ponytail', version: '0.2.0' }],
+      },
+    ]);
+  });
+
+  it('answers the refusal of a read that fails', async () => {
+    const { send } = await served({ ...INVENTORY_READS, 'cedarloom config compare': '' });
+    expect(await send('GET', '/api/inventory')).toEqual([
+      502,
+      { code: 'command.failed', params: { command: 'cedarloom config compare', exitCode: 1, message: null } },
+    ]);
+  });
+});
+
 // A todo step with its open question, as todo prints it before the answer.
 const asked = {
   kind: 'owner-issue',

@@ -1597,6 +1597,55 @@
         "required": ["stalePollMinutes", "failedTaskHours", "usageNearPoints"],
         "additionalProperties": false
       },
+      "InventoryInput": {
+        "type": "object",
+        "properties": {
+          "skills": { "type": "array", "items": { "type": "string" } },
+          "hooks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agent": { "type": "string" },
+                "state": { "type": "string", "enum": ["on", "off", "unknown"] },
+                "fix": { "type": ["string", "null"] }
+              },
+              "required": ["agent", "state", "fix"],
+              "additionalProperties": false
+            }
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "file": { "type": "string" },
+                "error": { "type": ["string", "null"] }
+              },
+              "required": ["name", "file", "error"],
+              "additionalProperties": false
+            }
+          },
+          "extensions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+                },
+                "version": { "type": "string" }
+              },
+              "required": ["id", "version"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["skills", "hooks", "rules", "extensions"],
+        "additionalProperties": false
+      },
       "OwnerStepsInput": {
         "type": "object",
         "properties": {
@@ -8046,6 +8095,55 @@
         "required": ["stalePollMinutes", "failedTaskHours", "usageNearPoints"],
         "additionalProperties": false
       },
+      "Inventory": {
+        "type": "object",
+        "properties": {
+          "skills": { "type": "array", "items": { "type": "string" } },
+          "hooks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agent": { "type": "string" },
+                "state": { "type": "string", "enum": ["on", "off", "unknown"] },
+                "fix": { "type": ["string", "null"] }
+              },
+              "required": ["agent", "state", "fix"],
+              "additionalProperties": false
+            }
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "file": { "type": "string" },
+                "error": { "type": ["string", "null"] }
+              },
+              "required": ["name", "file", "error"],
+              "additionalProperties": false
+            }
+          },
+          "extensions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+                },
+                "version": { "type": "string" }
+              },
+              "required": ["id", "version"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["skills", "hooks", "rules", "extensions"],
+        "additionalProperties": false
+      },
       "OwnerSteps": {
         "type": "object",
         "properties": {
@@ -13721,6 +13819,24 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AttentionThresholds" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/inventory": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Inventory" } } }
           },
           "4XX": {
             "description": "Default Response",

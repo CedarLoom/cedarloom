@@ -276,6 +276,11 @@ export const MESSAGE_IDS = [
   'ui.inbox.owner',
   'ui.inbox.proposals',
   'ui.inbox.proposals-failed',
+  'ui.inventory.empty',
+  'ui.inventory.hooks',
+  'ui.inventory.lead',
+  'ui.inventory.notAdded',
+  'ui.inventory.part',
   'ui.job.status',
   'ui.kaizen.chart',
   'ui.kaizen.dated',
@@ -820,6 +825,11 @@ export interface MessagePlaceholders {
   'ui.inbox.owner': 'owner';
   'ui.inbox.proposals': 'count';
   'ui.inbox.proposals-failed': never;
+  'ui.inventory.empty': 'part';
+  'ui.inventory.hooks': 'state';
+  'ui.inventory.lead': never;
+  'ui.inventory.notAdded': 'error';
+  'ui.inventory.part': 'part';
   'ui.job.status': 'key' | 'status';
   'ui.kaizen.chart': 'scorer';
   'ui.kaizen.dated': 'date' | 'status';

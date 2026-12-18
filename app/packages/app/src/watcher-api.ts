@@ -3,6 +3,7 @@ import {
   AgentScheduleEdit,
   AgentSetup,
   AttentionThresholds,
+  Inventory,
   BenchAdd,
   type BenchScope,
   type AppRestart,
@@ -86,6 +87,7 @@ import {
   agentScheduleSet,
   agentSetup,
   attentionThresholds,
+  inventory,
   benchAdd,
   benchCandidate,
   benchRuns,
@@ -187,6 +189,7 @@ const BODIES = {
   agentRole: AgentRoleEdit.meta({ id: 'AgentRoleEdit' }),
   agentSchedule: AgentScheduleEdit.meta({ id: 'AgentScheduleEdit' }),
   thresholds: AttentionThresholds.meta({ id: 'AttentionThresholds' }),
+  inventory: Inventory.meta({ id: 'Inventory' }),
   steps: OwnerStepsResult.meta({ id: 'OwnerSteps' }),
   needsOwner: NeedsOwner.meta({ id: 'NeedsOwner' }),
   repos: WatchedRepos.meta({ id: 'WatchedRepos' }),
@@ -853,7 +856,7 @@ const configRoute = (
 
 /**
  * The watcher routes and the bench routes:
- * GET /api/config, /api/agents, /api/thresholds, /api/todo, /api/watcher (the watcher's status), /api/watcher/logs,
+ * GET /api/config, /api/agents, /api/thresholds, /api/inventory, /api/todo, /api/watcher (the watcher's status), /api/watcher/logs,
  * /api/watcher/list, /api/watcher/repos, /api/needs-owner, /api/overview, /api/projects, /api/queue, /api/setup, /api/tasks, /api/cost,
  * /api/metrics, /api/report, /api/scores, /api/score/estimate, /api/improvements, /api/mishaps, /api/features, /api/usage, /api/watcher/runs, /api/resources, /api/resources/past and
  * /api/logs (the watcher's log lines of a window and least level), /api/choices, /api/bypass, /api/bench/suites and
@@ -882,6 +885,7 @@ export const watcherRoutes = (
   routes.get('/api/thresholds', read(BODIES.thresholds), async (_req, reply) =>
     answer(reply, await attentionThresholds(exec)),
   );
+  routes.get('/api/inventory', read(BODIES.inventory), async (_req, reply) => answer(reply, await inventory(exec)));
   const todo = lastAnswer(() => ownerSteps(exec), machine.now);
   routes.get('/api/todo', read(BODIES.steps), async (_req, reply) => kept(reply, await todo()));
   answerRoute(app, machine, () => todo.reset(log));
