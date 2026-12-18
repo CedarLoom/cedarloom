@@ -13,10 +13,10 @@ fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify([cmd, session, ...rest]) 
 const vm = (remote) => path.join(process.env.FAKE_VM, path.basename(remote));
 const held = path.join(process.env.FAKE_VM, 'sessions');
 if (cmd === 'sessions') console.log(fs.existsSync(held) ? fs.readFileSync(held, 'utf8') : '[colab] No active sessions found on server.');
-if (cmd === 'new' && rest.includes('H100') && process.env.FAKE_NO_H100) {
+if (cmd === 'new' && rest.includes('A100') && process.env.FAKE_NO_A100) {
   // A start that timed out after the server gave the GPU: the server holds a session the CLI never saved.
-  if (process.env.FAKE_NO_H100 === 'held') fs.writeFileSync(held, 'cedarloom-held H100');
-  console.error('Error: no H100 available');
+  if (process.env.FAKE_NO_A100 === 'held') fs.writeFileSync(held, 'cedarloom-held A100');
+  console.error('Error: no A100 available');
   process.exit(1);
 }
 if (cmd === 'upload') fs.copyFileSync(rest[0], vm(rest[1]));
@@ -57,7 +57,7 @@ test('a batch runs in one Colab session that stops after it, and brings back eac
   assert.match(calls[1][1], /^cedarloom-batch-[0-9a-f]{8}$/);
   assert.deepEqual(calls.map(([cmd, , ...rest]) => [cmd, ...rest.filter((a) => !a.includes('cedarloom-batch-'))]), [
     ['sessions'],
-    ['new', '--gpu', 'H100'],
+    ['new', '--gpu', 'A100'],
     ['install', 'vllm>=0.19.0'],
     ['upload', '/content/cedarloom-prompts.jsonl'],
     ['exec', '--timeout', '1800'],
@@ -67,14 +67,14 @@ test('a batch runs in one Colab session that stops after it, and brings back eac
   ]);
 });
 
-test('without an H100 the session takes an A100, and a failed batch still stops it', () => {
-  const f = fake({ FAKE_NO_H100: '1', FAKE_EXEC_FAIL: '1' });
+test('without an A100 the session takes an H100, and a failed batch still stops it', () => {
+  const f = fake({ FAKE_NO_A100: '1', FAKE_EXEC_FAIL: '1' });
   assert.throws(() => colab.run('Qwen/Qwen3.6-27B-FP8', ['one'], f.env), /vllm run-batch ended with 1/);
   assert.deepEqual(f.calls().map(([cmd, , ...rest]) => [cmd, ...rest.filter((a) => !a.includes('cedarloom-batch-'))]), [
     ['sessions'],
-    ['new', '--gpu', 'H100'],
-    ['sessions'],
     ['new', '--gpu', 'A100'],
+    ['sessions'],
+    ['new', '--gpu', 'H100'],
     ['install', 'vllm>=0.19.0'],
     ['upload', '/content/cedarloom-prompts.jsonl'],
     ['exec', '--timeout', '1800'],
@@ -90,9 +90,9 @@ test('a model name that is no Hugging Face repo id starts no session', () => {
 });
 
 test('a failed start after which the server holds a new session starts no other GPU, and names how to stop it', () => {
-  const f = fake({ FAKE_NO_H100: 'held' });
+  const f = fake({ FAKE_NO_A100: 'held' });
   assert.throws(() => colab.run('Qwen/Qwen3.6-27B-FP8', ['one'], f.env), /colab sessions lists them/);
-  assert.deepEqual(f.calls().map(([cmd, , ...rest]) => [cmd, ...rest]), [['sessions'], ['new', '--gpu', 'H100'], ['sessions']]);
+  assert.deepEqual(f.calls().map(([cmd, , ...rest]) => [cmd, ...rest]), [['sessions'], ['new', '--gpu', 'A100'], ['sessions']]);
 });
 
 test('an answer cut off at its token limit is no answer', () => {
