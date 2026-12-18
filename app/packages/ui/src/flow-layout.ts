@@ -79,29 +79,51 @@ const assignRanks = (steps: readonly FlowStep[], entry: string): Map<string, num
   return state.ranks;
 };
 
-const edgePath = (
-  src: LayoutNode,
-  dst: LayoutNode,
-  offset: number,
-): Pick<LayoutEdge, 'back' | 'path' | 'labelX' | 'labelY'> => {
+type PathGeom = Pick<LayoutEdge, 'back' | 'path' | 'labelX' | 'labelY'>;
+
+const sameColumnPath = (src: LayoutNode, dst: LayoutNode, offset: number): PathGeom => {
+  if (src.step.id === dst.step.id) {
+    const x = src.x + src.width / 2;
+    const arc = 34 + Math.abs(offset);
+    return {
+      back: true,
+      path: `M${x - 18},${src.y} C${x - 30},${src.y - arc} ${x + 30},${src.y - arc} ${x + 18},${src.y}`,
+      labelX: x,
+      labelY: src.y - arc + 6,
+    };
+  }
+  const right = src.x + src.width;
+  const y1 = src.y + src.height / 2;
+  const y2 = dst.y + dst.height / 2;
+  const bow = right + 38 + Math.abs(offset);
+  return {
+    back: true,
+    path: `M${right},${y1} C${bow},${y1} ${bow},${y2} ${right},${y2}`,
+    labelX: bow - 4,
+    labelY: (y1 + y2) / 2,
+  };
+};
+
+const edgePath = (src: LayoutNode, dst: LayoutNode, offset: number, floorY: number): PathGeom => {
   if (dst.rank > src.rank) {
+    // shortcut: forward edges skipping intermediate ranks curve directly between columns.
     const x1 = src.x + src.width;
     const y1 = src.y + src.height / 2 + offset;
-    const x2 = dst.x;
     const y2 = dst.y + dst.height / 2 + offset;
-    const mid = (x1 + x2) / 2;
+    const mid = (x1 + dst.x) / 2;
     return {
       back: false,
-      path: `M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}`,
+      path: `M${x1},${y1} C${mid},${y1} ${mid},${y2} ${dst.x},${y2}`,
       labelX: mid,
       labelY: (y1 + y2) / 2 - 6,
     };
   }
+  if (src.rank === dst.rank) return sameColumnPath(src, dst, offset);
   const x1 = src.x + src.width / 2;
   const y1 = src.y + src.height;
   const x2 = dst.x + dst.width / 2;
   const y2 = dst.y + dst.height;
-  const dip = Math.max(y1, y2) + 34 + Math.abs(offset);
+  const dip = Math.max(floorY, y1, y2) + 28 + Math.abs(offset);
   return {
     back: true,
     path: `M${x1},${y1} C${x1},${dip} ${x2},${dip} ${x2},${y2}`,
@@ -135,7 +157,12 @@ const placeNodes = (steps: readonly FlowStep[], ranks: ReadonlyMap<string, numbe
 const laneOffset = (count: number): number =>
   count === 0 ? 0 : (count % 2 === 1 ? 1 : -1) * Math.ceil(count / 2) * 12;
 
-const edgesForStep = (step: FlowStep, src: LayoutNode, placed: ReadonlyMap<string, LayoutNode>): LayoutEdge[] => {
+const edgesForStep = (
+  step: FlowStep,
+  src: LayoutNode,
+  placed: ReadonlyMap<string, LayoutNode>,
+  floorY: number,
+): LayoutEdge[] => {
   const seen = new Map<string, number>();
   const edges: LayoutEdge[] = [];
   for (const [label, target] of transitionsOf(step)) {
@@ -148,7 +175,7 @@ const edgesForStep = (step: FlowStep, src: LayoutNode, placed: ReadonlyMap<strin
       from: step.id,
       to: target,
       label,
-      ...edgePath(src, dst, laneOffset(count)),
+      ...edgePath(src, dst, laneOffset(count), floorY),
     });
   }
   return edges;
@@ -159,17 +186,18 @@ export const layoutFlow = (steps: readonly FlowStep[], entry: string): FlowLayou
   if (steps.length === 0) return { nodes: [], edges: [], width: 320, height: 180 };
   const nodes = placeNodes(steps, assignRanks(steps, entry));
   const placed = new Map(nodes.map((node) => [node.step.id, node]));
+  const floorY = Math.max(...nodes.map((n) => n.y + n.height));
   const edges = steps.flatMap((step) => {
     const src = placed.get(step.id);
-    return src === undefined ? [] : edgesForStep(step, src, placed);
+    return src === undefined ? [] : edgesForStep(step, src, placed, floorY);
   });
-  const width = Math.max(...nodes.map((n) => n.x + n.width)) + PAD;
-  const maxY = Math.max(...nodes.map((n) => n.y + n.height), ...edges.filter((e) => e.back).map((e) => e.labelY + 14));
+  const width = Math.max(...nodes.map((n) => n.x + n.width), ...edges.map((e) => e.labelX + 24)) + PAD;
+  const maxY = Math.max(floorY, ...edges.filter((e) => e.back).map((e) => e.labelY + 14));
   return { nodes, edges, width, height: maxY + PAD };
 };
 
 const templateRuns = (runs: readonly FlowRun[], templateId: string): FlowRun[] =>
-  runs.filter((run) => run.template === templateId);
+  runs.filter((run) => run.template === templateId && (run.status === undefined || run.status === 'open'));
 
 /** Groups active runs of `templateId` by their current step id. */
 export const runsByStep = (runs: readonly FlowRun[], templateId: string): Map<string, FlowRun[]> => {
@@ -191,7 +219,7 @@ export const openGateCount = (runs: readonly FlowRun[], templateId: string): num
     0,
   );
 
-/** Counts attached extension checks whose hook point prefix matches a step id or role. */
+/** Extension checks whose hook point names this step's id or role. */
 export const checksForStep = (checks: readonly FlowCheck[], step: FlowStep): FlowCheck[] => {
   const role = stepField(step, 'role');
   return checks.filter((check) => {

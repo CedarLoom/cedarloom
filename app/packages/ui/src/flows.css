@@ -81,8 +81,8 @@
 }
 
 .flows-node:focus-visible .flows-node-box {
-  outline: 2px solid var(--cl-focus);
-  outline-offset: 2px;
+  stroke: var(--cl-focus);
+  stroke-width: 2.5;
 }
 
 .flows-node-box {
@@ -124,12 +124,30 @@
 .flows-edge-label {
   fill: var(--mantine-color-dimmed);
   font-size: 10px;
+  paint-order: stroke;
+  stroke: var(--mantine-color-body);
+  stroke-width: 4px;
+  stroke-linejoin: round;
 }
 
 .flows-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  font-weight: 600;
   min-width: 20px;
-  text-align: center;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--mantine-color-default-hover);
+  color: inherit;
+}
+
+.flows-needs-btn[data-variant="filled"] .flows-count {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
 }
 
 .flows-json {

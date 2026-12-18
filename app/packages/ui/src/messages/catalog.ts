@@ -249,7 +249,9 @@ export const MESSAGE_IDS = [
   'ui.flows.invalid',
   'ui.flows.layer',
   'ui.flows.list-label',
+  'ui.flows.local',
   'ui.flows.needs-you',
+  'ui.flows.no-valid',
   'ui.flows.node-label',
   'ui.flows.resolved-skill',
   'ui.flows.select-prompt',
@@ -802,7 +804,9 @@ export interface MessagePlaceholders {
   'ui.flows.invalid': never;
   'ui.flows.layer': 'layer';
   'ui.flows.list-label': never;
+  'ui.flows.local': never;
   'ui.flows.needs-you': never;
+  'ui.flows.no-valid': never;
   'ui.flows.node-label': 'checks' | 'id' | 'kind' | 'runs';
   'ui.flows.resolved-skill': never;
   'ui.flows.select-prompt': never;

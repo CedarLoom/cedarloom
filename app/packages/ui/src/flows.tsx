@@ -1,5 +1,5 @@
 import './flows.css';
-import { Badge, Box, Button, Group, Stack, Text } from '@mantine/core';
+import { Box, Button, Group, Stack, Text } from '@mantine/core';
 import { useNavigate } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
@@ -130,11 +130,7 @@ const FlowsToolbar = ({
       className="flows-needs-btn"
       disabled={disabled}
       onClick={onOpenDrawer}
-      rightSection={
-        <Badge size="xs" circle className="flows-count" variant={gateCount > 0 ? 'white' : 'light'}>
-          {gateCount}
-        </Badge>
-      }
+      rightSection={<span className="flows-count">{gateCount}</span>}
     >
       {text('ui.flows.needs-you')}
     </Button>
@@ -145,17 +141,18 @@ interface StageProps {
   client: Api;
   clone: string | undefined;
   activeId: string | undefined;
+  hasTemplates: boolean;
   tab: FlowsSearch['tab'];
   step: string | undefined;
   runs: RunList['runs'];
   onPickStep: (step: string) => void;
 }
 
-const FlowStage = ({ client, clone, activeId, tab, step, runs, onPickStep }: StageProps): ReactNode => (
+const FlowStage = ({ client, clone, activeId, hasTemplates, tab, step, runs, onPickStep }: StageProps): ReactNode => (
   <div className="flows-stage">
     {activeId === undefined ? (
       <Text size="sm" c="dimmed">
-        {text('ui.flows.empty')}
+        {text(hasTemplates ? 'ui.flows.no-valid' : 'ui.flows.empty')}
       </Text>
     ) : (
       <Load
@@ -194,10 +191,11 @@ const FlowsBody = ({ client, watched, search, templates, journal, onUpdate }: Bo
           client={client}
           clone={clone}
           activeId={activeId}
+          hasTemplates={templates.length > 0}
           tab={tab}
           step={step}
           runs={runs}
-          onPickStep={(next) => onUpdate({ step: next, tab: 'selection' })}
+          onPickStep={(next) => onUpdate({ step: next })}
         />
       </div>
       <NeedsYouDrawer

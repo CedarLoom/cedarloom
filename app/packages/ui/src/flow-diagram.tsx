@@ -115,7 +115,7 @@ export const FlowDiagram = ({ name, steps, entry, selectedId, checks, runsMap, o
         width={width}
         height={height}
         viewBox={`0 0 ${width} ${height}`}
-        role="img"
+        role="group"
         aria-label={text('ui.flows.diagram-label', { name })}
       >
         <defs>

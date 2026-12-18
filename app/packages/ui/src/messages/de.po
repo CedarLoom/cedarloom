@@ -2169,7 +2169,7 @@ msgstr "Flow-Diagramm für {name}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.node-label"
-msgstr "Schritt {id} ({kind}), {runs} aktive Läufe, {checks} Erweiterungsprüfungen"
+msgstr "Schritt {id} ({kind}), {runs, plural, one {# aktiver Lauf} other {# aktive Läufe}}, {checks, plural, one {# Erweiterungsprüfung} other {# Erweiterungsprüfungen}}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.select-prompt"
@@ -2186,3 +2186,11 @@ msgstr "Übergänge"
 #. js-lingui-explicit-id
 msgid "ui.flows.active-runs"
 msgstr "Aktive Läufe"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.no-valid"
+msgstr "Keine gültige Flow-Vorlage zum Anzeigen."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.local"
+msgstr "lokal"

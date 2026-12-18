@@ -1111,17 +1111,18 @@
       ]
     ],
     "ui.flows.list-label": ["Flow-Vorlagen"],
+    "ui.flows.local": ["lokal"],
     "ui.flows.needs-you": ["Benötigt Sie"],
+    "ui.flows.no-valid": ["Keine gültige Flow-Vorlage zum Anzeigen."],
     "ui.flows.node-label": [
       "Schritt ",
       ["id"],
       " (",
       ["kind"],
       "), ",
-      ["runs"],
-      " aktive Läufe, ",
-      ["checks"],
-      " Erweiterungsprüfungen"
+      ["runs", "plural", { "one": ["#", " aktiver Lauf"], "other": ["#", " aktive Läufe"] }],
+      ", ",
+      ["checks", "plural", { "one": ["#", " Erweiterungsprüfung"], "other": ["#", " Erweiterungsprüfungen"] }]
     ],
     "ui.flows.resolved-skill": ["Aufgelöster Skill"],
     "ui.flows.select-prompt": ["Wählen Sie einen Schritt im Diagramm aus, um Details zu sehen."],

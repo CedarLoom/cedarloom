@@ -1,8 +1,10 @@
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { createElement } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { api } from './api.ts';
 import { layoutFlow, openGateCount, runsByStep } from './flow-layout.ts';
+import { filteredAnswer } from './flow-panels.tsx';
+import { InboxGates } from './inbox-gates.tsx';
 import { FlowsView } from './flows.tsx';
 import type { components } from './openapi.d.ts';
 import { okAnswer, renderView } from './render-view.ts';
@@ -143,10 +145,10 @@ describe('flows view', () => {
     expect(html).toContain('Diagram');
     expect(html).toContain('Definition');
     expect(html).toContain('Selection');
-    expect(html).toContain('role="img"');
+    expect(html).toContain('role="group"');
     expect(html).toContain('gate · cswap/quota-check');
     expect(html).toContain('1 check');
-    expect(html).toContain('Step build (agent), 1 active runs, 0 extension checks');
+    expect(html).toContain('Step build (agent), 1 active run, 0 extension checks');
     const layout = layoutFlow(SHOWN.template.steps, SHOWN.template.entry);
     expect(layout.nodes.map((n) => [n.step.id, n.rank])).toEqual([
       ['build', 0],
@@ -155,6 +157,17 @@ describe('flows view', () => {
       ['merged', 3],
     ]);
     expect(layout.edges.find((e) => e.from === 'review' && e.to === 'build')?.back).toBe(true);
+    const edgeCases = layoutFlow(
+      [
+        { id: 'a', kind: 'agent', writeAccess: 'read-only', transitions: { retry: 'a', b: 'b', c: 'c' } },
+        { id: 'b', kind: 'agent', writeAccess: 'read-only', transitions: { next: 'c' } },
+        { id: 'c', kind: 'terminal', writeAccess: 'read-only', outcome: 'merged' },
+      ],
+      'a',
+    );
+    expect(edgeCases.edges.find((e) => e.label === 'retry')?.path).toContain('C');
+    const sameRank = edgeCases.edges.find((e) => e.from === 'b' && e.to === 'c');
+    expect(sameRank?.labelX).toBeGreaterThan(edgeCases.nodes.find((n) => n.step.id === 'b')?.x ?? 0);
   });
 
   it('renders Definition JSON and Selection details for the active step', async () => {
@@ -178,18 +191,36 @@ describe('flows live', () => {
     const unsubscribe = observer.subscribe(() => {});
     const stop = followEvents(events, queries);
     try {
-      expect(runsByStep(RUNS_INITIAL.runs, 'builtin/default').get('gate')).toBeUndefined();
-      expect(openGateCount(RUNS_INITIAL.runs, 'builtin/default')).toBe(0);
+      expect(await renderFlows('diagram', RUNS_INITIAL)).toContain(
+        'Step gate (gate), 0 active runs, 1 extension check',
+      );
+      expect(await renderFlows('diagram', RUNS_INITIAL)).toContain('<span class="flows-count">0</span>');
       payload = RUNS_UPDATED;
       events.dispatchEvent(new Event('run.changed'));
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      const fresh = queries.getQueryData<ReturnType<typeof okAnswer<RunList>>>(['journal'])?.answer.data;
-      expect(
-        runsByStep(fresh?.runs ?? [], 'builtin/default')
-          .get('gate')
-          ?.map((r) => r.runId),
-      ).toEqual(['run-2']);
-      expect(openGateCount(fresh?.runs ?? [], 'builtin/default')).toBe(1);
+      await vi.waitFor(() => {
+        const fresh = queries.getQueryData<ReturnType<typeof okAnswer<RunList>>>(['journal'])?.answer.data;
+        expect(
+          runsByStep(fresh?.runs ?? [], 'builtin/default')
+            .get('gate')
+            ?.map((r) => r.runId),
+        ).toEqual(['run-2']);
+        expect(openGateCount(fresh?.runs ?? [], 'builtin/default')).toBe(1);
+      });
+      const updated = await renderFlows('diagram', RUNS_UPDATED);
+      expect(updated).toContain('Step gate (gate), 1 active run, 1 extension check');
+      expect(updated).toContain('<span class="flows-count">1</span>');
+      const gates = await renderView(
+        '/flows',
+        () =>
+          createElement(InboxGates, {
+            client: api(),
+            answered: filteredAnswer(okAnswer(RUNS_UPDATED), 'builtin/default'),
+            keep: () => true,
+          }),
+        [],
+      );
+      expect(gates).toContain('acme/site#21');
+      expect(gates).not.toContain('acme/app#13');
     } finally {
       stop();
       unsubscribe();

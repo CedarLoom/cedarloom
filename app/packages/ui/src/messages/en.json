@@ -1062,17 +1062,18 @@
       ["layer", "select", { "builtin": ["Built-in"], "user": ["User"], "project": ["Project"], "other": [["layer"]] }]
     ],
     "ui.flows.list-label": ["Flow templates"],
+    "ui.flows.local": ["local"],
     "ui.flows.needs-you": ["Needs you"],
+    "ui.flows.no-valid": ["No valid flow template to display."],
     "ui.flows.node-label": [
       "Step ",
       ["id"],
       " (",
       ["kind"],
       "), ",
-      ["runs"],
-      " active runs, ",
-      ["checks"],
-      " extension checks"
+      ["runs", "plural", { "one": ["#", " active run"], "other": ["#", " active runs"] }],
+      ", ",
+      ["checks", "plural", { "one": ["#", " extension check"], "other": ["#", " extension checks"] }]
     ],
     "ui.flows.resolved-skill": ["Resolved skill"],
     "ui.flows.select-prompt": ["Select a step in the diagram to inspect its details."],

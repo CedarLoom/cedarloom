@@ -37,10 +37,6 @@ const readInside = async (root: string, scope: string, path: string): Promise<Bu
   }
 };
 
-/**
- * GET / and the UI's view paths answer with `root`'s index.html and GET /assets/* with the files in its assets folder,
- * cached as immutable; any other path gets 404.
- */
 // The paths of the UI's router (packages/ui/src/views.tsx): a reload or a link opens the view it names.
 const UI_PATHS = [
   '/',
@@ -81,6 +77,10 @@ const UI_PATHS = [
   '/x/:id/:view',
 ] as const;
 
+/**
+ * GET / and the UI's view paths answer with `root`'s index.html and GET /assets/* with the files in its assets folder,
+ * cached as immutable; any other path gets 404.
+ */
 export const uiRoutes = (app: FastifyInstance, root: string): void => {
   const send = async (reply: FastifyReply, scope: string, path: string): Promise<FastifyReply> => {
     const bytes = await readInside(root, scope, path);

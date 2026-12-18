@@ -2169,7 +2169,7 @@ msgstr "Flow diagram for {name}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.node-label"
-msgstr "Step {id} ({kind}), {runs} active runs, {checks} extension checks"
+msgstr "Step {id} ({kind}), {runs, plural, one {# active run} other {# active runs}}, {checks, plural, one {# extension check} other {# extension checks}}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.select-prompt"
@@ -2186,3 +2186,11 @@ msgstr "Transitions"
 #. js-lingui-explicit-id
 msgid "ui.flows.active-runs"
 msgstr "Active runs"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.no-valid"
+msgstr "No valid flow template to display."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.local"
+msgstr "local"

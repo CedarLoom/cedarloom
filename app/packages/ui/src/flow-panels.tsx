@@ -1,4 +1,5 @@
-import { Badge, Drawer, Group, Paper, Stack, Text } from '@mantine/core';
+import './badge.css';
+import { Drawer, Group, Paper, Stack, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { checksForStep, type FlowCheck, type FlowRun, type FlowStep, stepField, transitionsOf } from './flow-layout.ts';
@@ -13,8 +14,7 @@ type ResolvedStep = NonNullable<components['schemas']['FlowShowResult']['resolve
 type ResolveError = components['schemas']['FlowShowResult']['resolveError'];
 type RunList = components['schemas']['RunList'];
 
-const LAYER_COLOR: Record<ListEntry['layer'], string> = { project: 'teal', user: 'blue', builtin: 'gray' };
-const layerColor = (layer: ListEntry['layer']): string => LAYER_COLOR[layer];
+const LAYER_TONE: Record<ListEntry['layer'], string> = { project: 'ok', user: 'accent', builtin: 'neutral' };
 
 const TemplateRow = ({
   entry,
@@ -33,28 +33,29 @@ const TemplateRow = ({
           {entry.error}
         </Text>
       </Stack>
-      <Badge size="xs" color="red" variant="light">
+      <span className="badge" data-tone="bad" style={{ flexShrink: 0 }}>
         {text('ui.flows.invalid')}
-      </Badge>
+      </span>
     </div>
   ) : (
-    <button
-      type="button"
-      className="flows-item"
-      role="listitem"
-      aria-current={selected ? 'true' : undefined}
-      onClick={() => onSelect(entry.id)}
-    >
-      <Stack gap={0} style={{ minWidth: 0 }}>
-        <span className="flows-item-name">{entry.name}</span>
-        <Text size="xs" c="dimmed" truncate>
-          {entry.id}
-        </Text>
-      </Stack>
-      <Badge size="xs" color={layerColor(entry.layer)} variant="light">
-        {text('ui.flows.layer', { layer: entry.layer })}
-      </Badge>
-    </button>
+    <div role="listitem">
+      <button
+        type="button"
+        className="flows-item"
+        aria-current={selected ? 'true' : undefined}
+        onClick={() => onSelect(entry.id)}
+      >
+        <Stack gap={0} style={{ minWidth: 0 }}>
+          <span className="flows-item-name">{entry.name}</span>
+          <Text size="xs" c="dimmed" truncate>
+            {entry.id}
+          </Text>
+        </Stack>
+        <span className="badge" data-tone={LAYER_TONE[entry.layer]} style={{ flexShrink: 0 }}>
+          {text('ui.flows.layer', { layer: entry.layer })}
+        </span>
+      </button>
+    </div>
   );
 
 /** Sidebar list of builtin, user, project, and invalid flow templates. */
@@ -89,15 +90,14 @@ export const ExtensionChecks = ({ checks }: { checks: readonly FlowCheck[] }): R
   checks.length === 0 ? null : (
     <Group gap="xs" wrap="wrap" aria-label={text('ui.flows.checks-label')}>
       {checks.map((check) => (
-        <Badge
+        <span
           key={`${check.point}:${check.extension}:${check.check}`}
-          size="sm"
-          variant="light"
-          color={check.attached ? 'teal' : 'gray'}
+          className="badge"
+          data-tone={check.attached ? 'ok' : 'neutral'}
           title={check.why ?? undefined}
         >
           {`${check.point} · ${check.extension}/${check.check}`}
-        </Badge>
+        </span>
       ))}
     </Group>
   );
@@ -167,7 +167,7 @@ const StepMeta = ({
         <Stack gap={4}>
           {runs.map((run) => (
             <Text key={run.runId} size="sm" ff="monospace">
-              {`${run.repo ?? 'local'}${run.pr === null ? '' : `#${String(run.pr)}`} · ${run.runId}`}
+              {`${run.repo ?? text('ui.flows.local')}${run.pr === null ? '' : `#${String(run.pr)}`} · ${run.runId}`}
             </Text>
           ))}
         </Stack>
@@ -218,7 +218,8 @@ export const DefinitionPanel = ({ template }: { template: unknown }): ReactNode 
   <pre className="flows-json">{JSON.stringify(template, null, 2)}</pre>
 );
 
-const filteredAnswer = (answered: Answered<RunList>, templateId: string): Answered<RunList> => {
+/** Filters a cached journal answer to runs of `templateId` for the template's `Needs you` drawer. */
+export const filteredAnswer = (answered: Answered<RunList>, templateId: string): Answered<RunList> => {
   const data = dataOf(answered);
   if (data === null || answered === null || answered === 'unreachable' || 'error' in answered.answer) return answered;
   return {
