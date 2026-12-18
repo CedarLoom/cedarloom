@@ -93,9 +93,9 @@ export function collectEnded(job: Job, say: (line: string, level: Level) => void
 // The ended event of a job, once it is written: through its run journal (runEnded), else straight to tasks.jsonl. outcome null: it ended
 // done; a worker's pull request's close decides its task. closed: the watcher closed its issue (closeDone). s: its last status, for its
 // reason. strict: a failed write throws.
-// A flow run's step job takes the kind of its step's role: a review, recheck or security review is a review, a fix a follow-up, any other
-// step a build.
-export const kindOf = (job: Pick<Job, 'schedule' | 'followUp' | 'conflict' | 'review' | 'alerts' | 'red' | 'flow'>) => (job.flow ? (['review', 'recheck', 'securityReview'].includes(job.flow.role ?? '') ? 'review' : job.flow.role === 'fix' ? 'follow-up' : 'build') : job.schedule ? 'schedule' : job.followUp ? (job.conflict ? 'conflict' : job.review ? 'review' : 'follow-up') : job.alerts || job.red ? 'fix' : 'build');
+// A flow run's step job takes the kind its start gave it (flow-runner.mts queueFlowSteps): a fix step a follow-up, another step that writes
+// the workspace a build, a read-only step a review.
+export const kindOf = (job: Pick<Job, 'schedule' | 'followUp' | 'conflict' | 'review' | 'alerts' | 'red' | 'flow'>) => (job.flow ? (job.flow.kind ?? 'build') : job.schedule ? 'schedule' : job.followUp ? (job.conflict ? 'conflict' : job.review ? 'review' : 'follow-up') : job.alerts || job.red ? 'fix' : 'build');
 export function ended(job: Job, outcome: Exclude<Outcome, 'merged'> | null, s: Pick<Status, 'status' | 'result' | 'reason'> | null, strict = false, say: (line: string, level: Level) => void = log, precomputed?: EndedUsage) {
   // A regenerate job runs no agent, so it is no task run.
   if (job.outcome || job.regenerate) return;

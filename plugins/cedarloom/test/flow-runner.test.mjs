@@ -249,7 +249,7 @@ test('flow runner agent step: a poll starts its worker in the run\'s worktree, t
   poll();
   // Its worker starts from the watched clone in the run's worktree, with no base of its own; the job names its step.
   const [build] = jobs();
-  assert.deepEqual([build.worktree, build.flow], [tree, { run: runId, step: 'build', occurrence: 1 }]);
+  assert.deepEqual([build.worktree, build.flow], [tree, { run: runId, step: 'build', occurrence: 1, kind: 'build' }]);
   const line = starts().at(-1);
   assert.match(line, new RegExp(`--repo ${watched} .*--worktree ${tree} `));
   assert.doesNotMatch(line, /--base|--merge|--worktrees-beside-clone/);
@@ -270,32 +270,34 @@ test('flow runner agent step: a poll starts its worker in the run\'s worktree, t
   assert.deepEqual(state.steps.map((s) => [s.step, s.status]), [['build', 'ok'], ['look', 'running']]);
   poll();
   const [look] = jobs();
-  assert.deepEqual([look.worktree, look.flow], [tree, { run: runId, step: 'look', occurrence: 1 }]);
+  assert.deepEqual([look.worktree, look.flow], [tree, { run: runId, step: 'look', occurrence: 1, kind: 'review' }]);
   status(look.job, { status: 'done', result: { summary: 'looked', reason: null } });
   poll();
   assert.equal((await advanceFlowRun(runId)).outcome, 'escalated');
   assert.deepEqual(jobs(), []);
 });
 
-test('flow runner step usage: each step job that ends writes one ended event to tasks.jsonl, its kind by its step\'s role', async () => {
-  const runId = startFlowRun(start('guarded-strict'));
+test('flow runner step usage: each step job that ends writes one ended event to tasks.jsonl, its kind by its step', async () => {
+  const runId = startFlowRun(start('agent-build'));
   const endedOf = (job) => readFileSync(join(watcher, 'tasks.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.event === 'ended' && e.job === job);
   await advanceFlowRun(runId);
   poll();
   const build = jobs().find((j) => j.flow?.run === runId);
   status(build.job, { status: 'done', result: { summary: 'built', reason: null } });
   poll();
+  // A restart that lost the job's handled end, its record as it ran, ends it again, which writes no second row.
+  writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([...jobs(), build]));
   poll();
   const [row, ...more] = endedOf(build.job);
   assert.deepEqual([row.kind, row.issue, row.agent, row.model, row.outcome, more.length], ['build', 1, 'claude', 'opus', null, 0]);
   assert.ok('tokens' in row && 'active' in row);
-  // The security review's job is a review.
+  // The read-only step's job is a review.
   await advanceFlowRun(runId);
   poll();
-  const review = jobs().find((j) => j.flow?.run === runId && j.flow.step === 'security');
-  status(review.job, { status: 'done', result: { summary: 'reviewed', reason: null } });
+  const look = jobs().find((j) => j.flow?.run === runId && j.flow.step === 'look');
+  status(look.job, { status: 'done', result: { summary: 'looked', reason: null } });
   poll();
-  assert.deepEqual(endedOf(review.job).map((e) => e.kind), ['review']);
+  assert.deepEqual(endedOf(look.job).map((e) => e.kind), ['review']);
 });
 
 test('flow runner agent read-only: a read-only agent step whose worker changed the worktree ends with transition fail, naming the change', async () => {
