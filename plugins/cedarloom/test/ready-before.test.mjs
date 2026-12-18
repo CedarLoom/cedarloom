@@ -15,6 +15,7 @@ mkdirSync(dir, { recursive: true });
 Object.assign(process.env, { HOME: join(root, 'no-home'), XDG_DATA_HOME: join(root, 'data') });
 
 // o/a, a clone whose origin names it, with ready issue #2, which me marked ready with admin access; no pull request, alert or blocker.
+// Issue #3 has cl:shape, added by the login in shape-by (me, an admin, or reader, who may only read). gh logs each call to gh.log.
 const clone = join(root, 'a');
 mkdirSync(clone);
 initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/a.git');
@@ -25,19 +26,26 @@ console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + args[args.index
 const bin = join(root, 'bin');
 mkdirSync(bin);
 const head = '{"target":{"oid":"' + 'd'.repeat(40) + '","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[{"oid":"' + 'd'.repeat(40) + '","author":{"email":"me@example.com"}}]}}}';
+const calls = join(root, 'gh.log');
+const shapeBy = join(root, 'shape-by');
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
+echo "$*" >> '${calls}'
 case "$*" in
   "api user --jq .login") echo me ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}}}}' ;;
   *"files(first: 100)"*) echo '{"data":{"repository":{}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
+  "issue list -R o/a --label cl:shape "*) echo '[{"number":3,"title":"Issue 3","labels":[{"name":"cl:shape"}],"createdAt":"2026-11-01T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":"Shape 3"}]' ;;
   "issue list -R o/a"*) printf '%s\\n' '[{"number":2,"title":"Issue 2","labels":[],"createdAt":"2026-11-01T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)}}]' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
+  *collaborators/reader/permission*) echo '{"permission":"read"}' ;;
+  *issues/3/timeline*) read -r by < '${shapeBy}'; echo '{"event":"labeled","label":"cl:shape","actor":"'"$by"'","at":"2026-12-01T00:00:00Z"}' ;;
   *timeline*) echo '{"event":"labeled","label":"cl:ready-for-agent","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
   *--slurp*) echo '[[]]' ;;
   *matching-refs*) echo '[]' ;;
   *"/comments --jq"* | *"/comments --paginate"* | */dependencies/*) ;;
+  "api repos/o/a/issues/3 "*) echo '{"number":3,"title":"Issue 3","state":"OPEN","labels":[{"name":"cl:shape"}],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Shape 3","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/a/issues/3"}' ;;
   "api repos/o/a/issues/2 "*) echo '{"number":2,"title":"Issue 2","state":"OPEN","labels":[{"name":"cl:ready-for-agent"}],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 2","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/a/issues/2"}' ;;
   "pr list"*) echo '[]' ;;
   *) ;;
@@ -86,21 +94,48 @@ test('ready before: a step that fails closed holds the start, and steps that pas
   assert.deepEqual(run().started, [2]);
 });
 
-test('ready issue flow start, two-phase intake: a ready issue starts a flow run of the template flow.select picks by its risk, labels and repository, on its branch, and no build worker', () => {
-  // The clone's origin, an SSH alias that names o/a, reaches a repository of one commit here through a fake ssh.
-  const origin = join(root, 'a-origin');
-  mkdirSync(origin);
-  initRepo(origin);
-  writeFileSync(join(bin, 'fake-ssh'), `#!/bin/sh\nexec '${gitProgram()}' upload-pack '${origin}'\n`, { mode: 0o755 });
+// Runs fn while the clone's origin, an SSH alias that names o/a, reaches a repository of one commit here through a fake ssh.
+const origin = join(root, 'a-origin');
+mkdirSync(origin);
+initRepo(origin);
+writeFileSync(join(bin, 'fake-ssh'), `#!/bin/sh\nexec '${gitProgram()}' upload-pack '${origin}'\n`, { mode: 0o755 });
+const withOrigin = (fn) => {
   Object.assign(process.env, { GIT_SSH_COMMAND: join(bin, 'fake-ssh'), GIT_SSH_VARIANT: 'simple' });
   gitAt(clone)('remote', 'set-url', 'origin', 'ghalias:o/a.git');
-  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone } } }, flow: { triggers: { ready: { enabled: true } }, select: [{ when: { risk: ['elevated'], repo: ['o/a'], labels: [' CL:Ready-For-Agent'] }, template: 'builtin/deliver' }] } }));
-  try {
-    assert.deepEqual(run().started, []);
-    assert.deepEqual(openFlowRuns().map((r) => [r.repo, r.issue, r.template, r.risk, r.branch]), [['o/a', 2, 'builtin/deliver', 'elevated', 'feat/2-issue-2']]);
-  } finally {
+  try { fn(); } finally {
     delete process.env.GIT_SSH_COMMAND;
     delete process.env.GIT_SSH_VARIANT;
     gitAt(clone)('remote', 'set-url', 'origin', 'https://github.com/o/a.git');
   }
-});
+};
+
+test('ready issue flow start, two-phase intake: a ready issue starts a flow run of the template flow.select picks by its risk, labels and repository, on its branch, and no build worker', () => withOrigin(() => {
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone } } }, flow: { triggers: { ready: { enabled: true } }, select: [{ when: { risk: ['elevated'], repo: ['o/a'], labels: [' CL:Ready-For-Agent'] }, template: 'builtin/deliver' }] } }));
+  assert.deepEqual(run().started, []);
+  assert.deepEqual(openFlowRuns().filter((r) => r.issue === 2).map((r) => [r.repo, r.issue, r.template, r.risk, r.branch]), [['o/a', 2, 'builtin/deliver', 'elevated', 'feat/2-issue-2']]);
+}));
+
+test('shape trigger: an issue a writer labelled cl:shape starts one builtin/shape flow run while shape is on, and gets cl:session for cl:shape; off, or labelled by a reader, it starts none', () => withOrigin(() => {
+  const shapeRuns = () => openFlowRuns().filter((r) => r.issue === 3).map((r) => [r.repo, r.issue, r.template, r.branch]);
+  const configShape = (shape) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone } } }, flow: { triggers: { shape } } }));
+  writeFileSync(shapeBy, 'me\n');
+  configShape({ enabled: false });
+  writeFileSync(calls, '');
+  run();
+  assert.deepEqual(shapeRuns(), []);
+  assert.ok(!readFileSync(calls, 'utf8').includes('--label cl:shape'));
+
+  configShape({ enabled: true });
+  writeFileSync(shapeBy, 'reader\n');
+  const { lines } = run();
+  assert.deepEqual(shapeRuns(), []);
+  assert.ok(lines.includes('o/a#3: no shape run: reader added cl:shape without write access'), lines.join('\n'));
+
+  writeFileSync(shapeBy, 'me\n');
+  writeFileSync(calls, '');
+  run();
+  assert.deepEqual(shapeRuns(), [['o/a', 3, 'builtin/shape', 'shape/3']]);
+  const gh = readFileSync(calls, 'utf8').split('\n');
+  assert.ok(gh.includes('api -X POST repos/o/a/issues/3/labels -f labels[]=cl:session'), gh.join('\n'));
+  assert.ok(gh.includes('api -X DELETE repos/o/a/issues/3/labels/cl%3Ashape'), gh.join('\n'));
+}));
