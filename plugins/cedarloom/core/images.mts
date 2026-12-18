@@ -50,8 +50,9 @@ function blocks(text: string): Piece[] {
       if (marked) while (j < lines.length - 1 && !ends(lines[j] ?? '', marked[1])) j++;
       else {
         while (j < lines.length - 1 && !BLANK.test(lines[j + 1] ?? '')) j++;
-        // GitHub may read this line as no HTML block (an open tag cannot interrupt a paragraph) and open a fence below it.
-        const fenced = lines.slice(i + 1, j + 1).findIndex((l) => /^ {0,3}(?:`{3}|~{3})/.test(l));
+        // GitHub may read this line as no HTML block (an open tag cannot interrupt a paragraph) and open a fence below it, or an HTML
+        // block that runs past the blank line.
+        const fenced = lines.slice(i + 1, j + 1).findIndex((l) => /^ {0,3}(?:`{3}|~{3})/.test(l) || HTML_BLOCKS.some(([start]) => start.test(l)));
         if (fenced >= 0) last = Math.min(last, i + 1 + fenced);
       }
       add(false, i, j);
