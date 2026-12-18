@@ -1105,6 +1105,13 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     prs: prs.filter((pr) => !mergedNumbers.has(pr.number)),
   });
 
+  // Shape issues with the ready issues' read, while the default trigger shape is on and within its activeHours; before them, so a shape
+  // run whose claim was not labelled still holds its issue from a ready start (takenIn).
+  const shape = cfg.flow.triggers['shape']!;
+  if (issuesDue && shape.enabled && inActiveHours(shape, new Date())) {
+    if (paused) noteHeld(poll, `${repo} shape issues`, `held: ${PAUSED}`);
+    else try { pollShape(repo, clone, base, cfg, writes, poll); } catch (e) { note(poll, `${repo} shape issues`, message(e), 'error'); }
+  }
   // Security alerts and ready issues, every 10 minutes: on the first poll at least that long after the last read; ready issues also on `poll`.
   // The owner's queued issues on every poll, with the default trigger ready on or off; the labelled ones when their read is due, while
   // ready is on and within its activeHours.
@@ -1115,12 +1122,6 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   else if (labelled || queued.length) {
     try { pollIssues(repo, clone, base, defaultHead?.oid, prs, cfg, writes, poll, queued, labelled); } catch (e) { note(poll, `${repo} ready issues`, message(e), 'error'); }
   } else if (configRead && !readyOn) poll.readyWaits.delete(repo.toLowerCase());
-  // Shape issues with the ready issues' read, while the default trigger shape is on and within its activeHours.
-  const shape = cfg.flow.triggers['shape']!;
-  if (issuesDue && shape.enabled && inActiveHours(shape, new Date())) {
-    if (paused) noteHeld(poll, `${repo} shape issues`, `held: ${PAUSED}`);
-    else try { pollShape(repo, clone, base, cfg, writes, poll); } catch (e) { note(poll, `${repo} shape issues`, message(e), 'error'); }
-  }
   // Accepted plans, with the ready issues' read.
   if (issuesDue && paused) note(poll, `${repo} plans`, `held: ${PAUSED}`);
   else if (issuesDue) try { pollPlans(repo, cfg); } catch (e) { note(poll, `${repo} plans`, message(e), 'error'); }
