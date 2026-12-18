@@ -1,0 +1,301 @@
+import './extension-run.css';
+import type { JsonValue } from '@cedarloom/core';
+import { Anchor, Box, Button, Stack, Text } from '@mantine/core';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Fragment, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import type { Sent } from './action.tsx';
+import type { Api } from './api.ts';
+import { extensionField } from './extension-field.ts';
+import { refusalText } from './load.tsx';
+import { text } from './message.ts';
+import type { components } from './openapi.d.ts';
+import { type FieldDraft, SettingControl } from './setting-control.tsx';
+import { currentDraftValue, initialDraft } from './settings-form.tsx';
+
+type RunState = components['schemas']['ExtensionRunState'];
+type Line = RunState['lines'][number];
+// The run as the last read or request answered it, and why the last read failed, when it did.
+type Read = { state: RunState | null; failed: string | null };
+
+// How often a page reads a run that has not ended.
+const READ_MS = 1000;
+
+const keyOf = (run: string | null): unknown[] => ['extension-runs', run];
+
+// The id of a run that still goes as far as the page knows: read without a failure and not ended.
+const goingOf = (read: Read | undefined): string | null =>
+  read?.failed === null && read.state !== null && !read.state.ended ? read.state.run : null;
+
+// Why a request was refused while the run goes, else the run's output or refusal once it ends, or why it could not be
+// read; nothing while it runs.
+const outcomeOf = (read: Read | undefined, refused: string | null): Sent => {
+  if (refused !== null && read?.state?.ended !== true) return { failed: refused };
+  if (read === undefined) return null;
+  if (read.failed !== null) return { failed: read.failed };
+  if (read.state === null || !read.state.ended) return null;
+  return read.state.output === undefined ? { failed: refusalText(read.state.refusal) } : { shown: read.state.output };
+};
+
+// The run read again every second until it ends or a read fails, as when the app restarted; a failed read keeps the
+// lines read before it.
+const useRead = (client: Api, run: string | null): Read | undefined => {
+  const queries = useQueryClient();
+  return useQuery({
+    queryKey: keyOf(run),
+    enabled: run !== null,
+    refetchOnWindowFocus: false,
+    queryFn: async (): Promise<Read> => {
+      const before = queries.getQueryData<Read>(keyOf(run))?.state ?? null;
+      try {
+        const answer = await client.GET('/api/extension-runs/{run}', { params: { path: { run: run ?? '' } } });
+        return answer.data === undefined
+          ? { state: before, failed: refusalText(answer.error) }
+          : { state: answer.data, failed: null };
+      } catch {
+        // A server that cannot be reached answers nothing: the run is shown as unreachable and not read again.
+        return { state: before, failed: refusalText(undefined) };
+      }
+    },
+    refetchInterval: ({ state: { data } }) => (data?.failed === null && data.state?.ended === false ? READ_MS : false),
+  }).data;
+};
+
+// Sends a request on a run, after dropping a read in flight so an older answer cannot undo it; its answer is the run as
+// it stands, shown at once, and `onRun` gets its id. A refused request leaves the run as it was and says why; `sent`
+// says whether it was taken.
+const useRequest = (run: string | null, onRun: (run: string) => void) => {
+  const queries = useQueryClient();
+  const [sending, setSending] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const sent = async (request: () => Promise<{ data?: RunState; error?: unknown }>): Promise<boolean> => {
+    setSending(true);
+    setRefused(null);
+    try {
+      await queries.cancelQueries({ queryKey: keyOf(run) });
+      const answer = await request();
+      if (answer.data === undefined) {
+        setRefused(refusalText(answer.error));
+        return false;
+      }
+      queries.setQueryData<Read>(keyOf(answer.data.run), { state: answer.data, failed: null });
+      onRun(answer.data.run);
+      return true;
+    } catch (error) {
+      setRefused(refusalText(undefined));
+      throw error;
+    } finally {
+      setSending(false);
+    }
+  };
+  return { sending, refused, sent };
+};
+
+// The views of `refresh` read their data again once per run that ends; `refresh` is a new array at each render.
+const useRefreshOnEnd = (state: RunState | null, refresh: readonly unknown[]): void => {
+  const queries = useQueryClient();
+  const refreshed = useRef<string | null>(null);
+  useEffect(() => {
+    if (state === null || !state.ended || refreshed.current === state.run) return;
+    refreshed.current = state.run;
+    void queries.invalidateQueries({ queryKey: refresh });
+  }, [state, queries, refresh]);
+};
+
+const stopRun = (client: Api, run: string) =>
+  client.POST('/api/extension-runs/{run}/stop', { params: { path: { run } } });
+
+// A run still going when the page leaves it is stopped: no page could reach it again. `left` says the page left, for a
+// start that answers after that.
+const useStopOnLeave = (client: Api, going: string | null, left: RefObject<boolean>): void => {
+  const live = useRef<string | null>(null);
+  useEffect(() => {
+    live.current = going;
+  }, [going]);
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
+      if (live.current !== null) void stopRun(client, live.current);
+    };
+  }, [client, left]);
+};
+
+// A start's body: the confirmation, and the row key and input where the action takes them.
+const startOf = (row: string | number | undefined, input: JsonValue | undefined) => ({
+  confirm: true as const,
+  ...(row === undefined ? {} : { row }),
+  ...(input === undefined ? {} : { input }),
+});
+
+/**
+ * A long-running action's run, read every second until it ends: `start` starts it with its row and input, `reply` answers
+ * its question and `stop` stops it. `outcome` is why a request was refused while the run goes, else its output or refusal
+ * once it ends; the views of `refresh` read their data again when it ends, and leaving the page stops it.
+ */
+export const useExtensionRun = ({
+  client,
+  id,
+  action,
+  row,
+  refresh,
+}: {
+  client: Api;
+  id: string;
+  action: string;
+  row: string | number | undefined;
+  refresh: readonly unknown[];
+}) => {
+  const [run, setRun] = useState<string | null>(null);
+  const left = useRef(false);
+  // A run that starts after the page was left is stopped at once.
+  const { sending, refused, sent } = useRequest(run, (started) =>
+    left.current ? void stopRun(client, started) : setRun(started),
+  );
+  const read = useRead(client, run);
+  const state = read?.state ?? null;
+  const going = goingOf(read);
+  useRefreshOnEnd(state, refresh);
+  useStopOnLeave(client, going, left);
+  const path = { params: { path: { run: run ?? '' } } };
+  return {
+    state,
+    sending,
+    running: going !== null,
+    outcome: outcomeOf(read, refused),
+    start: (input: JsonValue | undefined) => {
+      // A new run starts from nothing: the last one's lines and outcome go.
+      setRun(null);
+      return sent(() =>
+        client.POST('/api/extensions/{id}/actions/{action}/runs', {
+          params: { path: { id, action } },
+          body: startOf(row, input),
+        }),
+      );
+    },
+    reply: (value: JsonValue) =>
+      sent(() => client.POST('/api/extension-runs/{run}/reply', { ...path, body: { value } })),
+    stop: () => sent(() => client.POST('/api/extension-runs/{run}/stop', path)),
+  };
+};
+
+// A progress line's text with each http or https address in it as a link that opens apart from the app; punctuation that
+// ends a sentence after an address is not part of it.
+const Linked = ({ line }: { line: string }): ReactNode =>
+  line.split(/(https?:\/\/\S*[^\s.,;:!?)\]'"])/).map((part, at) =>
+    at % 2 === 1 ? (
+      <Anchor key={at} href={part} target="_blank" rel="noreferrer">
+        {part}
+      </Anchor>
+    ) : (
+      <Fragment key={at}>{part}</Fragment>
+    ),
+  );
+
+/**
+ * The lines a run printed so far, in an area of a fixed height that is there before the first line, so a line arriving
+ * moves nothing; it scrolls to the newest line, and takes the focus by keyboard, so its older lines can be scrolled back to.
+ */
+export const RunLines = ({
+  action,
+  lines,
+  ref,
+}: {
+  action: string;
+  lines: readonly Line[];
+  ref: RefObject<HTMLDivElement | null>;
+}): ReactNode => {
+  const area = ref;
+  useEffect(() => {
+    area.current?.scrollTo({ top: area.current.scrollHeight });
+  }, [lines.length]);
+  return (
+    <Box
+      ref={area}
+      tabIndex={0}
+      className="extension-run-lines"
+      role="log"
+      aria-label={text('ui.extension.run-lines', { action })}
+    >
+      {lines.length === 0 ? (
+        <Text size="sm" c="dimmed">
+          {text('ui.extension.run-waiting')}
+        </Text>
+      ) : (
+        lines.map((line, at) =>
+          'ask' in line ? (
+            <Text key={at} size="sm" fw={600}>
+              {line.ask}
+            </Text>
+          ) : (
+            <Text key={at} size="sm">
+              <Linked line={line.progress} />
+            </Text>
+          ),
+        )
+      )}
+    </Box>
+  );
+};
+
+// The field a question asks for, built from the action's reply schema, and Send, which passes its value on.
+const ReplyField = ({
+  action,
+  ask,
+  schema,
+  sending,
+  onSend,
+}: {
+  action: string;
+  ask: string;
+  schema: unknown;
+  sending: boolean;
+  onSend: (value: JsonValue) => void;
+}): ReactNode => {
+  const [field] = useState(() => extensionField({ name: action, description: ask, schema, value: undefined }));
+  const [draft, edit] = useState<FieldDraft>(() => initialDraft(field));
+  const value = currentDraftValue(field, draft);
+  return (
+    <Stack gap="xs" align="flex-start">
+      <SettingControl field={field} draft={draft} knownModels={{}} disabled={sending} onChange={edit} />
+      <Button
+        size="xs"
+        loading={sending}
+        disabled={value === undefined}
+        onClick={() => value !== undefined && onSend(value)}
+      >
+        {text('ui.extension.send')}
+      </Button>
+    </Stack>
+  );
+};
+
+/** While a run asks, the field its last question asks for, empty for each new question; nothing while it asks nothing. */
+export const RunReply = ({
+  action,
+  state,
+  schema,
+  sending,
+  onSend,
+}: {
+  action: string;
+  state: RunState;
+  schema: unknown;
+  sending: boolean;
+  onSend: (value: JsonValue) => void;
+}): ReactNode => {
+  const asked = state.lines.findLast((line) => 'ask' in line);
+  return (
+    state.asking &&
+    asked !== undefined &&
+    'ask' in asked && (
+      <ReplyField
+        key={state.lines.indexOf(asked)}
+        action={action}
+        ask={asked.ask}
+        schema={schema}
+        sending={sending}
+        onSend={onSend}
+      />
+    )
+  );
+};
