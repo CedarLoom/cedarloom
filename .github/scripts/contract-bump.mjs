@@ -1,10 +1,10 @@
 // The CLI's JSON contract version (cli/README.md#json-contract) follows from its schemas. A pull request changes schemas only: the
 // release pull request derives contract.json from the changes since the last release tag, so pull requests in parallel never meet on
 // the version. A schema removed, or changed beyond new fields, raises the major; any other change of cli/contract/ the minor.
-// Usage: node .github/scripts/contract-bump.mjs <base> [--title <title>] [--body <body>]
+// Usage: node .github/scripts/contract-bump.mjs <base> [--title=<title>]
 //          fails where contract.json differs from the merge base with <base> other than as the release derives it and, with the pull
-//          request's title, where a schema breaks without the pull request marked breaking (`feat!:`, or a `BREAKING CHANGE:` footer).
-//          The working tree counts, uncommitted files included.
+//          request's title, where a schema breaks without the title marked breaking (`feat!:`: the squash commit is the title alone), or
+//          where the release pull request holds another version than the derived one. The working tree counts, uncommitted files included.
 //        node .github/scripts/contract-bump.mjs --derive [--write]
 //          prints (with --write, writes) the version the schemas at HEAD take from the last v<x.y.z> tag before it.
 import { spawnSync } from 'node:child_process';
@@ -74,28 +74,33 @@ export function derive(version, before, after) {
   return step === 'major' ? { major: version.major + 1, minor: 0 } : step === 'minor' ? { major: version.major, minor: version.minor + 1 } : version;
 }
 
-// A pull request marked breaking, as Conventional Commits and release-please read it: `!` before the title's colon, or a footer.
-const markedBreaking = (title, body) => /^\w+(\([^)]*\))?!:/.test(title) || /^BREAKING[ -]CHANGE: /m.test(body);
+// A title marked breaking, as Conventional Commits and release-please read it: `!` before its colon.
+const markedBreaking = (title) => /^\w+(\([^)]*\))?!:/.test(title);
+// The release pull request's title (release-please-config.json pull-request-title-pattern).
+const RELEASE_TITLE = /^chore\(main\): release cedarloom v/;
 
 /**
  * The errors of a pull request from base to head, each `{ version, schemas }`: the contract version and each schema file's text by
- * name. release: the version the release derives at head (derive), null where no release tag precedes it. title and body: the pull
- * request's, null where unknown, which leaves the breaking mark unchecked.
+ * name. release: the version the release derives at head (derive), null where no release tag precedes it. title: the pull request's,
+ * null where unknown, which leaves the breaking mark and the release pull request's version unchecked.
  * @param {{ version: { major: number, minor: number }, schemas: Map<string, string> }} base
  * @param {{ version: { major: number, minor: number }, schemas: Map<string, string> }} head
  * @param {{ major: number, minor: number } | null} release
- * @param {{ title: string, body: string } | null} pr
+ * @param {string | null} title
  */
-export function contractErrors(base, head, release, pr) {
+export function contractErrors(base, head, release, title) {
   const shown = (v) => `${v.major}.${v.minor}`;
   const same = (a, b) => a.major === b.major && a.minor === b.minor;
   const errors = [];
   if (!same(base.version, head.version) && !(release && same(head.version, release))) {
     errors.push(`${FOLDER}/${VERSION} changes only in the release pull request, which derives it from the schemas: keep ${shown(base.version)} (now ${shown(head.version)})`);
   }
+  if (title !== null && RELEASE_TITLE.test(title) && release && !same(head.version, release)) {
+    errors.push(`${FOLDER}/${VERSION}: the release pull request takes ${shown(release)}, the version its schemas derive from the last release (now ${shown(head.version)})`);
+  }
   const { broken } = changeOf(base.schemas, head.schemas);
-  if (broken.length && pr && !markedBreaking(pr.title, pr.body)) {
-    errors.push(`${FOLDER}: ${broken.join(', ')} removed, or changed beyond new fields: the release raises the major, so mark the pull request breaking (feat!: or a BREAKING CHANGE: footer)`);
+  if (broken.length && title !== null && !markedBreaking(title)) {
+    errors.push(`${FOLDER}: ${broken.join(', ')} removed, or changed beyond new fields: the release raises the major, so mark the title breaking, as in feat!:`);
   }
   return errors;
 }
@@ -107,10 +112,10 @@ function git(root, ...args) {
 }
 
 if (isMain(import.meta.url)) {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { derive: { type: 'boolean' }, write: { type: 'boolean' }, title: { type: 'string' }, body: { type: 'string' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { derive: { type: 'boolean' }, write: { type: 'boolean' }, title: { type: 'string' } } });
   const [base] = positionals;
-  if (values.derive ? positionals.length || values.title !== undefined || values.body !== undefined : positionals.length !== 1 || !base || base.startsWith('-') || values.write || (values.body !== undefined && values.title === undefined)) {
-    console.error('usage: node .github/scripts/contract-bump.mjs <base> [--title <title>] [--body <body>] | --derive [--write]');
+  if (values.derive ? positionals.length || values.title !== undefined : positionals.length !== 1 || !base || base.startsWith('-') || values.write) {
+    console.error('usage: node .github/scripts/contract-bump.mjs <base> [--title=<title>] | --derive [--write]');
     process.exit(2);
   }
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -130,7 +135,7 @@ if (isMain(import.meta.url)) {
     console.log(`${version.major}.${version.minor}`);
   } else {
     const was = at(git(root, 'merge-base', base, 'HEAD').trim());
-    const errors = was.version === null ? [] : contractErrors({ version: was.version, schemas: was.schemas }, here, release, values.title === undefined ? null : { title: values.title, body: values.body ?? '' });
+    const errors = was.version === null ? [] : contractErrors({ version: was.version, schemas: was.schemas }, here, release, values.title ?? null);
     for (const e of errors) console.log(`::error::${e}`);
     if (errors.length) process.exit(1);
     console.log(`contract: ${FOLDER} and ${VERSION} agree with ${base}${values.title === undefined ? '' : ' and the pull request title'}`);

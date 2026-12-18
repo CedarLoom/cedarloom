@@ -44,20 +44,21 @@ test('contract check: two pull requests that each add a field keep the version, 
   const base = { version: v(1, 2), schemas: released };
   const a = schemas({ 'todo.schema.json': '{"type":"object","properties":{"steps":{"type":"array"},"a":{"type":"string"}},"required":["steps"]}', 'list.schema.json': list });
   const b = schemas({ 'todo.schema.json': todo, 'list.schema.json': list, 'tasks.schema.json': list });
-  const pr = { title: 'feat(cli): a field', body: '' };
-  for (const s of [a, b]) assert.deepEqual(contractErrors(base, { version: v(1, 2), schemas: s }, v(1, 3), pr), []);
-  assert.deepEqual(contractErrors(base, { version: v(1, 3), schemas: released }, v(1, 3), { title: 'chore: release cedarloom v0.49.0', body: '' }), []);
-  assert.deepEqual(contractErrors(base, { version: v(1, 4), schemas: a }, v(1, 3), pr), ['cli/contract/contract.json changes only in the release pull request, which derives it from the schemas: keep 1.2 (now 1.4)']);
+  const title = 'feat(cli): a field';
+  for (const s of [a, b]) assert.deepEqual(contractErrors(base, { version: v(1, 2), schemas: s }, v(1, 3), title), []);
+  const release = 'chore(main): release cedarloom v0.49.0';
+  assert.deepEqual(contractErrors(base, { version: v(1, 3), schemas: released }, v(1, 3), release), []);
+  assert.deepEqual(contractErrors(base, { version: v(1, 4), schemas: a }, v(1, 3), title), ['cli/contract/contract.json changes only in the release pull request, which derives it from the schemas: keep 1.2 (now 1.4)']);
+  // A release pull request before its version is written, as release-please leaves it.
+  assert.deepEqual(contractErrors(base, { version: v(1, 2), schemas: a }, v(1, 3), release), ['cli/contract/contract.json: the release pull request takes 1.3, the version its schemas derive from the last release (now 1.2)']);
 });
 
-test('contract check: a break needs a pull request marked breaking, by its title or a footer', () => {
+test('contract check: a break needs the title marked breaking', () => {
   const base = { version: v(1, 2), schemas: released };
   const head = { version: v(1, 2), schemas: schemas({ 'todo.schema.json': todo }) };
-  const error = 'cli/contract: list.schema.json removed, or changed beyond new fields: the release raises the major, so mark the pull request breaking (feat!: or a BREAKING CHANGE: footer)';
-  assert.deepEqual(contractErrors(base, head, v(2, 0), { title: 'feat(cli): drop list', body: 'Drops it.' }), [error]);
-  for (const pr of [{ title: 'feat(cli)!: drop list', body: '' }, { title: 'fix!: drop list', body: '' }, { title: 'feat(cli): drop list', body: 'Drops it.\n\nBREAKING CHANGE: list --json is gone' }]) {
-    assert.deepEqual(contractErrors(base, head, v(2, 0), pr), [], pr.title);
-  }
-  // Without the pull request, as in a local check, the mark goes unchecked.
+  const error = 'cli/contract: list.schema.json removed, or changed beyond new fields: the release raises the major, so mark the title breaking, as in feat!:';
+  assert.deepEqual(contractErrors(base, head, v(2, 0), 'feat(cli): drop list'), [error]);
+  for (const title of ['feat(cli)!: drop list', 'fix!: drop list']) assert.deepEqual(contractErrors(base, head, v(2, 0), title), [], title);
+  // Without the title, as in a local check, the mark goes unchecked.
   assert.deepEqual(contractErrors(base, head, v(2, 0), null), []);
 });
