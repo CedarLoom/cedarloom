@@ -17,7 +17,7 @@ import { execFile } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, lstatSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { gitEnv, Refused, resolveConfig } from '../core/config.mts';
@@ -130,7 +130,7 @@ function placeSide(state: RunState, side: string) {
   }
   const git = checkedSide(side, own);
   if (own) {
-    ownObjects(join(runTree, '.git'), "the run's worktree");
+    ownGit(join(runTree, '.git'), "the run's worktree");
     // The run worktree's head as it is now: a worker in it may have committed since.
     git('fetch', '--quiet', '--no-tags', runTree, 'HEAD');
     head = git('rev-parse', '--verify', 'FETCH_HEAD^{commit}').trim();
@@ -144,53 +144,75 @@ function placeSide(state: RunState, side: string) {
 const sideGitOf = (side: string, own: boolean) => hookFreeGit(side, undefined, undefined, own ? { GIT_DIR: join(side, '.git'), GIT_WORK_TREE: side } : {});
 
 // git in a side worktree the watcher made (placeSide), refused (FlowValidationError) where its .git is gone or replaced (a folder in a
-// side of its own, own, else a linked worktree's file), where its work tree lies elsewhere, or where its objects are another
-// repository's (ownObjects): git there would read or write another repository.
+// side of its own, own, else a linked worktree's file), where its work tree lies elsewhere, or where its git folder could reach another
+// repository (ownGit): git there would read or write another repository.
 function checkedSide(side: string, own: boolean) {
   const made = lstatSync(join(side, '.git'), { throwIfNoEntry: false });
   if (!made) throw new FlowValidationError(`side worktree ${side}: its .git was removed`);
   if (own ? !made.isDirectory() : !made.isFile()) throw new FlowValidationError(`side worktree ${side}: its .git was replaced`);
   const git = sideGitOf(side, own);
   if (realpathSync(git('rev-parse', '--show-toplevel').trim()) !== realpathSync(side)) throw new FlowValidationError(`side worktree ${side}: its repository's work tree lies elsewhere`);
-  if (own) ownObjects(join(side, '.git'), `side worktree ${side}`);
+  if (own) ownGit(join(side, '.git'), `side worktree ${side}`);
   return git;
 }
 
-// Refuses the git folder of a repository of its own, which a worker can write, whose objects are another repository's: an objects
-// folder that is a link, or objects/info/alternates. A fetch from or into it would read or write that repository's objects.
-function ownObjects(gitDir: string, what: string) {
-  const objects = lstatSync(join(gitDir, 'objects'), { throwIfNoEntry: false });
-  if (!objects?.isDirectory() || lstatSync(join(gitDir, 'objects', 'info', 'alternates'), { throwIfNoEntry: false })) {
-    throw new FlowValidationError(`${what} takes objects from another repository (its objects folder is a link or holds info/alternates)`);
+// Refuses the git folder of a repository of its own, which a worker can write, where git could read or write another repository
+// through it: a link anywhere in it (objects/pack or packed-refs naming another repository's), a commondir, or objects/info's
+// alternates or http-alternates. A fetch from or into it would read or write that repository.
+function ownGit(gitDir: string, what: string) {
+  const refuse = (why: string) => { throw new FlowValidationError(`${what} could reach another repository: ${why}`); };
+  if (!lstatSync(gitDir, { throwIfNoEntry: false })?.isDirectory()) refuse('its .git is no folder');
+  for (const name of ['commondir', join('objects', 'info', 'alternates'), join('objects', 'info', 'http-alternates')]) {
+    if (lstatSync(join(gitDir, name), { throwIfNoEntry: false })) refuse(`its .git holds ${name}`);
   }
+  const link = readdirSync(gitDir, { recursive: true, withFileTypes: true }).find((e) => e.isSymbolicLink());
+  if (link) refuse(`its .git holds a link, ${relative(gitDir, join(link.parentPath, link.name))}`);
 }
 
-// The targets of a merge step's occurrence: each target of its fanOut that ended well, with the commit its worktree's head was when
-// the merge started, fetched into the worktree the merge runs in as a ref of that worktree alone.
+// Records value as the JSON artifact name of the run's step.
+function recordJson(runId: string, name: string, kind: string, step: string, value: unknown) {
+  const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-flow-'));
+  try {
+    writeFileSync(join(tmp, name), JSON.stringify(value));
+    recordArtifact(runId, { sourcePath: join(tmp, name), name, kind, step });
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+}
+
+// The commit a fanOut target's worktree held at its end (recordTargetHead), which a merge takes it at.
+const targetHeadName = (side: string) => `target-${basename(side)}.json`;
+// Records the head of a fanOut target's worktree as its worker ended well, read through checkedSide.
+function recordTargetHead(state: RunState, { step, tree }: AgentStep) {
+  const head = checkedSide(tree, runSandbox(state) !== 'none')('rev-parse', '--verify', 'HEAD^{commit}').trim();
+  recordJson(state.runId, targetHeadName(tree), 'target-head', step.id, { head });
+}
+
+// The targets of a merge step's occurrence: each target of its fanOut that ended well, with the commit its worktree held at its end,
+// fetched into the worktree the merge runs in as a ref of that worktree alone.
 type MergeTarget = { index: number; agent: string; model: string; effort?: string; head: string; ref: string };
 const mergeName = (step: string, place: Place, occurrence: number) => `merge-${placeName(step, place)}-${occurrence}.json`;
-// The file a pick merge's worker writes its pick to, in the worktree it runs in.
-const pickFile = (step: string, place: Place, occurrence: number) => join('.cedarloom', `pick-${placeName(step, place)}-${occurrence}.json`);
 
 // Fetches into tree, the worktree a merge's occurrence runs in, the head of each target of its fanOut that ended well, from the
 // target's worktree (checkedSide), as refs/worktree/cedarloom/<merge>/<occurrence>/t<index>, and records them (MergeTarget) as an
 // artifact of the run, once: the merge's brief lists them, and a pick moves to the commit recorded here, not to a ref its worker can move.
+// A target whose worktree's head is not the commit it ended at (recordTargetHead) is refused, as is a worktree that could reach another
+// repository (ownGit).
 function mergeTargets(state: RunState, ctx: MergeRunContext, tree: string) {
   const place: Place = { branchPath: [...ctx.branchPath] }, name = mergeName(ctx.step.id, place, ctx.occurrence);
   if (state.artifacts.some((a) => a.name === name)) return;
   const own = runSandbox(state) !== 'none', git = hookFreeGit(tree);
-  if (own) ownObjects(join(tree, '.git'), `the worktree of merge ${ctx.step.id}`);
+  if (own) ownGit(join(tree, '.git'), `the worktree of merge ${ctx.step.id}`);
   const targets: MergeTarget[] = ctx.results.filter((r) => r.status === 'ok').map((r) => {
+    const art = state.artifacts.findLast((a) => a.name === targetHeadName(r.workspace));
+    if (!art) throw new FlowValidationError(`target ${r.index} of ${ctx.fromStep.id}: the commit it ended at was not recorded`);
+    const ended = (JSON.parse(readArtifact(state.runId, art.id).toString('utf8')) as { head: string }).head;
     checkedSide(r.workspace, own);
     const ref = `refs/worktree/cedarloom/${ctx.step.id}/${ctx.occurrence}/t${r.index}`;
     git('fetch', '--quiet', '--no-tags', r.workspace, `+HEAD:${ref}`);
-    return { index: r.index, agent: r.agent, model: r.model, ...(r.effort === undefined ? {} : { effort: r.effort }), head: git('rev-parse', '--verify', `${ref}^{commit}`).trim(), ref };
+    const head = git('rev-parse', '--verify', `${ref}^{commit}`).trim();
+    if (head !== ended) throw new FlowValidationError(`target ${r.index} of ${ctx.fromStep.id}: its worktree's head moved from ${ended}, the commit it ended at, to ${head}`);
+    return { index: r.index, agent: r.agent, model: r.model, ...(r.effort === undefined ? {} : { effort: r.effort }), head, ref };
   });
-  const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-flow-'));
-  try {
-    writeFileSync(join(tmp, name), JSON.stringify({ targets }));
-    recordArtifact(state.runId, { sourcePath: join(tmp, name), name, kind: 'merge-targets', step: ctx.step.id });
-  } finally { rmSync(tmp, { recursive: true, force: true }); }
+  recordJson(state.runId, name, 'merge-targets', ctx.step.id, { targets });
 }
 
 // The targets mergeTargets recorded for a merge's occurrence.
@@ -649,6 +671,14 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
   if (state.status === 'ended') return state;
   try {
     const plan = runPlan(state);
+    // Sets up a step's occurrence before its start is recorded; one that throws records the start first, so the step's end with the
+    // error closes it.
+    const settingUp = (step: FlowStep, place: Place, setUp: () => void) => {
+      try { setUp(); } catch (e) {
+        started(runId, step, place);
+        throw e;
+      }
+    };
     const out = await advanceFlow(plan, {
       completed: completedOf(state),
       ...(state.entry === null ? {} : { entry: state.entry }),
@@ -663,18 +693,24 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
       // is recorded, so never while its worker may run; one that cannot be made fails the target.
       runFanOutTarget: (ctx) => {
         const place: Place = { branchPath: [...ctx.branchPath], target: ctx.index }, now = reduceRun(runId, readJournal(runId).events);
-        if (!running(now, ctx.step.id, place)) placeSide(now, ctx.workspace);
+        if (!running(now, ctx.step.id, place)) settingUp(ctx.step, place, () => placeSide(now, ctx.workspace));
         started(runId, ctx.step, place);
         return STEP_PENDING;
       },
-      // A merge waits for its worker in the worktree of its place, which the next poll starts (queueFlowSteps), once the heads of its
-      // fanOut's targets that ended well are fetched there (mergeTargets); one whose targets cannot be fetched fails.
+      // A merge waits for its worker in the worktree of its place, which the next poll starts (queueFlowSteps), once the workers of its
+      // fanOut's targets are cleaned up, so no process of theirs still runs, and the heads of its targets that ended well are fetched
+      // there (mergeTargets). One whose targets' workers are not cleaned up in LINGER_MS, or whose targets cannot be fetched, fails.
       runMerge: (ctx) => {
         const place: Place = { branchPath: [...ctx.branchPath] }, now = reduceRun(runId, readJournal(runId).events);
         if (!running(now, ctx.step.id, place)) {
-          const tree = branchTree(runId, plan, place.branchPath);
-          if (tree !== flowWorktree(runId)) placeSide(now, tree);
-          mergeTargets(now, ctx, tree);
+          const left = readJobs().jobs.filter((j) => j.flow?.run === runId && j.flow.step === ctx.fromStep.id && j.flow.target !== undefined).map((j) => j.job);
+          if (left.length && Date.now() - lastEnd(now) < LINGER_MS) return STEP_PENDING;
+          settingUp(ctx.step, place, () => {
+            if (left.length) throw new FlowValidationError(`the workers of its targets (${left.join(', ')}) were not cleaned up in ${LINGER_MS / 60_000} minutes`);
+            const tree = branchTree(runId, plan, place.branchPath);
+            if (tree !== flowWorktree(runId)) placeSide(now, tree);
+            mergeTargets(now, ctx, tree);
+          });
         }
         started(runId, ctx.step, place);
         return STEP_PENDING;
@@ -798,7 +834,7 @@ function briefOf({ state, step, place, occurrence }: AgentStep, clone: string): 
       : "- Commit your work in the worktree. Push nothing and open no pull request: the flow's later steps do.",
     "- Leave the worktree's git folder as it is: its config, hooks and info files. A change there ends the run.",
     ...(REVIEWS.has(step.role ?? '') ? [`- Record your verdict on the worktree's head as the workflow skill's review step does (\`review.mts verdict\`, into \`${VERDICTS}\`): the run goes on by the last one you record, pass to approved, fail to findings, void to a failed step.`] : []),
-    '- Last, write `.cedarloom/result.json` in the worktree: `{"summary": "<one line: what you did>", "reason": null}`, or a reason and no summary when you could not do the step, which fails it.',
+    `- Last, write \`.cedarloom/result.json\` in the worktree: \`{"summary": "<one line: what you did>"${step.kind === 'merge' && step.strategy === 'pick' ? ', "selectedIndex": <the index you pick>' : ''}, "reason": null}\`, or a reason and no summary when you could not do the step, which fails it.`,
   ].join('\n');
 }
 
@@ -811,7 +847,7 @@ function mergeBrief(state: RunState, step: MergeFlowStep, place: Place, occurren
     ...targets.map((t) => `- target ${t.index} (${t.agent} ${t.model}${t.effort ? ` ${t.effort}` : ''}): commit ${t.head}, ref \`${t.ref}\``),
     '',
     step.strategy === 'pick'
-      ? `Pick the best of them: write \`${pickFile(step.id, place, occurrence)}\` in the worktree as \`{"selectedIndex": <its index>}\`.${step.writeAccess === 'workspace' ? " The watcher then moves the worktree's head to that commit." : ''}`
+      ? `Pick the best of them and give its index as \`selectedIndex\` in your result file.${step.writeAccess === 'workspace' ? " The watcher then moves the worktree's head to that commit." : ''}`
       : step.writeAccess === 'workspace'
         ? "Combine them: bring the targets' commits into the worktree, as by merging or cherry-picking their refs, resolve conflicts, and commit the result."
         : 'Combine what the targets found into your result.',
@@ -840,16 +876,14 @@ function recordStart({ state, step, place, occurrence, tree }: AgentStep) {
   if (reduceRun(state.runId, readJournal(state.runId).events).artifacts.some((a) => a.name === name)) return;
   if (place.target === undefined && tree !== flowWorktree(state.runId)) placeSide(state, tree);
   const start: StartState = { worktree: step.writeAccess === 'read-only' ? snapshotWorktree(tree) : null, git: gitFolderState(tree, runSandbox(state)), verdicts: REVIEWS.has(step.role ?? '') ? verdictBytes(tree) : 0 };
-  const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-flow-'));
-  try {
-    writeFileSync(join(tmp, name), JSON.stringify(start));
-    recordArtifact(state.runId, { sourcePath: join(tmp, name), name, kind: 'step-start', step: step.id });
-  } finally { rmSync(tmp, { recursive: true, force: true }); }
+  recordJson(state.runId, name, 'step-start', step.id, start);
 }
 
 // How long a step waits for an ended worker of its run to be cleaned up: the plain provider's cleanup refuses about 70 seconds after a
 // worker's result, while its processes end.
 const LINGER_MS = 10 * 60_000;
+// When the last step of state ended, 0 for none.
+const lastEnd = (state: RunState) => Math.max(0, ...state.steps.map((s) => Date.parse(s.endedAt ?? '') || 0));
 // Ends a step a worker runs with the transition fail and why.
 const failStep = ({ state, step, place }: AgentStep, reason: string) => appendEvent(state.runId, { event: 'step.ended', step: step.id, outcome: 'failed', transition: 'fail', reason, ...placeFields(place) });
 
@@ -897,8 +931,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
     // once the run's last step ended LINGER_MS ago, so a job folder its worker made unremovable cannot hold the run.
     const held = poll.jobs.find((j) => j.flow?.run === runId && j.worktree === tree);
     if (held) {
-      const last = Math.max(...state.steps.map((s) => Date.parse(s.endedAt ?? '') || 0));
-      if (Date.now() - last < LINGER_MS) { note(poll, at, `${what} waits for its worker: worker ${held.job} of the run is not cleaned up yet`); continue; }
+      if (Date.now() - lastEnd(state) < LINGER_MS) { note(poll, at, `${what} waits for its worker: worker ${held.job} of the run is not cleaned up yet`); continue; }
       failStep(p, `its worker did not start: worker ${held.job} of the run was not cleaned up in ${LINGER_MS / 60_000} minutes`);
       continue;
     }
@@ -977,16 +1010,11 @@ function transitionOf(state: RunState, { step, place, occurrence, tree }: AgentS
   return verdict.verdict === 'pass' ? { transition: 'approved' } : verdict.verdict === 'fail' ? { transition: 'findings' } : fail('its review reported void');
 }
 
-// The target a pick merge's worker picked: the selectedIndex of its pick file (pickFile), copied as an artifact, which reads no link,
-// FIFO or file past 5 MiB, naming a target its start fetched (mergeTargetsOf); else why not.
-function pickOf(state: RunState, { step, place, occurrence, tree }: AgentStep): MergeTarget | string {
-  let picked: unknown, targets: MergeTarget[];
-  try {
-    targets = mergeTargetsOf(state, step.id, place, occurrence);
-    const file = pickFile(step.id, place, occurrence);
-    const { event } = recordArtifact(state.runId, { sourcePath: join(tree, file), name: `pick-${placeName(step.id, place)}-${occurrence}.json`, kind: 'merge-pick', step: step.id });
-    picked = (JSON.parse(readArtifact(state.runId, event.id).toString('utf8')) as { selectedIndex?: unknown } | null)?.selectedIndex;
-  } catch (e) { return `its pick was not read: ${message(e)}`; }
+// The target a pick merge's worker picked: the selectedIndex of its result, naming a target its start fetched (mergeTargetsOf); else why
+// not.
+function pickOf(state: RunState, { step, place, occurrence }: AgentStep, picked: unknown): MergeTarget | string {
+  let targets: MergeTarget[];
+  try { targets = mergeTargetsOf(state, step.id, place, occurrence); } catch (e) { return `its targets were not read: ${message(e)}`; }
   return targets.find((t) => t.index === picked) ?? `its worker picked ${JSON.stringify(picked) ?? 'nothing'}, which names no target that ended well (${targets.map((t) => t.index).join(', ') || 'none did'})`;
 }
 
@@ -1010,16 +1038,25 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
   const judged = transitionOf(state, step, s), { broken } = judged;
   let { transition, reason } = judged, selectedIndex: number | undefined;
   // A pick names a target its start fetched; a workspace pick then moves the worktree's head to that target's commit, a fast-forward
-  // only, so a commit the merge's worker made fails it. Done again where its end was not recorded, it finds the head moved already.
+  // that must end at that commit, so a commit the merge's worker made fails it. Done again where its end was not recorded, it finds the
+  // head moved already. A target that ended well records the commit its worktree holds, which its merge takes it at; one whose worktree
+  // cannot be read fails.
   if (!broken && transition !== 'fail' && step.step.kind === 'merge' && step.step.strategy === 'pick') {
-    const picked = pickOf(state, step);
+    const picked = pickOf(state, step, s.result?.selectedIndex);
     if (typeof picked === 'string') [transition, reason] = ['fail', picked];
     else {
       try {
-        if (step.step.writeAccess === 'workspace') hookFreeGit(step.tree)('merge', '--quiet', '--ff-only', picked.head);
+        if (step.step.writeAccess === 'workspace') {
+          const git = hookFreeGit(step.tree);
+          git('merge', '--quiet', '--ff-only', picked.head);
+          const head = git('rev-parse', '--verify', 'HEAD^{commit}').trim();
+          if (head !== picked.head) throw new Error(`its head is ${head}, which its worker committed on it`);
+        }
         selectedIndex = picked.index;
       } catch (e) { [transition, reason] = ['fail', `the worktree's head did not move to target ${picked.index}'s commit: ${message(e).split('\n')[0] ?? ''}`]; }
     }
+  } else if (!broken && transition !== 'fail' && step.step.kind === 'fanOut') {
+    try { recordTargetHead(state, step); } catch (e) { [transition, reason] = ['fail', `the commit its worktree holds was not read: ${message(e).split('\n')[0] ?? ''}`]; }
   }
   // A workspace step's changes are judged before its end is recorded, so a watcher stopped between the two judges them again; a run whose
   // changes cannot be read, or whose second pick fails, ends failed, as it would go on under gates its changes may not allow. Its commits

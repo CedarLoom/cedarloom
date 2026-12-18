@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
@@ -158,16 +158,17 @@ const guarded = [
 ];
 template('guarded', 'build', guarded);
 template('guarded-strict', 'build', guarded, { routine: { securityReview: true } });
-// Two tries at a build side by side, each on its own model; the same, then a pick of one, which the owner's gate follows, or a
-// combination of them.
+// Two tries at a build side by side, each on its own model; the same, then a pick of one, which the owner's gate follows, a pick that
+// changes nothing, or a combination of them.
 const fan = (next) => ({ id: 'fan', kind: 'fanOut', writeAccess: 'workspace', prompt: 'Build it.', targets: [{ agent: 'claude', model: 'opus' }, { agent: 'claude', model: 'sonnet' }], transitions: { ok: next, fail: 'failed' } });
 template('fan', 'fan', [fan('built'), end('built', 'escalated'), end('failed', 'failed')]);
-const merge = (strategy, ok) => ({ id: strategy, kind: 'merge', writeAccess: 'workspace', from: 'fan', strategy, transitions: { ok, fail: 'failed' } });
+const merge = (strategy, ok, id = strategy, writeAccess = 'workspace') => ({ id, kind: 'merge', writeAccess, from: 'fan', strategy, transitions: { ok, fail: 'failed' } });
 template('fan-pick', 'fan', [
   fan('pick'), merge('pick', 'approve'),
   { id: 'approve', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'owner', transitions: { approved: 'built', rejected: 'failed' } },
   end('built', 'escalated'), end('failed', 'failed'),
 ]);
+template('fan-look', 'fan', [fan('look'), merge('pick', 'built', 'look', 'read-only'), end('built', 'escalated'), end('failed', 'failed')]);
 template('fan-combine', 'fan', [fan('combine'), merge('combine', 'built'), end('built', 'escalated'), end('failed', 'failed')]);
 // A build beside a look, each branch's agent step on its own worker; the build's branch, unreviewed, ends escalated, and so does the run.
 const leg = (id, writeAccess) => ({ id, entry: `${id}-step`, steps: [{ ...agent(`${id}-step`, writeAccess, `${id}-end`), transitions: { ok: `${id}-end`, fail: `${id}-end` } }, end(`${id}-end`, writeAccess === 'workspace' ? 'escalated' : 'done')] });
@@ -599,19 +600,22 @@ test('flow runner merge: a merge gets the targets that ended well in its worktre
   assert.equal(startedIn(pick.runId).pick, pick.tree);
   // Its worker picks target 1: a watcher just started records the step's end with it and moves the run's head there, and the run's
   // advance replays the pick and waits at the owner's gate.
-  mkdirSync(join(pick.tree, '.cedarloom'), { recursive: true });
-  writeFileSync(join(pick.tree, '.cedarloom', 'pick-pick-1.json'), JSON.stringify({ selectedIndex: 1 }));
-  status(jobs().find((j) => j.flow.run === pick.runId).job, { status: 'done', result: { summary: 'picked', reason: null } });
+  status(jobs().find((j) => j.flow.run === pick.runId).job, { status: 'done', result: { summary: 'picked', reason: null, selectedIndex: 1 } });
   poll();
   assert.deepEqual([ended(pick.runId, 'pick').transition, ended(pick.runId, 'pick').selectedIndex, git(pick.tree, 'rev-parse', 'HEAD')], ['ok', 1, pick.heads[1]]);
   const waiting = await advanceFlowRun(pick.runId);
   assert.deepEqual([waiting.status, waiting.steps.at(-1).step, waiting.steps.at(-1).status], ['open', 'approve', 'running']);
   stopFlowRun(pick.runId);
+  // A read-only pick names its target and moves nothing.
+  const look = await fanned('fan-look');
+  status(jobs().find((j) => j.flow.run === look.runId).job, { status: 'done', result: { summary: 'picked', reason: null, selectedIndex: 1 } });
+  poll();
+  assert.deepEqual([ended(look.runId, 'look').transition, ended(look.runId, 'look').selectedIndex], ['ok', 1]);
+  assert.notEqual(git(look.tree, 'rev-parse', 'HEAD'), look.heads[1]);
+  stopFlowRun(look.runId);
   // A pick of a target that failed fails the merge, and the run.
   const wrong = await fanned('fan-pick');
-  mkdirSync(join(wrong.tree, '.cedarloom'), { recursive: true });
-  writeFileSync(join(wrong.tree, '.cedarloom', 'pick-pick-1.json'), JSON.stringify({ selectedIndex: 0 }));
-  status(jobs().find((j) => j.flow.run === wrong.runId).job, { status: 'done', result: { summary: 'picked', reason: null } });
+  status(jobs().find((j) => j.flow.run === wrong.runId).job, { status: 'done', result: { summary: 'picked', reason: null, selectedIndex: 0 } });
   poll();
   assert.deepEqual([ended(wrong.runId, 'pick').transition, ended(wrong.runId, 'pick').selectedIndex, (await advanceFlowRun(wrong.runId)).outcome], ['fail', undefined, 'failed']);
   assert.match(ended(wrong.runId, 'pick').reason, /picked 0, which names no target that ended well \(1\)/);
@@ -621,8 +625,8 @@ test('flow runner merge: a merge gets the targets that ended well in its worktre
   status(jobs().find((j) => j.flow.run === combine.runId).job, { status: 'done', result: { summary: 'combined', reason: null } });
   poll();
   assert.deepEqual([ended(combine.runId, 'combine').transition, ended(combine.runId, 'combine').selectedIndex, (await advanceFlowRun(combine.runId)).outcome], ['ok', undefined, 'escalated']);
-  // Under a sandbox, the targets come from worktrees that are repositories of their own; one whose objects are another repository's
-  // is refused, and the run fails.
+  // Under a sandbox, the targets come from worktrees that are repositories of their own; one whose git folder links to another
+  // repository's objects is refused, and the run fails.
   const sandboxed = () => {
     const dir = clone(), url = `https://git.example.invalid/o/r-${n}.git`;
     execFileSync(gitProgram(), ['-C', dir, 'remote', 'set-url', 'origin', url]);
@@ -633,7 +637,11 @@ test('flow runner merge: a merge gets the targets that ended well in its worktre
   const own = await fanned('fan-combine', sandboxed());
   assert.equal(git(own.tree, 'rev-parse', 'refs/worktree/cedarloom/combine/1/t1'), own.heads[1]);
   stopFlowRun(own.runId);
-  const borrowed = await fanned('fan-combine', sandboxed(), (tree) => writeFileSync(join(`${tree}.w`, 'fan.1.t1', '.git', 'objects', 'info', 'alternates'), `${join(root, 'origin-1', '.git', 'objects')}\n`));
+  const borrowed = await fanned('fan-combine', sandboxed(), (tree) => {
+    const pack = join(`${tree}.w`, 'fan.1.t1', '.git', 'objects', 'pack');
+    rmSync(pack, { recursive: true });
+    symlinkSync(join(root, 'origin-1', '.git', 'objects', 'pack'), pack);
+  });
   assert.equal(stateOf(borrowed.runId).outcome, 'failed');
-  assert.match(stateOf(borrowed.runId).reason, /^side worktree \S+\.w\/fan\.1\.t1 takes objects from another repository/);
+  assert.match(stateOf(borrowed.runId).reason, /^side worktree \S+\.w\/fan\.1\.t1 could reach another repository: its \.git holds a link, objects\/pack$/);
 });
