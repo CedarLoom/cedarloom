@@ -18,6 +18,7 @@ import { addLabel, type Config, dropLabel, key, labelsOf, live, log, message, no
 import { admitted, areaScopes, hostRoom, queue, QUEUE_READ, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
 import { headOf, RETRY, RETRY_BRANCH, retryPost, toOwner, withBot } from './ends.mts';
 import { readyHold } from './start-points.mts';
+import { type RunState } from '../core/journal.mts';
 
 // The config facts of a worker brief for the build candidate admitted() picked (config.mts configFacts), with the usage reading
 // it picked by, none without one, as startWorker then starts nothing. cfg is the loader's JSON of the whole resolved config, of
@@ -357,4 +358,16 @@ function pullState(ref: string): 'merged' | 'open' | 'closed' | { unread: string
     const { state, merged } = repositoryOf(repo).pullRequestState(repo, n);
     return merged ? 'merged' : state === 'open' ? 'open' : 'closed';
   } catch (e) { return { unread: String((e as { stderr?: unknown }).stderr || (e as Error).message).trim().split('\n')[0] ?? '' }; }
+}
+// The issue of a flow run, once the run ends (flow-runner.mts), as settle leaves a build worker's: it loses cl:session and the ready
+// label, and goes to the owner unless the run ended done, merged or with proposals only.
+export function flowEnded(state: RunState) {
+  const { repo, issue } = state;
+  if (repo === null || issue === null) return;
+  const { session, ready } = labelsOf(repo);
+  try {
+    dropLabel(repo, issue, session);
+    dropLabel(repo, issue, ready);
+    if (!['done', 'merged', 'proposals-only'].includes(state.outcome ?? '')) toOwner(repo, issue, `Flow run ${state.runId} of ${state.template} ended ${state.outcome}${state.reason ? `: ${state.reason}` : ''}`, ready, false, null);
+  } catch (e) { log(`${repo}#${issue}: flow run ${state.runId} ended, its labels not settled: ${message(e)}`, 'warn'); }
 }

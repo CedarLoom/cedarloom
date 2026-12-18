@@ -524,9 +524,9 @@ function handback(c: Extract<Command, { name: 'handback' }>) {
 }
 
 // Resolves a task's open owner gate through the watcher's gate command and wakes the watcher, so its next poll merges an approved
-// pull request. A refusal exits 2.
+// pull request, or goes on with the flow run whose gate it was (run and gate, no pr). A refusal exits 2.
 function gate(args: string[], json: boolean) {
-  let out: { task: string; pr: number; head: string; decision: string };
+  let out: { task: string; pr?: number; run?: string; gate?: string; head: string; decision: string };
   try {
     out = watcher('gate', ...args);
   } catch (e) {
@@ -534,7 +534,7 @@ function gate(args: string[], json: boolean) {
     process.exitCode = 2;
     return;
   }
-  console.log(json ? JSON.stringify(out) : `${out.task}: owner gate of #${out.pr} ${out.decision} at ${out.head}`);
+  console.log(json ? JSON.stringify(out) : `${out.task}: ${out.run === undefined ? `owner gate of #${out.pr}` : `gate ${out.gate} of flow run ${out.run}`} ${out.decision} at ${out.head}`);
   wake(json ? console.error : console.log);
 }
 

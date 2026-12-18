@@ -127,6 +127,7 @@ Ends one task's running or waiting watcher job without stopping the other worker
 Resolves the open owner gate of a task's pull request, named by its issue or pull request, at its current head ([Merge grade](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/follow-ups.md#merge-grade)). It prints one line, or with `--json` `{"task", "pr", "head", "decision"}`, and wakes the watcher.
 
 - `cedarloom gate approve` lets the watcher merge that head past its high merge grade while the head is unchanged; `reject` keeps it with `cl:needs-human`. `--head` names the head you checked, `--reason` is kept with the decision.
+- A task without such a gate whose flow run waits on an owner or spec gate gets that gate resolved instead, and the run goes on at the watcher's next poll; `--json` then prints `{"task", "run", "gate", "head", "decision"}`.
 - It refuses, exit 2, a task with no open owner gate, a pull request that is not open, a gate on an older head than the pull request's, a `--head` that is not the gate's head (a full commit hash), and any worker the watcher lists, of any task, that ran without a sandbox, which could have written the decision itself.
 
 ### `cedarloom overview [--json] [--since <time>]`
