@@ -50,9 +50,6 @@
       "unsupportedReason": null
     }
   ],
-  "labels": [
-    "bug",
-    "cl:ready"
-  ],
+  "labels": ["bug", "cl:ready"],
   "labelsError": null
 }
