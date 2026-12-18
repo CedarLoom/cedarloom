@@ -2,8 +2,8 @@
 // as it found it. snapshotWorktree records the worktree's state before the step, through hookFreeGit; verifyWriteAccess compares the
 // state after a read-only step with it and throws FlowAccessError naming what changed, or when git fails.
 //
-// A snapshot holds HEAD's commit and the ref it is on, the staged blobs (git diff --cached --raw), git's config and the info/exclude
-// and info/attributes files, which decide what git reports, and the state of each path git status lists or ls-files flags
+// A snapshot holds HEAD's commit and the ref it is on, the staged blobs (git diff --cached --raw), git's core settings and the
+// info/attributes file, which decide what git reports, and the state of each path git status lists or ls-files flags
 // assume-unchanged or skip-worktree: the hash of its bytes, its mode, its link target or, for a folder (an untracked repository), the
 // hash of all it holds. Ignored files, such as .cedarloom/verdicts.jsonl, which .git/info/exclude holds, are the step's scratch
 // space: they never enter a commit, and a path listed before that a new ignore rule hides counts as changed. The bytes are read here,
@@ -14,6 +14,7 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, read
 import { resolve } from 'node:path';
 import { FlowAccessError, type WriteAccess } from '../core/flow.mts';
 import { hookFreeGit } from '../core/git.mts';
+import { settings } from './policy.mjs';
 
 export type WorktreeSnapshot = { head: string; ref: string; staged: string; rules: string; paths: Record<string, string> };
 
@@ -62,7 +63,10 @@ export function snapshotWorktree(worktree: string): WorktreeSnapshot {
   const staged = git('diff', '--cached', '--raw', '-z', '--no-abbrev', '--no-renames', '--no-ext-diff', 'HEAD');
   // A lowercase tag is assume-unchanged, S skip-worktree: status shows no edit of such a file.
   const flagged = split(git('ls-files', '-z', '-v')).filter((e) => /^[a-zS] /.test(e));
-  const rules = [git('config', '--list', '--show-scope', '-z'), ...['info/exclude', 'info/attributes'].map((p) => pathState(resolve(worktree, git('rev-parse', '--git-path', p).trim())))].join('\0');
+  // Only core.*: workers sharing the git directory write other keys (branch.*, by a push) and info/exclude, which only hides files
+  // never listed, as a path listed before counts as changed once hidden.
+  const core = settings(git('config', '--list', '--show-scope', '-z')).filter(([, key]) => key.toLowerCase().startsWith('core.'));
+  const rules = JSON.stringify([core, pathState(resolve(worktree, git('rev-parse', '--git-path', 'info/attributes').trim()))]);
   const paths = [...listed, ...flagged.map((e) => e.slice(2))];
   if (paths.some((p) => p.includes('�'))) throw new Error('a path in the worktree is not UTF-8, so git cannot name it here exactly');
   const tags = new Map(flagged.map((e) => [e.slice(2), e[0]]));
@@ -75,7 +79,7 @@ function differences(before: WorktreeSnapshot, after: WorktreeSnapshot): string[
   if (after.head !== before.head) found.push(`HEAD moved from ${before.head} to ${after.head}`);
   if (after.ref !== before.ref) found.push(`HEAD moved from ${before.ref} to ${after.ref}`);
   if (after.staged !== before.staged) found.push('the staged changes changed');
-  if (after.rules !== before.rules) found.push('the git config, info/exclude or info/attributes changed');
+  if (after.rules !== before.rules) found.push('the git core settings or info/attributes changed');
   for (const path of [...new Set([...Object.keys(before.paths), ...Object.keys(after.paths)])].sort()) {
     if (before.paths[path] !== after.paths[path]) found.push(`${path} changed`);
   }

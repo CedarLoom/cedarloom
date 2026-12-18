@@ -28,12 +28,15 @@ function repo(t) {
   return { dir, git };
 }
 
-test('writeAccess unchanged: a read-only step that leaves HEAD and the tree alone, or writes only excluded scratch files, passes', (t) => {
-  const { dir } = repo(t);
+test('writeAccess unchanged: a read-only step that leaves HEAD and the tree alone, or writes only excluded scratch files, passes, whatever another worker of the git folder sets', (t) => {
+  const { dir, git } = repo(t);
   const before = snapshotWorktree(dir);
   verifyWriteAccess(dir, 'read-only', before);
   mkdirSync(join(dir, '.cedarloom'));
   writeFileSync(join(dir, '.cedarloom', 'verdicts.jsonl'), '{}\n');
+  // A push elsewhere sets the branch's remote; a gate elsewhere excludes its scratch folder.
+  git('config', 'branch.other.remote', 'origin');
+  appendFileSync(join(dir, '.git', 'info', 'exclude'), '.scratch/\n');
   verifyWriteAccess(dir, 'read-only', before);
 });
 
