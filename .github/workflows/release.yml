@@ -115,7 +115,15 @@ jobs:
         run: |
           version=$(jq -er '."."' .release-please-manifest.json)
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      # Node.js at the repository's version, with no package manager cache: the job writes to the repository.
+      - if: ${{ steps.pr.outputs.number != '' }}
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.0
+          package-manager-cache: false
       # release-please finds the last release by the tag v<x.y.z>, which the Release creates on the merge commit.
+      # The Release carries the packed brand files (brand/README.md#package) from its creation: a published Release is
+      # immutable and takes no upload. With a file, gh creates a draft, uploads and publishes; a rerun finishes a draft.
       - if: ${{ steps.pr.outputs.number != '' }}
         name: Tag and create the GitHub Release
         env:
@@ -123,8 +131,14 @@ jobs:
         run: |
           # The notes: the first section of CHANGELOG.md, and only when its heading names this version.
           notes=$(awk -v v="$VERSION" '/^## /{if (f || !index($0, "[" v "]")) exit; f=1; next} f' CHANGELOG.md)
-          gh release view "v$VERSION" --repo "$REPO" >/dev/null 2>&1 ||
-            gh release create "v$VERSION" --repo "$REPO" --target "$SHA" --notes "$notes" --latest
+          file=$(npm pack ./brand --ignore-scripts --pack-destination "$RUNNER_TEMP")
+          [ "$file" = "cedarloom-design-tokens-$VERSION.tgz" ] || { echo "::error::packed $file, expected cedarloom-design-tokens-$VERSION.tgz"; exit 1; }
+          if ! draft=$(gh release view "v$VERSION" --repo "$REPO" --json isDraft --jq .isDraft 2>/dev/null); then
+            gh release create "v$VERSION" "$RUNNER_TEMP/$file" --repo "$REPO" --target "$SHA" --notes "$notes" --latest
+          elif [ "$draft" = true ]; then
+            gh release upload "v$VERSION" "$RUNNER_TEMP/$file" --repo "$REPO" --clobber
+            gh release edit "v$VERSION" --repo "$REPO" --draft=false --latest
+          fi
       # stable only moves forward: each release tag descends from the one before, so this fast-forwards, and a rerun finds it in place.
       - if: ${{ steps.pr.outputs.number != '' }}
         name: Move stable to the release tag
@@ -143,36 +157,6 @@ jobs:
         run: |
           gh label create 'autorelease: tagged' --repo "$REPO" --color ededed --description 'release-please: release created' --force
           gh pr edit "$PR" --repo "$REPO" --remove-label 'autorelease: pending' --add-label 'autorelease: tagged'
-
-  # The brand files (brand/) of the release as a tarball on its GitHub Release, so other CedarLoom repositories pin
-  # @cedarloom/design-tokens to a tag without a registry (brand/README.md#package). --clobber lets a rerun replace it.
-  brand-pack:
-    needs: release
-    if: ${{ github.repository == 'CedarLoom/cedarloom' && needs.release.outputs.version != '' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    concurrency:
-      group: ${{ github.workflow }}-brand-pack-${{ github.sha }}
-      cancel-in-progress: false
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.13.0
-          package-manager-cache: false
-      - name: Attach the packed brand files to the Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          VERSION: ${{ needs.release.outputs.version }}
-        run: |
-          file=$(npm pack ./brand --ignore-scripts --pack-destination "$RUNNER_TEMP")
-          [ "$file" = "cedarloom-design-tokens-$VERSION.tgz" ] || { echo "::error::packed $file, expected cedarloom-design-tokens-$VERSION.tgz"; exit 1; }
-          gh release upload "v$VERSION" "$RUNNER_TEMP/$file" --repo "$REPO" --clobber
 
   # The cedarloom command (cli/) of the release, to npm by trusted publishing: npm trades the job's OIDC token for a short-lived
   # publish token and signs the provenance; no npm token is stored (docs/releasing.md#npm).
