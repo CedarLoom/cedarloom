@@ -4508,6 +4508,189 @@ test('extension row action asks first: each row runs it for its own key, with th
   ]);
 });
 
+// A run of cswap's long-running login as the app server answers it at its start.
+const startedRun = (run: string): Record<string, unknown> => ({ run, lines: [], asking: false, ended: false });
+
+// The runs of cswap's long-running login as the app server answers them: each start takes the next id, a reply ends the
+// question, a stop ends the run as stopped, and `at` sets what the next read answers. A start answers once `answerAfter` settles.
+const loginRuns = (answerAfter: Promise<void> = Promise.resolve()) => {
+  const ids = ['6b1f5c2e-8f1d-4c56-9a4e-0d6f2b7c9e10', '0c9a7a8e-1d2b-4e3f-8a5b-6c7d8e9f0a1b'] as const;
+  const unused: string[] = [...ids];
+  let now = startedRun(ids[0]);
+  const answers: Answers = {
+    'POST /api/extensions/cswap/actions/login/runs': async () => {
+      await answerAfter;
+      now = startedRun(unused.shift() ?? ids[1]);
+      return [200, now];
+    },
+  };
+  for (const run of ids) {
+    answers[`GET /api/extension-runs/${run}`] = () => [200, now];
+    answers[`POST /api/extension-runs/${run}/reply`] = () => {
+      now = { ...now, asking: false };
+      return [200, now];
+    };
+    answers[`POST /api/extension-runs/${run}/stop`] = () => {
+      const command = 'cedarloom ext run cswap login --json';
+      now = { ...startedRun(run), ended: true, refusal: { code: 'command.stopped', params: { command } } };
+      return [200, now];
+    };
+  }
+  return { ids, answers, at: (state: Record<string, unknown>) => (now = state) };
+};
+
+// The cswap accounts view with a long-running login whose runs `runs` answers and whose replies `reply` describes, its
+// confirmation open; answers the confirmation and the area of its lines.
+const withLogin = async (
+  page: Page,
+  runs: ReturnType<typeof loginRuns>,
+  reply: Record<string, unknown> = { type: 'string' },
+) => {
+  const listed = extensionFixture('ext-list.json');
+  if (!Array.isArray(listed)) throw new Error('ext-list.json holds no list');
+  const login = { name: 'login', description: 'Sign in.', view: 'accounts', timeout: 600, reply };
+  await changesWith(
+    page,
+    {
+      ...extensions,
+      ...runs.answers,
+      'GET /api/extensions': () => [200, [{ ...listed[0], actions: [login] }, ...listed.slice(1)]],
+    },
+    '/x/cswap/accounts',
+  );
+  await page.getByRole('main').getByRole('button', { name: 'login' }).click();
+  const ask = page.getByRole('main').getByRole('group', { name: 'Confirm the action login' });
+  return { ask, lines: ask.getByRole('log', { name: 'Lines of login' }) };
+};
+
+test('extension long-running action: its confirmation lists its lines and links, asks for its reply in place, and nothing above its lines moves', async ({
+  page,
+}) => {
+  const sent = postsOf(page);
+  const runs = loginRuns();
+  const { ask, lines } = await withLogin(page, runs);
+  // The lines' area is there before Run, so what arrives moves nothing above it.
+  await expect(lines).toBeVisible();
+  await expect(lines.getByRole('link')).toHaveCount(0);
+  // Where the lines and the buttons sit in the confirmation, and the lines' size, in whole pixels: the output taking the
+  // focus may scroll the page.
+  const cancel = ask.getByRole('button', { name: 'Cancel' });
+  const placed = async (): Promise<number[]> => {
+    const [box, area, button] = [await ask.boundingBox(), await lines.boundingBox(), await cancel.boundingBox()];
+    const boxTop = box?.y ?? Number.NaN;
+    return [area?.y, area?.height, button?.y].map((y, n) => Math.round((y ?? Number.NaN) - (n === 1 ? 0 : boxTop)));
+  };
+  const before = await placed();
+  await ask.getByRole('button', { name: 'Run' }).click();
+  await expect(ask.getByRole('button', { name: 'Stop' })).toBeVisible();
+  await expect(ask.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  const [link, local, faq] = ['https://example.test/device', 'http://[::1]', 'https://example.test/Docs_(FAQ)'];
+  const shown = [{ progress: `Open ${link}, ${local} or (${faq}).` }, { ask: 'Enter the code' }];
+  runs.at({ run: runs.ids[0], lines: shown.slice(0, 1), asking: false, ended: false });
+  await expect(lines.getByRole('link', { name: link })).toHaveAttribute('href', link);
+  await expect(lines.getByRole('link', { name: local })).toHaveAttribute('href', local);
+  await expect(lines.getByRole('link', { name: faq })).toHaveAttribute('href', faq);
+  runs.at({ run: runs.ids[0], lines: shown, asking: true, ended: false });
+  const code = ask.getByRole('textbox', { name: 'login' });
+  await expect(code).toBeVisible();
+  expect(await placed()).toEqual(before);
+  await code.fill('1234');
+  await ask.getByRole('button', { name: 'Send' }).click();
+  await expect(code).toBeHidden();
+  await expect(lines).toBeFocused();
+  runs.at({ run: runs.ids[0], lines: shown, asking: false, ended: true, output: '{\n  "account": 2\n}' });
+  await expect(page.getByRole('main').locator(':focus')).toContainText('"account": 2');
+  await expect(ask.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+  expect(await placed()).toEqual(before);
+  expect(sent).toEqual([
+    ['/api/extensions/cswap/actions/login/runs', { confirm: true }],
+    [`/api/extension-runs/${runs.ids[0]}/reply`, { value: '1234', ask: 1 }],
+  ]);
+});
+
+test('extension long-running action: a secret reply is typed masked, offers no saved password and is emptied once no longer asked for or sent', async ({
+  page,
+}) => {
+  const sent = postsOf(page);
+  const runs = loginRuns();
+  const { ask } = await withLogin(page, runs, { type: 'string', writeOnly: true });
+  await ask.getByRole('button', { name: 'Run' }).click();
+  await expect(ask.getByRole('button', { name: 'Stop' })).toBeVisible();
+  runs.at({ run: runs.ids[0], lines: [{ ask: 'Paste the key' }], asking: true, ended: false });
+  const key = ask.getByLabel('login', { exact: true });
+  await expect(key).toBeVisible();
+  await expect(key).toHaveAttribute('type', 'password');
+  await expect(key).toHaveAttribute('autocomplete', 'new-password');
+  await key.fill('sk-ant-api03-unsent');
+  runs.at({ run: runs.ids[0], lines: [{ ask: 'Paste the key' }], asking: false, ended: false });
+  await expect(key).toBeHidden();
+  await expect(key).toHaveValue('');
+  runs.at({ run: runs.ids[0], lines: [{ ask: 'Paste the key' }], asking: true, ended: false });
+  await expect(key).toBeVisible();
+  await expect(key).toHaveValue('');
+  await key.fill('sk-ant-api03-secret');
+  await ask.getByRole('button', { name: 'Send' }).click();
+  await expect(key).toBeHidden();
+  await expect(key).toHaveValue('');
+  expect(sent).toEqual([
+    ['/api/extensions/cswap/actions/login/runs', { confirm: true }],
+    [`/api/extension-runs/${runs.ids[0]}/reply`, { value: 'sk-ant-api03-secret', ask: 0 }],
+  ]);
+});
+
+// cswap's login run from its confirmation, whose start answers once `answerAfter` settles; answers the posts the page sends,
+// the runs and the confirmation.
+const runLogin = async (page: Page, answerAfter?: Promise<void>) => {
+  const sent = postsOf(page);
+  const runs = loginRuns(answerAfter);
+  const { ask } = await withLogin(page, runs);
+  await ask.getByRole('button', { name: 'Run' }).click();
+  return { sent, runs, ask };
+};
+
+// The posts of `count` runs, each started and then stopped.
+const startedAndStopped = (runs: ReturnType<typeof loginRuns>, count: number) =>
+  runs.ids.slice(0, count).flatMap((run) => [
+    ['/api/extensions/cswap/actions/login/runs', { confirm: true }],
+    [`/api/extension-runs/${run}/stop`, null],
+  ]);
+
+test('extension long-running action: Stop stops its run, and leaving the page stops the run it left', async ({
+  page,
+}) => {
+  const { sent, runs, ask } = await runLogin(page);
+  await ask.getByRole('button', { name: 'Stop' }).click();
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('cedarloom ext run cswap login --json');
+  await expect(ask.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+  await ask.getByRole('button', { name: 'Run' }).click();
+  await expect(ask.getByRole('button', { name: 'Stop' })).toBeVisible();
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(ask).toHaveCount(0);
+  await expect.poll(() => sent.length).toBe(4);
+  expect(sent).toEqual(startedAndStopped(runs, 2));
+});
+
+test('extension long-running action: the document going away, as on a reload, stops the run it left', async ({
+  page,
+}) => {
+  const { sent, runs, ask } = await runLogin(page);
+  await expect(ask.getByRole('button', { name: 'Stop' })).toBeVisible();
+  // The event a reload or a closed tab fires: Chromium sends a stop that outlives its document past Playwright's view.
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+  await expect.poll(() => sent.length).toBe(2);
+  expect(sent).toEqual(startedAndStopped(runs, 1));
+});
+
+test('extension long-running action: a run that starts after its page was left is stopped', async ({ page }) => {
+  const answer = Promise.withResolvers<void>();
+  const { sent, runs, ask } = await runLogin(page, answer.promise);
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(ask).toHaveCount(0);
+  answer.resolve();
+  await expect.poll(() => sent.length).toBe(2);
+  expect(sent).toEqual(startedAndStopped(runs, 1));
+});
+
 test('extension settings form: each setting by its schema, Save sends the value through ext set', async ({ page }) => {
   const sent = postsOf(page);
   await changesWith(

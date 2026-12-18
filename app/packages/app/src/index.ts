@@ -8,7 +8,7 @@ import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { printable } from '@cedarloom/core';
-import { cedarloomState, execBytesIn, execIn, readConfigFile, stateDir, storeDir } from '@cedarloom/use-cases';
+import { cedarloomState, execBytesIn, execIn, readConfigFile, spawnIn, stateDir, storeDir } from '@cedarloom/use-cases';
 import { z } from 'zod';
 import { opener } from './opener.ts';
 import type { StartedAs } from './restart.ts';
@@ -111,12 +111,10 @@ export const respawner =
     return () => child.kill('SIGTERM');
   };
 
-/** The bin's entry: serves until SIGINT or SIGTERM, then closes the server and exits with the close's code; the manifest is the package's own. */
-export const run = (manifest: { version: string; engines: { node: string } }): void => {
-  const home = homedir();
-  const cedarloom = cedarloomState(process.env, home);
-  // The store of a watched clone's root, which a relative CEDARLOOM_STATE_DIR places from that root.
-  const store = (projectRoot: string): string =>
+// The store of a watched clone's root, which a relative CEDARLOOM_STATE_DIR places from that root.
+const storeOf =
+  (home: string) =>
+  (projectRoot: string): string =>
     storeDir({
       env: process.env,
       platform: process.platform,
@@ -125,11 +123,16 @@ export const run = (manifest: { version: string; engines: { node: string } }): v
       projectRoot,
       realpath: realpathSync.native,
     });
+
+/** The bin's entry: serves until SIGINT or SIGTERM, then closes the server and exits with the close's code; the manifest is the package's own. */
+export const run = (manifest: { version: string; engines: { node: string } }): void => {
+  const home = homedir();
+  const cedarloom = cedarloomState(process.env, home);
   const io: AppIo = {
     argv: process.argv.slice(2),
     env: process.env,
     stateDir: stateDir({ env: process.env, platform: process.platform, home, cwd: home }),
-    storeDir: store,
+    storeDir: storeOf(home),
     uiDir: fileURLToPath(new URL('../dist/ui', import.meta.url)),
     clock: { now: () => new Date(), newChangeId: randomUUID },
     node: process.versions.node,
@@ -141,6 +144,7 @@ export const run = (manifest: { version: string; engines: { node: string } }): v
     open: openFile,
     exec: execIn,
     execBytes: execBytesIn,
+    spawn: spawnIn,
     home,
     bench: join(cedarloom, 'bench.jsonl'),
     watcher: join(cedarloom, 'watcher'),

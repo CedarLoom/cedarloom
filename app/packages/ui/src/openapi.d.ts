@@ -1638,6 +1638,235 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/extensions/{id}/actions/{action}/runs': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+          action: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['ExtensionActionRunInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ExtensionRunState'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/extension-runs/{run}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          run: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ExtensionRunState'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/extension-runs/{run}/reply': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          run: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['ExtensionRunReplyInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ExtensionRunState'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/extension-runs/{run}/stop': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          run: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ExtensionRunState'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/extensions/{id}/settings/{setting}': {
     parameters: {
       query?: never;
@@ -5061,6 +5290,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -5073,6 +5304,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -5334,6 +5568,8 @@ export interface components {
             | 'config.feature'
             | 'config.refused'
             | 'config.scope'
+            | 'extension.action-long'
+            | 'extension.action-short'
             | 'extension.action-size'
             | 'extension.action-unknown'
             | 'extension.ambiguous'
@@ -5346,6 +5582,9 @@ export interface components {
             | 'extension.installed'
             | 'extension.kind'
             | 'extension.not-installed'
+            | 'extension.run-not-asking'
+            | 'extension.run-unknown'
+            | 'extension.runs-busy'
             | 'extension.setting-unknown'
             | 'extension.unapproved'
             | 'extension.unknown'
@@ -5446,6 +5685,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -5458,6 +5699,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -5555,6 +5799,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -5567,6 +5813,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -5695,6 +5944,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -5707,6 +5958,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -5808,6 +6062,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -5820,6 +6076,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -5920,6 +6179,8 @@ export interface components {
         | 'config.feature'
         | 'config.refused'
         | 'config.scope'
+        | 'extension.action-long'
+        | 'extension.action-short'
         | 'extension.action-size'
         | 'extension.action-unknown'
         | 'extension.ambiguous'
@@ -5932,6 +6193,9 @@ export interface components {
         | 'extension.installed'
         | 'extension.kind'
         | 'extension.not-installed'
+        | 'extension.run-not-asking'
+        | 'extension.run-unknown'
+        | 'extension.runs-busy'
         | 'extension.setting-unknown'
         | 'extension.unapproved'
         | 'extension.unknown'
@@ -6029,6 +6293,8 @@ export interface components {
         | 'config.feature'
         | 'config.refused'
         | 'config.scope'
+        | 'extension.action-long'
+        | 'extension.action-short'
         | 'extension.action-size'
         | 'extension.action-unknown'
         | 'extension.ambiguous'
@@ -6041,6 +6307,9 @@ export interface components {
         | 'extension.installed'
         | 'extension.kind'
         | 'extension.not-installed'
+        | 'extension.run-not-asking'
+        | 'extension.run-unknown'
+        | 'extension.runs-busy'
         | 'extension.setting-unknown'
         | 'extension.unapproved'
         | 'extension.unknown'
@@ -6248,6 +6517,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -6260,6 +6531,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -6375,6 +6649,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -6387,6 +6663,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -6499,6 +6778,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -6511,6 +6792,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -6753,6 +7037,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -6765,6 +7051,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -6876,6 +7165,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -6888,6 +7179,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -7461,6 +7755,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -7473,6 +7769,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -7629,6 +7928,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -7641,6 +7942,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -7791,6 +8095,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -7803,6 +8109,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -7915,6 +8224,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -7927,6 +8238,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -8095,6 +8409,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -8107,6 +8423,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -8366,6 +8685,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -8378,6 +8699,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -8651,6 +8975,8 @@ export interface components {
         };
         row?: string;
         input?: components['schemas']['JsonValueInput'];
+        timeout?: number;
+        reply?: components['schemas']['JsonValueInput'];
       }[];
       settings: {
         name: string;
@@ -8755,6 +9081,138 @@ export interface components {
       confirm: true;
       row?: string | number;
       input?: components['schemas']['JsonValueInput'];
+    };
+    ExtensionRunStateInput: {
+      run: string;
+      lines: (
+        | {
+            progress: string;
+          }
+        | {
+            ask: string;
+          }
+      )[];
+      asking: boolean;
+      ended: boolean;
+      output?: string;
+      refusal?: {
+        /** @enum {string} */
+        code:
+          | 'api.bad-fields'
+          | 'api.bad-request'
+          | 'api.internal'
+          | 'api.not-found'
+          | 'apply.backup-failed'
+          | 'apply.no-hard-links'
+          | 'apply.recovered'
+          | 'apply.unsettled'
+          | 'apply.write-mismatch'
+          | 'artifact.unknown'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
+          | 'attention.clear'
+          | 'attention.job-capped'
+          | 'attention.job-set-aside'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.task-gave-up'
+          | 'attention.usage-near'
+          | 'attention.verdict'
+          | 'attention.watcher-restarted'
+          | 'attention.watcher-stopped'
+          | 'bench.truncated'
+          | 'bench.unreadable'
+          | 'change.already-undone'
+          | 'change.not-found'
+          | 'cli.bad-value'
+          | 'cli.flag-conflict'
+          | 'cli.internal'
+          | 'cli.mismatch'
+          | 'cli.missing-argument'
+          | 'cli.surplus-argument'
+          | 'cli.unknown-flag'
+          | 'command.failed'
+          | 'command.missing'
+          | 'command.partial'
+          | 'command.shape'
+          | 'command.stopped'
+          | 'command.unreadable'
+          | 'config.feature'
+          | 'config.refused'
+          | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
+          | 'extension.action-size'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
+          | 'extension.catalog-unknown'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
+          | 'extension.data'
+          | 'extension.id-mismatch'
+          | 'extension.id-mismatch-kept'
+          | 'extension.installed'
+          | 'extension.kind'
+          | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
+          | 'extension.setting-unknown'
+          | 'extension.unapproved'
+          | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
+          | 'journal.unreadable'
+          | 'node.version-unsupported'
+          | 'plan.file-changed'
+          | 'plan.folder-denied'
+          | 'plan.name-not-portable'
+          | 'plan.name-too-long'
+          | 'plan.not-text'
+          | 'plan.path-nested'
+          | 'plan.path-outside-roots'
+          | 'plan.path-through-file'
+          | 'plan.spelling-clash'
+          | 'plan.stale'
+          | 'plan.symlink'
+          | 'plan.text-mismatch'
+          | 'project.clone-unknown'
+          | 'project.path-unresolvable'
+          | 'recovery.skipped'
+          | 'server.listen-failed'
+          | 'server.port-in-use'
+          | 'session.cookie'
+          | 'session.csrf'
+          | 'session.host'
+          | 'session.origin'
+          | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
+          | 'store.locked'
+          | 'store.unreadable'
+          | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
+          | 'undo.backup-changed'
+          | 'undo.backup-missing'
+          | 'undo.file-changed'
+          | 'undo.replaced'
+          | 'undo.result-kept'
+          | 'undo.unsettled';
+        params: {
+          [key: string]: string | number | boolean | null | string[];
+        };
+      };
+    };
+    ExtensionRunReplyInput: {
+      value: components['schemas']['JsonValueInput'];
+      ask: number;
     };
     ExtensionSettingSetInput: {
       value: components['schemas']['JsonValueInput'];
@@ -9020,6 +9478,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -9032,6 +9492,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -9158,6 +9621,7 @@ export interface components {
           maximum?: number;
           minLength?: number;
           pattern?: string;
+          writeOnly?: boolean;
         };
         schema1:
           | string
@@ -9226,6 +9690,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -9238,6 +9704,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -9499,6 +9968,8 @@ export interface components {
             | 'config.feature'
             | 'config.refused'
             | 'config.scope'
+            | 'extension.action-long'
+            | 'extension.action-short'
             | 'extension.action-size'
             | 'extension.action-unknown'
             | 'extension.ambiguous'
@@ -9511,6 +9982,9 @@ export interface components {
             | 'extension.installed'
             | 'extension.kind'
             | 'extension.not-installed'
+            | 'extension.run-not-asking'
+            | 'extension.run-unknown'
+            | 'extension.runs-busy'
             | 'extension.setting-unknown'
             | 'extension.unapproved'
             | 'extension.unknown'
@@ -9611,6 +10085,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -9623,6 +10099,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -9720,6 +10199,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -9732,6 +10213,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -9860,6 +10344,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -9872,6 +10358,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -9973,6 +10462,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -9985,6 +10476,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -10085,6 +10579,8 @@ export interface components {
         | 'config.feature'
         | 'config.refused'
         | 'config.scope'
+        | 'extension.action-long'
+        | 'extension.action-short'
         | 'extension.action-size'
         | 'extension.action-unknown'
         | 'extension.ambiguous'
@@ -10097,6 +10593,9 @@ export interface components {
         | 'extension.installed'
         | 'extension.kind'
         | 'extension.not-installed'
+        | 'extension.run-not-asking'
+        | 'extension.run-unknown'
+        | 'extension.runs-busy'
         | 'extension.setting-unknown'
         | 'extension.unapproved'
         | 'extension.unknown'
@@ -10194,6 +10693,8 @@ export interface components {
         | 'config.feature'
         | 'config.refused'
         | 'config.scope'
+        | 'extension.action-long'
+        | 'extension.action-short'
         | 'extension.action-size'
         | 'extension.action-unknown'
         | 'extension.ambiguous'
@@ -10206,6 +10707,9 @@ export interface components {
         | 'extension.installed'
         | 'extension.kind'
         | 'extension.not-installed'
+        | 'extension.run-not-asking'
+        | 'extension.run-unknown'
+        | 'extension.runs-busy'
         | 'extension.setting-unknown'
         | 'extension.unapproved'
         | 'extension.unknown'
@@ -10413,6 +10917,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -10425,6 +10931,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -10540,6 +11049,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -10552,6 +11063,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -10664,6 +11178,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -10676,6 +11192,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -10918,6 +11437,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -10930,6 +11451,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -11041,6 +11565,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -11053,6 +11579,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -11626,6 +12155,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -11638,6 +12169,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -11794,6 +12328,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -11806,6 +12342,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -11956,6 +12495,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -11968,6 +12509,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -12080,6 +12624,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -12092,6 +12638,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -12266,6 +12815,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -12278,6 +12829,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -12537,6 +13091,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -12549,6 +13105,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
@@ -12822,6 +13381,8 @@ export interface components {
         };
         row?: string;
         input?: components['schemas']['JsonValue'];
+        timeout?: number;
+        reply?: components['schemas']['JsonValue'];
       }[];
       settings: {
         name: string;
@@ -12926,6 +13487,138 @@ export interface components {
       confirm: true;
       row?: string | number;
       input?: components['schemas']['JsonValue'];
+    };
+    ExtensionRunState: {
+      run: string;
+      lines: (
+        | {
+            progress: string;
+          }
+        | {
+            ask: string;
+          }
+      )[];
+      asking: boolean;
+      ended: boolean;
+      output?: string;
+      refusal?: {
+        /** @enum {string} */
+        code:
+          | 'api.bad-fields'
+          | 'api.bad-request'
+          | 'api.internal'
+          | 'api.not-found'
+          | 'apply.backup-failed'
+          | 'apply.no-hard-links'
+          | 'apply.recovered'
+          | 'apply.unsettled'
+          | 'apply.write-mismatch'
+          | 'artifact.unknown'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
+          | 'attention.clear'
+          | 'attention.job-capped'
+          | 'attention.job-set-aside'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.task-gave-up'
+          | 'attention.usage-near'
+          | 'attention.verdict'
+          | 'attention.watcher-restarted'
+          | 'attention.watcher-stopped'
+          | 'bench.truncated'
+          | 'bench.unreadable'
+          | 'change.already-undone'
+          | 'change.not-found'
+          | 'cli.bad-value'
+          | 'cli.flag-conflict'
+          | 'cli.internal'
+          | 'cli.mismatch'
+          | 'cli.missing-argument'
+          | 'cli.surplus-argument'
+          | 'cli.unknown-flag'
+          | 'command.failed'
+          | 'command.missing'
+          | 'command.partial'
+          | 'command.shape'
+          | 'command.stopped'
+          | 'command.unreadable'
+          | 'config.feature'
+          | 'config.refused'
+          | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
+          | 'extension.action-size'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
+          | 'extension.catalog-unknown'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
+          | 'extension.data'
+          | 'extension.id-mismatch'
+          | 'extension.id-mismatch-kept'
+          | 'extension.installed'
+          | 'extension.kind'
+          | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
+          | 'extension.setting-unknown'
+          | 'extension.unapproved'
+          | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
+          | 'journal.unreadable'
+          | 'node.version-unsupported'
+          | 'plan.file-changed'
+          | 'plan.folder-denied'
+          | 'plan.name-not-portable'
+          | 'plan.name-too-long'
+          | 'plan.not-text'
+          | 'plan.path-nested'
+          | 'plan.path-outside-roots'
+          | 'plan.path-through-file'
+          | 'plan.spelling-clash'
+          | 'plan.stale'
+          | 'plan.symlink'
+          | 'plan.text-mismatch'
+          | 'project.clone-unknown'
+          | 'project.path-unresolvable'
+          | 'recovery.skipped'
+          | 'server.listen-failed'
+          | 'server.port-in-use'
+          | 'session.cookie'
+          | 'session.csrf'
+          | 'session.host'
+          | 'session.origin'
+          | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
+          | 'store.locked'
+          | 'store.unreadable'
+          | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
+          | 'undo.backup-changed'
+          | 'undo.backup-missing'
+          | 'undo.file-changed'
+          | 'undo.replaced'
+          | 'undo.result-kept'
+          | 'undo.unsettled';
+        params: {
+          [key: string]: string | number | boolean | null | string[];
+        };
+      };
+    };
+    ExtensionRunReply: {
+      value: components['schemas']['JsonValue'];
+      ask: number;
     };
     ExtensionSettingSet: {
       value: components['schemas']['JsonValue'];
@@ -13191,6 +13884,8 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
           | 'extension.action-size'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
@@ -13203,6 +13898,9 @@ export interface components {
           | 'extension.installed'
           | 'extension.kind'
           | 'extension.not-installed'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
