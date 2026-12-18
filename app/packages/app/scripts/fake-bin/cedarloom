@@ -17,7 +17,6 @@ const configShow = () => {
 const args = process.argv.slice(2);
 const answers = {
   'capabilities --json': () => JSON.stringify({ version: '0.47.0', contract: { major: 1, minor: 2 } }),
-  update: () => 'cedarloom updated\n',
   'config compare': () => recorded('config-compare.json'),
   'config show --json': configShow,
   'config schema --json': () => recorded('config-schema.json'),

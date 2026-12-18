@@ -793,7 +793,6 @@ function viewTasks() {
 }
 
 /* ---------- line chart (inline SVG, crosshair + tooltip, keyboard) ---------- */
-const NS = 'http://www.w3.org/2000/svg';
 function drawLine(host) {
   const m = METRICS.find(x => x.key === host.dataset.metric);
   const W = D.taskWeeks, vals = W.map(w => w[m.key]);
