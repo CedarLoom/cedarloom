@@ -1005,7 +1005,7 @@ msgstr "{total} total: {active} active, {queue} queued, {owner} on owner, {ci} i
 
 #. js-lingui-explicit-id
 msgid "ui.flow.tile"
-msgstr "{tile, select, claimToPr {Median claim to pull request} prToOwner {Median pull request to owner} ownerToMerge {Median owner to merge} claimToMerge {Median claim to merge} touches {Owner touches} reverts {Reverted} other {{tile}}}"
+msgstr "{tile, select, claimToPr {Median claim to pull request} prToOwner {Median pull request to owner} ownerToMerge {Median owner to merge} claimToMerge {Median claim to merge} touches {Owner touches} reverts {Reverted} fixed_after {Fixed after merge} other {{tile}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.flow.from"

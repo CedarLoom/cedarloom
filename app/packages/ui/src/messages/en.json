@@ -1039,6 +1039,7 @@
           "claimToMerge": ["Median claim to merge"],
           "touches": ["Owner touches"],
           "reverts": ["Reverted"],
+          "fixed_after": ["Fixed after merge"],
           "other": [["tile"]]
         }
       ]
