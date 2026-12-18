@@ -847,7 +847,7 @@ const checkPalette = async (page: Page, bugHref: string): Promise<void> => {
   const viewGroup = list.getByRole('group', { name: 'View' });
   await expect(viewGroup.getByRole('option')).toHaveCount(5);
   await viewGroup.getByRole('option', { name: /Show all \(15\)/ }).click();
-  await expect(viewGroup.getByRole('option')).toHaveCount(14);
+  await expect(viewGroup.getByRole('option')).toHaveCount(15);
   await search.fill('> bug');
   expect((await boxOf(palette.locator('.palette-list'))).height).toBe(listBefore.height);
   await expect(list.getByRole('option')).toHaveCount(1);

@@ -224,7 +224,7 @@ const TriggerCard = (props: CardProps): ReactNode => {
             {row.unsupportedReason}
           </Text>
         )}
-        <div className="triggers-status" role={feedback?.tone === 'bad' ? 'alert' : 'status'}>
+        <div className="triggers-status" role="status">
           {feedback !== null && (
             <Text size="xs" c={feedback.tone === 'bad' ? 'red' : 'dimmed'}>
               {feedback.message}
@@ -242,6 +242,15 @@ interface ViewProps {
   search: TriggersSearch;
 }
 
+const hasCachedTrigger = (
+  queries: ReturnType<typeof useQueryClient>,
+  clone: string | undefined,
+  name: string,
+): boolean => {
+  const cached = queries.getQueryData<{ answer?: { data?: TriggerList } }>(['triggers', 'list', clone ?? null]);
+  return (cached?.answer?.data?.triggers ?? []).some((row) => row.name === name);
+};
+
 const useTriggerEditor = (client: Api, clone: string | undefined) => {
   const queries = useQueryClient();
   const [draft, setDraft] = useState<TriggerDraft | null>(null);
@@ -250,11 +259,15 @@ const useTriggerEditor = (client: Api, clone: string | undefined) => {
   const refresh = () => void queries.invalidateQueries({ queryKey: ['triggers'] });
   const submit = async (): Promise<void> => {
     if (draft === null) return;
+    const name = draft.name.trim();
+    if (draft.isNew && hasCachedTrigger(queries, clone, name)) {
+      return setError(text('ui.triggers.err.duplicate', { name }));
+    }
     const built = buildPutBody(draft);
-    if (!built.ok) return setError(built.error);
+    if (!built.ok) return setError(text(built.errorKey));
     setBusy(true);
     setError(null);
-    const res = await saveTrigger(client, clone, draft.name.trim(), built.body);
+    const res = await saveTrigger(client, clone, name, built.body);
     setBusy(false);
     if (!res.ok) return setError(res.error);
     setDraft(null);

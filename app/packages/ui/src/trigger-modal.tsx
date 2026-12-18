@@ -24,6 +24,11 @@ interface FieldProps {
 const isScope = (value: string): value is ConfigScope => value === 'user' || value === 'local' || value === 'project';
 const isKind = (value: string): value is TriggerKind => TRIGGER_KINDS.some((k) => k === value);
 
+const scopePatch = (scope: ConfigScope): Partial<TriggerDraft> =>
+  scope === 'project'
+    ? { scope, enabled: true, at: '', labels: '', branches: '', activeHours: '', runs: '', minutes: '' }
+    : { scope };
+
 const IdentityFields = ({ draft, hasClone, busy, patch }: FieldProps & { hasClone: boolean }): ReactNode => {
   const scopes = draft.isNew
     ? ['user', ...(hasClone ? ['local'] : [])]
@@ -47,7 +52,7 @@ const IdentityFields = ({ draft, hasClone, busy, patch }: FieldProps & { hasClon
           disabled={busy}
           onChange={(e) => {
             const next = e.currentTarget.value;
-            if (isScope(next)) patch({ scope: next, ...(next === 'project' ? { enabled: false } : {}) });
+            if (isScope(next)) patch(scopePatch(next));
           }}
         />
       </Group>

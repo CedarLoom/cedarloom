@@ -573,6 +573,11 @@ export const MESSAGE_IDS = [
   'ui.triggers.clear-filter',
   'ui.triggers.clone-hint',
   'ui.triggers.empty',
+  'ui.triggers.err.duplicate',
+  'ui.triggers.err.name',
+  'ui.triggers.err.project-empty',
+  'ui.triggers.err.template',
+  'ui.triggers.err.window',
   'ui.triggers.field.active-hours',
   'ui.triggers.field.at',
   'ui.triggers.field.branches',
@@ -1213,6 +1218,11 @@ export interface MessagePlaceholders {
   'ui.triggers.clear-filter': never;
   'ui.triggers.clone-hint': never;
   'ui.triggers.empty': never;
+  'ui.triggers.err.duplicate': 'name';
+  'ui.triggers.err.name': never;
+  'ui.triggers.err.project-empty': never;
+  'ui.triggers.err.template': never;
+  'ui.triggers.err.window': never;
   'ui.triggers.field.active-hours': never;
   'ui.triggers.field.at': never;
   'ui.triggers.field.branches': never;

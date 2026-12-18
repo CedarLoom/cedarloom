@@ -2429,7 +2429,7 @@ msgstr "Auslöser {name} umschalten"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.toggled"
-msgstr "In der {scope}-Konfiguration gespeichert (wirksam: {state})."
+msgstr "In der {scope, select, user {Benutzer} local {lokalen} other {Projekt}}-Konfiguration gespeichert (wirksam: {state})."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.test-ok"
@@ -2534,3 +2534,23 @@ msgstr "Die Projektebene schränkt bestehende Auslöser nur ein oder schaltet si
 #. js-lingui-explicit-id
 msgid "ui.triggers.modal.cancel"
 msgstr "Abbrechen"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.err.name"
+msgstr "Der Name muss aus 2 bis 64 Kleinbuchstaben, Ziffern oder Bindestrichen bestehen."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.err.window"
+msgstr "Das Ratenlimit erfordert positive ganze Zahlen für Läufe und Minuten."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.err.project-empty"
+msgstr "Die Projektebene erfordert mindestens ein einschränkendes Feld."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.err.template"
+msgstr "Eine Vorlage ist erforderlich."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.err.duplicate"
+msgstr "Ein Auslöser namens {name} existiert bereits. Bearbeiten Sie ihn stattdessen."

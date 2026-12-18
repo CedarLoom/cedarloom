@@ -56,22 +56,44 @@ export const emptyDraft = (template = 'builtin/default', scope: ConfigScope = 'u
   minutes: '',
 });
 
-/** Draft populated from an existing trigger row for editing in `scope`. */
-export const draftFromRow = (row: TriggerRow, scope: ConfigScope): TriggerDraft => ({
-  isNew: false,
-  name: row.name,
-  scope,
-  enabled: scope === 'project' ? false : row.enabled,
-  trigger: row.trigger,
-  template: row.template,
-  step: row.step ?? '',
-  at: row.at ?? '',
-  labels: csvOf(row.filter?.labels),
-  branches: csvOf(row.filter?.branches),
-  activeHours: row.activeHours ?? '',
-  runs: row.maxRunsPerWindow === null ? '' : String(row.maxRunsPerWindow.runs),
-  minutes: row.maxRunsPerWindow === null ? '' : String(row.maxRunsPerWindow.minutes),
-});
+/** Validation error message keys returned by `buildPutBody`. */
+type DraftErrorKey =
+  'ui.triggers.err.name' | 'ui.triggers.err.window' | 'ui.triggers.err.project-empty' | 'ui.triggers.err.template';
+
+/** Draft populated from an existing trigger row for editing in `scope`. Project scope starts empty so only newly entered
+ * narrowing fields are written and `enabled` defaults to true (disable switch off). */
+export const draftFromRow = (row: TriggerRow, scope: ConfigScope): TriggerDraft =>
+  scope === 'project'
+    ? {
+        isNew: false,
+        name: row.name,
+        scope,
+        enabled: true,
+        trigger: row.trigger,
+        template: row.template,
+        step: '',
+        at: '',
+        labels: '',
+        branches: '',
+        activeHours: '',
+        runs: '',
+        minutes: '',
+      }
+    : {
+        isNew: false,
+        name: row.name,
+        scope,
+        enabled: row.enabled,
+        trigger: row.trigger,
+        template: row.template,
+        step: row.step ?? '',
+        at: row.at ?? '',
+        labels: csvOf(row.filter?.labels),
+        branches: csvOf(row.filter?.branches),
+        activeHours: row.activeHours ?? '',
+        runs: row.maxRunsPerWindow === null ? '' : String(row.maxRunsPerWindow.runs),
+        minutes: row.maxRunsPerWindow === null ? '' : String(row.maxRunsPerWindow.minutes),
+      };
 
 /** Filters `triggers` to those targeting `template` when `template` is set. */
 export const filterByTemplate = (triggers: readonly TriggerRow[], template: string | undefined): TriggerRow[] =>
@@ -94,14 +116,14 @@ export const formatWindow = (window: TriggerRow['maxRunsPerWindow']): string | n
 const parseWindow = (
   runsRaw: string,
   minutesRaw: string,
-): { ok: true; value: { runs: number; minutes: number } | undefined } | { ok: false; error: string } => {
+): { ok: true; value: { runs: number; minutes: number } | undefined } | { ok: false; errorKey: DraftErrorKey } => {
   const r = runsRaw.trim();
   const m = minutesRaw.trim();
   if (r === '' && m === '') return { ok: true, value: undefined };
   const runs = Number(r);
   const minutes = Number(m);
   if (!Number.isInteger(runs) || runs < 1 || !Number.isInteger(minutes) || minutes < 1) {
-    return { ok: false, error: 'maxRunsPerWindow requires positive whole numbers for both runs and minutes.' };
+    return { ok: false, errorKey: 'ui.triggers.err.window' };
   }
   return { ok: true, value: { runs, minutes } };
 };
@@ -117,7 +139,7 @@ const buildProjectBody = (
   draft: TriggerDraft,
   filter: { labels?: string[]; branches?: string[] } | undefined,
   maxRunsPerWindow: { runs: number; minutes: number } | undefined,
-): { ok: true; body: TriggerPutBody } | { ok: false; error: string } => {
+): { ok: true; body: TriggerPutBody } | { ok: false; errorKey: DraftErrorKey } => {
   const at = draft.at.trim();
   const activeHours = draft.activeHours.trim();
   const body: TriggerPutBody = {
@@ -129,7 +151,7 @@ const buildProjectBody = (
     ...(maxRunsPerWindow !== undefined ? { maxRunsPerWindow } : {}),
   };
   if (Object.keys(body).length === 1) {
-    return { ok: false, error: 'Project scope requires at least one narrowing field.' };
+    return { ok: false, errorKey: 'ui.triggers.err.project-empty' };
   }
   return { ok: true, body };
 };
@@ -137,17 +159,17 @@ const buildProjectBody = (
 /** Validates and converts a `TriggerDraft` into the request body for `PUT /api/triggers/:name`. */
 export const buildPutBody = (
   draft: TriggerDraft,
-): { ok: true; body: TriggerPutBody } | { ok: false; error: string } => {
+): { ok: true; body: TriggerPutBody } | { ok: false; errorKey: DraftErrorKey } => {
   const name = draft.name.trim();
   if (!NAME_RE.test(name)) {
-    return { ok: false, error: 'Name must be 2 to 64 lowercase letters, digits, or hyphens.' };
+    return { ok: false, errorKey: 'ui.triggers.err.name' };
   }
   const win = parseWindow(draft.runs, draft.minutes);
   if (!win.ok) return win;
   const filter = parseFilter(draft);
   if (draft.scope === 'project') return buildProjectBody(draft, filter, win.value);
   const template = draft.template.trim();
-  if (template === '') return { ok: false, error: 'Template is required.' };
+  if (template === '') return { ok: false, errorKey: 'ui.triggers.err.template' };
   const step = draft.step.trim();
   const at = draft.at.trim();
   const activeHours = draft.activeHours.trim();

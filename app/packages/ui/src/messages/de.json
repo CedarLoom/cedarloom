@@ -2475,6 +2475,15 @@
       "Es werden nur Auslöser der Benutzerebene angezeigt. Wählen Sie einen überwachten Repository-Klon, um Überschreibungen zu sehen, zu testen oder sofort zu starten."
     ],
     "ui.triggers.empty": ["Keine passenden Flow-Auslöser."],
+    "ui.triggers.err.duplicate": [
+      "Ein Auslöser namens ",
+      ["name"],
+      " existiert bereits. Bearbeiten Sie ihn stattdessen."
+    ],
+    "ui.triggers.err.name": ["Der Name muss aus 2 bis 64 Kleinbuchstaben, Ziffern oder Bindestrichen bestehen."],
+    "ui.triggers.err.project-empty": ["Die Projektebene erfordert mindestens ein einschränkendes Feld."],
+    "ui.triggers.err.template": ["Eine Vorlage ist erforderlich."],
+    "ui.triggers.err.window": ["Das Ratenlimit erfordert positive ganze Zahlen für Läufe und Minuten."],
     "ui.triggers.field.active-hours": ["Aktive Zeiten"],
     "ui.triggers.field.at": ["Zeitplan (at)"],
     "ui.triggers.field.branches": ["Branches (kommagetrennt)"],
@@ -2502,7 +2511,13 @@
     "ui.triggers.test-blocked": ["Würde nicht laufen: ", ["reasons"]],
     "ui.triggers.test-ok": ["Würde laufen (", ["checks"], " Bereitschaftsprüfungen)."],
     "ui.triggers.toggle-aria": ["Auslöser ", ["name"], " umschalten"],
-    "ui.triggers.toggled": ["In der ", ["scope"], "-Konfiguration gespeichert (wirksam: ", ["state"], ")."],
+    "ui.triggers.toggled": [
+      "In der ",
+      ["scope", "select", { "user": ["Benutzer"], "local": ["lokalen"], "other": ["Projekt"] }],
+      "-Konfiguration gespeichert (wirksam: ",
+      ["state"],
+      ")."
+    ],
     "ui.triggers.unsupported": ["Nicht unterstützt"],
     "ui.undo": ["Rückgängig machen"],
     "ui.undo.apply": ["Diese Änderung rückgängig machen"],

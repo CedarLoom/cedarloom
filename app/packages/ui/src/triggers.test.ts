@@ -141,16 +141,13 @@ it('triggers view: builds user and project drafts and delegates enable, disable,
   const first = LIST.triggers[0];
   expect(first).toBeDefined();
   if (first === undefined) return;
-  const emptyProj = {
-    ...draftFromRow(first, 'project'),
-    enabled: true,
-    at: '',
-    activeHours: '',
-    runs: '',
-    minutes: '',
-  };
-  expect(buildPutBody(emptyProj).ok).toBe(false);
-  expect(buildPutBody({ ...draftFromRow(first, 'project'), enabled: false, at: 'Tue 05:00' }).ok).toBe(true);
+  const projDefault = draftFromRow(first, 'project');
+  expect(projDefault.enabled).toBe(true);
+  expect(buildPutBody(projDefault)).toEqual({ ok: false, errorKey: 'ui.triggers.err.project-empty' });
+  expect(buildPutBody({ ...projDefault, at: 'Tue 05:00' })).toEqual({
+    ok: true,
+    body: { scope: 'project', at: 'Tue 05:00' },
+  });
   const calls = vi.fn((url: string, init: RequestInit | undefined) => {
     const path = new URL(url, 'http://127.0.0.1').pathname;
     if (path.endsWith('/enable')) return { name: 'nightly', scope: 'user', enabled: true, effective: true };

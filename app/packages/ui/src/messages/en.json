@@ -2323,6 +2323,15 @@
       "Showing user-layer triggers only. Pick a watched repository clone to view repository overrides, test, or run now."
     ],
     "ui.triggers.empty": ["No flow triggers match."],
+    "ui.triggers.err.duplicate": [
+      "A trigger named ",
+      ["name"],
+      " already exists. Edit it instead of creating a duplicate."
+    ],
+    "ui.triggers.err.name": ["Name must be 2 to 64 lowercase letters, digits, or hyphens."],
+    "ui.triggers.err.project-empty": ["Project scope requires at least one narrowing field."],
+    "ui.triggers.err.template": ["Template is required."],
+    "ui.triggers.err.window": ["Rate limit requires positive whole numbers for both runs and minutes."],
     "ui.triggers.field.active-hours": ["Active hours"],
     "ui.triggers.field.at": ["Schedule (at)"],
     "ui.triggers.field.branches": ["Branches (comma-separated)"],
@@ -2350,7 +2359,13 @@
     "ui.triggers.test-blocked": ["Would not run: ", ["reasons"]],
     "ui.triggers.test-ok": ["Would run (", ["checks"], " ready checks)."],
     "ui.triggers.toggle-aria": ["Toggle trigger ", ["name"]],
-    "ui.triggers.toggled": ["Saved in ", ["scope"], " config (effective: ", ["state"], ")."],
+    "ui.triggers.toggled": [
+      "Saved in ",
+      ["scope", "select", { "user": ["user"], "local": ["local"], "other": ["project"] }],
+      " config (effective: ",
+      ["state"],
+      ")."
+    ],
     "ui.triggers.unsupported": ["Unsupported"],
     "ui.undo": ["Undo"],
     "ui.undo.apply": ["Undo this change"],

@@ -2429,7 +2429,7 @@ msgstr "Toggle trigger {name}"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.toggled"
-msgstr "Saved in {scope} config (effective: {state})."
+msgstr "Saved in {scope, select, user {user} local {local} other {project}} config (effective: {state})."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.test-ok"
@@ -2534,3 +2534,23 @@ msgstr "Project scope only narrows or disables an existing trigger. Omitted fiel
 #. js-lingui-explicit-id
 msgid "ui.triggers.modal.cancel"
 msgstr "Cancel"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.err.name"
+msgstr "Name must be 2 to 64 lowercase letters, digits, or hyphens."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.err.window"
+msgstr "Rate limit requires positive whole numbers for both runs and minutes."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.err.project-empty"
+msgstr "Project scope requires at least one narrowing field."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.err.template"
+msgstr "Template is required."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.err.duplicate"
+msgstr "A trigger named {name} already exists. Edit it instead of creating a duplicate."
