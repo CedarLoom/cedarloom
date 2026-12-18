@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/triggers-remove.schema.json",
+  "title": "cedarloom triggers remove --json",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+    },
+    "scope": {
+      "type": "string",
+      "enum": [
+        "user",
+        "local",
+        "project"
+      ]
+    },
+    "removed": {
+      "type": "boolean",
+      "const": true
+    }
+  },
+  "required": [
+    "name",
+    "scope",
+    "removed"
+  ]
+}

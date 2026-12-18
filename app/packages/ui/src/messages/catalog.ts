@@ -579,12 +579,15 @@ export const MESSAGE_IDS = [
   'ui.top.usage',
   'ui.top.watcher',
   'ui.triggers.action.add',
+  'ui.triggers.action.delete',
   'ui.triggers.action.edit',
   'ui.triggers.action.run',
   'ui.triggers.action.test',
   'ui.triggers.back-to-flows',
   'ui.triggers.clear-filter',
   'ui.triggers.clone-hint',
+  'ui.triggers.delete-label',
+  'ui.triggers.delete-prompt',
   'ui.triggers.empty',
   'ui.triggers.err.duplicate',
   'ui.triggers.err.name',
@@ -1237,12 +1240,15 @@ export interface MessagePlaceholders {
   'ui.top.usage': 'five' | 'name' | 'week';
   'ui.top.watcher': 'light';
   'ui.triggers.action.add': never;
+  'ui.triggers.action.delete': never;
   'ui.triggers.action.edit': never;
   'ui.triggers.action.run': never;
   'ui.triggers.action.test': never;
   'ui.triggers.back-to-flows': never;
   'ui.triggers.clear-filter': never;
   'ui.triggers.clone-hint': never;
+  'ui.triggers.delete-label': 'name';
+  'ui.triggers.delete-prompt': 'layer' | 'name';
   'ui.triggers.empty': never;
   'ui.triggers.err.duplicate': 'name';
   'ui.triggers.err.name': never;

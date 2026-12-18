@@ -157,3 +157,27 @@ test('triggers run and test: dry-run starts no run, run enforces supportedEvents
   assert.match(offRun.stderr, /disabled/);
   assert.equal(existsSync(join(offEnv.home, 'state', 'cedarloom', 'watcher', 'runs')), false);
 });
+
+test('triggers remove deletes the entry from the named layer only, and refuses a name that layer does not set', () => {
+  assert.deepEqual(parse(['triggers', 'remove', 'nightly', '--scope', 'project', '--json']), { name: 'triggers remove', trigger: 'nightly', scope: 'project', json: true });
+  assert.deepEqual(parse(['triggers', 'remove', 'nightly']), { name: 'triggers remove', trigger: 'nightly', scope: 'user', json: false });
+  for (const argv of [['triggers', 'remove'], ['triggers', 'remove', '__proto__'], ['triggers', 'remove', 'x', '--scope', 'bogus']]) assert.throws(() => parse(argv), Usage, argv.join(' '));
+
+  const nightly = { enabled: true, trigger: 'schedule', at: 'Mon 04:00', template: 'builtin/default' };
+  const ready = { enabled: true, trigger: 'issue.labeled', filter: { labels: ['ready'] }, template: 'builtin/default' };
+  const { home, cli, json } = makeEnv({ flow: { triggers: { nightly, ready } } });
+  const userFile = join(home, 'config', 'cedarloom', 'cedarloom.json');
+
+  // The local layer does not set nightly: refused, and the user config is left as it was.
+  const before = readFileSync(userFile, 'utf8');
+  const refused = cli('remove', 'nightly', '--scope', 'local');
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /flow\.triggers\.nightly: not set in this file/);
+  assert.equal(readFileSync(userFile, 'utf8'), before);
+
+  assert.deepEqual(json('remove', 'nightly'), { name: 'nightly', scope: 'user', removed: true });
+  assert.deepEqual(JSON.parse(readFileSync(userFile, 'utf8')).flow.triggers, { ready });
+  assert.equal(readFileSync(`${userFile}.bak`, 'utf8'), before);
+  assert.deepEqual(json('list').triggers.map((t) => t.name), ['ready']);
+  assert.equal(cli('remove', 'nightly').status, 1);
+});

@@ -2512,6 +2512,18 @@ msgid "ui.triggers.action.run"
 msgstr "Jetzt starten"
 
 #. js-lingui-explicit-id
+msgid "ui.triggers.action.delete"
+msgstr "Löschen"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.delete-label"
+msgstr "Trigger {name} löschen"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.delete-prompt"
+msgstr "Trigger {name} aus der {layer, select, user {Benutzer-} local {lokalen } project {Projekt-} other {{layer}-}}Konfiguration löschen? Andere Ebenen behalten ihre Einträge dafür."
+
+#. js-lingui-explicit-id
 msgid "ui.triggers.field.name"
 msgstr "Name"
 

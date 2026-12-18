@@ -1364,6 +1364,12 @@ async function main(c: Command) {
       else console.log(`${c.trigger}: set enabled=${String(c.enable)} in ${c.scope} (effective: ${effective ? 'enabled' : 'disabled'})`);
       return;
     }
+    case 'triggers remove': {
+      write({ name: 'config set', scope: c.scope, key: ['flow', 'triggers', c.trigger], value: null, present: true }, undefined, c.json);
+      if (c.json) console.log(JSON.stringify({ name: c.trigger, scope: c.scope, removed: true }));
+      else console.log(`${c.trigger}: removed from the ${c.scope} config`);
+      return;
+    }
     case 'tasks': case 'choices': {
       const out = run(process.execPath, [join(pluginFolder(), 'watcher', `${c.name}.mts`), ...c.args], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || `the watcher's ${c.name} failed`);
