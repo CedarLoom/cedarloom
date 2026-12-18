@@ -417,6 +417,7 @@ export const MESSAGE_IDS = [
   'ui.resources.used',
   'ui.resources.vm',
   'ui.resources.watcher',
+  'ui.runs.findings',
   'ui.runs.freshness',
   'ui.runs.step-status',
   'ui.runs.verdict',
@@ -972,6 +973,7 @@ export interface MessagePlaceholders {
   'ui.resources.used': never;
   'ui.resources.vm': 'amount';
   'ui.resources.watcher': 'children' | 'run' | 'supervisor';
+  'ui.runs.findings': 'raised' | 'taken';
   'ui.runs.freshness': 'current' | 'tree';
   'ui.runs.step-status': 'status';
   'ui.runs.verdict': 'verdict';
