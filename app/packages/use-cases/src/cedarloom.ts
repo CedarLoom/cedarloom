@@ -11,7 +11,7 @@ import {
   BenchScope,
   BenchSuiteName,
   type BenchSuites,
-  Capabilities,
+  PrintedVersion,
   type CliCompat,
   cliCompat,
   type CommandOutput,
@@ -62,6 +62,10 @@ import {
   type ExtensionInstallApproved,
   type ExtensionInstallUrl,
   ExtensionList,
+  ActiveSkills,
+  type Inventory,
+  inventoryOf,
+  RuleLayers,
   type ExtensionPath,
   type ExtensionSettingPath,
   type ExtensionSettingSet,
@@ -1171,11 +1175,11 @@ const askCedarloom = async (exec: Exec, args: readonly string[]): Promise<Execut
 
 // The version `cedarloom capabilities --json` printed: `missing` when cedarloom is not installed, `unknown` when its answer is
 // unreadable. A command that refuses it (one without its plugin) still tells its own version.
-const capabilities = async (exec: Exec): Promise<Capabilities | 'missing' | 'unknown'> => {
+const capabilities = async (exec: Exec): Promise<PrintedVersion | 'missing' | 'unknown'> => {
   const asked = await askCedarloom(exec, ['capabilities', '--json']);
   if (asked === null) return 'missing';
   if (asked === 'stopped') return 'unknown';
-  const parsed = Capabilities.safeParse(asked.exitCode === 0 ? parsedJson(asked.stdout) : undefined);
+  const parsed = PrintedVersion.safeParse(asked.exitCode === 0 ? parsedJson(asked.stdout) : undefined);
   if (parsed.success) return parsed.data;
   if (asked.exitCode === 0) return 'unknown';
   const told = await askCedarloom(exec, ['--version']);
@@ -1258,6 +1262,24 @@ export const benchCandidate = async (exec: Exec, add: BenchAdd): Promise<Opened<
 /** Each installed extension with its approval and views, from `cedarloom ext list --json`. */
 export const extensionList = (exec: Exec): Promise<Opened<ExtensionList>> =>
   whole(exec, 'cedarloom', ['ext', 'list', '--json'], ExtensionList);
+
+/**
+ * What CedarLoom adds to the agents on this machine, from `cedarloom capabilities --json`, `config compare`, `config show
+ * --json` and `ext list --json`; the first refusal when one of them fails.
+ */
+export const inventory = async (exec: Exec): Promise<Opened<Inventory>> => {
+  const [skills, compare, rules, extensions] = await Promise.all([
+    whole(exec, 'cedarloom', ['capabilities', '--json'], ActiveSkills),
+    configCompare(exec),
+    whole(exec, 'cedarloom', ['config', 'show', '--json'], RuleLayers),
+    extensionList(exec),
+  ]);
+  if (!skills.ok) return skills;
+  if (!compare.ok) return compare;
+  if (!rules.ok) return rules;
+  if (!extensions.ok) return extensions;
+  return { ok: true, value: inventoryOf(skills.value, compare.value, rules.value, extensions.value) };
+};
 
 /** Each extension in the catalog, from `cedarloom ext list --catalog --json`. */
 export const extensionCatalog = (exec: Exec): Promise<Opened<ExtensionCatalog>> =>

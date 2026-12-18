@@ -3,14 +3,17 @@ import {
   AgentScheduleEdit,
   AgentSetup,
   AttentionThresholds,
+  Inventory,
   BenchAdd,
   type BenchScope,
+  type AppRestart,
   BenchCandidate,
   BenchRuns,
   BenchSuites,
   CapChange,
   CliCompat,
   CliFix,
+  CliUpdated,
   CommandOutput,
   ConfigCompare,
   type ConfigScope,
@@ -26,6 +29,7 @@ import {
   ExtensionList,
   ExtensionPath,
   ExtensionSettingPath,
+  extractCliVersion,
   ExtensionSettingSet,
   ExtensionViewData,
   ExtensionViewPath,
@@ -93,6 +97,7 @@ import {
   agentScheduleSet,
   agentSetup,
   attentionThresholds,
+  inventory,
   benchAdd,
   benchCandidate,
   benchRuns,
@@ -190,6 +195,8 @@ export interface Machine {
   now: () => number;
   /** This app's version, which a refusal of a command's output shape names. */
   version: string;
+  /** The app's restart at a version: the answer for the browser, and the handover to start once that answer is sent. */
+  restart: (version: string) => Promise<{ answer: AppRestart; handOver?: () => void } | null>;
 }
 
 const BODIES = {
@@ -198,6 +205,7 @@ const BODIES = {
   agentRole: AgentRoleEdit.meta({ id: 'AgentRoleEdit' }),
   agentSchedule: AgentScheduleEdit.meta({ id: 'AgentScheduleEdit' }),
   thresholds: AttentionThresholds.meta({ id: 'AttentionThresholds' }),
+  inventory: Inventory.meta({ id: 'Inventory' }),
   steps: OwnerStepsResult.meta({ id: 'OwnerSteps' }),
   needsOwner: NeedsOwner.meta({ id: 'NeedsOwner' }),
   repos: WatchedRepos.meta({ id: 'WatchedRepos' }),
@@ -237,6 +245,7 @@ const BODIES = {
   switched: FeatureSwitched.meta({ id: 'FeatureSwitched' }),
   cap: CapChange.meta({ id: 'CapChange' }),
   cliCompat: CliCompat.meta({ id: 'CliCompat' }),
+  cliUpdated: CliUpdated.meta({ id: 'CliUpdated' }),
   fix: CliFix.meta({ id: 'CliFix' }),
   logs: LogRead.meta({ id: 'LogRead' }),
   usage: UsageResult.meta({ id: 'Usage' }),
@@ -837,19 +846,26 @@ const shortcutRoutes = (
 // update and its allowlisted fix actions; a successful update or watcher start/stop drops every kept answer, so the next read is fresh.
 const cliRoutes = (
   app: FastifyInstance,
-  { exec, version }: Machine,
+  { exec, version, restart }: Machine,
   controls: { log: (error: unknown) => void; reset: ((log: (error: unknown) => void) => void)[] },
 ): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  const { output } = replies(version);
+  const { output, refuse } = replies(version);
   routes.get('/api/cli/compat', read(BODIES.cliCompat), async () => cliCompatibility(exec, version));
   const forgetAnswers = (): void => {
     for (const clear of controls.reset) clear(controls.log);
   };
-  routes.post('/api/cli/update', read(BODIES.output), async (_req, reply) => {
+  // An update that leaves the command at another version than the app restarts the app at that version, once the answer
+  // that says so is sent.
+  routes.post('/api/cli/update', read(BODIES.cliUpdated), async (_req, reply) => {
     const done = await cliUpdate(exec);
-    if (done.ok) forgetAnswers();
-    return output(reply, done);
+    if (!done.ok) return refuse(reply, done.refusal);
+    forgetAnswers();
+    const compat = await cliCompatibility(exec, version);
+    const target = compat.status === 'mismatch' && compat.version !== null ? extractCliVersion(compat.version) : null;
+    const planned = target === null ? null : await restart(target);
+    if (planned?.handOver !== undefined) reply.raw.once('finish', planned.handOver);
+    return { output: done.value, restart: planned?.answer ?? null };
   });
   // Only allowlisted, schema-checked cedarloom CLI fix actions reach the command line.
   const fix = { schema: { body: BODIES.fix, response: { 200: BODIES.output, ...ERRORS } } };
@@ -924,7 +940,7 @@ const configRoute = (
 
 /**
  * The watcher routes and the bench routes:
- * GET /api/config, /api/agents, /api/thresholds, /api/todo, /api/watcher (the watcher's status), /api/watcher/logs,
+ * GET /api/config, /api/agents, /api/thresholds, /api/inventory, /api/todo, /api/watcher (the watcher's status), /api/watcher/logs,
  * /api/watcher/list, /api/watcher/repos, /api/needs-owner, /api/overview, /api/projects, /api/queue, /api/setup, /api/tasks, /api/cost,
  * /api/metrics, /api/report, /api/scores, /api/score/estimate, /api/improvements, /api/mishaps, /api/features, /api/usage, /api/watcher/runs, /api/resources, /api/resources/past and
  * /api/logs (the watcher's log lines of a window and least level), /api/choices, /api/bypass, /api/bench/suites and
@@ -953,6 +969,7 @@ export const watcherRoutes = (
   routes.get('/api/thresholds', read(BODIES.thresholds), async (_req, reply) =>
     answer(reply, await attentionThresholds(exec)),
   );
+  routes.get('/api/inventory', read(BODIES.inventory), async (_req, reply) => answer(reply, await inventory(exec)));
   const todo = lastAnswer(() => ownerSteps(exec), machine.now);
   routes.get('/api/todo', read(BODIES.steps), async (_req, reply) => kept(reply, await todo()));
   answerRoute(app, machine, () => todo.reset(log));

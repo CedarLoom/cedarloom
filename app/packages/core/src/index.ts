@@ -58,7 +58,9 @@ export {
   isExtensionGitUrl,
   VIEW_DATA,
 } from './extensions.ts';
+export { ActiveSkills, Inventory, inventoryOf, RuleLayers } from './inventory.ts';
 export {
+  AccountsReport,
   ArtifactQuery,
   AttentionThresholds,
   BenchAdd,
@@ -150,8 +152,11 @@ export {
   APP_ISSUES_URL,
   APP_RELEASES_URL,
   APP_REPO_URL,
+  AppRestart,
   Capabilities,
+  PrintedVersion,
   CliCompat,
+  CliUpdated,
   classifyShapeRefusal,
   cliCompat,
   compatRefusal,

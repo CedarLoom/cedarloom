@@ -24,6 +24,7 @@ export {
   extensionRemove,
   extensionSettingSet,
   extensionUpdate,
+  inventory,
   extensionView,
   featureStates,
   featureSwitch,

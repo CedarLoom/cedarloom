@@ -22,7 +22,7 @@ function claudeSkillsInstalled(pin: SkillsPin): boolean {
 // watcher's own loader accepted the result, through a temporary file and a rename, config set and setup keeping the file it replaces
 // as <file>.bak, and wakes a running watcher so it reads it.
 // planned: for setup, the user config's bytes its plan was made from, null for none.
-function write(c: Command | Command[], planned?: Buffer | null) {
+function write(c: Command | Command[], planned?: Buffer | null, quiet = false) {
   const one = Array.isArray(c) ? undefined : c;
   const scope = one?.name === 'config set' ? one.scope : 'user';
   // The repository here, as the loader finds it from origin: the local scope's section, and the local layer a project value is checked over.
@@ -96,9 +96,11 @@ function write(c: Command | Command[], planned?: Buffer | null) {
   const backup = (!one || one.name === 'config set') && old ? `${target}.bak` : undefined;
   if (backup && old) replaceFile(`${backup}.tmp`, backup, old.bytes, scope === 'project', old.mode);
   replaceFile(`${target}.tmp`, target, next, scope === 'project', old?.mode ?? (scope === 'project' ? undefined : 0o600));
-  console.log(`written: ${file}`);
-  if (backup) console.log(`backup: ${backup}`);
-  wake();
+  if (!quiet) {
+    console.log(`written: ${file}`);
+    if (backup) console.log(`backup: ${backup}`);
+  }
+  wake(quiet ? () => undefined : console.log);
 }
 
 // Writes data in full to temporary, which must not exist yet where exclusive, then renames it onto target, so target is never
@@ -1186,6 +1188,26 @@ function usageCommand(json: boolean) {
   console.log(table(['AGENT', 'ACCOUNT', '5-HOUR', 'RESET', '7-DAY', 'RESET', 'LINES', 'READ'], rows, 6, [], 120));
 }
 
+type AccountsDoc = { agents: { agent: string; provider: string; state: 'read' | 'unknown'; why?: string; accounts: { id: string; active: boolean; disabled: boolean; status: string; readAt: string | null; fiveHour: UsageWindow | null; sevenDay: UsageWindow | null; models: Record<string, { fiveHour: UsageWindow | null; sevenDay: UsageWindow | null }>; lines: { fiveHour: number; weekly: number; from: string } }[] }[] };
+// The plugin's watcher/accounts-report.mts: its JSON, or one row per account with its model windows below it, then each agent that
+// shows no account and why.
+function accountsCommand(json: boolean) {
+  const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'accounts-report.mts')]);
+  if (out.status !== 0) throw new Error(out.stderr || 'the accounts report failed');
+  if (json) {
+    process.stdout.write(out.stdout);
+    return;
+  }
+  const { agents } = JSON.parse(out.stdout) as AccountsDoc;
+  const time = (iso: string | null | undefined) => (iso ? `${iso.slice(0, 16).replace('T', ' ')}Z` : '-');
+  const use = (w: UsageWindow | null) => (w ? `${Math.round(w.pct)}%` : '-');
+  const accounts = agents.flatMap((h) => h.accounts.map((a) => ({ h, a })));
+  const rows = accounts.map(({ h, a }) => [h.agent, h.provider, a.id, a.active ? 'yes' : '', a.disabled ? 'off' : a.status, use(a.fiveHour), time(a.fiveHour?.resetsAt), use(a.sevenDay), time(a.sevenDay?.resetsAt), `${a.lines.fiveHour}/${a.lines.weekly}% ${a.lines.from}`, time(a.readAt)]);
+  const models = accounts.map(({ a }) => Object.entries(a.models).map(([m, w]) => `${m} ${use(w.fiveHour)}/${use(w.sevenDay)}`).join(', '));
+  if (rows.length) console.log(table(['AGENT', 'PROVIDER', 'ID', 'ACTIVE', 'STATUS', '5-HOUR', 'RESET', '7-DAY', 'RESET', 'LINES', 'READ'], rows, 2, models, 120));
+  for (const h of agents) if (!h.accounts.length) console.log(printable(`${h.agent} (${h.provider}): ${h.state === 'unknown' ? `not read: ${h.why}` : 'no accounts'}`));
+}
+
 async function main(c: Command) {
   switch (c.name) {
     case 'help': return console.log(`${USAGE}\n\n${agentLine()}`);
@@ -1233,6 +1255,7 @@ async function main(c: Command) {
     case 'update': allowMismatch(); return update();
     case 'doctor': allowMismatch(); if (await doctor(c.json)) process.exitCode = 1; return;
     case 'usage': return usageCommand(c.json);
+    case 'accounts': return accountsCommand(c.json);
     case 'clean': {
       const out = await watcherAsync<{ rows?: CleanRow[]; watcher?: string }>('clean', ...(c.dryRun ? ['--dry-run'] : []));
       if (c.json) return console.log(JSON.stringify(out, null, 2));
@@ -1284,6 +1307,33 @@ async function main(c: Command) {
       const out = run(process.execPath, [join(pluginFolder(), ...script), ...c.args], { stdio: 'inherit', windowsHide: true });
       if (out.stderr) console.error(out.stderr);
       process.exitCode = out.status;
+      return;
+    }
+    case 'triggers': {
+      const args = [c.sub, ...(c.nameArg === undefined ? [] : [c.nameArg]), ...(c.json ? ['--json'] : [])];
+      const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'triggers-cli.mts'), ...args], { stdio: 'inherit', windowsHide: true });
+      process.exitCode = out.status ?? 1;
+      return;
+    }
+    case 'triggers toggle': {
+      const script = join(pluginFolder(), 'watcher', 'triggers-cli.mts');
+      const check = run(process.execPath, [script, 'show', c.trigger, '--json']);
+      if (check.status !== 0) {
+        if (check.stderr) console.error(check.stderr.trimEnd());
+        process.exitCode = check.status ?? 1;
+        return;
+      }
+      write({ name: 'config set', scope: c.scope, key: ['flow', 'triggers', c.trigger, 'enabled'], value: c.enable }, undefined, c.json);
+      const after = run(process.execPath, [script, 'show', c.trigger, '--json']);
+      if (after.status !== 0) {
+        if (after.stderr) console.error(after.stderr.trimEnd());
+        process.exitCode = after.status ?? 1;
+        return;
+      }
+      const effective = Boolean((JSON.parse(after.stdout) as { enabled?: boolean }).enabled);
+      const payload = { name: c.trigger, scope: c.scope, enabled: c.enable, effective };
+      if (c.json) console.log(JSON.stringify(payload));
+      else console.log(`${c.trigger}: set enabled=${String(c.enable)} in ${c.scope} (effective: ${effective ? 'enabled' : 'disabled'})`);
       return;
     }
     case 'tasks': case 'choices': {

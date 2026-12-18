@@ -1032,10 +1032,44 @@ test('config: flow gates from the user layer and the local section, field by fie
 
 test('config: flow.defaultTemplate is builtin/default unless the user or local config names another shipped template; a project config cannot', () => {
   assert.deepEqual([resolveConfig(setup()).flow.defaultTemplate, resolveConfig(setup()).sources['flow.defaultTemplate']], ['builtin/default', 'default']);
-  const mine = resolveConfig(setup({ user: { flow: { defaultTemplate: 'builtin/default' }, repos: { 'owner/repo': { flow: { defaultTemplate: 'builtin/default' } } } }, origin: 'git@github.com:owner/repo.git' }));
-  assert.deepEqual([mine.flow.defaultTemplate, mine.sources['flow.defaultTemplate']], ['builtin/default', 'local']);
+  const mine = resolveConfig(setup({ user: { flow: { defaultTemplate: 'builtin/shape' }, repos: { 'owner/repo': { flow: { defaultTemplate: 'builtin/deliver' } } } }, origin: 'git@github.com:owner/repo.git' }));
+  assert.deepEqual([mine.flow.defaultTemplate, mine.sources['flow.defaultTemplate']], ['builtin/deliver', 'local']);
   assert.throws(() => resolveConfig(setup({ user: { flow: { defaultTemplate: 'mine' } } })), /flow\.defaultTemplate: must be a shipped flow template: builtin\/default/);
   assert.throws(() => resolveConfig(setup({ project: { flow: { defaultTemplate: 'mine' } } })), /cedarloom\.json: flow\.defaultTemplate: set it in the user or local config/);
+});
+
+test('config: flow.select takes the rules of every layer, the later layer\'s first, and refuses a malformed rule in any layer and a project rule\'s step', () => {
+  const at = setup({
+    user: { flow: { select: [{ '//': 'releases', when: { '//': 'only', risk: ['critical'] }, template: 'builtin/deliver' }] }, repos: { 'owner/repo': { flow: { select: [{ when: { labels: [' Docs ', 'docs'] }, template: 'docs', step: 'write' }] } } } },
+    project: { flow: { select: [{ when: { paths: ['src/**'] }, template: 'strict' }] } },
+    origin: 'git@github.com:owner/repo.git',
+  });
+  assert.deepEqual(resolveConfig(at).flow.select, [
+    { when: { paths: ['src/**'] }, template: 'strict', layer: 'project' },
+    { when: { labels: ['docs'] }, template: 'docs', step: 'write', layer: 'local' },
+    { when: { risk: ['critical'] }, template: 'builtin/deliver', layer: 'user' },
+  ]);
+  assert.deepEqual(resolveConfig(setup()).flow.select, []);
+  const refused = [
+    [{}, /flow\.select: must be a list/],
+    [[{ when: { risk: ['urgent'] }, template: 'mine' }], /flow\.select\[0\]\.when\.risk:/],
+    [[{ when: {}, template: 'Mine' }], /flow\.select\[0\]\.template:/],
+    [[{ when: {}, template: 'mine', step: 'Write' }], /flow\.select\[0\]\.step:/],
+    [[{ when: { paths: ['/src'] }, template: 'mine' }], /flow\.select\[0\]\.when\.paths:/],
+    [[{ when: { labels: [] }, template: 'mine' }], /flow\.select\[0\]\.when\.labels:/],
+    [[{ when: { repo: ['acme'] }, template: 'mine' }], /flow\.select\[0\]\.when\.repo:/],
+    [[{ template: 'mine' }], /flow\.select\[0\]\.when:/],
+  ];
+  for (const [select, error] of refused) {
+    assert.throws(() => resolveConfig(setup({ user: { flow: { select } } })), error, JSON.stringify(select));
+    assert.throws(() => resolveConfig(setup({ project: { flow: { select } } })), error, JSON.stringify(select));
+  }
+  // An unknown key refuses the user's file; in a project file it is a newer version's, set aside with its rule, which may narrow it.
+  const branch = [{ when: { branch: ['main'] }, template: 'mine' }, { priority: 1, when: {}, template: 'mine' }, { when: { '//': 'all' }, template: 'other' }];
+  assert.throws(() => resolveConfig(setup({ user: { flow: { select: branch } } })), /flow\.select\[0\]\.when\.branch: unknown key/);
+  assert.deepEqual(resolveConfig(setup({ project: { flow: { select: branch } } })).flow.select, [{ when: {}, template: 'other', layer: 'project' }]);
+  // A repository never picks the step a run starts at.
+  assert.throws(() => resolveConfig(setup({ project: { flow: { select: [{ when: {}, template: 'mine', step: 'write' }] } } })), /flow\.select\[0\]\.step: only the user's or local config/);
 });
 
 test('config: recheckShare tighten only: a project config may lower flow.recheckShare, never raise it', () => {
