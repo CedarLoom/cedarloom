@@ -93,7 +93,8 @@ const served = async (
 const DOCTOR = 'cedarloom doctor --json';
 const LIST = 'cedarloom watch list --json';
 // The clone of acme/app, a folder with a .git folder, and the watch list that names it, for a config route with ?clone.
-const APP_CLONE = realpathSync(mkdtempSync(join(tmpdir(), 'app-')));
+// native expands Windows 8.3 short names (RUNNER~1), as rootOf resolves the paths the server answers with.
+const APP_CLONE = realpathSync.native(mkdtempSync(join(tmpdir(), 'app-')));
 mkdirSync(join(APP_CLONE, '.git'));
 afterAll(() => rmSync(APP_CLONE, { recursive: true }));
 const IN_APP = {
@@ -568,7 +569,7 @@ describe('the watcher reads', () => {
   });
 
   it('answers the path of a watched clone only where it is the top of a working tree', async () => {
-    const base = realpathSync(mkdtempSync(join(tmpdir(), 'cedarloom-clones-')));
+    const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'cedarloom-clones-')));
     onTestFinished(() => rmSync(base, { recursive: true, force: true }));
     const docs = join(base, 'docs');
     mkdirSync(join(docs, '.git'), { recursive: true });
