@@ -7,8 +7,8 @@
 // file names unless that one is plain prose too. Exit 1 with the first such file otherwise, or when nothing changed. Compares with
 // --changed <base>, an ancestor of HEAD, else the one merge base with origin's default branch, fetched. Exit 2 on a usage error, a
 // base that is no ancestor or several merge bases, or a failed git call. A flow step maps exit 0 to approved, 1 to ok and 2 to fail.
-// The verdict holds as far as the checkout and the base passed do: a runner that must hold against the worker passes a base it read from
-// the provider. Without --changed, a branch behind origin's default branch, and any checkout with unmerged files, exit 1.
+// The verdict holds as far as the checkout and the base passed do: the watcher's flow runs pass the commit the run's worktree started
+// at, fetched from the watcher's own clone, after checking the checkout's objects give it the clone's tree. Without --changed, a branch behind origin's default branch, and any checkout with unmerged files, exit 1.
 // A routine change it passes skips the review (skills/workflow/SKILL.md, builtin/default).
 import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { extname, join, posix } from 'node:path';
