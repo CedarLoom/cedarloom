@@ -24,7 +24,7 @@ import { accountsMap, hookSettings, rowsOn, sandboxSessionWhy, type Grade } from
 import { openRoutes } from '../providers/model/run.mts';
 import { folder as colabFolder, SESSION as COLAB_SESSION } from '../providers/model/colab.mts';
 import { running as alive, startTime } from '../providers/session/plain.mts';
-import { areasOf, limitsOf, priorityOf, sessionOf, scopeRoom, startInOrder, type Scope } from './order.mts';
+import { areasOf, limitsOf, priorityOf, sessionOf, scopeRoom, sourceOf, startInOrder, type Scope } from './order.mts';
 import { inAreas } from './ready.mts';
 import { applied, capOf, keysOf, overrides, parse as parseCaps, type Cap, type Caps } from './caps.mts';
 import { capsOf, NAMES, onOf, stallOf, type Metric, type Metrics } from './metrics.mts';
@@ -480,11 +480,11 @@ export const queue = (poll: Poll, s: Omit<Queuing, 'priority' | 'tier' | 'age' |
   poll.starts.push({ tier: 0, age: '', ...s, priority: priorityOf(poll.cfg.watch, s.repo, poll.committed.get(s.repo.toLowerCase())), run: open === null ? run : (hold) => hold(open) });
 };
 // A row of order.json; source: where a start came from, a ready issue's from the owner's queue or the ready label.
-const row = ({ start: s, held }: { start: Queuing; held: string | null }) => ({ class: s.work, source: s.work !== 'ready' ? s.work : s.queued === undefined ? 'label' : 'queue', repo: s.repo, number: s.number ?? null, title: s.title, priority: s.priority, held });
+const row = ({ start: s, held }: { start: Queuing; held: string | null }) => ({ class: s.work, source: s.work !== 'ready' ? s.work : sourceOf(s), repo: s.repo, number: s.number ?? null, title: s.title, priority: s.priority, held });
 // Starts what the poll queued in the one start order (order.mts) across all repositories: each start checks its room as it comes, so
 // one earlier in the order takes a free slot first, and a held one logs once per reason the start before it in the order, which it waits
 // behind. After a rate limit, or while the GitHub budget is kept, the rest wait for the next poll, as a start reads GitHub; a ready issue's read is due again then. Writes
-// the order with each start's hold to order.json.
+// the order with each start's hold to order.json. The ready source that did not start the last ready worker (lastReady) goes first.
 export function startAll(poll: Poll) {
   let before: string | undefined;
   const ran = startInOrder(poll.starts, (s) => {
@@ -498,9 +498,10 @@ export function startAll(poll: Poll) {
     // An issue's first hold in this watcher run starts its queued phase (tasks.mts takes the first); its claim clears seen.
     if (held && s.work === 'ready' && s.number !== undefined && !poll.seen.has(s.at)) record({ event: 'queued', at: new Date().toISOString(), repo: s.repo, issue: s.number, pr: null }, s.at);
     if (held) poll.seen.set(s.at, held);
+    else if (!failed && s.work === 'ready') poll.lastReady = sourceOf(s);
     before = s.at;
     return held ?? failed;
-  });
+  }, poll.lastReady === 'queue' ? 'label' : 'queue');
   try { writeJson(ORDER, ran.map(row)); } catch (e) { note(poll, 'order', `not written: ${message(e)}`, 'error'); }
 }
 // Each repository's use, by its name in lower case: its workers (the cap's slots), and of them those starting, without a pull request
