@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { onPath } from '../src/plugin.mts';
-import { invocation, SUPERVISOR } from '../src/process.mts';
+import { invocation, run, SUPERVISOR } from '../src/process.mts';
 
 const folder = (t, prefix) => {
   const path = mkdtempSync(join(tmpdir(), prefix));
@@ -58,4 +58,26 @@ test('windows programs: the supervisor hands cmd.exe its command line, passes on
   const running = () => { try { process.kill(program, 0); return true; } catch { return false; } };
   for (let tries = 0; running() && tries < 50; tries += 1) await new Promise((done) => setTimeout(done, 20));
   assert.equal(running(), false);
+});
+
+// On a Windows machine, as CI's windows job runs this file.
+const windows = { skip: process.platform !== 'win32' };
+
+test('windows programs: on Windows, cedarloom update finds npm.cmd on PATH and runs it', windows, () => {
+  const npm = onPath('npm');
+  assert.match(npm ?? '', /\\npm\.cmd$/i);
+  const out = run(npm, ['--version'], { timeout: 60_000 });
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout.trim(), /^\d+\.\d+\.\d+/);
+});
+
+test('windows programs: on Windows, a .cmd program past its time limit ends with the program it started', windows, async (t) => {
+  const bin = folder(t, 'cl-cmd-limit-');
+  const marker = join(bin, 'finished');
+  // The .cmd starts Node.js, which writes the marker after 4 s unless the tree ends at the 1 s limit.
+  writeFileSync(join(bin, 'slow.cmd'), `@"${process.execPath}" -e "setTimeout(() => require('fs').writeFileSync(process.argv[1], ''), 4000)" "${marker}"\r\n`);
+  const out = run(join(bin, 'slow.cmd'), [], { timeout: 1000 });
+  assert.equal(out.status, 124, out.stderr);
+  await new Promise((done) => setTimeout(done, 6000));
+  assert.equal(existsSync(marker), false);
 });
