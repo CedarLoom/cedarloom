@@ -255,10 +255,8 @@ export const MESSAGE_IDS = [
   'ui.flows.canvas.controls',
   'ui.flows.canvas.edge',
   'ui.flows.canvas.fit',
-  'ui.flows.canvas.handle',
   'ui.flows.canvas.lane-group',
   'ui.flows.canvas.minimap',
-  'ui.flows.canvas.outcome-handle',
   'ui.flows.canvas.pick-outcome',
   'ui.flows.canvas.reset-layout',
   'ui.flows.canvas.side-outcome',
@@ -927,10 +925,8 @@ export interface MessagePlaceholders {
   'ui.flows.canvas.controls': never;
   'ui.flows.canvas.edge': 'from' | 'outcome' | 'to';
   'ui.flows.canvas.fit': never;
-  'ui.flows.canvas.handle': never;
   'ui.flows.canvas.lane-group': 'id';
   'ui.flows.canvas.minimap': never;
-  'ui.flows.canvas.outcome-handle': 'outcome';
   'ui.flows.canvas.pick-outcome': 'from' | 'to';
   'ui.flows.canvas.reset-layout': never;
   'ui.flows.canvas.side-outcome': 'outcome' | 'target';

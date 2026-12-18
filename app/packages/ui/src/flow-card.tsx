@@ -57,13 +57,7 @@ const Outcome = ({ row, editable }: { row: OutcomeRow; editable: boolean }): Rea
     <span>
       {row.side ? text('ui.flows.canvas.side-outcome', { outcome: row.outcome, target: row.target }) : row.outcome}
     </span>
-    <Handle
-      type="source"
-      position={Position.Right}
-      id={row.outcome}
-      isConnectable={editable}
-      aria-label={text('ui.flows.canvas.outcome-handle', { outcome: row.outcome })}
-    />
+    <Handle type="source" position={Position.Right} id={row.outcome} isConnectable={editable} />
   </li>
 );
 
@@ -96,12 +90,7 @@ const Outcomes = ({
       {canAdd && (
         <li className="flows-card-outcome flows-card-add">
           <span>{text('ui.flows.canvas.add-outcome')}</span>
-          <Handle
-            type="source"
-            position={Position.Right}
-            id={ADD_HANDLE}
-            aria-label={text('ui.flows.canvas.add-outcome')}
-          />
+          <Handle type="source" position={Position.Right} id={ADD_HANDLE} />
         </li>
       )}
     </ul>

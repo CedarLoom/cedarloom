@@ -5062,8 +5062,11 @@ test('flows canvas: a built-in flow opens fitted, groups its side outcomes and d
   await accessible(page);
 });
 
-// Drags with the mouse from the center of `from` to the center of `to`, in steps, as React Flow's handlers expect.
+// Drags with the mouse from the center of `from` to the center of `to`, in steps, as React Flow's handlers expect,
+// once the canvas has left React Flow's initial viewport for the opening view.
 const dragBetween = async (page: Page, from: Locator, to: Locator): Promise<void> => {
+  await expect(page.locator('.react-flow__viewport')).not.toHaveAttribute('style', /translate\(0px, 0px\) scale\(1\)/);
+  await from.hover();
   const a = await from.boundingBox();
   const b = await to.boundingBox();
   if (a === null || b === null) throw new Error('a drag end is not visible');
@@ -5092,10 +5095,11 @@ test('flows canvas: an editable flow connects a new outcome by drag, removes it 
   await page.keyboard.press('Delete');
   await expect.poll(() => outcomeHandles(build)).toEqual(['ok', 'fail', '+']);
   const gate = flowCard(page, 'gate');
-  const placed = await gate.getAttribute('style');
+  const placeOf = (): Promise<string> => gate.evaluate((node: HTMLElement) => node.style.transform);
+  const placed = await placeOf();
   await dragBetween(page, gate.locator('.flows-card-title'), page.getByRole('button', { name: 'Reset layout' }));
-  await expect(gate).not.toHaveAttribute('style', placed ?? '');
+  await expect.poll(placeOf).not.toBe(placed);
   await page.getByRole('button', { name: 'Reset layout' }).click();
-  await expect(gate).toHaveAttribute('style', placed ?? '');
+  await expect.poll(placeOf).toBe(placed);
   await accessible(page);
 });

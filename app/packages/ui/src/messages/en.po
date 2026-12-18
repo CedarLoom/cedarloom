@@ -2448,10 +2448,6 @@ msgid "ui.flows.canvas.minimap"
 msgstr "Minimap of the flow"
 
 #. js-lingui-explicit-id
-msgid "ui.flows.canvas.handle"
-msgstr "Outcome handle"
-
-#. js-lingui-explicit-id
 msgid "ui.flows.canvas.edge"
 msgstr "Transition {outcome} from {from} to {to}"
 
@@ -2482,10 +2478,6 @@ msgstr "Outcome from {from} to {to}"
 #. js-lingui-explicit-id
 msgid "ui.flows.canvas.side-outcome"
 msgstr "{outcome} → {target}"
-
-#. js-lingui-explicit-id
-msgid "ui.flows.canvas.outcome-handle"
-msgstr "Drag to connect outcome {outcome}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.canvas.add-outcome"

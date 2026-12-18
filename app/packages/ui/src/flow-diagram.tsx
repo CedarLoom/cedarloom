@@ -69,7 +69,6 @@ const ariaLabels = () => ({
     text('ui.flows.canvas.a11y-moved', { x: Math.round(x), y: Math.round(y) }),
   'edge.a11yDescription.default': text('ui.flows.canvas.a11y-edge'),
   'minimap.ariaLabel': text('ui.flows.canvas.minimap'),
-  'handle.ariaLabel': text('ui.flows.canvas.handle'),
 });
 
 const toNodes = (p: DiagramProps, placed: ReturnType<typeof layoutFlow>['steps'], active: ReadonlySet<string>) =>
