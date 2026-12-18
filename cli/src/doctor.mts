@@ -906,7 +906,10 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
         if (!set) continue;
         const show = (r: Resolved, l: Doc | Doc[]) => (role === 'review' ? reviewers(r, [l].flat()) : pair(r, l as Doc));
         const layer = set['layer'];
-        const target: SetTarget | undefined = layer === 'user' || layer === 'local' || layer === 'project' ? { scope: layer, key: `models.${role}.${risk}`, value: null } : undefined;
+        // The loader refuses an empty per-level map, so the last level of its layer's map resets the whole role.
+        const levels = Object.values(actual.models.levels[role]).filter((l) => [l].flat().some((r) => r['byRisk'] === true && r['layer'] === layer)).length;
+        const key = levels > 1 ? `models.${role}.${risk}` : `models.${role}`;
+        const target: SetTarget | undefined = layer === 'user' || layer === 'local' || layer === 'project' ? { scope: layer, key, value: null } : undefined;
         rows.push(compared(agent, `models.${role}.${risk}`, show(suggested, suggested.models.levels[role][risk]!), show(actual, level), modelFix(`${role}.${risk}`, set, target), target));
       }
     }

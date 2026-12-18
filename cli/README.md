@@ -312,7 +312,7 @@ The config for the current folder, as the loader resolves it: the files it read,
 Compares each agent's CedarLoom setup (Claude Code, Codex, Antigravity, OpenCode) with CedarLoom's suggestions and prints one JSON document, `{"rows": [...]}`.
 
 - Each row has the `agent` (`claude-code`, `codex`, `antigravity`, `opencode`), the `key`, the `suggested` and the `actual` value, the `state` (`match`, `differs`, or `missing` where a value is not set or not read) and, unless it matches, the `fix`: a command, or the setting to change.
-- A level a per-level map sets has its own row, `models.<role>.<risk>` (as `models.build.routine`), beside the suggested config's level.
+- A level a per-level map sets has its own row, `models.<role>.<risk>` (as `models.build.routine`), beside the suggested config's level; its `set` resets that level, or the whole role's map where that level is the only one its layer sets.
 - Each differing CedarLoom-owned row (`features.*`, `models.build`, `models.light`, `models.review`, `models.<role>.<risk>`) also carries `set`: `{"scope": "user" | "local" | "project", "key": "<dotted key>", "value": <JSON value>}` matching its `cedarloom config set` command; matching rows, `verifier`, and vendor rows omit `set`.
 - An agent without the plugin is one row, `installed`, `missing`, with the install command.
 - OpenCode counts as installed where `opencode` is on the PATH and the `plugins` list of `$XDG_CONFIG_HOME/opencode/opencode.json` (`~/.config` when the variable is unset or not absolute) names the plugin folder; `enabled` is false where a later entry of that list, such as `-cedarloom`, turns it off; OpenCode has no `models.*` or `verifier` rows.
