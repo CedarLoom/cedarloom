@@ -8,10 +8,17 @@
       "properties": {
         "version": {
           "type": "string"
+        },
+        "skills": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [
-        "version"
+        "version",
+        "skills"
       ]
     },
     {

@@ -40,6 +40,7 @@ const bytesOf =
 const served = async (
   answers: Record<string, string | string[] | Promise<string> | Executed | null>,
   files: Record<string, string> = {},
+  restart: Machine['restart'] = async () => null,
 ) => {
   const read = async (path: string) => {
     const text = files[path];
@@ -67,7 +68,7 @@ const served = async (
   };
   const machine = { exec, execIn, execBytes: bytesOf(exec), ...FILES, read, config, now: () => time, version: '0.9.0' };
   const logged: string[] = [];
-  const { app, headers } = await withSession(machine, (text) => void logged.push(text));
+  const { app, headers } = await withSession({ ...machine, restart }, (text) => void logged.push(text));
   const send = async (method: 'GET' | 'POST', url: string, payload?: object) => {
     const reply = await app.inject({ method, url, headers, ...(payload === undefined ? {} : { payload }) });
     return [reply.statusCode, reply.json()];
@@ -312,8 +313,52 @@ describe('CLI compatibility routes', () => {
       { code: 'session.csrf', params: {} },
     ]);
     expect(ran).not.toContain('cedarloom update');
-    expect(await send('POST', '/api/cli/update')).toEqual([200, { output: 'updated cedarloom\n' }]);
+    expect(await send('POST', '/api/cli/update')).toEqual([200, { output: 'updated cedarloom\n', restart: null }]);
     expect(ran).toContain('cedarloom update');
+  });
+});
+
+const RESTARTING = {
+  kind: 'restarting',
+  version: '1.0.0',
+  step: 'npx @cedarloom/app@1.0.0',
+  token: 't',
+  proof: 'p',
+} as const;
+
+describe('CLI update and the app restart', () => {
+  it('an update that leaves the command at another version answers the restart, then hands over once the answer is sent', async () => {
+    const asked: string[] = [];
+    let handedOver = false;
+    const { send } = await served(
+      { 'cedarloom capabilities --json': '{"version": "cedarloom 1.0.0"}', 'cedarloom update': 'updated\n' },
+      {},
+      async (version) => {
+        asked.push(version);
+        return {
+          answer: RESTARTING,
+          handOver: () => {
+            handedOver = true;
+          },
+        };
+      },
+    );
+    expect(await send('POST', '/api/cli/update')).toEqual([200, { output: 'updated\n', restart: RESTARTING }]);
+    expect([asked, handedOver]).toEqual([['1.0.0'], true]);
+  });
+
+  it('an update that leaves the command at the app version restarts nothing', async () => {
+    const asked: string[] = [];
+    const { send } = await served(
+      { 'cedarloom capabilities --json': '{"version": "0.9.0"}', 'cedarloom update': 'updated\n' },
+      {},
+      async (version) => {
+        asked.push(version);
+        return null;
+      },
+    );
+    expect(await send('POST', '/api/cli/update')).toEqual([200, { output: 'updated\n', restart: null }]);
+    expect(asked).toEqual([]);
   });
 
   it('clears remembered failed reads after a successful CLI update so the next read runs at once', async () => {
@@ -770,6 +815,61 @@ describe('the gate route', () => {
       decisions.map(() => [400, { code: 'api.bad-fields', params: { issues: ['decision'] } }]),
     );
     expect(ran).toEqual([APPROVE, REJECT]);
+  });
+});
+
+// The four reads of the inventory route.
+const INVENTORY_READS = {
+  'cedarloom capabilities --json': JSON.stringify({ version: '0.9.0', skills: ['workflow', 'kaizen'] }),
+  'cedarloom config compare': JSON.stringify({
+    rows: [
+      { agent: 'antigravity', key: 'hooks', suggested: true, actual: true, state: 'match' },
+      { agent: 'claude-code', key: 'enabled', suggested: true, actual: false, state: 'differs', fix: 'enable it' },
+      { agent: 'claude-code', key: 'hooks', suggested: true, actual: true, state: 'match' },
+      { agent: 'codex', key: 'enabled', suggested: true, actual: true, state: 'match' },
+      { agent: 'codex', key: 'hooks', suggested: true, actual: null, state: 'missing', fix: 'trust not read' },
+      { agent: 'codex', key: 'mode', suggested: 'here', actual: 'away', state: 'differs' },
+    ],
+  }),
+  'cedarloom config show --json': JSON.stringify({
+    instructions: [
+      { name: 'working rules', file: '/plugin/instructions/global.md' },
+      { name: 'organization', file: '/org/rules.md', error: 'ENOENT' },
+    ],
+  }),
+  'cedarloom ext list --json': JSON.stringify([
+    { id: 'ponytail', version: '0.2.0', approved: true, views: [], actions: [], settings: [] },
+    { id: 'cswap', version: '0.1.0', approved: false, views: [], actions: [], settings: [] },
+  ]),
+};
+
+describe('the inventory route', () => {
+  it('answers the active skills, each agent hooks with its enabled row, the rule layers with their errors and the approved extensions', async () => {
+    const { send } = await served(INVENTORY_READS);
+    expect(await send('GET', '/api/inventory')).toEqual([
+      200,
+      {
+        skills: ['workflow', 'kaizen'],
+        hooks: [
+          { agent: 'antigravity', state: 'on', fix: null },
+          { agent: 'claude-code', state: 'off', fix: 'enable it' },
+          { agent: 'codex', state: 'unknown', fix: 'trust not read' },
+        ],
+        rules: [
+          { name: 'working rules', file: '/plugin/instructions/global.md', error: null },
+          { name: 'organization', file: '/org/rules.md', error: 'ENOENT' },
+        ],
+        extensions: [{ id: 'ponytail', version: '0.2.0' }],
+      },
+    ]);
+  });
+
+  it('answers the refusal of a read that fails', async () => {
+    const { send } = await served({ ...INVENTORY_READS, 'cedarloom config compare': '' });
+    expect(await send('GET', '/api/inventory')).toEqual([
+      502,
+      { code: 'command.failed', params: { command: 'cedarloom config compare', exitCode: 1, message: null } },
+    ]);
   });
 });
 
