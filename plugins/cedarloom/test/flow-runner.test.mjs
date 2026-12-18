@@ -694,6 +694,43 @@ test('flow runner merged gate: the gate opens the run\'s pull request and waits 
   };
   assert.equal((await run('MERGED')).outcome, 'merged');
   assert.equal((await run('CLOSED')).outcome, 'stopped');
+  // A merge of main into the run's head on its pull request, as the poll pushes one before it merges, becomes the run's; a merge whose
+  // tree is not the one git merges them to, or a merge at a head the run did not push, fails the run.
+  const merging = async (extra) => {
+    const s = start('merged');
+    const origin = join(root, `origin-${n}`);
+    gh({ origin, branch: s.branch, checks: [] });
+    const runId = startFlowRun(s), tree = flowWorktree(runId);
+    git(tree, 'commit', '-q', '--allow-empty', '-m', 'Change a');
+    const head = git(tree, 'rev-parse', 'HEAD');
+    assert.equal((await advanceFlowRun(runId)).pr, 7);
+    git(origin, 'commit', '-q', '--allow-empty', '-m', 'Main moves');
+    git(tree, 'fetch', '-q', 'origin', 'main');
+    const base = git(tree, 'rev-parse', 'FETCH_HEAD');
+    let merged = git(tree, 'merge-tree', '--write-tree', head, base);
+    if (extra) {
+      writeFileSync(join(tree, 'extra.txt'), 'x\n');
+      git(tree, 'add', 'extra.txt');
+      merged = git(tree, 'write-tree');
+      git(tree, 'reset', '-q', '--hard', head);
+    }
+    const merge = git(tree, 'commit-tree', '-p', head, '-p', base, '-m', 'Merge main', merged);
+    git(tree, 'push', '-q', 'origin', `${merge}:refs/heads/${s.branch}`);
+    return { runId, tree, head, merge, origin, branch: s.branch, state: await advanceFlowRun(runId) };
+  };
+  const pushes = (runId) => readJournal(runId).events.filter((e) => e.event === 'pr.pushed').map((e) => e.headSha);
+  const based = await merging(false);
+  assert.deepEqual([based.state.status, pushes(based.runId), git(based.tree, 'rev-parse', 'HEAD')], ['open', [based.head, based.merge], based.merge]);
+  git(based.tree, 'commit', '-q', '--allow-empty', '-m', 'Someone else');
+  git(based.tree, 'push', '-q', 'origin', `HEAD:refs/heads/${based.branch}`);
+  git(based.tree, 'checkout', '-q', '--detach', based.merge);
+  gh({ origin: based.origin, branch: based.branch, checks: [], state: 'MERGED' });
+  const foreign = await advanceFlowRun(based.runId);
+  assert.equal(foreign.outcome, 'failed');
+  assert.match(foreign.reason, /merged at [0-9a-f]+, which the run did not push/);
+  const forged = await merging(true);
+  assert.equal(forged.state.outcome, 'failed');
+  assert.match(forged.state.reason, /is no merge of main/);
 });
 
 test('flow runner checks gate follow-up: the head the watcher\'s follow-up on the run\'s pull request left becomes the run\'s, also where it merged a main commit that skips CI, and the gate waits on its checks; a push by anyone else fails the run', async () => {

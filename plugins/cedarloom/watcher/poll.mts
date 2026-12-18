@@ -260,6 +260,11 @@ function ownSince(git: ReturnType<typeof hookFreeGit>, repo: string, branch: str
 }
 // The run journals, read once per poll.
 const runsRead = new WeakMap<Poll, RunState[]>();
+// The runs of the journal as this poll first read them.
+const runsOf = (poll: Poll): RunState[] => {
+  if (!runsRead.has(poll)) runsRead.set(poll, listRuns().runs);
+  return runsRead.get(poll) ?? [];
+};
 // The review gate of pr at risk (decide's review), null where risk is routine or its gates review nothing: the standing of its head by
 // the verdicts the runs of its pull request recorded (a run without one: of its branch) under the gates of risk or a higher class
 // (core/verdict.mts), judged in the clone against the tip of its base. A head that moved since the list was read throws, and the pull
@@ -268,9 +273,8 @@ const runsRead = new WeakMap<Poll, RunState[]>();
 function reviewGate(repo: string, clone: () => string, pr: Pr, cfg: Config, poll: Poll, risk: Risk): { standing: Standing; fixRounds: number } | null {
   const gate = cfg.flow.gates[risk];
   if (!reviewAfterOf(risk, cfg)) return null;
-  if (!runsRead.has(poll)) runsRead.set(poll, listRuns().runs);
   const rules = new Set(RISKS.slice(RISKS.indexOf(risk)).map((r) => ruleHashOf(r, cfg.flow.gates[r])));
-  const verdicts = (runsRead.get(poll) ?? []).filter((r) => r.repo?.toLowerCase() === repo.toLowerCase() && (r.pr === null ? r.branch === pr.headRefName : r.pr === pr.number)).flatMap((r) => r.verdicts).filter((v) => rules.has(v.ruleHash));
+  const verdicts = runsOf(poll).filter((r) => r.repo?.toLowerCase() === repo.toLowerCase() && (r.pr === null ? r.branch === pr.headRefName : r.pr === pr.number)).flatMap((r) => r.verdicts).filter((v) => rules.has(v.ruleHash));
   if (!verdicts.length) return { standing: { valid: false, failed: false, recheck: null }, fixRounds: gate.fixRounds };
   if (!BRANCH.test(pr.baseRefName) || !BRANCH.test(pr.headRefName)) throw new Error('a branch has no plain name');
   const git = hookFreeGit(clone());
@@ -751,10 +755,11 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       // Its risk class, read once it is needed (prRisk).
       let risk: Risk | undefined;
       const riskOf = () => (risk ??= prRisk(repo, pr, poll.jobs));
-      // The run that holds the pull request's owner gate (GateHolder): its open flow run, else the gate run of its build job.
-      const holder = (): GateHolder | null => {
-        const run = openFlowRuns().find((r) => r.repo?.toLowerCase() === repo.toLowerCase() && r.pr === pr.number);
-        if (run) return { runId: run.runId, since: run.startedAt ?? '' };
+      // The run that holds the pull request's owner gate (GateHolder): its open flow run as this poll read it, else the gate run of its
+      // build job. waits: the run waits at a gate of its own step, the owner's decision there.
+      const holder = (): (GateHolder & { waits?: boolean }) | null => {
+        const run = openFlowRuns(runsOf(poll)).find((r) => r.repo?.toLowerCase() === repo.toLowerCase() && r.pr === pr.number);
+        if (run) return { runId: run.runId, since: run.startedAt ?? '', waits: Object.values(run.gates).some((g) => g.status === 'open' && g.step !== undefined) };
         const built = poll.jobs.findLast(buildOf(repo, pr));
         return built ? { runId: gateRun(built.job), since: built.started, job: built } : null;
       };
@@ -1043,9 +1048,9 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             if (!lastPost(all, poll.self ?? '', `${GRADE_HIGH} ${pr.headRefOid}:`)) comment(repo, pr.number, gradeComment(pr.headRefOid, graded, names.needsHuman));
             fence();
             line = `not merged, labelled ${names.needsHuman}: ${why}`;
-            // The owner gate of the head, in the run that holds it, where one does.
+            // The owner gate of the head, in the run that holds it, where one does and waits at no gate of its own: one decision at a time.
             const held = holder();
-            if (held) ownerGate(held, repo, pr.number, pr.headRefOid, why, poll.jobs);
+            if (held && !held.waits) ownerGate(held, repo, pr.number, pr.headRefOid, why, poll.jobs);
             ownerTakes(pr, line, 'owner merge');
           } else if (graded?.grade === 'medium' && !inHours(cfg.mergeHours, new Date())) {
             line = `wait: ${why}, merges within mergeHours ${cfg.mergeHours}`;

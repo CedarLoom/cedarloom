@@ -589,19 +589,27 @@ function pushPullRequest(runId: string, state: RunState) {
 // (headChecks, checkStates) and waits until each check its base branch requires reported and every check ended: approved where each
 // passed, rejected where one did not; a head that lacks a required check, or reports none, 10 minutes after its push fails the step. A
 // review gate waits for an approval or change request of that head, given after its push by a reviewer with write access: the newest
-// decides. A merged gate waits on the pull request, which the poll merges by its own gates (poll.mts): approved once it merged, rejected
-// once it closed unmerged, at whatever head.
+// decides. A merged gate waits on the pull request, which the poll merges by its own gates (poll.mts): approved once it merged at the
+// run's last push or a head a follow-up of it left, rejected once it closed unmerged; merged at any other head, the step fails. A head
+// the pull request holds in place of the run's last push is adopted (adoptHead) where a follow-up of the watcher left it or it merges
+// the base branch into that push, as the poll's own merge of the base does (mergeBase).
 function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowStep, { kind: 'gate' }>): { outcome: TransitionOutcome } | typeof STEP_PENDING {
   const repo = state.repo ?? '', { baseBranch } = runStart(state), push = lastPush(runId)!, provider = repositoryOf(repo);
   const pr = read(`pull request #${push.pr}`, () => provider.pullRequest(repo, push.pr));
   const login = read('the login', () => provider.login());
-  if (step.gateKind === 'merged' && pr.state !== 'OPEN') return { outcome: pr.state === 'MERGED' ? 'approved' : 'rejected' };
+  const ours = pr.author?.login === login && pr.headRefName === state.branch && !pr.isCrossRepository && pr.baseRefName === baseBranch;
+  const followed = pr.headRefOid === push.headSha ? [] : followUpOf(state, push);
+  if (step.gateKind === 'merged' && pr.state === 'CLOSED') return { outcome: 'rejected' };
+  if (step.gateKind === 'merged' && pr.state === 'MERGED') {
+    if (!ours || (pr.headRefOid !== push.headSha && (followed === 'running' || !followed.includes(pr.headRefOid)))) throw new Error(`pull request #${push.pr} merged at ${pr.headRefOid}, which the run did not push`);
+    return { outcome: 'approved' };
+  }
   if (pr.state === 'OPEN' && pr.headRefOid !== push.headSha) {
-    const followed = followUpOf(state, push);
     if (followed === 'running') return STEP_PENDING;
     if (followed.includes(pr.headRefOid)) return adoptHead(runId, state, push, pr.headRefOid);
+    if (ours) return adoptHead(runId, state, push, pr.headRefOid, true);
   }
-  if (pr.state !== 'OPEN' || pr.author?.login !== login || pr.headRefName !== state.branch || pr.isCrossRepository || pr.headRefOid !== push.headSha || pr.baseRefName !== baseBranch) throw new Error(`pull request #${push.pr} is no longer the run's: open, by ${login}, from ${state.branch} at ${push.headSha} into ${baseBranch}`);
+  if (pr.state !== 'OPEN' || !ours || pr.headRefOid !== push.headSha) throw new Error(`pull request #${push.pr} is no longer the run's: open, by ${login}, from ${state.branch} at ${push.headSha} into ${baseBranch}`);
   if (step.gateKind === 'checks') {
     const checks = read(`the checks of ${push.headSha}`, () => checkStates(headChecks(repo, push.headSha, provider.commitChecks(repo, push.headSha))));
     const missing = read(`the rules of ${baseBranch}`, () => provider.pullRequestRules(repo, baseBranch ?? '').checks).filter((name) => !checks.some((c) => c.name === name));
@@ -630,11 +638,13 @@ function followUpOf(state: RunState, push: Pushed): 'running' | string[] {
   return found.some((j) => !j.handled) ? 'running' : found.flatMap((j) => j.left ?? []);
 }
 
-// Takes head, which the run's pull request holds as a follow-up of the watcher on the run's last push left it, as the run's: fetched into
-// the worktree with the base branch's tip, it must descend from that push, and its commits and new trees read as their IDs name them, none
-// but the base branch's own keeping CI from running (verifyHead); the worktree moves to it, recorded as pr.pushed, and the gate waits on
-// its checks. Else the step fails as for a push by anyone else.
-function adoptHead(runId: string, state: RunState, push: Pushed, head: string): typeof STEP_PENDING {
+// Takes head, which the run's pull request holds as a follow-up of the watcher on the run's last push left it, or, with merge, as a merge
+// of the base branch into that push (by the poll, or a person's update of the branch), as the run's: fetched into the worktree with the base
+// branch's tip, it must descend from that push, a merge must have that push and a commit of the base branch as its parents and give the
+// tree git merges them to, and its commits and new trees read as their IDs name them, none but the base branch's own keeping CI from
+// running (verifyHead); the worktree moves to it, recorded as pr.pushed, and the gate waits on its checks. Else the step fails as for a
+// push by anyone else.
+function adoptHead(runId: string, state: RunState, push: Pushed, head: string, merge = false): typeof STEP_PENDING {
   const branch = state.branch ?? '', { baseBranch } = runStart(state), tree = flowWorktree(runId);
   if (baseBranch === null) throw new Error('the run recorded no base branch');
   const git = hookFreeGit(tree, undefined, undefined, runSandbox(state) !== 'none' ? { GIT_ALLOW_PROTOCOL: 'https' } : {});
@@ -642,11 +652,23 @@ function adoptHead(runId: string, state: RunState, push: Pushed, head: string): 
   try { git('fetch', '--quiet', '--no-tags', 'origin', `+refs/heads/${branch}:${ref(branch)}`, `+refs/heads/${baseBranch}:${ref(baseBranch)}`); } catch (e) { throw new Unread(`branches ${branch} and ${baseBranch} not fetched: ${message(e)}`); }
   const fetched = git('rev-parse', '--verify', `${ref(branch)}^{commit}`).trim(), tip = git('rev-parse', '--verify', `${ref(baseBranch)}^{commit}`).trim();
   if (fetched !== head) throw new Unread(`branch ${branch} moved on to ${fetched} while it was read`);
-  try { git('merge-base', '--is-ancestor', push.headSha, head); } catch { throw new Error(`the follow-up's head ${head} does not descend from the run's ${push.headSha}`); }
+  try { git('merge-base', '--is-ancestor', push.headSha, head); } catch { throw new Error(`the ${merge ? 'pull request' : "follow-up"}'s head ${head} does not descend from the run's ${push.headSha}`); }
   verifyHead(git, push.headSha, head, { merged: tip });
+  if (merge && !mergesBase(git, push.headSha, head, tip)) throw new Error(`pull request #${push.pr} is no longer the run's: its head ${head} is no merge of ${baseBranch} into the run's ${push.headSha}`);
   git('checkout', '--quiet', '--detach', head);
   appendEvent(runId, { event: 'pr.pushed', pr: push.pr, headSha: head });
   return STEP_PENDING;
+}
+
+// Whether head merges a commit of the base branch (an ancestor of its tip) into pushed, its first parent, to the tree git merges them to;
+// a merge that conflicts is none.
+function mergesBase(git: (...args: string[]) => string, pushed: string, head: string, tip: string): boolean {
+  const [, first, base, ...more] = git('rev-list', '--parents', '-n', '1', head).trim().split(' ');
+  if (first !== pushed || base === undefined || more.length) return false;
+  try {
+    git('merge-base', '--is-ancestor', base, tip);
+    return git('merge-tree', '--write-tree', '--no-messages', pushed, base).split('\n')[0] === git('rev-parse', '--verify', `${head}^{tree}`).trim();
+  } catch { return false; }
 }
 
 // A builtin or user template, the templates a flow run follows (planOf); one it cannot load throws FlowValidationError.
@@ -840,8 +862,8 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
 // Ends an open flow run as stopped, at the owner's cancel; a poll that advances it meanwhile fails to record its step and logs it.
 export const stopFlowRun = (runId: string, hooks: FlowHooks = {}) => endFlowRun(runId, 'stopped', 'cancelled by the owner', hooks);
 
-// The open flow runs, newest first.
-export const openFlowRuns = (): RunState[] => listRuns({ only: isFlowRun }).runs.filter((r) => r.status === 'open').sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? ''));
+// The open flow runs, newest first, of runs (default: every run in the journal).
+export const openFlowRuns = (runs: RunState[] = listRuns({ only: isFlowRun }).runs): RunState[] => runs.filter((r) => isFlowRun(r.runId) && r.status === 'open').sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? ''));
 
 // Advances every open flow run, one after another; a run that fails to advance is logged by say and tried again on the next poll.
 export async function advanceFlowRuns(hooks: FlowHooks, say: (line: string) => void): Promise<void> {

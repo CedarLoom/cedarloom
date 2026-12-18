@@ -34,23 +34,30 @@ const keyOf = ({ repo, pr, head }: OpenGate): string => `${repo}#${String(pr)} $
 
 const at = (time: string): number => Date.parse(time);
 
-// The newest owner gate of each pull request while it is open, the oldest first: a gate on an older head, or of an
-// older build of the pull request, stays open in the journal, but cedarloom resolves only the gate of its head.
+// The newest open owner gate of each pull request on the head of its newest owner gate, the oldest first: a gate on an
+// older head, or of an older build of the pull request, stays open in the journal, but cedarloom resolves only gates of
+// its head, and a run that ended takes no decision.
 const openGates = (runs: readonly Run[]): OpenGate[] => {
+  const all = runs.flatMap(({ repo, pr, risk, template, status, gates }) =>
+    repo === null || pr === null || (status !== undefined && status !== 'open')
+      ? []
+      : Object.values(gates)
+          .filter(({ kind }) => kind === 'owner')
+          .map(({ status: state, headSha, openedAt }) => ({ repo, pr, risk, template, head: headSha, openedAt, open: state === 'open' })),
+  );
+  const taskOf = ({ repo, pr }: OpenGate): string => `${repo.toLowerCase()}#${String(pr)}`;
   const newest = new Map<string, OpenGate & { open: boolean }>();
-  for (const { repo, pr, risk, template, gates } of runs) {
-    if (repo === null || pr === null) continue;
-    const task = `${repo.toLowerCase()}#${String(pr)}`;
-    for (const { kind, status, headSha, openedAt } of Object.values(gates)) {
-      const seen = newest.get(task);
-      if (kind === 'owner' && (seen === undefined || at(openedAt) > at(seen.openedAt)))
-        newest.set(task, { repo, pr, risk, template, head: headSha, openedAt, open: status === 'open' });
-    }
+  for (const gate of all) {
+    const seen = newest.get(taskOf(gate));
+    if (seen === undefined || at(gate.openedAt) > at(seen.openedAt)) newest.set(taskOf(gate), gate);
   }
-  return [...newest.values()]
-    .filter(({ open }) => open)
-    .map(({ open: _open, ...gate }) => gate)
-    .toSorted((a, b) => at(a.openedAt) - at(b.openedAt));
+  const shown = new Map<string, OpenGate>();
+  for (const { open, ...gate } of all) {
+    const seen = shown.get(taskOf(gate));
+    if (open && gate.head === newest.get(taskOf(gate))?.head && (seen === undefined || at(gate.openedAt) > at(seen.openedAt)))
+      shown.set(taskOf(gate), gate);
+  }
+  return [...shown.values()].toSorted((a, b) => at(a.openedAt) - at(b.openedAt));
 };
 
 // Whether a decision on a gate of `risk` asks first: a critical gate does, and one of no known risk.

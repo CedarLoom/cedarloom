@@ -39,7 +39,7 @@ import { CAPS as DEFAULT_CAPS, measure as usageOf, NAMES, onOf, type Metric } fr
 import { since as sinceOf, within, type Outcome } from './tasks.mts';
 import { type Run } from './schedules.mts';
 import { BYPASS, capDefault, defaultComment, capStopped, labelComment, NO_TRY, OUT_OF_TIME, POLL, questionComment, QUICK_MINUTES, ownerFiles, pace, workerEnd, type Budget, type Pr } from './watch.mts';
-import { acquireClaim, activeClaims, appendEvent, checkSummary, effectiveClaimKeys, isStage, listRuns, readJournal, reduceRun, releaseClaim, runsRoot, type RunState } from '../core/journal.mts';
+import { acquireClaim, activeClaims, appendEvent, checkSummary, effectiveClaimKeys, isStage, listRuns, readJournal, reduceRun, releaseClaim, runsRoot, type GateState, type RunState } from '../core/journal.mts';
 import { withLock } from '../core/lock.mts';
 import { claimRun, gateRun, isTakeRun, takeMoved, unsandboxed } from './run-journal.mts';
 import { ATTENTION, CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, isClone, rememberAll, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, mappedOf, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserConfig, type Status, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson } from './common.mts';
@@ -2044,15 +2044,16 @@ function handBack(args: string[]) {
   return { task: key, released: true as const, ...(moved ? { [values.push ? 'pushed' : 'reset']: moved.head, branch: moved.branch } : {}) };
 }
 
-// `gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>]`: the owner resolves the open owner gate of a task, its issue or
-// pull request, in the gate run of its newest build job (run-journal.mts ownerGate), with gate.resolved bound to the gate's head; the
-// watcher merges an approved head while it is the pull request's head. It refuses a task with no open owner gate or no open pull
-// request, a pull request whose head has no open gate (its gate is on an older head), a --head that is not the gate's, and a worker that
-// ran outside a sandbox, listed or left after the build job started (run-journal.mts unsandboxed): such a worker could write the run
-// journal, so an approval would not be the owner's alone. A task without such a gate whose flow run waits on a gate (flow-runner.mts),
-// found by its task or its pull request, gets that gate resolved, the newest open one of its newest such run, under the same sandbox and
-// --head checks; an owner gate of a run with a pull request, as the poll opens at a high merge grade, must be on the pull request's head,
-// which must be open. A flow run fails at its gate once a worker ran without a sandbox since it started.
+// `gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>]`: the owner resolves an open gate of a task, its issue or pull
+// request, with gate.resolved bound to the gate's head; the watcher merges an approved head while it is the pull request's head. As the
+// poll looks (poll.mts holder), the newest open flow run that waits on a gate (flow-runner.mts), found by its task or its pull request,
+// comes first: its newest open gate, owner or spec. The owner gate the poll opens at a high merge grade (no step of its own) must be on
+// the pull request's head, which must be open. A target that names two such runs, one by its task and one by its pull request number,
+// takes the one whose gate --head names. Else the owner gate of the gate run of the task's newest build job (run-journal.mts ownerGate),
+// on the head of its open pull request. It refuses a task with no open gate, a pull request whose head has no open gate (its gate is on an
+// older head), a --head that is not the gate's, and a worker that ran outside a sandbox, listed or left after the run or build job started
+// (run-journal.mts unsandboxed): such a worker could write the run journal, so an approval would not be the owner's alone. A flow run
+// fails at its gate once a worker ran without a sandbox since it started.
 export function gateCommand(args: string[]) {
   const usage = new Error(`usage: cedarloom.mts ${GATE_USAGE}`);
   const [verb = '', target = '', ...rest] = args;
@@ -2068,23 +2069,25 @@ export function gateCommand(args: string[]) {
   if (asked !== undefined && !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(asked)) throw new Error(`${target}: --head takes a full commit hash, not ${escaped(asked)}`);
   const key = `${repo}#${n}`.toLowerCase();
   const jobs = readJobs().jobs;
-  const built = jobs.filter((j) => !j.followUp && !j.regenerate && !j.schedule && j.pr !== undefined && keysOf(j, jobs).includes(key)).at(-1);
-  const run = built ? reduceRun(gateRun(built.job), readJournal(gateRun(built.job)).events) : null;
-  const owners = Object.values(run?.gates ?? {}).filter((g) => g.kind === 'owner' && g.status === 'open');
   const decision = verb === 'approve' ? 'approved' : 'rejected';
   const reason = options.get('--reason');
-  if (!built?.pr || !run || !owners.length) {
-    // A flow run's open gate (flow-runner.mts), owner or spec, of the task or of its pull request.
-    const openGates = (r: RunState) => Object.values(r.gates).filter((g) => g.status === 'open');
-    const flow = openFlowRuns().find((r) => (r.taskKeys.includes(key) || (r.repo?.toLowerCase() === repo.toLowerCase() && String(r.pr) === n)) && openGates(r).length);
-    if (!flow) throw new Error(`${target}: no open owner gate`);
+  const openGates = (r: RunState) => Object.values(r.gates).filter((g) => g.status === 'open');
+  const waiting = openFlowRuns().filter((r) => openGates(r).length);
+  const named = [...new Set([waiting.find((r) => r.taskKeys.includes(key)), waiting.find((r) => r.repo?.toLowerCase() === repo.toLowerCase() && String(r.pr) === n)])].filter((r) => r !== undefined);
+  // On GitLab an issue and a merge request can share a number: a target that names two runs takes the one --head names.
+  const flows = named.length > 1 ? named.filter((r) => asked !== undefined && openGates(r).some((g) => g.headSha === asked)) : named;
+  if (named.length > 1 && flows.length !== 1) throw new Error(`${target}: names the flow runs ${named.map((r) => r.runId).join(' and ')}, by its task and by its pull request number: pass --head with the head of the gate to resolve`);
+  const flow = flows[0];
+  if (flow) {
     const outside = unsandboxed(jobs, flow.startedAt ?? '');
     if (outside) throw new Error(`${target}: ${outside}, so its run journal is not yours alone`);
     let open = openGates(flow).at(-1)!;
-    if (flow.pr !== null && open.kind === 'owner') {
+    // The poll's owner gate, which no step opened, is bound to the pull request's head.
+    const polled = (g: GateState) => g.kind === 'owner' && g.step === undefined;
+    if (flow.pr !== null && polled(open)) {
       const pr = repositoryOf(repo).pullRequest(repo, flow.pr);
       if (pr.state !== 'OPEN') throw new Error(`${target}: pull request #${flow.pr} is ${pr.state.toLowerCase()}`);
-      const onHead = openGates(flow).findLast((g) => g.kind === 'owner' && g.headSha === pr.headRefOid);
+      const onHead = openGates(flow).findLast((g) => polled(g) && g.headSha === pr.headRefOid);
       if (!onHead) throw new Error(`${target}: its gate is on ${open.headSha}, an older head than ${pr.headRefOid}`);
       open = onHead;
     }
@@ -2092,6 +2095,10 @@ export function gateCommand(args: string[]) {
     appendEvent(flow.runId, { event: 'gate.resolved', gateId: open.gateId, decision, actor: 'owner', authenticated: true, headSha: open.headSha, ...(reason === undefined ? {} : { reason }) });
     return { task: target, ...(flow.pr === null ? {} : { pr: flow.pr }), run: flow.runId, gate: open.gateId, head: open.headSha, decision };
   }
+  const built = jobs.filter((j) => !j.followUp && !j.regenerate && !j.schedule && j.pr !== undefined && keysOf(j, jobs).includes(key)).at(-1);
+  const run = built ? reduceRun(gateRun(built.job), readJournal(gateRun(built.job)).events) : null;
+  const owners = Object.values(run?.gates ?? {}).filter((g) => g.kind === 'owner' && g.status === 'open');
+  if (!built?.pr || !run || !owners.length) throw new Error(`${target}: no open owner gate`);
   const outside = unsandboxed(jobs, built.started);
   if (outside) throw new Error(`${target}: ${outside}, so its run journal is not yours alone: merge it yourself`);
   const pr = repositoryOf(repo).pullRequest(repo, built.pr);

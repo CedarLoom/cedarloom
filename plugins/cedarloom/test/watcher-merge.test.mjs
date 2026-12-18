@@ -455,7 +455,7 @@ test('watcher merge: gate approve head: approve on the open owner gate appends g
   }
 });
 
-test('watcher merge: gate flow run pull request: a pull request a flow run holds gets its owner gate in the run\'s journal at merge grade high, not its build job\'s gate run, which gate approve resolves by the pull request, and the next poll merges that head', () => {
+test('watcher merge: gate flow run pull request: a pull request a flow run holds gets its owner gate in the run\'s journal at merge grade high, not its build job\'s gate run, once the run waits at no gate of its own step, which gate approve resolves by the pull request, and the next poll merges that head', () => {
   holdsMain();
   const head = tip('feat/7-x'), jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
   const held = { files: A_TXT, grade: { body: risk(...ONE_WAY) } };
@@ -464,10 +464,17 @@ test('watcher merge: gate flow run pull request: a pull request a flow run holds
   appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: head });
   // Every listed worker, a build worker of #10 too, ran in the srt sandbox, so none could write the run journal.
   writeFileSync(jobsFile, JSON.stringify([...JSON.parse(before).map((j) => ({ ...j, sandbox: 'srt' })), { job: 'boxed-10', sessionProvider: providerScript, repo: 'o/a', pr: 10, branch: 'feat/7-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true, sandbox: 'srt', role: { build: { candidates: [] }, risk: 'routine' } }]));
+  // The run waits at an owner gate of its own step, on a head the pull request no longer holds.
+  const older = 'b'.repeat(40);
+  appendEvent(runId, { event: 'gate.opened', gateId: 'merge.1', kind: 'owner', headSha: older, step: 'merge' });
+  const gates = () => Object.values(reduceRun(runId, readJournal(runId).events).gates).map((g) => [g.gateId, g.kind, g.status]);
   try {
     gate([10], held);
+    assert.deepEqual(gates(), [['merge.1', 'owner', 'open']]);
+    assert.deepEqual(gateCommand(['approve', 'o/a#10']), { task: 'o/a#10', pr: 10, run: runId, gate: 'merge.1', head: older, decision: 'approved' });
+    gate([10], held);
     assert.deepEqual(readJournal('boxed-10.gate').events, []);
-    assert.deepEqual(Object.values(reduceRun(runId, readJournal(runId).events).gates).map((g) => [g.gateId, g.kind, g.status]), [[`owner-${head}`, 'owner', 'open']]);
+    assert.deepEqual(gates(), [['merge.1', 'owner', 'resolved'], [`owner-${head}`, 'owner', 'open']]);
     const m = memory(), labels = [{ name: 'cl:needs-human' }];
     m.green.set('o/a#10', { head, since: 0 });
     writeFileSync(headFile, `${head}\n`);
@@ -482,7 +489,7 @@ test('watcher merge: gate flow run pull request: a pull request a flow run holds
 
 test('watcher merge: gate flow run: a task whose flow run waits on a gate gets that gate resolved, while no worker ran without a sandbox', () => {
   const jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
-  const runId = 'flow-gate-77', head = 'a'.repeat(40);
+  const runId = 'flow-gate-77', other = 'flow-gate-mr-77', head = 'a'.repeat(40);
   appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'routine', issue: 77, taskKeys: ['o/a#77'] });
   appendEvent(runId, { event: 'gate.opened', gateId: 'approve.1', kind: 'owner', headSha: head, step: 'approve' });
   const listed = (sandbox) => JSON.stringify([...JSON.parse(before).map((j) => ({ ...j, sandbox: 'srt' })), { job: 'loose', sessionProvider: providerScript, repo: 'o/a', branch: 'x', started: '2026-12-08T10:00:00Z', sandbox }]);
@@ -491,12 +498,17 @@ test('watcher merge: gate flow run: a task whose flow run waits on a gate gets t
     assert.throws(() => gateCommand(['approve', 'o/a#77']), /worker loose ran without a sandbox/);
     writeFileSync(jobsFile, listed('srt'));
     assert.throws(() => gateCommand(['approve', 'o/a#77', '--head', 'b'.repeat(40)]), /is not the head of its gate/);
-    assert.deepEqual(gateCommand(['reject', 'o/a#77']), { task: 'o/a#77', run: runId, gate: 'approve.1', head, decision: 'rejected' });
+    // An issue and a merge request that share a number (GitLab) name two runs: --head picks the gate.
+    appendEvent(other, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'routine', issue: 5, pr: 77, taskKeys: ['o/a#5'] });
+    appendEvent(other, { event: 'gate.opened', gateId: `owner-${'c'.repeat(40)}`, kind: 'owner', headSha: 'c'.repeat(40) });
+    assert.throws(() => gateCommand(['reject', 'o/a#77']), /names the flow runs .+ pass --head/);
+    assert.deepEqual(gateCommand(['reject', 'o/a#77', '--head', head]), { task: 'o/a#77', run: runId, gate: 'approve.1', head, decision: 'rejected' });
+    rmSync(runDir(other), { recursive: true, force: true });
     assert.equal(reduceRun(runId, readJournal(runId).events).gates['approve.1'].decision, 'rejected');
     assert.throws(() => gateCommand(['approve', 'o/a#77']), /no open owner gate/);
   } finally {
     writeFileSync(jobsFile, before);
-    rmSync(runDir(runId), { recursive: true, force: true });
+    for (const r of [runId, other]) rmSync(runDir(r), { recursive: true, force: true });
   }
 });
 
