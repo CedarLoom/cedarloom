@@ -404,6 +404,14 @@ msgid "ui.steps.empty"
 msgstr "Keine offenen Schritte."
 
 #. js-lingui-explicit-id
+msgid "ui.steps.options"
+msgstr "Antwortoptionen für {target}"
+
+#. js-lingui-explicit-id
+msgid "ui.steps.option"
+msgstr "{letter}: {label}{recommended, select, yes { (empfohlen)} other {}}"
+
+#. js-lingui-explicit-id
 msgid "ui.steps.script"
 msgstr "Dieser Befehl schreibt alle offenen Schritte als ein Bash-Skript, das jeden Schritt erneut prüft und vor dem Ausführen nachfragt:"
 

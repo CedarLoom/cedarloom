@@ -39,6 +39,7 @@ import {
   type JsonValue,
   GateDecided,
   type GateDecision,
+  type QuestionAnswer,
   Improvements,
   ProposalDismissed,
   ProposalFiled,
@@ -672,6 +673,13 @@ export const runArtifact = async (
  */
 export const gateDecide = (exec: Exec, { repo, pr, head, decision }: GateDecision): Promise<Opened<GateDecided>> =>
   whole(exec, 'cedarloom', ['gate', decision, `${repo}#${String(pr)}`, '--head', head, '--json'], GateDecided);
+
+/**
+ * Posts the owner's choice on the open question of an issue or pull request with `cedarloom answer`, bound to the
+ * question's id: the command reads the question again and refuses a newer one, a reply already there, or a wrong letter.
+ */
+export const questionAnswer = (exec: Exec, { target, letter, question }: QuestionAnswer): Promise<Opened<string>> =>
+  printed(exec, 'cedarloom', ['answer', target, letter, '--question', question]);
 
 /** Files an open proposal as an issue in its repository with `cedarloom proposals file`, and answers that issue. */
 export const proposalFile = (exec: Exec, id: ProposalId): Promise<Opened<ProposalFiled>> =>

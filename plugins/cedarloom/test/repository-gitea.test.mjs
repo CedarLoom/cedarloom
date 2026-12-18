@@ -177,6 +177,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
     ['comparedFiles', ['acme/app', BASE_SHA, SHA], [{ path: 'src/app.ts', previousPath: null, status: 'modified', additions: 3, patch: '@@ -1 +1,4 @@\n+a\n+b\n+c' }]],
     ['treeFiles', ['acme/app', 'main'], ['README.md', 'docs/link']],
     ['treeLinks', ['acme/app', SHA], { truncated: false, links: [['docs/link', '2222']] }],
+    ['treeBlobs', ['acme/app', SHA, 'readme.md'], { truncated: false, blobs: [['README.md', '1111']] }],
     ['blobText', ['acme/app', '2222'], '../target'],
     ['folderFiles', ['acme/app', 'docs'], ['a.md']],
     ['rawFile', ['acme/app', 'README.md'], 'raw file text\n'],
