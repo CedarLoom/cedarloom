@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.51.0](https://github.com/CedarLoom/cedarloom/compare/v0.50.0...v0.51.0) (2026-12-18)
+
+
+### Features
+
+* **brand:** attach @cedarloom/design-tokens to each release, with the logos and capabilities.json ([#2129](https://github.com/CedarLoom/cedarloom/issues/2129)) ([47d0343](https://github.com/CedarLoom/cedarloom/commit/47d0343aa11821d443255f9d8942c4e451df261c))
+* **monitor:** kaizen reports an addressed rate per review bot ([#2107](https://github.com/CedarLoom/cedarloom/issues/2107)) ([5f177a6](https://github.com/CedarLoom/cedarloom/commit/5f177a640510d670b61e55686c016d240ca9a8f5))
+* **watcher:** flow runs pass behavior-free the commit their worktree started at ([#2137](https://github.com/CedarLoom/cedarloom/issues/2137)) ([9050886](https://github.com/CedarLoom/cedarloom/commit/9050886a78811a04cb5f3e2c063431cf013d3a2b))
+
+
+### Bug fixes
+
+* **app:** every update action restarts the app at the new version, like Update CedarLoom ([#2130](https://github.com/CedarLoom/cedarloom/issues/2130)) ([28f16d3](https://github.com/CedarLoom/cedarloom/commit/28f16d34cc544ea8ad324dda4a8a0aaee897dbc2))
+
 ## [0.50.0](https://github.com/CedarLoom/cedarloom/compare/v0.49.0...v0.50.0) (2026-12-18)
 
 
