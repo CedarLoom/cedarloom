@@ -22,6 +22,15 @@ test('contract bump: a schema that only adds fields, or an added schema, takes o
   assert.deepEqual(bumpErrors(before, { version: v(1, 2), schemas: changed }), ['cli/contract: todo.schema.json changed: raise contract.json one step from 1.2, to 1.3 for a new document or field, to 2.0 for a break (now 1.2)']);
 });
 
+test('contract bump: a default removed, added or changed is an annotation, which takes the minor', () => {
+  const withDefault = (value) => `{"type":"object","properties":{"near":{"type":"integer"${value}}},"required":["near"]}`;
+  const was = { version: v(1, 2), schemas: schemas({ 'thresholds.schema.json': withDefault(',"default":5') }) };
+  for (const value of ['', ',"default":10']) {
+    assert.deepEqual(bumpErrors(was, { version: v(1, 3), schemas: schemas({ 'thresholds.schema.json': withDefault(value) }) }), [], value);
+  }
+  assert.deepEqual(bumpErrors(before, { version: v(1, 3), schemas: schemas({ 'todo.schema.json': todo.replace('"type":"array"', '"type":"array","default":[]'), 'list.schema.json': list }) }), []);
+});
+
 test('contract bump: a field removed, renamed or retyped, a required name dropped, an enum or a constraint changed takes the major', () => {
   const breaks = [
     '{"type":"object","properties":{},"required":[]}',

@@ -11,8 +11,9 @@ import { isMain } from './main.mjs';
 
 const FOLDER = 'cli/contract';
 const VERSION = 'contract.json';
-// Keywords that only annotate a schema: a change to them changes no document.
-const ANNOTATIONS = new Set(['$comment', 'description']);
+// Keywords that only annotate a schema: a change to them changes no document. A default, too, says what a reader may assume, not what
+// a document holds.
+const ANNOTATIONS = new Set(['$comment', 'default', 'description']);
 // Keywords a schema may gain without a break: a new field, or a field it now always holds.
 const ADDITIONS = new Set(['properties', 'required']);
 // Keywords whose value maps names to schemas, compared name by name.
