@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/flow-catalog.schema.json",
+  "title": "cedarloom flow catalog --json",
+  "type": "object",
+  "properties": {
+    "skills": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "layer": {
+            "type": "string",
+            "enum": [
+              "project",
+              "user",
+              "external",
+              "core"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "layer"
+        ]
+      }
+    },
+    "scripts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "writeAccess": {
+            "type": "string",
+            "enum": [
+              "read-only",
+              "workspace"
+            ]
+          },
+          "watcherSafe": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "writeAccess",
+          "watcherSafe"
+        ]
+      }
+    },
+    "modelRoles": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "skills",
+    "scripts",
+    "modelRoles"
+  ]
+}

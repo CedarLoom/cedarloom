@@ -339,6 +339,20 @@ test('config: a project key a newer plugin version brings, at any depth, is igno
   ]) assert.throws(() => resolveConfig(setup({ project })), message);
 });
 
+test('config: issueMap maps tracker keys to repositories in the user and local config, the last layer that sets it whole; a project config or a bad map is refused', () => {
+  assert.deepEqual(resolveConfig(setup({})).issueMap, {});
+  const at = setup({ user: { providers: { issueMap: { ENG: 'acme/widget', 'group/issues': 'acme/api' } }, repos: { 'acme/widget': { providers: { issueMap: { PROJ: 'acme/widget' } } } } } });
+  assert.deepEqual(resolveConfig(at).issueMap, { ENG: 'acme/widget', 'group/issues': 'acme/api' });
+  assert.deepEqual(resolveConfig({ ...at, repo: 'acme/widget' }).issueMap, { PROJ: 'acme/widget' });
+  // An empty map sets nothing, so the user's holds, and its source says so.
+  const empty = resolveConfig({ ...setup({ user: { providers: { issueMap: { ENG: 'acme/widget' } }, repos: { 'acme/api': { providers: { issueMap: {} } } } } }), repo: 'acme/api' });
+  assert.deepEqual([empty.issueMap, empty.sources['providers.issueMap']], [{ ENG: 'acme/widget' }, 'user']);
+  assert.throws(() => resolveConfig(setup({ project: { providers: { issueMap: { ENG: 'acme/widget' } } } })), /cedarloom\.json: providers:/);
+  for (const issueMap of [['ENG'], { ENG: 'widget' }, { ENG: 'acme/widget', OPS: 'Acme/Widget' }, { 'bad key': 'acme/widget' }, { ENG: 7 }]) {
+    assert.throws(() => resolveConfig(setup({ user: { providers: { issueMap } } })), /providers\.issueMap: must map tracker keys/, JSON.stringify(issueMap));
+  }
+});
+
 test('config: providers come field by field from the user and local config, github by default; a project config or an unknown name is refused', () => {
   assert.deepEqual(resolveConfig(setup({})).providers, { repository: 'github', issues: 'github' });
   const at = setup({ user: { providers: { issues: 'github' }, repos: { 'owner/repo': { providers: { repository: 'github' } } } } });
