@@ -84,6 +84,7 @@ const { resolveConfig } = await import('../core/config.mts');
 const { acquireClaim, appendEvent, readJournal, reduceRun, releaseClaim } = await import('../core/journal.mts');
 const { cycle } = await import('../watcher/cedarloom.mts');
 const { QUESTION } = await import('../core/question.mts');
+const { ruleHashOf, VERDICTS } = await import('../core/verdict.mts');
 const { AGENT_LINE } = await import('../watcher/thread.mjs');
 const watcher = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(watcher, { recursive: true });
@@ -184,6 +185,12 @@ const guarded = [
   end('built', 'escalated'), end('failed', 'failed'),
 ];
 template('guarded', 'build', guarded);
+// A reviewed build: a valid standing ends it built, a fail found.
+template('reviewed', 'build', [
+  agent('build', 'workspace', 'review'),
+  { id: 'review', kind: 'agent', writeAccess: 'read-only', role: 'review', agent: 'claude', model: 'opus', prompt: 'Review.', transitions: { approved: 'built', findings: 'found', fail: 'failed' } },
+  end('built', 'escalated'), end('found', 'stopped'), end('failed', 'failed'),
+]);
 template('guarded-strict', 'build', guarded, { routine: { securityReview: true } });
 // Two tries at a build side by side, each on its own model; the same, then a pick of one, which the owner's gate follows, a pick that
 // changes nothing, or a combination of them.
@@ -688,6 +695,45 @@ test('flow runner post-diff escalation: a build that changes a sensitive path ra
     assert.deepEqual([state.template, state.escalations], ['guarded-strict', []]);
     assert.deepEqual(state.steps.map((s) => [s.step, s.status]), [['build', 'ok'], ['security', 'running']]);
   } finally { writeFileSync(config, before); }
+});
+
+test('flow runner review standing: a review step ends by the standing of the run\'s verdicts, which it records: a pass under another rule fails it, a fail gives findings', async () => {
+  const git = (tree, ...args) => execFileSync(gitProgram(), ['-C', tree, ...args], { encoding: 'utf8' }).trim();
+  // A run of reviewed whose build commits and whose review's worker records a verdict on the head per reviewer, under the routine gates
+  // with fixRounds changed by loose; gives the run's state.
+  const reviewed = async (verdicts, loose = 0) => {
+    const runId = startFlowRun(start('reviewed'));
+    await advanceFlowRun(runId);
+    poll();
+    const tree = flowWorktree(runId);
+    writeFileSync(join(tree, 'b.js'), 'x\n');
+    git(tree, 'add', 'b.js');
+    git(tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'build');
+    status(jobs().find((j) => j.flow.run === runId && j.flow.step === 'build').job, { status: 'done', result: { summary: 'built', reason: null } });
+    poll();
+    await advanceFlowRun(runId);
+    poll();
+    const head = git(tree, 'rev-parse', 'HEAD');
+    const at = { headSha: head, treeSha: git(tree, 'rev-parse', 'HEAD^{tree}'), baseSha: git(tree, 'merge-base', 'HEAD', 'refs/remotes/origin/main'), ruleHash: ruleHashOf('routine', { ...resolveConfig({ project: tree, repo: 'o/r' }).flow.gates.routine, fixRounds: resolveConfig({ project: tree, repo: 'o/r' }).flow.gates.routine.fixRounds + loose }) };
+    // The session provider's start keeps the verdicts file out of the worktree's changes, as plain.mts EXCLUDED does.
+    const exclude = git(tree, 'rev-parse', '--path-format=absolute', '--git-path', 'info/exclude');
+    mkdirSync(join(exclude, '..'), { recursive: true });
+    appendFileSync(exclude, `/${VERDICTS}\n`);
+    mkdirSync(join(tree, '.cedarloom'), { recursive: true });
+    writeFileSync(join(tree, VERDICTS), verdicts.map(([reviewer, verdict]) => JSON.stringify({ at: new Date().toISOString(), reviewer, round: 0, verdict, ...at, findings: verdict === 'pass' ? { blocking: 0, important: 0, minor: 0 } : { blocking: 1, important: 0, minor: 0 } })).join('\n') + '\n');
+    status(jobs().find((j) => j.flow.run === runId && j.flow.step === 'review').job, { status: 'done', result: { summary: 'reviewed', reason: null } });
+    poll();
+    return advanceFlowRun(runId);
+  };
+  let state = await reviewed([['a', 'pass']], 1);
+  assert.equal(state.outcome, 'failed');
+  assert.match(state.steps.at(-1).reason, /no verdict of the run passes [0-9a-f]{40} under the gates of its risk class/);
+  assert.deepEqual(state.verdicts, []);
+  state = await reviewed([['a', 'pass'], ['b', 'pass']]);
+  assert.equal(state.outcome, 'escalated');
+  assert.deepEqual(state.verdicts.map((v) => [v.step, v.reviewer, v.verdict]), [['review', 'a', 'pass'], ['review', 'b', 'pass']]);
+  state = await reviewed([['a', 'pass'], ['b', 'fail']]);
+  assert.equal(state.outcome, 'stopped');
 });
 
 test('flow runner template pick: a project rule is held to the owner\'s pick by the user template of its id, which the run follows, never by the repository\'s own', () => {

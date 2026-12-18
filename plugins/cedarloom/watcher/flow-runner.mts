@@ -30,7 +30,8 @@ import { loadFlowById } from '../core/flows.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { appendEvent, atPlace, foldRunToIndexes, type JournalEvent, listRuns, readArtifact, readJournal, recordArtifact, reduceRun, runsRoot, type RunState } from '../core/journal.mts';
 import { formatStepSkillBrief, resolveStepSkill } from '../core/skill-resolve.mts';
-import { parseVerdict, VERDICTS } from '../core/verdict.mts';
+import { freshness, parseVerdict, ruleHashOf, type Standing, standing, type Verdict, VERDICTS } from '../core/verdict.mts';
+import { unbound } from './run-journal.mts';
 import { type Candidate, type Cleaned, cleaned, cloneOf, type Job, labelsOf, live, log, message, missingJob, note, ownerLift, ownRepository, type Poll, readJobs, repositoryOf, type Status, trackerOf, WORKER, writeJobs } from './common.mts';
 import { isTaken, withBot } from './ends.mts';
 import { authorLogin, trusts, writers } from './precheck.mjs';
@@ -282,7 +283,7 @@ function addWorktree(clone: string, base: string, tree: string, sandbox: string)
   return { head, origin };
 }
 
-// The roles whose agent step ends by its worker's verdict: pass approved, fail findings, void fail.
+// The roles whose agent step ends by the standing of the run's verdicts (reviewStanding): valid approved, a fail findings.
 const REVIEWS = new Set(['review', 'recheck', 'securityReview']);
 
 // Why this runner cannot run step yet, or null; inBranch: the step is inside a parallel branch, whose pull request steps and gates would
@@ -489,7 +490,12 @@ function changesOf(tree: string, state: RunState, head: string): { files: string
   const git = hookFreeGit(tree);
   verifyHead(git, base, head);
   const files = git('diff', '--name-only', '-z', '--no-renames', base, head).split('\0').filter(Boolean);
-  const links = git('ls-tree', '-r', '-z', '--full-tree', base).split('\0').flatMap((entry): [string, () => string][] => {
+  return { files, links: linksOf(git, base) };
+}
+
+// The links of commit base in the worktree as [path, read] pairs, read checking each target against its object ID.
+function linksOf(git: (...args: string[]) => string, base: string): [string, () => string][] {
+  return git('ls-tree', '-r', '-z', '--full-tree', base).split('\0').flatMap((entry): [string, () => string][] => {
     const [, mode, sha = '', path = ''] = /^(\d+) \w+ ([0-9a-f]+)\t([\s\S]*)$/.exec(entry) ?? [];
     return mode === '120000' ? [[path, () => {
       const target = git('cat-file', 'blob', sha);
@@ -497,7 +503,6 @@ function changesOf(tree: string, state: RunState, head: string): { files: string
       return target;
     }]] : [];
   });
-  return { files, links };
 }
 
 // Puts the worktree's head on the run's pull request, recorded as pr.pushed: pushes it to the run's branch with a lease on the head the
@@ -1091,9 +1096,10 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
 // The transition of an agent step whose worker ended with status s, against its StartState, and why it fails. broken: its worker changed
 // the git folder of the run's own repository, or the state to compare is gone, so the watcher's own git there could run what the worker
 // set: the run ends. Else fail where a read-only step changed the worktree, where the worker did not end done with a clean result, or
-// where a review's worker recorded no verdict on the worktree's head after the step started; else a review's last such verdict's
-// (REVIEWS), and ok for any other role. What the worker left that cannot be read fails the step, so a worker cannot hold its run open.
-function transitionOf(state: RunState, { step, place, occurrence, tree }: AgentStep, s: Pick<Status, 'status' | 'result' | 'reason'>): { transition: TransitionOutcome; reason?: string; broken?: true } {
+// where a review's worker recorded no verdict on the worktree's head after the step started, or a void one; else a review's by the
+// standing of the run's verdicts with its worker's (reviewStanding), whose new ones it gives for the step's end to record (REVIEWS), and
+// ok for any other role. What the worker left that cannot be read fails the step, so a worker cannot hold its run open.
+function transitionOf(state: RunState, { step, place, occurrence, tree }: AgentStep, s: Pick<Status, 'status' | 'result' | 'reason'>): { transition: TransitionOutcome; reason?: string; broken?: true; verdicts?: Verdict[] } {
   const fail = (reason: string) => ({ transition: 'fail' as const, reason });
   const art = state.artifacts.find((a) => a.name === startName(step.id, place, occurrence));
   let start: StartState;
@@ -1124,9 +1130,36 @@ function transitionOf(state: RunState, { step, place, occurrence, tree }: AgentS
       lines = bytes.subarray(start.verdicts).toString('utf8').split('\n');
     }
   } catch (e) { return fail(`its verdicts were not read: ${message(e)}`); }
-  const verdict = lines.filter(Boolean).map(parseVerdict).findLast((v) => typeof v !== 'string' && v.headSha === head);
+  const parsed = lines.filter(Boolean).map(parseVerdict);
+  const verdict = parsed.findLast((v) => typeof v !== 'string' && v.headSha === head);
   if (verdict === undefined || typeof verdict === 'string') return fail(`its worker recorded no verdict on ${head} in ${VERDICTS}`);
-  return verdict.verdict === 'pass' ? { transition: 'approved' } : verdict.verdict === 'fail' ? { transition: 'findings' } : fail('its review reported void');
+  if (verdict.verdict === 'void') return fail('its review reported void');
+  let judged: ReturnType<typeof reviewStanding>;
+  try { judged = reviewStanding(state, tree, head, parsed); } catch (e) { return fail(`its verdicts were not judged: ${message(e)}`); }
+  const { found, fresh, failing } = judged;
+  if (found.valid) return { transition: 'approved', verdicts: fresh };
+  return failing ? { transition: 'findings', verdicts: fresh } : { ...fail(`no verdict of the run passes ${head} under the gates of its risk class`), verdicts: fresh };
+}
+
+// The standing of head by the run's verdicts, as the poll's review gate judges a pull request's (core/verdict.mts standing): those the
+// run recorded and the lines of its step's worker that hold for head (run-journal.mts unbound), each under the gates of the run's risk
+// class or a higher one as the worktree's config resolves them, or the plan's; at head's merge base with the worktree's origin base
+// branch, with flow.recheckShare and the sensitive paths over the run's base. Gives the standing, the worker's new verdicts, and whether
+// a reviewer's latest verdict fails.
+function reviewStanding(state: RunState, tree: string, head: string, lines: (Verdict | string)[]): { found: Standing; fresh: Verdict[]; failing: boolean } {
+  const plan = runPlan(state), cfg = resolveConfig({ project: tree, repo: state.repo ?? '' }), { baseBranch } = runStart(state);
+  if (baseBranch === null) throw new Error('the run recorded no base branch');
+  const rules = new Set([ruleHashOf(plan.risk, plan.gate), ...RISKS.slice(RISKS.indexOf(plan.risk)).map((r) => ruleHashOf(r, cfg.flow.gates[r]))]);
+  const git = hookFreeGit(tree), asked = new Map<string, string>();
+  const fresh = lines.filter((v): v is Verdict => typeof v !== 'string' && unbound(git, head, rules, v, asked) === null);
+  const now = new Date().toISOString();
+  const verdicts = [...state.verdicts.filter((v) => rules.has(v.ruleHash)), ...fresh.map((v) => ({ ...v, recordedAt: now }))];
+  const at = { headSha: head, baseSha: git('merge-base', head, `refs/remotes/origin/${baseBranch}`).trim() };
+  let links: [string, () => string][] | undefined;
+  const sensitive = (files: string[]) => sensitiveFiles(files, cfg.sensitivePaths, (links ??= changesOf(tree, state, head).links));
+  const found = standing(verdicts, { treeSha: git('rev-parse', `${head}^{tree}`).trim(), baseSha: at.baseSha }, plan.gate.review, (v) => freshness(git, v, at, { recheckShare: cfg.flow.recheckShare, sensitive }));
+  const latest = new Map(verdicts.filter((v) => v.verdict !== 'void').sort((a, b) => Date.parse(a.recordedAt) - Date.parse(b.recordedAt)).map((v) => [v.reviewer, v]));
+  return { found, fresh, failing: [...latest.values()].some((v) => v.verdict === 'fail') };
 }
 
 // The target a pick merge's worker picked: the selectedIndex of its result, naming a target its start fetched (mergeTargetsOf); else why
@@ -1155,6 +1188,8 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
   if (!step) return `step ${id} of flow run ${runId} is left to the run's advance, which ends the run`;
   const ended = (fields: { outcome: 'ok' | 'failed'; transition?: TransitionOutcome; reason?: string; selectedIndex?: number }) => appendEvent(runId, { event: 'step.ended', step: job.flow.step, ...fields, ...placeFields(at) });
   const judged = transitionOf(state, step, s), { broken } = judged;
+  // The worker's verdicts that hold for its head, recorded before its step's end, so the run's next review judges them too.
+  for (const v of judged.verdicts ?? []) appendEvent(runId, { event: 'verdict.recorded', step: job.flow.step, reviewer: v.reviewer, verdict: v.verdict, treeSha: v.treeSha, baseSha: v.baseSha, headSha: v.headSha, ruleHash: v.ruleHash, ...(v.findings ? { findings: v.findings } : {}), ...(v.raised ? { raised: v.raised } : {}) });
   let { transition, reason } = judged, selectedIndex: number | undefined;
   // A pick names a target its start fetched; a workspace pick then moves the worktree's head to that target's commit, a fast-forward
   // that must end at that commit, so a commit the merge's worker made fails it. Done again where its end was not recorded, it finds the

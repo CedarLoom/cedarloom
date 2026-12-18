@@ -224,7 +224,7 @@ function risk(job: Job, pr: number, step: string, say: Say) {
 // it; its head the commit the job's worktree has checked out (head) or an ancestor of it, its tree that commit's tree and its base an
 // ancestor of it, not the head itself. git answers once per question, as a file's lines share their commits; a git call that does not
 // end with an exit code (a timeout, a refused git config) stops the check.
-function unbound(git: (...args: string[]) => string, head: string, rules: Set<string>, v: Verdict, asked: Map<string, string>): string | null {
+export function unbound(git: (...args: string[]) => string, head: string, rules: Set<string>, v: Verdict, asked: Map<string, string>): string | null {
   const once = (key: string, ask: () => string) => {
     if (!asked.has(key)) {
       try { asked.set(key, ask()); } catch (e) { if (typeof (e as { status?: unknown }).status !== 'number') throw e; asked.set(key, ''); }
