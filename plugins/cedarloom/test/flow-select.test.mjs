@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { FLOW, FlowValidationError } from '../core/flow.mts';
+import { mergeSelectRules, normalizeLabels, selectTemplate } from '../core/flow-select.mts';
+
+// Templates by id, as loadFlowById gives them: what selectTemplate reads is the id, the steps, the gates and followUps.
+const TEMPLATES = {
+  'builtin/default': { id: 'builtin/default', steps: [{ id: 'build' }, { id: 'review' }] },
+  strict: { id: 'strict', steps: [{ id: 'build' }], gates: { routine: { recheck: 'always', spec: true } }, followUps: 1 },
+  docs: { id: 'docs', steps: [{ id: 'write' }] },
+  chatty: { id: 'chatty', steps: [{ id: 'build' }], gates: { routine: { recheck: 'always', spec: true } }, followUps: 2 },
+};
+const floor = { flow: FLOW, load: (id) => { if (!TEMPLATES[id]) throw new Error(`flow template ${id}: not found`); return TEMPLATES[id]; } };
+const run = (over = {}) => ({ risk: 'routine', repo: 'acme/app', paths: ['src/a.ts'], labels: [], ...over });
+const layers = (...pairs) => pairs.reduce((rules, [layer, select]) => {
+  const merged = mergeSelectRules(rules, select, layer);
+  assert.deepEqual(merged.errors, []);
+  return merged.rules;
+}, []);
+
+test('flow select: labels compare normalized, the first matching rule picks, and a project rule may only tighten the owner\'s pick', () => {
+  assert.deepEqual(normalizeLabels([' Ready ', 'READY', 'ｒｅａｄｙ', ' ', 'Docs']), ['ready', 'docs']);
+
+  const owner = layers(
+    ['user', [{ when: { labels: ['Docs'] }, template: 'docs', step: 'write' }, { when: { risk: ['routine'], paths: ['src/**'] }, template: 'strict' }]],
+    ['local', [{ when: { repo: ['ACME/web'] }, template: 'docs' }]],
+  );
+  assert.deepEqual(selectTemplate([], 'builtin/default', run(), floor), { template: 'builtin/default', layer: 'default' });
+  assert.deepEqual(selectTemplate(owner, 'builtin/default', run({ labels: ['  DOCS'] }), floor), { template: 'docs', step: 'write', layer: 'user' });
+  assert.deepEqual(selectTemplate(owner, 'builtin/default', run(), floor), { template: 'strict', layer: 'user' });
+  assert.deepEqual(selectTemplate(owner, 'builtin/default', run({ paths: ['docs/a.md'] }), floor), { template: 'builtin/default', layer: 'default' });
+  assert.deepEqual(selectTemplate(owner, 'builtin/default', run({ repo: 'acme/web' }), floor), { template: 'docs', layer: 'local' });
+  assert.deepEqual(selectTemplate(owner, 'builtin/default', run({ risk: 'elevated' }), floor), { template: 'builtin/default', layer: 'default' });
+
+  // A project rule picks a template as tight as the owner's pick or tighter.
+  const tighter = layers(['user', []], ['project', [{ when: {}, template: 'strict' }]]);
+  assert.deepEqual(selectTemplate(tighter, 'builtin/default', run({ paths: [] }), floor), { template: 'strict', layer: 'project' });
+  // One that loosens the owner's pick for the run's risk class, or allows more follow-ups, is refused.
+  const looser = layers(['user', [{ when: { paths: ['src/**'] }, template: 'strict' }]], ['project', [{ when: {}, template: 'builtin/default' }]]);
+  assert.throws(() => selectTemplate(looser, 'builtin/default', run(), floor), FlowValidationError);
+  assert.deepEqual(selectTemplate(looser, 'builtin/default', run({ paths: ['docs/a.md'] }), floor), { template: 'builtin/default', layer: 'project' });
+  const chatty = layers(['user', [{ when: {}, template: 'strict' }]], ['project', [{ when: {}, template: 'chatty' }]]);
+  assert.throws(() => selectTemplate(chatty, 'builtin/default', run(), floor), FlowValidationError);
+  // A step the template lacks, or a template that does not load, is refused.
+  assert.throws(() => selectTemplate(layers(['user', [{ when: {}, template: 'docs', step: 'build' }]]), 'builtin/default', run(), floor), FlowValidationError);
+  assert.throws(() => selectTemplate(layers(['project', [{ when: {}, template: 'missing' }]]), 'builtin/default', run(), floor), /not found/);
+
+  // A layer with a malformed rule adds none of its rules.
+  const bad = mergeSelectRules(owner, [{ when: {}, template: 'strict' }, { when: { risk: ['urgent'] }, template: 'strict' }], 'project');
+  assert.deepEqual([bad.rules, bad.errors.length], [owner, 1]);
+});

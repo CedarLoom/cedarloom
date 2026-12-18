@@ -18,6 +18,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import type { LayeredRule } from './flow-select.mts';
 import { withLock } from './lock.mts';
 import { SKILL_NAME } from './skills.mts';
 import { workerOf, type Agent } from '../providers/agent/contract.mts';
@@ -27,10 +28,10 @@ export const RECHECKS = ['never', 'blocking', 'always'] as const;
 export type Gate = { review: number; fixRounds: number; recheck: (typeof RECHECKS)[number]; spec: boolean; securityReview: boolean };
 export const RISKS = ['routine', 'elevated', 'critical'] as const;
 export type Risk = (typeof RISKS)[number];
-// defaultTemplate: the flow template a run follows when no selection rule picks another (core/flow-plan.mts compiles it). recheckShare:
-// the most of a pull request's changed lines a new head may move and still get a recheck of the moved files in place of a review
-// (core/verdict.mts freshness).
-export type Flow = { followUps: number; recheckShare: number; gates: Record<Risk, Gate>; points: Points; defaultTemplate: string };
+// defaultTemplate: the flow template a run follows when no selection rule picks another (core/flow-plan.mts compiles it); select: those
+// rules, the later layer's first (core/flow-select.mts). recheckShare: the most of a pull request's changed lines a new head may move and
+// still get a recheck of the moved files in place of a review (core/verdict.mts freshness).
+export type Flow = { followUps: number; recheckShare: number; gates: Record<Risk, Gate>; points: Points; defaultTemplate: string; select: LayeredRule[] };
 export const FLOW: Flow & { conflictFollowUps: number } = {
   followUps: 2,
   recheckShare: 0.25,
@@ -42,6 +43,7 @@ export const FLOW: Flow & { conflictFollowUps: number } = {
   },
   points: { ready: { before: [] }, gate: { before: [] }, followUp: { conflict: null, redCi: [] }, merge: { before: [] }, review: { before: [], findings: [] }, pr: { before: [] } },
   defaultTemplate: 'builtin/default',
+  select: [],
 };
 export const GATE_FIELDS = Object.keys(FLOW.gates.routine) as (keyof Gate)[];
 
@@ -310,11 +312,10 @@ export class FlowPlanHashMismatchError extends Error {
   }
 }
 
-// The shipped flow templates (skills/workflow/assets/flows/<name>.flow.json) a run follows, the ones flow.defaultTemplate may name: the
-// watcher runs builtin/default only, so builtin/shape and builtin/deliver are for cedarloom flow until it runs another.
-export const BUILTIN_TEMPLATES: readonly string[] = ['builtin/default'];
-const TEMPLATE_ID = /^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
-const STEP_ID = /^[a-z][a-z0-9-]{0,63}$/;
+// The shipped flow templates (skills/workflow/assets/flows/<name>.flow.json), the ones flow.defaultTemplate may name.
+export const BUILTIN_TEMPLATES: readonly string[] = ['builtin/default', 'builtin/shape', 'builtin/deliver'];
+export const TEMPLATE_ID = /^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
+export const STEP_ID = /^[a-z][a-z0-9-]{0,63}$/;
 const SINGLE_LINE = /^[^\r\n]+$/;
 const SCRIPT_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate']);
 const TERMINAL_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate']);
