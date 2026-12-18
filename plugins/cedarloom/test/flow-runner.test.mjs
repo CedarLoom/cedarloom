@@ -105,6 +105,9 @@ execFileSync(gitProgram(), ['-C', watched, 'init', '-q']);
 execFileSync(gitProgram(), ['-C', watched, 'remote', 'add', 'origin', 'https://github.com/o/r.git']);
 mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
 writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, watch: { repos: { 'o/r': { path: watched } } } }));
+// The machine's load holds no start, so a busy machine does not hold the steps' workers.
+mkdirSync(watcher, { recursive: true });
+writeFileSync(join(watcher, 'host.json'), JSON.stringify({ load: { holdPerCore: 20, hardPerCore: 20 } }));
 // One watcher poll, each with the memory of a watcher just started; the provider's starts, each a line of its arguments.
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 const poll = () => {
