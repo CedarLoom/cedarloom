@@ -1,6 +1,6 @@
 # Accounts providers
 
-An accounts provider reads account usage windows and login health for a worker agent (`claude`, `codex`, `antigravity`, `opencode`), picks an account per worker by weekly pace and wraps non-active worker launches without switching the global default login or running a model turn ([decision 0009](../decisions/0009-providers-by-capability.md), [decision 0011](../decisions/0011-extensions.md), [decision 0015](../decisions/0015-app-extension-slots.md)). The watcher, session providers, `cedarloom doctor`, `cedarloom usage` (through the watcher's kept readings) and reviewer routing use accounts only through `plugins/cedarloom/providers/accounts/`.
+An accounts provider reads account usage windows and login health for a worker agent (`claude`, `codex`, `antigravity`, `opencode`), picks an account per worker by weekly pace and wraps non-active worker launches without switching the global default login or running a model turn ([decision 0009](../decisions/0009-providers-by-capability.md), [decision 0011](../decisions/0011-extensions.md), [decision 0015](../decisions/0015-app-extension-slots.md)). The watcher, session providers, `cedarloom doctor`, `cedarloom usage` (through the watcher's kept readings), `cedarloom accounts` (a live reading) and reviewer routing use accounts only through `plugins/cedarloom/providers/accounts/`.
 
 ## Built-in providers
 
@@ -35,7 +35,7 @@ The capability lives in `plugins/cedarloom/providers/accounts/`:
 - `contract.mts`: provider list (`ACCOUNTS_PROVIDERS`), allowed providers per agent (`AGENT_ACCOUNTS_PROVIDERS`), provider lookup (`accountsProvider`), default resolution (`pickAccountsProvider`) and worker account selection (`pickAccount`).
 - `cswap.mts`: the `cswap` provider (`read`, `check`, `pick` and `wrap`), plus `CSWAP_ACCOUNT`, `cswapAccount`, `parseCswapConfig`, `parseCswap` and `cswapRoom`. `pick` chooses the eligible account with the highest weekly room divided by hours to reset (among accounts under their 5-hour line, falling back to accounts resetting within the 2-hour look-ahead when none qualifies now, and dividing by one plus live workers already assigned to that account). `wrap` prefixes Claude Code arguments with `cswap run <n> --require-session --` for non-active slots; an active picked slot runs `claude` directly because `cswap run --require-session` refuses the active default login.
 - `signed-in.mts`: the `signed-in` provider, delegating to each agent provider's `readUsage`.
-- `run.mts`: the subprocess entry point (`read [--provider <agent>=<name>]... <agent>...` and `check [--provider <agent>=<name>]... <agent>`) used by the watcher, config reviewer routing and `cedarloom doctor`.
+- `run.mts`: the subprocess entry point (`read [--provider <agent>=<name>]... <agent>...` and `check [--provider <agent>=<name>]... <agent>`) used by the watcher, config reviewer routing, `cedarloom doctor` and `cedarloom accounts`.
 
 ## Safety and privacy
 
