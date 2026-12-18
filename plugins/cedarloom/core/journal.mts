@@ -1014,7 +1014,8 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
     }
     case 'run.escalated': {
       if (!isRisk(raw['fromRisk']) || !isRisk(raw['toRisk'])) throw new Error('run.escalated.fromRisk/toRisk must be valid risks');
-      if (riskRank(raw['toRisk']) <= riskRank(raw['fromRisk'])) throw new Error('run.escalated cannot downgrade or keep the same risk');
+      // The same risk escalates only to another template, whose gates the runner found tighter.
+      if (riskRank(raw['toRisk']) < riskRank(raw['fromRisk']) || (raw['toRisk'] === raw['fromRisk'] && raw['template'] === undefined)) throw new Error('run.escalated cannot downgrade, or keep the same risk without another template');
       if (!isNonEmptyString(raw['reason'])) throw new Error('run.escalated.reason must be non-empty');
       if (raw['changedPaths'] !== undefined && (!Array.isArray(raw['changedPaths']) || !raw['changedPaths'].every((p) => typeof p === 'string'))) {
         throw new Error('run.escalated.changedPaths must be string[]');
@@ -1409,8 +1410,8 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
       if (event.fromRisk !== state.risk) {
         throw new Error(`run ${state.runId}: escalation fromRisk ${event.fromRisk} does not match current risk ${String(state.risk)}`);
       }
-      if (riskRank(event.toRisk) <= riskRank(event.fromRisk)) {
-        throw new Error(`run ${state.runId}: escalation cannot downgrade ${event.fromRisk} -> ${event.toRisk}`);
+      if (riskRank(event.toRisk) < riskRank(event.fromRisk) || (event.toRisk === event.fromRisk && (event.template === undefined || event.template === state.template))) {
+        throw new Error(`run ${state.runId}: escalation cannot downgrade ${event.fromRisk} -> ${event.toRisk}, or keep both its risk and its template`);
       }
       const esc: EscalationState = {
         fromRisk: event.fromRisk,

@@ -2,7 +2,8 @@
 // fails the ready spec (readyComments).
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { RISKS } from '../core/flow.mts';
+import { FlowValidationError, RISKS } from '../core/flow.mts';
+import type { Selected } from '../core/flow-select.mts';
 import { runs } from '../providers/agent/contract.mts';
 import type { Post } from '../providers/issues/contract.mts';
 import { type Usage } from './account-usage.mts';
@@ -19,7 +20,7 @@ import { admitted, areaScopes, hostRoom, queue, QUEUE_READ, resolveRoomBeforeSta
 import { headOf, RETRY, RETRY_BRANCH, retryPost, toOwner, withBot } from './ends.mts';
 import { readyHold } from './start-points.mts';
 import { readJournal, reduceRun, type RunState } from '../core/journal.mts';
-import { openFlowRuns, startFlowRun } from './flow-runner.mts';
+import { openFlowRuns, pickTemplate, startFlowRun } from './flow-runner.mts';
 
 // The config facts of a worker brief for the build candidate admitted() picked (config.mts configFacts), with the usage reading
 // it picked by, none without one, as startWorker then starts nothing. cfg is the loader's JSON of the whole resolved config, of
@@ -260,12 +261,19 @@ export function pollIssues(repo: string, clone: () => string, base: string, head
       // ahead; a held one runs them again at the next read.
       const stepHeld = readyHold(cfg.flow.points.ready.before, { repo, issue: n, title: item.title, labels: item.labels.map((l) => l.name), risk: freshRisk, branch: trustedBrief.branch });
       if (stepHeld) return hold(`not started: ${stepHeld}`);
-      // Where flow.defaultTemplate is not builtin/default, the issue starts a flow run (flow-runner.mts) instead of a build worker; its agent
-      // steps' workers start on later polls. Its branch must not be on origin, which the run pushes only where it holds none.
-      const template = cfg.flow.defaultTemplate;
+      // The template flow.select picks for the issue's risk, labels and repository, else flow.defaultTemplate (pickTemplate). Where it is
+      // not builtin/default, the issue starts a flow run (flow-runner.mts) instead of a build worker; its agent steps' workers start on
+      // later polls. Its branch must not be on origin, which the run pushes only where it holds none.
+      const labels = item.labels.map((l) => l.name);
+      let picked: Selected;
+      try { picked = pickTemplate(cfg.flow, { risk: freshRisk, repo, paths: [], labels }); } catch (e) {
+        if (e instanceof FlowValidationError) return hold(`not started: ${e.message}`);
+        throw e;
+      }
+      const { template } = picked;
       if (template !== 'builtin/default') {
         if (headOf({ repo, branch: trustedBrief.branch }) !== null) return hold(`not started: its branch ${trustedBrief.branch} is on origin, and a flow run pushes a branch of its own; delete it to start one`);
-        const runId = startFlowRun({ repo, clone: clone(), base, branch: trustedBrief.branch, issue: n, body: item.body, risk: freshRisk, taskKeys: [key(repo, n)], template, sandbox: poll.cfg.sandbox }, { ended: flowEnded });
+        const runId = startFlowRun({ repo, clone: clone(), base, branch: trustedBrief.branch, issue: n, body: item.body, risk: freshRisk, labels, taskKeys: [key(repo, n)], template, step: picked.step, sandbox: poll.cfg.sandbox }, { ended: flowEnded });
         // A run whose start was not recorded ended at once, and its end gave the issue to the owner (flowEnded).
         const run = reduceRun(runId, readJournal(runId).events);
         if (run.status === 'ended') return hold(`not started: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`, null);

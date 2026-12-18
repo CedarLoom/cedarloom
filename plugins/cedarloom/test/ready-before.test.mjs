@@ -86,7 +86,7 @@ test('ready before: a step that fails closed holds the start, and steps that pas
   assert.deepEqual(run().started, [2]);
 });
 
-test('ready issue flow start: where flow.defaultTemplate is not builtin/default, a ready issue starts a flow run of that template on its branch, and no build worker', () => {
+test('ready issue flow start, two-phase intake: a ready issue starts a flow run of the template flow.select picks by its risk, labels and repository, on its branch, and no build worker', () => {
   // The clone's origin, an SSH alias that names o/a, reaches a repository of one commit here through a fake ssh.
   const origin = join(root, 'a-origin');
   mkdirSync(origin);
@@ -94,10 +94,10 @@ test('ready issue flow start: where flow.defaultTemplate is not builtin/default,
   writeFileSync(join(bin, 'fake-ssh'), `#!/bin/sh\nexec '${gitProgram()}' upload-pack '${origin}'\n`, { mode: 0o755 });
   Object.assign(process.env, { GIT_SSH_COMMAND: join(bin, 'fake-ssh'), GIT_SSH_VARIANT: 'simple' });
   gitAt(clone)('remote', 'set-url', 'origin', 'ghalias:o/a.git');
-  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', readyIssues: { enabled: true }, watch: { repos: { 'o/a': { path: clone } } }, flow: { defaultTemplate: 'builtin/deliver' } }));
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', readyIssues: { enabled: true }, watch: { repos: { 'o/a': { path: clone } } }, flow: { select: [{ when: { risk: ['elevated'], repo: ['o/a'], labels: [' CL:Ready-For-Agent'] }, template: 'builtin/deliver' }] } }));
   try {
     assert.deepEqual(run().started, []);
-    assert.deepEqual(openFlowRuns().map((r) => [r.repo, r.issue, r.template, r.branch]), [['o/a', 2, 'builtin/deliver', 'feat/2-issue-2']]);
+    assert.deepEqual(openFlowRuns().map((r) => [r.repo, r.issue, r.template, r.risk, r.branch]), [['o/a', 2, 'builtin/deliver', 'elevated', 'feat/2-issue-2']]);
   } finally {
     delete process.env.GIT_SSH_COMMAND;
     delete process.env.GIT_SSH_VARIANT;

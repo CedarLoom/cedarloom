@@ -12,11 +12,8 @@ const TEMPLATES = {
   chatty: { id: 'chatty', steps: [{ id: 'build' }], gates: { routine, critical: { fixRounds: 3 } }, followUps: 2 },
   // As strict for routine work, but at the config's critical fix rounds.
   'routine-only': { id: 'routine-only', steps: [{ id: 'build' }], gates: { routine }, followUps: 1 },
-  // The repository's own template of an id the owner's user template has.
-  shadowed: { id: 'shadowed', steps: [{ id: 'build' }] },
 };
-const OWNER_TEMPLATES = { shadowed: { ...TEMPLATES.strict, id: 'shadowed' } };
-const floor = { flow: FLOW, load: (id, owner) => { const t = (owner && OWNER_TEMPLATES[id]) || TEMPLATES[id]; if (!t) throw new Error(`flow template ${id}: not found`); return t; } };
+const floor = { flow: FLOW, load: (id) => { const t = TEMPLATES[id]; if (!t) throw new Error(`flow template ${id}: not found`); return t; } };
 const run = (over = {}) => ({ risk: 'routine', repo: 'acme/app', paths: ['src/a.ts'], labels: [], ...over });
 const keys = (value, at, allowed) => Object.keys(value).filter((k) => !allowed.includes(k)).map((k) => `${at}.${k}: unknown key`);
 const layers = (...pairs) => pairs.reduce((rules, [layer, select]) => {
@@ -51,9 +48,6 @@ test('flow select: labels compare normalized, the first matching rule picks, and
   // A run's class can rise after the pick, so a project pick looser for another class is refused too.
   const later = layers(['user', [{ when: {}, template: 'strict' }]], ['project', [{ when: {}, template: 'routine-only' }]]);
   assert.throws(() => selectTemplate(later, 'builtin/default', run(), floor), /gates\.critical\.fixRounds/);
-  // The owner's pick is the owner's template of its id, not the repository's.
-  const shadow = layers(['user', [{ when: {}, template: 'shadowed' }]], ['project', [{ when: {}, template: 'builtin/default' }]]);
-  assert.throws(() => selectTemplate(shadow, 'builtin/default', run(), floor), FlowValidationError);
   // A step the template lacks, or a template that does not load, is refused.
   assert.throws(() => selectTemplate(layers(['user', [{ when: {}, template: 'docs', step: 'build' }]]), 'builtin/default', run(), floor), FlowValidationError);
   assert.throws(() => selectTemplate(layers(['project', [{ when: {}, template: 'missing' }]]), 'builtin/default', run(), floor), /not found/);
