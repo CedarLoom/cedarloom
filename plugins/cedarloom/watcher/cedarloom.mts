@@ -1661,8 +1661,9 @@ function takeCommand(verb: string, target: string) {
 // `gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>]`: the owner resolves the open owner gate of a task, its issue or
 // pull request, in the gate run of its newest build job (run-journal.mts ownerGate), with gate.resolved bound to the gate's head; the
 // watcher merges an approved head while it is the pull request's head. It refuses a task with no open owner gate or no open pull
-// request, a pull request whose head has no open gate (its gate is on an older head), a --head that is not the gate's, and any listed
-// worker that ran outside a sandbox: such a worker could write the run journal, so an approval would not be the owner's alone.
+// request, a pull request whose head has no open gate (its gate is on an older head), a --head that is not the gate's, and a worker that
+// ran outside a sandbox, listed or left after the build job started (run-journal.mts unsandboxed): such a worker could write the run
+// journal, so an approval would not be the owner's alone.
 export function gateCommand(args: string[]) {
   const usage = new Error(`usage: cedarloom.mts ${GATE_USAGE}`);
   const [verb = '', target = '', ...rest] = args;
