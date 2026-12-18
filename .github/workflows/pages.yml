@@ -2,8 +2,8 @@ name: Pages
 
 # Builds the site in site/ on pull requests. Deploys two builds to GitHub Pages from GitHub Actions: the newest published
 # release at the root and main under /next/. The deploy runs after each run of the Release workflow, which
-# runs on every push to main and publishes the releases: a Release created with GITHUB_TOKEN starts no `release` run,
-# and a run started from a tag may not deploy to the github-pages environment. The Skills page reads the skill front
+# runs on every push to main, daily and by hand, and publishes the releases: a Release created with GITHUB_TOKEN starts
+# no `release` run, and a run started from a tag may not deploy to the github-pages environment. The Skills page reads the skill front
 # matter through .github/scripts/skills-doc.mjs and the plugin's lint.mts, so those files are in the paths too.
 on:
   pull_request:
