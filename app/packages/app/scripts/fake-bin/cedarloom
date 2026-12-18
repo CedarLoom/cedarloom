@@ -71,6 +71,15 @@ const answers = {
   'proposals dismiss': () =>
     JSON.stringify({ id: args[2], status: 'dismissed', type: args[3] === '--type' ? args[4] : 'wontfix' }),
   'triggers list --json': () => recorded('triggers-list.json'),
+  'attention list --json': () => JSON.stringify({ marks: [] }),
+  // attention seen|resolve|restore <id>... --json: the marks after the edit, as if none were there before it.
+  attention: () =>
+    JSON.stringify({
+      marks:
+        args[1] === 'restore'
+          ? []
+          : args.slice(2, -1).map((id) => ({ id, state: args[1] === 'seen' ? 'seen' : 'resolved', at: new Date().toISOString() })),
+    }),
 };
 // run show <runId> --json: the recorded run under the id asked for.
 const runShow = () => {
@@ -211,6 +220,7 @@ const answer =
     : undefined) ??
   (args[0] === 'score' && args.length >= 2 ? scoreTask : undefined) ??
   (args[0] === 'proposals' && args[1] === 'dismiss' && args.length === 6 && args[3] === '--type' ? answers['proposals dismiss'] : undefined) ??
+  (args[0] === 'attention' && args.length >= 4 && args.at(-1) === '--json' ? answers.attention : undefined) ??
   (args.length === 2 || args[0] === 'cap' ? answers[args[0]] : undefined) ??
   (args.length === 3 ? answers[args.slice(0, 2).join(' ')] : undefined) ??
   (args.length === 4 ? answers[args.slice(0, 2).join(' ')] : undefined);

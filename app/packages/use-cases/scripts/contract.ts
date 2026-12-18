@@ -5,6 +5,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import {
   AccountsReport,
+  AttentionMarks,
   Capabilities,
   ChoicesDocument,
   ConfigBypass,
@@ -56,6 +57,7 @@ const KEPT = 'Kept by hand: the fields readers outside this repository read.';
 // Each schema file by its name, with the readers of the document it describes.
 const DOCUMENTS: Record<string, readonly z.ZodType[]> = {
   accounts: [AccountsReport],
+  attention: [AttentionMarks],
   'bench-add-dry-run': [BenchDryRun],
   'bench-list': [BenchList],
   capabilities: [Capabilities],
