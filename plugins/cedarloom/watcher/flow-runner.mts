@@ -135,7 +135,7 @@ function planOf(template: string, project: string, repo: string, risk: Risk, ent
 }
 
 // Starts a flow run of start's issue, which advanceFlowRun runs; gives its id. A template it cannot run, or a worktree it cannot add,
-// throws with no run recorded; a run whose issue body is not recorded ends failed.
+// throws with no run recorded; a run whose issue body or sandbox is not recorded ends failed.
 export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
   const runId = `flow-${Date.now()}-${randomBytes(4).toString('hex')}`;
   const tree = flowWorktree(runId);
@@ -157,7 +157,7 @@ export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
       recordArtifact(runId, { sourcePath: join(tmp, SANDBOX), name: SANDBOX, kind: 'run-sandbox' });
     } finally { rmSync(tmp, { recursive: true, force: true }); }
   } catch (e) {
-    endRun(runId, 'failed', `the issue body was not recorded: ${(e as Error).message.split('\n')[0] ?? ''}`, hooks);
+    endRun(runId, 'failed', `the run's start was not recorded: ${(e as Error).message.split('\n')[0] ?? ''}`, hooks);
   }
   return runId;
 }
@@ -241,12 +241,13 @@ function removeWorktree(tree: string) {
   } catch { rmSync(tree, { recursive: true, force: true }); }
 }
 
-// Ends the run with outcome, removes its worktree, settles its issue (ended), then folds it into the indexes.
+// Ends the run with outcome, settles its issue (ended), folds it into the indexes, then removes its worktree: one a worker made
+// unremovable throws there, after the run's end is settled.
 function endRun(runId: string, outcome: string, reason: string | undefined, hooks: FlowHooks) {
   appendEvent(runId, { event: 'run.ended', outcome, ...(reason === undefined ? {} : { reason }) });
-  removeWorktree(flowWorktree(runId));
   hooks.ended?.(reduceRun(runId, readJournal(runId).events));
   foldRunToIndexes(runId);
+  removeWorktree(flowWorktree(runId));
 }
 
 // The plan of a run that started. One that a template changed since its start (another planHash), that does not compile, or that the
@@ -398,10 +399,10 @@ function recordStart({ state, step, occurrence }: AgentStep, tree: string) {
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 }
 
-// Ends an agent step that runs with the transition fail and why.
 // How long a step waits for an ended worker of its run to be cleaned up: the plain provider's cleanup refuses about 70 seconds after a
 // worker's result, while its processes end.
 const LINGER_MS = 10 * 60_000;
+// Ends an agent step that runs with the transition fail and why.
 const failStep = (runId: string, step: string, reason: string) => appendEvent(runId, { event: 'step.ended', step, outcome: 'failed', transition: 'fail', reason });
 
 // Each flow job whose end is recorded goes through its provider's cleanup, which keeps the run's worktree, and leaves jobs.json: a
