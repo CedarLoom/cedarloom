@@ -2481,7 +2481,9 @@
     "ui.triggers.field.names-hint": ["Press Enter after each name."],
     "ui.triggers.field.project-disable": ["Disable in project config"],
     "ui.triggers.field.query": ["Query"],
-    "ui.triggers.field.query-hint": ["A search in the issue tracker's own syntax, as is:open label:bug."],
+    "ui.triggers.field.query-hint": [
+      "A query in the issue tracker's own language: GitHub's search syntax (is:open label:bug), Jira's JQL, or a Linear IssueFilter in JSON."
+    ],
     "ui.triggers.field.repeat": ["Repeats"],
     "ui.triggers.field.reviewers": ["Reviewers"],
     "ui.triggers.field.runs": ["Max runs"],

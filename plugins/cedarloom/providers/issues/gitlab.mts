@@ -2,7 +2,7 @@
 // A repository is a project path (for example group/project or group/sub/project), URL-encoded on the API path.
 import type { Run } from '../repository/contract.mts';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from './contract.mts';
-import { labelledOnly } from './labelled-events.mts';
+import { trackerEvents } from './tracker-events.mts';
 import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, nextLink, parseSearch } from './http.mts';
 
 type GitLabUser = { id?: number; username?: string; name?: string } | null;
@@ -26,6 +26,7 @@ type GitLabMr = {
   iid: number;
   title?: string;
   state: string;
+  created_at?: string;
   updated_at?: string;
   author?: GitLabUser;
   labels?: string[];
@@ -284,11 +285,11 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
       });
       const issues = getPages<GitLabIssue>(`${project(repo)}/issues?${q.toString()}`, limit).map((i) => ({
         updatedAt: i.updated_at,
-        item: { title: i.title, user: { login: i.author?.username ?? null }, labels: i.labels ?? [] },
+        item: { number: i.iid, url: i.web_url, title: i.title, user: { login: i.author?.username ?? null }, labels: i.labels ?? [], createdAt: i.created_at, pullRequest: false },
       }));
       const mrs = getPages<GitLabMr>(`${project(repo)}/merge_requests?${q.toString()}`, limit).map((mr) => ({
         updatedAt: mr.updated_at ?? '',
-        item: { title: mr.title ?? '', user: { login: mr.author?.username ?? null }, labels: mr.labels ?? [] },
+        item: { number: mr.iid, url: mr.web_url ?? '', title: mr.title ?? '', user: { login: mr.author?.username ?? null }, labels: mr.labels ?? [], createdAt: mr.created_at ?? '', pullRequest: true },
       }));
       return [...issues, ...mrs]
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
@@ -485,7 +486,7 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
     },
 
     questionRead: () => { throw new Error('questionRead is unsupported on GitLab: cedarloom answer reads questions on GitHub'); },
-    triggerEvents: (...ask) => labelledOnly(issues.list, 'GitLab')(...ask),
+    triggerEvents: (...ask) => trackerEvents(() => issues, 'GitLab')(...ask),
     commentPullRequest: (repo, n, body) => {
       const { base, api, headers } = config();
       const { data } = json<GitLabNote>(run, 'POST', `${api}${project(repo)}/merge_requests/${n}/notes`, { headers, body: { body } });

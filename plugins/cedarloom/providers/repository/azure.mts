@@ -8,6 +8,7 @@ import type { Post } from '../issues/contract.mts';
 import { conditionalGet, httpError, httpRunner, isNotFound, json, text as httpText } from '../issues/http.mts';
 import type { Check, CheckState, CiRun, ComparedFile, DefaultBranch, ListedPullRequest, OpenPullRequest, OpenPullRequests, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, ReviewComment, RepositoryProvider, RequiredReviewer, Ruleset, Run, RunJob, RunStep, Thread } from './contract.mts';
 import { mayBeNamed } from './contract.mts';
+import { repositoryEvents } from './events.mts';
 
 const API_VERSION = '7.1';
 const POLICY_EVAL_VERSION = '7.1-preview.1';
@@ -1140,7 +1141,28 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       return reqText(`${t.gitApi}/items?path=${enc(safePath(path))}&api-version=${API_VERSION}`);
     },
 
-    triggerEvents: (_repo, event) => { throw new Error(`${event}: the Azure DevOps repository provider reads no trigger event yet`); },
+    triggerEvents: (...ask) => repositoryEvents(() => provider, {
+      // The pull requests created after since and those closed after it, by Azure's time range of the search.
+      pulls: (repo, since) => {
+        const t = targetOf(repo);
+        const read = (range: string) => reqJson<{ value?: AzurePr[] }>('GET', `${t.gitApi}/pullrequests?${new URLSearchParams({ 'searchCriteria.status': 'all', 'searchCriteria.queryTimeRangeType': range, 'searchCriteria.minTime': since, $top: '100', 'api-version': API_VERSION }).toString()}`).value ?? [];
+        const found = new Map([...read('created'), ...read('closed')].map((p) => [p.pullRequestId, p]));
+        return [...found.values()].map((p) => ({
+          number: p.pullRequestId, title: p.title ?? '', url: azureLinks.webUrl(repo, { kind: 'pullRequest', number: p.pullRequestId }), base: stripRef(p.targetRefName),
+          author: identityLogin(p.createdBy), labels: (p.labels ?? []).filter((l) => l.active !== false).map((l) => l.name), created: p.creationDate ?? '',
+          closed: p.closedDate ?? null, merged: p.status === 'completed' ? p.closedDate ?? null : null,
+        }));
+      },
+      runs: (repo, since) => {
+        const t = targetOf(repo);
+        const meta = getRepoMeta(repo);
+        return (reqJson<{ value?: AzureBuild[] }>('GET', `${t.projectApi}/build/builds?repositoryId=${enc(meta.id)}&repositoryType=TfsGit&statusFilter=completed&minTime=${enc(since)}&queryOrder=finishTimeDescending&$top=100&api-version=${API_VERSION}`).value ?? [])
+          .map((b) => ({
+            id: b.id, attempt: 1, workflow: b.definition?.name ?? b.buildNumber ?? String(b.id), branch: b.sourceBranch ? stripRef(b.sourceBranch) : null,
+            conclusion: mapBuildResult(b.result), at: b.lastChangedDate ?? b.finishTime ?? '', url: b['_links']?.web?.href ?? azureLinks.webUrl(repo, { kind: 'run', number: b.id }), number: b.id,
+          }));
+      },
+    }, 'Azure DevOps')(...ask),
     pullRequests: (repo, { state, head, author, limit }) => {
       const t = targetOf(repo);
       const status = state === 'open' ? 'active' : state === 'merged' ? 'completed' : 'all';

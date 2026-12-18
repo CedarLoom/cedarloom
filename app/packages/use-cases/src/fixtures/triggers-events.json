@@ -128,11 +128,32 @@
       "unsupportedReason": null
     },
     {
+      "name": "issue.status-changed",
+      "category": "issues",
+      "capability": "issues",
+      "state": false,
+      "description": "An issue moves to another status of the tracker's workflow, to one of the states where they are set.",
+      "filter": [
+        {
+          "key": "states",
+          "required": false,
+          "values": "names"
+        },
+        {
+          "key": "labels",
+          "required": false,
+          "values": "labels"
+        }
+      ],
+      "supported": false,
+      "unsupportedReason": "the issues provider github does not report issue.status-changed"
+    },
+    {
       "name": "issue.matched",
       "category": "issues",
       "capability": "issues",
       "state": true,
-      "description": "An open issue matches the query, in the issue provider's search syntax: when it comes to match, or already when the trigger is switched on.",
+      "description": "An open issue matches the query, in the issue provider's language (GitHub's search syntax, Jira's JQL, a Linear IssueFilter as JSON): when it comes to match, or already when the trigger is switched on.",
       "filter": [
         {
           "key": "query",

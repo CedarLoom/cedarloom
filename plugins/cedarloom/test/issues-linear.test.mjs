@@ -69,7 +69,7 @@ test('linear reads: list, updatedSince, view, read, closing, issue, labelled, id
   {
     const { run } = replay(['updated-since']);
     assert.deepEqual(linearIssues(run).updatedSince('ENG', '2026-12-10T00:00:00.000Z', 20), [
-      { title: 'Fix OAuth token expiration bug', user: { login: 'jane@acme.example' }, labels: ['cl:ready'] },
+      { number: 42, url: 'https://linear.app/acme/issue/ENG-42', title: 'Fix OAuth token expiration bug', user: { login: 'jane@acme.example' }, labels: ['cl:ready'], createdAt: '2026-12-10T08:00:00.000Z', pullRequest: false },
     ]);
   }
   {

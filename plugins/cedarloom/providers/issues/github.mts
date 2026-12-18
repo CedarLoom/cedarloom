@@ -303,7 +303,7 @@ export const githubIssues = (run: Run): IssueProvider => {
       }
       return { repo: full, issues };
     },
-    updatedSince: (repo, since, limit) => JSON.parse(gh('api', `repos/${repo}/issues?state=all&since=${since}&per_page=${limit}`, '--jq', '[.[] | {title, user: {login: .user.login}, labels: [.labels[].name]}]')),
+    updatedSince: (repo, since, limit) => JSON.parse(gh('api', `repos/${repo}/issues?state=all&since=${since}&per_page=${limit}`, '--jq', '[.[] | {number, url: .html_url, title, user: {login: .user.login}, labels: [.labels[].name], createdAt: .created_at, pullRequest: (.pull_request != null)}]')),
     view: (repo, n) => {
       const issue = JSON.parse(gh('issue', 'view', String(n), '-R', repo, '--json', VIEWED)) as Omit<Issue, 'milestone'> & { milestone: { title: string } | null };
       return { ...issue, stateReason: issue.stateReason || null, milestone: issue.milestone?.title ?? null };

@@ -2,7 +2,7 @@
 // One implementation serves both provider names (`gitea` and `forgejo`).
 import type { Run } from '../repository/contract.mts';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from './contract.mts';
-import { labelledOnly } from './labelled-events.mts';
+import { trackerEvents } from './tracker-events.mts';
 import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, nextLink, parseSearch } from './http.mts';
 
 type GiteaUser = { login?: string; is_admin?: boolean } | null;
@@ -350,6 +350,10 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
     updatedSince: (repo, since, limit) => {
       const q = new URLSearchParams({ state: 'all', since, limit: String(Math.min(50, Math.max(1, limit))) });
       return getPages<GiteaIssue>(`/repos/${repoPath(repo)}/issues?${q.toString()}`, limit).map((i) => ({
+        number: i.number,
+        url: i.html_url,
+        createdAt: i.created_at,
+        pullRequest: i.pull_request != null,
         title: i.title,
         user: { login: i.user?.login ?? null },
         labels: (i.labels ?? []).map((l) => l.name),
@@ -543,7 +547,7 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
     },
 
     questionRead: () => { throw new Error('questionRead is unsupported on Gitea and Forgejo: cedarloom answer reads questions on GitHub'); },
-    triggerEvents: (...ask) => labelledOnly(issues.list, 'Gitea and Forgejo')(...ask),
+    triggerEvents: (...ask) => trackerEvents(() => issues, 'Gitea and Forgejo')(...ask),
     commentPullRequest: (repo, n, body) => {
       const { api, headers } = config();
       return json<GiteaComment>(run, 'POST', `${api}/repos/${repoPath(repo)}/issues/${n}/comments`, { headers, body: { body } }).data.html_url;
