@@ -118,6 +118,7 @@ The worker writes `.cedarloom/result.json` in its worktree before it ends. The b
 | `done` | string or null | a build worker's full commit SHA on the default branch at which every done check of its issue already passes, so it built nothing ([Defaults taken](../watcher/follow-ups.md#defaults-taken)) |
 | `reason` | string or null | why it gave up; its status is then `failed`, though the watcher leaves the outcome of a build or fix worker with a pull request to that pull request |
 | `rerun` | string or null | a red default branch fix worker's cause outside the code, given in place of a pull request; the watcher reruns the commit's failed runs once ([Red default branch](../watcher/follow-ups.md#red-default-branch)) |
+| `selectedIndex` | whole number from 0, or null | the target a flow run's pick merge worker picks, by its index ([Flow runs](../watcher/index.md#flow-runs)) |
 | `drafts` | list | the issue drafts of the watcher's [weekly analysis](../monitor.md#weekly-analysis), and the plan items of a scheduled [maintain run](../watcher/scheduled.md#scheduled-runs); `status` gives it only where the file holds it |
 
 Other fields are ignored. A result file that is not a JSON object, a field of another type, an invalid `question`, or a `pr` that names no pull request of that repository makes the status `failed` with the parse error as `reason`. `status` reads `origin` when it checks `pr`, and a worker can change it, so the check holds for an honest worker only.
