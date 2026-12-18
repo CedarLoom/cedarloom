@@ -4719,10 +4719,11 @@ test('cli restart: a tab whose CSRF value the restarted app refuses reads it aga
     },
     '/tasks',
   );
-  restarted = true;
   const banner = page.getByRole('alert').first();
   // A mark on the banner's element: a reload, or views that unmount while the session is read again, drop it.
   await banner.evaluate((element) => element.setAttribute('data-kept', ''));
+  // Wait until the banner mounts so the opening GET /api/session has already answered with `csrf`.
+  restarted = true;
   const renewed = page.waitForResponse((response) => response.url().endsWith('/api/session'));
   await banner.getByRole('button', { name: 'Update CedarLoom' }).click();
   await renewed;
