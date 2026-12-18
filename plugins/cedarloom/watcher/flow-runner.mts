@@ -55,11 +55,11 @@ function runStart(state: RunState): { sandbox: string | null; baseBranch: string
     return { sandbox: typeof sandbox === 'string' ? sandbox : null, baseBranch: typeof baseBranch === 'string' && baseBranch ? baseBranch : null, base: hex(base, '40,64'), baseTree: hex(baseTree, '64') };
   } catch { return { sandbox: null, baseBranch: null, base: null, baseTree: null }; }
 }
-// The SHA-256 of commit's whole tree as git lists it in project (each path, quoted, mode and object, through every subtree): git reads a
-// tree without checking its hash, so a worker that wrote other content under the base's object IDs in the worktree's object store
-// changes it. core.quotePath=true: each byte past ASCII is quoted, so names that are not UTF-8 stay distinct in the decoded text.
+// The SHA-256 of commit's whole tree as git lists it in project (each path, quoted, mode and object, every subtree's own entry with its ID
+// too): git reads a subtree without checking its hash, so a worker that wrote other content under the base's object IDs in the
+// worktree's object store changes it, and the subtree IDs a check of what a run changed takes as the base's (verifyHead) are bound. core.quotePath=true: each byte past ASCII is quoted, so names that are not UTF-8 stay distinct in the decoded text.
 // shortcut: the listing is held whole, up to sh's 64 MiB of output (about 700,000 files); stream it for larger trees.
-const treeOf = (project: string, commit: string) => createHash('sha256').update(hookFreeGit(project)('-c', 'core.quotePath=true', 'ls-tree', '-r', '--full-tree', commit)).digest('hex');
+const treeOf = (project: string, commit: string) => createHash('sha256').update(hookFreeGit(project)('-c', 'core.quotePath=true', 'ls-tree', '-r', '-t', '--full-tree', commit)).digest('hex');
 // Whether a step reads the run's pull request: a checks or review gate, or a script whose context is pr.
 const readsPr = (s: FlowStep) => (s.kind === 'gate' ? s.gateKind === 'checks' || s.gateKind === 'review' : s.kind === 'script' && resolveStaticScript(s.scriptId).context === 'pr');
 // Whether steps, in parallel branches too, compare with the run's base: a script that does, or a step that reads a pull request, whose
@@ -284,13 +284,16 @@ const read = <T,>(what: string, f: () => T): T => { try { return f(); } catch (e
 // How long after its push a head may lack a check its base branch requires, or report none.
 const FIRST_CHECK_MS = 10 * 60_000;
 
-// The strings that keep a commit from starting CI (GitHub's skip instructions, a skip-checks trailer).
-const SKIPS_CI = /\[(?:skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-checks:\s*true\s*$/im;
+// The strings that keep a commit from starting CI: the skip instructions of GitHub Actions, GitLab CI, Gitea and Forgejo Actions and Azure
+// Pipelines, and a skip-checks trailer.
+const SKIPS_CI = /\[(?:skip ci|ci skip|no ci|skip actions|actions skip|skip azp|azp skip|skip azurepipelines|azurepipelines skip|skip azpipelines|azpipelines skip)\]|\*\*\*NO_CI\*\*\*|^skip-checks:\s*true\s*$/im;
 
 // Checks that the worktree's objects give each commit of base..head, and each tree of head that base lacks, as their IDs name them: git
 // reads an object unchecked, and an ID the provider holds already, as one a worker pushed, would take its content there instead. base's
 // trees are checked by the run's record of its tree (treeOf). A commit that keeps CI from running fails too, as a checks gate could then
 // pass on checks that ran without it. Text git cannot give as it is stored (a name or message that is not UTF-8) fails the check.
+// shortcut: two git calls per commit and new tree, each listing the config first; batch them through one cat-file --batch read as bytes
+// once a run's heads carry hundreds of commits or new folders.
 function verifyHead(git: (...args: string[]) => string, base: string, head: string) {
   const hashOf = (type: string, body: Buffer) => createHash(head.length === 64 ? 'sha256' : 'sha1').update(`${type} ${body.length}\0`).update(body).digest('hex');
   const forged = (id: string) => new Error(`the worktree's object ${id} reads otherwise than its ID`);
