@@ -344,6 +344,9 @@ test('config: issueMap maps tracker keys to repositories in the user and local c
   const at = setup({ user: { providers: { issueMap: { ENG: 'acme/widget', 'group/issues': 'acme/api' } }, repos: { 'acme/widget': { providers: { issueMap: { PROJ: 'acme/widget' } } } } } });
   assert.deepEqual(resolveConfig(at).issueMap, { ENG: 'acme/widget', 'group/issues': 'acme/api' });
   assert.deepEqual(resolveConfig({ ...at, repo: 'acme/widget' }).issueMap, { PROJ: 'acme/widget' });
+  // An empty map sets nothing, so the user's holds, and its source says so.
+  const empty = resolveConfig({ ...setup({ user: { providers: { issueMap: { ENG: 'acme/widget' } }, repos: { 'acme/api': { providers: { issueMap: {} } } } } }), repo: 'acme/api' });
+  assert.deepEqual([empty.issueMap, empty.sources['providers.issueMap']], [{ ENG: 'acme/widget' }, 'user']);
   assert.throws(() => resolveConfig(setup({ project: { providers: { issueMap: { ENG: 'acme/widget' } } } })), /cedarloom\.json: providers:/);
   for (const issueMap of [['ENG'], { ENG: 'widget' }, { ENG: 'acme/widget', OPS: 'Acme/Widget' }, { 'bad key': 'acme/widget' }, { ENG: 7 }]) {
     assert.throws(() => resolveConfig(setup({ user: { providers: { issueMap } } })), /providers\.issueMap: must map tracker keys/, JSON.stringify(issueMap));

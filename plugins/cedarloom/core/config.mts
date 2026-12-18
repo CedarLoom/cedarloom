@@ -282,8 +282,8 @@ type Resolved = {
   flow: Flow;
   // The repository and issue providers of the repository (core/registry.mts), each from the last layer that sets it, else github.
   providers: Record<Hosted, string>;
-  // providers.issueMap: the watched repository of each key of an outside tracker, as the last layer that sets it gives the map; none by
-  // default.
+  // providers.issueMap: the watched repository of each key of an outside tracker, as the last layer that sets a key gives the map; none
+  // by default.
   issueMap: Record<string, string>;
   // The capabilities whose provider is experimental, untested against a live account.
   experimental: Hosted[];
@@ -1856,7 +1856,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     dispatchWorkflows,
     flow,
     providers,
-    issueMap: Object.fromEntries(entries((found.findLast(({ settings }) => isObject(settings['providers']) && settings['providers']['issueMap'] !== undefined)?.settings['providers'] as { issueMap: Record<string, string> } | undefined)?.issueMap ?? {})) as Record<string, string>,
+    issueMap: Object.fromEntries(entries((found.findLast(({ settings }) => setsField(valueAt(settings, ['providers', 'issueMap'])))?.settings['providers'] as { issueMap: Record<string, string> } | undefined)?.issueMap ?? {})) as Record<string, string>,
     experimental: HOSTED.filter((c) => status(c, providers[c]).experimental),
     alerts,
     daysKept,
