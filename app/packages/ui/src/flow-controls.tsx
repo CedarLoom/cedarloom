@@ -1,11 +1,13 @@
 import { ActionIcon, Button, Group, Popover, Tooltip } from '@mantine/core';
-import { Panel, useReactFlow, type Viewport } from '@xyflow/react';
+import { useReactFlow, type Viewport } from '@xyflow/react';
 import {
   Bot,
   Flag,
   GitMerge,
+  Expand,
   Keyboard,
   Maximize,
+  Minimize,
   Network,
   Redo2,
   RotateCcw,
@@ -144,13 +146,15 @@ const PaletteEntry = ({
   </div>
 );
 
-interface ControlBarProps {
+export interface ControlBarProps {
   editable: boolean;
   history: HistoryControls;
   check: DraftCheck;
   onPick: (id: string) => void;
   onAdd: (kind: string) => void;
   onResetLayout: () => void;
+  full: boolean;
+  onFull: (full: boolean) => void;
   opening: () => Viewport;
 }
 
@@ -162,9 +166,22 @@ const iconButton = (label: string, icon: ReactNode, run: () => void, disabled = 
   </Tooltip>
 );
 
+// One button for both states, so it keeps its focus when it turns into Exit full screen.
+const FullScreenButton = ({ full, onFull }: { full: boolean; onFull: (full: boolean) => void }): ReactNode => {
+  const label = text(full ? 'ui.flows.canvas.exit-full-screen' : 'ui.flows.canvas.full-screen');
+  return (
+    <Tooltip label={label} withArrow>
+      <ActionIcon variant="default" size="lg" aria-label={label} onClick={() => onFull(!full)}>
+        {full ? <Minimize size={16} /> : <Expand size={16} />}
+      </ActionIcon>
+    </Tooltip>
+  );
+};
+
 /**
- * The canvas's control bar: zoom, fit, reset layout and the shortcuts; on an editable draft also undo and redo, the
- * live check and a palette of step kinds to drag onto the canvas or add with Enter.
+ * The diagram's controls, in the sticky sidebar: Full screen, reset layout and the shortcuts; on an editable draft also
+ * undo and redo, the live check and a palette of step kinds to drag onto the canvas or add with Enter. Full screen
+ * adds zoom and fit.
  */
 export const ControlBar = (p: ControlBarProps): ReactNode => {
   const flow = useReactFlow();
@@ -173,12 +190,15 @@ export const ControlBar = (p: ControlBarProps): ReactNode => {
     void flow.setViewport(p.opening(), STEP);
   };
   return (
-    <Panel position="top-left" className="flows-controls">
+    <div className="flows-controls">
       <Group gap="xs" wrap="wrap">
         <ActionIcon.Group aria-label={text('ui.flows.canvas.controls')}>
-          {iconButton(text('ui.flows.canvas.zoom-out'), <ZoomOut size={16} />, () => void flow.zoomOut(STEP))}
-          {iconButton(text('ui.flows.canvas.zoom-in'), <ZoomIn size={16} />, () => void flow.zoomIn(STEP))}
-          {iconButton(text('ui.flows.canvas.fit'), <Maximize size={16} />, () => void flow.fitView(FIT))}
+          <FullScreenButton full={p.full} onFull={p.onFull} />
+          {p.full && [
+            iconButton(text('ui.flows.canvas.zoom-out'), <ZoomOut size={16} />, () => void flow.zoomOut(STEP)),
+            iconButton(text('ui.flows.canvas.zoom-in'), <ZoomIn size={16} />, () => void flow.zoomIn(STEP)),
+            iconButton(text('ui.flows.canvas.fit'), <Maximize size={16} />, () => void flow.fitView(FIT)),
+          ]}
           {iconButton(text('ui.flows.canvas.reset-layout'), <RotateCcw size={16} />, reset)}
           {p.editable && [
             iconButton(text('ui.flows.canvas.undo'), <Undo2 size={16} />, p.history.onUndo, !p.history.canUndo),
@@ -195,6 +215,6 @@ export const ControlBar = (p: ControlBarProps): ReactNode => {
           ))}
         </div>
       )}
-    </Panel>
+    </div>
   );
 };

@@ -1,7 +1,7 @@
 // The watcher's ready issues (docs/watcher/start-order.md#ready-issues), without I/O: which issues start a build worker, and the brief each
 // worker gets, with only the issue text whose author trusted(item) accepts.
 import { RISKS, type Risk } from '../core/flow.mts';
-import type { Post } from '../providers/issues/contract.mts';
+import { UNKNOWN_EDITOR, type Editor, type Post } from '../providers/issues/contract.mts';
 import { SCRIPT } from '../providers/sandbox/devcontainer.mts';
 import { byAgent } from './thread.mjs';
 import { ready, startsAfter } from '../skills/workflow/scripts/text.mts';
@@ -124,6 +124,13 @@ function branchOf(stem: string, title: string, labels: string[]): string {
   return `${labels.some((l) => l.toLowerCase() === 'bug') ? 'fix' : 'feat'}/${stem}-${slug || 'issue'}`;
 }
 
+// The trust rule for an outside tracker's text, from trust(account) for one account: its creator and every account that edited it (a post
+// with no editors listed counts as edited by an unknown one) each count, and an owner or admin there is no owner of this repository.
+export const outsideTrust = (trust: (account: { author: string | null; association: string }) => boolean) => {
+  const alone = (account: Editor) => trust({ ...account, association: 'NONE' });
+  return (post: Post & { editors?: Editor[] }) => alone(post) && (post.editors ?? [UNKNOWN_EDITOR]).every(alone);
+};
+
 // An issue's trusted thread: its body, then the comments whose author trusted(item) accepts, oldest first, and how many it left out.
 // The caller checks the body's author first.
 function thread(issue: Post, comments: Post[], trusted: (post: Post) => boolean): { thread: Entry[]; left: number } {
@@ -131,6 +138,16 @@ function thread(issue: Post, comments: Post[], trusted: (post: Post) => boolean)
   const entry = (kind: Entry['kind'], i: Post): Entry => ({ kind, author: i.author, at: i.at, url: i.url, agent: byAgent(i.body), text: i.body });
   return { thread: [entry('body', issue), ...kept.map((c) => entry('comment', c))], left: comments.length - kept.length };
 }
+
+// An issue's trusted thread as a brief quotes it: each entry under its author, date and link, then the number of comments left out,
+// never their text.
+export function threadText(issue: Post, comments: Post[], trusted: (post: Post) => boolean): string {
+  const { thread: entries, left } = thread(issue, comments, trusted);
+  const quoted = entries.map((e) => [`${e.agent ? 'Agent text' : e.kind === 'body' ? 'Issue body' : 'Comment'}, ${e.author ?? '(deleted)'}, ${e.at}, ${e.url}`, '', ...e.text.split(/\r?\n/).map((l) => (l ? `> ${l}` : '>'))].join('\n'));
+  return [...quoted, `Comments left out: ${left}`].join('\n\n');
+}
+// The rules every worker the watcher starts follows: the Rules section of the worker brief template (instructions/worker.md), filled.
+export const workerRules = (template: string) => template.slice(template.indexOf('\n## Rules\n') + 1).replaceAll('{devcontainer.mts}', SCRIPT).trimEnd();
 
 // The build worker's brief for issue number of repo: the worker brief template (instructions/worker.md) filled in one pass, so
 // issue text that holds a {placeholder} stays as written, without the template's line for the person who fills it. An issue whose
@@ -143,12 +160,10 @@ export function workerBrief({ repo, number, outside, title, labels, base, issue,
   if (!trusted(issue)) return null;
   const branch = kept ?? branchOf(branchStem(outside?.tracker ?? null, number), title, labels);
   const ref = outside?.ref ?? `${repo}#${number}`;
-  const { thread: entries, left } = thread(issue, comments, trusted);
-  const quoted = entries.map((e) => [`${e.agent ? 'Agent text' : e.kind === 'body' ? 'Issue body' : 'Comment'}, ${e.author ?? '(deleted)'}, ${e.at}, ${e.url}`, '', ...e.text.split(/\r?\n/).map((l) => (l ? `> ${l}` : '>'))].join('\n'));
   const values: Record<string, string> = {
     issue: ref, title, branch, base,
     closing: outside ? `that names \`${ref}\` in its title, without a closing line: the watcher closes \`${ref}\` once it merges` : `with the repository provider's closing line for \`${ref}\` (a done check, also in a template)`,
-    'sibling issues, earlier attempts, the owner\'s answer; or none': 'none', 'devcontainer.mts': SCRIPT, thread: [...quoted, `Comments left out: ${left}`].join('\n\n'),
+    'sibling issues, earlier attempts, the owner\'s answer; or none': 'none', 'devcontainer.mts': SCRIPT, thread: threadText(issue, comments, trusted),
     'config facts': facts,
     review: reviewAfter ? ` At the issue's risk class, ${reviewAfter}, skip its review and fix steps (3 and 4, in the critical flow its review and fix rounds) and open the pull request after the gate: the watcher's review follow-up reviews it once its checks are green. A class you find higher runs them.` : '',
   };
