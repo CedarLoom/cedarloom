@@ -23,7 +23,7 @@ With `features.away` on, the agent may use the question tool (`AskUserQuestion`)
 
 ## Owner questions
 
-An owner question waits as an issue labeled `cl:needs-decision` in the repository, or as a file in the local queue, `.cedarloom/questions/<project>-<n>.md`, which no git ignore rule covers until you add one ([The local queue](../questions.md#the-local-queue)). On a public repository the question is public.
+An owner question waits as an issue labeled `cl:needs-decision` in the repository, or as a worker's question on a pull request or issue labeled `cl:needs-human`. On a public repository the question is public.
 
 | Label | Meaning |
 | --- | --- |
@@ -52,4 +52,4 @@ An automated backlog run (the backlog skill as `autonomous` or `recurring`, the 
 - **Removals.** Accepting a removal item gives no consent: each issue it closes as not planned or a duplicate, or whose Done when items it drops, still needs your `cl:removal-ok` ([Removals need your consent](github.md#removals-need-your-consent)).
 - **Drop all.** Close the plan; its items stay dropped.
 
-`/cedarloom:away off` asks in one message the worker questions and `cl:needs-decision` issues of every watched repository (`cedarloom todo`), this repository's where it is not watched, and the local queue, where it writes the answer line. No hook input tells a typed command from a piped one, so `off` changes nothing outside `default`, `acceptEdits`, `plan`, `auto` and `bypassPermissions` mode, or where `CLAUDE_CODE_ENTRYPOINT` is unset or starts with `sdk-` (Agent SDKs and `claude -p`; a TypeScript SDK or `claude -p` child of an IDE session keeps its value): there the question tool and plan mode stay refused.
+`/cedarloom:away off` asks in one message the worker questions and `cl:needs-decision` issues of every watched repository (`cedarloom todo`), and this repository's where it is not watched. No hook input tells a typed command from a piped one, so `off` changes nothing outside `default`, `acceptEdits`, `plan`, `auto` and `bypassPermissions` mode, or where `CLAUDE_CODE_ENTRYPOINT` is unset or starts with `sdk-` (Agent SDKs and `claude -p`; a TypeScript SDK or `claude -p` child of an IDE session keeps its value): there the question tool and plan mode stay refused.

@@ -4244,6 +4244,91 @@ test('extension views: one Extensions group links the approved views, each kind 
   await inBothSchemes(page, 'extension-chart');
 });
 
+// An extension with a cards view: a card per project with linked items, and buttons that open a link, copy a value, run
+// one of the view's actions or name one it lacks.
+const cardsAnswers: Answers = {
+  ...machine,
+  'GET /api/extensions': () => [
+    200,
+    [
+      {
+        id: 'tidy',
+        version: '1.0.0',
+        approved: true,
+        views: [{ name: 'boards', kind: 'cards', command: 'boards' }],
+        actions: [
+          { name: 'open-board', description: 'Open the local board.', view: 'boards' },
+          { name: 'sweep', description: 'Sweep the ledger.', view: 'boards' },
+        ],
+        settings: [],
+      },
+    ],
+  ],
+  'GET /api/extensions/tidy/views/boards': () => [
+    200,
+    {
+      kind: 'cards',
+      data: {
+        cards: [
+          {
+            title: 'Local task board',
+            detail: 'Ready',
+            buttons: [
+              { label: 'Open board', action: 'open-board' },
+              { label: 'Copy path', copy: 'file:///home/me/board.html' },
+            ],
+          },
+          {
+            title: 'acme/app',
+            detail: '2 shortcuts, oldest 2026-03-02',
+            stats: [
+              { label: 'Shortcuts', value: 2 },
+              { label: 'Sessions', value: 1250 },
+            ],
+            items: [
+              {
+                label: 'src/cache.ts:12',
+                detail: 'one process only',
+                url: 'https://github.com/acme/app/blob/HEAD/src/cache.ts#L12',
+              },
+              { label: 'src/list.ts:40', detail: 'first 100 rows' },
+            ],
+            buttons: [
+              { label: 'Open on GitHub', url: 'https://github.com/acme/app' },
+              { label: 'Archive', action: 'archive' },
+            ],
+          },
+        ],
+      },
+    },
+  ],
+};
+
+test('extension cards: each card with its figures, linked items and buttons; a card action asks in a dialog and leaves the list of actions', async ({
+  page,
+}) => {
+  await changesWith(page, cardsAnswers, '/x/tidy/boards');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('article')).toHaveCount(2);
+  const project = main.getByRole('article', { name: 'acme/app' });
+  await expect(project).toContainText('Shortcuts2Sessions1,250');
+  await expect(project.getByRole('link', { name: 'src/cache.ts:12' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/app/blob/HEAD/src/cache.ts#L12',
+  );
+  await expect(project.getByRole('link', { name: 'src/list.ts:40' })).toHaveCount(0);
+  await expect(project.getByRole('link', { name: 'Open on GitHub' })).toHaveAttribute('target', '_blank');
+  await expect(project.getByRole('button', { name: 'Archive' })).toBeDisabled();
+  // The action a card runs is not listed again under the view; the one no card names is.
+  await expect(main.getByRole('button', { name: 'open-board' })).toHaveCount(0);
+  await expect(main.getByRole('button', { name: 'sweep' })).toBeVisible();
+  await inBothSchemes(page, 'extension-cards');
+  await main.getByRole('article', { name: 'Local task board' }).getByRole('button', { name: 'Open board' }).click();
+  await expect(page.getByRole('dialog', { name: 'open-board of the extension tidy' })).toContainText(
+    'cedarloom ext run tidy open-board --json',
+  );
+});
+
 test('extension view refuses: a refused view shows its refusal and nothing of its data', async ({ page }) => {
   const refused = { code: 'extension.kind', params: { id: 'cswap', view: 'accounts', kind: 'map' } };
   await changesWith(

@@ -149,6 +149,19 @@ function written(event: Ended): boolean {
   try { return readFileSync(TASKS, 'utf8').split('\n').includes(JSON.stringify(event)); } catch { return false; }
 }
 
+// Writes event, the end of a flow run's step job, to tasks.jsonl itself, unless the job's last ended line there has its outcome: a retry
+// after a restart that lost the job's outcome writes no second row, and a later end with another outcome (a failed continue after a usage
+// limit, a stop of a job set aside) replaces the earlier one, as tasks.jsonl's last row of a job wins. True once the row is written.
+export function stepEnded(job: Job, event: Ended, strict: boolean, say: Say = log): boolean {
+  try {
+    const last = readFileSync(TASKS, 'utf8').split('\n').filter((l) => l.includes(`"job":${JSON.stringify(job.job)}`)).map((l) => JSON.parse(l) as { event?: unknown; job?: unknown; outcome?: unknown }).findLast((e) => e.event === 'ended' && e.job === job.job);
+    if (last !== undefined && last.outcome === event.outcome) return true;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') say(`${job.repo}: job ${job.job}: tasks.jsonl not read, its ended event written once more: ${message(e)}`, 'warn');
+  }
+  return write(job, event, strict, say);
+}
+
 // event written to tasks.jsonl itself; strict throws when that fails.
 function write(job: Job, event: Ended, strict: boolean, say: Say): boolean {
   if (strict) { task(event); return true; }

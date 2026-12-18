@@ -957,7 +957,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
       if (limit) return hold(`held: ${limit}`);
       try {
         recordStart(p);
-        const job = startWorker(from, text, { repo, branch: state.branch ?? runId, ...(state.issue === null ? {} : { issue: state.issue }), worktree: tree, flow: { run: runId, step: step.id, occurrence, ...placeFields(place) } }, undefined, room, poll);
+        const job = startWorker(from, text, { repo, branch: state.branch ?? runId, ...(state.issue === null ? {} : { issue: state.issue }), worktree: tree, flow: { run: runId, step: step.id, occurrence, ...placeFields(place), kind: step.role === 'fix' ? 'follow-up' : step.writeAccess === 'workspace' ? 'build' : 'review' } }, undefined, room, poll);
         poll.running.add(live(job));
         note(poll, at, `${what} started worker ${job.job}`);
       } catch (e) {
