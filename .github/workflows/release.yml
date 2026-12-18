@@ -52,6 +52,30 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
           skip-github-release: true
+      # The CLI's JSON contract version follows from its schemas (cli/README.md#json-contract): on the open release pull request,
+      # contract.json takes the version the schemas take from the last release tag, through the contents API so the commit is signed.
+      # release-please rewrites its branch on each push to main, so each run writes it again.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.0
+      - name: Derive the contract version on the release pull request
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          branch=$(gh pr list --repo "$REPO" --state open --label 'autorelease: pending' --json headRefName --jq '.[0].headRefName // empty')
+          [ -n "$branch" ] || exit 0
+          git fetch --no-tags origin "refs/heads/$branch"
+          git checkout --detach FETCH_HEAD
+          version=$(node .github/scripts/contract-bump.mjs --derive --write)
+          git diff --quiet -- cli/contract/contract.json && exit 0
+          sha=$(gh api "repos/$REPO/contents/cli/contract/contract.json?ref=$branch" --jq .sha)
+          gh api -X PUT "repos/$REPO/contents/cli/contract/contract.json" -f branch="$branch" -f sha="$sha" \
+            -f message="chore: release the CLI contract at $version" -f content="$(base64 -w0 cli/contract/contract.json)" >/dev/null
 
   # The merge of the release pull request: the version of .release-please-manifest.json releases.
   # Every step skips what a previous run did, so rerunning the job after a failure continues where it stopped.
