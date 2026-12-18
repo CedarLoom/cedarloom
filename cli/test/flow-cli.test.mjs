@@ -33,12 +33,13 @@ const template = (over = {}) => ({
 
 test('cli flow: parses each subcommand, a file as an absolute path, and refuses anything else', () => {
   assert.deepEqual(parse(['flow', 'list', '--json']), { name: 'flow', args: ['list', '--json'] });
+  assert.deepEqual(parse(['flow', 'catalog', '--json']), { name: 'flow', args: ['catalog', '--json'] });
   assert.deepEqual(parse(['flow', 'show', 'builtin/default']), { name: 'flow', args: ['show', 'builtin/default'] });
   assert.deepEqual(parse(['flow', 'validate', 't.flow.json', '--scope', 'user']), { name: 'flow', args: ['validate', resolve('t.flow.json'), '--scope', 'user'] });
   assert.deepEqual(parse(['flow', 'save', 't.flow.json', '--expect', 'none', '--json']), { name: 'flow', args: ['save', resolve('t.flow.json'), '--expect', 'none', '--json'] });
   assert.deepEqual(parse(['flow', '--help']), { name: 'help' });
-  for (const argv of [['flow'], ['flow', 'list', 'x'], ['flow', 'show'], ['flow', 'save', 't.json'], ['flow', 'preview', 't.json', '--expect', 'none'], ['flow', 'show', 'a', '--scope', 'user'], ['flow', 'list', '--yaml'], ['flow', 'run'], ['flow', 'validate', '']]) {
-    assert.throws(() => parse(argv), /flow list \[--json\]/, argv.join(' '));
+  for (const argv of [['flow'], ['flow', 'list', 'x'], ['flow', 'catalog', 'x'], ['flow', 'catalog', '--scope', 'user'], ['flow', 'show'], ['flow', 'save', 't.json'], ['flow', 'preview', 't.json', '--expect', 'none'], ['flow', 'show', 'a', '--scope', 'user'], ['flow', 'list', '--yaml'], ['flow', 'run'], ['flow', 'validate', '']]) {
+    assert.throws(() => parse(argv), /flow list\|catalog \[--json\]/, argv.join(' '));
   }
 });
 
@@ -126,6 +127,43 @@ test('cli flow: saves, previews, lists, shows and resolves templates in the proj
   mkdirSync(join(outside, 'flows'), { mode: 0o700 });
   writeFileSync(join(outside, 'flows', 'triage-proposals.flow.json'), JSON.stringify(template()), { mode: 0o600 });
   for (const args of [['list'], ['show', 'triage-proposals']]) assert.equal(spawnSync(process.execPath, [CLI, 'flow', ...args], { cwd: other, env, encoding: 'utf8' }).status, 1, args.join(' '));
+});
+
+test('cli flow catalog: lists each skill that resolves with its layer, the static scripts and model roles; a linked skill fails it', () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'cli-flow-catalog-')));
+  mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
+  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
+  // The external package holds spec alone, so the other pinned skills resolve nowhere.
+  const external = join(home, 'skills-package');
+  const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data'), CEDARLOOM_SKILLS_DIR: external };
+  delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
+  const skill = (dir) => { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, 'SKILL.md'), '# skill\n'); };
+  mkdirSync(external);
+  writeFileSync(join(external, 'package.json'), '{}');
+  skill(join(external, 'skills', 'spec'));
+  skill(join(home, 'config', 'cedarloom', 'skills', 'mine'));
+  // A folder without SKILL.md and a name no step can take are left out.
+  mkdirSync(join(home, 'config', 'cedarloom', 'skills', 'empty'));
+  skill(join(home, 'config', 'cedarloom', 'skills', 'Not_A_Name'));
+  const repo = join(home, 'repo');
+  mkdirSync(repo);
+  execFileSync(GIT, ['-C', repo, 'init', '-q']);
+  // The project's workflow wins over the core one.
+  skill(join(repo, '.cedarloom', 'skills', 'workflow'));
+  const catalog = () => spawnSync(process.execPath, [CLI, 'flow', 'catalog', '--json'], { cwd: repo, env, encoding: 'utf8' });
+  const out = catalog();
+  assert.equal(out.status, 0, out.stderr);
+  const { skills, scripts, modelRoles } = JSON.parse(out.stdout);
+  assert.deepEqual(skills.filter((s) => s.layer !== 'core'), [{ name: 'mine', layer: 'user' }, { name: 'spec', layer: 'external' }, { name: 'workflow', layer: 'project' }]);
+  assert.deepEqual(skills.find((s) => s.name === 'setup'), { name: 'setup', layer: 'core' });
+  assert.deepEqual(scripts.find((s) => s.id === 'backlog-fetch'), { id: 'backlog-fetch', writeAccess: 'workspace', watcherSafe: false });
+  assert.ok(modelRoles.includes('review'));
+  // A linked skill folder is refused, as a step naming it would be: the catalog fails rather than leave it out.
+  skill(join(home, 'elsewhere'));
+  symlinkSync(join(home, 'elsewhere'), join(home, 'config', 'cedarloom', 'skills', 'linked'));
+  const linked = catalog();
+  assert.equal(linked.status, 1);
+  assert.match(linked.stderr, /user skill path .*linked: symbolic links and non-directories are refused/);
 });
 
 test('cli flow: a template may not loosen flow.gates: a user template the user config\'s, a project template the project config\'s too', () => {

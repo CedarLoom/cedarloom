@@ -128,6 +128,7 @@ const DOCUMENTS = [
   ['run-list', () => ['run', 'list', '--json']],
   ['run-show', () => ['run', 'show', 'b3', '--json']],
   ['flow-list', () => ['flow', 'list', '--json'], 1],
+  ['flow-catalog', () => ['flow', 'catalog', '--json']],
   ['flow-show', () => ['flow', 'show', 'builtin/default', '--json']],
   ['flow-validate', () => ['flow', 'validate', flowFile, '--scope', 'user', '--json']],
   ['flow-preview', () => ['flow', 'preview', flowFile, '--scope', 'user', '--json']],
