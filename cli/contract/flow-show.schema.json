@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/flow-show.schema.json",
+  "title": "cedarloom flow show --json",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+    },
+    "layer": {
+      "type": "string",
+      "enum": [
+        "builtin",
+        "user",
+        "project"
+      ]
+    },
+    "file": {
+      "type": "string"
+    },
+    "planHash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "template": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "entry": {
+          "type": "string"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "writeAccess": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "writeAccess"
+            ]
+          }
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "id",
+        "name",
+        "description",
+        "entry",
+        "steps"
+      ]
+    },
+    "extensionChecks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "point": {
+            "type": "string"
+          },
+          "extension": {
+            "type": "string"
+          },
+          "check": {
+            "type": "string"
+          },
+          "layer": {
+            "type": "string",
+            "enum": [
+              "user",
+              "local",
+              "project"
+            ]
+          },
+          "attached": {
+            "type": "boolean"
+          },
+          "why": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "point",
+          "extension",
+          "check",
+          "layer",
+          "attached",
+          "why"
+        ]
+      }
+    }
+  },
+  "required": [
+    "id",
+    "layer",
+    "file",
+    "planHash",
+    "template",
+    "extensionChecks"
+  ]
+}
