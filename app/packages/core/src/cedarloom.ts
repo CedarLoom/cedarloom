@@ -167,12 +167,13 @@ export const LogDocument = z.object({ lines: z.array(LogLine) });
 export const LogRead = z.strictObject({ lines: z.array(LogLine), cut: z.boolean() });
 export type LogRead = z.infer<typeof LogRead>;
 
-/** A start of the watcher's start order: held with its reason, or null when it started. */
+/** A start of the watcher's start order: held with its reason, or null when it started; issue, a ready start's issue as the queue writes it. */
 const Start = z.object({
   class: z.string(),
   source: z.string(),
   repo: z.string(),
   number: z.int().nullable(),
+  issue: z.string().nullable(),
   title: z.string(),
   priority: z.string(),
   held: z.string().nullable(),

@@ -86,6 +86,7 @@
       "source": "follow-up",
       "repo": "acme/site",
       "number": 20,
+      "issue": null,
       "title": "Add the export",
       "priority": "normal",
       "held": null

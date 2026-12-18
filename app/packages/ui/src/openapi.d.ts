@@ -7079,6 +7079,7 @@ export interface components {
         source: string;
         repo: string;
         number: number | null;
+        issue: string | null;
         title: string;
         priority: string;
         held: string | null;
@@ -7206,6 +7207,7 @@ export interface components {
         source: string;
         repo: string;
         number: number | null;
+        issue: string | null;
         title: string;
         priority: string;
         held: string | null;
@@ -9353,8 +9355,7 @@ export interface components {
         supported: boolean;
         unsupportedReason: string | null;
         cursor: string | null;
-        /** @enum {string} */
-        trigger: 'issue.labeled' | 'pr.merged' | 'schedule';
+        trigger: string;
         template: string;
         step: string | null;
         at: string | null;
@@ -9363,10 +9364,12 @@ export interface components {
           branches?: string[];
         } | null;
         activeHours: string | null;
+        timezone: string | null;
         maxRunsPerWindow: {
           runs: number;
           minutes: number;
         } | null;
+        nextDue: string | null;
       }[];
     };
     TriggerEnabledInput: {
@@ -9393,8 +9396,7 @@ export interface components {
       wouldRun: boolean;
       reasons: string[];
       readyChecks: number;
-      /** @enum {string} */
-      trigger: 'issue.labeled' | 'pr.merged' | 'schedule';
+      trigger: string;
       template: string;
       step: string | null;
       cursor: string | null;
@@ -9426,8 +9428,7 @@ export interface components {
           /** @enum {string} */
           scope: 'user' | 'local';
           enabled: boolean;
-          /** @enum {string} */
-          trigger: 'issue.labeled' | 'pr.merged' | 'schedule';
+          trigger: string;
           template: string;
           step?: string;
           at?: string;
@@ -9436,6 +9437,7 @@ export interface components {
             branches?: string[];
           };
           activeHours?: string;
+          timezone?: string;
           maxRunsPerWindow?: {
             runs: number;
             minutes: number;
@@ -11493,6 +11495,7 @@ export interface components {
         source: string;
         repo: string;
         number: number | null;
+        issue: string | null;
         title: string;
         priority: string;
         held: string | null;
@@ -11620,6 +11623,7 @@ export interface components {
         source: string;
         repo: string;
         number: number | null;
+        issue: string | null;
         title: string;
         priority: string;
         held: string | null;
@@ -13773,8 +13777,7 @@ export interface components {
         supported: boolean;
         unsupportedReason: string | null;
         cursor: string | null;
-        /** @enum {string} */
-        trigger: 'issue.labeled' | 'pr.merged' | 'schedule';
+        trigger: string;
         template: string;
         step: string | null;
         at: string | null;
@@ -13783,10 +13786,12 @@ export interface components {
           branches?: string[];
         } | null;
         activeHours: string | null;
+        timezone: string | null;
         maxRunsPerWindow: {
           runs: number;
           minutes: number;
         } | null;
+        nextDue: string | null;
       }[];
     };
     TriggerEnabled: {
@@ -13813,8 +13818,7 @@ export interface components {
       wouldRun: boolean;
       reasons: string[];
       readyChecks: number;
-      /** @enum {string} */
-      trigger: 'issue.labeled' | 'pr.merged' | 'schedule';
+      trigger: string;
       template: string;
       step: string | null;
       cursor: string | null;
@@ -13846,8 +13850,7 @@ export interface components {
           /** @enum {string} */
           scope: 'user' | 'local';
           enabled: boolean;
-          /** @enum {string} */
-          trigger: 'issue.labeled' | 'pr.merged' | 'schedule';
+          trigger: string;
           template: string;
           step?: string;
           at?: string;
@@ -13856,6 +13859,7 @@ export interface components {
             branches?: string[];
           };
           activeHours?: string;
+          timezone?: string;
           maxRunsPerWindow?: {
             runs: number;
             minutes: number;

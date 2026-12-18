@@ -1,4 +1,4 @@
-# 0020: One attention state for every entry that asks for the owner
+# 0021: One attention state for every entry that asks for the owner
 
 The app shows entries that ask for the owner in several places: the problems and the items that wait on Home, in the Inbox and in the bell's drawer, and the mishaps, proposals and choices made for you in Kaizen. Each entry follows the same states, kept in one store behind the `cedarloom` command.
 

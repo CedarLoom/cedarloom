@@ -483,8 +483,9 @@ export const queue = (poll: Poll, s: Omit<Queuing, 'priority' | 'tier' | 'age' |
   const open = poll.unguarded.get(s.repo.toLowerCase()) ?? null;
   poll.starts.push({ tier: 0, age: '', ...s, priority: priorityOf(poll.cfg.watch, s.repo, poll.committed.get(s.repo.toLowerCase())), run: open === null ? run : (hold) => hold(open) });
 };
-// A row of order.json; source: where a start came from, a ready issue's from the owner's queue or the ready label.
-const row = ({ start: s, held }: { start: Queuing; held: string | null }) => ({ class: s.work, source: s.work !== 'ready' ? s.work : sourceOf(s), repo: s.repo, number: s.number ?? null, title: s.title, priority: s.priority, held });
+// A row of order.json; source: where a start came from, a ready issue's from the owner's queue or the ready label; issue: a ready
+// start's issue as the queue writes it (owner/repo#12, PROJ-12), null for any other start.
+const row = ({ start: s, held }: { start: Queuing; held: string | null }) => ({ class: s.work, source: s.work !== 'ready' ? s.work : sourceOf(s), repo: s.repo, number: s.number ?? null, issue: s.work === 'ready' ? s.at : null, title: s.title, priority: s.priority, held });
 // Starts what the poll queued in the one start order (order.mts) across all repositories: each start checks its room as it comes, so
 // one earlier in the order takes a free slot first, and a held one logs once per reason the start before it in the order, which it waits
 // behind. After a rate limit, or while the GitHub budget is kept, the rest wait for the next poll, as a start reads GitHub; a ready issue's read is due again then. Writes
@@ -499,8 +500,9 @@ export function startAll(poll: Poll) {
       held = `held: GitHub calls paused ${budget.why()}, it waits for the next poll`;
     } else try { s.run((why, notHeld) => { held = why; if (notHeld === null) kind = null; }); } catch (e) { failed = message(e); note(poll, s.at, failed, 'error'); }
     if (held && poll.seen.get(s.at) !== held) log(`${s.at}: ${held}${before ? `, behind ${before}` : ''}`, 'info', kind);
-    // An issue's first hold in this watcher run starts its queued phase (tasks.mts takes the first); its claim clears seen.
-    if (held && s.work === 'ready' && s.number !== undefined && !poll.seen.has(s.at)) record({ event: 'queued', at: new Date().toISOString(), repo: s.repo, issue: s.number, pr: null }, s.at);
+    // An issue's first hold in this watcher run starts its queued phase (tasks.mts takes the first); its claim clears seen. Task records
+    // hold the repository's own issues only, so an outside tracker's (at names that tracker) records none.
+    if (held && s.work === 'ready' && s.number !== undefined && s.at === `${s.repo}#${s.number}` && !poll.seen.has(s.at)) record({ event: 'queued', at: new Date().toISOString(), repo: s.repo, issue: s.number, pr: null }, s.at);
     if (held) poll.seen.set(s.at, held);
     else if (!failed && s.work === 'ready') poll.lastReady = sourceOf(s);
     before = s.at;
