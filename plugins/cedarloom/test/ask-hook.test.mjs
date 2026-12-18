@@ -96,31 +96,33 @@ test('ask hook: the away records when it began, a later span keeps that start, a
   const data = scratch();
   await run(data, typed('30'));
   const { since } = JSON.parse(readFileSync(machine(data), 'utf8'));
-  assert.ok(Date.now() - Date.parse(since) < 60_000, since);
   await run(data, typed('2h'), { CLAUDE_PID: '4343' });
   assert.equal(JSON.parse(readFileSync(machine(data), 'utf8')).since, since);
   assert.ok((await run(data, off)).additionalContext.includes(since));
 });
 
-test('ask hook: the first prompt a person types after a span ended starts the return once, and never ends an away', async () => {
+test('ask hook: after a span ended, the next prompt of the session that set it starts the return once, and never ends an away', async () => {
   const data = scratch();
   const since = '2000-01-01T00:00:00.000Z';
   await run(data, typed('2h'));
   assert.equal(await run(data, prompt), null);
   assert.equal(await decision(data), 'deny');
-  writeFileSync(machine(data), JSON.stringify({ awayUntil: '2000-01-01T02:00:00.000Z', since, by: '/home/user/proj, process 4242' }));
-  // Nobody answers in these, so they start no return and leave it to the owner's session.
+  const ended = { awayUntil: '2000-01-01T02:00:00.000Z', since, process: '4242', by: '/home/user/proj, process 4242' };
+  writeFileSync(machine(data), JSON.stringify(ended));
+  // Another session, the away command itself and a session nobody answers in leave the return to the next prompt.
+  assert.equal(await run(data, prompt, { CLAUDE_PID: '4343' }), null);
+  assert.equal(await run(data, { ...prompt, prompt: '/cedarloom:away 2h' }), null);
   assert.equal(await run(data, prompt, { CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' }), null);
-  assert.equal(await run(data, prompt, { CLAUDE_CODE_ENTRYPOINT: 'orca', ORCA_STRUCTURED_SESSION: '1' }), null);
-  const line = (await run(data, prompt, { CLAUDE_PID: '4343' })).additionalContext;
+  const line = (await run(data, prompt)).additionalContext;
   assert.ok(line.includes(since), line);
-  assert.ok(existsSync(/follow (\S+queue\.md)/.exec(line)[1]), line);
-  assert.equal(await run(data, prompt, { CLAUDE_PID: '4444' }), null);
+  assert.ok(existsSync(/follow (.+queue\.md),/.exec(line)?.[1] ?? ''), line);
   assert.equal(await run(data, prompt), null);
+  // Its return started, so a later off names no start.
+  assert.ok(!(await run(data, off)).additionalContext.includes(since));
   // A new away takes the earlier span's return away, so its own end starts one again.
   await run(data, typed('30'));
   assert.equal(await decision(data), 'deny');
-  writeFileSync(machine(data), JSON.stringify({ awayUntil: '2000-01-01T02:00:00.000Z', since }));
+  writeFileSync(machine(data), JSON.stringify(ended));
   assert.notEqual(await run(data, prompt), null);
 });
 

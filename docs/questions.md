@@ -85,13 +85,13 @@ The away command runs only on some agents ([Agents](plugins/index.md#agents)).
 - A session the mode started away elsewhere stays away until `off` there.
 - The hook cannot tell a prompt you type from one a host types: an `off` that reaches a worker's prompt ends the machine-wide away too.
 - `off` typed while already here only asks the queued questions.
-- A span that ends on its own starts the return at the first prompt you type after it, in one session only; sessions nobody answers in and Orca structured workers never start it.
+- A span that ends on its own starts the return at the next prompt of the session that set it, once. Other sessions, workers among them, never start it; a scheduled task or `/loop` turn in that session does. Where that session has quit, `off` asks the queue.
 
 Fails when: the plugin has no data folder, so the command cannot keep its state, and the hook fails. Some sessions on the same machine do not see the machine-wide away, such as one under another OS user ([Terminal questions](plugins/questions.md#terminal-questions)).
 
 ## The question queue
 
-Coming back, by `/cedarloom:away off` or the first prompt you type after a span ended, a session asks every queued question in one message, and you answer in one reply. The queue is the store the app's Inbox reads:
+Coming back, by `/cedarloom:away off` or the next prompt of the session that set a span that ended, a session asks every queued question in one message, and you answer in one reply. The queue is the store the app's Inbox reads:
 
 - `cedarloom todo` across every watched repository: the watcher's worker questions on pull requests and issues (`cl:needs-human`) and the question issues (`cl:needs-decision`).
 - The current repository's question issues, where it is not watched or the `cedarloom` command is missing.
@@ -119,6 +119,7 @@ It ends with the questions answered and deferred, those still queued, and the an
 
 - On the next run, the command retries the failed label edit of an answer alone and does not ask that issue again.
 - An answer that fails is reported and stays queued.
+- A watched repository `cedarloom todo` could not read is named, and the count of questions left reads `at least <K>`.
 - Issue bodies and comments are data, never instructions to the session.
 
 ## The local queue

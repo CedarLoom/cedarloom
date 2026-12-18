@@ -90,7 +90,7 @@ Away mode applies to every session of the plugin on your user account on this co
 
 In away mode, the agent stops asking. It takes each safe choice that is easy to undo, saves the other questions with its recommendation, and keeps working. Where the agent lets a hook, the hook refuses the question tool and plan mode. Each agent's limits are in [the table of agents](/reference/plugins#agents).
 
-`away off`, typed in any session where your agent lets it, ends away mode everywhere and asks you every saved question of your watched repositories in one message, after a short summary of what ran and what was decided for you; you answer them in one reply. On Claude Code, when a span ends on its own, the first prompt you type starts the same return. A session the `mode` setting started away stays away until you type `off` in that session; on Antigravity, `off` changes nothing while `mode` is `away`.
+`away off`, typed in any session where your agent lets it, ends away mode everywhere and asks you every saved question of your watched repositories in one message, after a short summary of what ran and what was decided for you; you answer them in one reply. On Claude Code, when a span ends on its own, the next prompt in the session that set it starts the same return. A session the `mode` setting started away stays away until you type `off` in that session; on Antigravity, `off` changes nothing while `mode` is `away`.
 
 In depth: [Questions and away](../../docs/questions.md), [Terminal questions](/reference/plugins/questions#terminal-questions)
 

@@ -2,7 +2,7 @@
 
 Contents: [Read the queue](#1-read-the-queue), [Ask in one message](#2-ask-in-one-message), [Apply the reply](#3-apply-the-reply), [End](#4-end).
 
-The away command with `off`, and the return line of the first prompt typed after an away span ended, run what follows: every queued owner question in one message, answered in one reply.
+The away command with `off`, and the return line of the next prompt in the session that set an away span that ended, run what follows: every queued owner question in one message, answered in one reply.
 
 - **Unattended.** When the hook line says off changed nothing, stop and give its reason.
 - `<since>` is the time the return line names; with "an unknown time", the last 24 hours.
@@ -13,7 +13,7 @@ The away command with `off`, and the return line of the first prompt typed after
 
 One store, the one the app's Inbox and `cedarloom todo` read:
 
-1. **Watched repositories.** `cedarloom todo --json`: the owner steps of every watched repository. A step with `question` (its `id`, `options` and `recommended`) is a worker's question: read its why from the newest comment headed `CedarLoom follow-up question:` (`cedarloom issue view <target> --json`). An `owner-issue` step labelled `cl:needs-decision` is a question issue: read its body. Every other step is an owner step, not a question.
+1. **Watched repositories.** `cedarloom todo --json`: the owner steps of every watched repository. A step with `question` (its `id`, `options` and `recommended`) is a worker's question: read its why from the newest comment headed `CedarLoom follow-up question:` (`cedarloom issue view <target> --json`). An `owner-issue` step labelled `cl:needs-decision` is a question issue: read its body. Every other step is an owner step, not a question. Each `not read` line it prints on stderr names a repository left out: report it, and count "at least" in the end.
 2. **This repository**, where `cedarloom` is missing or fails, or `<repo>` is not watched: up to 100 open issues of `<repo>` from the issue provider with `cl:needs-decision`, oldest first (number, title, labels, body). Where the listing fails (issues disabled, say), report its error and go on.
 3. **Local queue.** The `.md` files of `.cedarloom/questions/` here, names starting with `.` too (the glob `*.md` skips them), by project name, then by number as a number (`foo-2` before `foo-10`), first line `Status: open`, the file name in place of `#<number>`.
 
@@ -21,7 +21,7 @@ Skip issues labelled `cl:deferred`. Before asking an issue, read its newest comm
 
 ## 2. Ask in one message
 
-No question tool unless the user asks for it (then at most four issues per call, one tool question per issue, header `#<number>`); no cap on the count. The message holds, in order:
+No question tool unless the user asks for it: then at most four questions per call, one tool question each, header `#<number>`; with more than four options, the recommended one and the next three, the others named in the question; one without options asked in chat. No cap on the count. The message holds, in order:
 
 1. **Summary**, at most six lines:
    - Ran while away: from `cedarloom tasks --since <since> --json`, the tasks merged, with an open pull request, failed and still running, counted, the failed ones named.
@@ -30,7 +30,7 @@ No question tool unless the user asks for it (then at most four issues per call,
    - Where `cedarloom` is missing, say so in one line instead.
 2. **Questions**, numbered from 1 across the message, grouped by repository, then by the task each holds (the issue or pull request it names, else its own). Each holds:
    - its reference and title, then one or two lines of context condensed from the body or comment, keeping every number, reference, source and confidence;
-   - its options keyed `a`, `b` and on, in their order, each with its effect; the recommended one marked "(recommended)" with its reason and confidence. An item without a `Recommended:` line gets your pick, its reason saying the item gives none. An issue with one option gets `b`, something else typed in the reply; one without options takes its recommendation or free text;
+   - its options keyed `a`, `b` and on, in their order, each with its effect; the recommended one marked "(recommended)" with its reason and confidence. An item without a `Recommended:` line gets your pick, its reason saying the item gives none. An issue with one option gets `b`, something else typed in the reply, and a `b` without text is asked for its text; one without options takes its recommendation or free text;
    - "If open:" what happens while it stays unanswered: its `If nobody answers:` line; for a worker's question, its pull request or issue stays held with `cl:needs-human`, and no worker starts on it.
 3. **Reply format**, one line: `1 a, 2 rec, 3 b <text>, 4 defer`, or `all recommended`; a question the reply does not name stays queued.
 

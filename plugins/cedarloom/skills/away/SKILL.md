@@ -4,7 +4,7 @@ description: "Makes every session of the user's account on this machine work alo
 disable-model-invocation: true
 argument-hint: "[30|30m|2h|until HH:MM|off]"
 metadata:
-  writes: "One machine-wide file in the plugin's data folder (ask/all.json: the away span's start and end and the folder and process that set it; ask/returned-<end>.json once a span's return started), and one per Claude Code process (ask/<process id>.json: the away the mode starts the session in, or here once off ends it). Off also posts your answer to each worker question you answer (cedarloom answer), writes a comment and new labels on each question issue you answer or defer, a close as not planned of each one you reject, and the cl:deferred label there when it lacks it; status and answer lines in the local queue."
+  writes: "One machine-wide file in the plugin's data folder (ask/all.json: the away span's start and end and the folder and process that set it; ask/returned-<end>.json once a span's return started in that process), and one per Claude Code process (ask/<process id>.json: the away the mode starts the session in, or here once off ends it). Off also posts your answer to each worker question you answer (cedarloom answer), writes a comment and new labels on each question issue you answer or defer, a close as not planned of each one you reject, and the cl:deferred label there when it lacks it; status and answer lines in the local queue."
 ---
 
 # Away
