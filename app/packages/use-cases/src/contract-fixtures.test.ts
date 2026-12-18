@@ -3,7 +3,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { describe, expect, it } from 'vitest';
 
-// The CLI's JSON contract in this repository, as the contract job of checks.yml validates the command's own output.
+// The CLI's JSON contract in this repository, as the contract job of ci.yml validates the command's own output.
 const contract = new URL('../../../../cli/contract/', import.meta.url);
 const fixture = (name: string): Record<string, unknown> =>
   JSON.parse(readFileSync(new URL(`fixtures/${name}`, import.meta.url), 'utf8'));

@@ -1,12 +1,12 @@
-// The repository's check, the one command before a push and the steps checks.yml runs: the checks-core steps that need no
+// The repository's check, the one command before a push and the steps ci.yml runs: the checks-core steps that need no
 // container, the TypeScript check, the plugin and CLI tests, and the app's gates.
 // It prints one line per step, the tail of a failed step's output (in CI each step's whole output), and exits 1 on a failure.
-// actionlint, REUSE and zizmor run in checks.yml only.
+// actionlint, REUSE and zizmor run in ci.yml only.
 // Usage: node .github/scripts/check.mjs [--changed <base>] [--only core|plugin|cli|contract|app]
 //   --changed <base>  the core group, and the plugin and CLI tests, the CLI contract and the app only when the change since the merge base
 //                     with <base> (commits, uncommitted and untracked files) touches their area; the contract's bump check compares
 //                     with <base>, else with origin/main.
-//   --only <group>    one group, run even when --changed finds no change in its area: what one job of checks.yml runs.
+//   --only <group>    one group, run even when --changed finds no change in its area: what one job of ci.yml runs.
 import { spawnSync } from 'node:child_process';
 import { closeSync, existsSync, fstatSync, mkdtempSync, openSync, readdirSync, readSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -84,7 +84,7 @@ const GROUPS = {
   // as the release derives it.
   contract: [['CLI contract', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node(...testEnv, '--test-reporter=spec', '.github/scripts/contract.test.mjs'), node('--test', '.github/scripts/contract-bump.test.mjs'), node('.github/scripts/contract-bump.mjs', values.changed ?? 'origin/main')]]],
   // The app's gates (app/scripts/check.sh): messages, OpenAPI document, typecheck, lint, format, tests with coverage, the packed
-  // tarball, knip, jscpd, licenses, audit and typos. It needs uv; its end-to-end tests run in checks.yml only.
+  // tarball, knip, jscpd, licenses, audit and typos. It needs uv; its end-to-end tests run in ci.yml only.
   app: [['App check', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], ['pnpm', '--dir', 'app', 'run', 'check']]]],
 };
 // The area of each test group, as path prefixes; the core group always runs.
@@ -92,7 +92,7 @@ const AREAS = {
   plugin: ['plugins/', 'extensions/', '.github/scripts/plugin-test-env.mjs', '.github/scripts/ts-strip-cache.mjs'],
   cli: ['cli/', 'plugins/', '.github/scripts/plugin-test-env.mjs', '.github/scripts/ts-strip-cache.mjs'],
   contract: ['cli/', 'plugins/', '.github/scripts/contract', '.github/scripts/main.mjs', 'package.json', 'pnpm-lock.yaml', '.github/scripts/plugin-test-env.mjs', '.github/scripts/ts-strip-cache.mjs'],
-  // The paths of app-changes in checks.yml that a local run can change.
+  // The paths of app-changes in ci.yml that a local run can change.
   app: ['app/', 'cli/contract/', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', '.github/tools/', '.github/dependency-review-config.json', '.github/scripts/check.mjs'],
 };
 
@@ -136,7 +136,7 @@ const files = values.changed === undefined ? null : changedFiles(values.changed)
 let failed = false;
 for (const [group, steps] of Object.entries(GROUPS)) {
   if (values.only !== undefined && group !== values.only) continue;
-  if (group === 'core' && !CI) console.log('SKIP  actionlint, REUSE, zizmor: they run in checks.yml');
+  if (group === 'core' && !CI) console.log('SKIP  actionlint, REUSE, zizmor: they run in ci.yml');
   const area = AREAS[group];
   if (files && area && values.only === undefined && !files.some(f => area.some(p => f.startsWith(p)))) {
     for (const [name] of steps) console.log(`SKIP  ${name}: no change under ${area.join(', ')}`);
