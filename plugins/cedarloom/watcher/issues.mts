@@ -266,7 +266,7 @@ export function pollIssues(repo: string, clone: () => string, base: string, head
       // later polls. Its branch must not be on origin, which the run pushes only where it holds none.
       const labels = item.labels.map((l) => l.name);
       let picked: Selected;
-      try { picked = pickTemplate(cfg.flow, clone(), { risk: freshRisk, repo, paths: [], labels }); } catch (e) {
+      try { picked = pickTemplate(cfg.flow, { risk: freshRisk, repo, paths: [], labels }); } catch (e) {
         if (e instanceof FlowValidationError) return hold(`not started: ${e.message}`);
         throw e;
       }

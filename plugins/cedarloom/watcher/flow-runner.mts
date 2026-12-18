@@ -414,49 +414,60 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
   return decided ? { outcome: decided.state === 'APPROVED' ? 'approved' : 'rejected' } : STEP_PENDING;
 }
 
-// The template and step a run of the repository whose config is flow follows (core/flow-select.mts selectTemplate), its project's
-// templates read in project. A project rule's pick of a template of the repository's own throws: a flow run follows a builtin or user
-// template alone (planOf).
-export function pickTemplate(flow: Flow, project: string, input: SelectInput): Selected {
-  const picked = selectTemplate(flow.select, flow.defaultTemplate, input, { flow, load: (id, owner) => loadFlowById(id, { project: owner ? null : project, owner }).template });
-  if (picked.layer === 'project') {
-    try { loadFlowById(picked.template, { project: null, owner: true }); } catch { throw new FlowValidationError(`flow.select: a project rule picks the repository's own template ${picked.template}, and a flow run follows a builtin or user template alone`); }
-  }
-  return picked;
+// A builtin or user template, the templates a flow run follows (planOf); one it cannot load throws FlowValidationError.
+function ownerTemplate(id: string): { template: FlowTemplate; planHash: string } {
+  try { return loadFlowById(id, { project: null, owner: true }); } catch (e) { throw new FlowValidationError(`flow.select: template ${id}: ${message(e).split('\n')[0] ?? ''}, and a flow run follows a builtin or user template alone`); }
 }
 
-// Whether template a runs looser gates than template b for any risk class, or more follow-ups, under flow's floor.
+// The template and step a run of the repository whose config is flow follows (core/flow-select.mts selectTemplate). Every rule's pick,
+// a project rule's too, loads as a builtin or user template: the one the run follows is the one a project rule's pick is held to the
+// owner's against, never a repository's own of that id.
+export function pickTemplate(flow: Flow, input: SelectInput): Selected {
+  return selectTemplate(flow.select, flow.defaultTemplate, input, { flow, load: (id) => ownerTemplate(id).template });
+}
+
+// The steps a plan runs that check a write: its reviews, fixes, rechecks and specs by role, and its gates by kind.
+const checks = (plan: FlowPlan) => new Set(plan.steps.flatMap((s) => (s.kind === 'gate' ? [`gate ${s.gateKind}`] : s.kind === 'agent' && s.role ? [s.role] : [])));
+
+// Whether template a runs looser than template b under flow's floor: a looser gate for a risk class, more follow-ups, or a plan of a class
+// that lacks a kind of check b's plan of that class runs (a template that compiles at a class b compiles at is looser).
 function looserThan(a: string, b: string, flow: Flow): boolean {
-  const [ta, tb] = [a, b].map((id) => loadFlowById(id, { project: null, owner: true }).template) as [FlowTemplate, FlowTemplate];
-  // Fewer fix rounds are looser at any class; looser() holds a routine or elevated count the user's alone.
-  const gates = RISKS.some((risk) => {
+  const [ta, tb] = [ownerTemplate(a).template, ownerTemplate(b).template];
+  return (ta.followUps ?? flow.followUps) > (tb.followUps ?? flow.followUps) || RISKS.some((risk) => {
     const [ga, gb] = [effectiveGateFor(ta, risk, flow), effectiveGateFor(tb, risk, flow)];
-    return GATE_FIELDS.some((field) => (field === 'fixRounds' ? ga.fixRounds < gb.fixRounds : looser(risk, field, ga[field], gb[field]) !== null));
+    // Fewer fix rounds are looser at any class; looser() holds a routine or elevated count the user's alone.
+    if (GATE_FIELDS.some((field) => (field === 'fixRounds' ? ga.fixRounds < gb.fixRounds : looser(risk, field, ga[field], gb[field]) !== null))) return true;
+    let had: Set<string>;
+    try { had = checks(compileFlow(tb, flow, risk)); } catch { return false; }
+    try {
+      const has = checks(compileFlow(ta, flow, risk));
+      return [...had].some((c) => !has.has(c));
+    } catch { return true; }
   });
-  return gates || (ta.followUps ?? flow.followUps) > (tb.followUps ?? flow.followUps);
 }
 
-// After a workspace step ended ok, the run's second pick: the files it changed since its base (changesOf) raise its risk to critical where
-// one is sensitive (sensitiveFiles: the owner-only paths and the config's sensitivePaths), and its template is picked again for those
-// paths and that risk (pickTemplate). A risk is never lowered, and only a rule's pick that runs no looser gates and no more follow-ups
-// than the run's template is taken. A rise or another template is recorded (run.escalated); the run's next advance compiles the plan for it and
-// replays the steps that ended, so the review, fix, recheck and gate steps the new plan requires run. A new template whose walk does not
-// reach a step that ended ends the run failed there (advanceFlowRun), so the issue goes to the owner. The config is the worktree's,
-// whose project layer only tightens. Gives the escalation's reason, or null.
+// Before a workspace step's end is recorded, the run's second pick: the files the run changed since its base (changesOf) raise its risk
+// to critical where one is sensitive (sensitiveFiles: the owner-only paths, sensitivePaths of every layer, which a project layer only
+// adds to, and unquotable paths), and the owner's rules pick its template again for those paths and that risk (pickTemplate). The
+// worktree's project config is the run's worker's, so its rules and gates take no part in the pick. A risk is never lowered, and only a
+// rule's pick that runs no looser than the run's template (looserThan) is taken. A rise or another template is recorded (run.escalated),
+// once: a second call finds nothing to raise. The run's next advance compiles the plan for it and replays the steps that ended, so the
+// review, fix, recheck and gate steps the new plan requires run; a new template whose walk does not reach a step that ended ends the run
+// failed there (advanceFlowRun), so the issue goes to the owner. Gives the escalation's reason, or null.
 function escalate(runId: string): string | null {
   const state = reduceRun(runId, readJournal(runId).events);
   const tree = flowWorktree(runId), repo = state.repo ?? '', risk = state.risk ?? 'critical', template = state.template ?? '';
   const head = hookFreeGit(tree)('rev-parse', '--verify', 'HEAD^{commit}').trim();
   const { files, links } = changesOf(tree, state, head);
-  const cfg = resolveConfig({ project: tree, repo });
-  const sensitive = sensitiveFiles(files, cfg.sensitivePaths, links);
+  const sensitive = sensitiveFiles(files, resolveConfig({ project: tree, repo }).sensitivePaths, links);
   const toRisk: Risk = sensitive.length ? 'critical' : risk;
+  const { flow } = resolveConfig({ project: tree, repo, skipProject: true });
   // A pick of no rule, flow.defaultTemplate, leaves the run's own: the run started on its first pick.
-  const picked = pickTemplate(cfg.flow, tree, { risk: toRisk, repo, paths: files, labels: runStart(state).labels });
-  const next = picked.layer !== 'default' && picked.template !== template && !looserThan(picked.template, template, cfg.flow) ? picked.template : template;
+  const picked = pickTemplate(flow, { risk: toRisk, repo, paths: files, labels: runStart(state).labels });
+  const next = picked.layer !== 'default' && picked.template !== template && !looserThan(picked.template, template, flow) ? picked.template : template;
   if (toRisk === risk && next === template) return null;
   const reason = toRisk !== risk ? `it changed ${sensitive.slice(0, 5).map((f) => escaped(f)).join(', ')}${sensitive.length > 5 ? ' and more' : ''}, which are sensitive` : `flow.select picks ${next} for the files it changed`;
-  appendEvent(runId, { event: 'run.escalated', fromRisk: risk, toRisk, reason, changedPaths: files, planHash: loadFlowById(next, { project: null, owner: true }).planHash, ...(next === template ? {} : { template: next }) });
+  appendEvent(runId, { event: 'run.escalated', fromRisk: risk, toRisk, reason, changedPaths: files, ...(next === template ? {} : { template: next, planHash: ownerTemplate(next).planHash }) });
   return reason;
 }
 
@@ -788,18 +799,22 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
   const step = agentStepsOf(state).find((p) => p.step.id === id);
   if (!step) return `step ${id} of flow run ${runId} is left to the run's advance, which ends the run`;
   const { transition, reason, broken } = transitionOf(state, step, s);
+  // A workspace step's changes are judged before its end is recorded, so a watcher stopped between the two judges them again; a run whose
+  // changes cannot be read, or whose second pick fails, ends failed, as it would go on under gates its changes may not allow. Its commits
+  // stay in the worktree whatever its transition, so every end is judged.
+  let escalated: string | null = null;
+  if (!broken && step.step.writeAccess === 'workspace') {
+    try { escalated = escalate(runId); } catch (e) {
+      const why = `the run's changes were not judged: ${message(e).split('\n')[0] ?? ''}`;
+      appendEvent(runId, { event: 'step.ended', step: id, outcome: 'failed', transition: 'fail', reason: why });
+      endRun(runId, 'failed', `step ${id}: ${why}`, hooks);
+      return `step ${id} of flow run ${runId} ended fail and the run failed: ${why}`;
+    }
+  }
   appendEvent(runId, { event: 'step.ended', step: id, outcome: transition === 'fail' ? 'failed' : 'ok', transition, ...(reason ? { reason } : {}) });
   if (broken) {
     endRun(runId, 'failed', `step ${id}: ${reason}`, hooks);
     return `step ${id} of flow run ${runId} ended fail and the run failed: ${reason}`;
-  }
-  // A run whose changes cannot be read, or whose second pick fails, ends failed: it would go on under gates its changes may not allow.
-  let escalated: string | null = null;
-  if (transition !== 'fail' && step.step.writeAccess === 'workspace') {
-    try { escalated = escalate(runId); } catch (e) {
-      endRun(runId, 'failed', `step ${id}: the run's changes were not judged: ${message(e).split('\n')[0] ?? ''}`, hooks);
-      return `step ${id} of flow run ${runId} ended ${transition} and the run failed: its changes were not judged: ${message(e)}`;
-    }
   }
   return `step ${id} of flow run ${runId} ended ${transition}${reason ? `: ${reason}` : ''}${escalated ? `; the run escalated: ${escalated}` : ''}`;
 }
