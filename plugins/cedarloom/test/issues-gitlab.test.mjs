@@ -27,6 +27,9 @@ const withEnv = (vars, fn) => {
   }
 };
 
+const graphqlReply = (issue) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ data: { project: { issue } } }) });
+const unedited = graphqlReply({ lastEditedAt: null, lastEditedBy: null });
+
 const replay = (steps) => {
   const calls = [];
   let i = 0;
@@ -50,7 +53,7 @@ test('gitlab registry and reads', () => withEnv(
       headers: {},
       body: JSON.stringify([{ iid: 7, title: 'MR: login fix', updated_at: '2026-01-06T12:00:00Z', author: { username: 'alice' }, labels: ['mr'] }]),
     });
-    const { run, calls } = replay(['list', 'list', updatedMrs, 'issue', 'issue', 'issue', 'closed-by', 'not-found', 'issue', 'closed-by', 'not-found', 'issue', 'label-events', 'not-found', 'issue', 'notes']);
+    const { run, calls } = replay(['list', 'list', updatedMrs, 'issue', 'issue', unedited, 'issue', 'closed-by', 'not-found', 'issue', 'closed-by', 'not-found', 'issue', 'label-events', 'not-found', 'issue', 'notes']);
     const p = hosted({ repository: 'github', issues: 'gitlab' }, { issues: run }).issues;
     const listed = p.list('example/project', { state: 'open', label: 'bug', search: 'in:title "login" author:@me', limit: 20 });
     assert.match(calls[0].url, /^https:\/\/gitlab\.example\.com\/api\/v4\/projects\/example%2Fproject\/issues\?/);
@@ -86,6 +89,7 @@ test('gitlab registry and reads', () => withEnv(
     assert.deepEqual(p.read('example/project', 1), {
       author: 'johndoe',
       association: 'NONE',
+      editors: [],
       body: 'The login button disappears on smaller viewport sizes.',
       at: '2026-01-04T15:31:46.176Z',
       url: 'https://gitlab.example.com/example/project/-/issues/1',
@@ -154,7 +158,7 @@ test('gitlab writes, quick actions, events and blockers', () => withEnv(
     assert.equal(calls[13].method, 'PUT');
     const c1 = p.comments('example/project', 1, true);
     const c2 = p.comments('example/project', 1, true);
-    assert.deepEqual(c1, [{ author: 'pipin', association: 'NONE', body: 'Text of the comment', at: '2013-10-02T09:22:45Z', url: 'https://gitlab.example.com/example/project/-/issues/1#note_305' }]);
+    assert.deepEqual(c1, [{ author: 'pipin', association: 'NONE', editors: [], body: 'Text of the comment', at: '2013-10-02T09:22:45Z', url: 'https://gitlab.example.com/example/project/-/issues/1#note_305' }]);
     assert.deepEqual(c2, c1);
     assert.equal(calls[15].headers['If-None-Match'], '"gl-notes-1"');
     assert.equal(p.comment('example/project', 1, 'Hi'), 'https://gitlab.example.com/example/project/-/issues/1#note_306');
@@ -240,3 +244,14 @@ test('gitlab inventory and solved', () => withEnv(
     assert.equal(solved.issues.has(999), false);
   },
 ));
+
+test('gitlab outside edit: a description edit lists its last editor, and an unreadable edit record or an edited note lists an unknown one', () => {
+  const read = (reply) => gitlabIssues(replay(['issue', reply]).run).read('example/project', 1).editors;
+  assert.deepEqual(read(graphqlReply({ lastEditedAt: '2026-01-05T00:00:00Z', lastEditedBy: { username: 'mallory' } })), [{ author: 'mallory', association: 'NONE' }]);
+  assert.deepEqual(read(graphqlReply({ lastEditedAt: '2026-01-05T00:00:00Z', lastEditedBy: null })), [{ author: null, association: 'NONE' }]);
+  assert.deepEqual(read(graphqlReply(null)), [{ author: null, association: 'NONE' }]);
+  assert.deepEqual(read(JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ errors: [{ message: 'denied' }] }) })), [{ author: null, association: 'NONE' }]);
+  const note = (updated_at) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify([{ id: 1, body: 'C', author: { username: 'jane' }, created_at: '2026-01-01T00:00:00Z', updated_at, system: false }]) });
+  assert.deepEqual(gitlabIssues(replay([note('2026-01-02T00:00:00Z')]).run).comments('example/project', 1, false)[0].editors, [{ author: null, association: 'NONE' }]);
+  assert.deepEqual(gitlabIssues(replay([note('2026-01-01T00:00:00Z')]).run).comments('example/project', 1, false)[0].editors, []);
+});

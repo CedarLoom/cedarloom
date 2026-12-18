@@ -262,9 +262,12 @@ export const MESSAGE_IDS = [
   'ui.flows.canvas.branch-steps',
   'ui.flows.canvas.controls',
   'ui.flows.canvas.edge',
+  'ui.flows.canvas.exit-full-screen',
   'ui.flows.canvas.fit',
+  'ui.flows.canvas.full-screen',
   'ui.flows.canvas.lane-group',
   'ui.flows.canvas.minimap',
+  'ui.flows.canvas.outline',
   'ui.flows.canvas.pick-outcome',
   'ui.flows.canvas.redo',
   'ui.flows.canvas.reset-layout',
@@ -351,6 +354,7 @@ export const MESSAGE_IDS = [
   'ui.flows.needs-you',
   'ui.flows.no-valid',
   'ui.flows.node-label',
+  'ui.flows.outline.invalid',
   'ui.flows.palette.add',
   'ui.flows.palette.label',
   'ui.flows.panel.duplicate',
@@ -1014,9 +1018,12 @@ export interface MessagePlaceholders {
   'ui.flows.canvas.branch-steps': 'count';
   'ui.flows.canvas.controls': never;
   'ui.flows.canvas.edge': 'from' | 'outcome' | 'to';
+  'ui.flows.canvas.exit-full-screen': never;
   'ui.flows.canvas.fit': never;
+  'ui.flows.canvas.full-screen': never;
   'ui.flows.canvas.lane-group': 'id';
   'ui.flows.canvas.minimap': never;
+  'ui.flows.canvas.outline': never;
   'ui.flows.canvas.pick-outcome': 'from' | 'to';
   'ui.flows.canvas.redo': never;
   'ui.flows.canvas.reset-layout': never;
@@ -1103,6 +1110,7 @@ export interface MessagePlaceholders {
   'ui.flows.needs-you': never;
   'ui.flows.no-valid': never;
   'ui.flows.node-label': 'checks' | 'id' | 'kind' | 'runs';
+  'ui.flows.outline.invalid': never;
   'ui.flows.palette.add': 'kind';
   'ui.flows.palette.label': never;
   'ui.flows.panel.duplicate': never;

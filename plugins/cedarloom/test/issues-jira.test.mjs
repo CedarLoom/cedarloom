@@ -104,6 +104,7 @@ test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv
       assert.deepEqual(p.read('PROJ', 123), {
         author: 'cat@example.com',
         association: 'NONE',
+        editors: [],
         body: '## Summary\n\nSee `auth.ts`',
         at: '2026-03-20T09:00:00.000+0000',
         url: 'https://your-domain.atlassian.net/browse/PROJ-123',
@@ -195,7 +196,7 @@ test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv
       const displayOnly = JSON.stringify({
         status: 200,
         headers: {},
-        body: JSON.stringify({ id: '1', key: 'PROJ-2', fields: { summary: 'Test', status: { name: 'Open' }, reporter: { displayName: 'trusted-login', accountId: 'acct-99' } } }),
+        body: JSON.stringify({ id: '1', key: 'PROJ-2', fields: { summary: 'Test', status: { name: 'Open' }, creator: { displayName: 'trusted-login', accountId: 'acct-99' } } }),
       });
       assert.equal(jiraIssues(replay([displayOnly]).run).read('PROJ', 2).author, 'acct-99');
     }
@@ -244,3 +245,25 @@ test('jira inventory and solved', () => withEnv(
     assert.equal(solved.issues.has(999), false);
   },
 ));
+
+const jiraReply = (body) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(body) });
+const user = (emailAddress) => ({ accountId: emailAddress, emailAddress });
+const issueOf = (changelog) => jiraReply({ id: '1', key: 'PROJ-2', changelog, fields: { summary: 'T', description: 'Body', status: { name: 'Open' }, creator: user('jane@example.com'), reporter: user('mallory@example.com') } });
+const edit = (who, field = 'description') => ({ created: '2026-03-21T10:00:00.000+0000', author: who && user(who), items: [{ field }] });
+
+test('jira outside edit: a description edit by another account or an unnamed one, or a cut-short changelog, is listed; the creator, not the reporter, is the author', () => {
+  const read = (changelog) => jiraIssues(replay([issueOf(changelog)]).run).read('PROJ', 2);
+  assert.equal(read({ total: 0, histories: [] }).author, 'jane@example.com');
+  assert.deepEqual(read({ total: 1, histories: [edit('mallory@example.com')] }).editors, [{ author: 'mallory@example.com', association: 'NONE' }]);
+  assert.deepEqual(read({ total: 1, histories: [edit(null)] }).editors, [{ author: null, association: 'NONE' }]);
+  assert.deepEqual(read({ total: 1, histories: [edit('mallory@example.com', 'labels')] }).editors, []);
+  assert.deepEqual(read({ total: 200, histories: [edit('jane@example.com')] }).editors, [{ author: null, association: 'NONE' }]);
+});
+
+test('jira outside edit: an edited comment lists its last editor, or an unknown one where none is named', () => {
+  const comment = (extra) => jiraReply({ startAt: 0, maxResults: 100, total: 1, comments: [{ id: '1', author: user('jane@example.com'), body: 'C', created: '2026-03-21T10:00:00.000+0000', ...extra }] });
+  const editors = (extra) => jiraIssues(replay([comment(extra)]).run).comments('PROJ', 2, false)[0].editors;
+  assert.deepEqual(editors({ updated: '2026-03-22T10:00:00.000+0000', updateAuthor: user('mallory@example.com') }), [{ author: 'mallory@example.com', association: 'NONE' }]);
+  assert.deepEqual(editors({ updated: '2026-03-22T10:00:00.000+0000' }), [{ author: null, association: 'NONE' }]);
+  assert.deepEqual(editors({ updated: '2026-03-21T10:00:00.000+0000', updateAuthor: user('jane@example.com') }), []);
+});

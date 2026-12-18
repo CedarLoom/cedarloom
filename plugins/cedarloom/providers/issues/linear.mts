@@ -1,8 +1,9 @@
 // The Linear issue provider (contract.mts), over Linear's GraphQL API (https://linear.app/developers/graphql).
 // A repository is a Linear team key (for example ENG); issues are addressed as <TEAM>-<n>.
 import type { Run } from '../repository/contract.mts';
-import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest, UpdatedIssue } from './contract.mts';
+import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest, UpdatedIssue } from './contract.mts';
 import { issueMatch, trackerEvents } from './tracker-events.mts';
+import { UNKNOWN_EDITOR, type Editor } from './contract.mts';
 import { firstErrorLine, httpError, httpRunner, json, parseSearch } from './http.mts';
 
 type LinearUser = { displayName?: string | null; name?: string | null; email?: string | null; admin?: boolean | null } | null;
@@ -27,6 +28,7 @@ type LinearIssue = {
   labels?: { nodes: LinearLabel[] };
   comments?: { nodes: LinearComment[]; pageInfo?: { hasNextPage: boolean } };
   attachments?: { nodes: LinearAttachment[] };
+  history?: { nodes: { updatedDescription?: boolean | null; actor?: LinearUser; actorId?: string | null; actors?: LinearUser[] | null; descriptionUpdatedBy?: LinearUser[] | null }[]; pageInfo?: { hasNextPage: boolean } };
 };
 type LinearHistory = {
   createdAt: string;
@@ -37,7 +39,7 @@ type LinearHistory = {
   addedLabels?: { name: string; updatedAt?: string }[] | null;
   removedLabels?: { name: string }[] | null;
 };
-type LinearComment = { body: string; createdAt: string; url: string; user?: LinearUser };
+type LinearComment = { body: string; createdAt: string; editedAt?: string | null; url: string; user?: LinearUser };
 type LinearRelation = { id: string; type: string; issue: { id: string; number: number; state: { type: string }; team: { key: string } } };
 type GraphqlResponse<T> = { data?: T | null; errors?: { message?: string; extensions?: { code?: string } }[] };
 
@@ -48,6 +50,18 @@ const reasonOf = (state: { type: string; name: string }): string | null =>
 // A user's email: unique to one account, where a display name is a nickname any member sets.
 const userLogin = (user?: LinearUser): string | null => user?.email || null;
 const associationOf = (user?: LinearUser): string => (user?.admin ? 'OWNER' : 'NONE');
+// The accounts that changed an issue's description, from its history; unknown where the history is cut short or an entry names none.
+// A comment's edit names no account, so an edited comment counts as unknown.
+const descriptionEditors = (history: LinearIssue['history']): Editor[] => {
+  if (!history || history.pageInfo?.hasNextPage !== false) return [UNKNOWN_EDITOR];
+  return history.nodes.filter((h) => h.updatedDescription).flatMap((h): Editor[] => {
+    // A grouped entry credits its edits to descriptionUpdatedBy; actor and actors may name only the last of them, so all count.
+    const who = [...(h.descriptionUpdatedBy ?? []), ...(h.actors ?? []), ...(h.actor ? [h.actor] : [])];
+    // An actor the API no longer shows (a deleted account) leaves its id without a user.
+    const hidden: Editor[] = h.actorId && !h.actor ? [UNKNOWN_EDITOR] : [];
+    return who.length || hidden.length ? [...hidden, ...who.map((u) => ({ author: userLogin(u), association: associationOf(u) }))] : [UNKNOWN_EDITOR];
+  });
+};
 const issueKey = (repo: string, n: number) => `${repo}-${n}`;
 const isMissing = (errors?: { message?: string }[]) => (errors ?? []).some((e) => /entity not found/i.test(e.message ?? ''));
 
@@ -124,12 +138,12 @@ const LIST_QUERY = 'query($filter: IssueFilter, $first: Int!, $after: String) { 
 const INVENTORY_QUERY = 'query($filter: IssueFilter, $first: Int!, $after: String, $includeArchived: Boolean) { issues(filter: $filter, first: $first, after: $after, includeArchived: $includeArchived, orderBy: createdAt) { nodes { id number title description url createdAt updatedAt completedAt canceledAt state { id name type } creator { displayName name email } assignee { displayName name email } projectMilestone { id name } labels(first: 100) { nodes { id name } } comments(first: 100) { nodes { body createdAt url user { displayName name email } } pageInfo { hasNextPage } } attachments(first: 50) { nodes { sourceType url metadata } } } pageInfo { hasNextPage endCursor } } }';
 const UPDATED_QUERY = 'query($filter: IssueFilter, $first: Int!, $after: String) { issues(filter: $filter, first: $first, after: $after, orderBy: updatedAt) { nodes { number url createdAt title creator { displayName name email } labels(first: 50) { nodes { name } } } pageInfo { hasNextPage endCursor } } }';
 const VIEW_QUERY = 'query($id: String!) { issue(id: $id) { id number title description url createdAt updatedAt completedAt canceledAt state { id name type } projectMilestone { id name } labels(first: 50) { nodes { id name } } } }';
-const READ_QUERY = 'query($id: String!) { issue(id: $id) { id number title description url createdAt state { id name type } creator { displayName name email admin } team { id key } labels(first: 50) { nodes { id name } } } }';
+const READ_QUERY = 'query($id: String!) { issue(id: $id) { id number title description url createdAt state { id name type } creator { displayName name email admin } team { id key } labels(first: 50) { nodes { id name } } history(first: 100) { pageInfo { hasNextPage } nodes { updatedDescription actorId actor { email admin } actors { email admin } descriptionUpdatedBy { email admin } } } } }';
 const CLOSING_QUERY = 'query($id: String!) { issue(id: $id) { state { id name type } labels(first: 100) { nodes { id name } } attachments(first: 50) { nodes { sourceType url metadata } } } }';
 const ISSUE_QUERY = 'query($id: String!) { issue(id: $id) { state { id name type } title description createdAt updatedAt labels(first: 100) { nodes { id name } } attachments(first: 50) { nodes { sourceType url metadata } } } }';
 const ID_QUERY = 'query($id: String!) { issue(id: $id) { id } }';
 const LAST_COMMENT_QUERY = 'query($id: String!) { issue(id: $id) { comments(first: 1) { nodes { body } } } }';
-const COMMENTS_QUERY = 'query($id: String!, $after: String) { issue(id: $id) { comments(first: 100, after: $after) { nodes { body createdAt url user { displayName name email admin } } pageInfo { hasNextPage endCursor } } } }';
+const COMMENTS_QUERY = 'query($id: String!, $after: String) { issue(id: $id) { comments(first: 100, after: $after) { nodes { body createdAt editedAt url user { displayName name email admin } } pageInfo { hasNextPage endCursor } } } }';
 const HISTORY_QUERY = 'query($id: String!, $after: String) { issue(id: $id) { history(first: 100, after: $after) { nodes { createdAt actor { displayName name email } fromState { type } toState { type name } toAssignee { displayName name email } addedLabels { name } removedLabels { name } } pageInfo { hasNextPage endCursor } } } }';
 const BLOCKERS_QUERY = 'query($id: String!) { issue(id: $id) { id inverseRelations(first: 100) { nodes { id type issue { id number state { type } team { key } } } } } }';
 const BLOCKING_QUERY = 'query($id: String!) { issue(id: $id) { id relations(first: 100) { nodes { id type relatedIssue { id number state { type } team { key } } } } } }';
@@ -391,6 +405,7 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
       return {
         author: userLogin(i.creator),
         association: associationOf(i.creator),
+        editors: descriptionEditors(i.history),
         body: i.description ?? '',
         at: i.createdAt,
         url: i.url,
@@ -566,7 +581,7 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
       }
       return all
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-        .map((c): Post => ({ author: userLogin(c.user), association: associationOf(c.user), body: c.body, at: c.createdAt, url: c.url }));
+        .map((c): IssuePost => ({ author: userLogin(c.user), association: associationOf(c.user), editors: c.editedAt ? [UNKNOWN_EDITOR] : [], body: c.body, at: c.createdAt, url: c.url }));
     },
 
     comment: (repo, n, body) => {

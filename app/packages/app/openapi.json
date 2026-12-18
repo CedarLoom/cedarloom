@@ -4920,6 +4920,42 @@
         },
         "required": ["id", "status", "type"]
       },
+      "AttentionMarksInput": {
+        "type": "object",
+        "properties": {
+          "marks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string", "pattern": "^[a-z][a-z-]*(?::[\\x21-\\x7E]{1,200})?$" },
+                "state": { "type": "string", "enum": ["seen", "resolved"] },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                }
+              },
+              "required": ["id", "state", "at"]
+            }
+          }
+        },
+        "required": ["marks"]
+      },
+      "AttentionMarkInput": {
+        "type": "object",
+        "properties": {
+          "action": { "type": "string", "enum": ["seen", "resolve", "restore"] },
+          "ids": {
+            "minItems": 1,
+            "maxItems": 500,
+            "type": "array",
+            "items": { "type": "string", "pattern": "^[a-z][a-z-]*(?::[\\x21-\\x7E]{1,200})?$" }
+          }
+        },
+        "required": ["action", "ids"],
+        "additionalProperties": false
+      },
       "BenchRunsInput": {
         "type": "object",
         "properties": {
@@ -12916,6 +12952,44 @@
         "required": ["id", "status", "type"],
         "additionalProperties": false
       },
+      "AttentionMarks": {
+        "type": "object",
+        "properties": {
+          "marks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string", "pattern": "^[a-z][a-z-]*(?::[\\x21-\\x7E]{1,200})?$" },
+                "state": { "type": "string", "enum": ["seen", "resolved"] },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                }
+              },
+              "required": ["id", "state", "at"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["marks"],
+        "additionalProperties": false
+      },
+      "AttentionMark": {
+        "type": "object",
+        "properties": {
+          "action": { "type": "string", "enum": ["seen", "resolve", "restore"] },
+          "ids": {
+            "minItems": 1,
+            "maxItems": 500,
+            "type": "array",
+            "items": { "type": "string", "pattern": "^[a-z][a-z-]*(?::[\\x21-\\x7E]{1,200})?$" }
+          }
+        },
+        "required": ["action", "ids"],
+        "additionalProperties": false
+      },
       "BenchRuns": {
         "type": "object",
         "properties": {
@@ -17042,24 +17116,6 @@
         }
       }
     },
-    "/api/thresholds": {
-      "get": {
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AttentionThresholds" } } }
-          },
-          "4XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          },
-          "5XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
-          }
-        }
-      }
-    },
     "/api/inventory": {
       "get": {
         "responses": {
@@ -17854,6 +17910,62 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProposalDismissed" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/thresholds": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AttentionThresholds" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/attention": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AttentionMarks" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      },
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AttentionMarkInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AttentionMarks" } } }
           },
           "4XX": {
             "description": "Default Response",

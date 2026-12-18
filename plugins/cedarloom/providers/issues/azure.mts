@@ -1,8 +1,9 @@
 // The Azure DevOps Boards issue provider (contract.mts), for Azure DevOps Services and Server (_apis/wit).
 // A repository is "org/project/repo" (or "org/project" / "project" when AZURE_DEVOPS_ORG_URL names the organization or collection).
 import type { Run } from '../repository/contract.mts';
-import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from './contract.mts';
+import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from './contract.mts';
 import { trackerEvents } from './tracker-events.mts';
+import { UNKNOWN_EDITOR, type Editor } from './contract.mts';
 import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, parseSearch } from './http.mts';
 
 type AzureIdentity = { displayName?: string; uniqueName?: string; id?: string } | null;
@@ -40,7 +41,8 @@ type AzureUpdate = {
     'System.AssignedTo'?: { oldValue?: AzureIdentity; newValue?: AzureIdentity };
   };
 };
-type AzureComment = { id?: number; commentId?: number; text: string; createdDate: string; createdBy?: AzureIdentity; url?: string };
+type AzureComment = { id?: number; commentId?: number; text: string; createdDate: string; createdBy?: AzureIdentity; modifiedDate?: string; modifiedBy?: AzureIdentity; url?: string };
+type AzureRevision = { rev?: number; fields: { 'System.Description'?: string; 'System.ChangedBy'?: AzureIdentity } };
 type AzurePr = {
   pullRequestId: number;
   title?: string;
@@ -174,6 +176,15 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
   const authHeaders = (): Record<string, string> => {
     const pat = process.env['AZURE_DEVOPS_EXT_PAT'];
     return pat ? { Authorization: `Basic ${Buffer.from(`:${pat}`).toString('base64')}` } : {};
+  };
+
+  // The accounts that changed a work item's description, from its revisions; unknown where they are not all read. A failed call throws.
+  const descriptionEditors = (base: string, project: string, n: number): Editor[] => {
+    const page = 200;
+    const { value } = getJson<{ value: AzureRevision[] }>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/revisions?$top=${page}&api-version=${API_VERSION}`);
+    if (value.length >= page) return [UNKNOWN_EDITOR];
+    const sorted = value.toSorted((a, b) => (a.rev ?? 0) - (b.rev ?? 0));
+    return sorted.slice(1).flatMap((r, i): Editor[] => (r.fields['System.Description'] ?? '') === (sorted[i]?.fields['System.Description'] ?? '') ? [] : [r.fields['System.ChangedBy'] ? { author: identityLogin(r.fields['System.ChangedBy']), association: 'NONE' } : UNKNOWN_EDITOR]);
   };
 
   const getJson = <T,>(url: string, cached = false, cacheable?: (data: T) => boolean): T => {
@@ -559,6 +570,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
       return {
         author,
         association: 'NONE',
+        editors: descriptionEditors(base, project, n),
         body: wi.fields['System.Description'] ?? '',
         at: wi.fields['System.CreatedDate'] ?? '',
         url: htmlUrl(base, project, wi),
@@ -731,9 +743,11 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
       }
       return all
         .sort((a, b) => a.createdDate.localeCompare(b.createdDate))
-        .map((c): Post => {
+        .map((c): IssuePost => {
           const author = identityLogin(c.createdBy);
-          return { author, association: 'NONE', body: c.text, at: c.createdDate, url: c.url ?? `${base}/${encodeURIComponent(project)}/_workitems/edit/${n}` };
+          const edited = c.modifiedDate !== undefined && c.modifiedDate !== c.createdDate;
+          const editors = edited ? [c.modifiedBy ? { author: identityLogin(c.modifiedBy), association: 'NONE' } : UNKNOWN_EDITOR] : [];
+          return { author, association: 'NONE', editors, body: c.text, at: c.createdDate, url: c.url ?? `${base}/${encodeURIComponent(project)}/_workitems/edit/${n}` };
         });
     },
 

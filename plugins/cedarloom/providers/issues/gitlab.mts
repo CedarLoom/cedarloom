@@ -1,8 +1,9 @@
 // The GitLab issue provider (contract.mts), over GitLab's REST API v4 (https://docs.gitlab.com/api/issues/).
 // A repository is a project path (for example group/project or group/sub/project), URL-encoded on the API path.
 import type { Run } from '../repository/contract.mts';
-import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from './contract.mts';
+import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from './contract.mts';
 import { trackerEvents } from './tracker-events.mts';
+import { UNKNOWN_EDITOR, type Editor } from './contract.mts';
 import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, nextLink, parseSearch } from './http.mts';
 
 type GitLabUser = { id?: number; username?: string; name?: string } | null;
@@ -41,7 +42,7 @@ type GitLabMr = {
   target_project_id?: number;
 };
 type GitLabDiff = { old_path: string; new_path: string; deleted_file?: boolean };
-type GitLabNote = { id: number; body: string; author?: GitLabUser; created_at: string; system?: boolean };
+type GitLabNote = { id: number; body: string; author?: GitLabUser; created_at: string; updated_at?: string; system?: boolean };
 type GitLabLabelEvent = { created_at: string; user?: GitLabUser; action: string; label?: { name: string } | null };
 type GitLabStateEvent = { created_at: string; user?: GitLabUser; state: string };
 type GitLabLink = { id: number; iid: number; issue_link_id: number; project_id: number; state: string; link_type: string; web_url?: string };
@@ -74,6 +75,18 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
     return { base, api: `${base}/api/v4`, headers };
   };
   const project = (repo: string) => `/projects/${encodeURIComponent(repo)}`;
+
+  // The account that last edited an issue's description, which only GraphQL names (no earlier editor); unknown where the answer lacks the issue. A failed call throws.
+  const descriptionEditors = (repo: string, n: number): Editor[] => {
+    const { base, headers } = config();
+    const res = json<{ data?: { project?: { issue?: { lastEditedAt: string | null; lastEditedBy: { username: string } | null } | null } | null }; errors?: unknown }>(run, 'POST', `${base}/api/graphql`, {
+      headers,
+      body: { query: 'query($path: ID!, $iid: String!) { project(fullPath: $path) { issue(iid: $iid) { lastEditedAt lastEditedBy { username } } } }', variables: { path: repo, iid: String(n) } },
+    }).data;
+    const issue = res.errors ? undefined : res.data?.project?.issue;
+    if (!issue) return [UNKNOWN_EDITOR];
+    return issue.lastEditedAt === null ? [] : [{ author: issue.lastEditedBy?.username ?? null, association: 'NONE' }];
+  };
 
   const getJson = <T,>(path: string, cached = false): T => {
     const { api, headers } = config();
@@ -317,6 +330,7 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
       return {
         author,
         association: 'NONE',
+        editors: descriptionEditors(repo, n),
         body: i.description ?? '',
         at: i.created_at,
         url: i.web_url,
@@ -473,9 +487,11 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
       const notes = getPages<GitLabNote>(`${project(repo)}/issues/${n}/notes?sort=asc&order_by=created_at&per_page=100`, undefined, cached);
       return notes
         .filter((note) => !note.system)
-        .map((note): Post => {
+        .map((note): IssuePost => {
           const author = note.author?.username ?? null;
-          return { author, association: 'NONE', body: note.body, at: note.created_at, url: `${base}/${repo}/-/issues/${n}#note_${note.id}` };
+          // REST names no editor of a note: an edited one counts as unknown.
+          const edited = note.updated_at !== undefined && note.updated_at !== note.created_at;
+          return { author, association: 'NONE', editors: edited ? [UNKNOWN_EDITOR] : [], body: note.body, at: note.created_at, url: `${base}/${repo}/-/issues/${n}#note_${note.id}` };
         });
     },
 
