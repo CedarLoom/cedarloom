@@ -514,18 +514,36 @@ function excludeIn(worktree: string, excluded: string[]) {
   }
 }
 
+// The brief and result files an earlier job left in worktree, which writeBrief would refuse and status would read as the next job's: they
+// go only inside a real .cedarloom folder, so a link there sends no removal elsewhere.
+export function clearRun(worktree: string) {
+  let folder = false;
+  try { folder = lstatSync(join(worktree, '.cedarloom')).isDirectory(); } catch { /* none: writeBrief makes it */ }
+  if (folder) for (const file of [BRIEF, RESULT]) rmSync(join(worktree, file), { force: true });
+}
+
 // A job in worktree, a worktree its caller made (start --worktree), which the job never removes: no fetch, no slot and no git work but
-// the exclude lines. worktree must be the top folder of a git worktree, no link, and no other job's worker may run in it. With clone (a
-// sandbox) it must be a repository of its own (foreignGit), as the sandbox reaches no git folder outside it, whose origin URL carries no
-// credential; a GitHub SSH origin becomes its HTTPS URL, as prepareJob gives a job clone. Otherwise it may be a linked worktree of repo's
-// clone too. A launch that throws takes the job folder alone.
+// the exclude lines and, under a sandbox, the origin URL. worktree must be the top folder of a git worktree, no link, outside the
+// provider's own folders (root, and the slots beside the clone, whose git folders a sandboxed worker may have written), with no other
+// job's worker running in it. With clone (a sandbox) it must be a repository of its own (foreignGit) that is not repo's clone and has no
+// linked worktree, as the sandboxed worker writes its git folder, hooks and config included, and git outside the sandbox must never
+// read them; its origin URL carries no credential, and a GitHub SSH origin becomes its HTTPS URL as prepareJob gives a job clone, back
+// as it was when the launch fails. Otherwise it may be a linked worktree of repo's clone too. A repository of its own has repo's origin,
+// which the tokens and the result's pull request are for. The brief and result an earlier job left go (clearRun). A launch that throws
+// takes the job folder alone.
 function adoptJob({ repo, worktree, root, excluded, clone }: { repo: string; worktree: string; root: string; excluded: string[]; clone: false | { clone: true; provider: string } }, launch: (job: string, dir: string, worktree: string, gitDir: string) => void) {
   let top = '';
   try { if (lstatSync(worktree).isDirectory()) top = realpathSync(git(worktree, 'rev-parse', '--show-toplevel')); } catch { /* refused below */ }
   if (top !== realOr(worktree)) throw new Error(`--worktree ${worktree} is no top folder of a git worktree`);
+  if ([root, `${mainCheckout(repo)}.worktrees`].some((own) => inside(top, realOr(own)))) throw new Error(`--worktree ${worktree} lies in the provider's own folders`);
   const foreign = foreignGit(worktree);
   const common = (path: string) => git(path, 'rev-parse', '--path-format=absolute', '--git-common-dir');
   if (clone && foreign) throw new Error(`--worktree ${worktree}: a sandboxed worker needs a repository of its own, and ${foreign}`);
+  if (clone) {
+    let linked: string[] = [];
+    try { linked = readdirSync(join(top, '.git', 'worktrees')); } catch { /* none */ }
+    if (common(worktree) === common(repo) || linked.length) throw new Error(`--worktree ${worktree}: a sandboxed worker needs a repository of its own, and this one is ${linked.length ? 'shared by linked worktrees' : `${repo}'s clone`}, whose git folder git outside the sandbox reads`);
+  }
   if (!clone && foreign && common(worktree) !== common(repo)) throw new Error(`--worktree ${worktree} is no worktree of ${repo} and no repository of its own`);
   mkdirSync(root, { recursive: true, mode: 0o700 });
   const busy = readdirSync(root, { withFileTypes: true }).find((e) => {
@@ -536,21 +554,24 @@ function adoptJob({ repo, worktree, root, excluded, clone }: { repo: string; wor
     } catch { return false; }
   });
   if (busy) throw new Error(`--worktree ${worktree}: job ${busy.name}'s worker runs in it`);
-  if (clone) {
-    const raw = git(worktree, 'remote', 'get-url', 'origin');
-    if (credentialed(raw)) throw refusal('refused start: the origin URL of the worktree carries a user name or password, which the sandboxed worker would read: remove it from the URL');
-    const origin = clone.provider === 'github' && sshDestination(raw) !== null && !ownerSshCommand(worktree) ? cloneOriginUrl(raw, clone.provider) : raw;
-    if (origin !== raw) git(worktree, 'remote', 'set-url', 'origin', origin);
-  }
-  const gitDir = git(worktree, 'rev-parse', '--absolute-git-dir');
-  excludeIn(worktree, excluded);
+  const raw = git(worktree, 'remote', 'get-url', 'origin');
+  const https = (url: string) => (clone && clone.provider === 'github' && sshDestination(url) !== null && !ownerSshCommand(repo) ? cloneOriginUrl(url, clone.provider) : url);
+  if (!foreign && https(raw) !== https(git(repo, 'remote', 'get-url', 'origin'))) throw new Error(`--worktree ${worktree}: its origin is not ${repo}'s`);
+  if (clone && credentialed(raw)) throw refusal('refused start: the origin URL of the worktree carries a user name or password, which the sandboxed worker would read: remove it from the URL');
+  if (https(raw) !== raw) git(worktree, 'remote', 'set-url', 'origin', https(raw));
   const job = randomUUID();
   const dir = join(root, job);
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
   try {
+    const gitDir = git(worktree, 'rev-parse', '--absolute-git-dir');
+    excludeIn(worktree, excluded);
+    clearRun(worktree);
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
     launch(job, dir, worktree, gitDir);
   } catch (e) {
-    if (!(e as { keepJob?: unknown }).keepJob) rmSync(dir, { recursive: true, force: true });
+    if (!(e as { keepJob?: unknown }).keepJob) {
+      rmSync(dir, { recursive: true, force: true });
+      if (https(raw) !== raw) git(worktree, 'remote', 'set-url', 'origin', raw);
+    }
     throw e;
   }
   return { job, worktree };
@@ -1731,12 +1752,20 @@ export function removeJob(root: string, id: string, job: { repo: string; worktre
     try { sandbox(job.sandbox).remove?.(join(root, id)); return {}; } catch (e) { return { left: (e as Error).message }; }
   };
   if (job.given && mode.salvage !== undefined) return { job: id, removed: false as const, reason: 'its worktree is its caller\'s, which cleanup keeps: nothing to salvage' };
-  if (holder || job.given) {
-    const worktree = job.given ? 'kept: its caller\'s' : `kept: job ${holder} holds it`;
+  if (holder) {
+    const worktree = `kept: job ${holder} holds it`;
     if (mode.dryRun) return { job: id, removed: false as const, dryRun: true as const, wouldRemove: true as const, worktree };
     const left = dropBox();
     rmSync(join(root, id), { recursive: true, force: true });
     return { job: id, removed: true, worktree, ...left };
+  }
+  if (job.given) {
+    const worktree = 'kept: its caller\'s';
+    if (mode.dryRun) return { job: id, removed: false as const, dryRun: true as const, wouldRemove: true as const, worktree };
+    const containers = jobContainers([job.worktree], undefined, () => id);
+    const left = dropBox();
+    rmSync(join(root, id), { recursive: true, force: true });
+    return { job: id, removed: true, worktree, containers: removeContainers(containers), ...left };
   }
   const foreign = cloned(job) && existsSync(job.worktree) ? foreignGit(job.worktree) : null;
   if (foreign) return { job: id, removed: false as const, reason: foreign, ...(mode.dryRun ? { dryRun: true as const } : {}) };

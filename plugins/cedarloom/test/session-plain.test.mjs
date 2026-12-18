@@ -506,7 +506,7 @@ test('plain provider: slot reused after cleanup: the next job on a clone gets th
   assert.equal(existsSync(folder), false);
 });
 
-test('plain provider: start worktree: a start in a worktree its caller made runs its worker there and makes no worktree; cleanup keeps that worktree and refuses a salvage; a subfolder or --base with it is refused', async () => {
+test('plain provider: start worktree: a start in a worktree its caller made runs its worker there and makes no worktree; cleanup keeps that worktree and refuses a salvage, and the next start runs there again; a subfolder or --base with it is refused', async () => {
   const { root, run, start, ended } = slotted();
   const repo = join(root, 'repo');
   const given = join(root, 'given');
@@ -519,8 +519,11 @@ test('plain provider: start worktree: a start in a worktree its caller made runs
   assert.equal(existsSync(join(root, 'state', 'cedarloom', 'session', 'plain', 'slots')), false);
   const salvage = spawnSync(process.execPath, [SCRIPT, 'cleanup', job.job, '--salvage', join(root, 'salvage')], { env: { ...process.env, XDG_STATE_HOME: join(root, 'state') }, encoding: 'utf8' });
   assert.deepEqual([salvage.status, JSON.parse(salvage.stdout).removed], [1, false]);
-  assert.deepEqual(run('cleanup', job.job), { job: job.job, removed: true, worktree: 'kept: its caller\'s' });
+  assert.deepEqual(run('cleanup', job.job), { job: job.job, removed: true, worktree: 'kept: its caller\'s', containers: { stopped: [], removed: [], images: [], volumes: [], kept: [] } });
   assert.equal(existsSync(join(given, 'x.txt')), true);
+  // The brief and result the first job left there make way for the next job's.
+  const next = start('clean', '--worktree', given);
+  assert.deepEqual([(await ended(next.job)).result.summary], ['clean']);
   for (const more of [['--worktree', join(given, '.cedarloom')], ['--worktree', given, '--base', 'main']]) assert.throws(() => start('clean', ...more), { status: 2 }, more.join(' '));
 });
 

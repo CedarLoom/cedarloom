@@ -202,7 +202,7 @@ test('srt sandbox refuses instead of running unsandboxed', () => {
   }
 });
 
-test('start worktree sandbox: under srt a linked worktree of the clone is refused before anything starts, and a repository of its own goes on to the sandbox and stays after its failed start', () => {
+test('start worktree sandbox: under srt a linked worktree of the clone, and the clone itself, are refused before anything starts, and a repository of its own goes on to the sandbox and stays after its failed start', () => {
   const { root, clone, bin, marker, brief, plain, jobs } = setup();
   // An srt and the fake CLIs, with fakes of srt's Linux tools and the real git: the probe fails, as no real srt runs.
   const tools = join(root, 'tools');
@@ -213,9 +213,11 @@ test('start worktree sandbox: under srt a linked worktree of the clone is refuse
   const start = (worktree) => plain(['start', '--repo', clone, '--branch', 'main', '--worktree', worktree, '--brief-file', brief, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'srt'], { PATH });
   const linked = join(root, 'linked');
   gitAt(clone)('worktree', 'add', '-q', '--detach', linked, 'origin/HEAD');
-  const refused = start(linked);
-  assert.equal(refused.status, 2, refused.stderr);
-  assert.match(refused.stderr, /a sandboxed worker needs a repository of its own/);
+  for (const worktree of [linked, clone]) {
+    const refused = start(worktree);
+    assert.equal(refused.status, 2, refused.stderr);
+    assert.match(refused.stderr, /a sandboxed worker needs a repository of its own/);
+  }
   assert.deepEqual([existsSync(marker), jobs(), existsSync(linked)], [false, [], true]);
   const { worktree: own } = cloneJob(join(root, 'other'), clone);
   const probed = start(own);

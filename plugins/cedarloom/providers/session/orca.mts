@@ -7,7 +7,7 @@ import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync,
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { agent, workerOf, type Worker } from '../agent/contract.mts';
-import { capabilitiesAgent, continuedBrief, git, jobContainers, mergeArg, mergeInto, NUDGE, program, quoted, readBrief, readResult, removeContainers, RESULT, stateDir, workerEnv, workerSettings, type Result } from './plain.mts';
+import { capabilitiesAgent, clearRun, continuedBrief, git, jobContainers, mergeArg, mergeInto, NUDGE, program, quoted, readBrief, readResult, removeContainers, RESULT, stateDir, workerEnv, workerSettings, type Result } from './plain.mts';
 import type { Capabilities, SessionLink } from './run.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 import { VERDICTS } from '../../core/verdict.mts';
@@ -157,6 +157,14 @@ const worktreeName = (repo: string, branch: string, job: string) =>
   [basename(repo).toLowerCase().replace(/[^a-z0-9_-]/g, '').replace(/^[-_]+/, ''), /(?:^|\/)(\d+)(?=-|\/|$)/.exec(branch)?.[1], job.slice(0, 8)].filter(Boolean).join('-');
 
 // Writes a Claude Code worker's settings to SETTINGS in the worktree, replacing the job's earlier copy. The worktree is the branch's: a tracked file there, or a link at .claude, is refused.
+// Removes the worker settings from a worktree its caller keeps: only a file in a real .claude folder, so a link there sends no removal
+// elsewhere.
+function dropSettings(worktree: string) {
+  let folder = false;
+  try { folder = lstatSync(join(worktree, '.claude')).isDirectory(); } catch { /* none */ }
+  if (folder) rmSync(join(worktree, SETTINGS), { force: true });
+}
+
 function writeSettings(worktree: string) {
   if (git(worktree, 'ls-files', '--', SETTINGS)) throw new Error(`the branch tracks ${SETTINGS}, where the worker settings go`);
   const settings = `${JSON.stringify(workerSettings(worktree), null, 2)}\n`;
@@ -212,7 +220,7 @@ function start(argv: string[]) {
   if (given !== undefined) {
     let top = '';
     try { if (lstatSync(given).isDirectory()) top = git(given, 'rev-parse', '--show-toplevel'); } catch { /* refused below */ }
-    if (!top || realpathSync(top) !== realpathSync(given) || common(given) !== common(repo)) throw new Error(`--worktree ${given} is no top folder of a worktree of ${repo}`);
+    if (!top || realpathSync(top) !== realpathSync(given) || common(given) !== common(repo) || git(given, 'rev-parse', '--absolute-git-dir') === common(repo)) throw new Error(`--worktree ${given} is no top folder of a linked worktree of ${repo}`);
     if (worker.agent === 'codex') agent(worker.agent).refuseBranchHooks(given, dirname(common(repo)));
   }
   // The explicit refspec updates the remote-tracking ref whatever fetch refspec the clone has, and never takes a tag of that name.
@@ -262,8 +270,11 @@ function start(argv: string[]) {
 }
 
 // A job in a worktree its caller made (start --worktree), which Orca knows as one of the clone's: no worktree is made, and none goes.
-// A launch that fails closes each agent terminal it may have opened, also when Orca's reply was lost, and takes the job's folder.
+// The result file an earlier job left goes (clearRun). It refuses a worktree with an agent running, or with worker settings in place,
+// which may be its caller's own. A launch that fails closes each agent terminal it may have opened, also when Orca's reply was lost,
+// and takes the job's folder and the worker settings.
 function startIn(worktree: string, repo: string, branch: string, worker: Worker, brief: string) {
+  if (worker.agent === 'claude' && existsSync(join(worktree, SETTINGS))) throw new Error(`--worktree ${worktree} holds ${SETTINGS}, where the worker settings go`);
   const shown = orca<{ worktree: { id: string; path: string } }>('worktree', 'show', `--worktree=path:${worktree}`);
   const job = randomUUID();
   const dir = join(jobsDir(), job);
@@ -273,12 +284,14 @@ function startIn(worktree: string, repo: string, branch: string, worker: Worker,
   const before = new Set(terminals.map(paneOf));
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   try {
+    clearRun(record.worktree);
     writeFileSync(join(dir, 'brief.md'), brief, { flag: 'wx' });
     writeJob(record);
     if (worker.agent === 'claude') writeSettings(record.worktree);
     launch(record, worker, brief);
   } catch (e) {
     rmSync(dir, { recursive: true, force: true });
+    dropSettings(record.worktree);
     try {
       for (const t of terminalsOf(record)) if (t.agentIdentity && !before.has(paneOf(t))) orca('terminal', 'close', `--terminal=${t.handle}`);
     } catch (undo) {
@@ -368,10 +381,17 @@ function cleanup(id: string, mode: Mode) {
   if (job.given) {
     if (mode.salvage !== undefined) return { job: id, removed: false, reason: 'its worktree is its caller\'s, which cleanup keeps: nothing to salvage' };
     if (mode.dryRun) return { job: id, removed: false, dryRun: true, wouldRemove: true, worktree: 'kept: its caller\'s' };
-    const open = existsSync(job.worktree) ? workerTerminal(job) : undefined;
+    let open: Terminal | undefined;
+    try {
+      open = existsSync(job.worktree) ? workerTerminal(job) : undefined;
+    } catch (e) {
+      if (!gone(e)) throw e;
+    }
     if (open?.agentIdentity) orca('terminal', 'close', `--terminal=${open.handle}`);
+    const containers = jobContainers([job.worktree]);
+    dropSettings(job.worktree);
     rmSync(join(jobsDir(), id), { recursive: true, force: true });
-    return { job: id, removed: true, worktree: 'kept: its caller\'s' };
+    return { job: id, removed: true, worktree: 'kept: its caller\'s', containers: removeContainers(containers) };
   }
   // Read before the checks, so the removal follows them at once; a dry run removes none.
   const containers = mode.dryRun ? { containers: [], kept: [] } : jobContainers([job.worktree]);
