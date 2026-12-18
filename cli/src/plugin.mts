@@ -136,20 +136,24 @@ function claudeSettingsFiles(): string[] {
   return [...managedDirs.flatMap(claudeManagedSettingsFiles), claudeUserSettings()];
 }
 // Moves market to ref where only the user's Claude Code settings declare it, as `claude plugin marketplace add` writes it there:
-// `marketplace add` at another ref is refused while the declaration names the old one. The declaration must name repo on GitHub;
-// a managed settings file, which an administrator owns, or another source is left alone, and with from, a ref that from does not
-// match. True when the user's declaration now names ref.
-export function claudeUserMarketplaceRef(market: string, repo: string, ref: string, from?: RegExp): boolean {
+// `marketplace add` at another ref is refused while the declaration names the old one. The declaration must name repo on GitHub,
+// as `owner/repo` in any case or as its https git URL, and keeps that form: Claude Code refuses to add one form over the other. A
+// managed settings file, which an administrator owns, or another source is left alone, and with from, a ref that from does not
+// match. The declared source, to add at ref, when the user's declaration now names ref; else undefined.
+export function claudeUserMarketplaceRef(market: string, repo: string, ref: string, from?: RegExp): string | undefined {
   const file = claudeUserSettings();
-  if (claudeExtraMarketplaceFile(market) !== file) return false;
+  if (claudeExtraMarketplaceFile(market) !== file) return undefined;
   const text = readFileSync(file, 'utf8');
   const doc: unknown = JSON.parse(text.replace(/^\uFEFF/, ''));
   const extra = isObject(doc) ? doc['extraKnownMarketplaces'] : undefined;
   const entry = isObject(extra) ? extra[market] : undefined;
   const source = isObject(entry) ? entry['source'] : undefined;
-  if (!isObject(source) || source['source'] !== 'github' || source['repo'] !== repo) return false;
-  if (source['ref'] === ref) return true;
-  if (from && !(typeof source['ref'] === 'string' && from.test(source['ref']))) return false;
+  const onGithub = isObject(source) && (source['source'] === 'github' ? typeof source['repo'] === 'string' && same(source['repo'], repo)
+    : source['source'] === 'git' && typeof source['url'] === 'string' && same(source['url'].replace(/\.git$/, ''), `https://github.com/${repo}`));
+  if (!onGithub || !isObject(source)) return undefined;
+  const declared = String(source['source'] === 'github' ? source['repo'] : source['url']);
+  if (source['ref'] === ref) return declared;
+  if (from && !(typeof source['ref'] === 'string' && from.test(source['ref']))) return undefined;
   source['ref'] = ref;
   // Written beside the file a link names and renamed over it, so a failed write never leaves the user's settings half written
   // and a settings file linked from elsewhere stays linked.
@@ -164,7 +168,7 @@ export function claudeUserMarketplaceRef(market: string, repo: string, ref: stri
     rmSync(next, { force: true });
     throw e;
   }
-  return true;
+  return declared;
 }
 // Returns the highest-precedence Claude Code settings file declaring market under extraKnownMarketplaces, where `marketplace add`
 // from another source is refused; undefined when no managed or user settings file declares it.

@@ -856,6 +856,7 @@
     "ui.extension.dialog": [["action"], " der Erweiterung ", ["id"]],
     "ui.extension.empty": ["Diese Ansicht enthält noch nichts."],
     "ui.extension.from": ["Von der Erweiterung ", ["id"], ", von der App aus den ausgegebenen Daten gezeichnet."],
+    "ui.extension.no-action": [["action"], ": Die Ansicht hat keine solche Aktion"],
     "ui.extension.no-settings": ["Keine installierte Erweiterung hat Einstellungen."],
     "ui.extension.row-action": [["action"], " für ", ["row"]],
     "ui.extension.run": ["Ausführen"],

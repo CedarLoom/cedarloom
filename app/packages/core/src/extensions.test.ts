@@ -6,6 +6,7 @@ import {
   ExtensionInstallApproved,
   ExtensionInstallUrl,
   ExtensionList,
+  ExtensionViewData,
   isExtensionGitUrl,
   slotted,
 } from './extensions.ts';
@@ -135,5 +136,31 @@ describe('the contributions of a slot', () => {
     expect(names([{}])).toEqual([['kept', ['board'], ['any']]]);
     expect(names([{ repo: 'acme/other' }])).toEqual([['kept', ['board'], ['any']]]);
     expect(slotted([extension('kept', true)], 'settings.section', [{}])).toEqual([]);
+  });
+});
+
+// A cards view whose one item and one button link to link.
+const cards = (link: string) => ({
+  kind: 'cards',
+  data: {
+    cards: [
+      {
+        title: 'acme/app',
+        items: [{ label: 'src/a.ts:3', url: link }],
+        buttons: [
+          { label: 'Open', url: link },
+          { label: 'Copy', copy: '/a' },
+          { label: 'Run', action: 'open-board' },
+        ],
+      },
+    ],
+  },
+});
+
+describe('cards data', () => {
+  it('takes https links and refuses any other scheme in an item or a button', () => {
+    expect(ExtensionViewData.safeParse(cards('https://github.com/acme/app/blob/HEAD/src/a.ts#L3')).success).toBe(true);
+    for (const link of ['http://example.com/', 'javascript:alert(1)', 'file:///etc/passwd', 'data:text/html,x'])
+      expect(ExtensionViewData.safeParse(cards(link)).success, link).toBe(false);
   });
 });
