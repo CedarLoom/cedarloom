@@ -63,7 +63,7 @@ function tools(env: NodeJS.ProcessEnv) {
   const sshArgs = (session: string, extra: string[]) => [
     '-F', '/dev/null',
     '-o', `ProxyCommand=${[colab, '--config', p.colabConfig, 'ssh', '--proxy-mode', '-s', session, '--identity', p.identity].map(word).join(' ')}`,
-    '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null', '-o', 'LogLevel=ERROR', '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes',
+    '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null', '-o', 'LogLevel=ERROR', '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes', '-o', 'ConnectTimeout=60',
     '-i', p.identity, ...extra, 'root@colab-runtime',
   ];
   const remote = (session: string, command: string, ms: number, input = '') => call(ssh, [...sshArgs(session, []), command], ms, input);
@@ -134,6 +134,13 @@ export async function up(model: string = DEFAULT_MODEL, env: NodeJS.ProcessEnv =
     }
     if (!server) throw new Error(`colab: no session started (${errors.join('; ')})`);
     t.colabCall(['install', '-s', SESSION, 'vllm>=0.19.0'], 30 * MINUTE);
+    // A new GPU runtime can take minutes before its ssh answers: wait for it, then send the key.
+    for (let tries = 1; ; tries += 1) {
+      try { t.remote(SESSION, 'true', 90_000); break; } catch (e) {
+        if (tries === 5) throw new Error(`colab: ssh to session ${SESSION} did not answer (${failure(e)})`);
+        await new Promise((r) => setTimeout(r, 15_000));
+      }
+    }
     t.remote(SESSION, `umask 077 && cat > ${VM_KEY}`, 2 * MINUTE, `${key}\n`);
     // shortcut: the tool-call and reasoning parsers fit the Qwen3 family alone; name them per model once another model serves here.
     t.remote(SESSION, `cd /content && VLLM_API_KEY="$(cat ${VM_KEY})" setsid nohup vllm serve ${model} --host 127.0.0.1 --port 8000 --max-model-len ${context} --enable-auto-tool-choice --tool-call-parser qwen3_coder --reasoning-parser qwen3 > ${VM_LOG} 2>&1 < /dev/null &`, 2 * MINUTE);
