@@ -20,7 +20,7 @@ import { alertBrief, issueText, REOPEN_DAYS, reopen, reopenText, retry, todo, tr
 import { type Taken } from './choices.mts';
 import { limitsOf, sessionOf } from './order.mts';
 import { applied, capOf, keysOf } from './caps.mts';
-import { claimRun, gateDecision, ownerGate, unsandboxed } from './run-journal.mts';
+import { claimRun, gateDecision, ownerGate, takeMoved, unsandboxed } from './run-journal.mts';
 import { holdLine, mergeHolds, MERGE_HELD, verifiedTree, type Hold } from './merge-before.mts';
 import { onOf } from './metrics.mts';
 import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from './grade.mts';
@@ -41,9 +41,12 @@ export const ALERT_POLL = 10 * 60_000;
 const ISSUES_PER_POLL = 10;
 // Whether a person's take holds pull request n of repo, whose head is branch: a job of it taken now, or a key of it claimed in an open run journal
 // (poll.takes), also once its job ended (a take during the poll that ended it).
+const prJobs = (poll: Pick<Poll, 'jobs'>, repo: string, n: number, branch: string) => poll.jobs.filter((j) => j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === undefined ? j.branch === branch : j.pr === n));
+// The task keys of pull request n of repo, whose head is branch: its own and those of its jobs.
+const prKeys = (poll: Pick<Poll, 'jobs'>, repo: string, n: number, branch: string) => [`${repo.toLowerCase()}#${n}`, ...prJobs(poll, repo, n, branch).flatMap((j) => keysOf(j, poll.jobs))];
 function prTaken(poll: Pick<Poll, 'jobs' | 'takes'>, repo: string, n: number, branch: string): boolean {
-  const mine = poll.jobs.filter((j) => j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === undefined ? j.branch === branch : j.pr === n));
-  const keys = [`${repo.toLowerCase()}#${n}`, ...mine.flatMap((j) => keysOf(j, poll.jobs))];
+  const mine = prJobs(poll, repo, n, branch);
+  const keys = prKeys(poll, repo, n, branch);
   if (mine.some((j) => !j.handled && isTaken(j))) return true;
   if (keys.some((k) => Object.hasOwn(poll.takes.claims, k))) return true;
   if (poll.takes.partial && mine.length > 0 && (poll.takes.allUnreadable || mine.some((j) => poll.takes.unreadable.includes(claimRun(j.job))))) return true;
@@ -115,8 +118,9 @@ function baseLinks(repo: string, baseTip: string): [string, () => string][] | st
   return tree.links.map(([path, sha]) => [path, () => repositoryOf(repo).blobText(repo, sha)]);
 }
 // Merges pr pinned to the head the gate judged, never with --admin or --auto; where its base requires a merge queue (queue), enqueues it
-// pinned to that head, and the queue merges it later by its own merge method. Returns what happened.
-export function merge(repo: string, n: number, head: string, base: string, queue = false): string {
+// pinned to that head, and the queue merges it later by its own merge method; not where a take landed since the poll's read (taken).
+// Returns what happened.
+export function merge(repo: string, n: number, head: string, base: string, queue: boolean, taken: () => boolean): string {
   // Read again: a check can turn red after the list was read (merge.mjs does the same).
   const now = repositoryOf(repo).pullRequest(repo, n);
   // --match-head-commit pins the head only: a retargeted pull request would land on a base the file check did not use.
@@ -127,6 +131,7 @@ export function merge(repo: string, n: number, head: string, base: string, queue
   if (skipped) return `not merged: ${skipped}`;
   if (now.headRefOid !== head) return `not merged: the head moved to ${now.headRefOid}`;
   if (checks.some((c) => c.state !== 'green') || now.mergeStateStatus !== 'CLEAN') return 'not merged: the checks changed';
+  if (taken()) return 'skip: taken';
   let failed = '';
   // The head the queue entry holds, null for none.
   let queued: string | null = null;
@@ -303,8 +308,9 @@ const SANDBOX = /(^|\/)(\.devcontainer(\/|\.json$|$)|\.env(\.[^/]*)?$|[^/]*compo
 // provider in place of a worker (docs/watcher/follow-ups.md#follow-ups, Generated files): only where the follow-up is the conflict alone with no
 // resume and no capped run to continue, base is the default branch and wants no signed commits, the project config sets followUp.conflict,
 // its default branch's tip holds a dev container config, the head changes no SANDBOX file, the session provider is plain or terminal,
-// and no regenerate job ran at this head and base tip. Returns its job, else null; a start that fails throws.
-function startRegenerate(repo: string, clone: string, pr: Pr, f: Extract<Decision, { action: 'follow-up' }>, cfg: Config, poll: Poll, defaultBranch: string, signed: boolean): Job | null {
+// and no regenerate job ran at this head and base tip. Returns its job, else null; a start that fails throws, and so does fence, run
+// right before the start, to hold it.
+function startRegenerate(repo: string, clone: string, pr: Pr, f: Extract<Decision, { action: 'follow-up' }>, cfg: Config, poll: Poll, defaultBranch: string, signed: boolean, fence: () => void): Job | null {
   const conflict = cfg.flow.points.followUp.conflict;
   if (!conflict || !REGENERATING.includes(sessionOf(poll.cfg.watch, repo, poll.cfg.session)) || signed || pr.baseRefName !== defaultBranch) return null;
   if (f.reasons.length !== 1 || !conflicted(f.reasons) || f.resume || cappedRun(poll.jobs, repo, pr.number)) return null;
@@ -327,6 +333,7 @@ function startRegenerate(repo: string, clone: string, pr: Pr, f: Extract<Decisio
   const file = join(DIR, 'briefs', `${repo.replace('/', '-')}-${pr.headRefName.replaceAll('/', '-')}.regenerate.json`);
   writeFileSync(file, JSON.stringify({ files, commands: conflict.steps.map((s) => s.container), gate: conflict.gate.container, base: pr.baseRefName, head, config, engine: cfg.containerEngine } satisfies RegenerateSpec), { mode: 0o600 });
   try {
+    fence();
     const started = provider('plain', 'regenerate', '--repo', clone, '--branch', pr.headRefName, '--merge', base, '--spec-file', file, ...(cfg.worktreesBesideClone ? ['--worktrees-beside-clone'] : [])) as { job: string; worktree?: unknown };
     const record: Job = { job: started.job, sessionProvider: 'plain', repo, pr: pr.number, branch: pr.headRefName, head, started: new Date().toISOString(), version: VERSION, regenerate: { base, files, count: countLine(f, [], { regenerated: files }) }, ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}) };
     poll.jobs.push(record);
@@ -357,9 +364,9 @@ export function gitSigns(git: (...args: string[]) => string): boolean {
   }
 }
 // Merges origin's base into pr's head in the clone, with no working tree, and pushes the merge commit, signed whenever the base's
-// rules require it or git has commit.gpgsign enabled. Returns the pushed commit, or on a conflict, which a conflict follow-up
-// resolves, the files it left conflicted.
-export function mergeBase(clone: string, pr: Pick<Pr, 'baseRefName' | 'headRefName' | 'headRefOid'>, signed: boolean, git: (...args: string[]) => string = hookFreeGit(clone)): string | string[] {
+// rules require it or git has commit.gpgsign enabled; fence runs right before the push and throws to hold it. Returns the pushed
+// commit, or on a conflict, which a conflict follow-up resolves, the files it left conflicted.
+export function mergeBase(clone: string, pr: Pick<Pr, 'baseRefName' | 'headRefName' | 'headRefOid'>, signed: boolean, fence: () => void, git: (...args: string[]) => string = hookFreeGit(clone)): string | string[] {
   if (!BRANCH.test(pr.baseRefName) || !BRANCH.test(pr.headRefName)) throw new Error('a branch has no plain name');
   git('fetch', '--quiet', 'origin', `+refs/heads/${pr.baseRefName}:refs/remotes/origin/${pr.baseRefName}`, `+refs/heads/${pr.headRefName}:refs/remotes/origin/${pr.headRefName}`);
   const tip = (branch: string) => git('rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`).trim();
@@ -373,6 +380,7 @@ export function mergeBase(clone: string, pr: Pick<Pr, 'baseRefName' | 'headRefNa
   }
   const sign = signed || gitSigns(git);
   const commit = git('commit-tree', ...(sign ? ['-S'] : []), '-p', head, '-p', base, '-m', `Merge branch '${pr.baseRefName}' into ${pr.headRefName}`, tree).trim();
+  fence();
   // No force: a head pushed since the fetch rejects the push.
   git('push', '--quiet', 'origin', `${commit}:refs/heads/${pr.headRefName}`);
   return commit;
@@ -742,13 +750,15 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       const ours = isOwnAuthor(pr.author?.login, poll.self ?? '', repoBot);
       // A review follow-up whose head moved reviews a head that is gone: it stops, counts nothing, and the new head gets its own.
       for (const j of movedReviews(poll.jobs, repo, pr)) {
+        // A take that landed since the poll's read stops the worker itself.
+        if (takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName))) break;
         try {
           const out = provider(j.sessionProvider, 'stop', j.job) as { stopped?: boolean };
           if (markStopped(j, out)) { j.moved = pr.headRefOid; if (j.counted) noTried(repo, pr.number, j.job, j.counted); writeJobs(poll.jobs); note(poll, at, `review follow-up ${j.job} stopped: its head moved to ${pr.headRefOid}`); }
           else note(poll, `${at} review follow-up ${j.job}`, `not stopped: its session provider did not stop it, tried again next poll`, 'warn');
         } catch (e) { note(poll, `${at} review follow-up ${j.job}`, `not stopped: ${message(e)}`, 'warn'); }
       }
-      // A person's take holds the pull request until its release (`release`), as a worker would: cl:session stays too.
+      // A person's take holds the pull request until its handback (`handback`), as a worker would: cl:session stays too.
       const taken = prTaken(poll, repo, pr.number, pr.headRefName);
       const running = taken || poll.running.has(key(repo, pr.number)) || poll.running.has(branchKey(repo, pr.headRefName)) || aside !== undefined;
       const waiting = poll.waiting.get(key(repo, pr.number));
@@ -765,6 +775,8 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       const quiet = poll.unanswered.get(at);
       // The newest worker on it stopped past its usage cap, and the owner's cap of its task now differs from the one it passed (decide).
       const newest = poll.jobs.findLast((j) => ofRepo(j) && j.pr === pr.number);
+      // The stage its newest job, ended, was handed back at (handback --stage): review asks decide for a review follow-up, merge for none.
+      const stage = newest?.handled && newest.stage !== 'build' ? newest.stage : undefined;
       const owner = newest?.handled && newest.capped !== undefined ? capOf(poll.caps, newest, poll.jobs) : null;
       const capRaised = owner !== null && newest?.capped !== undefined && applied(owner, newest.caps ?? {}, onOf(cfg.caps))[newest.capped.metric] !== newest.capped.cap;
       // At bypass, the newest follow-up that carried trusted text ran out of time and took the default (decide): its start head's date.
@@ -772,7 +784,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       let threads: Thread[] | undefined;
       const openThreads = () => (threads ??= reviewThreads(repo, pr.number));
       const approvedHead = hasLabel(pr, names.needsHuman) && approved(pr.headRefOid);
-      const heldBy = (taken ? `taken: \`cedarloom release ${at}\` hands it back` : null) ?? held(pr, running, waits, cfg.resumeOnReply, mergers, names);
+      const heldBy = (taken ? `taken: \`cedarloom handback ${at}\` hands it back` : null) ?? held(pr, running, waits, cfg.resumeOnReply, mergers, names);
       // An approval, and the unresolved review threads of an approved head, change nothing GitHub shows on the pull request, so both are
       // part of the state a cached skip holds for. A head without an approval reads no threads for it.
       const state = JSON.stringify([capRaised, redo, approvedHead, ...(approvedHead && !heldBy ? [openThreads().map((t) => t.id).sort()] : []), pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.flow.followUps, running, waits, repoBot]);
@@ -809,10 +821,22 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         }
         // The build job of the pull request, whose issue names its risk class.
         const built = poll.jobs.find((j) => ofRepo(j) && j.pr === pr.number && j.issue !== undefined && !j.followUp);
-        // The review gate holds the watcher's own pull requests (reviewGate), read once its checks are green.
-        const review = ours ? () => reviewGate(repo, clone, pr, cfg, poll, riskOf()) : undefined;
+        // The review gate holds the watcher's own pull requests (reviewGate), read once its checks are green; one handed back at review
+        // gets a full review whatever its verdicts say.
+        const review = stage === 'review' ? () => ({ standing: { valid: false, failed: false, recheck: null }, fixRounds: cfg.flow.gates[riskOf()].fixRounds }) : ours ? () => reviewGate(repo, clone, pr, cfg, poll, riskOf()) : undefined;
         d = decide(judged, { threads: openThreads, fixBots: () => fixesBots(cfg.reviewBots.fix, builtCritical(poll.jobs, repo, pr), () => (built?.issue === undefined ? null : trackerOf(repo).issue(repo, built.issue)?.body ?? null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict', followUps: cfg.flow.followUps, redHeads: () => redHeads(pr.headRefName, pr.headRefOid), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
+        // Handed back at merge, it gets no follow-up: only the merge checks decide, and one it needs goes to the owner, which ends the stage.
+        if (stage === 'merge' && (d.action === 'follow-up' || d.action === 'review')) {
+          const why = `handed back at merge, it needs ${d.action === 'review' ? `a review follow-up: ${d.reason}` : `a follow-up for ${d.reasons.join('; ')}`}`;
+          d = { action: 'needs-human', reason: why, comment: `CedarLoom leaves this pull request to you: it was ${why}, and \`--stage merge\` starts none. Push a fix or remove \`${names.needsHuman}\`, and its follow-ups go on by the usual rules.` };
+        }
+        // A take that landed while decide read GitHub holds the pull request from here: no push, comment, label or start.
+        if (d.action !== 'skip' && takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName))) d = { action: 'skip', reason: 'taken' };
       }
+      // A take that landed since the poll's read holds each push, comment, label, rerun or start that follows: checked before each one
+      // that comes after another read or action.
+      const takenNow = () => takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName));
+      const fence = () => { if (takenNow()) throw new NextPoll('skip: taken'); };
       // null: the start order logs it (startAll).
       let line: string | null = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
       const wait = greenWait(poll.green.get(at), pr.headRefOid, Date.now());
@@ -822,12 +846,16 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       let conflicts: string[] = [];
       if (d.action === 'follow-up' && 'conflict' in d) {
         try {
-          const merged = mergeBase(clone(), pr, signs(pr.baseRefName));
+          const merged = mergeBase(clone(), pr, signs(pr.baseRefName), fence);
           if (typeof merged === 'string') pushed = merged;
           else conflicts = merged;
-        } catch (e) { note(poll, `${at} merge`, `${pr.baseRefName} not merged in code: ${message(e)}`, 'warn'); }
+        } catch (e) {
+          if (e instanceof NextPoll) throw e;
+          note(poll, `${at} merge`, `${pr.baseRefName} not merged in code: ${message(e)}`, 'warn');
+        }
       }
       if (pushed !== null && d.action === 'follow-up') {
+        fence();
         // The comment counts it as the conflict follow-up at this head of the default branch, as decide reads one.
         counted(repo, pr.number, countLine(d, [], pushed), true);
         line = `conflict follow-up: merged ${pr.baseRefName} in code and pushed ${pushed}, no worker`;
@@ -841,13 +869,17 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           if (f.reasons.length === 1) runs = rerunLogs(repo, runs);
         } catch (e) { note(poll, `${at} runs`, `not read: ${message(e)}`, 'warn'); }
         // A rerun GitHub refuses (a startup failure from a broken workflow file, say) leaves the follow-up to a worker.
+        fence();
         const reran = rerunAll(repo, reruns(f, runs), poll, at);
         if (reran.length) {
+          fence();
           counted(repo, pr.number, countLine(f, reran.map((r) => r.name)));
           line = `follow-up${'n' in f ? ` ${f.n}` : ''}: reran ${reran.map((r) => `${r.name} (${r.id})`).join(', ')}, no worker`;
         } else {
           line = null;
           queue(poll, { repo, work: 'follow-up', at, number: pr.number, title: pr.title, age: pr.createdAt }, (hold) => {
+            // The start order runs this later in the poll: a take that landed since holds it.
+            if (takenNow()) return hold('skip: taken');
             // A pull request that waits for the owner (needs-human) may be critical, so a follow-up there is critical work; a reply lifts a label its question set.
             // A follow-up on a pull request a critical build worker or a red fix worker opened is critical work too, and one on a red fix
             // branch is part of that fix, which goes first (hostRoom).
@@ -862,6 +894,8 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             if (merges && poll.merging.has(repo.toLowerCase())) return hold(`follow-up held: a conflict follow-up runs in ${repo}`);
             // A resume swaps the worker that waits on this pull request for a new one, so it adds no worker to any scope.
             const why = !room.fits ? room.line : f.resume && waiting ? null : scopeHeld(poll, repo, false);
+            // A take that landed during the reads above holds the comment, the stop, the label and the start.
+            if (takenNow()) return hold('skip: taken');
             if (why) {
               // The owner sees on the pull request why its review threads stay open, once per head.
               const said = heldThreads(f, pr.headRefOid, all, poll.self ?? '');
@@ -871,9 +905,13 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             // A conflict in generated files alone goes to a regenerate job; one that does not start leaves it to the worker.
             let regenerating: Job | null = null;
             if (merges) {
-              try { regenerating = startRegenerate(repo, clone(), pr, f, cfg, poll, base, signs(pr.baseRefName)); } catch (e) { note(poll, `${at} regenerate`, `not started, a worker resolves the conflict: ${message(e)}`, 'warn'); }
+              try { regenerating = startRegenerate(repo, clone(), pr, f, cfg, poll, base, signs(pr.baseRefName), fence); } catch (e) {
+                if (e instanceof NextPoll) return hold(e.message);
+                note(poll, `${at} regenerate`, `not started, a worker resolves the conflict: ${message(e)}`, 'warn');
+              }
             }
             const resolvedRoom = regenerating ? null : resolveRoomBeforeStart(poll, room, prRole);
+            if (!regenerating && takenNow()) return hold('skip: taken');
             if (!regenerating && (!resolvedRoom || !resolvedRoom.fits)) {
               const said = heldThreads(f, pr.headRefOid, all, poll.self ?? '');
               if (said) comment(repo, pr.number, said);
@@ -882,6 +920,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             // A reply to a question: the worker that still waits for its answer goes, and so does the label.
             if (f.resume) {
               if (waiting) { provider(waiting.sessionProvider, 'stop', waiting.job); endWaits(waiting, Date.now(), 'owner'); }
+              if (takenNow()) return hold('skip: taken');
               ownerLift(repo, pr.number);
               pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.needsHuman));
             }
@@ -913,7 +952,12 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         });
       } else if (d.action === 'needs-human') {
         if (d.comment) comment(repo, pr.number, d.comment);
+        fence();
         ownerTakes(pr, `${d.action}: ${d.reason}`);
+        if (stage === 'merge' && newest) {
+          delete newest.stage;
+          writeJobs(poll.jobs);
+        }
       } else if ('took' in d && d.comment) {
         // ownerAsk bypass leaves it open: why, once per head.
         const said = d.comment;
@@ -944,7 +988,8 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         // the push, as redHeads reads origin's branch.
         const fixJob = merges ? redJobs.findLast((j) => j.branch === pr.headRefName) : undefined;
         const own = fixJob !== undefined && redHeads(pr.headRefName, pr.headRefOid).includes(pr.headRefOid);
-        const pushed = merges ? mergeBase(clone(), pr, signs(pr.baseRefName)) : undefined;
+        if (again) fence();
+        const pushed = merges ? mergeBase(clone(), pr, signs(pr.baseRefName), fence) : undefined;
         if (own && typeof pushed === 'string') { fixJob.left = [...(fixJob.left ?? []), pushed]; writeJobs(poll.jobs); }
         if (queued) line = `wait: in the merge queue of ${base}`;
         else if (ahead) line = `wait: ${entries} pull request(s) in the merge queue of ${base}, enqueued once it is empty`;
@@ -965,6 +1010,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           if (appUnread(pr) && ((hold.owner === null && d.fix !== 'own') || redFixes.includes(pr.headRefName))) throw new NextPoll('not graded: the GitHub App bot login was not read this poll');
           const graded = hold.owner === null && d.fix !== 'own' ? mergeGrade(repo, pr, poll.jobs, poll.self ?? '', repoBot) : null;
           const why = graded ? `merge grade ${graded.grade}${graded.reasons.length ? ` (${graded.reasons.join('; ')})` : ''}` : '';
+          fence();
           // The owner approved the owner gate of this head: it merges past its high grade.
           const approvedHigh = graded?.grade === 'high' && approved(pr.headRefOid);
           let holds: Hold[] = [];
@@ -974,6 +1020,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           } else if (graded?.grade === 'high' && cfg.ownerAsk !== 'bypass' && !approvedHigh) {
             // The comment first, once per head: one that fails leaves the label off, so the next poll posts it.
             if (!lastPost(all, poll.self ?? '', `${GRADE_HIGH} ${pr.headRefOid}:`)) comment(repo, pr.number, gradeComment(pr.headRefOid, graded, names.needsHuman));
+            fence();
             line = `not merged, labelled ${names.needsHuman}: ${why}`;
             // The owner gate of the head, beside the run of its build job, where it has one.
             const built = poll.jobs.findLast(buildOf(repo, pr));
@@ -982,7 +1029,9 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           } else if (graded?.grade === 'medium' && !inHours(cfg.mergeHours, new Date())) {
             line = `wait: ${why}, merges within mergeHours ${cfg.mergeHours}`;
           } else if ((holds = mergeHolds(cfg.flow.points.merge.before, { repo, pr: pr.number, head: pr.headRefOid, tree: () => verifiedTree(clone(), pr.headRefOid), base: { ref: base, sha: tip }, files: (files as ComparedFile[]).map((f) => f.path) }, (text) => note(poll, `${at} merge.before`, text, 'warn'))).length && (cfg.ownerAsk !== 'bypass' || holds.some((h) => h.step.bypass === 'hold'))) {
-            // At bypass only the steps set to hold keep it open, with one comment per head; elsewhere the owner takes it.
+            // At bypass only the steps set to hold keep it open, with one comment per head; elsewhere the owner takes it. Its steps ran
+            // since the fence above.
+            fence();
             const named = (cfg.ownerAsk === 'bypass' ? holds.filter((h) => h.step.bypass === 'hold') : holds).map(holdLine).join('; ');
             if (cfg.ownerAsk === 'bypass') {
               if (!lastPost(all, poll.self ?? '', `${MERGE_HELD} ${pr.headRefOid}:`)) comment(repo, pr.number, `${MERGE_HELD} ${pr.headRefOid}: ${named}. It stays open while these steps hold, also at ownerAsk bypass.`);
@@ -995,7 +1044,8 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             const taken = [hold.taken, graded?.grade === 'high' && !approvedHigh ? why : null, holds.length ? `merge.before ${holds.map(holdLine).join('; ')}` : null].filter((s) => s !== null).join('; ') || null;
             // Set first: a merge can land and the read after it fail.
             merged = true;
-            line = merge(repo, pr.number, pr.headRefOid, base, queue);
+            line = merge(repo, pr.number, pr.headRefOid, base, queue, takenNow);
+            if (line === 'skip: taken') merged = false;
             // Queued, the merge is the queue's: what is said after a merge is said now; the pull request stays open until it lands.
             const entered = line.startsWith('queued ');
             if (entered) enqueued.set(at, pr.headRefOid);
@@ -1022,7 +1072,8 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       }
       keep(poll.green, at, wait.green);
       if (d.action !== 'skip' && !line?.startsWith('merged ')) poll.handled.push({ repo, number: pr.number });
-      if (d.action === 'skip' && hasLabel(pr, names.needsHuman)) poll.unanswered.set(at, { state, reason: d.reason });
+      // A fenced take's skip is no answer to wait for: the next poll reads the take itself.
+      if (d.action === 'skip' && d.reason !== 'taken' && hasLabel(pr, names.needsHuman)) poll.unanswered.set(at, { state, reason: d.reason });
       else poll.unanswered.delete(at);
       if (line !== null) note(poll, at, line);
     } catch (e) {
@@ -1130,7 +1181,7 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName
     try { if (prOf(job)) linked.add(job); } catch (e) { note(poll, `${repo} ${job.branch} worker ${job.job}`, `pull request not read: ${message(e)}`, 'warn'); }
   }
   for (const job of poll.jobs.filter((j): j is Job & { pr: number } => j.pr !== undefined && ofRepo(j) && !open.has(j.pr))) {
-    // A person took it: no stop, closed event or cleanup until the release.
+    // A person took it: no stop, closed event or cleanup until its handback.
     if (prTaken(poll, repo, job.pr, job.branch)) continue;
     try {
       const { state } = repositoryOf(repo).pullRequest(repo, job.pr);

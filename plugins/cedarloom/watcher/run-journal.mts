@@ -5,14 +5,14 @@
 import { closeSync, constants, fstatSync, lstatSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { appendEvent, foldRunToIndexes, readJournal, recordArtifact, reduceRun, type GateDecision, type StepOutcome } from '../core/journal.mts';
+import { appendEvent, foldRunToIndexes, readJournal, readTaskGeneration, recordArtifact, reduceRun, type GateDecision, type StepOutcome, taskGeneration } from '../core/journal.mts';
 import { RISKS, type PointStep, type Risk } from '../core/flow.mts';
 import { resolveConfig } from '../core/config.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { GATE_LOG, POINT_FILES, stepName, stepsHash } from '../core/point-step.mts';
 import { parseVerdict, ruleHashOf, type Verdict } from '../core/verdict.mts';
 import { keysOf } from './caps.mts';
-import { type Job, log, message, outsideSandbox, readJson, repositoryOf, task, TASKS, UNSANDBOXED } from './common.mts';
+import { type Job, log, message, outsideSandbox, readJson, repositoryOf, type TakesSnapshot, task, TASKS, UNSANDBOXED } from './common.mts';
 import { riskSection } from './grade.mts';
 import { type Level } from './log.mts';
 import { type Event } from './tasks.mts';
@@ -26,6 +26,17 @@ export type Ended = Extract<Event, { event: 'ended' }>;
 // The run that holds a person's take of job (`cedarloom take`).
 export const claimRun = (job: string) => `${job}.take`;
 export const isTakeRun = (runId: string) => runId.endsWith('.take');
+// The fence of the poll's actions on a task (keys): the task's claim generation over the take runs the poll read (takes).
+const fenceOf = (takes: TakesSnapshot, keys: string[]) => ({ keys, generation: taskGeneration(takes.runs, keys), only: isTakeRun, unreadable: takes.unreadable });
+// Whether a take of the task (keys) landed since the poll read takes, so its next action skips: the task's claim generation, read
+// again (readTaskGeneration), moved, or a take run turned unreadable. A read that fails counts as a take.
+export function takeMoved(takes: TakesSnapshot, keys: string[]): boolean {
+  const fence = fenceOf(takes, keys);
+  try {
+    const now = readTaskGeneration(keys, {}, isTakeRun);
+    return now.generation !== fence.generation || now.unreadable.some((r) => !fence.unreadable.includes(r));
+  } catch { return true; }
+}
 // The run that holds the owner gates of the pull request of job, its build job: a run of its own, as the build job's run has ended by
 // the time the merge waits for the owner.
 export const gateRun = (job: string) => `${job}.gate`;
@@ -45,15 +56,18 @@ const POINT_FILE = /^(?:review\.(?:before|findings)\.\d{1,2}|pr\.before)\.\d{1,2
 const riskOf = (job: Pick<Job, 'role'>): Risk => job.role?.risk ?? (job.role?.critical ? 'critical' : 'routine');
 const who = (job: Pick<Job, 'agent' | 'model' | 'effort'>) => ({ ...(job.agent === undefined ? {} : { agent: job.agent }), ...(job.model === undefined ? {} : { model: job.model }), ...(job.effort === undefined ? {} : { effort: job.effort }) });
 
-function start(job: Job, step: string, jobs: Job[]) {
+// takes: the take runs the poll read, which fence the step's start (JournalOptions.fence).
+function start(job: Job, step: string, jobs: Job[], takes?: TakesSnapshot) {
   const at = { at: job.started };
-  appendEvent(job.job, { event: 'run.started', repo: job.repo, template: TEMPLATE, risk: riskOf(job), issue: job.issue ?? null, pr: job.pr ?? null, branch: job.branch, taskKeys: keysOf(job, jobs), jobId: job.job, sessionProvider: job.sessionProvider, ...who(job) }, at);
-  appendEvent(job.job, { event: 'step.started', step, kind: 'agent', ...who(job) }, at);
+  const taskKeys = keysOf(job, jobs);
+  appendEvent(job.job, { event: 'run.started', repo: job.repo, template: TEMPLATE, risk: riskOf(job), issue: job.issue ?? null, pr: job.pr ?? null, branch: job.branch, taskKeys, jobId: job.job, sessionProvider: job.sessionProvider, ...who(job) }, at);
+  appendEvent(job.job, { event: 'step.started', step, kind: 'agent', ...who(job) }, { ...at, ...(takes ? { fence: fenceOf(takes, taskKeys) } : {}) });
 }
 
-// Records the start of job, which runs step of the flow (its kind: build, follow-up, conflict, fix or schedule).
-export function runStarted(job: Job, step: string, jobs: Job[]) {
-  try { start(job, step, jobs); } catch (e) { log(`${job.repo}: job ${job.job}: run journal not started: ${message(e)}`, 'warn'); }
+// Records the start of job, which runs step of the flow (its kind: build, follow-up, conflict, fix or schedule), its step only while
+// no take of its task landed since the poll read takes.
+export function runStarted(job: Job, step: string, jobs: Job[], takes: TakesSnapshot) {
+  try { start(job, step, jobs, takes); } catch (e) { log(`${job.repo}: job ${job.job}: run journal not started: ${message(e)}`, 'warn'); }
 }
 
 // Opens the owner gate of head on pull request pr, built by job, in its gate run, once per head: summary says why the merge waits. A gate

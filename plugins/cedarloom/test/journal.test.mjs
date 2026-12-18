@@ -784,3 +784,23 @@ test('journal: withLock enforces mutual exclusion under cross-process lock conte
   ], { env, encoding: 'utf8' });
   assert.notEqual(symRes.status, 0);
 });
+
+test('journal: stale generation step: a step.started fenced on the claim generation a poll read is refused once a take moved it', (t) => {
+  const { env } = makeEnv(t);
+  const fence = (generation) => ({ keys: ['o/r#7'], generation, only: (id) => id.endsWith('.take'), unreadable: [] });
+  const step = (name, generation) => appendEvent('job', { event: 'step.started', step: name, kind: 'agent' }, { env, fence: fence(generation) });
+  appendEvent('job', { event: 'run.started', repo: 'o/r', template: 'builtin/default', risk: 'routine', pr: 7, taskKeys: ['o/r#7'] }, { env });
+  // The poll read no take of o/r#7 (generation 0); a take lands before the step starts.
+  acquireClaim('other.take', { holder: 'owner', taskKeys: ['o/r#7'], repo: 'o/r' }, { env });
+  assert.throws(() => step('follow-up', 0), /stale claim generation 0 of o\/r#7, now 1/);
+  assert.deepEqual(reduceRun('job', readJournal('job', { env }).events).steps, []);
+  step('follow-up', 1);
+  // A release keeps the generation, and a take of another task moves none of this one.
+  releaseClaim('other.take', {}, { env });
+  acquireClaim('eight.take', { holder: 'owner', taskKeys: ['o/r#8'], repo: 'o/r' }, { env });
+  step('review', 1);
+  // A take run that turned unreadable since the poll's read refuses the step: it may be this task's.
+  mkdirSync(join(runsRoot(env), 'broken.take'));
+  writeFileSync(join(runsRoot(env), 'broken.take', 'journal.jsonl'), '{"seq":1,"event":"bad"}\n');
+  assert.throws(() => step('fix', 1), /broken\.take/);
+});

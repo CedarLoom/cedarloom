@@ -47,7 +47,7 @@ const VERDICTS = ['pass', 'fail', 'void'] as const;
 const GATE_DECISIONS = ['approved', 'rejected', 'deferred'] as const;
 const PROPOSAL_ORIGINS = ['backlog', 'kaizen', 'maintain'] as const;
 const TASK_KINDS = ['build', 'follow-up', 'conflict', 'review', 'fix', 'schedule'] as const;
-const TASK_OUTCOMES = ['closed', 'failed', 'question', 'refused', 'stopped', 'timed out', 'stalled', 'capped', 'limit'] as const;
+const TASK_OUTCOMES = ['closed', 'failed', 'question', 'refused', 'stopped', 'timed out', 'stalled', 'capped', 'limit', 'taken'] as const;
 const WAIT_CAUSES = ['owner', 'limit', 'unwatched', 'ci'] as const;
 
 export type StepOutcome = (typeof STEP_OUTCOMES)[number];
@@ -108,10 +108,16 @@ export type JournalEventPayload =
       reason?: string | undefined;
     }
   | {
+      event: 'claim.taken';
+      generation: number;
+    }
+  | {
       event: 'claim.released';
       generation: number;
       holder?: string | undefined;
       reason?: string | undefined;
+      summary?: string | undefined;
+      stage?: Stage | undefined;
     }
   | {
       event: 'artifact.recorded';
@@ -257,13 +263,17 @@ export type StepState = {
   skill?: string | undefined;
 };
 
+// state: taking from claim.acquired until claim.taken, which records the confirmed exit of the job's worker.
 export type ClaimState = {
   active: boolean;
+  state: 'taking' | 'taken' | null;
   holder: string | null;
   generation: number;
   acquiredAt: string | null;
   releasedAt: string | null;
   taskKeys: string[];
+  // Where the watcher goes on after the release (handback --stage), else null.
+  stage: Stage | null;
 };
 
 export type ArtifactState = {
@@ -403,6 +413,9 @@ export type JournalOptions = {
   env?: NodeJS.ProcessEnv | undefined;
   at?: string | undefined;
   lockWaitMs?: number | undefined;
+  // appendEvent only: append only while the claim generation of the task (keys) over the runs only names is still generation, and no
+  // such run is unreadable that was not in unreadable (taskGeneration).
+  fence?: { keys: string[]; generation: number; only: (runId: string) => boolean; unreadable: string[] } | undefined;
 };
 
 export type ReadJournalResult = {
@@ -720,6 +733,21 @@ function validateTaskIndexEvent(v: unknown): TaskIndexEvent {
   throw new Error(`unknown taskEvent.event: ${String(kind)}`);
 }
 
+// The stages a handback names (claim.released stage): build continues the worker, review starts a review follow-up on the head, merge
+// starts no follow-up and leaves the pull request to the merge checks.
+export const STAGES = ['build', 'review', 'merge'] as const;
+export type Stage = (typeof STAGES)[number];
+export const isStage = (value: unknown): value is Stage => (STAGES as readonly unknown[]).includes(value);
+
+// The longest handback summary a claim.released event holds.
+const MAX_SUMMARY = 2000;
+// Throws unless value is a handback summary: text of at most MAX_SUMMARY characters with no control character but newline and tab.
+export function checkSummary(value: unknown): void {
+  if (typeof value !== 'string' || value.length > MAX_SUMMARY || /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/.test(value)) {
+    throw new Error(`summary must be text of at most ${MAX_SUMMARY} characters, without control characters but newline and tab`);
+  }
+}
+
 function checkOptionalString(obj: Record<string, unknown>, key: string, nonEmpty = false): void {
   const val = obj[key];
   if (val === undefined) return;
@@ -771,10 +799,16 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       checkOptionalString(raw, 'reason');
       return (taskKeys !== undefined ? { ...raw, taskKeys } : raw) as JournalEvent;
     }
+    case 'claim.taken': {
+      if (!isPosInt(raw['generation'])) throw new Error('claim.taken.generation must be a positive safe integer');
+      return raw as JournalEvent;
+    }
     case 'claim.released': {
       if (!isPosInt(raw['generation'])) throw new Error('claim.released.generation must be a positive safe integer');
       checkOptionalString(raw, 'holder', true);
       checkOptionalString(raw, 'reason');
+      if (raw['summary'] !== undefined) checkSummary(raw['summary']);
+      if (raw['stage'] !== undefined && !isStage(raw['stage'])) throw new Error(`claim.released.stage must be one of ${STAGES.join(', ')}`);
       return raw as JournalEvent;
     }
     case 'artifact.recorded': {
@@ -947,7 +981,7 @@ export function initialRunState(runId: string): RunState {
     outcome: null,
     reason: null,
     steps: [],
-    claim: { active: false, holder: null, generation: 0, acquiredAt: null, releasedAt: null, taskKeys: [] },
+    claim: { active: false, state: null, holder: null, generation: 0, acquiredAt: null, releasedAt: null, taskKeys: [], stage: null },
     artifacts: [],
     verdicts: [],
     gates: {},
@@ -1042,13 +1076,22 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
         taskKeys: mergedTaskKeys,
         claim: {
           active: true,
+          state: 'taking',
           holder: event.holder,
           generation: event.generation,
           acquiredAt: event.at,
           releasedAt: null,
           taskKeys: claimKeys,
+          stage: null,
         },
       };
+    }
+    case 'claim.taken': {
+      if (!state.claim.active || state.claim.state !== 'taking') throw new Error(`run ${state.runId}: no claim taking to record taken`);
+      if (event.generation !== state.claim.generation) {
+        throw new Error(`run ${state.runId}: stale claim taken generation ${event.generation}, current is ${state.claim.generation}`);
+      }
+      return { ...state, lastSeq: event.seq, claim: { ...state.claim, state: 'taken' } };
     }
     case 'claim.released': {
       if (!state.claim.active) throw new Error(`run ${state.runId}: no active claim to release`);
@@ -1062,6 +1105,7 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
           ...state.claim,
           active: false,
           releasedAt: event.at,
+          stage: event.stage ?? null,
         },
       };
     }
@@ -1393,7 +1437,16 @@ export function appendEvent(runId: string, payload: JournalEventPayload, opts: J
   const create = payload.event === 'run.started';
   const dir = assertContainedDir(runsRoot(opts.env), [runId], create);
   if (dir === null) throw new Error(`run ${runId}: ${payload.event} requires run.started first`);
-  return withLock(join(dir, 'journal.jsonl.lock'), () => appendEventLocked(runId, payload, { ...opts, at }).event, opts.lockWaitMs ?? DEFAULT_LOCK_WAIT_MS);
+  return withLock(join(dir, 'journal.jsonl.lock'), () => {
+    const { fence } = opts;
+    if (fence) {
+      const now = readTaskGeneration(fence.keys, opts, fence.only);
+      const lost = now.unreadable.filter((r) => !fence.unreadable.includes(r));
+      if (lost.length) throw new Error(`run ${runId}: ${payload.event} refused: run journal(s) ${lost.join(', ')} unreadable`);
+      if (now.generation !== fence.generation) throw new Error(`run ${runId}: ${payload.event} refused: stale claim generation ${fence.generation} of ${fence.keys.join(', ')}, now ${now.generation}`);
+    }
+    return appendEventLocked(runId, payload, { ...opts, at }).event;
+  }, opts.lockWaitMs ?? DEFAULT_LOCK_WAIT_MS);
 }
 
 // Copies a regular file (O_NOFOLLOW | O_NONBLOCK, <= 5 MiB) into runs/<runId>/artifacts/<sha256>-<name> atomically as 0o400
@@ -1505,6 +1558,39 @@ export function effectiveClaimKeys(run: Pick<RunState, 'claim' | 'taskKeys'>): s
   return run.claim.taskKeys.length > 0 ? run.claim.taskKeys : run.taskKeys;
 }
 
+// The claim generation of a task, by any of its keys: the sum of the claim generations of the runs whose claims cover one, released
+// ones too, so each new claim of the task, in its own run or another, raises it.
+export function taskGeneration(runs: readonly Pick<RunState, 'claim' | 'taskKeys'>[], keys: readonly string[]): number {
+  return runs.filter((r) => effectiveClaimKeys(r).some((k) => keys.includes(k))).reduce((n, r) => n + r.claim.generation, 0);
+}
+
+// taskGeneration over the runs only names, and the runs that could not be read. Each is read without its journal.jsonl.lock, which a
+// fence on every action of a poll would otherwise take on every take run: an append is one line, so a read that meets a line still
+// being written (a torn tail) reads again under the lock.
+export function readTaskGeneration(keys: readonly string[], opts: Pick<JournalOptions, 'env' | 'lockWaitMs'>, only: (runId: string) => boolean): { generation: number; unreadable: string[] } {
+  const root = runsRoot(opts.env);
+  const checked = assertContainedDir(root, [], false);
+  if (checked === null) return { generation: 0, unreadable: [] };
+  const runs: RunState[] = [];
+  const unreadable: string[] = [];
+  for (const entry of readdirSync(checked, { withFileTypes: true })) {
+    // As listRuns: a link in a run's place is unreadable, any other entry no run.
+    if (!only(entry.name) || (!entry.isSymbolicLink() && !entry.isDirectory())) continue;
+    try {
+      if (entry.isSymbolicLink()) throw new Error('run directory is a symbolic link');
+      const dir = assertContainedDir(root, [validateRunId(entry.name)], false);
+      if (dir === null) continue;
+      const read = () => readJournal(entry.name, opts);
+      let journal = read();
+      if (journal.recoveredTail) journal = withLock(join(dir, 'journal.jsonl.lock'), read, opts.lockWaitMs ?? DEFAULT_LOCK_WAIT_MS);
+      runs.push(reduceRun(entry.name, journal.events));
+    } catch {
+      unreadable.push(entry.name);
+    }
+  }
+  return { generation: taskGeneration(runs, keys), unreadable };
+}
+
 export function acquireClaim(
   runId: string,
   input: {
@@ -1576,6 +1662,8 @@ export function releaseClaim(
     holder?: string | undefined;
     generation?: number | undefined;
     reason?: string | undefined;
+    summary?: string | undefined;
+    stage?: Stage | undefined;
     endRun?: boolean | undefined;
     outcome?: string | undefined;
   } = {},
@@ -1599,6 +1687,8 @@ export function releaseClaim(
         generation: state.claim.generation,
         ...(input.holder !== undefined ? { holder: input.holder } : {}),
         ...(input.reason !== undefined ? { reason: input.reason } : {}),
+        ...(input.summary !== undefined ? { summary: input.summary } : {}),
+        ...(input.stage !== undefined ? { stage: input.stage } : {}),
       },
       opts,
     );
@@ -1646,6 +1736,7 @@ export function listRuns(opts: Pick<JournalOptions, 'env'> & { only?: ((runId: s
 export function activeClaims(opts: Parameters<typeof listRuns>[0] = {}): {
   claims: Record<string, ActiveClaim>;
   runs: RunState[];
+  all: RunState[];
   unreadable: UnreadableRun[];
 } {
   const { runs, unreadable } = listRuns(opts);
@@ -1671,7 +1762,7 @@ export function activeClaims(opts: Parameters<typeof listRuns>[0] = {}): {
       }
     }
   }
-  return { claims, runs: claimedRuns, unreadable };
+  return { claims, runs: claimedRuns, all: runs, unreadable };
 }
 
 function readFoldedMarkers(file: string): FoldedMarkers {
