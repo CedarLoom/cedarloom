@@ -1,5 +1,6 @@
 // The window files of the plugin's hook ask.mts. The machine-wide one that the away command writes, read by every session of this
-// plugin install: {"awayUntil": <ISO time or SESSION>, "by": "<folder>, process <id>"}. This Claude Code process's: {"awayUntil": SESSION}
+// plugin install: {"awayUntil": <ISO time or SESSION>, "since": <ISO time the away began>,
+// "process": "<id>", "by": "<folder>, process <id>"}. This Claude Code process's: {"awayUntil": SESSION}
 // while the mode setting started it away, {"here": true} while it started here or once the away command's off ended that away.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -18,7 +19,7 @@ export const configMode = (env?: NodeJS.ProcessEnv) => configSettings(env).mode;
 export const startsAway = (value: string) => value === 'away';
 
 // A window file's content as { window }, or as { error } when it cannot be read or parsed.
-const read = (path: string | null): { window?: { awayUntil?: unknown; here?: unknown; by?: unknown } | null; error?: NodeJS.ErrnoException } => {
+const read = (path: string | null): { window?: { awayUntil?: unknown; here?: unknown; by?: unknown; since?: unknown; process?: unknown } | null; error?: NodeJS.ErrnoException } => {
   try {
     return { window: JSON.parse(readFileSync(path ?? '', 'utf8')) };
   } catch (error) {
@@ -43,5 +44,5 @@ export function awayEnd(path: string | null, now: number, start = configMode()) 
 export const machineFile = (env: NodeJS.ProcessEnv = process.env) => { const dir = windowDir(env); return dir && join(dir, 'all.json'); };
 // Its end while it lasts, else null: no file is no machine-wide away whatever the mode; one it cannot read is away until off.
 export const machineEnd = (now: number, env: NodeJS.ProcessEnv = process.env) => awayEnd(machineFile(env), now, 'here');
-// Who set it, as the file names it, else null.
-export const machineBy = (env: NodeJS.ProcessEnv = process.env) => { const by = read(machineFile(env)).window?.by; return typeof by === 'string' ? by : null; };
+// A text field of it (by: who set it, process: the id of the process that set it, since: when the away began, awayUntil), else null.
+export const machineText = (key: 'by' | 'since' | 'process' | 'awayUntil', env: NodeJS.ProcessEnv = process.env) => { const value = read(machineFile(env)).window?.[key]; return typeof value === 'string' ? value : null; };

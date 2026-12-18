@@ -23,10 +23,11 @@ const QUESTION = {
 const typed = (args) => ({ ...BASE, permission_mode: 'acceptEdits', prompt_id: '708efaa2-3c69-4830-9c29-0b03a091a6cb', hook_event_name: 'UserPromptExpansion', expansion_type: 'slash_command', command_name: 'cedarloom:away', command_args: args, command_source: 'plugin', prompt: `/cedarloom:away ${args}` });
 const start = (source) => ({ ...BASE, hook_event_name: 'SessionStart', source });
 const off = typed('off');
+const prompt = { ...BASE, permission_mode: 'default', prompt_id: '708efaa2-3c69-4830-9c29-0b03a091a6cb', hook_event_name: 'UserPromptSubmit', prompt: 'hi' };
 
 // Every run carries one CLAUDE_PID, as the hooks of one Claude Code process do, the terminal's entrypoint and no user config
 // unless a test names one.
-const ENV = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => key !== 'CLAUDE_CODE_ENTRYPOINT')), CLAUDE_CODE_ENTRYPOINT: 'cli' };
+const ENV = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !['CLAUDE_CODE_ENTRYPOINT', 'ORCA_STRUCTURED_SESSION'].includes(key))), CLAUDE_CODE_ENTRYPOINT: 'cli' };
 const cleanEnv = (data, env = {}) => Object.fromEntries(Object.entries({ ...ENV, CLAUDE_PLUGIN_DATA: data, CLAUDE_PID: '4242', ...env }).filter(([, v]) => v !== undefined));
 const spawn = (data, input, env = {}) => spawnSync(process.execPath, [HOOK], { input: JSON.stringify(input), env: cleanEnv(data, env), encoding: 'utf8' });
 const run = async (data, input, env = {}) => {
@@ -89,6 +90,40 @@ test('ask hook: an ended span is here again in every process', async () => {
   assert.equal(await decision(data, {}, { CLAUDE_PID: '4343' }), 'deny');
   writeFileSync(machine(data), '{"awayUntil":"2000-01-01T00:00:00.000Z","by":"/home/user/proj, process 4242"}');
   assert.equal(await decision(data, {}, { CLAUDE_PID: '4343' }), 'none');
+});
+
+test('ask hook: the away records when it began, a later span keeps that start, and off names it', async () => {
+  const data = scratch();
+  await run(data, typed('30'));
+  const { since } = JSON.parse(readFileSync(machine(data), 'utf8'));
+  await run(data, typed('2h'), { CLAUDE_PID: '4343' });
+  assert.equal(JSON.parse(readFileSync(machine(data), 'utf8')).since, since);
+  assert.ok((await run(data, off)).additionalContext.includes(since));
+});
+
+test('ask hook: after a span ended, the next prompt of the session that set it starts the return once, and never ends an away', async () => {
+  const data = scratch();
+  const since = '2000-01-01T00:00:00.000Z';
+  await run(data, typed('2h'));
+  assert.equal(await run(data, prompt), null);
+  assert.equal(await decision(data), 'deny');
+  const ended = { awayUntil: '2000-01-01T02:00:00.000Z', since, process: '4242', by: '/home/user/proj, process 4242' };
+  writeFileSync(machine(data), JSON.stringify(ended));
+  // Another session, the away command itself and a session nobody answers in leave the return to the next prompt.
+  assert.equal(await run(data, prompt, { CLAUDE_PID: '4343' }), null);
+  assert.equal(await run(data, { ...prompt, prompt: '/cedarloom:away 2h' }), null);
+  assert.equal(await run(data, prompt, { CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' }), null);
+  const line = (await run(data, prompt)).additionalContext;
+  assert.ok(line.includes(since), line);
+  assert.ok(existsSync(/follow (.+queue\.md),/.exec(line)?.[1] ?? ''), line);
+  assert.equal(await run(data, prompt), null);
+  // Its return started, so a later off names no start.
+  assert.ok(!(await run(data, off)).additionalContext.includes(since));
+  // A new away takes the earlier span's return away, so its own end starts one again.
+  await run(data, typed('30'));
+  assert.equal(await decision(data), 'deny');
+  writeFileSync(machine(data), JSON.stringify(ended));
+  assert.notEqual(await run(data, prompt), null);
 });
 
 test('ask hook: an unreadable span changes nothing', async () => {
