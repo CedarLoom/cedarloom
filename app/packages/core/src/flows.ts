@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { JsonValue } from './canonical-json.ts';
+import { Refusal } from './finding.ts';
 
 /** Maximum serialized UTF-8 size of a flow template JSON file accepted by `cedarloom flow`. */
 export const MAX_FLOW_BYTES = 256 * 1024;
@@ -24,7 +25,7 @@ const FlowExpect = z.string().regex(/^(?:none|[0-9a-f]{64})$/);
 export const FlowId = z.string().regex(/^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/);
 
 /** A writable (user or project) flow template identifier. */
-const EditableFlowId = z.string().regex(/^[a-z][a-z0-9-]{0,62}[a-z0-9]$/);
+export const EditableFlowId = z.string().regex(/^[a-z][a-z0-9-]{0,62}[a-z0-9]$/);
 
 const SkillName = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 const WriteAccess = z.enum(['read-only', 'workspace']);
@@ -116,7 +117,8 @@ export type FlowResolve = z.infer<typeof FlowResolve>;
 
 /** Combined `show` and `resolve` payload returned by `GET /api/flows/show`. */
 export const FlowShowResult = FlowShow.extend({
-  resolvedSteps: z.array(FlowResolvedStep),
+  resolvedSteps: z.array(FlowResolvedStep).nullable(),
+  resolveError: Refusal.nullable(),
 });
 export type FlowShowResult = z.infer<typeof FlowShowResult>;
 

@@ -104,12 +104,20 @@ const start = async (handle: (args: readonly string[], folder: string | null) =>
   onTestFinished(() => app.close());
   await app.inject({ method: 'POST', url: '/api/session', headers: { host: HOST }, payload: { token: 's-0' } });
   const authHeaders = { host: HOST, cookie: 'cedarloom_session_0=s-1', 'x-cedarloom-csrf': 's-2' };
-  const send = async (method: 'GET' | 'POST', url: string, payload?: object | string, auth = true) => {
-    const headers = typeof payload === 'string' ? { ...authHeaders, 'content-type': 'application/json' } : authHeaders;
+  const send = async (
+    method: 'GET' | 'POST',
+    url: string,
+    payload?: object | string,
+    auth: boolean | 'no-csrf' = true,
+  ) => {
+    const base: Record<string, string> = { host: HOST };
+    if (auth === true) Object.assign(base, authHeaders);
+    else if (auth === 'no-csrf') base['cookie'] = authHeaders.cookie;
+    const headers = typeof payload === 'string' ? { ...base, 'content-type': 'application/json' } : base;
     const res = await app.inject({
       method,
       url,
-      headers: auth ? headers : { host: HOST },
+      headers,
       ...(payload === undefined ? {} : { payload }),
     });
     return [res.statusCode, res.json()] as const;
@@ -137,7 +145,7 @@ describe('flows read routes', () => {
     expect(await send('GET', '/api/flows/catalog?clone=acme/app')).toEqual([200, CATALOG]);
     expect(await send('GET', '/api/flows/show?id=builtin/default&clone=acme/app')).toEqual([
       200,
-      { ...SHOWN, resolvedSteps: RESOLVED.steps },
+      { ...SHOWN, resolvedSteps: RESOLVED.steps, resolveError: null },
     ]);
     expect(calls.find((c) => c.args.join(' ') === 'flow list --json')?.folder).toBe(CLONE);
   });
@@ -157,6 +165,23 @@ describe('flows read routes', () => {
       { code: 'api.bad-fields', params: { issues: ['id'] } },
     ]);
     expect(calls.some((c) => c.args.includes('../escape') || c.args.includes('--help'))).toBe(false);
+  });
+
+  it('keeps the template when resolve fails and rejects exit 1 list with no invalid entry', async () => {
+    const { send } = await start((args) => {
+      const key = args.join(' ');
+      if (key === 'flow show quick-check --json') return ok({ ...SHOWN, id: 'quick-check' });
+      if (key === 'flow resolve quick-check --json')
+        return { exitCode: 1, stdout: '', stderr: 'skill missing: not found\n' };
+      if (key === 'flow list --json')
+        return { exitCode: 1, stdout: JSON.stringify({ templates: [] }), stderr: 'io error\n' };
+      return null;
+    });
+    const [status, body] = await send('GET', '/api/flows/show?id=quick-check');
+    expect(status).toBe(200);
+    expect(body.resolvedSteps).toBeNull();
+    expect(body.resolveError.code).toBe('command.failed');
+    expect((await send('GET', '/api/flows'))[0]).toBe(502);
   });
 });
 
@@ -233,6 +258,9 @@ describe('flows write guards', () => {
       401,
       { code: 'session.cookie', params: {} },
     ]);
+    expect(
+      await send('POST', '/api/flows/save', { scope: 'user', expect: 'none', template: SAMPLE }, 'no-csrf'),
+    ).toEqual([403, { code: 'session.csrf', params: {} }]);
     expect(await send('POST', '/api/flows/save', { scope: 'project', expect: 'none', template: SAMPLE })).toEqual([
       409,
       { code: 'config.scope', params: { key: 'flows', scope: 'project', reason: 'no_repo', layer: null } },
@@ -255,6 +283,32 @@ describe('flows write guards', () => {
     expect(await send('POST', '/api/flows/validate', { scope: 'user', template: SAMPLE })).toEqual([
       409,
       { code: 'flow.invalid', params: { reason: 'draft.flow.json: entry step missing' } },
+    ]);
+  });
+});
+
+describe('flows write conflict and path stripping', () => {
+  it('maps core-format planHash mismatch and strips temp directory path on failure', async () => {
+    const { send } = await start((args) => {
+      if (args[1] === 'save') {
+        return {
+          exitCode: 1,
+          stdout: '',
+          stderr: `flow template planHash mismatch: expected null, actual ${HASH_A}\n`,
+        };
+      }
+      if (args[1] === 'preview' && args[2] !== undefined) {
+        return { exitCode: 1, stdout: '', stderr: `cannot read ${dirname(args[2])}\n` };
+      }
+      return null;
+    });
+    expect(await send('POST', '/api/flows/save', { scope: 'user', expect: 'none', template: SAMPLE })).toEqual([
+      409,
+      { code: 'flow.conflict', params: { id: 'quick-check', expected: 'null', actual: HASH_A } },
+    ]);
+    expect(await send('POST', '/api/flows/preview', { scope: 'user', template: SAMPLE })).toEqual([
+      409,
+      { code: 'flow.invalid', params: { reason: 'cannot read <temp>' } },
     ]);
   });
 });

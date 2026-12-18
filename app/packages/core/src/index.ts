@@ -191,6 +191,7 @@ export {
   withoutSecrets,
 } from './settings.ts';
 export {
+  EditableFlowId,
   FlowCatalog,
   FlowDraftBody,
   FlowId,
