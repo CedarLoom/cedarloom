@@ -430,7 +430,7 @@ export function pickTemplate(flow: Flow, input: SelectInput): Selected {
 const checks = (plan: FlowPlan) => new Set(plan.steps.flatMap((s) => (s.kind === 'gate' ? [`gate ${s.gateKind}`] : s.kind === 'agent' && s.role ? [s.role] : [])));
 
 // Whether template a runs looser than template b under flow's floor: a looser gate for a risk class, more follow-ups, or a plan of a class
-// that lacks a kind of check b's plan of that class runs (a template that compiles at a class b compiles at is looser).
+// that lacks a kind of check b's plan of that class runs (a template that does not compile at a class b compiles at is looser).
 function looserThan(a: string, b: string, flow: Flow): boolean {
   const [ta, tb] = [ownerTemplate(a).template, ownerTemplate(b).template];
   return (ta.followUps ?? flow.followUps) > (tb.followUps ?? flow.followUps) || RISKS.some((risk) => {
@@ -806,7 +806,8 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
   if (!broken && step.step.writeAccess === 'workspace') {
     try { escalated = escalate(runId); } catch (e) {
       const why = `the run's changes were not judged: ${message(e).split('\n')[0] ?? ''}`;
-      appendEvent(runId, { event: 'step.ended', step: id, outcome: 'failed', transition: 'fail', reason: why });
+      // Without a transition, a replay throws, so the run's advance ends it failed should the end below not be recorded.
+      appendEvent(runId, { event: 'step.ended', step: id, outcome: 'failed', reason: why });
       endRun(runId, 'failed', `step ${id}: ${why}`, hooks);
       return `step ${id} of flow run ${runId} ended fail and the run failed: ${why}`;
     }

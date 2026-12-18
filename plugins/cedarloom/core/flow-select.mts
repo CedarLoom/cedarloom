@@ -12,9 +12,9 @@ export type FlowSelectRule = { when: { risk?: Risk[]; repo?: string[]; paths?: s
 export type LayeredRule = FlowSelectRule & { layer: SelectLayer };
 export type SelectInput = { risk: Risk; repo: string; paths: readonly string[]; labels: readonly string[] };
 export type Selected = { template: string; step?: string; layer: SelectLayer | 'default' };
-// The floor a pick is held to: the config's flow.gates and followUps, and the template of an id (core/flows.mts loadFlowById), for the
-// owner's pick from the builtin and user templates alone, so a repository's own template of that id never stands in for it.
-export type SelectFloor = { flow: FlowFloor; load: (id: string, owner: boolean) => FlowTemplate };
+// The floor a pick is held to: the config's flow.gates and followUps, and the template of an id as the run that follows it loads it
+// (watcher/flow-runner.mts pickTemplate: a builtin or user one), for a project rule's pick as for the owner's.
+export type SelectFloor = { flow: FlowFloor; load: (id: string) => FlowTemplate };
 // The config's check of an object's keys (core/config.mts unknownKeys): comment keys pass, and the project config's unknown keys are
 // set aside as a newer version's.
 export type KeyCheck = (value: Record<string, unknown>, path: string, allowed: string[]) => string[];
@@ -130,16 +130,16 @@ export function selectTemplate(rules: readonly LayeredRule[], defaultTemplate: s
   const ownerRule = rules.find((r) => r.layer !== 'project' && matches(r.when, run));
   const projectRule = rules.find((r) => r.layer === 'project' && matches(r.when, run));
   const owner: Selected = ownerRule ? pick(ownerRule) : { template: defaultTemplate, layer: 'default' };
-  const checked = (s: Selected, isOwner: boolean) => {
-    const template = floor.load(s.template, isOwner);
+  const checked = (s: Selected) => {
+    const template = floor.load(s.template);
     if (s.step !== undefined && !template.steps.some((step) => step.id === s.step)) throw new FlowValidationError(`flow.select: template ${s.template} has no step ${s.step}`);
     // effectiveGateFor holds the template to the config's floor for each class.
     const gates = Object.fromEntries(RISKS.map((risk) => [risk, effectiveGateFor(template, risk, floor.flow)]));
     return { gates, followUps: template.followUps ?? floor.flow.followUps };
   };
-  const own = checked(owner, true);
+  const own = checked(owner);
   if (!projectRule) return owner;
-  const chosen = pick(projectRule), mine = checked(chosen, false);
+  const chosen = pick(projectRule), mine = checked(chosen);
   for (const risk of RISKS) {
     for (const field of GATE_FIELDS) {
       const problem = looser(risk, field, mine.gates[risk]![field], own.gates[risk]![field], 'a project rule of flow.select', `as ${owner.template} runs it for ${risk} work`);
