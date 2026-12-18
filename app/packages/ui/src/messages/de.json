@@ -822,6 +822,8 @@
       " ausführen? Sie führt den Code der Erweiterung als Sie aus, mit Ihren Dateien und Ihrem Netzwerk."
     ],
     "ui.extension.ask.row-label": ["Aktion ", ["action"], " für ", ["row"], " bestätigen"],
+    "ui.extension.close": ["Schließen"],
+    "ui.extension.dialog": [["action"], " der Erweiterung ", ["id"]],
     "ui.extension.empty": ["Diese Ansicht enthält noch nichts."],
     "ui.extension.from": ["Von der Erweiterung ", ["id"], ", von der App aus den ausgegebenen Daten gezeichnet."],
     "ui.extension.no-settings": ["Keine installierte Erweiterung hat Einstellungen."],
@@ -831,6 +833,7 @@
     "ui.extension.settings": [
       "Die Einstellungen jeder installierten Erweiterung, geprüft gegen das Schema, das die Erweiterung angibt, und gespeichert mit cedarloom ext set. Speichern führt keinen Code der Erweiterung aus."
     ],
+    "ui.extension.toolbar": ["Erweiterungen"],
     "ui.extension.unapproved": ["Nicht freigegeben"],
     "ui.extension.yes-no": [["value", "select", { "true": ["Ja"], "other": ["Nein"] }]],
     "ui.factory.filter": [

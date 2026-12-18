@@ -4,6 +4,7 @@ import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { AddToBench } from './bench-add.tsx';
 import { chartColor } from './chart-color.ts';
+import { ExtensionSlotSection } from './extension-slot.tsx';
 import { Empty, Listing } from './listing.tsx';
 import { focused } from './load.tsx';
 import { language, text } from './message.ts';
@@ -328,6 +329,11 @@ export const TaskDetail = ({
           <Metadata task={task} />
         </Tabs.Panel>
       </Tabs>
+      <ExtensionSlotSection
+        client={client}
+        slot="task.detail"
+        contexts={[{ repo: task.repo, status: statusOf(task) }]}
+      />
     </Stack>
   );
 };

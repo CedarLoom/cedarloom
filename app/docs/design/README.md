@@ -4,7 +4,7 @@
 
 ## Views
 
-The sidebar holds thirteen views in three groups, and the views of approved extensions in a group of their own between Monitor and Setup. Below `48em` a top bar opens them in a drawer. A view with tabs names the open tab in its address (`?tab=`), and the addresses of former views lead to the view and tab that hold them now.
+The sidebar holds thirteen views in three groups, and the views of approved extensions that name no built-in page slot in a group of their own between Monitor and Setup. Below `48em` a top bar opens them in a drawer. A view with tabs names the open tab in its address (`?tab=`), and the addresses of former views lead to the view and tab that hold them now.
 
 - **Work**
   - **Home**: what waits for the owner first, then tiles, the watcher's health, work in progress, open and merged pull requests, and held and next starts.

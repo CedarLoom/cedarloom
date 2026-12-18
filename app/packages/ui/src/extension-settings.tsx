@@ -17,10 +17,13 @@ const listed = (client: Api) => client.GET('/api/extensions');
 // An extension as the client reads it, whose schemas and values are any JSON.
 type Extension = NonNullable<Awaited<ReturnType<typeof listed>>['data']>[number];
 type Step = 'idle' | 'sending' | 'saved' | { failed: string };
+type SettingProps = { client: Api; id: string; field: SettingField };
 
-// A setting's typed control from its schema, and Save once the value changed; the extensions it answers replace the list,
-// in the order the saves ran.
-const ExtensionSetting = ({ client, id, field }: { client: Api; id: string; field: SettingField }): ReactNode => {
+/**
+ * A setting's typed control from its schema, and Save once the value changed; the extensions it answers replace the list,
+ * in the order the saves ran.
+ */
+export const ExtensionSetting = ({ client, id, field }: SettingProps): ReactNode => {
   const [draft, setDraft] = useState<FieldDraft>(() => initialDraft(field));
   const [step, setStep] = useState<Step>('idle');
   const queries = useQueryClient();
@@ -66,9 +69,10 @@ const ExtensionSetting = ({ client, id, field }: { client: Api; id: string; fiel
   );
 };
 
-// An extension's settings under its id, version and approval.
+// An extension's settings that name no slot under its id, version and approval.
 const ExtensionSection = ({ client, extension }: { client: Api; extension: Extension }): ReactNode => {
-  const { id, version, approved, settings } = extension;
+  const { id, version, approved } = extension;
+  const settings = extension.settings.filter(({ slot }) => slot === undefined);
   return (
     <Paper withBorder radius="md" p="md" role="group" aria-labelledby={`extension-${id}`}>
       <Stack gap="md">
@@ -104,13 +108,14 @@ const ExtensionSection = ({ client, extension }: { client: Api; extension: Exten
 };
 
 /**
- * The Extensions tab of Settings: each installed extension's settings as a form from the JSON Schema its manifest gives
- * them, saved through `cedarloom ext set`, which checks the value against that schema. No extension code runs.
+ * The Extensions tab of Settings: each installed extension's settings that name no built-in page slot as a form from the
+ * JSON Schema its manifest gives them, saved through `cedarloom ext set`, which checks the value against that schema. No
+ * extension code runs.
  */
 export const ExtensionSettings = ({ client }: { client: Api }): ReactNode => (
   <Load queryKey={['extensions']} request={() => listed(client)}>
     {(extensions) => {
-      const withSettings = extensions.filter(({ settings }) => settings.length > 0);
+      const withSettings = extensions.filter(({ settings }) => settings.some(({ slot }) => slot === undefined));
       return withSettings.length === 0 ? (
         <Empty>{text('ui.extension.no-settings')}</Empty>
       ) : (

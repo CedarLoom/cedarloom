@@ -300,7 +300,16 @@ main {
   padding: var(--cl-space-sm) clamp(1rem, 4vw, 3rem) var(--cl-space-2xl);
 }
 
-/* The view title. */
+/* The view title, and on the Board its extensions' toolbar, which scrolls sideways rather than wrap onto a line of its own. */
+.page-header:has(.page-toolbar) {
+  flex-wrap: nowrap;
+}
+
+.page-toolbar {
+  min-width: 0;
+  overflow-x: auto;
+}
+
 .page-header {
   display: flex;
   align-items: center;

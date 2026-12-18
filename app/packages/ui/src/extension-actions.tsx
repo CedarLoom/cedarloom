@@ -1,5 +1,5 @@
 import type { JsonValue, SettingField } from '@cedarloom/core';
-import { Button, Code, Group, Paper, Stack, Text } from '@mantine/core';
+import { Button, Code, Group, Modal, Paper, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useRef, useState } from 'react';
 import { SentAnswer, useSent } from './action.tsx';
@@ -93,19 +93,19 @@ const ActionAsk = ({
   );
 };
 
-// Sends a confirmed action with its row key and input; after an answer it closes the confirmation and has the view read its
-// data again, and after a refusal it keeps the confirmation open with the value typed in it.
+// Sends a confirmed action with its row key and input; after an answer it closes the confirmation and has the views of
+// `refresh` read their data again, and after a refusal it keeps the confirmation open with the value typed in it.
 const useRun = ({
   client,
   id,
-  view,
+  refresh,
   action,
   row,
   done,
 }: {
   client: Api;
   id: string;
-  view: string;
+  refresh: readonly unknown[];
   action: string;
   row: Key | undefined;
   done: () => void;
@@ -125,20 +125,21 @@ const useRun = ({
     );
     if (!answered) return;
     done();
-    await queries.invalidateQueries({ queryKey: ['extensions', id, view] });
+    await queries.invalidateQueries({ queryKey: refresh });
   };
   return { sent, run };
 };
 
-type ActionProps = { client: Api; id: string; view: string; action: Action; row?: Key };
+/** The views an action's answer refreshes: `['extensions', id, view]` for one view, `['extensions', id]` for all of its extension's. */
+type ActionProps = { client: Api; id: string; refresh: readonly unknown[]; action: Action; row?: Key };
 
-// An action's button, which asks first, and only the confirmation's Run sends the request; the view reads its data again
-// after an answer. A row action's button names its row.
-const ExtensionAction = ({ client, id, view, action, row }: ActionProps) => {
+// An action's button, which asks first, and only the confirmation's Run sends the request; the views of `refresh` read their
+// data again after an answer. A row action's button names its row.
+const ExtensionAction = ({ client, id, refresh, action, row }: ActionProps) => {
   const [asking, setAsking] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const named = { id, action: action.name, row: String(row) };
-  const { sent, run } = useRun({ client, id, view, action: action.name, row, done: () => setAsking(false) });
+  const { sent, run } = useRun({ client, id, refresh, action: action.name, row, done: () => setAsking(false) });
   return (
     <Stack gap="xs" align="flex-start">
       <Group gap="sm" wrap="nowrap">
@@ -175,16 +176,16 @@ const ExtensionAction = ({ client, id, view, action, row }: ActionProps) => {
   );
 };
 
-/** The actions an extension declares for a view, other than its row actions, each run only after the owner confirms it. */
+/** The actions an extension declares for a view or a slot, other than its row actions, each run only after the owner confirms it. */
 export const ExtensionActions = ({
   client,
   id,
-  view,
+  refresh,
   actions,
 }: {
   client: Api;
   id: string;
-  view: string;
+  refresh: readonly unknown[];
   actions: readonly Action[];
 }): ReactNode =>
   actions.length > 0 && (
@@ -192,7 +193,7 @@ export const ExtensionActions = ({
       <Paper withBorder radius="md" p="md">
         <Stack gap="md">
           {actions.map((action) => (
-            <ExtensionAction key={action.name} client={client} id={id} view={view} action={action} />
+            <ExtensionAction key={action.name} client={client} id={id} refresh={refresh} action={action} />
           ))}
         </Stack>
       </Paper>
@@ -206,14 +207,14 @@ export const ExtensionActions = ({
 export const ExtensionRowActions = ({
   client,
   id,
-  view,
+  refresh,
   actions,
   columns,
   row,
 }: {
   client: Api;
   id: string;
-  view: string;
+  refresh: readonly unknown[];
   actions: readonly Action[];
   columns: readonly string[];
   row: readonly unknown[];
@@ -227,7 +228,7 @@ export const ExtensionRowActions = ({
             key={`${action.name}:${JSON.stringify(key)}`}
             client={client}
             id={id}
-            view={view}
+            refresh={refresh}
             action={action}
             row={key}
           />
@@ -236,3 +237,48 @@ export const ExtensionRowActions = ({
     })}
   </Group>
 );
+
+// A dialog's confirmation and then the answer, each time it opens with fresh state; a refusal keeps the value typed in it.
+const DialogBody = ({ client, id, refresh, action, close }: Omit<ActionProps, 'row'> & { close: () => void }) => {
+  const named = { id, action: action.name, row: '' };
+  const { sent, run } = useRun({ client, id, refresh, action: action.name, row: undefined, done: () => undefined });
+  const answered = sent !== null && sent !== 'sending' && 'shown' in sent;
+  return (
+    <Stack gap="md">
+      {!answered && (
+        <ActionAsk
+          action={action}
+          row={undefined}
+          named={named}
+          sending={sent === 'sending'}
+          onRun={(input) => void run(input)}
+          onCancel={close}
+        />
+      )}
+      <SentAnswer sent={sent} focus />
+    </Stack>
+  );
+};
+
+/**
+ * An action as a toolbar button whose confirmation, input and answer open in a dialog, so the toolbar keeps its height; it
+ * runs only after the owner confirms it.
+ */
+export const ExtensionDialogAction = ({ client, id, refresh, action }: Omit<ActionProps, 'row'>): ReactNode => {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="default" size="xs" title={action.description} onClick={() => setOpen(true)}>
+        {action.name}
+      </Button>
+      <Modal
+        opened={open}
+        onClose={() => setOpen(false)}
+        title={text('ui.extension.dialog', { id, action: action.name })}
+        closeButtonProps={{ 'aria-label': text('ui.extension.close') }}
+      >
+        {open && <DialogBody client={client} id={id} refresh={refresh} action={action} close={() => setOpen(false)} />}
+      </Modal>
+    </>
+  );
+};

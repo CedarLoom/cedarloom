@@ -54,6 +54,12 @@ export const useInScope = (): ((ref: string) => boolean) => {
   return (ref) => inScope(scope, ref);
 };
 
+/** The one repository the scope keeps, where it keeps exactly one and no organization. */
+export const useScopedRepo = (): string | undefined => {
+  const { orgs, repos } = useScope().scope;
+  return orgs.length === 0 && repos.length === 1 ? repos[0] : undefined;
+};
+
 /** The scope as the query of the server's measures. */
 export const useMeasureQuery = (): ReturnType<typeof measureQuery> => measureQuery(useScope().scope);
 

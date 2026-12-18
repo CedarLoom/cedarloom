@@ -148,8 +148,8 @@ const ExtensionChart = ({ name, data: { labels, series } }: { name: string; data
   );
 };
 
-// The view's data drawn by its kind with the app's own components.
-const Drawing = ({ name, drawn, actions }: { name: string; drawn: Drawn; actions: RowActions }): ReactNode => {
+/** A view's data drawn by its kind with the app's own components, with row actions on a table's rows where it has any. */
+export const Drawing = ({ name, drawn, actions }: { name: string; drawn: Drawn; actions: RowActions }): ReactNode => {
   if (drawn.kind === 'table') return <ExtensionTable data={drawn.data} actions={actions} />;
   if (drawn.kind === 'list') return <ExtensionList data={drawn.data} />;
   if (drawn.kind === 'stat')
@@ -192,7 +192,7 @@ export const ExtensionView = ({ client, id, view }: { client: Api; id: string; v
                       <ExtensionRowActions
                         client={client}
                         id={id}
-                        view={view}
+                        refresh={['extensions', id, view]}
                         actions={onRows}
                         columns={drawn.data.columns}
                         row={row}
@@ -208,7 +208,7 @@ export const ExtensionView = ({ client, id, view }: { client: Api; id: string; v
                 : null
             }
           />
-          <ExtensionActions client={client} id={id} view={view} actions={actions} />
+          <ExtensionActions client={client} id={id} refresh={['extensions', id, view]} actions={actions} />
         </Stack>
       )}
     </Load>

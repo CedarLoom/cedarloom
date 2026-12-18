@@ -700,6 +700,18 @@ msgid "ui.extension.from"
 msgstr "From the extension {id}, drawn by the app from the data it printed."
 
 #. js-lingui-explicit-id
+msgid "ui.extension.dialog"
+msgstr "{action} of the extension {id}"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.close"
+msgstr "Close"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.toolbar"
+msgstr "Extension controls"
+
+#. js-lingui-explicit-id
 msgid "ui.extension.empty"
 msgstr "This view holds nothing yet."
 

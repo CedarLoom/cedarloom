@@ -6108,7 +6108,19 @@
                 "properties": {
                   "name": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
                   "kind": { "type": "string" },
-                  "command": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" }
+                  "command": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
+                  "slot": {
+                    "type": "string",
+                    "enum": [
+                      "accounts.header",
+                      "accounts.section",
+                      "accounts.row",
+                      "home.widgets",
+                      "board.toolbar",
+                      "task.detail",
+                      "settings.section"
+                    ]
+                  }
                 },
                 "required": ["name", "kind", "command"]
               }
@@ -6121,6 +6133,25 @@
                   "name": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
                   "description": { "type": "string" },
                   "view": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
+                  "slot": {
+                    "type": "string",
+                    "enum": [
+                      "accounts.header",
+                      "accounts.section",
+                      "accounts.row",
+                      "home.widgets",
+                      "board.toolbar",
+                      "task.detail",
+                      "settings.section"
+                    ]
+                  },
+                  "when": {
+                    "type": "object",
+                    "propertyNames": { "type": "string" },
+                    "additionalProperties": {
+                      "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }]
+                    }
+                  },
                   "row": { "type": "string" },
                   "input": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
                 },
@@ -6135,6 +6166,18 @@
                   "name": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
                   "description": { "type": "string" },
                   "schema": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] },
+                  "slot": {
+                    "type": "string",
+                    "enum": [
+                      "accounts.header",
+                      "accounts.section",
+                      "accounts.row",
+                      "home.widgets",
+                      "board.toolbar",
+                      "task.detail",
+                      "settings.section"
+                    ]
+                  },
                   "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
                 },
                 "required": ["name", "description", "schema"]
@@ -12673,7 +12716,19 @@
                 "properties": {
                   "name": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
                   "kind": { "type": "string" },
-                  "command": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" }
+                  "command": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
+                  "slot": {
+                    "type": "string",
+                    "enum": [
+                      "accounts.header",
+                      "accounts.section",
+                      "accounts.row",
+                      "home.widgets",
+                      "board.toolbar",
+                      "task.detail",
+                      "settings.section"
+                    ]
+                  }
                 },
                 "required": ["name", "kind", "command"],
                 "additionalProperties": false
@@ -12687,6 +12742,25 @@
                   "name": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
                   "description": { "type": "string" },
                   "view": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
+                  "slot": {
+                    "type": "string",
+                    "enum": [
+                      "accounts.header",
+                      "accounts.section",
+                      "accounts.row",
+                      "home.widgets",
+                      "board.toolbar",
+                      "task.detail",
+                      "settings.section"
+                    ]
+                  },
+                  "when": {
+                    "type": "object",
+                    "propertyNames": { "type": "string" },
+                    "additionalProperties": {
+                      "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }]
+                    }
+                  },
                   "row": { "type": "string" },
                   "input": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] }
                 },
@@ -12702,6 +12776,18 @@
                   "name": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
                   "description": { "type": "string" },
                   "schema": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] },
+                  "slot": {
+                    "type": "string",
+                    "enum": [
+                      "accounts.header",
+                      "accounts.section",
+                      "accounts.row",
+                      "home.widgets",
+                      "board.toolbar",
+                      "task.detail",
+                      "settings.section"
+                    ]
+                  },
                   "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] }
                 },
                 "required": ["name", "description", "schema"],
