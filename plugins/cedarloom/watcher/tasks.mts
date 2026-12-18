@@ -12,6 +12,7 @@ import { hookSettings, LOGIN } from '../core/config.mts';
 import { QUESTION } from '../core/question.mts';
 import { REPO_NAME } from '../core/registry.mts';
 import { stateFolder } from '../core/state.mts';
+import { isLockfile } from '../core/verdict.mts';
 import { NOT_PASSED, type Text } from './watch.mts';
 
 export type Outcome = 'merged' | 'closed' | 'failed' | 'question' | 'refused' | 'stopped' | 'timed out' | 'stalled' | 'capped' | 'limit' | 'taken';
@@ -43,17 +44,20 @@ export type WaitCause = 'owner' | 'limit' | 'unwatched' | 'ci';
 // run's active time and waits per cause in minutes, up to exitAt, else at; ownerWaits: its run's owner waits up to that end; outcome null: done, a worker's pull request decides; sessions: the ids of its agent's sessions in its worktree; calls: null with
 // features.scores off; tokens, sessions and calls: unreadable where the usage scan could not read them; first: the first run of a job that continued after its usage limit; overridden: the owner's cap of its task applied to it, so its usage leaves its kind's caps; waitedOut: the watcher set it aside past the wait limit, so it has no worker outcome and leaves its kind's caps; modelMismatch: its own sessions ran on another model than its pin (modelMismatch); maxGap: a worker's longest active time without progress in minutes, where the watcher read its progress; reason: why it ended failed, refused, timed out, stalled, stopped or capped; version: the CedarLoom version
 // of the watcher that started it); closed: its pull request merged or closed, with what GitHub holds of it (mergeCommit: the commit a merge
-// made; a line before it has none); reverted: a default-branch commit, at its time, reverts the merge commit of a merged task.
+// made; a line before it has none); reverted: a default-branch commit, at its time, reverts the merge commit of a merged task;
+// fixed-after: a later default-branch commit, at its time, changes a file the merge of a merged task changed (fixesAfter).
 export type Event = { at: string; repo: string; issue: number | null; pr: number | null } & (
   | { event: 'queued' | 'claimed' }
   | { event: 'ended'; job: string; kind: Kind | Lead; start: string; exitAt: string | null; active: number; waits: Record<WaitCause, number>; ownerWaits: Interval[]; outcome: Exclude<Outcome, 'merged'> | null; sessionProvider: string; agent: string | null; model: string | null; effort: string | null; tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null; first?: string; overridden?: true; waitedOut?: true; modelMismatch?: true; maxGap?: number; reason?: Reason; version?: string }
   | { event: 'closed'; state: 'merged' | 'closed'; pushed: string; opened: string; ci: Ci[]; reviews: Review[]; questions: number; owner: Span[]; mergeCommit?: string | null }
   | { event: 'reverted'; merge: string; commit: string }
+  | { event: 'fixed-after'; merge: string; commit: string }
 );
 type Job = { job: string; kind: Kind; start: string; end: string; outcome: Outcome | null; sessionProvider: string; agent: string | null; model: string | null; effort: string | null; version: string | null; tokens: Tokens[] | null; calls: Calls | null; reason: Reason | null; waits: Record<WaitCause, number> | null; ownerWaits: Interval[] };
-// reverted: when a commit reverted the merge, within REVERT_DAYS of it; null for none.
+// reverted: when a commit reverted the merge, within REVERT_DAYS of it; fixedAfter: when a later commit changed one of its files, within
+// FIX_DAYS of it; null for none.
 export type Task = {
-  repo: string; issue: number | null; pr: number | null; outcome: Outcome | null; start: string; end: string | null; reverted: string | null;
+  repo: string; issue: number | null; pr: number | null; outcome: Outcome | null; start: string; end: string | null; reverted: string | null; fixedAfter: string | null;
   phases: { queued: Span | null; claimed: Span | null; build: Span | null; push: Span | null; ci: Ci[]; review: Review[]; fix: (Span & { kind: Kind })[]; owner: Span[]; merge: Span | null };
   counts: { ciRed: number; ciGreen: number; findings: Findings; followUps: number; conflicts: number; questions: number };
   jobs: Job[];
@@ -133,6 +137,24 @@ export function reverts(merged: { closed: Closed & { mergeCommit: string }; subj
   });
 }
 
+// The days after a merge within which a later change to one of its files counts as its fix.
+export const FIX_DAYS = 14;
+// The fixed-after events of merged (merged tasks' closed events with their merge commits) that commits (the default branch's first-parent
+// commits, newest first as git log lists them, each with its time and the files it changed against its first parent) fix: the first commit
+// listed after the merge, within FIX_DAYS of it, that changes a file the merge commit changed, a lockfile aside. The log's order, not the
+// committer clock, says what came after: a merge queue commits before GitHub's merge time. A merge commit missing from commits: none.
+// shortcut: file overlap only, which counts an unrelated change to a shared file; line-level matching once its noise is measured.
+export function fixesAfter(merged: (Closed & { mergeCommit: string })[], commits: { oid: string; at: string; files: string[] }[]): Extract<Event, { event: 'fixed-after' }>[] {
+  return merged.flatMap((closed) => {
+    const index = commits.findIndex((c) => c.oid === closed.mergeCommit);
+    if (index < 0) return [];
+    const files = new Set(commits[index]!.files.filter((f) => !isLockfile(f)));
+    const at = Date.parse(closed.at);
+    const by = commits.slice(0, index).findLast((c) => Date.parse(c.at) - at <= FIX_DAYS * DAY && c.files.some((f) => files.has(f)));
+    return by ? [{ event: 'fixed-after' as const, at: iso(by.at), repo: closed.repo, issue: closed.issue, pr: closed.pr, merge: closed.mergeCommit, commit: by.oid }] : [];
+  });
+}
+
 type Step = Exclude<Event, { event: 'ended' }> | (Extract<Event, { event: 'ended' }> & { kind: Kind });
 // The events of each task, in the order of sorted (by time): the events of a pull request join those of the issue that an event names
 // beside it, and the runs of one job (first) the task any of them names; a job with neither is a task of its own.
@@ -175,7 +197,8 @@ export function fold(events: Event[]): Task[] {
     const review = closed?.reviews ?? [];
     const last = es.at(-1)!;
     const merge = outcome === 'merged' ? closed?.mergeCommit : undefined;
-    const reverted = typeof merge === 'string' ? es.find((e) => e.event === 'reverted' && e.merge === merge && Date.parse(e.at) - Date.parse(closed!.at) <= REVERT_DAYS * DAY)?.at ?? null : null;
+    const within = (event: 'reverted' | 'fixed-after', days: number) => typeof merge === 'string' ? es.find((e) => e.event === event && e.merge === merge && Date.parse(e.at) - Date.parse(closed!.at) <= days * DAY)?.at ?? null : null;
+    const reverted = within('reverted', REVERT_DAYS);
     return {
       repo: last.repo,
       issue: es.find((e) => e.issue !== null)?.issue ?? null,
@@ -184,6 +207,7 @@ export function fold(events: Event[]): Task[] {
       start: first([...es.map((e) => e.at), ...jobs.map((j) => j.start), closed?.pushed])!,
       end: outcome === null ? null : closed && !retried ? closed.at : after.map((j) => j.end).sort().at(-1) ?? null,
       reverted,
+      fixedAfter: within('fixed-after', FIX_DAYS),
       phases: {
         queued: queuedAt ? { start: queuedAt, end: first([claimedAt, build?.start]) } : null,
         claimed: claimedAt ? { start: claimedAt, end: closed?.pushed ?? build?.end ?? null } : null,
@@ -219,7 +243,7 @@ export function rows<T>(file: string): Partial<T>[] {
 
 // The events of file; a line that is no event (a write a crash cut off) is skipped.
 export const read = (file: string): Event[] =>
-  rows<Event>(file).filter((e): e is Event => typeof e.at === 'string' && !Number.isNaN(Date.parse(e.at)) && typeof e.repo === 'string' && ['queued', 'claimed', 'ended', 'closed', 'reverted'].includes(String(e.event)));
+  rows<Event>(file).filter((e): e is Event => typeof e.at === 'string' && !Number.isNaN(Date.parse(e.at)) && typeof e.repo === 'string' && ['queued', 'claimed', 'ended', 'closed', 'reverted', 'fixed-after'].includes(String(e.event)));
 
 // The watcher's tasks.jsonl, as the watcher finds its state folder.
 export function tasksFile() {

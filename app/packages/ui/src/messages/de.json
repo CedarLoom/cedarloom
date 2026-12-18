@@ -1084,6 +1084,7 @@
           "claimToMerge": ["Median Übernahme bis Merge"],
           "touches": ["Ihre Eingriffe"],
           "reverts": ["Zurückgenommen"],
+          "fixed_after": ["Nach Merge korrigiert"],
           "other": [["tile"]]
         }
       ]
