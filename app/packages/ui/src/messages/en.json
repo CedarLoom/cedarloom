@@ -1467,6 +1467,7 @@
           "actions": ["Actions"],
           "suggested": ["Suggested"],
           "repos": ["Repositories"],
+          "projects": ["Projects"],
           "features": ["Features"],
           "settings": ["Settings"],
           "pulls": ["Pull requests"],
