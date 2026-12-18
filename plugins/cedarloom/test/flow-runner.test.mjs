@@ -162,7 +162,7 @@ test('flow runner step advance: a script step runs once, a gate waits across pol
 });
 
 test('flow runner read-only guard: a read-only script that changes the worktree ends with transition fail, naming the change', async (t) => {
-  // A git on PATH that writes a file into the folder it runs in when it fetches, as behavior-free does.
+  // A git on PATH that writes a file into the folder it runs in when it diffs, as behavior-free does and the runner's snapshot does not.
   const bin = join(root, 'bin');
   mkdirSync(bin, { recursive: true });
   writeFileSync(join(bin, 'git'), `#!${process.execPath}
@@ -171,7 +171,7 @@ const { writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const args = process.argv.slice(2);
 const at = args.indexOf('-C');
-if (args.includes('fetch')) writeFileSync(join(at === -1 ? process.cwd() : args[at + 1], 'touched'), 'x');
+if (args.includes('diff')) writeFileSync(join(at === -1 ? process.cwd() : args[at + 1], 'touched'), 'x');
 process.exit(spawnSync(${JSON.stringify(gitProgram())}, args, { stdio: 'inherit' }).status ?? 1);
 `, { mode: 0o755 });
   const path = process.env.PATH;
@@ -260,4 +260,17 @@ test('flow runner agent git folder: in a sandboxed run\'s own repository, a line
   const state = stateOf(hid);
   assert.equal(state.outcome, 'failed');
   assert.match(state.steps.find((s) => s.step === 'look').reason, /changed the git folder/);
+});
+
+test('flow runner behavior-free base: the script compares with the commit the run started at, whatever origin the worktree names', async () => {
+  const runId = startFlowRun(start('behavior'));
+  const tree = flowWorktree(runId);
+  const git = (...args) => execFileSync(gitProgram(), ['-C', tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' });
+  writeFileSync(join(tree, 'notes.md'), 'notes\n');
+  git('add', 'notes.md');
+  git('commit', '-q', '-m', 'notes');
+  // A worker's origin: a fetch from it fails, and a merge base read from it would be another.
+  git('remote', 'set-url', 'origin', join(root, 'no-such-origin'));
+  const check = (await advanceFlowRun(runId)).steps.find((s) => s.step === 'check');
+  assert.equal(check.transition, 'approved');
 });

@@ -108,8 +108,10 @@ export type TransitionOutcome = (typeof TRANSITION_OUTCOMES)[number];
 
 // What a script step needs of its run, which the watcher's flow runner passes after the fixed and the template's args
 // (watcher/flow-runner.mts): issue, the run's issue as <owner/repo#n>; issue-body, a file holding the issue's body; pr, the run's pull
-// request as <n> -R <owner/repo>; repo, <owner/repo>; agent-output, a file an agent step writes, which no runner passes yet.
-export type ScriptContext = 'issue' | 'issue-body' | 'pr' | 'repo' | 'agent-output';
+// request as <n> -R <owner/repo>; repo, <owner/repo>; base, --changed and the commit the run's worktree started at, which the watcher
+// fetched from its own clone, so a worker's git config or refs cannot move it; agent-output, a file an agent step writes, which no runner
+// passes yet.
+export type ScriptContext = 'issue' | 'issue-body' | 'pr' | 'repo' | 'base' | 'agent-output';
 // exits: the transition of each exit status a script documents; any other status, a timeout or a signal is fail.
 export type StaticScriptDescriptor = {
   readonly scriptPath: string;
@@ -166,7 +168,7 @@ export const STATIC_SCRIPTS = Object.freeze({
   'risk-classes': Object.freeze({ scriptPath: 'skills/workflow/scripts/risk-classes.mts', fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: NO_ARGS, context: null, exits: Object.freeze({ 0: 'ok' }) }),
   'ready-check': Object.freeze({ scriptPath: 'skills/workflow/scripts/text.mts', fixedArgs: Object.freeze(['ready']), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'issue-body', exits: Object.freeze({ 0: 'ok', 1: 'rejected' }) }),
   'stale-check': Object.freeze({ scriptPath: 'skills/workflow/scripts/stale.mts', fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'issue', exits: Object.freeze({ 0: 'ok', 1: 'rejected' }) }),
-  'behavior-free': Object.freeze({ scriptPath: 'skills/workflow/scripts/behavior-free.mts', fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: null, exits: Object.freeze({ 0: 'approved', 1: 'ok' }) }),
+  'behavior-free': Object.freeze({ scriptPath: 'skills/workflow/scripts/behavior-free.mts', fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'base', exits: Object.freeze({ 0: 'approved', 1: 'ok' }) }),
   'wait-checks': Object.freeze({ scriptPath: 'skills/workflow/scripts/wait-checks.mts', fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: NO_ARGS, context: 'pr', exits: Object.freeze({ 0: 'approved', 1: 'rejected' }) }),
   'threads-list': Object.freeze({ scriptPath: 'skills/workflow/scripts/threads.mts', fixedArgs: Object.freeze(['list']), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: NO_ARGS, context: 'pr', exits: Object.freeze({ 0: 'ok' }) }),
   'review-prep': Object.freeze({ scriptPath: 'skills/workflow/scripts/review.mts', fixedArgs: Object.freeze(['run']), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'agent-output', exits: Object.freeze({ 0: 'ok' }) }),

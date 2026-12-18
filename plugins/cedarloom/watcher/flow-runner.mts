@@ -34,16 +34,18 @@ const PLUGIN = fileURLToPath(new URL('..', import.meta.url));
 // The longest a script step runs.
 const SCRIPT_MS = 5 * 60_000;
 const ISSUE_BODY = 'issue-body';
-// The artifact of the sandbox a run started under, which made its worktree a repository of its own unless none.
-const SANDBOX = 'sandbox.json';
-// The sandbox a run started under (SANDBOX), or null where it cannot be read, which counts as a sandbox other than none.
-function runSandbox(state: RunState): string | null {
-  const art = state.artifacts.find((a) => a.name === SANDBOX);
+// The artifact of a run's start, which no worker of the run writes: the sandbox it started under, which made its worktree a repository
+// of its own unless none, and the commit its worktree started at, which the watcher fetched from its own clone.
+const START = 'start.json';
+// The run's start (START), each value null where it cannot be read: a null sandbox counts as one other than none.
+function runStart(state: RunState): { sandbox: string | null; base: string | null } {
+  const art = state.artifacts.find((a) => a.name === START);
   try {
-    const { sandbox } = JSON.parse(readArtifact(state.runId, art?.id ?? '').toString('utf8')) as { sandbox?: unknown };
-    return typeof sandbox === 'string' ? sandbox : null;
-  } catch { return null; }
+    const { sandbox, base } = JSON.parse(readArtifact(state.runId, art?.id ?? '').toString('utf8')) as { sandbox?: unknown; base?: unknown };
+    return { sandbox: typeof sandbox === 'string' ? sandbox : null, base: typeof base === 'string' && /^[0-9a-f]{40,64}$/.test(base) ? base : null };
+  } catch { return { sandbox: null, base: null }; }
 }
+const runSandbox = (state: RunState) => runStart(state).sandbox;
 const run = promisify(execFile);
 
 export const isFlowRun = (runId: string) => runId.startsWith('flow-');
@@ -74,7 +76,8 @@ export type FlowStart = {
 
 // Makes tree the run's worktree at the fetched base of clone: a linked worktree of clone, or under a sandbox a repository of its own with
 // the origin URL the plain provider gives a sandboxed job clone of clone, which must be HTTPS (runScript), and the base's objects alone.
-function addWorktree(clone: string, base: string, tree: string, sandbox: string) {
+// Gives the commit it starts at.
+function addWorktree(clone: string, base: string, tree: string, sandbox: string): string {
   const git = hookFreeGit(clone);
   let origin = '';
   if (sandbox !== 'none') {
@@ -82,11 +85,11 @@ function addWorktree(clone: string, base: string, tree: string, sandbox: string)
     if (!/^https:\/\//i.test(origin)) throw new FlowValidationError(`under a sandbox, a flow run needs an HTTPS origin, as its scripts fetch over HTTPS alone, and ${clone}'s origin is none (a GitHub SSH origin is one unless the clone's git config sets core.sshCommand)`);
   }
   git('fetch', '--quiet', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`);
-  if (sandbox === 'none') {
-    git('worktree', 'add', '--detach', tree, `refs/remotes/origin/${base}`);
-    return;
-  }
   const head = git('rev-parse', '--verify', `refs/remotes/origin/${base}^{commit}`).trim();
+  if (sandbox === 'none') {
+    git('worktree', 'add', '--detach', tree, head);
+    return head;
+  }
   const top = git('rev-parse', '--show-toplevel').trim();
   git('init', '--quiet', tree);
   try {
@@ -98,6 +101,7 @@ function addWorktree(clone: string, base: string, tree: string, sandbox: string)
     rmSync(tree, { recursive: true, force: true });
     throw e;
   }
+  return head;
 }
 
 // The roles whose agent step ends by its worker's verdict: pass approved, fail findings, void fail.
@@ -135,11 +139,11 @@ function planOf(template: string, project: string, repo: string, risk: Risk, ent
 }
 
 // Starts a flow run of start's issue, which advanceFlowRun runs; gives its id. A template it cannot run, or a worktree it cannot add,
-// throws with no run recorded; a run whose issue body or sandbox is not recorded ends failed.
+// throws with no run recorded; a run whose issue body or start (START) is not recorded ends failed.
 export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
   const runId = `flow-${Date.now()}-${randomBytes(4).toString('hex')}`;
   const tree = flowWorktree(runId);
-  addWorktree(start.clone, start.base, tree, start.sandbox);
+  const head = addWorktree(start.clone, start.base, tree, start.sandbox);
   let planHash: string;
   try {
     ({ planHash } = planOf(start.template, tree, start.repo, start.risk, start.step));
@@ -153,8 +157,8 @@ export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
     try {
       writeFileSync(join(tmp, 'issue.md'), start.body);
       recordArtifact(runId, { sourcePath: join(tmp, 'issue.md'), name: 'issue.md', kind: ISSUE_BODY });
-      writeFileSync(join(tmp, SANDBOX), JSON.stringify({ sandbox: start.sandbox }));
-      recordArtifact(runId, { sourcePath: join(tmp, SANDBOX), name: SANDBOX, kind: 'run-sandbox' });
+      writeFileSync(join(tmp, START), JSON.stringify({ sandbox: start.sandbox, base: head }));
+      recordArtifact(runId, { sourcePath: join(tmp, START), name: START, kind: 'run-start' });
     } finally { rmSync(tmp, { recursive: true, force: true }); }
   } catch (e) {
     endRun(runId, 'failed', `the run's start was not recorded: ${(e as Error).message.split('\n')[0] ?? ''}`, hooks);
@@ -176,6 +180,11 @@ function started(runId: string, step: LeafFlowStep) {
 function contextArgs(runId: string, state: RunState, context: string | null): { args: string[]; tmp: string | null } {
   if (context === 'issue') return { args: [`${state.repo}#${state.issue}`], tmp: null };
   if (context === 'repo') return { args: [state.repo ?? ''], tmp: null };
+  if (context === 'base') {
+    const { base } = runStart(state);
+    if (base === null) throw new Error('the run recorded no base commit');
+    return { args: ['--changed', base], tmp: null };
+  }
   if (context === 'issue-body') {
     const art = state.artifacts.find((a) => a.kind === ISSUE_BODY);
     if (!art) throw new Error('the run recorded no issue body');
