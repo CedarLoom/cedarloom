@@ -26,6 +26,7 @@
 
 .inbox-rows {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--cl-space-lg);
   min-width: 0;
 }
@@ -54,17 +55,26 @@
   font-variant-numeric: tabular-nums;
 }
 
-.inbox-table thead th:nth-child(2) {
-  width: 12rem;
+/* The pick column fits its boxes; its name stays for screen readers only. */
+.inbox-table thead th:nth-child(1) {
+  width: 2.5rem;
+  font-size: 0;
 }
 
 .inbox-table thead th:nth-child(3) {
+  width: 10rem;
+}
+
+.inbox-table thead th:nth-child(4) {
   width: 7.5rem;
 }
 
-.inbox-table thead th:nth-child(4),
 .inbox-table thead th:nth-child(5) {
   width: 9rem;
+}
+
+.inbox-table thead th:nth-child(6) {
+  width: 14rem;
 }
 
 .inbox-owner th,
@@ -83,9 +93,9 @@
 }
 
 /* Only the item and action output wrap; the reference, age and state keep one line. */
-.inbox-table td:nth-child(2),
 .inbox-table td:nth-child(3),
-.inbox-table td:nth-child(4) {
+.inbox-table td:nth-child(4),
+.inbox-table td:nth-child(5) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -115,4 +125,11 @@
   .inbox {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.inbox-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cl-space-xs);
 }

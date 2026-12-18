@@ -869,9 +869,11 @@ const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: '/inbox', validateSearch: inboxSearch }).lazy(() =>
     import('./inbox.tsx').then(({ InboxView }) =>
       createLazyRoute('/inbox')({
-        component: () => (
-          <InboxView client={useClient()} picked={useSearch({ from: '/inbox', select: ({ group }) => group })} />
-        ),
+        component: () => {
+          const picked = useSearch({ from: '/inbox', select: ({ group }) => group });
+          // Each pick opens anew, so the items marked in one leave it once another opens.
+          return <InboxView key={picked ?? 'all'} client={useClient()} picked={picked} />;
+        },
       }),
     ),
   ),

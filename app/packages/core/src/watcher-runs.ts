@@ -56,6 +56,13 @@ export const uptimeOf = ({ running, runs }: WatcherRuns, now: number): Uptime =>
   };
 };
 
+/** When the watcher last started after an unplanned end, null when it never did. */
+export const restartedAt = ({ runs }: WatcherRuns): string | null =>
+  runs.findLast((_run, index) => {
+    const before = runs[index - 1];
+    return before !== undefined && !isPlanned(before);
+  })?.start ?? null;
+
 /** The unplanned restarts of the 24 hours before `now`, and the cause of the end before the last of them; null without one. */
 export const lastRestart = ({ runs }: WatcherRuns, now: number): { count: number; cause: string | null } | null => {
   const restarted = runs.flatMap((run, index) => {

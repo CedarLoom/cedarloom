@@ -12,6 +12,7 @@ const EMPTY_READS: AttentionReads = {
   usage: null,
   runs: null,
   choices: null,
+  marks: null,
 };
 
 const warn = (code: Finding['code'], params: Finding['params']): Finding => ({ code, severity: 'warning', params });

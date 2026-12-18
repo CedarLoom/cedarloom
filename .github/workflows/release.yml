@@ -5,8 +5,9 @@ name: Release
 # pull request open from the Conventional Commits on main (release-please-config.json: one version for all plugins under
 # plugins/, set in each plugin.json, for the CLI and for the app's packages, one CHANGELOG.md). It creates no tag or Release: after the merge the job `release`
 # creates the one Release on the tag v<x.y.z>, which the job finish names "cedarloom v<x.y.z>" with one flat list of
-# notes, and moves the branch stable (the ref users add the marketplace at) to the commit that tag names. The job release-please runs after the job release, so on that
-# merge it finds the new tag and opens the next release pull request from the commits after it.
+# notes, and moves the branch stable (the ref users add the marketplace at) to the commit that tag names. The job
+# release-please refreshes the release pull request once a day and on a manual run, not on a push, so a busy main does
+# not rewrite it after every merge; it runs after the job release, so it finds the newest tag first.
 #
 # The release pull request opens with a GitHub App token when one is configured, so that its required checks run without
 # approval (a pull request changed with GITHUB_TOKEN starts no runs until someone approves them). Without one the job
@@ -14,6 +15,9 @@ name: Release
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: '7 6 * * *' # daily 06:07, the release pull request
+      timezone: Europe/Berlin
   workflow_dispatch:
 
 permissions: {}
@@ -23,13 +27,13 @@ permissions: {}
 jobs:
   release-please:
     # It also runs after a failed release: while the merged release pull request is still pending it opens nothing.
-    if: ${{ !cancelled() && github.repository == 'CedarLoom/cedarloom' && github.ref == 'refs/heads/main' }}
+    if: ${{ !cancelled() && github.repository == 'CedarLoom/cedarloom' && github.ref == 'refs/heads/main' && github.event_name != 'push' }}
     needs: release
     runs-on: ubuntu-latest
     # The App's private key is a secret of this environment, which only runs on main (docs/releasing.md).
     environment: release
     timeout-minutes: 10
-    # A pending release-please job that a newer push replaces is dropped: the newer one does the same work.
+    # A pending release-please job that a newer run replaces is dropped: the newer one does the same work.
     concurrency:
       group: ${{ github.workflow }}-release-please
       cancel-in-progress: false
