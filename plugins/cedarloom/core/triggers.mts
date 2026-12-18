@@ -1,7 +1,7 @@
 // Flow triggers (flow.triggers, docs/decisions/0018-declarative-flow-triggers.md): each named trigger starts a run of a flow template, or of one step of it, on
 // an event. issue.labeled matches an issue carrying a label of filter.labels, also one that carried it before the trigger was on;
-// pr.merged a pull request merged into a branch of filter.branches, or with a label of filter.labels; schedule a time (at), as the
-// watcher's clock tells it. activeHours and maxRunsPerWindow hold a start back.
+// pr.merged a pull request merged into a branch of filter.branches and carrying a label of filter.labels, each where set; schedule a
+// time (at), as the watcher's clock tells it. activeHours and maxRunsPerWindow hold a start back.
 //
 // The layers merge in order (user, local, project) by mergeTriggers: a trigger an earlier layer switched off stays off, and the project
 // config, which comes with the repository, only narrows. validateTrigger checks a merged trigger against the providers that report
@@ -11,10 +11,10 @@ import { TRIGGER_NAME } from './journal.mts';
 import { supportsEvent, type TriggerEvent } from './registry.mts';
 import { HOURS, inHours } from '../watcher/grade.mts';
 
-export const TRIGGER_KINDS = ['issue.labeled', 'pr.merged', 'schedule'] as const;
-export type TriggerKind = (typeof TRIGGER_KINDS)[number];
-export type TriggerFilter = { labels?: string[]; branches?: string[] };
-export type RunWindow = { runs: number; minutes: number };
+const TRIGGER_KINDS = ['issue.labeled', 'pr.merged', 'schedule'] as const;
+type TriggerKind = (typeof TRIGGER_KINDS)[number];
+type TriggerFilter = { labels?: string[]; branches?: string[] };
+type RunWindow = { runs: number; minutes: number };
 export type TriggerSpec = {
   enabled: boolean;
   trigger: TriggerKind;
@@ -53,8 +53,8 @@ export function sooner(at: string, than: string): boolean {
 const FIELDS = ['enabled', 'trigger', 'at', 'filter', 'template', 'step', 'activeHours', 'maxRunsPerWindow'];
 const REQUIRED = ['enabled', 'trigger', 'template'] as const;
 const FILTER_KEYS = ['labels', 'branches'] as const;
-// A label or branch name: 1 to 255 characters, no control character, no space at either end.
-const FILTER_NAME = /^[^\s\x00-\x1f\x7f](?:[^\x00-\x1f\x7f]{0,253}[^\s\x00-\x1f\x7f])?$/;
+// A label or branch name: 1 to 255 characters, no control or format character, no space at either end.
+const FILTER_NAME = /^[^\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}](?:[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{0,253}[^\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}])?$/u;
 const MAX_FILTER = 50;
 const RANGE = { runs: [1, 100], minutes: [1, 10_080] } as const;
 
@@ -78,7 +78,7 @@ function fieldErrors(entry: Record<string, unknown>, path: string): string[] {
         const names = filter[key];
         if (names === undefined) continue;
         if (!Array.isArray(names) || names.length < 1 || names.length > MAX_FILTER || !names.every((n) => typeof n === 'string' && FILTER_NAME.test(n)) || new Set(names).size !== names.length) {
-          found.push(`${path}.filter.${key}: must be a list of 1 to ${MAX_FILTER} different names, each 1 to 255 characters without a control character or a space at either end`);
+          found.push(`${path}.filter.${key}: must be a list of 1 to ${MAX_FILTER} different names, each 1 to 255 characters without a control or format character or a space at either end`);
         }
       }
     }
@@ -139,7 +139,8 @@ function widening(prior: TriggerSpec, given: Partial<TriggerSpec>, path: string)
   for (const key of ['trigger', 'template', 'step'] as const) {
     if (given[key] !== undefined && given[key] !== prior[key]) found.push(`${path}.${key}: a project config may not change it; set it in the user or local config`);
   }
-  if (given.at !== undefined && (prior.at === undefined || sooner(given.at, prior.at))) found.push(`${path}.at: ${given.at} is earlier or more often than ${prior.at ?? 'no time'} from the layers before it; a project config may only name a later or rarer time`);
+  if (given.at !== undefined && prior.at === undefined) found.push(`${path}.at: only for a schedule trigger`);
+  else if (given.at !== undefined && prior.at !== undefined && sooner(given.at, prior.at)) found.push(`${path}.at: ${given.at} is earlier or more often than ${prior.at} from the layers before it; a project config may only name a later or rarer time`);
   for (const key of FILTER_KEYS) {
     const names = given.filter?.[key], before = prior.filter?.[key];
     if (names && before && !names.every((n) => before.includes(n))) found.push(`${path}.filter.${key}: a project config may only drop names from the list the layers before it give`);
@@ -155,8 +156,9 @@ function widening(prior: TriggerSpec, given: Partial<TriggerSpec>, path: string)
 }
 
 // The triggers of base with layer's flow.triggers (override) merged in, and the errors of override at path; a trigger with an error
-// keeps its value from base. A later layer changes a trigger field by field and its filter list by list; a trigger switched off stays
-// off. A new trigger, from the user or local config only, names enabled, trigger and template.
+// keeps its value from base, switched off where the entry switches it off. A later layer changes a trigger field by field and its filter
+// list by list; one that changes its kind drops the fields the new kind does not take. A trigger switched off stays off. A new trigger,
+// from the user or local config only, names enabled, trigger and template.
 export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, override: unknown, layer: TriggerLayer, path = 'flow.triggers'): { triggers: Record<string, TriggerSpec>; errors: string[] } {
   // TRIGGER_NAME admits no __proto__; a name such as constructor is looked up as an own key only.
   const triggers: Record<string, TriggerSpec> = { ...base };
@@ -168,9 +170,12 @@ export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, overr
     const at = `${path}.${name}`;
     if (!isObject(entry)) { errors.push(`${at}: must be an object`); continue; }
     const bad = fieldErrors(entry, at);
-    if (bad.length) { errors.push(...bad); continue; }
-    const given = entry as Partial<TriggerSpec>;
+    errors.push(...bad);
     const prior = Object.hasOwn(triggers, name) ? triggers[name] : undefined;
+    // Off wins on every path: an entry refused for another field still switches its trigger off.
+    const off = () => { if (prior && entry['enabled'] === false) triggers[name] = { ...prior, enabled: false }; };
+    if (bad.length) { off(); continue; }
+    const given = entry as Partial<TriggerSpec>;
     if (!prior) {
       if (layer === 'project') { errors.push(`${at}: a project config may not add a trigger; add it in the user or local config`); continue; }
       const missing = REQUIRED.filter((key) => given[key] === undefined);
@@ -180,10 +185,16 @@ export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, overr
     }
     if (layer === 'project') {
       const wider = widening(prior, given, at);
-      if (wider.length) { errors.push(...wider); continue; }
+      if (wider.length) { errors.push(...wider); off(); continue; }
     }
     const filter = prior.filter || given.filter ? { ...prior.filter, ...given.filter } : undefined;
-    triggers[name] = structuredClone({ ...prior, ...given, ...(filter ? { filter } : {}), enabled: prior.enabled && (given.enabled ?? true) });
+    const merged: TriggerSpec = structuredClone({ ...prior, ...given, ...(filter ? { filter } : {}), enabled: prior.enabled && (given.enabled ?? true) });
+    if (given.trigger !== undefined && given.trigger !== prior.trigger) {
+      if (merged.trigger !== 'schedule' && given.at === undefined) delete merged.at;
+      if (merged.trigger === 'schedule' && given.filter === undefined) delete merged.filter;
+      if (merged.trigger === 'issue.labeled' && given.filter?.branches === undefined) delete merged.filter?.branches;
+    }
+    triggers[name] = merged;
   }
   return { triggers, errors };
 }

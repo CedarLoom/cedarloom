@@ -56,6 +56,16 @@ test('mergeTriggers: off wins in every layer, and a project config only narrows'
     assert.deepEqual(triggers, base, path);
   }
 
+  // An entry refused for another field still switches its trigger off, in the project config and in the local one.
+  const offAnyway = mergeTriggers(user.triggers, { ready: { enabled: false, activeHours: '07:00-21:00' } }, 'project');
+  assert.deepEqual([offAnyway.errors.length, offAnyway.triggers.ready], [1, { ...ready, enabled: false }]);
+  const badTime = mergeTriggers(user.triggers, { weekly: { enabled: false, at: 'Monday' } }, 'local');
+  assert.deepEqual([badTime.errors.length, badTime.triggers.weekly], [1, { ...weekly, enabled: false }]);
+  // A later layer that changes a trigger's kind drops the fields the new kind does not take.
+  const rekinded = mergeTriggers(user.triggers, { weekly: { trigger: 'pr.merged' }, ready: { trigger: 'schedule', at: 'Fri 18:00' } }, 'local').triggers;
+  assert.deepEqual([rekinded.weekly, rekinded.ready], [{ enabled: true, trigger: 'pr.merged', template: 'audit', step: 'scan' }, { ...ready, filter: undefined, trigger: 'schedule', at: 'Fri 18:00' }].map((t) => JSON.parse(JSON.stringify(t))));
+  for (const name of ['weekly', 'ready']) assert.deepEqual(validateTrigger(rekinded[name], `flow.triggers.${name}`, GITHUB), [], name);
+
   // A new trigger names enabled, trigger and template; a bad name, field or layer value is refused.
   for (const override of [{ fresh: { enabled: true, trigger: 'pr.merged' } }, { Fresh: merged }, { 'a': merged }, { fresh: 'on' }, { fresh: { ...merged, extra: 1 } }, []]) {
     const { triggers, errors } = mergeTriggers(user.triggers, override, 'user');
@@ -82,6 +92,9 @@ test('validateTrigger: a malformed trigger, or an event the provider does not re
     { ...ready, filter: { labels: ['ready', 'ready'] } },
     { ...ready, filter: { labels: ['ready\n'] } },
     { ...ready, filter: { labels: [' ready'] } },
+    { ...ready, filter: { labels: ['ready\u0085x'] } },
+    { ...ready, filter: { labels: ['ready\u202ex'] } },
+    { ...ready, filter: { labels: ['ready\u2028x'] } },
     { ...ready, filter: { labels: [7] } },
     { ...ready, filter: { labels: Array.from({ length: 51 }, (_, i) => `l${i}`) } },
     { ...ready, filter: { labels: ['ready'], tags: ['x'] } },
