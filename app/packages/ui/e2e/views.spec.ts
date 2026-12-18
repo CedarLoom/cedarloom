@@ -4012,6 +4012,7 @@ const slottedList = [
     actions: [
       { name: 'sync', description: 'Sync the board.', slot: 'board.toolbar', when: { repo: 'acme/app' } },
       { name: 'reread', description: 'Read the board again.', slot: 'board.toolbar' },
+      { name: 'escalate', description: 'Ask for a second review.', slot: 'task.detail', when: { risk: 'elevated' } },
     ],
     settings: [
       {
@@ -4069,6 +4070,20 @@ test('slot: approved extensions mount their slot parts on Home, the Board toolba
 
   await changesWith(page, slotAnswers, '/settings');
   await expect(main.getByRole('group', { name: 'days' })).toBeVisible();
+
+  // escalate matches the risk of the open run for acme/site#7.
+  await tasksView(page, {
+    ...slotAnswers,
+    'GET /api/journal': () => [
+      200,
+      {
+        runs: [{ runId: 'run-7', repo: 'acme/site', issue: 7, pr: null, risk: 'elevated', step: 'build', gates: {} }],
+        findings: [],
+      },
+    ],
+  });
+  await main.getByRole('button', { name: 'acme/site#7' }).click();
+  await expect(main.getByRole('button', { name: 'escalate' })).toBeVisible();
 });
 
 test('extension views: one Extensions group links the approved views, each kind drawn by the app, its text as text', async ({
