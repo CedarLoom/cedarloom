@@ -13,7 +13,16 @@
       ]
     ],
     "ui.accounts.none": ["No accounts."],
-    "ui.accounts.source": ["From the ", ["reader"], " command on this machine."],
+    "ui.accounts.source": [
+      [
+        "reader",
+        "select",
+        {
+          "opencode": ["OpenCode's API keys have no usage windows to read."],
+          "other": ["From the ", ["reader"], " command on this machine."]
+        }
+      ]
+    ],
     "ui.accounts.state": [["state", "select", { "active": ["Active"], "off": ["Off"], "other": ["Ready"] }]],
     "ui.accounts.unknown": ["Not read: ", ["why"]],
     "ui.again": ["Try again"],
@@ -2531,7 +2540,7 @@
     "ui.usage.stop-tip": [
       "From ",
       ["line"],
-      "%, the watcher starts no new work on this account. Work already running goes on until the limit at 100%."
+      "%, the watcher starts no new work that uses this window. Work already running goes on until the limit at 100%."
     ],
     "ui.usage.tag": [["tag", "select", { "active": ["Active"], "other": ["At line"] }]],
     "ui.usage.tile": [

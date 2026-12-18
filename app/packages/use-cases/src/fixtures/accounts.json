@@ -16,7 +16,13 @@
           "readAt": "2026-12-10T11:58:00.000Z",
           "fiveHour": { "pct": 42, "resetsAt": "2026-12-10T15:00:00.000Z" },
           "sevenDay": { "pct": 61, "resetsAt": "2026-12-14T16:00:00.000Z" },
-          "models": { "fable": { "fiveHour": null, "sevenDay": { "pct": 4, "resetsAt": "2026-12-14T16:00:00.000Z" }, "group": null } },
+          "models": {
+            "fable": {
+              "fiveHour": null,
+              "sevenDay": { "pct": 4, "resetsAt": "2026-12-14T16:00:00.000Z" },
+              "group": null
+            }
+          },
           "lines": { "fiveHour": 90, "weekly": 95, "from": "account" }
         },
         {

@@ -685,7 +685,7 @@ msgstr "{view} nicht gelesen"
 
 #. js-lingui-explicit-id
 msgid "ui.accounts.source"
-msgstr "Vom Befehl {reader} auf diesem Rechner."
+msgstr "{reader, select, opencode {Die API-Schlüssel von OpenCode haben keine Nutzungsfenster.} other {Vom Befehl {reader} auf diesem Rechner.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.accounts.lines"
@@ -701,7 +701,7 @@ msgstr "Neue Arbeit stoppt bei {line} %"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.stop-tip"
-msgstr "Ab {line} % startet der Watcher keine neue Arbeit auf diesem Konto. Laufende Arbeit geht bis zum Limit bei 100 % weiter."
+msgstr "Ab {line} % startet der Watcher keine neue Arbeit, die dieses Fenster nutzt. Laufende Arbeit geht bis zum Limit bei 100 % weiter."
 
 #. js-lingui-explicit-id
 msgid "ui.accounts.unknown"

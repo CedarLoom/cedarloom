@@ -10,18 +10,15 @@ import { dataOf, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
-import { UsageWindow } from './usage-lines.tsx';
+import { FOCUS_TOO, UsageWindow } from './usage-lines.tsx';
 import { useNow } from './when.tsx';
 
-type Agent = components['schemas']['Accounts']['agents'][number];
+type Report = components['schemas']['Accounts'];
+type Agent = Report['agents'][number];
 type Account = Agent['accounts'][number];
 type Window = Account['fiveHour'];
-type UsageWindowOf = NonNullable<Window>;
 type Listed = components['schemas']['ExtensionList'];
 type Parts = Slotted<Listed[number]>[];
-
-// Tooltips show on keyboard focus as on hover.
-const FOCUS_TOO = { hover: true, focus: true, touch: false };
 
 // A window's meter against its line.
 const WindowCell = ({
@@ -31,7 +28,7 @@ const WindowCell = ({
   near,
 }: {
   label: string;
-  window: UsageWindowOf;
+  window: NonNullable<Window>;
   line: number;
   near: number;
 }) => <UsageWindow label={label} meter={usageMeter(window, line, near, useNow())} />;
@@ -41,6 +38,14 @@ const stateOf = ({ active, disabled }: Account): 'active' | 'off' | 'idle' => {
   if (active) return 'active';
   return disabled ? 'off' : 'idle';
 };
+
+// The account's state, with its provider's status below it where that is not ok, on its first row.
+const StateCell = ({ account, first }: Row): ReactNode => (
+  <Stack gap={0} align="flex-start">
+    <Text size="sm">{text('ui.accounts.state', { state: stateOf(account) })}</Text>
+    {first && account.status !== 'ok' && <Code fz="xs">{account.status}</Code>}
+  </Stack>
+);
 
 /** A row of an account's table: the account's own windows (no bucket), or one quota bucket its models share. */
 interface Row {
@@ -55,24 +60,28 @@ interface Row {
 // The account's own row where it has windows of its own or no models, then a row per quota group of its models, or per model
 // where the reader names no group (such as cswap's Fable).
 const rowsOf = (account: Account): Row[] => {
-  const groups = Map.groupBy(Object.keys(account.models), (model) => account.models[model]?.group ?? model);
-  const own = account.fiveHour !== null || account.sevenDay !== null || groups.size === 0;
-  const rows: Omit<Row, 'first'>[] = [
-    ...(own
-      ? [{ key: account.id, account, bucket: null, fiveHour: account.fiveHour, sevenDay: account.sevenDay }]
-      : []),
-    ...[...groups].map(([name, models]) => {
-      const windows = account.models[models[0] ?? ''];
-      return {
-        key: `${account.id} ${name}`,
-        account,
-        bucket: { name, models },
-        fiveHour: windows?.fiveHour ?? null,
-        sevenDay: windows?.sevenDay ?? null,
-      };
-    }),
-  ];
-  return rows.map((row, index) => ({ ...row, first: index === 0 }));
+  const groups = [...Map.groupBy(Object.keys(account.models), (model) => account.models[model]?.group ?? model)];
+  const own = account.fiveHour !== null || account.sevenDay !== null || groups.length === 0;
+  const buckets: Row[] = groups.map(([name, models], index) => {
+    const windows = account.models[models[0] ?? ''];
+    return {
+      key: `${account.id} ${name}`,
+      account,
+      first: !own && index === 0,
+      bucket: { name, models },
+      fiveHour: windows?.fiveHour ?? null,
+      sevenDay: windows?.sevenDay ?? null,
+    };
+  });
+  const self = {
+    key: account.id,
+    account,
+    first: true,
+    bucket: null,
+    fiveHour: account.fiveHour,
+    sevenDay: account.sevenDay,
+  };
+  return own ? [self, ...buckets] : buckets;
 };
 
 // The account by its provider's name and id, and the bucket a row shows: its group with its model count, the models on hover.
@@ -113,8 +122,33 @@ const RowActions = ({ client, parts, id }: { client: Api; parts: Parts; id: stri
     )),
   );
 
-// An agent's accounts as a table, a row per account and quota bucket, or why its reading is unknown. Detail holds a status
-// other than ok, and shows, as Action does, only where a row has one.
+// A row's key and cells: its account and bucket, state, 5-hour and 7-day meters (a dash where the reading has no such window), and
+// the row actions on the account's first row where any action matches.
+const cellsOf = (
+  row: Row,
+  agent: string,
+  near: number,
+  actions: ((id: string) => ReactNode) | null,
+): [string, ...ReactNode[]] => {
+  const { account, bucket } = row;
+  const meter = (window: 'fiveHour' | 'sevenDay', line: number) => {
+    const reading = row[window];
+    const name = bucket === null ? account.id : `${account.id} ${bucket.name}`;
+    const label = text('ui.usage.meter', { agent, account: name, window });
+    return reading && <WindowCell label={label} window={reading} line={line} near={near} />;
+  };
+  return [
+    row.key,
+    <AccountCell {...row} />,
+    <StateCell {...row} />,
+    meter('fiveHour', account.lines.fiveHour),
+    meter('sevenDay', account.lines.weekly),
+    ...(actions === null ? [] : [row.first ? actions(account.id) : null]),
+  ];
+};
+
+// An agent's accounts as a table, a row per account and quota bucket, under where its reading comes from and where its lines
+// come from; or why its reading is unknown. The Action column shows only where an action matches the agent's rows.
 const AgentAccounts = ({
   client,
   listed,
@@ -128,90 +162,54 @@ const AgentAccounts = ({
 }) => {
   const { agent: name, reader, state, why, accounts } = agent;
   const parts = slotted(listed, 'accounts.row', [contextOf(agent)]).filter((part) => part.actions.length > 0);
-  const rows = accounts.flatMap(rowsOf);
-  const detail = accounts.some(({ status }) => status !== 'ok');
-  const label = ({ account, bucket }: Row, window: 'fiveHour' | 'sevenDay') =>
-    text('ui.usage.meter', {
-      agent: name,
-      account: bucket === null ? account.id : `${account.id} ${bucket.name}`,
-      window,
-    });
+  const actions = parts.length === 0 ? null : (id: string) => <RowActions client={client} parts={parts} id={id} />;
   const from = accounts[0]?.lines.from;
+  if (state === 'unknown') {
+    return (
+      <Section title={name}>
+        <Text size="sm">{text('ui.accounts.unknown', { why: why ?? '' })}</Text>
+      </Section>
+    );
+  }
   return (
     <Section title={name}>
-      {state === 'unknown' ? (
-        <Text size="sm">{text('ui.accounts.unknown', { why: why ?? '' })}</Text>
-      ) : (
-        <>
-          <Text size="sm" c="dimmed">
-            {text('ui.accounts.source', { reader })}
-            {from !== undefined && ` ${text('ui.accounts.lines', { from })}`}
-          </Text>
-          <Listing
-            columns={[
-              'account',
-              'state',
-              'five_hour',
-              'seven_day',
-              ...(detail ? (['detail'] as const) : []),
-              ...(parts.length > 0 ? (['action'] as const) : []),
-            ]}
-            empty={text('ui.accounts.none')}
-            rows={rows.map((row) => {
-              const { account, first } = row;
-              return [
-                row.key,
-                <AccountCell {...row} />,
-                text('ui.accounts.state', { state: stateOf(account) }),
-                // A dash where the reading has no such window.
-                row.fiveHour && (
-                  <WindowCell
-                    label={label(row, 'fiveHour')}
-                    window={row.fiveHour}
-                    line={account.lines.fiveHour}
-                    near={near}
-                  />
-                ),
-                row.sevenDay && (
-                  <WindowCell
-                    label={label(row, 'sevenDay')}
-                    window={row.sevenDay}
-                    line={account.lines.weekly}
-                    near={near}
-                  />
-                ),
-                ...(detail ? [first && account.status !== 'ok' ? <Code fz="xs">{account.status}</Code> : null] : []),
-                ...(parts.length > 0
-                  ? [first ? <RowActions client={client} parts={parts} id={account.id} /> : null]
-                  : []),
-              ];
-            })}
-          />
-        </>
-      )}
+      <Text size="sm" c="dimmed">
+        {text('ui.accounts.source', { reader })}
+        {from !== undefined && ` ${text('ui.accounts.lines', { from })}`}
+      </Text>
+      <Listing
+        columns={['account', 'state', 'five_hour', 'seven_day', ...(parts.length > 0 ? (['action'] as const) : [])]}
+        empty={text('ui.accounts.none')}
+        rows={accounts.flatMap(rowsOf).map((row) => cellsOf(row, name, near, actions))}
+      />
     </Section>
   );
 };
 
 /**
- * Each agent's accounts as its accounts provider reads them now, with the command it reads from: a row per account and quota
+ * Each agent's accounts as its accounts provider reads them now, with where the reading comes from: a row per account and quota
  * bucket with its name and opaque id, state, 5-hour and 7-day use against its lines (amber within `app.usageNearPoints`) and
  * the row actions of approved extensions; then the `accounts.section` slot.
  */
 export const Accounts = ({ client }: { client: Api }): ReactNode => {
   const accounts = useAccounts(client);
   const thresholds = useAnswer(['thresholds'], () => client.GET('/api/thresholds'));
-  const listed = dataOf(useAnswer(['extensions'], () => client.GET('/api/extensions')).answered) ?? [];
+  const extensions = useAnswer(['extensions'], () => client.GET('/api/extensions'));
+  const tables = ({ agents }: Report, near: number, listed: Listed) =>
+    agents.map((agent) => (
+      <AgentAccounts key={agent.agent} client={client} listed={listed} agent={agent} near={near} />
+    ));
+  // The tables wait for the extension list, so the Action column never appears after them; without the list they have none.
   return (
     <Stack gap="xl">
       <Shown {...accounts}>
         {(report) => (
           <Shown {...thresholds}>
-            {({ usageNearPoints }) =>
-              report.agents.map((agent) => (
-                <AgentAccounts key={agent.agent} client={client} listed={listed} agent={agent} near={usageNearPoints} />
-              ))
-            }
+            {({ usageNearPoints }) => (
+              <Shown {...extensions} failed={() => tables(report, usageNearPoints, [])}>
+                {(listed) => tables(report, usageNearPoints, listed)}
+              </Shown>
+            )}
           </Shown>
         )}
       </Shown>

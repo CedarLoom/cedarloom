@@ -13,7 +13,16 @@
       ]
     ],
     "ui.accounts.none": ["Keine Konten."],
-    "ui.accounts.source": ["Vom Befehl ", ["reader"], " auf diesem Rechner."],
+    "ui.accounts.source": [
+      [
+        "reader",
+        "select",
+        {
+          "opencode": ["Die API-Schlüssel von OpenCode haben keine Nutzungsfenster."],
+          "other": ["Vom Befehl ", ["reader"], " auf diesem Rechner."]
+        }
+      ]
+    ],
     "ui.accounts.state": [["state", "select", { "active": ["Aktiv"], "off": ["Aus"], "other": ["Bereit"] }]],
     "ui.accounts.unknown": ["Nicht gelesen: ", ["why"]],
     "ui.again": ["Erneut versuchen"],
@@ -2701,7 +2710,7 @@
     "ui.usage.stop-tip": [
       "Ab ",
       ["line"],
-      " % startet der Watcher keine neue Arbeit auf diesem Konto. Laufende Arbeit geht bis zum Limit bei 100 % weiter."
+      " % startet der Watcher keine neue Arbeit, die dieses Fenster nutzt. Laufende Arbeit geht bis zum Limit bei 100 % weiter."
     ],
     "ui.usage.tag": [["tag", "select", { "active": ["Aktiv"], "other": ["An der Linie"] }]],
     "ui.usage.tile": [

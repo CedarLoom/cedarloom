@@ -33,8 +33,8 @@ export const Resets = ({ at }: { at: string | null }): ReactNode => {
   );
 };
 
-// Tooltips show on keyboard focus as on hover.
-const FOCUS_TOO = { hover: true, focus: true, touch: false };
+/** Tooltips show on keyboard focus as on hover. */
+export const FOCUS_TOO = { hover: true, focus: true, touch: false };
 
 /** An account's use of a window as a meter up to 100 percent with a tick at its line, amber once near it. */
 export const UsageBar = ({ label, meter: { pct, line, near } }: { label: string; meter: UsageMeter }): ReactNode => (

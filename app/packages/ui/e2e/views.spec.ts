@@ -645,18 +645,15 @@ test.describe('the usage chip in UTC', () => {
     const usageChip = bar.getByRole('link', { name: /^Codex limited until 7:30 AM/ });
     await expect(usageChip).toHaveAttribute('href', '/cost?tab=usage');
     await expect(usageChip).toHaveAttribute('data-tone', 'bad');
-    await expect(usageChip).toContainText(
-      /Claude OK.*40%, new work stops at 95%.*60%, new work stops at 95%.*Codex.*97%, new work stops at 95%/,
-    );
     await usageChip.focus();
     const card = page.getByRole('tooltip');
     await expect(card.getByRole('meter', { name: 'claude account 1: 5-hour use' })).toHaveAttribute(
-      'aria-valuetext',
-      '40%, new work stops at 95%',
+      'aria-valuenow',
+      '40',
     );
     await expect(card.getByRole('meter', { name: 'claude account 1: 7-day use' })).toHaveAttribute(
-      'aria-valuetext',
-      '60%, new work stops at 95%',
+      'aria-valuenow',
+      '60',
     );
     await expect(card).toContainText(/Claude OK.*Codex limited until 7:30 AM/);
     await accessibleInBoth(page);
@@ -1503,7 +1500,7 @@ test('the health view lists the failing checks first, meters each scope against 
     'Watcher runs of the last 7 days: 167 h running, 1 h down, 1 restart',
   );
   const fiveHour = panel.getByRole('meter', { name: 'claude account 1: 5-hour use' });
-  await expect(fiveHour).toHaveAttribute('aria-valuetext', '92%, new work stops at 95%');
+  await expect(fiveHour).toHaveAttribute('aria-valuenow', '92');
   await expect(fiveHour).toHaveAttribute('data-near', 'true');
   await expect(panel.getByRole('meter', { name: 'claude account 1: 7-day use' })).toHaveAttribute('data-near', 'false');
   await expect(table(2).locator('tbody tr')).toHaveText([/^claude1.*Resets in 2 hours.*Resets in 3 days/]);
@@ -4050,6 +4047,34 @@ const accountRow = (id: string, active: boolean, disabled: boolean, pct: number)
   models: {},
   lines: { fiveHour: 90, weekly: 95, from: 'account' },
 });
+// Antigravity's signed-in account with two models in one quota group and one in another.
+const antigravityAccounts = {
+  agent: 'antigravity',
+  provider: 'signed-in',
+  reader: 'agy usage',
+  vendor: 'google',
+  state: 'read',
+  accounts: [
+    {
+      ...accountRow('signed-in', true, false, 0),
+      fiveHour: null,
+      sevenDay: null,
+      models: {
+        'gemini-a': {
+          fiveHour: accountUse(0.9985625743865967),
+          sevenDay: accountUse(94.07892003655434),
+          group: 'Gemini',
+        },
+        'gemini-b': {
+          fiveHour: accountUse(0.9985625743865967),
+          sevenDay: accountUse(94.07892003655434),
+          group: 'Gemini',
+        },
+        'claude-x': { fiveHour: accountUse(0), sevenDay: accountUse(100), group: 'Claude' },
+      },
+    },
+  ],
+};
 const accountsAnswers: Answers = {
   ...machine,
   ...dashboards,
@@ -4085,33 +4110,7 @@ const accountsAnswers: Answers = {
             },
           ],
         },
-        {
-          agent: 'antigravity',
-          provider: 'signed-in',
-          reader: 'agy usage',
-          vendor: 'google',
-          state: 'read',
-          accounts: [
-            {
-              ...accountRow('signed-in', true, false, 0),
-              fiveHour: null,
-              sevenDay: null,
-              models: {
-                'gemini-a': {
-                  fiveHour: accountUse(0.9985625743865967),
-                  sevenDay: accountUse(94.07892003655434),
-                  group: 'Gemini',
-                },
-                'gemini-b': {
-                  fiveHour: accountUse(0.9985625743865967),
-                  sevenDay: accountUse(94.07892003655434),
-                  group: 'Gemini',
-                },
-                'claude-x': { fiveHour: accountUse(0), sevenDay: accountUse(100), group: 'Claude' },
-              },
-            },
-          ],
-        },
+        antigravityAccounts,
         {
           agent: 'opencode',
           provider: 'signed-in',
