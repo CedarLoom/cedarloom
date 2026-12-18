@@ -244,7 +244,7 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           if [ "$EVENT" != schedule ] && git diff --quiet HEAD^1 HEAD -- app cli/contract brand package.json pnpm-workspace.yaml pnpm-lock.yaml \
-            .github/tools .github/actions/app-setup .github/dependency-review-config.json .github/workflows/checks.yml; then
+            .github/tools .github/actions/app-setup .github/dependency-review-config.json .github/scripts/check.mjs .github/workflows/checks.yml; then
             echo app=false >> "$GITHUB_OUTPUT"
           else
             echo app=true >> "$GITHUB_OUTPUT"
@@ -264,7 +264,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
-      - uses: ./.github/actions/app-setup
+      - uses: ./.github/actions/app-setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
@@ -293,7 +293,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/app-setup
+      - uses: ./.github/actions/app-setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
       # The browser builds of the installed @playwright/test, with the system libraries they need.
       - run: pnpm --filter @cedarloom/ui exec playwright install --with-deps chromium firefox
       - run: pnpm --dir app run build
@@ -331,7 +331,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/app-setup
+      - uses: ./.github/actions/app-setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
       - run: pnpm run typecheck
       - run: pnpm run test
       - run: sh scripts/packed.sh

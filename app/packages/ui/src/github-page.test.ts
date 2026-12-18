@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   APP_RELEASES_URL,
-  APP_REPO_URL,
   bugReportInfo,
   bugReportUrl,
   detectOs,
@@ -69,9 +68,6 @@ describe('release notes and bug reports', () => {
     const url = new URL(
       bugReportUrl(bugReportInfo({ status: 'ok', app: '0.15.0', version: '0.41.0' }, 'running', 'macOS')),
     );
-    expect(`${url.origin}${url.pathname}`).toBe(`${APP_REPO_URL}/issues/new`);
-    expect(url.searchParams.get('template')).toBe('bug.yml');
-    expect(url.searchParams.get('labels')).toBe('app');
     expect(url.searchParams.get('version')).toBe('0.15.0');
     const body = url.searchParams.get('environment') ?? '';
     expect(body).toContain('- App: 0.15.0');

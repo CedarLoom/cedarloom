@@ -93,7 +93,7 @@ const AREAS = {
   cli: ['cli/', 'plugins/', '.github/scripts/plugin-test-env.mjs', '.github/scripts/ts-strip-cache.mjs'],
   contract: ['cli/', 'plugins/', '.github/scripts/contract', '.github/scripts/main.mjs', 'package.json', 'pnpm-lock.yaml', '.github/scripts/plugin-test-env.mjs', '.github/scripts/ts-strip-cache.mjs'],
   // The paths of app-changes in checks.yml that a local run can change.
-  app: ['app/', 'cli/contract/', 'brand/', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', '.github/tools/', '.github/dependency-review-config.json'],
+  app: ['app/', 'cli/contract/', 'brand/', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', '.github/tools/', '.github/dependency-review-config.json', '.github/scripts/check.mjs'],
 };
 
 function fail(message) {

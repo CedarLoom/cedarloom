@@ -3,8 +3,6 @@
   "gitignore": true,
   "ignore": [
     "**/node_modules/**",
-    "**/pnpm-lock.yaml",
-    "**/package-lock.json",
     "**/package.json",
     "packages/app/openapi.json",
     "packages/use-cases/src/fixtures/config-schema.json",

@@ -1669,7 +1669,12 @@ test('cli: update installs the command at the plugin\'s version from npm\'s glob
   mkdirSync(join(home, 'linked', '@cedarloom'), { recursive: true });
   symlinkSync(fileURLToPath(new URL('..', import.meta.url)), join(home, 'linked', '@cedarloom', 'cli'));
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\n', { mode: 0o755 });
+  // The linked scope folder also holds this checkout's app/, which update takes for a global app install: npm lists no app
+  // version, so the app stays.
   writeFileSync(join(bin, 'npm'), `#!/bin/sh
+case "$1 $2" in
+  'view @cedarloom/app@>=0.0.0') echo '[]'; exit;;
+esac
 case "$1" in
   view) echo "0.0.0";;
   root) echo "$FAKE_NPM_ROOT";;
@@ -1795,7 +1800,11 @@ test('cli: update installs the npm version across the CLI and every installed ho
   writeFileSync(join(bin, 'agy'), `#!/bin/sh
 if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join(PLUGINS, 'cedarloom'), version: '0.1.0' }])}'; else echo "agy $*" >> '${calls}'; fi
 `, { mode: 0o755 });
+  // This checkout's app/ in the linked scope folder stands for a global app install: npm lists no app version, so it stays.
   writeFileSync(join(bin, 'npm'), `#!/bin/sh
+case "$1 $2" in
+  'view @cedarloom/app@>=0.0.0') echo '[]'; exit;;
+esac
 case "$1" in
   view) echo "npm $*" >> '${calls}'; echo "0.4.0";;
   root) echo '${join(home, 'global')}';;
