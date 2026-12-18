@@ -5406,7 +5406,7 @@
                   "required": ["app"]
                 }
               ],
-              "description": "A sandboxed or Colab worker's GitHub token source: a secret file/command or a GitHub App { app: { client, key } }."
+              "description": "A sandboxed worker's GitHub token source: a secret file/command or a GitHub App { app: { client, key } }."
             },
             "gitlab": {
               "anyOf": [
@@ -5819,7 +5819,7 @@
     "session": {
       "anyOf": [
         {
-          "enum": ["plain", "terminal", "orca", "colab"]
+          "enum": ["plain", "terminal", "orca"]
         },
         {
           "type": "string",
@@ -5932,7 +5932,7 @@
                 "session": {
                   "anyOf": [
                     {
-                      "enum": ["plain", "terminal", "orca", "colab"]
+                      "enum": ["plain", "terminal", "orca"]
                     },
                     {
                       "type": "string",
@@ -5986,7 +5986,7 @@
                         "session": {
                           "anyOf": [
                             {
-                              "enum": ["plain", "terminal", "orca", "colab"]
+                              "enum": ["plain", "terminal", "orca"]
                             },
                             {
                               "type": "string",
@@ -6056,7 +6056,7 @@
                 "session": {
                   "anyOf": [
                     {
-                      "enum": ["plain", "terminal", "orca", "colab"]
+                      "enum": ["plain", "terminal", "orca"]
                     },
                     {
                       "type": "string",

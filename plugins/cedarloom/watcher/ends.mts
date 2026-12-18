@@ -379,7 +379,7 @@ export function continueLimited(poll: Poll) {
       if (open !== null) { note(poll, at, `worker ${job.job} waits to continue after ${job.stage === 'build' ? 'its handback' : 'its usage limit'}: ${open}`); continue; }
       // A set-aside conflict follow-up held its repository's turn no more: it waits for a conflict follow-up that runs there.
       if (job.waitedOut && job.conflict && poll.merging.has(job.repo.toLowerCase())) { note(poll, at, `worker ${job.job} waits to continue after ${job.stage === 'build' ? 'its handback' : 'its usage limit'}: a conflict follow-up runs in ${job.repo}`); continue; }
-      // Continuing a local worktree never switches onto the remote colab provider.
+      // A continued worker keeps off the Colab model server, as every role but a routine start does.
       const room = admitted(poll, { ...role, disallowColab: true });
       if (!room.fits || !room.candidate) { note(poll, at, `worker ${job.job} waits to continue after ${job.stage === 'build' ? 'its handback' : 'its usage limit'}: ${room.line}`); continue; }
       if (syncCancelled(job)) continue;
