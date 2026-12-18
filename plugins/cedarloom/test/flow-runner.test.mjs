@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
+import { deflateSync } from 'node:zlib';
 import { gitProgram } from '../core/git.mts';
 import { installSessionProvider } from './ext-provider.mjs';
 
@@ -74,7 +75,7 @@ template('two', 'both', [
   { id: 'both', kind: 'parallel', writeAccess: 'read-only', branches: [branch('one'), branch('two')], transitions: { ok: 'done', fail: 'failed' } },
   end('done', 'done'), end('failed', 'failed'),
 ]);
-// The behavior-free check, which fetches origin.
+// The behavior-free check, on the commit the run started at.
 template('behavior', 'check', [
   { id: 'check', kind: 'script', writeAccess: 'read-only', scriptId: 'behavior-free', transitions: { approved: 'done', ok: 'done', fail: 'failed' } },
   end('done', 'done'), end('failed', 'failed'),
@@ -88,6 +89,8 @@ function clone() {
   const git = (...args) => execFileSync(gitProgram(), ['-C', origin, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
   git('init', '-q', '-b', 'main');
   writeFileSync(join(origin, 'a.md'), 'a\n');
+  mkdirSync(join(origin, 'src'));
+  writeFileSync(join(origin, 'src', 'a.js'), 'x\n');
   git('add', '.');
   git('commit', '-q', '-m', 'one');
   execFileSync(gitProgram(), ['clone', '-q', origin, dir]);
@@ -162,7 +165,7 @@ test('flow runner step advance: a script step runs once, a gate waits across pol
 });
 
 test('flow runner read-only guard: a read-only script that changes the worktree ends with transition fail, naming the change', async (t) => {
-  // A git on PATH that writes a file into the folder it runs in when it fetches, as behavior-free does.
+  // A git on PATH that writes a file into the folder it runs in when it diffs, as behavior-free does and the runner's snapshot does not.
   const bin = join(root, 'bin');
   mkdirSync(bin, { recursive: true });
   writeFileSync(join(bin, 'git'), `#!${process.execPath}
@@ -171,7 +174,7 @@ const { writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const args = process.argv.slice(2);
 const at = args.indexOf('-C');
-if (args.includes('fetch')) writeFileSync(join(at === -1 ? process.cwd() : args[at + 1], 'touched'), 'x');
+if (args.includes('diff')) writeFileSync(join(at === -1 ? process.cwd() : args[at + 1], 'touched'), 'x');
 process.exit(spawnSync(${JSON.stringify(gitProgram())}, args, { stdio: 'inherit' }).status ?? 1);
 `, { mode: 0o755 });
   const path = process.env.PATH;
@@ -260,4 +263,62 @@ test('flow runner agent git folder: in a sandboxed run\'s own repository, a line
   const state = stateOf(hid);
   assert.equal(state.outcome, 'failed');
   assert.match(state.steps.find((s) => s.step === 'look').reason, /changed the git folder/);
+});
+
+test('flow runner behavior-free base: the script compares with the commit the run started at, whatever origin the worktree names', async () => {
+  const runId = startFlowRun(start('behavior'));
+  const tree = flowWorktree(runId);
+  const git = (...args) => execFileSync(gitProgram(), ['-C', tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' });
+  writeFileSync(join(tree, 'notes.md'), 'notes\n');
+  git('add', 'notes.md');
+  git('commit', '-q', '-m', 'notes');
+  // A worker's origin: a fetch from it fails, and a merge base read from it would be another.
+  git('remote', 'set-url', 'origin', join(root, 'no-such-origin'));
+  const check = (await advanceFlowRun(runId)).steps.find((s) => s.step === 'check');
+  assert.equal(check.transition, 'approved');
+});
+
+test('flow runner behavior-free forged base: a base tree the worktree\'s objects give otherwise than the clone did fails the step without the script', async () => {
+  const runId = startFlowRun(start('behavior'));
+  const tree = flowWorktree(runId);
+  const git = (...args) => execFileSync(gitProgram(), ['-C', tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args]);
+  writeFileSync(join(tree, 'src', 'a.js'), 'y\n');
+  writeFileSync(join(tree, 'notes.md'), 'notes\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'code and notes');
+  // The base's src tree, as a loose object, takes the content of HEAD's: a diff against the base then shows notes.md alone.
+  const id = git('rev-parse', 'HEAD~1:src').toString().trim();
+  const raw = git('cat-file', 'tree', 'HEAD:src');
+  const file = join(git('rev-parse', '--path-format=absolute', '--git-common-dir').toString().trim(), 'objects', id.slice(0, 2), id.slice(2));
+  unlinkSync(file);
+  writeFileSync(file, deflateSync(Buffer.concat([Buffer.from(`tree ${raw.length}\0`), raw])));
+  const check = (await advanceFlowRun(runId)).steps.find((s) => s.step === 'check');
+  assert.equal(check.transition, 'fail');
+  assert.match(check.reason, /another tree than the watcher's clone/);
+});
+
+test('flow runner behavior-free commit-graph: a commit-graph file that gives the base another tree does not hide a change from the script', async () => {
+  const runId = startFlowRun(start('behavior'));
+  const tree = flowWorktree(runId);
+  const git = (...args) => execFileSync(gitProgram(), ['-C', tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args]).toString().trim();
+  writeFileSync(join(tree, 'src', 'a.js'), 'y\n');
+  git('add', 'src/a.js');
+  // A real tree with the code change and no notes: the forged graph gives it to the base, so a diff against it shows notes.md alone.
+  const forged = Buffer.from(git('write-tree'), 'hex');
+  writeFileSync(join(tree, 'notes.md'), 'notes\n');
+  git('add', 'notes.md');
+  git('commit', '-q', '-m', 'code and notes');
+  git('commit-graph', 'write', '--reachable');
+  const file = join(git('rev-parse', '--path-format=absolute', '--git-common-dir'), 'objects', 'info', 'commit-graph');
+  const graph = readFileSync(file);
+  // Chunk table after the 8-byte header: a 4-byte id and an 8-byte offset each.
+  const chunk = (id) => Number(graph.readBigUInt64BE(Array.from({ length: graph[6] }, (_, i) => 8 + i * 12).find((o) => graph.toString('latin1', o, o + 4) === id) + 4));
+  const count = graph.readUInt32BE(chunk('OIDF') + 255 * 4);
+  const base = Buffer.from(git('rev-parse', 'HEAD~1'), 'hex');
+  const at = Array.from({ length: count }, (_, i) => i).find((i) => graph.subarray(chunk('OIDL') + i * 20, chunk('OIDL') + i * 20 + 20).equals(base));
+  forged.copy(graph, chunk('CDAT') + at * 36);
+  unlinkSync(file);
+  writeFileSync(file, graph);
+  const check = (await advanceFlowRun(runId)).steps.find((s) => s.step === 'check');
+  assert.equal(check.transition, 'ok');
 });
