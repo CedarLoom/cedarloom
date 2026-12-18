@@ -37,7 +37,7 @@ jobs:
     with:
       pr-title-subject-pattern: ^[^\u2014\u2300-\u23FF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\uD83C-\uD83E]+$
       # The license policy of .github/dependency-review-config.json, which the app's licenses check reads too: change both places together.
-      license-allow-list: 0BSD, Apache-2.0, BlueOak-1.0.0, BSD-2-Clause, BSD-3-Clause, CC0-1.0, ISC, MIT, MIT-0, MPL-2.0, LGPL-2.1-or-later, LGPL-3.0-or-later, Unlicense
+      license-allow-list: 0BSD, Apache-2.0, BlueOak-1.0.0, BSD-2-Clause, BSD-3-Clause, CC0-1.0, ISC, MIT, MIT-0, MPL-2.0, LGPL-2.1-or-later, LGPL-3.0-or-later, OFL-1.1, Unlicense
       license-allow-packages: pkg:pypi/typing-extensions, pkg:npm/%40cedarloom/brand, pkg:npm/argparse, pkg:npm/caniuse-lite
 
   # CodeQL stays on every pull request, release pull requests included. Python is not analyzed: the one file is a test hook.
