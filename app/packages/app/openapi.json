@@ -2621,11 +2621,12 @@
                     { "type": "null" }
                   ]
                 },
+                "issue": { "type": ["string", "null"] },
                 "title": { "type": "string" },
                 "priority": { "type": "string" },
                 "held": { "type": ["string", "null"] }
               },
-              "required": ["class", "source", "repo", "number", "title", "priority", "held"]
+              "required": ["class", "source", "repo", "number", "issue", "title", "priority", "held"]
             }
           },
           "findings": {
@@ -2790,11 +2791,12 @@
                     { "type": "null" }
                   ]
                 },
+                "issue": { "type": ["string", "null"] },
                 "title": { "type": "string" },
                 "priority": { "type": "string" },
                 "held": { "type": ["string", "null"] }
               },
-              "required": ["class", "source", "repo", "number", "title", "priority", "held"]
+              "required": ["class", "source", "repo", "number", "issue", "title", "priority", "held"]
             }
           },
           "unreached": { "type": "array", "items": { "type": "string" } },
@@ -10028,11 +10030,12 @@
                     { "type": "null" }
                   ]
                 },
+                "issue": { "type": ["string", "null"] },
                 "title": { "type": "string" },
                 "priority": { "type": "string" },
                 "held": { "type": ["string", "null"] }
               },
-              "required": ["class", "source", "repo", "number", "title", "priority", "held"],
+              "required": ["class", "source", "repo", "number", "issue", "title", "priority", "held"],
               "additionalProperties": false
             }
           },
@@ -10199,11 +10202,12 @@
                     { "type": "null" }
                   ]
                 },
+                "issue": { "type": ["string", "null"] },
                 "title": { "type": "string" },
                 "priority": { "type": "string" },
                 "held": { "type": ["string", "null"] }
               },
-              "required": ["class", "source", "repo", "number", "title", "priority", "held"],
+              "required": ["class", "source", "repo", "number", "issue", "title", "priority", "held"],
               "additionalProperties": false
             }
           },

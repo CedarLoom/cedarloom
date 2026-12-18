@@ -873,6 +873,7 @@ const overview = {
       source: 'ready',
       repo: APP,
       number: 91,
+      issue: `${APP}#91`,
       title: 'Keyboard shortcut to switch views',
       priority: 'high',
       held: null,

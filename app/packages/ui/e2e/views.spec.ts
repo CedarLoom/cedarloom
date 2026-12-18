@@ -312,6 +312,7 @@ const start = (number: number, title: string, source: string, held: string | nul
   source,
   repo: 'acme/app',
   number,
+  issue: `acme/app#${number}`,
   title,
   priority: 'normal',
   held,
