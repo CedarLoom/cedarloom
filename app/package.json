@@ -18,7 +18,8 @@
     "jscpd": "jscpd .",
     "licenses": "pnpm licenses list --recursive --json | node scripts/licenses.ts",
     "screenshots": "node scripts/screenshots.ts",
-    "check": "sh scripts/check.sh"
+    "check": "sh scripts/check.sh",
+    "contract": "pnpm --filter @cedarloom/use-cases run contract"
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",
