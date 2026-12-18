@@ -785,6 +785,21 @@ describe('the gate route', () => {
   });
 });
 
+// A todo step with its open question, as todo prints it before the answer.
+const asked = {
+  kind: 'owner-issue',
+  target: 'acme/app#14',
+  reason: 'r',
+  page: 'https://github.com/acme/app/issues/14',
+};
+const question = {
+  id: 'IC_kwDOA1b2',
+  options: [
+    { letter: 'A', label: 'Keep' },
+    { letter: 'B', label: 'Drop' },
+  ],
+};
+
 describe('the answer route', () => {
   const ANSWER = 'cedarloom answer acme/app#14 B --question IC_kwDOA1b2';
   const BODY = { target: 'acme/app#14', letter: 'B', question: 'IC_kwDOA1b2' };
@@ -812,6 +827,19 @@ describe('the answer route', () => {
       bad.map(([, field]) => [400, { code: 'api.bad-fields', params: { issues: [field] } }]),
     );
     expect(ran).toEqual([ANSWER]);
+  });
+
+  it('reads the steps anew after an answer, so the answered question leaves', async () => {
+    const { send } = await served({
+      'cedarloom todo --json': [
+        JSON.stringify({ steps: [{ ...asked, question }] }),
+        JSON.stringify({ steps: [asked] }),
+      ],
+      [ANSWER]: 'answered\n',
+    });
+    expect(await send('GET', '/api/todo')).toEqual([200, { steps: [{ ...asked, question }], findings: [] }]);
+    await send('POST', '/api/answer', BODY);
+    expect(await send('GET', '/api/todo')).toEqual([200, { steps: [asked], findings: [] }]);
   });
 });
 
