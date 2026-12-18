@@ -4406,7 +4406,11 @@ const loginRuns = (answerAfter: Promise<void> = Promise.resolve()) => {
 
 // The cswap accounts view with a long-running login whose runs `runs` answers and whose replies `reply` describes, its
 // confirmation open; answers the confirmation and the area of its lines.
-const withLogin = async (page: Page, runs: ReturnType<typeof loginRuns>, reply: Record<string, unknown> = { type: 'string' }) => {
+const withLogin = async (
+  page: Page,
+  runs: ReturnType<typeof loginRuns>,
+  reply: Record<string, unknown> = { type: 'string' },
+) => {
   const listed = extensionFixture('ext-list.json');
   if (!Array.isArray(listed)) throw new Error('ext-list.json holds no list');
   const login = { name: 'login', description: 'Sign in.', view: 'accounts', timeout: 600, reply };

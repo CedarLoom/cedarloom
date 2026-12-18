@@ -1,5 +1,17 @@
 import { addCandidate, type JsonValue, type SettingField } from '@cedarloom/core';
-import { Button, Code, Group, NativeSelect, PasswordInput, Pill, Stack, Switch, Text, Textarea, TextInput } from '@mantine/core';
+import {
+  Button,
+  Code,
+  Group,
+  NativeSelect,
+  PasswordInput,
+  Pill,
+  Stack,
+  Switch,
+  Text,
+  Textarea,
+  TextInput,
+} from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import { text } from './message.ts';
 import { type CandidateItem, CandidateList } from './role-candidates.tsx';
