@@ -13,6 +13,7 @@ import { buildFor, configFacts, type Facts } from '../core/config.mts';
 import { size } from '../skills/workflow/scripts/text.mts';
 import { areasOf, scopeRoom, sessionOf } from './order.mts';
 import { isColabCandidate, planColabRoutine, type AnyCandidate } from './colab-routing.mts';
+import { refOf } from './queue.mts';
 import { branchStem, criticalIssue, filesOf, issueRisk, paths, pick, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
 import { fenced, reviewAfterOf, type Pr } from './watch.mts';
 import { addLabel, type Config, dropLabel, key, labelsOf, live, log, message, note, noteHeld, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repositoryOf, type Role, sameLabel, trackerOf, WORKER, writeJson } from './common.mts';
@@ -38,6 +39,7 @@ export const factsOf = (cfg: Config, { candidate, usage }: { candidate: AnyCandi
 export function pollIssues(repo: string, clone: () => string, base: string, head: string | undefined, prs: Pr[], cfg: Config, writes: (login: string | undefined) => boolean, poll: Poll, queued: Queued[], labelled: boolean) {
   const trackers = new Map<string, Queued[]>();
   for (const q of queued) if (q.tracker !== undefined) trackers.set(q.tracker.toLowerCase(), [...(trackers.get(q.tracker.toLowerCase()) ?? []), q]);
+  poll.readyWaits.delete(repo.toLowerCase());
   pollTracker(repo, repo, clone, base, head, prs, cfg, writes, poll, queued.filter((q) => q.tracker === undefined), labelled);
   for (const group of trackers.values()) pollTracker(repo, group[0]?.tracker ?? repo, clone, base, head, prs, cfg, () => false, poll, group, false);
 }
@@ -46,14 +48,13 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
   const { trustedAuthors, models: { build } } = cfg;
   const inside = home.toLowerCase() === repo.toLowerCase();
   // An issue as its queue entry writes it.
-  const refOf = (n: number) => (queued[0]?.key ? `${home}-${n}` : `${home}#${n}`);
+  const ref = (n: number) => refOf(home, n, queued[0]?.key === true);
   const names = labelsOf(repo);
   const ready = names.ready;
   const at = `${home} ready issues`;
   // Set again below while a pickable issue waits, true once one waits for the host limit, false for a limit of its scope only; such
   // an issue is read again on the next poll.
   const waiting = (host: boolean) => { if (host || !poll.readyWaits.has(repo.toLowerCase())) poll.readyWaits.set(repo.toLowerCase(), host); };
-  poll.readyWaits.delete(repo.toLowerCase());
   // Without --force, so an owner's color and description stay.
   const labelKey = `${repo.toLowerCase()} ${ready.toLowerCase()}`;
   if (labelled && !poll.readyLabelled.has(labelKey)) {
@@ -68,7 +69,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
   const taken = new Set([...poll.jobs.filter((j) => j.ready !== undefined && !j.handled && (j.tracker ?? j.repo).toLowerCase() === home.toLowerCase()).map((j) => j.issue), ...openFlowRuns().filter((r) => r.repo?.toLowerCase() === home.toLowerCase()).map((r) => r.issue)]);
   // An outside tracker's issue whose worker's pull request is open waits for it: no Closes line of the repository links the two.
   const building = (n: number) => !inside && prs.some((pr) => !pr.isCrossRepository && new RegExp(`^(?:feat|fix)/${branchStem(home, n)}-`).test(pr.headRefName));
-  for (const q of queued.filter((q) => building(q.number))) noteHeld(poll, `queue ${refOf(q.number)}`, `held: an open pull request of ${repo} builds it`);
+  for (const q of queued.filter((q) => building(q.number))) noteHeld(poll, `queue ${ref(q.number)}`, `held: an open pull request of ${repo} builds it`);
   const issues: (Omit<Queued, 'queued'> & { queued?: number })[] = [...queued, ...listed.filter((i) => !queued.some((q) => q.number === i.number))].filter((i) => !taken.has(i.number) && !building(i.number));
   const free = (i: (typeof issues)[number]) => !i.labels.some((l) => [names.session, names.needsHuman].some((name) => sameLabel(l.name, name)));
   // A labelled read into ready.json (a queue-only read lists no labelled issue), without the issues a worker took; blockers null
@@ -88,7 +89,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
   const first = issues.find(free);
   if (!first) return noteHeld(poll, at, `${issues.length} held`);
   // An issue as a ready start of the start order; waits: one held at this read, with why.
-  const startOf = (i: (typeof issues)[number], t: number) => ({ repo, work: 'ready' as const, at: refOf(i.number), number: i.number, title: i.title, tier: t, age: i.createdAt, ...(i.queued === undefined ? {} : { queued: i.queued }), ...(i.head ? { head: i.head } : {}) });
+  const startOf = (i: (typeof issues)[number], t: number) => ({ repo, work: 'ready' as const, at: ref(i.number), number: i.number, title: i.title, tier: t, age: i.createdAt, ...(i.queued === undefined ? {} : { queued: i.queued }), ...(i.head ? { head: i.head } : {}) });
   const waits = (i: (typeof issues)[number], t: number, why: string) => queue(poll, startOf(i, t), (hold) => hold(`not picked: ${why}`));
   const unread = (why: string) => { for (const i of issues.filter(free)) waits(i, tier(i), why); };
   // Each issue takes a slot. A start needs room for one worker: without it now, there is none later in this poll. Every build candidate
@@ -141,7 +142,9 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
   const areaRoom = areaScopes(poll, repo).map((s) => ({ area: s.area, ...scopeRoom([s], true) }));
   // Whether an issue has the watcher's retry comment (retryOnce), read again only once the issue changed, as a new comment changes it.
   // A failed read holds that issue alone as a retry for this poll, so it neither stops the other issues' starts nor loses an escalation.
+  // An outside tracker's issue gets none: its comments' authors are that tracker's accounts, never the watcher's login.
   const retried = (i: (typeof issues)[number]) => {
+    if (!inside) return false;
     const at = key(home, i.number);
     const known = poll.retried.get(at);
     if (known?.updatedAt === i.updatedAt) return known.retry;
@@ -149,7 +152,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
     try {
       retry = trackerOf(home).comments(home, i.number, false).some((p) => retryPost(p.author, p.body, poll.self ?? ''));
     } catch (e) {
-      log(`${refOf(i.number)}: comments not read, taken as a retry this poll: ${message(e)}`, 'warn');
+      log(`${ref(i.number)}: comments not read, taken as a retry this poll: ${message(e)}`, 'warn');
       return true;
     }
     poll.retried.set(at, { updatedAt: i.updatedAt, retry });
@@ -264,10 +267,10 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       }
       const comments = trackerOf(home).comments(home, n, false);
       // A retry continues the branch its retried worker pushed, also after the issue's title or labels changed, while it is there.
-      const pushed = retriedBranch(comments, poll.self ?? '', branchStem(inside ? null : home, n));
+      const pushed = inside ? retriedBranch(comments, poll.self ?? '', n) : undefined;
       const kept = pushed !== undefined && headOf({ repo, branch: pushed }) !== null ? pushed : undefined;
       // Verify trust/brief before provisioning any Colab GPU session so untrusted issues never start a VM.
-      const outside = inside ? undefined : { tracker: home, ref: refOf(n) };
+      const outside = inside ? undefined : { tracker: home, ref: ref(n) };
       const trustedBrief = workerBrief({ repo, number: n, ...(outside ? { outside } : {}), title: item.title, labels: item.labels.map((l) => l.name), base, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8'), kept, facts: '', reviewAfter });
       if (!trustedBrief) {
         if (appPending(item)) {
@@ -278,7 +281,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       }
       // The ready.before steps, last before the room is taken (a Colab session provisioned), so they run only for a start that would go
       // ahead; a held one runs them again at the next read.
-      const stepHeld = readyHold(cfg.flow.points.ready.before, { repo: home, issue: n, title: item.title, labels: item.labels.map((l) => l.name), risk: freshRisk, branch: trustedBrief.branch });
+      const stepHeld = readyHold(cfg.flow.points.ready.before, { repo, ...(inside ? {} : { tracker: home }), issue: n, title: item.title, labels: item.labels.map((l) => l.name), risk: freshRisk, branch: trustedBrief.branch });
       if (stepHeld) return hold(`not started: ${stepHeld}`);
       // The template flow.select picks for the issue's risk, labels and repository, else flow.defaultTemplate (pickTemplate). Where it is
       // not builtin/default, the issue starts a flow run (flow-runner.mts) instead of a build worker; its agent steps' workers start on
@@ -316,13 +319,13 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       const fresh = kept === undefined && headOf({ repo, branch: brief.branch }) === null;
       const job = startWorker(clone(), brief.text, { repo, branch: brief.branch, issue: n, ready, files: candidate.files, ...(issue.queued === undefined ? {} : { queued: true }), ...(inside ? {} : { tracker: home, ...(issue.key ? { key: true as const } : {}) }) }, fresh ? base : undefined, resolvedNow, poll);
       poll.running.add(live(job));
-      // shortcut: task records key an outside tracker's issue by its repository and number, as tasks.jsonl reads only repositories; a tracker field once a reader needs it apart.
-      record({ event: 'claimed', at: job.started, repo, issue: n, pr: null }, refOf(n));
+      // Task records hold the repository's own issues only: an outside tracker's issue records none.
+      if (inside) record({ event: 'claimed', at: job.started, repo, issue: n, pr: null }, ref(n));
       let claim = '';
       try { addLabel(home, n, names.session); if (inside) dropLabel(home, n, ready); } catch (e) { claim = `; claim not labelled, jobs.json holds it: ${message(e)}`; }
       started.push(n);
       board(blockersRead, started);
-      note(poll, refOf(n), `build worker ${job.job} started on ${brief.branch}${claim}`);
+      note(poll, ref(n), `build worker ${job.job} started on ${brief.branch}${claim}`);
     });
   }
 }
@@ -385,12 +388,12 @@ export function readPrFiles(repo: string, prs: Pick<Pr, 'number' | 'headRefOid'>
   const open = new Set(prs.map((pr) => key(repo, pr.number)));
   for (const k of poll.prFiles.keys()) if (k.startsWith(`${repo.toLowerCase()}#`) && !open.has(k)) poll.prFiles.delete(k);
 }
-// The watcher's (self) retry comment is the record of the branch the retried worker pushed: the branch it names, where that is one of
-// the issue's branches (stem, ready.mts branchStem), else undefined.
-function retriedBranch(comments: Post[], self: string, stem: string): string | undefined {
+// The watcher's (self) retry comment is the record of the branch issue n's retried worker pushed: the branch it names, where that
+// is one of issue n's branches (branchOf), else undefined.
+function retriedBranch(comments: Post[], self: string, n: number): string | undefined {
   const post = comments.findLast((c) => retryPost(c.author, c.body, self));
   const named = post?.body?.slice(RETRY.length).match(new RegExp(`${RETRY_BRANCH} \`([^\`]+)\``))?.[1];
-  return named !== undefined && new RegExp(`^(?:feat|fix)/${stem}-[a-z0-9-]+$`).test(named) ? named : undefined;
+  return named !== undefined && new RegExp(`^(?:feat|fix)/${n}-[a-z0-9-]+$`).test(named) ? named : undefined;
 }
 // The open issues that block issue n of repo, as owner/repo#number, read on every read: closing a blocker need not change the issue.
 // key: the tracker writes its issues as KEY-number.

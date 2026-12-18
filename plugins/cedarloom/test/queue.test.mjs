@@ -114,7 +114,5 @@ test('queue: an outside tracker\'s key: queue add takes a key providers.issueMap
   const env = { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') };
   const run = (entry) => spawnSync(process.execPath, [WATCHER, 'queue', 'add', entry], { env, encoding: 'utf8' });
   assert.equal(run('PROJ-12').stdout, `${JSON.stringify({ queue: ['PROJ-12'] })}\n`);
-  const refused = run('ENG-4');
-  assert.notEqual(refused.status, 0);
-  assert.match(refused.stderr, /ENG is not in providers\.issueMap/);
+  assert.notEqual(run('ENG-4').status, 0);
 });

@@ -495,8 +495,9 @@ export function startAll(poll: Poll) {
       held = `held: GitHub calls paused ${budget.why()}, it waits for the next poll`;
     } else try { s.run((why, notHeld) => { held = why; if (notHeld === null) kind = null; }); } catch (e) { failed = message(e); note(poll, s.at, failed, 'error'); }
     if (held && poll.seen.get(s.at) !== held) log(`${s.at}: ${held}${before ? `, behind ${before}` : ''}`, 'info', kind);
-    // An issue's first hold in this watcher run starts its queued phase (tasks.mts takes the first); its claim clears seen.
-    if (held && s.work === 'ready' && s.number !== undefined && !poll.seen.has(s.at)) record({ event: 'queued', at: new Date().toISOString(), repo: s.repo, issue: s.number, pr: null }, s.at);
+    // An issue's first hold in this watcher run starts its queued phase (tasks.mts takes the first); its claim clears seen. Task records
+    // hold the repository's own issues only, so an outside tracker's (at names that tracker) records none.
+    if (held && s.work === 'ready' && s.number !== undefined && s.at === `${s.repo}#${s.number}` && !poll.seen.has(s.at)) record({ event: 'queued', at: new Date().toISOString(), repo: s.repo, issue: s.number, pr: null }, s.at);
     if (held) poll.seen.set(s.at, held);
     else if (!failed && s.work === 'ready') poll.lastReady = sourceOf(s);
     before = s.at;

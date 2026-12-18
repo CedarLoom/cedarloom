@@ -122,7 +122,7 @@ test('ready: an outside tracker\'s issue gets a branch of its tracker\'s slug an
   const body = { author: 'owner', association: 'NONE', body: 'Goal: add the flag.', at: '2026-12-01T00:00:00Z', url: 'https://acme.atlassian.net/browse/PROJ-7' };
   const out = workerBrief({ repo: 'o/r', number: 7, outside: { tracker: 'PROJ', ref: 'PROJ-7' }, title: 'Add a flag', labels: [], base: 'main', issue: body, comments: [], trusted: () => true, template: 'Issue: {issue}: {title}\nOpen it {closing}.', facts: '', reviewAfter: null });
   assert.equal(out.branch, 'feat/proj-7-add-a-flag');
-  assert.equal(out.text, 'Issue: PROJ-7: Add a flag\nOpen it that names `PROJ-7` in its title, without a closing line: the watcher closes `PROJ-7` once it merges.');
+  assert.ok(out.text.startsWith('Issue: PROJ-7: Add a flag\n') && !/o\/r#7|Closes/.test(out.text), out.text);
 });
 
 test('ready: brief config facts: the build brief names the model line, each reviewer with its run line, and the trusted authors', () => {

@@ -837,8 +837,8 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
       for (const c of HOSTED) if (providers[c] !== undefined) { const why = refusal(c, providers[c]); if (why) found.push(`${prefix}providers.${why}`); }
       const map = providers['issueMap'];
       const tracker = (key: string, entry: unknown) => isObject(entry) && !unknownKeys(entry, `${prefix}providers.issueMap.${shown(key)}`, ['issues', 'repo'], ignored).length && refusal('issues', entry['issues']) === null && typeof entry['repo'] === 'string' && REPO_NAME.test(entry['repo']);
-      if (map !== undefined && !(isObject(map) && entries(map).every(([key, entry]) => TRACKER_KEY.test(key) && tracker(key, entry)) && once(entries(map).map(([, entry]) => (entry as TrackerEntry).repo)))) {
-        found.push(`${prefix}providers.issueMap: must map tracker keys (a team or project key, as ENG, or a tracker path, as owner/repo) to { "issues": <issue provider>, "repo": <owner/repo> }, each repository once; issues: one of ${names('issues').join(', ')}`);
+      if (map !== undefined && !(isObject(map) && entries(map).every(([key, entry]) => TRACKER_KEY.test(key) && tracker(key, entry)) && once(entries(map).map(([, entry]) => (entry as TrackerEntry).repo)) && !entries(map).some(([key]) => entries(map).some(([, entry]) => (entry as TrackerEntry).repo.toLowerCase() === key.toLowerCase())))) {
+        found.push(`${prefix}providers.issueMap: must map tracker keys (a team or project key, as ENG, or a tracker path, as owner/repo) to { "issues": <issue provider>, "repo": <owner/repo> }, each repository once and never as a key; issues: one of ${names('issues').join(', ')}`);
       }
     }
   }

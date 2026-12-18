@@ -1238,7 +1238,8 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName
       // The task's events first, so its jobs leave jobs.json only once they are written; a failed read or write keeps them for the next poll.
       const same = poll.jobs.filter((j) => ofRepo(j) && j.pr === job.pr);
       if (!same.some((j) => j.closed)) {
-        task(closeTask(repo, job.pr, same.find((j) => j.issue !== undefined)?.issue ?? null));
+        // An outside tracker's issue is no issue of the repository: its task is the pull request's alone.
+        task(closeTask(repo, job.pr, same.find((j) => j.issue !== undefined && j.tracker === undefined)?.issue ?? null));
         for (const j of same) j.closed = true;
       }
       // A worker linked above still holds its branch's slot; a stopped worker frees its slots for the starts later in this poll. A handled

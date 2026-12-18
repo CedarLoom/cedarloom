@@ -350,7 +350,8 @@ test('config: issueMap names each outside tracker\'s issue provider and reposito
   assert.deepEqual([empty.issueMap, empty.sources['providers.issueMap']], [{ ENG: eng }, 'user']);
   assert.throws(() => resolveConfig(setup({ project: { providers: { issueMap: { ENG: eng } } } })), /cedarloom\.json: providers:/);
   for (const issueMap of [['ENG'], { ENG: 'acme/widget' }, { ENG: { issues: 'linear', repo: 'widget' } }, { ENG: { issues: 'bitbucket', repo: 'acme/widget' } }, { ENG: { repo: 'acme/widget' } },
-    { ENG: { issues: 'linear', repo: 'acme/widget', team: 'x' } }, { ENG: eng, OPS: { issues: 'jira', repo: 'Acme/Widget' } }, { 'bad key': eng }, { ENG: 7 }]) {
+    { ENG: { issues: 'linear', repo: 'acme/widget', team: 'x' } }, { ENG: eng, OPS: { issues: 'jira', repo: 'Acme/Widget' } }, { 'bad key': eng }, { ENG: 7 },
+    { 'acme/widget': { issues: 'gitlab', repo: 'Acme/Widget' } }, { 'acme/a': { issues: 'gitlab', repo: 'acme/b' }, 'acme/b': { issues: 'gitlab', repo: 'acme/a' } }]) {
     assert.throws(() => resolveConfig(setup({ user: { providers: { issueMap } } })), /providers\.issueMap: must map tracker keys/, JSON.stringify(issueMap));
   }
 });

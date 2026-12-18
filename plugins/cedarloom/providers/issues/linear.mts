@@ -43,7 +43,8 @@ const CLOSED_TYPES = new Set(['completed', 'canceled']);
 const stateOf = (type: string) => (CLOSED_TYPES.has(type) ? 'CLOSED' : 'OPEN');
 const reasonOf = (state: { type: string; name: string }): string | null =>
   state.type === 'completed' ? 'COMPLETED' : state.type === 'canceled' ? (/duplicate/i.test(state.name) ? 'DUPLICATE' : 'NOT_PLANNED') : null;
-const userLogin = (user?: LinearUser): string | null => user?.displayName || user?.email || user?.name || null;
+// A user's email: unique to one account, where a display name is a nickname any member sets.
+const userLogin = (user?: LinearUser): string | null => user?.email || null;
 const associationOf = (user?: LinearUser): string => (user?.admin ? 'OWNER' : 'NONE');
 const issueKey = (repo: string, n: number) => `${repo}-${n}`;
 const isMissing = (errors?: { message?: string }[]) => (errors ?? []).some((e) => /entity not found/i.test(e.message ?? ''));

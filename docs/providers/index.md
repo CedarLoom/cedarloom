@@ -66,7 +66,7 @@ Each repository and issue provider declares the events a flow trigger can fire o
 
 The `linear` issue provider (`experimental`, guarded) talks to Linear's GraphQL API at `api.linear.app` (override with `LINEAR_HOST`). Set `LINEAR_API_KEY` to a personal API key or OAuth token, or configure `workers.tokens.linear` for sandboxed workers.
 
-Use the Linear team key (for example `ENG`) as the repository identifier; issues resolve as `<TEAM>-<n>`. Workflow state types `completed` and `canceled` map to `CLOSED` and all others to `OPEN`. Duplicates use `duplicate` relations, blockers use `blocks` relations, events come from issue history, and closing pull requests come from GitHub attachments. Linear has no native pull requests, so `commentPullRequest` throws. Map the team key in `providers.issueMap` to queue its issues; their text counts only by `trustedAuthors`.
+Use the Linear team key (for example `ENG`) as the repository identifier; issues resolve as `<TEAM>-<n>`. Workflow state types `completed` and `canceled` map to `CLOSED` and all others to `OPEN`. Duplicates use `duplicate` relations, blockers use `blocks` relations, events come from issue history, and closing pull requests come from GitHub attachments. Linear has no native pull requests, so `commentPullRequest` throws. Map the team key in `providers.issueMap` to queue its issues; their text counts only by `trustedAuthors`, which names a Linear account by its email.
 
 ```sh
 cedarloom config set --scope local providers.issues linear
@@ -76,7 +76,7 @@ cedarloom config set --scope local providers.issues linear
 
 The `jira` issue provider (`experimental`, guarded) talks to Jira Cloud (`/rest/api/3`, Atlassian Document Format converted both ways) when `JIRA_URL` names an `*.atlassian.net` host, and Jira Data Center (`/rest/api/2`, Markdown/text bodies) for any other base URL. Set `JIRA_URL` to your site URL and `JIRA_API_TOKEN` (or `workers.tokens.jira` in the sandbox); on Cloud also set `JIRA_EMAIL` for Basic authentication (Data Center sends a Bearer token).
 
-Use the Jira project key (for example `PROJ`) as the repository identifier; issues resolve as `<PROJ>-<n>`. Lists use JQL search, closing picks a Done-category transition with a resolution, `Blocks` and `Duplicate` issue links handle blockers and duplicates, events come from the issue changelog, and closing pull requests come from remote links whose title or branch names the issue key. Jira creates labels on the fly and has no native pull requests, so `createLabel` is a no-op and `commentPullRequest` throws. Map the project key in `providers.issueMap` to queue its issues; their text counts only by `trustedAuthors`.
+Use the Jira project key (for example `PROJ`) as the repository identifier; issues resolve as `<PROJ>-<n>`. Lists use JQL search, closing picks a Done-category transition with a resolution, `Blocks` and `Duplicate` issue links handle blockers and duplicates, events come from the issue changelog, and closing pull requests come from remote links whose title or branch names the issue key. Jira creates labels on the fly and has no native pull requests, so `createLabel` is a no-op and `commentPullRequest` throws. Map the project key in `providers.issueMap` to queue its issues; their text counts only by `trustedAuthors`, which names a Jira account by its username on Data Center, else its email or account ID.
 
 ```sh
 cedarloom config set --scope local providers.issues jira

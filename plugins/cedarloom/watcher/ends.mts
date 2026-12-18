@@ -116,12 +116,13 @@ export function settle(job: Job, why?: string, detail: Question | string | null 
   if (why !== undefined) toOwner(home, job.issue, job.stopped ? null : why, job.ready, job.queued === true, detail, self === undefined || job.queued ? undefined : { self, since: job.started });
 }
 // An outside tracker's issue once its worker's pull request (url) merged: no closing reference of the repository reaches it, so the
-// watcher closes it as completed with the link, after it loses cl:session. A failed call throws, so the next poll tries again.
+// watcher closes it as completed with the link, then drops cl:session, which holds its queue entry until then. A failed call throws, so
+// the next poll tries again.
 export function closeOutside(job: Job, url: string) {
   const { tracker, issue } = job;
   if (tracker === undefined || issue === undefined) return;
-  dropLabel(tracker, issue, labelsOf(tracker).session);
   if (trackerOf(tracker).view(tracker, issue).state === 'OPEN') trackerOf(tracker).close(tracker, issue, { reason: 'completed', comment: agentPost(`Its CedarLoom worker's pull request merged: ${url}`) });
+  dropLabel(tracker, issue, labelsOf(tracker).session);
 }
 // trusted plus the configured GitHub App's bot, when there is one.
 export const withBot = (trusted: string[], bot: string | null | undefined) => (bot ? [...trusted, bot] : trusted);
@@ -162,16 +163,16 @@ export const retryPost = (author: string | null | undefined, body: string | null
 // The issue of a build worker that failed outside its work (why) gets one retry in place of the owner, as ownerAsk ask allows: the
 // issue loses cl:session and gets its ready label again (a queued one stays queued), so the next worker continues the branch this one
 // pushed, or starts afresh where it pushed nothing. False, and nothing changed, when the issue is not unfinished or has the watcher's
-// (self) retry comment already: the second failure goes to the owner. The labels go first and the comment last, so a failed call retries whole next poll.
+// (self) retry comment already, or is an outside tracker's, whose comments the watcher cannot tell as its own: the failure goes to the
+// owner. The labels go first and the comment last, so a failed call retries whole next poll.
 export function retryOnce(job: Job, why: string, ask: Exclude<OwnerAsk, 'strict'>, self: string): boolean {
-  const home = homeOf(job);
-  if (job.ready === undefined || job.issue === undefined || !unfinished(home, job.issue)) return false;
-  const posts = trackerOf(home).comments(home, job.issue, false);
+  if (job.tracker !== undefined || job.ready === undefined || job.issue === undefined || !unfinished(job.repo, job.issue)) return false;
+  const posts = trackerOf(job.repo).comments(job.repo, job.issue, false);
   if (posts.some((p) => retryPost(p.author, p.body, self))) return false;
-  dropLabel(home, job.issue, labelsOf(home).session);
-  if (!job.queued) addLabel(home, job.issue, job.ready);
+  dropLabel(job.repo, job.issue, labelsOf(job.repo).session);
+  if (!job.queued) addLabel(job.repo, job.issue, job.ready);
   const n = job.issue;
-  defaulted({ repo: home, n, kind: 'retry', ask, reason: `its worker ${why} without a pull request` }, () => trackerOf(home).comment(home, n, agentPost(`${RETRY} its CedarLoom worker ${why} without a pull request. By \`ownerAsk\` ${ask}, CedarLoom takes the default in place of asking you: one more worker, ${headOf(job) ? `${RETRY_BRANCH} \`${job.branch}\` where this one pushed it` : 'from the default branch, as this one pushed nothing'}. If that one fails too, the issue ${ask === 'bypass' && !job.queued ? 'stays open with no worker on it' : 'waits for you'}. To stop the retry, add \`${labelsOf(job.repo).needsHuman}\`.`)));
+  defaulted({ repo: job.repo, n, kind: 'retry', ask, reason: `its worker ${why} without a pull request` }, () => trackerOf(job.repo).comment(job.repo, n, agentPost(`${RETRY} its CedarLoom worker ${why} without a pull request. By \`ownerAsk\` ${ask}, CedarLoom takes the default in place of asking you: one more worker, ${headOf(job) ? `${RETRY_BRANCH} \`${job.branch}\` where this one pushed it` : 'from the default branch, as this one pushed nothing'}. If that one fails too, the issue ${ask === 'bypass' && !job.queued ? 'stays open with no worker on it' : 'waits for you'}. To stop the retry, add \`${labelsOf(job.repo).needsHuman}\`.`)));
   return true;
 }
 // The pull request of a fix job, looked up by its branch, from now on stands for it (job.pr). Never takes the worker's result.pr,

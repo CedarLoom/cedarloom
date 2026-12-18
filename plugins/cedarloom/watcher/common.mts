@@ -178,11 +178,12 @@ export function mappedOf(name: string): TrackerEntry | undefined {
 // The label names of each repository (core/config.mts LABELS) the same way: the user and local config set them, as they set the providers.
 const labelNames = new Map<string, Labels>();
 export const remember = (repo: string, cfg: Pick<Config, 'providers' | 'labels'>) => { providerNames.set(repo.toLowerCase(), cfg.providers); labelNames.set(repo.toLowerCase(), cfg.labels); };
+// A repository the watcher read keeps its own providers and labels, also where providers.issueMap holds its name as a key.
 export function namesOf(repo: string): Record<Hosted, string> {
-  const mapped = mappedOf(repo);
-  if (mapped) return { ...namesOf(mapped.repo), issues: mapped.issues };
   const known = providerNames.get(repo.toLowerCase());
   if (known) return known;
+  const mapped = mappedOf(repo);
+  if (mapped) return { ...namesOf(mapped.repo), issues: mapped.issues };
   const cfg = loader(['--repo', repo]);
   remember(repo, cfg);
   return cfg.providers;
@@ -192,10 +193,10 @@ export const homeOf = (job: Pick<Job, 'repo' | 'tracker'>) => job.tracker ?? job
 // Whether a label's name is label, case aside.
 export const sameLabel = (name: string, label: string) => name.toLowerCase() === label.toLowerCase();
 export function labelsOf(repo: string): Labels {
-  const mapped = mappedOf(repo);
-  if (mapped) return labelsOf(mapped.repo);
   const known = labelNames.get(repo.toLowerCase());
   if (known) return known;
+  const mapped = mappedOf(repo);
+  if (mapped) return labelsOf(mapped.repo);
   const cfg = loader(['--repo', repo]);
   remember(repo, cfg);
   return cfg.labels;
