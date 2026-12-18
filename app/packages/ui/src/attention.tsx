@@ -135,12 +135,15 @@ export const Problems = ({
   picked?: Picked;
 }): ReactNode => (
   <ul className="problem-cards">
-    {items.map((item) => {
+    {items.map((item, index) => {
       const fix = attentionFix(item, attention.reads);
       const target = targetOf(item);
+      const key = attention.keyOf(item);
+      // Keyed by the entry, so an open Details stays with its card when a refresh reorders them or changes their text;
+      // two items of one entry, such as two give-ups of a task, keep apart by how often it came before.
+      const seen = items.slice(0, index).filter((before) => attention.keyOf(before) === key).length;
       return (
-        // Keyed by the entry, so an open Details stays with its card when a refresh reorders them or changes their text.
-        <li key={attention.keyOf(item)} className="problem-card" data-picks={picked !== undefined || undefined}>
+        <li key={`${key}#${String(seen)}`} className="problem-card" data-picks={picked !== undefined || undefined}>
           {picked === undefined ? null : <PickBox marks={attention} item={item} picked={picked} />}
           <CircleX className="problem-icon" size={18} role="img" aria-label={text('ui.attention.problem-icon')} />
           <Stack gap={4} miw={0}>
@@ -248,6 +251,12 @@ const idsOf = (item: Finding, reads: AttentionReads, now: number): string[] => {
   return entry === null ? [] : [entry.id];
 };
 
+// An item's state by the owner's marks; a choices row stands for no entry of its own, so it is new while it shows.
+const markedState = (item: Finding, reads: AttentionReads): EntryState => {
+  const entry = itemEntry(item, reads);
+  return entry === null ? 'new' : entryState(entry, reads.marks);
+};
+
 /** What waits for the owner, reading GitHub only where `lists` asks, as `useAttentionAnswers` does. */
 export const useAttention = (client: Api, lists: boolean): Attention => {
   const answers = useAttentionAnswers(client, lists);
@@ -256,31 +265,27 @@ export const useAttention = (client: Api, lists: boolean): Attention => {
   const items = attentionItems(reads, now);
   const keyOf = (item: Finding): string => itemEntry(item, reads)?.id ?? item.code;
   const { held, mark } = useHeld(client, keyOf, (item) => idsOf(item, reads, now));
-  const marked = (item: Finding): EntryState => {
-    const entry = itemEntry(item, reads);
-    return entry === null ? 'new' : entryState(entry, reads.marks);
+  // A held choices row counting a choice its mark did not send is new again.
+  const stateOf = (item: Finding): EntryState => {
+    const hold = held.get(keyOf(item));
+    return hold !== undefined && idsOf(item, reads, now).every((id) => hold.ids.includes(id))
+      ? hold.state
+      : markedState(item, reads);
   };
-  const stateOf = (item: Finding): EntryState => held.get(keyOf(item))?.state ?? marked(item);
   // A held item a refresh dropped, such as a choices row once its choices are seen, keeps its slot at the end.
   const dropped = [...held.values()].filter(({ item }) => !items.some((one) => keyOf(one) === keyOf(item)));
-  const shown = (keep: (state: EntryState) => boolean): Finding[] =>
-    [...items, ...dropped.map(({ item }) => item)].filter((item) => keep(stateOf(item)) || held.has(keyOf(item)));
+  const shown = (keep: (state: EntryState) => boolean): AttentionLayout =>
+    attentionLayout(
+      [...items, ...dropped.map(({ item }) => item)].filter((item) => keep(stateOf(item)) || held.has(keyOf(item))),
+      reads,
+    );
   const asked: Asked<unknown>[] = Object.values(answers);
   return {
     answers,
     reads,
-    layout: attentionLayout(
-      shown((state) => state === 'new'),
-      reads,
-    ),
-    listed: attentionLayout(
-      shown((state) => state !== 'resolved'),
-      reads,
-    ),
-    resolved: attentionLayout(
-      shown((state) => state === 'resolved'),
-      reads,
-    ),
+    layout: shown((state) => state === 'new'),
+    listed: shown((state) => state !== 'resolved'),
+    resolved: shown((state) => state === 'resolved'),
     stateOf,
     keyOf,
     nameOf: (item) => text(item.code, item.params),
@@ -293,7 +298,7 @@ export const useAttention = (client: Api, lists: boolean): Attention => {
       ? null
       : attentionVerdict(
           reads,
-          items.filter((item) => marked(item) === 'new'),
+          items.filter((item) => markedState(item, reads) === 'new'),
           anyFailed(answers),
         ),
   };

@@ -10,7 +10,7 @@ import {
   PickBox,
   type Picked,
   useEntryMarks,
-  useMarksAnswer,
+  WithMarks,
 } from './attention-marks.tsx';
 import { StatusBadge } from './badge.tsx';
 import { Choice } from './choice.tsx';
@@ -78,7 +78,7 @@ const MarkedChoices = ({
 }: {
   client: Api;
   choices: readonly ChoiceMade[];
-  marks: AttentionMarks['marks'];
+  marks: AttentionMarks['marks'] | null;
 }): ReactNode => (
   <Rows
     choices={choices}
@@ -140,21 +140,20 @@ export const ChoicesView = ({ client }: { client: Api }): ReactNode => {
       search: (prev: ScopeSearch & ChoicesSearch) => ({ ...prev, ...next }),
       replace: true,
     });
-  const marks = useMarksAnswer(client);
   return (
     <Stack gap="xl">
       <Filters since={since} risk={risk} level={level} choose={choose} />
       <Shown {...useChoices(client, since)}>
         {({ choices }) => (
-          <Shown {...marks}>
-            {({ marks: marked }) => (
+          <WithMarks client={client}>
+            {(marked) => (
               <Scoped refs={choices.map(({ task }) => task)}>
                 {(keep) => (
                   <MarkedChoices client={client} choices={keptChoices(choices, { risk, level }, keep)} marks={marked} />
                 )}
               </Scoped>
             )}
-          </Shown>
+          </WithMarks>
         )}
       </Shown>
     </Stack>

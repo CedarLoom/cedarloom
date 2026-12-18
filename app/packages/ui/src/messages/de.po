@@ -1561,7 +1561,7 @@ msgstr "Kennzahlen"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.section"
-msgstr "{section, select, tokens {Tokens für Tuning und Bewertung} rates {Bestehensquote je Tag nach Bewerter} failed {Nicht bestandene Läufe} causes {Gereihte Ursachen} mishaps {Ursachen nach Seen-Zeilen} proposals {Offene Vorschläge} other {{section}}}"
+msgstr "{section, select, tokens {Tokens für Tuning und Bewertung} rates {Bestehensquote je Tag nach Bewerter} failed {Nicht bestandene Läufe} causes {Gereihte Ursachen} mishaps {Ursachen nach Seen-Zeilen} proposals {Vorschläge} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.chart"

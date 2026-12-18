@@ -1,4 +1,4 @@
-import type { AttentionReads, Finding } from '@cedarloom/core';
+import { type AttentionReads, type Finding, restartedAt } from '@cedarloom/core';
 import { type AttentionLayout, GROUP_ORDER, type WarningGroup, type WarningRow } from './attention-groups.ts';
 import { ownerOf } from './github-page.ts';
 
@@ -69,11 +69,6 @@ const taskEndTime = (taskRef: unknown, tasks: AttentionReads['tasks']): string |
     return (number === null ? repo : `${repo}#${String(number)}`) === taskRef;
   })?.end ?? null;
 
-const restartTime = (runs: AttentionReads['runs']): string | null =>
-  runs?.runs.findLast(
-    (_run, index, list) => index > 0 && !(list[index - 1]?.end !== null && list[index - 1]?.planned === true),
-  )?.start ?? null;
-
 const jobStartTime = (jobId: unknown, overview: AttentionReads['overview']): string | null =>
   overview?.inProgress.find(({ job }) => job === jobId)?.started ?? null;
 
@@ -84,7 +79,7 @@ const timeOf = ({ code, params }: Finding, reads: AttentionReads): string | null
     return jobStartTime(params['job'], reads.overview);
   }
   if (code === 'attention.poll-stale') return reads.overview?.health.polled ?? null;
-  if (code === 'attention.watcher-restarted') return restartTime(reads.runs);
+  if (code === 'attention.watcher-restarted') return reads.runs === null ? null : restartedAt(reads.runs);
   return null;
 };
 

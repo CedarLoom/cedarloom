@@ -10,11 +10,11 @@ import {
   PickBox,
   type Picked,
   useEntryMarks,
-  useMarksAnswer,
+  WithMarks,
 } from './attention-marks.tsx';
 import { type MishapRow, mishapRanking, withNamesOf } from './kaizen-measures.ts';
 import { Listing } from './listing.tsx';
-import { dataOf, Load, Shown } from './load.tsx';
+import { dataOf, Load } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Scoped } from './repo-scope.tsx';
@@ -74,7 +74,7 @@ const MishapList = ({
   client: Api;
   causes: Causes;
   rows: readonly MishapRow[];
-  marked: AttentionMarks['marks'];
+  marked: AttentionMarks['marks'] | null;
   empty: string;
 }): ReactNode => {
   const places = new Map(causes.map(({ slug, places: seen }) => [slug, seen]));
@@ -112,7 +112,7 @@ const Ranked = ({
 }: {
   client: Api;
   causes: Causes;
-  marked: AttentionMarks['marks'];
+  marked: AttentionMarks['marks'] | null;
   keep: (repo: string) => boolean;
   filtered: boolean;
   today: string;
@@ -148,14 +148,13 @@ const Ranked = ({
 export const Mishaps = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
   const today = new Date(useNow()).toISOString().slice(0, 10);
   const names = dataOf(watched.answered)?.repos.map(({ repo }) => repo) ?? [];
-  const marks = useMarksAnswer(client);
   return (
     <Load queryKey={['mishaps']} request={() => client.GET('/api/mishaps')}>
       {(log) => {
         const causes = withNamesOf(log.causes, names);
         return (
-          <Shown {...marks}>
-            {({ marks: marked }) => (
+          <WithMarks client={client}>
+            {(marked) => (
               <Scoped refs={causes.flatMap(({ places }) => places.map(({ repo }) => repo))}>
                 {(keep, filtered) => (
                   <Ranked
@@ -169,7 +168,7 @@ export const Mishaps = ({ client, watched }: { client: Api; watched: WatchedRepo
                 )}
               </Scoped>
             )}
-          </Shown>
+          </WithMarks>
         );
       }}
     </Load>

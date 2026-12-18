@@ -293,6 +293,13 @@ describe('attention entries', () => {
     expect(entryState(entry, [mark('task-gave-up:acme/app#13', 'resolved', 30)])).toBe('resolved');
     const again = entryOf(item, { overview: null, tasks: [task, { ...task, end: ago(10) }], runs: null });
     expect(entryState(again, [mark('task-gave-up:acme/app#13', 'resolved', 30)])).toBe('new');
+    // A retry that merged gives up nothing, so the mark holds.
+    const merged = entryOf(item, {
+      overview: null,
+      tasks: [task, { ...task, outcome: 'merged', end: ago(10) }],
+      runs: null,
+    });
+    expect(entryState(merged, [mark('task-gave-up:acme/app#13', 'resolved', 30)])).toBe('resolved');
     expect(entryState(entry, [mark('task-gave-up:acme/app#9', 'resolved', 30)])).toBe('new');
   });
 
@@ -308,7 +315,9 @@ describe('attention entries', () => {
       itemEntry({ ...step, params: { step: 'merge acme/app#12' } }, { overview: null, tasks: null, runs: null })?.id,
     ).toBe('owner-step:merge%20acme/app#12');
   });
+});
 
+describe('the choices rows', () => {
   it('counts only the new choices made for the owner in the choices rows', () => {
     const choice = (ref: string, risk: 'routine' | 'critical') =>
       ({

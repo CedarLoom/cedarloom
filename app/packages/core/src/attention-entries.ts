@@ -1,6 +1,10 @@
-import type { AttentionMarks, MishapLog, ProposalList, TaskRecords } from './cedarloom.ts';
+import type { AttentionMarks, MishapLog, ProposalList, TaskRecords, WatcherRuns } from './cedarloom.ts';
 import type { ChoiceMade } from './choices.ts';
 import type { Finding } from './finding.ts';
+import { restartedAt } from './watcher-runs.ts';
+
+/** The outcomes of a task that gave up. */
+export const GAVE_UP: ReadonlySet<string | null> = new Set(['failed', 'refused', 'timed out', 'stalled']);
 
 /** Where an entry that asks for the owner stands (docs/decisions/0020-attention-states.md). */
 export type EntryState = 'new' | 'seen' | 'resolved';
@@ -50,16 +54,18 @@ export const proposalEntry = ({ id, updatedAt }: ProposalList['proposals'][numbe
 export interface EntryReads {
   overview: { health: { ended: string | null; polled: string | null } } | null;
   tasks: TaskRecords | null;
-  runs: { runs: readonly { start: string }[] } | null;
+  runs: WatcherRuns | null;
 }
 
 const text = (value: Finding['params'][string] | undefined): string => (typeof value === 'string' ? value : '');
 
-// The latest end of the tasks Home names `ref`.
+// When a task Home names `ref` last gave up; a run that succeeded since leaves it as it was.
 const taskEnd = (ref: string, tasks: TaskRecords | null): string | null =>
   (tasks ?? []).reduce<string | null>(
     (latest, task) =>
-      taskRef(task) === ref && task.end !== null && (latest === null || task.end > latest) ? task.end : latest,
+      taskRef(task) === ref && GAVE_UP.has(task.outcome) && task.end !== null && (latest === null || task.end > latest)
+        ? task.end
+        : latest,
     null,
   );
 
@@ -73,7 +79,7 @@ const byParam =
 const ENTRIES: Partial<Record<Finding['code'], EntryOf>> = {
   'attention.watcher-stopped': (_params, { overview }) => [null, overview?.health.ended ?? null],
   'attention.poll-stale': (_params, { overview }) => [null, overview?.health.polled ?? null],
-  'attention.watcher-restarted': (_params, { runs }) => [null, runs?.runs.at(-1)?.start ?? null],
+  'attention.watcher-restarted': (_params, { runs }) => [null, runs === null ? null : restartedAt(runs)],
   'attention.task-gave-up': (params, { tasks }) => [text(params['task']), taskEnd(text(params['task']), tasks)],
   'attention.check-failed': byParam('check'),
   'attention.check-warned': byParam('check'),

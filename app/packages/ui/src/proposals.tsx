@@ -3,11 +3,11 @@ import { Anchor, Button, Code, Group, Modal, Paper, Radio, Stack, Text, Title } 
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
-import { MarkButtons, MarkedList, type Marks, useHeld, useMarksAnswer } from './attention-marks.tsx';
+import { MarkButtons, MarkedList, type Marks, useHeld, WithMarks } from './attention-marks.tsx';
 import { StatusBadge } from './badge.tsx';
 import { pageOf } from './github-page.ts';
 import { Empty } from './listing.tsx';
-import { Failed, Load, refusalText, Shown } from './load.tsx';
+import { Failed, Load, refusalText } from './load.tsx';
 import { text } from './message.ts';
 import { Section } from './section.tsx';
 import type { components } from './openapi.d.ts';
@@ -219,10 +219,15 @@ const Confirm = ({
 
 /**
  * Marks for proposals: filed is resolved as Approved and dismissed as Dismissed by `proposals.jsonl`, and Restore opens
- * a dismissed one again; an open one takes Mark seen and its Restore from the attention marks. `kept` holds the ones
- * acted on in this view in their slots.
+ * a dismissed one again unless a later proposal of it replaced it; an open one takes Mark seen and its Restore from the
+ * attention marks. `kept` holds the ones acted on in this view in their slots.
  */
-const useProposalMarks = (client: Api, marked: AttentionMarks['marks'], kept: ReadonlySet<string>): Marks<Proposal> => {
+const useProposalMarks = (
+  client: Api,
+  proposals: readonly Proposal[],
+  marked: AttentionMarks['marks'] | null,
+  kept: ReadonlySet<string>,
+): Marks<Proposal> => {
   const keyOf = (proposal: Proposal): string => proposalEntry(proposal).id;
   const { held, mark } = useHeld(client, keyOf, (proposal) => [keyOf(proposal)]);
   const queries = useQueryClient();
@@ -244,10 +249,10 @@ const useProposalMarks = (client: Api, marked: AttentionMarks['marks'], kept: Re
     approves: ({ status }) => status === 'filed',
     holds: (proposal) => held.has(keyOf(proposal)) || kept.has(proposal.id),
     resolves: false,
-    restores: ({ status }) => status !== 'filed',
-    mark: async (proposals: readonly Proposal[], action: MarkAction) => {
-      const dismissed = proposals.filter(({ status }) => status === 'dismissed');
-      const open = proposals.filter(({ status }) => status === 'open');
+    restores: ({ id, status }) => status !== 'filed' && !proposals.some(({ recurrenceOf }) => recurrenceOf === id),
+    mark: async (picked: readonly Proposal[], action: MarkAction) => {
+      const dismissed = picked.filter(({ status }) => status === 'dismissed');
+      const open = picked.filter(({ status }) => status === 'open');
       return action === 'restore' && dismissed.length > 0 ? restore(dismissed) : mark(open, action);
     },
   };
@@ -263,11 +268,11 @@ const Proposals = ({
 }: {
   client: Api;
   proposals: readonly Proposal[];
-  marked: AttentionMarks['marks'];
+  marked: AttentionMarks['marks'] | null;
   kept: ReadonlySet<string>;
   act: (proposal: Proposal, act: Act) => void;
 }): ReactNode => {
-  const marks = useProposalMarks(client, marked, kept);
+  const marks = useProposalMarks(client, proposals, marked, kept);
   return (
     <MarkedList marks={marks} items={proposals} approves={false}>
       {(shown) => (
@@ -290,14 +295,13 @@ const Proposals = ({
 export const ProposalsView = ({ client }: { client: Api }): ReactNode => {
   const [acting, setActing] = useState<{ proposal: Proposal; act: Act } | null>(null);
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
-  const marks = useMarksAnswer(client);
   return (
     <>
       <Load queryKey={['proposals']} request={() => client.GET('/api/proposals')}>
         {({ proposals }) => (
           <Section title={text('ui.kaizen.section', { section: 'proposals' })}>
-            <Shown {...marks}>
-              {({ marks: marked }) => (
+            <WithMarks client={client}>
+              {(marked) => (
                 <Proposals
                   client={client}
                   proposals={proposals}
@@ -309,7 +313,7 @@ export const ProposalsView = ({ client }: { client: Api }): ReactNode => {
                   }}
                 />
               )}
-            </Shown>
+            </WithMarks>
           </Section>
         )}
       </Load>

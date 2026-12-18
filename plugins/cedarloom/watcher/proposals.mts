@@ -505,14 +505,18 @@ export function dismissProposal({
   }, LOCK_WAIT_MS);
 }
 
-// Restores a dismissed proposal to open by recording proposal.undismissed; a filed or open one stays as it is.
+// Restores a dismissed proposal to open by recording proposal.undismissed; a filed or open one stays as it is, and so does
+// one a recurrence replaced, as the event applies to its fingerprint's current proposal.
 export function restoreProposal({ id, now = new Date(), file = proposalsFile() }: { id: string; now?: Date; file?: string }) {
   if (!PROPOSAL_ID.test(id)) throw new ProposalBadInput(`not a proposal id: ${id}`);
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   return withLock(`${file}.lock`, () => {
-    const p = foldProposals(readProposalEvents(file)).find((item) => item.id === id);
+    const proposals = foldProposals(readProposalEvents(file));
+    const p = proposals.find((item) => item.id === id);
     if (!p) throw new ProposalRefused(`proposal ${id} not found`);
     if (p.status !== 'dismissed') throw new ProposalRefused(`proposal ${id} is ${p.status}, not dismissed`);
+    const next = proposals.find((item) => item.recurrenceOf === id);
+    if (next) throw new ProposalRefused(`proposal ${id} was replaced by ${next.id}`);
     const at = now.toISOString();
     appendEvents(file, [{ event: 'proposal.undismissed', id: p.id, fingerprint: p.fingerprint, at }]);
     return { id: p.id, fingerprint: p.fingerprint, status: 'open' as const, at };

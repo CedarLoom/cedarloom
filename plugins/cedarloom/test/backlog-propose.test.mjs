@@ -139,6 +139,11 @@ test('restoring a dismissed proposal opens it again, and an open one is refused'
   assert.equal(open.id, id);
   assert.equal(open.updatedAt, '2026-12-16T09:10:00.000Z');
   assert.throws(() => restoreProposal({ id, file }), /is open, not dismissed/);
+
+  // Dismissed as fixed, it is replaced by its recurrence, which restore leaves to the recurrence.
+  dismissProposal({ id, type: 'fixed', now: new Date('2026-12-16T09:15:00Z'), file });
+  const next = recordProposals({ origin: 'backlog', repo: 'acme/app', items: proposals, now: new Date('2026-12-16T09:20:00Z'), file }).added[0].id;
+  assert.throws(() => restoreProposal({ id, file }), new RegExp(`was replaced by ${next}`));
 });
 
 test('filing an open proposal creates a tracker issue via IssueProvider, appends removal notice, records proposal.filed and prevents duplicate filing', () => {

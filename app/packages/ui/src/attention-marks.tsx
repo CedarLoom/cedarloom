@@ -10,7 +10,7 @@ import { Button, Checkbox, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
-import { Failed, refusalText, type Renewed, useAnswer } from './load.tsx';
+import { dataOf, Failed, failureOf, Pending, refusalText, type Renewed, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 
 // Marks change from the app, the CLI and the Orca panel alike; a minute keeps a view current.
@@ -41,6 +41,9 @@ export interface Marks<T> {
 
 const STATE_AFTER: Record<MarkAction, EntryState> = { seen: 'seen', resolve: 'resolved', restore: 'new' };
 
+// The most ids one `cedarloom attention` call takes.
+const MAX_IDS = 500;
+
 /** An item marked in this view: its state since, and the entry ids the mark sent, which a refresh may no longer give. */
 export interface Held<T> {
   item: T;
@@ -56,13 +59,29 @@ export const useHeld = <T,>(
 ): { held: ReadonlyMap<string, Held<T>>; mark: Marks<T>['mark'] } => {
   const queries = useQueryClient();
   const [held, setHeld] = useState<ReadonlyMap<string, Held<T>>>(new Map());
+  // Restore sends what the item's mark sent; another mark adds what it counts since, as a choices row's new choices.
+  const idsFor = (item: T, action: MarkAction): readonly string[] => {
+    const sent = held.get(keyOf(item))?.ids ?? [];
+    return action === 'restore' && sent.length > 0 ? sent : [...new Set([...sent, ...idsOf(item)])];
+  };
   const mark = async (picked: readonly T[], action: MarkAction): Promise<string | null> => {
-    const sent = picked.map((item) => ({ item, ids: held.get(keyOf(item))?.ids ?? idsOf(item) }));
-    const answer = await client.POST('/api/attention', { body: { action, ids: sent.flatMap(({ ids }) => ids) } });
-    if (!answer.response.ok) return refusalText(answer.error);
-    const state = STATE_AFTER[action];
-    setHeld(new Map([...held, ...sent.map(({ item, ids }) => [keyOf(item), { item, state, ids }] as const)]));
+    const sent = picked.map((item) => ({ item, ids: idsFor(item, action) }));
+    const ids = sent.flatMap((one) => one.ids);
+    const parts = Array.from({ length: Math.ceil(ids.length / MAX_IDS) }, (_, n) =>
+      ids.slice(n * MAX_IDS, (n + 1) * MAX_IDS),
+    );
+    const answers = await Promise.all(
+      parts.map((part) => client.POST('/api/attention', { body: { action, ids: part } })),
+    );
     await queries.invalidateQueries({ queryKey: ['attention'] });
+    const refused = answers.find(({ response }) => !response.ok);
+    if (refused !== undefined) return refusalText(refused.error);
+    const state = STATE_AFTER[action];
+    // From the latest holds, so two marks in flight both keep theirs.
+    setHeld(
+      (before) =>
+        new Map([...before, ...sent.map(({ item, ids: kept }) => [keyOf(item), { item, state, ids: kept }] as const)]),
+    );
     return null;
   };
   return { held, mark };
@@ -71,7 +90,7 @@ export const useHeld = <T,>(
 /** Marks for items that each stand for one entry, as the Kaizen tabs list them, over the owner's `marks`. */
 export const useEntryMarks = <T,>(
   client: Api,
-  marks: AttentionMarks['marks'],
+  marks: AttentionMarks['marks'] | null,
   of: { entryOf: (item: T) => Entry; nameOf: (item: T) => string; approves: boolean },
 ): Marks<T> => {
   const keyOf = (item: T): string => of.entryOf(item).id;
@@ -186,6 +205,10 @@ export const MarkButtons = <T,>({ marks, item, lists }: { marks: Marks<T>; item:
   );
 };
 
+// The picked items; in a view of resolved items, one restored on its own since it was picked is left out.
+const pickedOf = <T,>(marks: Marks<T>, items: readonly T[], picked: Picked, resolved: boolean): T[] =>
+  items.filter((item) => picked.keys.has(marks.keyOf(item)) && (!resolved || marks.stateOf(item) !== 'new'));
+
 /**
  * The bulk marks over the `items` a view shows, on a line that stays while nothing applies: Mark all seen and Dismiss
  * or Approve selected, or in a view of resolved items Restore selected; then the line's `children`.
@@ -206,7 +229,7 @@ export const BulkMarks = <T,>({
   children?: ReactNode;
 }): ReactNode => {
   const { sending, failed, send } = useSend(marks);
-  const chosen = items.filter((item) => picked.keys.has(marks.keyOf(item)));
+  const chosen = pickedOf(marks, items, picked, resolved);
   const button = (action: MarkAction, label: string, marked: readonly T[]): ReactNode => (
     <Button
       size="compact-sm"
@@ -270,6 +293,28 @@ export const MarkedList = <T,>({
         />
       </BulkMarks>
       {children(shown, picked)}
+    </Stack>
+  );
+};
+
+/**
+ * The owner's marks for a Kaizen list: the loader until they answer, then the list over them, or over none, each entry
+ * new, under why they could not be read.
+ */
+export const WithMarks = ({
+  client,
+  children,
+}: {
+  client: Api;
+  children: (marks: AttentionMarks['marks'] | null) => ReactNode;
+}): ReactNode => {
+  const { answered, again } = useMarksAnswer(client);
+  if (answered === null) return <Pending reads={undefined} />;
+  const failed = failureOf(answered);
+  return (
+    <Stack gap="sm">
+      {failed !== null && <Failed message={failed} focus={false} again={again} />}
+      {children(dataOf(answered)?.marks ?? null)}
     </Stack>
   );
 };

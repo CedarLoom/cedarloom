@@ -202,7 +202,7 @@ export { isReservedName } from './reserved-name.ts';
 export { type AccountUsage, type UsageMeter, usageMeter, usageMeters, usagePast } from './usage.ts';
 export { type ResourceReading, mergeResourceHistory } from './resources-history.ts';
 export { flowWaits } from './flow-waits.ts';
-export { type Uptime, uptimeOf } from './watcher-runs.ts';
+export { restartedAt, type Uptime, uptimeOf } from './watcher-runs.ts';
 export { shellLine } from './shell-line.ts';
 export { failureReason } from './task-reason.ts';
 export {

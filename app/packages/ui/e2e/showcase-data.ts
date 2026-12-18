@@ -632,7 +632,7 @@ const flow = {
   repos: [...new Set(rows.map(({ repo }) => repo))],
 };
 
-// The open local proposals: one from kaizen, one from a backlog run, one that drops scope.
+// The local proposals, each open: one from kaizen, one from a backlog run, one that drops scope.
 const proposal = (id: string, repo: string, origin: string, hoursAgo: number) => ({
   id,
   origin,

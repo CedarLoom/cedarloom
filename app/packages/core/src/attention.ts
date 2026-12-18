@@ -7,7 +7,7 @@ import type {
   WatcherOverview,
   WatcherRuns,
 } from './cedarloom.ts';
-import { choiceEntry, entryState, type Marks, taskRef } from './attention-entries.ts';
+import { choiceEntry, entryState, GAVE_UP, type Marks, taskRef } from './attention-entries.ts';
 import type { ChoiceMade } from './choices.ts';
 import type { Code, Finding, Params } from './finding.ts';
 import { failureReason } from './task-reason.ts';
@@ -38,7 +38,6 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 // The task outcomes after which the watcher starts no further job; capped, limit and stopped ones go on or were the owner's.
-const GAVE_UP = new Set(['failed', 'refused', 'timed out', 'stalled']);
 
 const red = (code: Code, params: Params = {}): Finding => ({ code, severity: 'error', params });
 const amber = (code: Code, params: Params = {}): Finding => ({ code, severity: 'warning', params });
@@ -60,8 +59,7 @@ const watcherItems = (
 const gaveUp = (tasks: TaskRecords, { failedTaskHours }: AttentionThresholds, now: number): Finding[] =>
   tasks
     .filter(
-      ({ outcome, end }) =>
-        outcome !== null && GAVE_UP.has(outcome) && end !== null && now - Date.parse(end) <= failedTaskHours * HOUR,
+      ({ outcome, end }) => GAVE_UP.has(outcome) && end !== null && now - Date.parse(end) <= failedTaskHours * HOUR,
     )
     .map((task) =>
       red('attention.task-gave-up', { task: taskRef(task), outcome: task.outcome, reason: failureReason(task) }),
