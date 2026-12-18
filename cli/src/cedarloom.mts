@@ -657,6 +657,9 @@ async function latestReleaseVersion(): Promise<string | null> {
 // anywhere. Its workers keep running: each runs outside the watcher, and the new watcher picks them up from jobs.json. Where the
 // plugin agent replaces the folder in place, the watcher ends before the install.
 async function update() {
+  // Set on the update a command hands on after installing itself: that one installs no command.
+  const handedOn = process.env[HANDED_ON] === '1';
+  delete process.env[HANDED_ON];
   const npm = onPath('npm');
   if (!npm) throw new Error(`npm not found on PATH: cannot read ${PACKAGE} version`);
   const version = npmPublishedVersion(npm);
@@ -683,6 +686,15 @@ async function update() {
     const bin = onPath(PLUGIN_AGENTS[host].program);
     if (!bin) throw new Error(`${PLUGIN_AGENTS[host].program} not found on PATH: cannot update ${PLUGIN_AGENTS[host].name}`);
     bins.set(host, bin);
+  }
+  // The command moves first and runs the rest: the plugin steps are then the new release's, which knows what its plugin needs,
+  // such as the skills release to move a marketplace to, and not the steps of the release before.
+  const global = npmGlobalFolder(npm);
+  const command = handedOn ? VERSION : updateCommand(npm, version, global);
+  if (command !== VERSION) {
+    const next = run(process.execPath, [realpathSync(process.argv[1] ?? ''), 'update'], { stdio: 'inherit', env: { ...process.env, [HANDED_ON]: '1' } });
+    process.exitCode = next.status ?? 1;
+    return;
   }
   const watched = installOf(active) !== undefined;
   const running = watched && watcher('status')['running'] === true;
@@ -794,8 +806,7 @@ async function update() {
       if (out.status !== 0) throw new Error(`${PLUGIN_AGENTS[host].program} plugin install ${url} failed`);
     }
   }
-  const global = npmGlobalFolder(npm);
-  updateApp(npm, global, updateCommand(npm, version, global));
+  updateApp(npm, global, command);
   const copilotBin = onPath('copilot');
   if (copilotBin) {
     const activePin = readSkillsPin(installOf(active)?.folder);
@@ -836,6 +847,7 @@ function ended(message: string) {
   return false;
 }
 const NPM_LIMITS = { timeout: 300_000, killSignal: 'SIGKILL' } as const;
+const HANDED_ON = 'CEDARLOOM_UPDATE_HANDED_ON';
 // The CedarLoom app's npm package, which update keeps current where it is installed globally.
 const APP = '@cedarloom/app';
 
