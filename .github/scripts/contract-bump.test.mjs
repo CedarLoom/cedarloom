@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bumpErrors } from './contract-bump.mjs';
+import { bumpErrors, effectiveBefore } from './contract-bump.mjs';
 
 const v = (major, minor) => ({ major, minor });
 const schemas = (entries) => new Map(Object.entries(entries));
@@ -56,4 +56,22 @@ test('contract bump: the version stays without a schema change, and anything goe
   assert.deepEqual(bumpErrors(before, { version: v(1, 2), schemas: before.schemas }), []);
   assert.deepEqual(bumpErrors(before, { version: v(1, 3), schemas: before.schemas }), ['cli/contract/contract.json moves from 1.2 to 1.3 with no schema changed: keep 1.2']);
   assert.deepEqual(bumpErrors({ version: null, schemas: new Map() }, { version: v(1, 0), schemas: before.schemas }), []);
+});
+
+test('contract bump: an unbumped base steps back to its parent for the catch-up bump only', () => {
+  const added = schemas({ 'todo.schema.json': todo, 'list.schema.json': list, 'tasks.schema.json': list });
+  const missed = { version: v(1, 2), schemas: added };
+  const caughtUp = { version: v(1, 3), schemas: added };
+  assert.equal(effectiveBefore(missed, before), before);
+  assert.deepEqual(bumpErrors(effectiveBefore(missed, before), caughtUp), []);
+  assert.deepEqual(bumpErrors(effectiveBefore(missed, before), missed), ['cli/contract: tasks.schema.json changed: raise contract.json one step from 1.2, to 1.3 for a new document or field, to 2.0 for a break (now 1.2)']);
+  // Once caught up, the next base has no schema change from missed and stays the baseline.
+  assert.equal(effectiveBefore(caughtUp, missed), caughtUp);
+  assert.equal(effectiveBefore(caughtUp, before), caughtUp);
+  assert.equal(effectiveBefore(missed, null), missed);
+  assert.equal(effectiveBefore(missed, { version: null, schemas: new Map() }), missed);
+  // A base that broke a schema with only a minor bump still demands the major.
+  const broken = { version: v(1, 3), schemas: schemas({ 'todo.schema.json': '{"type":"object","properties":{},"required":[]}', 'list.schema.json': list }) };
+  assert.equal(effectiveBefore(broken, before), before);
+  assert.deepEqual(bumpErrors(effectiveBefore(broken, before), { version: v(2, 0), schemas: broken.schemas }), []);
 });
