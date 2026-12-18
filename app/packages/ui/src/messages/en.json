@@ -979,7 +979,6 @@
         "label",
         "select",
         {
-          "update": ["Update CedarLoom"],
           "start": ["Start watcher"],
           "poll": ["Poll now"],
           "apply": ["Apply fix"],

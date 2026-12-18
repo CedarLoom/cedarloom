@@ -1159,7 +1159,6 @@ export const cliCompatibility = async (exec: Exec, app: string): Promise<CliComp
 export const cliUpdate = (exec: Exec): Promise<Opened<string>> => printed(exec, 'cedarloom', ['update']);
 
 const cliFixArgs = (fix: CliFix): readonly string[] => {
-  if (fix.kind === 'update') return ['update'];
   if (fix.kind === 'watcher-start') return ['start'];
   if (fix.kind === 'watcher-stop') return ['stop'];
   if (fix.kind === 'watcher-poll') return ['poll'];

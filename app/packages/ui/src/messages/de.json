@@ -1019,7 +1019,6 @@
         "label",
         "select",
         {
-          "update": ["CedarLoom aktualisieren"],
           "start": ["Watcher starten"],
           "poll": ["Jetzt abfragen"],
           "apply": ["Korrektur anwenden"],

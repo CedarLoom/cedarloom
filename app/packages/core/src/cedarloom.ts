@@ -1246,9 +1246,8 @@ const FixConfigKey = z.string().regex(/^[A-Za-z][A-Za-z0-9._-]{0,63}$/);
 /** A scalar value `cedarloom config set` accepts from a suggested fix; single-line and never starts with "-". */
 const FixConfigValue = z.string().regex(/^[A-Za-z0-9._/:@]{1,128}$/);
 
-/** A validated `cedarloom` CLI fix action that the app can run on behalf of the owner. */
+/** A validated `cedarloom` CLI fix action that the app can run on behalf of the owner; an update runs as POST /api/cli/update. */
 export const CliFix = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('update') }),
   z.strictObject({ kind: z.literal('watcher-start') }),
   z.strictObject({ kind: z.literal('watcher-stop') }),
   z.strictObject({ kind: z.literal('watcher-poll') }),

@@ -5474,12 +5474,6 @@
         "oneOf": [
           {
             "type": "object",
-            "properties": { "kind": { "type": "string", "const": "update" } },
-            "required": ["kind"],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
             "properties": { "kind": { "type": "string", "const": "watcher-start" } },
             "required": ["kind"],
             "additionalProperties": false
@@ -12565,12 +12559,6 @@
       },
       "CliFix": {
         "oneOf": [
-          {
-            "type": "object",
-            "properties": { "kind": { "type": "string", "const": "update" } },
-            "required": ["kind"],
-            "additionalProperties": false
-          },
           {
             "type": "object",
             "properties": { "kind": { "type": "string", "const": "watcher-start" } },
