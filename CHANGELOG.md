@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.52.0](https://github.com/CedarLoom/cedarloom/compare/v0.51.0...v0.52.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* **plugin:** require cedarloom-skills ~0.6.0, and fail CI while the skills range excludes the latest skills release ([#2140](https://github.com/CedarLoom/cedarloom/issues/2140))
+
+### Features
+
+* **extensions:** the approved catalog pins cswap v0.2.1 and ponytail v0.2.2 ([#2138](https://github.com/CedarLoom/cedarloom/issues/2138)) ([9f92ec7](https://github.com/CedarLoom/cedarloom/commit/9f92ec700653b9e2a8ac032c238cffe7fdcd5141))
+* **ui:** add /triggers view linked from /flows ([#2113](https://github.com/CedarLoom/cedarloom/issues/2113)) ([8f9b2d6](https://github.com/CedarLoom/cedarloom/commit/8f9b2d60d844d5e6894f850b61fad59902c1a784))
+* **watcher:** flow runs open their pull request and wait on its checks and reviews, and a ready issue starts a flow run ([#2144](https://github.com/CedarLoom/cedarloom/issues/2144)) ([6ada860](https://github.com/CedarLoom/cedarloom/commit/6ada860f71b15d6d2d46e0796e616f50c3967f2a))
+* **watcher:** flow runs start on the template flow.select picks, and a build's sensitive changes or a tighter pick escalate the run ([#2148](https://github.com/CedarLoom/cedarloom/issues/2148)) ([9cbcf3f](https://github.com/CedarLoom/cedarloom/commit/9cbcf3fc792d9b216c5b599c7263855d303a6b00))
+
+
+### Bug fixes
+
+* **app:** the palette shows an update's answer while the app restarts ([#2136](https://github.com/CedarLoom/cedarloom/issues/2136)) ([534b6c2](https://github.com/CedarLoom/cedarloom/commit/534b6c24a38bd7482cf841168b58201d1a04097c))
+* **cli:** cedarloom update moves a cedarloom marketplace declared at an earlier release tag to the new release ([#2147](https://github.com/CedarLoom/cedarloom/issues/2147)) ([cc656ab](https://github.com/CedarLoom/cedarloom/commit/cc656ab771aa112532511d89c91d1885391f9ec4))
+* **cli:** cedarloom update moves the skills marketplace to the pinned release, and doctor and status name a plugin that fails to load ([#2143](https://github.com/CedarLoom/cedarloom/issues/2143)) ([89a3e6f](https://github.com/CedarLoom/cedarloom/commit/89a3e6f105d06f34384ff01808f266c6b08d8583))
+* **plugin:** require cedarloom-skills ~0.6.0, and fail CI while the skills range excludes the latest skills release ([#2140](https://github.com/CedarLoom/cedarloom/issues/2140)) ([edda23e](https://github.com/CedarLoom/cedarloom/commit/edda23e5902c9db3bdaf6a01e6f7da7b506a76a9))
+* **release:** create each Release with the design-tokens tarball attached ([#2146](https://github.com/CedarLoom/cedarloom/issues/2146)) ([79099b9](https://github.com/CedarLoom/cedarloom/commit/79099b9bafa48118533f550b031323b36df7447c))
+
 ## [0.51.0](https://github.com/CedarLoom/cedarloom/compare/v0.50.0...v0.51.0) (2026-12-18)
 
 
