@@ -243,7 +243,7 @@ export function unbound(git: (...args: string[]) => string, head: string, rules:
 // The flow of repo, its gates and points, as the config loader resolves it for the worktree: the user config with repo's entry, then the
 // worktree's cedarloom.json, which may only tighten the gates. The file is the worker's: it is read without following a link or waiting on a FIFO, and
 // the repository is the job's, never the one the worktree's origin names.
-function flowOf(repo: string, worktree: string) {
+export function flowOf(repo: string, worktree: string) {
   const path = join(worktree, 'cedarloom.json');
   let fd: number;
   try { fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)); } catch (e) {

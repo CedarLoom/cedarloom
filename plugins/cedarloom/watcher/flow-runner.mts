@@ -24,14 +24,14 @@ import { configFacts, gitEnv, Refused, resolveConfig } from '../core/config.mts'
 import { sandboxOrigin } from '../providers/session/plain.mts';
 import { advanceFlow, type CompletedStep, type LeafFlowStep, type MergeRunContext, STEP_PENDING } from '../core/flow-exec.mts';
 import { compileFlow, type FlowPlan } from '../core/flow-plan.mts';
-import { type AgentFlowStep, effectiveGateFor, type FanOutFlowStep, type Flow, FlowAccessError, type MergeFlowStep, type FlowTemplate, FlowValidationError, type FlowStep, GATE_FIELDS, looser, resolveStaticScript, type Risk, RISKS, type TransitionOutcome } from '../core/flow.mts';
+import { type AgentFlowStep, effectiveGateFor, type FanOutFlowStep, type Flow, FlowAccessError, type MergeFlowStep, type FlowTemplate, FlowValidationError, type FlowStep, type Gate, GATE_FIELDS, looser, resolveStaticScript, type Risk, RISKS, type TransitionOutcome } from '../core/flow.mts';
 import { selectTemplate, type Selected, type SelectInput } from '../core/flow-select.mts';
 import { FlowNotFoundError, loadFlowById } from '../core/flows.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { appendEvent, atPlace, foldRunToIndexes, type JournalEvent, listRuns, readArtifact, readJournal, recordArtifact, reduceRun, runsRoot, type RunState } from '../core/journal.mts';
 import { formatStepSkillBrief, resolveStepSkill } from '../core/skill-resolve.mts';
 import { freshness, parseVerdict, ruleHashOf, type Standing, standing, type Verdict, VERDICTS } from '../core/verdict.mts';
-import { unbound } from './run-journal.mts';
+import { flowOf, unbound } from './run-journal.mts';
 import { type Candidate, type Cleaned, cleaned, cloneOf, type Job, labelsOf, live, log, message, missingJob, note, ownerLift, ownRepository, type Poll, readJobs, repositoryOf, type Status, trackerOf, WORKER, writeJobs } from './common.mts';
 import { isTaken, withBot } from './ends.mts';
 import { authorLogin, trusts, writers } from './precheck.mjs';
@@ -61,22 +61,17 @@ const ISSUE_BODY = 'issue-body';
 // review config of the clone (ReviewConfig).
 const START = 'start.json';
 // What a review step's standing reads of the repository's config (reviewStanding), as the clone resolves it at the run's start, never as
-// the worktree's cedarloom.json, which the run's workers write: the rule hash and review count of each risk class's gates, flow.recheckShare
-// and sensitivePaths.
-type ReviewConfig = { rules: Record<Risk, string>; need: Record<Risk, number>; recheckShare: number; sensitivePaths: string[] };
-const reviewConfigOf = (cfg: { flow: Flow; sensitivePaths: string[] }): ReviewConfig => ({
-  rules: Object.fromEntries(RISKS.map((r) => [r, ruleHashOf(r, cfg.flow.gates[r])])) as Record<Risk, string>,
-  need: Object.fromEntries(RISKS.map((r) => [r, cfg.flow.gates[r].review])) as Record<Risk, number>,
-  recheckShare: cfg.flow.recheckShare,
-  sensitivePaths: cfg.sensitivePaths,
-});
+// the worktree's cedarloom.json, which the run's workers write: each risk class's gates, flow.recheckShare and sensitivePaths.
+type ReviewConfig = { gates: Record<Risk, Gate>; recheckShare: number; sensitivePaths: string[] };
+const reviewConfigOf = (cfg: { flow: Flow; sensitivePaths: string[] }): ReviewConfig => ({ gates: cfg.flow.gates, recheckShare: cfg.flow.recheckShare, sensitivePaths: cfg.sensitivePaths });
+const GATE_TYPES: Record<keyof Gate, string> = { review: 'number', fixRounds: 'number', recheck: 'string', spec: 'boolean', securityReview: 'boolean' };
 // review read back from START, or null where it is not one.
 function reviewOf(review: unknown): ReviewConfig | null {
   const r = review as Partial<Record<keyof ReviewConfig, unknown>> | null;
   if (typeof r !== 'object' || r === null || typeof r.recheckShare !== 'number' || !Array.isArray(r.sensitivePaths) || !r.sensitivePaths.every((p) => typeof p === 'string')) return null;
-  const rules = r.rules as Record<string, unknown> | null, need = r.need as Record<string, unknown> | null;
-  if (typeof rules !== 'object' || rules === null || typeof need !== 'object' || need === null || !RISKS.every((k) => typeof rules[k] === 'string' && typeof need[k] === 'number')) return null;
-  return { rules: rules as Record<Risk, string>, need: need as Record<Risk, number>, recheckShare: r.recheckShare, sensitivePaths: r.sensitivePaths };
+  const gates = r.gates as Record<string, Record<string, unknown> | null> | null;
+  if (typeof gates !== 'object' || gates === null || !RISKS.every((k) => typeof gates[k] === 'object' && gates[k] !== null && GATE_FIELDS.every((f) => typeof gates[k]?.[f] === GATE_TYPES[f]))) return null;
+  return { gates: gates as unknown as Record<Risk, Gate>, recheckShare: r.recheckShare, sensitivePaths: r.sensitivePaths };
 }
 // The run's start (START), each value null where it cannot be read: a null sandbox counts as one other than none.
 function runStart(state: RunState): { sandbox: string | null; baseBranch: string | null; base: string | null; continued: string | null; baseTree: string | null; labels: string[]; origin: string | null; review: ReviewConfig | null } {
@@ -294,6 +289,9 @@ function addWorktree(clone: string, base: string, tree: string, sandbox: string,
   let head = tip;
   if (continued !== null) {
     try { head = git('merge-base', tip, continued).trim(); } catch { throw new FlowValidationError(`its branch ${branch} shares no commit with ${base}`); }
+    // Its commits are pushed with the run's (verifyHead): one that keeps CI from running would fail the run at its first push.
+    const skips = git('rev-list', `${head}..${continued}`).split('\n').filter(Boolean).find((id) => { const c = git('cat-file', 'commit', id); return SKIPS_CI.test(c.slice(c.indexOf('\n\n'))); });
+    if (skips !== undefined) throw new FlowValidationError(`its branch ${branch} holds commit ${skips}, which keeps CI from running`);
   }
   if (sandbox === 'none') {
     git('worktree', 'add', '--detach', tree, continued ?? head);
@@ -1221,17 +1219,19 @@ function transitionOf(state: RunState, { step, place, occurrence, tree }: AgentS
 
 // The standing of head by the run's verdicts, as the poll's review gate judges a pull request's (core/verdict.mts standing): those the
 // run recorded and the lines of its step's worker that hold for head (run-journal.mts unbound), each under the gates of the run's risk
-// class or a higher one, by the review config the run recorded at its start (ReviewConfig). Each counts on the run's base commit alone,
+// class or a higher one, by the review config the run recorded at its start (ReviewConfig), or by the worktree's where none of their
+// fields is looser (flowOf, as a job's verdicts are read), so a change that tightens its own gates passes its review. Each counts on the run's base commit alone,
 // whose tree the run recorded (changesOf), never on a base branch ref of the worktree, which its workers write: a head that merged a
 // newer base takes a new review. The trees of head and of each verdict that counts must read as their IDs name them (verifyHead).
 // Gives the standing, the worker's new verdicts, why each new line does not count, and whether a reviewer's latest verdict fails.
-// shortcut: blobs are read unchecked, as the poll's review gate reads them in the clone; check the blobs a merge reads once a sandboxed
-// worker's object store is held to the same bar as its trees.
+// shortcut: file contents (blobs) are read unchecked, as hookFreeGit gives text, not bytes: a sandboxed worker that wrote other content
+// under a blob's ID in the worktree's objects shows its reviewers that content, and a push carries the real one only where origin already
+// holds it. Check each new blob of base..head through a byte-level cat-file --batch once the watcher's git reads bytes.
 function reviewStanding(state: RunState, tree: string, head: string, lines: (Verdict | string)[]): { found: Standing; fresh: Verdict[]; unheld: Map<Verdict, string>; failing: boolean } {
   const plan = runPlan(state), { base, review } = runStart(state);
   if (base === null || review === null) throw new Error('the run recorded no base commit or review config');
-  const higher = RISKS.slice(RISKS.indexOf(plan.risk));
-  const rules = new Set(higher.map((r) => review.rules[r]));
+  const own = flowOf(state.repo ?? '', tree).gates;
+  const rules = new Set(RISKS.slice(RISKS.indexOf(plan.risk)).flatMap((r) => [ruleHashOf(r, review.gates[r]), ...(GATE_FIELDS.every((f) => looser(r, f, own[r][f], review.gates[r][f]) === null) ? [ruleHashOf(r, own[r])] : [])]));
   const git = hookFreeGit(tree), asked = new Map<string, string>(), unheld = new Map<Verdict, string>();
   const onBase = (v: Verdict) => (v.baseSha === base ? null : `base ${v.baseSha} is not the run's base ${base}`);
   for (const v of lines) if (typeof v !== 'string') { const why = unbound(git, head, rules, v, asked) ?? onBase(v); if (why !== null) unheld.set(v, why); }
@@ -1241,7 +1241,7 @@ function reviewStanding(state: RunState, tree: string, head: string, lines: (Ver
   const { links } = changesOf(tree, state, head, verdicts.map((v) => v.treeSha));
   const at = { headSha: head, baseSha: base };
   const sensitive = (files: string[]) => sensitiveFiles(files, review.sensitivePaths, links);
-  const found = standing(verdicts, { treeSha: git('rev-parse', `${head}^{tree}`).trim(), baseSha: base }, Math.max(review.need[plan.risk], plan.gate.review), (v) => freshness(git, v, at, { recheckShare: review.recheckShare, sensitive }));
+  const found = standing(verdicts, { treeSha: git('rev-parse', `${head}^{tree}`).trim(), baseSha: base }, Math.max(review.gates[plan.risk].review, plan.gate.review), (v) => freshness(git, v, at, { recheckShare: review.recheckShare, sensitive }));
   const latest = new Map(verdicts.filter((v) => v.verdict !== 'void').sort((a, b) => Date.parse(a.recordedAt) - Date.parse(b.recordedAt)).map((v) => [v.reviewer, v]));
   return { found, fresh, unheld, failing: [...latest.values()].some((v) => v.verdict === 'fail') };
 }

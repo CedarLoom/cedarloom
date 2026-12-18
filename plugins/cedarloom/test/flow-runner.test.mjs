@@ -734,6 +734,13 @@ test('flow runner continued branch: a run of an issue whose branch is on origin 
   const at = branched(sandboxed.clone.replace(/clone-(\d+)$/, 'origin-$1'), sandboxed.branch);
   const looked = startFlowRun(sandboxed), own = flowWorktree(looked);
   assert.deepEqual([git(own, 'rev-parse', 'HEAD'), git(own, 'rev-parse', 'refs/remotes/origin/main')], [at, git(sandboxed.clone, 'rev-parse', 'refs/remotes/origin/main')]);
+  // A branch that holds a commit keeping CI from running holds its issue.
+  const skips = start('checks', { continues: true });
+  git(skips.clone.replace(/clone-(\d+)$/, 'origin-$1'), 'branch', skips.branch);
+  git(skips.clone.replace(/clone-(\d+)$/, 'origin-$1'), 'checkout', '-q', skips.branch);
+  git(skips.clone.replace(/clone-(\d+)$/, 'origin-$1'), 'commit', '-q', '--allow-empty', '-m', 'wip [skip ci]');
+  git(skips.clone.replace(/clone-(\d+)$/, 'origin-$1'), 'checkout', '-q', 'main');
+  assert.throws(() => startFlowRun(skips), /its branch cedarloom\/1-x holds commit [0-9a-f]{40}, which keeps CI from running/);
   const s = start('checks', { continues: true });
   const origin = join(root, `origin-${n}`);
   // The branch holds a commit on main's first commit, and main added a workflow since: compared with main's tip, the run would drop it,
@@ -793,9 +800,9 @@ test('flow runner review standing: a review step ends by the standing of the run
   const git = (tree, ...args) => execFileSync(gitProgram(), ['-C', tree, ...args], { encoding: 'utf8' }).trim();
   // A run of reviewed whose build commits and whose review's worker records a verdict on the head per reviewer, under the routine gates
   // with fixRounds changed by loose, on the merge base with the worktree's origin/main, which moved moves to the build's first of two
-  // commits; gives the run's state.
+  // commits, and with the worktree's own config gates where tight names them; gives the run's state.
   let built;
-  const reviewed = async (verdicts, loose = 0, moved = false) => {
+  const reviewed = async (verdicts, loose = 0, moved = false, tight = undefined) => {
     const runId = startFlowRun(start('reviewed'));
     await advanceFlowRun(runId);
     poll();
@@ -803,6 +810,7 @@ test('flow runner review standing: a review step ends by the standing of the run
     writeFileSync(join(tree, 'b.js'), 'x\n');
     git(tree, 'add', 'b.js');
     git(tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'build');
+    if (tight) writeFileSync(join(tree, 'cedarloom.json'), JSON.stringify({ flow: { gates: { routine: tight } } }));
     if (moved) {
       git(tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'more');
       git(tree, 'update-ref', 'refs/remotes/origin/main', 'HEAD~1');
@@ -831,6 +839,9 @@ test('flow runner review standing: a review step ends by the standing of the run
   state = await reviewed([['a', 'pass'], ['b', 'pass']], 0, true);
   assert.equal(state.outcome, 'failed');
   assert.match(state.steps.at(-1).reason, /its verdict on [0-9a-f]{40} does not count: base [0-9a-f]{40} is not the run's base/);
+  // Verdicts under the gates the worktree's config tightens count.
+  state = await reviewed([['a', 'pass'], ['b', 'pass']], 0, false, { recheck: 'always' });
+  assert.equal(state.outcome, 'escalated');
   state = await reviewed([['a', 'pass'], ['b', 'pass']]);
   assert.equal(state.outcome, 'escalated');
   // The build, which the review follows, leaves its own review to it and runs the gate.

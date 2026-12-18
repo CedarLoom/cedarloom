@@ -719,10 +719,10 @@ export function cycle(memory: Memory) {
         continue;
       }
       ends.set(job, s);
-      // A red fix worker, or a follow-up on a pull request, that ended done, with no question, reason or rerun in its result, left its
+      // A red fix worker, or a follow-up on a pull request other than a review, that ended done, with no question, reason or rerun in its result, left its
       // worktree's head on its branch: only that head passes the owner's hold (decide), or becomes a flow run's (flow-runner.mts adoptHead).
       const clean = s.result !== null && !s.result.question && !s.result.reason && !s.result.rerun;
-      if ((job.red !== undefined || (job.followUp && job.pr !== undefined)) && job.left === undefined && s.status === 'done' && clean && !job.stopped && !job.outOfTime && !job.cancelled && job.worktree) {
+      if ((job.red !== undefined || (job.followUp && job.pr !== undefined && !job.review)) && job.left === undefined && s.status === 'done' && clean && !job.stopped && !job.outOfTime && !job.cancelled && job.worktree) {
         try {
           const head = hookFreeGit(job.worktree)('rev-parse', 'HEAD').trim();
           if (COMMIT.test(head)) job.left = [head];
