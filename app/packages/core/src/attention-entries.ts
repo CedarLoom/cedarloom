@@ -3,7 +3,7 @@ import type { ChoiceMade } from './choices.ts';
 import type { Finding } from './finding.ts';
 import { restartedAt } from './watcher-runs.ts';
 
-/** The outcomes of a task that gave up. */
+/** The outcomes of a task that gave up: the watcher starts no further job; capped, limit and stopped ones go on or were the owner's. */
 export const GAVE_UP: ReadonlySet<string | null> = new Set(['failed', 'refused', 'timed out', 'stalled']);
 
 /** Where an entry that asks for the owner stands (docs/decisions/0020-attention-states.md). */

@@ -37,7 +37,6 @@ interface Verdict {
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-// The task outcomes after which the watcher starts no further job; capped, limit and stopped ones go on or were the owner's.
 
 const red = (code: Code, params: Params = {}): Finding => ({ code, severity: 'error', params });
 const amber = (code: Code, params: Params = {}): Finding => ({ code, severity: 'warning', params });
