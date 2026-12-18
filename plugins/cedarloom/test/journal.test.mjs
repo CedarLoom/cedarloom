@@ -176,6 +176,7 @@ test('journal trigger fields: run.started records and reduces trigger, dedupKey,
     [{ trigger: 'Ready', dedupKey: 'k' }, /trigger must be a trigger name/],
     [{ trigger: 'ready', dedupKey: 'a key' }, /dedupKey must be/],
     [{ trigger: 'ready', dedupKey: 'k'.repeat(257) }, /dedupKey must be/],
+    [{ parentRunId: 'refused', chainDepth: 1 }, /names the run itself/],
   ]) {
     assert.throws(() => appendEvent('refused', { ...start, ...extra }, { env }), why, JSON.stringify(extra));
   }

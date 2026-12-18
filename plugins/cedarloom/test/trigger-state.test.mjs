@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -48,7 +48,6 @@ test('trigger dedup: a crash between the marks never starts the event twice, and
   assert.throws(() => startTriggered({ ...event(), runId: 'r1' }, (runId) => { started(env)(runId); throw new Error('session failed'); }, { env }), /session failed/);
   assert.deepEqual(startTriggered({ ...event({ cursor: 'c2' }), runId: 'r2' }, started(env), { env }), { started: false, runId: 'r1' });
   assert.equal(triggerCursor('acme/app', 'ready', { env }), null);
-  assert.equal(JSON.parse(readFileSync(triggerStateFile(env), 'utf8')).repos['acme/app'].ready.seen['acme/app#7'].state, 'started');
   // The start fails before run.started: the next one starts the event under its own run id.
   const key = event({ dedupKey: 'acme/app#8' });
   assert.throws(() => startTriggered({ ...key, runId: 'r3' }, () => { throw new Error('no worktree'); }, { env }), /no worktree/);
@@ -56,9 +55,18 @@ test('trigger dedup: a crash between the marks never starts the event twice, and
   // A start that writes no run.started, or one for another event, fails and leaves the key to start again.
   const other = event({ dedupKey: 'acme/app#9' });
   assert.throws(() => startTriggered({ ...other, runId: 'r5' }, () => {}, { env }), /holds no run\.started/);
+  // Until that event starts, the cursor stays before it: another event's start and a move of the cursor fail.
+  const later = event({ dedupKey: 'acme/app#11', cursor: 'c3' });
+  assert.throws(() => startTriggered({ ...later, runId: 'r8' }, started(env, later), { env }));
+  assert.throws(() => advanceCursor('acme/app', 'ready', 'c3', { env }));
+  assert.equal(triggerCursor('acme/app', 'ready', { env }), 'c1');
   assert.throws(() => startTriggered({ ...other, runId: 'r6' }, started(env, event({ dedupKey: 'acme/app#10' })), { env }), /holds no run\.started/);
   assert.equal(startTriggered({ ...other, runId: 'r7' }, started(env, other), { env }).started, true);
   assert.equal(reduceRun('r7', readJournal('r7', { env }).events).dedupKey, 'acme/app#9');
+  // A key that names a property every object has is a key like any other.
+  const proto = event({ dedupKey: '__proto__' });
+  assert.equal(startTriggered({ ...proto, runId: 'r9' }, started(env, proto), { env }).started, true);
+  assert.deepEqual(startTriggered({ ...proto, runId: 'r10' }, started(env, proto), { env }), { started: false, runId: 'r9' });
 });
 
 test('trigger dedup: processes racing on one event start one run', async (t) => {
