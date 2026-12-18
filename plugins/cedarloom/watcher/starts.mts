@@ -31,7 +31,7 @@ import { capsOf, NAMES, onOf, stallOf, type Metric, type Metrics } from './metri
 import { modelMismatch, read as readTasks, tokensOf, within, type Calls, type Event, type Interval, type Outcome, type Reason, type Tokens, type WaitCause } from './tasks.mts';
 import { benchLines, withinMargin } from '../bench/bench.mts';
 import { CAPPED, hasLabel } from './watch.mts';
-import { type Ended, runEnded, runStarted, takeMoved } from './run-journal.mts';
+import { type Ended, runEnded, runStarted, stepEnded, takeMoved } from './run-journal.mts';
 import { type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, type Hold, type Job, key, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, type Status, TASKS, VERSION, writeJobs, writeJson } from './common.mts';
 
 // An agent whose last this many workers ended without a result and without a pull request gets no start for an hour (noResult).
@@ -93,17 +93,20 @@ export function collectEnded(job: Job, say: (line: string, level: Level) => void
 // The ended event of a job, once it is written: through its run journal (runEnded), else straight to tasks.jsonl. outcome null: it ended
 // done; a worker's pull request's close decides its task. closed: the watcher closed its issue (closeDone). s: its last status, for its
 // reason. strict: a failed write throws.
-export const kindOf = (job: Pick<Job, 'schedule' | 'followUp' | 'conflict' | 'review' | 'alerts' | 'red'>) => (job.schedule ? 'schedule' : job.followUp ? (job.conflict ? 'conflict' : job.review ? 'review' : 'follow-up') : job.alerts || job.red ? 'fix' : 'build');
+// A flow run's step job takes the kind of its step's role: a review, recheck or security review is a review, a fix a follow-up, any other
+// step a build.
+export const kindOf = (job: Pick<Job, 'schedule' | 'followUp' | 'conflict' | 'review' | 'alerts' | 'red' | 'flow'>) => (job.flow ? (['review', 'recheck', 'securityReview'].includes(job.flow.role ?? '') ? 'review' : job.flow.role === 'fix' ? 'follow-up' : 'build') : job.schedule ? 'schedule' : job.followUp ? (job.conflict ? 'conflict' : job.review ? 'review' : 'follow-up') : job.alerts || job.red ? 'fix' : 'build');
 export function ended(job: Job, outcome: Exclude<Outcome, 'merged'> | null, s: Pick<Status, 'status' | 'result' | 'reason'> | null, strict = false, say: (line: string, level: Level) => void = log, precomputed?: EndedUsage) {
-  // A regenerate job runs no agent, so it is no task run; a flow run's step is its run's (flow-runner.mts).
-  if (job.outcome || job.regenerate || job.flow) return;
+  // A regenerate job runs no agent, so it is no task run.
+  if (job.outcome || job.regenerate) return;
   const reason = reasonOf(job, outcome, s);
   const at = new Date().toISOString();
   const { exitAt, ci, ...used } = precomputed ?? collectEnded(job, say);
   if (ci !== null) ciWaited(job, ci);
   const end = Date.parse(exitAt ?? at);
   const event: Ended = { event: 'ended', at, repo: job.repo, issue: job.issue ?? null, pr: job.pr ?? null, job: job.job, kind: kindOf(job), start: job.started, exitAt, ...timesOf(job, end), ownerWaits: ownerWaits(job, end), outcome, sessionProvider: namedSession(job.sessionProvider), agent: job.agent ?? null, model: job.model === undefined ? null : named(job.model), effort: job.effort === undefined ? null : named(job.effort), ...used, ...(job.first === undefined ? {} : { first: job.first }), ...(job.overridden ? { overridden: true } : {}), ...(job.waitedOut ? { waitedOut: true } : {}), ...(job.begun === undefined && modelMismatch(job.model, used.tokens) ? { modelMismatch: true } : {}), ...(job.state === undefined ? {} : { maxGap: Math.max(job.maxGap ?? 0, Math.round(quietOf(job, end) / 60_000)) }), ...(reason ? { reason } : {}), ...(job.version === undefined ? {} : { version: job.version }) };
-  if (runEnded(job, event, strict, say)) job.outcome = true;
+  // A flow run's step job has no run of its own: its flow run's journal holds the step (flow-runner.mts).
+  if (job.flow ? stepEnded(job, event, strict, say) : runEnded(job, event, strict, say)) job.outcome = true;
 }
 // Why a job ended failed, refused, timed out, stalled, stopped or capped, for its ended event; null for any other outcome. The text is
 // the one the watcher logs: for a failed job the worker's reason, else the provider's; for a refusal the provider's; for a stop, what
