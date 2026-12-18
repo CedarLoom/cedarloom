@@ -1166,12 +1166,12 @@ function pollAfterMerge(repo: string, clone: () => string, base: string) {
   if (!unfixed.length) return;
   // Each first-parent commit with the files it changed against its first parent, newest first; a day before the oldest merge, as a squash
   // merge's commit time may come a little before GitHub's merge time. Without -z git quotes a file name holding a control character, so
-  // no name can hold the record mark or a line break; a rename lists both names.
+  // no name can hold the record mark or a line break; the quotes go, so a lockfile's name still ends its path. A rename lists both names.
   const from = new Date(Date.parse(oldest) - 24 * HOUR).toISOString();
   const changed = git('log', '--first-parent', '--diff-merges=first-parent', '--no-renames', '--name-only', '--format=%x1e%H%x1f%cI', `--since=${from}`, `refs/remotes/origin/${base}`).split('\x1e').filter(Boolean).map((c) => {
     const [head = '', ...files] = c.split('\n');
     const [oid = '', at = ''] = head.split('\x1f');
-    return { oid, at, files: files.filter(Boolean) };
+    return { oid, at, files: files.filter(Boolean).map((f) => (f.startsWith('"') ? f.slice(1, -1) : f)) };
   });
   for (const e of fixesAfter(unfixed, changed)) {
     record(e, `${repo}#${e.pr}`);
