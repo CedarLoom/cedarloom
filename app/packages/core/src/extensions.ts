@@ -244,11 +244,7 @@ export const ExtensionActionRun = z.strictObject({
 export type ExtensionActionRun = z.infer<typeof ExtensionActionRun>;
 
 /** A line a long-running action printed while it runs: progress to show, or a question its next reply answers. */
-export const ExtensionRunLine = z.union([
-  z.strictObject({ progress: z.string() }),
-  z.strictObject({ ask: z.string() }),
-]);
-export type ExtensionRunLine = z.infer<typeof ExtensionRunLine>;
+const ExtensionRunLine = z.union([z.strictObject({ progress: z.string() }), z.strictObject({ ask: z.string() })]);
 
 /**
  * A run of a long-running action as the page follows it: its lines so far, whether it waits for a reply, and once it ended

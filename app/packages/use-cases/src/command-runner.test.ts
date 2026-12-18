@@ -78,6 +78,8 @@ describe('spawnIn', () => {
       vi.stubEnv('PATH', `${bin}:/bin:/usr/bin`);
       const child = spawnIn(bin)('cedarloom', ['ext', 'run']);
       if (child === null) throw new Error('cedarloom not found');
+      // A failed step before the stop leaves no process behind.
+      onTestFinished(() => child.stop());
       const lines = child.lines[Symbol.asyncIterator]();
       const sleeper = Number((await lines.next()).value);
       child.write('1234');
