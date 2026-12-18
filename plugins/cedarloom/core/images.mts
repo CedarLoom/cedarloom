@@ -13,16 +13,21 @@ const own = (url: string): boolean => ATTACHMENT.test(url) || RELATIVE.test(url)
 // span) and no unclosed backtick run (a span may run across lines), on a line with no `|` (a table splits its cells before it reads code
 // spans).
 type Piece = { code: boolean; text: string };
-// HTML blocks that run to an end marker, blank lines and fences included (CommonMark 4.6, kinds 1 to 5); any other line that starts with
-// `<` counts as an HTML block to the next blank line.
-const HTML_BLOCKS: [RegExp, RegExp][] = [
-  [/^ {0,3}<(?:script|pre|style|textarea)(?:[\s>]|$)/i, /<\/(?:script|pre|style|textarea)>/i],
-  [/^ {0,3}<!--/, /-->/],
-  [/^ {0,3}<\?/, /\?>/],
-  [/^ {0,3}<![a-z]/i, />/],
-  [/^ {0,3}<!\[CDATA\[/, /\]\]>/],
+// HTML blocks that run to the first line holding one of their end strings, blank lines and fences included (CommonMark 4.6, kinds 1 to 5,
+// whose end conditions the spec words as these strings: a browser's other comment ends, such as `--!>`, end no block, and ending one
+// there would count lines GitHub prints as raw HTML as code); any other line that starts with `<` counts as an HTML block to the next
+// blank line.
+const HTML_BLOCKS: [RegExp, string[]][] = [
+  [/^ {0,3}<(?:script|pre|style|textarea)(?:[\s>]|$)/i, ['</script>', '</pre>', '</style>', '</textarea>']],
+  [/^ {0,3}<!--/, ['-->']],
+  [/^ {0,3}<\?/, ['?>']],
+  [/^ {0,3}<![a-z]/i, ['>']],
+  [/^ {0,3}<!\[CDATA\[/, [']]>']],
 ];
+const ends = (line: string, markers: string[]): boolean => markers.some((m) => line.toLowerCase().includes(m));
 const FENCE = /^(?:(`{3,})[^`]*|(~{3,}).*)$/;
+// A closing fence: a run of one fence character with nothing after it but spaces and tabs.
+const CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 // A blank line as CommonMark reads one: JavaScript's trim() also drops form feeds and Unicode spaces.
 const BLANK = /^[ \t]*$/;
 
@@ -42,7 +47,7 @@ function blocks(text: string): Piece[] {
     const marked = HTML_BLOCKS.find(([start]) => start.test(line));
     if (marked || /^ {0,3}</.test(line)) {
       let j = i;
-      if (marked) while (j < lines.length - 1 && !marked[1].test(lines[j] ?? '')) j++;
+      if (marked) while (j < lines.length - 1 && !ends(lines[j] ?? '', marked[1])) j++;
       else {
         while (j < lines.length - 1 && !BLANK.test(lines[j + 1] ?? '')) j++;
         // GitHub may read this line as no HTML block (an open tag cannot interrupt a paragraph) and open a fence below it.
@@ -55,8 +60,12 @@ function blocks(text: string): Piece[] {
     }
     const fence = FENCE.exec(line);
     const mark = fence ? fence[1] ?? fence[2] ?? '' : '';
-    const close = new RegExp(`^ {0,3}${mark}${mark[0] === '`' ? '`' : '~'}*[ \\t]*$`);
-    const end = fence ? lines.findIndex((l, k) => k > i && close.test(l)) : -1;
+    // It closes the fence with a run of the same character at least as long.
+    const closes = (l: string) => {
+      const run = CLOSE.exec(l)?.[1];
+      return run !== undefined && run[0] === mark[0] && run.length >= mark.length;
+    };
+    const end = fence ? lines.findIndex((l, k) => k > i && closes(l)) : -1;
     // From an indented fence on, which this cut does not pair, no fence counts as code.
     if (end > i && end < last) {
       add(true, i, end);
