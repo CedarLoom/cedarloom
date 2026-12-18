@@ -1791,8 +1791,10 @@ it('run list: the task and running step of each open run, and a warning that cou
           repo: 'acme/site',
           issue: null,
           pr: 71,
+          template: 'builtin/default',
           risk: 'elevated',
           step: 'follow-up',
+          status: 'open',
           gates: {},
         },
         {
@@ -1800,8 +1802,10 @@ it('run list: the task and running step of each open run, and a warning that cou
           repo: 'acme/app',
           issue: 12,
           pr: 14,
+          template: 'builtin/default',
           risk: 'routine',
           step: null,
+          status: 'open',
           gates: {
             'owner-0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d': {
               kind: 'owner',

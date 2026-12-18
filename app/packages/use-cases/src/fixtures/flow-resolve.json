@@ -1,0 +1,12 @@
+{
+  "id": "builtin/default",
+  "steps": [
+    {
+      "step": "build",
+      "skill": "workflow",
+      "layer": "core",
+      "path": "/plugin/skills/workflow/SKILL.md",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ]
+}

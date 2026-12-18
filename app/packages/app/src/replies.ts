@@ -30,6 +30,10 @@ const STATUS: Partial<Record<Code, number>> = {
   'setting.size': 409,
   'trigger.unknown': 404,
   'trigger.refused': 409,
+  'flow.unknown': 404,
+  'flow.conflict': 409,
+  'flow.invalid': 409,
+  'flow.size': 413,
 };
 
 // Whether a value carries findings, as a read that went on past a refusal does.

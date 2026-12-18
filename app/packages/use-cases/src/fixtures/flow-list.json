@@ -1,0 +1,24 @@
+{
+  "templates": [
+    {
+      "id": "builtin/default",
+      "name": "Default delivery",
+      "layer": "builtin",
+      "file": "/plugin/skills/workflow/assets/flows/default.flow.json",
+      "planHash": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "quick-check",
+      "name": "Quick check",
+      "layer": "user",
+      "file": "/home/owner/.config/cedarloom/flows/quick-check.flow.json",
+      "planHash": "2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    {
+      "id": "broken-flow",
+      "layer": "project",
+      "file": "/home/owner/src/app/.cedarloom/flows/broken-flow.flow.json",
+      "error": "entry step missing"
+    }
+  ]
+}

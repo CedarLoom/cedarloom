@@ -370,6 +370,18 @@
       ["view"],
       ". Führen Sie cedarloom ext list aus, um die Ansichten zu sehen."
     ],
+    "flow.conflict": [
+      "Flow-Vorlage ",
+      ["id"],
+      " wurde seit dem Lesen geändert (erwartet ",
+      ["expected"],
+      ", gefunden ",
+      ["actual"],
+      "). Neu laden und erneut versuchen."
+    ],
+    "flow.invalid": ["Flow-Vorlage ist ungültig: ", ["reason"]],
+    "flow.size": ["Flow-Vorlage überschreitet das Limit von ", ["max"], " Byte."],
+    "flow.unknown": ["Flow-Vorlage ", ["id"], " wurde nicht gefunden."],
     "journal.unreadable": [
       [
         "count",

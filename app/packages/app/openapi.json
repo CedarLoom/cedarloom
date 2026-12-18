@@ -104,6 +104,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -552,6 +556,10 @@
                             "extension.setting-unknown",
                             "extension.unapproved",
                             "extension.unknown",
+                            "flow.conflict",
+                            "flow.invalid",
+                            "flow.size",
+                            "flow.unknown",
                             "journal.unreadable",
                             "node.version-unsupported",
                             "plan.file-changed",
@@ -686,6 +694,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -812,6 +824,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -998,6 +1014,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -1132,6 +1152,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -1261,6 +1285,10 @@
               "extension.setting-unknown",
               "extension.unapproved",
               "extension.unknown",
+              "flow.conflict",
+              "flow.invalid",
+              "flow.size",
+              "flow.unknown",
               "journal.unreadable",
               "node.version-unsupported",
               "plan.file-changed",
@@ -1384,6 +1412,10 @@
               "extension.setting-unknown",
               "extension.unapproved",
               "extension.unknown",
+              "flow.conflict",
+              "flow.invalid",
+              "flow.size",
+              "flow.unknown",
               "journal.unreadable",
               "node.version-unsupported",
               "plan.file-changed",
@@ -1745,6 +1777,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -1918,6 +1954,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -2097,6 +2137,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -2652,6 +2696,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -2818,6 +2866,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -4309,10 +4361,12 @@
                     { "type": "null" }
                   ]
                 },
+                "template": { "type": ["string", "null"] },
                 "risk": {
                   "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
                 },
                 "step": { "type": ["string", "null"] },
+                "status": { "type": "string" },
                 "gates": {
                   "type": "object",
                   "propertyNames": { "type": "string" },
@@ -4403,6 +4457,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -4647,6 +4705,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -4887,6 +4949,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -5045,6 +5111,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -5310,6 +5380,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -5733,6 +5807,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -6655,6 +6733,349 @@
           }
         ]
       },
+      "FlowListInput": {
+        "type": "object",
+        "properties": {
+          "templates": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+                    "name": { "type": "string" },
+                    "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+                    "file": { "type": "string" },
+                    "planHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+                  },
+                  "required": ["id", "name", "layer", "file", "planHash"]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string" },
+                    "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+                    "file": { "type": "string" },
+                    "error": { "type": "string" }
+                  },
+                  "required": ["id", "layer", "file", "error"]
+                }
+              ]
+            }
+          }
+        },
+        "required": ["templates"]
+      },
+      "FlowCatalogInput": {
+        "type": "object",
+        "properties": {
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+                "layer": { "type": "string", "enum": ["project", "user", "external", "core"] }
+              },
+              "required": ["name", "layer"]
+            }
+          },
+          "scripts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "writeAccess": { "type": "string", "enum": ["read-only", "workspace"] },
+                "watcherSafe": { "type": "boolean" }
+              },
+              "required": ["id", "writeAccess", "watcherSafe"]
+            }
+          },
+          "modelRoles": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["skills", "scripts", "modelRoles"]
+      },
+      "FlowShowResultInput": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+          "file": { "type": "string" },
+          "planHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "template": {
+            "type": "object",
+            "properties": {
+              "schemaVersion": { "type": "number", "const": 1 },
+              "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              "name": { "type": "string" },
+              "description": { "type": "string" },
+              "entry": { "type": "string" },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string" },
+                    "kind": { "type": "string" },
+                    "writeAccess": { "type": "string" }
+                  },
+                  "required": ["id", "kind", "writeAccess"],
+                  "additionalProperties": {}
+                }
+              }
+            },
+            "required": ["schemaVersion", "id", "name", "description", "entry", "steps"],
+            "additionalProperties": {}
+          },
+          "extensionChecks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "point": { "type": "string" },
+                "extension": { "type": "string" },
+                "check": { "type": "string" },
+                "layer": { "type": "string", "enum": ["user", "local", "project"] },
+                "attached": { "type": "boolean" },
+                "why": { "type": ["string", "null"] }
+              },
+              "required": ["point", "extension", "check", "layer", "attached", "why"]
+            }
+          },
+          "resolvedSteps": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "step": { "type": "string" },
+                    "skill": { "type": "string" },
+                    "layer": { "type": "string", "enum": ["project", "user", "external", "core"] },
+                    "path": { "type": "string" },
+                    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+                  },
+                  "required": ["step", "skill", "layer", "path", "sha256"]
+                }
+              },
+              { "type": "null" }
+            ]
+          },
+          "resolveError": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "api.bad-fields",
+                      "api.bad-request",
+                      "api.internal",
+                      "api.not-found",
+                      "apply.backup-failed",
+                      "apply.no-hard-links",
+                      "apply.recovered",
+                      "apply.unsettled",
+                      "apply.write-mismatch",
+                      "artifact.unknown",
+                      "attention.check-failed",
+                      "attention.check-warned",
+                      "attention.choices-critical",
+                      "attention.choices-made",
+                      "attention.clear",
+                      "attention.job-capped",
+                      "attention.job-set-aside",
+                      "attention.owner-step",
+                      "attention.poll-stale",
+                      "attention.pull-needs-owner",
+                      "attention.task-gave-up",
+                      "attention.usage-near",
+                      "attention.verdict",
+                      "attention.watcher-restarted",
+                      "attention.watcher-stopped",
+                      "bench.truncated",
+                      "bench.unreadable",
+                      "change.already-undone",
+                      "change.not-found",
+                      "cli.bad-value",
+                      "cli.flag-conflict",
+                      "cli.internal",
+                      "cli.mismatch",
+                      "cli.missing-argument",
+                      "cli.surplus-argument",
+                      "cli.unknown-flag",
+                      "command.failed",
+                      "command.missing",
+                      "command.partial",
+                      "command.shape",
+                      "command.stopped",
+                      "command.unreadable",
+                      "config.feature",
+                      "config.refused",
+                      "config.scope",
+                      "extension.action-size",
+                      "extension.action-unknown",
+                      "extension.ambiguous",
+                      "extension.catalog-unknown",
+                      "extension.commit-changed",
+                      "extension.confirm-id",
+                      "extension.data",
+                      "extension.id-mismatch",
+                      "extension.id-mismatch-kept",
+                      "extension.installed",
+                      "extension.kind",
+                      "extension.not-installed",
+                      "extension.setting-unknown",
+                      "extension.unapproved",
+                      "extension.unknown",
+                      "flow.conflict",
+                      "flow.invalid",
+                      "flow.size",
+                      "flow.unknown",
+                      "journal.unreadable",
+                      "node.version-unsupported",
+                      "plan.file-changed",
+                      "plan.folder-denied",
+                      "plan.name-not-portable",
+                      "plan.name-too-long",
+                      "plan.not-text",
+                      "plan.path-nested",
+                      "plan.path-outside-roots",
+                      "plan.path-through-file",
+                      "plan.spelling-clash",
+                      "plan.stale",
+                      "plan.symlink",
+                      "plan.text-mismatch",
+                      "project.clone-unknown",
+                      "project.path-unresolvable",
+                      "recovery.skipped",
+                      "server.listen-failed",
+                      "server.port-in-use",
+                      "session.cookie",
+                      "session.csrf",
+                      "session.host",
+                      "session.origin",
+                      "session.token",
+                      "setting.file",
+                      "setting.size",
+                      "setting.unknown",
+                      "store.locked",
+                      "store.unreadable",
+                      "store.version-unsupported",
+                      "trigger.refused",
+                      "trigger.unknown",
+                      "undo.backup-changed",
+                      "undo.backup-missing",
+                      "undo.file-changed",
+                      "undo.replaced",
+                      "undo.result-kept",
+                      "undo.unsettled"
+                    ]
+                  },
+                  "params": {
+                    "type": "object",
+                    "propertyNames": { "type": "string" },
+                    "additionalProperties": {
+                      "anyOf": [
+                        { "type": "string" },
+                        { "type": "number" },
+                        { "type": "boolean" },
+                        { "type": "null" },
+                        { "type": "array", "items": { "type": "string" } }
+                      ]
+                    }
+                  }
+                },
+                "required": ["code", "params"],
+                "additionalProperties": false
+              },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": ["id", "layer", "file", "planHash", "template", "extensionChecks", "resolvedSteps", "resolveError"]
+      },
+      "FlowDraftBodyInput": {
+        "type": "object",
+        "properties": {
+          "scope": { "type": "string", "enum": ["user", "project"] },
+          "template": {
+            "type": "object",
+            "propertyNames": { "type": "string", "not": { "const": "__proto__" } },
+            "additionalProperties": { "$ref": "#/components/schemas/JsonValueInput" },
+            "not": {
+              "required": ["constructor"],
+              "properties": { "constructor": { "type": "object", "required": ["prototype"] } }
+            }
+          }
+        },
+        "required": ["scope", "template"],
+        "additionalProperties": false
+      },
+      "FlowSaveBodyInput": {
+        "type": "object",
+        "properties": {
+          "scope": { "type": "string", "enum": ["user", "project"] },
+          "expect": { "type": "string", "pattern": "^(?:none|[0-9a-f]{64})$" },
+          "template": {
+            "type": "object",
+            "propertyNames": { "type": "string", "not": { "const": "__proto__" } },
+            "additionalProperties": { "$ref": "#/components/schemas/JsonValueInput" },
+            "not": {
+              "required": ["constructor"],
+              "properties": { "constructor": { "type": "object", "required": ["prototype"] } }
+            }
+          }
+        },
+        "required": ["scope", "expect", "template"],
+        "additionalProperties": false
+      },
+      "FlowValidateResultInput": {
+        "type": "object",
+        "properties": {
+          "valid": { "type": "boolean", "const": true },
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "scope": { "type": "string", "enum": ["user", "project"] },
+          "planHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        },
+        "required": ["valid", "id", "scope", "planHash"]
+      },
+      "FlowPreviewResultInput": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "file": { "type": "string" },
+          "previousPlanHash": { "anyOf": [{ "type": "string", "pattern": "^[0-9a-f]{64}$" }, { "type": "null" }] },
+          "nextPlanHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "changed": { "type": "boolean" },
+          "stepsAdded": { "type": "array", "items": { "type": "string" } },
+          "stepsRemoved": { "type": "array", "items": { "type": "string" } },
+          "stepsChanged": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": [
+          "id",
+          "file",
+          "previousPlanHash",
+          "nextPlanHash",
+          "changed",
+          "stepsAdded",
+          "stepsRemoved",
+          "stepsChanged"
+        ]
+      },
+      "FlowSaveResultInput": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "file": { "type": "string" },
+          "previousPlanHash": { "anyOf": [{ "type": "string", "pattern": "^[0-9a-f]{64}$" }, { "type": "null" }] },
+          "planHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        },
+        "required": ["id", "file", "previousPlanHash", "planHash"]
+      },
       "SessionExchangeInput": {
         "type": "object",
         "properties": { "token": { "type": "string" } },
@@ -6829,6 +7250,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -7277,6 +7702,10 @@
                             "extension.setting-unknown",
                             "extension.unapproved",
                             "extension.unknown",
+                            "flow.conflict",
+                            "flow.invalid",
+                            "flow.size",
+                            "flow.unknown",
                             "journal.unreadable",
                             "node.version-unsupported",
                             "plan.file-changed",
@@ -7411,6 +7840,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -7537,6 +7970,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -7723,6 +8160,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -7857,6 +8298,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -7986,6 +8431,10 @@
               "extension.setting-unknown",
               "extension.unapproved",
               "extension.unknown",
+              "flow.conflict",
+              "flow.invalid",
+              "flow.size",
+              "flow.unknown",
               "journal.unreadable",
               "node.version-unsupported",
               "plan.file-changed",
@@ -8109,6 +8558,10 @@
               "extension.setting-unknown",
               "extension.unapproved",
               "extension.unknown",
+              "flow.conflict",
+              "flow.invalid",
+              "flow.size",
+              "flow.unknown",
               "journal.unreadable",
               "node.version-unsupported",
               "plan.file-changed",
@@ -8479,6 +8932,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -8653,6 +9110,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -8832,6 +9293,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -9398,6 +9863,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -9566,6 +10035,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -11138,10 +11611,12 @@
                     { "type": "null" }
                   ]
                 },
+                "template": { "type": ["string", "null"] },
                 "risk": {
                   "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
                 },
                 "step": { "type": ["string", "null"] },
+                "status": { "type": "string" },
                 "gates": {
                   "type": "object",
                   "propertyNames": { "type": "string" },
@@ -11234,6 +11709,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -11484,6 +11963,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -11731,6 +12214,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -11890,6 +12377,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -12167,6 +12658,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -12598,6 +13093,10 @@
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
                     "journal.unreadable",
                     "node.version-unsupported",
                     "plan.file-changed",
@@ -13555,6 +14054,361 @@
             "additionalProperties": false
           }
         ]
+      },
+      "FlowList": {
+        "type": "object",
+        "properties": {
+          "templates": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+                    "name": { "type": "string" },
+                    "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+                    "file": { "type": "string" },
+                    "planHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+                  },
+                  "required": ["id", "name", "layer", "file", "planHash"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string" },
+                    "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+                    "file": { "type": "string" },
+                    "error": { "type": "string" }
+                  },
+                  "required": ["id", "layer", "file", "error"],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          }
+        },
+        "required": ["templates"],
+        "additionalProperties": false
+      },
+      "FlowCatalog": {
+        "type": "object",
+        "properties": {
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+                "layer": { "type": "string", "enum": ["project", "user", "external", "core"] }
+              },
+              "required": ["name", "layer"],
+              "additionalProperties": false
+            }
+          },
+          "scripts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "writeAccess": { "type": "string", "enum": ["read-only", "workspace"] },
+                "watcherSafe": { "type": "boolean" }
+              },
+              "required": ["id", "writeAccess", "watcherSafe"],
+              "additionalProperties": false
+            }
+          },
+          "modelRoles": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["skills", "scripts", "modelRoles"],
+        "additionalProperties": false
+      },
+      "FlowShowResult": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+          "file": { "type": "string" },
+          "planHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "template": {
+            "type": "object",
+            "properties": {
+              "schemaVersion": { "type": "number", "const": 1 },
+              "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              "name": { "type": "string" },
+              "description": { "type": "string" },
+              "entry": { "type": "string" },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string" },
+                    "kind": { "type": "string" },
+                    "writeAccess": { "type": "string" }
+                  },
+                  "required": ["id", "kind", "writeAccess"],
+                  "additionalProperties": {}
+                }
+              }
+            },
+            "required": ["schemaVersion", "id", "name", "description", "entry", "steps"],
+            "additionalProperties": {}
+          },
+          "extensionChecks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "point": { "type": "string" },
+                "extension": { "type": "string" },
+                "check": { "type": "string" },
+                "layer": { "type": "string", "enum": ["user", "local", "project"] },
+                "attached": { "type": "boolean" },
+                "why": { "type": ["string", "null"] }
+              },
+              "required": ["point", "extension", "check", "layer", "attached", "why"],
+              "additionalProperties": false
+            }
+          },
+          "resolvedSteps": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "step": { "type": "string" },
+                    "skill": { "type": "string" },
+                    "layer": { "type": "string", "enum": ["project", "user", "external", "core"] },
+                    "path": { "type": "string" },
+                    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+                  },
+                  "required": ["step", "skill", "layer", "path", "sha256"],
+                  "additionalProperties": false
+                }
+              },
+              { "type": "null" }
+            ]
+          },
+          "resolveError": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "api.bad-fields",
+                      "api.bad-request",
+                      "api.internal",
+                      "api.not-found",
+                      "apply.backup-failed",
+                      "apply.no-hard-links",
+                      "apply.recovered",
+                      "apply.unsettled",
+                      "apply.write-mismatch",
+                      "artifact.unknown",
+                      "attention.check-failed",
+                      "attention.check-warned",
+                      "attention.choices-critical",
+                      "attention.choices-made",
+                      "attention.clear",
+                      "attention.job-capped",
+                      "attention.job-set-aside",
+                      "attention.owner-step",
+                      "attention.poll-stale",
+                      "attention.pull-needs-owner",
+                      "attention.task-gave-up",
+                      "attention.usage-near",
+                      "attention.verdict",
+                      "attention.watcher-restarted",
+                      "attention.watcher-stopped",
+                      "bench.truncated",
+                      "bench.unreadable",
+                      "change.already-undone",
+                      "change.not-found",
+                      "cli.bad-value",
+                      "cli.flag-conflict",
+                      "cli.internal",
+                      "cli.mismatch",
+                      "cli.missing-argument",
+                      "cli.surplus-argument",
+                      "cli.unknown-flag",
+                      "command.failed",
+                      "command.missing",
+                      "command.partial",
+                      "command.shape",
+                      "command.stopped",
+                      "command.unreadable",
+                      "config.feature",
+                      "config.refused",
+                      "config.scope",
+                      "extension.action-size",
+                      "extension.action-unknown",
+                      "extension.ambiguous",
+                      "extension.catalog-unknown",
+                      "extension.commit-changed",
+                      "extension.confirm-id",
+                      "extension.data",
+                      "extension.id-mismatch",
+                      "extension.id-mismatch-kept",
+                      "extension.installed",
+                      "extension.kind",
+                      "extension.not-installed",
+                      "extension.setting-unknown",
+                      "extension.unapproved",
+                      "extension.unknown",
+                      "flow.conflict",
+                      "flow.invalid",
+                      "flow.size",
+                      "flow.unknown",
+                      "journal.unreadable",
+                      "node.version-unsupported",
+                      "plan.file-changed",
+                      "plan.folder-denied",
+                      "plan.name-not-portable",
+                      "plan.name-too-long",
+                      "plan.not-text",
+                      "plan.path-nested",
+                      "plan.path-outside-roots",
+                      "plan.path-through-file",
+                      "plan.spelling-clash",
+                      "plan.stale",
+                      "plan.symlink",
+                      "plan.text-mismatch",
+                      "project.clone-unknown",
+                      "project.path-unresolvable",
+                      "recovery.skipped",
+                      "server.listen-failed",
+                      "server.port-in-use",
+                      "session.cookie",
+                      "session.csrf",
+                      "session.host",
+                      "session.origin",
+                      "session.token",
+                      "setting.file",
+                      "setting.size",
+                      "setting.unknown",
+                      "store.locked",
+                      "store.unreadable",
+                      "store.version-unsupported",
+                      "trigger.refused",
+                      "trigger.unknown",
+                      "undo.backup-changed",
+                      "undo.backup-missing",
+                      "undo.file-changed",
+                      "undo.replaced",
+                      "undo.result-kept",
+                      "undo.unsettled"
+                    ]
+                  },
+                  "params": {
+                    "type": "object",
+                    "propertyNames": { "type": "string" },
+                    "additionalProperties": {
+                      "anyOf": [
+                        { "type": "string" },
+                        { "type": "number" },
+                        { "type": "boolean" },
+                        { "type": "null" },
+                        { "type": "array", "items": { "type": "string" } }
+                      ]
+                    }
+                  }
+                },
+                "required": ["code", "params"],
+                "additionalProperties": false
+              },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": ["id", "layer", "file", "planHash", "template", "extensionChecks", "resolvedSteps", "resolveError"],
+        "additionalProperties": false
+      },
+      "FlowDraftBody": {
+        "type": "object",
+        "properties": {
+          "scope": { "type": "string", "enum": ["user", "project"] },
+          "template": {
+            "type": "object",
+            "propertyNames": { "type": "string", "not": { "const": "__proto__" } },
+            "additionalProperties": { "$ref": "#/components/schemas/JsonValue" },
+            "not": {
+              "required": ["constructor"],
+              "properties": { "constructor": { "type": "object", "required": ["prototype"] } }
+            }
+          }
+        },
+        "required": ["scope", "template"],
+        "additionalProperties": false
+      },
+      "FlowSaveBody": {
+        "type": "object",
+        "properties": {
+          "scope": { "type": "string", "enum": ["user", "project"] },
+          "expect": { "type": "string", "pattern": "^(?:none|[0-9a-f]{64})$" },
+          "template": {
+            "type": "object",
+            "propertyNames": { "type": "string", "not": { "const": "__proto__" } },
+            "additionalProperties": { "$ref": "#/components/schemas/JsonValue" },
+            "not": {
+              "required": ["constructor"],
+              "properties": { "constructor": { "type": "object", "required": ["prototype"] } }
+            }
+          }
+        },
+        "required": ["scope", "expect", "template"],
+        "additionalProperties": false
+      },
+      "FlowValidateResult": {
+        "type": "object",
+        "properties": {
+          "valid": { "type": "boolean", "const": true },
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "scope": { "type": "string", "enum": ["user", "project"] },
+          "planHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        },
+        "required": ["valid", "id", "scope", "planHash"],
+        "additionalProperties": false
+      },
+      "FlowPreviewResult": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "file": { "type": "string" },
+          "previousPlanHash": { "anyOf": [{ "type": "string", "pattern": "^[0-9a-f]{64}$" }, { "type": "null" }] },
+          "nextPlanHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "changed": { "type": "boolean" },
+          "stepsAdded": { "type": "array", "items": { "type": "string" } },
+          "stepsRemoved": { "type": "array", "items": { "type": "string" } },
+          "stepsChanged": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": [
+          "id",
+          "file",
+          "previousPlanHash",
+          "nextPlanHash",
+          "changed",
+          "stepsAdded",
+          "stepsRemoved",
+          "stepsChanged"
+        ],
+        "additionalProperties": false
+      },
+      "FlowSaveResult": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "file": { "type": "string" },
+          "previousPlanHash": { "anyOf": [{ "type": "string", "pattern": "^[0-9a-f]{64}$" }, { "type": "null" }] },
+          "planHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        },
+        "required": ["id", "file", "previousPlanHash", "planHash"],
+        "additionalProperties": false
       },
       "SessionExchange": {
         "type": "object",
@@ -15380,6 +16234,204 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TaskRuns" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/flows": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FlowList" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/flows/catalog": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FlowCatalog" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/flows/show": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          },
+          {
+            "schema": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+            "in": "query",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FlowShowResult" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/flows/validate": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FlowDraftBodyInput" } } }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FlowValidateResult" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/flows/preview": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FlowDraftBodyInput" } } }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FlowPreviewResult" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/flows/save": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FlowSaveBodyInput" } } }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FlowSaveResult" } } }
           },
           "4XX": {
             "description": "Default Response",
