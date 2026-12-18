@@ -161,10 +161,21 @@
   align-items: start;
 }
 
+/* The step panel stays usable beside Full screen, so a step can be renamed or edited there. */
+.flows-workspace:has(.flows-diagram[data-full="true"]) .flows-inspector {
+  position: fixed;
+  top: var(--cl-space-sm);
+  right: var(--cl-space-sm);
+  bottom: var(--cl-space-sm);
+  z-index: 101;
+  width: 300px;
+  height: auto;
+}
+
 .flows-diagram[data-full="true"] {
   grid-template-columns: 18rem minmax(0, 1fr);
   position: fixed;
-  inset: 0;
+  inset: 0 calc(300px + 2 * var(--cl-space-sm)) 0 0;
   z-index: 100;
   padding: var(--cl-space-sm);
   background: var(--cl-page);
@@ -301,6 +312,14 @@
   .flows-diagram[data-full="true"] {
     display: flex;
     flex-direction: column;
+    inset: 0 0 40dvh;
+  }
+
+  .flows-workspace:has(.flows-diagram[data-full="true"]) .flows-inspector {
+    top: auto;
+    left: var(--cl-space-sm);
+    width: auto;
+    height: calc(40dvh - 2 * var(--cl-space-sm));
   }
 
   .flows-diagram[data-full="true"] .flows-scroll {

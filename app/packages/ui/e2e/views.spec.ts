@@ -5442,6 +5442,18 @@ test('flows canvas: the wheel scrolls the page, the outline follows it and jumps
   await expect.poll(() => viewport.getAttribute('style')).toBe(placed);
 });
 
+test('flows canvas: Full screen keeps the step panel in reach, so a step is renamed without leaving it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await changesWith(page, flowAnswers, '/flows?id=quick');
+  await page.getByRole('button', { name: 'Full screen', exact: true }).click();
+  await flowCard(page, 'build').dblclick();
+  await expect(page.locator('#flows-step-id')).toBeFocused();
+  await expect(page.locator('#flows-step-id')).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Exit full screen' })).toBeVisible();
+});
+
 test('flows canvas: an editable flow connects a new outcome by drag, removes it with Delete and moves steps', async ({
   page,
 }) => {

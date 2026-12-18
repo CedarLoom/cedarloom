@@ -17,16 +17,7 @@ import {
   type Viewport,
   type XYPosition,
 } from '@xyflow/react';
-import {
-  type DragEvent,
-  type KeyboardEvent,
-  type ReactNode,
-  type RefObject,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import { type DragEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ADD_HANDLE, SIDE_HANDLE, StepCard, type StepCardNode } from './flow-card.tsx';
 import type { DraftCheck } from './flow-check.ts';
 import { ControlBar, type ControlBarProps, FIT, type HistoryControls, PALETTE_TYPE } from './flow-controls.tsx';
@@ -449,6 +440,16 @@ const useWidth = (ref: RefObject<HTMLElement | null>): number => {
   return width;
 };
 
+// Tab stays on the diagram and the step panel beside it, which are all Full screen leaves in view.
+const FOCUSABLE = ':is(button, input, select, textarea):not(:disabled), [tabindex="0"]';
+const keepTab = (event: globalThis.KeyboardEvent): void => {
+  const items = [...document.querySelectorAll<HTMLElement>(`:is(.flows-diagram, .flows-inspector) :is(${FOCUSABLE})`)];
+  const edge = event.shiftKey ? items[0] : items.at(-1);
+  if (event.target !== edge) return;
+  event.preventDefault();
+  (event.shiftKey ? items.at(-1) : items[0])?.focus();
+};
+
 // Full screen is the zoom and pan canvas over the page, left with Escape; the page view keeps its viewport otherwise.
 const useFullScreen = (
   flowRef: RefObject<ReactFlowInstance<StepCardNode> | null>,
@@ -467,11 +468,9 @@ const useFullScreen = (
     if (!full) return undefined;
     const onKey = (event: globalThis.KeyboardEvent): void => {
       // A menu or tooltip over the canvas takes its own Escape.
-      if (
-        event.key === 'Escape' &&
-        !(event.target instanceof Element && event.target.closest('[role="menu"], [role="tooltip"]'))
-      )
-        setFull(false);
+      const inMenu = event.target instanceof Element && event.target.closest('[role="menu"], [role="tooltip"]');
+      if (event.key === 'Escape' && !inMenu) setFull(false);
+      if (event.key === 'Tab') keepTab(event);
     };
     // Captured, so no key handler of the page takes the Escape first.
     document.addEventListener('keydown', onKey, true);
@@ -484,7 +483,7 @@ const useFullScreen = (
   return { full, goFull };
 };
 
-const handlersOf = (p: DiagramProps, ev: ReturnType<typeof useCanvasEvents>, rename: (id: string) => void) => ({
+const handlersOf = (p: DiagramProps, ev: ReturnType<typeof useCanvasEvents>) => ({
   isValidConnection: (c: { source: string; target: string }) => c.source !== c.target,
   ariaLabelConfig: ariaLabels(),
   onNodesChange: ev.onNodesChange,
@@ -492,7 +491,7 @@ const handlersOf = (p: DiagramProps, ev: ReturnType<typeof useCanvasEvents>, ren
   onDelete: ev.onDelete,
   onConnectEnd: ev.onConnectEnd,
   onPaneClick: () => p.onSelect(undefined),
-  onNodeDoubleClick: (_: unknown, node: { id: string }) => !p.readOnly && rename(node.id),
+  onNodeDoubleClick: (_: unknown, node: { id: string }) => !p.readOnly && p.onRename(node.id),
   onNodeMouseEnter: (_: unknown, node: { id: string }) => ev.setHovered(node.id),
   onNodeMouseLeave: () => ev.setHovered(null),
 });
@@ -530,10 +529,9 @@ interface CanvasProps {
   edges: Edge[];
   full: boolean;
   view: Viewport;
-  rename: (id: string) => void;
 }
 
-const FlowCanvas = ({ p, ev, props, nodes, edges, full, view, rename }: CanvasProps): ReactNode => (
+const FlowCanvas = ({ p, ev, props, nodes, edges, full, view }: CanvasProps): ReactNode => (
   <>
     <ReactFlow
       aria-label={text('ui.flows.diagram-label', { name: p.name })}
@@ -547,7 +545,7 @@ const FlowCanvas = ({ p, ev, props, nodes, edges, full, view, rename }: CanvasPr
       {...CANVAS}
       {...(full ? {} : { ...PAGE_ONLY, nodeExtent: PAGE_EXTENT })}
       {...props}
-      {...handlersOf(p, ev, rename)}
+      {...handlersOf(p, ev)}
     >
       <Background gap={20} size={1} />
       {full && <MiniMap pannable zoomable className="flows-minimap" nodeColor="var(--cl-ink-2)" />}
@@ -557,27 +555,6 @@ const FlowCanvas = ({ p, ev, props, nodes, edges, full, view, rename }: CanvasPr
     )}
   </>
 );
-
-// In Full screen Tab stays on the diagram, and F2 (rename) leaves it for the step panel.
-const keepInside = (event: KeyboardEvent<HTMLElement>, leave: () => void): void => {
-  if (event.key === 'F2') leave();
-  if (event.key !== 'Tab') return;
-  const items = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), [tabindex="0"]')];
-  const [first, last] = [items[0], items.at(-1)];
-  const edge = event.shiftKey ? first : last;
-  if (event.target !== edge) return;
-  event.preventDefault();
-  (event.shiftKey ? last : first)?.focus();
-};
-
-// Full screen is a modal dialog over the page.
-const fullAttrs = (name: string, full: boolean, goFull: (full: boolean) => void) => ({
-  'data-full': String(full),
-  role: full ? 'dialog' : undefined,
-  'aria-modal': full ? true : undefined,
-  'aria-label': full ? text('ui.flows.diagram-label', { name }) : undefined,
-  onKeyDown: (event: KeyboardEvent<HTMLElement>) => full && keepInside(event, () => goFull(false)),
-});
 
 export const FlowDiagram = (p: DiagramProps): ReactNode => {
   const layout = layoutFlow(p.steps, p.entry, !p.readOnly);
@@ -589,11 +566,6 @@ export const FlowDiagram = (p: DiagramProps): ReactNode => {
   const opening = () => openingView(toNodes({ ...p, moved: {} }, layout.steps, activeSteps), ev.wrapRef.current);
   const { full, goFull } = useFullScreen(ev.flowRef, page.view, opening);
   const viewFor = (isFull: boolean): Viewport => (isFull ? opening() : page.view);
-  // The step panel is behind Full screen: renaming leaves it first.
-  const rename = (id: string): void => {
-    if (full) goFull(false);
-    p.onRename(id);
-  };
   const controls = {
     onAdd: (kind: string) => editing.addStep(kind, null),
     onFull: goFull,
@@ -602,7 +574,7 @@ export const FlowDiagram = (p: DiagramProps): ReactNode => {
   return (
     // The provider holds the nodes up front, so the controls beside the canvas share its store and a server render draws it.
     <ReactFlowProvider initialNodes={nodes} initialEdges={edges} initialWidth={page.width} initialHeight={page.height}>
-      <div className="flows-diagram" {...fullAttrs(p.name, full, goFull)}>
+      <div className="flows-diagram" data-full={String(full)}>
         <DiagramSide p={p} nodes={nodes} box={ev.wrapRef} view={page.view} full={full} controls={controls} />
         <div className="flows-scroll" ref={scrollRef}>
           <div
@@ -618,7 +590,6 @@ export const FlowDiagram = (p: DiagramProps): ReactNode => {
               edges={edges}
               full={full}
               view={viewFor(full)}
-              rename={rename}
             />
           </div>
         </div>
