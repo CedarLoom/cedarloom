@@ -101,7 +101,7 @@ export function mergeSelectRules(base: readonly LayeredRule[], override: unknown
   const known = (o: object, allowed: string[]) => Object.keys(o).every((k) => k.startsWith('//') || allowed.includes(k));
   const kept = (override as FlowSelectRule[]).filter((r) => known(r, ['when', 'template', 'step']) && known(r.when, Object.keys(WHEN)));
   const rules = kept.map(({ when, template, step }): LayeredRule => ({
-    // The conditions alone: a comment key or a newer version's key stays out.
+    // The conditions alone: a comment key stays out.
     when: Object.fromEntries((Object.keys(WHEN) as (keyof FlowSelectRule['when'])[]).filter((k) => when[k] !== undefined).map((k) => [k, k === 'labels' ? normalizeLabels(when.labels ?? []) : when[k]])),
     template,
     ...(step !== undefined ? { step } : {}),
