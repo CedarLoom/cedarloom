@@ -2,6 +2,7 @@ import './flows.css';
 import { Anchor, Box, Button, Group, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
+import type { XYPosition } from '@xyflow/react';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { Choice } from './choice.tsx';
@@ -9,7 +10,6 @@ import { cloneQuery, configKey } from './config-clone.ts';
 import { FlowDiagram } from './flow-diagram.tsx';
 import {
   addStep,
-  connectStep,
   draftFromShown,
   duplicateDraft,
   type FlowCatalog,
@@ -21,10 +21,8 @@ import {
   parseDefinitionJson,
   previewFlow,
   removeStep,
-  reorderStep,
   saveFlow,
   setTransition,
-  shiftStep,
   updateGate,
   updateMeta,
   updateStep,
@@ -176,12 +174,34 @@ const selectionPanel = (
   );
 };
 
+interface SessionLayout {
+  key: string;
+  moved: Readonly<Record<string, XYPosition>>;
+  onMove: (stepId: string, position: XYPosition) => void;
+  onReset: () => void;
+}
+
+// Moved steps keep their place while the template stays open; the flow file holds no layout.
+const useSessionLayout = (key: string): SessionLayout => {
+  const [state, setState] = useState<{ key: string; moved: Record<string, XYPosition> }>({ key, moved: {} });
+  const moved = state.key === key ? state.moved : {};
+  return {
+    key,
+    moved,
+    onMove: (stepId, position) =>
+      setState((prev) => ({ key, moved: { ...(prev.key === key ? prev.moved : {}), [stepId]: position } })),
+    onReset: () => setState({ key, moved: {} }),
+  };
+};
+
 const FlowTabs = ({
   p,
   selected,
+  positions,
 }: {
   p: WorkspaceProps;
   selected: FlowDraft['template']['steps'][number] | undefined;
+  positions: SessionLayout;
 }): ReactNode => {
   const { template, readOnly } = p.draft;
   const runsMap = runsByStep(p.runs, p.shown?.id ?? template.id);
@@ -191,6 +211,7 @@ const FlowTabs = ({
   };
   const diagram = (
     <FlowDiagram
+      key={positions.key}
       name={template.name}
       steps={template.steps}
       entry={template.entry}
@@ -198,10 +219,11 @@ const FlowTabs = ({
       checks={p.shown?.extensionChecks ?? []}
       runsMap={runsMap}
       readOnly={readOnly}
+      moved={positions.moved}
+      onMove={positions.onMove}
+      onResetLayout={positions.onReset}
       onSelect={p.onPickStep}
-      onReorderStep={(id, targetId) => mutate((t) => reorderStep(t, id, targetId))}
-      onShiftStep={(id, delta, columnIds) => mutate((t) => shiftStep(t, id, delta, columnIds))}
-      onConnect={(fromId, toId) => mutate((t) => connectStep(t, fromId, toId))}
+      onConnect={(fromId, outcome, toId) => mutate((t) => setTransition(t, fromId, outcome, toId))}
       onDisconnect={(fromId, outcome) => mutate((t) => setTransition(t, fromId, outcome, ''))}
     />
   );
@@ -265,6 +287,7 @@ const FlowWorkspace = (p: WorkspaceProps): ReactNode => {
   const selected = template.steps.find((s) => s.id === p.stepId) ?? template.steps.find((s) => s.id === template.entry);
   const mutate = (fn: (t: FlowDraft['template']) => FlowDraft['template']): void =>
     onChange({ ...draft, template: fn(template), dirty: true });
+  const positions = useSessionLayout(draft.expect === 'none' ? 'draft' : (shown?.id ?? template.id));
   return (
     <Stack gap="md">
       <FlowHeader
@@ -275,7 +298,7 @@ const FlowWorkspace = (p: WorkspaceProps): ReactNode => {
         checks={shown?.extensionChecks ?? []}
       />
       <div className="flows-workspace">
-        <FlowTabs p={p} selected={selected} />
+        <FlowTabs p={p} selected={selected} positions={positions} />
         <FlowInspector
           draft={draft}
           step={selected}

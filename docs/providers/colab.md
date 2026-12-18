@@ -16,10 +16,10 @@ node <plugin folder>/providers/model/colab.mts down
 ```
 
 - `up` starts the session on an A100, else an H100, and installs `vllm>=0.19.0`. It starts `vllm serve` on the VM's `127.0.0.1:8000` with a key made for this session, then opens `ssh -N -L 127.0.0.1:18000:127.0.0.1:8000` through `colab ssh --proxy-mode`, the Colab CLI's own signed-in WebSocket. It prints `{ session, gpu, model, baseUrl, reused }` once vLLM lists the model, and returns at once where the same model already answers. The default model is `Qwen/Qwen3.8-27B-FP8`. The first start downloads its weights; a start that gets no answer within 40 minutes, fails at any step, or gets SIGINT or SIGTERM stops the session once its current step ends.
-- The key sits in `~/.local/state/cedarloom/model/colab/key` with mode `600`. It reaches the VM on ssh's standard input, and vLLM reads it from there into its environment, so it never goes on a command line, in a log or in the Colab CLI's history. A runtime takes one ssh connection at a time, which the tunnel holds: vLLM starts detached from the notebook kernel through `colab exec`. The tunnel uses an SSH key made for this server alone, in the same folder.
-- `down` ends an `up` still starting and waits up to a minute for it to stop its session, then closes the tunnel, stops the session, and deletes both keys. A session spends units until it stops: where `down` cannot stop it, it names the session for `colab stop -s <name>`.
+- The key sits in `~/.local/state/cedarloom/model/colab/key` with mode `600`, replaced atomically by `up` on each session. It reaches the VM on ssh's standard input, and vLLM reads it from there into its environment, so it never goes on a command line, in a log or in the Colab CLI's history. A runtime takes one ssh connection at a time, which the tunnel holds: vLLM starts detached from the notebook kernel through `colab exec`. The tunnel uses an SSH key made for this server alone, in the same folder.
+- `down` ends an `up` still starting and waits up to a minute for it to stop its session, then closes the tunnel, stops the session, deletes the SSH key, and empties `key` in place (mode `600`) so OpenCode's `{file:...}` reference stays valid while the server is down. A session spends units until it stops: where `down` cannot stop it, it names the session for `colab stop -s <name>`.
 
-OpenCode reaches the server as its `colab` provider. Add it to `~/.config/opencode/opencode.json` ([OpenCode providers](https://opencode.ai/docs/providers)):
+OpenCode reaches the server as its `colab` provider. Run `down` once before the first `up` so the empty `key` file exists, then add it to `~/.config/opencode/opencode.json` ([OpenCode providers](https://opencode.ai/docs/providers)):
 
 ```json
 {

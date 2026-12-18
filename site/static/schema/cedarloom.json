@@ -189,7 +189,7 @@
             }
           ],
           "description": "A session CedarLoom starts to build, such as a worker: a grade, candidates first one first, or a per-risk-level map (routine, elevated, critical). A candidate with a size and the bench run that chose it builds the issues of that size; every other issue starts on the candidates without a size. A session you start runs on your model.",
-          "default": "frontier"
+          "default": "standard"
         },
         "review": {
           "anyOf": [

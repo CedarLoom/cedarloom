@@ -158,4 +158,5 @@ for (const [group, steps] of Object.entries(GROUPS)) {
     }
   }
 }
-process.exit(failed ? 1 : 0);
+// Not process.exit: on a pipe the runner reads slowly, the output past its 64 KiB buffer is still queued, and an exit drops it.
+process.exitCode = failed ? 1 : 0;
