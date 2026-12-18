@@ -194,6 +194,8 @@ test('schedule due: the next time of each form, by the wall clock of the timezon
   assert.equal(next('daily 02:30', 'America/New_York', '2026-03-08T00:00:00Z'), '2026-03-08T07:30:00.000Z');
   assert.equal(next('daily 01:30', 'America/New_York', '2026-11-01T00:00:00Z'), '2026-11-01T06:30:00.000Z');
   assert.equal(next('Sun 00:00', 'America/Santiago', '2026-09-04T00:00:00Z'), '2026-09-06T04:00:00.000Z');
+  // Casey jumped from 01:00 to 04:00 on 4 October 2020: the skipped 02:00 comes at 05:00, after 04:00, which comes first.
+  assert.equal(next('every 2h', 'Antarctica/Casey', '2020-10-03T16:30:00Z'), '2020-10-03T17:00:00.000Z');
   // Nuuk moves from Saturday 23:00 to 00:00 on 29 March 2026: Saturday's 23:30 comes at 00:30 Sunday, after the change.
   assert.equal(next('daily 23:30', 'America/Nuuk', '2026-03-29T01:15:00Z'), '2026-03-29T01:30:00.000Z');
   // Friday 18 December 2026, 10:00 in Berlin: the next weekday is Monday.

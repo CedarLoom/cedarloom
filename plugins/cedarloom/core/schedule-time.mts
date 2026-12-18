@@ -78,14 +78,18 @@ function times(a: Placed, y: number, mo: number, d: number, weekday: number): nu
 export function nextDue(at: string, zone: string | undefined, after: number): number {
   const a = placed(at), start = wallClock(after, zone);
   // A monthly time comes within 31 days, every 2 weeks within 14; 62 days leave room for both.
-  // From the day before after's: a change at 23:00 moves that day's 23:30 into the next day.
-  for (let k = -1; k <= 62; k++) {
+  // From the day before after's: a change at 23:00 moves that day's 23:30 into the next day. A skipped time moves past the times
+  // the change skips with it, so the earliest of the first day with one and the day after wins.
+  let first = Number.POSITIVE_INFINITY, last = 62;
+  for (let k = -1; k <= last; k++) {
     const day = new Date(Date.UTC(start.y, start.mo, start.d + k));
     const y = day.getUTCFullYear(), mo = day.getUTCMonth(), d = day.getUTCDate();
     for (const minutes of times(a, y, mo, d, (day.getUTCDay() + 6) % 7)) {
       const t = instant(y, mo, d, minutes, zone);
-      if (t > after) return t;
+      if (t > after && t < first) first = t;
     }
+    if (first !== Number.POSITIVE_INFINITY) last = Math.min(last, k + 1);
   }
-  throw new Error(`no time for ${at} within 62 days of ${new Date(after).toISOString()}`);
+  if (first === Number.POSITIVE_INFINITY) throw new Error(`no time for ${at} within 62 days of ${new Date(after).toISOString()}`);
+  return first;
 }
