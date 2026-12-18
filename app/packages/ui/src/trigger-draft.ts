@@ -167,12 +167,12 @@ const parseWindow = (
   return { ok: true, value: { runs, minutes } };
 };
 
-type BodyFilter = { labels?: string[]; branches?: string[] };
-// The filter fields that list a name, trimmed; undefined when none does. The keys are the ones the save route takes.
+type BodyFilter = Record<string, string[]>;
+// The filter fields that list a name, trimmed; undefined when none does.
 const parseFilter = (draft: TriggerDraft): BodyFilter | undefined => {
   const out: BodyFilter = {};
-  for (const key of ['labels', 'branches'] as const) {
-    const names = (draft.filter[key] ?? []).map((n) => n.trim()).filter((n) => n !== '');
+  for (const [key, list] of Object.entries(draft.filter)) {
+    const names = list.map((n) => n.trim()).filter((n) => n !== '');
     if (names.length > 0) out[key] = names;
   }
   return Object.keys(out).length === 0 ? undefined : out;

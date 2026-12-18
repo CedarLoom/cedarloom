@@ -121,7 +121,7 @@ export const TRIGGER_EVENTS = {
     filter: [{ key: 'workflows', required: false, values: 'names' }, BRANCHES, { key: 'conclusions', required: false, values: 'names', options: CONCLUSIONS }],
   },
   'branch.pushed': {
-    category: 'code', capability: 'repository', state: false,
+    category: 'code', capability: 'repository', state: true,
     description: 'One of the branches gets a new head commit.',
     filter: [{ ...BRANCHES, required: true }],
   },

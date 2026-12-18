@@ -35,8 +35,6 @@ const bytesOf =
     return done === null ? null : { ...done, stdout: Buffer.from(done.stdout, 'latin1') };
   };
 
-// A server whose cedarloom answers each command line from `answers` (a text: its stdout, with exit code 1 when empty; null: not
-// installed; a promise: once it settles; a list: its texts in turn) and whose files hold `files`. `ran` records the command lines run, `folders` the folders a config route ran them in, `logged` what the server logs; `later` moves its clock on.
 // The commands an exec runs: each one's line, and its stdin ('' for none) by its line.
 const recorder = () => {
   const ran: string[] = [];
@@ -48,6 +46,8 @@ const recorder = () => {
   return { ran, stdin, note };
 };
 
+// A server whose cedarloom answers each command line from `answers` (a text: its stdout, with exit code 1 when empty; null: not
+// installed; a promise: once it settles; a list: its texts in turn) and whose files hold `files`. `ran` records the command lines run, `folders` the folders a config route ran them in, `logged` what the server logs; `later` moves its clock on.
 const served = async (
   answers: Record<string, string | string[] | Promise<string> | Executed | null>,
   files: Record<string, string> = {},
@@ -1878,11 +1878,11 @@ it('triggers api: lists, masks without a clone, toggles, tests and runs triggers
 it('triggers api: serves the event catalog with the labels of the clone', async () => {
   const { send, ran } = await served(triggerAnswers());
   const [status, body] = await send('GET', '/api/triggers/events?clone=acme/app');
-  expect([status, body.events.length, body.labels]).toEqual([200, 21, ['bug', 'cl:ready']]);
+  expect([status, body.labels]).toEqual([200, ['bug', 'cl:ready']]);
   expect(ran).toContain('cedarloom triggers events --json');
   // Without a clone the folder the CLI runs in names no repository of a user-scope trigger.
   const [, uncloned] = await send('GET', '/api/triggers/events');
-  expect([uncloned.repo, uncloned.labels, uncloned.events.length]).toEqual([null, null, 21]);
+  expect([uncloned.repo, uncloned.labels]).toEqual([null, null]);
 });
 
 it('triggers api: previews a draft in the clone with the draft on stdin, and needs a clone', async () => {

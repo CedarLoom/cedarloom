@@ -384,7 +384,7 @@
       "name": "branch.pushed",
       "category": "code",
       "capability": "repository",
-      "state": false,
+      "state": true,
       "description": "One of the branches gets a new head commit.",
       "filter": [
         {

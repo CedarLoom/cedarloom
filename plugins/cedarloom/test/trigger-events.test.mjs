@@ -113,6 +113,6 @@ test('github repository events: each kind from recorded API answers, filtered by
   assert.deepEqual(read('pr.conflicted', { branches: ['dev'] }), ['pr:113:h113']);
   assert.deepEqual(read('release.published'), ['release:91']);
   assert.deepEqual(read('workflow.completed', { workflows: ['ci'], conclusions: ['timed-out'] }), ['run:101:2']);
-  assert.deepEqual(read('branch.pushed', { branches: ['release/1', 'main'] }), ['push:release/1:s1']);
+  assert.deepEqual(read('branch.pushed', { branches: ['release/1', 'main'] }), ['push:release/1:s1', 'push:main:s2']);
   assert.throws(() => reader('o/r', 'issue.opened', {}, SINCE), /not a repository event/);
 });

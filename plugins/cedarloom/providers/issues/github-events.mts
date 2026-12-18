@@ -11,7 +11,7 @@ import { carriers, issueMatch } from './labelled-events.mts';
 export type Read = <T>(path: string, jq: string, newest?: boolean) => T[];
 
 // An issue event of the repository's event list: an issue's or a pull request's, with the label, assignee or reviewer it names.
-export type RawIssueEvent = {
+type RawIssueEvent = {
   id: number; event: string; at: string; label: string | null; assignee: string | null; reviewer: string | null;
   number: number; title: string; url: string; pr: boolean; labels: string[];
 };

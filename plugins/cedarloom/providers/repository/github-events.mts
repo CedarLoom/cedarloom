@@ -11,7 +11,7 @@ import type { ListedPullRequest } from './contract.mts';
 type RawPull = { number: number; title: string; url: string; base: string; author: string | null; labels: string[]; created: string; updated: string; closed: string | null; merged: string | null };
 const PULLS = '.[] | {number, title, url: .html_url, base: .base.ref, author: (.user.login // null), labels: [.labels[].name], created: .created_at, updated: .updated_at, closed: .closed_at, merged: .merged_at}';
 const REVIEWS = '.[] | {id, state, at: .submitted_at, url: .html_url}';
-const RELEASES = '.[] | select(.draft | not) | {id, title: (.name // .tag_name), url: .html_url, at: .published_at}';
+const RELEASES = '.[] | select(.draft | not) | {id, title: (if (.name // "") == "" then .tag_name else .name end), url: .html_url, at: .published_at}';
 const RUNS = '.workflow_runs[] | {id, attempt: .run_attempt, workflow: .name, branch: .head_branch, conclusion, at: .updated_at, url: .html_url, number: .run_number}';
 const HEAD = '{sha: .commit.sha, at: .commit.commit.committer.date, url: ._links.html}';
 // The pull requests pr.reviewed reads the reviews of, of those updated since the cursor, newest first.
@@ -82,10 +82,10 @@ function completed(read: Read, repo: string, filter: EventFilter, since: string)
     .map((r) => ({ key: `run:${r.id}:${r.attempt}`, at: r.at, subject: { kind: 'run' as const, number: r.number, title: r.workflow, url: r.url } }));
 }
 
-// Each branch's head commit, where it was committed after since.
-function pushed(read: Read, repo: string, filter: EventFilter, since: string): EventMatch[] {
+// Each branch's head commit, a state: a push can carry a commit made before since, so the key, not the time, marks a new head.
+function pushed(read: Read, repo: string, filter: EventFilter): EventMatch[] {
   return (filter.branches ?? []).flatMap((branch) => read<{ sha: string; at: string; url: string }>(`repos/${repo}/branches/${encodeURIComponent(branch)}`, HEAD)
-    .flatMap((h) => (after(h.at, since) ? [{ key: `push:${branch}:${h.sha}`, at: h.at, subject: { kind: 'branch' as const, number: null, title: branch, url: h.url } }] : [])));
+    .map((h) => ({ key: `push:${branch}:${h.sha}`, at: h.at, subject: { kind: 'branch' as const, number: null, title: branch, url: h.url } })));
 }
 
 // The reader of GitHub's repository provider, over its conditional read and its open pull request list.
@@ -101,7 +101,7 @@ export const githubRepositoryEvents = (read: Read, openList: (repo: string, limi
     case 'pr.closed': return ended(read, repo, false, filter, since);
     case 'release.published': return released(read, repo, since);
     case 'workflow.completed': return completed(read, repo, filter, since);
-    case 'branch.pushed': return pushed(read, repo, filter, since);
+    case 'branch.pushed': return pushed(read, repo, filter);
     default: throw new Error(`${event}: not a repository event GitHub reports`);
   }
 };
