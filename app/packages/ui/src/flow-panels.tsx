@@ -213,25 +213,26 @@ export const StepSelection = ({ step, resolved, resolveError, checks, runs }: Se
   );
 };
 
+type ApplyResult = { ok: true; formatted: string } | { ok: false; error: string };
+
 const DefinitionEditor = ({
   formatted,
   onApply,
 }: {
   formatted: string;
-  onApply: (raw: string) => string | null;
+  onApply: (raw: string) => ApplyResult;
 }): ReactNode => {
   const [raw, setRaw] = useState(formatted);
   const [lastExternal, setLastExternal] = useState(formatted);
-  const [appliedFromSelf, setAppliedFromSelf] = useState(false);
+  const [lastApplied, setLastApplied] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   if (formatted !== lastExternal) {
     setLastExternal(formatted);
-    if (appliedFromSelf) {
-      setAppliedFromSelf(false);
-    } else {
+    if (formatted !== lastApplied) {
       setRaw(formatted);
       setError(null);
     }
+    setLastApplied(null);
   }
   return (
     <Stack gap="xs">
@@ -243,9 +244,9 @@ const DefinitionEditor = ({
         onChange={(e) => {
           const next = e.currentTarget.value;
           setRaw(next);
-          const nextError = onApply(next);
-          setAppliedFromSelf(nextError === null);
-          setError(nextError);
+          const result = onApply(next);
+          setLastApplied(result.ok ? result.formatted : null);
+          setError(result.ok ? null : result.error);
         }}
       />
       <Text size="xs" c="red" role={error === null ? undefined : 'alert'} className="flows-error-slot">
@@ -263,7 +264,7 @@ export const DefinitionPanel = ({
 }: {
   template: unknown;
   readOnly?: boolean;
-  onApply?: (raw: string) => string | null;
+  onApply?: (raw: string) => ApplyResult;
 }): ReactNode => {
   const formatted = JSON.stringify(template, null, 2);
   if (readOnly || onApply === undefined) {

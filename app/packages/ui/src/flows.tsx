@@ -131,11 +131,15 @@ interface WorkspaceProps {
   onChange: (next: FlowDraft) => void;
 }
 
-const applyJson = (draft: FlowDraft, raw: string, onChange: (next: FlowDraft) => void): string | null => {
+const applyJson = (
+  draft: FlowDraft,
+  raw: string,
+  onChange: (next: FlowDraft) => void,
+): { ok: true; formatted: string } | { ok: false; error: string } => {
   const parsed = parseDefinitionJson(raw);
-  if (!parsed.ok) return parsed.error;
+  if (!parsed.ok) return { ok: false, error: parsed.error };
   onChange({ ...draft, template: parsed.template, dirty: true });
-  return null;
+  return { ok: true, formatted: JSON.stringify(parsed.template, null, 2) };
 };
 
 const selectionPanel = (
