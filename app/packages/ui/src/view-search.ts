@@ -47,6 +47,34 @@ export const flowSearch = (search: Record<string, unknown>): FlowSearch => ({
   since: oneOf(MeasureWindow.options, search['since']),
 });
 
+/** The tabs of `/flows`. */
+export const FLOWS_TABS = ['diagram', 'definition', 'selection'] as const;
+type FlowsTab = (typeof FLOWS_TABS)[number];
+
+/** The selected clone, template, tab, and step of `/flows`. */
+export type FlowsSearch = {
+  clone?: string | undefined;
+  id?: string | undefined;
+  tab?: FlowsTab | undefined;
+  step?: string | undefined;
+};
+export const flowsSearch = (search: Record<string, unknown>): FlowsSearch => ({
+  clone: named(search['clone']),
+  id: named(search['id']),
+  tab: oneOf(FLOWS_TABS, search['tab']),
+  step: named(search['step']),
+});
+
+/** The selected clone and optional template filter of `/triggers`. */
+export type TriggersSearch = {
+  clone?: string | undefined;
+  template?: string | undefined;
+};
+export const triggersSearch = (search: Record<string, unknown>): TriggersSearch => ({
+  clone: named(search['clone']),
+  template: named(search['template']),
+});
+
 /** The window of Kaizen's Choices made for you and the risk and level it keeps, every one where none is named. */
 export type ChoicesSearch = {
   since?: ChoiceQuery['since'] | undefined;

@@ -42,7 +42,7 @@ Stops the watcher, every worker it started and a running leftover run, and remov
 
 ### `cedarloom status [--json]`
 
-First one line: the jobs `list` shows as `running`, the count of the steps `todo` lists and the next start, the first of the last poll's start order that did not start (as `queue` prints it). These are the counts of `status-line.json` in the watcher's state folder while they are younger than 5 minutes; older or missing ones it reads live, as `todo` does (a step it cannot read prints a warning and exits 1). Then whether the watcher runs, when its last poll ended, why its last run ended when it does not run, the machine-wide readings (`free`, `available`, macOS `compressor`, `load`, `pressure` and `disk`), its log file, `ownerAsk: bypass` while the user config sets [`ownerAsk` bypass](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#owner-asks), two lines on what CedarLoom uses, its total with the machine's memory and load, then each component's memory ([`cedarloom resources`](#cedarloom-resources---json---since-t); a warning when they cannot be read), and the versions of the command and the plugin.
+First one line: the jobs `list` shows as `running`, the count of the steps `todo` lists and the next start, the first of the last poll's start order that did not start (as `queue` prints it). These are the counts of `status-line.json` in the watcher's state folder while they are younger than 5 minutes; older or missing ones it reads live, as `todo` does (a step it cannot read prints a warning and exits 1). Then whether the watcher runs, when its last poll ended, why its last run ended when it does not run, the machine-wide readings (`free`, `available`, macOS `compressor`, `load`, `pressure` and `disk`), its log file, `ownerAsk: bypass` while the user config sets [`ownerAsk` bypass](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#owner-asks), two lines on what CedarLoom uses, its total with the machine's memory and load, then each component's memory ([`cedarloom resources`](#cedarloom-resources---json---since-t); a warning when they cannot be read), and the versions of the command and the plugin, with the reason Claude Code gives when it refuses to load the plugin (`claude plugin list --json`).
 
 - It writes the counts it read live to `status-line.json`, which the plugin's `watcher/status-line.mts` prints; with a step it could not read, it keeps the earlier counts there.
 - A count line that fails prints a warning and the other lines still follow.
@@ -286,6 +286,7 @@ Takes an issue out of the queue and wakes the watcher.
 Reads the latest published version of `@cedarloom/cli` with `npm view @cedarloom/cli version`, then installs that one release tag (`v<version>`) everywhere: every installed host plugin (`claude`, `codex`, `antigravity`), this command, and a running watcher. A newer GitHub release that npm does not serve yet is never installed anywhere: if the plugins and this command are already at the npm version, `cedarloom update` updates only a global `@cedarloom/app`, as below, and says the release waits for npm.
 
 - It updates every installed host plugin from the same tag `v<version>`: `claude plugin marketplace add CedarLoom/cedarloom#v<version>` (or `claude plugin marketplace update cedarloom` when Claude Code's user or managed settings declare a registered `cedarloom` marketplace under `extraKnownMarketplaces`, warning if that ref installs a version other than `<version>`) and `claude plugin update cedarloom@cedarloom --scope user`, `codex plugin marketplace remove cedarloom`, `codex plugin marketplace add CedarLoom/cedarloom@v<version>` and `codex plugin add cedarloom@cedarloom`, and `agy plugin install https://github.com/CedarLoom/cedarloom/tree/v<version>/plugins/cedarloom`.
+- On Claude Code it moves the `cedarloom-skills` marketplace to the skills release the new plugin requires, `claude plugin marketplace add CedarLoom/skills#v<skills version>`, and updates `cedarloom-skills@cedarloom-skills`. Where the user's settings declare that marketplace on GitHub under `extraKnownMarketplaces`, as `claude plugin marketplace add` writes it, it first sets the declaration's `ref` to that release; a declaration in managed settings stays, and the marketplace then takes `claude plugin marketplace update cedarloom-skills`, warning if that ref installs another skills version. It uninstalls the per-skill plugins the skills marketplace served before its one bundle (`cedarloom-<skill>@cedarloom-skills`) where they are installed for the user.
 - It first reads the config with the new version's loader: where that refuses the config, the old watcher keeps running, the update prints the refusal with its key and exits 1, and `cedarloom update` after the fix restarts it.
 - It names each worker or scheduled run that `list` shows as `running`, `paused` or `needs-you`: they keep running, and the restarted watcher picks them up from its state.
 - A watcher still in its poll after 10 minutes is not restarted: it ends after that poll, and `cedarloom start` starts it again.
@@ -339,7 +340,7 @@ Verifies the installed CedarLoom plugin in the plugin agent (`pluginAgent`) and 
 Checks the plugin's install, its setup on this machine and each agent's hooks, then adds advice.
 
 - It checks:
-  - the plugin's install in the plugin agent (`pluginAgent`), which its line names, and its version;
+  - the plugin's install in the plugin agent (`pluginAgent`), which its line names, and its version; in Claude Code it fails while `claude plugin list --json` names an error that keeps the plugin from loading, such as a cedarloom-skills release outside the plugin's range, and names it;
   - the repository host login of the user config's repository provider;
   - the Claude Code version against the plugin's minimum (`engines.claude-code`);
   - the cswap accounts through the plugin's accounts provider (one with `usageStatus` `relogin_required` or `no_credentials` fails; skipped while `accounts.claude` is `signed-in`, cswap is not on the PATH, or `host.json` sets `usage.enabled` to `false`);
@@ -677,21 +678,21 @@ Lists what a template's steps can name, reading no network: each skill that reso
 
 Prints the template, its file and `planHash`, and the extension checks a run in the current folder takes at the flow points: each `ext` step of the config's `flow.points`, whichever template runs. In `extensionChecks`, each has its `point`, `extension` (the id), `check`, `layer` (`user`, `local` or `project`), `attached` (`true` where `ext run` would start the check there: the extension is approved, its store folder holds the approved commit unchanged, and its check names the point) and `why` it runs nothing (`null` where it is attached).
 
-### `cedarloom flow validate <file> [--scope user|project] [--json]`
+### `cedarloom flow validate <file|-> [--scope user|project] [--json]`
 
-Checks a template file for that folder (project by default) and prints its `planHash`; it needs no repository.
+Checks a template file (or stdin when `<file>` is `-`) for that folder (project by default) and prints its `planHash`; it needs no repository.
 
 ### `cedarloom flow resolve <id> [--json]`
 
 Prints the skill file each agent step resolves to, with its layer and SHA-256.
 
-### `cedarloom flow preview <file> [--scope user|project] [--json]`
+### `cedarloom flow preview <file|-> [--scope user|project] [--json]`
 
-Compares the file with the saved template of its id in that folder: both `planHash` values and the steps added, removed and changed.
+Compares the file (or stdin for `-`) with the saved template of its id in that folder: both `planHash` values and the steps added, removed and changed.
 
-### `cedarloom flow save <file> --expect <planHash|none> [--scope user|project] [--json]`
+### `cedarloom flow save <file|-> --expect <planHash|none> [--scope user|project] [--json]`
 
-Writes the file to that folder only while the saved template's `planHash` is the one expected (`none`: no template yet); a stale `--expect` or an invalid template exits 1 and makes no folder.
+Writes the file (or stdin for `-`) to that folder only while the saved template's `planHash` is the one expected (`none`: no template yet); a stale `--expect` or an invalid template exits 1 and makes no folder.
 
 ### `cedarloom run show <runId> [--json]`
 

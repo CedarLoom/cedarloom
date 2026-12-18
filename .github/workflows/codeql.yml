@@ -17,8 +17,14 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Light for a release pull request that changes only versions and changelogs: no code to analyze.
+  release-pr:
+    permissions: { contents: read }
+    uses: LandinHaus/workflows/.github/workflows/release-pr.yml@6e321159371bfeddf2718ba899ec216db65cdb5d # v0.13.2
+
   analyze:
-    if: github.repository == 'CedarLoom/cedarloom' && github.event.repository.visibility == 'public'
+    needs: release-pr
+    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && github.repository == 'CedarLoom/cedarloom' && github.event.repository.visibility == 'public' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

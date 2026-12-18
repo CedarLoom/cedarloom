@@ -846,8 +846,8 @@ const checkPalette = async (page: Page, bugHref: string): Promise<void> => {
   // Without a query each group shows its first four entries and a row for the rest.
   const viewGroup = list.getByRole('group', { name: 'View' });
   await expect(viewGroup.getByRole('option')).toHaveCount(5);
-  await viewGroup.getByRole('option', { name: /Show all \(14\)/ }).click();
-  await expect(viewGroup.getByRole('option')).toHaveCount(14);
+  await viewGroup.getByRole('option', { name: /Show all \(16\)/ }).click();
+  await expect(viewGroup.getByRole('option')).toHaveCount(16);
   await search.fill('> bug');
   expect((await boxOf(palette.locator('.palette-list'))).height).toBe(listBefore.height);
   await expect(list.getByRole('option')).toHaveCount(1);
@@ -3919,6 +3919,28 @@ test('a pause whose read of the repositories anew failed offers Resume beside Pa
   await accessible(page);
 });
 
+const DRAWER_LINKS = [
+  'Home',
+  'Inbox',
+  'Board',
+  'Projects',
+  'Changes',
+  'Tasks',
+  'Cost',
+  'Flows',
+  'Triggers',
+  'Metrics',
+  'Bench',
+  'Health',
+  'Kaizen',
+  'Accounts',
+  'Plugins',
+  'Settings',
+  'GitHub',
+  "What's new",
+  'Report a bug',
+];
+
 test('at phone width a top bar opens the views in a drawer, and the views read in the dark scheme', async ({
   page,
 }) => {
@@ -3935,25 +3957,7 @@ test('at phone width a top bar opens the views in a drawer, and the views read i
   expect((await menu.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   await menu.click();
   const drawer = page.getByRole('dialog', { name: 'CedarLoom' });
-  await expect(drawer.getByRole('link')).toHaveText([
-    'Home',
-    'Inbox',
-    'Board',
-    'Projects',
-    'Changes',
-    'Tasks',
-    'Cost',
-    'Metrics',
-    'Bench',
-    'Health',
-    'Kaizen',
-    'Accounts',
-    'Plugins',
-    'Settings',
-    'GitHub',
-    "What's new",
-    'Report a bug',
-  ]);
+  await expect(drawer.getByRole('link')).toHaveText(DRAWER_LINKS);
   await expect(drawer.getByRole('group', { name: 'Filter' })).toBeVisible();
   await accessible(page);
   await page.keyboard.press('Escape');
@@ -4648,6 +4652,8 @@ test('the views group into Work, Monitor and Setup, the main content takes the f
     'Changes',
     'Tasks',
     'Cost',
+    'Flows',
+    'Triggers',
     'Metrics',
     'Bench',
   ]);

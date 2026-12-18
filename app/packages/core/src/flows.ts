@@ -1,0 +1,172 @@
+import { z } from 'zod';
+import { JsonObject } from './canonical-json.ts';
+import { Refusal } from './finding.ts';
+
+/** Maximum serialized UTF-8 size of a flow template JSON file accepted by `cedarloom flow`. */
+export const MAX_FLOW_BYTES = 256 * 1024;
+
+/** The layer a flow template lives in. */
+const FlowLayer = z.enum(['builtin', 'user', 'project']);
+
+/** A writable flow template scope. */
+const FlowScope = z.enum(['user', 'project']);
+export type FlowScope = z.infer<typeof FlowScope>;
+
+/** The layer a skill resolves from. */
+const SkillLayer = z.enum(['project', 'user', 'external', 'core']);
+
+/** A SHA-256 plan hash of a canonical flow template. */
+const PlanHash = z.string().regex(/^[0-9a-f]{64}$/);
+
+/** The expected plan hash for an atomic flow save, or `'none'` when creating a new template. */
+const FlowExpect = z.string().regex(/^(?:none|[0-9a-f]{64})$/);
+
+/** Any flow template identifier, including read-only `builtin/` templates. */
+export const FlowId = z.string().regex(/^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/);
+
+/** A writable (user or project) flow template identifier. */
+export const EditableFlowId = z.string().regex(/^[a-z][a-z0-9-]{0,62}[a-z0-9]$/);
+
+const SkillName = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+const WriteAccess = z.enum(['read-only', 'workspace']);
+
+/** A valid entry of `cedarloom flow list --json`. */
+const FlowListValid = z.object({
+  id: FlowId,
+  name: z.string(),
+  layer: FlowLayer,
+  file: z.string(),
+  planHash: PlanHash,
+});
+
+/** An invalid entry of `cedarloom flow list --json`. */
+const FlowListInvalid = z.object({
+  id: z.string(),
+  layer: FlowLayer,
+  file: z.string(),
+  error: z.string(),
+});
+
+/** `cedarloom flow list --json`. */
+export const FlowList = z.object({
+  templates: z.array(z.union([FlowListValid, FlowListInvalid])),
+});
+export type FlowList = z.infer<typeof FlowList>;
+
+/** `cedarloom flow catalog --json`. */
+export const FlowCatalog = z.object({
+  skills: z.array(z.object({ name: SkillName, layer: SkillLayer })),
+  scripts: z.array(z.object({ id: z.string(), writeAccess: WriteAccess, watcherSafe: z.boolean() })),
+  modelRoles: z.array(z.string()),
+});
+export type FlowCatalog = z.infer<typeof FlowCatalog>;
+
+/** An extension check attached at a flow point, from `cedarloom flow show --json`. */
+const FlowExtensionCheck = z.object({
+  point: z.string(),
+  extension: z.string(),
+  check: z.string(),
+  layer: z.enum(['user', 'local', 'project']),
+  attached: z.boolean(),
+  why: z.string().nullable(),
+});
+
+/** One step inside a flow template document; kind-specific fields pass through unchanged. */
+const FlowStepDocument = z.looseObject({
+  id: z.string(),
+  kind: z.string(),
+  writeAccess: z.string(),
+});
+
+/** The parsed flow template document; optional fields such as `gates`, `followUps` and `$schema` pass through. */
+const FlowTemplateDocument = z.looseObject({
+  schemaVersion: z.literal(1),
+  id: FlowId,
+  name: z.string(),
+  description: z.string(),
+  entry: z.string(),
+  steps: z.array(FlowStepDocument),
+});
+
+/** `cedarloom flow show --json`. */
+export const FlowShow = z.object({
+  id: FlowId,
+  layer: FlowLayer,
+  file: z.string(),
+  planHash: PlanHash,
+  template: FlowTemplateDocument,
+  extensionChecks: z.array(FlowExtensionCheck),
+});
+export type FlowShow = z.infer<typeof FlowShow>;
+
+/** One resolved skill binding from `cedarloom flow resolve --json`. */
+const FlowResolvedStep = z.object({
+  step: z.string(),
+  skill: z.string(),
+  layer: SkillLayer,
+  path: z.string(),
+  sha256: PlanHash,
+});
+
+/** `cedarloom flow resolve --json`. */
+export const FlowResolve = z.object({
+  id: FlowId,
+  steps: z.array(FlowResolvedStep),
+});
+export type FlowResolve = z.infer<typeof FlowResolve>;
+
+/** Combined `show` and `resolve` payload returned by `GET /api/flows/show`. */
+export const FlowShowResult = FlowShow.extend({
+  resolvedSteps: z.array(FlowResolvedStep).nullable(),
+  resolveError: Refusal.nullable(),
+});
+export type FlowShowResult = z.infer<typeof FlowShowResult>;
+
+/** `cedarloom flow validate --json`. */
+export const FlowValidateResult = z.object({
+  valid: z.literal(true),
+  id: EditableFlowId,
+  scope: FlowScope,
+  planHash: PlanHash,
+});
+export type FlowValidateResult = z.infer<typeof FlowValidateResult>;
+
+/** `cedarloom flow preview --json`. */
+export const FlowPreviewResult = z.object({
+  id: EditableFlowId,
+  file: z.string(),
+  previousPlanHash: PlanHash.nullable(),
+  nextPlanHash: PlanHash,
+  changed: z.boolean(),
+  stepsAdded: z.array(z.string()),
+  stepsRemoved: z.array(z.string()),
+  stepsChanged: z.array(z.string()),
+});
+export type FlowPreviewResult = z.infer<typeof FlowPreviewResult>;
+
+/** `cedarloom flow save --json`. */
+export const FlowSaveResult = z.object({
+  id: EditableFlowId,
+  file: z.string(),
+  previousPlanHash: PlanHash.nullable(),
+  planHash: PlanHash,
+});
+export type FlowSaveResult = z.infer<typeof FlowSaveResult>;
+
+/** A draft flow template object; `JsonObject` refuses `"__proto__"` members and emits `type: "object"` in OpenAPI. */
+const FlowTemplateDraft = JsonObject;
+
+/** Request body for `POST /api/flows/validate` and `POST /api/flows/preview`. */
+export const FlowDraftBody = z.strictObject({
+  scope: FlowScope,
+  template: FlowTemplateDraft,
+});
+export type FlowDraftBody = z.infer<typeof FlowDraftBody>;
+
+/** Request body for `POST /api/flows/save`. */
+export const FlowSaveBody = z.strictObject({
+  scope: FlowScope,
+  expect: FlowExpect,
+  template: FlowTemplateDraft,
+});
+export type FlowSaveBody = z.infer<typeof FlowSaveBody>;

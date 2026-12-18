@@ -1,0 +1,57 @@
+{
+  "id": "builtin/default",
+  "layer": "builtin",
+  "file": "/plugin/skills/workflow/assets/flows/default.flow.json",
+  "planHash": "1111111111111111111111111111111111111111111111111111111111111111",
+  "template": {
+    "schemaVersion": 1,
+    "id": "builtin/default",
+    "name": "Default delivery",
+    "description": "Classify, build, review, gate and merge.",
+    "entry": "classify",
+    "steps": [
+      {
+        "id": "classify",
+        "kind": "script",
+        "writeAccess": "read-only",
+        "scriptId": "risk-classes",
+        "transitions": { "ok": "build", "fail": "failed" }
+      },
+      {
+        "id": "build",
+        "kind": "agent",
+        "writeAccess": "workspace",
+        "role": "build",
+        "skill": "workflow",
+        "transitions": { "ok": "review", "fail": "failed" }
+      },
+      {
+        "id": "review",
+        "kind": "agent",
+        "writeAccess": "read-only",
+        "role": "review",
+        "transitions": { "approved": "gate", "findings": "build", "fail": "failed" }
+      },
+      {
+        "id": "gate",
+        "kind": "gate",
+        "writeAccess": "read-only",
+        "role": "gate",
+        "gateKind": "owner",
+        "transitions": { "approved": "merged", "rejected": "failed" }
+      },
+      { "id": "merged", "kind": "terminal", "writeAccess": "read-only", "outcome": "merged" },
+      { "id": "failed", "kind": "terminal", "writeAccess": "read-only", "outcome": "failed" }
+    ]
+  },
+  "extensionChecks": [
+    {
+      "point": "gate",
+      "extension": "cswap",
+      "check": "quota-check",
+      "layer": "user",
+      "attached": true,
+      "why": null
+    }
+  ]
+}

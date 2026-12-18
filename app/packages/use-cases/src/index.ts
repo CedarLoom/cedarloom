@@ -95,3 +95,4 @@ export { recover } from './recover.ts';
 export { previewUndo, undo } from './undo.ts';
 export { triggerDisable, triggerEnable, triggerPut, triggerRun, triggersList, triggerTest } from './triggers.ts';
 export { type WatcherEvent, watchWatcher } from './watcher-events.ts';
+export { flowCatalog, flowList, flowPreview, flowSave, flowShow, flowValidate } from './flows.ts';

@@ -64,6 +64,8 @@ const GROUPS = {
     ['Skills page', [node('--test', '.github/scripts/skills-doc.test.mjs'), node('.github/scripts/skills-doc.mjs', '--check')]],
     // The Codex, Antigravity and OpenCode files of the plugin are generated from its Claude Code hooks, agents, skills and manifest.
     ['Agent files', [node('--test', '.github/scripts/agent-files.test.mjs'), node('.github/scripts/agent-files.mjs', '--check')]],
+    // The skills range of the plugin's manifest takes the latest skills release, so a skills marketplace at it still loads the plugin.
+    ['Skills release', [node('--test', '.github/scripts/skills-release.test.mjs'), node('.github/scripts/skills-release.mjs')]],
     // The site's pages link repository files by relative path, so a release build links them at its tag.
     ['Site links', [node('.github/scripts/site-links.mjs')]],
     // Backticked repository paths, the CLI's commands and the docs pages the docs name exist, and every docs page is linked.

@@ -19,6 +19,7 @@ interface OpenGate {
   repo: string;
   pr: number;
   risk: Run['risk'];
+  template?: Run['template'];
   head: string;
   openedAt: string;
 }
@@ -37,13 +38,13 @@ const at = (time: string): number => Date.parse(time);
 // older build of the pull request, stays open in the journal, but cedarloom resolves only the gate of its head.
 const openGates = (runs: readonly Run[]): OpenGate[] => {
   const newest = new Map<string, OpenGate & { open: boolean }>();
-  for (const { repo, pr, risk, gates } of runs) {
+  for (const { repo, pr, risk, template, gates } of runs) {
     if (repo === null || pr === null) continue;
     const task = `${repo.toLowerCase()}#${String(pr)}`;
     for (const { kind, status, headSha, openedAt } of Object.values(gates)) {
       const seen = newest.get(task);
       if (kind === 'owner' && (seen === undefined || at(openedAt) > at(seen.openedAt)))
-        newest.set(task, { repo, pr, risk, head: headSha, openedAt, open: status === 'open' });
+        newest.set(task, { repo, pr, risk, template, head: headSha, openedAt, open: status === 'open' });
     }
   }
   return [...newest.values()]
@@ -236,16 +237,20 @@ export const InboxGates = ({
   client,
   answered,
   keep,
+  templateId,
 }: {
   client: Api;
   answered: Answered<components['schemas']['RunList']>;
   keep: (repo: string | null) => boolean;
+  templateId?: string;
 }): ReactNode => {
   const { steps, send, press, cancel } = useDecisions(client);
   const failure = failureOf(answered);
   const data = dataOf(answered);
   const findings = data?.findings ?? [];
-  const gates = openGates(data?.runs ?? []).filter(({ repo }) => keep(repo));
+  const gates = openGates(data?.runs ?? []).filter(
+    ({ repo, template }) => keep(repo) && (templateId === undefined || template === templateId),
+  );
   const [asked] = gates.flatMap((gate) => {
     const step = steps[keyOf(gate)];
     return step !== undefined && 'asking' in step ? [{ gate, decision: step.asking }] : [];

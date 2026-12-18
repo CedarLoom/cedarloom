@@ -24,7 +24,7 @@ Other CedarLoom sites take `sites.json` from the package, with the tokens. Keep 
 
 `package.json` packs the files the CedarLoom sites share as `@cedarloom/design-tokens`: `tokens.css`, `tokens.json`, `sites.json`, `capabilities.json`, the logos `cedarloom-icon.svg`, `cedarloom-light.svg`, `cedarloom-dark.svg` and `cedarloom-light-1280x640.png`, and `fonts/`, each under its own export path, as in `@cedarloom/design-tokens/tokens.css`. `tokens.css` loads the fonts by relative path, so the two stay together. Its dark values apply under `[data-theme="dark"]` (Docusaurus) and `[data-mantine-color-scheme="dark"]` (Mantine). The package is private, so npm never publishes it, and release-please sets its version with each release.
 
-The job `brand-pack` of `.github/workflows/release.yml` attaches the packed package to each GitHub Release as `cedarloom-design-tokens-<version>.tgz`. A consumer pins that file of one release tag, with npm or pnpm alike:
+The job `release` of `.github/workflows/release.yml` creates each GitHub Release with the packed package as `cedarloom-design-tokens-<version>.tgz`. Releases are immutable, so the file is there from the start. A consumer pins that file of one release tag, with npm or pnpm alike:
 
 ```sh
 npm install --save-exact https://github.com/CedarLoom/cedarloom/releases/download/v<version>/cedarloom-design-tokens-<version>.tgz

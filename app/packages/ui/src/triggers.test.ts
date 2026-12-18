@@ -1,0 +1,220 @@
+import { QueryClient } from '@tanstack/react-query';
+import createClient from 'openapi-fetch';
+import { createElement } from 'react';
+import { expect, it, vi } from 'vitest';
+import { type Api, api } from './api.ts';
+import { FlowsView } from './flows.tsx';
+import type { components, paths } from './openapi.d.ts';
+import { okAnswer, renderView } from './render-view.ts';
+import {
+  buildPutBody,
+  draftFromRow,
+  emptyDraft,
+  runTrigger,
+  saveTrigger,
+  switchDraftScope,
+  testTrigger,
+  toggleTrigger,
+  type TriggerList,
+  triggersQueryKey,
+} from './trigger-draft.ts';
+import { hasCachedTrigger, TriggersView } from './triggers.tsx';
+import type { WatchedRepos } from './watched-repos.ts';
+
+const noop = () => undefined;
+const WATCHED: WatchedRepos = {
+  again: noop,
+  refresh: noop,
+  answered: okAnswer({ findings: [], repos: [{ clone: '/src/app', paused: false, repo: 'acme/app' }] }),
+};
+
+const LIST: TriggerList = {
+  repo: 'acme/app',
+  triggers: [
+    {
+      name: 'nightly',
+      layer: 'user',
+      enabled: true,
+      supported: true,
+      unsupportedReason: null,
+      cursor: null,
+      trigger: 'schedule',
+      template: 'builtin/default',
+      step: null,
+      at: 'Mon 04:00',
+      filter: null,
+      activeHours: '02:00-06:00',
+      maxRunsPerWindow: { runs: 1, minutes: 1440 },
+    },
+    {
+      name: 'ready-issues',
+      layer: 'local',
+      enabled: false,
+      supported: false,
+      unsupportedReason: 'provider lacks issue.labeled',
+      cursor: null,
+      trigger: 'issue.labeled',
+      template: 'quick-check',
+      step: 'build',
+      at: null,
+      filter: { labels: ['ready'] },
+      activeHours: null,
+      maxRunsPerWindow: null,
+    },
+  ],
+};
+
+const jsonClient = (handler: (url: string, init: RequestInit | undefined) => unknown): Api =>
+  createClient<paths>({
+    baseUrl: 'http://127.0.0.1',
+    fetch: async (input: Request) => {
+      const body = handler(input.url, { method: input.method, body: await input.text() });
+      return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+    },
+  });
+
+const TEST_OK = {
+  name: 'nightly',
+  repo: 'acme/app',
+  dryRun: true,
+  wouldRun: true,
+  reasons: [],
+  readyChecks: 0,
+  trigger: 'schedule',
+  template: 'builtin/default',
+  step: null,
+  cursor: null,
+  supported: true,
+  enabled: true,
+};
+
+const RUN_OK = {
+  name: 'nightly',
+  repo: 'acme/app',
+  started: true,
+  runId: 'r-1',
+  template: 'builtin/default',
+  step: null,
+  cursor: null,
+};
+
+it('triggers view: renders fields, unsupported badge, back link, and filters by template query', async () => {
+  const all = await renderView(
+    '/triggers',
+    () => createElement(TriggersView, { client: api(), watched: WATCHED, search: { clone: 'acme/app' } }),
+    [[['triggers', 'list', 'acme/app'], okAnswer(LIST)]],
+  );
+  expect(all).toContain('nightly');
+  expect(all).toContain('schedule (Mon 04:00)');
+  expect(all).toContain('02:00-06:00');
+  expect(all).toContain('1 / 1440 min');
+  expect(all).toContain('ready-issues');
+  expect(all).toContain('labels: ready');
+  expect(all).toContain('Unsupported');
+  expect(all).toContain('provider lacks issue.labeled');
+  expect(all).toContain('href="/flows?clone=acme%2Fapp"');
+  const filtered = await renderView(
+    '/triggers',
+    () =>
+      createElement(TriggersView, {
+        client: api(),
+        watched: WATCHED,
+        search: { clone: 'acme/app', template: 'quick-check' },
+      }),
+    [[['triggers', 'list', 'acme/app'], okAnswer(LIST)]],
+  );
+  expect(filtered).toContain('ready-issues');
+  expect(filtered).not.toContain('nightly');
+  expect(filtered).toContain('Filtered to template quick-check.');
+});
+
+it('triggers view: builds user and project drafts and delegates enable, disable, test, run and edit', async () => {
+  const builtUser = buildPutBody({
+    ...emptyDraft('builtin/default', 'user'),
+    name: 'nightly',
+    labels: 'ready, urgent\nprio',
+  });
+  expect(builtUser).toEqual({
+    ok: true,
+    body: {
+      scope: 'user',
+      enabled: true,
+      trigger: 'schedule',
+      template: 'builtin/default',
+      at: 'Mon 04:00',
+      filter: { labels: ['ready, urgent', 'prio'] },
+    },
+  });
+  const first = LIST.triggers[0];
+  expect(first).toBeDefined();
+  if (first === undefined) return;
+  const projDefault = draftFromRow(first, 'project');
+  expect(projDefault.enabled).toBe(true);
+  expect(buildPutBody(projDefault)).toEqual({ ok: false, errorKey: 'ui.triggers.err.project-empty' });
+  expect(buildPutBody({ ...projDefault, at: 'Tue 05:00' })).toEqual({
+    ok: true,
+    body: { scope: 'project', at: 'Tue 05:00' },
+  });
+  const edited = { ...draftFromRow(first, 'user'), at: 'Wed 06:00' };
+  const saved = { user: edited };
+  expect(switchDraftScope(switchDraftScope(edited, first, 'project', saved), first, 'user', saved)).toEqual(edited);
+  const queries = new QueryClient();
+  queries.setQueryData(triggersQueryKey('acme/app'), okAnswer(LIST));
+  expect(hasCachedTrigger(queries, 'acme/app', 'nightly')).toBe(true);
+  expect(hasCachedTrigger(queries, 'acme/app', 'brand-new')).toBe(false);
+  const calls = vi.fn((url: string, init: RequestInit | undefined) => {
+    const path = new URL(url, 'http://127.0.0.1').pathname;
+    if (path.endsWith('/enable')) return { name: 'nightly', scope: 'user', enabled: true, effective: true };
+    if (path.endsWith('/disable')) return { name: 'nightly', scope: 'local', enabled: false, effective: false };
+    if (path.endsWith('/test')) return TEST_OK;
+    if (path.endsWith('/run')) return RUN_OK;
+    return init?.method === 'PUT' ? LIST : {};
+  });
+  const client = jsonClient(calls);
+  expect((await toggleTrigger(client, 'acme/app', 'nightly', { enabled: true, scope: 'user' })).ok).toBe(true);
+  expect((await toggleTrigger(client, 'acme/app', 'nightly', { enabled: false, scope: 'local' })).ok).toBe(true);
+  expect((await testTrigger(client, 'acme/app', 'nightly')).ok).toBe(true);
+  expect((await runTrigger(client, 'acme/app', 'nightly')).ok).toBe(true);
+  if (builtUser.ok) expect((await saveTrigger(client, 'acme/app', 'nightly', builtUser.body)).ok).toBe(true);
+  expect(calls).toHaveBeenCalledTimes(5);
+});
+
+it('flows trigger link: each /flows template header links to /triggers?template=<id>', async () => {
+  const hash = '1'.repeat(64);
+  const flowList: components['schemas']['FlowList'] = {
+    templates: [{ id: 'builtin/default', name: 'Default', layer: 'builtin', file: '/d.json', planHash: hash }],
+  };
+  const shown: components['schemas']['FlowShowResult'] = {
+    id: 'builtin/default',
+    layer: 'builtin',
+    file: '/d.json',
+    planHash: hash,
+    extensionChecks: [],
+    resolvedSteps: [],
+    resolveError: null,
+    template: {
+      schemaVersion: 1,
+      id: 'builtin/default',
+      name: 'Default',
+      description: 'Desc',
+      entry: 'done',
+      steps: [{ id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'merged' }],
+    },
+  };
+  const runs: components['schemas']['RunList'] = { runs: [], findings: [] };
+  const html = await renderView(
+    '/flows',
+    () =>
+      createElement(FlowsView, {
+        client: api(),
+        watched: WATCHED,
+        search: { id: 'builtin/default', clone: 'acme/app' },
+      }),
+    [
+      [['flows', 'list', 'acme/app'], okAnswer(flowList)],
+      [['flows', 'show', 'acme/app', 'builtin/default'], okAnswer(shown)],
+      [['journal'], okAnswer(runs)],
+    ],
+  );
+  expect(html).toContain('href="/triggers?template=builtin%2Fdefault&amp;clone=acme%2Fapp"');
+});

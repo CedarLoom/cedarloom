@@ -2,7 +2,7 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { envFor, execBytesIn, onPath, spawnIn, timeoutFor } from './command-runner.ts';
+import { envFor, execBytesIn, execIn, onPath, spawnIn, timeoutFor } from './command-runner.ts';
 
 describe('onPath', () => {
   it('skips relative PATH folders, where a project could plant the command', () => {
@@ -88,6 +88,26 @@ describe('spawnIn', () => {
       await vi.waitFor(() => expect(() => process.kill(sleeper, 0)).toThrow(), { timeout: 5000 });
       vi.stubEnv('PATH', empty);
       expect(spawnIn(bin)('cedarloom', [])).toBeNull();
+    },
+  );
+});
+
+describe('execIn stdin', () => {
+  it.skipIf(process.platform === 'win32')(
+    'pipes optional input to stdin, closes it, and ignores EPIPE when the child exits early',
+    async () => {
+      const { bin } = withCedarloom('#!/bin/sh\nif [ "$1" = "early" ]; then echo nope >&2; exit 3; fi\n/bin/cat\n');
+      vi.stubEnv('PATH', bin);
+      expect(await execIn(bin)('cedarloom', ['echo'], '{"ok":true}\n')).toEqual({
+        exitCode: 0,
+        stdout: '{"ok":true}\n',
+        stderr: '',
+      });
+      expect(await execIn(bin)('cedarloom', ['early'], 'x'.repeat(4 * 1024 * 1024))).toEqual({
+        exitCode: 3,
+        stdout: '',
+        stderr: 'nope\n',
+      });
     },
   );
 });

@@ -39,6 +39,16 @@ import {
   FeatureSwitch,
   FeatureSwitched,
   Flow,
+  FlowCatalog,
+  FlowDraftBody,
+  FlowId,
+  FlowList,
+  FlowPreviewResult,
+  FlowSaveBody,
+  FlowSaveResult,
+  type FlowScope,
+  FlowShowResult,
+  FlowValidateResult,
   GateDecided,
   GateDecision,
   Improvements,
@@ -126,6 +136,12 @@ import {
   settingSet,
   settingsRead,
   flow,
+  flowCatalog,
+  flowList,
+  flowPreview,
+  flowSave,
+  flowShow,
+  flowValidate,
   gateDecide,
   improvements,
   mishapLog,
@@ -281,6 +297,14 @@ const BODIES = {
   triggerRun: TriggerRunResult.meta({ id: 'TriggerRunResult' }),
   triggerToggle: TriggerToggleBody.meta({ id: 'TriggerToggleBody' }),
   triggerPut: TriggerPutBody.meta({ id: 'TriggerPutBody' }),
+  flowList: FlowList.meta({ id: 'FlowList' }),
+  flowCatalog: FlowCatalog.meta({ id: 'FlowCatalog' }),
+  flowShow: FlowShowResult.meta({ id: 'FlowShowResult' }),
+  flowDraft: FlowDraftBody.meta({ id: 'FlowDraftBody' }),
+  flowSave: FlowSaveBody.meta({ id: 'FlowSaveBody' }),
+  flowValidate: FlowValidateResult.meta({ id: 'FlowValidateResult' }),
+  flowPreview: FlowPreviewResult.meta({ id: 'FlowPreviewResult' }),
+  flowSaved: FlowSaveResult.meta({ id: 'FlowSaveResult' }),
 };
 
 // Each watched repository with the real path of its clone where that is a working tree's top, as Changes takes it.
@@ -339,6 +363,67 @@ const benchIn = async (machine: Machine, listed: Listed, repo: string, scope: Be
 
 const repoOf = (issue: string): string => issue.slice(0, issue.indexOf('#'));
 const BenchSuitesQuery = z.strictObject({ repo: RepoName });
+
+// The commands of a flow route: in the clone `clone` names (from memory for reads, fresh for writes), else in the home
+// folder where only the user scope applies.
+const flowExec = async (
+  machine: Machine,
+  listed: Listed,
+  clone: string | undefined,
+  scope?: FlowScope,
+): Promise<Opened<Exec>> => {
+  if (clone !== undefined) {
+    const root = await cloneRoot(listed, clone);
+    if (!root.ok) return { ok: false, refusal: root.refusal };
+    return { ok: true, value: machine.execIn(root.value) };
+  }
+  if (scope === 'project') {
+    return {
+      ok: false,
+      refusal: { code: 'config.scope', params: { key: 'flows', scope, reason: 'no_repo', layer: null } },
+    };
+  }
+  return { ok: true, value: machine.exec };
+};
+
+const FlowShowQuery = CloneQuery.extend({ id: FlowId });
+
+// GET /api/flows, /catalog, /show and POST /api/flows/validate, /preview, /save: flow templates via `cedarloom flow`.
+const flowRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<typeof watchLists>): void => {
+  const { answer } = replies(machine.version);
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  const run = async <T>(
+    listed: Listed,
+    clone: string | undefined,
+    scope: FlowScope | undefined,
+    use: (exec: Exec) => Promise<Opened<T>>,
+  ): Promise<Opened<T>> => {
+    const exec = await flowExec(machine, listed, clone, scope);
+    return exec.ok ? use(exec.value) : { ok: false, refusal: exec.refusal };
+  };
+  routes.get('/api/flows', cloneRead(BODIES.flowList), async ({ query }, reply) =>
+    answer(reply, await run(lists.read, query.clone, undefined, flowList)),
+  );
+  routes.get('/api/flows/catalog', cloneRead(BODIES.flowCatalog), async ({ query }, reply) =>
+    answer(reply, await run(lists.read, query.clone, undefined, flowCatalog)),
+  );
+  const show = { schema: { querystring: FlowShowQuery, response: { 200: BODIES.flowShow, ...ERRORS } } };
+  routes.get('/api/flows/show', show, async ({ query }, reply) =>
+    answer(reply, await run(lists.read, query.clone, undefined, (exec) => flowShow(exec, query.id))),
+  );
+  routes.post(
+    '/api/flows/validate',
+    cloneWrite(BODIES.flowDraft, BODIES.flowValidate),
+    async ({ query, body }, reply) =>
+      answer(reply, await run(lists.read, query.clone, body.scope, (exec) => flowValidate(exec, body))),
+  );
+  routes.post('/api/flows/preview', cloneWrite(BODIES.flowDraft, BODIES.flowPreview), async ({ query, body }, reply) =>
+    answer(reply, await run(lists.read, query.clone, body.scope, (exec) => flowPreview(exec, body))),
+  );
+  routes.post('/api/flows/save', cloneWrite(BODIES.flowSave, BODIES.flowSaved), async ({ query, body }, reply) =>
+    answer(reply, await run(lists.write, query.clone, body.scope, (exec) => flowSave(exec, body))),
+  );
+};
 
 // GET /api/bench: the bench's recorded runs. GET /api/bench/suites: the suites of the user suite folder and of the
 // project's in the clone of the repository `repo`, without one the user's alone. GET /api/bench/candidate: what adding the
@@ -1112,6 +1197,7 @@ export const watcherRoutes = (
   kaizenRoutes(app, machine);
   proposalRoutes(app, machine);
   journalRoutes(app, machine);
+  flowRoutes(app, machine, lists);
   benchRoutes(app, machine, lists);
   featureRoutes(app, machine, clones);
   settingsRoutes(app, machine, clones);

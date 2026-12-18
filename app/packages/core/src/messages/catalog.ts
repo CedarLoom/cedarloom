@@ -70,6 +70,10 @@ export const MESSAGE_IDS = [
   'extension.setting-unknown',
   'extension.unapproved',
   'extension.unknown',
+  'flow.conflict',
+  'flow.invalid',
+  'flow.size',
+  'flow.unknown',
   'journal.unreadable',
   'node.version-unsupported',
   'plan.file-changed',
@@ -180,6 +184,10 @@ export interface MessagePlaceholders {
   'extension.setting-unknown': 'id' | 'setting';
   'extension.unapproved': 'id';
   'extension.unknown': 'id' | 'view';
+  'flow.conflict': 'actual' | 'expected' | 'id';
+  'flow.invalid': 'reason';
+  'flow.size': 'max';
+  'flow.unknown': 'id';
   'journal.unreadable': 'count';
   'node.version-unsupported': 'found' | 'required';
   'plan.file-changed': 'path';

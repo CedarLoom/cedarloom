@@ -350,6 +350,18 @@
       ["view"],
       ". Run cedarloom ext list to see the views."
     ],
+    "flow.conflict": [
+      "Flow template ",
+      ["id"],
+      " changed since it was read (expected ",
+      ["expected"],
+      ", found ",
+      ["actual"],
+      "). Reload and try again."
+    ],
+    "flow.invalid": ["Flow template is invalid: ", ["reason"]],
+    "flow.size": ["Flow template exceeds the ", ["max"], "-byte limit."],
+    "flow.unknown": ["Flow template ", ["id"], " was not found."],
     "journal.unreadable": [
       [
         "count",

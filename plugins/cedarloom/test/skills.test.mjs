@@ -31,7 +31,6 @@ function emptyEnv(root) {
 test('skills: resolves single cedarloom-skills root plugin across hosts and ignores legacy per-skill plugins', (t) => {
   const pin = skillsVersion();
   assert.equal(pin.bundle, 'cedarloom-skills');
-  assert.equal(pin.version, '0.5.0');
   assert.equal(pin.marketplace, 'cedarloom-skills');
   assert.ok(pin.skills.includes('shape'));
   assert.ok(!pin.skills.includes('docket'));

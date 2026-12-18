@@ -32,6 +32,8 @@ import {
   SquareKanban,
   TrendingUp,
   UsersRound,
+  Workflow,
+  Zap,
 } from 'lucide-react';
 import {
   createContext,
@@ -73,11 +75,13 @@ import {
   choicesSearch,
   costSearch,
   flowSearch,
+  flowsSearch,
   heldSearch,
   inboxSearch,
   scoredTaskSearch,
   tasksSearch,
   toolCallSearch,
+  triggersSearch,
 } from './view-search.ts';
 import type { BoardTab } from './board-tabs.tsx';
 import { AccountsToolbar } from './accounts-slot.tsx';
@@ -97,6 +101,8 @@ const VIEWS = [
   { to: '/changes', view: 'changes', group: 'work', filtered: true, icon: <History size={16} aria-hidden /> },
   { to: '/tasks', view: 'tasks', group: 'work', filtered: true, icon: <Gauge size={16} aria-hidden /> },
   { to: '/cost', view: 'cost', group: 'work', filtered: true, icon: <Coins size={16} aria-hidden /> },
+  { to: '/flows', view: 'flows', group: 'work', icon: <Workflow size={16} aria-hidden /> },
+  { to: '/triggers', view: 'triggers', group: 'work', icon: <Zap size={16} aria-hidden /> },
   { to: '/metrics', view: 'metrics', group: 'work', filtered: true, icon: <ChartColumn size={16} aria-hidden /> },
   { to: '/bench', view: 'bench', group: 'work', filtered: true, icon: <FlaskConical size={16} aria-hidden /> },
   { to: '/health', view: 'health', group: 'monitor', filtered: ['logs'], icon: <HeartPulse size={16} aria-hidden /> },
@@ -916,6 +922,24 @@ const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: '/cost/usage/call', validateSearch: toolCallSearch }).lazy(() =>
     import('./tool-detail.tsx').then(({ ToolDetailView }) =>
       createLazyRoute('/cost/usage/call')({ component: () => <ToolDetailView client={useClient()} /> }),
+    ),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/flows', validateSearch: flowsSearch }).lazy(() =>
+    import('./flows.tsx').then(({ FlowsView }) =>
+      createLazyRoute('/flows')({
+        component: () => (
+          <FlowsView client={useClient()} watched={useWatched()} search={useSearch({ from: '/flows' })} />
+        ),
+      }),
+    ),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/triggers', validateSearch: triggersSearch }).lazy(() =>
+    import('./triggers.tsx').then(({ TriggersView }) =>
+      createLazyRoute('/triggers')({
+        component: () => (
+          <TriggersView client={useClient()} watched={useWatched()} search={useSearch({ from: '/triggers' })} />
+        ),
+      }),
     ),
   ),
   createRoute({ getParentRoute: () => root, path: '/metrics', validateSearch: flowSearch }).lazy(() =>

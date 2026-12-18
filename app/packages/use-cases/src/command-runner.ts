@@ -10,8 +10,12 @@ export interface Executed {
   stderr: string;
 }
 
-/** Runs one of the commands the app reads; null when it is not installed. */
-export type Exec = (command: 'cedarloom' | 'gh' | 'git', args: readonly string[]) => Promise<Executed | null>;
+/** Runs one of the commands the app reads; null when it is not installed. Optional `input` is written to stdin and closed. */
+export type Exec = (
+  command: 'cedarloom' | 'gh' | 'git',
+  args: readonly string[],
+  input?: string,
+) => Promise<Executed | null>;
 
 /**
  * A command that runs while the page follows it: its stdout lines as they come, a line to write to its stdin, a stop of its
@@ -98,6 +102,7 @@ const run = (
   cwd: string,
   command: Parameters<Exec>[0],
   args: readonly string[],
+  input?: string,
 ): Promise<{ exitCode: number; stdout: Buffer; stderr: Buffer } | null> =>
   new Promise((resolve, reject) => {
     const file = onPath(command, process.env['PATH'], process.platform, runnable);
@@ -107,10 +112,17 @@ const run = (
     }
     const timeout = timeoutFor(command, args);
     const env = envFor(command, args, process.env);
-    execFile(
+    const child = execFile(
       file,
       args,
-      { cwd, timeout, maxBuffer: 16 * 1024 * 1024, encoding: 'buffer', ...(env === undefined ? {} : { env }) },
+      {
+        cwd,
+        timeout,
+        windowsHide: true,
+        maxBuffer: 16 * 1024 * 1024,
+        encoding: 'buffer',
+        ...(env === undefined ? {} : { env }),
+      },
       (error, stdout, stderr) => {
         if (error === null) resolve({ exitCode: 0, stdout, stderr });
         else if (error.code === 'ENOENT') resolve(null);
@@ -118,13 +130,19 @@ const run = (
         else reject(error);
       },
     );
+    if (child.stdin !== null) {
+      // Stdin write errors (such as EPIPE when the child exits early) are ignored; the execFile callback reports the exit status.
+      child.stdin.on('error', () => {});
+      if (input === undefined) child.stdin.end();
+      else child.stdin.end(input, 'utf8');
+    }
   });
 
 /** Runs a command from PATH in cwd as `run` does, and answers what it printed as text. */
 export const execIn =
   (cwd: string): Exec =>
-  async (command, args) => {
-    const done = await run(cwd, command, args);
+  async (command, args, input) => {
+    const done = await run(cwd, command, args, input);
     return done === null ? null : { ...done, stdout: done.stdout.toString(), stderr: done.stderr.toString() };
   };
 
