@@ -54,7 +54,7 @@ function onlyAdds(before, after) {
 
 /**
  * The change from the schemas before to those after, each schema file's text by name: the schemas it breaks (removed, or changed
- * beyond new fields), the schemas it changes or adds, and the step it takes, major, minor or none.
+ * beyond new fields and annotations), the schemas it changes or adds, and the step it takes, major, minor or none.
  * @param {Map<string, string>} before
  * @param {Map<string, string>} after
  */
@@ -102,7 +102,7 @@ export function contractErrors(base, head, release, title) {
   }
   const { broken } = changeOf(base.schemas, head.schemas);
   if (broken.length && title !== null && !markedBreaking(title)) {
-    errors.push(`${FOLDER}: ${broken.join(', ')} removed, or changed beyond new fields: the release raises the major, so mark the title breaking, as in feat!:`);
+    errors.push(`${FOLDER}: ${broken.join(', ')} removed, or changed beyond new fields and annotations: the release raises the major, so mark the title breaking, as in feat!:`);
   }
   return errors;
 }
