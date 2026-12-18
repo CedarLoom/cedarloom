@@ -1,7 +1,14 @@
 import { createElement } from 'react';
 import { expect, it } from 'vitest';
 import { renderView } from './render-view.ts';
-import { duplicateDraft, emptyDraft, previewBody, type TriggerEvent, type TriggerRow, withEvent } from './trigger-draft.ts';
+import {
+  duplicateDraft,
+  emptyDraft,
+  previewBody,
+  type TriggerEvent,
+  type TriggerRow,
+  withEvent,
+} from './trigger-draft.ts';
 import { FilterFields } from './trigger-fields.tsx';
 import { scheduleAt, scheduleParts } from './trigger-schedule.ts';
 
@@ -52,7 +59,11 @@ it('a new event keeps the filter fields it declares and a time only for a clock 
 });
 
 it('the body a draft saves and previews carries each filter field it lists, trimmed', () => {
-  const draft = { ...emptyDraft(), trigger: 'issue.opened', filter: { authors: [' bo '], query: ['label:bug'], labels: [' '] } };
+  const draft = {
+    ...emptyDraft(),
+    trigger: 'issue.opened',
+    filter: { authors: [' bo '], query: ['label:bug'], labels: [' '] },
+  };
   expect(previewBody(draft)?.filter).toEqual({ authors: ['bo'], query: ['label:bug'] });
 });
 
