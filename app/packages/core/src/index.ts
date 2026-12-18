@@ -46,7 +46,6 @@ export {
 export {
   ExtensionActionPath,
   ExtensionActionRun,
-  ExtensionRunLine,
   ExtensionRunPath,
   ExtensionRunReply,
   ExtensionRunState,

@@ -38,18 +38,24 @@ describe('envFor', () => {
   });
 });
 
+// A folder holding a cedarloom that runs `script`, and an empty one; both go, and PATH comes back, when the test finishes.
+const withCedarloom = (script: string): { bin: string; empty: string } => {
+  const bin = mkdtempSync(join(tmpdir(), 'bin-'));
+  const empty = mkdtempSync(join(tmpdir(), 'empty-'));
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+    for (const folder of [bin, empty]) rmSync(folder, { recursive: true });
+  });
+  writeFileSync(join(bin, 'cedarloom'), script);
+  chmodSync(join(bin, 'cedarloom'), 0o755);
+  return { bin, empty };
+};
+
 describe('execBytesIn', () => {
   it.skipIf(process.platform === 'win32')(
     'answers the bytes a command printed unchanged, and null when it is not on PATH',
     async () => {
-      const bin = mkdtempSync(join(tmpdir(), 'bin-'));
-      const empty = mkdtempSync(join(tmpdir(), 'empty-'));
-      onTestFinished(() => {
-        vi.unstubAllEnvs();
-        for (const folder of [bin, empty]) rmSync(folder, { recursive: true });
-      });
-      writeFileSync(join(bin, 'cedarloom'), "#!/bin/sh\nprintf '\\211PNG\\377\\000'\necho refused >&2\nexit 2\n");
-      chmodSync(join(bin, 'cedarloom'), 0o755);
+      const { bin, empty } = withCedarloom("#!/bin/sh\nprintf '\\211PNG\\377\\000'\necho refused >&2\nexit 2\n");
       vi.stubEnv('PATH', bin);
       expect(await execBytesIn(bin)('cedarloom', ['run', 'artifact'])).toEqual({
         exitCode: 2,
@@ -66,18 +72,13 @@ describe('spawnIn', () => {
   it.skipIf(process.platform === 'win32')(
     'reads lines as they come, writes a line to stdin, and a stop ends the whole process group; null when not on PATH',
     async () => {
-      const bin = mkdtempSync(join(tmpdir(), 'bin-'));
-      const empty = mkdtempSync(join(tmpdir(), 'empty-'));
-      onTestFinished(() => {
-        vi.unstubAllEnvs();
-        for (const folder of [bin, empty]) rmSync(folder, { recursive: true });
-      });
       // A cedarloom that starts a child of its own, prints its pid, echoes one line and waits.
-      writeFileSync(join(bin, 'cedarloom'), '#!/bin/sh\nsleep 600 &\necho "$!"\nread line\necho "got $line"\nwait\n');
-      chmodSync(join(bin, 'cedarloom'), 0o755);
+      const { bin, empty } = withCedarloom('#!/bin/sh\nsleep 600 &\necho "$!"\nread line\necho "got $line"\nwait\n');
       vi.stubEnv('PATH', `${bin}:/bin:/usr/bin`);
       const child = spawnIn(bin)('cedarloom', ['ext', 'run']);
       if (child === null) throw new Error('cedarloom not found');
+      // A failed step before the stop leaves no process behind.
+      onTestFinished(() => child.stop());
       const lines = child.lines[Symbol.asyncIterator]();
       const sleeper = Number((await lines.next()).value);
       child.write('1234');
