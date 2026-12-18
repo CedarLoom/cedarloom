@@ -857,6 +857,9 @@ function briefOf({ state, step, place, occurrence, tree }: AgentStep, clone: str
   // A step outside parallel branches and fanOut targets on an issue decides by ownerAsk, asks its owner as a build worker does where
   // questions (asksOf) holds, and reports its issue done while its run built nothing. Any other works alone.
   const asks = topLevel({ state, step, place });
+  // A build step that review steps follow leaves its review, fix and pull request to them, and hands them a head that passes the gate.
+  const { baseBranch } = runStart(state);
+  const handsOn = step.kind === 'agent' && step.role === 'build' && step.writeAccess === 'workspace' && runPlan(state).steps.some((s) => REVIEWS.has(s.role ?? ''));
   return [
     `# CedarLoom flow run ${state.runId}: step ${step.id}`,
     '',
@@ -874,8 +877,9 @@ function briefOf({ state, step, place, occurrence, tree }: AgentStep, clone: str
       ? '- The step is read-only: change, stage and commit nothing in the worktree and move no branch. A change of the worktree fails the step.'
       : step.kind === 'merge' && step.strategy === 'pick' ? "- Commit nothing and move no branch: the watcher moves the worktree to the commit you pick."
       : "- Commit your work in the worktree. Push nothing and open no pull request: the flow's later steps do.",
+    ...(handsOn ? [`- Build alone: skip the skill's review, fix and pull request steps, which the run's later steps take. Last, run the project's changed-files check as the skill's pull request step does, \`node ${join(PLUGIN, 'skills', 'workflow', 'scripts', 'gate.mts')} --risk ${state.risk} --changed origin/${baseBranch ?? 'HEAD'} -- <check command>\`, and fix what fails; a gate that still fails ends the step with that reason.`] : []),
     "- Leave the worktree's git folder as it is: its config, hooks and info files. A change there ends the run.",
-    ...(REVIEWS.has(step.role ?? '') ? [`- Record your verdict on the worktree's head as the workflow skill's review step does (\`review.mts verdict\`, into \`${VERDICTS}\`): the run goes on by the last one you record, pass to approved, fail to findings, void to a failed step.`] : []),
+    ...(REVIEWS.has(step.role ?? '') ? [`- Record each reviewer's verdict on the worktree's head as the workflow skill's review step does (\`review.mts verdict\`, into \`${VERDICTS}\`): the run goes on by the standing of its verdicts with yours, as the watcher's review gate judges a pull request, and a void one fails the step.`] : []),
     `- Last, write \`.cedarloom/result.json\` in the worktree: \`{"summary": "<one line: what you did>"${step.kind === 'merge' && step.strategy === 'pick' ? ', "selectedIndex": <the index you pick>' : ''}, "reason": null}\`, or a reason and no summary when you could not do the step, which fails it.`,
     ...(questions ? [`- A question only the owner can answer goes in the result file as \`"question"\`: ${QUESTION_SHAPE}; then end. The run waits at this step, and the owner's reply continues you here with the answer.`] : []),
     ...(asks ? ["- A question the `ownerAsk` line of the config facts lets you decide: decide it by the safest reversible option, write your answer as `\"default\"` in the result file, and finish the step."] : []),

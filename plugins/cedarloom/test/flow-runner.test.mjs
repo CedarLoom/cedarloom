@@ -187,7 +187,7 @@ const guarded = [
 template('guarded', 'build', guarded);
 // A reviewed build: a valid standing ends it built, a fail found.
 template('reviewed', 'build', [
-  agent('build', 'workspace', 'review'),
+  { ...agent('build', 'workspace', 'review'), role: 'build' },
   { id: 'review', kind: 'agent', writeAccess: 'read-only', role: 'review', agent: 'claude', model: 'opus', prompt: 'Review.', transitions: { approved: 'built', findings: 'found', fail: 'failed' } },
   end('built', 'escalated'), end('found', 'stopped'), end('failed', 'failed'),
 ]);
@@ -697,10 +697,11 @@ test('flow runner post-diff escalation: a build that changes a sensitive path ra
   } finally { writeFileSync(config, before); }
 });
 
-test('flow runner review standing: a review step ends by the standing of the run\'s verdicts, which it records: a pass under another rule fails it, a fail gives findings', async () => {
+test('flow runner review standing: a review step ends by the standing of the run\'s verdicts, which it records: a pass under another rule fails it, a fail gives findings; the build before it runs the gate and no review', async () => {
   const git = (tree, ...args) => execFileSync(gitProgram(), ['-C', tree, ...args], { encoding: 'utf8' }).trim();
   // A run of reviewed whose build commits and whose review's worker records a verdict on the head per reviewer, under the routine gates
   // with fixRounds changed by loose; gives the run's state.
+  let built;
   const reviewed = async (verdicts, loose = 0) => {
     const runId = startFlowRun(start('reviewed'));
     await advanceFlowRun(runId);
@@ -709,7 +710,8 @@ test('flow runner review standing: a review step ends by the standing of the run
     writeFileSync(join(tree, 'b.js'), 'x\n');
     git(tree, 'add', 'b.js');
     git(tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'build');
-    status(jobs().find((j) => j.flow.run === runId && j.flow.step === 'build').job, { status: 'done', result: { summary: 'built', reason: null } });
+    built = jobs().find((j) => j.flow.run === runId && j.flow.step === 'build').job;
+    status(built, { status: 'done', result: { summary: 'built', reason: null } });
     poll();
     await advanceFlowRun(runId);
     poll();
@@ -731,6 +733,8 @@ test('flow runner review standing: a review step ends by the standing of the run
   assert.deepEqual(state.verdicts, []);
   state = await reviewed([['a', 'pass'], ['b', 'pass']]);
   assert.equal(state.outcome, 'escalated');
+  // The build, which the review follows, leaves its own review to it and runs the gate.
+  assert.match(readFileSync(join(root, `brief-${built}`), 'utf8'), /skip the skill's review, fix and pull request steps.*gate\.mts --risk routine --changed origin\/main --/);
   assert.deepEqual(state.verdicts.map((v) => [v.step, v.reviewer, v.verdict]), [['review', 'a', 'pass'], ['review', 'b', 'pass']]);
   state = await reviewed([['a', 'pass'], ['b', 'fail']]);
   assert.equal(state.outcome, 'stopped');
