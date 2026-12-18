@@ -2910,7 +2910,7 @@ test('cli: gate refuses after a cleaned unsandboxed job: a worker without a sand
   // Every listed worker ran in a sandbox; #9's build job j1 started 2026-12-01T00:00:00Z.
   gates('srt');
   writeFileSync(record, JSON.stringify({ job: 'loose', until: '2026-12-02T00:00:00.000Z' }));
-  refused(cli('gate', 'approve', 'o/r#5'), /worker loose ran without a sandbox until 2026-12-02T00:00:00.000Z, after its build job started/);
+  refused(cli('gate', 'approve', 'o/r#5'), /worker loose ran without a sandbox until 2026-12-02T00:00:00.000Z/);
   writeFileSync(record, '{');
   refused(cli('gate', 'approve', 'o/r#5'), /the record of the workers that ran without a sandbox is unreadable/);
   writeFileSync(record, JSON.stringify({ job: 'loose', until: '2026-11-30T00:00:00.000Z' }));

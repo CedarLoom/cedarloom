@@ -3104,7 +3104,7 @@ export interface paths {
       };
       requestBody: {
         content: {
-          'application/json': components['schemas']['ProposalPickInput'];
+          'application/json': components['schemas']['ProposalDismissInput'];
         };
       };
       responses: {
@@ -6566,6 +6566,7 @@ export interface components {
         body: string;
         /** Format: date-time */
         createdAt: string;
+        recurrenceOf?: string;
       }[];
     };
     RunListInput: {
@@ -6730,6 +6731,16 @@ export interface components {
           verdict: string;
           treeSha: string;
           current: boolean | null;
+          findings?: {
+            blocking: number;
+            important: number;
+            minor: number;
+          };
+          raised?: {
+            blocking: number;
+            important: number;
+            minor: number;
+          };
         }[];
         artifacts: {
           id: string;
@@ -6848,6 +6859,11 @@ export interface components {
     ProposalPickInput: {
       id: string;
     };
+    ProposalDismissInput: {
+      id: string;
+      /** @enum {string} */
+      type: 'wontfix' | 'fixed' | 'wrong';
+    };
     ProposalFiledInput: {
       id: string;
       repo: string;
@@ -6859,6 +6875,8 @@ export interface components {
       id: string;
       /** @constant */
       status: 'dismissed';
+      /** @enum {string} */
+      type: 'wontfix' | 'fixed' | 'wrong';
     };
     BenchRunsInput: {
       runs: {
@@ -7702,11 +7720,32 @@ export interface components {
         name: string;
         kind: string;
         command: string;
+        /** @enum {string} */
+        slot?:
+          | 'accounts.header'
+          | 'accounts.section'
+          | 'accounts.row'
+          | 'home.widgets'
+          | 'board.toolbar'
+          | 'task.detail'
+          | 'settings.section';
       }[];
       actions: {
         name: string;
         description: string;
         view?: string;
+        /** @enum {string} */
+        slot?:
+          | 'accounts.header'
+          | 'accounts.section'
+          | 'accounts.row'
+          | 'home.widgets'
+          | 'board.toolbar'
+          | 'task.detail'
+          | 'settings.section';
+        when?: {
+          [key: string]: string | string[];
+        };
         row?: string;
         input?: components['schemas']['JsonValueInput'];
       }[];
@@ -7714,6 +7753,15 @@ export interface components {
         name: string;
         description: string;
         schema: components['schemas']['JsonValueInput'];
+        /** @enum {string} */
+        slot?:
+          | 'accounts.header'
+          | 'accounts.section'
+          | 'accounts.row'
+          | 'home.widgets'
+          | 'board.toolbar'
+          | 'task.detail'
+          | 'settings.section';
         value?: components['schemas']['JsonValueInput'];
       }[];
     }[];
@@ -10162,6 +10210,7 @@ export interface components {
         body: string;
         /** Format: date-time */
         createdAt: string;
+        recurrenceOf?: string;
       }[];
     };
     RunList: {
@@ -10326,6 +10375,16 @@ export interface components {
           verdict: string;
           treeSha: string;
           current: boolean | null;
+          findings?: {
+            blocking: number;
+            important: number;
+            minor: number;
+          };
+          raised?: {
+            blocking: number;
+            important: number;
+            minor: number;
+          };
         }[];
         artifacts: {
           id: string;
@@ -10444,6 +10503,11 @@ export interface components {
     ProposalPick: {
       id: string;
     };
+    ProposalDismiss: {
+      id: string;
+      /** @enum {string} */
+      type: 'wontfix' | 'fixed' | 'wrong';
+    };
     ProposalFiled: {
       id: string;
       repo: string;
@@ -10455,6 +10519,8 @@ export interface components {
       id: string;
       /** @constant */
       status: 'dismissed';
+      /** @enum {string} */
+      type: 'wontfix' | 'fixed' | 'wrong';
     };
     BenchRuns: {
       runs: {
@@ -11304,11 +11370,32 @@ export interface components {
         name: string;
         kind: string;
         command: string;
+        /** @enum {string} */
+        slot?:
+          | 'accounts.header'
+          | 'accounts.section'
+          | 'accounts.row'
+          | 'home.widgets'
+          | 'board.toolbar'
+          | 'task.detail'
+          | 'settings.section';
       }[];
       actions: {
         name: string;
         description: string;
         view?: string;
+        /** @enum {string} */
+        slot?:
+          | 'accounts.header'
+          | 'accounts.section'
+          | 'accounts.row'
+          | 'home.widgets'
+          | 'board.toolbar'
+          | 'task.detail'
+          | 'settings.section';
+        when?: {
+          [key: string]: string | string[];
+        };
         row?: string;
         input?: components['schemas']['JsonValue'];
       }[];
@@ -11316,6 +11403,15 @@ export interface components {
         name: string;
         description: string;
         schema: components['schemas']['JsonValue'];
+        /** @enum {string} */
+        slot?:
+          | 'accounts.header'
+          | 'accounts.section'
+          | 'accounts.row'
+          | 'home.widgets'
+          | 'board.toolbar'
+          | 'task.detail'
+          | 'settings.section';
         value?: components['schemas']['JsonValue'];
       }[];
     }[];

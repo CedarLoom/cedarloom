@@ -1,6 +1,6 @@
 // Usage: node review.mts before <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed]
 //        node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--agent claude|codex|antigravity|opencode] [--skip <agent>|<candidate>]...
-//        node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <blocking>,<important>,<minor> | --void)
+//        node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <blocking>,<important>,<minor> [--raised <blocking>,<important>,<minor>] | --void)
 //        node review.mts findings <base> <reviews file> --risk routine|elevated|critical [--round <n>]
 // Run in the repository's checkout. --round 0 (the default) is the review of the branch, --round n the recheck of fix round n's diff,
 // which the config's flow.gates allow per risk class: any round where review is 0, a round past fixRounds, or a recheck the recheck rule
@@ -48,20 +48,20 @@ import { readAccounts } from '../../../providers/accounts/run.mts';
 import { accountsMap, commandLabel, defaultModel, described, gitEnv, GRADES, listedModels, pickReviewer, Refused, resolveConfig, rowsOn, SANDBOXED_REVIEW, type Reviewer } from '../../../core/config.mts';
 import { openRoutes } from '../../../providers/model/run.mts';
 import { help } from '../../../core/help.mts';
-import { REVIEWER, ruleHashOf, verdictOf, VERDICTS, type Findings } from '../../../core/verdict.mts';
+import { REVIEWER, ruleHashOf, total, verdictOf, VERDICTS, type Findings } from '../../../core/verdict.mts';
 
-const USAGE = 'usage: node review.mts before <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed]\n       node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--agent claude|codex|antigravity|opencode] [--skip <agent>|<candidate>]...\n       node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <blocking>,<important>,<minor> | --void)\n       node review.mts findings <base> <reviews file> --risk routine|elevated|critical [--round <n>]';
+const USAGE = 'usage: node review.mts before <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed]\n       node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--agent claude|codex|antigravity|opencode] [--skip <agent>|<candidate>]...\n       node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <blocking>,<important>,<minor> [--raised <blocking>,<important>,<minor>] | --void)\n       node review.mts findings <base> <reviews file> --risk routine|elevated|critical [--round <n>]';
 // The severities a review.findings raise may take a finding to.
 const RAISES = ['Important', 'Blocking'];
 
 // The verdict command: one line for reviewer on HEAD.
-function verdict(base: string, risk: Risk, reviewer: string, round: number, findings: Findings | null): void {
+function verdict(base: string, risk: Risk, reviewer: string, round: number, findings: Findings | null, raised: Findings | null): void {
   const git = gitProgram();
   if (!git) throw new Refused('git not found on PATH');
   const top = gitOut(git, ['rev-parse', '--show-toplevel']);
   const gate = resolveConfig({ project: top }).flow.gates[risk];
   const headSha = gitOut(git, ['rev-parse', '--verify', 'HEAD^{commit}']);
-  const line = { at: new Date().toISOString(), reviewer, round, verdict: verdictOf(findings), headSha, treeSha: gitOut(git, ['rev-parse', '--verify', `${headSha}^{tree}`]), baseSha: gitOut(git, ['merge-base', base, headSha]), ruleHash: ruleHashOf(risk, gate), ...(findings ? { findings } : {}) };
+  const line = { at: new Date().toISOString(), reviewer, round, verdict: verdictOf(findings), headSha, treeSha: gitOut(git, ['rev-parse', '--verify', `${headSha}^{tree}`]), baseSha: gitOut(git, ['merge-base', base, headSha]), ruleHash: ruleHashOf(risk, gate), ...(findings ? { findings } : {}), ...(raised ? { raised } : {}) };
   keptOut(git, top, VERDICTS, VERDICTS);
   appendTo(join(top, VERDICTS), `${JSON.stringify(line)}\n`);
   console.log(JSON.stringify(line));
@@ -214,7 +214,7 @@ function start(run: Run, folder: string): Promise<Ran> {
 }
 
 async function main(): Promise<number> {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { agent: { type: 'string', default: 'claude' }, risk: { type: 'string' }, round: { type: 'string', default: '0' }, 'blocking-fixed': { type: 'boolean', default: false }, skip: { type: 'string', multiple: true, default: [] }, reviewer: { type: 'string' }, findings: { type: 'string' }, void: { type: 'boolean', default: false } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { agent: { type: 'string', default: 'claude' }, risk: { type: 'string' }, round: { type: 'string', default: '0' }, 'blocking-fixed': { type: 'boolean', default: false }, skip: { type: 'string', multiple: true, default: [] }, reviewer: { type: 'string' }, findings: { type: 'string' }, raised: { type: 'string' }, void: { type: 'boolean', default: false } } });
   const [command, base = '', brief = ''] = positionals;
   if (command === 'findings') {
     if (positionals.length !== 3 || !base || base.startsWith('-') || !RISKS.includes(values.risk as Risk) || !/^\d{1,2}$/.test(values.round)) throw new Refused(USAGE);
@@ -226,10 +226,16 @@ async function main(): Promise<number> {
     return 0;
   }
   if (command === 'verdict') {
-    const counts = /^(\d{1,4}),(\d{1,4}),(\d{1,4})$/.exec(values.findings ?? '');
+    const countsOf = (text: string | undefined): Findings | null => {
+      const m = /^(\d{1,4}),(\d{1,4}),(\d{1,4})$/.exec(text ?? '');
+      return m ? { blocking: Number(m[1]), important: Number(m[2]), minor: Number(m[3]) } : null;
+    };
+    const counts = countsOf(values.findings);
+    const raised = countsOf(values.raised);
     const reviewer = values.reviewer ?? '';
-    if (positionals.length !== 2 || !base || base.startsWith('-') || !RISKS.includes(values.risk as Risk) || !/^\d{1,2}$/.test(values.round) || !REVIEWER.test(reviewer) || (values.void ? values.findings !== undefined : !counts)) throw new Refused(USAGE);
-    verdict(base, values.risk as Risk, reviewer, Number(values.round), counts ? { blocking: Number(counts[1]), important: Number(counts[2]), minor: Number(counts[3]) } : null);
+    if (positionals.length !== 2 || !base || base.startsWith('-') || !RISKS.includes(values.risk as Risk) || !/^\d{1,2}$/.test(values.round) || !REVIEWER.test(reviewer) || (values.void ? values.findings !== undefined || values.raised !== undefined : !counts) || (values.raised !== undefined && !raised)) throw new Refused(USAGE);
+    if (counts && raised && total(raised) < total(counts)) throw new Refused(`--raised ${values.raised} is fewer findings than --findings ${values.findings} took`);
+    verdict(base, values.risk as Risk, reviewer, Number(values.round), counts, raised);
     return 0;
   }
   const agent = values.agent as Agent;

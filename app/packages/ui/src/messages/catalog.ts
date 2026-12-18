@@ -186,6 +186,8 @@ export const MESSAGE_IDS = [
   'ui.extension.ask.label',
   'ui.extension.ask.row',
   'ui.extension.ask.row-label',
+  'ui.extension.close',
+  'ui.extension.dialog',
   'ui.extension.empty',
   'ui.extension.from',
   'ui.extension.no-settings',
@@ -193,6 +195,8 @@ export const MESSAGE_IDS = [
   'ui.extension.run',
   'ui.extension.saved',
   'ui.extension.settings',
+  'ui.extension.stat-failed',
+  'ui.extension.toolbar',
   'ui.extension.unapproved',
   'ui.extension.yes-no',
   'ui.factory.filter',
@@ -367,12 +371,14 @@ export const MESSAGE_IDS = [
   'ui.proposals.confirm',
   'ui.proposals.confirm-title',
   'ui.proposals.dismiss-ask',
+  'ui.proposals.dismiss-type',
   'ui.proposals.dismissed',
   'ui.proposals.empty',
   'ui.proposals.field',
   'ui.proposals.file-ask',
   'ui.proposals.filed',
   'ui.proposals.origin',
+  'ui.proposals.recurs',
   'ui.proposals.removal',
   'ui.proposals.removal-note',
   'ui.queue.all',
@@ -411,6 +417,7 @@ export const MESSAGE_IDS = [
   'ui.resources.used',
   'ui.resources.vm',
   'ui.resources.watcher',
+  'ui.runs.findings',
   'ui.runs.freshness',
   'ui.runs.step-status',
   'ui.runs.verdict',
@@ -735,6 +742,8 @@ export interface MessagePlaceholders {
   'ui.extension.ask.label': 'action';
   'ui.extension.ask.row': 'action' | 'id' | 'row';
   'ui.extension.ask.row-label': 'action' | 'row';
+  'ui.extension.close': never;
+  'ui.extension.dialog': 'action' | 'id';
   'ui.extension.empty': never;
   'ui.extension.from': 'id';
   'ui.extension.no-settings': never;
@@ -742,6 +751,8 @@ export interface MessagePlaceholders {
   'ui.extension.run': never;
   'ui.extension.saved': 'setting';
   'ui.extension.settings': never;
+  'ui.extension.stat-failed': 'view';
+  'ui.extension.toolbar': never;
   'ui.extension.unapproved': never;
   'ui.extension.yes-no': 'value';
   'ui.factory.filter': 'filter';
@@ -916,12 +927,14 @@ export interface MessagePlaceholders {
   'ui.proposals.confirm': 'act';
   'ui.proposals.confirm-title': 'act' | 'title';
   'ui.proposals.dismiss-ask': never;
-  'ui.proposals.dismissed': never;
+  'ui.proposals.dismiss-type': 'type';
+  'ui.proposals.dismissed': 'type';
   'ui.proposals.empty': never;
   'ui.proposals.field': 'field';
   'ui.proposals.file-ask': 'repo';
   'ui.proposals.filed': never;
   'ui.proposals.origin': 'origin';
+  'ui.proposals.recurs': 'id';
   'ui.proposals.removal': never;
   'ui.proposals.removal-note': never;
   'ui.queue.all': 'filter';
@@ -960,6 +973,7 @@ export interface MessagePlaceholders {
   'ui.resources.used': never;
   'ui.resources.vm': 'amount';
   'ui.resources.watcher': 'children' | 'run' | 'supervisor';
+  'ui.runs.findings': 'raised' | 'taken';
   'ui.runs.freshness': 'current' | 'tree';
   'ui.runs.step-status': 'status';
   'ui.runs.verdict': 'verdict';

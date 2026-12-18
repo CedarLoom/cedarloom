@@ -117,7 +117,7 @@ msgstr "CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigrav
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Check} status {Status} run {Run} change {Change} action {Action} subject {Subject} started {Started} operation {Operation} path {Path} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} variant {Variant} version {CedarLoom version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens per solved task} per_run {Tokens per run} wall {Wall time per run} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} solve_rate {Solve rate} interval {95% interval} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Issue} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour use} seven_day {7-day use} sessions {Sessions} name {Name} calls {Calls} errors {Errors} last_used {Last use} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} component {Component} processes {Processes} memory {Memory} cedarloom_share {Share of CedarLoom} cpu {CPU} running {Running for} age {Age} part {Part} error_rate {Error rate} date {Date} owner_pulls {For you} ready_pulls {Ready to merge} open_issues {Open issues} ready_issues {Ready issues} main {Checks on main} release {Last release} tokens_7d {Tokens, 7 days} links {Open} step {Step} ended {Ended} reviewer {Reviewer} verdict {Verdict} freshness {Freshness} size {Size} head {Head} other {{column}}}"
+msgstr "{column, select, check {Check} status {Status} run {Run} change {Change} action {Action} subject {Subject} started {Started} operation {Operation} path {Path} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} variant {Variant} version {CedarLoom version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens per solved task} per_run {Tokens per run} wall {Wall time per run} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} solve_rate {Solve rate} interval {95% interval} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Issue} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour use} seven_day {7-day use} sessions {Sessions} name {Name} calls {Calls} errors {Errors} last_used {Last use} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} component {Component} processes {Processes} memory {Memory} cedarloom_share {Share of CedarLoom} cpu {CPU} running {Running for} age {Age} part {Part} error_rate {Error rate} date {Date} owner_pulls {For you} ready_pulls {Ready to merge} open_issues {Open issues} ready_issues {Ready issues} main {Checks on main} release {Last release} tokens_7d {Tokens, 7 days} links {Open} step {Step} ended {Ended} reviewer {Reviewer} verdict {Verdict} freshness {Freshness} findings {Findings} size {Size} head {Head} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.change.status"
@@ -620,6 +620,10 @@ msgid "ui.runs.verdict"
 msgstr "{verdict, select, pass {Pass} fail {Fail} void {Void} other {{verdict}}}"
 
 #. js-lingui-explicit-id
+msgid "ui.runs.findings"
+msgstr "{raised, select, none {{taken} taken} other {{taken} of {raised} taken}}"
+
+#. js-lingui-explicit-id
 msgid "ui.runs.freshness"
 msgstr "{current, select, true {Verified @ {tree}} false {Stale} other {Head not read}}"
 
@@ -698,6 +702,22 @@ msgstr "{group, select, work {Work} monitor {Monitor} extensions {Extensions} li
 #. js-lingui-explicit-id
 msgid "ui.extension.from"
 msgstr "From the extension {id}, drawn by the app from the data it printed."
+
+#. js-lingui-explicit-id
+msgid "ui.extension.dialog"
+msgstr "{action} of the extension {id}"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.close"
+msgstr "Close"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.stat-failed"
+msgstr "{view} not read"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.toolbar"
+msgstr "Extension controls"
 
 #. js-lingui-explicit-id
 msgid "ui.extension.empty"
@@ -2141,19 +2161,27 @@ msgstr "It drops scope: each issue it closes, or whose Done when items it drops,
 
 #. js-lingui-explicit-id
 msgid "ui.proposals.dismiss-ask"
-msgstr "Dismissed proposals are not proposed again, and a dismissal cannot be undone."
+msgstr "Why dismiss it? A dismissal cannot be undone."
 
 #. js-lingui-explicit-id
 msgid "ui.proposals.confirm"
-msgstr "{act, select, file {File the issue} other {Dismiss for good}}"
+msgstr "{act, select, file {File the issue} other {Dismiss}}"
 
 #. js-lingui-explicit-id
 msgid "ui.proposals.filed"
 msgstr "Filed as"
 
 #. js-lingui-explicit-id
+msgid "ui.proposals.dismiss-type"
+msgstr "{type, select, wontfix {Not worth fixing: never propose it again} fixed {Already fixed: propose it again if it comes back} other {The analysis is wrong: propose it again if it comes back}}"
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.recurs"
+msgstr "Back after {id} was dismissed"
+
+#. js-lingui-explicit-id
 msgid "ui.proposals.dismissed"
-msgstr "Dismissed. It is not proposed again."
+msgstr "{type, select, wontfix {Dismissed. It is not proposed again.} other {Dismissed. It is proposed again if it comes back.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.proposals.close"

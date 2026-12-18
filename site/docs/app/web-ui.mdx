@@ -53,6 +53,8 @@ The Filter under the navigation narrows Home (all but its attention list), Board
 
 The views follow the app's navigation: Work, Monitor, then Setup.
 
+Approved extensions add to built-in views through [UI slots](../extensions.mdx#ui-slots): widgets below Home's own parts, figures and buttons beside the Board's title, sections below a task's tabs and below Settings' tabs. Each action asks before it runs, in a dialog where it sits beside a title. An extension's views without a slot have their own entries under Extensions. A Board action whose `when` names a `repo` shows only while the repository filter keeps that one repository.
+
 A chart has its legend above it and a tooltip with each series' value under the pointer. Tab to a chart, then use the arrow keys, Home and End to step through its periods or points; Escape closes the tooltip.
 
 ### Home
@@ -142,9 +144,9 @@ See where one task spent its time and tokens.
 
 A task opens its phases with their time and tokens, and links its issue and pull request. Its Scores tab sets each phase's time beside its typical time, the median over the finished tasks of the same repository that spent time in it, and marks a phase that took over twice as long. The time waiting for you shows apart, as your time, not the agents'. Under the phases, a merged task names the phases whose time cost its score points: the score's time part counts from the claim to the merge less the waits for you and for CI, an overlap once, by `waits` of `cedarloom tasks --json`, and the first hour costs nothing. A task of an issue has an Add to bench button, which opens a form before it adds anything. You pick the suite, one that `cedarloom bench list --json` lists or a new name, with `default` first, and its scope: `user`, your suite folder for every repository on this machine, or `project`, `.cedarloom/bench` of the repository the app runs in. Picking a listed suite picks the scope that holds it, the project's when both do, as `cedarloom bench run` takes the project's first. A suite goes by its file's name, which `--suite` takes. The form then shows why the task is a candidate, from `cedarloom bench add --dry-run --json`: the suite file it would go into, its kind and size, its tries and score as `cedarloom bench suggest` ranks it, and the checks that grade a run. A task the suite holds already, or one of another repository, shows the refusal instead. Add runs `cedarloom bench add <owner/repo#n> --suite <name> --scope <scope>` and shows what it printed.
 
-A task's Runs tab lists the steps of its runs in the order they started, from `cedarloom run list` and `cedarloom run show`, then each review verdict with its freshness: verified at the tree it reviewed, stale, or head not read. It reads them again each minute and when a run changes.
+A task's Runs tab lists the steps of its runs in the order they started, from `cedarloom run list` and `cedarloom run show`, then each review verdict with its findings, the count the session took of the count its reviewers raised (Experimental), and its freshness: verified at the tree it reviewed, stale, or head not read. It reads them again each minute and when a run changes.
 
-![A task's Runs tab: the steps of its runs with their start, end and outcome, then each review verdict with its freshness.](/img/app/task-runs-light.png#gh-light-mode-only)![A task's Runs tab: the steps of its runs with their start, end and outcome, then each review verdict with its freshness.](/img/app/task-runs-dark.png#gh-dark-mode-only)
+![A task's Runs tab: the steps of its runs with their start, end and outcome, then each review verdict with its findings and freshness.](/img/app/task-runs-light.png#gh-light-mode-only)![A task's Runs tab: the steps of its runs with their start, end and outcome, then each review verdict with its findings and freshness.](/img/app/task-runs-dark.png#gh-dark-mode-only)
 
 Its Artifacts tab links the issue and the pull request and lists each file the task's runs recorded, by name, kind, step and size, with an Open button. The dialog shows text as plain text, a PNG or WebP as an image only when its first bytes match its type, and anything else as a download.
 
@@ -234,7 +236,7 @@ The Logs tab, at `/health?tab=logs`, where `/logs` leads, shows the watcher's lo
 
 See how well the watcher's jobs follow CedarLoom's rubrics and which causes of failure recur.
 
-At `/kaizen`, in two tabs; only the open tab reads.
+At `/kaizen`, in four tabs; only the open tab reads.
 
 Scores, the first tab, where `/scores` leads, for the last 7, 30 or 90 days:
 
@@ -245,6 +247,8 @@ Mishaps, at `/kaizen?tab=mishaps`, where `/mishaps` leads, from `cedarloom misha
 
 - Tiles of the Seen lines of the last 7 and 14 days, today included.
 - Each cause with a Seen line, most in the last 14 days first: its kind, its status with the date it was set, its Seen lines of the last 7 and 14 days and of all time, and a line of its Seen lines per day of the last 14. An accepted or done cause adds its Seen lines per week in the 28 days to its status date and, once they are over, in the 28 days after it, as `cedarloom mishaps --json` rates them. The first 20 causes show, then Show all.
+
+Proposals, at `/kaizen?tab=proposals`, from `cedarloom proposals list`: each open proposal with its repository, origin, age, why, impact and evidence, and Drops scope for a removal. File as issue shows the issue it would open, then runs `cedarloom proposals file`. Dismiss asks why and runs `cedarloom proposals dismiss --type`, which no one can undo: Not worth fixing never proposes it again, Already fixed and The analysis is wrong propose it again when a later run finds it, and that proposal says which dismissed one it follows. Experimental.
 
 ### Choices made for you
 

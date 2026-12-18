@@ -45,6 +45,18 @@
             "command": {
               "type": "string",
               "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$"
+            },
+            "slot": {
+              "type": "string",
+              "enum": [
+                "accounts.header",
+                "accounts.section",
+                "accounts.row",
+                "home.widgets",
+                "board.toolbar",
+                "task.detail",
+                "settings.section"
+              ]
             }
           },
           "required": [
@@ -69,6 +81,37 @@
             "view": {
               "type": "string",
               "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$"
+            },
+            "slot": {
+              "type": "string",
+              "enum": [
+                "accounts.header",
+                "accounts.section",
+                "accounts.row",
+                "home.widgets",
+                "board.toolbar",
+                "task.detail",
+                "settings.section"
+              ]
+            },
+            "when": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                ]
+              }
             },
             "row": {
               "type": "string"
@@ -106,6 +149,18 @@
                 {
                   "$ref": "#/$defs/JsonValue"
                 }
+              ]
+            },
+            "slot": {
+              "type": "string",
+              "enum": [
+                "accounts.header",
+                "accounts.section",
+                "accounts.row",
+                "home.widgets",
+                "board.toolbar",
+                "task.detail",
+                "settings.section"
               ]
             },
             "value": {
