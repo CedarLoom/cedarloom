@@ -32,6 +32,11 @@ export const MAX_ARTIFACT_BYTES = 5 * 1024 * 1024;
 export const DEFAULT_LOCK_WAIT_MS = 5_000;
 
 const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+// A flow trigger's name, and the key of the event a trigger fired on: printable ASCII without a space.
+export const TRIGGER_NAME = /^[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
+export const DEDUP_KEY = /^[\x21-\x7e]{1,256}$/;
+// The deepest a chain of runs started by run.ended goes.
+export const MAX_CHAIN_DEPTH = 3;
 const SAFE_BASENAME = /^[A-Za-z0-9._-]{1,128}$/;
 const HASH_HEX = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const SHA256_HEX = /^[0-9a-f]{64}$/;
@@ -83,6 +88,12 @@ export type JournalEventPayload =
       model?: string | undefined;
       effort?: string | undefined;
       sessionProvider?: string | undefined;
+      // A run a flow trigger started: the trigger's name and the key of the event it fired on, both or neither. chainDepth: from 0 to
+      // MAX_CHAIN_DEPTH, 0 by default; from 1, a chained run, with parentRunId the run it follows.
+      trigger?: string | undefined;
+      dedupKey?: string | undefined;
+      parentRunId?: string | undefined;
+      chainDepth?: number | undefined;
     }
   | {
       event: 'step.started';
@@ -396,6 +407,11 @@ export type RunState = {
   model: string | null;
   effort: string | null;
   sessionProvider: string | null;
+  trigger: string | null;
+  dedupKey: string | null;
+  parentRunId: string | null;
+  // 0 for a run no other run started.
+  chainDepth: number;
   outcome: string | null;
   reason: string | null;
   steps: StepState[];
@@ -773,6 +789,13 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       if (raw['pr'] !== undefined && raw['pr'] !== null && !isPosInt(raw['pr'])) throw new Error('run.started.pr must be a positive integer or null');
       const taskKeys = raw['taskKeys'] !== undefined ? normalizeTaskKeys(raw['taskKeys'], 'run.started.taskKeys') : undefined;
       for (const k of ['branch', 'jobId', 'agent', 'model', 'effort', 'sessionProvider']) checkOptionalString(raw, k);
+      if (raw['trigger'] !== undefined && (typeof raw['trigger'] !== 'string' || !TRIGGER_NAME.test(raw['trigger']))) throw new Error('run.started.trigger must be a trigger name');
+      if (raw['dedupKey'] !== undefined && (typeof raw['dedupKey'] !== 'string' || !DEDUP_KEY.test(raw['dedupKey']))) throw new Error('run.started.dedupKey must be 1 to 256 printable ASCII characters without a space');
+      if ((raw['trigger'] === undefined) !== (raw['dedupKey'] === undefined)) throw new Error('run.started.trigger and run.started.dedupKey go together');
+      if (raw['parentRunId'] !== undefined && (typeof raw['parentRunId'] !== 'string' || !RUN_ID.test(raw['parentRunId']))) throw new Error('run.started.parentRunId must be a run id');
+      const depth = raw['chainDepth'];
+      if (depth !== undefined && !(isNonNegInt(depth) && depth <= MAX_CHAIN_DEPTH)) throw new Error(`run.started.chainDepth must be an integer from 0 to ${MAX_CHAIN_DEPTH}`);
+      if ((raw['parentRunId'] !== undefined) !== ((depth ?? 0) > 0)) throw new Error('run.started.parentRunId goes with a chainDepth of 1 or more, and only with one');
       return (taskKeys !== undefined ? { ...raw, taskKeys } : raw) as JournalEvent;
     }
     case 'step.started': {
@@ -978,6 +1001,10 @@ export function initialRunState(runId: string): RunState {
     model: null,
     effort: null,
     sessionProvider: null,
+    trigger: null,
+    dedupKey: null,
+    parentRunId: null,
+    chainDepth: 0,
     outcome: null,
     reason: null,
     steps: [],
@@ -1021,6 +1048,10 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
       model: event.model ?? null,
       effort: event.effort ?? null,
       sessionProvider: event.sessionProvider ?? null,
+      trigger: event.trigger ?? null,
+      dedupKey: event.dedupKey ?? null,
+      parentRunId: event.parentRunId ?? null,
+      chainDepth: event.chainDepth ?? 0,
     };
   }
   if (state.startedAt === null) {
