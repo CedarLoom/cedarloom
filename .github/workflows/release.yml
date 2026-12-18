@@ -52,6 +52,28 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
           skip-github-release: true
+      # The CLI's JSON contract version follows from its schemas (cli/README.md#json-contract): the open release pull request's
+      # contract.json takes the version main's schemas, which its merge ships, take from the last release tag. It goes through the
+      # contents API, so the commit is signed, onto release-please's own branch only. release-please rewrites that branch when the
+      # release notes change, which puts the old version back, so each run writes it again.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # The runner's Node.js runs the script, which needs no install: no setup-node and its cache in a job that writes to the repository.
+      - name: Derive the contract version on the release pull request
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          BRANCH: release-please--branches--main--components--cedarloom
+        run: |
+          open=$(gh pr list --repo "$REPO" --state open --head "$BRANCH" --label 'autorelease: pending' --json number --jq length)
+          [ "$open" -gt 0 ] || exit 0
+          version=$(node .github/scripts/contract-bump.mjs --derive --write)
+          file=$(gh api "repos/$REPO/contents/cli/contract/contract.json?ref=$BRANCH")
+          [ "$(printf '%s' "$file" | jq -r .content | base64 -d)" = "$(cat cli/contract/contract.json)" ] && exit 0
+          gh api -X PUT "repos/$REPO/contents/cli/contract/contract.json" -f branch="$BRANCH" -f sha="$(printf '%s' "$file" | jq -r .sha)" \
+            -f message="chore: release the CLI contract at $version" -f content="$(base64 -w0 cli/contract/contract.json)" >/dev/null
 
   # The merge of the release pull request: the version of .release-please-manifest.json releases.
   # Every step skips what a previous run did, so rerunning the job after a failure continues where it stopped.

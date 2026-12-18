@@ -489,7 +489,7 @@
       " ist belegt. Wählen Sie mit --port einen anderen, oder lassen Sie die Option weg, um einen freien Port zu verwenden."
     ],
     "session.cookie": ["Keine gültige Sitzung. Öffnen Sie den Link, den cedarloom-app ausgegeben hat."],
-    "session.csrf": ["Der Anfrage fehlt ihre Sitzungsprüfung. Laden Sie die Seite neu."],
+    "session.csrf": ["Die Sitzungsprüfung der Anfrage passte nicht. Versuchen Sie es erneut."],
     "session.host": ["Dieser Server antwortet nur unter 127.0.0.1."],
     "session.origin": ["Anfragen von anderen Websites werden abgelehnt."],
     "session.token": [
