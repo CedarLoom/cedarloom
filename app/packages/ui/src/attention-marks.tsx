@@ -21,7 +21,7 @@ export const useMarksAnswer = (client: Api): Renewed<AttentionMarks> =>
   useAnswer(['attention'], () => client.GET('/api/attention'), REFRESH_MS);
 
 /**
- * How a view marks its items (docs/decisions/0020-attention-states.md): each item's state, key and name, whether
+ * How a view marks its items (docs/decisions/0021-attention-states.md): each item's state, key and name, whether
  * resolving it approves it, whether it was marked in this view, and the mark.
  */
 export interface Marks<T> {

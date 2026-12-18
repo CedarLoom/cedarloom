@@ -6,7 +6,7 @@ import { restartedAt } from './watcher-runs.ts';
 /** The outcomes of a task that gave up: the watcher starts no further job; capped, limit and stopped ones go on or were the owner's. */
 export const GAVE_UP: ReadonlySet<string | null> = new Set(['failed', 'refused', 'timed out', 'stalled']);
 
-/** Where an entry that asks for the owner stands (docs/decisions/0020-attention-states.md). */
+/** Where an entry that asks for the owner stands (docs/decisions/0021-attention-states.md). */
 export type EntryState = 'new' | 'seen' | 'resolved';
 
 /** An entry: its id, as `cedarloom attention` takes it, and the time of its latest event, null where it has none. */

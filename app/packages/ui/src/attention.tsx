@@ -226,7 +226,7 @@ const failuresOf = (answers: AttentionAnswers, excludeOverview: boolean): Map<st
 
 /**
  * What waits for the owner: the answers, their reads and items, the items as problems and groups, and the verdict. Each
- * item has a state (docs/decisions/0020-attention-states.md); an item the owner marks here keeps its slot until the view
+ * item has a state (docs/decisions/0021-attention-states.md); an item the owner marks here keeps its slot until the view
  * opens again.
  */
 export interface Attention extends Marks<Finding> {
