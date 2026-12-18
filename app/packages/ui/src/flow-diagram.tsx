@@ -390,12 +390,13 @@ const useCanvasDrag = (
     if (drop !== null) onReorderStep?.(drag.id, drop.beforeId);
     setDrag(null);
   };
+  const cancel = (): void => setDrag(null);
   const consumeMoved = (): boolean => {
     if (!movedRef.current) return false;
     movedRef.current = false;
     return true;
   };
-  return { drag, dropTarget: drop?.highlightId ?? null, start, move, end, consumeMoved };
+  return { drag, dropTarget: drop?.highlightId ?? null, start, move, end, cancel, consumeMoved };
 };
 
 const DiagramEdges = ({
@@ -614,7 +615,7 @@ export const FlowDiagram = (p: DiagramProps): ReactNode => {
         onClick={ctrl.cancel}
         onPointerMove={ctrl.drag.move}
         onPointerUp={ctrl.drag.end}
-        onPointerCancel={ctrl.drag.end}
+        onPointerCancel={ctrl.drag.cancel}
       >
         <DiagramContent p={p} readOnly={readOnly} reducedMotion={reducedMotion} ctrl={ctrl} layout={layout} />
       </svg>

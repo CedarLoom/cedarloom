@@ -91,15 +91,16 @@ const classifyDraftFailure = (
   sub: 'validate' | 'preview' | 'save',
   template: Record<string, unknown>,
   refusal: Refusal,
-  where: { file: string; dir: string },
+  where: { file: string; dir: string; rawStderr: string },
 ): Refusal => {
   const { message, exitCode } = refusal.params;
-  if (typeof message !== 'string') return refusal;
+  if (typeof message !== 'string' && where.rawStderr === '') return refusal;
+  const full = where.rawStderr !== '' ? where.rawStderr : String(message ?? '');
   if (sub === 'save') {
-    const conflict = mismatchOf(message, templateIdOf(template));
+    const conflict = mismatchOf(full, templateIdOf(template));
     if (conflict !== null) return conflict;
   }
-  const reason = cleanMessage(message, where.file, where.dir);
+  const reason = cleanMessage(full, where.file, where.dir);
   return (exitCode === 1 || exitCode === 2) && reason !== '' ? { code: 'flow.invalid', params: { reason } } : refusal;
 };
 
@@ -110,10 +111,21 @@ const runDraft = async <T>(
   schema: z.ZodType<T>,
 ): Promise<Opened<T>> =>
   withDraftFile(body.template, async (file, dir) => {
+    let rawStderr = '';
+    const capture: Exec = async (command, args) => {
+      const res = await exec(command, args);
+      if (res !== null) rawStderr = res.stderr;
+      return res;
+    };
     const extra = 'expect' in body ? ['--expect', body.expect] : [];
-    const done = await whole(exec, 'cedarloom', ['flow', sub, file, ...extra, '--scope', body.scope, '--json'], schema);
+    const done = await whole(
+      capture,
+      'cedarloom',
+      ['flow', sub, file, ...extra, '--scope', body.scope, '--json'],
+      schema,
+    );
     if (done.ok || done.refusal.code !== 'command.failed') return done;
-    return { ok: false, refusal: classifyDraftFailure(sub, body.template, done.refusal, { file, dir }) };
+    return { ok: false, refusal: classifyDraftFailure(sub, body.template, done.refusal, { file, dir, rawStderr }) };
   });
 
 /** Lists every flow template from `cedarloom flow list --json`; exit code 1 still returns the list when one entry is invalid. */

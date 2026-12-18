@@ -66,7 +66,15 @@ export const FlowPreviewBody = ({
 
 /** Confirmation modal displaying the `POST /api/flows/preview` diff and triggering atomic `planHash` save. */
 export const FlowPreviewModal = ({ opened, ...rest }: PreviewModalProps): ReactNode => (
-  <Modal opened={opened} onClose={rest.onClose} title={text('ui.flows.edit.preview-title')} size="md">
+  <Modal
+    opened={opened}
+    onClose={rest.onClose}
+    withCloseButton={!rest.busy}
+    closeOnClickOutside={!rest.busy}
+    closeOnEscape={!rest.busy}
+    title={text('ui.flows.edit.preview-title')}
+    size="md"
+  >
     <FlowPreviewBody {...rest} />
   </Modal>
 );

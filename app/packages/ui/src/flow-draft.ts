@@ -79,12 +79,14 @@ export const newDraft = (scope: FlowScope, name: string, id = 'custom-flow'): Fl
 
 const renameTarget = (step: FlowStep, oldId: string, nextId: string): FlowStep => {
   const raw = step['transitions'];
-  if (!isRecord(raw)) return step;
-  const entries = Object.entries(raw);
-  if (!entries.some(([, target]) => target === oldId)) return step;
-  return Object.assign({}, step, {
-    transitions: Object.fromEntries(entries.map(([k, v]) => [k, v === oldId ? nextId : v])),
-  });
+  const entries = isRecord(raw) ? Object.entries(raw) : [];
+  const hasTransition = entries.some(([, target]) => target === oldId);
+  const hasFrom = step.kind === 'merge' && step['from'] === oldId;
+  if (!hasTransition && !hasFrom) return step;
+  const patch: Record<string, unknown> = {};
+  if (hasTransition) patch['transitions'] = Object.fromEntries(entries.map(([k, v]) => [k, v === oldId ? nextId : v]));
+  if (hasFrom) patch['from'] = nextId;
+  return Object.assign({}, step, patch);
 };
 
 const REQUIRED_STEP_KEYS = new Set(['id', 'kind', 'writeAccess']);
@@ -207,9 +209,12 @@ export const shiftStep = (
 };
 
 const TRANSITION_OUTCOMES = ['ok', 'fail', 'findings', 'approved', 'rejected', 'escalated', 'retry'] as const;
+const AGGREGATE_OUTCOMES = ['ok', 'fail'] as const;
 
-const pickOutcome = (used: ReadonlySet<string>): string | null =>
-  TRANSITION_OUTCOMES.find((name) => !used.has(name)) ?? null;
+const pickOutcome = (used: ReadonlySet<string>, kind: string): string | null => {
+  const allowed = kind === 'parallel' || kind === 'fanOut' ? AGGREGATE_OUTCOMES : TRANSITION_OUTCOMES;
+  return allowed.find((name) => !used.has(name)) ?? null;
+};
 
 /** Adds a transition from `fromId` to `toId` using the next unused schema outcome, ignoring terminals, duplicates, or full maps. */
 export const connectStep = (template: FlowTemplate, fromId: string, toId: string): FlowTemplate => {
@@ -219,7 +224,7 @@ export const connectStep = (template: FlowTemplate, fromId: string, toId: string
   const raw = src['transitions'];
   const current: Record<string, unknown> = isRecord(raw) ? raw : {};
   if (Object.values(current).includes(toId)) return template;
-  const outcome = pickOutcome(new Set(Object.keys(current)));
+  const outcome = pickOutcome(new Set(Object.keys(current)), src.kind);
   return outcome === null ? template : setTransition(template, fromId, outcome, toId);
 };
 
@@ -315,27 +320,38 @@ const unwrap = <T>(
     ? { ok: true, data: res.data }
     : { ok: false, error: refusalText(res.error), code: res.error.code };
 
+const callFlow = async <T>(
+  run: () => Promise<{ data: T; error?: undefined } | { data?: undefined; error: components['schemas']['Refusal'] }>,
+): Promise<ApiOutcome<T>> => {
+  try {
+    return unwrap(await run());
+  } catch (error) {
+    reportError(error);
+    return { ok: false, error: refusalText(undefined) };
+  }
+};
+
 /** Calls `POST /api/flows/preview` with the draft template and scope. */
-export const previewFlow = async (
+export const previewFlow = (
   client: FlowClient,
   clone: string | undefined,
   draft: FlowDraft,
 ): Promise<ApiOutcome<FlowPreview>> =>
-  unwrap(
-    await client.POST('/api/flows/preview', {
+  callFlow(() =>
+    client.POST('/api/flows/preview', {
       params: { query: cloneQuery(clone) },
       body: { scope: draft.scope, template: toBodyTemplate(draft.template) },
     }),
   );
 
 /** Calls `POST /api/flows/save` with `expect` `planHash` (or `'none'`), returning typed refusal info on conflict. */
-export const saveFlow = async (
+export const saveFlow = (
   client: FlowClient,
   clone: string | undefined,
   draft: FlowDraft,
 ): Promise<ApiOutcome<FlowSave>> =>
-  unwrap(
-    await client.POST('/api/flows/save', {
+  callFlow(() =>
+    client.POST('/api/flows/save', {
       params: { query: cloneQuery(clone) },
       body: { scope: draft.scope, expect: draft.expect, template: toBodyTemplate(draft.template) },
     }),
