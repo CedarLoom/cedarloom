@@ -10,7 +10,7 @@ import { down, up } from '../providers/model/colab.mts';
 const COLAB = `#!/usr/bin/env node
 const fs = require('node:fs');
 const args = process.argv.slice(2);
-fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify({ program: 'colab', args, stdin: '' }) + '\\n');
+fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify({ program: 'colab', args, stdin: args[2] === 'exec' ? fs.readFileSync(0, 'utf8') : '' }) + '\\n');
 if (args[2] === 'sessions') console.log('[colab] No active sessions found on server.');
 if (args[2] === 'new' && (process.env.FAKE_NO_GPU || '').split(',').includes(args.at(-1))) { console.error('[colab] Backend returned HTTP 503'); process.exit(1); }
 `;
@@ -48,8 +48,9 @@ test('a start that fails after the session began stops the session, and the key 
   const keyWrite = calls.find((c) => c.program === 'ssh' && c.args.at(-1) === 'umask 077 && cat > /root/.cedarloom-vllm-key');
   assert.match(keyWrite.stdin, /^[0-9a-f]{64}\n$/);
   const key = keyWrite.stdin.trim();
-  assert.equal(calls.some((c) => c.args.some((a) => a.includes(key))), false);
-  assert.deepEqual(calls.filter((c) => c.program === 'colab').map((c) => c.args.slice(2, 4)), [['sessions'], ['new', '-s'], ['install', '-s'], ['stop', '-s']]);
+  assert.equal(calls.some((c) => c.args.some((a) => a.includes(key)) || (c.program === 'colab' && c.stdin.includes(key))), false);
+  assert.match(calls.find((c) => c.args[2] === 'exec').stdin, /VLLM_API_KEY=open\('\/root\/\.cedarloom-vllm-key'\)/);
+  assert.deepEqual(calls.filter((c) => c.program === 'colab').map((c) => c.args.slice(2, 4)), [['sessions'], ['new', '-s'], ['install', '-s'], ['exec', '-s'], ['stop', '-s']]);
   assert.equal(existsSync(join(f.folder, 'key')), false);
   assert.equal(existsSync(join(f.folder, 'server.json')), false);
   assert.deepEqual(await down(f.env), { stopped: null });

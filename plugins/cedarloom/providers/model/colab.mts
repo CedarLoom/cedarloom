@@ -57,7 +57,7 @@ function tools(env: NodeJS.ProcessEnv) {
   if (!ssh || !keygen) throw new Error('colab: ssh and ssh-keygen must be on PATH for the tunnel to the Colab session');
   const p = paths(env);
   const call = (file: string, args: string[], ms: number, input = '') => execFileSync(file, args, { env, input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], timeout: ms, killSignal: 'SIGKILL', maxBuffer: 1 << 24, windowsHide: true });
-  const colabCall = (args: string[], ms: number) => call(colab, ['--config', p.colabConfig, ...args], ms);
+  const colabCall = (args: string[], ms: number, input = '') => call(colab, ['--config', p.colabConfig, ...args], ms, input);
   // Colab's ssh endpoint answers as root@colab-runtime behind the WebSocket; its host key is new each session, and the CLI's own
   // shell skips the check the same way. The identity is a key made for this server alone, never one of the user's.
   const sshArgs = (session: string, extra: string[]) => [
@@ -134,16 +134,21 @@ export async function up(model: string = DEFAULT_MODEL, env: NodeJS.ProcessEnv =
     }
     if (!server) throw new Error(`colab: no session started (${errors.join('; ')})`);
     t.colabCall(['install', '-s', SESSION, 'vllm>=0.19.0'], 30 * MINUTE);
-    // A new GPU runtime can take minutes before its ssh answers: wait for it, then send the key.
+    // A runtime takes one ssh connection at a time, and a new one can take minutes to answer: send the key, trying again meanwhile.
     for (let tries = 1; ; tries += 1) {
-      try { t.remote(SESSION, 'true', 90_000); break; } catch (e) {
+      try { t.remote(SESSION, `umask 077 && cat > ${VM_KEY}`, 90_000, `${key}\n`); break; } catch (e) {
         if (tries === 5) throw new Error(`colab: ssh to session ${SESSION} did not answer (${failure(e)})`);
         await new Promise((r) => setTimeout(r, 15_000));
       }
     }
-    t.remote(SESSION, `umask 077 && cat > ${VM_KEY}`, 2 * MINUTE, `${key}\n`);
+    // vLLM starts from the kernel, detached, so no ssh connection stays open for it; the code reads the key on the VM, never holds it.
     // shortcut: the tool-call and reasoning parsers fit the Qwen3 family alone; name them per model once another model serves here.
-    t.remote(SESSION, `cd /content && VLLM_API_KEY="$(cat ${VM_KEY})" setsid nohup vllm serve ${model} --host 127.0.0.1 --port 8000 --max-model-len ${context} --enable-auto-tool-choice --tool-call-parser qwen3_coder --reasoning-parser qwen3 > ${VM_LOG} 2>&1 < /dev/null &`, 2 * MINUTE);
+    t.colabCall(['exec', '-s', SESSION], 2 * MINUTE, [
+      'import os, subprocess',
+      `env = dict(os.environ, VLLM_API_KEY=open('${VM_KEY}').read().strip())`,
+      `subprocess.Popen(['vllm', 'serve', '${model}', '--host', '127.0.0.1', '--port', '8000', '--max-model-len', '${context}', '--enable-auto-tool-choice', '--tool-call-parser', 'qwen3_coder', '--reasoning-parser', 'qwen3'], cwd='/content', env=env, stdin=subprocess.DEVNULL, stdout=open('${VM_LOG}', 'w'), stderr=subprocess.STDOUT, start_new_session=True)`,
+      '',
+    ].join('\n'));
     const log = openSync(p.tunnelLog, 'a', 0o600);
     const tunnel = spawn(t.ssh, t.sshArgs(SESSION, ['-N', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=30', '-L', `127.0.0.1:${PORT}:127.0.0.1:8000`]), { env, detached: true, stdio: ['ignore', 'ignore', log], windowsHide: true });
     tunnel.unref();
@@ -155,7 +160,7 @@ export async function up(model: string = DEFAULT_MODEL, env: NodeJS.ProcessEnv =
     for (const end = Date.now() + READY_MS; ;) {
       if ((await served(key))?.includes(model)) break;
       if (!running(live)) throw new Error(`colab: the tunnel ended; ${p.tunnelLog} says why`);
-      if (Date.now() > end) throw new Error(`colab: vLLM did not answer within ${READY_MS / MINUTE} minutes (${t.remote(SESSION, `tail -n 3 ${VM_LOG}`, MINUTE).trim().replace(/\s+/g, ' ')})`);
+      if (Date.now() > end) throw new Error(`colab: vLLM did not answer within ${READY_MS / MINUTE} minutes (${t.colabCall(['exec', '-s', SESSION], MINUTE, `print(open('${VM_LOG}').read()[-300:])`).trim().replace(/\s+/g, ' ')})`);
       await new Promise((r) => setTimeout(r, 10_000));
     }
   } catch (e) {
