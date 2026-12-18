@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { modelFloors, projectFolder, resolveConfig } from './config.mts';
 import { extensionChecks } from './point-step.mts';
-import { type AgentFlowStep, type FlowLayer, type FlowTemplate, loadFlowTemplate, MAX_FLOW_BYTES, MODEL_ROLES, planHashOf, previewFlowTemplate, saveFlowTemplate, STATIC_SCRIPT_IDS, STATIC_SCRIPTS, validateFlowTemplate } from './flow.mts';
+import { type AgentFlowStep, type MergeFlowStep, type FlowLayer, type FlowTemplate, loadFlowTemplate, MAX_FLOW_BYTES, MODEL_ROLES, planHashOf, previewFlowTemplate, saveFlowTemplate, STATIC_SCRIPT_IDS, STATIC_SCRIPTS, validateFlowTemplate } from './flow.mts';
 import { gitProgram, hookFreeGit } from './git.mts';
 import { help } from './help.mts';
 import { resolvableSkills, resolveStepSkill } from './skill-resolve.mts';
@@ -159,8 +159,8 @@ function readTemplateFile(file: string, noFollow = false): unknown {
   } finally { closeSync(fd); }
 }
 
-// What an agent step runs on: its own model, which wins over its model role, else that role.
-const runsOn = (s: AgentFlowStep) => (s.model !== undefined ? `, on ${[s.agent, s.model, s.effort].filter(Boolean).join(' ')}` : s.modelRole !== undefined ? `, on the ${s.modelRole} role` : '');
+// What an agent or merge step runs on: its own model, which wins over its model role, else that role.
+const runsOn = (s: AgentFlowStep | MergeFlowStep) => (s.model !== undefined ? `, on ${[s.agent, s.model, s.effort].filter(Boolean).join(' ')}` : s.modelRole !== undefined ? `, on the ${s.modelRole} role` : '');
 
 function idIn(raw: unknown, file: string): string {
   const id = (raw as { id?: unknown } | null)?.id;
@@ -199,13 +199,13 @@ function main(argv: string[], out: (text: string) => void): number {
       const { template, planHash } = load(f, w);
       // A template takes no points: the ext steps a run here takes come from the config, whichever template runs.
       const ext = extensionChecks(resolveConfig(w.project === null ? { project: null, skipProject: true, env: w.env } : { project: w.project, env: w.env }).flow.points, w.env);
-      print({ id: f.id, layer: f.layer, file: f.file, planHash, template, extensionChecks: ext }, [`${f.id} (${f.layer}): ${template.name}`, template.description, `file ${f.file}`, `planHash ${planHash}`, `entry ${template.entry}`, ...template.steps.map((s) => `- ${s.id}: ${s.kind}${'role' in s && s.role ? `, ${s.role}` : ''}${s.kind === 'agent' ? runsOn(s) : ''}${'transitions' in s ? ` -> ${Object.entries(s.transitions).map(([k, v]) => `${k} ${v}`).join(', ')}` : ` (${s.outcome})`}`), ...ext.map((c) => `check ${c.point}: ext ${c.extension}/${c.check} (${c.layer})${c.why === null ? '' : `: runs nothing, ${c.why}`}`)]);
+      print({ id: f.id, layer: f.layer, file: f.file, planHash, template, extensionChecks: ext }, [`${f.id} (${f.layer}): ${template.name}`, template.description, `file ${f.file}`, `planHash ${planHash}`, `entry ${template.entry}`, ...template.steps.map((s) => `- ${s.id}: ${s.kind}${'role' in s && s.role ? `, ${s.role}` : ''}${s.kind === 'agent' || s.kind === 'merge' ? runsOn(s) : ''}${'transitions' in s ? ` -> ${Object.entries(s.transitions).map(([k, v]) => `${k} ${v}`).join(', ')}` : ` (${s.outcome})`}`), ...ext.map((c) => `check ${c.point}: ext ${c.extension}/${c.check} (${c.layer})${c.why === null ? '' : `: runs nothing, ${c.why}`}`)]);
       return 0;
     }
     case 'resolve': {
       const { template } = loadFlowById(arg as string, w);
       const steps = template.steps.flatMap((s) => {
-        if (s.kind !== 'agent') return [];
+        if (s.kind !== 'agent' && s.kind !== 'merge') return [];
         const r = resolveStepSkill(s.skill, { ...(w.project === null ? {} : { projectRoot: w.project }), env: w.env });
         return [{ step: s.id, skill: r.skill, layer: r.layer, path: r.path, sha256: r.sha256 }];
       });

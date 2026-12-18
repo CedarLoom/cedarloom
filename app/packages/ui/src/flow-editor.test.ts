@@ -348,3 +348,18 @@ it('flows save: renders Try again when preview fails', async () => {
   expect(retryHtml).toContain('Try again');
   expect(retryHtml).toContain('network down');
 });
+
+it('flows merge model: a merge step takes a model role and its own agent, model and effort from knownModels', async () => {
+  const t = updateStep(addStep(draftFromShown(USER_SHOWN).template, 'pick', 'merge'), 'pick', {
+    modelRole: 'review',
+    agent: 'claude',
+    model: 'claude-opus-4-6',
+    effort: 'high',
+  });
+  const merge = t.steps.at(-1);
+  if (merge === undefined) throw new Error('no merge step');
+  expect(merge).toMatchObject({ modelRole: 'review', agent: 'claude', model: 'claude-opus-4-6', effort: 'high' });
+  const html = await renderInspector({ ...USER_SHOWN, template: { ...t, steps: [merge, ...t.steps] } });
+  expect(html).toContain('<option value="claude-opus-4-6" selected="">');
+  expect(html).toContain('<option value="review" selected="">');
+});

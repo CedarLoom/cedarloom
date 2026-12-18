@@ -237,3 +237,27 @@ test('cli flow: a project template runs no step below the config\'s model of its
   assert.deepEqual(validate(haikuReview, 'project'), [1, "step triage: a project template runs a step on claude haiku medium, below the owner's review role\n"]);
   assert.equal(validate({ role: 'review', agent: 'claude', model: 'fable', effort: 'max' }, 'project')[0], 0);
 });
+
+test('cli flow: merge step resolve: show prints what a merge step runs on, and resolve gives its skill', () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'cli-flow-merge-')));
+  mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
+  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
+  const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data') };
+  delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
+  const file = join(home, 't.flow.json');
+  writeFileSync(file, JSON.stringify(template({
+    id: 'merge-model',
+    entry: 'fan',
+    steps: [
+      { id: 'fan', kind: 'fanOut', writeAccess: 'read-only', role: 'review', targets: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'claude', model: 'opus', effort: 'max' }], transitions: { ok: 'm', fail: 'failed' } },
+      { id: 'm', kind: 'merge', writeAccess: 'read-only', role: 'review', from: 'fan', strategy: 'combine', skill: 'workflow', agent: 'claude', model: 'opus', effort: 'max', transitions: { ok: 'done', fail: 'failed' } },
+      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+      { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+    ],
+  })));
+  const run = (...args) => spawnSync(process.execPath, [CLI, 'flow', ...args], { cwd: home, env, encoding: 'utf8' });
+  assert.equal(run('save', file, '--expect', 'none', '--scope', 'user').status, 0);
+  assert.match(run('show', 'merge-model').stdout, /^- m: merge, review, on claude opus max -> fail failed, ok done$/m);
+  const resolved = JSON.parse(run('resolve', 'merge-model', '--json').stdout);
+  assert.deepEqual(resolved.steps.map((s) => [s.step, s.skill]), [['m', 'workflow']]);
+});

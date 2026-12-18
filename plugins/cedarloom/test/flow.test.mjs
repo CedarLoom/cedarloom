@@ -553,6 +553,39 @@ test('flow: a user or project template with its own per-step models validates; a
   for (const [over, error] of refused) assert.throws(() => validateFlowTemplate(withSteps('bad', [triage(over)]), { layer: 'user' }), error, JSON.stringify(over));
 });
 
+test('flow: merge step model: a merge step names a modelRole and its own agent, model and effort as an agent step does, and a project template holds them to Claude and the owner\'s floor', () => {
+  const schema = JSON.parse(readFileSync(SCHEMA_FILE, 'utf8'));
+  for (const k of ['modelRole', 'agent', 'model', 'effort']) assert.deepEqual(schema.$defs.mergeStep.properties[k], schema.$defs.agentStep.properties[k], k);
+  assert.deepEqual(schema.$defs.mergeStep.dependentRequired, schema.$defs.agentStep.dependentRequired);
+  const withMerge = (over) => ({
+    schemaVersion: 1,
+    id: 'merge-model',
+    name: 'Merge model',
+    description: 'Two reviews, one merge.',
+    entry: 'start',
+    steps: [
+      { id: 'start', kind: 'script', writeAccess: 'read-only', scriptId: 'risk-classes', transitions: { ok: 'fan', fail: 'failed' } },
+      { id: 'fan', kind: 'fanOut', writeAccess: 'read-only', role: 'review', targets: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'claude', model: 'opus', effort: 'max' }], transitions: { ok: 'm', fail: 'failed' } },
+      { id: 'm', kind: 'merge', writeAccess: 'read-only', role: 'review', from: 'fan', strategy: 'combine', ...over, transitions: { ok: 'done', fail: 'failed' } },
+      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+      { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+    ],
+  });
+  const modelFloor = { build: { model: 'opus', effort: 'high' }, review: { model: 'opus', effort: 'high' }, verify: { model: 'opus', effort: 'xhigh' }, light: { model: 'sonnet', effort: 'medium' } };
+  const own = withMerge({ modelRole: 'verify', agent: 'claude', model: 'opus', effort: 'max' });
+  for (const layer of ['user', 'project']) {
+    assert.deepEqual(['modelRole', 'agent', 'model', 'effort'].map((k) => validateFlowTemplate(own, { layer, modelFloor }).steps[2][k]), ['verify', 'claude', 'opus', 'max'], layer);
+  }
+  const codex = withMerge({ agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' });
+  assert.equal(validateFlowTemplate(codex, { layer: 'user' }).steps[2].agent, 'codex');
+  assert.throws(() => validateFlowTemplate(codex, { layer: 'project', modelFloor }), /step m: a project template names Claude models only, not codex/);
+  assert.throws(() => validateFlowTemplate(withMerge({ agent: 'claude', model: 'haiku', effort: 'max' }), { layer: 'project', modelFloor }), /step m: a project template runs a step on claude haiku max, below the owner's review role/);
+  assert.throws(() => validateFlowTemplate(withMerge({ modelRole: 'light' }), { layer: 'project', modelFloor }), /step m: a project template runs a step on claude sonnet medium, below the owner's review role/);
+  assert.throws(() => validateFlowTemplate(withMerge({ modelRole: 'judge' }), { layer: 'project', modelFloor }), /step m: a project template cannot run a step on the judge role/);
+  assert.throws(() => validateFlowTemplate(withMerge({ modelRole: 'planner' }), { layer: 'user' }), /steps\[2\]\.modelRole: must be one of/);
+  assert.throws(() => validateFlowTemplate(withMerge({ agent: 'claude', effort: 'high' }), { layer: 'user' }), /steps\[2\]\.model: must be a non-empty string/);
+});
+
 test('flow: loadFlowById loads each shipped template and a user or project template for its layer, and refuses a linked project template or one a project may not run', (t) => {
   const root = makeDir(t);
   const env = { ...process.env, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state') };

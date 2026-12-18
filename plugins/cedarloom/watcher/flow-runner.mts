@@ -825,18 +825,18 @@ export function mayEndDone(job: Job & { flow: NonNullable<Job['flow']> }, s: Pic
   return !judged.broken && judged.transition !== 'fail' && unbuilt(state, step.tree);
 }
 
-// The candidates a step runs on: a fanOut target's agent, model and effort; an agent step's own, else those of its modelRole, else of
-// the build role; a merge's, those of the review role for a review, recheck or security review, else of the build role; at the run's
-// risk class, from the config of the repository's clone, which no worker of the run writes. A reviewer
+// The candidates a step runs on: a fanOut target's agent, model and effort; an agent or merge step's own, else those of its modelRole,
+// else for an agent step those of the build role, for a merge's those of the review role for a review, recheck or security review, else
+// of the build role; at the run's risk class, from the config of the repository's clone, which no worker of the run writes. A reviewer
 // that runs a command is no worker's candidate.
 function candidatesOf({ step, place }: AgentStep, clone: string, risk: Risk): Candidate[] {
   if (step.kind === 'fanOut') {
     const t = step.targets[place.target ?? -1]!;
     return [{ agent: t.agent, model: t.model, ...(t.effort === undefined ? {} : { effort: t.effort }) }];
   }
-  if (step.kind === 'agent' && step.agent !== undefined && step.model !== undefined) return [{ agent: step.agent, model: step.model, ...(step.effort === undefined ? {} : { effort: step.effort }) }];
+  if (step.agent !== undefined && step.model !== undefined) return [{ agent: step.agent, model: step.model, ...(step.effort === undefined ? {} : { effort: step.effort }) }];
   const { models } = resolveConfig({ project: clone });
-  const role = step.kind === 'merge' ? (REVIEWS.has(step.role ?? '') ? 'review' : 'build') : step.modelRole ?? 'build';
+  const role = step.modelRole ?? (step.kind === 'merge' && REVIEWS.has(step.role ?? '') ? 'review' : 'build');
   const found = role === 'build' || role === 'verify' ? models.levels[role][risk].candidates : role === 'review' ? models.levels.review[risk].flatMap((r) => ('command' in r ? [] : r.candidates)) : models[role].candidates;
   if (!found.length) throw new Error(`model role ${role} names no candidate that runs a worker`);
   return found.map(({ agent, model, effort }) => ({ agent, model, ...(effort === undefined ? {} : { effort }) }));

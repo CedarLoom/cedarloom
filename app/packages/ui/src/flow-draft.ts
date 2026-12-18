@@ -97,7 +97,7 @@ const KIND_FIELDS: Record<string, readonly string[]> = {
   terminal: ['role', 'outcome'],
   parallel: ['role', 'branches', 'transitions'],
   fanOut: ['role', 'skill', 'prompt', 'targets', 'transitions'],
-  merge: ['role', 'from', 'strategy', 'skill', 'prompt', 'transitions'],
+  merge: ['role', 'from', 'strategy', 'modelRole', 'agent', 'model', 'effort', 'skill', 'prompt', 'transitions'],
 };
 
 export const MERGE_STRATEGIES = ['pick', 'combine'] as const;
