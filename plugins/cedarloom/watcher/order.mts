@@ -4,8 +4,8 @@
 // its repository, a ready issue's also under those of its areas (docs/watcher/start-order.md#limits-per-scope).
 
 // The work classes, the first to start first: a red default branch's fix, a security alert's fix, a follow-up on an open pull request,
-// a ready issue's build worker, a scheduled run.
-export const WORK = ['red', 'alert', 'follow-up', 'ready', 'scheduled'] as const;
+// an agent step of a flow run that runs, a ready issue's build worker, a scheduled run.
+export const WORK = ['red', 'alert', 'follow-up', 'flow', 'ready', 'scheduled'] as const;
 export type Work = (typeof WORK)[number];
 // A repository's priority in the user config's watch, the highest first.
 export const PRIORITY = ['high', 'normal', 'low'] as const;

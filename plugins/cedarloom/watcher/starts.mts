@@ -91,8 +91,8 @@ export function collectEnded(job: Job, say: (line: string, level: Level) => void
 // reason. strict: a failed write throws.
 export const kindOf = (job: Pick<Job, 'schedule' | 'followUp' | 'conflict' | 'review' | 'alerts' | 'red'>) => (job.schedule ? 'schedule' : job.followUp ? (job.conflict ? 'conflict' : job.review ? 'review' : 'follow-up') : job.alerts || job.red ? 'fix' : 'build');
 export function ended(job: Job, outcome: Exclude<Outcome, 'merged'> | null, s: Pick<Status, 'status' | 'result' | 'reason'> | null, strict = false, say: (line: string, level: Level) => void = log, precomputed?: EndedUsage) {
-  // A regenerate job runs no agent, so it is no task run.
-  if (job.outcome || job.regenerate) return;
+  // A regenerate job runs no agent, so it is no task run; a flow run's step is its run's (flow-runner.mts).
+  if (job.outcome || job.regenerate || job.flow) return;
   const reason = reasonOf(job, outcome, s);
   const at = new Date().toISOString();
   const { exitAt, ci, ...used } = precomputed ?? collectEnded(job, say);
@@ -273,6 +273,8 @@ export function resolveRoomBeforeStart(poll: Poll, room: ReturnType<typeof hostR
   }
   return admitted(poll, { ...role, disallowColab: true });
 }
+// A start the configured session provider can never run as asked, so a retry changes nothing.
+export class Unfit extends Error {}
 // Capabilities per session provider and agent, read once per watcher run; a provider that does not answer fails its starts.
 const capabilities = new Map<string, Capabilities>();
 export function capabilitiesOf(name: string, agent: Agent): Capabilities {
@@ -340,7 +342,8 @@ const experimentalSandboxLogged = new Set<string>();
 // capped (cappedRun), the worker continues in that run's worktree through its provider's continue, with the continuesCapped section in
 // its brief; a continue that fails (a provider without it, say), other than a refusal (exit 3), is logged and the worker starts from
 // origin, while the capped run keeps its worktree. merge: the commit of origin's base branch that the provider's start merges into the
-// new worktree (--merge); a continued run merges it in itself.
+// new worktree (--merge); a continued run merges it in itself. A flow run's step (job.flow) starts in job.worktree, the run's worktree
+// (--worktree), on a provider with the worktree capability, else it throws Unfit.
 export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'sessionProvider'>, base: string | undefined, { candidate, role, usage, colabSession }: { candidate: AnyCandidate | null; role: Role; usage?: Usage; colabSession?: string }, poll: Poll, capped: Job | null = null, merge?: { base: string; commit: string }): Job {
   if (!candidate) throw new Error('no build candidate has room');
   mkdirSync(join(DIR, 'briefs'), { recursive: true, mode: 0o700 });
@@ -397,14 +400,16 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
     }
     if (!started) {
       const caps = capabilitiesOf(sessionProvider, candidate.agent);
+      const given = job.flow ? job.worktree : undefined;
+      if (job.flow && (given === undefined || !caps.worktree)) throw new Unfit(`session provider ${escaped(sessionProvider)} cannot start a worker in the worktree its caller made (no worktree capability)`);
       fence();
       picked = sessionProvider === 'colab' ? null : pickedAccountOf(poll, candidate, usage, caps);
       const colabArgs = colabSession ? ['--session-name', colabSession, '--keep-session'] : [];
       const effectiveSandbox = sessionProvider === 'colab' ? 'none' : poll.cfg.sandbox;
-      started = provider(sessionProvider, 'start', '--repo', clone, '--branch', job.branch, ...(base === undefined ? [] : ['--base', base]), ...(merge === undefined ? [] : ['--merge', merge.commit]), '--brief-file', file, ...workerArgs(candidate, poll.cfg.workerPermissionMode, caps),
+      started = provider(sessionProvider, 'start', '--repo', clone, '--branch', job.branch, ...(base === undefined ? [] : ['--base', base]), ...(merge === undefined ? [] : ['--merge', merge.commit]), ...(given === undefined ? [] : ['--worktree', given]), '--brief-file', file, ...workerArgs(candidate, poll.cfg.workerPermissionMode, caps),
         ...colabArgs,
         ...(caps.terminalCommand && terminalCommand ? ['--terminal-command', JSON.stringify(terminalCommand)] : []),
-        ...(caps.worktreesBesideClone && worktreesBesideClone ? ['--worktrees-beside-clone'] : []),
+        ...(caps.worktreesBesideClone && worktreesBesideClone && given === undefined ? ['--worktrees-beside-clone'] : []),
         ...pluginArgs(caps), ...accountArgs(picked), ...sandboxArgs(sessionProvider, effectiveSandbox)) as { job: string; worktree?: unknown };
     }
     if (sessionProvider === 'plain' && CONTAINER_SANDBOXES.includes(poll.cfg.sandbox) && agent(candidate.agent).token?.experimental) {

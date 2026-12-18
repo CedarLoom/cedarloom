@@ -1,17 +1,42 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
 import { gitProgram } from '../core/git.mts';
+import { installSessionProvider } from './ext-provider.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'cedarloom-flow-runner-'));
 process.env.XDG_STATE_HOME = join(root, 'state');
 process.env.XDG_CONFIG_HOME = join(root, 'config');
+Object.assign(process.env, { HOME: join(root, 'home'), XDG_DATA_HOME: join(root, 'data'), CLAUDE_CONFIG_DIR: join(root, 'claude') });
 test.after(() => rmSync(root, { recursive: true, force: true }));
+// gh knows the watcher's login and answers every other call with nothing.
+const ghBin = join(root, 'gh-bin');
+mkdirSync(ghBin);
+writeFileSync(join(ghBin, 'gh'), '#!/bin/sh\ncat > /dev/null\ncase "$*" in "api user"*) echo me ;; *) echo "[]" ;; esac\n', { mode: 0o755 });
+process.env.PATH = `${ghBin}${delimiter}${process.env.PATH}`;
+// A session provider that starts a worker in the worktree its caller names, logging each command; a worker's status is the file
+// status-<job>.json, else running.
+const calls = join(root, 'provider.log');
+writeFileSync(calls, '');
+const provider = installSessionProvider(`import { appendFileSync, readFileSync } from 'node:fs';
+const args = process.argv.slice(2);
+appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');
+const at = (name) => args[args.indexOf(name) + 1];
+const status = (id) => { try { return JSON.parse(readFileSync(${JSON.stringify(join(root, 'status-'))} + id + '.json', 'utf8')); } catch { return { status: 'running', result: null }; } };
+console.log(JSON.stringify(args[0] === 'capabilities' ? { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: false, link: false, account: false, worktree: true }
+  : args[0] === 'start' ? { job: 'job-' + at('--worktree').split('/').pop(), worktree: at('--worktree') }
+  : args[0] === 'status' ? { job: args[1], ...status(args[1]) } : { job: args[1], stopped: true }));
+`);
+const status = (job, s) => writeFileSync(join(root, `status-${job}.json`), JSON.stringify(s));
 const { advanceFlowRun, flowWorktree, startFlowRun } = await import('../watcher/flow-runner.mts');
 const { appendEvent, readJournal, reduceRun } = await import('../core/journal.mts');
+const { cycle } = await import('../watcher/cedarloom.mts');
+const watcher = join(root, 'state', 'cedarloom', 'watcher');
+mkdirSync(watcher, { recursive: true });
+writeFileSync(join(watcher, 'jobs.json'), '[]');
 
 const flows = join(root, 'config', 'cedarloom', 'flows');
 mkdirSync(flows, { recursive: true });
@@ -32,6 +57,12 @@ template('bisect', 'find', [
   { id: 'find', kind: 'script', writeAccess: 'workspace', scriptId: 'git-bisect', args: ['--good', 'main', '--bad', 'main'], transitions: { ok: 'found', fail: 'failed' } },
   end('found', 'escalated'), end('failed', 'failed'),
 ]);
+// Two ready checks side by side, a parallel step.
+const branch = (id) => ({ id, entry: `${id}-check`, steps: [{ id: `${id}-check`, kind: 'script', writeAccess: 'read-only', scriptId: 'ready-check', transitions: { ok: `${id}-end`, rejected: `${id}-end`, fail: `${id}-end` } }, end(`${id}-end`, 'done')] });
+template('two', 'both', [
+  { id: 'both', kind: 'parallel', writeAccess: 'read-only', branches: [branch('one'), branch('two')], transitions: { ok: 'done', fail: 'failed' } },
+  end('done', 'done'), end('failed', 'failed'),
+]);
 // The behavior-free check, which fetches origin.
 template('behavior', 'check', [
   { id: 'check', kind: 'script', writeAccess: 'read-only', scriptId: 'behavior-free', transitions: { approved: 'done', ok: 'done', fail: 'failed' } },
@@ -51,9 +82,32 @@ function clone() {
   execFileSync(gitProgram(), ['clone', '-q', origin, dir]);
   return dir;
 }
-const start = (id, extra = {}) => ({ repo: 'o/r', clone: clone(), base: 'main', branch: 'cedarloom/1-x', issue: 1, body: 'not a ready spec\n', risk: 'routine', taskKeys: ['o/r#1'], template: id, ...extra });
+const start = (id, extra = {}) => ({ repo: 'o/r', clone: clone(), base: 'main', branch: 'cedarloom/1-x', issue: 1, body: 'not a ready spec\n', risk: 'routine', taskKeys: ['o/r#1'], template: id, sandbox: 'none', ...extra });
 const stateOf = (runId) => reduceRun(runId, readJournal(runId).events);
 const startsOf = (runId, step) => readJournal(runId).events.filter((e) => e.event === 'step.started' && e.step === step).length;
+
+// o/r, watched in a clone of its own, whose workers run on the session provider above. A run starts from another clone, as this one's
+// origin is on GitHub.
+const watched = join(root, 'watched');
+mkdirSync(watched);
+execFileSync(gitProgram(), ['-C', watched, 'init', '-q']);
+execFileSync(gitProgram(), ['-C', watched, 'remote', 'add', 'origin', 'https://github.com/o/r.git']);
+mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
+writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, watch: { repos: { 'o/r': { path: watched } } } }));
+// One watcher poll, each with the memory of a watcher just started; the provider's starts, each a line of its arguments.
+const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
+const poll = () => {
+  const log = console.log;
+  console.log = () => {};
+  try { cycle(memory()); } finally { console.log = log; }
+};
+const starts = () => readFileSync(calls, 'utf8').split('\n').filter((l) => l.startsWith('start '));
+const jobs = () => JSON.parse(readFileSync(join(watcher, 'jobs.json'), 'utf8'));
+// An agent step that builds, which goes to the owner as no checks gate follows it, and one that only looks, each on its own agent and
+// model.
+const agent = (id, writeAccess, ok) => ({ id, kind: 'agent', writeAccess, agent: 'claude', model: 'opus', prompt: `Do ${id}.`, transitions: { ok, fail: 'failed' } });
+template('agent-build', 'build', [agent('build', 'workspace', 'built'), end('built', 'escalated'), end('failed', 'failed')]);
+template('agent-look', 'look', [agent('look', 'read-only', 'done'), end('done', 'done'), end('failed', 'failed')]);
 
 test('flow runner step advance: a script step runs once, a gate waits across polls and restarts, its decision ends the run, and a run can start at a later step', async () => {
   const ended = [];
@@ -88,7 +142,7 @@ test('flow runner step advance: a script step runs once, a gate waits across pol
   assert.throws(() => startFlowRun(start('check-approve', { step: 'nowhere' })), /no step nowhere/);
   // A template with a step that needs a worker, a workspace script or a script step missing a transition its script gives is refused
   // before a run starts.
-  assert.throws(() => startFlowRun(start('builtin/shape')), /step plan is an agent step/);
+  assert.throws(() => startFlowRun(start('two')), /step both is a parallel step/);
   assert.throws(() => startFlowRun(start('bisect')), /script git-bisect, which writes the workspace/);
   assert.throws(() => startFlowRun(start('no-rejected')), /step ready has no transition for rejected/);
 });
@@ -114,4 +168,46 @@ process.exit(spawnSync(${JSON.stringify(gitProgram())}, args, { stdio: 'inherit'
   assert.equal(check.transition, 'fail');
   assert.match(check.reason, /touched changed/);
   assert.equal(state.outcome, 'failed');
+});
+
+test('flow runner agent step: a poll starts its worker in the run\'s worktree, the step waits across polls, and the worker\'s end, read after a restart, gives its transition', async () => {
+  const runId = startFlowRun(start('agent-build'));
+  const tree = flowWorktree(runId), job = `job-${runId}`;
+  let state = await advanceFlowRun(runId);
+  assert.deepEqual(state.steps.map((s) => [s.step, s.kind, s.status]), [['build', 'agent', 'running']]);
+  poll();
+  // One start, from the watched clone in the run's worktree, with no base of its own; the job names its step.
+  assert.equal(starts().length, 1);
+  assert.match(starts()[0], new RegExp(`--repo ${watched} .*--worktree ${tree} `));
+  assert.doesNotMatch(starts()[0], /--base|--merge|--worktrees-beside-clone/);
+  assert.deepEqual(jobs().map((j) => [j.job, j.worktree, j.flow]), [[job, tree, { run: runId, step: 'build', occurrence: 1 }]]);
+  // While it runs, polls and advances start nothing more and record no end.
+  for (let i = 0; i < 2; i++) {
+    poll();
+    state = await advanceFlowRun(runId);
+  }
+  assert.equal(starts().length, 1);
+  assert.equal(startsOf(runId, 'build'), 1);
+  assert.equal(state.steps[0].status, 'running');
+  // It ends done; a watcher just started reads it and records the step's end, and the next advance takes its transition.
+  status(job, { status: 'done', result: { summary: 'built', reason: null } });
+  poll();
+  assert.deepEqual(stateOf(runId).steps.map((s) => [s.step, s.status, s.transition]), [['build', 'ok', 'ok']]);
+  assert.equal(jobs()[0].handled, true);
+  state = await advanceFlowRun(runId);
+  assert.equal(state.outcome, 'escalated');
+  assert.equal(starts().length, 1);
+});
+
+test('flow runner agent read-only: a read-only agent step whose worker changed the worktree ends with transition fail, naming the change', async () => {
+  const runId = startFlowRun(start('agent-look'));
+  await advanceFlowRun(runId);
+  poll();
+  writeFileSync(join(flowWorktree(runId), 'touched'), 'x');
+  status(`job-${runId}`, { status: 'done', result: { summary: 'looked', reason: null } });
+  poll();
+  const look = stateOf(runId).steps.find((s) => s.step === 'look');
+  assert.equal(look.transition, 'fail');
+  assert.match(look.reason, /touched changed/);
+  assert.equal((await advanceFlowRun(runId)).outcome, 'failed');
 });
