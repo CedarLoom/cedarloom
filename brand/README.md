@@ -1,18 +1,6 @@
 # Brand
 
-This folder holds the CedarLoom name and logos, the social previews, the palette and font tokens, the capability list and the list of the CedarLoom sites.
-
-## Capabilities
-
-`capabilities.json` lists what CedarLoom itself does. The CedarLoom Directory takes the file from the package (see [Package](#package)) and labels each of its items as one that complements CedarLoom, overlaps it or may conflict with it. A change here reaches the Directory once it moves to the release that carries it.
-
-- `version`: rises when the shape of the file changes.
-- `capabilities`: one entry per capability, each with:
-  - `id`: a stable kebab-case name the Directory refers to.
-  - `text`: one plain sentence on what the capability does.
-  - `owner`: the plugin that owns it, or `@cedarloom/cli` for the `cedarloom` command.
-
-The list names no other product. `.github/scripts/brand-capabilities.test.mjs` checks its shape in CI.
+This folder holds the CedarLoom name and logos, the social previews, the palette and font tokens and the list of the CedarLoom sites.
 
 ## Sites
 
@@ -22,7 +10,7 @@ Other CedarLoom sites take `sites.json` from the package, with the tokens. Keep 
 
 ## Package
 
-`package.json` packs the files the CedarLoom sites share as `@cedarloom/design-tokens`: `tokens.css`, `tokens.json`, `sites.json`, `capabilities.json`, the logos `cedarloom-icon.svg`, `cedarloom-light.svg`, `cedarloom-dark.svg` and `cedarloom-light-1280x640.png`, and `fonts/`, each under its own export path, as in `@cedarloom/design-tokens/tokens.css`. `tokens.css` loads the fonts by relative path, so the two stay together. Its dark values apply under `[data-theme="dark"]` (Docusaurus) and `[data-mantine-color-scheme="dark"]` (Mantine). The package is private, so npm never publishes it, and release-please sets its version with each release.
+`package.json` packs the files the CedarLoom sites share as `@cedarloom/design-tokens`: `tokens.css`, `tokens.json`, `sites.json`, the logos `cedarloom-icon.svg`, `cedarloom-light.svg`, `cedarloom-dark.svg` and `cedarloom-light-1280x640.png`, and `fonts/`, each under its own export path, as in `@cedarloom/design-tokens/tokens.css`. `tokens.css` loads the fonts by relative path, so the two stay together. Its dark values apply under `[data-theme="dark"]` (Docusaurus) and `[data-mantine-color-scheme="dark"]` (Mantine). The package is private, so npm never publishes it, and release-please sets its version with each release.
 
 The job `release` of `.github/workflows/release.yml` creates each GitHub Release with the packed package as `cedarloom-design-tokens-<version>.tgz`. Releases are immutable, so the file is there from the start. A consumer pins that file of one release tag, with npm or pnpm alike:
 

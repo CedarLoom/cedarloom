@@ -737,6 +737,18 @@ Runs a deterministic dry-run check of `<name>` against current repository contex
 
 Fires `<name>` immediately, recording a `run.started` journal entry under `triggers.json.lock` (`startTriggered`) without advancing the event cursor, while enforcing `enabled`, `supportedEvents` and `readyHold`. `--json` prints `{"name", "repo", "started", "runId", "template", "step", "cursor"}` (`step` is the configured entry step; `run.started` records `template`, `trigger` and `dedupKey`). Exits 1 if unknown, disabled, outside a git repository clone, unsupported, or held by `ready.before`.
 
+## Capability list
+
+`capabilities.json` lists what CedarLoom itself does. The npm package ships it, and the CedarLoom Directory reads it as `@cedarloom/cli/capabilities.json` at a pinned version and labels each of its items as one that complements CedarLoom, overlaps it or may conflict with it. A change reaches the Directory once it moves to the release that carries it.
+
+- `version`: rises when the shape of the file changes.
+- `capabilities`: one entry per capability, each with:
+  - `id`: a stable kebab-case name the Directory refers to.
+  - `text`: one plain sentence on what the capability does.
+  - `owner`: the plugin that owns it, or `@cedarloom/cli` for the `cedarloom` command.
+
+The list names no other product. `.github/scripts/capabilities.test.mjs` checks its shape in CI.
+
 ## Files the commands write and read
 
 Every command that changes the config (`watch`, `pause`, `resume`, `merge`, `config set`, `triggers enable|disable|remove`) writes the user config, `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config` when the variable is unset or not absolute), except `config set --scope project`, which writes the repository's `cedarloom.json`. It checks the result with the plugin's config loader, the one the watcher uses, a project config over the user config and its local entry, and writes nothing that the loader refuses; `--scope project` and `--scope local` also write nothing while the loader refuses the config of the current folder; it writes through a temporary file, then wakes a running watcher so it reads the change on its next poll.
