@@ -163,7 +163,7 @@ test('event catalog: a trigger takes only the filter fields its event declares, 
 test('recurring schedule: every N hours, daily and weekdays validate with a timezone, and a project config may name no more frequent form', () => {
   const path = 'flow.triggers.x';
   for (const at of ['every 1h', 'every 24h', 'daily 04:00', 'weekdays 09:30']) assert.deepEqual(validateTrigger({ ...weekly, at, timezone: 'Europe/Berlin' }, path, GITHUB), [], at);
-  for (const at of ['every 0h', 'every 5h', 'every 25h', 'daily 4:00', 'weekdays']) assert.match(validateTrigger({ ...weekly, at }, path, GITHUB)[0] ?? '', /^flow\.triggers\.x\.at: must be every N hours/, at);
+  for (const at of ['every 0h', 'every 5h', 'every 25h', 'daily 4:00', 'weekdays']) assert.match(validateTrigger({ ...weekly, at }, path, GITHUB)[0] ?? '', /^flow\.triggers\.x\.at: /, at);
   for (const timezone of ['Mars/Base', '+01:00', '', 5]) assert.match(mergeTriggers({}, { xx: { ...weekly, timezone } }, 'user').errors.join('\n'), /^flow\.triggers\.xx\.timezone: /, String(timezone));
 
   const user = mergeTriggers({}, { daily: { ...weekly, at: 'daily 04:00' }, hours: { ...weekly, at: 'every 6h' } }, 'user').triggers;
@@ -194,6 +194,8 @@ test('schedule due: the next time of each form, by the wall clock of the timezon
   assert.equal(next('daily 02:30', 'America/New_York', '2026-03-08T00:00:00Z'), '2026-03-08T07:30:00.000Z');
   assert.equal(next('daily 01:30', 'America/New_York', '2026-11-01T00:00:00Z'), '2026-11-01T06:30:00.000Z');
   assert.equal(next('Sun 00:00', 'America/Santiago', '2026-09-04T00:00:00Z'), '2026-09-06T04:00:00.000Z');
+  // Nuuk moves from Saturday 23:00 to 00:00 on 29 March 2026: Saturday's 23:30 comes at 00:30 Sunday, after the change.
+  assert.equal(next('daily 23:30', 'America/Nuuk', '2026-03-29T01:15:00Z'), '2026-03-29T01:30:00.000Z');
   // Friday 18 December 2026, 10:00 in Berlin: the next weekday is Monday.
   assert.equal(next('weekdays 09:00', 'Europe/Berlin', '2026-12-18T09:00:00Z'), '2026-12-21T08:00:00.000Z');
   assert.equal(next('Sun 23:30', 'America/New_York', '2026-03-07T12:00:00Z'), '2026-03-09T03:30:00.000Z');

@@ -78,7 +78,8 @@ function times(a: Placed, y: number, mo: number, d: number, weekday: number): nu
 export function nextDue(at: string, zone: string | undefined, after: number): number {
   const a = placed(at), start = wallClock(after, zone);
   // A monthly time comes within 31 days, every 2 weeks within 14; 62 days leave room for both.
-  for (let k = 0; k <= 62; k++) {
+  // From the day before after's: a change at 23:00 moves that day's 23:30 into the next day.
+  for (let k = -1; k <= 62; k++) {
     const day = new Date(Date.UTC(start.y, start.mo, start.d + k));
     const y = day.getUTCFullYear(), mo = day.getUTCMonth(), d = day.getUTCDate();
     for (const minutes of times(a, y, mo, d, (day.getUTCDay() + 6) % 7)) {
