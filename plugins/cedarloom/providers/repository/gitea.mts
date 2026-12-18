@@ -5,6 +5,7 @@ import { gitProgram, hookFreeGit } from '../../core/git.mts';
 import { AGENT_LINE } from '../../watcher/thread.mjs';
 import { httpRunner, isNotFound, json, nextLink, text as httpText } from '../issues/http.mts';
 import type { AlertKind, Check, CheckState, CiRun, ComparedFile, DefaultBranch, ListedPullRequest, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run, RunJob, Thread } from './contract.mts';
+import { lastSegment } from './contract.mts';
 
 type Flavor = 'gitea' | 'forgejo';
 type GtUser = { id?: number; login: string; is_admin?: boolean } | null;
@@ -322,6 +323,8 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
     const res = json<T>(run, method, `${api}${path}`, { headers, ...(body !== undefined ? { body } : {}), ...(ok ? { ok } : {}) });
     return { status: res.status, data: res.data };
   };
+  // Every entry of a commit's tree.
+  const treeOf = (repo: string, sha: string) => get<GtTree>(`/repos/${repoPath(repo)}/git/trees/${safeSegment(sha, 'commit ref')}?recursive=1`).data;
   const getRaw = (path: string): string => {
     const { api, headers } = apiConfig();
     return httpText(run, 'GET', `${api}${path}`, { headers }).body;
@@ -505,8 +508,12 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
     },
     treeFiles: (repo, ref) => get<GtTree>(`/repos/${repoPath(repo)}/git/trees/${safeTreeRef(ref, 'tree ref')}?recursive=1`).data.tree.filter((t) => t.type === 'blob').map((t) => t.path),
     treeLinks: (repo, sha) => {
-      const t = get<GtTree>(`/repos/${repoPath(repo)}/git/trees/${safeSegment(sha, 'commit ref')}?recursive=1`).data;
+      const t = treeOf(repo, sha);
       return { truncated: Boolean(t.truncated), links: t.tree.filter((e) => e.mode === '120000').map((e): [string, string] => [e.path, e.sha]) };
+    },
+    treeBlobs: (repo, sha, name) => {
+      const t = treeOf(repo, sha);
+      return { truncated: Boolean(t.truncated), blobs: t.tree.filter((e) => e.type === 'blob' && e.mode !== '120000' && lastSegment(e.path) === name.toLowerCase()).map((e): [string, string] => [e.path, e.sha]) };
     },
     blobText: (repo, sha) => decodeBase64(get<GtBlob>(`/repos/${repoPath(repo)}/git/blobs/${safeSegment(sha, 'blob sha')}`).data.content),
     folderFiles: (repo, folder) => {

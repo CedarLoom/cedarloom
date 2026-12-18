@@ -817,14 +817,17 @@ export const sensitiveFiles = (files: string[], sensitivePaths: string[], tree: 
 export const ownerFiles = (files: string[], sensitivePaths: string[], ownerAsk: OwnerAsk, tree: [string, () => string][]) =>
   sensitiveFiles(files, ownerAsk === 'bypass' ? [] : sensitivePaths, tree);
 
-// What a pull request that would merge holds, by the files it lands (a string: why they cannot be judged) and the base's links (tree):
+// What a pull request that would merge holds, by the files it lands (a string: why they cannot be judged), the base's links (tree) and the
+// package.json files whose scripts or pnpm settings it changes (manifests, merge-checks.mjs manifestChanges), which go to the owner at
+// every level, as check definitions do:
 // owner, the reason it goes to the owner (needs-human), else null; taken, at ownerAsk bypass, the config's sensitive paths and the
 // weakened tests it merges past, else null. The built-in owner-only paths and names and unquotable paths go to the owner at every level.
 // pass: the watcher's own fix of a red default branch whose checks hold every check failing there (decide), which merges past every
 // sensitive path but an unquotable one and one that defines the checks (CHECK_DEFINITIONS, CHECK_DEFINITION_NAMES) at every level, named in passed; weakened
 // tests hold it as any other.
-export function mergeHold(files: ComparedFile[] | string, tree: [string, () => string][], sensitivePaths: string[], ownerAsk: OwnerAsk, pass = false): { owner: string | null; taken: string | null; passed: string | null } {
+export function mergeHold(files: ComparedFile[] | string, tree: [string, () => string][], manifests: string[], sensitivePaths: string[], ownerAsk: OwnerAsk, pass = false): { owner: string | null; taken: string | null; passed: string | null } {
   if (typeof files === 'string') return { owner: files, taken: null, passed: null };
+  if (manifests.length) return { owner: `changed manifests ${manifests.join(', ')}`, taken: null, passed: null };
   // A renamed file counts by both its paths; each link is read once.
   const names = files.flatMap((f) => f.previousPath === null ? [f.path] : [f.previousPath, f.path]);
   const links = tree.map(([path, read]): [string, () => string] => { let target: string | undefined; return [path, () => (target ??= read())]; });

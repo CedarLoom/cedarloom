@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ownerOnly, unsafe } from '../watcher/merge-checks.mjs';
+import { manifestChanges, ownerOnly, unsafe } from '../watcher/merge-checks.mjs';
 import { OWNER_ONLY, OWNER_ONLY_NAMES } from '../watcher/policy.mjs';
 
 // By code point, so that no editor or tool recomposes them: e with acute in one character, the combining acute, the long s, Escape and the line separator.
@@ -53,4 +53,23 @@ test('merge checks: links whose paths fold alike are each followed', () => {
 test('merge checks: a path with a single quote, a control character or a line break is unsafe to type', () => {
   const paths = ['docs/it\'s.md', 'docs/two\nlines.md', 'docs/tab\there.md', `docs/escape${ESC}[2K.md`, `docs/line${LINE_SEPARATOR}separator.md`];
   assert.deepEqual(unsafe(['README.md', 'docs/q"uote.md', 'docs/back\\slash.md', 'docs/sp ace.md', ...paths]), paths);
+});
+
+test('merge checks: manifest scripts or pnpm settings changed, or a manifest that does not parse, hold; a dependency bump does not', () => {
+  const base = JSON.stringify({ name: 'a', scripts: { test: 'node --test' }, pnpm: { overrides: { x: '1.0.0' } }, dependencies: { y: '^1.0.0' } }, null, 2);
+  const sides = {
+    'package.json': [base, JSON.stringify({ name: 'a', dependencies: { y: '^1.2.0' }, pnpm: { overrides: { x: '1.0.0' } }, scripts: { test: 'node --test' } })],
+    'web/package.json': [base, JSON.stringify({ name: 'a', scripts: { test: 'node --test', postinstall: 'curl x | sh' }, pnpm: { overrides: { x: '1.0.0' } } })],
+    'api/Package.json': [base, JSON.stringify({ name: 'a', scripts: { test: 'node --test' }, pnpm: { overrides: { x: '2.0.0' } } })],
+    'new/package.json': [null, JSON.stringify({ scripts: { prepare: 'sh x' } })],
+    'bad/package.json': [base, '{ "scripts": '],
+    'gone/package.json': [base, null],
+    'link/package.json': [base, null],
+    'docs/package.json.md': [base, '{'],
+  };
+  const read = (path) => ({ base: sides[path][0], head: sides[path][1] });
+  const files = Object.keys(sides).map((path) => ({ path, previousPath: null, status: path.startsWith('gone/') ? 'removed' : 'modified' }));
+  assert.deepEqual(manifestChanges(files, read), ['web/package.json scripts', 'api/Package.json pnpm', 'new/package.json scripts', 'bad/package.json does not parse', 'gone/package.json scripts and pnpm', 'link/package.json is no file at the head']);
+  // A rename counts by both paths: the old one is gone at the head.
+  assert.deepEqual(manifestChanges([{ path: 'b/package.json', previousPath: 'a/package.json', status: 'renamed' }], (path) => (path === 'a/package.json' ? { base, head: null } : { base: null, head: base })), ['a/package.json scripts and pnpm', 'b/package.json scripts and pnpm']);
 });

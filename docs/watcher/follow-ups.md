@@ -178,6 +178,7 @@ The watcher never merges a pull request that changes, adds, removes or renames a
 | `.devcontainer`, `.devcontainer.json`, names with `dockerfile` or `containerfile`, `*compose*.yml` and `.yaml`, `.env*`, lefthook configs | by name at any depth | A container's or a hook's commands run on the host. |
 | `.cedarloom` | as a segment at any depth | It holds a worker's result file. |
 | a path with a single quote, a control character or a line break | anywhere | No command could quote it safely. |
+| a `package.json` whose `scripts` or `pnpm` object changes, compared as parsed JSON, or that does not parse on either side | by name at any depth, in any case | Its `scripts` run on install and define what CI checks run, as check definitions do, and its `pnpm` settings change what installs. A change to dependency versions alone merges by the normal rules. |
 
 The rest of `.github`, such as `.github/scripts`, `.github/ISSUE_TEMPLATE` and Dependabot's update settings (`.github/dependabot.yml`), and the `.claude-plugin` manifests merge by the normal rules. Where Dependabot's `registries` use Dependabot secrets, add `.github/dependabot.yml` to `sensitivePaths`: a changed registry URL would send them elsewhere. List a script that a secret-holding workflow runs in `sensitivePaths`. `sensitivePaths` adds to the list at every layer and removes nothing. An entry is a path from the repository root and covers everything below it (`infra`, `deploy/prod/`); a leading `/` or `./`, a `.` or `..` segment and wildcards are refused, since they would match nothing.
 
@@ -185,7 +186,9 @@ Symbolic links of the default branch count as a checkout follows them, read from
 
 The watcher also never merges a pull request with one of these test changes in its diff against the default branch: a deleted test file, or an added line with `.only(` or `.skip(` in a test file. A test file is a JS or TS file (`js`, `mjs`, `cjs`, `jsx`, `ts`, `mts`, `cts`, `tsx`) named `*.test.*` or `*.spec.*`, or under a `test`, `tests` or `__tests__` folder. A moved test file counts as deleted, and an intended skip waits for you. Other languages and other ways to weaken a test (an added `xit(`, say) are not checked.
 
-The watcher runs both checks before every merge. Removing `cl:needs-human` from such a pull request does not let it merge: the next check finds the same diff and adds the label again. Merge it yourself or change its diff.
+The watcher reads each changed `package.json` from GitHub at the base's tip and at GitHub's test merge, as it reads the links; a tree GitHub truncates holds the pull request too. Such a hold goes to you at every `ownerAsk`, and the watcher's own fix of a red default branch does not merge past it.
+
+The watcher runs these checks before every merge. Removing `cl:needs-human` from such a pull request does not let it merge: the next check finds the same diff and adds the label again. Merge it yourself or change its diff.
 
 ## Merge grade
 
