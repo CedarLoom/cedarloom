@@ -1,5 +1,6 @@
-// CLI backend for `cedarloom triggers list|test|run` (enable/disable mutate config through cli/src/cedarloom.mts write()).
+// CLI backend for `cedarloom triggers list|events|test|run` (enable/disable mutate config through cli/src/cedarloom.mts write()).
 // Usage: node watcher/triggers-cli.mts list [--json]
+//        node watcher/triggers-cli.mts events [--json]
 //        node watcher/triggers-cli.mts test <name> [--json]
 //        node watcher/triggers-cli.mts run <name> [--json]
 //        node watcher/triggers-cli.mts show <name> [--json]
@@ -10,13 +11,14 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { originRepo, resolveConfig } from '../core/config.mts';
 import { appendEvent, listRuns, TRIGGER_NAME } from '../core/journal.mts';
+import { TRIGGER_EVENTS, TRIGGER_KINDS } from '../core/trigger-events.mts';
 import { eventSupport, inActiveHours, type TriggerLayer, type TriggerSpec, withinRunWindow } from '../core/triggers.mts';
 import { help } from '../core/help.mts';
 import { escaped, printableJson } from './policy.mjs';
 import { readyHold } from './start-points.mts';
 import { startTriggered, triggerCursor } from './trigger-state.mts';
 
-const USAGE = 'usage: node watcher/triggers-cli.mts list [--json] | show|test|run <name> [--json]';
+const USAGE = 'usage: node watcher/triggers-cli.mts list|events [--json] | show|test|run <name> [--json]';
 
 class BadInput extends Error {}
 
@@ -111,7 +113,7 @@ function parse(argv: string[]): { sub: string; name: string | undefined; json: b
   }
   const [sub = '', name, ...extra] = positionals;
   if (extra.length > 0) throw new BadInput(USAGE);
-  if (sub === 'list') {
+  if (sub === 'list' || sub === 'events') {
     if (name !== undefined) throw new BadInput(USAGE);
     return { sub, name: undefined, json: values.json === true };
   }
@@ -127,6 +129,18 @@ function main(argv = process.argv.slice(2), env = process.env): void {
   const { sub, name, json } = parse(argv);
   const emit = (payload: unknown, lines: string[]) => console.log(json ? printableJson(payload) : lines.map((l) => escaped(l)).join('\n'));
   const { repo, cfg, rows } = buildRows(env);
+
+  if (sub === 'events') {
+    // The event catalog, each event with whether the providers the config here names report it.
+    const providers = { issues: cfg.providers.issues, repository: cfg.providers.repository };
+    const events = TRIGGER_KINDS.map((name) => {
+      const { category, capability, description, filter } = TRIGGER_EVENTS[name];
+      const support = eventSupport({ trigger: name }, providers);
+      return { name, category, capability, description, filter: filter.map((f) => ({ ...f })), supported: support.supported, unsupportedReason: support.reason };
+    });
+    emit({ repo, providers, events }, events.map((e) => `${e.name} (${e.category}): ${e.description}${e.supported ? '' : ` [${e.unsupportedReason ?? 'unsupported'}]`}`));
+    return;
+  }
 
   if (sub === 'list') {
     const lines = rows.length === 0

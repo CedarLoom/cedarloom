@@ -8,12 +8,11 @@
 // its event.
 import { STEP_ID, TEMPLATE_ID } from './flow.mts';
 import { TRIGGER_NAME } from './journal.mts';
-import { supportsEvent, type TriggerEvent } from './registry.mts';
+import { supportsEvent } from './registry.mts';
+import { FILTER_KEYS, type FilterKey, TRIGGER_EVENTS, TRIGGER_KINDS, type TriggerKind } from './trigger-events.mts';
 import { HOURS, inHours } from '../watcher/grade.mts';
 
-const TRIGGER_KINDS = ['issue.labeled', 'pr.merged', 'schedule'] as const;
-type TriggerKind = (typeof TRIGGER_KINDS)[number];
-type TriggerFilter = { labels?: string[]; branches?: string[] };
+type TriggerFilter = Partial<Record<FilterKey, string[]>>;
 type RunWindow = { runs: number; minutes: number };
 export type TriggerSpec = {
   enabled: boolean;
@@ -28,9 +27,6 @@ export type TriggerSpec = {
 export type TriggerLayer = 'user' | 'local' | 'project';
 // The provider of each capability, whose supportedEvents (core/registry.mts) say which events it reports.
 export type EventProviders = { issues: string; repository: string };
-
-// The provider capability that reports each event; a schedule comes from the watcher's clock.
-const REPORTED_BY: Record<TriggerEvent, keyof EventProviders> = { 'issue.labeled': 'issues', 'pr.merged': 'repository' };
 
 // A time: a weekday (Mon 04:00), every 2 weeks on a weekday (2w Tue 04:00) or a day of the month from 1 to 28 (1st 04:00), in the
 // watcher machine's local time.
@@ -52,7 +48,6 @@ export function sooner(at: string, than: string): boolean {
 
 const FIELDS = ['enabled', 'trigger', 'at', 'filter', 'template', 'step', 'activeHours', 'maxRunsPerWindow'];
 const REQUIRED = ['enabled', 'trigger', 'template'] as const;
-const FILTER_KEYS = ['labels', 'branches'] as const;
 // A label or branch name: 1 to 255 characters, no control or format character but the zero-width joiner inside a name (emoji such as
 // U+1F468 U+200D U+1F4BB), no space at either end.
 const FILTER_NAME = /^[^\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}](?:(?:[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]|\u200d){0,253}[^\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}])?$/u;
@@ -101,10 +96,10 @@ function fieldErrors(entry: Record<string, unknown>, path: string): string[] {
   return found;
 }
 
-// Whether the configured providers report spec.trigger; schedules come from the watcher's clock.
-export function eventSupport(spec: TriggerSpec, providers: EventProviders): { supported: boolean; reason: string | null } {
-  if (spec.trigger === 'schedule') return { supported: true, reason: null };
-  const capability = REPORTED_BY[spec.trigger];
+// Whether the configured providers report spec.trigger, as the catalog names its capability; the clock's events come from the watcher.
+export function eventSupport(spec: Pick<TriggerSpec, 'trigger'>, providers: EventProviders): { supported: boolean; reason: string | null } {
+  const { capability } = TRIGGER_EVENTS[spec.trigger];
+  if (capability === 'clock') return { supported: true, reason: null };
   if (supportsEvent(capability, providers[capability], spec.trigger)) return { supported: true, reason: null };
   return { supported: false, reason: `the ${capability} provider ${providers[capability]} does not report ${spec.trigger}` };
 }
@@ -116,15 +111,16 @@ export function triggerShapeErrors(spec: unknown, path: string): string[] {
   for (const key of REQUIRED) if (spec[key] === undefined) found.push(`${path}.${key}: required`);
   if (found.length) return found;
   const { trigger, at, filter } = spec as TriggerSpec;
-  if (trigger === 'schedule') {
-    if (at === undefined) found.push(`${path}.at: required for a schedule trigger`);
-    if (filter !== undefined) found.push(`${path}.filter: a schedule trigger takes none`);
-    return found;
+  const event = TRIGGER_EVENTS[trigger];
+  if (event.capability === 'clock' && at === undefined) found.push(`${path}.at: required for a trigger on ${trigger}`);
+  if (event.capability !== 'clock' && at !== undefined) found.push(`${path}.at: only for a schedule trigger`);
+  // Filter fields as the catalog declares them for the event: a required one, such as issue.labeled's labels, keeps a trigger from
+  // starting a run for every such event.
+  const declared: readonly string[] = event.filter.map((f) => f.key);
+  for (const key of Object.keys(filter ?? {})) {
+    if (!declared.includes(key)) found.push(`${path}.filter.${key}: a trigger on ${trigger} takes ${declared.length ? `only ${declared.join(', ')}` : 'no filter'}`);
   }
-  if (at !== undefined) found.push(`${path}.at: only for a schedule trigger`);
-  // Without labels an issue.labeled trigger would start a run for every labeled issue.
-  if (trigger === 'issue.labeled' && filter?.labels === undefined) found.push(`${path}.filter.labels: required for an issue.labeled trigger`);
-  if (trigger === 'issue.labeled' && filter?.branches !== undefined) found.push(`${path}.filter.branches: only for a pr.merged trigger`);
+  for (const field of event.filter) if (field.required && filter?.[field.key] === undefined) found.push(`${path}.filter.${field.key}: required for a trigger on ${trigger}`);
   return found;
 }
 
@@ -206,9 +202,11 @@ export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, overr
     const filter = prior.filter || given.filter ? { ...prior.filter, ...given.filter } : undefined;
     const merged: TriggerSpec = structuredClone({ ...prior, ...given, ...(filter ? { filter } : {}), enabled: prior.enabled && (given.enabled ?? true) });
     if (given.trigger !== undefined && given.trigger !== prior.trigger) {
-      if (merged.trigger !== 'schedule' && given.at === undefined) delete merged.at;
-      if (merged.trigger === 'schedule' && given.filter === undefined) delete merged.filter;
-      if (merged.trigger === 'issue.labeled' && given.filter?.branches === undefined) delete merged.filter?.branches;
+      const event = TRIGGER_EVENTS[merged.trigger];
+      if (event.capability !== 'clock' && given.at === undefined) delete merged.at;
+      const declared: readonly string[] = event.filter.map((f) => f.key);
+      for (const key of FILTER_KEYS) if (!declared.includes(key) && given.filter?.[key] === undefined) delete merged.filter?.[key];
+      if (merged.filter && Object.keys(merged.filter).length === 0) delete merged.filter;
     }
     triggers[name] = merged;
   }
@@ -244,11 +242,11 @@ export const TRIGGERS_SCHEMA = {
           type: 'object',
           additionalProperties: false,
           patternProperties: { '^//': {} },
-          properties: {
-            labels: { type: 'array', minItems: 1, maxItems: MAX_FILTER, uniqueItems: true, items: { type: 'string', pattern: FILTER_NAME.source }, description: 'Issue labels that match issue.labeled events.' },
-            branches: { type: 'array', minItems: 1, maxItems: MAX_FILTER, uniqueItems: true, items: { type: 'string', pattern: FILTER_NAME.source }, description: 'Target branch names that match pr.merged events.' },
-          },
-          description: 'Event filters for issue.labeled or pr.merged.',
+          properties: Object.fromEntries(FILTER_KEYS.map((key) => [key, {
+            type: 'array', minItems: 1, maxItems: MAX_FILTER, uniqueItems: true, items: { type: 'string', pattern: FILTER_NAME.source },
+            description: `Names that narrow the events of ${TRIGGER_KINDS.filter((kind) => TRIGGER_EVENTS[kind].filter.some((f) => f.key === key)).join(', ')} (the event catalog).`,
+          }])),
+          description: 'Event filters: only the fields the event declares in the event catalog.',
         },
         template: { type: 'string', pattern: TEMPLATE_ID.source, description: 'Flow template id to run.' },
         step: { type: 'string', pattern: STEP_ID.source, description: 'Optional step id to start at.' },

@@ -4,8 +4,8 @@ import { ConfigScope } from './cedarloom.ts';
 // Valid declarative flow trigger name: 2 to 64 lowercase letters, digits and hyphens.
 const TriggerName = z.string().regex(/^[a-z][a-z0-9-]{0,62}[a-z0-9]$/);
 
-// Event kinds supported by `flow.triggers.<name>.trigger`.
-const TriggerKind = z.enum(['issue.labeled', 'pr.merged', 'schedule']);
+// An event of the plugin's trigger event catalog, as `flow.triggers.<name>.trigger` names it; `cedarloom triggers events` lists them.
+const TriggerKind = z.string().regex(/^[a-z]+(?:\.[a-z]+(?:-[a-z]+)*)?$/);
 
 // Config layers that may define or narrow a trigger.
 const TriggerLayer = z.enum(['user', 'local', 'project']);
@@ -60,6 +60,34 @@ export const TriggerList = z.object({
   triggers: z.array(TriggerRow),
 });
 export type TriggerList = z.infer<typeof TriggerList>;
+
+// A filter field an event declares: its key in `filter`, whether the event needs it, and where its names come from.
+const EventFilterField = z.object({
+  key: z.string(),
+  required: z.boolean(),
+  values: z.enum(['labels', 'branches']),
+});
+
+// One event of the catalog, with whether the providers configured here report it.
+const TriggerEventRow = z.object({
+  name: TriggerKind,
+  category: z.string(),
+  capability: z.enum(['issues', 'repository', 'clock']),
+  description: z.string(),
+  filter: z.array(EventFilterField),
+  supported: z.boolean(),
+  unsupportedReason: z.string().nullable(),
+});
+
+/** `cedarloom triggers events --json`: the event catalog, and the repository's labels (null with no repository or a failed read). */
+export const TriggerEvents = z.object({
+  repo: z.string().nullable(),
+  providers: z.object({ issues: z.string(), repository: z.string() }),
+  events: z.array(TriggerEventRow),
+  labels: z.array(z.string()).nullable(),
+  labelsError: z.string().nullable(),
+});
+export type TriggerEvents = z.infer<typeof TriggerEvents>;
 
 /** `cedarloom triggers enable <name> --json`. */
 export const TriggerEnabled = z.object({

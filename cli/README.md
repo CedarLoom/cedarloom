@@ -721,6 +721,10 @@ Writes the bytes of one artifact a run recorded to stdout, found by its ID in th
 
 Prints merged `flow.triggers` entries across the user, local and project layers (off wins; project config only narrows), sorted by name, with each trigger's layer (the last layer that mentions it), enabled state, event support (`supported` and `unsupportedReason`), and last cursor from `$XDG_STATE_HOME/cedarloom/watcher/triggers.json`.
 
+### `cedarloom triggers events [--json]`
+
+Prints the trigger event catalog: each event a flow trigger can fire on, with its category, the capability that reports it (`issues`, `repository` or `clock`), a one-line description, its filter fields (`key`, `required`, and `values`: `labels` or `branches`), and whether the providers configured for the current folder report it (`supported`, `unsupportedReason`). Inside a clone it also reads the repository's label names for label fields; `--json` prints `{"repo", "providers", "events", "labels", "labelsError"}`, with `labels` null and the reason in `labelsError` when the read fails.
+
 ### `cedarloom triggers enable|disable <name> [--scope user|local|project] [--json]`
 
 Writes `flow.triggers.<name>.enabled` in the selected config scope (`user` by default) through the same validated `config set` path (refusing `enable` in `project` scope and honoring off-wins when an earlier layer keeps the trigger off). `--json` prints `{"name", "scope", "enabled", "effective"}`.

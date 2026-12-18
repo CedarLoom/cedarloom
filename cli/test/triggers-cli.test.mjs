@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse, Usage } from '../src/command.mts';
 import { eventSupport } from '../../plugins/cedarloom/core/triggers.mts';
+import { fakeHost } from './fixtures.mjs';
 
 const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
@@ -156,4 +157,23 @@ test('triggers run and test: dry-run starts no run, run enforces supportedEvents
   assert.equal(offRun.status, 1);
   assert.match(offRun.stderr, /disabled/);
   assert.equal(existsSync(join(offEnv.home, 'state', 'cedarloom', 'watcher', 'runs')), false);
+});
+
+test('triggers events lists the catalog with support for the providers here and the repository labels, or why they were not read', () => {
+  assert.deepEqual(parse(['triggers', 'events', '--json']), { name: 'triggers', sub: 'events', json: true });
+  for (const argv of [['triggers', 'events', 'x'], ['triggers', 'events', '--scope', 'user']]) assert.throws(() => parse(argv), Usage, argv.join(' '));
+
+  const { home, json } = makeEnv({ providers: { issues: 'linear' } });
+  const { host } = fakeHost(home, (capability, operation, repo, args, data) => (operation === 'labelNames' && args[0] === 'acme/app' ? (data.fail ? new Error(data.fail) : data.labels) : undefined), { labels: ['bug', 'cl:ready'] });
+  const doc = json('events');
+  assert.equal(doc.repo, 'acme/app');
+  assert.deepEqual(doc.labels, ['bug', 'cl:ready']);
+  assert.equal(doc.labelsError, null);
+  const byName = Object.fromEntries(doc.events.map((e) => [e.name, e]));
+  assert.deepEqual(byName['issue.labeled'].filter, [{ key: 'labels', required: true, values: 'labels' }]);
+  assert.deepEqual([byName['schedule'].supported, byName['schedule'].capability], [true, 'clock']);
+  host({ fail: 'HTTP 401' });
+  const failed = json('events');
+  assert.equal(failed.labels, null);
+  assert.equal(failed.labelsError, 'issues labelNames: HTTP 401');
 });

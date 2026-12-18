@@ -15,6 +15,7 @@ export {
 export {
   TriggerDisabled,
   TriggerEnabled,
+  TriggerEvents,
   TriggerList,
   TriggerNameParam,
   TriggerPutBody,

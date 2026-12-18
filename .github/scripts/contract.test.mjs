@@ -148,6 +148,7 @@ const DOCUMENTS = [
   ['triggers-list', () => ['triggers', 'list', '--json']],
   ['triggers-disable', () => ['triggers', 'disable', 'nightly', '--scope', 'user', '--json']],
   ['triggers-enable', () => ['triggers', 'enable', 'nightly', '--scope', 'user', '--json']],
+  ['triggers-events', () => ['triggers', 'events', '--json']],
   ['triggers-test', () => ['triggers', 'test', 'nightly', '--json']],
   ['triggers-run', () => ['triggers', 'run', 'nightly', '--json']],
 ];

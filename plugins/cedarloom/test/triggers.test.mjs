@@ -142,3 +142,19 @@ test('trigger windows: activeHours from its start to before its end, across midn
   assert.equal(withinRunWindow(twice, [at(11, 30), at(12, 0, 1)], now), true);
   assert.equal(withinRunWindow(weekly, [now, now, now], now), true);
 });
+
+test('event catalog: a trigger takes only the filter fields its event declares, needs each required one, and a new event drops the rest', () => {
+  const path = 'flow.triggers.x';
+  assert.deepEqual(validateTrigger({ ...ready, filter: { labels: ['ready'], branches: ['main'] } }, path, GITHUB), ['flow.triggers.x.filter.branches: a trigger on issue.labeled takes only labels']);
+  assert.deepEqual(validateTrigger({ ...weekly, filter: { labels: ['ready'] } }, path, GITHUB), ['flow.triggers.x.filter.labels: a trigger on schedule takes no filter']);
+  assert.deepEqual(validateTrigger({ ...ready, filter: undefined }, path, GITHUB), ['flow.triggers.x.filter.labels: required for a trigger on issue.labeled']);
+  assert.deepEqual(validateTrigger({ ...weekly, at: undefined }, path, GITHUB), ['flow.triggers.x.at: required for a trigger on schedule']);
+  assert.deepEqual(validateTrigger({ ...merged, at: 'Mon 04:00' }, path, GITHUB), ['flow.triggers.x.at: only for a schedule trigger']);
+
+  // A local layer that changes the event keeps the fields the new event declares and drops the others.
+  const both = { ...merged, filter: { branches: ['main'], labels: ['ship'] } };
+  const user = mergeTriggers({}, { both, weekly }, 'user').triggers;
+  assert.deepEqual(mergeTriggers(user, { both: { trigger: 'issue.labeled' } }, 'local').triggers.both, { ...merged, trigger: 'issue.labeled', filter: { labels: ['ship'] } });
+  assert.deepEqual(mergeTriggers(user, { both: { trigger: 'schedule', at: 'Tue 05:00' } }, 'local').triggers.both, { ...merged, trigger: 'schedule', at: 'Tue 05:00' });
+  assert.deepEqual(mergeTriggers(user, { weekly: { trigger: 'pr.merged' } }, 'local').triggers.weekly, { enabled: true, trigger: 'pr.merged', template: 'audit', step: 'scan' });
+});

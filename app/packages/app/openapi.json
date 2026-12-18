@@ -6743,7 +6743,7 @@
                 "supported": { "type": "boolean" },
                 "unsupportedReason": { "type": ["string", "null"] },
                 "cursor": { "type": ["string", "null"] },
-                "trigger": { "type": "string", "enum": ["issue.labeled", "pr.merged", "schedule"] },
+                "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
                 "template": { "type": "string" },
                 "step": { "type": ["string", "null"] },
                 "at": { "type": ["string", "null"] },
@@ -6825,7 +6825,7 @@
           "wouldRun": { "type": "boolean" },
           "reasons": { "type": "array", "items": { "type": "string" } },
           "readyChecks": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-          "trigger": { "type": "string", "enum": ["issue.labeled", "pr.merged", "schedule"] },
+          "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
           "template": { "type": "string" },
           "step": { "type": ["string", "null"] },
           "cursor": { "type": ["string", "null"] },
@@ -6873,7 +6873,7 @@
             "properties": {
               "scope": { "type": "string", "enum": ["user", "local"] },
               "enabled": { "type": "boolean" },
-              "trigger": { "type": "string", "enum": ["issue.labeled", "pr.merged", "schedule"] },
+              "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
               "template": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
               "step": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
               "at": {
@@ -14311,7 +14311,7 @@
                 "supported": { "type": "boolean" },
                 "unsupportedReason": { "type": ["string", "null"] },
                 "cursor": { "type": ["string", "null"] },
-                "trigger": { "type": "string", "enum": ["issue.labeled", "pr.merged", "schedule"] },
+                "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
                 "template": { "type": "string" },
                 "step": { "type": ["string", "null"] },
                 "at": { "type": ["string", "null"] },
@@ -14397,7 +14397,7 @@
           "wouldRun": { "type": "boolean" },
           "reasons": { "type": "array", "items": { "type": "string" } },
           "readyChecks": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-          "trigger": { "type": "string", "enum": ["issue.labeled", "pr.merged", "schedule"] },
+          "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
           "template": { "type": "string" },
           "step": { "type": ["string", "null"] },
           "cursor": { "type": ["string", "null"] },
@@ -14447,7 +14447,7 @@
             "properties": {
               "scope": { "type": "string", "enum": ["user", "local"] },
               "enabled": { "type": "boolean" },
-              "trigger": { "type": "string", "enum": ["issue.labeled", "pr.merged", "schedule"] },
+              "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
               "template": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
               "step": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
               "at": {
