@@ -95,6 +95,12 @@
               "null"
             ]
           },
+          "timezone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "maxRunsPerWindow": {
             "anyOf": [
               {
@@ -121,6 +127,12 @@
                 "type": "null"
               }
             ]
+          },
+          "nextDue": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -136,7 +148,9 @@
           "at",
           "filter",
           "activeHours",
-          "maxRunsPerWindow"
+          "timezone",
+          "maxRunsPerWindow",
+          "nextDue"
         ]
       }
     }

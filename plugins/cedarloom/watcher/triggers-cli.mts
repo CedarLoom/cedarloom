@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { originRepo, resolveConfig } from '../core/config.mts';
 import { appendEvent, listRuns, TRIGGER_NAME } from '../core/journal.mts';
+import { nextDue } from '../core/schedule-time.mts';
 import { TRIGGER_EVENTS, TRIGGER_KINDS } from '../core/trigger-events.mts';
 import { eventSupport, inActiveHours, type TriggerLayer, type TriggerSpec, withinRunWindow } from '../core/triggers.mts';
 import { help } from '../core/help.mts';
@@ -35,7 +36,9 @@ type TriggerRow = {
   at: string | null;
   filter: { labels?: string[]; branches?: string[] } | null;
   activeHours: string | null;
+  timezone: string | null;
   maxRunsPerWindow: { runs: number; minutes: number } | null;
+  nextDue: string | null;
 };
 
 function layerOf(sources: Record<string, string>, name: string): TriggerLayer {
@@ -51,7 +54,7 @@ function cleanFilter(filter: TriggerSpec['filter']): TriggerRow['filter'] {
   return out;
 }
 
-function buildRows(env: NodeJS.ProcessEnv): {
+function buildRows(env: NodeJS.ProcessEnv, now: Date): {
   repo: string | null;
   cfg: ReturnType<typeof resolveConfig>;
   rows: TriggerRow[];
@@ -76,7 +79,9 @@ function buildRows(env: NodeJS.ProcessEnv): {
         at: spec.at ?? null,
         filter: cleanFilter(spec.filter),
         activeHours: spec.activeHours ?? null,
+        timezone: spec.timezone ?? null,
         maxRunsPerWindow: spec.maxRunsPerWindow ?? null,
+        nextDue: spec.at === undefined ? null : new Date(nextDue(spec.at, spec.timezone, now.getTime())).toISOString(),
       };
     });
   return { repo, cfg, rows };
@@ -128,7 +133,8 @@ function main(argv = process.argv.slice(2), env = process.env): void {
   if (help(import.meta.url, argv)) return;
   const { sub, name, json } = parse(argv);
   const emit = (payload: unknown, lines: string[]) => console.log(json ? printableJson(payload) : lines.map((l) => escaped(l)).join('\n'));
-  const { repo, cfg, rows } = buildRows(env);
+  const now = new Date();
+  const { repo, cfg, rows } = buildRows(env, now);
 
   if (sub === 'events') {
     // The event catalog, each event with whether the providers the config here names report it.
@@ -145,7 +151,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
   if (sub === 'list') {
     const lines = rows.length === 0
       ? ['no flow triggers configured']
-      : rows.map((r) => `${r.name} (${r.layer}): ${r.enabled ? 'enabled' : 'disabled'}, ${r.trigger}${r.supported ? '' : ' [unsupported]'} -> ${r.template}${r.step ? `:${r.step}` : ''}${r.cursor ? ` cursor=${r.cursor}` : ''}`);
+      : rows.map((r) => `${r.name} (${r.layer}): ${r.enabled ? 'enabled' : 'disabled'}, ${r.trigger}${r.supported ? '' : ' [unsupported]'} -> ${r.template}${r.step ? `:${r.step}` : ''}${r.cursor ? ` cursor=${r.cursor}` : ''}${r.nextDue ? ` next=${r.nextDue}` : ''}`);
     emit({ repo, triggers: rows }, lines);
     return;
   }
@@ -161,7 +167,6 @@ function main(argv = process.argv.slice(2), env = process.env): void {
     return;
   }
 
-  const now = new Date();
   if (sub === 'test') {
     const reasons: string[] = [];
     if (repo === null) reasons.push('no repository');

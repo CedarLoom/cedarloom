@@ -25,7 +25,8 @@ import { CONTAINER_SANDBOXES, SANDBOXES } from '../providers/sandbox/contract.mt
 import { HOST_NAME } from '../providers/sandbox/srt.mts';
 import { host as githubHost } from '../providers/repository/github.mts';
 import { HOSTED, names, originRepository, refusal, REPO_NAME, status, type Hosted } from './registry.mts';
-import { AT, AT_RULE, mergeTriggers, sooner, TRIGGERS_SCHEMA, triggerShapeErrors, type TriggerLayer, type TriggerSpec } from './triggers.mts';
+import { AT, AT_RULE, sooner } from './schedule-time.mts';
+import { mergeTriggers, TRIGGERS_SCHEMA, triggerShapeErrors, type TriggerLayer, type TriggerSpec } from './triggers.mts';
 import { RULES, styleBody, withSharedRiskClasses } from '../hooks/hook-config.mts';
 import { roomOf, urgencyOf, type Usage } from '../watcher/account-usage.mts';
 import { onlyInLowerLevel } from '../watcher/model-pick.mts';

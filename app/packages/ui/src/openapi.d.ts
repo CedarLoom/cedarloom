@@ -8757,10 +8757,12 @@ export interface components {
           branches?: string[];
         } | null;
         activeHours: string | null;
+        timezone: string | null;
         maxRunsPerWindow: {
           runs: number;
           minutes: number;
         } | null;
+        nextDue: string | null;
       }[];
     };
     TriggerEnabledInput: {
@@ -8828,6 +8830,7 @@ export interface components {
             branches?: string[];
           };
           activeHours?: string;
+          timezone?: string;
           maxRunsPerWindow?: {
             runs: number;
             minutes: number;
@@ -12880,10 +12883,12 @@ export interface components {
           branches?: string[];
         } | null;
         activeHours: string | null;
+        timezone: string | null;
         maxRunsPerWindow: {
           runs: number;
           minutes: number;
         } | null;
+        nextDue: string | null;
       }[];
     };
     TriggerEnabled: {
@@ -12951,6 +12956,7 @@ export interface components {
             branches?: string[];
           };
           activeHours?: string;
+          timezone?: string;
           maxRunsPerWindow?: {
             runs: number;
             minutes: number;

@@ -45,7 +45,9 @@ const LIST: TriggerList = {
       at: 'Mon 04:00',
       filter: null,
       activeHours: '02:00-06:00',
+      timezone: null,
       maxRunsPerWindow: { runs: 1, minutes: 1440 },
+      nextDue: '2026-12-21T04:00:00.000Z',
     },
     {
       name: 'ready-issues',
@@ -60,7 +62,9 @@ const LIST: TriggerList = {
       at: null,
       filter: { labels: ['ready'] },
       activeHours: null,
+      timezone: null,
       maxRunsPerWindow: null,
+      nextDue: null,
     },
   ],
 };
@@ -235,4 +239,13 @@ it('flows trigger link: each /flows template header links to /triggers?template=
     ],
   );
   expect(html).toContain('href="/triggers?template=builtin%2Fdefault&amp;clone=acme%2Fapp"');
+});
+
+it('editing a trigger keeps a timezone the form does not show', () => {
+  const [first] = LIST.triggers;
+  if (first === undefined) throw new Error('no trigger');
+  expect(buildPutBody(draftFromRow({ ...first, timezone: 'Europe/Berlin' }, 'user'))).toMatchObject({
+    ok: true,
+    body: { timezone: 'Europe/Berlin' },
+  });
 });

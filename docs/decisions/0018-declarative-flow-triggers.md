@@ -8,19 +8,20 @@ The watcher starts work in two fixed ways: `readyIssues` builds issues labelled 
 
 ## Decision
 
-- `flow.triggers` maps a trigger name (2 to 64 lowercase letters, digits and `-`, from a letter to a letter or digit) to `{ enabled, trigger, at?, filter?, template, step?, activeHours?, maxRunsPerWindow? }`. `enabled`, `trigger` and `template` are required. `step` starts one step of the template.
+- `flow.triggers` maps a trigger name (2 to 64 lowercase letters, digits and `-`, from a letter to a letter or digit) to `{ enabled, trigger, at?, filter?, template, step?, activeHours?, timezone?, maxRunsPerWindow? }`. `enabled`, `trigger` and `template` are required. `step` starts one step of the template.
 - `trigger` is a closed list: `issue.labeled`, `pr.merged` and `schedule`. A later kind, such as `run.ended` for chained runs, joins the list. [0020](0020-trigger-event-catalog.md) keeps the list as a catalog of events, each with its filter fields.
   - `issue.labeled` needs `filter.labels`. It matches an issue that carries one of those labels: when the label is added, and also when the trigger is switched on or the watcher starts, so open issues already labelled are not skipped. Each issue's event key (`dedupKey`) starts it once.
   - `pr.merged` matches a merged pull request, narrowed by `filter.branches` (its base branch) and `filter.labels`.
-  - `schedule` needs `at`, in local time: a weekday and time (`Mon 04:00`), every 2 weeks (`2w Tue 04:00`) or a day of the month from the 1st to the 28th (`1st 04:00`). It takes no filter.
+  - `schedule` needs `at`: every N hours from midnight (`every 4h`, N from 1 to 24), every day (`daily 04:00`), Monday to Friday (`weekdays 09:00`), a weekday and time (`Mon 04:00`), every 2 weeks (`2w Tue 04:00`, in the weeks an even number of weeks after Monday 5 January 1970) or a day of the month from the 1st to the 28th (`1st 04:00`). It takes no filter. `nextDue` in `core/schedule-time.mts` gives its next time: a time a daylight saving change skips comes at the time it moves to, and one it repeats at its second occurrence.
 - Each filter list holds 1 to 50 different names, each 1 to 255 characters without a control or format character or a space at either end. A zero-width joiner inside a name, as in a label that starts with a joined emoji (U+1F468 U+200D U+1F4BB), is allowed.
 - An `issue.labeled` trigger needs an issues provider, and a `pr.merged` trigger a repository provider, that lists the event in its `supportedEvents`. Otherwise the trigger is refused.
-- `activeHours` is a window of local time, `HH:MM-HH:MM`, from its start to before its end. An end before the start runs across midnight.
+- `activeHours` is a window of time, `HH:MM-HH:MM`, from its start to before its end. An end before the start runs across midnight.
+- `timezone`, an IANA name such as `Europe/Berlin`, is the zone of `at` and `activeHours`; without it they are in the watcher machine's local time.
 - `maxRunsPerWindow` is `{ runs, minutes }`, runs 1 to 100 and minutes 1 to 10,080. A trigger starts a run only while fewer than `runs` of its starts lie in the `minutes` before now. A start exactly that long ago lies outside.
 - The user, local and project configs merge in that order. A layer changes a trigger field by field and its filter list by list.
   - Off wins: a trigger a layer switches off stays off in every later layer. An entry refused for another field still switches its trigger off.
   - A layer that changes a trigger's `trigger` drops the fields the new kind does not take, such as `at` or `filter`.
-  - The project config only narrows. It may switch a trigger off, drop names from a filter list or add a list, narrow `activeHours`, lower `runs` or raise `minutes`, and name a later or rarer `at`. It never adds a trigger, switches one on, or changes `trigger`, `template` or `step`.
+  - The project config only narrows. It may switch a trigger off, drop names from a filter list or add a list, narrow `activeHours`, lower `runs` or raise `minutes`, and name a later or rarer `at`, in the order every N hours (a larger N is rarer), daily, weekdays, weekly, every 2 weeks, monthly. It never adds a trigger, switches one on, or changes `trigger`, `template`, `step` or `timezone`.
 - The watcher keeps each trigger's cursor, the place its event reading reached, and each started event key in `triggers.json`. The run's `run.started` names its trigger and `dedupKey`, so one event never starts two runs.
 
 ## Consequences

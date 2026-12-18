@@ -27,6 +27,7 @@ export interface TriggerDraft {
   labels: string;
   branches: string;
   activeHours: string;
+  timezone: string;
   runs: string;
   minutes: string;
 }
@@ -52,6 +53,7 @@ export const emptyDraft = (template = 'builtin/default', scope: ConfigScope = 'u
   labels: '',
   branches: '',
   activeHours: '',
+  timezone: '',
   runs: '',
   minutes: '',
 });
@@ -82,11 +84,23 @@ export const draftFromRow = (row: TriggerRow, scope: ConfigScope): TriggerDraft 
     labels: linesOf(row.filter?.labels),
     branches: linesOf(row.filter?.branches),
     activeHours: row.activeHours ?? '',
+    timezone: row.timezone ?? '',
     runs: row.maxRunsPerWindow === null ? '' : String(row.maxRunsPerWindow.runs),
     minutes: row.maxRunsPerWindow === null ? '' : String(row.maxRunsPerWindow.minutes),
   };
   return scope === 'project'
-    ? { ...full, enabled: true, step: '', at: '', labels: '', branches: '', activeHours: '', runs: '', minutes: '' }
+    ? {
+        ...full,
+        enabled: true,
+        step: '',
+        at: '',
+        labels: '',
+        branches: '',
+        activeHours: '',
+        timezone: '',
+        runs: '',
+        minutes: '',
+      }
     : full;
 };
 
@@ -173,9 +187,11 @@ export const buildPutBody = (
   if (draft.scope === 'project') return buildProjectBody(draft, filter, win.value);
   const template = draft.template.trim();
   if (template === '') return { ok: false, errorKey: 'ui.triggers.err.template' };
-  const step = draft.step.trim();
-  const at = draft.at.trim();
-  const activeHours = draft.activeHours.trim();
+  const texts = Object.fromEntries(
+    (['step', 'at', 'activeHours', 'timezone'] as const)
+      .map((key) => [key, draft[key].trim()])
+      .filter(([, value]) => value !== ''),
+  );
   return {
     ok: true,
     body: {
@@ -183,10 +199,8 @@ export const buildPutBody = (
       enabled: draft.enabled,
       trigger: draft.trigger,
       template,
-      ...(step !== '' ? { step } : {}),
-      ...(at !== '' ? { at } : {}),
+      ...texts,
       ...(filter !== undefined ? { filter } : {}),
-      ...(activeHours !== '' ? { activeHours } : {}),
       ...(win.value !== undefined ? { maxRunsPerWindow: win.value } : {}),
     },
   };

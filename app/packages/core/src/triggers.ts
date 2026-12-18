@@ -15,8 +15,10 @@ const StepId = z.string().regex(/^[a-z][a-z0-9-]{0,62}[a-z0-9]$/);
 const TriggerAt = z
   .string()
   .regex(
-    /^(?:(2w )?(Mon|Tue|Wed|Thu|Fri|Sat|Sun)|(1st|2nd|3rd|[4-9]th|1\dth|20th|21st|22nd|23rd|2[4-8]th)) ([01]\d|2[0-3]):([0-5]\d)$/,
+    /^(?:every (?:[1-9]|1\d|2[0-4])h|(?:daily|weekdays|(?:2w )?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|1st|2nd|3rd|[4-9]th|1\dth|20th|21st|22nd|23rd|2[4-8]th) (?:[01]\d|2[0-3]):[0-5]\d)$/,
   );
+// An IANA time zone name for `at` and `activeHours`; `cedarloom config set` checks that the runtime knows it.
+const Timezone = z.string().regex(/^[A-Za-z][A-Za-z0-9_+\-/]{0,63}$/);
 const ActiveHours = z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$/);
 // Printable non-control text without leading or trailing whitespace; `cedarloom config set` enforces full Unicode rules.
 // eslint-disable-next-line no-control-regex
@@ -51,7 +53,10 @@ const TriggerRow = z.object({
   at: z.string().nullable(),
   filter: TriggerFilter.nullable(),
   activeHours: z.string().nullable(),
+  timezone: z.string().nullable(),
   maxRunsPerWindow: RunWindow.nullable(),
+  // A schedule trigger's next time (ISO 8601), else null.
+  nextDue: z.string().nullable(),
 });
 
 /** `cedarloom triggers list --json`. */
@@ -161,6 +166,7 @@ export const TriggerPutBody = z.union([
     at: TriggerAt.optional(),
     filter: TriggerFilterInput.optional(),
     activeHours: ActiveHours.optional(),
+    timezone: Timezone.optional(),
     maxRunsPerWindow: RunWindow.optional(),
   }),
   z
