@@ -1618,6 +1618,25 @@
                     "kind": { "type": "string" },
                     "target": { "type": "string" },
                     "reason": { "type": "string" },
+                    "question": {
+                      "type": "object",
+                      "properties": {
+                        "id": { "type": "string" },
+                        "options": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "letter": { "type": "string", "enum": ["A", "B", "C", "D"] },
+                              "label": { "type": "string" },
+                              "recommended": { "type": "boolean" }
+                            },
+                            "required": ["letter", "label"]
+                          }
+                        }
+                      },
+                      "required": ["id", "options"]
+                    },
                     "command": { "minItems": 1, "type": "array", "items": { "type": "string" } }
                   },
                   "required": ["kind", "target", "reason", "command"]
@@ -1628,6 +1647,25 @@
                     "kind": { "type": "string" },
                     "target": { "type": "string" },
                     "reason": { "type": "string" },
+                    "question": {
+                      "type": "object",
+                      "properties": {
+                        "id": { "type": "string" },
+                        "options": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "letter": { "type": "string", "enum": ["A", "B", "C", "D"] },
+                              "label": { "type": "string" },
+                              "recommended": { "type": "boolean" }
+                            },
+                            "required": ["letter", "label"]
+                          }
+                        }
+                      },
+                      "required": ["id", "options"]
+                    },
                     "page": { "type": "string", "format": "uri" }
                   },
                   "required": ["kind", "target", "reason", "page"]
@@ -4429,6 +4467,19 @@
           "decision": { "type": "string", "enum": ["approve", "reject"] }
         },
         "required": ["repo", "pr", "head", "decision"],
+        "additionalProperties": false
+      },
+      "QuestionAnswerInput": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+          },
+          "letter": { "type": "string", "enum": ["A", "B", "C", "D"] },
+          "question": { "type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9_:.+-]{0,199}$" }
+        },
+        "required": ["target", "letter", "question"],
         "additionalProperties": false
       },
       "GateDecidedInput": {
@@ -7991,6 +8042,27 @@
                     "kind": { "type": "string" },
                     "target": { "type": "string" },
                     "reason": { "type": "string" },
+                    "question": {
+                      "type": "object",
+                      "properties": {
+                        "id": { "type": "string" },
+                        "options": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "letter": { "type": "string", "enum": ["A", "B", "C", "D"] },
+                              "label": { "type": "string" },
+                              "recommended": { "type": "boolean" }
+                            },
+                            "required": ["letter", "label"],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": ["id", "options"],
+                      "additionalProperties": false
+                    },
                     "command": { "minItems": 1, "type": "array", "items": { "type": "string" } }
                   },
                   "required": ["kind", "target", "reason", "command"],
@@ -8002,6 +8074,27 @@
                     "kind": { "type": "string" },
                     "target": { "type": "string" },
                     "reason": { "type": "string" },
+                    "question": {
+                      "type": "object",
+                      "properties": {
+                        "id": { "type": "string" },
+                        "options": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "letter": { "type": "string", "enum": ["A", "B", "C", "D"] },
+                              "label": { "type": "string" },
+                              "recommended": { "type": "boolean" }
+                            },
+                            "required": ["letter", "label"],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": ["id", "options"],
+                      "additionalProperties": false
+                    },
                     "page": { "type": "string", "format": "uri" }
                   },
                   "required": ["kind", "target", "reason", "page"],
@@ -10904,6 +10997,19 @@
         "required": ["repo", "pr", "head", "decision"],
         "additionalProperties": false
       },
+      "QuestionAnswer": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+          },
+          "letter": { "type": "string", "enum": ["A", "B", "C", "D"] },
+          "question": { "type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9_:.+-]{0,199}$" }
+        },
+        "required": ["target", "letter", "question"],
+        "additionalProperties": false
+      },
       "GateDecided": {
         "type": "object",
         "properties": {
@@ -13565,6 +13671,28 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/OwnerSteps" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/answer": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/QuestionAnswerInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
           },
           "4XX": {
             "description": "Default Response",

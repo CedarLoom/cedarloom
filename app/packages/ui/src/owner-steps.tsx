@@ -1,6 +1,7 @@
 import { shellLine } from '@cedarloom/core';
-import { Anchor, Group, Text } from '@mantine/core';
+import { Anchor, Button, Group, Stack, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
+import { SentAnswer, useSent } from './action.tsx';
 import type { Api } from './api.ts';
 import { CopyLine } from './copy-line.tsx';
 import { WithFindings } from './findings.tsx';
@@ -11,10 +12,56 @@ import { Scoped } from './repo-scope.tsx';
 import { RowAction } from './row-action.tsx';
 import { ownerStepFix } from './row-actions.ts';
 import { ItemLink } from './starts.tsx';
+import type { components } from './openapi.d.ts';
 
 const SCRIPT = 'cedarloom todo --script owner-steps.sh';
 
-/** The steps of `cedarloom todo --json` in scope, a machine's always, each with its reason and its command or page, then the script of them all. */
+type Step = components['schemas']['OwnerSteps']['steps'][number];
+
+/**
+ * The options of a step's open question, the recommended one filled: a press posts that letter as the owner's answer to
+ * this question, then shows what cedarloom said; once posted, the options stay but take no second press.
+ */
+const QuestionOptions = ({
+  client,
+  target,
+  question,
+}: {
+  client: Api;
+  target: string;
+  question: NonNullable<Step['question']>;
+}): ReactNode => {
+  const { sent, send } = useSent();
+  const posted = sent !== null && sent !== 'sending' && 'shown' in sent;
+  return (
+    <Stack gap={4} align="flex-start">
+      <Group gap="xs" wrap="wrap" role="group" aria-label={text('ui.steps.options', { target })}>
+        {question.options.map(({ letter, label, recommended }) => (
+          <Button
+            key={letter}
+            size="compact-xs"
+            variant={recommended === true ? 'filled' : 'default'}
+            disabled={sent === 'sending' || posted}
+            onClick={() =>
+              void send(
+                () => client.POST('/api/answer', { body: { target, letter, question: question.id } }),
+                ({ output }) => output,
+              )
+            }
+          >
+            {text('ui.steps.option', { letter, label, recommended: recommended === true ? 'yes' : 'no' })}
+          </Button>
+        ))}
+      </Group>
+      <SentAnswer sent={sent} />
+    </Stack>
+  );
+};
+
+/**
+ * The steps of `cedarloom todo --json` in scope, a machine's always, each with its reason, the options of its open
+ * question, and its command or page, then the script of them all.
+ */
 export const OwnerSteps = ({ client }: { client: Api }): ReactNode => (
   <Load queryKey={['todo']} request={() => client.GET('/api/todo')} reads="steps">
     {({ steps, findings }) => (
@@ -30,6 +77,9 @@ export const OwnerSteps = ({ client }: { client: Api }): ReactNode => (
                   step.target === '' ? text('ui.steps.machine') : <ItemLink item={step.target} />,
                   step.reason,
                   <Group gap="xs" wrap="wrap" align="flex-start">
+                    {step.question !== undefined && (
+                      <QuestionOptions client={client} target={step.target} question={step.question} />
+                    )}
                     <RowAction client={client} fix={ownerStepFix(step)} />
                     {'page' in step ? (
                       <Anchor href={step.page}>{step.page}</Anchor>

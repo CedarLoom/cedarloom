@@ -785,6 +785,36 @@ describe('the gate route', () => {
   });
 });
 
+describe('the answer route', () => {
+  const ANSWER = 'cedarloom answer acme/app#14 B --question IC_kwDOA1b2';
+  const BODY = { target: 'acme/app#14', letter: 'B', question: 'IC_kwDOA1b2' };
+
+  it("runs cedarloom answer only with the session and CSRF value, with the step's question as --question", async () => {
+    const { send, post, ran } = await served({ [ANSWER]: 'acme/app#14: answered B (Keep Sunday)\n' });
+    const cookie = { host: HOST, cookie: 'cedarloom_session_0=secret-1' };
+    expect(await Promise.all([post('/api/answer', BODY, { host: HOST }), post('/api/answer', BODY, cookie)])).toEqual([
+      [401, { code: 'session.cookie', params: {} }],
+      [403, { code: 'session.csrf', params: {} }],
+    ]);
+    expect(ran).toEqual([]);
+    expect(await send('POST', '/api/answer', BODY)).toEqual([
+      200,
+      { output: 'acme/app#14: answered B (Keep Sunday)\n' },
+    ]);
+    const bad = [
+      [{ ...BODY, target: '--help' }, 'target'],
+      [{ ...BODY, letter: 'E' }, 'letter'],
+      [{ ...BODY, letter: 'b' }, 'letter'],
+      [{ ...BODY, question: '--json' }, 'question'],
+      [{ ...BODY, question: 'IC_1 --x' }, 'question'],
+    ] as const;
+    expect(await Promise.all(bad.map(([body]) => send('POST', '/api/answer', body)))).toEqual(
+      bad.map(([, field]) => [400, { code: 'api.bad-fields', params: { issues: [field] } }]),
+    );
+    expect(ran).toEqual([ANSWER]);
+  });
+});
+
 describe('the cost route', () => {
   it('reads the cost of the window the query names, and runs nothing for another window', async () => {
     const { send, ran } = await served({
