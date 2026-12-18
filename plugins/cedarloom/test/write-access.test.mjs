@@ -30,6 +30,8 @@ function repo(t) {
 
 test('writeAccess unchanged: a read-only step that leaves HEAD and the tree alone, or writes only excluded scratch files, passes, whatever another worker of the git folder sets', (t) => {
   const { dir, git } = repo(t);
+  // A name holding U+FFFD itself is a name like any other.
+  writeFileSync(join(dir, 'new', 'valid\ufffd.txt'), 'v\n');
   const before = snapshotWorktree(dir);
   verifyWriteAccess(dir, 'read-only', before);
   mkdirSync(join(dir, '.cedarloom'));
@@ -52,6 +54,9 @@ test('writeAccess violation: a moved HEAD, an edit tracked, staged, flagged or o
     [null, ({ git }) => git('reset', '-q', 'c.txt')],
     ['a.txt', ({ dir, git }) => { git('update-index', '--skip-worktree', 'a.txt'); writeFileSync(join(dir, 'a.txt'), 'hidden\n'); }],
     [null, ({ dir, git }) => { git('config', 'core.fileMode', 'false'); chmodSync(join(dir, 'a.txt'), 0o755); }],
+    // A mode git ignores, set before the step, on a clean tracked file.
+    ['a.txt', ({ dir }) => chmodSync(join(dir, 'a.txt'), 0o755), ({ git }) => git('config', 'core.fileMode', 'false')],
+    [null, ({ git }) => git('add', '-N', 'new/u.txt')],
     ['new/u.txt', ({ dir }) => writeFileSync(join(dir, 'new', 'u.txt'), 'v\n')],
     ['new/v.txt', ({ dir }) => writeFileSync(join(dir, 'new', 'v.txt'), 'v\n')],
     ['new/u.txt', ({ dir }) => chmodSync(join(dir, 'new', 'u.txt'), 0o755)],
@@ -61,8 +66,9 @@ test('writeAccess violation: a moved HEAD, an edit tracked, staged, flagged or o
     ['repo/', ({ dir }) => writeFileSync(join(dir, 'repo', 'r.txt'), 'edited\n')],
     [null, ({ dir }) => rmSync(join(dir, '.git'), { recursive: true })],
   ];
-  for (const [path, act] of cases) {
+  for (const [path, act, prep] of cases) {
     const r = repo(t);
+    prep?.(r);
     // An untracked repository, which status lists as one folder.
     execFileSync(gitProgram(), ['init', '-q', join(r.dir, 'repo')]);
     writeFileSync(join(r.dir, 'repo', 'r.txt'), 'r\n');
