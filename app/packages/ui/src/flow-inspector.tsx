@@ -40,16 +40,63 @@ const Select = ({
   options,
   disabled,
   onChange,
-}: FieldProps & { options: readonly string[] }): ReactNode => (
-  <NativeSelect
-    label={label}
-    size="xs"
-    value={value}
-    disabled={disabled}
-    data={options.map((v) => ({ value: v, label: v === '' ? '—' : v }))}
-    onChange={(e) => onChange(e.currentTarget.value)}
-  />
-);
+}: FieldProps & { options: readonly string[] }): ReactNode => {
+  const list = value !== '' && !options.includes(value) ? [...options, value] : options;
+  return (
+    <NativeSelect
+      label={label}
+      size="xs"
+      value={value}
+      disabled={disabled}
+      data={list.map((v) => ({ value: v, label: v === '' ? '—' : v }))}
+      onChange={(e) => onChange(e.currentTarget.value)}
+    />
+  );
+};
+
+const StepIdField = ({
+  value,
+  stepIds,
+  disabled,
+  onCommit,
+}: {
+  value: string;
+  stepIds: readonly string[];
+  disabled: boolean;
+  onCommit: (nextId: string) => void;
+}): ReactNode => {
+  const [local, setLocal] = useState(value);
+  const [synced, setSynced] = useState(value);
+  const [invalid, setInvalid] = useState(false);
+  if (value !== synced) {
+    setSynced(value);
+    setLocal(value);
+    setInvalid(false);
+  }
+  const commit = (): void => {
+    const trimmed = local.trim();
+    const ok = trimmed !== '' && (trimmed === value || !stepIds.includes(trimmed));
+    setInvalid(!ok);
+    if (ok && trimmed !== value) onCommit(trimmed);
+  };
+  return (
+    <TextInput
+      label={text('ui.flows.edit.step-id')}
+      size="xs"
+      value={local}
+      disabled={disabled}
+      error={invalid ? text('ui.flows.edit.id-invalid') : undefined}
+      onChange={(e) => {
+        setLocal(e.currentTarget.value);
+        if (invalid) setInvalid(false);
+      }}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') commit();
+      }}
+    />
+  );
+};
 
 interface AgentProps {
   step: FlowStep;
@@ -135,7 +182,7 @@ const AddTransition = ({
     <Group gap="xs" align="flex-end">
       <TextInput
         size="xs"
-        placeholder="outcome"
+        placeholder={text('ui.flows.edit.outcome-placeholder')}
         style={{ width: 92 }}
         value={outcome}
         onChange={(e) => setOutcome(e.currentTarget.value)}
@@ -152,6 +199,7 @@ const AddTransition = ({
       <Button
         size="compact-xs"
         variant="default"
+        aria-label={text('ui.flows.edit.add-transition')}
         onClick={() => {
           if (outcome.trim() !== '' && target !== '') {
             onAdd(outcome.trim(), target);
@@ -195,7 +243,13 @@ const TransitionsEditor = ({
           aria-label={key}
         />
         {!disabled && (
-          <Button size="compact-xs" variant="subtle" color="red" onClick={() => onSet(key, '')}>
+          <Button
+            size="compact-xs"
+            variant="subtle"
+            color="red"
+            aria-label={text('ui.flows.edit.remove-transition', { outcome: key })}
+            onClick={() => onSet(key, '')}
+          >
             ×
           </Button>
         )}
@@ -235,7 +289,7 @@ const GatesSection = ({ draft, onGate }: Pick<InspectorProps, 'draft' | 'onGate'
       <Group key={risk} gap="xs" grow>
         <TextInput
           size="xs"
-          label={`${risk} review`}
+          label={text('ui.flows.edit.gate-review', { risk })}
           type="number"
           min={0}
           disabled={draft.readOnly}
@@ -244,7 +298,7 @@ const GatesSection = ({ draft, onGate }: Pick<InspectorProps, 'draft' | 'onGate'
         />
         <TextInput
           size="xs"
-          label={`${risk} fix`}
+          label={text('ui.flows.edit.gate-fix', { risk })}
           type="number"
           min={0}
           disabled={draft.readOnly}
@@ -256,23 +310,24 @@ const GatesSection = ({ draft, onGate }: Pick<InspectorProps, 'draft' | 'onGate'
   </>
 );
 
-const MetaSection = ({
-  draft,
-  stepIds,
-  hasClone,
-  onPatchMeta,
-  onScope,
-  onGate,
-}: Pick<InspectorProps, 'draft' | 'hasClone' | 'onPatchMeta' | 'onScope' | 'onGate'> & {
+type MetaProps = Pick<InspectorProps, 'draft' | 'hasClone' | 'onPatchMeta' | 'onScope' | 'onGate'> & {
   stepIds: readonly string[];
-}): ReactNode => {
-  const { template, readOnly, scope } = draft;
+};
+
+const MetaSection = ({ draft, stepIds, hasClone, onPatchMeta, onScope, onGate }: MetaProps): ReactNode => {
+  const { template, readOnly, scope, expect: expected } = draft;
+  const lockedIdentity = readOnly || expected !== 'none';
   return (
     <Stack gap="xs">
       <Text size="xs" fw={600}>
         {text('ui.flows.edit.template')}
       </Text>
-      <Field label="id" value={template.id} disabled={readOnly} onChange={(id) => onPatchMeta({ id })} />
+      <Field
+        label={text('ui.flows.edit.template-id')}
+        value={template.id}
+        disabled={lockedIdentity}
+        onChange={(id) => onPatchMeta({ id })}
+      />
       <Field
         label={text('ui.flows.edit.name')}
         value={template.name}
@@ -296,7 +351,7 @@ const MetaSection = ({
         label={text('ui.flows.edit.scope')}
         value={scope}
         options={hasClone ? ['user', 'project'] : ['user']}
-        disabled={readOnly}
+        disabled={lockedIdentity}
         onChange={(v) => onScope(v === 'project' ? 'project' : 'user')}
       />
       <GatesSection draft={draft} onGate={onGate} />
@@ -352,7 +407,7 @@ const StepEditor = (
   const onPatch = (patch: Record<string, unknown>): void => p.onPatchStep(step.id, patch);
   return (
     <Stack gap="xs">
-      <Field label="id" value={step.id} disabled={draft.readOnly} onChange={(id) => onPatch({ id })} />
+      <StepIdField value={step.id} stepIds={stepIds} disabled={draft.readOnly} onCommit={(id) => onPatch({ id })} />
       <Select
         label={text('ui.flows.edit.kind')}
         value={step.kind}

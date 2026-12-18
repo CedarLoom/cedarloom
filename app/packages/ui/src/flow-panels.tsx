@@ -213,6 +213,48 @@ export const StepSelection = ({ step, resolved, resolveError, checks, runs }: Se
   );
 };
 
+const DefinitionEditor = ({
+  formatted,
+  onApply,
+}: {
+  formatted: string;
+  onApply: (raw: string) => string | null;
+}): ReactNode => {
+  const [raw, setRaw] = useState(formatted);
+  const [lastExternal, setLastExternal] = useState(formatted);
+  const [appliedFromSelf, setAppliedFromSelf] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (formatted !== lastExternal) {
+    setLastExternal(formatted);
+    if (appliedFromSelf) {
+      setAppliedFromSelf(false);
+    } else {
+      setRaw(formatted);
+      setError(null);
+    }
+  }
+  return (
+    <Stack gap="xs">
+      <Textarea
+        classNames={{ input: 'flows-json-edit' }}
+        aria-label={text('ui.flows.tab', { tab: 'definition' })}
+        value={raw}
+        autosize={false}
+        onChange={(e) => {
+          const next = e.currentTarget.value;
+          setRaw(next);
+          const nextError = onApply(next);
+          setAppliedFromSelf(nextError === null);
+          setError(nextError);
+        }}
+      />
+      <Text size="xs" c="red" role={error === null ? undefined : 'alert'} className="flows-error-slot">
+        {error ?? ''}
+      </Text>
+    </Stack>
+  );
+};
+
 /** Formatted JSON definition of the selected flow template; editable when `onApply` is supplied and not read-only. */
 export const DefinitionPanel = ({
   template,
@@ -224,35 +266,15 @@ export const DefinitionPanel = ({
   onApply?: (raw: string) => string | null;
 }): ReactNode => {
   const formatted = JSON.stringify(template, null, 2);
-  const [raw, setRaw] = useState(formatted);
-  const [last, setLast] = useState(formatted);
-  const [error, setError] = useState<string | null>(null);
-  if (formatted !== last) {
-    setLast(formatted);
-    setRaw(formatted);
-    setError(null);
+  if (readOnly || onApply === undefined) {
+    return (
+      <Stack gap="xs">
+        <pre className="flows-json">{formatted}</pre>
+        <span className="flows-error-slot" aria-hidden />
+      </Stack>
+    );
   }
-  if (readOnly || onApply === undefined) return <pre className="flows-json">{formatted}</pre>;
-  return (
-    <Stack gap="xs">
-      <Textarea
-        classNames={{ input: 'flows-json-edit' }}
-        aria-label={text('ui.flows.tab', { tab: 'definition' })}
-        value={raw}
-        autosize={false}
-        onChange={(e) => {
-          const next = e.currentTarget.value;
-          setRaw(next);
-          setError(onApply(next));
-        }}
-      />
-      {error !== null && (
-        <Text size="xs" c="red" role="alert">
-          {error}
-        </Text>
-      )}
-    </Stack>
-  );
+  return <DefinitionEditor formatted={formatted} onApply={onApply} />;
 };
 
 /** Filters a cached journal answer to runs of `templateId` for the template's `Needs you` drawer. */

@@ -246,14 +246,20 @@ export const MESSAGE_IDS = [
   'ui.flows.checks-label',
   'ui.flows.diagram-label',
   'ui.flows.edit.add-step',
+  'ui.flows.edit.add-transition',
   'ui.flows.edit.added',
   'ui.flows.edit.agent',
   'ui.flows.edit.changed',
+  'ui.flows.edit.copy-name',
+  'ui.flows.edit.custom-name',
   'ui.flows.edit.description',
   'ui.flows.edit.duplicate',
   'ui.flows.edit.effort',
   'ui.flows.edit.entry',
+  'ui.flows.edit.gate-fix',
   'ui.flows.edit.gate-kind',
+  'ui.flows.edit.gate-review',
+  'ui.flows.edit.id-invalid',
   'ui.flows.edit.inspector',
   'ui.flows.edit.kind',
   'ui.flows.edit.model',
@@ -261,19 +267,25 @@ export const MESSAGE_IDS = [
   'ui.flows.edit.name',
   'ui.flows.edit.new',
   'ui.flows.edit.outcome',
+  'ui.flows.edit.outcome-placeholder',
   'ui.flows.edit.preview',
   'ui.flows.edit.preview-title',
   'ui.flows.edit.prompt',
   'ui.flows.edit.readonly',
+  'ui.flows.edit.reload',
   'ui.flows.edit.remove-step',
+  'ui.flows.edit.remove-transition',
   'ui.flows.edit.removed',
   'ui.flows.edit.save',
   'ui.flows.edit.scope',
   'ui.flows.edit.script',
   'ui.flows.edit.skill',
+  'ui.flows.edit.stale-notice',
   'ui.flows.edit.step',
+  'ui.flows.edit.step-id',
   'ui.flows.edit.target',
   'ui.flows.edit.template',
+  'ui.flows.edit.template-id',
   'ui.flows.edit.unchanged',
   'ui.flows.edit.write-access',
   'ui.flows.empty',
@@ -832,14 +844,20 @@ export interface MessagePlaceholders {
   'ui.flows.checks-label': never;
   'ui.flows.diagram-label': 'name';
   'ui.flows.edit.add-step': never;
+  'ui.flows.edit.add-transition': never;
   'ui.flows.edit.added': never;
   'ui.flows.edit.agent': never;
   'ui.flows.edit.changed': never;
+  'ui.flows.edit.copy-name': 'name';
+  'ui.flows.edit.custom-name': never;
   'ui.flows.edit.description': never;
   'ui.flows.edit.duplicate': never;
   'ui.flows.edit.effort': never;
   'ui.flows.edit.entry': never;
+  'ui.flows.edit.gate-fix': 'risk';
   'ui.flows.edit.gate-kind': never;
+  'ui.flows.edit.gate-review': 'risk';
+  'ui.flows.edit.id-invalid': never;
   'ui.flows.edit.inspector': never;
   'ui.flows.edit.kind': never;
   'ui.flows.edit.model': never;
@@ -847,19 +865,25 @@ export interface MessagePlaceholders {
   'ui.flows.edit.name': never;
   'ui.flows.edit.new': never;
   'ui.flows.edit.outcome': never;
+  'ui.flows.edit.outcome-placeholder': never;
   'ui.flows.edit.preview': never;
   'ui.flows.edit.preview-title': never;
   'ui.flows.edit.prompt': never;
   'ui.flows.edit.readonly': never;
+  'ui.flows.edit.reload': never;
   'ui.flows.edit.remove-step': never;
+  'ui.flows.edit.remove-transition': 'outcome';
   'ui.flows.edit.removed': never;
   'ui.flows.edit.save': never;
   'ui.flows.edit.scope': never;
   'ui.flows.edit.script': never;
   'ui.flows.edit.skill': never;
+  'ui.flows.edit.stale-notice': never;
   'ui.flows.edit.step': never;
+  'ui.flows.edit.step-id': never;
   'ui.flows.edit.target': never;
   'ui.flows.edit.template': never;
+  'ui.flows.edit.template-id': never;
   'ui.flows.edit.unchanged': never;
   'ui.flows.edit.write-access': never;
   'ui.flows.empty': never;

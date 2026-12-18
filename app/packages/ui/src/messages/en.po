@@ -2318,3 +2318,51 @@ msgstr "Entry step"
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.scope"
 msgstr "Scope"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.step-id"
+msgstr "Step ID"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.template-id"
+msgstr "Template ID"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.id-invalid"
+msgstr "Step ID must be non-empty and unique."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.outcome-placeholder"
+msgstr "outcome"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.add-transition"
+msgstr "Add transition"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.remove-transition"
+msgstr "Remove transition {outcome}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.gate-review"
+msgstr "{risk} reviews"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.gate-fix"
+msgstr "{risk} fix rounds"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.custom-name"
+msgstr "Custom flow"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.copy-name"
+msgstr "{name} (copy)"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.stale-notice"
+msgstr "This template changed on disk while you were editing."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.reload"
+msgstr "Reload"

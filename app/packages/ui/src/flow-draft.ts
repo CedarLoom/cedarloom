@@ -50,11 +50,10 @@ export const draftFromShown = (shown: FlowShowResult): FlowDraft => ({
 });
 
 /** Duplicates a template (such as a builtin starter) into a new editable draft with `expect: 'none'`. */
-export const duplicateDraft = (shown: FlowShowResult, scope: FlowScope, id?: string): FlowDraft => {
+export const duplicateDraft = (shown: FlowShowResult, scope: FlowScope, copyName: string): FlowDraft => {
   const base = shown.id.replace(/^builtin\//, '');
-  const nextId = (id ?? `${base}-copy`).slice(0, 64);
   return {
-    template: { ...cloneTemplate(shown.template), id: nextId, name: `${shown.template.name} (copy)` },
+    template: { ...cloneTemplate(shown.template), id: `${base}-copy`.slice(0, 64), name: copyName },
     scope,
     expect: 'none',
     readOnly: false,
@@ -63,11 +62,11 @@ export const duplicateDraft = (shown: FlowShowResult, scope: FlowScope, id?: str
 };
 
 /** Creates a minimal valid new draft with `expect: 'none'`. */
-export const newDraft = (scope: FlowScope, id = 'custom-flow'): FlowDraft => ({
+export const newDraft = (scope: FlowScope, name: string, id = 'custom-flow'): FlowDraft => ({
   template: {
     schemaVersion: 1,
     id,
-    name: 'Custom flow',
+    name,
     description: '',
     entry: 'start',
     steps: [{ id: 'start', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' }],
@@ -88,21 +87,64 @@ const renameTarget = (step: FlowStep, oldId: string, nextId: string): FlowStep =
   });
 };
 
-const stripEmpty = (step: FlowStep, patch: Record<string, unknown>): FlowStep => {
-  const next: FlowStep = { ...step };
-  for (const [key, value] of Object.entries(patch)) {
-    if (value === undefined || value === '') delete next[key];
-    else next[key] = value;
+const REQUIRED_STEP_KEYS = new Set(['id', 'kind', 'writeAccess']);
+const KIND_FIELDS: Record<string, readonly string[]> = {
+  agent: ['role', 'modelRole', 'agent', 'model', 'effort', 'skill', 'prompt', 'transitions'],
+  script: ['role', 'scriptId', 'args', 'transitions'],
+  gate: ['role', 'gateKind', 'transitions'],
+  terminal: ['role', 'outcome'],
+  parallel: ['role', 'branches', 'transitions'],
+  fanOut: ['role', 'skill', 'prompt', 'targets', 'transitions'],
+  merge: ['role', 'from', 'strategy', 'skill', 'prompt', 'transitions'],
+};
+
+const pruneKindFields = (step: FlowStep, kind: string): FlowStep => {
+  const allowed = new Set([...REQUIRED_STEP_KEYS, ...(KIND_FIELDS[kind] ?? [])]);
+  const next: FlowStep = { id: step.id, kind, writeAccess: step.writeAccess };
+  for (const [key, value] of Object.entries(step)) {
+    if (!REQUIRED_STEP_KEYS.has(key) && allowed.has(key)) next[key] = value;
+  }
+  if (kind === 'terminal') {
+    next.writeAccess = 'read-only';
+    if (typeof next['outcome'] !== 'string') next['outcome'] = 'done';
+  } else if (kind === 'gate') {
+    next.writeAccess = 'read-only';
+    if (!isRecord(next['transitions'])) next['transitions'] = {};
+  } else if (!isRecord(next['transitions'])) {
+    next['transitions'] = {};
   }
   return next;
 };
 
-/** Returns a new template with `stepId` patched; renaming `id` rewires `entry` and incoming transitions. */
+const stripEmpty = (step: FlowStep, patch: Record<string, unknown>): FlowStep => {
+  const next: FlowStep = { ...step };
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === undefined || value === '') {
+      if (!REQUIRED_STEP_KEYS.has(key)) delete next[key];
+    } else {
+      next[key] = value;
+    }
+  }
+  const nextKind = patch['kind'];
+  return typeof nextKind === 'string' && nextKind !== step.kind ? pruneKindFields(next, nextKind) : next;
+};
+
+/** Whether `nextId` is non-empty and unused by any other step in `template`. */
+export const canRenameStep = (template: FlowTemplate, oldId: string, nextId: string): boolean => {
+  const trimmed = nextId.trim();
+  return trimmed !== '' && (trimmed === oldId || !template.steps.some((step) => step.id === trimmed));
+};
+
+/** Returns a new template with `stepId` patched; rejects empty or duplicate renames and rewires references. */
 export const updateStep = (template: FlowTemplate, stepId: string, patch: Record<string, unknown>): FlowTemplate => {
-  const nextId = typeof patch['id'] === 'string' && patch['id'] !== '' ? patch['id'] : stepId;
+  const rawId = patch['id'];
+  const wantsRename = typeof rawId === 'string';
+  const nextId = wantsRename ? rawId.trim() : stepId;
+  if (wantsRename && !canRenameStep(template, stepId, nextId)) return template;
+  const safePatch = wantsRename ? { ...patch, id: nextId } : patch;
   const renamed = nextId !== stepId;
   const steps = template.steps.map((step) => {
-    const updated = step.id === stepId ? stripEmpty(step, patch) : step;
+    const updated = step.id === stepId ? stripEmpty(step, safePatch) : step;
     return renamed ? renameTarget(updated, stepId, nextId) : updated;
   });
   return { ...template, entry: renamed && template.entry === stepId ? nextId : template.entry, steps };

@@ -165,7 +165,7 @@ const FlowTabs = ({
   selected: FlowDraft['template']['steps'][number] | undefined;
 }): ReactNode => {
   const { template, readOnly } = p.draft;
-  const runsMap = runsByStep(p.runs, template.id);
+  const runsMap = runsByStep(p.runs, p.shown?.id ?? template.id);
   const diagram = (
     <FlowDiagram
       name={template.name}
@@ -243,8 +243,21 @@ interface StageProps extends Omit<WorkspaceProps, 'draft' | 'shown' | 'hasClone'
   activeId: string | undefined;
   hasTemplates: boolean;
   draft: FlowDraft | null;
+  stale: boolean;
   onSyncDraft: (shown: FlowShowResult) => void;
+  onReload: () => void;
 }
+
+const StaleNotice = ({ onReload }: { onReload: () => void }): ReactNode => (
+  <Group gap="sm" mb="xs" role="status">
+    <Text size="xs" c="red">
+      {text('ui.flows.edit.stale-notice')}
+    </Text>
+    <Button size="compact-xs" variant="default" onClick={onReload}>
+      {text('ui.flows.edit.reload')}
+    </Button>
+  </Group>
+);
 
 const FlowStage = (p: StageProps): ReactNode => {
   const shared = {
@@ -257,10 +270,12 @@ const FlowStage = (p: StageProps): ReactNode => {
     onPickStep: p.onPickStep,
     onChange: p.onChange,
   };
-  if (p.draft?.expect === 'none')
+  const draft = p.draft;
+  const stale = draft !== null && draft.expect !== 'none' && p.stale;
+  if (draft?.expect === 'none')
     return (
       <div className="flows-stage">
-        <FlowWorkspace {...shared} draft={p.draft} shown={null} />
+        <FlowWorkspace {...shared} draft={draft} shown={null} />
       </div>
     );
   if (p.activeId === undefined)
@@ -278,15 +293,13 @@ const FlowStage = (p: StageProps): ReactNode => {
         queryKey={['flows', 'show', p.clone ?? null, id]}
         request={() => p.client.GET('/api/flows/show', { params: { query: { id, ...cloneQuery(p.clone) } } })}
       >
-        {(shown) => {
-          const current = p.draft?.expect === shown.planHash ? p.draft : draftFromShown(shown);
-          return (
-            <>
-              <SyncShown shown={shown} onSync={p.onSyncDraft} />
-              <FlowWorkspace {...shared} draft={current} shown={shown} />
-            </>
-          );
-        }}
+        {(shown) => (
+          <>
+            <SyncShown shown={shown} onSync={p.onSyncDraft} />
+            {stale && <StaleNotice onReload={p.onReload} />}
+            <FlowWorkspace {...shared} draft={draft ?? draftFromShown(shown)} shown={shown} />
+          </>
+        )}
       </Load>
     </div>
   );
@@ -329,54 +342,85 @@ const useSaveModal = (client: Api, clone: string | undefined, onSaved: (id: stri
   return { modal, open, save, close: () => setModal((m) => ({ ...m, open: false })) };
 };
 
+interface KeyedDraft {
+  clone: string | undefined;
+  templateId: string | undefined;
+  draft: FlowDraft;
+}
+
+const matchesKey = (
+  entry: KeyedDraft | null,
+  clone: string | undefined,
+  activeId: string | undefined,
+): FlowDraft | null => {
+  if (entry === null || entry.clone !== clone) return null;
+  return entry.draft.expect === 'none' || entry.templateId === activeId ? entry.draft : null;
+};
+
+const isDraftStale = (draft: FlowDraft | null, matched: FlowShowResult | null): boolean =>
+  draft !== null && draft.dirty && matched !== null && draft.expect !== 'none' && draft.expect !== matched.planHash;
+
+const useShownSync = (clone: string | undefined) => {
+  const [lastShown, setLastShown] = useState<{ clone: string | undefined; shown: FlowShowResult } | null>(null);
+  const onSyncDraft = useCallback(
+    (shown: FlowShowResult): void =>
+      setLastShown((prev) =>
+        prev !== null && prev.clone === clone && prev.shown.planHash === shown.planHash && prev.shown.id === shown.id
+          ? prev
+          : { clone, shown },
+      ),
+    [clone],
+  );
+  return { lastShown, onSyncDraft };
+};
+
+const matchShown = (
+  entry: { clone: string | undefined; shown: FlowShowResult } | null,
+  clone: string | undefined,
+  activeId: string | undefined,
+): FlowShowResult | null =>
+  entry !== null && entry.clone === clone && entry.shown.id === activeId ? entry.shown : null;
+
 const useFlowsBody = (props: BodyProps) => {
   const { client, search, templates, journal, onUpdate } = props;
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [draft, setDraft] = useState<FlowDraft | null>(null);
-  const [lastShown, setLastShown] = useState<FlowShowResult | null>(null);
+  const [keyed, setKeyed] = useState<KeyedDraft | null>(null);
+  const { lastShown, onSyncDraft } = useShownSync(search.clone);
   const runs = dataOf(journal)?.runs ?? [];
   const valid = templates.filter((entry) => !('error' in entry));
   const activeId = valid.some((entry) => entry.id === search.id) ? search.id : valid[0]?.id;
-  const matched = lastShown?.id === activeId ? lastShown : null;
-  const current = draft ?? (matched === null ? null : draftFromShown(matched));
+  const matched = matchShown(lastShown, search.clone, activeId);
+  const draft = matchesKey(keyed, search.clone, activeId);
   const scope = search.clone === undefined ? 'user' : 'project';
   const saver = useSaveModal(client, search.clone, (savedId) => {
-    setDraft(null);
+    setKeyed(null);
     onUpdate({ id: savedId });
   });
-  const onSyncDraft = useCallback(
-    (shown: FlowShowResult): void =>
-      setLastShown((prev) => (prev?.planHash === shown.planHash && prev.id === shown.id ? prev : shown)),
-    [],
-  );
-  const onNew = (): void => {
-    setDraft(newDraft(scope));
+  const startDraft = (next: FlowDraft): void => {
+    setKeyed({ clone: search.clone, templateId: undefined, draft: next });
     onUpdate({ step: undefined });
-  };
-  const onDuplicate = (): void => {
-    if (matched !== null) {
-      setDraft(duplicateDraft(matched, scope));
-      onUpdate({ step: undefined });
-    }
-  };
-  const onSelect = (next: string): void => {
-    setDraft(null);
-    onUpdate({ id: next, step: undefined });
   };
   return {
     drawerOpen,
     setDrawerOpen,
     draft,
-    setDraft,
+    setDraft: (next: FlowDraft): void => setKeyed({ clone: search.clone, templateId: activeId, draft: next }),
     runs,
     activeId,
     matched,
-    current,
+    current: draft ?? (matched === null ? null : draftFromShown(matched)),
+    stale: isDraftStale(draft, matched),
     saver,
     onSyncDraft,
-    onNew,
-    onDuplicate,
-    onSelect,
+    onNew: () => startDraft(newDraft(scope, text('ui.flows.edit.custom-name'))),
+    onDuplicate: () =>
+      matched &&
+      startDraft(duplicateDraft(matched, scope, text('ui.flows.edit.copy-name', { name: matched.template.name }))),
+    onSelect: (next: string) => {
+      setKeyed(null);
+      onUpdate({ id: next, step: undefined });
+    },
+    onReload: () => setKeyed(null),
   };
 };
 
@@ -443,7 +487,9 @@ const FlowsBody = (props: BodyProps): ReactNode => {
           catalog={catalog}
           knownModels={knownModels}
           draft={s.draft}
+          stale={s.stale}
           onSyncDraft={s.onSyncDraft}
+          onReload={s.onReload}
           onChange={s.setDraft}
           onPickStep={(next) => onUpdate({ step: next })}
         />

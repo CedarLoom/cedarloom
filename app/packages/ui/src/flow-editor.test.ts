@@ -3,6 +3,7 @@ import { createElement } from 'react';
 import { describe, expect, it } from 'vitest';
 import {
   addStep,
+  canRenameStep,
   draftFromShown,
   duplicateDraft,
   type FlowShowResult,
@@ -17,6 +18,7 @@ import {
   updateStep,
 } from './flow-draft.ts';
 import { FlowInspector } from './flow-inspector.tsx';
+import { FlowPreviewBody } from './flow-preview-modal.tsx';
 import type { paths } from './openapi.d.ts';
 import { renderView } from './render-view.ts';
 
@@ -127,9 +129,34 @@ describe('flows inspector', () => {
   it('updates draft steps, skill override, model assignment, transitions, meta, and gates while builtins stay read-only', async () => {
     const builtinHtml = await renderInspector(BUILTIN);
     expect(builtinHtml).toContain('Built-in templates are read-only');
-    expect(builtinHtml).toContain('disabled=""');
+    expect(builtinHtml).toContain('Step ID');
+    expect(builtinHtml).toContain('Template ID');
     expect(draftFromShown(BUILTIN).readOnly).toBe(true);
 
+    const withUnknownSkill: FlowShowResult = {
+      ...USER_SHOWN,
+      template: {
+        ...USER_SHOWN.template,
+        steps: [
+          {
+            id: 'build',
+            kind: 'agent',
+            writeAccess: 'workspace',
+            skill: 'custom-unlisted',
+            transitions: { ok: 'done' },
+          },
+          { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+        ],
+      },
+    };
+    const userHtml = await renderInspector(withUnknownSkill);
+    expect(userHtml).toContain('custom-unlisted');
+    expect(userHtml).toContain('Add transition');
+  });
+});
+
+describe('flows inspector edits', () => {
+  it('updates skill, model, transitions, meta, and gates; rejects empty/duplicate ids and prunes kind fields', () => {
     let t = updateStep(draftFromShown(USER_SHOWN).template, 'build', {
       skill: 'tdd',
       modelRole: 'build',
@@ -143,6 +170,22 @@ describe('flows inspector', () => {
       agent: 'claude',
       model: 'claude-opus-4-6',
       effort: 'high',
+    });
+
+    // Empty and duplicate step ids are rejected without deleting or merging steps.
+    expect(canRenameStep(t, 'build', '')).toBe(false);
+    expect(canRenameStep(t, 'build', 'done')).toBe(false);
+    expect(updateStep(t, 'build', { id: '' })).toBe(t);
+    expect(updateStep(t, 'build', { id: 'done' })).toBe(t);
+
+    // Changing kind from agent to terminal drops agent-only fields and transitions.
+    const asTerminal = updateStep(t, 'build', { kind: 'terminal' }).steps[0];
+    expect(asTerminal).toEqual({
+      id: 'build',
+      kind: 'terminal',
+      writeAccess: 'read-only',
+      role: 'build',
+      outcome: 'done',
     });
 
     t = updateStep(
@@ -165,7 +208,7 @@ describe('flows inspector', () => {
 
 describe('flows duplicate', () => {
   it('duplicates a builtin starter into a new editable draft with expect none, and creates minimal new drafts', () => {
-    const dup = duplicateDraft(BUILTIN, 'project');
+    const dup = duplicateDraft(BUILTIN, 'project', 'Default delivery (copy)');
     expect({
       readOnly: dup.readOnly,
       expect: dup.expect,
@@ -181,7 +224,11 @@ describe('flows duplicate', () => {
       id: 'default-copy',
       steps: 2,
     });
-    expect(newDraft('user')).toMatchObject({ expect: 'none', readOnly: false, template: { id: 'custom-flow' } });
+    expect(newDraft('user', 'Custom flow')).toMatchObject({
+      expect: 'none',
+      readOnly: false,
+      template: { id: 'custom-flow' },
+    });
   });
 });
 
@@ -204,5 +251,21 @@ describe('flows save', () => {
     expect(sent[1]).toEqual({ url: '/api/flows/save', expect: HASH_1 });
     const saved = await saveFlow(client, 'acme/app', { ...draft, expect: HASH_3 });
     expect(saved.ok && saved.data.planHash).toBe(HASH_2);
+    const bodyHtml = await renderView(
+      '/flows',
+      () =>
+        createElement(FlowPreviewBody, {
+          preview: preview.ok ? preview.data : null,
+          error: conflict.ok ? null : conflict.error,
+          busy: false,
+          onClose: () => {},
+          onSave: () => {},
+        }),
+      [],
+    );
+    expect(bodyHtml).toContain('verify');
+    expect(bodyHtml).toContain('old');
+    expect(bodyHtml).toContain('build');
+    expect(bodyHtml).toContain('role="alert"');
   });
 });

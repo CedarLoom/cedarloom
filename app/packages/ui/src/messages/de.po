@@ -2318,3 +2318,51 @@ msgstr "Startschritt"
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.scope"
 msgstr "Bereich"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.step-id"
+msgstr "Schritt-ID"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.template-id"
+msgstr "Vorlagen-ID"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.id-invalid"
+msgstr "Schritt-ID muss ausgefüllt und eindeutig sein."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.outcome-placeholder"
+msgstr "Ergebnis"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.add-transition"
+msgstr "Übergang hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.remove-transition"
+msgstr "Übergang {outcome} entfernen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.gate-review"
+msgstr "{risk} Reviews"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.gate-fix"
+msgstr "{risk} Korrekturrunden"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.custom-name"
+msgstr "Eigener Flow"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.copy-name"
+msgstr "{name} (Kopie)"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.stale-notice"
+msgstr "Diese Vorlage wurde während der Bearbeitung auf der Festplatte geändert."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.reload"
+msgstr "Neu laden"

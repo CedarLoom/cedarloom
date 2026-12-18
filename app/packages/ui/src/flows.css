@@ -151,8 +151,7 @@
 }
 
 .flows-json {
-  min-height: 380px;
-  max-height: 620px;
+  height: 420px;
   overflow: auto;
   margin: 0;
   padding: var(--mantine-spacing-md);
@@ -195,8 +194,12 @@
 }
 
 .flows-json-edit {
-  min-height: 380px;
-  max-height: 620px;
+  height: 420px;
   font-family: var(--mantine-font-family-monospace);
   font-size: var(--mantine-font-size-xs);
+}
+
+.flows-error-slot {
+  display: block;
+  min-height: 18px;
 }
