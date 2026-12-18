@@ -223,6 +223,15 @@ export const toggleTrigger = (
   );
 };
 
+/** Calls `POST /api/triggers/:name/remove`, deleting the trigger's entry from the `scope` config file. */
+export const removeTrigger = (
+  client: Api,
+  clone: string | undefined,
+  name: string,
+  scope: ConfigScope,
+): Promise<CallResult<{ removed: true }>> =>
+  callTrigger(client.POST('/api/triggers/{name}/remove', { params: triggerParams(name, clone), body: { scope } }));
+
 /** Calls `POST /api/triggers/:name/test`. */
 export const testTrigger = (
   client: Api,

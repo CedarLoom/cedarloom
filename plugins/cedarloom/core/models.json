@@ -1,6 +1,6 @@
 {
   "models": {
-    "build": "frontier",
+    "build": "standard",
     "review": "frontier",
     "light": "standard",
     "judge": "fast",

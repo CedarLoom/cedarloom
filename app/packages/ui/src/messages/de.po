@@ -2448,12 +2448,60 @@ msgid "ui.flows.edit.reload"
 msgstr "Neu laden"
 
 #. js-lingui-explicit-id
-msgid "ui.flows.canvas.connecting"
-msgstr "Verbinde von {id}. Zielschritt wählen oder Escape drücken."
+msgid "ui.flows.canvas.a11y-node"
+msgstr "Enter oder Leertaste wählt den Schritt, dann verschieben ihn die Pfeiltasten."
 
 #. js-lingui-explicit-id
-msgid "ui.flows.canvas.disconnect"
-msgstr "Verbindung {label} von {from} nach {to} trennen"
+msgid "ui.flows.canvas.a11y-node-static"
+msgstr "Enter oder Leertaste wählt den Schritt."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.a11y-moved"
+msgstr "Schritt nach {x}, {y} verschoben"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.a11y-edge"
+msgstr "Entf entfernt diesen Übergang."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.minimap"
+msgstr "Übersichtskarte des Flows"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.edge"
+msgstr "Übergang {outcome} von {from} nach {to}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.controls"
+msgstr "Steuerung der Arbeitsfläche"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.zoom-in"
+msgstr "Vergrößern"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.zoom-out"
+msgstr "Verkleinern"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.fit"
+msgstr "An Ansicht anpassen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.reset-layout"
+msgstr "Layout zurücksetzen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.pick-outcome"
+msgstr "Ergebnis von {from} nach {to}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.side-outcome"
+msgstr "{outcome} → {target}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.add-outcome"
+msgstr "+ Ergebnis"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.canvas.branch-steps"
@@ -2530,6 +2578,22 @@ msgstr "Testen"
 #. js-lingui-explicit-id
 msgid "ui.triggers.action.run"
 msgstr "Jetzt starten"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.action.delete"
+msgstr "Löschen"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.delete-label"
+msgstr "Trigger {name} löschen"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.delete-prompt"
+msgstr "Trigger {name} aus der {layer, select, user {Benutzer-} local {lokalen } project {Projekt-} other {{layer}-}}Konfiguration löschen? Andere Ebenen behalten ihre Einträge dafür."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.deleted"
+msgstr "{name} aus der {layer, select, user {Benutzer-} local {lokalen } project {Projekt-} other {{layer}-}}Konfiguration gelöscht."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.name"

@@ -249,7 +249,7 @@ type Role = { grade?: Grade; candidates: Candidate[]; layer: Layer; sized?: Size
 // One reviewer as resolved: a grade or candidate list, or a command with its run line: a shell line that pipes review.txt of the
 // folder it runs in into sh -c, so a $(cat) in the command reads the brief and never the session's terminal. Without the file the
 // line exits 1 before the command runs, so a reviewer never reviews an empty brief.
-export type Reviewer = Role | { command: string; run: string; layer: Layer };
+export type Reviewer = Role | { command: string; run: string; layer: Layer; byRisk?: true };
 type ModelLevels = { build: Record<Risk, Role>; review: Record<Risk, Reviewer[]>; verify: Record<Risk, Role> };
 // One layer's models section; at is its key path in the file, for errors; settings is the checked object that holds it; ignored, the
 // project config's keys this version does not know (projectErrors).
@@ -1646,7 +1646,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
         if (layer === 'default' || layer === 'user') list.length = 0;
         for (const r of (isGrade(value) ? [value] : value).map((e) => {
           const item = reviewer(e, layer);
-          return byRisk && 'candidates' in item ? { ...item, byRisk: true as const } : item;
+          return byRisk ? { ...item, byRisk: true as const } : item;
         })) if (!list.some((s) => sameReviewer(s, r, agents, grades))) list.push(r);
         if (layer === 'default') reviewDefaults[risk] = claudeOf(list).map(({ c }) => c);
       }
@@ -2239,6 +2239,12 @@ function main() {
   for (const role of LIST_ROLES) console.log(`${role}: ${shownRole(result.models[role])} (${result.models[role].layer})`);
   console.log(`review: ${result.models.review.map((r) => `${'candidates' in r ? shownRole(r) : commandLabel(r)} (${r.layer})`).join(', ')}`);
   console.log(`verifier: ${modelOf(result.verifier)}`);
+  // Each level a per-level map sets (models.<role>.<risk>); the role lines above are its critical level.
+  const levelLines = (['build', 'review', 'verify'] as const).flatMap((role) => RISKS.flatMap((risk) => {
+    const level: Reviewer[] = [result.models.levels[role][risk]].flat();
+    return level.some((r) => 'byRisk' in r) ? [{ role, risk, level }] : [];
+  }));
+  for (const { role, risk, level } of levelLines) console.log(`${role}.${risk}: ${level.map((r) => `${'candidates' in r ? shownRole(r) : commandLabel(r)} (${r.layer})`).join(', ')}`);
   const list = (values: string[]) => (values.length ? values.map(shown).join(', ') : 'none');
   console.log(`features: ${Object.entries(result.features).map(([key, on]) => `${key} ${on ? 'on' : 'off'}`).join(', ')}`);
   console.log(`monitor: ${Object.entries(result.monitor).map(([key, on]) => `${key} ${on ? 'on' : 'off'}`).join(', ')}`);
@@ -2315,7 +2321,10 @@ function main() {
   console.log(`watch.owners: ${list(Object.entries(result.watch.owners).map(([login, o]) => `${entry(login, o)}${Object.keys(o.repos ?? {}).length ? ` (${Object.entries(o.repos ?? {}).map(([r, e]) => entry(r, e, sessionOf(result.watch, r, defaultSession))).join(', ')})` : ''}`))}`);
   console.log(`watch.repos: ${list(Object.entries(result.watch.repos).map(([repo, e]) => entry(repo, e, sessionOf(result.watch, repo, defaultSession))))}`);
   console.log(`watch.paused: ${list(result.watch.paused)}`);
-  console.log(`set outside the defaults: ${list(Object.entries(result.sources).filter(([, layer]) => layer !== 'default').map(([key, layer]) => `${key} (${layer})`))}`);
+  // The model roles carry their own layer, so models counts once per layer that sets a role or a level.
+  const modelRoles: Reviewer[] = [...LIST_ROLES.map((r) => result.models[r]), ...result.models.review, ...(result.models.verify ? [result.models.verify] : []), ...levelLines.flatMap(({ level }) => level)];
+  const modelLayers = [...new Set(modelRoles.map((r) => r.layer).filter((l) => l !== 'default'))].map((layer) => `models (${layer})`);
+  console.log(`set outside the defaults: ${list([...Object.entries(result.sources).filter(([, layer]) => layer !== 'default').map(([key, layer]) => `${key} (${layer})`), ...modelLayers])}`);
 }
 
 // What a key changes: what an agent session may do on GitHub, post there from this machine or run on it (security), or what the

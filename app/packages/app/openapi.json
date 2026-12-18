@@ -7128,6 +7128,15 @@
         },
         "required": ["name", "repo", "started", "runId", "template", "step", "cursor"]
       },
+      "TriggerRemovedInput": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "scope": { "type": "string", "enum": ["user", "local", "project"] },
+          "removed": { "type": "boolean", "const": true }
+        },
+        "required": ["name", "scope", "removed"]
+      },
       "TriggerToggleBodyInput": {
         "type": "object",
         "properties": { "scope": { "type": "string", "enum": ["user", "local", "project"] } },
@@ -14975,6 +14984,16 @@
         "required": ["name", "repo", "started", "runId", "template", "step", "cursor"],
         "additionalProperties": false
       },
+      "TriggerRemoved": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "scope": { "type": "string", "enum": ["user", "local", "project"] },
+          "removed": { "type": "boolean", "const": true }
+        },
+        "required": ["name", "scope", "removed"],
+        "additionalProperties": false
+      },
       "TriggerToggleBody": {
         "type": "object",
         "properties": { "scope": { "type": "string", "enum": ["user", "local", "project"] } },
@@ -15982,6 +16001,46 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TriggerList" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/triggers/{name}/remove": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TriggerToggleBodyInput" } } }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          },
+          {
+            "schema": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+            "in": "path",
+            "name": "name",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TriggerRemoved" } } }
           },
           "4XX": {
             "description": "Default Response",
