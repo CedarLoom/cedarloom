@@ -2021,7 +2021,7 @@ msgstr "Keine passenden Befehle."
 
 #. js-lingui-explicit-id
 msgid "ui.palette.group"
-msgstr "{group, select, views {Ansicht} links {GitHub} actions {Aktionen} suggested {Vorschläge} repos {Repositories} features {Funktionen} settings {Einstellungen} pulls {Pull Requests} issues {Issues} jobs {Jobs} keys {Einstellungsschlüssel} inbox {Eingang} other {{group}}}"
+msgstr "{group, select, views {Ansicht} links {GitHub} actions {Aktionen} suggested {Vorschläge} repos {Repositories} projects {Projekte} features {Funktionen} settings {Einstellungen} pulls {Pull Requests} issues {Issues} jobs {Jobs} keys {Einstellungsschlüssel} inbox {Eingang} other {{group}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.palette.hint"
