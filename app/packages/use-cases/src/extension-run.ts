@@ -40,8 +40,8 @@ const follow = async (run: Run, args: readonly string[]): Promise<void> => {
     if ('output' in line.data) state.output = JSON.stringify(line.data.output, null, 2);
     else {
       state.lines.push(line.data);
-      // A progress line does not answer a question: only a reply clears it.
-      if ('ask' in line.data) state.asking = true;
+      // A progress line does not answer a question: only a reply clears it. A stopped run asks nothing more.
+      if ('ask' in line.data && !run.stopped) state.asking = true;
     }
   }
   const done = await child.exited;
@@ -104,7 +104,11 @@ export const extensionRuns = (spawn: Spawn, newId: () => string) => {
     stop: (run: string): Opened<ExtensionRunState> => {
       const found = runs.get(run);
       if (found === undefined) return unknown(run);
-      if (!found.state.ended) found.stopped = true;
+      if (!found.state.ended) {
+        found.stopped = true;
+        // A run being stopped takes no reply, even before `ext run` exits.
+        found.state.asking = false;
+      }
       found.child.stop();
       return { ok: true, value: found.state };
     },

@@ -113,9 +113,12 @@ const stopRun = (client: Api, run: string) =>
   client.POST('/api/extension-runs/{run}/stop', { params: { path: { run } } });
 
 // A run still going when the page leaves it is stopped: no page could reach it again. `left` says the page left, for a
-// start that answers after that.
-const useStopOnLeave = (client: Api, going: string | null, left: RefObject<boolean>): void => {
-  const live = useRef<string | null>(null);
+// start that answers after that, and `live` is the run still going, which a start sets at once, before its render.
+const useStopOnLeave = (
+  client: Api,
+  going: string | null,
+  { left, live }: { left: RefObject<boolean>; live: RefObject<string | null> },
+): void => {
   useEffect(() => {
     live.current = going;
   }, [going]);
@@ -125,7 +128,7 @@ const useStopOnLeave = (client: Api, going: string | null, left: RefObject<boole
       left.current = true;
       if (live.current !== null) void stopRun(client, live.current);
     };
-  }, [client, left]);
+  }, [client, left, live]);
 };
 
 // A start's body: the confirmation, and the row key and input where the action takes them.
@@ -155,15 +158,22 @@ export const useExtensionRun = ({
 }) => {
   const [run, setRun] = useState<string | null>(null);
   const left = useRef(false);
-  // A run that starts after the page was left is stopped at once.
-  const { sending, refused, sent } = useRequest(run, (started) =>
-    left.current ? void stopRun(client, started) : setRun(started),
-  );
+  const live = useRef<string | null>(null);
+  // A run that starts after the page was left is stopped at once; one that starts before is stopped if the page leaves
+  // before it renders.
+  const { sending, refused, sent } = useRequest(run, (started) => {
+    if (left.current) {
+      void stopRun(client, started);
+      return;
+    }
+    live.current = started;
+    setRun(started);
+  });
   const read = useRead(client, run);
   const state = read?.state ?? null;
   const going = goingOf(read);
   useRefreshOnEnd(state, refresh);
-  useStopOnLeave(client, going, left);
+  useStopOnLeave(client, going, { left, live });
   const path = { params: { path: { run: run ?? '' } } };
   return {
     state,
@@ -187,9 +197,9 @@ export const useExtensionRun = ({
 };
 
 // A progress line's text with each http or https address in it as a link that opens apart from the app; punctuation that
-// ends a sentence after an address is not part of it.
+// ends a sentence after an address is not part of it, but the bracket that closes an IPv6 host is.
 const Linked = ({ line }: { line: string }): ReactNode =>
-  line.split(/(https?:\/\/\S*[^\s.,;:!?)\]'"])/).map((part, at) =>
+  line.split(/(https?:\/\/(?:\[[^\s\]]*\](?:\S*[^\s.,;:!?)\]'"])?|\S*[^\s.,;:!?)\]'"]))/).map((part, at) =>
     at % 2 === 1 ? (
       <Anchor key={at} href={part} target="_blank" rel="noreferrer">
         {part}

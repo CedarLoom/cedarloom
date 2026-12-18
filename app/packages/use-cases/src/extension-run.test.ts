@@ -170,16 +170,27 @@ describe('extension runs whose lines cannot be read', () => {
 });
 
 describe('stopped extension runs', () => {
-  it('says a stopped run was stopped, and knows no other run', async () => {
+  it('says a stopped run was stopped, takes no reply once stopped, and knows no other run', async () => {
     const fake = driven();
     const runs = extensionRuns(fake.spawn, () => '0c9a7a8e-1d2b-4e3f-8a5b-6c7d8e9f0a1b');
     const run = '0c9a7a8e-1d2b-4e3f-8a5b-6c7d8e9f0a1b';
     await extensionRunStart(exec, runs, { id: 'cswap', action: 'login' }, confirmed);
-    runs.stop(run);
+    fake.say({ ask: 'Enter the code' });
     await settle();
+    // A question still on its way when the stop comes is read after it, and opens nothing.
+    fake.say({ ask: 'Enter the code again' });
+    expect(runs.stop(run)).toMatchObject({ ok: true, value: { asking: false, ended: false } });
+    expect(runs.reply(run, '1234', 0)).toEqual({
+      ok: false,
+      refusal: { code: 'extension.run-not-asking', params: { run } },
+    });
+    await settle();
+    expect(fake.seen.written).toEqual([]);
     expect(runs.read(run)).toMatchObject({
       ok: true,
       value: {
+        lines: [{ ask: 'Enter the code' }, { ask: 'Enter the code again' }],
+        asking: false,
         ended: true,
         refusal: { code: 'command.stopped', params: { command: 'cedarloom ext run cswap login --json' } },
       },

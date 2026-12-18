@@ -4441,10 +4441,11 @@ test('extension long-running action: its confirmation lists its lines and links,
   await ask.getByRole('button', { name: 'Run' }).click();
   await expect(ask.getByRole('button', { name: 'Stop' })).toBeVisible();
   await expect(ask.getByRole('button', { name: 'Cancel' })).toBeDisabled();
-  const link = 'https://example.test/device';
-  const shown = [{ progress: `Open ${link}.` }, { ask: 'Enter the code' }];
+  const [link, local] = ['https://example.test/device', 'http://[::1]'];
+  const shown = [{ progress: `Open ${link}, or ${local}.` }, { ask: 'Enter the code' }];
   runs.at({ run: runs.ids[0], lines: shown.slice(0, 1), asking: false, ended: false });
   await expect(lines.getByRole('link', { name: link })).toHaveAttribute('href', link);
+  await expect(lines.getByRole('link', { name: local })).toHaveAttribute('href', local);
   runs.at({ run: runs.ids[0], lines: shown, asking: true, ended: false });
   const code = ask.getByRole('textbox', { name: 'login' });
   await expect(code).toBeVisible();
