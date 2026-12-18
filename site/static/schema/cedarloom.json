@@ -398,7 +398,7 @@
           "description": "The review gates per risk class, field by field over your user and local config."
         },
         "followUps": { "type": "integer", "minimum": 0, "maximum": 10, "default": 2, "description": "The follow-ups a pull request gets before the watcher hands it to you. Here only lower than the layers before it." },
-        "recheckShare": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.25, "description": "The most of a pull request's changed lines a new head may move and still get a recheck of the moved files in place of a full review. Here only lower than the layers before it." },
+        "recheckShare": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.25, "description": "The most of a pull request's changed lines, lockfiles left out, a new head may move and still get a recheck of the moved files in place of a full review. Here only lower than the layers before it." },
         "points": {
           "type": "object",
           "additionalProperties": false,
