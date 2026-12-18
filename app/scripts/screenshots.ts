@@ -1,4 +1,5 @@
-// Takes a failed e2e run's new screenshots into place: the `-actual.png` files of its artifact `e2e-screenshots`.
+// Takes a failed e2e run's new screenshots into place: the `-actual.png` files of its artifacts `e2e-screenshots` and,
+// on the release pull request, `e2e-screenshots-firefox`.
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, globSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -25,8 +26,11 @@ if (import.meta.main) {
   }
   const folder = mkdtempSync(join(tmpdir(), 'e2e-screenshots-'));
   try {
-    execFileSync('gh', ['run', 'download', runId, '--name', 'e2e-screenshots', '--dir', folder], { stdio: 'inherit' });
-    const actuals = globSync('packages/ui/test-results/**/*-actual.png', { cwd: folder });
+    // A pattern puts each artifact in a folder of its name.
+    execFileSync('gh', ['run', 'download', runId, '--pattern', 'e2e-screenshots*', '--dir', folder], {
+      stdio: 'inherit',
+    });
+    const actuals = globSync('*/packages/ui/test-results/**/*-actual.png', { cwd: folder });
     if (actuals.length === 0) throw new Error(`screenshots: the artifact of run ${runId} holds no -actual.png`);
     // Every file maps before any is written, so a refusal leaves the baselines untouched.
     const copies = actuals.map((actual) => [join(folder, actual), baselineOf(actual.replaceAll(sep, '/'))] as const);
