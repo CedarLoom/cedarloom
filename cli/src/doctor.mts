@@ -829,7 +829,7 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
   // The folder of the plugin agent's install, else the first agent's, whose config loader resolves the features and model roles.
   const loader = folders[active === 'claude' ? 'claude-code' : active] ?? Object.values(folders)[0];
   const loaderFile = loader && (loaderOf(loader) ?? new Error(`config not read: ${join(loader, 'hooks', 'claude-code.json')} names no config loader`));
-  type Resolved = { files: Record<string, string>; grades: Record<string, Record<string, Doc | Doc[]>>; models: Record<'build' | 'light', Doc> & { review: Doc[] }; verifier: Doc; features: Record<string, boolean> };
+  type Resolved = { files: Record<string, string>; grades: Record<string, Record<string, Doc | Doc[]>>; models: Record<'build' | 'light', Doc> & { review: Doc[]; levels: Record<'build' | 'verify', Record<string, Doc>> & { review: Record<string, Doc[]> } }; verifier: Doc; features: Record<string, boolean> };
   const resolved = async (file: string, args: string[], options: SpawnOptions & { input?: string } = {}): Promise<Resolved> => {
     const out = await started(process.execPath, [file, ...args, '--json'], { timeout: 60_000, killSignal: 'SIGKILL', ...options });
     if (out.status !== 0) throw new Error(`config not read: ${out.stderr}`);
@@ -877,7 +877,7 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
       return model(graded ?? (v['candidates'] as Doc[]).find((c) => c['agent'] === own));
     };
     // Each reviewer as its grade and row on the agent, its candidate list in order, or a command by its text.
-    const reviewers = (r: Resolved) => r.models.review.map((v) => (v['command'] !== undefined ? `command ${String(v['command'])}` : typeof v['grade'] === 'string' ? `${v['grade']} ${pair(r, v)}` : (v['candidates'] as Doc[]).map((c) => [c['agent'], c['model'], c['effort']].filter(Boolean).join(' ')).join(' or '))).join('; ');
+    const reviewers = (r: Resolved, list = r.models.review) => list.map((v) => (v['command'] !== undefined ? `command ${String(v['command'])}` : typeof v['grade'] === 'string' ? `${v['grade']} ${pair(r, v)}` : (v['candidates'] as Doc[]).map((c) => [c['agent'], c['model'], c['effort']].filter(Boolean).join(' ')).join(' or '))).join('; ');
     const verifier = (r: Resolved) => (agent === 'claude-code' ? model(r.verifier) : 'default');
     // A role set in user, local or project scope resets via models.<role> = null; a default role differs only by the user config's grade row.
     const modelTarget = (role: string, v: Doc | undefined): SetTarget | undefined => {
@@ -898,6 +898,21 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
     const reviewTarget = modelTarget('review', reviewEntry);
     rows.push(compared(agent, 'models.review', reviewers(suggested), reviewers(actual), modelFix('review', reviewEntry, reviewTarget), reviewTarget));
     rows.push(compared(agent, 'verifier', verifier(suggested), verifier(actual), 'follows models.review: its strongest Claude candidate'));
+    // Each level a per-level map sets (models.<role>.<risk>), beside the suggested config's level.
+    for (const role of ['build', 'review', 'verify'] as const) {
+      for (const [risk, level] of Object.entries(actual.models.levels[role])) {
+        const roles: Doc[] = [level].flat();
+        const set = roles.find((r) => r['byRisk'] === true);
+        if (!set) continue;
+        const show = (r: Resolved, l: Doc | Doc[]) => (role === 'review' ? reviewers(r, [l].flat()) : pair(r, l as Doc));
+        const layer = set['layer'];
+        // The loader refuses an empty per-level map, so the last level of its layer's map resets the whole role.
+        const levels = Object.values(actual.models.levels[role]).filter((l) => [l].flat().some((r) => r['byRisk'] === true && r['layer'] === layer)).length;
+        const key = levels > 1 ? `models.${role}.${risk}` : `models.${role}`;
+        const target: SetTarget | undefined = layer === 'user' || layer === 'local' || layer === 'project' ? { scope: layer, key, value: null } : undefined;
+        rows.push(compared(agent, `models.${role}.${risk}`, show(suggested, suggested.models.levels[role][risk]!), show(actual, level), modelFix(`${role}.${risk}`, set, target), target));
+      }
+    }
   }
   const order: AgentName[] = ['claude-code', 'codex', 'antigravity', 'opencode'];
   return { rows: rows.sort((a, b) => order.indexOf(a.agent) - order.indexOf(b.agent)), folders };
