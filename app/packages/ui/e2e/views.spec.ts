@@ -4501,3 +4501,38 @@ test('projects: each watched repository under its organization shows what the wa
   await expect(acme.getByRole('table')).toHaveCount(0);
   await accessibleInBoth(page);
 });
+
+test('inventory: Plugins lists the skills, hooks, rules and approved extensions CedarLoom adds to the agents', async ({
+  page,
+}) => {
+  const inventory = {
+    skills: ['workflow', 'kaizen'],
+    hooks: [
+      { agent: 'claude-code', on: true, fix: null },
+      { agent: 'codex', on: false, fix: 'trust hooks in Codex' },
+    ],
+    rules: [{ name: 'working rules', file: '/plugin/instructions/global.md' }],
+    extensions: [{ id: 'ponytail', version: '0.2.0' }],
+  };
+  await changesWith(page, { ...machine, 'GET /api/inventory': () => [200, inventory] }, '/plugins?tab=inventory');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { name: 'Skills' })).toBeVisible();
+  await expect(main.getByText('kaizen', { exact: true })).toBeVisible();
+  const codex = main.getByRole('row', { name: /codex/ });
+  await expect(codex.getByText('Off')).toBeVisible();
+  await expect(codex.getByText('trust hooks in Codex')).toBeVisible();
+  await expect(main.getByText('/plugin/instructions/global.md')).toBeVisible();
+  await expect(main.getByText('ponytail', { exact: true })).toBeVisible();
+  await accessibleInBoth(page);
+});
+
+test('inventory: each empty part of the inventory says so', async ({ page }) => {
+  const empty = { skills: [], hooks: [], rules: [], extensions: [] };
+  await changesWith(page, { ...machine, 'GET /api/inventory': () => [200, empty] }, '/plugins?tab=inventory');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { level: 2 })).toHaveCount(4);
+  await expect(main.getByRole('table')).toHaveCount(0);
+  await expect(main.getByRole('list')).toHaveCount(0);
+  await expect(main.locator('code')).toHaveCount(0);
+  await accessibleInBoth(page);
+});

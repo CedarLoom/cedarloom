@@ -78,6 +78,7 @@ const ShowGrade = z.union([ShowRow, z.array(ShowRow)]);
 /** `cedarloom config show --json`: model roles with layers, grades, verifier, repo and scheduled runs. */
 export const ConfigShow = z.object({
   repo: z.string().nullable(),
+  instructions: z.array(z.object({ name: z.string(), file: z.string() })),
   agents: z.array(z.string()),
   grades: z.record(z.string(), z.record(z.string(), ShowGrade)),
   models: z.object({

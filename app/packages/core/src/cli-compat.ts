@@ -45,8 +45,11 @@ export const extractCliVersion = (stdout: string): string | null => {
   return null;
 };
 
-/** `cedarloom capabilities --json`: the version of the plugin whose scripts print every document the app reads. */
-export const Capabilities = z.object({ version: z.string() });
+/**
+ * `cedarloom capabilities --json`: the version of the plugin whose scripts print every document the app reads, and the
+ * skills it names active, which only the inventory reads, so a command without them still tells its version.
+ */
+export const Capabilities = z.object({ version: z.string(), skills: z.array(z.string()).optional() });
 export type Capabilities = z.infer<typeof Capabilities>;
 
 /** Whether the installed `cedarloom` is at this app's version: `missing` when not installed, `unknown` when unreadable. */

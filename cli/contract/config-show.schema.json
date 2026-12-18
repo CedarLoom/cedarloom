@@ -12,6 +12,24 @@
             "null"
           ]
         },
+        "instructions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "file": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "file"
+            ]
+          }
+        },
         "agents": {
           "type": "array",
           "items": {
@@ -424,6 +442,7 @@
       },
       "required": [
         "repo",
+        "instructions",
         "agents",
         "grades",
         "models",

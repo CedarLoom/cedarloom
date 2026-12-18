@@ -1,13 +1,15 @@
 import { z } from 'zod';
+import { ConfigShow } from './agents.ts';
 import type { ConfigCompare } from './cedarloom.ts';
+import { Capabilities } from './cli-compat.ts';
 import { ExtensionId, type ExtensionList } from './extensions.ts';
 
-/** The skills `cedarloom capabilities --json` names active. */
-export const ActiveSkills = z.object({ skills: z.array(z.string()) });
+/** The skills `cedarloom capabilities --json` names active, which the inventory needs. */
+export const ActiveSkills = Capabilities.pick({ skills: true }).required();
 export type ActiveSkills = z.infer<typeof ActiveSkills>;
 
 /** The rule layers the rules hook adds, as `cedarloom config show --json` names them under `instructions`. */
-export const RuleLayers = z.object({ instructions: z.array(z.object({ name: z.string(), file: z.string() })) });
+export const RuleLayers = ConfigShow.pick({ instructions: true });
 export type RuleLayers = z.infer<typeof RuleLayers>;
 
 /**
