@@ -4512,8 +4512,8 @@ test('inventory: Plugins lists the skills, hooks, rules and approved extensions 
       { agent: 'codex', state: 'off', fix: 'trust hooks in Codex' },
     ],
     rules: [
+      { name: 'organization', file: '/org/rules.md', error: 'EACCES' },
       { name: 'working rules', file: '/plugin/instructions/global.md', error: null },
-      { name: 'organization', file: '/org/rules.md', error: 'ENOENT' },
     ],
     extensions: [{ id: 'ponytail', version: '0.2.0' }],
   };
@@ -4529,7 +4529,7 @@ test('inventory: Plugins lists the skills, hooks, rules and approved extensions 
     main
       .getByRole('listitem')
       .filter({ hasText: '/org/rules.md' })
-      .getByText(/ENOENT/),
+      .getByText(/EACCES/),
   ).toBeVisible();
   await expect(main.getByText('ponytail', { exact: true })).toBeVisible();
   await accessibleInBoth(page);
