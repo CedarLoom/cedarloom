@@ -989,7 +989,7 @@ msgstr "{total} gesamt: {active} aktiv, {queue} in der Warteschlange, {owner} au
 
 #. js-lingui-explicit-id
 msgid "ui.flow.tile"
-msgstr "{tile, select, claimToPr {Median Übernahme bis Pull Request} prToOwner {Median Pull Request bis zu Ihnen} ownerToMerge {Median von Ihnen bis Merge} claimToMerge {Median Übernahme bis Merge} touches {Ihre Eingriffe} reverts {Zurückgenommen} other {{tile}}}"
+msgstr "{tile, select, claimToPr {Median Übernahme bis Pull Request} prToOwner {Median Pull Request bis zu Ihnen} ownerToMerge {Median von Ihnen bis Merge} claimToMerge {Median Übernahme bis Merge} touches {Ihre Eingriffe} reverts {Zurückgenommen} fixed_after {Nach Merge korrigiert} other {{tile}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.flow.from"
