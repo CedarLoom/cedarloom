@@ -24,7 +24,11 @@ const claimed = (issue, at) => ({ event: 'claimed', at, repo: REPO, issue, pr: n
 const ended = (issue, job, start, exitAt, outcome) => ({ event: 'ended', at: exitAt, repo: REPO, issue, pr: null, job, kind: 'build', start, exitAt, active: 30, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome, sessionProvider: 'plain', agent: 'claude', model: 'm', effort: 'high', tokens, sessions: ['s1'], calls: { failed: 0, repeated: 0 }, version: '0.0.0' });
 const merged = (issue, pr, opened, at) => ({ event: 'closed', at, repo: REPO, issue, pr, state: 'merged', pushed: opened, opened, ci: [{ start: opened, end: at, result: 'green' }], reviews: [{ start: opened, end: at, findings: { blocking: 0, important: 1, minor: 0 } }], questions: 0, owner: [], mergeCommit: 'a'.repeat(40) });
 
-const { home, cli: inHome } = setup(JSON.stringify({ features: { bench: true, judge: true, kaizen: true }, watch: { repos: { [REPO]: {} } } }));
+const { home, cli: inHome } = setup(JSON.stringify({
+  features: { bench: true, judge: true, kaizen: true },
+  watch: { repos: { [REPO]: {} } },
+  flow: { triggers: { nightly: { enabled: true, trigger: 'schedule', at: 'Mon 04:00', template: 'builtin/default' } } },
+}));
 const clone = join(home, 'widget');
 execFileSync('git', ['init', '-q', clone]);
 execFileSync('git', ['-C', clone, 'remote', 'add', 'origin', `https://github.com/${REPO}.git`]);
@@ -141,6 +145,11 @@ const DOCUMENTS = [
   ['flow-preview', () => ['flow', 'preview', flowFile, '--scope', 'user', '--json']],
   ['flow-save', () => ['flow', 'save', flowFile, '--scope', 'user', '--expect', 'none', '--json']],
   ['flow-resolve', () => ['flow', 'resolve', 'triage', '--json']],
+  ['triggers-list', () => ['triggers', 'list', '--json']],
+  ['triggers-disable', () => ['triggers', 'disable', 'nightly', '--scope', 'user', '--json']],
+  ['triggers-enable', () => ['triggers', 'enable', 'nightly', '--scope', 'user', '--json']],
+  ['triggers-test', () => ['triggers', 'test', 'nightly', '--json']],
+  ['triggers-run', () => ['triggers', 'run', 'nightly', '--json']],
 ];
 
 test('contract: every schema in cli/contract/ has a document checked here', () => {
