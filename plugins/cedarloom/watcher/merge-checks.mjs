@@ -86,17 +86,27 @@ export function ownerOnly(policy, files, tree) {
 export const unsafe = (files) => files.filter((file) => /['\p{Cc}\p{Zl}\p{Zp}]/u.test(file));
 
 // A package.json in any folder, as a checkout that ignores case opens it.
-const isManifest = (path) => fold(path.split('/').at(-1)) === 'package.json';
+export const isManifest = (path) => fold(path.split('/').at(-1)) === 'package.json';
 // The manifest keys that run code: scripts run on install and define what CI checks run, and pnpm's settings (overrides, patches,
 // allowed builds) change what installs and runs.
 const RUNS = ['scripts', 'pnpm'];
 const parsed = (text) => {
   if (text === null) return {};
   try {
-    const value = JSON.parse(text);
+    // npm and pnpm read a file that starts with a byte order mark.
+    const value = JSON.parse(text.replace(/^\uFEFF/, ''));
     return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : null;
   } catch { return null; }
 };
+// The files a checkout opens through a base link named package.json (tree holds [path, read] pairs, as walk takes): a change there
+// changes that manifest, which manifestChanges, reading regular files only, does not see. A changed link itself is manifestChanges'.
+export function linkedManifests(files, tree) {
+  const { walked, reached } = walk([], isManifest, tree);
+  return files.filter((file) => {
+    const path = fold(file);
+    return !isManifest(file) && (reached.some((r) => r === '' || under(path, r)) || walked.some((w) => under(w, path)));
+  });
+}
 // The package.json files among files (a comparison's files) whose scripts or pnpm object differs as parsed JSON between the base and
 // the head, as "<path> <keys>", or that do not parse on either side, or are no regular file at the head. read(path) gives each side's
 // text, null where that side has no regular file of the path. A renamed file counts by both its paths, its old one gone at the head.

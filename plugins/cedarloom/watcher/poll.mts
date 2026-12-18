@@ -4,8 +4,8 @@ import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { type RegenerateSpec } from '../providers/session/plain.mts';
 import { DEV_CONFIGS } from '../providers/sandbox/container.mts';
-import { ALERT_KINDS, lastSegment, type AlertKind, type CiRun, type ComparedFile, type PullRequest, type RequiredReviewer, type SecurityAlert, type Thread } from '../providers/repository/contract.mts';
-import { manifestChanges } from './merge-checks.mjs';
+import { ALERT_KINDS, type AlertKind, type CiRun, type ComparedFile, type PullRequest, type RequiredReviewer, type SecurityAlert, type Thread } from '../providers/repository/contract.mts';
+import { isManifest, manifestChanges } from './merge-checks.mjs';
 import { RISKS, type PointStep, type Risk } from '../core/flow.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { listRuns, type RunState } from '../core/journal.mts';
@@ -108,7 +108,7 @@ function landedFiles(repo: string, pr: Pr, baseTip: string): { files: ComparedFi
 // The package.json files of files whose scripts or pnpm settings the test merge changes against the base's tip (merge-checks.mjs
 // manifestChanges), each side read from GitHub pinned to its commit, as landedFiles reads the files; a tree GitHub truncates counts as one.
 function manifestHolds(repo: string, files: ComparedFile[], baseTip: string, merge: string): string[] {
-  if (!files.some((f) => [f.path, f.previousPath].some((p) => p !== null && lastSegment(p) === 'package.json'))) return [];
+  if (!files.some((f) => [f.path, f.previousPath].some((p) => p !== null && isManifest(p)))) return [];
   const base = repositoryOf(repo).treeBlobs(repo, baseTip, 'package.json');
   const head = repositoryOf(repo).treeBlobs(repo, merge, 'package.json');
   if (base.truncated || head.truncated) return [`unread: the tree of ${(base.truncated ? baseTip : merge).slice(0, 7)} is more than GitHub lists`];

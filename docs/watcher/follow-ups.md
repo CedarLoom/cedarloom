@@ -186,7 +186,7 @@ Symbolic links of the default branch count as a checkout follows them, read from
 
 The watcher also never merges a pull request with one of these test changes in its diff against the default branch: a deleted test file, or an added line with `.only(` or `.skip(` in a test file. A test file is a JS or TS file (`js`, `mjs`, `cjs`, `jsx`, `ts`, `mts`, `cts`, `tsx`) named `*.test.*` or `*.spec.*`, or under a `test`, `tests` or `__tests__` folder. A moved test file counts as deleted, and an intended skip waits for you. Other languages and other ways to weaken a test (an added `xit(`, say) are not checked.
 
-The watcher reads each changed `package.json` from GitHub at the base's tip and at GitHub's test merge, as it reads the links; a tree GitHub truncates holds the pull request too. Such a hold goes to you at every `ownerAsk`, and the watcher's own fix of a red default branch does not merge past it.
+The watcher reads each changed `package.json` from GitHub at the base's tip and at GitHub's test merge, as it reads the links; a tree GitHub truncates holds the pull request too, and so does a change to a file a link named `package.json` on the default branch opens. Such a hold goes to you at every `ownerAsk`, and the watcher's own fix of a red default branch does not merge past it.
 
 The watcher runs these checks before every merge. Removing `cl:needs-human` from such a pull request does not let it merge: the next check finds the same diff and adds the label again. Merge it yourself or change its diff.
 
