@@ -1808,6 +1808,13 @@ const triggerAnswers = (extra: Record<string, string | Executed> = {}) => ({
     ...JSON.parse(triggerFixture('triggers-disable.json')),
     scope: 'local',
   }),
+  'cedarloom triggers remove nightly --scope user --json': triggerFixture('triggers-remove.json'),
+  'cedarloom triggers remove ghost --scope local --json': {
+    exitCode: 1,
+    stdout: '',
+    stderr:
+      '/work/acme/app/cedarloom.json: repos.acme/app.flow.triggers.ghost: not set in this file, so nothing is written\n',
+  },
   'cedarloom triggers test nightly --json': triggerFixture('triggers-test.json'),
   'cedarloom triggers run nightly --json': triggerFixture('triggers-run.json'),
   ...IN_APP,
@@ -1833,6 +1840,12 @@ it('triggers api: lists, masks without a clone, toggles, tests and runs triggers
   ]);
   expect((await send('POST', '/api/triggers/nightly/test?clone=acme/app'))[0]).toBe(200);
   expect((await send('POST', '/api/triggers/nightly/run?clone=acme/app'))[0]).toBe(200);
+  expect(await send('POST', '/api/triggers/nightly/remove', { scope: 'user' })).toEqual([
+    200,
+    { name: 'nightly', scope: 'user', removed: true },
+  ]);
+  const [ghostStatus, ghost] = await send('POST', '/api/triggers/ghost/remove?clone=acme/app', { scope: 'local' });
+  expect([ghostStatus, ghost.code]).toEqual([409, 'trigger.refused']);
   expect(ran).toEqual([
     'cedarloom triggers list --json',
     LIST,
@@ -1843,6 +1856,9 @@ it('triggers api: lists, masks without a clone, toggles, tests and runs triggers
     'cedarloom triggers test nightly --json',
     LIST,
     'cedarloom triggers run nightly --json',
+    'cedarloom triggers remove nightly --scope user --json',
+    LIST,
+    'cedarloom triggers remove ghost --scope local --json',
   ]);
 });
 
