@@ -1,8 +1,8 @@
 // The Azure DevOps Boards issue provider (contract.mts), for Azure DevOps Services and Server (_apis/wit).
 // A repository is "org/project/repo" (or "org/project" / "project" when AZURE_DEVOPS_ORG_URL names the organization or collection).
 import type { Run } from '../repository/contract.mts';
-import { labelledOnly } from './labelled-events.mts';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from './contract.mts';
+import { trackerEvents } from './tracker-events.mts';
 import { UNKNOWN_EDITOR, type Editor } from './contract.mts';
 import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, parseSearch } from './http.mts';
 
@@ -38,6 +38,7 @@ type AzureUpdate = {
     'System.ChangedDate'?: { oldValue?: string; newValue?: string };
     'System.Tags'?: { oldValue?: string; newValue?: string };
     'System.State'?: { oldValue?: string; newValue?: string };
+    'System.AssignedTo'?: { oldValue?: AzureIdentity; newValue?: AzureIdentity };
   };
 };
 type AzureComment = { id?: number; commentId?: number; text: string; createdDate: string; createdBy?: AzureIdentity; modifiedDate?: string; modifiedBy?: AzureIdentity; url?: string };
@@ -154,7 +155,10 @@ function updatesToEvents(updates: AzureUpdate[], closed: Set<string> = CLOSED_ST
       for (const t of after) if (!before.has(t)) out.push({ event: 'labeled', label: t, actor, at });
       for (const t of before) if (!after.has(t)) out.push({ event: 'unlabeled', label: t, actor, at });
     }
+    const assignee = identityLogin(u.fields?.['System.AssignedTo']?.newValue);
+    if (assignee !== null) out.push({ event: 'assigned', label: null, actor, at, to: assignee });
     const st = u.fields?.['System.State'];
+    if (st?.oldValue && st.newValue && st.oldValue !== st.newValue) out.push({ event: 'moved', label: null, actor, at, to: st.newValue });
     if (st) {
       const fromClosed = closed.has((st.oldValue ?? '').toLowerCase());
       const toClosed = closed.has((st.newValue ?? '').toLowerCase());
@@ -529,7 +533,11 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
       const { base, project } = targetOf(repo);
       const query = `SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = '${escapeWiql(project)}' AND [System.ChangedDate] >= '${escapeWiql(since)}' ORDER BY [System.ChangedDate] DESC`;
       const ids = wiqlIds(base, project, query, limit);
-      return batchRead(base, project, ids, ['System.Title', 'System.CreatedBy', 'System.Tags']).map((wi) => ({
+      return batchRead(base, project, ids, ['System.Title', 'System.CreatedBy', 'System.Tags', 'System.CreatedDate']).map((wi) => ({
+        number: wi.id,
+        url: htmlUrl(base, project, wi),
+        createdAt: wi.fields['System.CreatedDate'] ?? '',
+        pullRequest: false,
         title: wi.fields['System.Title'] ?? '',
         user: { login: identityLogin(wi.fields['System.CreatedBy']) },
         labels: parseTags(wi.fields['System.Tags']),
@@ -753,7 +761,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
     },
 
     questionRead: () => { throw new Error('questionRead is unsupported on Azure DevOps: cedarloom answer reads questions on GitHub'); },
-    triggerEvents: (...ask) => labelledOnly(issues.list, 'Azure DevOps')(...ask),
+    triggerEvents: (...ask) => trackerEvents(() => issues, 'Azure DevOps')(...ask),
     commentPullRequest: (repo, n, body) => {
       const { base, project, gitRepo } = targetOf(repo);
       const { data } = json<{ id: number }>(

@@ -73,8 +73,8 @@ test('gitlab registry and reads', () => withEnv(
       closedAt: '2026-01-05T15:31:46.176Z',
     });
     assert.deepEqual(p.updatedSince('example/project', '2026-01-04T00:00:00Z', 10), [
-      { title: 'MR: login fix', user: { login: 'alice' }, labels: ['mr'] },
-      { title: 'Bug fix in login page', user: { login: 'johndoe' }, labels: ['bug', 'frontend'] },
+      { number: 7, url: '', title: 'MR: login fix', user: { login: 'alice' }, labels: ['mr'], createdAt: '', pullRequest: true },
+      { number: 1, url: 'https://gitlab.example.com/example/project/-/issues/1', title: 'Bug fix in login page', user: { login: 'johndoe' }, labels: ['bug', 'frontend'], createdAt: '2026-01-04T15:31:46.176Z', pullRequest: false },
     ]);
     assert.deepEqual(p.view('example/project', 1), {
       state: 'CLOSED',

@@ -89,7 +89,7 @@ test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv
       const { run } = replay(['search', 'issue', 'issue', 'issue', 'remotelinks', 'not-found', 'issue', 'remotelinks', 'not-found', 'issue', changelogPage, 'not-found', 'issue', 'comments']);
       const p = jiraIssues(run);
       assert.deepEqual(p.updatedSince('PROJ', '2026-02-28T00:00:00Z', 10), [
-        { title: 'Example issue summary', user: { login: 'admin@example.com' }, labels: ['backend', 'urgent'] },
+        { number: 1, url: 'https://your-domain.atlassian.net/browse/PROJ-1', createdAt: '2026-02-28T09:15:00.000+0000', pullRequest: false, title: 'Example issue summary', user: { login: 'admin@example.com' }, labels: ['backend', 'urgent'] },
       ]);
       assert.deepEqual(p.view('PROJ', 123), {
         state: 'CLOSED',
@@ -181,6 +181,7 @@ test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv
       assert.throws(() => p.commentPullRequest('PROJ', 123, 'Hi'), /no pull requests/);
       const events = [
         { event: 'labeled', label: 'cl:ready', actor: 'cat@example.com', at: '2026-03-21T10:00:00.000+0000' },
+        { event: 'moved', label: null, actor: 'cat@example.com', at: '2026-03-28T15:30:00.000+0000', to: 'Done' },
         { event: 'closed', label: null, actor: 'cat@example.com', at: '2026-03-28T15:30:00.000+0000' },
       ];
       assert.deepEqual(p.events('PROJ', 123, false), events);

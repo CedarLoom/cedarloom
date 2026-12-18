@@ -330,7 +330,7 @@ export const github = (run: Run): RepositoryProvider => {
     folderFiles: (repo, path) => listed(gh('api', `repos/${repo}/contents/${path}`, '--jq', 'if type == "array" then .[] | select(.type == "file") | .name else empty end')),
     rawFile: (repo, path) => gh('api', '-H', 'Accept: application/vnd.github.raw+json', `repos/${repo}/contents/${path}`),
 
-    triggerEvents: (...ask) => githubRepositoryEvents((path, jq, newest) => conditional(run, path, jq, newest), provider.openPullRequestList)(...ask),
+    triggerEvents: (...ask) => githubRepositoryEvents((path, jq, newest) => conditional(run, path, jq, newest), () => provider)(...ask),
     pullRequests: (repo, { state, head, author, limit }) => {
       const by = author === undefined ? [] : author.startsWith('app/') ? ['--app', author.slice(4)] : ['--author', author];
       return (JSON.parse(gh('pr', 'list', '-R', repo, ...(head === undefined ? [] : ['--head', head]), '--state', state, ...by, ...(limit === undefined ? [] : ['--limit', String(limit)]), '--json', 'number,title,url,headRefName,headRefOid,isCrossRepository,labels,createdAt,closedAt')) as PullRequestRef[])
