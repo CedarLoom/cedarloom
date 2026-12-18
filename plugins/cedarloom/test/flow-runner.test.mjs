@@ -72,7 +72,7 @@ writeFileSync(join(watcher, 'jobs.json'), '[]');
 
 const flows = join(root, 'config', 'cedarloom', 'flows');
 mkdirSync(flows, { recursive: true });
-const template = (id, entry, steps) => writeFileSync(join(flows, `${id}.flow.json`), JSON.stringify({ schemaVersion: 1, id, name: id, description: id, entry, steps }));
+const template = (id, entry, steps, gates) => writeFileSync(join(flows, `${id}.flow.json`), JSON.stringify({ schemaVersion: 1, id, name: id, description: id, entry, steps, ...(gates ? { gates } : {}) }));
 const end = (id, outcome) => ({ id, kind: 'terminal', writeAccess: 'read-only', outcome });
 // A ready check of the issue body, then the owner's gate.
 template('check-approve', 'ready', [
@@ -116,7 +116,7 @@ function clone() {
   execFileSync(gitProgram(), ['clone', '-q', origin, dir]);
   return dir;
 }
-const start = (id, extra = {}) => ({ repo: 'o/r', clone: clone(), base: 'main', branch: 'cedarloom/1-x', issue: 1, body: 'not a ready spec\n', risk: 'routine', taskKeys: ['o/r#1'], template: id, sandbox: 'none', ...extra });
+const start = (id, extra = {}) => ({ repo: 'o/r', clone: clone(), base: 'main', branch: 'cedarloom/1-x', issue: 1, body: 'not a ready spec\n', risk: 'routine', labels: [], taskKeys: ['o/r#1'], template: id, sandbox: 'none', ...extra });
 const stateOf = (runId) => reduceRun(runId, readJournal(runId).events);
 const startsOf = (runId, step) => readJournal(runId).events.filter((e) => e.event === 'step.started' && e.step === step).length;
 
@@ -145,6 +145,15 @@ const jobs = () => JSON.parse(readFileSync(join(watcher, 'jobs.json'), 'utf8'));
 const agent = (id, writeAccess, ok) => ({ id, kind: 'agent', writeAccess, agent: 'claude', model: 'opus', prompt: `Do ${id}.`, transitions: { ok, fail: 'failed' } });
 template('agent-build', 'build', [agent('build', 'workspace', 'look'), agent('look', 'read-only', 'built'), end('built', 'escalated'), end('failed', 'failed')]);
 template('agent-look', 'look', [agent('look', 'read-only', 'done'), end('done', 'done'), end('failed', 'failed')]);
+// A build whose security review runs where the gates of its run's class ask for one: critical work, not routine; and one whose
+// template asks for it at routine too.
+const guarded = [
+  agent('build', 'workspace', 'security'),
+  { id: 'security', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', agent: 'claude', model: 'opus', prompt: 'Review.', transitions: { approved: 'built', findings: 'failed', fail: 'failed' } },
+  end('built', 'escalated'), end('failed', 'failed'),
+];
+template('guarded', 'build', guarded);
+template('guarded-strict', 'build', guarded, { routine: { securityReview: true } });
 // A checks gate.
 template('checks', 'checks', [
   { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'done', rejected: 'failed' } },
@@ -406,4 +415,40 @@ test('flow runner checks gate: the gate pushes the run\'s head to its branch, op
   assert.equal(hidden.outcome, 'failed');
   // git's read of the forged tree, or the check of its hash, names it.
   assert.match(hidden.reason, new RegExp(id));
+});
+
+test('flow runner post-diff escalation: a build that changes a sensitive path raises the run to critical, whose security review then runs; one that does not keeps its class', async () => {
+  // A run of id whose build's worker commits file in the run's worktree and ends done; gives the run's state after the next advance.
+  const built = async (file, id = 'guarded') => {
+    const runId = startFlowRun(start(id));
+    await advanceFlowRun(runId);
+    poll();
+    const tree = flowWorktree(runId);
+    mkdirSync(join(tree, file, '..'), { recursive: true });
+    writeFileSync(join(tree, file), 'x\n');
+    execFileSync(gitProgram(), ['-C', tree, 'add', file]);
+    execFileSync(gitProgram(), ['-C', tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'build']);
+    status(jobs().find((j) => j.flow.run === runId).job, { status: 'done', result: { summary: 'built', reason: null } });
+    poll();
+    return advanceFlowRun(runId);
+  };
+  let state = await built('.github/workflows/ci.yml');
+  assert.deepEqual(state.escalations.map((e) => [e.fromRisk, e.toRisk, e.changedPaths]), [['routine', 'critical', ['.github/workflows/ci.yml']]]);
+  assert.equal(state.risk, 'critical');
+  assert.deepEqual(state.steps.map((s) => [s.step, s.status]), [['build', 'ok'], ['security', 'running']]);
+  state = await built('src/b.js');
+  assert.deepEqual([state.risk, state.escalations, state.outcome], ['routine', [], 'escalated']);
+  assert.deepEqual(state.steps.map((s) => s.step), ['build']);
+  // flow.select picks again for the files the build changed: a template that asks for more is taken, at the same class, and one that
+  // asks for less is not.
+  const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
+  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), flow: { select: [{ when: { paths: ['docs/**'] }, template: 'guarded-strict' }, { when: { paths: ['src/**'] }, template: 'guarded' }] } }));
+  try {
+    state = await built('docs/a.md');
+    assert.deepEqual([state.risk, state.template, state.escalations.map((e) => [e.fromRisk, e.toRisk, e.template])], ['routine', 'guarded-strict', [['routine', 'routine', 'guarded-strict']]]);
+    assert.deepEqual(state.steps.map((s) => [s.step, s.status]), [['build', 'ok'], ['security', 'running']]);
+    state = await built('src/c.js', 'guarded-strict');
+    assert.deepEqual([state.template, state.escalations], ['guarded-strict', []]);
+    assert.deepEqual(state.steps.map((s) => [s.step, s.status]), [['build', 'ok'], ['security', 'running']]);
+  } finally { writeFileSync(config, before); }
 });
