@@ -38,7 +38,7 @@ export function sooner(at: string, than: string): boolean {
 // An IANA time zone name the runtime knows, as Europe/Berlin or UTC.
 export function isTimezone(name: unknown): name is string {
   if (typeof name !== 'string' || !/^[A-Za-z][A-Za-z0-9_+\-/]{0,63}$/.test(name)) return false;
-  try { new Intl.DateTimeFormat('en-US', { timeZone: name }); return true; } catch { return false; }
+  try { return new Intl.DateTimeFormat('en-US', { timeZone: name }).resolvedOptions().timeZone !== ''; } catch { return false; }
 }
 
 // The wall clock at instant t in zone, or in the machine's local time without one.
