@@ -4,15 +4,17 @@
 // it starts at; advanceFlowRun, on each poll, replays the steps that ended (step.ended with its transition) through core/flow-exec.mts
 // advanceFlow and runs the rest as far as they go: a read-only script step to its end, under a time limit, a gate step until its
 // gate.resolved, a checks or review gate until the run's pull request decides it (pullRequestGate), an agent step until the worker the
-// poll starts for it in the worktree ends (queueFlowSteps, flowStepEnded), and a terminal step ends the run (run.ended, folded into the
-// indexes) and removes its worktree. A read-only script or agent step that changed the worktree ends with the transition fail. The first
-// step that reads a pull request pushes the worktree's head to the run's branch and opens its pull request (pushPullRequest). Parallel,
-// fanOut and merge steps, workspace scripts and scripts that read an agent's output are refused at start. Its own git calls go through
+// poll starts for it in the worktree ends (queueFlowSteps, flowStepEnded), a parallel step's branches and a fanOut step's targets side by
+// side, each target in a worktree of its own and each read-only branch too (side worktrees), and a terminal step ends the run (run.ended,
+// folded into the indexes) and removes its worktrees. A read-only script or agent step that changed its worktree ends with the
+// transition fail. The first step that reads a pull request pushes the worktree's head to the run's branch and opens its pull request
+// (pushPullRequest). Merge steps, workspace scripts, scripts that read an agent's output, and gates or pull request steps inside a
+// parallel branch are refused at start. Its own git calls go through
 // hookFreeGit, its push too, so no hook of the worktree runs; a script's or worker's git and any commit made in the worktree run as the
 // repository sets them.
 import { execFile } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { lstatSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,14 +23,14 @@ import { gitEnv, Refused, resolveConfig } from '../core/config.mts';
 import { sandboxOrigin } from '../providers/session/plain.mts';
 import { advanceFlow, type CompletedStep, type LeafFlowStep, STEP_PENDING } from '../core/flow-exec.mts';
 import { compileFlow, type FlowPlan } from '../core/flow-plan.mts';
-import { type AgentFlowStep, effectiveGateFor, type Flow, FlowAccessError, type FlowTemplate, FlowValidationError, type FlowStep, GATE_FIELDS, looser, resolveStaticScript, type Risk, RISKS, type TransitionOutcome } from '../core/flow.mts';
+import { type AgentFlowStep, effectiveGateFor, type FanOutFlowStep, type Flow, FlowAccessError, type FlowTemplate, FlowValidationError, type FlowStep, GATE_FIELDS, looser, resolveStaticScript, type Risk, RISKS, type TransitionOutcome } from '../core/flow.mts';
 import { selectTemplate, type Selected, type SelectInput } from '../core/flow-select.mts';
 import { loadFlowById } from '../core/flows.mts';
 import { hookFreeGit } from '../core/git.mts';
-import { appendEvent, foldRunToIndexes, type JournalEvent, listRuns, readArtifact, readJournal, recordArtifact, reduceRun, runsRoot, type RunState } from '../core/journal.mts';
+import { appendEvent, atPlace, foldRunToIndexes, type JournalEvent, listRuns, readArtifact, readJournal, recordArtifact, reduceRun, runsRoot, type RunState } from '../core/journal.mts';
 import { formatStepSkillBrief, resolveStepSkill } from '../core/skill-resolve.mts';
 import { parseVerdict, VERDICTS } from '../core/verdict.mts';
-import { type Candidate, type Cleaned, cleaned, cloneOf, type Job, live, log, message, missingJob, note, type Poll, repositoryOf, type Status, writeJobs } from './common.mts';
+import { type Candidate, type Cleaned, cleaned, cloneOf, type Job, live, log, message, missingJob, note, type Poll, readJobs, repositoryOf, type Status, writeJobs } from './common.mts';
 import { checkStates } from './merge.mjs';
 import { ownerOnly, unsafe } from './merge-checks.mjs';
 import { CHECK_DEFINITION_NAMES, CHECK_DEFINITIONS, escaped } from './policy.mjs';
@@ -46,16 +48,16 @@ const ISSUE_BODY = 'issue-body';
 // The artifact of a run's start, which no worker of the run writes: the sandbox it started under, which made its worktree a repository
 // of its own unless none, the branch its worktree started from, which its pull request goes into, the commit it started at, which the
 // watcher fetched from its own clone, where its plan compares with that commit (comparesBase), the commit's tree as the clone's objects
-// give it (treeOf), and its issue's labels.
+// give it (treeOf), its issue's labels, and under a sandbox the origin its worktree got (addWorktree), which its side worktrees get too.
 const START = 'start.json';
 // The run's start (START), each value null where it cannot be read: a null sandbox counts as one other than none.
-function runStart(state: RunState): { sandbox: string | null; baseBranch: string | null; base: string | null; baseTree: string | null; labels: string[] } {
+function runStart(state: RunState): { sandbox: string | null; baseBranch: string | null; base: string | null; baseTree: string | null; labels: string[]; origin: string | null } {
   const art = state.artifacts.find((a) => a.name === START);
   try {
-    const { sandbox, baseBranch, base, baseTree, labels } = JSON.parse(readArtifact(state.runId, art?.id ?? '').toString('utf8')) as { sandbox?: unknown; baseBranch?: unknown; base?: unknown; baseTree?: unknown; labels?: unknown };
+    const { sandbox, baseBranch, base, baseTree, labels, origin } = JSON.parse(readArtifact(state.runId, art?.id ?? '').toString('utf8')) as { sandbox?: unknown; baseBranch?: unknown; base?: unknown; baseTree?: unknown; labels?: unknown; origin?: unknown };
     const hex = (v: unknown, n: string) => (typeof v === 'string' && new RegExp(`^[0-9a-f]{${n}}$`).test(v) ? v : null);
-    return { sandbox: typeof sandbox === 'string' ? sandbox : null, baseBranch: typeof baseBranch === 'string' && baseBranch ? baseBranch : null, base: hex(base, '40,64'), baseTree: hex(baseTree, '64'), labels: Array.isArray(labels) ? labels.filter((l): l is string => typeof l === 'string') : [] };
-  } catch { return { sandbox: null, baseBranch: null, base: null, baseTree: null, labels: [] }; }
+    return { sandbox: typeof sandbox === 'string' ? sandbox : null, baseBranch: typeof baseBranch === 'string' && baseBranch ? baseBranch : null, base: hex(base, '40,64'), baseTree: hex(baseTree, '64'), labels: Array.isArray(labels) ? labels.filter((l): l is string => typeof l === 'string') : [], origin: typeof origin === 'string' && origin ? origin : null };
+  } catch { return { sandbox: null, baseBranch: null, base: null, baseTree: null, labels: [], origin: null }; }
 }
 // The SHA-256 of commit's whole tree as git lists it in project (each path, quoted, mode and object, every subtree's own entry with its ID
 // too): git reads a subtree without checking its hash, so a worker that wrote other content under the base's object IDs in the
@@ -74,6 +76,72 @@ const run = promisify(execFile);
 export const isFlowRun = (runId: string) => runId.startsWith('flow-');
 // The run's worktree, beside the runs folder, so a worker in it never reaches the run's journal.
 export const flowWorktree = (runId: string) => join(dirname(runsRoot()), 'flow-worktrees', runId);
+// The folder of a run's side worktrees: one per fanOut target and per read-only parallel branch, beside the run's worktree.
+const sideRoot = (runId: string) => `${flowWorktree(runId)}.w`;
+
+// Where a step occurrence runs (core/flow-exec.mts WaitingStep): the parallel branches it runs in, each "<parallel>:<branch>", and a
+// fanOut target's index; the journal's step events carry the same (StepPlace).
+type Place = { branchPath: string[]; target?: number | undefined };
+const placeOf = (s: { branchPath?: string[] | undefined; target?: number | undefined }): Place => ({ branchPath: s.branchPath ?? [], ...(s.target === undefined ? {} : { target: s.target }) });
+const placeFields = (p: Place) => ({ ...(p.branchPath.length ? { branchPath: p.branchPath } : {}), ...(p.target === undefined ? {} : { target: p.target }) });
+// A step's id, unique in its template, and a target's index name its place in file names.
+const placeName = (step: string, p: Place) => `${step}${p.target === undefined ? '' : `.t${p.target}`}`;
+
+// The step of a plan with id, in parallel branches too: a template's step ids are unique across its branches.
+function planStep(steps: readonly FlowStep[], id: string): FlowStep | undefined {
+  for (const s of steps) {
+    if (s.id === id) return s;
+    const inner = s.kind === 'parallel' ? s.branches.map((b) => planStep(b.steps, id)).find((x) => x !== undefined) : undefined;
+    if (inner) return inner;
+  }
+  return undefined;
+}
+const writes = (steps: readonly FlowStep[]): boolean => steps.some((s) => s.writeAccess === 'workspace');
+
+// The worktree of a step in the parallel branches of branchPath: the run's, unless its innermost branch reads only, which runs in a side
+// worktree of its own, so its steps never see another branch's writes in the middle of a step and run beside them.
+function branchTree(runId: string, plan: FlowPlan, branchPath: readonly string[]): string {
+  const innermost = branchPath.at(-1);
+  if (innermost === undefined) return flowWorktree(runId);
+  const [parallel = '', branch = ''] = innermost.split(':');
+  const step = planStep(plan.steps, parallel);
+  const steps = step?.kind === 'parallel' ? step.branches.find((b) => b.id === branch)?.steps : undefined;
+  if (!steps) throw new FlowValidationError(`no parallel branch ${innermost} in the run's plan`);
+  return writes(steps) ? flowWorktree(runId) : join(sideRoot(runId), `branch-${parallel}.${branch}`);
+}
+const targetTree = (runId: string, step: string, occurrence: number, index: number) => join(sideRoot(runId), `${step}.${occurrence}.t${index}`);
+
+// Puts side, a side worktree of the run, at the run worktree's head: made where it holds no worktree yet, else checked out there with
+// its changes and untracked files dropped. Under a sandbox it is a repository of its own, as the run's worktree is, with the origin the
+// run recorded at its start and the head's objects fetched from the run's worktree, so a sandboxed worker in it reaches no git folder
+// outside it; else a linked worktree. A side whose worker removed or replaced its .git, or moved its work tree, is refused
+// (FlowValidationError), as git there would find another repository; so is a run worktree whose objects lean on another's (alternates).
+// In a side of its own, git runs with its git folder and work tree set (GIT_DIR, GIT_WORK_TREE), which win over a core.worktree a
+// worker still running there writes between the check and the checkout.
+function placeSide(state: RunState, side: string) {
+  const { sandbox, origin } = runStart(state), own = sandbox !== 'none';
+  const sideGit = () => hookFreeGit(side, undefined, undefined, own ? { GIT_DIR: join(side, '.git'), GIT_WORK_TREE: side } : {});
+  const runTree = flowWorktree(state.runId), runGit = hookFreeGit(runTree);
+  let head = runGit('rev-parse', '--verify', 'HEAD^{commit}').trim();
+  const made = lstatSync(join(side, '.git'), { throwIfNoEntry: false });
+  if (!made) {
+    if (existsSync(side) && readdirSync(side).length) throw new FlowValidationError(`side worktree ${side} holds files but no repository`);
+    if (!own) { runGit('worktree', 'add', '--detach', side, head); return; }
+    if (origin === null) throw new FlowValidationError('the run recorded no origin for its side worktrees');
+    runGit('init', '--quiet', side);
+    try { sideGit()('remote', 'add', 'origin', origin); } catch (e) { rmSync(side, { recursive: true, force: true }); throw e; }
+  } else if (own ? !made.isDirectory() : !made.isFile()) throw new FlowValidationError(`side worktree ${side}: its .git was replaced`);
+  const git = sideGit();
+  if (realpathSync(git('rev-parse', '--show-toplevel').trim()) !== realpathSync(side)) throw new FlowValidationError(`side worktree ${side}: its repository's work tree lies elsewhere`);
+  if (own) {
+    if (lstatSync(join(runTree, '.git', 'objects', 'info', 'alternates'), { throwIfNoEntry: false })) throw new FlowValidationError("the run's worktree takes objects from another repository (objects/info/alternates)");
+    // The run worktree's head as it is now: a worker in it may have committed since.
+    git('fetch', '--quiet', '--no-tags', runTree, 'HEAD');
+    head = git('rev-parse', '--verify', 'FETCH_HEAD^{commit}').trim();
+  }
+  git('checkout', '--quiet', '--force', '--detach', head);
+  git('clean', '--quiet', '-ffdx');
+}
 
 // Hooks of a run's advance: ended gets the state of a run that ended; untrusted says why a gate's decision in the journal may not be the
 // owner's alone (a worker that could write the journal ran without a sandbox since the run started), or null.
@@ -101,8 +169,8 @@ export type FlowStart = {
 
 // Makes tree the run's worktree at the fetched base of clone: a linked worktree of clone, or under a sandbox a repository of its own with
 // the origin URL the plain provider gives a sandboxed job clone of clone, which must be HTTPS (runScript), and the base's objects alone.
-// Gives the commit it starts at.
-function addWorktree(clone: string, base: string, tree: string, sandbox: string): string {
+// Gives the commit it starts at and, under a sandbox, that origin.
+function addWorktree(clone: string, base: string, tree: string, sandbox: string): { head: string; origin: string | null } {
   const git = hookFreeGit(clone);
   let origin = '';
   if (sandbox !== 'none') {
@@ -113,7 +181,7 @@ function addWorktree(clone: string, base: string, tree: string, sandbox: string)
   const head = git('rev-parse', '--verify', `refs/remotes/origin/${base}^{commit}`).trim();
   if (sandbox === 'none') {
     git('worktree', 'add', '--detach', tree, head);
-    return head;
+    return { head, origin: null };
   }
   const top = git('rev-parse', '--show-toplevel').trim();
   git('init', '--quiet', tree);
@@ -126,15 +194,17 @@ function addWorktree(clone: string, base: string, tree: string, sandbox: string)
     rmSync(tree, { recursive: true, force: true });
     throw e;
   }
-  return head;
+  return { head, origin };
 }
 
 // The roles whose agent step ends by its worker's verdict: pass approved, fail findings, void fail.
 const REVIEWS = new Set(['review', 'recheck', 'securityReview']);
 
-// Why this runner cannot run step yet, or null.
-function unsupported(step: FlowStep): string | null {
-  if (step.kind === 'parallel' || step.kind === 'fanOut' || step.kind === 'merge') return `a ${step.kind} step`;
+// Why this runner cannot run step yet, or null; inBranch: the step is inside a parallel branch, whose pull request steps and gates would
+// read or push a worktree other than the run's.
+function unsupported(step: FlowStep, inBranch: boolean): string | null {
+  if (step.kind === 'merge') return 'a merge step';
+  if (inBranch && (step.kind === 'gate' || readsPr(step))) return `a ${step.kind === 'gate' ? `${step.gateKind} gate` : `script ${step.kind === 'script' ? step.scriptId : ''}`} inside a parallel branch`;
   if (step.kind === 'script') {
     const { context, requiredWriteAccess } = resolveStaticScript(step.scriptId);
     // A workspace script runs what the repository's config names (git-bisect its gate.before steps): only a sandboxed worker runs one.
@@ -151,14 +221,19 @@ function planOf(template: string, project: string, repo: string, risk: Risk, ent
   const loaded = loadFlowById(template, { project: null, owner: true });
   const plan = compileFlow(loaded.template, resolveConfig({ project, repo }).flow, risk);
   if (entry !== undefined && !plan.steps.some((s) => s.id === entry && s.kind !== 'terminal')) throw new FlowValidationError(`template ${template} has no step ${entry} to start at in a ${risk} run`);
-  for (const step of plan.steps) {
-    const why = unsupported(step);
-    if (why) throw new FlowValidationError(`template ${template}: step ${step.id} is ${why}, which the watcher's flow runs do not run`);
-    if (step.kind !== 'script' && step.kind !== 'agent') continue;
-    const gives: TransitionOutcome[] = step.kind === 'script' ? [...new Set([...Object.values(resolveStaticScript(step.scriptId).exits), 'fail' as const])] : REVIEWS.has(step.role ?? '') ? ['approved', 'findings', 'fail'] : ['ok', 'fail'];
-    const missing = gives.filter((o) => step.transitions[o] === undefined);
-    if (missing.length) throw new FlowValidationError(`template ${template}: step ${step.id} has no transition for ${missing.join(', ')}, which ${step.kind === 'script' ? `script ${step.scriptId}` : 'its worker'} gives`);
-  }
+  const check = (steps: readonly FlowStep[], inBranch: boolean) => {
+    for (const step of steps) {
+      const why = unsupported(step, inBranch);
+      if (why) throw new FlowValidationError(`template ${template}: step ${step.id} is ${why}, which the watcher's flow runs do not run`);
+      if (step.kind === 'parallel') step.branches.forEach((b) => check(b.steps, true));
+      if (step.kind === 'terminal') continue;
+      // A parallel or fanOut step goes on by ok where every branch, or one target, ends well, else by fail.
+      const gives: TransitionOutcome[] = step.kind === 'script' ? [...new Set([...Object.values(resolveStaticScript(step.scriptId).exits), 'fail' as const])] : step.kind === 'agent' && REVIEWS.has(step.role ?? '') ? ['approved', 'findings', 'fail'] : step.kind === 'gate' ? [] : ['ok', 'fail'];
+      const missing = gives.filter((o) => step.transitions[o] === undefined);
+      if (missing.length) throw new FlowValidationError(`template ${template}: step ${step.id} has no transition for ${missing.join(', ')}, which ${step.kind === 'script' ? `script ${step.scriptId}` : step.kind === 'agent' ? 'its worker' : `a ${step.kind} step`} gives`);
+    }
+  };
+  check(plan.steps, false);
   return { plan, planHash: loaded.planHash };
 }
 
@@ -167,7 +242,7 @@ function planOf(template: string, project: string, repo: string, risk: Risk, ent
 export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
   const runId = `flow-${Date.now()}-${randomBytes(4).toString('hex')}`;
   const tree = flowWorktree(runId);
-  const head = addWorktree(start.clone, start.base, tree, start.sandbox);
+  const { head, origin } = addWorktree(start.clone, start.base, tree, start.sandbox);
   let planHash: string, baseTree: string | null;
   try {
     let plan: FlowPlan;
@@ -183,7 +258,7 @@ export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
     try {
       writeFileSync(join(tmp, 'issue.md'), start.body);
       recordArtifact(runId, { sourcePath: join(tmp, 'issue.md'), name: 'issue.md', kind: ISSUE_BODY });
-      writeFileSync(join(tmp, START), JSON.stringify({ sandbox: start.sandbox, baseBranch: start.base, base: head, baseTree, labels: start.labels }));
+      writeFileSync(join(tmp, START), JSON.stringify({ sandbox: start.sandbox, baseBranch: start.base, base: head, baseTree, labels: start.labels, origin }));
       recordArtifact(runId, { sourcePath: join(tmp, START), name: START, kind: 'run-start' });
     } finally { rmSync(tmp, { recursive: true, force: true }); }
   } catch (e) {
@@ -193,13 +268,14 @@ export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
 }
 
 // The steps of state that ended, as advanceFlow replays them: a step that ended without a transition threw.
-const completedOf = (state: RunState): CompletedStep[] => state.steps.filter((s) => s.status !== 'running').map((s) => (s.transition !== undefined ? { step: s.step, branchPath: [], outcome: s.transition } : { step: s.step, branchPath: [], error: s.reason ?? `step ${s.step} failed` }));
+const completedOf = (state: RunState): CompletedStep[] => state.steps.filter((s) => s.status !== 'running').map((s) => ({ step: s.step, ...placeOf(s), ...(s.transition !== undefined ? { outcome: s.transition, ...(s.selectedIndex === undefined ? {} : { selectedIndex: s.selectedIndex }) } : { error: s.reason ?? `step ${s.step} failed` }) }));
 
-// Records step's start, unless a start of it is still open (a poll that stopped while it ran).
-function started(runId: string, step: LeafFlowStep) {
+// Records the start of step at place, unless a start of it there is still open (a poll that stopped while it ran); gives whether it did.
+function started(runId: string, step: FlowStep, place: Place): boolean {
   const state = reduceRun(runId, readJournal(runId).events);
-  if (state.steps.findLast((s) => s.step === step.id)?.status === 'running') return;
-  appendEvent(runId, { event: 'step.started', step: step.id, kind: step.kind });
+  if (state.steps.findLast((s) => s.step === step.id && atPlace(s, place))?.status === 'running') return false;
+  appendEvent(runId, { event: 'step.started', step: step.id, kind: step.kind, ...placeFields(place) });
+  return true;
 }
 
 // The args a script's context takes from the run, and the folder to remove after it.
@@ -225,12 +301,11 @@ function contextArgs(runId: string, state: RunState, context: string | null): { 
   return { args: [], tmp: null };
 }
 
-// Runs a read-only script step in the run's worktree, without holding the poll's event loop: its exit status's transition, else fail
+// Runs a read-only script step in tree, the worktree of its place, without holding the poll's event loop: its exit status's transition, else fail
 // with the last line it wrote, or why it did not end; one that changed the worktree fails, naming the change, and so does one whose
 // worktree cannot be read before it runs (a worker left a git config hookFreeGit refuses, say), which then does not run.
-async function runScript(runId: string, state: RunState, step: Extract<LeafFlowStep, { kind: 'script' }>): Promise<{ outcome: TransitionOutcome; output?: unknown }> {
+async function runScript(runId: string, state: RunState, step: Extract<LeafFlowStep, { kind: 'script' }>, tree: string): Promise<{ outcome: TransitionOutcome; output?: unknown }> {
   const desc = resolveStaticScript(step.scriptId);
-  const tree = flowWorktree(runId);
   let before: WorktreeSnapshot;
   try { before = snapshotWorktree(tree); } catch (e) { return { outcome: 'fail', output: `the worktree was not read, so the script did not run: ${message(e)}` }; }
   // A script that compares with the base reads its tree from the worktree's objects: they must give the tree the clone gave.
@@ -478,13 +553,22 @@ function removeWorktree(tree: string) {
   } catch { rmSync(tree, { recursive: true, force: true }); }
 }
 
-// Ends the run with outcome, settles its issue (ended), folds it into the indexes, then removes its worktree: one a worker made
-// unremovable throws there, after the run's end is settled.
+// Ends the run with outcome, settles its issue (ended), folds it into the indexes, stops each worker of the run still running, as in
+// its other branches and targets, then removes its worktrees: one a worker made unremovable throws, after the others are removed.
 function endRun(runId: string, outcome: string, reason: string | undefined, hooks: FlowHooks) {
   appendEvent(runId, { event: 'run.ended', outcome, ...(reason === undefined ? {} : { reason }) });
   hooks.ended?.(reduceRun(runId, readJournal(runId).events));
   foldRunToIndexes(runId);
-  removeWorktree(flowWorktree(runId));
+  for (const job of readJobs().jobs.filter((j) => j.flow?.run === runId && !j.handled)) {
+    try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo} flow run ${runId}: worker ${job.job} not stopped: ${message(e)}`, 'warn'); }
+  }
+  // The side worktrees first: under no sandbox they are linked worktrees beside the run's.
+  const sides = sideRoot(runId), failed: string[] = [];
+  const remove = (tree: string) => { try { removeWorktree(tree); } catch (e) { failed.push(`${tree}: ${message(e)}`); } };
+  for (const side of existsSync(sides) ? readdirSync(sides) : []) remove(join(sides, side));
+  if (!failed.length) rmSync(sides, { recursive: true, force: true });
+  remove(flowWorktree(runId));
+  if (failed.length) throw new Error(`flow run ${runId}: worktrees not removed: ${failed.join('; ')}`);
 }
 
 // The plan of a run that started. One that a template changed since its start (another planHash), that does not compile, or that the
@@ -511,18 +595,27 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
       completed: completedOf(state),
       ...(state.entry === null ? {} : { entry: state.entry }),
       onComplete: (done) => {
-        if ('error' in done) appendEvent(runId, { event: 'step.ended', step: done.step, outcome: 'failed', reason: done.error });
-        else appendEvent(runId, { event: 'step.ended', step: done.step, outcome: done.outcome === 'fail' ? 'failed' : 'ok', transition: done.outcome, ...(done.outcome === 'fail' && typeof done.output === 'string' && done.output ? { reason: done.output } : {}) });
+        const at = placeOf(done);
+        if ('error' in done) appendEvent(runId, { event: 'step.ended', step: done.step, outcome: 'failed', reason: done.error, ...placeFields(at) });
+        else appendEvent(runId, { event: 'step.ended', step: done.step, outcome: done.outcome === 'fail' ? 'failed' : 'ok', transition: done.outcome, ...(done.outcome === 'fail' && typeof done.output === 'string' && done.output ? { reason: done.output } : {}), ...placeFields(at) });
+      },
+      // Each target in a side worktree of its own, made at the run worktree's head as the target starts and kept until the run ends.
+      createWorkspace: (step, _target, index, _branch, occurrence) => targetTree(runId, step.id, occurrence, index),
+      // A target waits for its worker, which the next poll starts in its worktree (queueFlowSteps). Its worktree is made once, as its
+      // start is recorded, never while its worker may run; one that cannot be made fails the target.
+      runFanOutTarget: (ctx) => {
+        if (started(runId, ctx.step, { branchPath: [...ctx.branchPath], target: ctx.index })) placeSide(reduceRun(runId, readJournal(runId).events), ctx.workspace);
+        return STEP_PENDING;
       },
       runStep: (ctx) => {
         let now = reduceRun(runId, readJournal(runId).events);
-        const step = ctx.step;
+        const step = ctx.step, place: Place = { branchPath: [...ctx.branchPath] };
         const onPr = readsPr(step);
         if (step.kind === 'gate' && !onPr) {
-          if (!now.gates[`${step.id}.${ctx.occurrence}`]) started(runId, step);
+          if (!now.gates[`${step.id}.${ctx.occurrence}`]) started(runId, step, place);
           return runGate(runId, now, step, ctx.occurrence, hooks);
         }
-        started(runId, step);
+        started(runId, step, place);
         // An agent step waits for its worker, which the next poll starts (queueFlowSteps) and whose end records the step's (flowStepEnded).
         if (step.kind === 'agent') return STEP_PENDING;
         if (onPr) {
@@ -539,13 +632,16 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
             return STEP_PENDING;
           }
         }
-        return runScript(runId, now, step as Extract<LeafFlowStep, { kind: 'script' }>);
+        const tree = branchTree(runId, plan, place.branchPath);
+        if (tree !== flowWorktree(runId)) placeSide(now, tree);
+        return runScript(runId, now, step as Extract<LeafFlowStep, { kind: 'script' }>, tree);
       },
     });
     if (out.status === 'done') endRun(runId, out.terminalOutcome, undefined, hooks);
   } catch (e) {
     const now = reduceRun(runId, readJournal(runId).events);
-    const threw = now.steps.find((s) => s.status === 'failed' && s.transition === undefined);
+    // A step that threw in a parallel branch or as a fanOut target fails its branch or target alone (core/flow-exec.mts).
+    const threw = now.steps.find((s) => s.status === 'failed' && s.transition === undefined && s.branchPath === undefined && s.target === undefined);
     if (now.status === 'ended' || (!(e instanceof FlowValidationError) && !threw)) throw e;
     endRun(runId, 'failed', (e instanceof FlowValidationError ? e.message : `step ${threw!.step} failed: ${threw!.reason ?? message(e)}`).split('\n')[0] ?? '', hooks);
   }
@@ -567,32 +663,37 @@ export async function advanceFlowRuns(hooks: FlowHooks, say: (line: string) => v
 }
 
 
-// An agent step that runs in an open flow run, with its occurrence: the nth start of the step in the run.
-type AgentStep = { state: RunState; step: AgentFlowStep; occurrence: number };
+// A step a worker runs in an open flow run: an agent step, or a fanOut step's target, at its place, with its occurrence there (the nth
+// start of the step at that place) and the worktree it runs in.
+type AgentStep = { state: RunState; step: AgentFlowStep | FanOutFlowStep; place: Place; occurrence: number; tree: string };
 
-// The agent steps that run in state, an open flow run. A run whose plan fails (runPlan) has none: its advance ends it. Any other error
+// The steps workers run in state, an open flow run. A run whose plan fails (runPlan) has none: its advance ends it. Any other error
 // throws.
 function agentStepsOf(state: RunState): AgentStep[] {
-  const running = [...new Set(state.steps.map((s) => s.step))].flatMap((id) => {
-    const last = state.steps.findLast((s) => s.step === id)!;
-    return last.kind === 'agent' && last.status === 'running' ? [last] : [];
-  });
+  const running = state.steps.filter((s, i) => (s.kind === 'agent' || (s.kind === 'fanOut' && s.target !== undefined)) && s.status === 'running' && !state.steps.slice(i + 1).some((t) => t.step === s.step && atPlace(t, s)));
   if (!running.length) return [];
   let plan: FlowPlan;
   try { plan = runPlan(state); } catch (e) {
     if (e instanceof FlowValidationError) return [];
     throw e;
   }
-  return running.flatMap((r) => {
-    const step = plan.steps.find((s) => s.id === r.step);
-    return step?.kind === 'agent' ? [{ state, step, occurrence: state.steps.filter((s) => s.step === r.step).length }] : [];
+  return running.flatMap((r): AgentStep[] => {
+    const step = planStep(plan.steps, r.step), place = placeOf(r);
+    const occurrence = state.steps.filter((s) => s.step === r.step && atPlace(s, place)).length;
+    if (step?.kind === 'agent') return [{ state, step, place, occurrence, tree: branchTree(state.runId, plan, place.branchPath) }];
+    return step?.kind === 'fanOut' && place.target !== undefined && place.target < step.targets.length ? [{ state, step, place, occurrence, tree: targetTree(state.runId, step.id, occurrence, place.target) }] : [];
   });
 }
+const samePlace = (job: Job, p: AgentStep) => job.flow?.run === p.state.runId && job.flow.step === p.step.id && job.flow.occurrence === p.occurrence && atPlace(job.flow, p.place);
 
-// The candidates an agent step runs on: its own agent, model and effort, else those of its modelRole, else of the build role, at the
-// run's risk class, from the config of the repository's clone, which no worker of the run writes. A reviewer that runs a command is no
-// worker's candidate.
-function candidatesOf(step: AgentFlowStep, clone: string, risk: Risk): Candidate[] {
+// The candidates a step runs on: a fanOut target's agent, model and effort; an agent step's own, else those of its modelRole, else of
+// the build role, at the run's risk class, from the config of the repository's clone, which no worker of the run writes. A reviewer
+// that runs a command is no worker's candidate.
+function candidatesOf({ step, place }: AgentStep, clone: string, risk: Risk): Candidate[] {
+  if (step.kind === 'fanOut') {
+    const t = step.targets[place.target ?? -1]!;
+    return [{ agent: t.agent, model: t.model, ...(t.effort === undefined ? {} : { effort: t.effort }) }];
+  }
   if (step.agent !== undefined && step.model !== undefined) return [{ agent: step.agent, model: step.model, ...(step.effort === undefined ? {} : { effort: step.effort }) }];
   const { models } = resolveConfig({ project: clone });
   const role = step.modelRole ?? 'build';
@@ -604,12 +705,13 @@ function candidatesOf(step: AgentFlowStep, clone: string, risk: Risk): Candidate
 // The brief of an agent step's worker: the step's skill and prompt, its write access, and the result file its end reads. The skill
 // resolves from the repository's clone, as a worker of the run can write the worktree's; a skill of the repository's own comes with its
 // text, which a worker in a sandbox could not read in the clone.
-function briefOf({ state, step }: AgentStep, clone: string): string {
+function briefOf({ state, step, place }: AgentStep, clone: string): string {
   const skill = resolveStepSkill(step.skill, { projectRoot: clone });
+  const where = step.kind === 'fanOut' ? `as target ${place.target} of ${step.targets.length}, each in a worktree of its own at the run's head` : place.branchPath.length ? `in parallel branch ${place.branchPath.at(-1)}, beside the step's other branches` : "in the run's worktree";
   return [
     `# CedarLoom flow run ${state.runId}: step ${step.id}`,
     '',
-    `The watcher started you for step \`${step.id}\`${step.role ? `, role ${step.role},` : ''} of flow run ${state.runId} on ${state.repo}#${state.issue}, a ${state.risk} task, in the run's worktree. Nobody is watching or answers: work alone and ask nothing.`,
+    `The watcher started you for step \`${step.id}\`${step.role ? `, role ${step.role},` : ''} of flow run ${state.runId} on ${state.repo}#${state.issue}, a ${state.risk} task, ${where}. Nobody is watching or answers: work alone and ask nothing.`,
     '',
     formatStepSkillBrief(skill),
     ...(skill.layer === 'project' ? ['', `The skill file's text, as the repository's default branch holds it, which you follow instead of the worktree's copy:`, '', skill.content.trimEnd()] : []),
@@ -628,7 +730,7 @@ function briefOf({ state, step }: AgentStep, clone: string): string {
 // The worktree before the worker of an agent step's occurrence first started: a read-only step's snapshot, the git folder of a run's own
 // repository (gitFolderState) and, for a review, the bytes its verdicts file held, after which its worker's verdicts start.
 type StartState = { worktree: WorktreeSnapshot | null; git: string | null; verdicts: number };
-const startName = (step: string, occurrence: number) => `start-${step}-${occurrence}.json`;
+const startName = (step: string, place: Place, occurrence: number) => `start-${placeName(step, place)}-${occurrence}.json`;
 
 // The bytes of the worktree's verdicts file, 0 where there is none; a link or anything but a regular file in its place throws.
 function verdictBytes(tree: string): number {
@@ -640,10 +742,12 @@ function verdictBytes(tree: string): number {
   return file?.size ?? 0;
 }
 
-// Records the StartState of p's occurrence once, before its worker's first start: a start tried again keeps the first.
-function recordStart({ state, step, occurrence }: AgentStep, tree: string) {
-  const name = startName(step.id, occurrence);
+// Records the StartState of p's occurrence once, before its worker's first start: a start tried again keeps the first. A read-only
+// branch's side worktree is first put at the run worktree's head; a target's was put there at its fanOut (createWorkspace).
+function recordStart({ state, step, place, occurrence, tree }: AgentStep) {
+  const name = startName(step.id, place, occurrence);
   if (reduceRun(state.runId, readJournal(state.runId).events).artifacts.some((a) => a.name === name)) return;
+  if (place.target === undefined && tree !== flowWorktree(state.runId)) placeSide(state, tree);
   const start: StartState = { worktree: step.writeAccess === 'read-only' ? snapshotWorktree(tree) : null, git: gitFolderState(tree, runSandbox(state)), verdicts: REVIEWS.has(step.role ?? '') ? verdictBytes(tree) : 0 };
   const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-flow-'));
   try {
@@ -655,8 +759,8 @@ function recordStart({ state, step, occurrence }: AgentStep, tree: string) {
 // How long a step waits for an ended worker of its run to be cleaned up: the plain provider's cleanup refuses about 70 seconds after a
 // worker's result, while its processes end.
 const LINGER_MS = 10 * 60_000;
-// Ends an agent step that runs with the transition fail and why.
-const failStep = (runId: string, step: string, reason: string) => appendEvent(runId, { event: 'step.ended', step, outcome: 'failed', transition: 'fail', reason });
+// Ends a step a worker runs with the transition fail and why.
+const failStep = ({ state, step, place }: AgentStep, reason: string) => appendEvent(state.runId, { event: 'step.ended', step: step.id, outcome: 'failed', transition: 'fail', reason, ...placeFields(place) });
 
 // Each flow job whose end is recorded goes through its provider's cleanup, which keeps the run's worktree, and leaves jobs.json: a
 // provider starts no worker in a worktree that another job's folder names. One the provider keeps stays, for the next poll.
@@ -674,9 +778,10 @@ function retireFlowJobs(poll: Poll) {
   }
 }
 
-// Queues the start of a worker for each agent step that runs in an open flow run without one, in the flow work class: on the step's
-// candidates (candidatesOf) under the run's risk class, in the run's worktree (startWorker's --worktree), with the clone of the run's
-// repository that repos names, once the jobs of ended steps are cleaned up (retireFlowJobs). Its StartState is recorded first. A step
+// Queues the start of a worker for each step that runs in an open flow run without one (agentStepsOf), in the flow work class: on the
+// step's candidates (candidatesOf) under the run's risk class, in the worktree of its place (startWorker's --worktree), with the clone of
+// the run's repository that repos names, once the jobs of ended steps in that worktree are cleaned up (retireFlowJobs); steps in other
+// worktrees start beside each other, each under the worker cap. Its StartState is recorded first. A step
 // whose worker ended without its end recorded fails, or its run stops where `cedarloom cancel` ended the worker; so does a step whose
 // worker cannot start: its brief or candidates cannot be made, or its start fails other than by an agent's refusal (exit 3, which tries
 // the next candidate) or a take.
@@ -685,41 +790,41 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
   for (const state of openFlowRuns()) {
     try {
       for (const p of agentStepsOf(state)) {
-        const linked = poll.jobs.find((j) => j.flow?.run === state.runId && j.flow.step === p.step.id && j.flow.occurrence === p.occurrence);
+        const linked = poll.jobs.find((j) => samePlace(j, p));
         if (!linked) pending.push(p);
         else if (linked.handled && linked.cancelled) stopFlowRun(state.runId, hooks);
-        else if (linked.handled) failStep(state.runId, p.step.id, `its worker ${linked.job} ended without its end recorded`);
+        else if (linked.handled) failStep(p, `its worker ${linked.job} ended without its end recorded`);
       }
     } catch (e) { note(poll, `${state.repo} flow run ${state.runId}`, `its steps were not read, tried again next poll: ${message(e)}`, 'warn'); }
   }
   retireFlowJobs(poll);
   for (const p of pending) {
-    const { state, step, occurrence } = p;
+    const { state, step, place, occurrence, tree } = p;
     const runId = state.runId, repo = state.repo ?? '';
-    const at = `${repo} flow run ${runId}`;
+    const at = `${repo} flow run ${runId}`, what = `step ${placeName(step.id, place)}`;
     // The provider would refuse the worktree while a job of the run names it, as one whose cleanup failed: the step waits, and fails
     // once the run's last step ended LINGER_MS ago, so a job folder its worker made unremovable cannot hold the run.
-    const held = poll.jobs.find((j) => j.flow?.run === runId);
+    const held = poll.jobs.find((j) => j.flow?.run === runId && j.worktree === tree);
     if (held) {
       const last = Math.max(...state.steps.map((s) => Date.parse(s.endedAt ?? '') || 0));
-      if (Date.now() - last < LINGER_MS) { note(poll, at, `step ${step.id} waits for its worker: worker ${held.job} of the run is not cleaned up yet`); continue; }
-      failStep(runId, step.id, `its worker did not start: worker ${held.job} of the run was not cleaned up in ${LINGER_MS / 60_000} minutes`);
+      if (Date.now() - last < LINGER_MS) { note(poll, at, `${what} waits for its worker: worker ${held.job} of the run is not cleaned up yet`); continue; }
+      failStep(p, `its worker did not start: worker ${held.job} of the run was not cleaned up in ${LINGER_MS / 60_000} minutes`);
       continue;
     }
     const watched = repos.find(([r]) => r.toLowerCase() === repo.toLowerCase());
     let clone: string | undefined;
-    try { clone = watched && cloneOf(watched[0], watched[1], false); } catch (e) { note(poll, at, `step ${step.id} waits for its worker: ${message(e)}`, 'warn'); continue; }
-    if (!clone) { note(poll, at, `step ${step.id} waits for its worker: ${repo} is not watched, or has no clone`); continue; }
+    try { clone = watched && cloneOf(watched[0], watched[1], false); } catch (e) { note(poll, at, `${what} waits for its worker: ${message(e)}`, 'warn'); continue; }
+    if (!clone) { note(poll, at, `${what} waits for its worker: ${repo} is not watched, or has no clone`); continue; }
     const from = clone;
-    queue(poll, { repo, work: 'flow', at, title: `flow run ${runId} step ${step.id}`, ...(state.issue === null ? {} : { number: state.issue }) }, (hold) => {
-      const tree = flowWorktree(runId), risk = state.risk ?? 'critical';
+    queue(poll, { repo, work: 'flow', at, title: `flow run ${runId} ${what}`, ...(state.issue === null ? {} : { number: state.issue }) }, (hold) => {
+      const risk = state.risk ?? 'critical';
       const fail = (why: string) => {
-        failStep(runId, step.id, `its worker did not start: ${why}`);
-        hold(`step ${step.id} failed: its worker did not start: ${why}`, null);
+        failStep(p, `its worker did not start: ${why}`);
+        hold(`${what} failed: its worker did not start: ${why}`, null);
       };
       let candidates: Candidate[], text: string;
       try {
-        candidates = candidatesOf(step, from, risk);
+        candidates = candidatesOf(p, from, risk);
         text = briefOf(p, from);
       } catch (e) { return fail(message(e)); }
       const room = admitted(poll, { build: { candidates }, risk, disallowColab: true, ...(risk === 'critical' ? { critical: true } : {}) });
@@ -727,10 +832,10 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
       const limit = scopeHeld(poll, repo, false);
       if (limit) return hold(`held: ${limit}`);
       try {
-        recordStart(p, tree);
-        const job = startWorker(from, text, { repo, branch: state.branch ?? runId, ...(state.issue === null ? {} : { issue: state.issue }), worktree: tree, flow: { run: runId, step: step.id, occurrence } }, undefined, room, poll);
+        recordStart(p);
+        const job = startWorker(from, text, { repo, branch: state.branch ?? runId, ...(state.issue === null ? {} : { issue: state.issue }), worktree: tree, flow: { run: runId, step: step.id, occurrence, ...placeFields(place) } }, undefined, room, poll);
         poll.running.add(live(job));
-        note(poll, at, `step ${step.id} started worker ${job.job}`);
+        note(poll, at, `${what} started worker ${job.job}`);
       } catch (e) {
         if (message(e) === 'skip: taken') return hold('skip: taken');
         if ((e as { status?: unknown }).status === 3) return hold(`not started, tried again on the next candidate: ${message(e)}`, null);
@@ -745,10 +850,9 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
 // set: the run ends. Else fail where a read-only step changed the worktree, where the worker did not end done with a clean result, or
 // where a review's worker recorded no verdict on the worktree's head after the step started; else a review's last such verdict's
 // (REVIEWS), and ok for any other role. What the worker left that cannot be read fails the step, so a worker cannot hold its run open.
-function transitionOf(state: RunState, { step, occurrence }: AgentStep, s: Pick<Status, 'status' | 'result' | 'reason'>): { transition: TransitionOutcome; reason?: string; broken?: true } {
-  const tree = flowWorktree(state.runId);
+function transitionOf(state: RunState, { step, place, occurrence, tree }: AgentStep, s: Pick<Status, 'status' | 'result' | 'reason'>): { transition: TransitionOutcome; reason?: string; broken?: true } {
   const fail = (reason: string) => ({ transition: 'fail' as const, reason });
-  const art = state.artifacts.find((a) => a.name === startName(step.id, occurrence));
+  const art = state.artifacts.find((a) => a.name === startName(step.id, place, occurrence));
   let start: StartState;
   try {
     if (!art) throw new Error('none was recorded');
@@ -771,7 +875,7 @@ function transitionOf(state: RunState, { step, occurrence }: AgentStep, s: Pick<
   try {
     head = hookFreeGit(tree)('rev-parse', '--verify', 'HEAD').trim();
     if (verdictBytes(tree) > 0) {
-      const { event } = recordArtifact(state.runId, { sourcePath: join(tree, VERDICTS), name: `verdicts-${step.id}-${occurrence}.jsonl`, kind: 'verdicts', step: step.id });
+      const { event } = recordArtifact(state.runId, { sourcePath: join(tree, VERDICTS), name: `verdicts-${placeName(step.id, place)}-${occurrence}.jsonl`, kind: 'verdicts', step: step.id });
       const bytes = readArtifact(state.runId, event.id);
       if (bytes.length < start.verdicts) throw new Error(`${VERDICTS} lost lines it held when the step started`);
       lines = bytes.subarray(start.verdicts).toString('utf8').split('\n');
@@ -787,32 +891,33 @@ function transitionOf(state: RunState, { step, occurrence }: AgentStep, s: Pick<
 // ends the run failed. A cancelled job (`cedarloom cancel`) ends its run stopped. Gives the line to log; an end it cannot record throws,
 // and the next poll records it.
 export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: Pick<Status, 'status' | 'result' | 'reason'>, hooks: FlowHooks): string {
-  const { run: runId, step: id, occurrence } = job.flow;
+  const { run: runId, occurrence } = job.flow, at = placeOf(job.flow), id = placeName(job.flow.step, at);
   const state = reduceRun(runId, readJournal(runId).events);
   if (state.status === 'ended') return `its flow run ${runId} ended ${state.outcome ?? ''}`.trimEnd();
   if (job.cancelled) {
     stopFlowRun(runId, hooks);
     return `its flow run ${runId} stopped`;
   }
-  const starts = state.steps.filter((x) => x.step === id);
+  const starts = state.steps.filter((x) => x.step === job.flow.step && atPlace(x, at));
   if (starts.length !== occurrence || starts.at(-1)?.status !== 'running') return `step ${id} of flow run ${runId} ended already`;
-  const step = agentStepsOf(state).find((p) => p.step.id === id);
+  const step = agentStepsOf(state).find((p) => samePlace(job, p));
   if (!step) return `step ${id} of flow run ${runId} is left to the run's advance, which ends the run`;
+  const ended = (fields: { outcome: 'ok' | 'failed'; transition?: TransitionOutcome; reason?: string }) => appendEvent(runId, { event: 'step.ended', step: job.flow.step, ...fields, ...placeFields(at) });
   const { transition, reason, broken } = transitionOf(state, step, s);
   // A workspace step's changes are judged before its end is recorded, so a watcher stopped between the two judges them again; a run whose
   // changes cannot be read, or whose second pick fails, ends failed, as it would go on under gates its changes may not allow. Its commits
   // stay in the worktree whatever its transition, so every end is judged.
   let escalated: string | null = null;
-  if (!broken && step.step.writeAccess === 'workspace') {
+  if (!broken && step.step.writeAccess === 'workspace' && step.tree === flowWorktree(runId)) {
     try { escalated = escalate(runId); } catch (e) {
       const why = `the run's changes were not judged: ${message(e).split('\n')[0] ?? ''}`;
       // Without a transition, a replay throws, so the run's advance ends it failed should the end below not be recorded.
-      appendEvent(runId, { event: 'step.ended', step: id, outcome: 'failed', reason: why });
+      ended({ outcome: 'failed', reason: why });
       endRun(runId, 'failed', `step ${id}: ${why}`, hooks);
       return `step ${id} of flow run ${runId} ended fail and the run failed: ${why}`;
     }
   }
-  appendEvent(runId, { event: 'step.ended', step: id, outcome: transition === 'fail' ? 'failed' : 'ok', transition, ...(reason ? { reason } : {}) });
+  ended({ outcome: transition === 'fail' ? 'failed' : 'ok', transition, ...(reason ? { reason } : {}) });
   if (broken) {
     endRun(runId, 'failed', `step ${id}: ${reason}`, hooks);
     return `step ${id} of flow run ${runId} ended fail and the run failed: ${reason}`;
