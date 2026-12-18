@@ -673,9 +673,17 @@ async function latestReleaseVersion(): Promise<string | null> {
 // anywhere. Its workers keep running: each runs outside the watcher, and the new watcher picks them up from jobs.json. Where the
 // plugin agent replaces the folder in place, the watcher ends before the install.
 async function update() {
+  // The version a command that installed this one hands on: this run then moves only the plugins, to that version.
+  const handedOn = process.env[HANDED_ON];
+  delete process.env[HANDED_ON];
+  if (handedOn !== undefined && !/^\d+\.\d+\.\d+$/.test(handedOn)) throw new Error(`${HANDED_ON} is no version: ${printable(handedOn)}`);
+  // Another update can replace the installed command before this one starts: its steps then belong to another release.
+  if (handedOn !== undefined && handedOn !== VERSION) throw new Error(`handed ${handedOn} on, but the cedarloom command is ${VERSION}: run cedarloom update`);
+  // Written when the new command's plugin steps fail, removed once a run's plugin steps pass: until then no update skips them.
+  const unfinished = join(stateFolder(), 'update-unfinished');
   const npm = onPath('npm');
   if (!npm) throw new Error(`npm not found on PATH: cannot read ${PACKAGE} version`);
-  const version = npmPublishedVersion(npm);
+  const version = handedOn ?? npmPublishedVersion(npm);
   if (version === null) {
     console.log(`${PACKAGE} waits for npm: nothing installed; run cedarloom update again once npm has it`);
     return;
@@ -687,7 +695,7 @@ async function update() {
   const latest = await latestReleaseVersion();
   const newerWaiting = latest !== null && below(versionOf(version)!, versionOf(latest)!);
   const allAtNpm = VERSION === version && hosts.every((h) => installOf(h)?.version === version);
-  if (newerWaiting && allAtNpm) {
+  if (newerWaiting && allAtNpm && handedOn === undefined && !existsSync(unfinished)) {
     // The command stays at npm's version: the app follows the command's version.
     updateApp(npm, npmGlobalFolder(npm), VERSION);
     console.log(`v${latest} waits for npm (${PACKAGE} on npm is ${version}); the plugins and the command stay at ${version}`);
@@ -700,7 +708,8 @@ async function update() {
     if (!bin) throw new Error(`${PLUGIN_AGENTS[host].program} not found on PATH: cannot update ${PLUGIN_AGENTS[host].name}`);
     bins.set(host, bin);
   }
-  const watched = installOf(active) !== undefined;
+  // A handed-on run leaves the watcher to the command that started it.
+  const watched = handedOn === undefined && installOf(active) !== undefined;
   const running = watched && watcher('status')['running'] === true;
   const kept = watched ? inProgress(watcher<Job[]>('list')) : [];
   // Without usage or session provider: the installed plugin, still the version before the update, need not list the fields this
@@ -726,18 +735,21 @@ async function update() {
       const claudeOpts = { cwd: claudeCwd, env: claudeEnv, stdio: 'inherit' as const, ...NPM_LIMITS };
       try {
         // The ref of a marketplace the user settings declare: moved, then added at, when moves allows it.
-        const declaredAt = (market: string, repo: string, ref: string, moves?: RegExp): true | undefined => {
+        // The source the user settings declare market at, once moved to ref where moves allows it.
+        const declaredAt = (market: string, repo: string, ref: string, moves?: RegExp): string | undefined => {
           // Settings that cannot be written, such as a link into a read-only folder, keep the ref: the marketplace then updates there.
-          try { return claudeUserMarketplaceRef(market, repo, ref, moves) ? true : undefined; } catch (e) {
+          try { return claudeUserMarketplaceRef(market, repo, ref, moves); } catch (e) {
             console.error(`warning: ${market} not moved to ${ref}, the Claude Code user settings were not written: ${(e as Error).message}`);
             return undefined;
           }
         };
-        const refreshMarket = (market: string, sourceRef: string, optionalWhenUnregisteredExtra?: true, userDeclared?: true) => {
-          // A marketplace the user's settings declare at sourceRef's ref takes `marketplace add` at it like an undeclared one.
-          const extraFile = userDeclared ? undefined : claudeExtraMarketplaceFile(market);
+        const refreshMarket = (market: string, repo: string, ref: string, optionalWhenUnregisteredExtra?: true, moves?: RegExp) => {
+          // A marketplace the user's settings declare at ref takes `marketplace add` at it like an undeclared one, from the source
+          // as declared.
+          const declared = declaredAt(market, repo, ref, moves);
+          const extraFile = declared === undefined ? claudeExtraMarketplaceFile(market) : undefined;
           const useUpdate = extraFile !== undefined && claudeHasKnownMarketplace(market);
-          const args = useUpdate ? ['plugin', 'marketplace', 'update', market] : ['plugin', 'marketplace', 'add', sourceRef];
+          const args = useUpdate ? ['plugin', 'marketplace', 'update', market] : ['plugin', 'marketplace', 'add', `${declared ?? repo}#${ref}`];
           const out = run(bin, args, claudeOpts);
           if (out.status !== 0) {
             const note = extraFile ? ` (declared under extraKnownMarketplaces in ${extraFile})` : '';
@@ -751,13 +763,13 @@ async function update() {
         };
         // A cedarloom marketplace at a release tag, as an earlier update added it, moves to this release; one that follows a branch
         // such as the README's #stable stays on it.
-        const extraFile = refreshMarket(MARKETPLACE, `${REPO_SOURCE}#${tag}`, undefined, declaredAt(MARKETPLACE, REPO_SOURCE, tag, /^v\d+\.\d+\.\d+$/));
+        const extraFile = refreshMarket(MARKETPLACE, REPO_SOURCE, tag, undefined, /^v\d+\.\d+\.\d+$/);
         const marketLoc = claudeMarketplaceLocation(MARKETPLACE);
         const targetPin = readSkillsPin(marketLoc ? join(marketLoc, 'plugins', PLUGIN) : installOf('claude')?.folder);
         // The skills marketplace moves to the release the plugin requires: one that follows another ref, such as the README's
         // #stable, serves skills releases outside the plugin's range, and Claude Code then refuses to load the plugin.
         const skillsRef = `v${targetPin.version}`;
-        const skillsExtraFile = refreshMarket(targetPin.marketplace, `${targetPin.repo}#${skillsRef}`, true, declaredAt(targetPin.marketplace, targetPin.repo, skillsRef));
+        const skillsExtraFile = refreshMarket(targetPin.marketplace, targetPin.repo, skillsRef, true);
         // The per-skill plugins the skills marketplace served before its one bundle, which Claude Code keeps installed.
         const records = (readJson(installedList()) as { plugins?: Record<string, { scope?: string }[]> } | undefined)?.plugins ?? {};
         const retired = targetPin.skills
@@ -810,8 +822,22 @@ async function update() {
       if (out.status !== 0) throw new Error(`${PLUGIN_AGENTS[host].program} plugin install ${url} failed`);
     }
   }
+  rmSync(unfinished, { force: true });
+  if (handedOn !== undefined) return;
   const global = npmGlobalFolder(npm);
-  updateApp(npm, global, updateCommand(npm, version, global));
+  const command = updateCommand(npm, version, global);
+  // The new command moves the plugins once more with its own steps, which know what its plugin needs, such as the skills release to
+  // move a marketplace to; the steps above are those of the release before. A failure here is recorded, so the next update runs the
+  // new steps again even while a newer release waits for npm.
+  if (command !== VERSION) {
+    const next = run(process.execPath, [realpathSync(process.argv[1] ?? ''), 'update'], { stdio: 'inherit', env: { ...process.env, [HANDED_ON]: version } });
+    if (next.status !== 0) {
+      mkdirSync(stateFolder(), { recursive: true });
+      writeFileSync(unfinished, `${version}\n`);
+      warn(`the cedarloom command ${command} did not finish its plugin steps (exit status ${String(next.status)}): run cedarloom update`);
+    }
+  }
+  updateApp(npm, global, command);
   const copilotBin = onPath('copilot');
   if (copilotBin) {
     const activePin = readSkillsPin(installOf(active)?.folder);
@@ -852,6 +878,7 @@ function ended(message: string) {
   return false;
 }
 const NPM_LIMITS = { timeout: 300_000, killSignal: 'SIGKILL' } as const;
+const HANDED_ON = 'CEDARLOOM_UPDATE_HANDED_ON';
 // The CedarLoom app's npm package, which update keeps current where it is installed globally.
 const APP = '@cedarloom/app';
 

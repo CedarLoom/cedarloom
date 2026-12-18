@@ -245,7 +245,7 @@ msgstr "The extension {id} is not approved at its pinned commit, so none of its 
 
 #. js-lingui-explicit-id
 msgid "extension.kind"
-msgstr "The view {view} of extension {id} has the kind {kind}, which this app does not draw. It draws table, list, stat and chart."
+msgstr "The view {view} of extension {id} has the kind {kind}, which this app does not draw. It draws table, list, stat, chart and cards."
 
 #. js-lingui-explicit-id
 msgid "extension.ambiguous"
