@@ -207,8 +207,8 @@ const TEXTS = (repo: string, n: number, list: string) => `repos/${repo}/pulls/${
 const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 // A host as gh names it: in lower case, and a subdomain of github.com (www., ssh.) as github.com.
 const normal = (name: string) => { const lower = name.toLowerCase(); return lower.endsWith('.github.com') ? 'github.com' : lower; };
-// The host gh asks: GH_HOST, else github.com.
-const host = () => normal(process.env['GH_HOST'] || 'github.com');
+/** The host gh asks: GH_HOST, else github.com. */
+export const host = () => normal(process.env['GH_HOST'] || 'github.com');
 // Whether a URL's host is the one gh asks, www. aside.
 const ours = (name: string) => normal(name).replace(/^www\./, '') === host().replace(/^www\./, '');
 // A page's path below its repository.
