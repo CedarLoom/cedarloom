@@ -6,12 +6,12 @@
 // Usage: node core/flows.mts list [--json]
 //        node core/flows.mts catalog [--json]
 //        node core/flows.mts show <id> [--json]
-//        node core/flows.mts validate <file> [--scope user|project] [--json]
+//        node core/flows.mts validate <file|-> [--scope user|project] [--json]
 //        node core/flows.mts resolve <id> [--json]
-//        node core/flows.mts preview <file> [--scope user|project] [--json]
-//        node core/flows.mts save <file> --expect <planHash|none> [--scope user|project] [--json]
+//        node core/flows.mts preview <file|-> [--scope user|project] [--json]
+//        node core/flows.mts save <file|-> --expect <planHash|none> [--scope user|project] [--json]
 // catalog lists, reading no network, what a template's steps can name: each skill that resolves with its layer, the static scripts and
-// the model roles. validate, preview and save read the template from <file> and check it for the scope (project by default); preview and save compare it
+// the model roles. validate, preview and save read the template from <file> (or stdin for `-`) and check it for the scope (project by default); preview and save compare it
 // with the template of its id in that scope's folder, and save writes it there only while that template's planHash is --expect (none:
 // no template yet). Run in the repository: the project folder is the top of the current folder's git repository. Exit 0 ok, 1 an invalid
 // template, an unknown id, a stale --expect or a failed read or write, 2 bad input.
@@ -30,7 +30,7 @@ import { escaped, printableJson } from '../watcher/policy.mjs';
 
 const BUILTIN_FLOWS = fileURLToPath(new URL('../skills/workflow/assets/flows', import.meta.url));
 const SUFFIX = '.flow.json';
-const USAGE = 'usage: node core/flows.mts list|catalog|show <id>|validate <file>|resolve <id>|preview <file>|save <file> --expect <planHash|none> [--scope user|project] [--json]';
+const USAGE = 'usage: node core/flows.mts list|catalog|show <id>|validate <file|->|resolve <id>|preview <file|->|save <file|-> --expect <planHash|none> [--scope user|project] [--json]';
 
 class BadInput extends Error {}
 
@@ -117,19 +117,34 @@ function target(id: string, scope: 'user' | 'project', w: Where): Found {
   return { id, layer: scope, file: join(folder, `${id}${SUFFIX}`), folder };
 }
 
+// Reads at most MAX_FLOW_BYTES of UTF-8 JSON from an open descriptor without buffering an unbounded stream or file.
+function readBoundedJson(fd: number, label: string): unknown {
+  // One byte past the limit is read at most: a file or stream that grows, or reports no size as /proc does, is cut there.
+  const buf = Buffer.alloc(MAX_FLOW_BYTES + 1);
+  let size = 0;
+  while (size < buf.length) {
+    let n: number;
+    try { n = readSync(fd, buf, size, buf.length - size, null); } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code === 'EINTR') continue;
+      if (code === 'EOF') break;
+      throw e;
+    }
+    if (n === 0) break;
+    size += n;
+  }
+  if (size > MAX_FLOW_BYTES) throw new Error(`${label}: exceeds ${MAX_FLOW_BYTES} byte limit`);
+  const text = buf.toString('utf8', 0, size);
+  try { return JSON.parse(text); } catch (e) { throw new Error(`${label}: invalid JSON (${(e as Error).message})`); }
+}
+
 // A template file's JSON: a plain file of at most MAX_FLOW_BYTES, opened without waiting for a writer (a FIFO). A builtin one follows no link.
 function readTemplateFile(file: string, noFollow = false): unknown {
   const fd = openSync(file, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (noFollow ? (constants.O_NOFOLLOW ?? 0) : 0));
-  // One byte past the limit is read at most: a file that grows, or reports no size as /proc does, is cut there.
-  const buf = Buffer.alloc(MAX_FLOW_BYTES + 1);
-  let size = 0;
   try {
     if (!fstatSync(fd).isFile()) throw new Error(`${file}: not a plain file`);
-    for (let n; size < buf.length && (n = readSync(fd, buf, size, buf.length - size, null)) > 0;) size += n;
+    return readBoundedJson(fd, file);
   } finally { closeSync(fd); }
-  if (size > MAX_FLOW_BYTES) throw new Error(`${file}: exceeds ${MAX_FLOW_BYTES} byte limit`);
-  const text = buf.toString('utf8', 0, size);
-  try { return JSON.parse(text); } catch (e) { throw new Error(`${file}: invalid JSON (${(e as Error).message})`); }
 }
 
 // What an agent step runs on: its own model, which wins over its model role, else that role.
@@ -188,8 +203,9 @@ function main(argv: string[], out: (text: string) => void): number {
     case 'validate': case 'preview': case 'save': {
       const expected = values.expect === undefined || values.expect === 'none' ? null : values.expect;
       if (expected !== null && !/^[0-9a-f]{64}$/.test(expected)) throw new BadInput('--expect: a planHash (64 hex characters) or none');
-      const file = resolve(arg as string);
-      const raw = readTemplateFile(file);
+      const fromStdin = arg === '-';
+      const file = fromStdin ? '<stdin>' : resolve(arg as string);
+      const raw = fromStdin ? readBoundedJson(0, '<stdin>') : readTemplateFile(file);
       if (sub === 'validate') {
         const template = validateFlowTemplate(raw, checks(scope, w));
         const planHash = planHashOf(template);

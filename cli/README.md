@@ -677,21 +677,21 @@ Lists what a template's steps can name, reading no network: each skill that reso
 
 Prints the template, its file and `planHash`, and the extension checks a run in the current folder takes at the flow points: each `ext` step of the config's `flow.points`, whichever template runs. In `extensionChecks`, each has its `point`, `extension` (the id), `check`, `layer` (`user`, `local` or `project`), `attached` (`true` where `ext run` would start the check there: the extension is approved, its store folder holds the approved commit unchanged, and its check names the point) and `why` it runs nothing (`null` where it is attached).
 
-### `cedarloom flow validate <file> [--scope user|project] [--json]`
+### `cedarloom flow validate <file|-> [--scope user|project] [--json]`
 
-Checks a template file for that folder (project by default) and prints its `planHash`; it needs no repository.
+Checks a template file (or stdin when `<file>` is `-`) for that folder (project by default) and prints its `planHash`; it needs no repository.
 
 ### `cedarloom flow resolve <id> [--json]`
 
 Prints the skill file each agent step resolves to, with its layer and SHA-256.
 
-### `cedarloom flow preview <file> [--scope user|project] [--json]`
+### `cedarloom flow preview <file|-> [--scope user|project] [--json]`
 
-Compares the file with the saved template of its id in that folder: both `planHash` values and the steps added, removed and changed.
+Compares the file (or stdin for `-`) with the saved template of its id in that folder: both `planHash` values and the steps added, removed and changed.
 
-### `cedarloom flow save <file> --expect <planHash|none> [--scope user|project] [--json]`
+### `cedarloom flow save <file|-> --expect <planHash|none> [--scope user|project] [--json]`
 
-Writes the file to that folder only while the saved template's `planHash` is the one expected (`none`: no template yet); a stale `--expect` or an invalid template exits 1 and makes no folder.
+Writes the file (or stdin for `-`) to that folder only while the saved template's `planHash` is the one expected (`none`: no template yet); a stale `--expect` or an invalid template exits 1 and makes no folder.
 
 ### `cedarloom run show <runId> [--json]`
 

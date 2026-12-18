@@ -170,12 +170,12 @@ export const USAGE = `usage: cedarloom <command>
   flow list [--json]               list the flow templates: builtin, user and project, each with its planHash or why it is invalid
   flow catalog [--json]            list what template steps can name: skills that resolve, static scripts and model roles
   flow show <id> [--json]          print a flow template: its steps and transitions, and the extension checks at the flow points
-  flow validate <file> [--scope user|project] [--json]
-                                   check a flow template file for the user or project folder (project by default)
+  flow validate <file|-> [--scope user|project] [--json]
+                                   check a flow template file (or stdin for `-`) for the user or project folder (project by default)
   flow resolve <id> [--json]       print the skill each agent step of a flow template resolves to
-  flow preview <file> [--scope user|project] [--json]
-                                   compare a flow template file with the saved template of its id: planHash and steps changed
-  flow save <file> --expect <planHash|none> [--scope user|project] [--json]
+  flow preview <file|-> [--scope user|project] [--json]
+                                   compare a flow template file (or stdin for `-`) with the saved template of its id: planHash and steps changed
+  flow save <file|-> --expect <planHash|none> [--scope user|project] [--json]
                                    save a flow template to the user or project folder while the saved one has the expected planHash
   triggers list [--json]           list merged flow triggers with layer, enabled state, event support and cursor
   triggers enable|disable <name> [--scope user|local|project] [--json]
@@ -772,7 +772,7 @@ function proposalsArgs(args: string[]): Command {
   }
   throw new Usage('proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json], proposals file <id> [--json] or proposals dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json]');
 }
-const FLOW_USAGE = 'flow list|catalog [--json], flow show|resolve <id> [--json], flow validate|preview <file> [--scope user|project] [--json] or flow save <file> --expect <planHash|none> [--scope user|project] [--json]';
+const FLOW_USAGE = 'flow list|catalog [--json], flow show|resolve <id> [--json], flow validate|preview <file|-> [--scope user|project] [--json] or flow save <file|-> --expect <planHash|none> [--scope user|project] [--json]';
 // flow's arguments, forwarded to the plugin's core/flows.mts, which checks the ids, files and templates: a file as an absolute path.
 function flowArgs(args: string[]): Command {
   if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
@@ -783,6 +783,7 @@ function flowArgs(args: string[]): Command {
     const arg = rest[i] ?? '', value = rest[i + 1];
     if (arg === '--json' && !json) json = true;
     else if ((arg === '--scope' || arg === '--expect') && !options.includes(arg) && value && !value.startsWith('-')) { options.push(arg, value); i++; }
+    else if (arg === '-' && (sub === 'validate' || sub === 'preview' || sub === 'save')) positional.push(arg);
     else if (arg && !arg.startsWith('-')) positional.push(arg);
     else throw new Usage(FLOW_USAGE);
   }
@@ -793,7 +794,7 @@ function flowArgs(args: string[]): Command {
     : sub === 'save' ? positional.length === 1 && named('--expect')
     : false;
   if (!ok) throw new Usage(FLOW_USAGE);
-  const target = positional.map((p) => (sub === 'show' || sub === 'resolve' ? p : resolve(p)));
+  const target = positional.map((p) => (sub === 'show' || sub === 'resolve' || p === '-' ? p : resolve(p)));
   return { name: 'flow', args: [sub, ...target, ...options, ...(json ? ['--json'] : [])] };
 }
 

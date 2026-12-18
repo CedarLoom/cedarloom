@@ -1,6 +1,3 @@
-import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import {
   EditableFlowId,
   FlowCatalog,
@@ -31,11 +28,8 @@ const CORE_MISMATCH = new RegExp(
 
 const SAID = 500;
 
-const stripPaths = (text: string, tempFile: string, tempDir: string): string =>
-  text.replaceAll(tempFile, 'draft.flow.json').replaceAll(tempDir, '<temp>');
-
-const cleanMessage = (stderr: string, tempFile: string, tempDir: string): string => {
-  const flat = stripPaths(stderr, tempFile, tempDir)
+const cleanMessage = (stderr: string): string => {
+  const flat = stderr
     .trim()
     .split(/\s*\n\s*/)
     .join(' ');
@@ -59,48 +53,20 @@ const mismatchOf = (stderr: string, id: string): Refusal | null => {
   return null;
 };
 
-const sanitizeRefusal = (refusal: Refusal, tempFile: string, tempDir: string): Refusal => {
-  const next: Record<string, Refusal['params'][string]> = {};
-  for (const [key, value] of Object.entries(refusal.params)) {
-    next[key] = typeof value === 'string' ? stripPaths(value, tempFile, tempDir) : value;
-  }
-  return { code: refusal.code, params: next };
-};
-
-// Writes the draft template JSON to a private temp file outside any repository, runs `use`, and removes the folder.
-const withDraftFile = async <T>(
-  template: Record<string, unknown>,
-  use: (file: string, dir: string) => Promise<Opened<T>>,
-): Promise<Opened<T>> => {
-  const serialized = `${JSON.stringify(template, null, 2)}\n`;
-  if (Buffer.byteLength(serialized, 'utf8') > MAX_FLOW_BYTES) {
-    return { ok: false, refusal: { code: 'flow.size', params: { max: MAX_FLOW_BYTES } } };
-  }
-  const dir = await realpath(await mkdtemp(join(tmpdir(), 'cedarloom-flow-')));
-  const file = join(dir, 'draft.flow.json');
-  try {
-    await writeFile(file, serialized, { encoding: 'utf8', mode: 0o600 });
-    const done = await use(file, dir);
-    return done.ok ? done : { ok: false, refusal: sanitizeRefusal(done.refusal, file, dir) };
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-};
-
 const classifyDraftFailure = (
   sub: 'validate' | 'preview' | 'save',
   template: Record<string, unknown>,
   refusal: Refusal,
-  where: { file: string; dir: string; rawStderr: string },
+  rawStderr: string,
 ): Refusal => {
   const { message, exitCode } = refusal.params;
-  if (typeof message !== 'string' && where.rawStderr === '') return refusal;
-  const full = where.rawStderr !== '' ? where.rawStderr : String(message ?? '');
+  if (typeof message !== 'string' && rawStderr === '') return refusal;
+  const full = rawStderr !== '' ? rawStderr : String(message ?? '');
   if (sub === 'save') {
     const conflict = mismatchOf(full, templateIdOf(template));
     if (conflict !== null) return conflict;
   }
-  const reason = cleanMessage(full, where.file, where.dir);
+  const reason = cleanMessage(full);
   return (exitCode === 1 || exitCode === 2) && reason !== '' ? { code: 'flow.invalid', params: { reason } } : refusal;
 };
 
@@ -109,24 +75,22 @@ const runDraft = async <T>(
   sub: 'validate' | 'preview' | 'save',
   body: FlowDraftBody | FlowSaveBody,
   schema: z.ZodType<T>,
-): Promise<Opened<T>> =>
-  withDraftFile(body.template, async (file, dir) => {
-    let rawStderr = '';
-    const capture: Exec = async (command, args) => {
-      const res = await exec(command, args);
-      if (res !== null) rawStderr = res.stderr;
-      return res;
-    };
-    const extra = 'expect' in body ? ['--expect', body.expect] : [];
-    const done = await whole(
-      capture,
-      'cedarloom',
-      ['flow', sub, file, ...extra, '--scope', body.scope, '--json'],
-      schema,
-    );
-    if (done.ok || done.refusal.code !== 'command.failed') return done;
-    return { ok: false, refusal: classifyDraftFailure(sub, body.template, done.refusal, { file, dir, rawStderr }) };
-  });
+): Promise<Opened<T>> => {
+  const serialized = `${JSON.stringify(body.template, null, 2)}\n`;
+  if (Buffer.byteLength(serialized, 'utf8') > MAX_FLOW_BYTES) {
+    return { ok: false, refusal: { code: 'flow.size', params: { max: MAX_FLOW_BYTES } } };
+  }
+  let rawStderr = '';
+  const capture: Exec = async (command, args) => {
+    const res = await exec(command, args, args[0] === 'flow' ? serialized : undefined);
+    if (res !== null) rawStderr = res.stderr;
+    return res;
+  };
+  const extra = 'expect' in body ? ['--expect', body.expect] : [];
+  const done = await whole(capture, 'cedarloom', ['flow', sub, '-', ...extra, '--scope', body.scope, '--json'], schema);
+  if (done.ok || done.refusal.code !== 'command.failed') return done;
+  return { ok: false, refusal: classifyDraftFailure(sub, body.template, done.refusal, rawStderr) };
+};
 
 /** Lists every flow template from `cedarloom flow list --json`; exit code 1 still returns the list when one entry is invalid. */
 export const flowList = async (exec: Exec): Promise<Opened<FlowList>> => {
