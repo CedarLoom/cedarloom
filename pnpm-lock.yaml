@@ -115,8 +115,8 @@ importers:
   .:
     devDependencies:
       '@cedarloom/skills':
-        specifier: 0.5.0
-        version: 0.5.0
+        specifier: 0.6.1
+        version: 0.6.1
       '@types/node':
         specifier: 22.20.8
         version: 22.20.8
@@ -420,8 +420,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@cedarloom/skills@0.5.0':
-    resolution: {integrity: sha512-sN02k8pRSq59jo58XNxkKRqaIoGCns/9ueVcRfEDXDQ3Q8Uc4+/8XVLDJ9yQHrRECeJv+b3AP9mdatjOvjjmmA==}
+  '@cedarloom/skills@0.6.1':
+    resolution: {integrity: sha512-oJ8htQi4rox4XWDxgssHJ3YdukES/1DwIbEnOKXF5W5aWNGi22zh04qdBPcpzzL0PHW3xtUx6cMkRTQQsDfy6Q==}
     engines: {node: '>=22.18.0 <23 || >=24.3.0'}
 
   '@emnapi/core@2.0.0-beta.3':
@@ -2248,7 +2248,7 @@ snapshots:
   '@biomejs/cli-win32-x64@2.6.11':
     optional: true
 
-  '@cedarloom/skills@0.5.0': {}
+  '@cedarloom/skills@0.6.1': {}
 
   '@emnapi/core@2.0.0-beta.3':
     dependencies:
