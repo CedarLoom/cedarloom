@@ -1597,6 +1597,55 @@
         "required": ["stalePollMinutes", "failedTaskHours", "usageNearPoints"],
         "additionalProperties": false
       },
+      "InventoryInput": {
+        "type": "object",
+        "properties": {
+          "skills": { "type": "array", "items": { "type": "string" } },
+          "hooks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agent": { "type": "string" },
+                "state": { "type": "string", "enum": ["on", "off", "unknown"] },
+                "fix": { "type": ["string", "null"] }
+              },
+              "required": ["agent", "state", "fix"],
+              "additionalProperties": false
+            }
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "file": { "type": "string" },
+                "error": { "type": ["string", "null"] }
+              },
+              "required": ["name", "file", "error"],
+              "additionalProperties": false
+            }
+          },
+          "extensions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+                },
+                "version": { "type": "string" }
+              },
+              "required": ["id", "version"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["skills", "hooks", "rules", "extensions"],
+        "additionalProperties": false
+      },
       "OwnerStepsInput": {
         "type": "object",
         "properties": {
@@ -5386,6 +5435,46 @@
         "required": ["status", "version", "app"],
         "additionalProperties": false
       },
+      "CliUpdatedInput": {
+        "type": "object",
+        "properties": {
+          "output": { "type": "string" },
+          "restart": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": { "type": "string", "const": "restarting" },
+                      "version": { "type": "string" },
+                      "step": { "type": "string" },
+                      "token": { "type": "string" },
+                      "proof": { "type": "string" }
+                    },
+                    "required": ["kind", "version", "step", "token", "proof"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": { "type": "string", "const": "manual" },
+                      "version": { "type": "string" },
+                      "from": { "type": "string" },
+                      "step": { "type": "string" }
+                    },
+                    "required": ["kind", "version", "from", "step"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": ["output", "restart"],
+        "additionalProperties": false
+      },
       "CliFixInput": {
         "oneOf": [
           {
@@ -6364,6 +6453,12 @@
         "type": "object",
         "properties": { "csrf": { "type": "string" } },
         "required": ["csrf"],
+        "additionalProperties": false
+      },
+      "SessionProofInput": {
+        "type": "object",
+        "properties": { "proof": { "type": ["string", "null"] } },
+        "required": ["proof"],
         "additionalProperties": false
       },
       "__shared": {
@@ -8016,6 +8111,55 @@
           "usageNearPoints": { "type": "number", "minimum": 0 }
         },
         "required": ["stalePollMinutes", "failedTaskHours", "usageNearPoints"],
+        "additionalProperties": false
+      },
+      "Inventory": {
+        "type": "object",
+        "properties": {
+          "skills": { "type": "array", "items": { "type": "string" } },
+          "hooks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agent": { "type": "string" },
+                "state": { "type": "string", "enum": ["on", "off", "unknown"] },
+                "fix": { "type": ["string", "null"] }
+              },
+              "required": ["agent", "state", "fix"],
+              "additionalProperties": false
+            }
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "file": { "type": "string" },
+                "error": { "type": ["string", "null"] }
+              },
+              "required": ["name", "file", "error"],
+              "additionalProperties": false
+            }
+          },
+          "extensions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+                },
+                "version": { "type": "string" }
+              },
+              "required": ["id", "version"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["skills", "hooks", "rules", "extensions"],
         "additionalProperties": false
       },
       "OwnerSteps": {
@@ -11938,6 +12082,46 @@
         "required": ["status", "version", "app"],
         "additionalProperties": false
       },
+      "CliUpdated": {
+        "type": "object",
+        "properties": {
+          "output": { "type": "string" },
+          "restart": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": { "type": "string", "const": "restarting" },
+                      "version": { "type": "string" },
+                      "step": { "type": "string" },
+                      "token": { "type": "string" },
+                      "proof": { "type": "string" }
+                    },
+                    "required": ["kind", "version", "step", "token", "proof"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": { "type": "string", "const": "manual" },
+                      "version": { "type": "string" },
+                      "from": { "type": "string" },
+                      "step": { "type": "string" }
+                    },
+                    "required": ["kind", "version", "from", "step"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": ["output", "restart"],
+        "additionalProperties": false
+      },
       "CliFix": {
         "oneOf": [
           {
@@ -12955,6 +13139,12 @@
         "properties": { "csrf": { "type": "string" } },
         "required": ["csrf"],
         "additionalProperties": false
+      },
+      "SessionProof": {
+        "type": "object",
+        "properties": { "proof": { "type": ["string", "null"] } },
+        "required": ["proof"],
+        "additionalProperties": false
       }
     }
   },
@@ -12985,6 +13175,24 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SessionCsrf" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/session/proof": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SessionProof" } } }
           },
           "4XX": {
             "description": "Default Response",
@@ -13661,6 +13869,24 @@
         }
       }
     },
+    "/api/inventory": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Inventory" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
     "/api/todo": {
       "get": {
         "responses": {
@@ -14038,7 +14264,7 @@
         "responses": {
           "200": {
             "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CliUpdated" } } }
           },
           "4XX": {
             "description": "Default Response",

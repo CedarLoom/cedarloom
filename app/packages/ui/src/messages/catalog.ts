@@ -115,6 +115,9 @@ export const MESSAGE_IDS = [
   'ui.choices.risk',
   'ui.choices.since',
   'ui.cli.report',
+  'ui.cli.restart-failed',
+  'ui.cli.restart-manual',
+  'ui.cli.restarting',
   'ui.cli.update',
   'ui.column',
   'ui.config.actual',
@@ -273,6 +276,11 @@ export const MESSAGE_IDS = [
   'ui.inbox.owner',
   'ui.inbox.proposals',
   'ui.inbox.proposals-failed',
+  'ui.inventory.empty',
+  'ui.inventory.hooks',
+  'ui.inventory.lead',
+  'ui.inventory.notAdded',
+  'ui.inventory.part',
   'ui.job.status',
   'ui.kaizen.chart',
   'ui.kaizen.dated',
@@ -657,6 +665,9 @@ export interface MessagePlaceholders {
   'ui.choices.risk': 'risk';
   'ui.choices.since': 'since';
   'ui.cli.report': never;
+  'ui.cli.restart-failed': 'step';
+  'ui.cli.restart-manual': 'from' | 'step' | 'version';
+  'ui.cli.restarting': 'version';
   'ui.cli.update': never;
   'ui.column': 'column';
   'ui.config.actual': 'value';
@@ -815,6 +826,11 @@ export interface MessagePlaceholders {
   'ui.inbox.owner': 'owner';
   'ui.inbox.proposals': 'count';
   'ui.inbox.proposals-failed': never;
+  'ui.inventory.empty': 'part';
+  'ui.inventory.hooks': 'state';
+  'ui.inventory.lead': never;
+  'ui.inventory.notAdded': 'error';
+  'ui.inventory.part': 'part';
   'ui.job.status': 'key' | 'status';
   'ui.kaizen.chart': 'scorer';
   'ui.kaizen.dated': 'date' | 'status';
