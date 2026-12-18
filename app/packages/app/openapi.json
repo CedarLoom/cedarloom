@@ -7652,7 +7652,8 @@
               "minimum": { "type": "number" },
               "maximum": { "type": "number" },
               "minLength": { "type": "number" },
-              "pattern": { "type": "string" }
+              "pattern": { "type": "string" },
+              "writeOnly": { "type": "boolean" }
             },
             "additionalProperties": false
           },

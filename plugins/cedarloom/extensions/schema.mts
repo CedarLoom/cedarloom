@@ -6,7 +6,8 @@ export const isObject = (v: unknown): v is Record<string, unknown> => v !== null
 
 const MAX_DEPTH = 32;
 const JSON_TYPES = new Set(['null', 'boolean', 'integer', 'number', 'string', 'array', 'object']);
-const METADATA_KEYS = new Set(['$schema', '$id', 'title', 'description', 'default', 'examples', '$comment']);
+// writeOnly marks a secret: only a long-running action's reply may carry it (manifest.mts), and the app masks its field.
+const METADATA_KEYS = new Set(['$schema', '$id', 'title', 'description', 'default', 'examples', '$comment', 'writeOnly']);
 const VALIDATION_KEYS = new Set([
   'type', 'const', 'enum',
   'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf',
@@ -137,6 +138,8 @@ function checkSchemaNode(schema: unknown, path: string, depth: number, errors: s
     if (key.startsWith('//') || METADATA_KEYS.has(key) || VALIDATION_KEYS.has(key)) continue;
     errors.push(`${path}: unsupported JSON Schema keyword ${escaped(key)}`);
   }
+  const writeOnly = own(schema, 'writeOnly');
+  if (writeOnly !== undefined && typeof writeOnly !== 'boolean') errors.push(`${path}.writeOnly: must be a boolean`);
 
   const type = own(schema, 'type');
   if (type !== undefined) {

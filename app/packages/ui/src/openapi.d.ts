@@ -9576,6 +9576,7 @@ export interface components {
           maximum?: number;
           minLength?: number;
           pattern?: string;
+          writeOnly?: boolean;
         };
         schema1:
           | string
