@@ -1,4 +1,4 @@
-import { APP_ISSUES_URL, APP_RELEASES_URL, Refusal } from '@cedarloom/core';
+import { APP_ISSUES_URL, Refusal } from '@cedarloom/core';
 import { Anchor, Button, Code, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
@@ -6,9 +6,8 @@ import type { Api } from './api.ts';
 import { useOptionalClient } from './client-context.ts';
 import { text } from './message.ts';
 
-const refusalActionKind = (refusal: Refusal): 'update-cli' | 'releases' | 'report' | null => {
-  if (refusal.code === 'cli.too-old') return 'update-cli';
-  if (refusal.code === 'app.too-old') return 'releases';
+const refusalActionKind = (refusal: Refusal): 'update' | 'report' | null => {
+  if (refusal.code === 'cli.mismatch') return 'update';
   if (refusal.code === 'command.shape') return 'report';
   return null;
 };
@@ -53,18 +52,11 @@ const CliUpdateButton = ({ client }: { client: Api }): ReactNode => {
   );
 };
 
-/** The action for a CLI compatibility or parse-shape refusal: an update button, release link or issue report link. */
+/** The action for a version mismatch or parse-shape refusal: an update button or an issue report link. */
 export const RefusalAction = ({ refusal }: { refusal: Refusal }): ReactNode => {
   const client = useOptionalClient();
   const kind = refusalActionKind(refusal);
-  if (kind === 'update-cli') return client === null ? null : <CliUpdateButton client={client} />;
-  if (kind === 'releases') {
-    return (
-      <Anchor href={APP_RELEASES_URL} target="_blank" rel="noreferrer">
-        {text('ui.cli.releases')}
-      </Anchor>
-    );
-  }
+  if (kind === 'update') return client === null ? null : <CliUpdateButton client={client} />;
   if (kind === 'report') {
     return (
       <Anchor href={APP_ISSUES_URL} target="_blank" rel="noreferrer">

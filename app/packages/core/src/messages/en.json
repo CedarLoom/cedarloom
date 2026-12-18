@@ -4,17 +4,6 @@
     "api.bad-request": ["The request is not valid."],
     "api.internal": ["Something went wrong in CedarLoom. The details are in the terminal where cedarloom-app runs."],
     "api.not-found": ["Not found."],
-    "app.too-old": [
-      "cedarloom ",
-      ["version"],
-      " prints JSON contract ",
-      ["contract"],
-      ", newer than contract ",
-      ["required"],
-      " that cedarloom-app ",
-      ["app"],
-      " reads. Update cedarloom-app with npm install --global @cedarloom/app@latest, or see https://github.com/CedarLoom/cedarloom/releases."
-    ],
     "apply.backup-failed": [
       "The backup of ",
       ["path"],
@@ -122,6 +111,13 @@
     "cli.bad-value": [["value"], " is not a valid value for ", ["flag"], "."],
     "cli.flag-conflict": ["These options cannot be used together: ", ["flags"], "."],
     "cli.internal": ["CedarLoom stopped on an unexpected error. Please report it with the output above."],
+    "cli.mismatch": [
+      "cedarloom ",
+      ["version"],
+      " and cedarloom-app ",
+      ["app"],
+      " are different versions, and the app reads the documents of its own version. Update CedarLoom installs one version of both; if this still shows after the update, restart cedarloom-app."
+    ],
     "cli.missing-argument": [["command"], " needs ", ["argument"], "."],
     "cli.surplus-argument": [
       ["command"],
@@ -130,17 +126,6 @@
       ". Run ",
       ["command"],
       " --help for usage."
-    ],
-    "cli.too-old": [
-      "cedarloom ",
-      ["version"],
-      " prints ",
-      ["contract", "select", { "null": ["no JSON contract"], "other": ["JSON contract ", ["contract"]] }],
-      ", older than contract ",
-      ["required"],
-      " that cedarloom-app ",
-      ["app"],
-      " reads. Update CedarLoom, then load this page again."
     ],
     "cli.unknown-flag": [["command"], " has no option ", ["flag"], "."],
     "command.failed": [

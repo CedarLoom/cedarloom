@@ -216,12 +216,8 @@ msgid "command.shape"
 msgstr "{command} hat {field} in einer Form geschrieben, die cedarloom-app {app} nicht lesen kann{version, select, null {} other {; installiert ist {program} {version}}}. {version, select, null {Aktualisieren Sie das ältere der beiden Programme und laden Sie diese Seite dann neu; sind beide aktuell, melden Sie es unter https://github.com/CedarLoom/cedarloom/issues.} other {{program, select, cedarloom {Sein JSON-Vertrag passt zu dieser App; melden Sie es unter https://github.com/CedarLoom/cedarloom/issues.} other {Aktualisieren Sie das ältere der beiden Programme und laden Sie diese Seite dann neu; sind beide aktuell, melden Sie es unter https://github.com/CedarLoom/cedarloom/issues.}}}}"
 
 #. js-lingui-explicit-id
-msgid "cli.too-old"
-msgstr "cedarloom {version} schreibt {contract, select, null {keinen JSON-Vertrag} other {den JSON-Vertrag {contract}}}, älter als der Vertrag {required}, den cedarloom-app {app} liest. Aktualisieren Sie CedarLoom und laden Sie diese Seite dann neu."
-
-#. js-lingui-explicit-id
-msgid "app.too-old"
-msgstr "cedarloom {version} schreibt den JSON-Vertrag {contract}, neuer als der Vertrag {required}, den cedarloom-app {app} liest. Aktualisieren Sie cedarloom-app mit npm install --global @cedarloom/app@latest, oder sehen Sie unter https://github.com/CedarLoom/cedarloom/releases nach."
+msgid "cli.mismatch"
+msgstr "cedarloom {version} und cedarloom-app {app} haben verschiedene Versionen, und die App liest die Dokumente ihrer eigenen Version. Aktualisieren Sie CedarLoom, das installiert beide in einer Version; erscheint dies danach noch, starten Sie cedarloom-app neu."
 
 #. js-lingui-explicit-id
 msgid "command.stopped"

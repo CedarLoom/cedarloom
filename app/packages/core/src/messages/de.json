@@ -6,17 +6,6 @@
       "In CedarLoom ist etwas schiefgegangen. Die Details stehen im Terminal, in dem cedarloom-app läuft."
     ],
     "api.not-found": ["Nicht gefunden."],
-    "app.too-old": [
-      "cedarloom ",
-      ["version"],
-      " schreibt den JSON-Vertrag ",
-      ["contract"],
-      ", neuer als der Vertrag ",
-      ["required"],
-      ", den cedarloom-app ",
-      ["app"],
-      " liest. Aktualisieren Sie cedarloom-app mit npm install --global @cedarloom/app@latest, oder sehen Sie unter https://github.com/CedarLoom/cedarloom/releases nach."
-    ],
     "apply.backup-failed": [
       "Die Sicherung von ",
       ["path"],
@@ -157,6 +146,13 @@
     "cli.internal": [
       "CedarLoom wurde durch einen unerwarteten Fehler beendet. Bitte melden Sie ihn mit der Ausgabe oben."
     ],
+    "cli.mismatch": [
+      "cedarloom ",
+      ["version"],
+      " und cedarloom-app ",
+      ["app"],
+      " haben verschiedene Versionen, und die App liest die Dokumente ihrer eigenen Version. Aktualisieren Sie CedarLoom, das installiert beide in einer Version; erscheint dies danach noch, starten Sie cedarloom-app neu."
+    ],
     "cli.missing-argument": [["command"], " braucht ", ["argument"], "."],
     "cli.surplus-argument": [
       ["command"],
@@ -165,17 +161,6 @@
       " nicht an. Führen Sie ",
       ["command"],
       " --help aus, um die Hilfe zu sehen."
-    ],
-    "cli.too-old": [
-      "cedarloom ",
-      ["version"],
-      " schreibt ",
-      ["contract", "select", { "null": ["keinen JSON-Vertrag"], "other": ["den JSON-Vertrag ", ["contract"]] }],
-      ", älter als der Vertrag ",
-      ["required"],
-      ", den cedarloom-app ",
-      ["app"],
-      " liest. Aktualisieren Sie CedarLoom und laden Sie diese Seite dann neu."
     ],
     "cli.unknown-flag": [["command"], " hat keine Option ", ["flag"], "."],
     "command.failed": [
