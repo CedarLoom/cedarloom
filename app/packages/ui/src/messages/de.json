@@ -1597,6 +1597,12 @@
         }
       ]
     ],
+    "ui.palette.restarting": [
+      "CedarLoom startet mit ",
+      ["version"],
+      " neu. Kommt es nicht zurück, starten Sie es in einem Terminal mit: ",
+      ["step"]
+    ],
     "ui.palette.running": ["Läuft: ", ["label"]],
     "ui.palette.search": ["Ansichten, Aktionen, Pull Requests und Einstellungen suchen"],
     "ui.palette.setting": [

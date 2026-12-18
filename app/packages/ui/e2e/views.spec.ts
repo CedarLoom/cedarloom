@@ -4772,8 +4772,9 @@ test('an update from a fix button or from the command palette runs Update CedarL
   await search.fill('plugin warns');
   await page.keyboard.press('Enter');
   await palette.getByRole('button', { name: 'Make the change' }).click();
-  // While the app restarts, the palette shows what the update printed.
+  // While the app restarts, the palette shows what the update printed and the step to start the app by hand.
   await expect(palette).toContainText('updated to 0.13.0');
+  await expect(palette).toContainText(STEP);
   expect(sent).toEqual(['/api/cli/update', '/api/cli/update']);
 });
 

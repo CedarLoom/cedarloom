@@ -1704,6 +1704,10 @@ msgid "ui.cli.restarting"
 msgstr "CedarLoom startet mit {version} neu. Diese Seite verbindet sich von selbst wieder."
 
 #. js-lingui-explicit-id
+msgid "ui.palette.restarting"
+msgstr "CedarLoom startet mit {version} neu. Kommt es nicht zurück, starten Sie es in einem Terminal mit: {step}"
+
+#. js-lingui-explicit-id
 msgid "ui.cli.restart-failed"
 msgstr "CedarLoom kam nicht zurück. Starten Sie es in einem Terminal mit: {step}"
 

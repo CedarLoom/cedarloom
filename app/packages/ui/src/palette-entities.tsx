@@ -91,10 +91,17 @@ const keyEntries = (read: SettingsRead | null, open: (key: string) => void): Pal
   }));
 };
 
-// What an update shows in the palette: its output and the restart that follows it, or why it failed.
+// What an update shows in the palette: its output and the restart that follows it, or why it failed. A restart under way
+// names the step to start the app by hand, since the palette may close before the restart ends.
 const outcomeOfUpdate = (updated: Updated): Outcome => {
   if ('failed' in updated) return updated;
-  return { shown: 'restart' in updated ? `${updated.output}\n${restartText(updated.restart)}` : updated.output };
+  if (!('restart' in updated)) return { shown: updated.output };
+  const { restart } = updated;
+  const note =
+    restart.kind === 'restarting'
+      ? text('ui.palette.restarting', { version: restart.version, step: restart.step })
+      : restartText(restart);
+  return { shown: `${updated.output}\n${note}` };
 };
 
 // An Inbox row in the palette: it opens its owner link, confirms and sends its CLI fix or the update in place, else shows its
