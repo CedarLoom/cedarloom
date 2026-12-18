@@ -18,6 +18,7 @@ export {
   TriggerList,
   TriggerNameParam,
   TriggerPutBody,
+  TriggerRemoved,
   TriggerRunResult,
   TriggerTestResult,
   TriggerToggleBody,

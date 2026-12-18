@@ -452,7 +452,8 @@ export const FlowInspector = (props: InspectorProps): ReactNode => {
   const { draft, step, onAddStep } = props;
   const stepIds = draft.template.steps.map((s) => s.id);
   return (
-    <aside className="flows-inspector" aria-label={text('ui.flows.edit.inspector')}>
+    // Focusable so the keyboard scrolls it when a read-only template leaves no field to tab to.
+    <aside className="flows-inspector" aria-label={text('ui.flows.edit.inspector')} tabIndex={0}>
       <Stack gap="sm">
         {draft.readOnly && (
           <Text size="xs" c="dimmed">

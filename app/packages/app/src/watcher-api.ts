@@ -90,6 +90,7 @@ import {
   TriggerList,
   TriggerNameParam,
   TriggerPutBody,
+  TriggerRemoved,
   TriggerRunResult,
   TriggerTestResult,
   TriggerToggleBody,
@@ -147,6 +148,7 @@ import {
   triggerDisable,
   triggerEnable,
   triggerPut,
+  triggerRemove,
   triggerRun,
   triggersList,
   triggerTest,
@@ -284,6 +286,7 @@ const BODIES = {
   triggerDisabled: TriggerDisabled.meta({ id: 'TriggerDisabled' }),
   triggerTest: TriggerTestResult.meta({ id: 'TriggerTestResult' }),
   triggerRun: TriggerRunResult.meta({ id: 'TriggerRunResult' }),
+  triggerRemoved: TriggerRemoved.meta({ id: 'TriggerRemoved' }),
   triggerToggle: TriggerToggleBody.meta({ id: 'TriggerToggleBody' }),
   triggerPut: TriggerPutBody.meta({ id: 'TriggerPutBody' }),
   flowList: FlowList.meta({ id: 'FlowList' }),
@@ -606,6 +609,18 @@ const triggerActionRoutes = (
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const inWatched = triggerInClone(run);
+  const remove = triggerNamedWrite(BODIES.triggerToggle, BODIES.triggerRemoved);
+  routes.post('/api/triggers/:name/remove', remove, async ({ params, query, body }, reply) =>
+    answer(
+      reply,
+      await run(
+        lists.write,
+        query.clone,
+        (e) => triggerRemove(e, params.name, body.scope),
+        triggerKey(params.name, body.scope),
+      ),
+    ),
+  );
   routes.post('/api/triggers/:name/test', triggerNamed(BODIES.triggerTest), async ({ params, query }, reply) =>
     answer(
       reply,
@@ -624,7 +639,7 @@ const triggerActionRoutes = (
   );
 };
 
-// GET /api/triggers, POST /api/triggers/:name/{enable,disable,test,run}, PUT /api/triggers/:name.
+// GET /api/triggers, POST /api/triggers/:name/{enable,disable,remove,test,run}, PUT /api/triggers/:name.
 const triggerRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<typeof watchLists>): void => {
   const { answer } = replies(machine.version);
   const routes = app.withTypeProvider<ZodTypeProvider>();

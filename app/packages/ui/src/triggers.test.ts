@@ -10,6 +10,7 @@ import {
   buildPutBody,
   draftFromRow,
   emptyDraft,
+  removeTrigger,
   runTrigger,
   saveTrigger,
   switchDraftScope,
@@ -206,6 +207,23 @@ it('triggers view: builds user and project drafts and delegates enable, disable,
   expect((await runTrigger(client, 'acme/app', 'nightly')).ok).toBe(true);
   if (builtUser.ok) expect((await saveTrigger(client, 'acme/app', 'nightly', builtUser.body)).ok).toBe(true);
   expect(calls).toHaveBeenCalledTimes(5);
+});
+
+it('removeTrigger posts the layer to delete from to /api/triggers/:name/remove', async () => {
+  const sent: [string, string, string][] = [];
+  const client = jsonClient((url, init) => {
+    sent.push([
+      new URL(url).pathname + new URL(url).search,
+      init?.method ?? '',
+      typeof init?.body === 'string' ? init.body : '',
+    ]);
+    return { name: 'nightly', scope: 'local', removed: true };
+  });
+  expect(await removeTrigger(client, 'acme/app', 'nightly', 'local')).toEqual({
+    ok: true,
+    data: { name: 'nightly', scope: 'local', removed: true },
+  });
+  expect(sent).toEqual([['/api/triggers/nightly/remove?clone=acme%2Fapp', 'POST', '{"scope":"local"}']]);
 });
 
 it('flows trigger link: each /flows template header links to /triggers?template=<id>', async () => {

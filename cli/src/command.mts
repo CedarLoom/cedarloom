@@ -180,6 +180,8 @@ export const USAGE = `usage: cedarloom <command>
   triggers list [--json]           list merged flow triggers with layer, enabled state, event support and cursor
   triggers enable|disable <name> [--scope user|local|project] [--json]
                                    switch a flow trigger on or off in the chosen config layer (off wins)
+  triggers remove <name> [--scope user|local|project] [--json]
+                                   delete a flow trigger's entry from the chosen config layer (user by default), keeping a backup
   triggers test <name> [--json]    dry-run a flow trigger against current state with no side effects
   triggers run <name> [--json]     fire a flow trigger now, checking supportedEvents, readyHold and locks
   run show <runId> [--json]        print a run of the watcher's run journal: its state and, with --json, its events
@@ -226,7 +228,8 @@ export type Command =
   | { name: 'pause' | 'resume'; repo: string }
   | { name: 'merge'; on: boolean; repo: string }
   | { name: 'merge steps' }
-  | { name: 'config set'; scope: ConfigScope; key: string[]; value: unknown }
+  // present: the key must be set in the scope's file, else nothing is written.
+  | { name: 'config set'; scope: ConfigScope; key: string[]; value: unknown; present?: true }
   | { name: 'report'; since: string; agent?: string; project?: string; hashProjects: boolean; json: boolean }
   | { name: 'lint'; path: string; json: boolean }
   | { name: 'bench run'; suite?: string; k?: number; split?: string; compare?: string }
@@ -238,6 +241,7 @@ export type Command =
   | { name: 'flow'; args: string[] }
   | { name: 'triggers'; sub: 'list' | 'test' | 'run'; nameArg?: string; json: boolean }
   | { name: 'triggers toggle'; enable: boolean; trigger: string; scope: ConfigScope; json: boolean }
+  | { name: 'triggers remove'; trigger: string; scope: ConfigScope; json: boolean }
   | { name: 'run'; args: string[] }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 export class Usage extends Error {}
@@ -798,7 +802,9 @@ function flowArgs(args: string[]): Command {
   return { name: 'flow', args: [sub, ...target, ...options, ...(json ? ['--json'] : [])] };
 }
 
-const TRIGGERS_USAGE = 'triggers list [--json], triggers enable|disable <name> [--scope user|local|project] [--json] or triggers run|test <name> [--json]';
+const TRIGGERS_USAGE = 'triggers list [--json], triggers enable|disable|remove <name> [--scope user|local|project] [--json] or triggers run|test <name> [--json]';
+// A trigger name, as the plugin's core/journal.mts checks it: 2 to 64 lowercase letters, digits and -, from a letter to a letter or digit.
+const TRIGGER_NAME = /^[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 function triggersArgs(args: string[]): Command {
   if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
   const [sub = '', ...rest] = args;
@@ -817,6 +823,7 @@ function triggersArgs(args: string[]): Command {
   if ((sub === 'enable' || sub === 'disable') && nameArg !== undefined) {
     return { name: 'triggers toggle', enable: sub === 'enable', trigger: nameArg, scope: scope ?? 'user', json };
   }
+  if (sub === 'remove' && nameArg !== undefined && TRIGGER_NAME.test(nameArg)) return { name: 'triggers remove', trigger: nameArg, scope: scope ?? 'user', json };
   throw new Usage(TRIGGERS_USAGE);
 }
 
@@ -944,6 +951,7 @@ export function edit(doc: Doc, c: Command | Command[]): Doc {
     let at = doc;
     for (const key of path.slice(0, -1)) at = section(at, key);
     const last = path.at(-1) ?? '';
+    if (c.present && !Object.hasOwn(at, last)) throw new Error(`${path.join('.')}: not set in this file, so nothing is written`);
     if (c.value === null) delete at[last];
     else at[last] = c.value;
     return doc;

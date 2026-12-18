@@ -81,6 +81,14 @@ export const TriggerDisabled = z.object({
 });
 export type TriggerDisabled = z.infer<typeof TriggerDisabled>;
 
+/** `cedarloom triggers remove <name> --json`. */
+export const TriggerRemoved = z.object({
+  name: TriggerName,
+  scope: TriggerLayer,
+  removed: z.literal(true),
+});
+export type TriggerRemoved = z.infer<typeof TriggerRemoved>;
+
 /** `cedarloom triggers test <name> --json`. */
 export const TriggerTestResult = z.object({
   name: TriggerName,
@@ -110,7 +118,7 @@ export const TriggerRunResult = z.object({
 });
 export type TriggerRunResult = z.infer<typeof TriggerRunResult>;
 
-/** Request body for `POST /api/triggers/:name/enable` and `/disable`. */
+/** Request body for `POST /api/triggers/:name/enable`, `/disable` and `/remove`. */
 export const TriggerToggleBody = z.strictObject({
   scope: ConfigScope,
 });

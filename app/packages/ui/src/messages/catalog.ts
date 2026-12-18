@@ -246,10 +246,22 @@ export const MESSAGE_IDS = [
   'ui.flow.tile',
   'ui.flow.waits.totals',
   'ui.flows.active-runs',
+  'ui.flows.canvas.a11y-edge',
+  'ui.flows.canvas.a11y-moved',
+  'ui.flows.canvas.a11y-node',
+  'ui.flows.canvas.a11y-node-static',
+  'ui.flows.canvas.add-outcome',
   'ui.flows.canvas.branch-steps',
-  'ui.flows.canvas.connecting',
-  'ui.flows.canvas.disconnect',
+  'ui.flows.canvas.controls',
+  'ui.flows.canvas.edge',
+  'ui.flows.canvas.fit',
   'ui.flows.canvas.lane-group',
+  'ui.flows.canvas.minimap',
+  'ui.flows.canvas.pick-outcome',
+  'ui.flows.canvas.reset-layout',
+  'ui.flows.canvas.side-outcome',
+  'ui.flows.canvas.zoom-in',
+  'ui.flows.canvas.zoom-out',
   'ui.flows.checks-count',
   'ui.flows.checks-label',
   'ui.flows.diagram-label',
@@ -579,6 +591,7 @@ export const MESSAGE_IDS = [
   'ui.top.usage',
   'ui.top.watcher',
   'ui.triggers.action.add',
+  'ui.triggers.action.delete',
   'ui.triggers.action.edit',
   'ui.triggers.action.run',
   'ui.triggers.action.test',
@@ -586,6 +599,9 @@ export const MESSAGE_IDS = [
   'ui.triggers.builtin',
   'ui.triggers.clear-filter',
   'ui.triggers.clone-hint',
+  'ui.triggers.delete-label',
+  'ui.triggers.delete-prompt',
+  'ui.triggers.deleted',
   'ui.triggers.empty',
   'ui.triggers.err.duplicate',
   'ui.triggers.err.name',
@@ -905,10 +921,22 @@ export interface MessagePlaceholders {
   'ui.flow.tile': 'tile';
   'ui.flow.waits.totals': 'active' | 'ci' | 'limit' | 'owner' | 'queue' | 'total';
   'ui.flows.active-runs': never;
+  'ui.flows.canvas.a11y-edge': never;
+  'ui.flows.canvas.a11y-moved': 'x' | 'y';
+  'ui.flows.canvas.a11y-node': never;
+  'ui.flows.canvas.a11y-node-static': never;
+  'ui.flows.canvas.add-outcome': never;
   'ui.flows.canvas.branch-steps': 'count';
-  'ui.flows.canvas.connecting': 'id';
-  'ui.flows.canvas.disconnect': 'from' | 'label' | 'to';
+  'ui.flows.canvas.controls': never;
+  'ui.flows.canvas.edge': 'from' | 'outcome' | 'to';
+  'ui.flows.canvas.fit': never;
   'ui.flows.canvas.lane-group': 'id';
+  'ui.flows.canvas.minimap': never;
+  'ui.flows.canvas.pick-outcome': 'from' | 'to';
+  'ui.flows.canvas.reset-layout': never;
+  'ui.flows.canvas.side-outcome': 'outcome' | 'target';
+  'ui.flows.canvas.zoom-in': never;
+  'ui.flows.canvas.zoom-out': never;
   'ui.flows.checks-count': 'count';
   'ui.flows.checks-label': never;
   'ui.flows.diagram-label': 'name';
@@ -1238,6 +1266,7 @@ export interface MessagePlaceholders {
   'ui.top.usage': 'five' | 'name' | 'week';
   'ui.top.watcher': 'light';
   'ui.triggers.action.add': never;
+  'ui.triggers.action.delete': never;
   'ui.triggers.action.edit': never;
   'ui.triggers.action.run': never;
   'ui.triggers.action.test': never;
@@ -1245,6 +1274,9 @@ export interface MessagePlaceholders {
   'ui.triggers.builtin': never;
   'ui.triggers.clear-filter': never;
   'ui.triggers.clone-hint': never;
+  'ui.triggers.delete-label': 'name';
+  'ui.triggers.delete-prompt': 'layer' | 'name';
+  'ui.triggers.deleted': 'layer' | 'name';
   'ui.triggers.empty': never;
   'ui.triggers.err.duplicate': 'name';
   'ui.triggers.err.name': never;
