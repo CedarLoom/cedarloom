@@ -455,6 +455,26 @@ test('flow: 0010 post-write dominance rejects review, securityReview, recheck, g
   assert.throws(() => validateFlowTemplate(argsAtWatcher, { layer: 'project', watcherContext: true }), FlowValidationError);
 });
 
+test('flow: git-bisect args: a workspace step takes --good and --bad refs once each, and refuses a malformed ref, an extra arg or a read-only step', () => {
+  const bisect = (args, writeAccess = 'workspace') => readOnlyTriageTemplate({
+    id: 'find-break',
+    entry: 'bisect',
+    steps: [
+      { id: 'bisect', kind: 'script', writeAccess, scriptId: 'git-bisect', args, transitions: { ok: 'done', fail: 'failed' } },
+      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'stopped' },
+      { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+    ],
+  });
+  for (const args of [['--good', 'v1.2.0', '--bad', 'HEAD'], ['--bad', 'origin/main', '--good', 'HEAD~12'], ['--good', 'a'.repeat(40), '--bad', 'main^2']]) {
+    assert.equal(validateFlowTemplate(bisect(args), { layer: 'user' }).steps[0].scriptId, 'git-bisect', args.join(' '));
+  }
+  for (const args of [[], ['--good', 'v1'], ['--good', 'v1', '--bad', 'v2', '--good', 'v3'], ['--good', 'v1', '--bad', 'v2', '--run', 'sh'], ['--good', '-v1', '--bad', 'v2'],
+    ['--good', 'v1..v2', '--bad', 'v3'], ['--good', 'HEAD@{1}', '--bad', 'v2'], ['--good', 'v1 v0', '--bad', 'v2'], ['--good', 'v1:f', '--bad', 'v2'], ['--good', '.v1', '--bad', 'v2']]) {
+    assert.throws(() => validateFlowTemplate(bisect(args), { layer: 'user' }), FlowValidationError, args.join(' '));
+  }
+  assert.throws(() => validateFlowTemplate(bisect(['--good', 'v1', '--bad', 'v2'], 'read-only'), { layer: 'user' }), FlowValidationError);
+});
+
 test('flow: effectiveGateFor holds every template to the config\'s gates: it may only tighten them and keeps routine and elevated fix rounds', () => {
   const mine = (gates) => ({ id: 'mine', gates });
   assert.deepEqual(effectiveGateFor(mine(undefined), 'critical', FLOW), { review: 1, fixRounds: 2, recheck: 'always', spec: true, securityReview: true });
