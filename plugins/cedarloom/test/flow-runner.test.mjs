@@ -36,7 +36,7 @@ else if (args[0] === 'api' && args[1].startsWith('repos/o/r/collaborators/')) ou
 else if (ctl.ownerAsk && args[1] === 'graphql' && args.join(' ').includes('defaultBranchRef')) out({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: 'a'.repeat(40), statusCheckRollup: { state: 'SUCCESS' }, history: { nodes: [] } } }, f0: { text: JSON.stringify({ ownerAsk: ctl.ownerAsk }), isTruncated: false } } } });
 else if (ctl.origin && args[0] === 'api' && args[1].includes('/git/matching-refs/heads/')) { const b = args[1].split('/git/matching-refs/heads/')[1], h = head(b); out(h ? [{ ref: 'refs/heads/' + b, object: { sha: h } }] : []); }
 else if (ctl.origin && args[0] === 'pr' && args[1] === 'create') { writeFileSync(file('pr-body.md'), input); out('https://github.com/o/r/pull/7'); }
-else if (ctl.origin && args[0] === 'pr' && args[1] === 'view') out({ number: 7, url: 'https://github.com/o/r/pull/7', state: ctl.state ?? 'OPEN', author: { login: 'me' }, body: '', headRefName: ctl.branch, headRefOid: head(ctl.branch), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeStateStatus: 'BLOCKED', reviewDecision: '', autoMergeRequest: null, createdAt: '2026-12-01T00:00:00Z', closedAt: null, mergedAt: null, mergeCommit: null });
+else if (ctl.origin && args[0] === 'pr' && args[1] === 'view') out({ number: 7, url: 'https://github.com/o/r/pull/7', state: ctl.state ?? 'OPEN', author: { login: 'me' }, body: '', headRefName: ctl.branch, headRefOid: ctl.head ?? head(ctl.branch), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeStateStatus: 'BLOCKED', reviewDecision: '', autoMergeRequest: null, createdAt: '2026-12-01T00:00:00Z', closedAt: null, mergedAt: null, mergeCommit: null });
 else if (ctl.origin && args[0] === 'api' && args[1] === 'graphql' && args.join(' ').includes('statusCheckRollup')) { for (const c of ctl.checks ?? []) out(c); }
 else out('[]');
 `, { mode: 0o755 });
@@ -695,8 +695,9 @@ test('flow runner merged gate: the gate opens the run\'s pull request and waits 
   assert.equal((await run('MERGED')).outcome, 'merged');
   assert.equal((await run('CLOSED')).outcome, 'stopped');
   // A merge of main into the run's head on its pull request, as the poll pushes one before it merges, becomes the run's; a merge whose
-  // tree is not the one git merges them to, or a merge at a head the run did not push, fails the run.
-  const merging = async (extra) => {
+  // tree is not the one git merges them to, or a merge at a head the run did not push, fails the run. A pull request merged at such a merge
+  // before the run read it takes it too, fetched by its ID once its branch is gone.
+  const merging = async (extra, state = 'OPEN') => {
     const s = start('merged');
     const origin = join(root, `origin-${n}`);
     gh({ origin, branch: s.branch, checks: [] });
@@ -716,6 +717,12 @@ test('flow runner merged gate: the gate opens the run\'s pull request and waits 
     }
     const merge = git(tree, 'commit-tree', '-p', head, '-p', base, '-m', 'Merge main', merged);
     git(tree, 'push', '-q', 'origin', `${merge}:refs/heads/${s.branch}`);
+    gh({ origin, branch: s.branch, checks: [], state });
+    if (state === 'MERGED') {
+      git(origin, 'update-ref', `refs/pull/7/head`, merge);
+      writeFileSync(join(root, 'gh.json'), JSON.stringify({ origin, branch: s.branch, head: merge, checks: [], state }));
+      git(origin, 'update-ref', '-d', `refs/heads/${s.branch}`);
+    }
     return { runId, tree, head, merge, origin, branch: s.branch, state: await advanceFlowRun(runId) };
   };
   const pushes = (runId) => readJournal(runId).events.filter((e) => e.event === 'pr.pushed').map((e) => e.headSha);
@@ -728,6 +735,9 @@ test('flow runner merged gate: the gate opens the run\'s pull request and waits 
   const foreign = await advanceFlowRun(based.runId);
   assert.equal(foreign.outcome, 'failed');
   assert.match(foreign.reason, /merged at [0-9a-f]+, which the run did not push/);
+  const late = await merging(false, 'MERGED');
+  assert.deepEqual([late.state.status, pushes(late.runId)], ['open', [late.head, late.merge]]);
+  assert.equal((await advanceFlowRun(late.runId)).outcome, 'merged');
   const forged = await merging(true);
   assert.equal(forged.state.outcome, 'failed');
   assert.match(forged.state.reason, /is no merge of main/);

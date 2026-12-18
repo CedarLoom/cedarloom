@@ -2048,12 +2048,13 @@ function handBack(args: string[]) {
 // request, with gate.resolved bound to the gate's head; the watcher merges an approved head while it is the pull request's head. As the
 // poll looks (poll.mts holder), the newest open flow run that waits on a gate (flow-runner.mts), found by its task or its pull request,
 // comes first: its newest open gate, owner or spec. The owner gate the poll opens at a high merge grade (no step of its own) must be on
-// the pull request's head, which must be open. A target that names two such runs, one by its task and one by its pull request number,
-// takes the one whose gate --head names. Else the owner gate of the gate run of the task's newest build job (run-journal.mts ownerGate),
-// on the head of its open pull request. It refuses a task with no open gate, a pull request whose head has no open gate (its gate is on an
-// older head), a --head that is not the gate's, and a worker that ran outside a sandbox, listed or left after the run or build job started
-// (run-journal.mts unsandboxed): such a worker could write the run journal, so an approval would not be the owner's alone. A flow run
-// fails at its gate once a worker ran without a sandbox since it started.
+// the pull request's head, which must be open. A number that names a run by its pull request and another task, by its flow run or build
+// job, by its own (a GitLab issue and merge request) is refused without --head, which then picks the gate. Else the owner gate of the
+// gate run of the task's newest build job (run-journal.mts ownerGate), on the head of its open pull request. It refuses a task with no
+// open gate, a pull request whose head has no open gate (its gate is on an older head), a --head that is not the gate's, and a worker
+// that ran outside a sandbox, listed or left after the run or build job started (run-journal.mts unsandboxed): such a worker could write
+// the run journal, so an approval would not be the owner's alone. A flow run fails at its gate once a worker ran without a sandbox since
+// it started.
 export function gateCommand(args: string[]) {
   const usage = new Error(`usage: cedarloom.mts ${GATE_USAGE}`);
   const [verb = '', target = '', ...rest] = args;
@@ -2072,12 +2073,21 @@ export function gateCommand(args: string[]) {
   const decision = verb === 'approve' ? 'approved' : 'rejected';
   const reason = options.get('--reason');
   const openGates = (r: RunState) => Object.values(r.gates).filter((g) => g.status === 'open');
-  const waiting = openFlowRuns().filter((r) => openGates(r).length);
-  const named = [...new Set([waiting.find((r) => r.taskKeys.includes(key)), waiting.find((r) => r.repo?.toLowerCase() === repo.toLowerCase() && String(r.pr) === n)])].filter((r) => r !== undefined);
-  // On GitLab an issue and a merge request can share a number: a target that names two runs takes the one --head names.
-  const flows = named.length > 1 ? named.filter((r) => asked !== undefined && openGates(r).some((g) => g.headSha === asked)) : named;
-  if (named.length > 1 && flows.length !== 1) throw new Error(`${target}: names the flow runs ${named.map((r) => r.runId).join(' and ')}, by its task and by its pull request number: pass --head with the head of the gate to resolve`);
-  const flow = flows[0];
+  const headed = (r: RunState) => asked !== undefined && openGates(r).some((g) => g.headSha === asked);
+  const runs = openFlowRuns();
+  const byTask = runs.find((r) => r.taskKeys.includes(key));
+  const byPr = runs.find((r) => r !== byTask && r.repo?.toLowerCase() === repo.toLowerCase() && String(r.pr) === n);
+  const built = jobs.filter((j) => !j.followUp && !j.regenerate && !j.schedule && j.pr !== undefined && keysOf(j, jobs).includes(key)).at(-1);
+  let flow = byTask && openGates(byTask).length ? byTask : undefined;
+  if (byPr && openGates(byPr).length) {
+    // On GitLab an issue and a merge request can share a number: where the number also names another task, by its flow run or build
+    // job, the run of the merge request is taken only where --head names its gate alone; else --head names the other task's gate.
+    const shared = byTask !== undefined || (built !== undefined && String(built.pr) !== n);
+    const ambiguous = new Error(`${target}: names the flow run ${byPr.runId} by its pull request number and another task by its own: pass --head with the head of the gate to resolve`);
+    if (!shared) flow = byPr;
+    else if (asked === undefined || (headed(byPr) && flow && headed(flow))) throw ambiguous;
+    else if (headed(byPr)) flow = byPr;
+  }
   if (flow) {
     const outside = unsandboxed(jobs, flow.startedAt ?? '');
     if (outside) throw new Error(`${target}: ${outside}, so its run journal is not yours alone`);
@@ -2095,7 +2105,6 @@ export function gateCommand(args: string[]) {
     appendEvent(flow.runId, { event: 'gate.resolved', gateId: open.gateId, decision, actor: 'owner', authenticated: true, headSha: open.headSha, ...(reason === undefined ? {} : { reason }) });
     return { task: target, ...(flow.pr === null ? {} : { pr: flow.pr }), run: flow.runId, gate: open.gateId, head: open.headSha, decision };
   }
-  const built = jobs.filter((j) => !j.followUp && !j.regenerate && !j.schedule && j.pr !== undefined && keysOf(j, jobs).includes(key)).at(-1);
   const run = built ? reduceRun(gateRun(built.job), readJournal(gateRun(built.job)).events) : null;
   const owners = Object.values(run?.gates ?? {}).filter((g) => g.kind === 'owner' && g.status === 'open');
   if (!built?.pr || !run || !owners.length) throw new Error(`${target}: no open owner gate`);

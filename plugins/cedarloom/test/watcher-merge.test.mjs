@@ -501,8 +501,10 @@ test('watcher merge: gate flow run: a task whose flow run waits on a gate gets t
     // An issue and a merge request that share a number (GitLab) name two runs: --head picks the gate.
     appendEvent(other, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'routine', issue: 5, pr: 77, taskKeys: ['o/a#5'] });
     appendEvent(other, { event: 'gate.opened', gateId: `owner-${'c'.repeat(40)}`, kind: 'owner', headSha: 'c'.repeat(40) });
-    assert.throws(() => gateCommand(['reject', 'o/a#77']), /names the flow runs .+ pass --head/);
+    assert.throws(() => gateCommand(['reject', 'o/a#77']), /names the flow run .+ pass --head/);
     assert.deepEqual(gateCommand(['reject', 'o/a#77', '--head', head]), { task: 'o/a#77', run: runId, gate: 'approve.1', head, decision: 'rejected' });
+    // So is a number whose issue's run waits on no gate.
+    assert.throws(() => gateCommand(['approve', 'o/a#77']), /names the flow run flow-gate-mr-77 .+ pass --head/);
     rmSync(runDir(other), { recursive: true, force: true });
     assert.equal(reduceRun(runId, readJournal(runId).events).gates['approve.1'].decision, 'rejected');
     assert.throws(() => gateCommand(['approve', 'o/a#77']), /no open owner gate/);

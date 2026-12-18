@@ -590,9 +590,10 @@ function pushPullRequest(runId: string, state: RunState) {
 // passed, rejected where one did not; a head that lacks a required check, or reports none, 10 minutes after its push fails the step. A
 // review gate waits for an approval or change request of that head, given after its push by a reviewer with write access: the newest
 // decides. A merged gate waits on the pull request, which the poll merges by its own gates (poll.mts): approved once it merged at the
-// run's last push or a head a follow-up of it left, rejected once it closed unmerged; merged at any other head, the step fails. A head
-// the pull request holds in place of the run's last push is adopted (adoptHead) where a follow-up of the watcher left it or it merges
-// the base branch into that push, as the poll's own merge of the base does (mergeBase).
+// run's last push or a head a follow-up of it left, rejected once it closed unmerged; merged at a merge of the base branch into that push,
+// it adopts that head first; merged at any other head, the step fails. A head the pull request holds in place of the run's last push is
+// adopted (adoptHead) where a follow-up of the watcher left it or it merges the base branch into that push, as the poll's own merge of the
+// base does (mergeBase).
 function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowStep, { kind: 'gate' }>): { outcome: TransitionOutcome } | typeof STEP_PENDING {
   const repo = state.repo ?? '', { baseBranch } = runStart(state), push = lastPush(runId)!, provider = repositoryOf(repo);
   const pr = read(`pull request #${push.pr}`, () => provider.pullRequest(repo, push.pr));
@@ -601,13 +602,14 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
   const followed = pr.headRefOid === push.headSha ? [] : followUpOf(state, push);
   if (step.gateKind === 'merged' && pr.state === 'CLOSED') return { outcome: 'rejected' };
   if (step.gateKind === 'merged' && pr.state === 'MERGED') {
-    if (!ours || (pr.headRefOid !== push.headSha && (followed === 'running' || !followed.includes(pr.headRefOid)))) throw new Error(`pull request #${push.pr} merged at ${pr.headRefOid}, which the run did not push`);
+    if (!ours || followed === 'running') throw new Error(`pull request #${push.pr} merged at ${pr.headRefOid}, which the run did not push`);
+    if (pr.headRefOid !== push.headSha && !followed.includes(pr.headRefOid)) return adoptHead(runId, state, push, pr.headRefOid, 'merged');
     return { outcome: 'approved' };
   }
   if (pr.state === 'OPEN' && pr.headRefOid !== push.headSha) {
     if (followed === 'running') return STEP_PENDING;
-    if (followed.includes(pr.headRefOid)) return adoptHead(runId, state, push, pr.headRefOid);
-    if (ours) return adoptHead(runId, state, push, pr.headRefOid, true);
+    if (followed.includes(pr.headRefOid)) return adoptHead(runId, state, push, pr.headRefOid, 'follow-up');
+    if (ours) return adoptHead(runId, state, push, pr.headRefOid, 'open');
   }
   if (pr.state !== 'OPEN' || !ours || pr.headRefOid !== push.headSha) throw new Error(`pull request #${push.pr} is no longer the run's: open, by ${login}, from ${state.branch} at ${push.headSha} into ${baseBranch}`);
   if (step.gateKind === 'checks') {
@@ -638,37 +640,48 @@ function followUpOf(state: RunState, push: Pushed): 'running' | string[] {
   return found.some((j) => !j.handled) ? 'running' : found.flatMap((j) => j.left ?? []);
 }
 
-// Takes head, which the run's pull request holds as a follow-up of the watcher on the run's last push left it, or, with merge, as a merge
-// of the base branch into that push (by the poll, or a person's update of the branch), as the run's: fetched into the worktree with the base
-// branch's tip, it must descend from that push, a merge must have that push and a commit of the base branch as its parents and give the
-// tree git merges them to, and its commits and new trees read as their IDs name them, none but the base branch's own keeping CI from
-// running (verifyHead); the worktree moves to it, recorded as pr.pushed, and the gate waits on its checks. Else the step fails as for a
-// push by anyone else.
-function adoptHead(runId: string, state: RunState, push: Pushed, head: string, merge = false): typeof STEP_PENDING {
+// Takes head, which the run's pull request holds, as the run's: as a follow-up of the watcher on the run's last push left it, or as a merge
+// of the base branch into that push (by the poll, or a person's update of the branch) while the pull request is open, or once it merged
+// there. Fetched into the worktree with the base branch's tip (the run's branch, or head itself once merged, as its branch may be gone), it
+// must descend from that push; a merge must have that push and a commit of the base branch as its parents and give the tree git merges them
+// to; and its commits and new trees, and that commit's trees, read as their IDs name them, none but the base branch's own keeping CI from
+// running (verifyHead). The worktree moves to it, recorded as pr.pushed, and the gate reads it again. Else the step fails as for a push by
+// anyone else, also where the head of a merged pull request cannot be fetched.
+function adoptHead(runId: string, state: RunState, push: Pushed, head: string, as: 'follow-up' | 'open' | 'merged'): typeof STEP_PENDING {
   const branch = state.branch ?? '', { baseBranch } = runStart(state), tree = flowWorktree(runId);
   if (baseBranch === null) throw new Error('the run recorded no base branch');
   const git = hookFreeGit(tree, undefined, undefined, runSandbox(state) !== 'none' ? { GIT_ALLOW_PROTOCOL: 'https' } : {});
   const ref = (b: string) => `refs/remotes/origin/${b}`;
-  try { git('fetch', '--quiet', '--no-tags', 'origin', `+refs/heads/${branch}:${ref(branch)}`, `+refs/heads/${baseBranch}:${ref(baseBranch)}`); } catch (e) { throw new Unread(`branches ${branch} and ${baseBranch} not fetched: ${message(e)}`); }
-  const fetched = git('rev-parse', '--verify', `${ref(branch)}^{commit}`).trim(), tip = git('rev-parse', '--verify', `${ref(baseBranch)}^{commit}`).trim();
+  const lead = `pull request #${push.pr} ${as === 'merged' ? `merged at ${head}, which the run did not push` : 'is no longer the run\'s'}`;
+  const unmerged = new Error(`${lead}: its head ${head} is no merge of ${baseBranch} into the run's ${push.headSha}`);
+  try { git('fetch', '--quiet', '--no-tags', 'origin', as === 'merged' ? head : `+refs/heads/${branch}:${ref(branch)}`, `+refs/heads/${baseBranch}:${ref(baseBranch)}`); } catch (e) {
+    if (as === 'merged') throw new Error(`${lead}, and its head was not fetched: ${message(e)}`);
+    throw new Unread(`branches ${branch} and ${baseBranch} not fetched: ${message(e)}`);
+  }
+  const fetched = git('rev-parse', '--verify', `${as === 'merged' ? head : ref(branch)}^{commit}`).trim(), tip = git('rev-parse', '--verify', `${ref(baseBranch)}^{commit}`).trim();
   if (fetched !== head) throw new Unread(`branch ${branch} moved on to ${fetched} while it was read`);
-  try { git('merge-base', '--is-ancestor', push.headSha, head); } catch { throw new Error(`the ${merge ? 'pull request' : "follow-up"}'s head ${head} does not descend from the run's ${push.headSha}`); }
-  verifyHead(git, push.headSha, head, { merged: tip });
-  if (merge && !mergesBase(git, push.headSha, head, tip)) throw new Error(`pull request #${push.pr} is no longer the run's: its head ${head} is no merge of ${baseBranch} into the run's ${push.headSha}`);
+  try { git('merge-base', '--is-ancestor', push.headSha, head); } catch { throw new Error(`the ${as === 'follow-up' ? 'follow-up' : 'pull request'}'s head ${head} does not descend from the run's ${push.headSha}`); }
+  const based = as === 'follow-up' ? null : baseParent(git, push.headSha, head, tip);
+  if (as !== 'follow-up' && based === null) throw unmerged;
+  // A merge is judged by the tree git merges its parents to, so the base parent's trees must read as their IDs name them too.
+  verifyHead(git, push.headSha, head, { merged: tip, trees: based === null ? [] : [git('rev-parse', '--verify', `${based}^{tree}`).trim()] });
+  if (based !== null && !mergedTo(git, push.headSha, based, head)) throw unmerged;
   git('checkout', '--quiet', '--detach', head);
   appendEvent(runId, { event: 'pr.pushed', pr: push.pr, headSha: head });
   return STEP_PENDING;
 }
 
-// Whether head merges a commit of the base branch (an ancestor of its tip) into pushed, its first parent, to the tree git merges them to;
-// a merge that conflicts is none.
-function mergesBase(git: (...args: string[]) => string, pushed: string, head: string, tip: string): boolean {
+// The commit of the base branch (an ancestor of its tip) head merges into pushed, its first parent, as its second and last; else null.
+function baseParent(git: (...args: string[]) => string, pushed: string, head: string, tip: string): string | null {
   const [, first, base, ...more] = git('rev-list', '--parents', '-n', '1', head).trim().split(' ');
-  if (first !== pushed || base === undefined || more.length) return false;
-  try {
-    git('merge-base', '--is-ancestor', base, tip);
-    return git('merge-tree', '--write-tree', '--no-messages', pushed, base).split('\n')[0] === git('rev-parse', '--verify', `${head}^{tree}`).trim();
-  } catch { return false; }
+  if (first !== pushed || base === undefined || more.length) return null;
+  try { git('merge-base', '--is-ancestor', base, tip); } catch { return null; }
+  return base;
+}
+
+// Whether head's tree is the one git merges pushed and base to; a merge that conflicts is not.
+function mergedTo(git: (...args: string[]) => string, pushed: string, base: string, head: string): boolean {
+  try { return git('merge-tree', '--write-tree', '--no-messages', pushed, base).split('\n')[0] === git('rev-parse', '--verify', `${head}^{tree}`).trim(); } catch { return false; }
 }
 
 // A builtin or user template, the templates a flow run follows (planOf); one it cannot load throws FlowValidationError.
