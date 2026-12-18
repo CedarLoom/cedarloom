@@ -731,7 +731,7 @@ Runs a deterministic dry-run check of `<name>` against current repository contex
 
 ### `cedarloom triggers run <name> [--json]`
 
-Fires `<name>` immediately, recording a `run.started` journal entry under `triggers.json.lock` (`startTriggered`) without advancing the event cursor, while enforcing `enabled`, `supportedEvents` and `readyHold`. `--json` prints `{"name", "repo", "started", "runId", "template", "step", "cursor"}` (`step` is the configured entry step; `run.started` records `template`, `trigger` and `dedupKey`). Exits 1 if unknown, disabled, outside a git repository clone, unsupported, or held by `ready.before`.
+Fires `<name>` immediately, recording a `run.started` journal entry under `triggers.json.lock` (`startTriggered`) without advancing the event cursor, while enforcing `enabled`, `supportedEvents` and `readyHold`. `--json` prints `{"name", "repo", "started", "runId", "template", "step", "cursor"}` (`step` is the configured entry step; `run.started` records `template`, `trigger` and `dedupKey`). Exits 1 if unknown, a default trigger (the watcher starts those), disabled, outside a git repository clone, unsupported, or held by `ready.before`.
 
 ## Capability list
 

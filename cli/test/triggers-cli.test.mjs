@@ -86,6 +86,8 @@ test('triggers cli: parses all five subcommands, prints valid JSON, and enforces
   const enabledUser = json('enable', 'ready', '--scope', 'user');
   assert.deepEqual(enabledUser, { name: 'ready', scope: 'user', enabled: true, effective: true });
 
+  // Only the watcher starts a default trigger.
+  assert.match(cli('run', 'ready').stderr, /trigger ready: a default trigger/);
   // Unknown and invalid trigger names fail.
   assert.equal(cli('test', 'missing-one').status, 1);
   assert.equal(cli('test', 'BAD').status, 2);

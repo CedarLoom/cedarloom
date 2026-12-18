@@ -504,6 +504,10 @@ test('config: default triggers: ready and shape come from the default layer, off
     shape: { enabled: false, trigger: 'issue.labeled', filter: { labels: ['cl:shape'] }, template: 'builtin/shape' },
   });
   assert.equal(none.sources['flow.triggers.ready'], 'default');
+  const at = setup({});
+  const shown = spawnSync(process.execPath, [script, at.project], { encoding: 'utf8', env: { ...process.env, ...at.env } }).stdout;
+  assert.match(shown, /^flow\.triggers\.ready \(default\): off, issue\.labeled cl:ready-for-agent -> builtin\/default$/m);
+  assert.match(shown, /^flow\.triggers\.shape \(default\): off, issue\.labeled cl:shape -> builtin\/shape$/m);
   for (const [user, project, enabled] of [
     [ready(true), undefined, true],
     [local(ready(true)), undefined, true],

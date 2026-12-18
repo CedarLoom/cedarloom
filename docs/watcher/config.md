@@ -137,8 +137,8 @@ Each layer's rules come before the rules of the layers before it, so the first m
 
 | Trigger | Starts | On |
 |---|---|---|
-| `ready` | the template `flow.select` picks, else `flow.defaultTemplate` | an issue with the `ready` label of [`labels`](#labels) ([Ready issues](start-order.md#ready-issues)) |
-| `shape` | `builtin/shape` | an issue with the `shape` label of [`labels`](#labels) |
+| `ready` | the template `flow.select` picks, else `flow.defaultTemplate` | an issue with the ready label, `labels.ready` of [`labels`](#labels) ([Ready issues](start-order.md#ready-issues)) |
+| `shape` | `builtin/shape` | an issue with the shape label, `labels.shape` of [`labels`](#labels) |
 
 The watcher's read of labelled issues starts `ready` (it starts no `shape` run yet), paced by the worker cap and [limits](start-order.md#limits-per-scope), so a layer sets only their `enabled` and `activeHours`; their event, label and template come from `labels` and `flow.defaultTemplate`. Their switch merges as every trigger's: off once any layer switches it off, else on once the user or local config switches it on. A project config may only switch one off or narrow its `activeHours`. Switch `ready` on for every repository, or for one in its `repos["<owner/repo>"]` section:
 

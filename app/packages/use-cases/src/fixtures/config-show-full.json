@@ -310,11 +310,7 @@
   "worktreesBesideClone": false,
   "scheduleHours": 8,
   "sessionHours": 2,
-  "app": {
-    "stalePollMinutes": 10,
-    "failedTaskHours": 24,
-    "usageNearPoints": 5
-  },
+  "app": { "stalePollMinutes": 10, "failedTaskHours": 24, "usageNearPoints": 5 },
   "resumeOnReply": true,
   "priority": null,
   "ownerAsk": "autonomous",
