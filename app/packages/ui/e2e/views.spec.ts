@@ -3909,6 +3909,27 @@ test('a pause whose read of the repositories anew failed offers Resume beside Pa
   await accessible(page);
 });
 
+const DRAWER_LINKS = [
+  'Home',
+  'Inbox',
+  'Board',
+  'Projects',
+  'Changes',
+  'Tasks',
+  'Cost',
+  'Flows',
+  'Metrics',
+  'Bench',
+  'Health',
+  'Kaizen',
+  'Accounts',
+  'Plugins',
+  'Settings',
+  'GitHub',
+  "What's new",
+  'Report a bug',
+];
+
 test('at phone width a top bar opens the views in a drawer, and the views read in the dark scheme', async ({
   page,
 }) => {
@@ -3925,26 +3946,7 @@ test('at phone width a top bar opens the views in a drawer, and the views read i
   expect((await menu.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   await menu.click();
   const drawer = page.getByRole('dialog', { name: 'CedarLoom' });
-  await expect(drawer.getByRole('link')).toHaveText([
-    'Home',
-    'Inbox',
-    'Board',
-    'Projects',
-    'Changes',
-    'Tasks',
-    'Cost',
-    'Flows',
-    'Metrics',
-    'Bench',
-    'Health',
-    'Kaizen',
-    'Accounts',
-    'Plugins',
-    'Settings',
-    'GitHub',
-    "What's new",
-    'Report a bug',
-  ]);
+  await expect(drawer.getByRole('link')).toHaveText(DRAWER_LINKS);
   await expect(drawer.getByRole('group', { name: 'Filter' })).toBeVisible();
   await accessible(page);
   await page.keyboard.press('Escape');
