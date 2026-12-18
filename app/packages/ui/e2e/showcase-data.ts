@@ -1343,13 +1343,7 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/logs': LogRead.parse(logs),
   'GET /api/choices': ChoicesMade.parse({ choices: [] }),
   'GET /api/bypass': OwnerAskBypass.parse({ bypass: false }),
-  'GET /api/cli/compat': CliCompat.parse({
-    status: 'ok',
-    version: '0.47.0',
-    contract: '1.2',
-    required: '1.2',
-    app: '0.12.0',
-  }),
+  'GET /api/cli/compat': CliCompat.parse({ status: 'ok', version: '0.12.0', app: '0.12.0' }),
   'GET /api/bench': BenchRuns.parse({ runs: benchRuns, findings: [] }),
   'GET /api/features': FeatureStates.parse({
     user: '/home/sam/.config/cedarloom/cedarloom.json',
