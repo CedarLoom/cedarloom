@@ -29,9 +29,14 @@ test('agent text images: outside-host embeds outside code become links or text, 
     '<div>\n\u00a0\n```\n<img src="https://example.com/n.png">\n```': '<div>\n\u00a0\n```\n&lt;img src="https://example.com/n.png">\n```',
     'a `b\nc` ![x](https://example.com/s.png) `d`': 'a `b\nc` [x](https://example.com/s.png) `d`',
     'a | `b\nc` ![x](https://example.com/s.png) `d` `': 'a | `b\nc` [x](https://example.com/s.png) `d` `',
-    // A fence inside a line that starts with `<` holds no code, nor does any fence after it.
+    // No fence after a line that starts with `<` holds code.
     'a\n<b>\n```\nx\n\n```\n<img src="https://example.com/h.png">\n```': 'a\n<b>\n```\nx\n\n```\n&lt;img src="https://example.com/h.png">\n```',
     '<x y\n```\nx\n\n```\n<img src="https://example.com/i.png">\n```': '<x y\n```\nx\n\n```\n&lt;img src="https://example.com/i.png">\n```',
+    'a\n<b>\n<!--\n\n```\n-->\n<img src="https://example.com/k.png">\n```': 'a\n<b>\n<!--\n\n```\n-->\n&lt;img src="https://example.com/k.png">\n```',
+    'a\n<b>\n<pre>\n\n```\n</pre>\n<img src="https://example.com/p.png">\n```': 'a\n<b>\n<pre>\n\n```\n</pre>\n&lt;img src="https://example.com/p.png">\n```',
+    // A line break U+2028 in a fence's info string, and a byte-order mark before the first fence.
+    '~~~ a\u2028\nx\n~~~\n![x](https://example.com/ls.png)\n~~~': '~~~ a\u2028\nx\n~~~\n[x](https://example.com/ls.png)\n~~~',
+    '\uFEFF```\nx\n```\n![x](https://example.com/bom.png)\n```': '\uFEFF```\nx\n```\n[x](https://example.com/bom.png)\n```',
     '| `![x](https://example.com/t)|` |': '| `[x](https://example.com/t)|` |',
     '\\`![x](https://example.com/a)\\`': '\\`[x](https://example.com/a)\\`',
   };
