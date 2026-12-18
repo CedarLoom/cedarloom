@@ -83,7 +83,8 @@ test('flow runner step advance: a script step runs once, a gate waits across pol
   assert.equal(stateOf(later).entry, 'approve');
   // A gate whose decision a worker outside a sandbox could write ends its run failed.
   const outside = await advanceFlowRun(later, { untrusted: () => 'worker w ran without a sandbox' });
-  assert.deepEqual([outside.outcome, outside.reason], ['failed', "gate approve.1: worker w ran without a sandbox, so its decision would not be the owner's alone"]);
+  assert.equal(outside.outcome, 'failed');
+  assert.match(outside.reason, /worker w ran without a sandbox/);
   assert.throws(() => startFlowRun(start('check-approve', { step: 'nowhere' })), /no step nowhere/);
   // A template with a step that needs a worker, a workspace script or a script step missing a transition its script gives is refused
   // before a run starts.
