@@ -552,7 +552,7 @@ export const FlowInspector = (p: InspectorProps): ReactNode => (
       {p.draft.readOnly && <ReadOnlyNote onDuplicate={p.onDuplicate} />}
       <PanelHead title={p.step?.id ?? text('ui.flows.panel.settings')} kind={p.step?.kind} />
       {p.error !== undefined && (
-        <Text size="xs" c="red" className="flows-panel-error">
+        <Text size="xs" className="flows-panel-error">
           {p.error}
         </Text>
       )}

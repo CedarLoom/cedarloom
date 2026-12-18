@@ -15,7 +15,7 @@ import {
   type Viewport,
   type XYPosition,
 } from '@xyflow/react';
-import { type DragEvent, type KeyboardEvent, type ReactNode, useRef, useState } from 'react';
+import { type DragEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { ADD_HANDLE, SIDE_HANDLE, StepCard, type StepCardNode } from './flow-card.tsx';
 import type { DraftCheck } from './flow-check.ts';
 import { ControlBar, FIT, type HistoryControls, PALETTE_TYPE } from './flow-controls.tsx';
@@ -235,27 +235,45 @@ const deleteHandler =
     );
   };
 
+// How long a selected edge may take to be drawn again before its focus is given up.
+const REFOCUS_MS = 2000;
+
+// React Flow draws the edges again after one is selected, which drops the keyboard focus; once the selected edge is
+// drawn again, this gives the focus back to it.
+const refocusEdge = (box: HTMLElement | null, id: string): void => {
+  if (box === null) return;
+  const selector = `.react-flow__edge[data-id="${CSS.escape(id)}"]`;
+  const drawn = box.querySelector(selector);
+  const observer = new MutationObserver(() => {
+    const edge = box.querySelector(selector);
+    if (!(edge instanceof SVGElement) || edge === drawn) return;
+    observer.disconnect();
+    if (document.activeElement === document.body) edge.focus();
+  });
+  observer.observe(box, { childList: true, subtree: true });
+  setTimeout(() => observer.disconnect(), REFOCUS_MS);
+};
+
 const useCanvasEvents = (p: DiagramProps, edges: readonly PlacedEdge[]) => {
   const wrapRef = useRef<HTMLDivElement>(null);
   const flowRef = useRef<ReactFlowInstance<StepCardNode> | null>(null);
+  useDeleteKey(flowRef, !p.readOnly);
   const [hovered, setHovered] = useState<string | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null);
   const [picking, setPicking] = useState<Picking | null>(null);
   const onNodesChange = (changes: NodeChangeset<StepCardNode>): void => {
     for (const change of changes) {
       if (change.type === 'position' && change.position !== undefined) p.onMove(change.id, change.position);
+      if (change.type === 'select' && change.selected) p.onSelect(change.id);
     }
-    // The selection lives in the page address, so a deselect (a click on an edge) clears it there too.
-    const selects = [...changes].flatMap((change) => (change.type === 'select' ? [change] : []));
-    const picked = selects.find((change) => change.selected);
-    if (picked !== undefined) p.onSelect(picked.id);
-    else if (selects.some((change) => change.id === p.selectedId)) p.onSelect(undefined);
   };
   const onEdgesChange = (changes: EdgeChangeset): void => {
     for (const change of changes) {
       if (change.type !== 'select') continue;
-      if (change.selected) setSelectedEdge(change.id);
-      else setSelectedEdge((prev) => (prev === change.id ? null : prev));
+      if (change.selected) {
+        setSelectedEdge(change.id);
+        refocusEdge(wrapRef.current, change.id);
+      } else setSelectedEdge((prev) => (prev === change.id ? null : prev));
     }
   };
   const onDelete = deleteHandler(p, edges, (ids) =>
@@ -284,8 +302,33 @@ const useCanvasEvents = (p: DiagramProps, edges: readonly PlacedEdge[]) => {
   };
 };
 
-const isCanvasItem = (target: EventTarget): boolean =>
-  target instanceof Element && target.closest('.react-flow__node, .react-flow__edge') !== null;
+// What Delete removes: the focused kind, or on the page itself (a just-selected transition is being drawn again) the
+// selected transitions, else the selected steps. Elsewhere, such as on a button, Delete removes nothing.
+const deleteKindOf = (target: EventTarget | null, flow: ReactFlowInstance<StepCardNode>): 'node' | 'edge' | null => {
+  if (target === document.body) return flow.getEdges().some((e) => e.selected) ? 'edge' : 'node';
+  if (!(target instanceof Element)) return null;
+  if (target.closest('.react-flow__edge') !== null) return 'edge';
+  return target.closest('.react-flow__node') === null ? null : 'node';
+};
+
+// React Flow's own Delete key acts wherever the focus is, so the canvas listens itself and asks deleteKindOf.
+const useDeleteKey = (flowRef: RefObject<ReactFlowInstance<StepCardNode> | null>, editable: boolean): void =>
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent): void => {
+      const flow = flowRef.current;
+      if (!editable || flow === null || (event.key !== 'Delete' && event.key !== 'Backspace')) return;
+      const kind = deleteKindOf(event.target, flow);
+      if (kind === null) return;
+      event.preventDefault();
+      void flow.deleteElements(
+        kind === 'edge'
+          ? { edges: flow.getEdges().filter((e) => e.selected) }
+          : { nodes: flow.getNodes().filter((n) => n.selected) },
+      );
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [flowRef, editable]);
 
 const onDragOver = (event: DragEvent): void => {
   if (!event.dataTransfer.types.includes(PALETTE_TYPE)) return;
@@ -312,18 +355,8 @@ const editingOf = (p: DiagramProps, ev: ReturnType<typeof useCanvasEvents>, node
     event.preventDefault();
     addStep(kind, event);
   };
-  // React Flow's own Delete key listens on the whole page, so Delete here reaches only a focused step or edge.
-  const onKeyDown = (event: KeyboardEvent): void => {
-    const flow = ev.flowRef.current;
-    if (flow === null || (event.key !== 'Delete' && event.key !== 'Backspace') || !isCanvasItem(event.target)) return;
-    event.preventDefault();
-    void flow.deleteElements({
-      nodes: flow.getNodes().filter((n) => n.selected),
-      edges: flow.getEdges().filter((e) => e.selected),
-    });
-  };
   const props = p.readOnly ? {} : { nodesConnectable: true, onDragOver, onDrop };
-  return { addStep, props, onKeyDown: p.readOnly ? undefined : onKeyDown };
+  return { addStep, props };
 };
 
 // The nodes and edges React Flow draws: side edges show while their step or target is hovered or selected.
@@ -361,7 +394,7 @@ export const FlowDiagram = (p: DiagramProps): ReactNode => {
     />
   );
   return (
-    <div className="flows-canvas" ref={ev.wrapRef} onKeyDown={editing.onKeyDown}>
+    <div className="flows-canvas" ref={ev.wrapRef}>
       <ReactFlow
         aria-label={text('ui.flows.diagram-label', { name: p.name })}
         nodes={nodes}

@@ -469,6 +469,7 @@
 }
 .flows-panel-error {
   overflow-wrap: anywhere;
+  color: var(--cl-danger-text);
 }
 .flows-card[data-invalid="true"] {
   border-color: var(--cl-danger);

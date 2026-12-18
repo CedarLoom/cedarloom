@@ -101,6 +101,7 @@ const CheckStatus = ({ check, onPick }: { check: DraftCheck; onPick: (id: string
       <Button
         size="compact-sm"
         variant="subtle"
+        color="gray"
         className="flows-check"
         data-state={check.state}
         aria-live="polite"
