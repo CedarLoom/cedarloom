@@ -8711,6 +8711,41 @@ export interface components {
               values: (number | null)[];
             }[];
           };
+        }
+      | {
+          /** @constant */
+          kind: 'cards';
+          data: {
+            cards: {
+              title: string;
+              detail?: string;
+              stats?: {
+                label: string;
+                value: string | number;
+              }[];
+              items?: {
+                label: string;
+                detail?: string;
+                /** Format: uri */
+                url?: string;
+              }[];
+              buttons?: (
+                | {
+                    label: string;
+                    /** Format: uri */
+                    url: string;
+                  }
+                | {
+                    label: string;
+                    copy: string;
+                  }
+                | {
+                    label: string;
+                    action: string;
+                  }
+              )[];
+            }[];
+          };
         };
     ExtensionActionRunInput: {
       /** @constant */
@@ -12835,6 +12870,41 @@ export interface components {
             series: {
               name: string;
               values: (number | null)[];
+            }[];
+          };
+        }
+      | {
+          /** @constant */
+          kind: 'cards';
+          data: {
+            cards: {
+              title: string;
+              detail?: string;
+              stats?: {
+                label: string;
+                value: string | number;
+              }[];
+              items?: {
+                label: string;
+                detail?: string;
+                /** Format: uri */
+                url?: string;
+              }[];
+              buttons?: (
+                | {
+                    label: string;
+                    /** Format: uri */
+                    url: string;
+                  }
+                | {
+                    label: string;
+                    copy: string;
+                  }
+                | {
+                    label: string;
+                    action: string;
+                  }
+              )[];
             }[];
           };
         };
