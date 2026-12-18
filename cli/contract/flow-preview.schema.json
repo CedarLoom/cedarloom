@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/flow-preview.schema.json",
+  "title": "cedarloom flow preview --json",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+    },
+    "file": {
+      "type": "string"
+    },
+    "previousPlanHash": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "nextPlanHash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "changed": {
+      "type": "boolean"
+    },
+    "stepsAdded": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "stepsRemoved": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "stepsChanged": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "id",
+    "file",
+    "previousPlanHash",
+    "nextPlanHash",
+    "changed",
+    "stepsAdded",
+    "stepsRemoved",
+    "stepsChanged"
+  ]
+}

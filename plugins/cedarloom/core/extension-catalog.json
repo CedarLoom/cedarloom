@@ -3,13 +3,13 @@
     {
       "id": "cswap",
       "repository": "https://github.com/CedarLoom/cedarloom-cswap.git",
-      "commit": "e3af042abc111ead24ba5975c5f75488c5272952",
+      "commit": "88c0dbdd1d82178005ceebfc9c31b810015e6fbf",
       "description": "The accounts cswap manages: usage against each switch limit, switching, the global and per-account limits, and which accounts need a new sign-in."
     },
     {
       "id": "ponytail",
       "repository": "https://github.com/CedarLoom/cedarloom-ponytail.git",
-      "commit": "d835b37cbab0951d1010b946caf0cbb305c77644",
+      "commit": "2e698d531bf2a9384c6e94f816fc8c1cd892ea65",
       "description": "Ponytail agent plugin and board links for CedarLoom."
     }
   ]

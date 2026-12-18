@@ -18,9 +18,11 @@ A command that needs the plugin while it is not installed names the agent and it
 
 ## JSON contract
 
-The `--json` documents that the app (`app/`) and the Orca panel read form one contract with a version, `{"major", "minor"}`, which `cedarloom capabilities --json` prints as `contract`. `cli/contract/contract.json` holds the version, and `cli/contract/` a JSON Schema per document, whose `title` names its command. The npm package ships the folder, and the site serves it at `https://cedarloom.github.io/cedarloom/schema/cli/`. A schema lists the fields its readers read; a document may hold more.
+The `--json` documents that readers outside this repository, the Orca panel and user scripts, read form one contract with a version, `{"major", "minor"}`, which `cedarloom capabilities --json` prints as `contract`. `cli/contract/contract.json` holds the version, and `cli/contract/` a JSON Schema per document, whose `title` names its command. The npm package ships the folder, and the site serves it at `https://cedarloom.github.io/cedarloom/schema/cli/`. A schema lists the fields its readers read; a document may hold more. The app (`app/`) reads only a cedarloom command at its own version and needs no contract version.
 
-- A field removed, renamed or given another type (`null` included), or an enum value added or removed, raises the major: a reader refuses a value its enum lacks.
+The app's zod readers are the source of the schemas: `pnpm --dir app run contract` ([app/packages/use-cases/scripts/contract.ts](../app/packages/use-cases/scripts/contract.ts)) writes each schema of a document the app reads from the JSON Schema of each reader's input, `allOf` of them where several readers parse one document. A part whose `$comment` says it is kept by hand holds the fields only readers outside this repository read, and a document the app does not read is kept by hand whole. The app's check fails when a committed schema differs from what the script writes.
+
+- A field removed, renamed or given another type (`null` included), or an enum value added or removed, raises the major: a reader refuses a value its enum lacks. The contract check takes any schema change beyond new fields and new required names, a changed constraint included, for a break.
 - A new document or field raises the minor.
 - A reader accepts a command whose major equals its own and whose minor is at least its own.
 - `todo --json`, `overview --json` and `status --json`, when they could not read a part, still print their whole document, with that part empty or `null` and a `warning:` line on stderr saying what was not read, and exit 1; a reader shows the document with the warning. In `overview --json`, a failed read of a single issue or pull request, a default branch's head or a ready issue's `blocks` prints no warning and leaves the exit status unchanged ([`cedarloom overview`](#cedarloom-overview---json---since-time)).
@@ -286,7 +288,7 @@ Reads the latest published version of `@cedarloom/cli` with `npm view @cedarloom
 - A watcher still in its poll after 10 minutes is not restarted: it ends after that poll, and `cedarloom start` starts it again.
 - Antigravity's install replaces the folder the watcher runs from, so with `antigravity` as `pluginAgent` the watcher ends before the install; one still in its poll after 10 minutes leaves the plugin as it is, and `cedarloom update` once `cedarloom status` says not running updates it, then `cedarloom start` starts the watcher.
 - Before the restart it installs the command itself at the npm version with `npm install --global`, when the command came from npm's global folder; otherwise (a linked checkout, say) it leaves the command as it is and prints that npm command.
-- Then, where npm's global folder holds the app, it installs with `npm install --global` the newest `@cedarloom/app` whose range of commands it reads, `cedarloom.cli` (`>=x.y.z`, or `>=x.y.z <a.b.c`) in its `package.json`, holds the cedarloom version installed after this update, so the app reads the [JSON contract](#json-contract) that command prints; that can be an older app than the installed one. It prints the app's version before and after, asking to restart a running app. With no such version on npm the app stays and a line says why; a linked app stays; an app not installed there (one started with `npx`, say) is left alone. A failed read or install warns, exits 1 at the end and stops nothing else.
+- Then, where npm's global folder holds the app, it installs with `npm install --global` the `@cedarloom/app` at the cedarloom version installed after this update, the only command version the app reads. It prints the app's version before and after, asking to restart a running app. While npm does not serve the app at that version the app stays and a line says why; a linked app stays; an app not installed there (one started with `npx`, say) is left alone. A failed read or install warns, exits 1 at the end and stops nothing else.
 
 ### `cedarloom config schema --json`
 
@@ -649,6 +651,10 @@ Lists every flow template (`*.flow.json`, [ADR 0013](../docs/decisions/0013-flow
 - project: `.cedarloom/flows/<id>.flow.json` at the top of the current folder's git repository, checked tighten-only against the user, local and project config's `flow.gates` and, as it runs at the watcher's points, allowed no script step that is not watcher-safe. An id in both the user and the project folder is the project's. Every command refuses a link in place of the project's `.cedarloom` or its `flows` folder; the user folder may be a link.
 
 An invalid template, an unknown id or a failed read or write exits 1; bad arguments exit 2. `--json` prints each result as one JSON object. Control and format characters of template text are escaped in either output.
+
+### `cedarloom flow catalog [--json]`
+
+Lists what a template's steps can name, reading no network: each skill that resolves, by name, with the layer it resolves from (`project`, `user`, `external` or `core`, as `flow resolve` takes it), each static script with its `writeAccess` and whether it is `watcherSafe`, and the model roles. It looks for skills in the project's and user's skill folders, the `skills` folder of each `@cedarloom/skills` install it resolves from and the plugin's skills; a name that resolves nowhere is left out. A skill folder or `SKILL.md` that is a link, or one resolution refuses otherwise, exits 1, as a step naming it would fail.
 
 ### `cedarloom flow show <id> [--json]`
 

@@ -26,7 +26,7 @@ const ROUTES: readonly Route[] = [
   { path: '/api/changes' },
   { path: '/api/tasks' },
   { path: '/api/cost', query: () => ({ since: '7d', by: 'day' }) },
-  { path: '/api/flow', query: () => ({ since: '7d' }) },
+  { path: '/api/metrics', query: () => ({ since: '7d' }) },
   { path: '/api/bench' },
   { path: '/api/doctor' },
   { path: '/api/setup' },

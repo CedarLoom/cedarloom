@@ -165,6 +165,7 @@ export const USAGE = `usage: cedarloom <command>
   proposals dismiss <id> [--reason <text>] [--json]
                                    dismiss a local proposal so its fingerprint stays suppressed across future runs
   flow list [--json]               list the flow templates: builtin, user and project, each with its planHash or why it is invalid
+  flow catalog [--json]            list what template steps can name: skills that resolve, static scripts and model roles
   flow show <id> [--json]          print a flow template: its steps and transitions, and the extension checks at the flow points
   flow validate <file> [--scope user|project] [--json]
                                    check a flow template file for the user or project folder (project by default)
@@ -757,7 +758,7 @@ function proposalsArgs(args: string[]): Command {
   }
   throw new Usage('proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json], proposals file <id> [--json] or proposals dismiss <id> [--reason <text>] [--json]');
 }
-const FLOW_USAGE = 'flow list [--json], flow show|resolve <id> [--json], flow validate|preview <file> [--scope user|project] [--json] or flow save <file> --expect <planHash|none> [--scope user|project] [--json]';
+const FLOW_USAGE = 'flow list|catalog [--json], flow show|resolve <id> [--json], flow validate|preview <file> [--scope user|project] [--json] or flow save <file> --expect <planHash|none> [--scope user|project] [--json]';
 // flow's arguments, forwarded to the plugin's core/flows.mts, which checks the ids, files and templates: a file as an absolute path.
 function flowArgs(args: string[]): Command {
   if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
@@ -772,7 +773,7 @@ function flowArgs(args: string[]): Command {
     else throw new Usage(FLOW_USAGE);
   }
   const named = (o: string) => options.includes(o);
-  const ok = sub === 'list' ? !positional.length && !options.length
+  const ok = sub === 'list' || sub === 'catalog' ? !positional.length && !options.length
     : sub === 'show' || sub === 'resolve' ? positional.length === 1 && !options.length
     : sub === 'validate' || sub === 'preview' ? positional.length === 1 && !named('--expect')
     : sub === 'save' ? positional.length === 1 && named('--expect')

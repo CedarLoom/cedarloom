@@ -398,7 +398,6 @@
     "ui.choices.since": [
       ["since", "select", { "24h": ["Letzte 24 Stunden"], "7d": ["Letzte 7 Tage"], "other": ["Letzte 30 Tage"] }]
     ],
-    "ui.cli.releases": ["CedarLoom-App-Releases"],
     "ui.cli.report": ["Problem melden"],
     "ui.cli.update": ["CedarLoom aktualisieren"],
     "ui.column": [
@@ -2490,7 +2489,7 @@
           "queue": ["Warteschlange"],
           "tasks": ["Aufgaben"],
           "cost": ["Kosten"],
-          "flow": ["Fluss"],
+          "metrics": ["Metriken"],
           "bench": ["Bench"],
           "health": ["Systemzustand"],
           "kaizen": ["Kaizen"],

@@ -9,7 +9,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
-import { run } from './process.mts';
+import { run, runLine } from './process.mts';
 import { AGENTS, type Command, type Doc, edit, isObject, keyOf, parse, REPO, same, Usage, USAGE } from './command.mts';
 import { agentIn, agentLine, allowMismatch, agySkillsInstall, below, claudeExtraMarketplaceFile, claudeHasKnownMarketplace, claudeMarketplaceLocation, configIn, configsOf, host, hostEach, installedList, installOf, type Labels, labelsFor, labelsOf, loaderPath, MARKETPLACE, onPath, PACKAGE, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, pluginFolder, pluginInstall, readSkillsPin, REPO_SOURCE, repoConfigOf, type Resolved, resolved, type SkillsPin, stateFolder, userFile, VERSION, versionOf, watcher, watcherAsync } from './plugin.mts';
 import { allGreen, cedarloomFile, cedarloomFiles, GOOD, labelled, type Listed, mergeSteps, type Note, openSteps, ownerRepositories, type PrCheck, printable, PUSH, readPolledPulls, releasedTag, todo, warn, watched, watchedRepos, watcherNotes } from './todo.mts';
@@ -510,7 +510,7 @@ function take(task: string, json: boolean, open: boolean) {
   // Under --json, stdout holds the JSON alone.
   if (!out.session?.open) return (json ? console.error : console.log)(`${task}: no session link from its session provider to open; ${at}`);
   // Under --json the open command's own output goes to stderr, beside the JSON.
-  const opened = run('/bin/sh', ['-c', out.session.open], { stdio: json ? ['inherit', 2, 'inherit'] : 'inherit' });
+  const opened = runLine(out.session.open, { stdio: json ? ['inherit', 2, 'inherit'] : 'inherit' });
   if (opened.status !== 0) throw new Error(`${task}: the session's open command exited ${opened.status}${opened.stderr ? `: ${opened.stderr}` : ''}`);
 }
 
@@ -668,7 +668,7 @@ async function update() {
   const newerWaiting = latest !== null && below(versionOf(version)!, versionOf(latest)!);
   const allAtNpm = VERSION === version && hosts.every((h) => installOf(h)?.version === version);
   if (newerWaiting && allAtNpm) {
-    // The command stays at npm's version: the app follows the commands its range reads.
+    // The command stays at npm's version: the app follows the command's version.
     updateApp(npm, npmGlobalFolder(npm), VERSION);
     console.log(`v${latest} waits for npm (${PACKAGE} on npm is ${version}); the plugins and the command stay at ${version}`);
     return;
@@ -843,26 +843,18 @@ function updateCommand(npm: string, version: string, global: string): string {
   else warn(`the cedarloom command stays at ${VERSION}: npm ${install.join(' ')} failed:\n${out.stderr.split('\n').map(printable).join('\n')}`);
   return VERSION;
 }
-// The newest app version on npm whose range of cedarloom commands it reads, `cedarloom.cli` (`>=x.y.z`, or `>=x.y.z <a.b.c`) in its
-// package.json, holds command; null when none does. A version without that range holds none. The range `>=0.0.0` leaves out
-// prereleases, and `name` beside the fields keeps each row an object: npm reads `@*` as the latest version only, and prints bare
-// versions when the first row holds no other field.
-function fittingApp(npm: string, command: string): string | null {
-  const out = run(npm, ['view', `${APP}@>=0.0.0`, 'name', 'version', 'cedarloom', '--json'], NPM_LIMITS);
-  if (out.status !== 0) throw new Error(`npm view ${APP} failed: ${printable(out.stderr.split('\n')[0] ?? '')}`);
-  const read = JSON.parse(out.stdout) as unknown;
-  const rows = (Array.isArray(read) ? read : [read]) as { version?: unknown; cedarloom?: { cli?: unknown } }[];
-  const held = versionOf(command)!;
-  let newest: string | null = null;
-  for (const { version, cedarloom } of rows) {
-    const [, from, until] = /^>=(\d+\.\d+\.\d+)(?: <(\d+\.\d+\.\d+))?$/.exec(String(cedarloom?.cli ?? '')) ?? [];
-    if (typeof version !== 'string' || from === undefined || below(held, versionOf(from)!) || (until !== undefined && !below(held, versionOf(until)!))) continue;
-    if (newest === null || below(versionOf(newest)!, versionOf(version)!)) newest = version;
+// The app's version on npm that equals command, the cedarloom version whose documents the app reads; null while npm does not serve
+// it, as for a few minutes after a release.
+function appAt(npm: string, command: string): string | null {
+  const out = run(npm, ['view', `${APP}@${command}`, 'version'], NPM_LIMITS);
+  if (out.status !== 0) {
+    if (/\bE(404|TARGET)\b/.test(out.stderr)) return null;
+    throw new Error(`npm view ${APP} failed: ${printable(out.stderr.split('\n')[0] ?? '')}`);
   }
-  return newest;
+  return out.stdout.trim() === command ? command : null;
 }
-// Installs, where npm's global folder holds a registry install of the CedarLoom app, the newest app version whose range holds command,
-// the cedarloom version installed after this update, so the app reads the JSON contract that command prints (cli/README.md#json-contract).
+// Installs, where npm's global folder holds a registry install of the CedarLoom app, the app at command, the cedarloom version installed
+// after this update: the app reads the documents of its own version.
 // A linked app is named with its npm command and stays; a missing one is not installed. A failure warns, and the update goes on.
 function updateApp(npm: string, global: string, command: string) {
   const folder = global && join(global, APP);
@@ -870,15 +862,15 @@ function updateApp(npm: string, global: string, command: string) {
   if (!found) return;
   if (!found.isDirectory()) return console.log(`${APP} in npm's global folder is a link and stays as it is`);
   let target: string | null;
-  try { target = fittingApp(npm, command); } catch (e) { return warn(`${APP} stays as it is: ${(e as Error).message}`); }
-  if (target === null) return console.log(`${APP} stays as it is: no version on npm names cedarloom ${command} in its range of commands it reads`);
+  try { target = appAt(npm, command); } catch (e) { return warn(`${APP} stays as it is: ${(e as Error).message}`); }
+  if (target === null) return console.log(`${APP} stays as it is: npm does not serve ${APP}@${command} yet; run cedarloom update again later`);
   const install = ['install', '--global', `${APP}@${target}`];
   const version = () => (readJson(join(folder, 'package.json')) as { version?: unknown } | undefined)?.version;
   const before = version();
-  if (before === target) return console.log(`${APP}: ${target}, the newest that reads cedarloom ${command}`);
+  if (before === target) return console.log(`${APP}: ${target}, the version of cedarloom`);
   const out = run(npm, install, NPM_LIMITS);
   if (out.status !== 0) return warn(`${APP} stays at ${String(before)}: npm ${install.join(' ')} failed:\n${out.stderr.split('\n').map(printable).join('\n')}`);
-  console.log(`${APP}: ${String(before)} to ${String(version())}, the newest that reads cedarloom ${command}; restart a running app to use it`);
+  console.log(`${APP}: ${String(before)} to ${String(version())}, the version of cedarloom; restart a running app to use it`);
 }
 // A row of the watcher's clean --dry-run: one job folder and what the daily cleanup would do with it.
 type CleanRow = { job: string; repo: string | null; pr: number | null; age: number; bytes: number | null; verdict: string; reason: string };

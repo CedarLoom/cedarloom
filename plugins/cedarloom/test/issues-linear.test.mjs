@@ -27,7 +27,8 @@ const replay = (steps) => {
 };
 
 test('linear registry: registered experimental and guarded, constructed through hosted', () => {
-  assert.deepEqual(status('issues', 'linear'), { experimental: true, guarded: true, env: status('issues', 'linear').env });
+  const { experimental, guarded } = status('issues', 'linear');
+  assert.deepEqual({ experimental, guarded }, { experimental: true, guarded: true });
   const { run } = replay(['id']);
   const p = hosted({ repository: 'github', issues: 'linear' }, { issues: run }).issues;
   assert.equal(p.id('ENG', 42), '1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d');

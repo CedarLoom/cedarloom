@@ -431,37 +431,29 @@ describe('bin/cedarloom-app.js, broken by a preload', () => {
 });
 
 describe('start CLI compatibility check', () => {
-  it('cli compat contract too old: warns in findings and keeps serving when the installed CLI prints no contract', async () => {
+  it('cli compat mismatch: warns in findings and keeps serving when the installed CLI is at another version', async () => {
     const { io, out } = appIo(['--no-open', '--json']);
     const result = await start({
       ...io,
-      version: '0.12.0',
-      exec: () => async () => ({ exitCode: 0, stdout: '{"version": "0.46.0"}', stderr: '' }),
+      version: '0.49.0',
+      exec: () => async () => ({ exitCode: 0, stdout: '{"version": "0.48.0"}', stderr: '' }),
     });
     if ('close' in result) servers.push(result.close);
     expect('close' in result).toBe(true);
     expect(JSON.parse(out.join('')).findings).toEqual([
-      {
-        code: 'cli.too-old',
-        severity: 'warning',
-        params: { version: '0.46.0', contract: null, required: '1.2', app: '0.12.0' },
-      },
+      { code: 'cli.mismatch', severity: 'warning', params: { version: '0.48.0', app: '0.49.0' } },
     ]);
   });
 
-  it('cli compat contract app too old: warns on stderr in text mode when the installed CLI prints a newer contract major', async () => {
+  it('cli compat mismatch text: warns on stderr in text mode, naming the version the installed CLI prints', async () => {
     const { io, errors } = appIo(['--no-open']);
     const result = await start({
       ...io,
-      version: '0.12.0',
-      exec: () => async () => ({
-        exitCode: 0,
-        stdout: '{"version": "1.0.0", "contract": {"major": 2, "minor": 0}}',
-        stderr: '',
-      }),
+      version: '0.49.0',
+      exec: () => async () => ({ exitCode: 0, stdout: '{"version": "0.50.0"}', stderr: '' }),
     });
     if ('close' in result) servers.push(result.close);
     expect('close' in result).toBe(true);
-    expect(errors.join('')).toContain('2.0');
+    expect(errors.join('')).toContain('0.50.0');
   });
 });

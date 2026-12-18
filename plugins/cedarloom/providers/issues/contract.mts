@@ -5,22 +5,25 @@
 // cached, supported REST reads use conditional ETag requests. Each operation throws on a failed call, with "HTTP 404" in the error on
 // missing labels or resources. A state is OPEN or CLOSED.
 import type { AnswerInput } from '../../core/question.mts';
-import type { HostedProvider, ProviderEnv } from '../../core/registry.mts';
+import type { HostedProvider, ProviderEnv, TriggerEvent } from '../../core/registry.mts';
 import { AZURE_ENV, FORGEJO_ENV, GH_ENV, GITEA_ENV, GL_ENV } from '../repository/contract.mts';
 
 export const LINEAR_ENV: ProviderEnv = { token: () => 'LINEAR_API_KEY', host: 'LINEAR_HOST', config: [], repo: [] };
 export const JIRA_ENV: ProviderEnv = { token: () => 'JIRA_API_TOKEN', host: 'JIRA_URL', extra: ['JIRA_EMAIL'], config: [], repo: [] };
 
-// The issue providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), and the variables
-// of its CLI.
+// The trigger events an issue provider reports: each reads an issue's label additions (labelled).
+const ISSUE_EVENTS: readonly TriggerEvent[] = ['issue.labeled'];
+
+// The issue providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), the variables of its
+// CLI and the trigger events it reports.
 export const ISSUE_PROVIDERS: Record<string, HostedProvider> = {
-  github: { experimental: false, guarded: true, env: GH_ENV },
-  linear: { experimental: true, guarded: true, env: LINEAR_ENV },
-  jira: { experimental: true, guarded: true, env: JIRA_ENV },
-  gitlab: { experimental: true, guarded: true, env: GL_ENV },
-  gitea: { experimental: true, guarded: true, env: GITEA_ENV },
-  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV },
-  azure: { experimental: true, guarded: true, env: AZURE_ENV },
+  github: { experimental: false, guarded: true, env: GH_ENV, supportedEvents: ISSUE_EVENTS },
+  linear: { experimental: true, guarded: true, env: LINEAR_ENV, supportedEvents: ISSUE_EVENTS },
+  jira: { experimental: true, guarded: true, env: JIRA_ENV, supportedEvents: ISSUE_EVENTS },
+  gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: ISSUE_EVENTS },
+  gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: ISSUE_EVENTS },
+  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: ISSUE_EVENTS },
+  azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: ISSUE_EVENTS },
 };
 
 // A text someone wrote: an issue's or pull request's body, or a comment. author: a login, null for a deleted account; association: the

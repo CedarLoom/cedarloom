@@ -93,7 +93,8 @@ const served = async (
 const DOCTOR = 'cedarloom doctor --json';
 const LIST = 'cedarloom watch list --json';
 // The clone of acme/app, a folder with a .git folder, and the watch list that names it, for a config route with ?clone.
-const APP_CLONE = realpathSync(mkdtempSync(join(tmpdir(), 'app-')));
+// native expands Windows 8.3 short names (RUNNER~1), as rootOf resolves the paths the server answers with.
+const APP_CLONE = realpathSync.native(mkdtempSync(join(tmpdir(), 'app-')));
 mkdirSync(join(APP_CLONE, '.git'));
 afterAll(() => rmSync(APP_CLONE, { recursive: true }));
 const IN_APP = {
@@ -248,17 +249,17 @@ describe('a first read that failed', () => {
 });
 
 describe('a command output of another shape', () => {
-  it('cli compat contract fits: answers 502 naming the field and both versions when cedarloom of a fitting contract prints a document of another shape', async () => {
+  it('cli compat version equal: answers 502 naming the field and both versions when cedarloom at the app version prints a document of another shape', async () => {
     const { send } = await served({
       'cedarloom config show --json': JSON.stringify({ models: { build: { layer: 'user' } } }),
-      'cedarloom capabilities --json': '{"version": "0.47.0", "contract": {"major": 1, "minor": 2}}',
+      'cedarloom capabilities --json': '{"version": "0.9.0"}',
     });
     const command = 'cedarloom config show --json';
     const params = {
       command,
       program: 'cedarloom',
       field: '$.repo',
-      version: '0.47.0',
+      version: '0.9.0',
       app: '0.9.0',
     };
     expect(await send('GET', '/api/agents')).toEqual([502, { code: 'command.shape', params }]);
@@ -266,24 +267,24 @@ describe('a command output of another shape', () => {
 });
 
 describe('findings of a page', () => {
-  it('finding shape classified: a refusal the overview carries as a finding names the side that is too old, or the app where the contract fits', async () => {
+  it('finding shape classified: a refusal the overview carries as a finding names both versions when they differ, or the app where they are equal', async () => {
     const overview = readFileSync(new URL('../../use-cases/src/fixtures/overview.json', import.meta.url), 'utf8');
-    const read = async (minor: number) =>
+    const read = async (version: string) =>
       (
         await served({
           'cedarloom overview --json': overview,
           'cedarloom list --json': JSON.stringify([{ job: 1 }]),
-          'cedarloom capabilities --json': `{"version": "0.47.0", "contract": {"major": 1, "minor": ${minor}}}`,
+          'cedarloom capabilities --json': `{"version": "${version}"}`,
         })
       ).send('GET', '/api/overview');
-    const [status, old] = await read(0);
+    const [status, old] = await read('0.8.0');
     expect(status).toBe(200);
     expect(old.findings).toContainEqual({
-      code: 'cli.too-old',
+      code: 'cli.mismatch',
       severity: 'warning',
-      params: { version: '0.47.0', contract: '1.0', required: '1.2', app: '0.9.0' },
+      params: { version: '0.8.0', app: '0.9.0' },
     });
-    const [, fits] = await read(2);
+    const [, fits] = await read('0.9.0');
     expect(fits.findings).toContainEqual(
       expect.objectContaining({
         code: 'command.shape',
@@ -295,19 +296,16 @@ describe('findings of a page', () => {
 });
 
 describe('CLI compatibility routes', () => {
-  it('cli compat contract too old: answers 502 with cli.too-old on shape mismatch, reports compat and runs cedarloom update behind CSRF', async () => {
+  it('cli compat mismatch: answers 502 with cli.mismatch on shape mismatch, reports compat and runs cedarloom update behind CSRF', async () => {
     const { send, post, ran } = await served({
       'cedarloom config show --json': JSON.stringify({ models: { build: { layer: 'user' } } }),
-      'cedarloom capabilities --json': '{"version": "0.47.0", "contract": {"major": 1, "minor": 0}}',
+      'cedarloom capabilities --json': '{"version": "0.8.0"}',
       'cedarloom update': 'updated cedarloom\n',
     });
-    expect(await send('GET', '/api/cli/compat')).toEqual([
-      200,
-      { status: 'cli-too-old', version: '0.47.0', contract: '1.0', required: '1.2', app: '0.9.0' },
-    ]);
+    expect(await send('GET', '/api/cli/compat')).toEqual([200, { status: 'mismatch', version: '0.8.0', app: '0.9.0' }]);
     expect(await send('GET', '/api/agents')).toEqual([
       502,
-      { code: 'cli.too-old', params: { version: '0.47.0', contract: '1.0', required: '1.2', app: '0.9.0' } },
+      { code: 'cli.mismatch', params: { version: '0.8.0', app: '0.9.0' } },
     ]);
     expect(await post('/api/cli/update', {}, { host: HOST, cookie: 'cedarloom_session_0=secret-1' })).toEqual([
       403,
@@ -376,23 +374,6 @@ describe('CLI update cache reset under in-flight reads and deferred errors', () 
     stale.resolve('');
     await retired;
     await expect.poll(() => get('/api/setup')).toEqual([200, checks('fail'), '0', undefined]);
-  });
-});
-
-describe('CLI compatibility when the app is older than the CLI', () => {
-  it('cli compat contract app too old: answers 502 with app.too-old on shape mismatch and reports the contract at /api/cli/compat', async () => {
-    const { send } = await served({
-      'cedarloom config show --json': JSON.stringify({ models: { build: { layer: 'user' } } }),
-      'cedarloom capabilities --json': '{"version": "1.0.0", "contract": {"major": 2, "minor": 0}}',
-    });
-    expect(await send('GET', '/api/cli/compat')).toEqual([
-      200,
-      { status: 'app-too-old', version: '1.0.0', contract: '2.0', required: '1.2', app: '0.9.0' },
-    ]);
-    expect(await send('GET', '/api/agents')).toEqual([
-      502,
-      { code: 'app.too-old', params: { version: '1.0.0', contract: '2.0', required: '1.2', app: '0.9.0' } },
-    ]);
   });
 });
 
@@ -568,7 +549,7 @@ describe('the watcher reads', () => {
   });
 
   it('answers the path of a watched clone only where it is the top of a working tree', async () => {
-    const base = realpathSync(mkdtempSync(join(tmpdir(), 'cedarloom-clones-')));
+    const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'cedarloom-clones-')));
     onTestFinished(() => rmSync(base, { recursive: true, force: true }));
     const docs = join(base, 'docs');
     mkdirSync(join(docs, '.git'), { recursive: true });
@@ -876,8 +857,8 @@ const TASKS = [
   taskOf(5, null, null),
 ];
 
-describe('the payload of the cost and flow routes', () => {
-  it('Cost answers only the tasks that ended in its window and distinct repositories, and Flow distinct repositories', async () => {
+describe('the payload of the cost and api metrics routes', () => {
+  it('Cost answers only the tasks that ended in its window and distinct repositories, and Metrics distinct repositories', async () => {
     const { send } = await served({
       'cedarloom measures --json --since 7d --by day': JSON.stringify(PERIODS),
       'cedarloom measures --json --since 7d --rows': JSON.stringify(ROWS),
@@ -891,12 +872,12 @@ describe('the payload of the cost and flow routes', () => {
       [2, 3],
       ['acme/site', 'acme/app'],
     ]);
-    const [, flow] = await send('GET', '/api/flow?since=7d');
-    expect(flow.repos).toEqual(['acme/site', 'acme/app']);
+    const [metricsStatus, flow] = await send('GET', '/api/metrics?since=7d');
+    expect([metricsStatus, flow.repos]).toEqual([200, ['acme/site', 'acme/app']]);
   });
 });
 
-describe('the scope of the cost and flow routes', () => {
+describe('the scope of the cost and api metrics routes', () => {
   it('passes one repository or several owners as flags, and runs nothing for a name a command could take for a flag', async () => {
     const { send, ran } = await served({
       'cedarloom measures --json --since 7d --by day --repo acme/site': '[]',
@@ -907,7 +888,7 @@ describe('the scope of the cost and flow routes', () => {
     const empty = { periods: [], rows: [], tasks: [], repos: [] };
     expect(await send('GET', '/api/cost?since=7d&by=day&repo=acme/site')).toEqual([200, empty]);
     expect(await send('GET', '/api/cost?since=7d&by=day&owner=acme&owner=beta')).toEqual([200, empty]);
-    expect(await send('GET', '/api/flow?since=7d&repo=--help/x')).toEqual([
+    expect(await send('GET', '/api/metrics?since=7d&repo=--help/x')).toEqual([
       400,
       { code: 'api.bad-fields', params: { issues: ['repo'] } },
     ]);
@@ -918,15 +899,15 @@ describe('the scope of the cost and flow routes', () => {
   });
 });
 
-describe('the flow route', () => {
+describe('the api metrics route', () => {
   it('passes a window of the flow to cedarloom as --since, and runs nothing for another', async () => {
     const { send, ran } = await served({});
-    expect(await send('GET', '/api/flow?since=1y')).toEqual([
+    expect(await send('GET', '/api/metrics?since=1y')).toEqual([
       400,
       { code: 'api.bad-fields', params: { issues: ['since'] } },
     ]);
     expect(ran).toEqual([]);
-    expect(await send('GET', '/api/flow?since=30d')).toEqual([
+    expect(await send('GET', '/api/metrics?since=30d')).toEqual([
       503,
       { code: 'command.missing', params: { command: 'cedarloom' } },
     ]);
@@ -1001,7 +982,7 @@ describe('the mishaps route', () => {
     };
     const { send } = await served({
       'cedarloom mishaps --json': [JSON.stringify(log), JSON.stringify({ ...log, schema_version: 2 })],
-      'cedarloom capabilities --json': '{"version": "0.47.0", "contract": {"major": 1, "minor": 2}}',
+      'cedarloom capabilities --json': '{"version": "0.9.0"}',
     });
     expect(await send('GET', '/api/mishaps')).toEqual([200, log]);
     expect(await send('GET', '/api/mishaps')).toEqual([
@@ -1012,7 +993,7 @@ describe('the mishaps route', () => {
           command: 'cedarloom mishaps --json',
           program: 'cedarloom',
           field: '$.schema_version',
-          version: '0.47.0',
+          version: '0.9.0',
           app: '0.9.0',
         },
       },
