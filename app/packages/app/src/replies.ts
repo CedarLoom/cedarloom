@@ -28,6 +28,10 @@ const STATUS: Partial<Record<Code, number>> = {
   'extension.commit-changed': 409,
   'setting.unknown': 409,
   'setting.size': 409,
+  'flow.unknown': 404,
+  'flow.conflict': 409,
+  'flow.invalid': 409,
+  'flow.size': 413,
   'trigger.unknown': 404,
   'trigger.refused': 409,
 };

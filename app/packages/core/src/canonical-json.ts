@@ -39,16 +39,20 @@ const outline = (value: unknown): unknown => {
   return typeof value === 'object' && value !== null ? {} : value;
 };
 
+const NoProto = z
+  .unknown()
+  .refine((value) => !hasProtoMember(value), 'a "__proto__" member cannot be stored')
+  .overwrite(outline);
+
+const JsonObjectShape = z.record(MemberName, JsonShape).meta({ not: CONSTRUCTOR_PROTOTYPE });
+
 // An intersection runs the check on the raw input beside the parse and, unlike a transform, also encodes responses; the API
 // document shows the check as an empty schema beside JsonValue's.
 /** A JSON value as `JSON.parse` returns it; a "__proto__" member is refused, not dropped. */
-export const JsonValue = z.intersection(
-  z
-    .unknown()
-    .refine((value) => !hasProtoMember(value), 'a "__proto__" member cannot be stored')
-    .overwrite(outline),
-  JsonShape,
-);
+export const JsonValue = z.intersection(NoProto, JsonShape);
+
+/** A JSON object for request bodies; `MemberName` and `CONSTRUCTOR_PROTOTYPE` match the server's JSON parser limits. */
+export const JsonObject = JsonObjectShape;
 
 /** A hash function over bytes; CedarLoom passes SHA-256 as 64 lowercase hex digits. */
 export type Hasher = (bytes: Uint8Array) => string;

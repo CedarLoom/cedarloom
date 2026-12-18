@@ -245,6 +245,70 @@ export const MESSAGE_IDS = [
   'ui.flow.section',
   'ui.flow.tile',
   'ui.flow.waits.totals',
+  'ui.flows.active-runs',
+  'ui.flows.canvas.branch-steps',
+  'ui.flows.canvas.connecting',
+  'ui.flows.canvas.disconnect',
+  'ui.flows.canvas.lane-group',
+  'ui.flows.checks-count',
+  'ui.flows.checks-label',
+  'ui.flows.diagram-label',
+  'ui.flows.edit.add-step',
+  'ui.flows.edit.add-transition',
+  'ui.flows.edit.added',
+  'ui.flows.edit.agent',
+  'ui.flows.edit.changed',
+  'ui.flows.edit.copy-name',
+  'ui.flows.edit.custom-name',
+  'ui.flows.edit.description',
+  'ui.flows.edit.duplicate',
+  'ui.flows.edit.effort',
+  'ui.flows.edit.entry',
+  'ui.flows.edit.gate-fix',
+  'ui.flows.edit.gate-kind',
+  'ui.flows.edit.gate-review',
+  'ui.flows.edit.id-invalid',
+  'ui.flows.edit.inspector',
+  'ui.flows.edit.kind',
+  'ui.flows.edit.model',
+  'ui.flows.edit.model-role',
+  'ui.flows.edit.name',
+  'ui.flows.edit.new',
+  'ui.flows.edit.outcome',
+  'ui.flows.edit.outcome-placeholder',
+  'ui.flows.edit.preview',
+  'ui.flows.edit.preview-title',
+  'ui.flows.edit.prompt',
+  'ui.flows.edit.readonly',
+  'ui.flows.edit.reload',
+  'ui.flows.edit.remove-step',
+  'ui.flows.edit.remove-transition',
+  'ui.flows.edit.removed',
+  'ui.flows.edit.save',
+  'ui.flows.edit.scope',
+  'ui.flows.edit.script',
+  'ui.flows.edit.skill',
+  'ui.flows.edit.stale-notice',
+  'ui.flows.edit.step',
+  'ui.flows.edit.step-id',
+  'ui.flows.edit.target',
+  'ui.flows.edit.template',
+  'ui.flows.edit.template-id',
+  'ui.flows.edit.unchanged',
+  'ui.flows.edit.write-access',
+  'ui.flows.empty',
+  'ui.flows.invalid',
+  'ui.flows.layer',
+  'ui.flows.list-label',
+  'ui.flows.local',
+  'ui.flows.needs-you',
+  'ui.flows.no-valid',
+  'ui.flows.node-label',
+  'ui.flows.resolved-skill',
+  'ui.flows.select-prompt',
+  'ui.flows.tab',
+  'ui.flows.transitions',
+  'ui.flows.triggers-link',
   'ui.gates.act',
   'ui.gates.ask',
   'ui.gates.confirm-title',
@@ -514,6 +578,46 @@ export const MESSAGE_IDS = [
   'ui.top.free',
   'ui.top.usage',
   'ui.top.watcher',
+  'ui.triggers.action.add',
+  'ui.triggers.action.edit',
+  'ui.triggers.action.run',
+  'ui.triggers.action.test',
+  'ui.triggers.back-to-flows',
+  'ui.triggers.clear-filter',
+  'ui.triggers.clone-hint',
+  'ui.triggers.empty',
+  'ui.triggers.err.duplicate',
+  'ui.triggers.err.name',
+  'ui.triggers.err.project-empty',
+  'ui.triggers.err.template',
+  'ui.triggers.err.window',
+  'ui.triggers.field.active-hours',
+  'ui.triggers.field.at',
+  'ui.triggers.field.branches',
+  'ui.triggers.field.enabled',
+  'ui.triggers.field.event',
+  'ui.triggers.field.filter',
+  'ui.triggers.field.labels',
+  'ui.triggers.field.minutes',
+  'ui.triggers.field.name',
+  'ui.triggers.field.project-disable',
+  'ui.triggers.field.runs',
+  'ui.triggers.field.scope',
+  'ui.triggers.field.step',
+  'ui.triggers.field.template',
+  'ui.triggers.field.window',
+  'ui.triggers.filtered',
+  'ui.triggers.modal.add',
+  'ui.triggers.modal.cancel',
+  'ui.triggers.modal.edit',
+  'ui.triggers.modal.project-hint',
+  'ui.triggers.run-started',
+  'ui.triggers.state',
+  'ui.triggers.test-blocked',
+  'ui.triggers.test-ok',
+  'ui.triggers.toggle-aria',
+  'ui.triggers.toggled',
+  'ui.triggers.unsupported',
   'ui.undo',
   'ui.undo.apply',
   'ui.undo.done',
@@ -799,6 +903,70 @@ export interface MessagePlaceholders {
   'ui.flow.section': 'section';
   'ui.flow.tile': 'tile';
   'ui.flow.waits.totals': 'active' | 'ci' | 'limit' | 'owner' | 'queue' | 'total';
+  'ui.flows.active-runs': never;
+  'ui.flows.canvas.branch-steps': 'count';
+  'ui.flows.canvas.connecting': 'id';
+  'ui.flows.canvas.disconnect': 'from' | 'label' | 'to';
+  'ui.flows.canvas.lane-group': 'id';
+  'ui.flows.checks-count': 'count';
+  'ui.flows.checks-label': never;
+  'ui.flows.diagram-label': 'name';
+  'ui.flows.edit.add-step': never;
+  'ui.flows.edit.add-transition': never;
+  'ui.flows.edit.added': never;
+  'ui.flows.edit.agent': never;
+  'ui.flows.edit.changed': never;
+  'ui.flows.edit.copy-name': 'name';
+  'ui.flows.edit.custom-name': never;
+  'ui.flows.edit.description': never;
+  'ui.flows.edit.duplicate': never;
+  'ui.flows.edit.effort': never;
+  'ui.flows.edit.entry': never;
+  'ui.flows.edit.gate-fix': 'risk';
+  'ui.flows.edit.gate-kind': never;
+  'ui.flows.edit.gate-review': 'risk';
+  'ui.flows.edit.id-invalid': never;
+  'ui.flows.edit.inspector': never;
+  'ui.flows.edit.kind': never;
+  'ui.flows.edit.model': never;
+  'ui.flows.edit.model-role': never;
+  'ui.flows.edit.name': never;
+  'ui.flows.edit.new': never;
+  'ui.flows.edit.outcome': never;
+  'ui.flows.edit.outcome-placeholder': never;
+  'ui.flows.edit.preview': never;
+  'ui.flows.edit.preview-title': never;
+  'ui.flows.edit.prompt': never;
+  'ui.flows.edit.readonly': never;
+  'ui.flows.edit.reload': never;
+  'ui.flows.edit.remove-step': never;
+  'ui.flows.edit.remove-transition': 'outcome';
+  'ui.flows.edit.removed': never;
+  'ui.flows.edit.save': never;
+  'ui.flows.edit.scope': never;
+  'ui.flows.edit.script': never;
+  'ui.flows.edit.skill': never;
+  'ui.flows.edit.stale-notice': never;
+  'ui.flows.edit.step': never;
+  'ui.flows.edit.step-id': never;
+  'ui.flows.edit.target': never;
+  'ui.flows.edit.template': never;
+  'ui.flows.edit.template-id': never;
+  'ui.flows.edit.unchanged': never;
+  'ui.flows.edit.write-access': never;
+  'ui.flows.empty': never;
+  'ui.flows.invalid': never;
+  'ui.flows.layer': 'layer';
+  'ui.flows.list-label': never;
+  'ui.flows.local': never;
+  'ui.flows.needs-you': never;
+  'ui.flows.no-valid': never;
+  'ui.flows.node-label': 'checks' | 'id' | 'kind' | 'runs';
+  'ui.flows.resolved-skill': never;
+  'ui.flows.select-prompt': never;
+  'ui.flows.tab': 'tab';
+  'ui.flows.transitions': never;
+  'ui.flows.triggers-link': never;
   'ui.gates.act': 'decision';
   'ui.gates.ask': 'decision' | 'task';
   'ui.gates.confirm-title': 'decision';
@@ -1068,6 +1236,46 @@ export interface MessagePlaceholders {
   'ui.top.free': 'name' | 'until';
   'ui.top.usage': 'five' | 'name' | 'week';
   'ui.top.watcher': 'light';
+  'ui.triggers.action.add': never;
+  'ui.triggers.action.edit': never;
+  'ui.triggers.action.run': never;
+  'ui.triggers.action.test': never;
+  'ui.triggers.back-to-flows': never;
+  'ui.triggers.clear-filter': never;
+  'ui.triggers.clone-hint': never;
+  'ui.triggers.empty': never;
+  'ui.triggers.err.duplicate': 'name';
+  'ui.triggers.err.name': never;
+  'ui.triggers.err.project-empty': never;
+  'ui.triggers.err.template': never;
+  'ui.triggers.err.window': never;
+  'ui.triggers.field.active-hours': never;
+  'ui.triggers.field.at': never;
+  'ui.triggers.field.branches': never;
+  'ui.triggers.field.enabled': never;
+  'ui.triggers.field.event': never;
+  'ui.triggers.field.filter': never;
+  'ui.triggers.field.labels': never;
+  'ui.triggers.field.minutes': never;
+  'ui.triggers.field.name': never;
+  'ui.triggers.field.project-disable': never;
+  'ui.triggers.field.runs': never;
+  'ui.triggers.field.scope': never;
+  'ui.triggers.field.step': never;
+  'ui.triggers.field.template': never;
+  'ui.triggers.field.window': never;
+  'ui.triggers.filtered': 'template';
+  'ui.triggers.modal.add': never;
+  'ui.triggers.modal.cancel': never;
+  'ui.triggers.modal.edit': never;
+  'ui.triggers.modal.project-hint': never;
+  'ui.triggers.run-started': 'runId';
+  'ui.triggers.state': 'state';
+  'ui.triggers.test-blocked': 'reasons';
+  'ui.triggers.test-ok': 'checks';
+  'ui.triggers.toggle-aria': 'name';
+  'ui.triggers.toggled': 'scope' | 'state';
+  'ui.triggers.unsupported': never;
   'ui.undo': never;
   'ui.undo.apply': never;
   'ui.undo.done': 'change';

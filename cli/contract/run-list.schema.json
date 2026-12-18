@@ -48,6 +48,12 @@
               }
             ]
           },
+          "template": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "risk": {
             "anyOf": [
               {
@@ -68,6 +74,9 @@
               "string",
               "null"
             ]
+          },
+          "status": {
+            "type": "string"
           },
           "gates": {
             "type": "object",

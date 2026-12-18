@@ -38,7 +38,7 @@ const readInside = async (root: string, scope: string, path: string): Promise<Bu
 };
 
 // The paths of the UI's router (packages/ui/src/views.tsx): a reload or a link opens the view it names.
-const VIEW_PATHS = [
+const UI_PATHS = [
   '/',
   '/inbox',
   '/doctor',
@@ -63,6 +63,8 @@ const VIEW_PATHS = [
   '/cost/usage/call',
   '/usage',
   '/bench',
+  '/flows',
+  '/triggers',
   '/metrics',
   '/health',
   '/health/held',
@@ -75,7 +77,7 @@ const VIEW_PATHS = [
   '/logs',
   '/choices',
   '/x/:id/:view',
-];
+] as const;
 
 /**
  * GET / and the UI's view paths answer with `root`'s index.html and GET /assets/* with the files in its assets folder,
@@ -94,7 +96,7 @@ export const uiRoutes = (app: FastifyInstance, root: string): void => {
   };
   // Files, not API routes: the OpenAPI document leaves them out.
   const schema = { hide: true };
-  for (const path of VIEW_PATHS) {
+  for (const path of UI_PATHS) {
     app.get(path, { schema }, (_req, reply) => send(reply, '.', 'index.html'));
   }
   app.get<{ Params: { '*': string } }>('/assets/*', { schema }, (req, reply) => send(reply, 'assets', req.params['*']));

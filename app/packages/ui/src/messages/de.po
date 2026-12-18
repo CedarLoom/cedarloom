@@ -101,7 +101,7 @@ msgstr "Erneut versuchen"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, accounts {Konten} changes {Änderungen} projects {Projekte} steps {Ihre Schritte} board {Board} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} metrics {Metriken} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} plugins {Plugins} settings {Einstellungen} other {{view}}}"
+msgstr "{view, select, accounts {Konten} changes {Änderungen} projects {Projekte} steps {Ihre Schritte} board {Board} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} flows {Flows} triggers {Auslöser} metrics {Metriken} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} plugins {Plugins} settings {Einstellungen} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -2190,3 +2190,419 @@ msgstr "{view, select, changes {Änderungen} board {Board} settings {Einstellung
 #. js-lingui-explicit-id
 msgid "ui.projects.empty"
 msgstr "Der Watcher beobachtet noch kein Repository."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.empty"
+msgstr "Keine Flow-Vorlagen gefunden."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.list-label"
+msgstr "Flow-Vorlagen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.invalid"
+msgstr "Ungültig"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.layer"
+msgstr "{layer, select, builtin {Standard} user {Benutzer} project {Projekt} other {{layer}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.tab"
+msgstr "{tab, select, diagram {Diagramm} definition {Definition} selection {Auswahl} other {{tab}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.needs-you"
+msgstr "Benötigt Sie"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.checks-label"
+msgstr "Erweiterungsprüfungen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.checks-count"
+msgstr "{count, plural, one {# Prüfung} other {# Prüfungen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.diagram-label"
+msgstr "Flow-Diagramm für {name}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.node-label"
+msgstr "Schritt {id} ({kind}), {runs, plural, one {# aktiver Lauf} other {# aktive Läufe}}, {checks, plural, one {# Erweiterungsprüfung} other {# Erweiterungsprüfungen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.select-prompt"
+msgstr "Wählen Sie einen Schritt im Diagramm aus, um Details zu sehen."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.resolved-skill"
+msgstr "Aufgelöster Skill"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.transitions"
+msgstr "Übergänge"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.active-runs"
+msgstr "Aktive Läufe"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.no-valid"
+msgstr "Keine gültige Flow-Vorlage zum Anzeigen."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.local"
+msgstr "lokal"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.new"
+msgstr "Neu"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.duplicate"
+msgstr "Duplizieren"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.preview"
+msgstr "Vorschau & speichern"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.preview-title"
+msgstr "Flow-Änderungen prüfen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.save"
+msgstr "Speichern"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.unchanged"
+msgstr "Keine Änderungen gegenüber der gespeicherten Vorlage."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.added"
+msgstr "Hinzugefügt"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.removed"
+msgstr "Entfernt"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.changed"
+msgstr "Geändert"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.inspector"
+msgstr "Schritt- und Vorlagen-Inspektor"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.readonly"
+msgstr "Standardvorlagen sind schreibgeschützt. Zum Bearbeiten duplizieren."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.step"
+msgstr "Schritt"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.add-step"
+msgstr "Schritt hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.remove-step"
+msgstr "Schritt entfernen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.template"
+msgstr "Vorlage"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.kind"
+msgstr "Art"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.write-access"
+msgstr "Schreibzugriff"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.skill"
+msgstr "Skill"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.model-role"
+msgstr "Modellrolle"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.agent"
+msgstr "Agent"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.model"
+msgstr "Modell"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.effort"
+msgstr "Aufwand"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.prompt"
+msgstr "Prompt"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.script"
+msgstr "Skript"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.gate-kind"
+msgstr "Gate-Art"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.outcome"
+msgstr "Ergebnis"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.target"
+msgstr "Ziel"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.name"
+msgstr "Name"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.description"
+msgstr "Beschreibung"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.entry"
+msgstr "Startschritt"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.scope"
+msgstr "Bereich"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.step-id"
+msgstr "Schritt-ID"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.template-id"
+msgstr "Vorlagen-ID"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.id-invalid"
+msgstr "Schritt-ID muss ausgefüllt und eindeutig sein."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.outcome-placeholder"
+msgstr "Ergebnis"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.add-transition"
+msgstr "Übergang hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.remove-transition"
+msgstr "Übergang {outcome} entfernen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.gate-review"
+msgstr "{risk} Reviews"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.gate-fix"
+msgstr "{risk} Korrekturrunden"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.custom-name"
+msgstr "Eigener Flow"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.copy-name"
+msgstr "{name} (Kopie)"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.stale-notice"
+msgstr "Diese Vorlage wurde während der Bearbeitung auf der Festplatte geändert."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.reload"
+msgstr "Neu laden"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.connecting"
+msgstr "Verbinde von {id}. Zielschritt wählen oder Escape drücken."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.disconnect"
+msgstr "Verbindung {label} von {from} nach {to} trennen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.branch-steps"
+msgstr "{count, plural, one {# Schritt} other {# Schritte}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.lane-group"
+msgstr "Parallele Spuren von {id}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.triggers-link"
+msgstr "Auslöser"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.back-to-flows"
+msgstr "Zurück zu Flows"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.empty"
+msgstr "Keine passenden Flow-Auslöser."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.clone-hint"
+msgstr "Es werden nur Auslöser der Benutzerebene angezeigt. Wählen Sie einen überwachten Repository-Klon, um Überschreibungen zu sehen, zu testen oder sofort zu starten."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.filtered"
+msgstr "Gefiltert auf Vorlage {template}."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.clear-filter"
+msgstr "Alle Auslöser anzeigen"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.state"
+msgstr "{state, select, on {An} other {Aus}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.unsupported"
+msgstr "Nicht unterstützt"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.toggle-aria"
+msgstr "Auslöser {name} umschalten"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.toggled"
+msgstr "In der {scope, select, user {Benutzer-} local {lokalen } project {Projekt-} other {{scope}-}}Konfiguration gespeichert (wirksam: {state, select, on {an} other {aus}})."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.test-ok"
+msgstr "Würde laufen ({checks} Bereitschaftsprüfungen)."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.test-blocked"
+msgstr "Würde nicht laufen: {reasons}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.run-started"
+msgstr "Lauf {runId} gestartet."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.action.add"
+msgstr "Auslöser hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.action.edit"
+msgstr "Bearbeiten"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.action.test"
+msgstr "Testen"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.action.run"
+msgstr "Jetzt starten"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.name"
+msgstr "Name"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.scope"
+msgstr "Ebene"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.enabled"
+msgstr "Aktiviert"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.project-disable"
+msgstr "In Projektkonfiguration deaktivieren"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.event"
+msgstr "Ereignis"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.template"
+msgstr "Vorlage"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.step"
+msgstr "Schritt"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.filter"
+msgstr "Filter"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.at"
+msgstr "Zeitplan (at)"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.active-hours"
+msgstr "Aktive Zeiten"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.labels"
+msgstr "Labels (eines pro Zeile)"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.branches"
+msgstr "Branches (einer pro Zeile)"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.window"
+msgstr "Ratenlimit"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.runs"
+msgstr "Max. Läufe"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.minutes"
+msgstr "Fenster (Minuten)"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.modal.add"
+msgstr "Auslöser hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.modal.edit"
+msgstr "Auslöser bearbeiten"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.modal.project-hint"
+msgstr "Die Projektebene schränkt bestehende Auslöser nur ein oder schaltet sie aus. Weggelassene Felder behalten ihre bisherige Projektüberschreibung."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.modal.cancel"
+msgstr "Abbrechen"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.err.name"
+msgstr "Der Name muss aus 2 bis 64 Kleinbuchstaben, Ziffern oder Bindestrichen bestehen."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.err.window"
+msgstr "Das Ratenlimit erfordert positive ganze Zahlen für Läufe und Minuten."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.err.project-empty"
+msgstr "Die Projektebene erfordert mindestens ein einschränkendes Feld."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.err.template"
+msgstr "Eine Vorlage ist erforderlich."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.err.duplicate"
+msgstr "Ein Auslöser namens {name} existiert bereits. Bearbeiten Sie ihn stattdessen."

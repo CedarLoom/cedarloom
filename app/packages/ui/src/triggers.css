@@ -1,0 +1,33 @@
+.triggers-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.5rem 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.triggers-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.triggers-field-value {
+  overflow-wrap: anywhere;
+}
+
+/* Reserved line height so Test / Run now feedback never shifts cards below. */
+.triggers-status {
+  min-height: 1.5rem;
+  display: flex;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.triggers-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

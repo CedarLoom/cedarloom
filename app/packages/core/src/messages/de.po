@@ -388,10 +388,25 @@ msgid "attention.clear"
 msgstr "Alles in Ordnung"
 
 #. js-lingui-explicit-id
+msgid "flow.unknown"
+msgstr "Flow-Vorlage {id} wurde nicht gefunden."
+
+#. js-lingui-explicit-id
+msgid "flow.conflict"
+msgstr "Flow-Vorlage {id} wurde seit dem Lesen geändert (erwartet {expected}, gefunden {actual}). Neu laden und erneut versuchen."
+
+#. js-lingui-explicit-id
+msgid "flow.invalid"
+msgstr "Flow-Vorlage ist ungültig: {reason}"
+
+#. js-lingui-explicit-id
+msgid "flow.size"
+msgstr "Flow-Vorlage überschreitet das Limit von {max} Byte."
+
+#. js-lingui-explicit-id
 msgid "trigger.unknown"
 msgstr "Kein Flow-Auslöser mit dem Namen {name} ist konfiguriert."
 
 #. js-lingui-explicit-id
 msgid "trigger.refused"
 msgstr "cedarloom triggers wurde für {name} nicht ausgeführt: {reason}"
-

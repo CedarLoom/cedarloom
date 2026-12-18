@@ -388,10 +388,25 @@ msgid "attention.clear"
 msgstr "All clear"
 
 #. js-lingui-explicit-id
+msgid "flow.unknown"
+msgstr "Flow template {id} was not found."
+
+#. js-lingui-explicit-id
+msgid "flow.conflict"
+msgstr "Flow template {id} changed since it was read (expected {expected}, found {actual}). Reload and try again."
+
+#. js-lingui-explicit-id
+msgid "flow.invalid"
+msgstr "Flow template is invalid: {reason}"
+
+#. js-lingui-explicit-id
+msgid "flow.size"
+msgstr "Flow template exceeds the {max}-byte limit."
+
+#. js-lingui-explicit-id
 msgid "trigger.unknown"
 msgstr "No flow trigger named {name} is configured."
 
 #. js-lingui-explicit-id
 msgid "trigger.refused"
 msgstr "cedarloom triggers did not run for {name}: {reason}"
-
