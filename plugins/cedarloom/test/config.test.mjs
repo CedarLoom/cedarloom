@@ -499,6 +499,18 @@ test('config: bench key: suites, k, maxTokens and auto come from the last of the
   ]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
+test('config: alerts.enabled and alerts.fix are on by default, off once any layer turns them off, and a project config may only turn them off', () => {
+  const resolved = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).alerts;
+  assert.deepEqual(resolved(undefined, undefined), { enabled: true, fix: true });
+  assert.deepEqual(resolved({ alerts: { fix: true } }, { alerts: { fix: false } }), { enabled: true, fix: false });
+  assert.deepEqual(resolved({ repos: { 'owner/repo': { alerts: { enabled: false } } } }), { enabled: false, fix: true });
+  for (const [files, message] of [
+    [{ user: { alerts: false } }, /alerts: must be an object/],
+    [{ project: { alerts: { fix: true } } }, /alerts\.fix: a project config may only switch off/],
+    [{ user: { alerts: { fix: 'no' } } }, /alerts\.fix: must be true or false/],
+  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+});
+
 test('config: bench.auto and scoring.auto, which the watcher reads from the user config, are off by default and refused in a local or project config', () => {
   const resolved = (user) => resolveConfig({ ...setup({ user }), repo: 'owner/repo' });
   assert.deepEqual([resolved(undefined).bench.auto, resolved(undefined).scoring.auto], [false, false]);
@@ -682,8 +694,8 @@ test('config: --json names the files by the layer names default, user, local and
 
 test('config: --json gives sources per key: the layer that decides each feature and setting, else default, and feature details: each feature with its value, default, layer and model use', () => {
   const at = setup({
-    user: { mode: 'away', maxWorkers: 2, features: { rules: false, judge: true }, monitor: { mishaps: true }, alerts: false, bench: { auto: true }, repos: { 'owner/repo': { features: { scores: false, bench: true }, trustedAuthors: ['app[bot]'], merge: true, labels: { ready: 'go' } } }, watch: { repos: { 'owner/repo': { maxOpenPullRequests: 3 } } } },
-    project: { features: { rules: true }, trustedAuthors: [], alerts: true, merge: true, limits: { maxWorkers: 1 }, schedules: { runs: {} } },
+    user: { mode: 'away', maxWorkers: 2, features: { rules: false, judge: true }, monitor: { mishaps: true }, alerts: { enabled: false }, bench: { auto: true }, repos: { 'owner/repo': { features: { scores: false, bench: true }, trustedAuthors: ['app[bot]'], merge: true, labels: { ready: 'go' } } }, watch: { repos: { 'owner/repo': { maxOpenPullRequests: 3 } } } },
+    project: { features: { rules: true }, trustedAuthors: [], alerts: { fix: false }, merge: true, limits: { maxWorkers: 1 }, schedules: { runs: {} } },
   });
   const printed = spawnSync(process.execPath, [script, '--repository', join(at.project, 'cedarloom.json'), '--repo', 'owner/repo', '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
   assert.equal(printed.status, 0, printed.stderr);
@@ -698,8 +710,8 @@ test('config: --json gives sources per key: the layer that decides each feature 
     kaizen: { value: false, default: false, layer: 'default', model: true, parts: [] },
   });
   assert.deepEqual(
-    Object.fromEntries(['features.rules', 'features.scores', 'features.guard', 'monitor.scripts', 'monitor.mishaps', 'mode', 'maxWorkers', 'trustedAuthors', 'alerts', 'merge', 'readyIssues.enabled', 'labels.ready', 'daysKept', 'limits.maxWorkers', 'limits.maxOpenPullRequests', 'schedules.runs'].map((key) => [key, sources[key]])),
-    { 'features.rules': 'project', 'features.scores': 'local', 'features.guard': 'default', 'monitor.scripts': 'default', 'monitor.mishaps': 'user', mode: 'user', maxWorkers: 'user', trustedAuthors: 'local', alerts: 'user', merge: 'local', 'readyIssues.enabled': 'default', 'labels.ready': 'local', daysKept: 'default', 'limits.maxWorkers': 'project', 'limits.maxOpenPullRequests': 'user', 'schedules.runs': 'default' },
+    Object.fromEntries(['features.rules', 'features.scores', 'features.guard', 'monitor.scripts', 'monitor.mishaps', 'mode', 'maxWorkers', 'trustedAuthors', 'alerts.enabled', 'alerts.fix', 'merge', 'readyIssues.enabled', 'labels.ready', 'daysKept', 'limits.maxWorkers', 'limits.maxOpenPullRequests', 'schedules.runs'].map((key) => [key, sources[key]])),
+    { 'features.rules': 'project', 'features.scores': 'local', 'features.guard': 'default', 'monitor.scripts': 'default', 'monitor.mishaps': 'user', mode: 'user', maxWorkers: 'user', trustedAuthors: 'local', 'alerts.enabled': 'user', 'alerts.fix': 'project', merge: 'local', 'readyIssues.enabled': 'default', 'labels.ready': 'local', daysKept: 'default', 'limits.maxWorkers': 'project', 'limits.maxOpenPullRequests': 'user', 'schedules.runs': 'default' },
   );
 });
 

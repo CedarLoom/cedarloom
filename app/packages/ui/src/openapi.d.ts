@@ -8002,6 +8002,13 @@ export interface components {
           layer: 'default' | 'user' | 'local' | 'project';
           model: boolean;
           effects: ('security' | 'merging')[];
+          parts: {
+            key: string;
+            on: boolean;
+            default: boolean;
+            /** @enum {string} */
+            layer: 'default' | 'user' | 'local' | 'project';
+          }[];
         };
       };
     };
@@ -8030,6 +8037,7 @@ export interface components {
     };
     FeatureSwitchInput: {
       feature: string;
+      part?: string;
       /** @enum {string} */
       scope: 'user' | 'local' | 'project';
       on: boolean;
@@ -8045,6 +8053,13 @@ export interface components {
           layer: 'default' | 'user' | 'local' | 'project';
           model: boolean;
           effects: ('security' | 'merging')[];
+          parts: {
+            key: string;
+            on: boolean;
+            default: boolean;
+            /** @enum {string} */
+            layer: 'default' | 'user' | 'local' | 'project';
+          }[];
         };
       };
       findings: {
@@ -12122,6 +12137,13 @@ export interface components {
           layer: 'default' | 'user' | 'local' | 'project';
           model: boolean;
           effects: ('security' | 'merging')[];
+          parts: {
+            key: string;
+            on: boolean;
+            default: boolean;
+            /** @enum {string} */
+            layer: 'default' | 'user' | 'local' | 'project';
+          }[];
         };
       };
     };
@@ -12156,6 +12178,7 @@ export interface components {
     };
     FeatureSwitch: {
       feature: string;
+      part?: string;
       /** @enum {string} */
       scope: 'user' | 'local' | 'project';
       on: boolean;
@@ -12171,6 +12194,13 @@ export interface components {
           layer: 'default' | 'user' | 'local' | 'project';
           model: boolean;
           effects: ('security' | 'merging')[];
+          parts: {
+            key: string;
+            on: boolean;
+            default: boolean;
+            /** @enum {string} */
+            layer: 'default' | 'user' | 'local' | 'project';
+          }[];
         };
       };
       findings: {

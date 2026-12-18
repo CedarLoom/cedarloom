@@ -565,10 +565,28 @@
           ]
         },
         "alerts": {
-          "type": "boolean",
-          "default": true,
-          "description": "false keeps the watcher from reading this repository's Dependabot, code scanning and secret scanning alerts, so it starts no fix worker and opens or reopens no alert issue for them. Set false where you handle the alerts yourself.",
-          "examples": [false]
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^//": {}
+          },
+          "properties": {
+            "enabled": {
+              "$ref": "#/$defs/project/$defs/off",
+              "default": true,
+              "description": "false keeps the watcher from reading this repository's Dependabot, code scanning and secret scanning alerts, so it starts no fix worker and opens or reopens no alert issue for them. Set false where you handle the alerts yourself."
+            },
+            "fix": {
+              "$ref": "#/$defs/project/$defs/off",
+              "default": true,
+              "description": "false keeps the watcher from starting a fix worker for a fixable alert here, which spends usage: it opens an owner issue for it instead, as for the other alerts."
+            }
+          },
+          "examples": [
+            {
+              "fix": false
+            }
+          ]
         },
         "flow": {
           "type": "object",
@@ -2712,9 +2730,24 @@
               "description": "The review bots and the risk classes at which follow-ups fix their findings."
             },
             "alerts": {
-              "type": "boolean",
-              "default": true,
-              "description": "false keeps the watcher from reading the repository's security alerts."
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^//": {}
+              },
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "false keeps the watcher from reading the repository's security alerts."
+                },
+                "fix": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "true lets the watcher start a fix worker by itself for each fixable alert, which spends usage; false opens an owner issue for it instead, as for the other alerts."
+                }
+              },
+              "description": "The watcher's security alerts."
             },
             "resumeOnReply": {
               "type": "boolean",
@@ -2959,6 +2992,11 @@
                   "minItems": 1,
                   "uniqueItems": true,
                   "description": "The rubric scorers the judge runs, by name; all of them when unset."
+                },
+                "auto": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "true lets the watcher start leftover scoring batches by itself, with features.judge on; cedarloom score runs either way. Only the user config sets it."
                 }
               },
               "description": "The judge's grading."
@@ -2994,6 +3032,11 @@
                   "minimum": 1,
                   "maximum": 9007199254740991,
                   "description": "The tokens one bench run may spend; no budget when unset."
+                },
+                "auto": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "true lets the watcher start leftover bench runs and a run for each new Claude model by itself, with features.bench on; cedarloom bench run runs either way. Only the user config sets it."
                 }
               },
               "description": "What a bench run takes."
@@ -3852,9 +3895,24 @@
       }
     },
     "alerts": {
-      "type": "boolean",
-      "default": true,
-      "description": "false keeps the watcher from reading the repository's security alerts.",
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^//": {}
+      },
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "false keeps the watcher from reading the repository's security alerts."
+        },
+        "fix": {
+          "type": "boolean",
+          "default": true,
+          "description": "true lets the watcher start a fix worker by itself for each fixable alert, which spends usage; false opens an owner issue for it instead, as for the other alerts."
+        }
+      },
+      "description": "The watcher's security alerts.",
       "x-scopes": ["user", "local", "project"],
       "x-project": {
         "$ref": "#/$defs/project/properties/alerts"
@@ -4119,6 +4177,11 @@
           "minItems": 1,
           "uniqueItems": true,
           "description": "The rubric scorers the judge runs, by name; all of them when unset."
+        },
+        "auto": {
+          "type": "boolean",
+          "default": false,
+          "description": "true lets the watcher start leftover scoring batches by itself, with features.judge on; cedarloom score runs either way. Only the user config sets it."
         }
       },
       "description": "The judge's grading.",
@@ -4158,6 +4221,11 @@
           "minimum": 1,
           "maximum": 9007199254740991,
           "description": "The tokens one bench run may spend; no budget when unset."
+        },
+        "auto": {
+          "type": "boolean",
+          "default": false,
+          "description": "true lets the watcher start leftover bench runs and a run for each new Claude model by itself, with features.bench on; cedarloom bench run runs either way. Only the user config sets it."
         }
       },
       "description": "What a bench run takes.",
@@ -6167,7 +6235,9 @@
     "app": {
       "type": "object",
       "additionalProperties": false,
-      "patternProperties": { "^//": {} },
+      "patternProperties": {
+        "^//": {}
+      },
       "properties": {
         "stalePollMinutes": {
           "type": "integer",

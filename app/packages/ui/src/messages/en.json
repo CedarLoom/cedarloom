@@ -922,6 +922,7 @@
     "ui.feature.enable": ["Enable"],
     "ui.feature.off": ["The ", ["feature"], " feature is off"],
     "ui.feature.on": ["The ", ["feature"], " feature is ", ["on", "select", { "true": ["on"], "other": ["off"] }], "."],
+    "ui.feature.part-on": [["key"], " is ", ["on", "select", { "true": ["on"], "other": ["off"] }], "."],
     "ui.feature.scope": [
       [
         "scope",
@@ -2060,8 +2061,12 @@
           "guard": ["Refuses owner-only gh commands such as releases, admin settings and unmanaged merges."],
           "away": ["Enables /away and refuses question prompts and plan mode while away."],
           "scores": ["Counts failed and repeated tool calls in each task's efficiency score."],
-          "judge": ["Grades a sample of finished watcher jobs with rubric scorers."],
-          "bench": ["Runs benchmark suites to compare models and settings by solve rate, tokens and time."],
+          "judge": [
+            "Grades a sample of finished watcher jobs with rubric scorers when you run cedarloom score. Automatic batches need scoring.auto."
+          ],
+          "bench": [
+            "Runs the benchmark suites you start, to compare models and settings by solve rate, tokens and time. Automatic runs need bench.auto."
+          ],
           "kaizen": ["Ranks recurring mishap causes and files proposal issues for them."],
           "other": ["Feature switch in CedarLoom config."]
         }
@@ -2090,6 +2095,21 @@
     "ui.settings.model": ["Calls a model"],
     "ui.settings.no-matches": ["No settings match the current filter."],
     "ui.settings.none": ["Not set"],
+    "ui.settings.part-description": [
+      [
+        "feature",
+        "select",
+        {
+          "judge": [
+            "Lets the watcher start scoring batches by itself, on usage room the next 7-day reset would discard. Off by default; needs judge on; only your user config sets it."
+          ],
+          "bench": [
+            "Lets the watcher start bench runs by itself, on usage room the next 7-day reset would discard and once for each new Claude model. Off by default; needs bench on; only your user config sets it."
+          ],
+          "other": ["Lets the watcher start this feature's runs by itself."]
+        }
+      ]
+    ],
     "ui.settings.remove": ["Remove"],
     "ui.settings.role-grade": ["Grade for ", ["key"]],
     "ui.settings.role-mode": ["Mode for ", ["key"]],

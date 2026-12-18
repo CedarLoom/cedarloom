@@ -2149,12 +2149,26 @@ const featuresOf = (on: boolean, layer: string) => ({
   repo: 'acme/app',
   user: USER_CONFIG,
   features: {
-    guard: { on: true, default: true, layer: 'default', model: false, effects: ['security'] },
-    rules: { on: true, default: true, layer: 'default', model: false, effects: ['security'] },
-    scores: { on: false, default: true, layer: 'local', model: false, effects: [] },
-    judge: { on: true, default: false, layer: 'user', model: true, effects: [] },
-    bench: { on, default: false, layer, model: true, effects: [] },
-    kaizen: { on: false, default: false, layer: 'default', model: true, effects: ['security'] },
+    guard: { on: true, default: true, layer: 'default', model: false, effects: ['security'], parts: [] },
+    rules: { on: true, default: true, layer: 'default', model: false, effects: ['security'], parts: [] },
+    scores: { on: false, default: true, layer: 'local', model: false, effects: [], parts: [] },
+    judge: {
+      on: true,
+      default: false,
+      layer: 'user',
+      model: true,
+      effects: [],
+      parts: [{ key: 'scoring.auto', on: false, default: false, layer: 'default' }],
+    },
+    bench: {
+      on,
+      default: false,
+      layer,
+      model: true,
+      effects: [],
+      parts: [{ key: 'bench.auto', on: false, default: false, layer: 'default' }],
+    },
+    kaizen: { on: false, default: false, layer: 'default', model: true, effects: ['security'], parts: [] },
   },
 });
 
@@ -2602,6 +2616,28 @@ test('the features tab of Settings groups compact rows with toggles, shows confi
     { feature: 'judge', scope: 'user', on: false },
     { feature: 'scores', scope: 'local', on: true },
   ]);
+});
+
+test("the features tab of Settings shows a feature's automatic part under it and switches it in the user config alone", async ({
+  page,
+}) => {
+  const before = featuresOf(true, 'user');
+  const after = {
+    ...before,
+    features: {
+      ...before.features,
+      bench: { ...before.features.bench, parts: [{ key: 'bench.auto', on: true, default: false, layer: 'user' }] },
+    },
+  };
+  const sent = await featuresTab(page, before, [after], '/settings?tab=features');
+  const auto = page.getByRole('group', { name: 'bench.auto' });
+  const toggle = auto.getByRole('switch', { name: 'bench.auto' });
+  await page.getByRole('radio', { name: 'Local' }).check();
+  await expect(toggle).toBeDisabled();
+  await page.getByRole('radio', { name: 'User' }).check();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  expect(sent).toEqual([{ feature: 'bench', part: 'bench.auto', scope: 'user', on: true }]);
 });
 
 test('the features tab of Settings asks for confirmation before turning off a security-affecting feature', async ({

@@ -1361,10 +1361,10 @@ const shownFeatures = (bench: boolean, layer: string, repo: string | null = 'acm
   JSON.stringify({
     files: { user: USER },
     featureDetails: {
-      guard: { value: true, default: true, layer: 'default', model: false },
-      scores: { value: true, default: true, layer: 'default', model: false },
-      bench: { value: bench, default: false, layer, model: true },
-      nightly: { value: false, default: false, layer: 'default', model: true },
+      guard: { value: true, default: true, layer: 'default', model: false, parts: [] },
+      scores: { value: true, default: true, layer: 'default', model: false, parts: [] },
+      bench: { value: bench, default: false, layer, model: true, parts: [] },
+      nightly: { value: false, default: false, layer: 'default', model: true, parts: [] },
     },
     repo,
   });
@@ -1373,10 +1373,10 @@ const answered = (bench: boolean, layer: string, repo: string | null = null) => 
   user: USER,
   repo,
   features: {
-    guard: { on: true, default: true, layer: 'default', model: false, effects: ['security'] },
-    scores: { on: true, default: true, layer: 'default', model: false, effects: [] },
-    bench: { on: bench, default: false, layer, model: true, effects: [] },
-    nightly: { on: false, default: false, layer: 'default', model: true, effects: [] },
+    guard: { on: true, default: true, layer: 'default', model: false, effects: ['security'], parts: [] },
+    scores: { on: true, default: true, layer: 'default', model: false, effects: [], parts: [] },
+    bench: { on: bench, default: false, layer, model: true, effects: [], parts: [] },
+    nightly: { on: false, default: false, layer: 'default', model: true, effects: [], parts: [] },
   },
 });
 
