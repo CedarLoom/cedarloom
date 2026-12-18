@@ -7,7 +7,7 @@ import { byAgent } from '../../watcher/thread.mjs';
 import type { Post } from '../issues/contract.mts';
 import { conditionalGet, httpError, httpRunner, isNotFound, json, text as httpText } from '../issues/http.mts';
 import type { Check, CheckState, CiRun, ComparedFile, DefaultBranch, ListedPullRequest, OpenPullRequest, OpenPullRequests, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, RequiredReviewer, Ruleset, Run, RunJob, RunStep, Thread } from './contract.mts';
-import { lastSegment } from './contract.mts';
+import { mayBeNamed } from './contract.mts';
 
 const API_VERSION = '7.1';
 const POLICY_EVAL_VERSION = '7.1-preview.1';
@@ -1115,7 +1115,7 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
     },
 
     treeLinks: (repo, sha) => ({ truncated: false, links: treeOf(repo, sha).filter((e) => e.mode === '120000').map((e) => [e.path, e.sha]) }),
-    treeBlobs: (repo, sha, name) => ({ truncated: false, blobs: treeOf(repo, sha).filter((e) => e.type === 'blob' && e.mode !== '120000' && lastSegment(e.path) === name.toLowerCase()).map((e) => [e.path, e.sha]) }),
+    treeBlobs: (repo, sha, name) => ({ truncated: false, blobs: treeOf(repo, sha).filter((e) => e.type === 'blob' && e.mode !== '120000' && mayBeNamed(e.path, name)).map((e) => [e.path, e.sha]) }),
 
     blobText: (repo, sha) => {
       const t = targetOf(repo);

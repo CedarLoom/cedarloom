@@ -73,6 +73,7 @@ test('merge checks: manifest scripts or pnpm settings changed, or a manifest tha
   assert.deepEqual(manifestChanges(files, read), ['web/package.json scripts', 'api/Package.json pnpm', 'new/package.json scripts', 'bad/package.json does not parse', 'gone/package.json scripts and pnpm', 'link/package.json is no file at the head']);
   // A rename counts by both paths: the old one is gone at the head.
   assert.deepEqual(manifestChanges([{ path: 'b/package.json', previousPath: 'a/package.json', status: 'renamed' }], (path) => (path === 'a/package.json' ? { base, head: null } : { base: null, head: base })), ['a/package.json scripts and pnpm', 'b/package.json scripts and pnpm']);
-  // A file a base link named package.json opens is that manifest.
-  assert.deepEqual(linkedManifests(['pkg/base.json', 'pkg/other.js', 'pkg/package.json'], [['pkg/package.json', () => 'base.json']]), ['pkg/base.json']);
+  // A file a base link named package.json opens is that manifest, and a changed base link may name another manifest or folder.
+  assert.deepEqual(linkedManifests(['pkg/base.json', 'pkg/other.js'], [['pkg/package.json', () => 'base.json']]), ['pkg/base.json']);
+  assert.deepEqual(linkedManifests(['pkg/package.json', 'web', 'docs/a.md'], [['pkg/package.json', () => 'base.json'], ['web', () => 'apps/web']]), ['pkg/package.json', 'web']);
 });

@@ -819,7 +819,7 @@ export const ownerFiles = (files: string[], sensitivePaths: string[], ownerAsk: 
 
 // What a pull request that would merge holds, by the files it lands (a string: why they cannot be judged), the base's links (tree) and the
 // package.json files whose scripts or pnpm settings it changes (manifests, merge-checks.mjs manifestChanges), which go to the owner at
-// every level, as check definitions do, with the files a base link named package.json opens:
+// every level, as check definitions do, with the base's links and the files a base link named package.json opens:
 // owner, the reason it goes to the owner (needs-human), else null; taken, at ownerAsk bypass, the config's sensitive paths and the
 // weakened tests it merges past, else null. The built-in owner-only paths and names and unquotable paths go to the owner at every level.
 // pass: the watcher's own fix of a red default branch whose checks hold every check failing there (decide), which merges past every
@@ -830,7 +830,7 @@ export function mergeHold(files: ComparedFile[] | string, tree: [string, () => s
   // A renamed file counts by both its paths; each link is read once.
   const names = files.flatMap((f) => f.previousPath === null ? [f.path] : [f.previousPath, f.path]);
   const links = tree.map(([path, read]): [string, () => string] => { let target: string | undefined; return [path, () => (target ??= read())]; });
-  const changed = [...manifests, ...linkedManifests(names, links).map((file) => `${file} through a package.json link`)];
+  const changed = [...manifests, ...linkedManifests(names, links).map((file) => `${file} through a link`)];
   if (changed.length) return { owner: `changed manifests ${changed.join(', ')}`, taken: null, passed: null };
   const sensitive = sensitiveFiles(names, sensitivePaths, links);
   const paths = sensitive.length ? `sensitive paths ${sensitive.join(', ')}` : null;

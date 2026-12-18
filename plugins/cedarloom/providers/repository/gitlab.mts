@@ -6,7 +6,7 @@ import { executable } from '../../core/git.mts';
 import { validLogin } from '../../watcher/precheck.mjs';
 import { AGENT_LINE } from '../../watcher/thread.mjs';
 import type { AlertKind, Check, CheckState, CiRun, ComparedFile, OpenPullRequest, Page, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from './contract.mts';
-import { lastSegment } from './contract.mts';
+import { mayBeNamed } from './contract.mts';
 
 type User = { id: number; username: string; bot?: boolean };
 type Member = { username: string; state: string; access_level: number };
@@ -323,7 +323,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
     },
     treeFiles: (repo, ref) => all<{ type: string; path: string }>(`${at(repo)}/repository/tree?recursive=true&pagination=keyset&ref=${encodeURIComponent(ref)}`).filter((f) => f.type === 'blob').map((f) => f.path),
     treeLinks: (repo, sha) => ({ truncated: false, links: treeOf(repo, sha).filter((f) => f.mode === '120000').map((f): [string, string] => [f.path, f.id]) }),
-    treeBlobs: (repo, sha, name) => ({ truncated: false, blobs: treeOf(repo, sha).filter((f) => f.type === 'blob' && f.mode !== '120000' && lastSegment(f.path) === name.toLowerCase()).map((f): [string, string] => [f.path, f.id]) }),
+    treeBlobs: (repo, sha, name) => ({ truncated: false, blobs: treeOf(repo, sha).filter((f) => f.type === 'blob' && f.mode !== '120000' && mayBeNamed(f.path, name)).map((f): [string, string] => [f.path, f.id]) }),
     blobText: (repo, sha) => glab(`${at(repo)}/repository/blobs/${encodeURIComponent(sha)}/raw`),
     folderFiles: (repo, folder) => all<{ type: string; name: string }>(`${at(repo)}/repository/tree?pagination=keyset&path=${encodeURIComponent(folder)}`).filter((f) => f.type === 'blob').map((f) => f.name),
     rawFile: (repo, name) => fileText(repo, name, 'HEAD'),

@@ -98,13 +98,14 @@ const parsed = (text) => {
     return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : null;
   } catch { return null; }
 };
-// The files a checkout opens through a base link named package.json (tree holds [path, read] pairs, as walk takes): a change there
-// changes that manifest, which manifestChanges, reading regular files only, does not see. A changed link itself is manifestChanges'.
+// The files among files that change a manifest manifestChanges, reading regular files only, does not see: a base link (tree holds
+// [path, read] pairs, as walk takes), which may name a manifest or a folder of one, and a file a base link named package.json opens.
 export function linkedManifests(files, tree) {
+  const links = new Set(tree.map(([path]) => fold(path)));
   const { walked, reached } = walk([], isManifest, tree);
   return files.filter((file) => {
     const path = fold(file);
-    return !isManifest(file) && (reached.some((r) => r === '' || under(path, r)) || walked.some((w) => under(w, path)));
+    return links.has(path) || (!isManifest(file) && (reached.some((r) => r === '' || under(path, r)) || walked.some((w) => under(w, path))));
   });
 }
 // The package.json files among files (a comparison's files) whose scripts or pnpm object differs as parsed JSON between the base and

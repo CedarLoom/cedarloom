@@ -5,7 +5,7 @@ import { gitProgram, hookFreeGit } from '../../core/git.mts';
 import { AGENT_LINE } from '../../watcher/thread.mjs';
 import { httpRunner, isNotFound, json, nextLink, text as httpText } from '../issues/http.mts';
 import type { AlertKind, Check, CheckState, CiRun, ComparedFile, DefaultBranch, ListedPullRequest, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run, RunJob, Thread } from './contract.mts';
-import { lastSegment } from './contract.mts';
+import { mayBeNamed } from './contract.mts';
 
 type Flavor = 'gitea' | 'forgejo';
 type GtUser = { id?: number; login: string; is_admin?: boolean } | null;
@@ -513,7 +513,7 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
     },
     treeBlobs: (repo, sha, name) => {
       const t = treeOf(repo, sha);
-      return { truncated: Boolean(t.truncated), blobs: t.tree.filter((e) => e.type === 'blob' && e.mode !== '120000' && lastSegment(e.path) === name.toLowerCase()).map((e): [string, string] => [e.path, e.sha]) };
+      return { truncated: Boolean(t.truncated), blobs: t.tree.filter((e) => e.type === 'blob' && e.mode !== '120000' && mayBeNamed(e.path, name)).map((e): [string, string] => [e.path, e.sha]) };
     },
     blobText: (repo, sha) => decodeBase64(get<GtBlob>(`/repos/${repoPath(repo)}/git/blobs/${safeSegment(sha, 'blob sha')}`).data.content),
     folderFiles: (repo, folder) => {
