@@ -15,7 +15,7 @@ const FILES = { bench: BENCH, watcher: '/state/cedarloom/watcher' };
 // A server on `machine` with an exchanged session: cookie secret-1, CSRF value secret-2, which `headers` carry; it logs to `log`.
 const withSession = async (machine: Machine, log: (text: string) => void) => {
   let count = 0;
-  const session = new Session({ now: () => 0, secret: () => `secret-${count++}` });
+  const session = new Session({ now: () => 0, nonce: () => `secret-${count++}` });
   const clock = { now: () => new Date(0), newChangeId: () => 'r1' };
   const project = { tree: null, storeDir: () => '', clock, node: '26.13.0', required: '>=26', cwd: '' };
   const app = await buildServer({ session, log, project, machine, ui: '' });

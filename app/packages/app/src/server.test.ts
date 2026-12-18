@@ -48,7 +48,7 @@ symlinkSync(join(base, 'outside'), join(linked, 'assets'), 'junction');
 const server = async (ui = join(base, 'missing')) => {
   let now = 0;
   let count = 0;
-  const session = new Session({ now: () => now, secret: () => `secret-${count++}` });
+  const session = new Session({ now: () => now, nonce: () => `secret-${count++}` });
   const log: string[] = [];
   const machine = idleMachine;
   const app = await buildServer({ session, log: (text) => void log.push(text), project: PROJECT, machine, ui });
@@ -533,7 +533,7 @@ describe('UI files', () => {
 // A listening server whose watcher state folder is `watcher`, its session exchanged: cookie secret-1.
 const listening = async (watcher: string) => {
   let count = 0;
-  const session = new Session({ now: () => 0, secret: () => `secret-${count++}` });
+  const session = new Session({ now: () => 0, nonce: () => `secret-${count++}` });
   const machine = { ...idleMachine, watcher };
   const app = await buildServer({ session, log: () => undefined, project: PROJECT, machine, ui: '' });
   onTestFinished(() => app.close());

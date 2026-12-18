@@ -72,7 +72,7 @@ export const run = (manifest: { version: string; engines: { node: string } }): v
     version: manifest.version,
     // Monotonic, so a change of the system clock does not stretch or cut the token's 10 minutes.
     now: () => performance.now(),
-    secret: () => randomBytes(32).toString('base64url'),
+    nonce: () => randomBytes(32).toString('base64url'),
     open: openFile,
     exec: execIn,
     execBytes: execBytesIn,

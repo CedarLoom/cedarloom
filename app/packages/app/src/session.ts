@@ -30,10 +30,10 @@ export const cookieValues = (header: string | undefined, name: string): string[]
     .filter((part) => part.startsWith(`${name}=`))
     .map((part) => part.slice(name.length + 1));
 
-/** Where a session takes the time and its 256-bit base64url secrets from; tests pass their own. */
+/** Where a session takes the time and a fresh 256-bit base64url value for each token, cookie and CSRF value; tests pass their own. */
 export interface SessionSource {
   now: () => number;
-  secret: () => string;
+  nonce: () => string;
 }
 
 interface Grant {
@@ -54,7 +54,7 @@ export class Session {
   constructor(source: SessionSource, spent: () => void = () => undefined) {
     this.#source = source;
     this.#spent = spent;
-    this.token = source.secret();
+    this.token = source.nonce();
     this.#pending = this.token;
     this.#expires = source.now() + TOKEN_MS;
   }
@@ -63,7 +63,7 @@ export class Session {
   exchange(token: string): Grant | null {
     if (this.#pending === null || this.#source.now() >= this.#expires || !same(token, this.#pending)) return null;
     this.#pending = null;
-    this.#grant = { cookie: this.#source.secret(), csrf: this.#source.secret() };
+    this.#grant = { cookie: this.#source.nonce(), csrf: this.#source.nonce() };
     this.#spent();
     return this.#grant;
   }

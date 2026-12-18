@@ -47,7 +47,7 @@ const appIo = (argv: string[], open?: (path: string) => void) => {
     required: '>=26',
     version: '1.2.3',
     now: () => 0,
-    secret: () => `secret-${count++}`,
+    nonce: () => `secret-${count++}`,
     open: open ?? ((path) => opened.push(path)),
     exec: () => async () => null,
     execBytes: () => async () => null,

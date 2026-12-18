@@ -61,7 +61,7 @@ const served = async (begun: (notes: string) => void = () => undefined) => {
     return listing({ repo: 'acme/app', paused: false, merge: true, clone: root, cloned: true });
   };
   let count = 0;
-  const session = new Session({ now: () => 0, secret: () => `secret-${count++}` });
+  const session = new Session({ now: () => 0, nonce: () => `secret-${count++}` });
   const notes = join(root, '.claude', 'notes.md');
   const newChangeId = (): string => {
     begun(notes);
@@ -394,7 +394,7 @@ const outside = async (lists: (clone: string) => (Executed | null)[]) => {
     return next;
   };
   let count = 0;
-  const session = new Session({ now: () => 0, secret: () => `secret-${count++}` });
+  const session = new Session({ now: () => 0, nonce: () => `secret-${count++}` });
   const clock = { now: () => new Date('2026-11-19T07:00:00.000Z'), newChangeId: () => 'u1' };
   const project = { storeDir, clock, node: '26.13.0', required: '>=26' };
   const machine = { ...idleMachine, exec };

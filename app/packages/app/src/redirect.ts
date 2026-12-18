@@ -60,10 +60,9 @@ export const writeRedirect = (parent: string, url: string): Redirect => {
 
 const missing = (error: unknown): boolean => error instanceof Error && 'code' in error && error.code === 'ENOENT';
 
+// A link (ELOOP, EMLINK on BSD), a folder (EISDIR on Windows) or a socket (ENXIO): no page, as with the stat before.
 const notRegular = (error: unknown): boolean =>
-  error instanceof Error &&
-  'code' in error &&
-  (error.code === 'ELOOP' || error.code === 'EMLINK' || error.code === 'EISDIR');
+  error instanceof Error && 'code' in error && ['ELOOP', 'EMLINK', 'EISDIR', 'ENXIO'].includes(String(error.code));
 
 // The text of a real file no larger than a page, or undefined; opened without following links so the stat matches the read.
 const pageText = (path: string): string | undefined => {
