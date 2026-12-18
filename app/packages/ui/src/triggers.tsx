@@ -120,7 +120,9 @@ const useCardActions = ({ client, clone, scope, row, onChanged }: CardProps) => 
     onChanged();
   };
   // Deletes the entry of the layer the card names; where a lower layer still sets the trigger, the card stays, naming that layer.
+  // A default trigger no layer changed has none, and its card shows no Delete button.
   const runDelete = async (): Promise<void> => {
+    if (row.layer === 'default') return;
     setBusy('delete');
     setFeedback(null);
     const res = await removeTrigger(client, clone, row.name, row.layer);
@@ -203,7 +205,7 @@ const CardControls = ({
       <Button size="compact-xs" variant="default" disabled={busy !== null} onClick={() => onEdit(row)}>
         {text('ui.triggers.action.edit')}
       </Button>
-      <DeleteButton row={row} hasClone={hasClone} actions={actions} />
+      {row.layer !== 'default' && <DeleteButton row={row} hasClone={hasClone} actions={actions} />}
     </Group>
   );
 };
