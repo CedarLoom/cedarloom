@@ -1258,6 +1258,7 @@ const unread: AttentionReads = {
   usage: null,
   runs: null,
   choices: null,
+  marks: null,
 };
 
 // An account of the recorded usage as usageMeters gives it, its lines at 95 and calm unless `near` says so.
@@ -1934,8 +1935,8 @@ describe('the local proposals', () => {
   const FILE = `cedarloom proposals file ${ID} --json`;
   const filed = (url: string) => JSON.stringify({ id: ID, repo: 'acme/site', issue: 90, url, status: 'filed' });
 
-  it('proposal list: the open proposals of cedarloom proposals list --json', async () => {
-    const { exec } = fake({ 'cedarloom proposals list --json': printed(recorded('proposals.json')) });
+  it('proposal list: the proposals of cedarloom proposals list --status all --json', async () => {
+    const { exec } = fake({ 'cedarloom proposals list --status all --json': printed(recorded('proposals.json')) });
     const read = await proposalList(exec);
     expect(read.ok && read.value.proposals.map(({ id, repo, removal }) => [id, repo, removal])).toEqual([
       ['3f9a1c0b7d2e', 'acme/site', false],

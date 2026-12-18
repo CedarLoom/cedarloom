@@ -1,7 +1,17 @@
+import { type AttentionMarks, mishapEntry } from '@cedarloom/core';
 import { Anchor, Stack } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
+import {
+  MarkButtons,
+  MarkedList,
+  type Marks,
+  PickBox,
+  type Picked,
+  useEntryMarks,
+  WithMarks,
+} from './attention-marks.tsx';
 import { type MishapRow, mishapRanking, withNamesOf } from './kaizen-measures.ts';
 import { Listing } from './listing.tsx';
 import { dataOf, Load } from './load.tsx';
@@ -18,12 +28,28 @@ import { useNow } from './when.tsx';
 
 type Causes = components['schemas']['MishapLog']['causes'];
 
+const COLUMNS = [
+  'pick',
+  'cause',
+  'kind',
+  'status',
+  'days_7',
+  'days_14',
+  'seen',
+  'trend',
+  'before',
+  'after',
+  'action',
+] as const;
+
 // The causes a long log shows before Show all.
 const SHOWN = 20;
 
-const rowOf = ({ slug, kind, status, date, week, fortnight, total, days, before, after }: MishapRow) =>
-  [
+const rowOf = (row: MishapRow, marks: Marks<MishapRow>, picked: Picked) => {
+  const { slug, kind, status, date, week, fortnight, total, days, before, after } = row;
+  return [
     slug,
+    <PickBox marks={marks} item={row} picked={picked} />,
     <Anchor renderRoot={(props) => <Link to="/kaizen/mishaps/$slug" params={{ slug }} {...props} />}>{slug}</Anchor>,
     text('ui.kaizen.kind', { kind: kind.replaceAll(' ', '_') }),
     date === null ? text('ui.kaizen.status', { status }) : text('ui.kaizen.dated', { status, date }),
@@ -33,16 +59,60 @@ const rowOf = ({ slug, kind, status, date, week, fortnight, total, days, before,
     <Sparkline days={days} color="var(--cl-chart-1)" />,
     numberText(before),
     numberText(after),
+    <MarkButtons marks={marks} item={row} lists />,
   ] as const;
+};
+
+// Each ranked cause with its pick and marks, a dismissed one left out until Show resolved asks for it.
+const MishapList = ({
+  client,
+  causes,
+  rows,
+  marked,
+  empty,
+}: {
+  client: Api;
+  causes: Causes;
+  rows: readonly MishapRow[];
+  marked: AttentionMarks['marks'] | null;
+  empty: string;
+}): ReactNode => {
+  const places = new Map(causes.map(({ slug, places: seen }) => [slug, seen]));
+  const marks = useEntryMarks<MishapRow>(client, marked, {
+    entryOf: ({ slug }) => mishapEntry({ slug, places: places.get(slug) ?? [] }),
+    nameOf: ({ slug }) => slug,
+    approves: false,
+  });
+  return (
+    <MarkedList marks={marks} items={rows} approves={false}>
+      {(listed, picked) => (
+        <ShowAll items={listed} count={SHOWN}>
+          {(shown) => (
+            <Listing
+              columns={COLUMNS}
+              numbers={['days_7', 'days_14', 'seen', 'before', 'after']}
+              empty={empty}
+              rows={shown.map((row) => rowOf(row, marks, picked))}
+            />
+          )}
+        </ShowAll>
+      )}
+    </MarkedList>
+  );
+};
 
 // The Seen lines of the last 7 and 14 days, then each cause with one, most in the last 14 days first.
 const Ranked = ({
+  client,
   causes,
+  marked,
   keep,
   filtered,
   today,
 }: {
+  client: Api;
   causes: Causes;
+  marked: AttentionMarks['marks'] | null;
   keep: (repo: string) => boolean;
   filtered: boolean;
   today: string;
@@ -57,16 +127,13 @@ const Ranked = ({
         ]}
       />
       <Section title={text('ui.kaizen.section', { section: 'mishaps' })}>
-        <ShowAll items={rows} count={SHOWN}>
-          {(shown) => (
-            <Listing
-              columns={['cause', 'kind', 'status', 'days_7', 'days_14', 'seen', 'trend', 'before', 'after']}
-              numbers={['days_7', 'days_14', 'seen', 'before', 'after']}
-              empty={filtered ? text('ui.empty') : text('ui.kaizen.empty', { section: 'mishaps' })}
-              rows={shown.map(rowOf)}
-            />
-          )}
-        </ShowAll>
+        <MishapList
+          client={client}
+          causes={causes}
+          rows={rows}
+          marked={marked}
+          empty={filtered ? text('ui.empty') : text('ui.kaizen.empty', { section: 'mishaps' })}
+        />
       </Section>
     </Stack>
   );
@@ -86,9 +153,22 @@ export const Mishaps = ({ client, watched }: { client: Api; watched: WatchedRepo
       {(log) => {
         const causes = withNamesOf(log.causes, names);
         return (
-          <Scoped refs={causes.flatMap(({ places }) => places.map(({ repo }) => repo))}>
-            {(keep, filtered) => <Ranked causes={causes} keep={keep} filtered={filtered} today={today} />}
-          </Scoped>
+          <WithMarks client={client}>
+            {(marked) => (
+              <Scoped refs={causes.flatMap(({ places }) => places.map(({ repo }) => repo))}>
+                {(keep, filtered) => (
+                  <Ranked
+                    client={client}
+                    causes={causes}
+                    marked={marked}
+                    keep={keep}
+                    filtered={filtered}
+                    today={today}
+                  />
+                )}
+              </Scoped>
+            )}
+          </WithMarks>
         );
       }}
     </Load>

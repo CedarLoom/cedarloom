@@ -37,7 +37,16 @@ export {
   UndoApply,
   UndoPreview,
 } from './api.ts';
-export { type AttentionReads, attentionItems, attentionVerdict } from './attention.ts';
+export { type AttentionReads, attentionItems, attentionVerdict, newChoices } from './attention.ts';
+export {
+  choiceEntry,
+  type Entry,
+  type EntryState,
+  entryState,
+  itemEntry,
+  mishapEntry,
+  proposalEntry,
+} from './attention-entries.ts';
 export {
   ChoiceLevel,
   ChoiceQuery,
@@ -101,11 +110,13 @@ export {
   GateDecided,
   GateDecision,
   Improvements,
+  AttentionMark,
   AttentionMarks,
   DismissType,
   EntryId,
   MarkAction,
   ProposalDismissed,
+  ProposalRestored,
   ProposalFiled,
   ProposalId,
   ProposalList,
@@ -198,7 +209,7 @@ export { isReservedName } from './reserved-name.ts';
 export { type AccountUsage, type UsageMeter, usageMeter, usageMeters, usagePast } from './usage.ts';
 export { type ResourceReading, mergeResourceHistory } from './resources-history.ts';
 export { flowWaits } from './flow-waits.ts';
-export { type Uptime, uptimeOf } from './watcher-runs.ts';
+export { restartedAt, type Uptime, uptimeOf } from './watcher-runs.ts';
 export { shellLine } from './shell-line.ts';
 export { failureReason } from './task-reason.ts';
 export {

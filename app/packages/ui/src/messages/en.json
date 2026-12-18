@@ -47,6 +47,7 @@
     "ui.artifacts.download": ["Download ", ["name"]],
     "ui.artifacts.open": ["Open"],
     "ui.artifacts.size": [["unit", "select", { "bytes": [["amount"], " B"], "other": [["amount"], " KiB"] }]],
+    "ui.attention.all-seen": ["Mark all seen"],
     "ui.attention.check": ["The check ", ["check"], " did not pass."],
     "ui.attention.choices": ["Review choices"],
     "ui.attention.details": ["Details"],
@@ -69,6 +70,11 @@
         }
       ]
     ],
+    "ui.attention.mark-seen": ["Mark seen"],
+    "ui.attention.marked": [
+      ["state", "select", { "seen": ["Seen"], "approved": ["Approved"], "resolved": ["Dismissed"], "other": ["New"] }]
+    ],
+    "ui.attention.pick": ["Select ", ["item"]],
     "ui.attention.pill": [
       [
         "pill",
@@ -105,6 +111,17 @@
       ]
     ],
     "ui.attention.problem-icon": ["Problem"],
+    "ui.attention.resolve": [["approve", "select", { "true": ["Approve"], "other": ["Dismiss"] }]],
+    "ui.attention.resolve-picked": [
+      [
+        "approve",
+        "select",
+        { "true": ["Approve selected (", ["count"], ")"], "other": ["Dismiss selected (", ["count"], ")"] }
+      ]
+    ],
+    "ui.attention.restore": ["Restore"],
+    "ui.attention.restore-picked": ["Restore selected (", ["count"], ")"],
+    "ui.attention.show-resolved": ["Show resolved (", ["count"], ")"],
     "ui.bench.add": ["Add to bench"],
     "ui.bench.axis": [
       [
@@ -555,6 +572,7 @@
           "bot": ["Review bot"],
           "threads": ["Threads"],
           "addressed": ["Addressed"],
+          "pick": ["Select"],
           "other": [["column"]]
         }
       ]
@@ -1352,7 +1370,16 @@
     "ui.inbox.all": ["Everything"],
     "ui.inbox.close": ["Close inbox"],
     "ui.inbox.group": [
-      ["group", "select", { "problems": ["Problems"], "logs": ["Log warnings and errors"], "other": [["group"]] }]
+      [
+        "group",
+        "select",
+        {
+          "problems": ["Problems"],
+          "logs": ["Log warnings and errors"],
+          "dismissed": ["Dismissed"],
+          "other": [["group"]]
+        }
+      ]
     ],
     "ui.inbox.groups": ["Groups"],
     "ui.inbox.keys": ["Press j and k to move between rows and Enter to open one."],
@@ -1360,7 +1387,11 @@
       [
         "picked",
         "select",
-        { "group": ["Nothing in this group right now."], "other": ["Nothing waits for you. Enjoy the quiet."] }
+        {
+          "group": ["Nothing in this group right now."],
+          "dismissed": ["Nothing is dismissed."],
+          "other": ["Nothing waits for you. Enjoy the quiet."]
+        }
       ]
     ],
     "ui.inbox.open": ["Open inbox"],
@@ -1479,7 +1510,7 @@
           "failed": ["Failed runs"],
           "causes": ["Ranked causes"],
           "mishaps": ["Causes by Seen lines"],
-          "proposals": ["Open proposals"],
+          "proposals": ["Proposals"],
           "other": [["section"]]
         }
       ]

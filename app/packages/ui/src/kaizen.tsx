@@ -199,7 +199,7 @@ const Scores = ({ client, watched }: { client: Api; watched: WatchedRepos }): Re
  * ranked causes for the picked window with their proposal issues from `cedarloom improvements` (`cedarloom improvements`
  * takes no repository filter). Each read loads on its own and another window or filter asks the server again. Mishaps:
  * the causes of `cedarloom mishaps` of the filter's repositories, named as `watched` names them. Proposals: the
- * watcher's open local proposals, to file or dismiss. Choices made for you:
+ * watcher's local proposals, to file, dismiss or restore. Choices made for you:
  * the defaults CedarLoom took in place of asking the owner. Only the open tab reads.
  */
 export const Kaizen = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => (

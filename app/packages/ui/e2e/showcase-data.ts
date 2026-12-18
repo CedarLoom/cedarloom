@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import {
+  AttentionMarks,
   AttentionThresholds,
   ChoicesMade,
   CliCompat,
@@ -631,13 +632,15 @@ const flow = {
   repos: [...new Set(rows.map(({ repo }) => repo))],
 };
 
-// The open local proposals: one from kaizen, one from a backlog run, one that drops scope.
+// The local proposals, each open: one from kaizen, one from a backlog run, one that drops scope.
 const proposal = (id: string, repo: string, origin: string, hoursAgo: number) => ({
   id,
   origin,
   repo,
   removal: false,
+  status: 'open' as const,
   createdAt: iso(NOW.getTime() - hoursAgo * 60 * MINUTE),
+  updatedAt: iso(NOW.getTime() - hoursAgo * 60 * MINUTE),
 });
 const proposals = [
   {
@@ -1315,6 +1318,7 @@ export const ANSWERS: Record<string, unknown> = {
     ],
   }),
   'GET /api/thresholds': AttentionThresholds.parse({ stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 }),
+  'GET /api/attention': AttentionMarks.parse({ marks: [] }),
   'GET /api/usage': UsageResult.parse(usage),
   'GET /api/watcher/runs': WatcherRunsResult.parse(watcherRuns),
   'GET /api/tasks': TaskList.parse({ tasks }),

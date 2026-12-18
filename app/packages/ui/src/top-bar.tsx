@@ -207,7 +207,8 @@ const UsageGauge = ({ client }: { client: Api }): ReactNode => {
 
 // The Inbox at a glance: summary and Open inbox, problem cards, group tiles, repositories by owner, failed reads last.
 const QuickView = ({ client, picked }: { client: Api; picked: () => void }): ReactNode => {
-  const { answers, reads, layout, verdict } = useAttention(client, true);
+  const attention = useAttention(client, true);
+  const { answers, reads, layout, verdict } = attention;
   // Shown once every read answered and kept through a Try again, so nothing moves in while the drawer loads.
   const [settled, setSettled] = useState(false);
   if (verdict !== null && !settled) setSettled(true);
@@ -233,7 +234,9 @@ const QuickView = ({ client, picked }: { client: Api; picked: () => void }): Rea
             {text('ui.inbox.open')}
           </Anchor>
         </Group>
-        {settled && layout.problems.length > 0 && <Problems items={layout.problems} reads={reads} client={client} />}
+        {settled && layout.problems.length > 0 && (
+          <Problems items={layout.problems} attention={attention} client={client} />
+        )}
         {settled && layout.groups.length > 0 && <GroupChips groups={layout.groups} />}
         {settled && <OwnerRepoList owners={owners} />}
         <AttentionFailures answers={answers} />

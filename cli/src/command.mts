@@ -174,6 +174,7 @@ export const USAGE = `usage: cedarloom <command>
   proposals dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json]
                                    dismiss a local proposal: as wontfix (the default) its fingerprint stays suppressed; as fixed or wrong
                                    a later proposal of it opens again, naming the dismissed one in recurrenceOf
+  proposals restore <id> [--json]  restore a dismissed local proposal to open
   flow list [--json]               list the flow templates: builtin, user and project, each with its planHash or why it is invalid
   flow catalog [--json]            list what template steps can name: skills that resolve, static scripts and model roles
   flow show <id> [--json]          print a flow template: its steps and transitions, and the extension checks at the flow points
@@ -758,7 +759,7 @@ function backlogArgs(args: string[]): Command {
   }
   throw new Usage('backlog fetch <owner/repo> [--state open|closed|all] [--trusted-only], backlog apply --plan <file> [--apply] or backlog propose <file> [--dry-run]');
 }
-// proposals's arguments: list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin <origin>] [--json], file <id> [--json], dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json].
+// proposals's arguments: list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin <origin>] [--json], file <id> [--json], dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json], restore <id> [--json].
 function proposalsArgs(args: string[]): Command {
   if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
   const [sub, ...rest] = args;
@@ -774,16 +775,17 @@ function proposalsArgs(args: string[]): Command {
     }
     return { name: 'proposals', args: ['list', ...(status === undefined ? [] : ['--status', status]), ...(repo === undefined ? [] : ['--repo', repo]), ...(origin === undefined ? [] : ['--origin', origin]), ...(json ? ['--json'] : [])] };
   }
-  if (sub === 'file') {
+  if (sub === 'file' || sub === 'restore') {
     let id: string | undefined, json = false;
+    const usage = `proposals ${sub} <id> [--json]`;
     for (let i = 0; i < rest.length; i++) {
       const arg = rest[i] ?? '';
       if (arg === '--json' && !json) json = true;
       else if (id === undefined && arg && !arg.startsWith('-')) id = arg;
-      else throw new Usage('proposals file <id> [--json]');
+      else throw new Usage(usage);
     }
-    if (id === undefined) throw new Usage('proposals file <id> [--json]');
-    return { name: 'proposals', args: ['file', id, ...(json ? ['--json'] : [])] };
+    if (id === undefined) throw new Usage(usage);
+    return { name: 'proposals', args: [sub, id, ...(json ? ['--json'] : [])] };
   }
   if (sub === 'dismiss') {
     let id: string | undefined, type: string | undefined, reason: string | undefined, json = false;
@@ -799,7 +801,7 @@ function proposalsArgs(args: string[]): Command {
     if (id === undefined) throw new Usage(usage);
     return { name: 'proposals', args: ['dismiss', id, ...(type === undefined ? [] : ['--type', type]), ...(reason === undefined ? [] : ['--reason', reason]), ...(json ? ['--json'] : [])] };
   }
-  throw new Usage('proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json], proposals file <id> [--json] or proposals dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json]');
+  throw new Usage('proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json], proposals file <id> [--json], proposals dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json] or proposals restore <id> [--json]');
 }
 const FLOW_USAGE = 'flow list|catalog [--json], flow show|resolve <id> [--json], flow validate|preview <file|-> [--scope user|project] [--json], flow save <file|-> --expect <planHash|none> [--scope user|project] [--json] or flow delete <id> --expect <planHash> [--scope user|project] [--json]';
 // A flow template id, as the plugin's core/flow.mts checks it: a builtin/ one is refused there, as read-only.

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { AxeBuilder } from '@axe-core/playwright';
-import { CostReport, ProposalList, ResourcesPast, TaskRecords } from '@cedarloom/core';
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import { AttentionMark, CostReport, ProposalList, ResourcesPast, TaskRecords } from '@cedarloom/core';
+import { expect, type Locator, type Page, type Request, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 
 const served = appServer();
@@ -118,7 +118,7 @@ const diff = {
 };
 // A status, a body and, if any, headers.
 type Reply = [number, unknown] | [number, unknown, Record<string, string>];
-type Answers = Record<string, (() => Reply | Promise<Reply>) | undefined>;
+type Answers = Record<string, ((request: Request) => Reply | Promise<Reply>) | undefined>;
 
 // The answer of a request: the one listed under its method, path and query (its parameters in order, unencoded), else the
 // one listed under its method and path alone.
@@ -144,6 +144,7 @@ const changesWith = async (page: Page, answers: Answers, path = '/changes?clone=
     'GET /api/choices': () => [200, { choices: [] }],
     'GET /api/bypass': () => [200, { bypass: false }],
     'GET /api/proposals': () => [200, { proposals: [] }],
+    'GET /api/attention': () => [200, { marks: [] }],
     'GET /api/cli/compat': () => [200, { status: 'ok', version: '0.12.0', app: '0.12.0' }],
     ...answers,
   };
@@ -151,7 +152,7 @@ const changesWith = async (page: Page, answers: Answers, path = '/changes?clone=
     const request = route.request();
     const answer = answerOf(all, request.method(), new URL(request.url()));
     if (answer === undefined) return route.abort();
-    const [status, json, headers] = await answer();
+    const [status, json, headers] = await answer(request);
     return route.fulfill({ status, json, ...(headers !== undefined && { headers }) });
   });
   await page.goto(new URL(path, url).href);
@@ -563,7 +564,8 @@ const expectProblemCards = async (attention: Locator): Promise<void> => {
   await expect(attention.nth(1).locator('pre')).toHaveText('free disk 12 GiB, at or below the floor of 20 GiB');
 };
 
-const WATCHER_STOPPED_TEXT = 'Watcher stoppedThe watcher is not running. Start it with cedarloom start.Start watcher';
+const WATCHER_STOPPED_TEXT =
+  'Watcher stoppedThe watcher is not running. Start it with cedarloom start.Start watcherMark seenNewDismissRestore';
 
 test('the home view states what needs you, shows the watcher and keeps it while it asks again a minute later', async ({
   page,
@@ -589,8 +591,9 @@ test('the home view states what needs you, shows the watcher and keeps it while 
   await expect(panel.getByRole('heading', { level: 2 }).first()).toHaveText('2 problems, 2 items wait for you.');
   const attention = panel.getByRole('list').first().getByRole('listitem');
   await expect(attention).toHaveText([
-    "Watcher poll overdueThe watcher's last poll ended 12 minutes ago, more than the 10 minutes of app.stalePollMinutes.Poll now",
-    'Setup check failedThe check disk did not pass.Details',
+    // Each card's marks keep their slots, the hidden ones as well.
+    "Watcher poll overdueThe watcher's last poll ended 12 minutes ago, more than the 10 minutes of app.stalePollMinutes.Poll nowMark seenNewDismissRestore",
+    'Setup check failedThe check disk did not pass.DetailsMark seenNewDismissRestore',
   ]);
   await expect(panel.getByRole('link', { name: 'Ready to merge 1' })).toHaveAttribute('href', '/inbox?group=merge');
   await expect(panel.getByRole('link', { name: 'Pull requests needing you 1' })).toHaveAttribute('href', /owner$/);
@@ -766,7 +769,13 @@ test('the inbox lists each group by owner and repository with counts as filters,
   await changesWith(page, { ...machine, ...dashboards, 'GET /api/todo': () => [200, manySteps] }, '/inbox');
   const panel = page.getByRole('main');
   const groups = panel.getByRole('navigation', { name: 'Groups' }).getByRole('link');
-  await expect(groups).toHaveText(['Everything 8', 'Problems 2', 'Issues needing you 6', 'Log warnings and errors']);
+  await expect(groups).toHaveText([
+    'Everything 8',
+    'Problems 2',
+    'Issues needing you 6',
+    'Log warnings and errors',
+    'Dismissed 0',
+  ]);
   await expect(groups.first()).toHaveAttribute('aria-current', 'page');
   const repos = panel.getByRole('navigation', { name: 'Repositories' });
   await expect(repos.getByRole('link', { name: 'acme on GitHub' })).toHaveAttribute('href', 'https://github.com/acme');
@@ -781,12 +790,12 @@ test('the inbox lists each group by owner and repository with counts as filters,
   await expect(table.locator('tbody tr')).toHaveText([
     'acme 6acme on GitHub',
     'app6',
-    'Plan: split the catalogapp#1–nonePlanOpen on GitHub',
-    'Issue 2app#2–noneNeeds ownerOpen on GitHub',
-    'Issue 3app#3–noneNeeds ownerOpen on GitHub',
-    'Issue 4app#4–noneNeeds ownerOpen on GitHub',
-    'Issue 5app#5–noneNeeds ownerOpen on GitHub',
-    'Issue 6app#6–noneNeeds ownerOpen on GitHub',
+    'Plan: split the catalogapp#1–nonePlanOpen on GitHubMark seenNewDismissRestore',
+    'Issue 2app#2–noneNeeds ownerOpen on GitHubMark seenNewDismissRestore',
+    'Issue 3app#3–noneNeeds ownerOpen on GitHubMark seenNewDismissRestore',
+    'Issue 4app#4–noneNeeds ownerOpen on GitHubMark seenNewDismissRestore',
+    'Issue 5app#5–noneNeeds ownerOpen on GitHubMark seenNewDismissRestore',
+    'Issue 6app#6–noneNeeds ownerOpen on GitHubMark seenNewDismissRestore',
   ]);
   await expect(table.getByRole('link', { name: 'app', exact: true })).toHaveAttribute(
     'href',
@@ -802,6 +811,131 @@ test('the inbox lists each group by owner and repository with counts as filters,
   // The owner's header folds its rows.
   await table.getByRole('button', { name: 'acme 6' }).click();
   await expect(table.locator('tbody tr')).toHaveCount(1);
+});
+
+// The owner's marks as `cedarloom attention` keeps them: GET lists them, POST marks entries seen or resolved or restores
+// them, each at the test's clock; `sent` keeps each POST's body.
+const marksStore = (markedAt: string): { answers: Answers; sent: unknown[] } => {
+  let marks: { id: string; state: string; at: string }[] = [];
+  const sent: unknown[] = [];
+  const post = (request: Request): Reply => {
+    const { action, ids } = AttentionMark.parse(request.postDataJSON());
+    sent.push({ action, ids });
+    const kept = marks.filter(({ id }) => !ids.includes(id));
+    marks =
+      action === 'restore'
+        ? kept
+        : [...kept, ...ids.map((id) => ({ id, state: action === 'seen' ? 'seen' : 'resolved', at: markedAt }))];
+    return [200, { marks }];
+  };
+  return { answers: { 'GET /api/attention': () => [200, { marks }], 'POST /api/attention': post }, sent };
+};
+
+// The dashboards at `path` on the machine's clock, with `answers` and the marks store, which it returns.
+const dashboardsMarked = async (page: Page, answers: Answers, path: string): Promise<ReturnType<typeof marksStore>> => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+  const store = marksStore('2026-11-19T06:10:00.000Z');
+  await changesWith(page, { ...machine, ...dashboards, ...store.answers, ...answers }, path);
+  return store;
+};
+
+test('attention: Mark seen keeps a card in its slot and takes it off Home and the bell, the Inbox dismisses it, and Dismissed restores it', async ({
+  page,
+}) => {
+  const store = await dashboardsMarked(page, { 'GET /api/overview': () => [200, endedOverview] }, '/');
+  const panel = page.getByRole('main');
+  await expect(panel.getByRole('heading', { level: 2 }).first()).toHaveText('2 problems, 2 items wait for you.');
+  const bell = page.locator('.top-bell');
+  await expect(bell).toHaveAccessibleName(/^4 items/);
+  const card = panel.getByRole('listitem').filter({ hasText: 'Setup check failed' });
+  const chips = panel.getByRole('link', { name: 'Ready to merge 1' });
+  const [cardBefore, chipsBefore] = [await boxOf(card), await boxOf(chips)];
+  await card.getByRole('button', { name: 'Mark seen' }).click();
+  await expect(card.getByRole('button', { name: 'Restore' })).toBeVisible();
+  await expect(card).toContainText('Seen');
+  expect(store.sent).toEqual([{ action: 'seen', ids: ['check-failed:disk'] }]);
+  // Marked, the card keeps its slot and nothing below it moves.
+  expect([await boxOf(card), await boxOf(chips)]).toEqual([cardBefore, chipsBefore]);
+  await expect(panel.getByRole('heading', { level: 2 }).first()).toHaveText('1 problem, 2 items wait for you.');
+  await expect(bell).toHaveAccessibleName(/^3 items/);
+  await page.reload();
+  await expect(panel.getByRole('listitem').filter({ hasText: 'Watcher poll overdue' })).toBeVisible();
+  await expect(card).toHaveCount(0);
+  // The Inbox still lists the seen problem, which Dismiss takes off its list once it opens again.
+  await page.goto(new URL('/inbox?group=problems', url).href);
+  await expect(card).toContainText('Seen');
+  await card.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(card).toContainText('Dismissed');
+  const groups = panel.getByRole('navigation', { name: 'Groups' });
+  await expect(groups.getByRole('link', { name: 'Dismissed 1' })).toBeVisible();
+  await groups.getByRole('link', { name: 'Dismissed 1' }).click();
+  await expect(card).toContainText('Dismissed');
+  await card.getByRole('button', { name: 'Restore' }).click();
+  await expect(card.getByRole('button', { name: 'Mark seen' })).toBeVisible();
+  expect(store.sent.slice(1)).toEqual([
+    { action: 'resolve', ids: ['check-failed:disk'] },
+    { action: 'restore', ids: ['check-failed:disk'] },
+  ]);
+  await accessibleInBoth(page);
+});
+
+test('attention: the Inbox marks every new item seen and dismisses the picked ones, its bulk line kept while nothing is picked', async ({
+  page,
+}) => {
+  const store = await dashboardsMarked(page, { 'GET /api/todo': () => [200, manySteps] }, '/inbox?group=owner-issue');
+  const panel = page.getByRole('main');
+  const dismiss = panel.getByRole('button', { name: 'Dismiss selected (0)' });
+  await expect(dismiss).toBeDisabled();
+  const table = panel.getByRole('table');
+  const tableBefore = await boxOf(table);
+  const pick = (title: string) => table.getByRole('row').filter({ hasText: title }).getByRole('checkbox');
+  await pick('Issue 2').check();
+  await pick('Issue 3').check();
+  await panel.getByRole('button', { name: 'Dismiss selected (2)' }).click();
+  await expect(dismiss).toBeDisabled();
+  await panel.getByRole('button', { name: 'Mark all seen' }).click();
+  await expect(panel.getByRole('button', { name: 'Mark all seen' })).toBeDisabled();
+  expect(store.sent).toEqual([
+    { action: 'resolve', ids: ['owner-step:owner-issue%20acme/app#2', 'owner-step:owner-issue%20acme/app#3'] },
+    {
+      action: 'seen',
+      ids: [1, 4, 5, 6].map((n) => `owner-step:owner-issue%20acme/app#${String(n)}`),
+    },
+  ]);
+  // The dismissed rows keep their slots until the Inbox opens again.
+  expect(await boxOf(table)).toEqual(tableBefore);
+  await expect(
+    panel.getByRole('navigation', { name: 'Groups' }).getByRole('link', { name: 'Dismissed 2' }),
+  ).toBeVisible();
+});
+
+test('attention: Choices made for you approves a choice, keeps it in its slot, and Show resolved lists it with Restore', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-12-14T15:10:00.000Z') });
+  const store = marksStore('2026-12-14T15:10:00.000Z');
+  await changesWith(
+    page,
+    { ...store.answers, 'GET /api/choices': () => [200, { choices: choicesMade }] },
+    '/kaizen?tab=choices',
+  );
+  const panel = page.getByRole('main');
+  const rows = panel.locator('tbody tr');
+  await expect(rows).toHaveCount(3);
+  await rows.nth(1).getByRole('button', { name: 'Approve' }).click();
+  await expect(rows.nth(1)).toContainText('Approved');
+  await expect(rows).toHaveCount(3);
+  const toggle = panel.getByRole('checkbox', { name: 'Show resolved (1)' });
+  await page.reload();
+  await expect(rows).toHaveCount(2);
+  await toggle.check();
+  await expect(rows).toHaveCount(3);
+  await rows.nth(1).getByRole('button', { name: 'Restore' }).click();
+  await expect(panel.getByRole('checkbox', { name: 'Show resolved (0)' })).toBeChecked();
+  expect(store.sent).toEqual([
+    { action: 'resolve', ids: [expect.stringMatching(/^choice:acme\/site#7@/)] },
+    { action: 'restore', ids: [expect.stringMatching(/^choice:acme\/site#7@/)] },
+  ]);
 });
 
 const compatOk = { status: 'ok', version: '0.15.0', app: '0.15.0' };
@@ -2979,7 +3113,7 @@ const kaizenAnswers: Answers = {
   'GET /api/mishaps': () => [200, recordedRead('mishaps.json')],
 };
 
-// The open proposals of the fixture, the first with markup in its title, less each one an answer named, and the POSTs the Proposals tab sends.
+// The proposals of the fixture, the first with markup in its title, each one an answer named in the status it left, and the POSTs the Proposals tab sends.
 const proposalsOn = async (page: Page, answers: Answers = {}) => {
   // Fixed clock so each proposal's relative age matches the committed baselines across runs.
   await page.clock.setFixedTime(new Date('2026-12-17T12:00:00.000Z'));
@@ -2990,21 +3124,28 @@ const proposalsOn = async (page: Page, answers: Answers = {}) => {
   page.on('request', (request) => {
     if (request.method() === 'POST') sent.push([new URL(request.url()).pathname, request.postDataJSON()]);
   });
-  // Ids an answer of 200 named, recorded before the answer leaves, so the reread it starts cannot list them.
-  const done: unknown[] = [];
+  // The status each answer of 200 left, a filing's by default, recorded before the answer leaves, so the reread it starts lists it.
+  const done = new Map<unknown, unknown>();
   const recorded = Object.entries(answers).map(([key, answer]) => [
     key,
-    async (): Promise<Reply> => {
-      const reply = await (answer ?? (() => [404, null]))();
+    async (request: Request): Promise<Reply> => {
+      const reply = await (answer ?? (() => [404, null]))(request);
       const [status, body] = reply;
-      if (status === 200 && typeof body === 'object' && body !== null && 'id' in body) done.push(body.id);
+      if (status === 200 && typeof body === 'object' && body !== null && 'id' in body) {
+        done.set(body.id, 'status' in body ? body.status : 'filed');
+      }
       return reply;
     },
   ]);
-  const open = () => listed.filter(({ id }) => !done.includes(id));
+  const now = '2026-12-17T12:00:00.000Z';
+  const all = () =>
+    listed.map((proposal) => {
+      const status = done.get(proposal.id);
+      return status === undefined ? proposal : Object.assign(structuredClone(proposal), { status, updatedAt: now });
+    });
   await changesWith(
     page,
-    { 'GET /api/proposals': () => [200, { proposals: open() }], ...Object.fromEntries(recorded) },
+    { 'GET /api/proposals': () => [200, { proposals: all() }], ...Object.fromEntries(recorded) },
     '/kaizen?tab=proposals',
   );
   return { panel: page.getByRole('main'), sent };
@@ -3035,11 +3176,19 @@ test('kaizen proposals: the tab lists each open proposal as text, and File asks 
   await expect(dialog.getByRole('link', { name: 'acme/site#90' })).toHaveAttribute('href', filed.url);
   expect(sent).toEqual([['/api/proposals/file', { id: '3f9a1c0b7d2e' }]]);
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
-  await expect(card).toBeHidden();
+  // Filed, the card keeps its slot as Approved until the tab opens again.
+  await expect(card).toContainText('Approved');
+  await expect(card.getByRole('button', { name: 'File as issue' })).toBeHidden();
+  await page.reload();
   await expect(panel.getByRole('article')).toHaveCount(1);
+  await panel.getByRole('checkbox', { name: 'Show resolved (1)' }).check();
+  await expect(card).toContainText('Approved');
+  await expect(card.getByRole('button', { name: 'Restore' })).toBeHidden();
 });
 
-test('kaizen proposals: Dismiss asks why, shows a refusal, and drops the proposal once dismissed', async ({ page }) => {
+test('kaizen proposals: Dismiss asks why, shows a refusal, keeps the dismissed proposal in its slot, and Restore opens it again', async ({
+  page,
+}) => {
   const refused = {
     code: 'command.failed',
     params: {
@@ -3052,6 +3201,7 @@ test('kaizen proposals: Dismiss asks why, shows a refusal, and drops the proposa
   const { panel, sent } = await proposalsOn(page, {
     'POST /api/proposals/dismiss': () =>
       refuse ? [502, refused] : [200, { id: '8c41e2a95b07', status: 'dismissed', type: 'fixed' }],
+    'POST /api/proposals/restore': () => [200, { id: '8c41e2a95b07', status: 'open' }],
   });
   const card = panel.getByRole('article', { name: 'Drop the CSV export that no screen links to' });
   await expect(card).toContainText('5d0b7e31c4a9');
@@ -3069,10 +3219,13 @@ test('kaizen proposals: Dismiss asks why, shows a refusal, and drops the proposa
   await dialog.getByRole('radio', { name: 'Already fixed: propose it again if it comes back' }).check();
   await dialog.getByRole('button', { name: 'Dismiss', exact: true }).click();
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
-  await expect(card).toBeHidden();
+  await expect(card).toContainText('Dismissed');
+  await card.getByRole('button', { name: 'Restore' }).click();
+  await expect(card.getByRole('button', { name: 'Dismiss' })).toBeVisible();
   expect(sent).toEqual([
     ['/api/proposals/dismiss', { id: '8c41e2a95b07', type: 'wontfix' }],
     ['/api/proposals/dismiss', { id: '8c41e2a95b07', type: 'fixed' }],
+    ['/api/proposals/restore', { id: '8c41e2a95b07' }],
   ]);
 });
 
@@ -3140,12 +3293,12 @@ const expectKaizenScores = async (page: Page, panel: Locator): Promise<void> => 
   );
 };
 
-// The Mishaps tab's tiles, then each ranked cause's first cell.
+// The Mishaps tab's tiles, then each ranked cause's cell after its pick.
 const expectMishaps = async (panel: Locator, [week, fortnight]: [number, number], causes: string[]): Promise<void> => {
   const tile = (name: string) => panel.getByRole('listitem').filter({ hasText: name });
   await expect(tile('Seen in the last 7 days')).toHaveText(`Seen in the last 7 days${String(week)}`);
   await expect(tile('Seen in the last 14 days')).toHaveText(`Seen in the last 14 days${String(fortnight)}`);
-  await expect(panel.getByRole('table').locator('tbody tr td:first-child')).toHaveText(causes);
+  await expect(panel.getByRole('table').locator('tbody tr td:nth-child(2)')).toHaveText(causes);
 };
 
 test('mishaps: /mishaps leads to the Mishaps tab of Kaizen, which ranks the causes by their Seen lines and narrows them to the filter', async ({
@@ -3167,15 +3320,15 @@ test('mishaps: /mishaps leads to the Mishaps tab of Kaizen, which ranks the caus
       'spec-allows-stopgap-over-native',
     ],
   );
-  const row = (cause: string) => panel.getByRole('row', { name: new RegExp(`^${cause}`) });
+  const row = (cause: string) => panel.getByRole('row', { name: new RegExp(cause) });
   await expect(row('ci-job-red').getByRole('img')).toHaveAccessibleName(
     'Per day of the last 14: 0, 0, 0, 0, 0, 0, 0, 0, 2, 5, 0, 4, 5, 3',
   );
   await expect(row('test-timeouts')).toHaveText(
-    /^test-timeouts-under-host-loadFailureDone on 2026-11-01117.*1\.30\.3$/,
+    /^test-timeouts-under-host-loadFailureDone on 2026-11-01117.*1\.30\.3Mark seen/,
   );
   await expect(row('issue-started')).toHaveText(
-    /^issue-started-before-precondition-metFailureAccepted on 2026-12-05123.*0\.5–none$/,
+    /^issue-started-before-precondition-metFailureAccepted on 2026-12-05123.*0\.5–noneMark seen/,
   );
   await inBothSchemes(page, 'mishaps');
   await page.goto(new URL('/kaizen?tab=mishaps&repo=acme/app', url).href);
@@ -3187,7 +3340,7 @@ test('mishaps: /mishaps leads to the Mishaps tab of Kaizen, which ranks the caus
     [12, 12],
     ['ci-job-red-on-three-pull-requests', 'test-timeouts-under-host-load', 'background-timeout-default'],
   );
-  await expect(row('test-timeouts')).toHaveText(/116.*10\.3$/);
+  await expect(row('test-timeouts')).toHaveText(/116.*10\.3Mark seen/);
   await panel.getByRole('tab', { name: 'Scores' }).click();
   await expect(page).toHaveURL(/\/kaizen\?repo=acme(%2F|\/)app$/);
   await expect(panel.getByRole('img', { name: 'Pass rate of efficiency per day' })).toBeVisible();
@@ -4951,9 +5104,9 @@ test('choices view: newest first with level and risk, kept by risk and level, an
   await expect(panel.getByRole('tab', { selected: true })).toHaveText('Choices made for you');
   const rows = panel.locator('tbody tr');
   await expect(rows).toHaveText([
-    /^18 minutes ago.*acme\/app#45.*Balanced.*Routine.*resolve the review bot threads.*Comment$/,
-    /acme\/site#7.*Bypass.*Critical.*merge.*cedarloom\.json.*Comment$/,
-    /acme\/app#89.*Auto.*Elevated.*go on by the usual rules.*tests red.*none$/,
+    /^18 minutes ago.*acme\/app#45.*Balanced.*Routine.*resolve the review bot threads.*CommentMark seen/,
+    /acme\/site#7.*Bypass.*Critical.*merge.*cedarloom\.json.*CommentMark seen/,
+    /acme\/app#89.*Auto.*Elevated.*go on by the usual rules.*tests red.*noneMark seen/,
   ]);
   await expect(rows.first().getByRole('link', { name: 'Comment' })).toHaveAttribute(
     'href',
