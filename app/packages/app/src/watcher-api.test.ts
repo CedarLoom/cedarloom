@@ -812,13 +812,10 @@ describe('the answer route', () => {
   const BODY = { target: 'acme/app#14', letter: 'B', question: 'IC_kwDOA1b2' };
 
   it("runs cedarloom answer only with the session and CSRF value, with the step's question as --question", async () => {
-    const { send, post, ran } = await served({ [ANSWER]: 'acme/app#14: answered B (Keep Sunday)\n' });
+    const { send, post, ran } = await served({ [ANSWER]: 'acme/app#14: answered B (Drop)\n' });
     expect(await unguarded(post, '/api/answer', BODY)).toEqual(REFUSED);
     expect(ran).toEqual([]);
-    expect(await send('POST', '/api/answer', BODY)).toEqual([
-      200,
-      { output: 'acme/app#14: answered B (Keep Sunday)\n' },
-    ]);
+    expect(await send('POST', '/api/answer', BODY)).toEqual([200, { output: 'acme/app#14: answered B (Drop)\n' }]);
     const bad = [
       [{ ...BODY, target: '--help' }, 'target'],
       [{ ...BODY, letter: 'E' }, 'letter'],
@@ -843,6 +840,31 @@ describe('the answer route', () => {
     expect(await send('GET', '/api/todo')).toEqual([200, { steps: [{ ...asked, question }], findings: [] }]);
     await send('POST', '/api/answer', BODY);
     expect(await send('GET', '/api/todo')).toEqual([200, { steps: [asked], findings: [] }]);
+  });
+});
+
+describe('the answer route after a refusal', () => {
+  const ANSWER = 'cedarloom answer acme/app#14 B --question IC_kwDOA1b2';
+  const BODY = { target: 'acme/app#14', letter: 'B', question: 'IC_kwDOA1b2' };
+
+  it('answers a refusal with what cedarloom said, and reads the steps anew after it too', async () => {
+    const newer = { ...question, id: 'IC_kwDOA1c3' };
+    const { send } = await served({
+      'cedarloom todo --json': [
+        JSON.stringify({ steps: [{ ...asked, question }] }),
+        JSON.stringify({ steps: [{ ...asked, question: newer }] }),
+      ],
+      [ANSWER]: { exitCode: 1, stdout: '', stderr: 'acme/app#14: a newer CedarLoom question exists\n' },
+    });
+    await send('GET', '/api/todo');
+    expect(await send('POST', '/api/answer', BODY)).toEqual([
+      502,
+      {
+        code: 'command.failed',
+        params: { command: ANSWER, exitCode: 1, message: 'acme/app#14: a newer CedarLoom question exists' },
+      },
+    ]);
+    expect(await send('GET', '/api/todo')).toEqual([200, { steps: [{ ...asked, question: newer }], findings: [] }]);
   });
 });
 

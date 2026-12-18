@@ -1,8 +1,8 @@
-import { shellLine } from '@cedarloom/core';
+import { QuestionLetter, shellLine } from '@cedarloom/core';
 import { Anchor, Button, Group, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
-import { SentAnswer, useSent } from './action.tsx';
+import { type Sent, SentAnswer, useSent } from './action.tsx';
 import type { Api } from './api.ts';
 import { CopyLine } from './copy-line.tsx';
 import { WithFindings } from './findings.tsx';
@@ -18,12 +18,46 @@ import type { components } from './openapi.d.ts';
 const SCRIPT = 'cedarloom todo --script owner-steps.sh';
 
 type Step = components['schemas']['OwnerSteps']['steps'][number];
-type Letter = NonNullable<Step['question']>['options'][number]['letter'];
+
+/** Whether a press posted an answer: what cedarloom printed, not a refusal. */
+const postedAnswer = (sent: Sent): boolean => sent !== null && sent !== 'sending' && 'shown' in sent;
+
+/** One button per option of a question with a letter A to D, the recommended one filled. */
+const OptionButtons = ({
+  target,
+  question,
+  disabled,
+  press,
+}: {
+  target: string;
+  question: NonNullable<Step['question']>;
+  disabled: boolean;
+  press: (letter: QuestionLetter) => void;
+}): ReactNode => (
+  <Group gap="xs" wrap="wrap" role="group" aria-label={text('ui.steps.options', { target })}>
+    {question.options.flatMap(({ letter: raw, label, recommended }) => {
+      const read = QuestionLetter.safeParse(raw);
+      if (!read.success) return [];
+      const letter = read.data;
+      return (
+        <Button
+          key={letter}
+          size="compact-xs"
+          variant={recommended === true ? 'filled' : 'default'}
+          disabled={disabled}
+          onClick={() => press(letter)}
+        >
+          {text('ui.steps.option', { letter, label, recommended: recommended === true ? 'yes' : 'no' })}
+        </Button>
+      );
+    })}
+  </Group>
+);
 
 /**
- * The options of a step's open question, the recommended one filled: a press posts that letter as the owner's answer to
- * that question and reads the steps again. What cedarloom said stays with the step, and takes the focus, after the
- * answered question leaves; a posted question takes no second press, a newer one of the step takes one.
+ * The options of a step's open question: a press posts that letter as the owner's answer to that question and reads the steps again, after a refusal too. What cedarloom said stays with the step,
+ * and takes the focus, after the answered question leaves; a posted question takes no second press, a newer one of the
+ * step takes one.
  */
 const QuestionOptions = ({
   client,
@@ -37,34 +71,30 @@ const QuestionOptions = ({
   const { sent, send } = useSent();
   const [asked, setAsked] = useState<string | null>(null);
   const queries = useQueryClient();
-  const posted = asked === question?.id && sent !== null && sent !== 'sending' && 'shown' in sent;
-  const press = async (id: string, letter: Letter): Promise<void> => {
+  const answer = postedAnswer(sent);
+  const posted = answer && asked === question?.id;
+  // A posted answer to an earlier question would read as the answer to the newer one; a refusal stays, as it says why.
+  const earlier = answer && question !== undefined && asked !== question.id;
+  const press = async (id: string, letter: QuestionLetter): Promise<void> => {
     setAsked(id);
-    const answered = await send(
+    await send(
       () => client.POST('/api/answer', { body: { target, letter, question: id } }),
       ({ output }) => output,
     );
-    if (answered) await queries.invalidateQueries({ queryKey: ['todo'] });
+    await queries.invalidateQueries({ queryKey: ['todo'] });
   };
   if (question === undefined && sent === null) return null;
   return (
     <Stack gap={4} align="flex-start">
       {question !== undefined && (
-        <Group gap="xs" wrap="wrap" role="group" aria-label={text('ui.steps.options', { target })}>
-          {question.options.map(({ letter, label, recommended }) => (
-            <Button
-              key={letter}
-              size="compact-xs"
-              variant={recommended === true ? 'filled' : 'default'}
-              disabled={sent === 'sending' || posted}
-              onClick={() => void press(question.id, letter)}
-            >
-              {text('ui.steps.option', { letter, label, recommended: recommended === true ? 'yes' : 'no' })}
-            </Button>
-          ))}
-        </Group>
+        <OptionButtons
+          target={target}
+          question={question}
+          disabled={sent === 'sending' || posted}
+          press={(letter) => void press(question.id, letter)}
+        />
       )}
-      <SentAnswer sent={sent} focus />
+      {!earlier && <SentAnswer sent={sent} focus />}
     </Stack>
   );
 };

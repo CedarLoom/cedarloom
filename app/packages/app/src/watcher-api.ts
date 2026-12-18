@@ -779,14 +779,14 @@ const cliRoutes = (
 };
 
 // POST /api/answer: posts the owner's choice on the open question of a todo step with `cedarloom answer`. Only a checked
-// owner/repo#n, letter and question id reach the command line; a posted answer closes the question, so `answered` drops
-// the steps read before it.
-const answerRoute = (app: FastifyInstance, { exec, version }: Machine, answered: () => void): void => {
+// owner/repo#n, letter and question id reach the command line. A posted answer closes the question and a refusal says the
+// steps changed (a newer question, a reply already there), so `stale` drops the steps read before either.
+const answerRoute = (app: FastifyInstance, { exec, version }: Machine, stale: () => void): void => {
   const { output } = replies(version);
   const schema = { body: BODIES.answer, response: { 200: BODIES.output, ...ERRORS } };
   app.withTypeProvider<ZodTypeProvider>().post('/api/answer', { schema }, async ({ body }, reply) => {
     const done = await questionAnswer(exec, body);
-    if (done.ok) answered();
+    stale();
     return output(reply, done);
   });
 };

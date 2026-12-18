@@ -3330,6 +3330,36 @@ test('an Owner step with an open question posts the pressed option as the answer
   await expect(options.getByRole('button', { name: 'A: Keep Sunday (recommended)' })).toBeDisabled();
 });
 
+test('an Owner step shows a refused answer in its row and reads the steps again', async ({ page }) => {
+  const step = {
+    kind: 'owner-issue',
+    target: 'acme/docs#9',
+    reason: 'r',
+    page: 'https://github.com/acme/docs/issues/9',
+  };
+  const first = { id: 'IC_kwDOA1b2', options: [{ letter: 'A', label: 'Keep Sunday' }] };
+  const newer = { id: 'IC_kwDOA1c3', options: [{ letter: 'A', label: 'Start on Monday' }] };
+  let question = first;
+  const command = 'cedarloom answer acme/docs#9 A --question IC_kwDOA1b2';
+  await changesWith(
+    page,
+    {
+      ...machine,
+      'GET /api/todo': () => [200, { steps: [{ ...step, question }], findings: [] }],
+      'POST /api/answer': () => {
+        question = newer;
+        return [502, { code: 'command.failed', params: { command, exitCode: 1, message: 'a newer question exists' } }];
+      },
+    },
+    '/board?tab=steps',
+  );
+  const options = page.getByRole('group', { name: 'Answer options for acme/docs#9' });
+  await options.getByRole('button', { name: 'A: Keep Sunday' }).click();
+  await expect(page.getByText(`${command} stopped with exit code 1: a newer question exists`)).toBeVisible();
+  await expect(options.getByRole('button', { name: 'A: Start on Monday' })).toBeEnabled();
+  await accessible(page);
+});
+
 const editableCompare = {
   rows: [
     { agent: 'claude-code', key: 'version', suggested: '0.41.0', actual: '0.41.0', state: 'match' },

@@ -115,6 +115,7 @@ export {
   ProjectStates,
   PeriodMeasures,
   QuestionAnswer,
+  QuestionLetter,
   QueueMove,
   RepoName,
   GitHubRepo,

@@ -63,14 +63,18 @@ export const ConfigThresholds = z
   .transform(({ app }) => app);
 
 /** An option letter of a CedarLoom question. */
-const QuestionLetter = z.enum(['A', 'B', 'C', 'D']);
-/** The id `cedarloom answer --question` checks a question by: a comment or issue id or a timestamp, never a flag. */
-const QuestionId = z.string().regex(/^[A-Za-z0-9_][A-Za-z0-9_:.+-]{0,199}$/);
+export const QuestionLetter = z.enum(['A', 'B', 'C', 'D']);
+export type QuestionLetter = z.infer<typeof QuestionLetter>;
+/** The id `cedarloom answer --question` checks a question by: a comment or issue id or a timestamp, never a flag or a space. */
+const QuestionId = z.string().regex(/^[A-Za-z0-9_]\S{0,199}$/);
 
-/** The open CedarLoom question of a step's issue or pull request: its id and options, the recommended one marked. */
+/**
+ * The open CedarLoom question of a step's issue or pull request: its id and options, the recommended one marked. A letter is
+ * read as any text, as the contract types it, so one the app cannot answer leaves the other steps readable.
+ */
 const StepQuestion = z.object({
   id: z.string(),
-  options: z.array(z.object({ letter: QuestionLetter, label: z.string(), recommended: z.boolean().optional() })),
+  options: z.array(z.object({ letter: z.string(), label: z.string(), recommended: z.boolean().optional() })),
 });
 const Step = z.object({ kind: z.string(), target: z.string(), reason: z.string(), question: StepQuestion.optional() });
 
@@ -442,11 +446,11 @@ export type CapChange = z.infer<typeof CapChange>;
 
 /** Moves an entry of the local queue to its top or its bottom. */
 export const QueueMove = z.strictObject({ issue: IssueRef, to: z.enum(['top', 'bottom']) });
+export type QueueMove = z.infer<typeof QueueMove>;
 
 /** The owner's answer to the open question of an issue or pull request: an option letter, bound to the question's id. */
 export const QuestionAnswer = z.strictObject({ target: IssueRef, letter: QuestionLetter, question: QuestionId });
 export type QuestionAnswer = z.infer<typeof QuestionAnswer>;
-export type QueueMove = z.infer<typeof QueueMove>;
 
 // A phase's span: its end null when it never closed, so it lasts to the task's end, or to now while the task runs.
 // Times as toISOString writes them, so they order as text.
