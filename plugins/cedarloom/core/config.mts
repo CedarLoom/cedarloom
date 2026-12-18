@@ -148,14 +148,14 @@ const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'extensions', ...REPO_K
 // The keys sources names: each feature and each setting, readyIssues, labels and schedules by their fields; the model roles carry their own layer.
 const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
-  ...REPO_SETTINGS.filter((k) => !['features', 'readyIssues', 'schedules', 'bench', 'providers', 'labels', 'reviewBots', 'flow'].includes(k)),
+  ...REPO_SETTINGS.filter((k) => !['features', 'alerts', 'readyIssues', 'schedules', 'bench', 'providers', 'labels', 'reviewBots', 'flow'].includes(k)),
   'flow.followUps', 'flow.recheckShare', 'flow.defaultTemplate', ...RISKS.flatMap((r) => GATE_FIELDS.map((f) => `flow.gates.${r}.${f}`)),
   'providers.repository', 'providers.issues', 'providers.issueMap', ...Object.keys(LABELS).map((r) => `labels.${r}`), 'reviewBots.logins', ...RISKS.map((r) => `reviewBots.fix.${r}`),
-  'bench.suites', 'bench.k', 'bench.maxTokens', 'bench.auto', 'scoring.auto', 'readyIssues.enabled', 'schedules.enabled', 'schedules.minRoom', 'schedules.spacing', 'schedules.runs',
+  'bench.suites', 'bench.k', 'bench.maxTokens', 'bench.auto', 'scoring.auto', 'alerts.enabled', 'alerts.fix', 'readyIssues.enabled', 'schedules.enabled', 'schedules.minRoom', 'schedules.spacing', 'schedules.runs',
   ...USER_ONLY, 'priority', ...Object.keys(MONITOR).map((k) => `monitor.${k}`),
 ];
 // The switches any layer turns off, and the lists that add up over the layers (resolveConfig).
-const OFF_WINS = ['merge', 'alerts', 'resumeOnReply', 'readyIssues.enabled', 'schedules.enabled', ...RISKS.map((r) => `reviewBots.fix.${r}`)];
+const OFF_WINS = ['merge', 'alerts.enabled', 'alerts.fix', 'resumeOnReply', 'readyIssues.enabled', 'schedules.enabled', ...RISKS.map((r) => `reviewBots.fix.${r}`)];
 const ADDED_UP = ['sensitivePaths', 'trustedAuthors', 'reviewBots.logins', 'dispatchWorkflows'];
 const DAYS_KEPT = 7;
 const CLEANUP_TIME = '03:00';
@@ -292,7 +292,9 @@ type Resolved = {
   issueMap: Record<string, string>;
   // The capabilities whose provider is experimental, untested against a live account.
   experimental: Hosted[];
-  alerts: boolean;
+  // Whether the watcher reads the repository's security alerts, and whether it starts a fix worker for a fixable one (else the
+  // alert gets an owner issue as the others do).
+  alerts: { enabled: boolean; fix: boolean };
   daysKept: number;
   pluginAgent: string;
   accounts: Record<Agent, { provider: AccountProviderName; layer: 'user' | 'default' }>;
@@ -842,10 +844,15 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
       }
     }
   }
-  if (section['alerts'] !== undefined && typeof section['alerts'] !== 'boolean') found.push(`${prefix}alerts: must be true or false`);
   if (section['resumeOnReply'] !== undefined && typeof section['resumeOnReply'] !== 'boolean') found.push(`${prefix}resumeOnReply: must be true or false`);
   const days = section['daysKept'];
   const inProject = layer === 'project';
+  const alerts = section['alerts'];
+  if (alerts !== undefined) {
+    const bad = unknownKeys(alerts, `${prefix}alerts`, ['enabled', 'fix'], ignored);
+    if (bad.length || !isObject(alerts)) found.push(...bad);
+    else found.push(...switchErrors(alerts['enabled'], `${prefix}alerts.enabled`, inProject), ...switchErrors(alerts['fix'], `${prefix}alerts.fix`, inProject));
+  }
   const ready = section['readyIssues'];
   if (ready !== undefined) {
     const bad = unknownKeys(ready, `${prefix}readyIssues`, ['enabled'], ignored);
@@ -1566,8 +1573,8 @@ const sameReviewer = (a: Reviewer, b: Reviewer, agents: Agent[], grades: Grades)
 // and a repo layer adds reviewers, each once, never removing one. verifier, the Claude candidate of the verifier and the critical
 // recheck, is the strongest Claude candidate of the reviewers, the default's counting too while only the project config names one,
 // so that file can raise it, never lower it. For the same reason merge is on only where the
-// user or local layer turns it on and no layer turns it off; sensitivePaths adds up over the layers, alerts and resumeOnReply are
-// on only while no layer turns them off. Each switch of readyIssues and schedules is off once any layer turns it off, else on once
+// user or local layer turns it on and no layer turns it off; sensitivePaths adds up over the layers, alerts.enabled, alerts.fix and
+// resumeOnReply are on only while no layer turns them off. Each switch of readyIssues and schedules is off once any layer turns it off, else on once
 // one turns it on (only the user or local layer can), else its default; each of their values comes from the last layer that sets
 // it, a project time or merge count only moves later, rarer or higher than the layers before it, and a project limit only lower. trustedAuthors adds up over
 // the layers too, so a repo layer adds logins and never drops the user config's; so does dispatchWorkflows, which only the user and
@@ -1833,7 +1840,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     fix: Object.fromEntries(RISKS.map((r) => [r, found.every(({ settings }) => (settings['reviewBots'] as { fix?: Partial<Record<Risk, boolean>> } | undefined)?.fix?.[r] !== false)])) as Record<Risk, boolean>,
   };
   const dispatchWorkflows = [...new Set(found.flatMap(({ settings }) => (settings['dispatchWorkflows'] as string[] | undefined) ?? []))];
-  const alerts = found.every(({ settings }) => settings['alerts'] !== false);
+  const alerts = { enabled: switched(['alerts', 'enabled'], true), fix: switched(['alerts', 'fix'], true) };
   const resumeOnReply = found.every(({ settings }) => settings['resumeOnReply'] !== false);
   // The layer that decides each key, as it resolves: a switch any layer turns off names the first layer turning it off, merge the
   // last user or local layer turning it on, a list the last layer adding to it, any other key the last layer that sets it (for
@@ -2282,7 +2289,7 @@ function main() {
   }
   console.log(`dispatchWorkflows: ${list(result.dispatchWorkflows)}`);
   console.log(`providers: ${HOSTED.map((c) => `${c} ${result.providers[c]}${result.experimental.includes(c) ? ' (experimental)' : ''}`).join(', ')}`);
-  console.log(`alerts: ${result.alerts ? 'on' : 'off'}`);
+  console.log(`alerts: ${result.alerts.enabled ? 'on' : 'off'}, fix ${result.alerts.fix ? 'on' : 'off'}`);
   console.log(`daysKept: ${result.daysKept}`);
   console.log(`pluginAgent: ${result.pluginAgent}`);
   console.log(`accounts: ${Object.entries(result.accounts).map(([agent, a]) => `${agent} ${a.provider} (${a.layer})`).join(', ')}`);
@@ -2470,7 +2477,10 @@ export function configSchema(): Schema {
         pr: fields({ before: { type: 'array', maxItems: MAX_STEPS, items: { ...fields({ run: { type: 'array', minItems: 1, prefixItems: [pattern(PROGRAM, 'A program\'s name on PATH.')], items: { type: 'string' }, description: 'The program and its arguments, which reads the branch as JSON on stdin and prints its verdict.' }, ext: pattern(EXTENSION_PROVIDER, 'An approved extension\'s check, <extension id>/<check>.') }, 'A run or ext step.'), oneOf: [{ required: ['run'] }, { required: ['ext'] }] }, description: `Checks gate.mts runs after the gate passed, on the committed head; each stops after ${POINTS['pr.before'].timeout / 60} minutes. One that does not pass fails the gate, so the session opens no pull request.` } }, 'The pull request step\'s points.'),
       }, 'Steps at the flow\'s hook points (core/flow.mts POINTS); followUp.conflict is the project config\'s alone.'),
     }, 'The review gates per risk class, the follow-up cap and the hook points\' steps; a project config may only tighten the gates and add steps.'),
-    alerts: bool('false keeps the watcher from reading the repository\'s security alerts.', d.alerts),
+    alerts: fields({
+      enabled: bool('false keeps the watcher from reading the repository\'s security alerts.', d.alerts.enabled),
+      fix: bool('true lets the watcher start a fix worker by itself for each fixable alert, which spends usage; false opens an owner issue for it instead, as for the other alerts.', d.alerts.fix),
+    }, 'The watcher\'s security alerts.'),
     resumeOnReply: bool('true lets your reply to a worker\'s question resume it.', d.resumeOnReply),
     daysKept: whole(RANGE.daysKept, 'The days the watcher keeps finished worktrees and their logs.', d.daysKept),
     readyIssues: fields({ enabled: bool('true lets the watcher build the issues labelled ready (labels.ready).', d.readyIssues.enabled) }, 'The issues the watcher builds on its own.'),

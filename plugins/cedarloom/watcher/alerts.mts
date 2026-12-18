@@ -69,8 +69,9 @@ export function dependabotPr(fix: Fix, open: OpenPr[]): OpenPr | undefined {
 
 // The alerts not yet handled: the fixable ones grouped by ecosystem, manifest and package, one worker per group, since one update
 // fixes them all; and the rest, one owner issue each. A group an open Dependabot pull request already fixes is covered and starts
-// nothing; it stays unhandled, so it gets a worker once that pull request closes unmerged.
-export function todo(alerts: Alert[], handled: (key: string) => boolean, open: OpenPr[]): { fixes: Alert[][]; covered: { group: Alert[]; pr: number }[]; reports: Alert[] } {
+// nothing; it stays unhandled, so it gets a worker once that pull request closes unmerged. With fix (alerts.fix) off, no group gets a
+// worker: each fixable alert no Dependabot pull request covers gets an owner issue too.
+export function todo(alerts: Alert[], handled: (key: string) => boolean, open: OpenPr[], fix: boolean): { fixes: Alert[][]; covered: { group: Alert[]; pr: number }[]; reports: Alert[] } {
   const fresh = alerts.filter((a) => !handled(a.key));
   const groups = new Map<string, Alert[]>();
   for (const a of fresh) {
@@ -84,7 +85,8 @@ export function todo(alerts: Alert[], handled: (key: string) => boolean, open: O
     if (pr) covered.push({ group, pr: pr.number });
     else fixes.push(group);
   }
-  return { fixes, covered, reports: fresh.filter((a) => !a.fix) };
+  const reports = fresh.filter((a) => !a.fix);
+  return fix ? { fixes, covered, reports } : { fixes: [], covered, reports: [...reports, ...fixes.flat()] };
 }
 
 // Marks for a new fix job each open alert whose failed fix job's owner issue is closed (asking closed once per issue) and returns them.

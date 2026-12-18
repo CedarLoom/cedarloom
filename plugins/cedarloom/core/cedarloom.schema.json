@@ -340,10 +340,24 @@
       "examples": [{ "scorers": ["efficiency", "redundant-tests"] }]
     },
     "alerts": {
-      "type": "boolean",
-      "default": true,
-      "description": "false keeps the watcher from reading this repository's Dependabot, code scanning and secret scanning alerts, so it starts no fix worker and opens or reopens no alert issue for them. Set false where you handle the alerts yourself.",
-      "examples": [false]
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^//": {}
+      },
+      "properties": {
+        "enabled": {
+          "$ref": "#/$defs/off",
+          "default": true,
+          "description": "false keeps the watcher from reading this repository's Dependabot, code scanning and secret scanning alerts, so it starts no fix worker and opens or reopens no alert issue for them. Set false where you handle the alerts yourself."
+        },
+        "fix": {
+          "$ref": "#/$defs/off",
+          "default": true,
+          "description": "false keeps the watcher from starting a fix worker for a fixable alert here, which spends usage: it opens an owner issue for it instead, as for the other alerts."
+        }
+      },
+      "examples": [{ "fix": false }]
     },
     "flow": {
       "type": "object",

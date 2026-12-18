@@ -18,7 +18,8 @@
     "sensitivePaths": "default",
     "hotFiles": "default",
     "trustedAuthors": "project",
-    "alerts": "default",
+    "alerts.enabled": "default",
+    "alerts.fix": "default",
     "resumeOnReply": "default",
     "daysKept": "default",
     "dispatchWorkflows": "default",
@@ -281,7 +282,7 @@
   "hotFiles": [],
   "trustedAuthors": ["coderabbitai[bot]", "dependabot[bot]"],
   "dispatchWorkflows": [],
-  "alerts": true,
+  "alerts": { "enabled": true, "fix": true },
   "daysKept": 7,
   "pluginAgent": "claude",
   "usage": {
