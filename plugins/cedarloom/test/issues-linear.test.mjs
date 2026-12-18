@@ -298,6 +298,7 @@ test('linear outside edit: a description edit by another account, an unnamed one
   assert.deepEqual(editors([{ updatedDescription: true, actor: null }]), [{ author: null, association: 'NONE' }]);
   assert.deepEqual(editors([{ updatedDescription: true, actor: { email: 'jane@acme.example' }, descriptionUpdatedBy: [{ email: 'mallory@acme.example' }, { email: 'jane@acme.example' }] }]).map((e) => e.author), ['mallory@acme.example', 'jane@acme.example', 'jane@acme.example']);
   assert.deepEqual(editors([{ updatedDescription: true, actor: { email: 'jane@acme.example' } }]), [{ author: 'jane@acme.example', association: 'NONE' }]);
+  assert.deepEqual(editors([{ updatedDescription: true, actorId: 'gone', actor: null, descriptionUpdatedBy: [{ email: 'jane@acme.example' }] }]).map((e) => e.author), [null, 'jane@acme.example']);
   assert.deepEqual(editors([{ updatedDescription: false, actor: { email: 'mallory@acme.example' } }]), []);
   assert.deepEqual(editors([], true), [{ author: null, association: 'NONE' }]);
 });
