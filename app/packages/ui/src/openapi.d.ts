@@ -7710,11 +7710,32 @@ export interface components {
         name: string;
         kind: string;
         command: string;
+        /** @enum {string} */
+        slot?:
+          | 'accounts.header'
+          | 'accounts.section'
+          | 'accounts.row'
+          | 'home.widgets'
+          | 'board.toolbar'
+          | 'task.detail'
+          | 'settings.section';
       }[];
       actions: {
         name: string;
         description: string;
         view?: string;
+        /** @enum {string} */
+        slot?:
+          | 'accounts.header'
+          | 'accounts.section'
+          | 'accounts.row'
+          | 'home.widgets'
+          | 'board.toolbar'
+          | 'task.detail'
+          | 'settings.section';
+        when?: {
+          [key: string]: string | string[];
+        };
         row?: string;
         input?: components['schemas']['JsonValueInput'];
       }[];
@@ -7722,6 +7743,15 @@ export interface components {
         name: string;
         description: string;
         schema: components['schemas']['JsonValueInput'];
+        /** @enum {string} */
+        slot?:
+          | 'accounts.header'
+          | 'accounts.section'
+          | 'accounts.row'
+          | 'home.widgets'
+          | 'board.toolbar'
+          | 'task.detail'
+          | 'settings.section';
         value?: components['schemas']['JsonValueInput'];
       }[];
     }[];
@@ -11320,11 +11350,32 @@ export interface components {
         name: string;
         kind: string;
         command: string;
+        /** @enum {string} */
+        slot?:
+          | 'accounts.header'
+          | 'accounts.section'
+          | 'accounts.row'
+          | 'home.widgets'
+          | 'board.toolbar'
+          | 'task.detail'
+          | 'settings.section';
       }[];
       actions: {
         name: string;
         description: string;
         view?: string;
+        /** @enum {string} */
+        slot?:
+          | 'accounts.header'
+          | 'accounts.section'
+          | 'accounts.row'
+          | 'home.widgets'
+          | 'board.toolbar'
+          | 'task.detail'
+          | 'settings.section';
+        when?: {
+          [key: string]: string | string[];
+        };
         row?: string;
         input?: components['schemas']['JsonValue'];
       }[];
@@ -11332,6 +11383,15 @@ export interface components {
         name: string;
         description: string;
         schema: components['schemas']['JsonValue'];
+        /** @enum {string} */
+        slot?:
+          | 'accounts.header'
+          | 'accounts.section'
+          | 'accounts.row'
+          | 'home.widgets'
+          | 'board.toolbar'
+          | 'task.detail'
+          | 'settings.section';
         value?: components['schemas']['JsonValue'];
       }[];
     }[];

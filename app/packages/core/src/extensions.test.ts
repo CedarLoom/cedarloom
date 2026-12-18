@@ -7,6 +7,7 @@ import {
   ExtensionInstallUrl,
   ExtensionList,
   isExtensionGitUrl,
+  slotted,
 } from './extensions.ts';
 
 describe('extension git URL validation', () => {
@@ -84,13 +85,55 @@ describe('extension request schemas', () => {
 });
 
 describe('the extension list', () => {
-  it("reads the CLI's ext list, where an action for a built-in page slot names no view", () => {
+  it("reads the CLI's ext list, where an action for a built-in page slot names the slot and its when instead of a view", () => {
     const listed = JSON.parse(
       readFileSync(new URL('../../use-cases/src/fixtures/ext-list.json', import.meta.url), 'utf8'),
     );
     const parsed = ExtensionList.parse(listed);
     expect(parsed.find((one) => one.id === 'standup')?.actions).toEqual([
-      { name: 'post', description: 'Post the notes of the selected task.' },
+      {
+        name: 'post',
+        description: 'Post the notes of the selected task.',
+        slot: 'task.detail',
+        when: { status: 'running' },
+      },
     ]);
+  });
+});
+
+// An extension with a toolbar view, toolbar actions with and without a when, and parts elsewhere.
+const extension = (id: string, approved: boolean) => ({
+  id,
+  version: '1.0.0',
+  approved,
+  views: [
+    { name: 'board', kind: 'stat', command: 'board', slot: 'board.toolbar' as const },
+    { name: 'own', kind: 'table', command: 'own' },
+  ],
+  actions: [
+    { name: 'sync', description: 'Sync.', slot: 'board.toolbar' as const, when: { repo: ['acme/app', 'acme/site'] } },
+    { name: 'any', description: 'Any.', slot: 'board.toolbar' as const },
+    { name: 'other', description: 'Other.', slot: 'home.widgets' as const },
+    { name: 'row', description: 'Row.', view: 'own', row: 'id' },
+  ],
+  settings: [],
+});
+
+// The names of the approved extension's toolbar views and actions where contexts are shown.
+const names = (contexts: Parameters<typeof slotted>[2]) =>
+  slotted([extension('kept', true), extension('held', false)], 'board.toolbar', contexts).map(
+    ({ id, views, actions }) => [id, views.map(({ name }) => name), actions.map(({ name }) => name)],
+  );
+
+describe('the contributions of a slot', () => {
+  it('mounts only approved extensions, and an action with a when only where one context matches it, repo ignoring case', () => {
+    expect(names([{ repo: 'Acme/Site' }])).toEqual([['kept', ['board'], ['sync', 'any']]]);
+    expect(names([{ repo: 'acme/other' }, { repo: 'ACME/APP' }])).toEqual([['kept', ['board'], ['sync', 'any']]]);
+  });
+
+  it('hides an action whose when names a field the context lacks or a value it does not hold', () => {
+    expect(names([{}])).toEqual([['kept', ['board'], ['any']]]);
+    expect(names([{ repo: 'acme/other' }])).toEqual([['kept', ['board'], ['any']]]);
+    expect(slotted([extension('kept', true)], 'settings.section', [{}])).toEqual([]);
   });
 });
