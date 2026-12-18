@@ -10,7 +10,7 @@
         "properties": {
           "repo": {
             "type": "string",
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$"
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
           },
           "issue": {
             "anyOf": [
@@ -347,62 +347,38 @@
             "type": "object",
             "properties": {
               "ciRed": {
-                "default": null,
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "minimum": -9007199254740991,
-                    "maximum": 9007199254740991
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
               },
               "ciGreen": {
-                "default": null,
-                "anyOf": [
-                  {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "findings": {
+                "type": "object",
+                "properties": {
+                  "blocking": {
                     "type": "integer",
                     "minimum": -9007199254740991,
                     "maximum": 9007199254740991
                   },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "findings": {
-                "default": null,
-                "anyOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "blocking": {
-                        "type": "integer",
-                        "minimum": -9007199254740991,
-                        "maximum": 9007199254740991
-                      },
-                      "important": {
-                        "type": "integer",
-                        "minimum": -9007199254740991,
-                        "maximum": 9007199254740991
-                      },
-                      "minor": {
-                        "type": "integer",
-                        "minimum": -9007199254740991,
-                        "maximum": 9007199254740991
-                      }
-                    },
-                    "required": [
-                      "blocking",
-                      "important",
-                      "minor"
-                    ]
+                  "important": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
                   },
-                  {
-                    "type": "null"
+                  "minor": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
                   }
+                },
+                "required": [
+                  "blocking",
+                  "important",
+                  "minor"
                 ]
               },
               "followUps": {
@@ -416,22 +392,18 @@
                 "maximum": 9007199254740991
               },
               "questions": {
-                "default": null,
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "minimum": -9007199254740991,
-                    "maximum": 9007199254740991
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
               }
             },
             "required": [
+              "ciRed",
+              "ciGreen",
+              "findings",
               "followUps",
-              "conflicts"
+              "conflicts",
+              "questions"
             ]
           },
           "jobs": {
@@ -450,7 +422,6 @@
                   ]
                 },
                 "outcome": {
-                  "default": null,
                   "type": [
                     "string",
                     "null"
@@ -530,7 +501,6 @@
                   ]
                 },
                 "reason": {
-                  "default": null,
                   "anyOf": [
                     {
                       "type": "object",
@@ -555,7 +525,9 @@
               },
               "required": [
                 "kind",
-                "tokens"
+                "outcome",
+                "tokens",
+                "reason"
               ]
             }
           },
@@ -600,38 +572,30 @@
             ]
           },
           "waits": {
-            "default": null,
-            "anyOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "queue": {
-                    "type": "number",
-                    "minimum": 0
-                  },
-                  "owner": {
-                    "type": "number",
-                    "minimum": 0
-                  },
-                  "ci": {
-                    "type": "number",
-                    "minimum": 0
-                  },
-                  "limit": {
-                    "type": "number",
-                    "minimum": 0
-                  }
-                },
-                "required": [
-                  "queue",
-                  "owner",
-                  "ci",
-                  "limit"
-                ]
+            "type": "object",
+            "properties": {
+              "queue": {
+                "type": "number",
+                "minimum": 0
               },
-              {
-                "type": "null"
+              "owner": {
+                "type": "number",
+                "minimum": 0
+              },
+              "ci": {
+                "type": "number",
+                "minimum": 0
+              },
+              "limit": {
+                "type": "number",
+                "minimum": 0
               }
+            },
+            "required": [
+              "queue",
+              "owner",
+              "ci",
+              "limit"
             ]
           }
         },
@@ -646,11 +610,13 @@
           "counts",
           "jobs",
           "score",
-          "shares"
+          "shares",
+          "waits"
         ]
       }
     },
     {
+      "$comment": "Kept by hand: the fields readers outside this repository read.",
       "description": "The fields the Orca panel reads.",
       "type": "array",
       "items": {

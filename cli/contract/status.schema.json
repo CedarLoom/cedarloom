@@ -57,7 +57,8 @@
         "required": [
           "start",
           "end",
-          "cause"
+          "cause",
+          "planned"
         ]
       }
     }
