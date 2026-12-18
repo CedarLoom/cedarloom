@@ -4,11 +4,16 @@ import { bumpErrors } from './contract-bump.mjs';
 
 const v = (major, minor) => ({ major, minor });
 const schemas = (entries) => new Map(Object.entries(entries));
-const before = { version: v(1, 2), schemas: schemas({ 'todo.schema.json': 'a', 'list.schema.json': 'b' }) };
+const todo = '{"type":"object","properties":{"steps":{"type":"array"}},"required":["steps"]}';
+const list = '{"type":"array"}';
+const before = { version: v(1, 2), schemas: schemas({ 'todo.schema.json': todo, 'list.schema.json': list }) };
 
-test('contract bump: a changed or added schema takes one step up, minor or major', () => {
-  const changed = schemas({ 'todo.schema.json': 'a2', 'list.schema.json': 'b' });
-  const added = schemas({ 'todo.schema.json': 'a', 'list.schema.json': 'b', 'tasks.schema.json': 'c' });
+test('contract bump: a schema that only adds fields, or an added schema, takes one step up, minor or major', () => {
+  const changed = schemas({
+    'todo.schema.json': '{"$comment":"read by the panel","type":"object","properties":{"steps":{"type":"array"},"at":{"type":"string"}},"required":["at","steps"]}',
+    'list.schema.json': list,
+  });
+  const added = schemas({ 'todo.schema.json': todo, 'list.schema.json': list, 'tasks.schema.json': list });
   for (const s of [changed, added]) {
     assert.deepEqual(bumpErrors(before, { version: v(1, 3), schemas: s }), []);
     assert.deepEqual(bumpErrors(before, { version: v(2, 0), schemas: s }), []);
@@ -17,8 +22,32 @@ test('contract bump: a changed or added schema takes one step up, minor or major
   assert.deepEqual(bumpErrors(before, { version: v(1, 2), schemas: changed }), ['cli/contract: todo.schema.json changed: raise contract.json one step from 1.2, to 1.3 for a new document or field, to 2.0 for a break (now 1.2)']);
 });
 
+test('contract bump: a field removed, renamed or retyped, a required name dropped, an enum or a constraint changed takes the major', () => {
+  const breaks = [
+    '{"type":"object","properties":{},"required":[]}',
+    '{"type":"object","properties":{"stepList":{"type":"array"}},"required":["stepList"]}',
+    '{"type":"object","properties":{"steps":{"anyOf":[{"type":"array"},{"type":"null"}]}},"required":["steps"]}',
+    '{"type":"object","properties":{"steps":{"type":"array"}}}',
+    '{"type":"object","properties":{"steps":{"type":"array","items":{"enum":["a"]}}},"required":["steps"]}',
+    '{"type":"object","properties":{"steps":{"type":"array","maxItems":9}},"required":["steps"]}',
+  ];
+  const map = '{"type":"object","additionalProperties":{"type":"boolean"},"$defs":{"required":{"type":"string"}}}';
+  breaks.push(
+    ['{"type":"object","properties":{"beta":{"type":"string"}},"additionalProperties":{"type":"boolean"},"$defs":{"required":{"type":"string"}}}', map],
+    ['{"type":"object","additionalProperties":{"type":"boolean"},"$defs":{"required":{"type":"string","pattern":"^a"}}}', map],
+    ['{"type":"object","patternProperties":{"^x":{"type":"string"},"^y":{"type":"number"}}}', '{"type":"object","patternProperties":{"^x":{"type":"string"}}}'],
+  );
+  for (const entry of breaks) {
+    const [text, was = todo] = Array.isArray(entry) ? entry : [entry];
+    const from = { version: v(1, 2), schemas: schemas({ 'todo.schema.json': was, 'list.schema.json': list }) };
+    const s = schemas({ 'todo.schema.json': text, 'list.schema.json': list });
+    assert.deepEqual(bumpErrors(from, { version: v(2, 0), schemas: s }), [], text);
+    assert.deepEqual(bumpErrors(from, { version: v(1, 3), schemas: s }), ['cli/contract: todo.schema.json changed more than new fields: a field removed, renamed or retyped, an enum or a constraint changed raises the major, to 2.0 (now 1.3)'], text);
+  }
+});
+
 test('contract bump: a removed schema takes the major', () => {
-  const removed = schemas({ 'todo.schema.json': 'a' });
+  const removed = schemas({ 'todo.schema.json': todo });
   assert.deepEqual(bumpErrors(before, { version: v(2, 0), schemas: removed }), []);
   assert.deepEqual(bumpErrors(before, { version: v(1, 3), schemas: removed }), ['cli/contract: list.schema.json removed: a removed document raises the major, to 2.0 (now 1.3)']);
 });

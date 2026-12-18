@@ -93,7 +93,7 @@ const VIEWS = [
   { to: '/changes', view: 'changes', group: 'work', filtered: true, icon: <History size={16} aria-hidden /> },
   { to: '/tasks', view: 'tasks', group: 'work', filtered: true, icon: <Gauge size={16} aria-hidden /> },
   { to: '/cost', view: 'cost', group: 'work', filtered: true, icon: <Coins size={16} aria-hidden /> },
-  { to: '/flow', view: 'flow', group: 'work', filtered: true, icon: <ChartColumn size={16} aria-hidden /> },
+  { to: '/metrics', view: 'metrics', group: 'work', filtered: true, icon: <ChartColumn size={16} aria-hidden /> },
   { to: '/bench', view: 'bench', group: 'work', filtered: true, icon: <FlaskConical size={16} aria-hidden /> },
   { to: '/health', view: 'health', group: 'monitor', filtered: ['logs'], icon: <HeartPulse size={16} aria-hidden /> },
   {
@@ -883,9 +883,9 @@ const routeTree = root.addChildren([
       createLazyRoute('/cost/usage/call')({ component: () => <ToolDetailView client={useClient()} /> }),
     ),
   ),
-  createRoute({ getParentRoute: () => root, path: '/flow', validateSearch: flowSearch }).lazy(() =>
+  createRoute({ getParentRoute: () => root, path: '/metrics', validateSearch: flowSearch }).lazy(() =>
     import('./flow.tsx').then(({ FlowView }) =>
-      createLazyRoute('/flow')({ component: () => <FlowView client={useClient()} /> }),
+      createLazyRoute('/metrics')({ component: () => <FlowView client={useClient()} /> }),
     ),
   ),
   createRoute({ getParentRoute: () => root, path: '/x/$id/$view' }).lazy(() =>
