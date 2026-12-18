@@ -241,6 +241,20 @@ export const MESSAGE_IDS = [
   'ui.flow.section',
   'ui.flow.tile',
   'ui.flow.waits.totals',
+  'ui.flows.active-runs',
+  'ui.flows.checks-count',
+  'ui.flows.checks-label',
+  'ui.flows.diagram-label',
+  'ui.flows.empty',
+  'ui.flows.invalid',
+  'ui.flows.layer',
+  'ui.flows.list-label',
+  'ui.flows.needs-you',
+  'ui.flows.node-label',
+  'ui.flows.resolved-skill',
+  'ui.flows.select-prompt',
+  'ui.flows.tab',
+  'ui.flows.transitions',
   'ui.gates.act',
   'ui.gates.ask',
   'ui.gates.confirm-title',
@@ -780,6 +794,20 @@ export interface MessagePlaceholders {
   'ui.flow.section': 'section';
   'ui.flow.tile': 'tile';
   'ui.flow.waits.totals': 'active' | 'ci' | 'limit' | 'owner' | 'queue' | 'total';
+  'ui.flows.active-runs': never;
+  'ui.flows.checks-count': 'count';
+  'ui.flows.checks-label': never;
+  'ui.flows.diagram-label': 'name';
+  'ui.flows.empty': never;
+  'ui.flows.invalid': never;
+  'ui.flows.layer': 'layer';
+  'ui.flows.list-label': never;
+  'ui.flows.needs-you': never;
+  'ui.flows.node-label': 'checks' | 'id' | 'kind' | 'runs';
+  'ui.flows.resolved-skill': never;
+  'ui.flows.select-prompt': never;
+  'ui.flows.tab': 'tab';
+  'ui.flows.transitions': never;
   'ui.gates.act': 'decision';
   'ui.gates.ask': 'decision' | 'task';
   'ui.gates.confirm-title': 'decision';

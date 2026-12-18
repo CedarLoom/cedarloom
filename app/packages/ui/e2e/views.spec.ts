@@ -3886,6 +3886,7 @@ test('at phone width a top bar opens the views in a drawer, and the views read i
     'Changes',
     'Tasks',
     'Cost',
+    'Flows',
     'Metrics',
     'Bench',
     'Health',
@@ -4248,6 +4249,7 @@ test('the views group into Work, Monitor and Setup, the main content takes the f
     'Changes',
     'Tasks',
     'Cost',
+    'Flows',
     'Metrics',
     'Bench',
   ]);

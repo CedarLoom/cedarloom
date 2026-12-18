@@ -1052,6 +1052,38 @@
       ["limit"],
       " on usage limit."
     ],
+    "ui.flows.active-runs": ["Active runs"],
+    "ui.flows.checks-count": [["count", "plural", { "one": ["#", " check"], "other": ["#", " checks"] }]],
+    "ui.flows.checks-label": ["Extension checks"],
+    "ui.flows.diagram-label": ["Flow diagram for ", ["name"]],
+    "ui.flows.empty": ["No flow templates found."],
+    "ui.flows.invalid": ["Invalid"],
+    "ui.flows.layer": [
+      ["layer", "select", { "builtin": ["Built-in"], "user": ["User"], "project": ["Project"], "other": [["layer"]] }]
+    ],
+    "ui.flows.list-label": ["Flow templates"],
+    "ui.flows.needs-you": ["Needs you"],
+    "ui.flows.node-label": [
+      "Step ",
+      ["id"],
+      " (",
+      ["kind"],
+      "), ",
+      ["runs"],
+      " active runs, ",
+      ["checks"],
+      " extension checks"
+    ],
+    "ui.flows.resolved-skill": ["Resolved skill"],
+    "ui.flows.select-prompt": ["Select a step in the diagram to inspect its details."],
+    "ui.flows.tab": [
+      [
+        "tab",
+        "select",
+        { "diagram": ["Diagram"], "definition": ["Definition"], "selection": ["Selection"], "other": [["tab"]] }
+      ]
+    ],
+    "ui.flows.transitions": ["Transitions"],
     "ui.gates.act": [["decision", "select", { "approve": ["Approve"], "other": ["Reject"] }]],
     "ui.gates.ask": [
       [
@@ -2324,6 +2356,7 @@
           "queue": ["Queue"],
           "tasks": ["Tasks"],
           "cost": ["Cost"],
+          "flows": ["Flows"],
           "metrics": ["Metrics"],
           "bench": ["Bench"],
           "health": ["Health"],

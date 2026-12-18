@@ -1097,6 +1097,42 @@
       ["limit"],
       " am Nutzungslimit."
     ],
+    "ui.flows.active-runs": ["Aktive Läufe"],
+    "ui.flows.checks-count": [["count", "plural", { "one": ["#", " Prüfung"], "other": ["#", " Prüfungen"] }]],
+    "ui.flows.checks-label": ["Erweiterungsprüfungen"],
+    "ui.flows.diagram-label": ["Flow-Diagramm für ", ["name"]],
+    "ui.flows.empty": ["Keine Flow-Vorlagen gefunden."],
+    "ui.flows.invalid": ["Ungültig"],
+    "ui.flows.layer": [
+      [
+        "layer",
+        "select",
+        { "builtin": ["Standard"], "user": ["Benutzer"], "project": ["Projekt"], "other": [["layer"]] }
+      ]
+    ],
+    "ui.flows.list-label": ["Flow-Vorlagen"],
+    "ui.flows.needs-you": ["Benötigt Sie"],
+    "ui.flows.node-label": [
+      "Schritt ",
+      ["id"],
+      " (",
+      ["kind"],
+      "), ",
+      ["runs"],
+      " aktive Läufe, ",
+      ["checks"],
+      " Erweiterungsprüfungen"
+    ],
+    "ui.flows.resolved-skill": ["Aufgelöster Skill"],
+    "ui.flows.select-prompt": ["Wählen Sie einen Schritt im Diagramm aus, um Details zu sehen."],
+    "ui.flows.tab": [
+      [
+        "tab",
+        "select",
+        { "diagram": ["Diagramm"], "definition": ["Definition"], "selection": ["Auswahl"], "other": [["tab"]] }
+      ]
+    ],
+    "ui.flows.transitions": ["Übergänge"],
     "ui.gates.act": [["decision", "select", { "approve": ["Freigeben"], "other": ["Ablehnen"] }]],
     "ui.gates.ask": [
       [
@@ -2489,6 +2525,7 @@
           "queue": ["Warteschlange"],
           "tasks": ["Aufgaben"],
           "cost": ["Kosten"],
+          "flows": ["Flows"],
           "metrics": ["Metriken"],
           "bench": ["Bench"],
           "health": ["Systemzustand"],
