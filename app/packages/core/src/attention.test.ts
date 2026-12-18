@@ -210,9 +210,15 @@ const polled = (minutes: number, config: unknown): AttentionReads => ({
   thresholds: ConfigThresholds.parse(config),
 });
 
+// A config show document whose app holds these thresholds over the defaults 10, 24 and 5.
+const shown = (app: object) => ({
+  models: {},
+  app: { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5, ...app },
+});
+
 describe('attention thresholds', () => {
   it('keeps a 20-minute-old poll calm with app.stalePollMinutes at 30, and marks it red at 31 minutes', () => {
-    const config = { models: {}, app: { stalePollMinutes: 30, usageNearPoints: 5 } };
+    const config = shown({ stalePollMinutes: 30 });
     expect(ConfigThresholds.parse(config)).toEqual({ stalePollMinutes: 30, failedTaskHours: 24, usageNearPoints: 5 });
     expect(attentionItems(polled(20, config), NOW)).toEqual([]);
     expect(attentionItems(polled(31, config), NOW)).toEqual([
@@ -220,42 +226,39 @@ describe('attention thresholds', () => {
     ]);
   });
 
-  it('applies 10 minutes and 24 hours where config show prints no app keys', () => {
-    expect(ConfigThresholds.parse({ models: {} })).toEqual({
-      stalePollMinutes: 10,
-      failedTaskHours: 24,
-      usageNearPoints: 5,
-    });
-    expect(attentionItems(polled(20, { models: {} }), NOW)).toEqual([
-      { code: 'attention.poll-stale', severity: 'error', params: { minutes: 20, limit: 10 } },
-    ]);
+  it('marks a poll past app.stalePollMinutes red and a task that gave up within app.failedTaskHours', () => {
     // Past the limit by half a minute is stale; at the limit exactly stays calm.
-    expect(attentionItems(polled(10.5, { models: {} }), NOW)).toEqual([
+    expect(attentionItems(polled(10.5, shown({})), NOW)).toEqual([
       { code: 'attention.poll-stale', severity: 'error', params: { minutes: 10, limit: 10 } },
     ]);
-    expect(attentionItems(polled(10, { models: {} }), NOW)).toEqual([]);
+    expect(attentionItems(polled(10, shown({})), NOW)).toEqual([]);
     const tasks = [
       { ...task, end: ago(23 * 60) },
       { ...task, issue: 14, end: ago(25 * 60) },
     ];
-    expect(attentionItems({ ...calm, tasks, thresholds: ConfigThresholds.parse({}) }, NOW)).toEqual([
+    expect(attentionItems({ ...calm, tasks, thresholds: ConfigThresholds.parse(shown({})) }, NOW)).toEqual([
       gaveUp('acme/app#13', 'failed'),
     ]);
+  });
+
+  it('refuses a config show document without app', () => {
+    expect(ConfigThresholds.safeParse({ models: {} }).success).toBe(false);
   });
 });
 
 describe('usage thresholds', () => {
   it('usage threshold: with app.usageNearPoints at 10 an account 8 points below its line is amber, with the default 5 calm', () => {
     const near = { ...calm, usage: usageOf(40, 87) };
-    const config = { models: {}, app: { usageNearPoints: 10 } };
-    expect(attentionItems({ ...near, thresholds: ConfigThresholds.parse(config) }, NOW)).toEqual([
+    expect(
+      attentionItems({ ...near, thresholds: ConfigThresholds.parse(shown({ usageNearPoints: 10 })) }, NOW),
+    ).toEqual([
       {
         code: 'attention.usage-near',
         severity: 'warning',
         params: { agent: 'claude', account: 1, window: 'sevenDay', pct: 87, line: 95, over: false },
       },
     ]);
-    expect(attentionItems({ ...near, thresholds: ConfigThresholds.parse({ models: {} }) }, NOW)).toEqual([]);
+    expect(attentionItems({ ...near, thresholds: ConfigThresholds.parse(shown({})) }, NOW)).toEqual([]);
     // Past its line, an account is amber whatever the points.
     expect(attentionItems({ ...calm, usage: usageOf(96, 60) }, NOW)).toEqual([
       {

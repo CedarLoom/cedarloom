@@ -1,6 +1,7 @@
 // The CLI's JSON contract version (cli/README.md#json-contract) follows from its schemas. A pull request changes schemas only: the
 // release pull request derives contract.json from the changes since the last release tag, so pull requests in parallel never meet on
-// the version. A schema removed, or changed beyond new fields, raises the major; any other change of cli/contract/ the minor.
+// the version. A schema removed, or changed beyond new fields and annotations, raises the major; any other change of cli/contract/
+// the minor.
 // Usage: node .github/scripts/contract-bump.mjs <base> [--title=<title>]
 //          fails where contract.json differs from the merge base with <base> other than as the release derives it and, with the pull
 //          request's title, where a schema breaks without the title marked breaking (`feat!:`: the squash commit is the title alone), or
@@ -16,8 +17,9 @@ import { isMain } from './main.mjs';
 
 const FOLDER = 'cli/contract';
 const VERSION = 'contract.json';
-// Keywords that only annotate a schema: a change to them changes no document.
-const ANNOTATIONS = new Set(['$comment', 'description']);
+// Keywords that only annotate a schema: a change to them changes no document. A default, too, says what a reader may assume, not what
+// a document holds.
+const ANNOTATIONS = new Set(['$comment', 'default', 'description']);
 // Keywords a schema may gain without a break: a new field, or a field it now always holds.
 const ADDITIONS = new Set(['properties', 'required']);
 // Keywords whose value maps names to schemas, compared name by name.
@@ -52,7 +54,7 @@ function onlyAdds(before, after) {
 
 /**
  * The change from the schemas before to those after, each schema file's text by name: the schemas it breaks (removed, or changed
- * beyond new fields), the schemas it changes or adds, and the step it takes, major, minor or none.
+ * beyond new fields and annotations), the schemas it changes or adds, and the step it takes, major, minor or none.
  * @param {Map<string, string>} before
  * @param {Map<string, string>} after
  */
@@ -100,7 +102,7 @@ export function contractErrors(base, head, release, title) {
   }
   const { broken } = changeOf(base.schemas, head.schemas);
   if (broken.length && title !== null && !markedBreaking(title)) {
-    errors.push(`${FOLDER}: ${broken.join(', ')} removed, or changed beyond new fields: the release raises the major, so mark the title breaking, as in feat!:`);
+    errors.push(`${FOLDER}: ${broken.join(', ')} removed, or changed beyond new fields and annotations: the release raises the major, so mark the title breaking, as in feat!:`);
   }
   return errors;
 }
