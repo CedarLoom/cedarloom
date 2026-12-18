@@ -49,10 +49,11 @@ function runStart(state: RunState): { sandbox: string | null; base: string | nul
 }
 // The SHA-256 of commit's whole tree as git lists it in project (each path, quoted, mode and object, through every subtree): git reads a
 // tree without checking its hash, so a worker that wrote other content under the base's object IDs in the worktree's object store
-// changes it. shortcut: the listing is held whole, up to sh's 64 MiB of output (about a million files); stream it for larger trees.
-const treeOf = (project: string, commit: string) => createHash('sha256').update(hookFreeGit(project)('ls-tree', '-r', '--full-tree', commit)).digest('hex');
-// Whether a plan runs a script that compares with the run's base, whose tree the run then records at its start.
-const comparesBase = (plan: FlowPlan) => plan.steps.some((s) => s.kind === 'script' && resolveStaticScript(s.scriptId).context === 'base');
+// changes it. core.quotePath=true: each byte past ASCII is quoted, so names that are not UTF-8 stay distinct in the decoded text.
+// shortcut: the listing is held whole, up to sh's 64 MiB of output (about 700,000 files); stream it for larger trees.
+const treeOf = (project: string, commit: string) => createHash('sha256').update(hookFreeGit(project)('-c', 'core.quotePath=true', 'ls-tree', '-r', '--full-tree', commit)).digest('hex');
+// Whether steps, in parallel branches too, run a script that compares with the run's base, whose tree the run then records at its start.
+const comparesBase = (steps: readonly FlowStep[]): boolean => steps.some((s) => (s.kind === 'parallel' ? s.branches.some((b) => comparesBase(b.steps)) : s.kind === 'script' && resolveStaticScript(s.scriptId).context === 'base'));
 const runSandbox = (state: RunState) => runStart(state).sandbox;
 const run = promisify(execFile);
 
@@ -156,7 +157,7 @@ export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
   try {
     let plan: FlowPlan;
     ({ plan, planHash } = planOf(start.template, tree, start.repo, start.risk, start.step));
-    baseTree = comparesBase(plan) ? treeOf(start.clone, head) : null;
+    baseTree = comparesBase(plan.steps) ? treeOf(start.clone, head) : null;
   } catch (e) {
     removeWorktree(tree);
     throw e;
