@@ -65,7 +65,7 @@ test('skills: resolves single cedarloom-skills root plugin across hosts and igno
   }));
   assert.equal(resolveSkillFile('shape', { env, startDir }), claudeShape);
   assert.deepEqual(claudeDependencyPluginDirs({ env }), [claudeSkills]);
-  assert.deepEqual(externalSkillRoots('shape', { env, startDir }), [realpathSync(claudeSkills)]);
+  assert.deepEqual(externalSkillRoots({ env, startDir }), [realpathSync(claudeSkills)]);
 
   // Codex: newest version under cache/cedarloom-skills/cedarloom-skills resolves; legacy cedarloom-shape is ignored.
   const codexEnv = emptyEnv(join(root, 'codex-case'));

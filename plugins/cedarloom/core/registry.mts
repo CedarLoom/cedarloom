@@ -24,8 +24,11 @@ export type ProviderStatus = { experimental: boolean; guarded: boolean };
 // carries and a sandboxed worker never gets; repo, the ones that point it at another repository than the one named, which the
 // watcher's children never get. None holds a secret.
 export type ProviderEnv = { token: (host: string | undefined) => string; host: string; extra?: string[]; config: string[]; repo: string[] };
-// A repository or issue provider as its capability's folder lists it.
-export type HostedProvider = ProviderStatus & { env: ProviderEnv };
+// An event a flow trigger fires on that a provider reports: issue.labeled, a label added to an issue (the issue provider's); pr.merged,
+// a pull request merged into the default branch (the repository provider's).
+export type TriggerEvent = 'issue.labeled' | 'pr.merged';
+// A repository or issue provider as its capability's folder lists it, with the trigger events it reports.
+export type HostedProvider = ProviderStatus & { env: ProviderEnv; supportedEvents: readonly TriggerEvent[] };
 const STATUSES = { repository: REPOSITORY_PROVIDERS, issues: ISSUE_PROVIDERS };
 export type Hosted = keyof typeof STATUSES;
 export const HOSTED = Object.keys(STATUSES) as Hosted[];
@@ -47,6 +50,10 @@ export const status = (capability: Hosted, name: string): ProviderStatus => {
   if (!found) throw new Error(refusal(capability, name) ?? `${capability}: ${name} is unknown`);
   return found;
 };
+
+// Whether the provider of capability by its name reports event: false for a name or event it does not know or declare.
+export const supportsEvent = (capability: Hosted, name: string, event: string) =>
+  Object.hasOwn(STATUSES[capability], name) && (STATUSES[capability][name]!.supportedEvents as readonly string[]).includes(event);
 
 // Why the watcher starts no worker with these providers: one the guard does not cover, null when each is guarded.
 export const unguarded = (providers: Record<Hosted, string>) => {

@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/flow-resolve.schema.json",
+  "title": "cedarloom flow resolve --json",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "string"
+          },
+          "skill": {
+            "type": "string"
+          },
+          "layer": {
+            "type": "string",
+            "enum": [
+              "project",
+              "user",
+              "external",
+              "core"
+            ]
+          },
+          "path": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "step",
+          "skill",
+          "layer",
+          "path",
+          "sha256"
+        ]
+      }
+    }
+  },
+  "required": [
+    "id",
+    "steps"
+  ]
+}

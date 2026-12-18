@@ -4,12 +4,14 @@
 // the user folder is the project's. A template may only tighten flow.gates: a user template the user config's, a project template the
 // user, local and project config's, and a project template is checked tighten-only in the rest too.
 // Usage: node core/flows.mts list [--json]
+//        node core/flows.mts catalog [--json]
 //        node core/flows.mts show <id> [--json]
 //        node core/flows.mts validate <file> [--scope user|project] [--json]
 //        node core/flows.mts resolve <id> [--json]
 //        node core/flows.mts preview <file> [--scope user|project] [--json]
 //        node core/flows.mts save <file> --expect <planHash|none> [--scope user|project] [--json]
-// validate, preview and save read the template from <file> and check it for the scope (project by default); preview and save compare it
+// catalog lists, reading no network, what a template's steps can name: each skill that resolves with its layer, the static scripts and
+// the model roles. validate, preview and save read the template from <file> and check it for the scope (project by default); preview and save compare it
 // with the template of its id in that scope's folder, and save writes it there only while that template's planHash is --expect (none:
 // no template yet). Run in the repository: the project folder is the top of the current folder's git repository. Exit 0 ok, 1 an invalid
 // template, an unknown id, a stale --expect or a failed read or write, 2 bad input.
@@ -19,16 +21,16 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { modelFloors, projectFolder, resolveConfig } from './config.mts';
 import { extensionChecks } from './point-step.mts';
-import { type AgentFlowStep, type FlowLayer, type FlowTemplate, loadFlowTemplate, MAX_FLOW_BYTES, planHashOf, previewFlowTemplate, saveFlowTemplate, validateFlowTemplate } from './flow.mts';
+import { type AgentFlowStep, type FlowLayer, type FlowTemplate, loadFlowTemplate, MAX_FLOW_BYTES, MODEL_ROLES, planHashOf, previewFlowTemplate, saveFlowTemplate, STATIC_SCRIPT_IDS, STATIC_SCRIPTS, validateFlowTemplate } from './flow.mts';
 import { gitProgram, hookFreeGit } from './git.mts';
 import { help } from './help.mts';
-import { resolveStepSkill } from './skill-resolve.mts';
+import { resolvableSkills, resolveStepSkill } from './skill-resolve.mts';
 import { userFolder } from './state.mts';
 import { escaped, printableJson } from '../watcher/policy.mjs';
 
 const BUILTIN_FLOWS = fileURLToPath(new URL('../skills/workflow/assets/flows', import.meta.url));
 const SUFFIX = '.flow.json';
-const USAGE = 'usage: node core/flows.mts list|show <id>|validate <file>|resolve <id>|preview <file>|save <file> --expect <planHash|none> [--scope user|project] [--json]';
+const USAGE = 'usage: node core/flows.mts list|catalog|show <id>|validate <file>|resolve <id>|preview <file>|save <file> --expect <planHash|none> [--scope user|project] [--json]';
 
 class BadInput extends Error {}
 
@@ -138,7 +140,7 @@ function main(argv: string[], out: (text: string) => void): number {
   const w: Where = { get project() { return top === undefined ? (top = projectTop()) : top; }, env: process.env };
   const scope = values.scope ?? 'project';
   const takesFile = sub === 'validate' || sub === 'preview' || sub === 'save';
-  if (extra.length || (sub === 'list') !== (arg === undefined) || (values.scope !== undefined && !takesFile) || (values.expect !== undefined) !== (sub === 'save')) throw new BadInput(USAGE);
+  if (extra.length || (sub === 'list' || sub === 'catalog') !== (arg === undefined) || (values.scope !== undefined && !takesFile) || (values.expect !== undefined) !== (sub === 'save')) throw new BadInput(USAGE);
   if (scope !== 'user' && scope !== 'project') throw new BadInput(USAGE);
   // Template text is the repository's: escaped on its way to the terminal.
   const print = (json: unknown, lines: string[]) => out(values.json ? printableJson(json) : lines.map((l) => escaped(l)).join('\n'));
@@ -149,6 +151,12 @@ function main(argv: string[], out: (text: string) => void): number {
       });
       print({ templates: listed }, listed.length ? listed.map((t) => `${t.id} (${t.layer})${'error' in t ? `: invalid: ${t.error}` : `: ${t.name}`}`) : ['no flow templates']);
       return listed.some((t) => 'error' in t) ? 1 : 0;
+    }
+    case 'catalog': {
+      const skills = resolvableSkills({ ...(w.project === null ? {} : { projectRoot: w.project }), env: w.env });
+      const scripts = STATIC_SCRIPT_IDS.map((id) => ({ id, writeAccess: STATIC_SCRIPTS[id].requiredWriteAccess, watcherSafe: STATIC_SCRIPTS[id].watcherSafe }));
+      print({ skills, scripts, modelRoles: MODEL_ROLES }, [...skills.map((s) => `skill ${s.name} (${s.layer})`), ...scripts.map((s) => `script ${s.id} (${s.writeAccess}${s.watcherSafe ? ', watcher-safe' : ''})`), `model roles: ${MODEL_ROLES.join(', ')}`]);
+      return 0;
     }
     case 'show': {
       const f = findFlow(arg as string, w);

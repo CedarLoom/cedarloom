@@ -31,7 +31,7 @@ const red = { checks: [run('checks', 'FAILURE')] };
 // The config facts a follow-up brief carries (config.mts configFacts).
 const facts = 'Config facts: none in this test.';
 
-test('watch: a run a newer run of its workflow follows on the same head starts no follow-up, as on CedarLoom/app#515; a red latest run still does', () => {
+test('watch: a run a newer run of its workflow follows on the same head starts no follow-up; a red latest run still does', () => {
   const at = (name, run, conclusion, startedAt) => ({ name, workflow: 'Checks', state: 'completed', conclusion, runId: run, startedAt, completedAt: startedAt, url: '' });
   const ciRun = (id, status, event = 'pull_request', headRepository = 'o/r') => ({ id, name: 'Checks', path: '.github/workflows/checks.yml', workflowId: 9, event, status, conclusion: null, attempt: 1, headSha: HEAD, headRepository, createdAt: '2026-12-17T18:10:24Z', updatedAt: '2026-12-17T18:10:24Z', url: '' });
   // The cancelled run's jobs, and its summary job, which fails; the newer run waits minutes before its jobs show.
@@ -246,7 +246,7 @@ test('watch: a green pull request blocked by a bot review thread gets one follow
   assert.ok(person.comment.includes('- https://github.com/o/r/pull/7#discussion_r1'));
 });
 
-test('watch: a review bot\'s comments in a thread resolved at the read ask for nothing, as on CedarLoom/app#503; a person\'s still count', () => {
+test('watch: a review bot\'s comments in a thread resolved at the read ask for nothing; a person\'s still count', () => {
   const c = { trust: { ...trust, reviewBots: ['coderabbitai[bot]'] }, headDate: '2026-12-17T15:10:53Z' };
   const inThread = (author, association, body, at) => ({ ...say(author, association, body, at, 'review comment'), thread: '4964251061' });
   const opening = inThread('coderabbitai[bot]', 'NONE', 'Validation is quadratic for wide objects.', '2026-12-17T15:07:07Z');

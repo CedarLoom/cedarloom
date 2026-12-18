@@ -2,7 +2,7 @@
 // across project .cedarloom/skills/, user config skills, installed @cedarloom/skills, and core plugin skills, refusing
 // symlinks (fail closed, never silently falling through) and missing skills.
 import { createHash } from 'node:crypto';
-import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync, type Stats } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync, type Stats } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { externalSkillRoots, SKILL_NAME } from './skills.mts';
@@ -165,7 +165,7 @@ export function resolveStepSkill(stepSkill: string | undefined, opts: SkillResol
   }
 
   // 3. External @cedarloom/skills layer (package root may be a pnpm symlink; skills/ and <skill>/ inside it must never be symlinks)
-  const extRoots = externalSkillRoots(skill, {
+  const extRoots = externalSkillRoots({
     ...(opts.skillsDir !== undefined ? { skillsDir: opts.skillsDir } : {}),
     ...(opts.startDir !== undefined ? { startDir: opts.startDir } : {}),
     env,
@@ -187,6 +187,39 @@ export function resolveStepSkill(stepSkill: string | undefined, opts: SkillResol
   }
 
   throw new SkillNotFoundError(skill);
+}
+
+// The folders and links in dir, the names a skill folder there can have; none where dir is missing. A link stays, so its resolution
+// refuses it.
+function entries(dir: string): string[] {
+  try {
+    return readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() || e.isSymbolicLink()).map((e) => e.name);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw e;
+  }
+}
+
+// Every skill a step can name that resolves, by name, with the layer resolveStepSkill takes it from: the names in the project and user
+// skill folders, the skills/ folder of each external root and the core skills. A name that resolves nowhere is left out; a refused one
+// (a link, a non-directory, an oversized SKILL.md) throws, as a step naming it would.
+export function resolvableSkills(opts: SkillResolveOptions = {}): { name: string; layer: SkillLayer }[] {
+  const env = opts.env ?? process.env;
+  const roots = externalSkillRoots({ ...(opts.skillsDir !== undefined ? { skillsDir: opts.skillsDir } : {}), ...(opts.startDir !== undefined ? { startDir: opts.startDir } : {}), env });
+  const names = new Set([
+    ...(opts.projectRoot === undefined ? [] : entries(join(resolve(opts.projectRoot), '.cedarloom', 'skills'))),
+    ...entries(opts.userSkillsDir !== undefined ? resolve(opts.userSkillsDir) : join(userFolder(env), 'skills')),
+    ...roots.flatMap((root) => entries(join(root, 'skills'))),
+    ...entries(opts.coreSkillsDir !== undefined ? resolve(opts.coreSkillsDir) : CORE_SKILLS_DEFAULT),
+  ]);
+  return [...names].filter((name) => SKILL_NAME.test(name)).sort().flatMap((name) => {
+    try {
+      return [{ name, layer: resolveStepSkill(name, opts).layer }];
+    } catch (e) {
+      if (e instanceof SkillNotFoundError) return [];
+      throw e;
+    }
+  });
 }
 
 // Host-neutral skill directive passed explicitly in step briefs across all supported agent hosts (ADR 0002 + ADR 0013).
