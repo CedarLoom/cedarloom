@@ -1,5 +1,6 @@
 import './views.css';
 import { Burger, Drawer, Text, Title } from '@mantine/core';
+import { standalone } from '@cedarloom/core';
 import {
   createLazyRoute,
   createRootRouteWithContext,
@@ -14,6 +15,7 @@ import {
   useParams,
   useSearch,
 } from '@tanstack/react-router';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Bug,
   ChartColumn,
@@ -43,7 +45,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { type Api, api } from './api.ts';
+import { type Api, api, staleCsrf } from './api.ts';
 import { useAttentionCount } from './attention.tsx';
 import { CliCompatBanner } from './cli-compat.tsx';
 import type { PaletteCommand } from './command-palette.ts';
@@ -78,6 +80,7 @@ import {
   toolCallSearch,
 } from './view-search.ts';
 import type { BoardTab } from './board-tabs.tsx';
+import { BoardToolbar } from './extension-slot.tsx';
 import { TopBar, useWatcherState } from './top-bar.tsx';
 import { useWatchedRepos, type WatchedRepos } from './watched-repos.ts';
 import { WatcherEvents } from './watcher-events.tsx';
@@ -182,7 +185,7 @@ const Nav = ({
   );
 };
 
-// The views of the approved extensions. A list that fails, as with a CLI without `ext`, shows no group: the app reads
+// The views of the approved extensions outside the slots the app's pages mount. A list that fails, as with a CLI without `ext`, shows no group: the app reads
 // CLIs without extensions too, and an extension's view by its address shows the refusal.
 const useExtensionLinks = (client: Api | null): ExtensionLink[] => {
   const listed = dataOf(
@@ -190,7 +193,7 @@ const useExtensionLinks = (client: Api | null): ExtensionLink[] => {
   );
   return (listed ?? [])
     .filter(({ approved }) => approved)
-    .flatMap(({ id, views }) => views.map(({ name }) => ({ id, view: name })));
+    .flatMap(({ id, views }) => views.filter(standalone).map(({ name }) => ({ id, view: name })));
 };
 
 // A phone's width, where the navigation and the filter move into a drawer.
@@ -214,9 +217,22 @@ const useWatched = (): WatchedRepos => {
 // The session, the client that reaches the server with its CSRF value once it opens, and the watched repositories and
 // their names.
 const useSession = (session: Session) => {
-  const opened = useAnswer(['session'], session);
+  const queries = useQueryClient();
+  // Set once the server refused the CSRF value: from then on the session is read again for the cookie, while the views
+  // keep their state and the refused write can be sent again.
+  const renewing = useRef(false);
+  const opened = useAnswer(['session'], () => (renewing.current ? api().GET('/api/session') : session()));
   const csrf = dataOf(opened.answered)?.csrf;
-  const client = useMemo(() => (csrf === undefined ? null : api({ 'x-cedarloom-csrf': csrf })), [csrf]);
+  const renew = useCallback(() => {
+    renewing.current = true;
+    void queries.invalidateQueries({ queryKey: ['session'] });
+  }, [queries]);
+  const client = useMemo(() => {
+    if (csrf === undefined) return null;
+    const made = api({ 'x-cedarloom-csrf': csrf });
+    made.use(staleCsrf(renew));
+    return made;
+  }, [csrf, renew]);
   const watched = useWatchedRepos(client);
   return { opened, client, watched, repos: dataOf(watched.answered)?.repos.map(({ repo }) => repo) ?? [] };
 };
@@ -309,13 +325,14 @@ const Brand = (): ReactNode => (
   </Text>
 );
 
-// The view's heading.
-const PageHeader = ({ title }: { title: string | undefined }): ReactNode =>
+// The view's heading, and the toolbar of the view where it has one.
+const PageHeader = ({ title, toolbar }: { title: string | undefined; toolbar: ReactNode }): ReactNode =>
   title === undefined ? null : (
     <div className="page-header">
       <Title order={1} size="h2">
         {title}
       </Title>
+      {toolbar}
     </div>
   );
 
@@ -497,7 +514,7 @@ const useShellRoute = () => {
   const filtered = useFiltered(active);
   const main = useMainFocus(extensionView === undefined ? top : pathname);
   const title = active === undefined ? extensionView : text('ui.view', { view: active.view });
-  return { filtered, main, title };
+  return { filtered, main, title, top };
 };
 
 const usePaletteControl = (extensions: readonly ExtensionLink[], footer: { bugUrl: string; notesUrl: string }) => {
@@ -599,7 +616,7 @@ const Sidebar = ({
 // The shell: the sidebar with views, filter and GitHub footer, the top bar, command palette, and the active view.
 const Shell = (): ReactNode => {
   const opened = useSession(root.useRouteContext({ select: (context) => context.session }));
-  const { filtered, main, title } = useShellRoute();
+  const { filtered, main, title, top } = useShellRoute();
   const [offer, setOffer] = useState<Offer | null>(null);
   const narrow = useNarrow();
   const extensions = useExtensionLinks(opened.client);
@@ -631,7 +648,10 @@ const Shell = (): ReactNode => {
             />
           )}
           <main id="main" tabIndex={-1} ref={main}>
-            <PageHeader title={title} />
+            <PageHeader
+              title={title}
+              toolbar={top === '/board' && opened.client !== null ? <BoardToolbar client={opened.client} /> : null}
+            />
             <OfferContext value={setOffer}>
               <Views {...opened} />
             </OfferContext>

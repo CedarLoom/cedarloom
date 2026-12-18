@@ -141,6 +141,7 @@ type Column =
   | 'ended'
   | 'reviewer'
   | 'verdict'
+  | 'findings'
   | 'freshness'
   | 'size';
 

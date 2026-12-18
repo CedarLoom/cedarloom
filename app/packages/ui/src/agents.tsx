@@ -2,22 +2,15 @@ import {
   addCandidate,
   type AgentSetup,
   agentScopeRefusal,
-  type AutomationRun,
-  BIWEEKLY_DAYS,
   type ConfigScope,
-  formatScheduleAt,
-  MONTHLY_DAYS,
-  parseScheduleAt,
   type RoleGroup,
   roleAllowedInProject,
-  WEEKDAYS,
 } from '@cedarloom/core';
-import { Button, Code, Group, NativeSelect, Paper, Stack, Switch, Text, TextInput, Title } from '@mantine/core';
+import { Button, Code, Group, Paper, Stack, Text, Title } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
-import type { Api } from './api.ts';
 import { useConfigClone } from './config-clone.ts';
-import { StatusBadge } from './badge.tsx';
+import type { Api } from './api.ts';
 import { type Answer, Failed, focused, Load, type Received, refusalText } from './load.tsx';
 import { text } from './message.ts';
 import { type CandidateItem, CandidateList } from './role-candidates.tsx';
@@ -236,160 +229,6 @@ const RoleEditor = ({ client, setup, group, reviewCount, scope }: RoleEditorProp
   );
 };
 
-// Day selector groups matching `schedules.runs.<run>.time.at` (weekly, every two weeks, day of month).
-const dayOptions = (current: string) => {
-  const known: string[] = [...WEEKDAYS, ...BIWEEKLY_DAYS, ...MONTHLY_DAYS];
-  const extra = current !== '' && !known.includes(current) ? [{ value: current, label: current }] : [];
-  return [
-    ...extra,
-    { group: text('ui.agents.day-group', { group: 'weekly' }), items: [...WEEKDAYS] },
-    { group: text('ui.agents.day-group', { group: 'biweekly' }), items: [...BIWEEKLY_DAYS] },
-    { group: text('ui.agents.day-group', { group: 'monthly' }), items: [...MONTHLY_DAYS] },
-  ];
-};
-
-type SchedulePayload =
-  | { run: string; scope: ConfigScope; enabled: boolean; at: string }
-  | { run: string; scope: ConfigScope; enabled: boolean }
-  | { run: string; scope: ConfigScope; at: string };
-
-// Builds the schedule edit request body with only the fields that changed.
-const scheduleBody = (run: string, scope: ConfigScope, change: { enabled?: boolean; at?: string }): SchedulePayload => {
-  if (change.enabled !== undefined && change.at !== undefined)
-    return { run, scope, enabled: change.enabled, at: change.at };
-  if (change.enabled !== undefined) return { run, scope, enabled: change.enabled };
-  return { run, scope, at: change.at ?? '' };
-};
-
-// Header of one scheduled run card: name, current on/off badge and optional merge trigger count.
-const ScheduleHead = ({ id, run }: { id: string; run: AutomationRun }): ReactNode => (
-  <Group gap="sm">
-    <Title order={3} size="h5" id={id}>
-      <Code fz="inherit">{run.run}</Code>
-    </Title>
-    <StatusBadge kind="schedule" status={run.on ? 'on' : 'off'}>
-      {text('ui.agents.state', { state: run.on ? 'on' : 'off' })}
-    </StatusBadge>
-    {run.merges !== null && (
-      <Text size="sm" c="dimmed">
-        {text('ui.agents.merges', { count: run.merges })}
-      </Text>
-    )}
-  </Group>
-);
-
-interface ScheduleControlsProps {
-  enabled: boolean;
-  day: string;
-  time: string;
-  sending: boolean;
-  canSave: boolean;
-  setEnabled: (next: boolean) => void;
-  setDay: (next: string) => void;
-  setTime: (next: string) => void;
-  save: () => void;
-}
-
-// Inputs for one scheduled run: toggle, day select, time input and save button.
-const ScheduleControls = ({
-  enabled,
-  day,
-  time,
-  sending,
-  canSave,
-  setEnabled,
-  setDay,
-  setTime,
-  save,
-}: ScheduleControlsProps): ReactNode => (
-  <Group gap="sm" align="flex-end" wrap="wrap">
-    <Switch
-      label={text('ui.agents.enabled')}
-      checked={enabled}
-      disabled={sending}
-      onChange={(event) => setEnabled(event.currentTarget.checked)}
-      pb={4}
-    />
-    <NativeSelect
-      label={text('ui.agents.day')}
-      size="xs"
-      w={140}
-      disabled={sending}
-      data={dayOptions(day)}
-      value={day}
-      onChange={(event) => setDay(event.currentTarget.value)}
-    />
-    <TextInput
-      type="time"
-      label={text('ui.agents.time')}
-      size="xs"
-      w={120}
-      disabled={sending}
-      value={time}
-      onChange={(event) => setTime(event.currentTarget.value)}
-    />
-    <Button size="xs" loading={sending} disabled={!canSave} onClick={save}>
-      {text('ui.settings.save')}
-    </Button>
-  </Group>
-);
-
-interface ScheduleEditorProps {
-  client: Api;
-  setup: AgentSetup;
-  run: AutomationRun;
-  scope: ConfigScope;
-}
-
-// Editable card for one scheduled run: enabled toggle, day selector and time input, writing via `POST /api/agents/schedule`.
-const ScheduleEditor = ({ client, setup, run, scope }: ScheduleEditorProps): ReactNode => {
-  const initial = parseScheduleAt(run.time) ?? { day: 'Mon', time: '04:00' };
-  const [enabled, setEnabled] = useState(run.enabled);
-  const [day, setDay] = useState(initial.day);
-  const [time, setTime] = useState(initial.time);
-  const [step, setStep] = useState<Step>('idle');
-  const save = useAgentSave(scope, setStep);
-  const id = `agent-schedule-${run.run}`;
-  const formatted = formatScheduleAt(day, time);
-  const enabledChanged = enabled !== run.enabled;
-  const timeChanged = formatted !== null && formatted !== run.time;
-  const canSave =
-    (enabledChanged || timeChanged) &&
-    formatted !== null &&
-    agentScopeRefusal(setup.repo, scope, `schedules.runs.${run.run}`) === null;
-  const submit = () => {
-    if (formatted === null) return;
-    const change: { enabled?: boolean; at?: string } = {};
-    if (enabledChanged) change.enabled = enabled;
-    if (timeChanged) change.at = formatted;
-    void save((query) =>
-      client.POST('/api/agents/schedule', { params: { query }, body: scheduleBody(run.run, scope, change) }),
-    );
-  };
-  return (
-    <Paper withBorder radius="md" p="md" role="group" aria-labelledby={id}>
-      <Stack gap="xs">
-        <ScheduleHead id={id} run={run} />
-        <ScheduleControls
-          enabled={enabled}
-          day={day}
-          time={time}
-          sending={step === 'sending'}
-          canSave={canSave}
-          setEnabled={setEnabled}
-          setDay={setDay}
-          setTime={setTime}
-          save={submit}
-        />
-        <SaveStatus
-          step={step}
-          savedText={(savedScope) => text('ui.agents.schedule-saved', { run: run.run, scope: savedScope })}
-        />
-      </Stack>
-    </Paper>
-  );
-};
-
 // Read-only card for the derived verifier role.
 const VerifierCard = ({ verifier }: { verifier: AgentSetup['verifier'] }): ReactNode => (
   <Paper withBorder radius="md" p="md" role="group" aria-labelledby="agent-role-verifier">
@@ -407,35 +246,7 @@ const VerifierCard = ({ verifier }: { verifier: AgentSetup['verifier'] }): React
   </Paper>
 );
 
-// Scheduled runs section with global-off notice and per-run editors.
-const SchedulesSection = ({
-  client,
-  setup,
-  scope,
-}: {
-  client: Api;
-  setup: AgentSetup;
-  scope: ConfigScope;
-}): ReactNode => (
-  <Section title={text('ui.agents.section', { section: 'automations' })}>
-    <Stack gap="sm">
-      {!setup.schedulesEnabled && (
-        <Text size="sm" c="dimmed">
-          {text('ui.agents.schedules-off')}
-        </Text>
-      )}
-      {setup.automations.length === 0 ? (
-        <Text c="dimmed">{text('ui.empty')}</Text>
-      ) : (
-        setup.automations.map((run) => (
-          <ScheduleEditor key={run.run} client={client} setup={setup} run={run} scope={scope} />
-        ))
-      )}
-    </Stack>
-  </Section>
-);
-
-// The editable Agents view once loaded: layer picker, model role editors, derived verifier and scheduled run editors.
+// The editable Agents view once loaded: layer picker, model role editors and derived verifier.
 const AgentsEditor = ({ client, setup }: { client: Api; setup: AgentSetup }): ReactNode => {
   const [scope, setScope] = useState<ConfigScope>('user');
   const reviewCount = setup.roles.filter(({ role }) => role === 'review').length;
@@ -443,7 +254,7 @@ const AgentsEditor = ({ client, setup }: { client: Api; setup: AgentSetup }): Re
     <Stack gap="lg">
       <Text>{text('ui.agents.intro')}</Text>
       <ScopePick repo={setup.repo} scope={scope} pick={setScope} label={text('ui.agents.scopes')} />
-      <Section title={text('ui.agents.section', { section: 'roles' })}>
+      <Section title={text('ui.agents.section')}>
         <Stack gap="sm">
           {setup.roles.map((group) => (
             <RoleEditor
@@ -458,14 +269,13 @@ const AgentsEditor = ({ client, setup }: { client: Api; setup: AgentSetup }): Re
           <VerifierCard verifier={setup.verifier} />
         </Stack>
       </Section>
-      <SchedulesSection client={client} setup={setup} scope={scope} />
     </Stack>
   );
 };
 
 /**
- * Editable Agents tab: picks a config layer (user, local or project), edits each model role's ordered candidates
- * (agent, model and effort) and each scheduled run's state, day and time through `cedarloom config set`.
+ * Editable Agents tab: picks a config layer (user, local or project) and edits each model role's ordered candidates
+ * (agent, model and effort) through `cedarloom config set`.
  */
 export const Agents = ({ client }: { client: Api }): ReactNode => {
   const { key, query } = useConfigClone('agents');

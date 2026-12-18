@@ -4,17 +4,11 @@
     "ui.agents.add-agent": ["Add agent"],
     "ui.agents.agent": ["Agent"],
     "ui.agents.command-reviewer": ["Command reviewer (read-only)"],
-    "ui.agents.day": ["Day"],
-    "ui.agents.day-group": [
-      ["group", "select", { "weekly": ["Weekly"], "biweekly": ["Every 2 weeks"], "other": ["Monthly"] }]
-    ],
     "ui.agents.effort": ["Effort"],
-    "ui.agents.enabled": ["Enabled"],
     "ui.agents.intro": [
-      "Edit each model role's agents, order, models and effort, and each scheduled run's state and schedule. Changes write through cedarloom config set to the config layer you pick."
+      "Edit each model role's agents, order, models and effort. Changes write through cedarloom config set to the config layer you pick."
     ],
     "ui.agents.layer": ["Set by ", ["layer"]],
-    "ui.agents.merges": ["Merge trigger: every ", ["count"], " merges"],
     "ui.agents.model": ["Model"],
     "ui.agents.move-down": ["Move down"],
     "ui.agents.move-up": ["Move up"],
@@ -22,12 +16,8 @@
     "ui.agents.remove-agent": ["Remove"],
     "ui.agents.reset": ["Reset"],
     "ui.agents.role-saved": ["Saved ", ["role"], " in the ", ["scope"], " config."],
-    "ui.agents.schedule-saved": ["Saved ", ["run"], " in the ", ["scope"], " config."],
-    "ui.agents.schedules-off": ["Scheduled runs are switched off globally (schedules.enabled is false)."],
     "ui.agents.scopes": ["Config layer to write"],
-    "ui.agents.section": [["section", "select", { "roles": ["Model roles"], "other": ["Scheduled runs"] }]],
-    "ui.agents.state": [["state", "select", { "on": ["On"], "other": ["Off"] }]],
-    "ui.agents.time": ["Time"],
+    "ui.agents.section": ["Model roles"],
     "ui.agents.verifier": ["Derived from the build role; edit build to change it."],
     "ui.artifacts.download": ["Download ", ["name"]],
     "ui.artifacts.open": ["Open"],
@@ -534,6 +524,7 @@
           "reviewer": ["Reviewer"],
           "verdict": ["Verdict"],
           "freshness": ["Freshness"],
+          "findings": ["Findings"],
           "size": ["Size"],
           "head": ["Head"],
           "bot": ["Review bot"],
@@ -812,6 +803,8 @@
       "? It runs the extension's code as you, with your files and network."
     ],
     "ui.extension.ask.row-label": ["Confirm the action ", ["action"], " for ", ["row"]],
+    "ui.extension.close": ["Close"],
+    "ui.extension.dialog": [["action"], " of the extension ", ["id"]],
     "ui.extension.empty": ["This view holds nothing yet."],
     "ui.extension.from": ["From the extension ", ["id"], ", drawn by the app from the data it printed."],
     "ui.extension.no-settings": ["No installed extension has settings."],
@@ -821,6 +814,8 @@
     "ui.extension.settings": [
       "Each installed extension's settings, checked against the schema the extension declares and saved with cedarloom ext set. Saving runs no extension code."
     ],
+    "ui.extension.stat-failed": [["view"], " not read"],
+    "ui.extension.toolbar": ["Extension controls"],
     "ui.extension.unapproved": ["Not approved"],
     "ui.extension.yes-no": [["value", "select", { "true": ["Yes"], "other": ["No"] }]],
     "ui.factory.filter": [
@@ -1674,12 +1669,32 @@
     "ui.proposals.act": [["act", "select", { "file": ["File as issue"], "other": ["Dismiss"] }]],
     "ui.proposals.close": ["Close"],
     "ui.proposals.close-dialog": ["Close this dialog"],
-    "ui.proposals.confirm": [["act", "select", { "file": ["File the issue"], "other": ["Dismiss for good"] }]],
+    "ui.proposals.confirm": [["act", "select", { "file": ["File the issue"], "other": ["Dismiss"] }]],
     "ui.proposals.confirm-title": [
       ["act", "select", { "file": ["File as issue: ", ["title"]], "other": ["Dismiss: ", ["title"]] }]
     ],
-    "ui.proposals.dismiss-ask": ["Dismissed proposals are not proposed again, and a dismissal cannot be undone."],
-    "ui.proposals.dismissed": ["Dismissed. It is not proposed again."],
+    "ui.proposals.dismiss-ask": ["Why dismiss it? A dismissal cannot be undone."],
+    "ui.proposals.dismiss-type": [
+      [
+        "type",
+        "select",
+        {
+          "wontfix": ["Not worth fixing: never propose it again"],
+          "fixed": ["Already fixed: propose it again if it comes back"],
+          "other": ["The analysis is wrong: propose it again if it comes back"]
+        }
+      ]
+    ],
+    "ui.proposals.dismissed": [
+      [
+        "type",
+        "select",
+        {
+          "wontfix": ["Dismissed. It is not proposed again."],
+          "other": ["Dismissed. It is proposed again if it comes back."]
+        }
+      ]
+    ],
     "ui.proposals.empty": ["No open proposals. The watcher's backlog, kaizen and maintain runs add them here."],
     "ui.proposals.field": [["field", "select", { "why": ["Why:"], "impact": ["Impact:"], "other": ["Evidence:"] }]],
     "ui.proposals.file-ask": [
@@ -1700,6 +1715,7 @@
         }
       ]
     ],
+    "ui.proposals.recurs": ["Back after ", ["id"], " was dismissed"],
     "ui.proposals.removal": ["Drops scope"],
     "ui.proposals.removal-note": [
       "It drops scope: each issue it closes, or whose Done when items it drops, needs the cl:removal-ok label first."
@@ -1833,6 +1849,9 @@
     "ui.resources.used": ["Used machine memory"],
     "ui.resources.vm": ["VM of ", ["amount"]],
     "ui.resources.watcher": ["supervisor ", ["supervisor"], ", run ", ["run"], ", its children ", ["children"]],
+    "ui.runs.findings": [
+      ["raised", "select", { "none": [["taken"], " taken"], "other": [["taken"], " of ", ["raised"], " taken"] }]
+    ],
     "ui.runs.freshness": [
       ["current", "select", { "true": ["Verified @ ", ["tree"]], "false": ["Stale"], "other": ["Head not read"] }]
     ],

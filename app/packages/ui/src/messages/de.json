@@ -4,17 +4,11 @@
     "ui.agents.add-agent": ["Agent hinzufügen"],
     "ui.agents.agent": ["Agent"],
     "ui.agents.command-reviewer": ["Befehls-Prüfer (schreibgeschützt)"],
-    "ui.agents.day": ["Tag"],
-    "ui.agents.day-group": [
-      ["group", "select", { "weekly": ["Wöchentlich"], "biweekly": ["Alle 2 Wochen"], "other": ["Monatlich"] }]
-    ],
     "ui.agents.effort": ["Aufwand"],
-    "ui.agents.enabled": ["Aktiviert"],
     "ui.agents.intro": [
-      "Bearbeiten Sie für jede Modellrolle die Agenten, Reihenfolge, Modelle und den Aufwand sowie für jeden geplanten Lauf Zustand und Zeitplan. Änderungen schreiben über cedarloom config set in die gewählte Konfigurationsebene."
+      "Bearbeiten Sie für jede Modellrolle die Agenten, Reihenfolge, Modelle und den Aufwand. Änderungen schreiben über cedarloom config set in die gewählte Konfigurationsebene."
     ],
     "ui.agents.layer": ["Gesetzt durch ", ["layer"]],
-    "ui.agents.merges": ["Merge-Auslöser: alle ", ["count"], " Merges"],
     "ui.agents.model": ["Modell"],
     "ui.agents.move-down": ["Nach unten"],
     "ui.agents.move-up": ["Nach oben"],
@@ -22,12 +16,8 @@
     "ui.agents.remove-agent": ["Entfernen"],
     "ui.agents.reset": ["Zurücksetzen"],
     "ui.agents.role-saved": [["role"], " in der ", ["scope"], "-Konfiguration gespeichert."],
-    "ui.agents.schedule-saved": [["run"], " in der ", ["scope"], "-Konfiguration gespeichert."],
-    "ui.agents.schedules-off": ["Geplante Läufe sind global ausgeschaltet (schedules.enabled ist false)."],
     "ui.agents.scopes": ["Konfigurationsebene für Änderungen"],
-    "ui.agents.section": [["section", "select", { "roles": ["Modellrollen"], "other": ["Geplante Läufe"] }]],
-    "ui.agents.state": [["state", "select", { "on": ["An"], "other": ["Aus"] }]],
-    "ui.agents.time": ["Uhrzeit"],
+    "ui.agents.section": ["Modellrollen"],
     "ui.agents.verifier": ["Aus der Build-Rolle abgeleitet; zum Ändern Build bearbeiten."],
     "ui.artifacts.download": [["name"], " herunterladen"],
     "ui.artifacts.open": ["Öffnen"],
@@ -548,6 +538,7 @@
           "reviewer": ["Prüfer"],
           "verdict": ["Urteil"],
           "freshness": ["Aktualität"],
+          "findings": ["Befunde"],
           "size": ["Größe"],
           "head": ["Head"],
           "bot": ["Review-Bot"],
@@ -835,6 +826,8 @@
       " ausführen? Sie führt den Code der Erweiterung als Sie aus, mit Ihren Dateien und Ihrem Netzwerk."
     ],
     "ui.extension.ask.row-label": ["Aktion ", ["action"], " für ", ["row"], " bestätigen"],
+    "ui.extension.close": ["Schließen"],
+    "ui.extension.dialog": [["action"], " der Erweiterung ", ["id"]],
     "ui.extension.empty": ["Diese Ansicht enthält noch nichts."],
     "ui.extension.from": ["Von der Erweiterung ", ["id"], ", von der App aus den ausgegebenen Daten gezeichnet."],
     "ui.extension.no-settings": ["Keine installierte Erweiterung hat Einstellungen."],
@@ -844,6 +837,8 @@
     "ui.extension.settings": [
       "Die Einstellungen jeder installierten Erweiterung, geprüft gegen das Schema, das die Erweiterung angibt, und gespeichert mit cedarloom ext set. Speichern führt keinen Code der Erweiterung aus."
     ],
+    "ui.extension.stat-failed": [["view"], " nicht gelesen"],
+    "ui.extension.toolbar": ["Erweiterungen"],
     "ui.extension.unapproved": ["Nicht freigegeben"],
     "ui.extension.yes-no": [["value", "select", { "true": ["Ja"], "other": ["Nein"] }]],
     "ui.factory.filter": [
@@ -1763,14 +1758,32 @@
     "ui.proposals.act": [["act", "select", { "file": ["Als Issue anlegen"], "other": ["Verwerfen"] }]],
     "ui.proposals.close": ["Schließen"],
     "ui.proposals.close-dialog": ["Diesen Dialog schließen"],
-    "ui.proposals.confirm": [["act", "select", { "file": ["Issue anlegen"], "other": ["Endgültig verwerfen"] }]],
+    "ui.proposals.confirm": [["act", "select", { "file": ["Issue anlegen"], "other": ["Verwerfen"] }]],
     "ui.proposals.confirm-title": [
       ["act", "select", { "file": ["Als Issue anlegen: ", ["title"]], "other": ["Verwerfen: ", ["title"]] }]
     ],
-    "ui.proposals.dismiss-ask": [
-      "Verworfene Vorschläge werden nicht erneut vorgeschlagen, und das Verwerfen lässt sich nicht rückgängig machen."
+    "ui.proposals.dismiss-ask": ["Warum verwerfen? Das Verwerfen lässt sich nicht rückgängig machen."],
+    "ui.proposals.dismiss-type": [
+      [
+        "type",
+        "select",
+        {
+          "wontfix": ["Nicht lohnend: nie wieder vorschlagen"],
+          "fixed": ["Bereits behoben: wieder vorschlagen, wenn er zurückkehrt"],
+          "other": ["Die Analyse ist falsch: wieder vorschlagen, wenn er zurückkehrt"]
+        }
+      ]
     ],
-    "ui.proposals.dismissed": ["Verworfen. Er wird nicht erneut vorgeschlagen."],
+    "ui.proposals.dismissed": [
+      [
+        "type",
+        "select",
+        {
+          "wontfix": ["Verworfen. Er wird nicht erneut vorgeschlagen."],
+          "other": ["Verworfen. Er wird erneut vorgeschlagen, wenn er zurückkehrt."]
+        }
+      ]
+    ],
     "ui.proposals.empty": [
       "Keine offenen Vorschläge. Die Backlog-, Kaizen- und Wartungsläufe des Watchers legen sie hier ab."
     ],
@@ -1793,6 +1806,7 @@
         }
       ]
     ],
+    "ui.proposals.recurs": ["Zurück, nachdem ", ["id"], " verworfen wurde"],
     "ui.proposals.removal": ["Streicht Umfang"],
     "ui.proposals.removal-note": [
       "Er streicht Umfang: Jedes Issue, das er schließt oder dessen Done-when-Punkte er streicht, braucht zuerst das Label cl:removal-ok."
@@ -1940,6 +1954,13 @@
     "ui.resources.used": ["Belegter Speicher des Rechners"],
     "ui.resources.vm": ["VM mit ", ["amount"]],
     "ui.resources.watcher": ["Supervisor ", ["supervisor"], ", Lauf ", ["run"], ", seine Kindprozesse ", ["children"]],
+    "ui.runs.findings": [
+      [
+        "raised",
+        "select",
+        { "none": [["taken"], " übernommen"], "other": [["taken"], " von ", ["raised"], " übernommen"] }
+      ]
+    ],
     "ui.runs.freshness": [
       [
         "current",

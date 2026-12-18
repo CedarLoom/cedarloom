@@ -1,5 +1,67 @@
 # Changelog
 
+## [0.49.0](https://github.com/CedarLoom/cedarloom/compare/v0.48.0...v0.49.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* **cli:** the app's readers generate the JSON contract's schemas, at contract 2.0 ([#2065](https://github.com/CedarLoom/cedarloom/issues/2065))
+* **watcher:** a take stops the worker and the poll actions it lands between ([#1880](https://github.com/CedarLoom/cedarloom/issues/1880))
+* **extensions:** an ext step's check reads its input from a private file, not from its arguments ([#2003](https://github.com/CedarLoom/cedarloom/issues/2003))
+* **cli:** one exit rule for --json reads that warn ([#1983](https://github.com/CedarLoom/cedarloom/issues/1983))
+
+### Features
+
+* **app:** the app reads cedarloom at its own version, and Update CedarLoom brings both to it ([#2056](https://github.com/CedarLoom/cedarloom/issues/2056)) ([782cc4a](https://github.com/CedarLoom/cedarloom/commit/782cc4a673dbf00cd11f5b98837d5e28c3173b26))
+* **app:** Update CedarLoom restarts the app at the new version, and the page reconnects with its session ([#2085](https://github.com/CedarLoom/cedarloom/issues/2085)) ([8a36393](https://github.com/CedarLoom/cedarloom/commit/8a363937cbf39e7a48bdbeeb3d8bdd9ee048faed))
+* **cli:** add cedarloom triggers list, enable, disable, run and test ([#2096](https://github.com/CedarLoom/cedarloom/issues/2096)) ([d2dbda3](https://github.com/CedarLoom/cedarloom/commit/d2dbda3fd1a05afe85746287a523c98c1c05d677))
+* **cli:** cedarloom accounts prints each agent's accounts as its accounts provider reads them now ([#2092](https://github.com/CedarLoom/cedarloom/issues/2092)) ([263cb85](https://github.com/CedarLoom/cedarloom/commit/263cb85283f2906ecdbca7978a81d6bea073f7d1))
+* **cli:** the app's readers generate the JSON contract's schemas, at contract 2.0 ([#2065](https://github.com/CedarLoom/cedarloom/issues/2065)) ([f257246](https://github.com/CedarLoom/cedarloom/commit/f2572463e47f69360061470208ed269271d6edf4))
+* **cli:** the JSON contract lists the flow command documents, and flow catalog lists what a step can name ([#2037](https://github.com/CedarLoom/cedarloom/issues/2037)) ([08176f1](https://github.com/CedarLoom/cedarloom/commit/08176f111bad4f28b6d2408b234a70a2cb61aaa3))
+* **config:** the app's Home thresholds are user settings with defaults ([#2057](https://github.com/CedarLoom/cedarloom/issues/2057)) ([ac959e0](https://github.com/CedarLoom/cedarloom/commit/ac959e08aeeeec484fdaa37c8ffd95c81f15370b))
+* **core:** a flow run resumes from its journal, replaying the steps it completed and running the rest ([#2083](https://github.com/CedarLoom/cedarloom/issues/2083)) ([91216af](https://github.com/CedarLoom/cedarloom/commit/91216af3a1a0d4b5912d03fbc59a2f94aafa1d04))
+* **core:** declarative flow triggers validate against the provider's events and merge layer by layer, the project config only narrowing ([#2072](https://github.com/CedarLoom/cedarloom/issues/2072)) ([edeb200](https://github.com/CedarLoom/cedarloom/commit/edeb200bc78234a858a72c189e1e11c5b1d7bfcf))
+* **core:** flow.select rules pick a run's flow template, a project rule only tightening the owner's pick ([#2079](https://github.com/CedarLoom/cedarloom/issues/2079)) ([7e28a01](https://github.com/CedarLoom/cedarloom/commit/7e28a019fbcd7f2a594ae94be70949164b6404c0))
+* **core:** run.started records its flow trigger, event key and chain depth, and an atomic store starts each trigger event once ([#2058](https://github.com/CedarLoom/cedarloom/issues/2058)) ([44922b6](https://github.com/CedarLoom/cedarloom/commit/44922b6e82e366fa7b313448a22f0400578e4a32))
+* **extensions:** scheduled refreshes of extension views ([#2004](https://github.com/CedarLoom/cedarloom/issues/2004)) ([4489c58](https://github.com/CedarLoom/cedarloom/commit/4489c585daee3161b660447a45136ca2ee829c2f))
+* **extensions:** the approved catalog pins ponytail v0.2.0 and cswap v0.1.0 ([#2064](https://github.com/CedarLoom/cedarloom/issues/2064)) ([c0fb9ce](https://github.com/CedarLoom/cedarloom/commit/c0fb9ceecdcff151d82d78d6fdb15a4d2b98b87a))
+* **proposals:** a dismissal names its type, and a proposal dismissed as fixed or wrong opens again on recurrence ([#2091](https://github.com/CedarLoom/cedarloom/issues/2091)) ([f0c065c](https://github.com/CedarLoom/cedarloom/commit/f0c065c4c4dd9a42b5305e1d58dcfcd8ae517924))
+* **providers:** providers declare the trigger events they report, and providers.issueMap maps tracker keys to repositories ([#2038](https://github.com/CedarLoom/cedarloom/issues/2038)) ([a141528](https://github.com/CedarLoom/cedarloom/commit/a141528409b69257f3c5e39c8ca6c0364e23909f))
+* **providers:** session providers start a worker in a worktree their caller made (start --worktree) ([#2110](https://github.com/CedarLoom/cedarloom/issues/2110)) ([5515de2](https://github.com/CedarLoom/cedarloom/commit/5515de2a79c3170fbb6797d6d55123168fca717b))
+* the app moves into app/ and releases at the plugin's version ([afc5106](https://github.com/CedarLoom/cedarloom/commit/afc5106df8aad3b7ed6ff0aa5bcebf64584481cc))
+* **ui:** answer an owner question from the Steps view ([#2066](https://github.com/CedarLoom/cedarloom/issues/2066)) ([6b6913c](https://github.com/CedarLoom/cedarloom/commit/6b6913cc27e4d1a3664102eb7776c60bd87063f2))
+* **ui:** approved extensions mount their slot views, actions and settings on Home, the Board toolbar, a task and Settings ([#2097](https://github.com/CedarLoom/cedarloom/issues/2097)) ([f382a40](https://github.com/CedarLoom/cedarloom/commit/f382a40156d7339ead100a72d80f11171be9b66e))
+* **ui:** list the Projects page's projects in the command palette ([#2082](https://github.com/CedarLoom/cedarloom/issues/2082)) ([131ef1c](https://github.com/CedarLoom/cedarloom/commit/131ef1c8b930e7810653352f81b1367fc4c50c16))
+* **ui:** Plugins lists the skills, hooks, rules and extensions CedarLoom adds to the agents ([#2081](https://github.com/CedarLoom/cedarloom/issues/2081)) ([46fba90](https://github.com/CedarLoom/cedarloom/commit/46fba900b88c3c635fec2664d6f77daf4e8f631d))
+* **watcher:** a flow runner runs a template's script, gate and terminal steps across polls in a worktree of its own ([#2099](https://github.com/CedarLoom/cedarloom/issues/2099)) ([3cbde94](https://github.com/CedarLoom/cedarloom/commit/3cbde9418551ddd4dbe980e84545f2385b026049))
+* **watcher:** a take stops the worker and the poll actions it lands between ([#1880](https://github.com/CedarLoom/cedarloom/issues/1880)) ([35d47cc](https://github.com/CedarLoom/cedarloom/commit/35d47cc6aebf174ccd32e96d5180aa085caaff86))
+* **watcher:** ended events name subagent token types and flag a model mismatch ([#2098](https://github.com/CedarLoom/cedarloom/issues/2098)) ([331094e](https://github.com/CedarLoom/cedarloom/commit/331094e2f0114421f401ef71b08bceabb7c31ee3))
+* **watcher:** snapshotWorktree and verifyWriteAccess detect a read-only flow step's worktree changes ([#2054](https://github.com/CedarLoom/cedarloom/issues/2054)) ([6cf21cf](https://github.com/CedarLoom/cedarloom/commit/6cf21cf9f1af6e2c6fed4f1191c17d8387621c86))
+* **workflow:** a git-bisect static script finds the first commit that fails the gate.before checks ([#2067](https://github.com/CedarLoom/cedarloom/issues/2067)) ([af8722d](https://github.com/CedarLoom/cedarloom/commit/af8722d0b13f74598c60d170776f56f2e1a0a2ab))
+* **workflow:** a verdict records the findings a reviewer raised beside those the session took ([#2094](https://github.com/CedarLoom/cedarloom/issues/2094)) ([2b82cb9](https://github.com/CedarLoom/cedarloom/commit/2b82cb9a18a81fa03a3b02e8a24b7970427b996e))
+
+
+### Bug fixes
+
+* **cli:** one exit rule for --json reads that warn ([#1983](https://github.com/CedarLoom/cedarloom/issues/1983)) ([54cd8ec](https://github.com/CedarLoom/cedarloom/commit/54cd8ec0bb48cad0e1dc165ebc83f581f3841ea1))
+* **cli:** raise JSON contract to 2.4 after [#2096](https://github.com/CedarLoom/cedarloom/issues/2096) bump collision ([#2109](https://github.com/CedarLoom/cedarloom/issues/2109)) ([a791a36](https://github.com/CedarLoom/cedarloom/commit/a791a36c72e2f14b41e046163a68ef00f136398e))
+* **cli:** update installs the app version that reads the installed command ([#1984](https://github.com/CedarLoom/cedarloom/issues/1984)) ([0fd1921](https://github.com/CedarLoom/cedarloom/commit/0fd19217ba5a7a96819408209c34f9f0308c127c))
+* **colab:** Colab sessions try the cheaper A100 before an H100 ([#2063](https://github.com/CedarLoom/cedarloom/issues/2063)) ([201e9f9](https://github.com/CedarLoom/cedarloom/commit/201e9f92927ae4c45bc287f2c934f538d4a83456))
+* **core:** agent text embeds no image from an outside host ([#2084](https://github.com/CedarLoom/cedarloom/issues/2084)) ([cc9adb3](https://github.com/CedarLoom/cedarloom/commit/cc9adb3de22e0031281cab34a393476f0c3d6263))
+* **core:** freshness leaves lockfile lines out of the recheck share ([#2076](https://github.com/CedarLoom/cedarloom/issues/2076)) ([aa83891](https://github.com/CedarLoom/cedarloom/commit/aa8389118e816de18872926271a3664ff72ac760))
+* **core:** no fence below a line that starts with &lt; counts as code in agent text, and a byte-order mark or U+2028 hides no image ([#2095](https://github.com/CedarLoom/cedarloom/issues/2095)) ([03b431a](https://github.com/CedarLoom/cedarloom/commit/03b431af33903ad5437418e395e1e866670de29f))
+* **extensions:** an ext step's check reads its input from a private file, not from its arguments ([#2003](https://github.com/CedarLoom/cedarloom/issues/2003)) ([12b5668](https://github.com/CedarLoom/cedarloom/commit/12b566812bb167b19e9b7123ca4e2f902111924c))
+* **extensions:** keep any view output a run accepts, and order refreshes by their last start ([#2006](https://github.com/CedarLoom/cedarloom/issues/2006)) ([2331782](https://github.com/CedarLoom/cedarloom/commit/2331782ec5880dd181a3c0e5ecc24f55b6e1bbc6))
+* **watcher:** a worker without a sandbox voids owner gate approvals after its job record is cleaned up ([#2002](https://github.com/CedarLoom/cedarloom/issues/2002)) ([e7063ae](https://github.com/CedarLoom/cedarloom/commit/e7063ae0f8138c9c7099fda211548c24bf5b5cb5))
+* **watcher:** an approved head held by review threads is decided again once they are resolved ([#2001](https://github.com/CedarLoom/cedarloom/issues/2001)) ([f4a441e](https://github.com/CedarLoom/cedarloom/commit/f4a441ed0530d4a2106c5cfe7bc32f1e274a458f))
+* **watcher:** the merge gate holds a change to package.json scripts or pnpm settings for the owner ([#2086](https://github.com/CedarLoom/cedarloom/issues/2086)) ([61c6b67](https://github.com/CedarLoom/cedarloom/commit/61c6b6734f0490bbc1885889e6af92b11b76b024))
+* **workflow:** a duplicate review finding keeps its highest severity ([#2068](https://github.com/CedarLoom/cedarloom/issues/2068)) ([a4966c3](https://github.com/CedarLoom/cedarloom/commit/a4966c3779ad732aaf6922bc602bbf52b30ccacf))
+
+
+### Documentation
+
+* the app came in as one commit ([#2036](https://github.com/CedarLoom/cedarloom/issues/2036)) ([52a9383](https://github.com/CedarLoom/cedarloom/commit/52a93830d6a4a6a57d476cd79cd83d4cf522690f))
+
 ## [0.48.0](https://github.com/CedarLoom/cedarloom/compare/v0.47.0...v0.48.0) (2026-12-17)
 
 

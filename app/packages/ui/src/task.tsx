@@ -4,8 +4,9 @@ import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { AddToBench } from './bench-add.tsx';
 import { chartColor } from './chart-color.ts';
+import { ExtensionSlotSection } from './extension-slot.tsx';
 import { Empty, Listing } from './listing.tsx';
-import { focused } from './load.tsx';
+import { dataOf, focused, useAnswer } from './load.tsx';
 import { language, text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { ScoreBreakdown } from './score-breakdown.tsx';
@@ -287,6 +288,23 @@ const Scores = ({
   );
 };
 
+// How often the Task detail page reads the open runs for the risk class its slot matches.
+const RUNS_MS = 60_000;
+
+// The `task.detail` slot, matched against the task's repository, status and, while a run of the watcher's journal is
+// open for its issue or pull request, that run's risk class.
+const TaskSlot = ({ task, client }: { task: Task; client: Api }): ReactNode => {
+  const runs = dataOf(useAnswer(['journal'], () => client.GET('/api/journal'), RUNS_MS).answered)?.runs ?? [];
+  const run = runs.find(
+    ({ repo, issue, pr }) =>
+      repo?.toLowerCase() === task.repo.toLowerCase() &&
+      ((issue !== null && issue === task.issue) || (pr !== null && pr === task.pr)),
+  );
+  const status = statusOf(task).replaceAll(' ', '-');
+  const context = run?.risk == null ? { repo: task.repo, status } : { repo: task.repo, status, risk: run.risk };
+  return <ExtensionSlotSection client={client} slot="task.detail" contexts={[context]} />;
+};
+
 /**
  * A task's outcome and, for a task of an issue or pull request, the actions to add it to a bench suite or score it,
  * then tabs of its timeline, runs, scores, artifacts and metadata; its phase times compare with those of `tasks`; `back`
@@ -328,6 +346,7 @@ export const TaskDetail = ({
           <Metadata task={task} />
         </Tabs.Panel>
       </Tabs>
+      <TaskSlot task={task} client={client} />
     </Stack>
   );
 };

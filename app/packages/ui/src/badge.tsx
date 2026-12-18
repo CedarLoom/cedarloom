@@ -100,7 +100,6 @@ const LOOKS = {
     'needs-owner': ['warn', Hand],
     held: ['warn', CirclePause],
   },
-  schedule: { on: ['ok', Check], off: ['neutral', Minus] },
   feature: {
     on: ['ok', Check],
     off: ['neutral', Minus],
