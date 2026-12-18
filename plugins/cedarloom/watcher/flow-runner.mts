@@ -34,6 +34,16 @@ const PLUGIN = fileURLToPath(new URL('..', import.meta.url));
 // The longest a script step runs.
 const SCRIPT_MS = 5 * 60_000;
 const ISSUE_BODY = 'issue-body';
+// The artifact of the sandbox a run started under, which made its worktree a repository of its own unless none.
+const SANDBOX = 'sandbox.json';
+// The sandbox a run started under (SANDBOX), or null where it cannot be read, which counts as a sandbox other than none.
+function runSandbox(state: RunState): string | null {
+  const art = state.artifacts.find((a) => a.name === SANDBOX);
+  try {
+    const { sandbox } = JSON.parse(readArtifact(state.runId, art?.id ?? '').toString('utf8')) as { sandbox?: unknown };
+    return typeof sandbox === 'string' ? sandbox : null;
+  } catch { return null; }
+}
 const run = promisify(execFile);
 
 export const isFlowRun = (runId: string) => runId.startsWith('flow-');
@@ -63,9 +73,14 @@ export type FlowStart = {
 };
 
 // Makes tree the run's worktree at the fetched base of clone: a linked worktree of clone, or under a sandbox a repository of its own with
-// the origin URL the plain provider gives a sandboxed job clone of clone, and the base's objects alone.
+// the origin URL the plain provider gives a sandboxed job clone of clone, which must be HTTPS (runScript), and the base's objects alone.
 function addWorktree(clone: string, base: string, tree: string, sandbox: string) {
   const git = hookFreeGit(clone);
+  let origin = '';
+  if (sandbox !== 'none') {
+    origin = sandboxOrigin(clone, git('config', '--get', 'remote.origin.url').trim(), resolveConfig({ project: clone, skipProject: true }).providers.repository);
+    if (!/^https:\/\//i.test(origin)) throw new FlowValidationError(`under a sandbox, a flow run needs an HTTPS origin, as its scripts fetch over HTTPS alone, and ${clone}'s origin is none (a GitHub SSH origin is one unless the clone's git config sets core.sshCommand)`);
+  }
   git('fetch', '--quiet', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`);
   if (sandbox === 'none') {
     git('worktree', 'add', '--detach', tree, `refs/remotes/origin/${base}`);
@@ -76,7 +91,7 @@ function addWorktree(clone: string, base: string, tree: string, sandbox: string)
   git('init', '--quiet', tree);
   try {
     const own = hookFreeGit(tree);
-    own('remote', 'add', 'origin', sandboxOrigin(clone, git('remote', 'get-url', 'origin').trim(), resolveConfig({ project: clone, skipProject: true }).providers.repository));
+    own('remote', 'add', 'origin', origin);
     own('fetch', '--quiet', '--no-tags', top, `+refs/remotes/origin/${base}:refs/remotes/origin/${base}`);
     own('checkout', '--quiet', '--detach', head);
   } catch (e) {
@@ -101,11 +116,12 @@ function unsupported(step: FlowStep): string | null {
   return null;
 }
 
-// The plan of template for a run of risk under project's config, refused where entry names no step of it, where the runner cannot run a
-// step of it, or where a script or agent step has no transition for an outcome its script or worker gives.
-function planOf(template: string, project: string, risk: Risk, entry: string | undefined): { plan: FlowPlan; planHash: string } {
-  const loaded = loadFlowById(template, { project, owner: true });
-  const plan = compileFlow(loaded.template, resolveConfig({ project }).flow, risk);
+// The plan of template, a builtin or user one, for a run of repo at risk under project's config, refused where entry names no step of
+// it, where the runner cannot run a step of it, or where a script or agent step has no transition for an outcome its script or worker
+// gives. Of the worktree it reads the project config alone: a worker of the run writes the rest, as its git folder.
+function planOf(template: string, project: string, repo: string, risk: Risk, entry: string | undefined): { plan: FlowPlan; planHash: string } {
+  const loaded = loadFlowById(template, { project: null, owner: true });
+  const plan = compileFlow(loaded.template, resolveConfig({ project, repo }).flow, risk);
   if (entry !== undefined && !plan.steps.some((s) => s.id === entry && s.kind !== 'terminal')) throw new FlowValidationError(`template ${template} has no step ${entry} to start at in a ${risk} run`);
   for (const step of plan.steps) {
     const why = unsupported(step);
@@ -126,7 +142,7 @@ export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
   addWorktree(start.clone, start.base, tree, start.sandbox);
   let planHash: string;
   try {
-    ({ planHash } = planOf(start.template, tree, start.risk, start.step));
+    ({ planHash } = planOf(start.template, tree, start.repo, start.risk, start.step));
   } catch (e) {
     removeWorktree(tree);
     throw e;
@@ -137,6 +153,8 @@ export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
     try {
       writeFileSync(join(tmp, 'issue.md'), start.body);
       recordArtifact(runId, { sourcePath: join(tmp, 'issue.md'), name: 'issue.md', kind: ISSUE_BODY });
+      writeFileSync(join(tmp, SANDBOX), JSON.stringify({ sandbox: start.sandbox }));
+      recordArtifact(runId, { sourcePath: join(tmp, SANDBOX), name: SANDBOX, kind: 'run-sandbox' });
     } finally { rmSync(tmp, { recursive: true, force: true }); }
   } catch (e) {
     endRun(runId, 'failed', `the issue body was not recorded: ${(e as Error).message.split('\n')[0] ?? ''}`, hooks);
@@ -177,9 +195,10 @@ async function runScript(runId: string, state: RunState, step: Extract<LeafFlowS
   let before: WorktreeSnapshot;
   try { before = snapshotWorktree(tree); } catch (e) { return { outcome: 'fail', output: `the worktree was not read, so the script did not run: ${message(e)}` }; }
   const { args, tmp } = contextArgs(runId, state, desc.context);
-  // In a repository of its own, whose git folder a sandboxed worker wrote, the script's git fetches over HTTPS alone (GIT_ALLOW_PROTOCOL
-  // wins over any config): an origin set to a path or another transport, also after the check of the git folder, reaches nothing.
-  const own = lstatSync(join(tree, '.git'), { throwIfNoEntry: false })?.isDirectory() ?? false;
+  // In a sandboxed run's repository of its own, whose git folder its workers wrote, the script's git fetches over HTTPS alone
+  // (GIT_ALLOW_PROTOCOL wins over any config): an origin set to a path or another transport, also after the check of the git folder,
+  // reaches nothing. The run's own record says which, as a worker could make .git a file.
+  const own = runSandbox(state) !== 'none';
   let status: number | null = 0, said = '';
   try {
     const child = run(process.execPath, [join(PLUGIN, desc.scriptPath), ...desc.fixedArgs, ...(step.args ?? []), ...args], { cwd: tree, env: { ...gitEnv(), ...(own ? { GIT_ALLOW_PROTOCOL: 'https' } : {}) }, encoding: 'utf8', timeout: SCRIPT_MS, killSignal: 'SIGKILL', maxBuffer: 1 << 20, windowsHide: true });
@@ -235,7 +254,7 @@ function endRun(runId: string, outcome: string, reason: string | undefined, hook
 // user config saved with a mistake or a slow git, throws, and the next poll tries again.
 function runPlan(state: RunState): FlowPlan {
   let planned: { plan: FlowPlan; planHash: string };
-  try { planned = planOf(state.template ?? '', flowWorktree(state.runId), state.risk ?? 'critical', state.entry ?? undefined); } catch (e) {
+  try { planned = planOf(state.template ?? '', flowWorktree(state.runId), state.repo ?? '', state.risk ?? 'critical', state.entry ?? undefined); } catch (e) {
     throw e instanceof Refused && e.file === 'project' ? new FlowValidationError(`the worktree's project config: ${e.message}`) : e;
   }
   if (planned.planHash !== state.planHash) throw new FlowValidationError(`template ${state.template} changed since the run started`);
@@ -371,7 +390,7 @@ function verdictBytes(tree: string): number {
 function recordStart({ state, step, occurrence }: AgentStep, tree: string) {
   const name = startName(step.id, occurrence);
   if (reduceRun(state.runId, readJournal(state.runId).events).artifacts.some((a) => a.name === name)) return;
-  const start: StartState = { worktree: step.writeAccess === 'read-only' ? snapshotWorktree(tree) : null, git: gitFolderState(tree), verdicts: REVIEWS.has(step.role ?? '') ? verdictBytes(tree) : 0 };
+  const start: StartState = { worktree: step.writeAccess === 'read-only' ? snapshotWorktree(tree) : null, git: gitFolderState(tree, runSandbox(state)), verdicts: REVIEWS.has(step.role ?? '') ? verdictBytes(tree) : 0 };
   const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-flow-'));
   try {
     writeFileSync(join(tmp, name), JSON.stringify(start));
@@ -380,6 +399,9 @@ function recordStart({ state, step, occurrence }: AgentStep, tree: string) {
 }
 
 // Ends an agent step that runs with the transition fail and why.
+// How long a step waits for an ended worker of its run to be cleaned up: the plain provider's cleanup refuses about 70 seconds after a
+// worker's result, while its processes end.
+const LINGER_MS = 10 * 60_000;
 const failStep = (runId: string, step: string, reason: string) => appendEvent(runId, { event: 'step.ended', step, outcome: 'failed', transition: 'fail', reason });
 
 // Each flow job whose end is recorded goes through its provider's cleanup, which keeps the run's worktree, and leaves jobs.json: a
@@ -421,8 +443,15 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
     const { state, step, occurrence } = p;
     const runId = state.runId, repo = state.repo ?? '';
     const at = `${repo} flow run ${runId}`;
-    // The provider would refuse the worktree while a job of the run names it, as one whose cleanup failed.
-    if (poll.jobs.some((j) => j.flow?.run === runId)) { note(poll, at, `step ${step.id} waits for its worker: another worker of the run is not cleaned up yet`); continue; }
+    // The provider would refuse the worktree while a job of the run names it, as one whose cleanup failed: the step waits, and fails
+    // once the run's last step ended LINGER_MS ago, so a job folder its worker made unremovable cannot hold the run.
+    const held = poll.jobs.find((j) => j.flow?.run === runId);
+    if (held) {
+      const last = Math.max(...state.steps.map((s) => Date.parse(s.endedAt ?? '') || 0));
+      if (Date.now() - last < LINGER_MS) { note(poll, at, `step ${step.id} waits for its worker: worker ${held.job} of the run is not cleaned up yet`); continue; }
+      failStep(runId, step.id, `its worker did not start: worker ${held.job} of the run was not cleaned up in ${LINGER_MS / 60_000} minutes`);
+      continue;
+    }
     const watched = repos.find(([r]) => r.toLowerCase() === repo.toLowerCase());
     let clone: string | undefined;
     try { clone = watched && cloneOf(watched[0], watched[1], false); } catch (e) { note(poll, at, `step ${step.id} waits for its worker: ${message(e)}`, 'warn'); continue; }
@@ -472,7 +501,7 @@ function transitionOf(state: RunState, { step, occurrence }: AgentStep, s: Pick<
     start = JSON.parse(readArtifact(state.runId, art.id).toString('utf8')) as StartState;
   } catch (e) { return { ...fail(`the worktree's state before its worker started was not read: ${message(e)}`), broken: true }; }
   let git: string | null;
-  try { git = gitFolderState(tree); } catch (e) { git = `unreadable: ${message(e)}`; }
+  try { git = gitFolderState(tree, runSandbox(state)); } catch (e) { git = `unreadable: ${message(e)}`; }
   if (git !== start.git) return { ...fail("its worker changed the git folder of the run's repository: its config, hooks or info files"), broken: true };
   if (start.worktree) {
     try { verifyWriteAccess(tree, 'read-only', start.worktree); } catch (e) {

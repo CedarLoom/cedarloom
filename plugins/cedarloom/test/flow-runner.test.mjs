@@ -232,14 +232,23 @@ test('flow runner agent read-only: a read-only agent step whose worker changed t
 
 test('flow runner agent git folder: in a sandboxed run\'s own repository, a line a session provider adds to info/exclude passes, and any other ends the run failed', async () => {
   const exclude = (runId) => join(flowWorktree(runId), '.git', 'info', 'exclude');
-  const kept = startFlowRun(start('agent-look', { sandbox: 'srt' }));
+  // An HTTPS origin, as a sandboxed run needs, that the user's git config sends to a local repository.
+  const https = () => {
+    const dir = clone(), url = `https://git.example.invalid/o/r-${n}.git`;
+    execFileSync(gitProgram(), ['-C', dir, 'remote', 'set-url', 'origin', url]);
+    mkdirSync(process.env.HOME, { recursive: true });
+    appendFileSync(join(process.env.HOME, '.gitconfig'), `[url "${join(root, `origin-${n}`)}"]\n\tinsteadOf = ${url}\n`);
+    return dir;
+  };
+  assert.throws(() => startFlowRun(start('agent-look', { sandbox: 'srt' })), /needs an HTTPS origin/);
+  const kept = startFlowRun(start('agent-look', { sandbox: 'srt', clone: https() }));
   await advanceFlowRun(kept);
   poll();
   appendFileSync(exclude(kept), '\n/.cedarloom/result.json\n/.mcp.json\n');
   status(jobs()[0].job, { status: 'done', result: { summary: 'looked', reason: null } });
   poll();
   assert.equal(stateOf(kept).steps.find((s) => s.step === 'look').transition, 'ok');
-  const hid = startFlowRun(start('agent-look', { sandbox: 'srt' }));
+  const hid = startFlowRun(start('agent-look', { sandbox: 'srt', clone: https() }));
   await advanceFlowRun(hid);
   poll();
   appendFileSync(exclude(hid), '/hidden\n');

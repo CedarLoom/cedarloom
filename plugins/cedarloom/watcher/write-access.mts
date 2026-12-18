@@ -115,21 +115,22 @@ export function snapshotWorktree(worktree: string): WorktreeSnapshot {
 // The git folder of a worktree that is a repository of its own (a sandboxed flow run's, which its workers write), as a worker could set
 // it to run a command or fetch elsewhere once the watcher's own scripts run git there, or hide a file it added from git: its own config
 // but branch.* (a push sets those), its hooks folder, its info folder, exclude by its lines but those a session provider's start adds
-// (excludeLines), and its alternates and commondir files. null where .git is no folder: a linked worktree's git folder is its clone's, which
+// under sandbox, the run's (excludeLines), and its alternates and commondir files. null where .git is no folder: a linked worktree's git folder is its clone's, which
 // only a worker without a sandbox reaches. A config hookFreeGit refuses throws.
-export function gitFolderState(worktree: string): string | null {
+export function gitFolderState(worktree: string, sandbox: string | null): string | null {
   const dir = resolve(worktree, '.git');
   if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) return null;
   const own = settings(hookFreeGit(worktree)('config', '--list', '--show-scope', '-z')).filter(([scope, key]) => OWN.includes(scope) && !/^branch\./i.test(key));
   const at = (name: string) => resolve(dir, 'info', name);
-  const info = lstatSync(resolve(dir, 'info'), { throwIfNoEntry: false })?.isDirectory() ? readdirSync(resolve(dir, 'info')).sort().map((n) => [n, n === 'exclude' ? excludeLines(at(n)) : pathState(at(n))]) : pathState(resolve(dir, 'info'));
+  const info = lstatSync(resolve(dir, 'info'), { throwIfNoEntry: false })?.isDirectory() ? readdirSync(resolve(dir, 'info')).sort().map((n) => [n, n === 'exclude' ? excludeLines(at(n), sandbox) : pathState(at(n))]) : pathState(resolve(dir, 'info'));
   return JSON.stringify({ config: own, hooks: pathState(resolve(dir, 'hooks')), info, alternates: pathState(resolve(dir, 'objects', 'info', 'alternates')), commondir: pathState(resolve(dir, 'commondir')) });
 }
 
-// The lines of an info/exclude file of at most 1 MiB but empty ones and those a session provider's start adds (the job's files and its
-// sandbox's), read without following a link or waiting for a writer; its pathState where it is no such file.
-function excludeLines(file: string): string[] | string {
-  const added = new Set([...EXCLUDED, ...SANDBOXES.flatMap((name) => sandbox(name).excluded ?? [])].map((path) => `/${path}`));
+// The lines of an info/exclude file of at most 1 MiB but empty ones and those a session provider's start adds under sandbox (the job's
+// files and the sandbox's, none for a sandbox null names), read without following a link or waiting for a writer; its pathState where
+// it is no such file.
+function excludeLines(file: string, box: string | null): string[] | string {
+  const added = new Set([...EXCLUDED, ...(box !== null && SANDBOXES.includes(box) ? sandbox(box).excluded ?? [] : [])].map((path) => `/${path}`));
   let fd: number;
   try { fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | (constants.O_NONBLOCK ?? 0)); } catch { return pathState(file); }
   try {
