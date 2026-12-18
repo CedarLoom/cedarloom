@@ -261,14 +261,19 @@ export const MESSAGE_IDS = [
   'ui.flows.canvas.lane-group',
   'ui.flows.canvas.minimap',
   'ui.flows.canvas.pick-outcome',
+  'ui.flows.canvas.redo',
   'ui.flows.canvas.reset-layout',
   'ui.flows.canvas.side-outcome',
+  'ui.flows.canvas.undo',
   'ui.flows.canvas.zoom-in',
   'ui.flows.canvas.zoom-out',
+  'ui.flows.check.checking',
+  'ui.flows.check.idle',
+  'ui.flows.check.invalid',
+  'ui.flows.check.valid',
   'ui.flows.checks-count',
   'ui.flows.checks-label',
   'ui.flows.diagram-label',
-  'ui.flows.edit.add-step',
   'ui.flows.edit.add-transition',
   'ui.flows.edit.added',
   'ui.flows.edit.agent',
@@ -304,23 +309,35 @@ export const MESSAGE_IDS = [
   'ui.flows.edit.script',
   'ui.flows.edit.skill',
   'ui.flows.edit.stale-notice',
-  'ui.flows.edit.step',
   'ui.flows.edit.step-id',
   'ui.flows.edit.target',
-  'ui.flows.edit.template',
   'ui.flows.edit.template-id',
   'ui.flows.edit.unchanged',
   'ui.flows.edit.write-access',
   'ui.flows.empty',
   'ui.flows.invalid',
+  'ui.flows.keys.delete',
+  'ui.flows.keys.escape',
+  'ui.flows.keys.move',
+  'ui.flows.keys.palette',
+  'ui.flows.keys.redo',
+  'ui.flows.keys.rename',
+  'ui.flows.keys.select',
+  'ui.flows.keys.tab',
+  'ui.flows.keys.title',
+  'ui.flows.keys.undo',
   'ui.flows.layer',
   'ui.flows.list-label',
   'ui.flows.local',
   'ui.flows.needs-you',
   'ui.flows.no-valid',
   'ui.flows.node-label',
+  'ui.flows.palette.add',
+  'ui.flows.palette.label',
+  'ui.flows.panel.duplicate',
+  'ui.flows.panel.go-to',
+  'ui.flows.panel.settings',
   'ui.flows.resolved-skill',
-  'ui.flows.select-prompt',
   'ui.flows.tab',
   'ui.flows.transitions',
   'ui.flows.triggers-link',
@@ -940,14 +957,19 @@ export interface MessagePlaceholders {
   'ui.flows.canvas.lane-group': 'id';
   'ui.flows.canvas.minimap': never;
   'ui.flows.canvas.pick-outcome': 'from' | 'to';
+  'ui.flows.canvas.redo': never;
   'ui.flows.canvas.reset-layout': never;
   'ui.flows.canvas.side-outcome': 'outcome' | 'target';
+  'ui.flows.canvas.undo': never;
   'ui.flows.canvas.zoom-in': never;
   'ui.flows.canvas.zoom-out': never;
+  'ui.flows.check.checking': never;
+  'ui.flows.check.idle': never;
+  'ui.flows.check.invalid': 'count';
+  'ui.flows.check.valid': never;
   'ui.flows.checks-count': 'count';
   'ui.flows.checks-label': never;
   'ui.flows.diagram-label': 'name';
-  'ui.flows.edit.add-step': never;
   'ui.flows.edit.add-transition': never;
   'ui.flows.edit.added': never;
   'ui.flows.edit.agent': never;
@@ -983,23 +1005,35 @@ export interface MessagePlaceholders {
   'ui.flows.edit.script': never;
   'ui.flows.edit.skill': never;
   'ui.flows.edit.stale-notice': never;
-  'ui.flows.edit.step': never;
   'ui.flows.edit.step-id': never;
   'ui.flows.edit.target': never;
-  'ui.flows.edit.template': never;
   'ui.flows.edit.template-id': never;
   'ui.flows.edit.unchanged': never;
   'ui.flows.edit.write-access': never;
   'ui.flows.empty': never;
   'ui.flows.invalid': never;
+  'ui.flows.keys.delete': never;
+  'ui.flows.keys.escape': never;
+  'ui.flows.keys.move': never;
+  'ui.flows.keys.palette': never;
+  'ui.flows.keys.redo': never;
+  'ui.flows.keys.rename': never;
+  'ui.flows.keys.select': never;
+  'ui.flows.keys.tab': never;
+  'ui.flows.keys.title': never;
+  'ui.flows.keys.undo': never;
   'ui.flows.layer': 'layer';
   'ui.flows.list-label': never;
   'ui.flows.local': never;
   'ui.flows.needs-you': never;
   'ui.flows.no-valid': never;
   'ui.flows.node-label': 'checks' | 'id' | 'kind' | 'runs';
+  'ui.flows.palette.add': 'kind';
+  'ui.flows.palette.label': never;
+  'ui.flows.panel.duplicate': never;
+  'ui.flows.panel.go-to': 'id';
+  'ui.flows.panel.settings': never;
   'ui.flows.resolved-skill': never;
-  'ui.flows.select-prompt': never;
   'ui.flows.tab': 'tab';
   'ui.flows.transitions': never;
   'ui.flows.triggers-link': never;

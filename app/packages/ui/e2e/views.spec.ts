@@ -305,6 +305,7 @@ const machine: Answers = {
   'GET /api/watcher/list': () => [200, { output: 'no workers\n' }],
   'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', paused: true }], findings: [] }],
   'GET /api/journal': () => [200, { runs: [], findings: [] }],
+  'POST /api/flows/validate': () => [200, { valid: true, id: 'quick', scope: 'user', planHash: HASH }],
 };
 
 const start = (number: number, title: string, source: string, held: string | null = null) => ({
@@ -5181,8 +5182,7 @@ test('flows canvas: a built-in flow opens fitted, groups its side outcomes and d
   expect(await outcomeHandles(ready)).toEqual(['ok', 'rejected', 'fail']);
   await expect(ready.locator('.flows-card-outcome[data-side="true"]')).toHaveCount(2);
   await expect(canvas.locator('.react-flow__handle[data-handleid="+"]')).toHaveCount(0);
-  // The entry is selected, so its side edges show; another step's show while it is hovered.
-  await expect(page.locator('.react-flow__edge[data-id="ready:fail:failed"]')).toHaveCount(1);
+  // A side edge shows while its step is hovered or selected.
   await expect(page.locator('.react-flow__edge[data-id="build:fail:failed"]')).toHaveCount(0);
   await flowCard(page, 'build').hover();
   await expect(page.locator('.react-flow__edge[data-id="build:fail:failed"]')).toHaveCount(1);
@@ -5235,5 +5235,84 @@ test('flows canvas: an editable flow connects a new outcome by drag, removes it 
   await expect.poll(placeOf).not.toBe(placed);
   await page.getByRole('button', { name: 'Reset layout' }).click();
   await expect.poll(placeOf).toBe(placed);
+  await accessible(page);
+});
+
+const flowPanel = (page: Page): Locator => page.getByRole('complementary', { name: 'Step and flow settings' });
+
+test('flows panel: a built-in shows the selected step to read, and Duplicate to edit opens a copy on the same step', async ({
+  page,
+}) => {
+  await page.setViewportSize(FLOW_VIEWPORT);
+  await changesWith(page, flowAnswers, '/flows?id=builtin/deliver&step=build');
+  const panel = flowPanel(page);
+  await expect(panel.locator('input, select, textarea')).toHaveCount(0);
+  await panel.getByRole('button', { name: 'gate', exact: true }).click();
+  await expect(page).toHaveURL(/step=gate/);
+  await expect(flowCard(page, 'gate').locator('.flows-card')).toHaveAttribute('data-selected', 'true');
+  await panel.getByRole('button', { name: 'Duplicate to edit' }).click();
+  await expect(page.locator('#flows-step-id')).toHaveValue('gate');
+  await flowCard(page, 'gate').focus();
+  await page.keyboard.press('Escape');
+  await expect(page).not.toHaveURL(/step=/);
+  await expect(panel.getByRole('textbox', { name: 'Name' })).toBeEditable();
+  await accessible(page);
+});
+
+test('flows edit: the palette adds a step, undo and redo step through it, Delete removes it, and the Definition tab follows', async ({
+  page,
+}) => {
+  await page.setViewportSize(FLOW_VIEWPORT);
+  await changesWith(page, flowAnswers, '/flows?id=quick');
+  await page.getByRole('button', { name: /^Add a gate step/ }).press('Enter');
+  const added = flowCard(page, 'gate-1');
+  await expect(added).toHaveCount(1);
+  await expect(page).toHaveURL(/step=gate-1/);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(added).toHaveCount(0);
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect(added).toHaveCount(1);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(added).toHaveCount(0);
+  await page.getByRole('button', { name: 'Redo' }).click();
+  await added.focus();
+  await page.keyboard.press('Delete');
+  await expect(added).toHaveCount(0);
+  await page.getByRole('button', { name: 'Keyboard shortcuts' }).click();
+  await expect(page.locator('.flows-keys')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('tab', { name: 'Definition' }).click();
+  const definition = page.getByRole('textbox', { name: 'Definition' });
+  await definition.fill('{');
+  await expect(page.getByRole('alert')).toBeVisible();
+  await definition.fill(JSON.stringify({ ...flowShown('quick', 'Quick', 'user').template, name: 'Renamed' }));
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Diagram' }).click();
+  await expect(page.getByRole('application', { name: 'Flow diagram for Renamed' })).toBeVisible();
+  await accessible(page);
+});
+
+test('flows validate: a changed draft is checked after a pause, and the error marks the step it names', async ({
+  page,
+}) => {
+  const invalid = {
+    ...flowAnswers,
+    'POST /api/flows/validate': (): Reply => [
+      409,
+      { code: 'flow.invalid', params: { reason: 'flow.step build: cannot reach any terminal step', step: 'build' } },
+    ],
+  };
+  await page.setViewportSize(FLOW_VIEWPORT);
+  await changesWith(page, invalid, '/flows?id=quick');
+  const status = page.locator('.flows-check');
+  await expect(status).toHaveAttribute('data-state', 'idle');
+  const width = (await status.boundingBox())?.width;
+  await page.getByRole('button', { name: /^Add a gate step/ }).press('Enter');
+  await expect(status).toHaveAttribute('data-state', 'invalid');
+  expect((await status.boundingBox())?.width).toBe(width);
+  await expect(flowCard(page, 'build').locator('.flows-card')).toHaveAttribute('data-invalid', 'true');
+  await status.click();
+  await expect(page).toHaveURL(/step=build/);
+  await expect(flowPanel(page).locator('.flows-panel-error')).toContainText('cannot reach any terminal step');
   await accessible(page);
 });
