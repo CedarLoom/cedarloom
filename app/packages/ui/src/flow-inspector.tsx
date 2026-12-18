@@ -48,7 +48,7 @@ const Select = ({
       size="xs"
       value={value}
       disabled={disabled}
-      data={list.map((v) => ({ value: v, label: v === '' ? '—' : v }))}
+      data={list.map((v) => ({ value: v, label: v === '' ? text('ui.settings.none') : v }))}
       onChange={(e) => onChange(e.currentTarget.value)}
     />
   );
