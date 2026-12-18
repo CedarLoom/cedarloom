@@ -504,12 +504,15 @@ test('flow runner parallel: each branch runs at once, a read-only one in a side 
 
 test('flow runner fanOut: each target runs on its own model in a worktree of its own, under the worker cap, and the target worktrees go when the run ends or stops', async () => {
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
+  // The workers of earlier tests' runs end first, so the cap below counts this run's alone.
+  for (const j of jobs()) status(j.job, { status: 'done', result: { summary: 'done', reason: null } });
+  poll();
   const runId = startFlowRun(start('fan'));
   const tree = flowWorktree(runId);
   let state = await advanceFlowRun(runId);
   assert.deepEqual(state.steps.map((s) => [s.step, s.target, s.status]), [['fan', 0, 'running'], ['fan', 1, 'running']]);
-  // At a cap of one worker more than run, one target starts and the other waits for its end.
-  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), maxWorkers: jobs().length + 1 }));
+  // At a cap of one worker, one target starts and the other waits for its end.
+  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), maxWorkers: 1 }));
   try {
     poll();
     assert.deepEqual(Object.keys(startedIn(runId)), ['fan.t0']);
