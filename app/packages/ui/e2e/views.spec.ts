@@ -4141,7 +4141,10 @@ test("accounts: each agent's accounts with their meters, state and model use, th
     'aria-valuenow',
     '88',
   );
-  await expect(main.getByText('gpt-6: 12% in 5 hours')).toBeVisible();
+  await expect(main.getByRole('meter', { name: 'codex account signed-in gpt-6: 5-hour use' })).toHaveAttribute(
+    'aria-valuenow',
+    '12',
+  );
   await expect(main.getByText('Not read: opencode not on PATH')).toBeVisible();
   // use matches cswap's rows, login the openai vendor's.
   await expect(main.getByRole('button', { name: /^use for / })).toHaveText(['use', 'use']);

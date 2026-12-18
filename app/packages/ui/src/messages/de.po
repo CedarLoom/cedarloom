@@ -728,10 +728,6 @@ msgid "ui.accounts.state"
 msgstr "{state, select, active {Aktiv} off {Aus} other {Bereit}}"
 
 #. js-lingui-explicit-id
-msgid "ui.accounts.model"
-msgstr "{model}: {five} in 5 Stunden, {seven} in 7 Tagen"
-
-#. js-lingui-explicit-id
 msgid "ui.extension.settings-of"
 msgstr "Einstellungen von {id}"
 

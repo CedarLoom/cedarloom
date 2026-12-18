@@ -17,6 +17,9 @@ type Slotted = SlottedOf<Listed>;
 type View = Slotted['views'][number];
 type SlotProps = { client: Api; slot: Slot; contexts: readonly SlotContext[] };
 
+/** What a slot action's answer refreshes: every read on screen, as it may change the page's own data as well as its views. */
+export const ON_SCREEN: readonly unknown[] = [];
+
 const viewRead = (client: Api, id: string, view: string) => () =>
   client.GET('/api/extensions/{id}/views/{view}', { params: { path: { id, view } } });
 
@@ -45,7 +48,7 @@ const SectionPart = ({ client, part: { id, views, actions, settings } }: { clien
     {views.map((view) => (
       <SectionView key={view.name} client={client} id={id} view={view} />
     ))}
-    <ExtensionActions client={client} id={id} refresh={['extensions', id]} actions={actions} />
+    <ExtensionActions client={client} id={id} refresh={ON_SCREEN} actions={actions} />
     {settings.map((setting) => (
       <ListedSetting key={setting.name} client={client} id={id} setting={setting} />
     ))}
@@ -142,13 +145,7 @@ export const ExtensionSlotToolbar = (props: SlotProps): ReactNode => {
         {parts.map(({ id, views, actions, settings }) => (
           <Fragment key={id}>
             {actions.map((action) => (
-              <ExtensionDialogAction
-                key={action.name}
-                client={client}
-                id={id}
-                refresh={['extensions', id]}
-                action={action}
-              />
+              <ExtensionDialogAction key={action.name} client={client} id={id} refresh={ON_SCREEN} action={action} />
             ))}
             {settings.length > 0 && <SettingsDialog client={client} id={id} settings={settings} />}
             {views.map((view) => (

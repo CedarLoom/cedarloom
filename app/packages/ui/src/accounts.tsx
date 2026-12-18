@@ -4,13 +4,12 @@ import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { ExtensionAction } from './extension-actions.tsx';
 import { contextOf, rowContexts, useAccounts } from './accounts-slot.tsx';
-import { ExtensionSlotSection } from './extension-slot.tsx';
+import { ExtensionSlotSection, ON_SCREEN } from './extension-slot.tsx';
 import { Listing } from './listing.tsx';
 import { dataOf, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
-import { percentText } from './task-format.ts';
 import { UsageWindow } from './usage-lines.tsx';
 import { useNow } from './when.tsx';
 
@@ -39,17 +38,21 @@ const State = (account: Account): ReactNode => (
   </Group>
 );
 
-// Each model's own 5-hour and 7-day use, one line each.
-const Models = ({ models }: Account): ReactNode =>
-  Object.entries(models).map(([model, { fiveHour, sevenDay }]) => (
-    <Text key={model} size="xs" c="dimmed">
-      {text('ui.accounts.model', {
-        model,
-        five: percentText(fiveHour === null ? null : fiveHour.pct / 100),
-        seven: percentText(sevenDay === null ? null : sevenDay.pct / 100),
-      })}
-    </Text>
-  ));
+// Each model's own 5-hour and 7-day meters against the account's lines, as Antigravity's model groups give them.
+const Models = ({ agent, account, near }: { agent: string; account: Account; near: number }): ReactNode =>
+  Object.entries(account.models).map(([model, { fiveHour, sevenDay }]) => {
+    const label = (window: 'fiveHour' | 'sevenDay') =>
+      text('ui.usage.meter', { agent, account: `${account.id} ${model}`, window });
+    return (
+      <Stack key={model} gap={2}>
+        <Text size="xs" c="dimmed">
+          {model}
+        </Text>
+        <WindowCell label={label('fiveHour')} window={fiveHour} line={account.lines.fiveHour} near={near} />
+        <WindowCell label={label('sevenDay')} window={sevenDay} line={account.lines.weekly} near={near} />
+      </Stack>
+    );
+  });
 
 // The `accounts.row` actions of approved extensions whose `when` matches the agent's rows, each keyed by the account's id.
 const RowActions = ({ client, listed, agent, id }: { client: Api; listed: Listed; agent: Agent; id: string }) =>
@@ -59,7 +62,7 @@ const RowActions = ({ client, listed, agent, id }: { client: Api; listed: Listed
         key={`${part.id}:${action.name}`}
         client={client}
         id={part.id}
-        refresh={['accounts']}
+        refresh={ON_SCREEN}
         action={action}
         row={id}
       />
@@ -108,7 +111,7 @@ const AgentAccounts = ({
               line={account.lines.weekly}
               near={near}
             />,
-            <Models {...account} />,
+            <Models agent={name} account={account} near={near} />,
             <RowActions client={client} listed={listed} agent={agent} id={account.id} />,
           ])}
         />

@@ -1,6 +1,5 @@
 {
   "messages": {
-    "ui.accounts.model": [["model"], ": ", ["five"], " in 5 hours, ", ["seven"], " in 7 days"],
     "ui.accounts.none": ["No accounts."],
     "ui.accounts.provider": ["Accounts provider: ", ["provider"]],
     "ui.accounts.state": [["state", "select", { "active": ["Active"], "off": ["Off"], "other": ["Ready"] }]],

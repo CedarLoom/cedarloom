@@ -130,7 +130,7 @@ const useRun = ({
   return { sent, run };
 };
 
-/** The views an action's answer refreshes: `['extensions', id, view]` for one view, `['extensions', id]` for all of its extension's. */
+/** The reads an action's answer refreshes: `['extensions', id, view]` for one view, `[]` for every read on screen. */
 type ActionProps = { client: Api; id: string; refresh: readonly unknown[]; action: Action; row?: Key };
 
 // An action's button, which asks first, and only the confirmation's Run sends the request; the views of `refresh` read their

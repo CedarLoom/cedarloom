@@ -5,7 +5,6 @@
  * @public a catalog lists every id, whether its package reads the list or not.
  */
 export const MESSAGE_IDS = [
-  'ui.accounts.model',
   'ui.accounts.none',
   'ui.accounts.provider',
   'ui.accounts.state',
@@ -564,7 +563,6 @@ export const MESSAGE_IDS = [
  * @public a catalog lists every id's arguments, whether its package reads the map or not.
  */
 export interface MessagePlaceholders {
-  'ui.accounts.model': 'five' | 'model' | 'seven';
   'ui.accounts.none': never;
   'ui.accounts.provider': 'provider';
   'ui.accounts.state': 'state';
