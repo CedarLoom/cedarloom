@@ -117,10 +117,11 @@ export function settle(job: Job, why?: string, detail: Question | string | null 
 }
 // An outside tracker's issue once its worker's pull request (url) merged: no closing reference of the repository reaches it, so the
 // watcher closes it as completed with the link, after it loses cl:session. A failed call throws, so the next poll tries again.
-export function closeOutside(job: Job & { tracker: string }, url: string) {
-  if (job.issue === undefined) return;
-  dropLabel(job.tracker, job.issue, labelsOf(job.tracker).session);
-  if (trackerOf(job.tracker).view(job.tracker, job.issue).state === 'OPEN') trackerOf(job.tracker).close(job.tracker, job.issue, { reason: 'completed', comment: agentPost(`Its CedarLoom worker's pull request merged: ${url}`) });
+export function closeOutside(job: Job, url: string) {
+  const { tracker, issue } = job;
+  if (tracker === undefined || issue === undefined) return;
+  dropLabel(tracker, issue, labelsOf(tracker).session);
+  if (trackerOf(tracker).view(tracker, issue).state === 'OPEN') trackerOf(tracker).close(tracker, issue, { reason: 'completed', comment: agentPost(`Its CedarLoom worker's pull request merged: ${url}`) });
 }
 // trusted plus the configured GitHub App's bot, when there is one.
 export const withBot = (trusted: string[], bot: string | null | undefined) => (bot ? [...trusted, bot] : trusted);

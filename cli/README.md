@@ -269,15 +269,15 @@ Prints what starts next from every source, in the watcher's [start order](https:
 
 - `--json` prints `{ "starts", "unreached" }`.
 
-### `cedarloom queue add <owner/repo#n> [<position>]`
+### `cedarloom queue add <entry> [<position>]`
 
-Adds an issue to the queue, at the position (1 is the top) or last, and wakes the watcher.
+Adds an issue to the queue, as `owner/repo#n` or as `<KEY>-<n>` of an outside tracker `providers.issueMap` maps ([Outside trackers](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#outside-trackers-experimental), Experimental), at the position (1 is the top) or last, and wakes the watcher.
 
-### `cedarloom queue move <owner/repo#n> <position>`
+### `cedarloom queue move <entry> <position>`
 
 Moves a queued issue to the position and wakes the watcher.
 
-### `cedarloom queue remove <owner/repo#n>`
+### `cedarloom queue remove <entry>`
 
 Takes an issue out of the queue and wakes the watcher.
 

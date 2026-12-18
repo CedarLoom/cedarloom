@@ -44,7 +44,7 @@ export function pollIssues(repo: string, clone: () => string, base: string, head
 // The ready issues of home, the repository itself or an outside tracker whose issues build in repo.
 function pollTracker(repo: string, home: string, clone: () => string, base: string, head: string | undefined, prs: Pr[], cfg: Config, writes: (login: string | undefined) => boolean, poll: Poll, queued: Queued[], labelled: boolean) {
   const { trustedAuthors, models: { build } } = cfg;
-  const own = home.toLowerCase() === repo.toLowerCase();
+  const inside = home.toLowerCase() === repo.toLowerCase();
   // An issue as its queue entry writes it.
   const refOf = (n: number) => (queued[0]?.key ? `${home}-${n}` : `${home}#${n}`);
   const names = labelsOf(repo);
@@ -67,7 +67,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
   // An issue a build worker of jobs.json or an open flow run holds is not read again, also one whose claim was not labelled.
   const taken = new Set([...poll.jobs.filter((j) => j.ready !== undefined && !j.handled && (j.tracker ?? j.repo).toLowerCase() === home.toLowerCase()).map((j) => j.issue), ...openFlowRuns().filter((r) => r.repo?.toLowerCase() === home.toLowerCase()).map((r) => r.issue)]);
   // An outside tracker's issue whose worker's pull request is open waits for it: no Closes line of the repository links the two.
-  const building = (n: number) => !own && prs.some((pr) => !pr.isCrossRepository && new RegExp(`^(?:feat|fix)/${branchStem(home, n)}-`).test(pr.headRefName));
+  const building = (n: number) => !inside && prs.some((pr) => !pr.isCrossRepository && new RegExp(`^(?:feat|fix)/${branchStem(home, n)}-`).test(pr.headRefName));
   for (const q of queued.filter((q) => building(q.number))) noteHeld(poll, `queue ${refOf(q.number)}`, `held: an open pull request of ${repo} builds it`);
   const issues: (Omit<Queued, 'queued'> & { queued?: number })[] = [...queued, ...listed.filter((i) => !queued.some((q) => q.number === i.number))].filter((i) => !taken.has(i.number) && !building(i.number));
   const free = (i: (typeof issues)[number]) => !i.labels.some((l) => [names.session, names.needsHuman].some((name) => sameLabel(l.name, name)));
@@ -186,8 +186,10 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
   }
   const { picked, skipped } = pick(candidates.filter((c) => !held.includes(c.number)), options);
   // The App bot posts in the repository's own tracker only.
-  const appBot = own && cfg.providers.issues === 'github';
-  const trusted = trusts({ trustedAuthors: withBot(trustedAuthors, appBot ? poll.appBot : null) }, writes);
+  const appBot = inside && cfg.providers.issues === 'github';
+  const byPolicy = trusts({ trustedAuthors: withBot(trustedAuthors, appBot ? poll.appBot : null) }, writes);
+  // An outside tracker's owner or admin is no owner of this repository: there only trustedAuthors count.
+  const trusted = inside ? byPolicy : (p: Post) => byPolicy({ ...p, association: 'NONE' });
   // A bot's body while the App bot login is unread may be the App's: it waits for the next poll, its labels kept.
   const appPending = (item: Post) => appBot && poll.appBot === undefined && authorLogin(item.author).endsWith('[bot]');
   readyComments(home, issues, skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), { labelled, trusted, appPending, ready }, poll);
@@ -262,10 +264,10 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       }
       const comments = trackerOf(home).comments(home, n, false);
       // A retry continues the branch its retried worker pushed, also after the issue's title or labels changed, while it is there.
-      const pushed = retriedBranch(comments, poll.self ?? '', branchStem(own ? null : home, n));
+      const pushed = retriedBranch(comments, poll.self ?? '', branchStem(inside ? null : home, n));
       const kept = pushed !== undefined && headOf({ repo, branch: pushed }) !== null ? pushed : undefined;
       // Verify trust/brief before provisioning any Colab GPU session so untrusted issues never start a VM.
-      const outside = own ? undefined : { tracker: home, ref: refOf(n) };
+      const outside = inside ? undefined : { tracker: home, ref: refOf(n) };
       const trustedBrief = workerBrief({ repo, number: n, ...(outside ? { outside } : {}), title: item.title, labels: item.labels.map((l) => l.name), base, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8'), kept, facts: '', reviewAfter });
       if (!trustedBrief) {
         if (appPending(item)) {
@@ -289,7 +291,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       }
       const { template } = picked;
       // shortcut: a flow run names its issue by repository and number; an outside tracker's issue starts on the default template only, until runs carry a tracker.
-      if (template !== 'builtin/default' && !own) return hold(`not started: flow.select picks ${template}, and a flow run takes issues of a watched repository only`);
+      if (template !== 'builtin/default' && !inside) return hold(`not started: flow.select picks ${template}, and a flow run takes issues of a watched repository only`);
       if (template !== 'builtin/default') {
         if (headOf({ repo, branch: trustedBrief.branch }) !== null) return hold(`not started: its branch ${trustedBrief.branch} is on origin, and a flow run pushes a branch of its own; delete it to start one`);
         const runId = startFlowRun({ repo, clone: clone(), base, branch: trustedBrief.branch, issue: n, body: item.body, risk: freshRisk, labels, taskKeys: [key(repo, n)], template, step: picked.step, sandbox: poll.cfg.sandbox }, { ended: flowEnded });
@@ -312,12 +314,12 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       if (!brief) return hold(`not started: ${bodyToOwner(home, n, item, ready, issue.queued !== undefined)}`, null);
       // Else the issue's branch, continued where an earlier worker pushed it; a new branch starts from the default branch.
       const fresh = kept === undefined && headOf({ repo, branch: brief.branch }) === null;
-      const job = startWorker(clone(), brief.text, { repo, branch: brief.branch, issue: n, ready, files: candidate.files, ...(issue.queued === undefined ? {} : { queued: true }), ...(own ? {} : { tracker: home, ...(issue.key ? { key: true as const } : {}) }) }, fresh ? base : undefined, resolvedNow, poll);
+      const job = startWorker(clone(), brief.text, { repo, branch: brief.branch, issue: n, ready, files: candidate.files, ...(issue.queued === undefined ? {} : { queued: true }), ...(inside ? {} : { tracker: home, ...(issue.key ? { key: true as const } : {}) }) }, fresh ? base : undefined, resolvedNow, poll);
       poll.running.add(live(job));
       // shortcut: task records key an outside tracker's issue by its repository and number, as tasks.jsonl reads only repositories; a tracker field once a reader needs it apart.
       record({ event: 'claimed', at: job.started, repo, issue: n, pr: null }, refOf(n));
       let claim = '';
-      try { addLabel(home, n, names.session); if (own) dropLabel(home, n, ready); } catch (e) { claim = `; claim not labelled, jobs.json holds it: ${message(e)}`; }
+      try { addLabel(home, n, names.session); if (inside) dropLabel(home, n, ready); } catch (e) { claim = `; claim not labelled, jobs.json holds it: ${message(e)}`; }
       started.push(n);
       board(blockersRead, started);
       note(poll, refOf(n), `build worker ${job.job} started on ${brief.branch}${claim}`);

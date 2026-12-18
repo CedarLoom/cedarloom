@@ -42,6 +42,8 @@ in=$(cat)
 case "$*" in
   "api user --jq .login") echo me ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}},"r1":{"defaultBranchRef":${head}}}}' ;;
+  *closedByPullRequestsReferences*name=tracker*) printf '%s\\n' '{"data":{"repository":{"issue":{"state":"OPEN","title":"Issue 5","createdAt":"2026-12-08T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)},"labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
+  *"repos/o/tracker/issues/"*"/labels"*) printf '%s\\n' "$*" >> '${join(root, 'tracker-labels')}' ;;
   *closedByPullRequestsReferences*n=3*) printf '%s\\n' '{"data":{"repository":{"issue":{"state":"OPEN","title":"Issue 3","createdAt":"2026-12-08T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)},"labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   *"files(first: 100)"*) echo '{"data":{"repository":{}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
@@ -102,6 +104,21 @@ test('watcher queue: a queued issue without the ready label in the low repositor
   const { lines, started } = run();
   assert.deepEqual(started, [['o/lo', 3]]);
   assert.ok(lines.includes('o/hi#2: not picked: it waits for room under the worker cap, behind o/lo#3'), lines.join('\n'));
+});
+
+test('watcher queue: an outside tracker\'s entry starts a build worker in the repository providers.issueMap maps it to, claims the tracker\'s issue, and trusts its text only by trustedAuthors', () => {
+  const config = (trustedAuthors) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, trustedAuthors, providers: { issueMap: { 'o/tracker': { issues: 'github', repo: 'o/lo' } } }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), priority: 'low' } } } }));
+  writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/tracker#5']));
+  // The issue's author, me, has write access to o/lo: an outside tracker's text counts only by trustedAuthors all the same.
+  config([]);
+  const untrusted = run();
+  assert.deepEqual(untrusted.started, []);
+  assert.ok(untrusted.lines.some((l) => l.startsWith('o/tracker#5: not started: its body is by me, whose text does not count')), untrusted.lines.join('\n'));
+  config(['me']);
+  rmSync(join(root, 'tracker-labels'), { force: true });
+  run();
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.ready).map((j) => [j.repo, j.tracker, j.issue, j.branch]), [['o/lo', 'o/tracker', 5, 'feat/o-tracker-5-issue-5']]);
+  assert.match(readFileSync(join(root, 'tracker-labels'), 'utf8'), /repos\/o\/tracker\/issues\/5\/labels -f labels\[\]=cl:session/);
 });
 
 test('watcher limits: a low repository starts one issue at a time, its default maxWorkers, and the log names that limit', () => {
