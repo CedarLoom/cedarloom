@@ -183,6 +183,46 @@ test('journal trigger fields: run.started records and reduces trigger, dedupKey,
   assert.equal(readJournal('refused', { env }).events.length, 0);
 });
 
+test('journal flow resume fields: step.ended records its transition, run.started its planHash, and run.escalated the template and planHash it goes on with', (t) => {
+  const { env } = makeEnv(t);
+  const hash = 'a'.repeat(64), next = 'b'.repeat(64);
+  const start = { event: 'run.started', repo: 'acme/app', template: 'builtin/default', risk: 'routine' };
+  appendEvent('resumed', { ...start, planHash: hash }, { env });
+  appendEvent('resumed', { event: 'step.started', step: 'review', kind: 'agent' }, { env });
+  appendEvent('resumed', { event: 'step.ended', step: 'review', outcome: 'ok', transition: 'findings' }, { env });
+  appendEvent('resumed', { event: 'step.started', step: 'fix', kind: 'agent' }, { env });
+  appendEvent('resumed', { event: 'step.ended', step: 'fix', outcome: 'stopped' }, { env });
+  let run = reduceRun('resumed', readJournal('resumed', { env }).events);
+  assert.deepEqual([run.planHash, run.steps.map((s) => s.transition)], [hash, ['findings', undefined]]);
+  // An escalation that keeps the template keeps its hash; one that plans anew names both.
+  appendEvent('resumed', { event: 'run.escalated', fromRisk: 'routine', toRisk: 'elevated', reason: 'paths' }, { env });
+  appendEvent('resumed', { event: 'run.escalated', fromRisk: 'elevated', toRisk: 'critical', reason: 'auth', template: 'builtin/deliver', planHash: next }, { env });
+  run = reduceRun('resumed', readJournal('resumed', { env }).events);
+  assert.deepEqual([run.template, run.planHash, run.risk, run.escalations.map((e) => e.template ?? null)], ['builtin/deliver', next, 'critical', [null, 'builtin/deliver']]);
+  appendEvent('plain', start, { env });
+  assert.equal(reduceRun('plain', readJournal('plain', { env }).events).planHash, null);
+
+  for (const [extra, why] of [[{ planHash: 'A'.repeat(64) }, /planHash must be 64/], [{ planHash: 'a'.repeat(63) }, /planHash must be 64/], [{ planHash: 7 }, /planHash must be 64/]]) {
+    assert.throws(() => appendEvent('refused', { ...start, ...extra }, { env }), why, JSON.stringify(extra));
+  }
+  appendEvent('steps', start, { env });
+  for (const [ended, why] of [
+    [{ outcome: 'ok', transition: 'done' }, /transition is invalid/],
+    [{ outcome: 'ok', transition: 1 }, /transition is invalid/],
+    [{ outcome: 'stopped', transition: 'ok' }, /goes only with the outcome ok or failed/],
+    [{ outcome: 'skipped', transition: 'ok' }, /goes only with the outcome ok or failed/],
+  ]) {
+    appendEvent('steps', { event: 'step.started', step: 'build', kind: 'agent' }, { env });
+    assert.throws(() => appendEvent('steps', { event: 'step.ended', step: 'build', ...ended }, { env }), why, JSON.stringify(ended));
+    appendEvent('steps', { event: 'step.ended', step: 'build', outcome: 'stopped' }, { env });
+  }
+  const escalated = { event: 'run.escalated', fromRisk: 'routine', toRisk: 'critical', reason: 'auth' };
+  for (const [extra, why] of [[{ template: 'builtin/deliver' }, /template goes with its planHash/], [{ template: '', planHash: next }, /template must be non-empty/], [{ planHash: 'x' }, /planHash must be 64/]]) {
+    assert.throws(() => appendEvent('plain', { ...escalated, ...extra }, { env }), why, JSON.stringify(extra));
+  }
+  assert.equal(readJournal('refused', { env }).events.length, 0);
+});
+
 test('journal: recovers UTF-8 truncated tails, heals missing newline on valid tail, and fails closed on corrupt interior or tampered tails', (t) => {
   const { env } = makeEnv(t);
   const runId = 'run-tail-1';
