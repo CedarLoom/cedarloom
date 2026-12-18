@@ -45,6 +45,11 @@ done
 node -e "const fs = require('node:fs'); const p = JSON.parse(fs.readFileSync('package.json', 'utf8')); delete p.devDependencies; fs.writeFileSync('package.json', JSON.stringify(p))"
 pnpm install --frozen-lockfile --prod --ignore-scripts
 bin=$(node -p "require('./package.json').bin['cedarloom-app']")
+# The link an install makes, npm's on Windows too, starts the bin through this line.
+if [ "$(head -n 1 "$bin")" != '#!/usr/bin/env node' ]; then
+  echo "packed: $bin does not start with #!/usr/bin/env node" >&2
+  exit 1
+fi
 found=$(node "$bin" --version 2>stderr.txt) || {
   cat stderr.txt >&2
   exit 1
