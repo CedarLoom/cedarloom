@@ -54,6 +54,13 @@ export type PullRequestRules = { approvals: number; threadResolution: boolean; c
 // A team a branch's pull request rule requires as reviewer, by its id, for the files that match one of patterns.
 export type RequiredReviewer = { patterns: string[]; team: number };
 
+// Whether treeBlobs lists path for name: its last segment is name in any case, or holds a character outside ASCII, which a checkout that
+// folds names may open as name.
+export const mayBeNamed = (path: string, name: string): boolean => {
+  const segment = path.split('/').at(-1) ?? '';
+  return segment.toLowerCase() === name.toLowerCase() || /[^\x00-\x7f]/.test(segment);
+};
+
 // A file of a comparison: its path, and the path it was renamed or copied from (else null); its status (added, removed, modified,
 // renamed, copied, changed); its added lines; its diff, null where the provider shows none (a binary file, say).
 export type ComparedFile = { path: string; previousPath: string | null; status: string; additions: number; patch: string | null };
@@ -176,6 +183,8 @@ export type RepositoryProvider = RepositoryLinks & {
   // The paths of the files of ref's tree, and the symbolic links of a commit's tree with whether GitHub truncated it.
   treeFiles(repo: string, ref: string): string[];
   treeLinks(repo: string, sha: string): { truncated: boolean; links: [path: string, sha: string][] };
+  // The regular files of a commit's tree that mayBeNamed name, with whether GitHub truncated it.
+  treeBlobs(repo: string, sha: string, name: string): { truncated: boolean; blobs: [path: string, sha: string][] };
   // A blob's text.
   blobText(repo: string, sha: string): string;
   // The names of a folder's files, and a file's raw text, by path in repo.
