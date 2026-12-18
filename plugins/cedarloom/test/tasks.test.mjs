@@ -331,6 +331,18 @@ test('tasks: a revert is a commit after the merge that names the merge commit, o
   assert.deepEqual(found.map((e) => [e.pr, e.merge, e.commit, e.at]), [[11, 'aaa', 'r1a', '2026-11-02T00:00:00.000Z'], [12, 'bbb', 'r2', '2026-11-03T00:00:00.000Z'], [15, 'eee', 'r5', '2026-11-05T00:00:00.000Z']]);
 });
 
+test('tasks: bot threads of a task: those of each merged pull request of a reopened issue, the last closed event of each', () => {
+  const merged = (pr, at, bots) => ({ event: 'closed', at, repo: 'o/r', issue: 7, pr, state: 'merged', pushed: at, opened: at, ci: [], reviews: [], questions: 0, owner: [], mergeCommit: `m${pr}`, bots });
+  const [task] = fold([
+    { event: 'claimed', at: t('09:00'), repo: 'o/r', issue: 7, pr: null },
+    merged(21, t('10:00'), [{ bot: 'a[bot]', addressed: true }]),
+    // The same pull request's closed event again, as a retried read writes it: its last one counts.
+    merged(21, t('10:30'), [{ bot: 'a[bot]', addressed: false }]),
+    merged(22, t('12:00'), [{ bot: 'b[bot]', addressed: true }]),
+  ]);
+  assert.deepEqual(task.bots, [{ bot: 'a[bot]', addressed: false }, { bot: 'b[bot]', addressed: true }]);
+});
+
 test('tasks: fixed after merge: the first commit the log lists after the merge within 14 days that changes a file of the merge, a lockfile aside, fixes it; the fold reads it', () => {
   const closed = (pr, mergeCommit) => ({ event: 'closed', at: '2026-11-01T12:00:00.000Z', repo: 'acme/widget', issue: pr - 10, pr, state: 'merged', mergeCommit });
   const commit = (oid, at, files) => ({ oid, at, files });

@@ -1178,6 +1178,8 @@ function pollAfterMerge(repo: string, clone: () => string, base: string) {
     log(`${repo}#${e.pr}: changed again within ${FIX_DAYS} days of its merge by ${e.commit.slice(0, 7)}`);
   }
 }
+// The most files GitHub lists for a comparison; a list that long may be cut.
+const COMPARE_CAP = 300;
 // The closed event of pull request n of repo (tasks.mts closing): its times, the Actions runs of its commits on its branch, its texts and
 // its label events.
 function closeTask(repo: string, n: number, issue: number | null): Event {
@@ -1191,12 +1193,17 @@ function closeTask(repo: string, n: number, issue: number | null): Event {
     }
   }
   // A merged one's review bot threads, each commit compared once: only one head grew from, since a rebase leaves the comparison running
-  // from the fork point, with the base's line numbers. Unread (logged), the event has none.
+  // from the fork point, with the base's line numbers. A comparison of COMPARE_CAP files or more may lack the thread's file: unread too.
+  // Unread (logged), the event has none.
   let bots: BotThread[] | undefined;
   if (pr.mergedAt) {
     try {
       const compared = new Map<string, ComparedFile[] | null>();
-      const compare = (commit: string) => (repositoryOf(repo).compareStatus(repo, commit, pr.headRefOid, true) === 'ahead' ? repositoryOf(repo).comparedFiles(repo, commit, pr.headRefOid) : null);
+      const compare = (commit: string) => {
+        if (repositoryOf(repo).compareStatus(repo, commit, pr.headRefOid, true) !== 'ahead') return null;
+        const files = repositoryOf(repo).comparedFiles(repo, commit, pr.headRefOid);
+        return files && files.length < COMPARE_CAP ? files : null;
+      };
       const files = (commit: string) => (compared.has(commit) ? compared.get(commit)! : compared.set(commit, compare(commit)).get(commit)!);
       bots = botThreads(repositoryOf(repo).reviewComments(repo, n, true), pr.headRefOid, files);
     } catch (e) { log(`${repo}#${n}: review bot threads not read: ${message(e)}`, 'warn'); }

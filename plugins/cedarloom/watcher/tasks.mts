@@ -247,7 +247,8 @@ export function fold(events: Event[]): Task[] {
       end: outcome === null ? null : closed && !retried ? closed.at : after.map((j) => j.end).sort().at(-1) ?? null,
       reverted,
       fixedAfter: within('fixed-after', FIX_DAYS),
-      bots: closed?.state === 'merged' ? closed.bots ?? [] : [],
+      // Each merged pull request's, the last closed event of each: a reopened issue's task can hold several.
+      bots: [...new Map(es.flatMap((e) => (e.event === 'closed' && e.state === 'merged' ? [[e.pr, e.bots ?? []] as const] : []))).values()].flat(),
       phases: {
         queued: queuedAt ? { start: queuedAt, end: first([claimedAt, build?.start]) } : null,
         claimed: claimedAt ? { start: claimedAt, end: closed?.pushed ?? build?.end ?? null } : null,
