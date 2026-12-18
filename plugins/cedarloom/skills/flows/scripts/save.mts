@@ -34,7 +34,8 @@ function select(rules: unknown, scope: string): number {
   const set = cedarloom(['config', 'set', '--scope', scope, 'flow.select', JSON.stringify(rules)]);
   if (set.status !== 0) return failed(set);
   const show = cedarloom(['config', 'show', '--json']);
-  if (show.status !== 0) return failed(show);
+  // The write stands: say so, as a refusal writes nothing and this was none.
+  if (show.status !== 0) { process.stderr.write(`flow.select: written to the ${scope} config, but config show failed:\n${show.stderr}`); return 1; }
   console.log(JSON.stringify((JSON.parse(show.stdout) as { flow: { select: unknown } }).flow.select, null, 2));
   return 0;
 }

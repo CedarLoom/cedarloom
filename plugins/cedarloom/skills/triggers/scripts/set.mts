@@ -35,7 +35,8 @@ function main(): number {
   const set = cedarloom(['config', 'set', '--scope', parsed.values.scope, `flow.triggers.${name}`, JSON.stringify(draft)]);
   if (set.status !== 0) { process.stderr.write(set.stderr || set.stdout); return set.status; }
   const list = cedarloom(['triggers', 'list', '--json']);
-  if (list.status !== 0) { process.stderr.write(list.stderr); return list.status; }
+  // The write stands: say so, as a refusal writes nothing and this was none.
+  if (list.status !== 0) { process.stderr.write(`trigger ${name}: written to the ${parsed.values.scope} config, but triggers list failed:\n${list.stderr}`); return 1; }
   const row = (JSON.parse(list.stdout) as { triggers: { name: string }[] }).triggers.find((t) => t.name === name);
   // A trigger the write named but the merge drops, such as one an earlier layer keeps, is no saved result.
   if (row === undefined) { console.error(`trigger ${name}: written, but triggers list does not hold it`); return 1; }
