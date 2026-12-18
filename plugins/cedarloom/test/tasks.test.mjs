@@ -336,11 +336,17 @@ test('tasks: bot threads of a task: those of each merged pull request of a reope
   const [task] = fold([
     { event: 'claimed', at: t('09:00'), repo: 'o/r', issue: 7, pr: null },
     merged(21, t('10:00'), [{ bot: 'a[bot]', addressed: true }]),
-    // The same pull request's closed event again, as a retried read writes it: its last one counts.
+    // The same pull request's closed event again, as a retried read writes it: its last recorded one counts, and an unread one keeps it.
     merged(21, t('10:30'), [{ bot: 'a[bot]', addressed: false }]),
+    merged(21, t('10:45'), undefined),
     merged(22, t('12:00'), [{ bot: 'b[bot]', addressed: true }]),
+    // A later closed event with an explicit empty list replaces the earlier sample.
+    merged(22, t('12:15'), []),
+    merged(23, t('13:00'), [{ bot: 'c[bot]', addressed: true }]),
+    // A historical or unread closed event without bots contributes none.
+    merged(24, t('14:00'), undefined),
   ]);
-  assert.deepEqual(task.bots, [{ bot: 'a[bot]', addressed: false }, { bot: 'b[bot]', addressed: true }]);
+  assert.deepEqual(task.bots, [{ bot: 'a[bot]', addressed: false }, { bot: 'c[bot]', addressed: true }]);
 });
 
 test('tasks: fixed after merge: the first commit the log lists after the merge within 14 days that changes a file of the merge, a lockfile aside, fixes it; the fold reads it', () => {
