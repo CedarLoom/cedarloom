@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { resolveConfig } from '../core/config.mts';
 import { help } from '../core/help.mts';
+import { ownImages } from '../core/images.mts';
 import { withLock } from '../core/lock.mts';
 import { hosted, REPO_NAME, standalone, type Hosted } from '../core/registry.mts';
 import { stateFolder } from '../core/state.mts';
@@ -508,7 +509,7 @@ export function fileProposal({
       : p.body;
     const providers = resolveConfig({ project: null, repo: p.repo }).providers;
     const { repository, issues } = hosted(providers, gh);
-    const url = issues.create(p.repo, p.title, [], body).trim();
+    const url = issues.create(p.repo, p.title, [], ownImages(body).text).trim();
     if (!url) throw new Error('issue provider returned no issue URL');
     const parsed = repository.parseWebUrl(url);
     const issue = parsed?.kind === 'issue' ? parsed.number : parseIssueNumber(providers.issues, url);
