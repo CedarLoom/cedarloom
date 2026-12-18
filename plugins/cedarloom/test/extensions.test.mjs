@@ -2232,4 +2232,6 @@ test('a secret mark (writeOnly) is allowed only in a long-running action\'s repl
   assert.deepEqual(action({ timeout: 60, reply: { type: 'object', properties: { key: { type: 'string', writeOnly: true } } } }), ['actions[0].reply']);
   assert.deepEqual(action({ timeout: 60, reply: { type: 'string', enum: ['a', 'b'], writeOnly: true } }), ['actions[0].reply']);
   assert.deepEqual(action({ timeout: 60, reply: { anyOf: [{ type: 'string', writeOnly: true }] } }), ['actions[0].reply']);
+  assert.deepEqual(action({ timeout: 60, reply: { type: 'string', writeOnly: true, description: 5 } }), ['actions[0].reply']);
+  assert.deepEqual(action({ timeout: 60, reply: { type: 'string', writeOnly: true, '// note': 'the key', description: 'The key.' } }), []);
 });

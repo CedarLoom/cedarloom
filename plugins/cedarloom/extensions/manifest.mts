@@ -255,7 +255,10 @@ const SECRET_REPLY = 'a secret reply must be a string marked "writeOnly": true o
 
 function secretReplyError(reply: Record<string, unknown>): string | null {
   if (!hasSecretSchema(reply)) return null;
-  const plain = reply['writeOnly'] === true && reply['type'] === 'string' && Object.keys(reply).every((key) => SECRET_REPLY_KEYS.has(key));
+  // A title or description of another type fails the app's reading of the schema, which then shows a plain field.
+  const texts = ['title', 'description'].every((key) => reply[key] === undefined || typeof reply[key] === 'string');
+  const keys = Object.keys(reply).every((key) => SECRET_REPLY_KEYS.has(key) || key.startsWith('//'));
+  const plain = reply['writeOnly'] === true && reply['type'] === 'string' && texts && keys;
   return plain ? null : SECRET_REPLY;
 }
 
