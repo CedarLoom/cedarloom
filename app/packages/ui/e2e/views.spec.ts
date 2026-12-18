@@ -5393,6 +5393,16 @@ const dragBetween = async (page: Page, from: Locator, to: Locator): Promise<void
   await page.mouse.up();
 };
 
+// Drags step gate away from where the layout placed it; returns that place and how to read the step's place.
+const moveGate = async (page: Page): Promise<{ placeOf: () => Promise<string>; placed: string }> => {
+  const gate = flowCard(page, 'gate');
+  const placeOf = (): Promise<string> => gate.evaluate((node: HTMLElement) => node.style.transform);
+  const placed = await placeOf();
+  await dragBetween(page, gate.locator('.flows-card-title'), page.getByRole('button', { name: 'Reset layout' }));
+  await expect.poll(placeOf).not.toBe(placed);
+  return { placeOf, placed };
+};
+
 test('flows canvas: an editable flow connects a new outcome by drag, removes it with Delete and moves steps', async ({
   page,
 }) => {
@@ -5411,17 +5421,43 @@ test('flows canvas: an editable flow connects a new outcome by drag, removes it 
   await page.keyboard.press('Enter');
   await page.keyboard.press('Delete');
   await expect.poll(() => outcomeHandles(build)).toEqual(['ok', 'fail', '+']);
-  const gate = flowCard(page, 'gate');
-  const placeOf = (): Promise<string> => gate.evaluate((node: HTMLElement) => node.style.transform);
-  const placed = await placeOf();
-  await dragBetween(page, gate.locator('.flows-card-title'), page.getByRole('button', { name: 'Reset layout' }));
-  await expect.poll(placeOf).not.toBe(placed);
+  const { placeOf, placed } = await moveGate(page);
   await page.getByRole('button', { name: 'Reset layout' }).click();
   await expect.poll(placeOf).toBe(placed);
   await accessible(page);
 });
 
 const flowPanel = (page: Page): Locator => page.getByRole('complementary', { name: 'Step and flow settings' });
+
+test('flows canvas: each new draft opens at its own layout, whatever was moved in the draft before it', async ({
+  page,
+}) => {
+  await page.setViewportSize(FLOW_VIEWPORT);
+  await changesWith(page, flowAnswers, '/flows?id=quick');
+  const duplicate = page.getByRole('button', { name: 'Duplicate', exact: true });
+  await duplicate.click();
+  const { placeOf, placed } = await moveGate(page);
+  await duplicate.click();
+  await expect.poll(placeOf).toBe(placed);
+});
+
+test('flows canvas: at 1280px the templates sit in a row above the flow and the canvas keeps the width', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await changesWith(page, flowAnswers, '/flows?id=builtin/deliver');
+  const canvas = page.locator('.flows-canvas');
+  await expect(canvas).toBeVisible();
+  expect((await canvas.boundingBox())?.width).toBeGreaterThanOrEqual(600);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const box = await canvas.boundingBox();
+  await page.getByRole('button', { name: /^Quick/ }).hover();
+  await flowCard(page, 'build').click();
+  expect(await canvas.boundingBox()).toEqual(box);
+  await page.getByRole('button', { name: /^Quick/ }).click();
+  await expect(page).toHaveURL(/id=quick/);
+  await accessible(page);
+});
 
 test('flows panel: a built-in shows the selected step to read, and Duplicate to edit opens a copy on the same step', async ({
   page,
@@ -5453,14 +5489,21 @@ test('flows edit: the palette adds a step, undo and redo step through it, Delete
   await expect(page).toHaveURL(/step=gate-1/);
   await page.keyboard.press('ControlOrMeta+z');
   await expect(added).toHaveCount(0);
+  await expect(page).not.toHaveURL(/step=/);
   await page.keyboard.press('ControlOrMeta+Shift+z');
   await expect(added).toHaveCount(1);
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(added).toHaveCount(0);
   await page.getByRole('button', { name: 'Redo' }).click();
   await added.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/step=gate-1/);
   await page.keyboard.press('Delete');
   await expect(added).toHaveCount(0);
+  await flowCard(page, 'build').click();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(added).toHaveCount(1);
+  await expect(page).toHaveURL(/step=build/);
   await page.getByRole('button', { name: 'Keyboard shortcuts' }).click();
   await expect(page.locator('.flows-keys')).toBeVisible();
   await page.keyboard.press('Escape');

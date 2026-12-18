@@ -7,8 +7,11 @@ import {
   draftFromShown,
   duplicateDraft,
   type FlowShowResult,
+  isRecord,
+  newBranch,
   newDraft,
   parseDefinitionJson,
+  patchItem,
   previewFlow,
   removeStep,
   saveFlow,
@@ -206,6 +209,48 @@ describe('flows inspector edits', () => {
     expect(t['gates']).toEqual({ critical: { fixRounds: 3 } });
     expect(parseDefinitionJson('not json').ok).toBe(false);
     expect(parseDefinitionJson(JSON.stringify(t)).ok).toBe(true);
+  });
+});
+
+// A branch as id, first step and each step's id, kind, write access and transitions or outcome.
+const records = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter(isRecord) : []);
+const branchShape = (b: Record<string, unknown>): unknown => [
+  b['id'],
+  b['entry'],
+  records(b['steps']).map((st) => [st['id'], st['kind'], st['writeAccess'], st['transitions'] ?? st['outcome']]),
+];
+const RUN_THEN_DONE = [
+  ['run', 'agent', 'read-only', { ok: 'done' }],
+  ['done', 'terminal', 'read-only', 'done'],
+];
+
+it('flows kinds: a parallel, fanOut or merge step starts with the fields the format needs, and the panel offers its sources', async () => {
+  const base = draftFromShown(USER_SHOWN).template;
+  const t = addStep(addStep(addStep(base, 'fan', 'fanOut'), 'both', 'parallel'), 'pick', 'merge');
+  const [fan, both, pick] = t.steps.slice(-3);
+  expect(fan).toEqual({ id: 'fan', kind: 'fanOut', writeAccess: 'read-only', targets: [{}, {}], transitions: {} });
+  expect(pick).toEqual({ id: 'pick', kind: 'merge', writeAccess: 'read-only', strategy: 'pick', transitions: {} });
+  expect(both?.['writeAccess']).toBe('read-only');
+  expect(records(both?.['branches']).map(branchShape)).toEqual([
+    ['branch-1', 'run', RUN_THEN_DONE],
+    ['branch-2', 'run', RUN_THEN_DONE],
+  ]);
+  expect(branchShape(newBranch([{ id: 'branch-1' }, { id: 'branch-3' }]))).toEqual(['branch-2', 'run', RUN_THEN_DONE]);
+  expect(patchItem([{ agent: 'claude', model: 'opus' }, {}], 0, { agent: 'codex', model: '' })).toEqual([
+    { agent: 'codex' },
+    {},
+  ]);
+  const merge = t.steps.at(-1);
+  if (merge === undefined) throw new Error('no merge step');
+  const html = await renderInspector({ ...USER_SHOWN, template: { ...t, steps: [merge, ...t.steps] } });
+  expect(html).toContain('<option value="fan">');
+  const merged = updateStep(t, 'pick', { from: 'fan' });
+  expect(removeStep(merged, 'fan').steps.at(-1)).toEqual({
+    id: 'pick',
+    kind: 'merge',
+    writeAccess: 'read-only',
+    strategy: 'pick',
+    transitions: {},
   });
 });
 
