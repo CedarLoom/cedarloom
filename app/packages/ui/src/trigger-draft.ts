@@ -6,13 +6,10 @@ import type { components } from './openapi.d.ts';
 
 export type TriggerList = components['schemas']['TriggerList'];
 export type TriggerRow = TriggerList['triggers'][number];
-export type TriggerKind = TriggerRow['trigger'];
 export type TriggerPutBody = components['schemas']['TriggerPutBody'];
 export type TriggerTestResult = components['schemas']['TriggerTestResult'];
+export type TriggerEvent = components['schemas']['TriggerEvents']['events'][number];
 export type TriggerRunResult = components['schemas']['TriggerRunResult'];
-
-/** Supported trigger event kinds offered by the editor. */
-export const TRIGGER_KINDS: readonly TriggerKind[] = ['schedule', 'issue.labeled', 'pr.merged'];
 
 /** Form state for adding or editing a flow trigger definition or project override. */
 export interface TriggerDraft {
@@ -22,12 +19,12 @@ export interface TriggerDraft {
   name: string;
   scope: ConfigScope;
   enabled: boolean;
-  trigger: TriggerKind;
+  trigger: TriggerRow['trigger'];
   template: string;
   step: string;
   at: string;
-  labels: string;
-  branches: string;
+  // Each filter field the event declares, by its key, with the names it lists.
+  filter: Record<string, string[]>;
   activeHours: string;
   timezone: string;
   runs: string;
@@ -35,12 +32,6 @@ export interface TriggerDraft {
 }
 
 const NAME_RE = /^[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
-const linesOf = (items: readonly string[] | undefined): string => (items ?? []).join('\n');
-const splitLines = (raw: string): string[] =>
-  raw
-    .split('\n')
-    .map((part) => part.trim())
-    .filter((part) => part !== '');
 
 /** Initial draft for creating a new trigger, pre-filling `template` when filtered. */
 export const emptyDraft = (template = 'builtin/default', scope: ConfigScope = 'user'): TriggerDraft => ({
@@ -53,8 +44,7 @@ export const emptyDraft = (template = 'builtin/default', scope: ConfigScope = 'u
   template,
   step: '',
   at: 'Mon 04:00',
-  labels: '',
-  branches: '',
+  filter: {},
   activeHours: '',
   timezone: '',
   runs: '',
@@ -64,6 +54,15 @@ export const emptyDraft = (template = 'builtin/default', scope: ConfigScope = 'u
 /** Validation error message keys returned by `buildPutBody`. */
 type DraftErrorKey =
   'ui.triggers.err.name' | 'ui.triggers.err.window' | 'ui.triggers.err.project-empty' | 'ui.triggers.err.template';
+
+/** The form field a draft error belongs to; `form` for one that belongs to no single field. */
+export type DraftField = 'name' | 'flow' | 'limits' | 'form';
+const FIELD_OF: Partial<Record<DraftErrorKey, DraftField>> = {
+  'ui.triggers.err.name': 'name',
+  'ui.triggers.err.template': 'flow',
+  'ui.triggers.err.window': 'limits',
+};
+export const fieldOf = (key: DraftErrorKey): DraftField => FIELD_OF[key] ?? 'form';
 
 /** Shared TanStack Query key for `/api/triggers` in `clone` (or user-only when undefined). */
 export const triggersQueryKey = (clone: string | undefined): readonly ['triggers', 'list', string | null] => [
@@ -85,8 +84,7 @@ export const draftFromRow = (row: TriggerRow, scope: ConfigScope): TriggerDraft 
     template: row.template,
     step: row.step ?? '',
     at: row.at ?? '',
-    labels: linesOf(row.filter?.labels),
-    branches: linesOf(row.filter?.branches),
+    filter: Object.fromEntries(Object.entries(row.filter ?? {}).map(([key, names]) => [key, [...(names ?? [])]])),
     activeHours: row.activeHours ?? '',
     timezone: row.timezone ?? '',
     runs: row.maxRunsPerWindow === null ? '' : String(row.maxRunsPerWindow.runs),
@@ -98,8 +96,7 @@ export const draftFromRow = (row: TriggerRow, scope: ConfigScope): TriggerDraft 
         enabled: true,
         step: '',
         at: '',
-        labels: '',
-        branches: '',
+        filter: {},
         activeHours: '',
         timezone: '',
         runs: '',
@@ -107,6 +104,26 @@ export const draftFromRow = (row: TriggerRow, scope: ConfigScope): TriggerDraft 
       }
     : full;
 };
+
+/** The draft with event `event`: the filter fields it does not declare dropped, and a time only for a clock event. */
+export const withEvent = (draft: TriggerDraft, event: TriggerEvent): TriggerDraft => {
+  const declared = new Set(event.filter.map((f) => f.key));
+  const clock = event.capability === 'clock';
+  return {
+    ...draft,
+    trigger: event.name,
+    filter: Object.fromEntries(Object.entries(draft.filter).filter(([key]) => declared.has(key))),
+    at: clock ? draft.at || 'Mon 04:00' : '',
+  };
+};
+
+/** A new trigger's draft with every field of `row`, named `<name>-copy`, switched on, in the user or local config. */
+export const duplicateDraft = (row: TriggerRow, scope: ConfigScope): TriggerDraft => ({
+  ...draftFromRow(row, scope === 'project' ? 'user' : scope),
+  isNew: true,
+  enabled: true,
+  name: `${row.name.slice(0, 59)}-copy`,
+});
 
 /** Switches the edit draft to `next`, reusing any previously edited draft for that scope or rebuilding from `sourceRow`. */
 export const switchDraftScope = (
@@ -123,10 +140,9 @@ export const filterByTemplate = (triggers: readonly TriggerRow[], template: stri
 /** Human-readable summary of a trigger's event filter, or null when absent. */
 export const formatFilter = (filter: TriggerRow['filter']): string | null => {
   if (filter === null) return null;
-  const parts: string[] = [];
-  if (filter.labels !== undefined && filter.labels.length > 0) parts.push(`labels: ${filter.labels.join(', ')}`);
-  if (filter.branches !== undefined && filter.branches.length > 0)
-    parts.push(`branches: ${filter.branches.join(', ')}`);
+  const parts = Object.entries(filter)
+    .filter(([, names]) => names !== undefined && names.length > 0)
+    .map(([key, names]) => `${key}: ${(names ?? []).join(', ')}`);
   return parts.length === 0 ? null : parts.join(' | ');
 };
 
@@ -149,16 +165,20 @@ const parseWindow = (
   return { ok: true, value: { runs, minutes } };
 };
 
-const parseFilter = (draft: TriggerDraft): { labels?: string[]; branches?: string[] } | undefined => {
-  const labels = splitLines(draft.labels);
-  const branches = splitLines(draft.branches);
-  if (labels.length === 0 && branches.length === 0) return undefined;
-  return { ...(labels.length > 0 ? { labels } : {}), ...(branches.length > 0 ? { branches } : {}) };
+type BodyFilter = { labels?: string[]; branches?: string[] };
+// The filter fields that list a name, trimmed; undefined when none does. The keys are the ones the save route takes.
+const parseFilter = (draft: TriggerDraft): BodyFilter | undefined => {
+  const out: BodyFilter = {};
+  for (const key of ['labels', 'branches'] as const) {
+    const names = (draft.filter[key] ?? []).map((n) => n.trim()).filter((n) => n !== '');
+    if (names.length > 0) out[key] = names;
+  }
+  return Object.keys(out).length === 0 ? undefined : out;
 };
 
 const buildProjectBody = (
   draft: TriggerDraft,
-  filter: { labels?: string[]; branches?: string[] } | undefined,
+  filter: BodyFilter | undefined,
   maxRunsPerWindow: { runs: number; minutes: number } | undefined,
 ): { ok: true; body: TriggerPutBody } | { ok: false; errorKey: DraftErrorKey } => {
   const at = draft.at.trim();

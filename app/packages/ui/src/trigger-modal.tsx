@@ -1,29 +1,41 @@
 import type { ConfigScope } from '@cedarloom/core';
-import { Button, Group, Modal, NativeSelect, Stack, Switch, Text, Textarea, TextInput } from '@mantine/core';
+import { Button, Group, Modal, NativeSelect, Select, Stack, Switch, Text, TextInput } from '@mantine/core';
 import type { ReactNode } from 'react';
-import { Failed } from './load.tsx';
+import type { Api } from './api.ts';
+import { cloneQuery } from './config-clone.ts';
+import { dataOf, Failed, failureOf, useAnswer } from './load.tsx';
 import { text } from './message.ts';
-import { TRIGGER_KINDS, type TriggerDraft, type TriggerKind } from './trigger-draft.ts';
+import { type DraftField, type TriggerDraft, type TriggerEvent, type TriggerRow, withEvent } from './trigger-draft.ts';
+import {
+  ActiveHoursField,
+  type FieldProps,
+  FilterFields,
+  LimitsFields,
+  ScheduleFields,
+  TimezoneField,
+} from './trigger-fields.tsx';
+
+/** A check of the draft that failed, on the field it belongs to. */
+export type FieldError = { field: DraftField; message: string };
 
 interface ModalProps {
+  client: Api;
+  clone: string | undefined;
   draft: TriggerDraft | null;
+  // The trigger a project override narrows: its time and filter lists are what the override may narrow from.
+  base: TriggerRow | null;
   hasClone: boolean;
   busy: boolean;
-  error: string | null;
+  error: FieldError | null;
   onChange: (next: TriggerDraft) => void;
   onScope: (next: ConfigScope) => void;
   onClose: () => void;
   onSave: () => void;
 }
 
-interface FieldProps {
-  draft: TriggerDraft;
-  busy: boolean;
-  patch: (update: Partial<TriggerDraft>) => void;
-}
-
 const isScope = (value: string): value is ConfigScope => value === 'user' || value === 'local' || value === 'project';
-const isKind = (value: string): value is TriggerKind => TRIGGER_KINDS.some((k) => k === value);
+const errorOn = (error: FieldError | null, field: DraftField): string | undefined =>
+  error?.field === field ? error.message : undefined;
 
 const IdentityFields = ({
   draft,
@@ -31,19 +43,21 @@ const IdentityFields = ({
   busy,
   patch,
   onScope,
-}: FieldProps & { hasClone: boolean; onScope: (next: ConfigScope) => void }): ReactNode => {
+  error,
+}: FieldProps & { hasClone: boolean; onScope: (next: ConfigScope) => void; error: string | undefined }): ReactNode => {
   const scopes = draft.isNew
     ? ['user', ...(hasClone ? ['local'] : [])]
     : ['user', ...(hasClone ? ['local', 'project'] : [])];
   const isProject = draft.scope === 'project';
   return (
     <>
-      <Group grow align="flex-end">
+      <Group grow align="flex-start">
         <TextInput
           label={text('ui.triggers.field.name')}
           placeholder="nightly-review"
           value={draft.name}
           disabled={!draft.isNew || busy}
+          error={error}
           onChange={(e) => patch({ name: e.currentTarget.value })}
           required
         />
@@ -68,127 +82,256 @@ const IdentityFields = ({
   );
 };
 
-const EventTargetFields = ({ draft, busy, patch }: FieldProps): ReactNode => (
-  <>
-    <NativeSelect
+// A catalog category as a heading: pull-requests as Pull requests.
+const categoryLabel = (category: string): string =>
+  `${category.charAt(0).toUpperCase()}${category.slice(1).replaceAll('-', ' ')}`;
+
+/** The event picker: grouped by category, searchable, each event with its description or why it is not reported here. */
+const EventField = ({
+  draft,
+  busy,
+  events,
+  onEvent,
+}: Omit<FieldProps, 'patch'> & {
+  events: readonly TriggerEvent[];
+  onEvent: (event: TriggerEvent) => void;
+}): ReactNode => {
+  const byName = new Map(events.map((e) => [e.name, e]));
+  const groups = [...new Set(events.map((e) => e.category))].map((category) => ({
+    group: categoryLabel(category),
+    items: events
+      .filter((e) => e.category === category)
+      .map((e) => ({ value: e.name, label: e.name, disabled: !e.supported })),
+  }));
+  return (
+    <Select
       label={text('ui.triggers.field.event')}
-      data={[...TRIGGER_KINDS]}
+      data={groups}
       value={draft.trigger}
+      searchable
+      allowDeselect={false}
+      nothingFoundMessage={text('ui.triggers.field.event-none')}
+      description={byName.get(draft.trigger)?.description}
       disabled={busy}
-      onChange={(e) => {
-        const next = e.currentTarget.value;
-        if (isKind(next)) patch({ trigger: next });
+      renderOption={({ option }) => {
+        const event = byName.get(option.value);
+        return (
+          <Stack gap={0}>
+            <Text size="sm">{option.label}</Text>
+            <Text size="xs" c="dimmed">
+              {event?.supported === false ? (event.unsupportedReason ?? '') : (event?.description ?? '')}
+            </Text>
+          </Stack>
+        );
+      }}
+      onChange={(v) => {
+        const event = v === null ? undefined : byName.get(v);
+        if (event !== undefined) onEvent(event);
       }}
     />
-    <Group grow>
-      <TextInput
-        label={text('ui.triggers.field.template')}
-        value={draft.template}
-        disabled={busy}
-        onChange={(e) => patch({ template: e.currentTarget.value })}
-        required
-      />
-      <TextInput
-        label={text('ui.triggers.field.step')}
-        value={draft.step}
-        disabled={busy}
-        onChange={(e) => patch({ step: e.currentTarget.value })}
-      />
-    </Group>
-  </>
-);
-
-const ActiveHoursField = ({ draft, busy, patch }: FieldProps): ReactNode => (
-  <TextInput
-    label={text('ui.triggers.field.active-hours')}
-    placeholder="08:00-20:00"
-    value={draft.activeHours}
-    disabled={busy}
-    onChange={(e) => patch({ activeHours: e.currentTarget.value })}
-  />
-);
-
-const ScheduleFilterFields = ({ draft, busy, patch }: FieldProps): ReactNode => (
-  <>
-    <Group grow>
-      <TextInput
-        label={text('ui.triggers.field.at')}
-        placeholder="Mon 04:00"
-        value={draft.at}
-        disabled={busy}
-        onChange={(e) => patch({ at: e.currentTarget.value })}
-      />
-      <ActiveHoursField draft={draft} busy={busy} patch={patch} />
-    </Group>
-    <Group grow align="flex-start">
-      <Textarea
-        label={text('ui.triggers.field.labels')}
-        placeholder={'ready\npriority'}
-        minRows={2}
-        autosize={false}
-        value={draft.labels}
-        disabled={busy}
-        onChange={(e) => patch({ labels: e.currentTarget.value })}
-      />
-      <Textarea
-        label={text('ui.triggers.field.branches')}
-        placeholder="main"
-        minRows={2}
-        autosize={false}
-        value={draft.branches}
-        disabled={busy}
-        onChange={(e) => patch({ branches: e.currentTarget.value })}
-      />
-    </Group>
-  </>
-);
-
-const WindowFields = ({ draft, busy, patch }: FieldProps): ReactNode => (
-  <Group grow>
-    <TextInput
-      label={text('ui.triggers.field.runs')}
-      placeholder="1"
-      value={draft.runs}
-      disabled={busy}
-      onChange={(e) => patch({ runs: e.currentTarget.value })}
-    />
-    <TextInput
-      label={text('ui.triggers.field.minutes')}
-      placeholder="60"
-      value={draft.minutes}
-      disabled={busy}
-      onChange={(e) => patch({ minutes: e.currentTarget.value })}
-    />
-  </Group>
-);
-
-// A default trigger takes only its active hours beside its switch; any other trigger its whole definition, or in project scope
-// the fields that narrow it.
-const DefinitionFields = ({ draft, busy, patch }: FieldProps): ReactNode =>
-  draft.builtin ? (
-    <ActiveHoursField draft={draft} busy={busy} patch={patch} />
-  ) : (
-    <>
-      {draft.scope !== 'project' && <EventTargetFields draft={draft} busy={busy} patch={patch} />}
-      <ScheduleFilterFields draft={draft} busy={busy} patch={patch} />
-      <WindowFields draft={draft} busy={busy} patch={patch} />
-    </>
   );
+};
 
-/** Modal editor for creating a flow trigger or writing a scope override via `PUT /api/triggers/:name`. */
-export const TriggerModal = ({
+type Flow = { id: string; name?: string };
+
+/** The flow picker, by name with the id beneath, and the step to start at, from the flow's own steps. */
+const FlowFields = ({
   draft,
-  hasClone,
   busy,
+  patch,
+  flows,
+  steps,
+  error,
+}: FieldProps & { flows: readonly Flow[]; steps: readonly string[]; error: string | undefined }): ReactNode => {
+  const named = flows.filter((f) => f.name !== undefined);
+  const known = named.some((f) => f.id === draft.template) || draft.template === '';
+  const data = [
+    ...named.map((f) => ({ value: f.id, label: f.name ?? f.id })),
+    ...(known ? [] : [{ value: draft.template, label: draft.template }]),
+  ];
+  return (
+    <Group grow align="flex-start">
+      <Select
+        label={text('ui.triggers.field.template')}
+        data={data}
+        value={draft.template === '' ? null : draft.template}
+        description={draft.template}
+        searchable
+        required
+        allowDeselect={false}
+        error={error}
+        disabled={busy}
+        renderOption={({ option }) => (
+          <Stack gap={0}>
+            <Text size="sm">{option.label}</Text>
+            <Text size="xs" c="dimmed">
+              {option.value}
+            </Text>
+          </Stack>
+        )}
+        onChange={(v) => patch({ template: v ?? '', step: '' })}
+      />
+      <Select
+        label={text('ui.triggers.field.step')}
+        placeholder={text('ui.triggers.field.step-entry')}
+        data={[...new Set([...steps, ...(draft.step === '' ? [] : [draft.step])])]}
+        value={draft.step === '' ? null : draft.step}
+        clearable
+        disabled={busy}
+        onChange={(v) => patch({ step: v ?? '' })}
+      />
+    </Group>
+  );
+};
+
+/** A project override's time: the trigger's own until the form narrows it, and back. */
+const ProjectSchedule = ({ draft, busy, patch, base }: FieldProps & { base: TriggerRow | null }): ReactNode => (
+  <>
+    {draft.at !== '' && <ScheduleFields draft={draft} busy={busy} patch={patch} />}
+    <Group>
+      <Button
+        variant="subtle"
+        size="compact-sm"
+        disabled={busy}
+        onClick={() => patch({ at: draft.at === '' ? (base?.at ?? '') : '' })}
+      >
+        {text(draft.at === '' ? 'ui.triggers.narrow-time' : 'ui.triggers.keep-time')}
+      </Button>
+    </Group>
+  </>
+);
+
+type Data = { client: Api; clone: string | undefined };
+
+/** The event catalog of the clone, which the Triggers page asks for before the form opens. */
+export const useEvents = ({ client, clone }: Data) =>
+  useAnswer(['triggers', 'events', clone ?? null], () =>
+    client.GET('/api/triggers/events', { params: { query: cloneQuery(clone) } }),
+  ).answered;
+
+const useFlows = ({ client, clone }: Data): readonly Flow[] =>
+  dataOf(
+    useAnswer(['flows', 'list', clone ?? null], () =>
+      client.GET('/api/flows', { params: { query: cloneQuery(clone) } }),
+    ).answered,
+  )?.templates ?? [];
+
+const useSteps = ({ client, clone }: Data, id: string): readonly string[] =>
+  dataOf(
+    useAnswer(
+      ['flows', 'show', clone ?? null, id],
+      id === '' ? null : () => client.GET('/api/flows/show', { params: { query: { id, ...cloneQuery(clone) } } }),
+    ).answered,
+  )?.template.steps.map((s) => s.id) ?? [];
+
+/** A definition's event, flow, and for a schedule its time and zone. */
+const DefinitionFields = ({
+  data,
+  fields,
+  events,
   error,
   onChange,
+}: {
+  data: Data;
+  fields: FieldProps;
+  events: readonly TriggerEvent[];
+  error: FieldError | null;
+  onChange: (next: TriggerDraft) => void;
+}): ReactNode => {
+  const { draft, busy } = fields;
+  const flows = useFlows(data);
+  const steps = useSteps(data, draft.template);
+  const clock = events.find((e) => e.name === draft.trigger)?.capability === 'clock';
+  return (
+    <>
+      <EventField draft={draft} busy={busy} events={events} onEvent={(e) => onChange(withEvent(draft, e))} />
+      <FlowFields {...fields} flows={flows} steps={steps} error={errorOn(error, 'flow')} />
+      {clock && <ScheduleFields {...fields} />}
+      {clock && <TimezoneField {...fields} />}
+    </>
+  );
+};
+
+// The names a filter field picks from: a project override only drops names from a list its trigger has; label fields pick
+// from the repository's labels; other fields take free names.
+const optionsFor =
+  (base: TriggerRow | null, labels: readonly string[] | null) =>
+  (key: string, values: string): readonly string[] | null =>
+    Object.entries(base?.filter ?? {}).find(([k]) => k === key)?.[1] ?? (values === 'labels' ? labels : null);
+
+// The catalog's events, the one the draft names and whether the clock fires it, and the repository's labels.
+const chosen = (catalog: { events: TriggerEvent[]; labels: string[] | null } | null, trigger: string) => {
+  const events = catalog?.events ?? [];
+  const event = events.find((e) => e.name === trigger);
+  return { events, event, clock: event?.capability === 'clock', labels: catalog?.labels ?? null };
+};
+
+/** The project hint, the name, scope and switch, and a catalog that could not be read. */
+const FormHead = ({
+  fields,
+  hasClone,
   onScope,
-  onClose,
-  onSave,
-}: ModalProps): ReactNode => {
-  const patch = (update: Partial<TriggerDraft>) => {
-    if (draft !== null) onChange({ ...draft, ...update });
-  };
+  error,
+  failed,
+}: ModalProps & { fields: FieldProps; failed: string | null }): ReactNode => (
+  <>
+    {fields.draft.scope === 'project' && (
+      <Text size="xs" c="dimmed">
+        {text('ui.triggers.modal.project-hint')}
+      </Text>
+    )}
+    <IdentityFields {...fields} hasClone={hasClone} onScope={onScope} error={errorOn(error, 'name')} />
+    {failed !== null && <Failed message={failed} focus={false} />}
+  </>
+);
+
+/** The form's fields: who and where, then for a definition the event and flow, then what the event declares, then limits. */
+const DefinitionForm = (props: ModalProps & { draft: TriggerDraft }): ReactNode => {
+  const { draft, busy, error, onChange } = props;
+  const fields = { draft, busy, patch: (update: Partial<TriggerDraft>) => onChange({ ...draft, ...update }) };
+  const answered = useEvents(props);
+  const { events, event, clock, labels } = chosen(dataOf(answered), draft.trigger);
+  const isProject = draft.scope === 'project';
+  const optionsOf = optionsFor(isProject ? props.base : null, labels);
+  return (
+    <Stack gap="sm">
+      <FormHead {...props} fields={fields} failed={failureOf(answered)} />
+      {isProject ? (
+        clock && <ProjectSchedule {...fields} base={props.base} />
+      ) : (
+        <DefinitionFields data={props} fields={fields} events={events} error={error} onChange={onChange} />
+      )}
+      {event !== undefined && <FilterFields {...fields} event={event} optionsOf={optionsOf} />}
+      <LimitsFields
+        key={draft.scope}
+        {...fields}
+        error={errorOn(error, 'limits')}
+        withTimezone={!clock && !isProject}
+      />
+      {error?.field === 'form' && <Failed message={error.message} focus />}
+    </Stack>
+  );
+};
+
+/** A default trigger's form: its switch and active hours, all a layer may set on it. */
+const BuiltinForm = (props: ModalProps & { draft: TriggerDraft }): ReactNode => {
+  const { draft, busy, error, onChange } = props;
+  const fields = { draft, busy, patch: (update: Partial<TriggerDraft>) => onChange({ ...draft, ...update }) };
+  return (
+    <Stack gap="sm">
+      <FormHead {...props} fields={fields} failed={null} />
+      <ActiveHoursField {...fields} />
+      {error?.field === 'form' && <Failed message={error.message} focus />}
+    </Stack>
+  );
+};
+
+const TriggerForm = (props: ModalProps & { draft: TriggerDraft }): ReactNode =>
+  props.draft.builtin ? <BuiltinForm {...props} /> : <DefinitionForm {...props} />;
+
+/** Modal editor for creating a flow trigger or writing a scope override via `PUT /api/triggers/:name`. */
+export const TriggerModal = (props: ModalProps): ReactNode => {
+  const { draft, busy, onClose, onSave } = props;
   return (
     <Modal
       opened={draft !== null}
@@ -197,18 +340,11 @@ export const TriggerModal = ({
       closeOnClickOutside={!busy}
       closeOnEscape={!busy}
       title={text(draft?.isNew ? 'ui.triggers.modal.add' : 'ui.triggers.modal.edit')}
-      size="md"
+      size="lg"
     >
       {draft !== null && (
         <Stack gap="sm">
-          {draft.scope === 'project' && (
-            <Text size="xs" c="dimmed">
-              {text('ui.triggers.modal.project-hint')}
-            </Text>
-          )}
-          <IdentityFields draft={draft} hasClone={hasClone} busy={busy} patch={patch} onScope={onScope} />
-          <DefinitionFields draft={draft} busy={busy} patch={patch} />
-          {error !== null && <Failed message={error} focus />}
+          <TriggerForm {...props} draft={draft} />
           <Group justify="flex-end" mt="xs">
             <Button variant="default" disabled={busy} onClick={onClose}>
               {text('ui.triggers.modal.cancel')}

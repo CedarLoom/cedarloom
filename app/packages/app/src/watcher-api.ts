@@ -87,6 +87,7 @@ import {
   TaskList,
   TriggerDisabled,
   TriggerEnabled,
+  TriggerEvents,
   TriggerList,
   TriggerNameParam,
   TriggerPutBody,
@@ -150,6 +151,7 @@ import {
   triggerPut,
   triggerRemove,
   triggerRun,
+  triggersEvents,
   triggersList,
   triggerTest,
   choicesMade,
@@ -282,6 +284,7 @@ const BODIES = {
   extensionApprove: ExtensionApprove.meta({ id: 'ExtensionApprove' }),
   extensionConfirm: ExtensionConfirm.meta({ id: 'ExtensionConfirm' }),
   triggerList: TriggerList.meta({ id: 'TriggerList' }),
+  triggerEvents: TriggerEvents.meta({ id: 'TriggerEvents' }),
   triggerEnabled: TriggerEnabled.meta({ id: 'TriggerEnabled' }),
   triggerDisabled: TriggerDisabled.meta({ id: 'TriggerDisabled' }),
   triggerTest: TriggerTestResult.meta({ id: 'TriggerTestResult' }),
@@ -582,6 +585,12 @@ const maskUserList = (clone: string | undefined, done: Opened<TriggerList>): Ope
         value: { repo: null, triggers: done.value.triggers.filter((t) => t.layer === 'default' || t.layer === 'user') },
       };
 
+// Without a clone the CLI runs in the app's own folder: its repository's labels are no user-scope trigger's.
+const maskUserEvents = (clone: string | undefined, done: Opened<TriggerEvents>): Opened<TriggerEvents> =>
+  !done.ok || clone !== undefined
+    ? done
+    : { ok: true, value: { ...done.value, repo: null, labels: null, labelsError: null } };
+
 const missingCloneRefusal = (action: 'test' | 'run', name: string): Opened<never> => ({
   ok: false,
   refusal: {
@@ -610,6 +619,9 @@ const triggerActionRoutes = (
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const inWatched = triggerInClone(run);
   const remove = triggerNamedWrite(BODIES.triggerToggle, BODIES.triggerRemoved);
+  routes.get('/api/triggers/events', cloneRead(BODIES.triggerEvents), async ({ query }, reply) =>
+    answer(reply, maskUserEvents(query.clone, await run(lists.read, query.clone, triggersEvents))),
+  );
   routes.post('/api/triggers/:name/remove', remove, async ({ params, query, body }, reply) =>
     answer(
       reply,
@@ -639,7 +651,7 @@ const triggerActionRoutes = (
   );
 };
 
-// GET /api/triggers, POST /api/triggers/:name/{enable,disable,remove,test,run}, PUT /api/triggers/:name.
+// GET /api/triggers and /api/triggers/events, POST /api/triggers/:name/{enable,disable,remove,test,run}, PUT /api/triggers/:name.
 const triggerRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<typeof watchLists>): void => {
   const { answer } = replies(machine.version);
   const routes = app.withTypeProvider<ZodTypeProvider>();

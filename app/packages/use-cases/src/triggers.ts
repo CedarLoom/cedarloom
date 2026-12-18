@@ -3,6 +3,7 @@ import {
   type ConfigScope,
   TriggerDisabled,
   TriggerEnabled,
+  TriggerEvents,
   TriggerList,
   type TriggerPutBody,
   TriggerRemoved,
@@ -31,6 +32,10 @@ const classify = <T>(name: string, done: Opened<T>): Opened<T> => {
 /** Lists merged declarative flow triggers via `cedarloom triggers list --json`. */
 export const triggersList = (exec: Exec): Promise<Opened<TriggerList>> =>
   whole(exec, 'cedarloom', ['triggers', 'list', '--json'], TriggerList);
+
+/** The trigger event catalog via `cedarloom triggers events --json`, with the repository's labels. */
+export const triggersEvents = (exec: Exec): Promise<Opened<TriggerEvents>> =>
+  whole(exec, 'cedarloom', ['triggers', 'events', '--json'], TriggerEvents);
 
 /** Enables a trigger in `scope` via `cedarloom triggers enable <name> --scope <scope> --json`. */
 export const triggerEnable = async (exec: Exec, name: string, scope: ConfigScope): Promise<Opened<TriggerEnabled>> => {

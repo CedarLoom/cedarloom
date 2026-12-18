@@ -151,7 +151,6 @@ it('triggers view: renders fields, unsupported badge, back link, and filters by 
   );
   expect(filtered).toContain('ready-issues');
   expect(filtered).not.toContain('nightly');
-  expect(filtered).toContain('Filtered to template quick-check.');
 });
 
 it('triggers view: a default trigger saves only its switch and active hours at user or local scope', () => {
@@ -168,7 +167,7 @@ it('triggers view: builds user and project drafts and delegates enable, disable,
   const builtUser = buildPutBody({
     ...emptyDraft('builtin/default', 'user'),
     name: 'nightly',
-    labels: 'ready, urgent\nprio',
+    filter: { labels: ['ready, urgent', ' prio '], branches: [] },
   });
   expect(builtUser).toEqual({
     ok: true,
