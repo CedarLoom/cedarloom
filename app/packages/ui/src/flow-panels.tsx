@@ -1,17 +1,14 @@
 import './badge.css';
-import { Drawer, Group, Paper, Stack, Text, Textarea } from '@mantine/core';
+import { Drawer, Group, Stack, Text, Textarea } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
-import { checksForStep, type FlowCheck, type FlowRun, type FlowStep, stepField, transitionsOf } from './flow-layout.ts';
+import type { FlowCheck } from './flow-layout.ts';
 import { InboxGates } from './inbox-gates.tsx';
-import { type Answered, Failed, refusalText } from './load.tsx';
+import type { Answered } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
-import { Section } from './section.tsx';
 
 type ListEntry = components['schemas']['FlowList']['templates'][number];
-type ResolvedStep = NonNullable<components['schemas']['FlowShowResult']['resolvedSteps']>[number];
-type ResolveError = components['schemas']['FlowShowResult']['resolveError'];
 type RunList = components['schemas']['RunList'];
 
 const LAYER_TONE: Record<ListEntry['layer'], string> = { project: 'ok', user: 'accent', builtin: 'neutral' };
@@ -101,117 +98,6 @@ export const ExtensionChecks = ({ checks }: { checks: readonly FlowCheck[] }): R
       ))}
     </Group>
   );
-
-const detailRows = (step: FlowStep): [string, string][] => {
-  const keys = [
-    'role',
-    'modelRole',
-    'agent',
-    'model',
-    'effort',
-    'skill',
-    'scriptId',
-    'gateKind',
-    'outcome',
-    'from',
-    'strategy',
-  ];
-  const rows: [string, string][] = [
-    ['id', step.id],
-    ['kind', step.kind],
-    ['writeAccess', step.writeAccess],
-  ];
-  for (const key of keys) {
-    const value = stepField(step, key);
-    if (value !== undefined) rows.push([key, value]);
-  }
-  return rows;
-};
-
-const StepFields = ({ step }: { step: FlowStep }): ReactNode => (
-  <Paper withBorder p="md" radius="md">
-    <Stack gap="xs">
-      {detailRows(step).map(([label, value]) => (
-        <Group key={label} justify="space-between" gap="md">
-          <Text size="xs" c="dimmed">
-            {label}
-          </Text>
-          <Text size="sm" ff="monospace">
-            {value}
-          </Text>
-        </Group>
-      ))}
-    </Stack>
-  </Paper>
-);
-
-const StepMeta = ({
-  transitions,
-  runs,
-}: {
-  transitions: readonly [string, string][];
-  runs: readonly FlowRun[];
-}): ReactNode => (
-  <>
-    {transitions.length > 0 && (
-      <Section title={text('ui.flows.transitions')}>
-        <Stack gap={4}>
-          {transitions.map(([outcome, target]) => (
-            <Text key={`${outcome}:${target}`} size="sm" ff="monospace">{`${outcome} -> ${target}`}</Text>
-          ))}
-        </Stack>
-      </Section>
-    )}
-    {runs.length > 0 && (
-      <Section title={text('ui.flows.active-runs')}>
-        <Stack gap={4}>
-          {runs.map((run) => (
-            <Text key={run.runId} size="sm" ff="monospace">
-              {`${run.repo ?? text('ui.flows.local')}${run.pr === null ? '' : `#${String(run.pr)}`} · ${run.runId}`}
-            </Text>
-          ))}
-        </Stack>
-      </Section>
-    )}
-  </>
-);
-
-interface SelectionProps {
-  step: FlowStep | undefined;
-  resolved: ResolvedStep | undefined;
-  resolveError: ResolveError;
-  checks: readonly FlowCheck[];
-  runs: readonly FlowRun[];
-}
-
-/** Details of the selected step: fields, resolved skill, transitions, live runs, and extension checks. */
-export const StepSelection = ({ step, resolved, resolveError, checks, runs }: SelectionProps): ReactNode => {
-  if (step === undefined) {
-    return (
-      <div className="flows-selection">
-        <Text size="sm" c="dimmed">
-          {text('ui.flows.select-prompt')}
-        </Text>
-      </div>
-    );
-  }
-  return (
-    <Stack gap="md" className="flows-selection">
-      <StepFields step={step} />
-      {resolved !== undefined && (
-        <Section title={text('ui.flows.resolved-skill')}>
-          <Text
-            size="xs"
-            ff="monospace"
-          >{`${resolved.skill} (${resolved.layer}) · ${resolved.sha256.slice(0, 12)}`}</Text>
-        </Section>
-      )}
-      {resolveError !== null && <Failed message={refusalText(resolveError)} focus={false} />}
-      <StepMeta transitions={transitionsOf(step)} runs={runs} />
-      <ExtensionChecks checks={checksForStep(checks, step)} />
-    </Stack>
-  );
-};
 
 type ApplyResult = { ok: true; formatted: string } | { ok: false; error: string };
 

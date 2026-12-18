@@ -152,10 +152,18 @@ export const updateStep = (template: FlowTemplate, stepId: string, patch: Record
   return { ...template, entry: renamed && template.entry === stepId ? nextId : template.entry, steps };
 };
 
-/** Adds a new agent step with a unique id. */
-export const addStep = (template: FlowTemplate, id: string): FlowTemplate => ({
+/** The first unused step id of the form `<kind>-<n>`. */
+export const nextStepId = (steps: readonly { id: string }[], kind: string): string => {
+  const used = new Set(steps.map((s) => s.id));
+  let index = 1;
+  while (used.has(`${kind.toLowerCase()}-${String(index)}`)) index++;
+  return `${kind.toLowerCase()}-${String(index)}`;
+};
+
+/** Adds a step of `kind` with the fields that kind always has. */
+export const addStep = (template: FlowTemplate, id: string, kind: string): FlowTemplate => ({
   ...template,
-  steps: [...template.steps, { id, kind: 'agent', writeAccess: 'read-only', transitions: {} }],
+  steps: [...template.steps, pruneKindFields({ id, kind, writeAccess: 'read-only' }, kind)],
 });
 
 const dropTarget = (step: FlowStep, stepId: string): FlowStep => {
@@ -254,9 +262,10 @@ const toBodyTemplate = (template: FlowTemplate): Record<string, JsonValue> => {
   return out;
 };
 
-type ApiOutcome<T> = { ok: true; data: T } | { ok: false; error: string; code?: string };
+type ApiOutcome<T> = { ok: true; data: T } | { ok: false; error: string; code?: string; step?: string };
+type FlowValidation = components['schemas']['FlowValidateResult'];
 
-/** Minimal POST surface needed by `previewFlow` and `saveFlow`. */
+/** Minimal POST surface needed by `validateFlow`, `previewFlow` and `saveFlow`. */
 type FlowClient = Pick<Api, 'POST'>;
 
 const unwrap = <T>(
@@ -264,7 +273,12 @@ const unwrap = <T>(
 ): ApiOutcome<T> =>
   res.error === undefined
     ? { ok: true, data: res.data }
-    : { ok: false, error: refusalText(res.error), code: res.error.code };
+    : {
+        ok: false,
+        error: refusalText(res.error),
+        code: res.error.code,
+        ...(typeof res.error.params['step'] === 'string' && { step: res.error.params['step'] }),
+      };
 
 const callFlow = async <T>(
   run: () => Promise<{ data: T; error?: undefined } | { data?: undefined; error: components['schemas']['Refusal'] }>,
@@ -276,6 +290,19 @@ const callFlow = async <T>(
     return { ok: false, error: refusalText(undefined) };
   }
 };
+
+/** Calls `POST /api/flows/validate` with the draft template and scope; a refusal names the step it is about, if any. */
+export const validateFlow = (
+  client: FlowClient,
+  clone: string | undefined,
+  draft: FlowDraft,
+): Promise<ApiOutcome<FlowValidation>> =>
+  callFlow(() =>
+    client.POST('/api/flows/validate', {
+      params: { query: cloneQuery(clone) },
+      body: { scope: draft.scope, template: toBodyTemplate(draft.template) },
+    }),
+  );
 
 /** Calls `POST /api/flows/preview` with the draft template and scope. */
 export const previewFlow = (

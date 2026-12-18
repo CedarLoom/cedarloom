@@ -2265,7 +2265,7 @@ msgstr "{layer, select, builtin {Built-in} user {User} project {Project} other {
 
 #. js-lingui-explicit-id
 msgid "ui.flows.tab"
-msgstr "{tab, select, diagram {Diagram} definition {Definition} selection {Selection} other {{tab}}}"
+msgstr "{tab, select, diagram {Diagram} definition {Definition} other {{tab}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.needs-you"
@@ -2286,10 +2286,6 @@ msgstr "Flow diagram for {name}"
 #. js-lingui-explicit-id
 msgid "ui.flows.node-label"
 msgstr "Step {id} ({kind}), {runs, plural, one {# active run} other {# active runs}}, {checks, plural, one {# extension check} other {# extension checks}}"
-
-#. js-lingui-explicit-id
-msgid "ui.flows.select-prompt"
-msgstr "Select a step in the diagram to inspect its details."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.resolved-skill"
@@ -2349,27 +2345,15 @@ msgstr "Changed"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.inspector"
-msgstr "Step and template inspector"
+msgstr "Step and flow settings"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.readonly"
-msgstr "Built-in templates are read-only. Duplicate to edit."
-
-#. js-lingui-explicit-id
-msgid "ui.flows.edit.step"
-msgstr "Step"
-
-#. js-lingui-explicit-id
-msgid "ui.flows.edit.add-step"
-msgstr "Add step"
+msgstr "Built-in templates are read-only."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.remove-step"
 msgstr "Remove step"
-
-#. js-lingui-explicit-id
-msgid "ui.flows.edit.template"
-msgstr "Template"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.kind"
@@ -2546,6 +2530,90 @@ msgstr "{count, plural, one {# step} other {# steps}}"
 #. js-lingui-explicit-id
 msgid "ui.flows.canvas.lane-group"
 msgstr "{id} parallel lanes"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.keys.title"
+msgstr "Keyboard shortcuts"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.keys.tab"
+msgstr "Move between steps, transitions and controls"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.keys.select"
+msgstr "Select the focused step or transition"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.keys.move"
+msgstr "Move the selected step"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.keys.rename"
+msgstr "Rename the selected step (also a double-click on it)"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.keys.delete"
+msgstr "Remove the selected step or transition (also Backspace)"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.keys.escape"
+msgstr "Clear the selection and show the flow settings"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.keys.undo"
+msgstr "Undo the last change"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.keys.redo"
+msgstr "Redo the undone change"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.keys.palette"
+msgstr "On a palette entry: add that step below the selected one"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.check.idle"
+msgstr "Unchanged"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.check.checking"
+msgstr "Checking…"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.check.valid"
+msgstr "Valid"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.check.invalid"
+msgstr "{count, plural, one {# error} other {# errors}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.palette.label"
+msgstr "Add a step"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.palette.add"
+msgstr "Add a {kind} step: drag it onto the canvas or press Enter"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.undo"
+msgstr "Undo"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.redo"
+msgstr "Redo"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.panel.go-to"
+msgstr "Go to step {id}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.panel.settings"
+msgstr "Flow settings"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.panel.duplicate"
+msgstr "Duplicate to edit"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.triggers-link"
