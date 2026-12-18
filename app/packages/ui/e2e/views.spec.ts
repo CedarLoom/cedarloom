@@ -4520,15 +4520,18 @@ test('cli restart: a tab whose CSRF value the restarted app refuses reads it aga
     },
     '/tasks',
   );
-  await page.evaluate(() => Object.assign(window, { before: true }));
   restarted = true;
   const banner = page.getByRole('alert').first();
+  // A mark on the banner's element: a reload, or views that unmount while the session is read again, drop it.
+  await banner.evaluate((element) => element.setAttribute('data-kept', ''));
   const renewed = page.waitForResponse((response) => response.url().endsWith('/api/session'));
   await banner.getByRole('button', { name: 'Update CedarLoom' }).click();
   await renewed;
   await banner.getByRole('button', { name: 'Update CedarLoom' }).click();
   await expect(banner).toContainText('updated to 0.13.0');
-  expect([sent, await page.evaluate(() => 'before' in window)]).toEqual([['csrf', 'renewed'], true]);
+  // The second try sent the new value, so the client was built again before it.
+  expect(sent).toEqual(['csrf', 'renewed']);
+  await expect(banner).toHaveAttribute('data-kept', '');
 });
 
 test('cli restart: an app that cannot restart itself says where it runs from and the step', async ({ page }) => {
