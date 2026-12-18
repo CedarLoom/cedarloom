@@ -21,65 +21,70 @@ const sample = {
   kaizen: { on: false, default: false, layer: 'default', model: true, effects: ['security'], parts: [] },
 } satisfies Features;
 
-describe('features rows', () => {
-  it('groups features by area in order, omits empty areas, and places unknown features in other', () => {
-    expect(featureGroups(sample)).toEqual([
+// The rows of sample, by area.
+const grouped = [
+  {
+    area: 'sessions',
+    rows: [
       {
-        area: 'sessions',
-        rows: [
-          {
-            feature: 'rules',
-            on: true,
-            source: null,
-            model: false,
-            effects: ['security'],
-            confirmOff: true,
-            parts: [],
-          },
-          {
-            feature: 'guard',
-            on: true,
-            source: null,
-            model: false,
-            effects: ['security'],
-            confirmOff: true,
-            parts: [],
-          },
-          { feature: 'away', on: true, source: null, model: false, effects: [], confirmOff: false, parts: [] },
-        ],
+        feature: 'rules',
+        on: true,
+        source: null,
+        model: false,
+        effects: ['security'],
+        confirmOff: true,
+        parts: [],
       },
       {
-        area: 'scoring',
-        rows: [
-          { feature: 'scores', on: false, source: 'local', model: false, effects: [], confirmOff: false, parts: [] },
-          { feature: 'judge', on: true, source: 'user', model: true, effects: [], confirmOff: false, parts: [] },
-        ],
+        feature: 'guard',
+        on: true,
+        source: null,
+        model: false,
+        effects: ['security'],
+        confirmOff: true,
+        parts: [],
+      },
+      { feature: 'away', on: true, source: null, model: false, effects: [], confirmOff: false, parts: [] },
+    ],
+  },
+  {
+    area: 'scoring',
+    rows: [
+      { feature: 'scores', on: false, source: 'local', model: false, effects: [], confirmOff: false, parts: [] },
+      { feature: 'judge', on: true, source: 'user', model: true, effects: [], confirmOff: false, parts: [] },
+    ],
+  },
+  {
+    area: 'improvement',
+    rows: [
+      {
+        feature: 'bench',
+        on: false,
+        source: null,
+        model: true,
+        effects: [],
+        confirmOff: false,
+        parts: [{ key: 'bench.auto', on: true, source: 'user' }],
       },
       {
-        area: 'improvement',
-        rows: [
-          {
-            feature: 'bench',
-            on: false,
-            source: null,
-            model: true,
-            effects: [],
-            confirmOff: false,
-            parts: [{ key: 'bench.auto', on: true, source: 'user' }],
-          },
-          {
-            feature: 'kaizen',
-            on: false,
-            source: null,
-            model: true,
-            effects: ['security'],
-            confirmOff: true,
-            parts: [],
-          },
-        ],
+        feature: 'kaizen',
+        on: false,
+        source: null,
+        model: true,
+        effects: ['security'],
+        confirmOff: true,
+        parts: [],
       },
-    ]);
+    ],
+  },
+];
 
+describe('features rows', () => {
+  it('groups features by area in order and omits empty areas', () => {
+    expect(featureGroups(sample)).toEqual(grouped);
+  });
+
+  it('places features of no known area in other', () => {
     const withUnknown: Features = {
       guard: sample.guard,
       nightly: { on: true, default: false, layer: 'project', model: false, effects: [], parts: [] },

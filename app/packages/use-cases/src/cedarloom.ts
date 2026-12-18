@@ -103,6 +103,7 @@ import {
   VALUE_MAX,
   valueRefusal,
   SetupChecks,
+  partRefusal,
   scopeRefusal,
   StartQueue,
   type TaskList,
@@ -303,7 +304,10 @@ export const featureSwitch = async (
 ): Promise<Opened<FeatureSwitched>> => {
   const before = await featureStates(exec);
   if (!before.ok) return before;
-  const refusal = scopeRefusal(before.value, feature, scope, on, part);
+  const refusal =
+    part === undefined
+      ? scopeRefusal(before.value, feature, scope, on)
+      : partRefusal(before.value, feature, part, scope);
   if (refusal !== null) return { ok: false, refusal };
   const set = await configSet(exec, scope, part ?? `features.${feature}`, String(on));
   if (!set.ok) return set;

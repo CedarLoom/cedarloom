@@ -6,6 +6,7 @@ import {
   JobRows,
   Measures,
   RepoName,
+  partRefusal,
   scopeRefusal,
   TaskRecords,
   WatcherOverview,
@@ -174,10 +175,10 @@ describe('the scopes a feature change may use', () => {
 
   it('part switch: takes a part of the feature in the user config alone, also where a layer over it sets the feature, and refuses a key the feature does not list', () => {
     const states = featuresIn('local', 'acme/app');
-    expect(scopeRefusal(states, 'bench', 'user', true, 'bench.auto')).toBeNull();
-    expect(scopeRefusal(states, 'bench', 'local', true, 'bench.auto')?.params['reason']).toBe('user_only');
-    expect(scopeRefusal(states, 'bench', 'project', true, 'bench.auto')?.params['reason']).toBe('user_only');
-    expect(scopeRefusal(states, 'bench', 'user', true, 'merge.auto')).toEqual({
+    expect(partRefusal(states, 'bench', 'bench.auto', 'user')).toBeNull();
+    expect(partRefusal(states, 'bench', 'bench.auto', 'local')?.params['reason']).toBe('user_only');
+    expect(partRefusal(states, 'bench', 'bench.auto', 'project')?.params['reason']).toBe('user_only');
+    expect(partRefusal(states, 'bench', 'merge.auto', 'user')).toEqual({
       code: 'config.feature',
       params: { key: 'merge.auto' },
     });

@@ -1,5 +1,12 @@
 import './features.css';
-import { ConfigScope, type FeatureStates, type FeatureSwitched, type Refusal, scopeRefusal } from '@cedarloom/core';
+import {
+  ConfigScope,
+  type FeatureStates,
+  type FeatureSwitched,
+  partRefusal,
+  type Refusal,
+  scopeRefusal,
+} from '@cedarloom/core';
 import { Box, Code, Group, Paper, Radio, Stack, Switch, Text } from '@mantine/core';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Api } from './api.ts';
@@ -214,8 +221,80 @@ const useRowToggle = ({
   return { step, switchRef, toggle, confirm: () => void send(false, true), cancel };
 };
 
-// One part of a feature, indented under it: its key, the model badge of its feature, the config that sets it, its
-// description and a Switch, then a status or error line once switched. No part affects security, so none asks first.
+type Part = FeatureRow['parts'][number];
+type PartStep = 'idle' | 'sending' | { failed: string };
+type PartChanged = { findings: FeatureSwitched['findings']; count: number };
+
+// A part's key, the model badge of its feature, the config that sets it, its description and why it may not change.
+const PartInfo = ({
+  id,
+  feature,
+  model,
+  part,
+  refusal,
+}: {
+  id: string;
+  feature: string;
+  model: boolean;
+  part: Part;
+  refusal: Refusal | null;
+}): ReactNode => (
+  <div className="feature-row-info">
+    <Group gap="xs" wrap="wrap" align="center">
+      <Code fw={600} fz="sm" id={id}>
+        {part.key}
+      </Code>
+      {model && (
+        <StatusBadge kind="feature" status="model">
+          {text('ui.settings.model')}
+        </StatusBadge>
+      )}
+      {part.source !== null && (
+        <Text component="span" size="xs" c="dimmed">
+          {text('ui.settings.source', { layer: part.source })}
+        </Text>
+      )}
+    </Group>
+    <Text size="sm" c="dimmed" mt={2}>
+      {text('ui.settings.part-description', { feature })}
+    </Text>
+    {refusal !== null && (
+      <Text size="xs" c="dimmed" mt={4} id={`${id}-reason`}>
+        {text(refusal.code, refusal.params)}
+      </Text>
+    )}
+  </div>
+);
+
+// The error of a failed switch, or the status line once a part switched.
+const PartFooter = ({
+  part,
+  step,
+  changed,
+}: {
+  part: Part;
+  step: PartStep;
+  changed: PartChanged | null;
+}): ReactNode => (
+  <>
+    {typeof step === 'object' && (
+      <Box mt="xs">
+        <Failed message={step.failed} focus />
+      </Box>
+    )}
+    {step === 'idle' && changed !== null && (
+      <Box mt="xs">
+        <WithFindings findings={changed.findings}>
+          <Text key={changed.count} size="xs" c="dimmed">
+            {text('ui.feature.part-on', { key: part.key, on: String(part.on) })}
+          </Text>
+        </WithFindings>
+      </Box>
+    )}
+  </>
+);
+
+// One part of a feature, indented under it, with a Switch. No part affects security, so none asks first.
 const PartItem = ({
   client,
   feature,
@@ -227,16 +306,15 @@ const PartItem = ({
   client: Api;
   feature: string;
   model: boolean;
-  part: FeatureRow['parts'][number];
+  part: Part;
   states: FeatureStates;
   scope: ConfigScope;
 }): ReactNode => {
-  const [step, setStep] = useState<'idle' | 'sending' | { failed: string }>('idle');
-  const [changed, setChanged] = useState<{ findings: FeatureSwitched['findings']; count: number } | null>(null);
+  const [step, setStep] = useState<PartStep>('idle');
+  const [changed, setChanged] = useState<PartChanged | null>(null);
   const run = useFeatureSwitch(client);
-  const refusal = scopeRefusal(states, feature, scope, !part.on, part.key);
+  const refusal = partRefusal(states, feature, part.key, scope);
   const id = `setting-${part.key.replace('.', '-')}`;
-  const reasonId = `${id}-reason`;
   const toggle = async (): Promise<void> => {
     setStep('sending');
     const result = await run(feature, scope, !part.on, part.key);
@@ -250,58 +328,45 @@ const PartItem = ({
   return (
     <div className="feature-part" role="group" aria-labelledby={id}>
       <div className="feature-row-main">
-        <div className="feature-row-info">
-          <Group gap="xs" wrap="wrap" align="center">
-            <Code fw={600} fz="sm" id={id}>
-              {part.key}
-            </Code>
-            {model && (
-              <StatusBadge kind="feature" status="model">
-                {text('ui.settings.model')}
-              </StatusBadge>
-            )}
-            {part.source !== null && (
-              <Text component="span" size="xs" c="dimmed">
-                {text('ui.settings.source', { layer: part.source })}
-              </Text>
-            )}
-          </Group>
-          <Text size="sm" c="dimmed" mt={2}>
-            {text('ui.settings.part-description', { feature })}
-          </Text>
-          {refusal !== null && (
-            <Text size="xs" c="dimmed" mt={4} id={reasonId}>
-              {text(refusal.code, refusal.params)}
-            </Text>
-          )}
-        </div>
+        <PartInfo id={id} feature={feature} model={model} part={part} refusal={refusal} />
         <div className="feature-row-control">
           <Switch
             checked={part.on}
             disabled={step === 'sending' || refusal !== null}
             aria-labelledby={id}
-            aria-describedby={refusal === null ? undefined : reasonId}
+            aria-describedby={refusal === null ? undefined : `${id}-reason`}
             onChange={() => void toggle()}
           />
         </div>
       </div>
-      {typeof step === 'object' && (
-        <Box mt="xs">
-          <Failed message={step.failed} focus />
-        </Box>
-      )}
-      {step === 'idle' && changed !== null && (
-        <Box mt="xs">
-          <WithFindings findings={changed.findings}>
-            <Text key={changed.count} size="xs" c="dimmed">
-              {text('ui.feature.part-on', { key: part.key, on: String(part.on) })}
-            </Text>
-          </WithFindings>
-        </Box>
-      )}
+      <PartFooter part={part} step={step} changed={changed} />
     </div>
   );
 };
+
+// The parts of a feature, each under the feature's row.
+const Parts = ({
+  client,
+  row,
+  states,
+  scope,
+}: {
+  client: Api;
+  row: FeatureRow;
+  states: FeatureStates;
+  scope: ConfigScope;
+}): ReactNode =>
+  row.parts.map((part) => (
+    <PartItem
+      key={part.key}
+      client={client}
+      feature={row.feature}
+      model={row.model}
+      part={part}
+      states={states}
+      scope={scope}
+    />
+  ));
 
 // One compact feature row: info on the left, Switch toggle on the right, and inline confirmation, status or error below.
 const FeatureItem = ({
@@ -349,17 +414,7 @@ const FeatureItem = ({
         confirm={confirm}
         cancel={cancel}
       />
-      {row.parts.map((part) => (
-        <PartItem
-          key={part.key}
-          client={client}
-          feature={row.feature}
-          model={row.model}
-          part={part}
-          states={states}
-          scope={scope}
-        />
-      ))}
+      <Parts client={client} row={row} states={states} scope={scope} />
     </div>
   );
 };

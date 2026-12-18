@@ -997,18 +997,10 @@ export const scopeRefusal = (
   feature: string,
   scope: ConfigScope,
   on: boolean,
-  part?: string,
 ): Refusal | null => {
   // An own key only: a name such as constructor is no feature.
   const state = Object.hasOwn(features, feature) ? features[feature] : undefined;
   if (state === undefined) return { code: 'config.feature', params: { key: `features.${feature}` } };
-  if (part !== undefined) {
-    if (!state.parts.some(({ key }) => key === part)) return { code: 'config.feature', params: { key: part } };
-    // The watcher reads a part from the user config alone, so the loader refuses it elsewhere.
-    return scope === 'user'
-      ? null
-      : { code: 'config.scope', params: { key: part, scope, reason: 'user_only', layer: null } };
-  }
   const { layer } = state;
   const reason =
     loaderReason(feature, state, scope, on) ??
@@ -1017,6 +1009,21 @@ export const scopeRefusal = (
   return reason === null
     ? null
     : { code: 'config.scope', params: { key: `features.${feature}`, scope, reason, layer } };
+};
+
+/** Why a feature's part may not change in a scope, or null: the watcher reads a part from the user config alone. */
+export const partRefusal = (
+  states: FeatureStates,
+  feature: string,
+  part: string,
+  scope: ConfigScope,
+): Refusal | null => {
+  const state = Object.hasOwn(states.features, feature) ? states.features[feature] : undefined;
+  if (state === undefined) return { code: 'config.feature', params: { key: `features.${feature}` } };
+  if (!state.parts.some(({ key }) => key === part)) return { code: 'config.feature', params: { key: part } };
+  return scope === 'user'
+    ? null
+    : { code: 'config.scope', params: { key: part, scope, reason: 'user_only', layer: null } };
 };
 
 /** The features after a change switched one, with a warning when the watcher was not woken to read it. */

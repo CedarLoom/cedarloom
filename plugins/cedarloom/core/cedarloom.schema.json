@@ -341,6 +341,7 @@
     },
     "alerts": {
       "type": "object",
+      "description": "The watcher's security alerts here: whether it reads them, and whether it starts a fix worker for a fixable one.",
       "additionalProperties": false,
       "patternProperties": {
         "^//": {}
