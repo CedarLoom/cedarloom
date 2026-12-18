@@ -79,6 +79,9 @@ const treeFile = join(root, 'tree');
 // #10's comments as the watcher's --jq filter prints them: their count, then one JSON line each; none by default.
 const issueComments = join(root, 'issue-comments');
 writeFileSync(issueComments, '0\n');
+// #10's unresolved review threads as the watcher's --jq filter prints them, one JSON line each; none by default.
+const threadsFile = join(root, 'threads');
+writeFileSync(threadsFile, '');
 // The tip of o/a's main as GitHub gives it when a merge is decided.
 const baseFile = join(root, 'base');
 writeFileSync(baseFile, MAIN);
@@ -139,6 +142,7 @@ case "$*" in
   "api repos/o/a/pulls/"*"/requested_reviewers --jq"*) echo '{"users":[],"teams":[]}' ;;
   "api -i repos/o/a/pulls/10/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
   "api -i repos/o/a/issues/10/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n'; while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${issueComments}' ;;
+  *reviewThreads*"-f name=a -F n=10"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${threadsFile}' ;;
   *) ;;
 esac
 `, { mode: 0o755 });
@@ -313,7 +317,7 @@ test('watcher reviews: a single owner cl:needs-human pull request gets no commen
 // long enough to merge, GitHub's compare and MAIN's links as given; its log lines and gh calls.
 // m: the watcher's memory across cycles; without it, a fresh one that has seen each head since 0. config: keys added to the user config.
 // Each pull request without a build job gets an ended routine one, which no review gate holds (poll.mts reviewGate).
-const gate = (numbers, { files = WORKFLOW, tree = NO_LINKS, base = MAIN, conclusion = 'SUCCESS', m, config = {}, grade, author = 'me', labels = [] } = {}) => {
+const gate = (numbers, { files = WORKFLOW, tree = NO_LINKS, base = MAIN, conclusion = 'SUCCESS', m, config = {}, grade, author = 'me', labels = [], threads = [] } = {}) => {
   const head = tip('feat/7-x'), user = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), before = readFileSync(user, 'utf8');
   const heads = { 10: [head, 'feat/7-x'], 11: [tip('feat/8-x'), 'feat/8-x'], 12: [tip('feat/9-x'), 'feat/9-x'] };
   writeFileSync(user, JSON.stringify({ ...JSON.parse(before), merge: true, ...config }));
@@ -321,6 +325,7 @@ const gate = (numbers, { files = WORKFLOW, tree = NO_LINKS, base = MAIN, conclus
   writeFileSync(compared, files);
   writeFileSync(treeFile, tree);
   writeFileSync(baseFile, base);
+  writeFileSync(threadsFile, threads.map((t) => JSON.stringify(t)).join('\n') + (threads.length ? '\n' : ''));
   merging(grade);
   writeFileSync(prs, JSON.stringify(numbers.map((number) => ({ number, url: `https://github.com/o/a/pull/${number}`, title: 'x', author: { login: author }, headRefName: heads[number][1], headRefOid: heads[number][0], baseRefName: 'main', isDraft: false, isCrossRepository: false, labels, mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', ...(conclusion ? { status: 'COMPLETED', conclusion } : { status: 'IN_PROGRESS', conclusion: '' }) }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }))));
   writeFileSync(calls, '');
@@ -335,7 +340,7 @@ const gate = (numbers, { files = WORKFLOW, tree = NO_LINKS, base = MAIN, conclus
   const lines = [];
   const log = console.log;
   console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
-  try { cycle(m); } finally { console.log = log; writeFileSync(jobsFile, JSON.stringify(JSON.parse(readFileSync(jobsFile, 'utf8')).filter((j) => !j.job.startsWith('routine-')))); merging(); writeFileSync(user, before); writeFileSync(compared, WORKFLOW); writeFileSync(treeFile, NO_LINKS); writeFileSync(baseFile, MAIN); writeFileSync(prs, '[]'); }
+  try { cycle(m); } finally { console.log = log; writeFileSync(jobsFile, JSON.stringify(JSON.parse(readFileSync(jobsFile, 'utf8')).filter((j) => !j.job.startsWith('routine-')))); merging(); writeFileSync(user, before); writeFileSync(compared, WORKFLOW); writeFileSync(treeFile, NO_LINKS); writeFileSync(baseFile, MAIN); writeFileSync(threadsFile, ''); writeFileSync(prs, '[]'); }
   return { lines, gh: readFileSync(calls, 'utf8').split('\n') };
 };
 
@@ -443,6 +448,38 @@ test('watcher merge: gate approve head: approve on the open owner gate appends g
     assert.ok(moved.lines.includes('o/a#10: not merged, labelled cl:needs-human: merge grade high (merge risk lines high)'), moved.lines.join('\n'));
   } finally {
     git(origin, 'update-ref', 'refs/heads/feat/7-x', head);
+    writeFileSync(jobsFile, before);
+    rmSync(runDir('boxed-10.gate'), { recursive: true, force: true });
+  }
+});
+
+test('watcher merge: approved head merges once its threads are resolved', () => {
+  holdsMain();
+  const head = tip('feat/7-x'), jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
+  const held = { files: A_TXT, grade: { body: risk(...ONE_WAY) }, config: { flow: { followUps: 0 } } };
+  const thread = { id: 'PRRT_1', comment: '41', bot: true, author: 'coderabbitai[bot]', path: 'a.txt', line: 1, outdated: false, url: 'https://github.com/o/a/pull/10#discussion_r41', body: 'handle null', answeredBy: null };
+  writeFileSync(jobsFile, JSON.stringify([...JSON.parse(before).map((j) => ({ ...j, sandbox: 'srt' })), { job: 'boxed-10', sessionProvider: providerScript, repo: 'o/a', pr: 10, branch: 'feat/7-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true, sandbox: 'srt', role: { build: { candidates: [] }, risk: 'routine' } }]));
+  try {
+    gate([10], held);
+    const m = memory(), labels = [{ name: 'cl:needs-human' }];
+    m.green.set('o/a#10', { head, since: 0 });
+    // An unapproved head keeps its cached skip, a new thread or not.
+    const unapproved = gate([10], { ...held, labels, m });
+    assert.ok(unapproved.lines.includes('o/a#10: skip: it waits for the owner (cl:needs-human)'), unapproved.lines.join('\n'));
+    const cached = gate([10], { ...held, labels, threads: [thread], m });
+    assert.deepEqual(cached.lines.filter((l) => l.startsWith('o/a#10: ')), [], cached.lines.join('\n'));
+    assert.deepEqual(cached.gh.filter((c) => c.startsWith('pr merge')), [], cached.gh.join('\n'));
+    // Approve the owner gate at head while one review thread stays unresolved.
+    writeFileSync(headFile, `${head}\n`);
+    assert.deepEqual(gateCommand(['approve', 'o/a#10']), { task: 'o/a#10', pr: 10, head, decision: 'approved' });
+    const open = gate([10], { ...held, labels, threads: [thread], m });
+    assert.ok(open.lines.includes(`o/a#10: skip: it waits for the owner (cl:needs-human): 0 follow-ups ran and still 1 unresolved review thread(s) at ${head}`), open.lines.join('\n'));
+    assert.deepEqual(open.gh.filter((c) => c.startsWith('pr merge')), []);
+    // Resolve the thread with no other change: the next poll with the same memory merges.
+    const resolved = gate([10], { ...held, labels, threads: [], m });
+    assert.ok(resolved.lines.includes(`o/a#10: merged ${head}; the owner approved its gate at ${head} past merge grade high (merge risk lines high)`), resolved.lines.join('\n'));
+    assert.deepEqual(resolved.gh.filter((c) => c.startsWith('pr merge')), [`pr merge 10 -R o/a --squash --match-head-commit ${head}`]);
+  } finally {
     writeFileSync(jobsFile, before);
     rmSync(runDir('boxed-10.gate'), { recursive: true, force: true });
   }
