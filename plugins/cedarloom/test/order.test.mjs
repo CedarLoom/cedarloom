@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { limitsOf, order, priorityOf, scopeRoom } from '../watcher/order.mts';
+import { limitsOf, order, priorityOf, scopeRoom, startInOrder } from '../watcher/order.mts';
 
 const start = (name, work, priority, tier = 0, age = '') => ({ name, work, priority, tier, age });
 
@@ -32,9 +32,17 @@ test('start order: a committed priority lowers the watch entry\'s and never rais
   assert.deepEqual(['low', 'high', null].map((committed) => priorityOf(watch, 'acme/site', committed)), ['low', 'normal', 'normal']);
 });
 
-test('start order: a queued issue of a low repository starts before a high repository\'s cl:p1 issue, and after every follow-up', () => {
-  const starts = [start('high cl:p1', 'ready', 'high', 0), { ...start('low queued second', 'ready', 'low', 2), queued: 1 }, { ...start('low queued first', 'ready', 'low', 4), queued: 0 }, start('low follow-up', 'follow-up', 'low')];
-  assert.deepEqual(order(starts).map((s) => s.name), ['low follow-up', 'low queued first', 'low queued second', 'high cl:p1']);
+test('start order: the queue\'s first entry goes first, then queue and label take turns at ready slots, a held start passing its source\'s turn to the next of that source', () => {
+  const starts = [
+    { ...start('queued second', 'ready', 'low', 2), queued: 1 }, start('label cl:p1', 'ready', 'high', 0, '2026-12-02T00:00:00Z'), { ...start('queued third', 'ready', 'low', 2), queued: 2 },
+    start('follow-up', 'follow-up', 'low'), { ...start('queued head', 'ready', 'low', 4), queued: 0, head: true }, start('label cl:p2', 'ready', 'high', 1, '2026-12-01T00:00:00Z'),
+    start('label cl:p3', 'ready', 'high', 2, '2026-12-01T00:00:00Z'), start('scheduled', 'scheduled', 'high'),
+  ];
+  const ran = (first, held = []) => startInOrder(starts, (s) => (held.includes(s.name) ? 'held' : null), first).map((r) => r.start.name);
+  assert.deepEqual(ran('queue'), ['follow-up', 'queued head', 'label cl:p1', 'queued second', 'label cl:p2', 'queued third', 'label cl:p3', 'scheduled']);
+  assert.deepEqual(ran('label', ['queued head']), ['follow-up', 'queued head', 'label cl:p1', 'queued second', 'label cl:p2', 'queued third', 'label cl:p3', 'scheduled']);
+  assert.deepEqual(ran('queue', ['queued head', 'queued second']), ['follow-up', 'queued head', 'queued second', 'queued third', 'label cl:p1', 'label cl:p2', 'label cl:p3', 'scheduled']);
+  assert.deepEqual(ran('label', ['queued head', 'label cl:p1']), ['follow-up', 'queued head', 'label cl:p1', 'label cl:p2', 'queued second', 'label cl:p3', 'queued third', 'scheduled']);
 });
 
 test('limits: each priority brings its default worker and open pull request limits, an entry\'s own number wins, a committed priority only lowers a repository\'s, and an owner without an entry or a priority allows its largest repository\'s', () => {

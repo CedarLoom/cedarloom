@@ -1113,10 +1113,22 @@
       " am Nutzungslimit."
     ],
     "ui.flows.active-runs": ["Aktive Läufe"],
+    "ui.flows.canvas.a11y-edge": ["Entf entfernt diesen Übergang."],
+    "ui.flows.canvas.a11y-moved": ["Schritt nach ", ["x"], ", ", ["y"], " verschoben"],
+    "ui.flows.canvas.a11y-node": ["Enter oder Leertaste wählt den Schritt, dann verschieben ihn die Pfeiltasten."],
+    "ui.flows.canvas.a11y-node-static": ["Enter oder Leertaste wählt den Schritt."],
+    "ui.flows.canvas.add-outcome": ["+ Ergebnis"],
     "ui.flows.canvas.branch-steps": [["count", "plural", { "one": ["#", " Schritt"], "other": ["#", " Schritte"] }]],
-    "ui.flows.canvas.connecting": ["Verbinde von ", ["id"], ". Zielschritt wählen oder Escape drücken."],
-    "ui.flows.canvas.disconnect": ["Verbindung ", ["label"], " von ", ["from"], " nach ", ["to"], " trennen"],
+    "ui.flows.canvas.controls": ["Steuerung der Arbeitsfläche"],
+    "ui.flows.canvas.edge": ["Übergang ", ["outcome"], " von ", ["from"], " nach ", ["to"]],
+    "ui.flows.canvas.fit": ["An Ansicht anpassen"],
     "ui.flows.canvas.lane-group": ["Parallele Spuren von ", ["id"]],
+    "ui.flows.canvas.minimap": ["Übersichtskarte des Flows"],
+    "ui.flows.canvas.pick-outcome": ["Ergebnis von ", ["from"], " nach ", ["to"]],
+    "ui.flows.canvas.reset-layout": ["Layout zurücksetzen"],
+    "ui.flows.canvas.side-outcome": [["outcome"], " → ", ["target"]],
+    "ui.flows.canvas.zoom-in": ["Vergrößern"],
+    "ui.flows.canvas.zoom-out": ["Verkleinern"],
     "ui.flows.checks-count": [["count", "plural", { "one": ["#", " Prüfung"], "other": ["#", " Prüfungen"] }]],
     "ui.flows.checks-label": ["Erweiterungsprüfungen"],
     "ui.flows.diagram-label": ["Flow-Diagramm für ", ["name"]],
@@ -2513,6 +2525,7 @@
       ]
     ],
     "ui.triggers.action.add": ["Auslöser hinzufügen"],
+    "ui.triggers.action.delete": ["Löschen"],
     "ui.triggers.action.edit": ["Bearbeiten"],
     "ui.triggers.action.run": ["Jetzt starten"],
     "ui.triggers.action.test": ["Testen"],
@@ -2520,6 +2533,28 @@
     "ui.triggers.clear-filter": ["Alle Auslöser anzeigen"],
     "ui.triggers.clone-hint": [
       "Es werden nur Auslöser der Benutzerebene angezeigt. Wählen Sie einen überwachten Repository-Klon, um Überschreibungen zu sehen, zu testen oder sofort zu starten."
+    ],
+    "ui.triggers.delete-label": ["Trigger ", ["name"], " löschen"],
+    "ui.triggers.delete-prompt": [
+      "Trigger ",
+      ["name"],
+      " aus der ",
+      [
+        "layer",
+        "select",
+        { "user": ["Benutzer-"], "local": ["lokalen "], "project": ["Projekt-"], "other": [["layer"], "-"] }
+      ],
+      "Konfiguration löschen? Andere Ebenen behalten ihre Einträge dafür."
+    ],
+    "ui.triggers.deleted": [
+      ["name"],
+      " aus der ",
+      [
+        "layer",
+        "select",
+        { "user": ["Benutzer-"], "local": ["lokalen "], "project": ["Projekt-"], "other": [["layer"], "-"] }
+      ],
+      "Konfiguration gelöscht."
     ],
     "ui.triggers.empty": ["Keine passenden Flow-Auslöser."],
     "ui.triggers.err.duplicate": [

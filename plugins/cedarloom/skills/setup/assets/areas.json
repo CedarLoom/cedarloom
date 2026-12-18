@@ -27,7 +27,7 @@
     { "id": "tracker.trusted", "area": "tracker", "when": { "tracker": ["linear", "jira"] }, "question": "Which tracker accounts may steer the watcher (trustedAuthors)?", "context": "The tracker reports no role for a commenter.", "recommended": "only you", "reason": "Each name added can direct workers." },
     { "id": "models", "area": "models", "question": "Which model grades do the roles take?", "context": "A grade maps to a model per agent.", "recommended": "default", "reason": "The defaults suit most repositories.",
       "options": { "default": { "text": "keep the shipped grades" }, "custom": { "text": "pick the build and review grades" } } },
-    { "id": "models.build", "area": "models", "when": { "models": ["custom"] }, "question": "Which grade builds?", "context": "The session that writes the change.", "recommended": "frontier", "reason": "Builds gain most from the strongest model.",
+    { "id": "models.build", "area": "models", "when": { "models": ["custom"] }, "question": "Which grade builds?", "context": "The session that writes the change.", "recommended": "standard", "reason": "Standard covers implementation and fixes at lower token cost; review catches what it misses.",
       "options": { "fast": "fast", "standard": "standard", "frontier": "frontier" } },
     { "id": "models.review", "area": "models", "when": { "models": ["custom"] }, "question": "Which grade reviews?", "context": "The reviewer of each branch.", "recommended": "frontier", "reason": "A weaker reviewer misses what the builder missed.",
       "options": { "fast": "fast", "standard": "standard", "frontier": "frontier" } },
