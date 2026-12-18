@@ -11,26 +11,52 @@ const ran = (file: string, out: SpawnSyncReturns<string | Buffer>) => {
   return { status: out.status ?? 1, stdout: String(out.stdout ?? ''), stderr: String(out.stderr ?? '').trim() };
 };
 
-// What cmd.exe still reads in a quoted argument: a quote, %VAR% and !VAR! expansion, a line break, and a backslash before the
-// closing quote, which the program's own parsing reads as an escaped quote.
-const CMD_READS = /["%!\r\n]|\\$/;
+// What cmd.exe still reads inside quotes: a quote, %VAR% expansion, a line break, and a backslash before the closing quote, which
+// the program's own parsing reads as an escaped quote. An argument may not hold ! either, which a batch file that turns delayed
+// expansion on would read; the program's own path may, as a user name can, since /v:off keeps cmd.exe from reading it.
+const CMD_READS = /["%\r\n]|\\$/;
+const ARG_READS = /["%!\r\n]|\\$/;
+
+/** Starts cmd.exe with the command line in argv[4], verbatim, and after argv[1] milliseconds, if above 0, ends its process tree
+ *  with taskkill at argv[2], since a kill of cmd.exe alone leaves the program it started running. Exits with the program's code,
+ *  124 at the time limit. */
+export const SUPERVISOR = `const [, limit, taskkill, cmd, line] = process.argv;
+const { spawn, spawnSync } = require('node:child_process');
+const child = spawn(cmd, ['/d', '/v:off', '/s', '/c', line], { stdio: 'inherit', windowsVerbatimArguments: true, windowsHide: true });
+let late = false;
+const timer = Number(limit) > 0 ? setTimeout(() => { late = true; spawnSync(taskkill, ['/T', '/F', '/PID', String(child.pid)], { windowsHide: true }); }, Number(limit)) : undefined;
+child.on('error', (error) => { clearTimeout(timer); console.error(error.message); process.exitCode = 127; });
+child.on('exit', (code) => { clearTimeout(timer); if (late) console.error('stopped at the time limit of ' + limit + ' ms'); process.exitCode = late ? 124 : code ?? 1; });`;
+
+type Invocation = { file: string; args: string[]; supervised: boolean } | { refused: string };
 
 /** How `file` starts with `args` on `platform`: as it is, or on Windows a .cmd or .bat program, such as npm.cmd, through System32's
- *  cmd.exe, which alone starts one, with each argument quoted. Null when an argument holds what cmd.exe would read. */
-export const invocation = (file: string, args: string[], platform: NodeJS.Platform = process.platform, systemRoot = process.env['SystemRoot'] ?? 'C:\\Windows') => {
-  if (platform !== 'win32' || !/\.(?:cmd|bat)$/i.test(file)) return { file, args, verbatim: false };
-  if ([file, ...args].some((a) => CMD_READS.test(a))) return null;
-  return { file: win32.join(systemRoot, 'System32', 'cmd.exe'), args: ['/d', '/s', '/c', `"${[file, ...args].map((a) => `"${a}"`).join(' ')}"`], verbatim: true };
+ *  cmd.exe, which alone starts one, with each argument quoted, under SUPERVISOR, which takes over the `timeout`. Refused when the
+ *  path or an argument holds what cmd.exe would read. */
+export const invocation = (file: string, args: string[], timeout = 0, platform: NodeJS.Platform = process.platform, systemRoot = process.env['SystemRoot'] ?? 'C:\\Windows'): Invocation => {
+  if (platform !== 'win32' || !/\.(?:cmd|bat)$/i.test(file)) return { file, args, supervised: false };
+  if (CMD_READS.test(file)) return { refused: 'its path holds a character cmd.exe would read' };
+  if (args.some((a) => ARG_READS.test(a))) return { refused: 'an argument holds a character cmd.exe would read' };
+  const system = win32.join(systemRoot, 'System32');
+  const line = `"${[file, ...args].map((a) => `"${a}"`).join(' ')}"`;
+  return { file: process.execPath, args: ['-e', SUPERVISOR, String(timeout), win32.join(system, 'taskkill.exe'), win32.join(system, 'cmd.exe'), line], supervised: true };
 };
 
-const unsafe = (file: string) => ({ status: 127, stdout: '', stderr: `${file} did not run: an argument holds a character cmd.exe would read` });
+// The options of a supervised start, which keeps the time limit to itself.
+const unlimited = <T extends { timeout?: number | undefined; killSignal?: unknown }>(options: T, supervised: boolean) => {
+  if (!supervised) return options;
+  const { timeout: _timeout, killSignal: _killSignal, ...rest } = options;
+  return rest;
+};
+
+const unsafe = (file: string, refused: string) => ({ status: 127, stdout: '', stderr: `${file} did not run: ${refused}` });
 
 // A program run without a shell, so an argument, such as a path read from the plugin's install folder, is never read as a command
 // line: a command line runs through runLine or startedLine alone.
 export const run = (file: string, args: string[], options: SpawnSyncOptions = {}) => {
-  const how = invocation(file, args);
-  if (how === null) return unsafe(file);
-  return ran(file, spawnSync(how.file, how.args, { encoding: 'utf8', ...options, shell: false, windowsVerbatimArguments: how.verbatim }));
+  const how = invocation(file, args, options.timeout);
+  if ('refused' in how) return unsafe(file, how.refused);
+  return ran(file, spawnSync(how.file, how.args, { encoding: 'utf8', ...unlimited(options, how.supervised), shell: false }));
 };
 
 // A command line, such as a session provider's open command, run by /bin/sh.
@@ -49,9 +75,9 @@ const settled = (file: string, child: ChildProcess, input: string | undefined) =
 // run, without waiting for the child, so several run at once.
 export const started = (file: string, args: string[], options: StartOptions = {}) => {
   const { input, ...rest } = options;
-  const how = invocation(file, args);
-  if (how === null) return Promise.resolve(unsafe(file));
-  return settled(file, spawn(how.file, how.args, { windowsHide: true, ...rest, shell: false, windowsVerbatimArguments: how.verbatim }), input);
+  const how = invocation(file, args, rest.timeout);
+  if ('refused' in how) return Promise.resolve(unsafe(file, how.refused));
+  return settled(file, spawn(how.file, how.args, { windowsHide: true, ...unlimited(rest, how.supervised), shell: false }), input);
 };
 
 // runLine, without waiting for the child.
