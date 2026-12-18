@@ -88,6 +88,8 @@ export const USAGE = `usage: cedarloom <command>
   lint [<path>] [--json]           check the agent instruction files of a repository (the current folder): skill, agent and command
                                    front matter, dead links, imports and paths, CLAUDE.md beside AGENTS.md, long files; exit 1 on an error
   doctor [--json]                  check the plugin in the plugin agent (pluginAgent), the repository host login, Claude Code, cswap, free disk, the user config, the heartbeat, usage lines, rulesets, the watcher and each agent's hooks; advise on installed skills
+  accounts [--json]                each agent's accounts as its accounts provider reads them now: id, active, disabled, status,
+                                   5-hour, 7-day and model windows with their resets, and the usage lines in force
   usage [--json]                   each agent's accounts by number: 5-hour and 7-day use, their resets and the usage lines in
                                    force, from the watcher's last kept reading; reads local files only
   mishaps [--json]                 the mishap log by cause: Seen count, slug and status; --json adds kind, status date, Seen dates with their repositories, and rates
@@ -207,7 +209,7 @@ export type Command =
   | { name: 'config schema' }
   | { name: 'capabilities' }
   | { name: 'doctor'; json: boolean }
-  | { name: 'usage'; json: boolean }
+  | { name: 'usage' | 'accounts'; json: boolean }
   | { name: 'mishaps'; json: boolean }
   | { name: 'clean'; dryRun: boolean; json: boolean }
   | { name: 'todo'; json: boolean; refresh: boolean; script?: string; check?: { kind: string; target: string } }
@@ -360,8 +362,9 @@ export function parse(argv: string[]): Command {
       if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('doctor [--json]');
       return { name: 'doctor', json: second === '--json' };
     case 'usage':
-      if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('usage [--json]');
-      return { name: 'usage', json: second === '--json' };
+    case 'accounts':
+      if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage(`${first} [--json]`);
+      return { name: first, json: second === '--json' };
     case 'clean': {
       const flags = argv.slice(1);
       if (flags.some((f) => f !== '--dry-run' && f !== '--json') || new Set(flags).size !== flags.length) throw new Usage('clean [--dry-run] [--json]');

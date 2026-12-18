@@ -1188,6 +1188,26 @@ function usageCommand(json: boolean) {
   console.log(table(['AGENT', 'ACCOUNT', '5-HOUR', 'RESET', '7-DAY', 'RESET', 'LINES', 'READ'], rows, 6, [], 120));
 }
 
+type AccountsDoc = { agents: { agent: string; provider: string; state: 'read' | 'unknown'; why?: string; accounts: { id: string; active: boolean; disabled: boolean; status: string; readAt: string | null; fiveHour: UsageWindow | null; sevenDay: UsageWindow | null; models: Record<string, { fiveHour: UsageWindow | null; sevenDay: UsageWindow | null }>; lines: { fiveHour: number; weekly: number; from: string } }[] }[] };
+// The plugin's watcher/accounts-report.mts: its JSON, or one row per account with its model windows below it, then each agent that
+// shows no account and why.
+function accountsCommand(json: boolean) {
+  const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'accounts-report.mts')]);
+  if (out.status !== 0) throw new Error(out.stderr || 'the accounts report failed');
+  if (json) {
+    process.stdout.write(out.stdout);
+    return;
+  }
+  const { agents } = JSON.parse(out.stdout) as AccountsDoc;
+  const time = (iso: string | null | undefined) => (iso ? `${iso.slice(0, 16).replace('T', ' ')}Z` : '-');
+  const use = (w: UsageWindow | null) => (w ? `${Math.round(w.pct)}%` : '-');
+  const accounts = agents.flatMap((h) => h.accounts.map((a) => ({ h, a })));
+  const rows = accounts.map(({ h, a }) => [h.agent, h.provider, a.id, a.active ? 'yes' : '', a.disabled ? 'off' : a.status, use(a.fiveHour), time(a.fiveHour?.resetsAt), use(a.sevenDay), time(a.sevenDay?.resetsAt), `${a.lines.fiveHour}/${a.lines.weekly}% ${a.lines.from}`, time(a.readAt)]);
+  const models = accounts.map(({ a }) => Object.entries(a.models).map(([m, w]) => `${m} ${use(w.fiveHour)}/${use(w.sevenDay)}`).join(', '));
+  if (rows.length) console.log(table(['AGENT', 'PROVIDER', 'ID', 'ACTIVE', 'STATUS', '5-HOUR', 'RESET', '7-DAY', 'RESET', 'LINES', 'READ'], rows, 2, models, 120));
+  for (const h of agents) if (!h.accounts.length) console.log(printable(`${h.agent} (${h.provider}): ${h.state === 'unknown' ? `not read: ${h.why}` : 'no accounts'}`));
+}
+
 async function main(c: Command) {
   switch (c.name) {
     case 'help': return console.log(`${USAGE}\n\n${agentLine()}`);
@@ -1235,6 +1255,7 @@ async function main(c: Command) {
     case 'update': allowMismatch(); return update();
     case 'doctor': allowMismatch(); if (await doctor(c.json)) process.exitCode = 1; return;
     case 'usage': return usageCommand(c.json);
+    case 'accounts': return accountsCommand(c.json);
     case 'clean': {
       const out = await watcherAsync<{ rows?: CleanRow[]; watcher?: string }>('clean', ...(c.dryRun ? ['--dry-run'] : []));
       if (c.json) return console.log(JSON.stringify(out, null, 2));

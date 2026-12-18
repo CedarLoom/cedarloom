@@ -4,6 +4,7 @@
 // document no app reader parses is not listed here and stays as it is (cli/README.md#json-contract).
 import { readFileSync, writeFileSync } from 'node:fs';
 import {
+  AccountsReport,
   Capabilities,
   ChoicesDocument,
   ConfigBypass,
@@ -52,6 +53,7 @@ const KEPT = 'Kept by hand: the fields readers outside this repository read.';
 
 // Each schema file by its name, with the readers of the document it describes.
 const DOCUMENTS: Record<string, readonly z.ZodType[]> = {
+  accounts: [AccountsReport],
   'bench-add-dry-run': [BenchDryRun],
   'bench-list': [BenchList],
   capabilities: [Capabilities],
