@@ -72,6 +72,12 @@ test('account usage: an account that is off (cswap disable) adds no room unless 
   assert.deepEqual(Object.keys(snapshotOf(parsed(row(1, true, 70, false), row(2, false, 0, true)).agents[0], 3, NOW).accounts), ['1', '2']);
 });
 
+test('account usage: cswap names an account by its alias, and drops an alias that holds an @, as it may be an email address', () => {
+  const row = (number, alias) => ({ number, active: false, ...(alias === undefined ? {} : { alias }), usageStatus: 'no_data' });
+  const names = parseCswap(JSON.stringify({ schemaVersion: 1, accounts: [row(1, 'work'), row(2, 'me@example.com'), row(3, ''), row(4)] }), CSWAP).map((a) => a.name);
+  assert.deepEqual(names, ['work', undefined, undefined, undefined]);
+});
+
 test('account usage: a candidate whose model window is at its line on every account waits, and its window on one account with room admits it', () => {
   const window = (pct) => ({ opus: { five: null, seven: { pct, resetsAt: null } } });
   assert.deepEqual(terms(read(account(1, { active: true, models: window(95) }))), [['model-window', 0]]);
@@ -175,15 +181,15 @@ test('account usage: paired readings give the burn, leaving out resets, short or
   assert.deepEqual(parseUsageSamples('{"codex":{"reading":null,"samples":[]}}'), { codex: { reading: null, samples: [] } });
 });
 
-test('account usage: agy usage gives each listed model its group\'s windows, Gemini Models and Claude and GPT models apart, an unstarted 5-hour bucket reads 0 without a reset, and no matched model is refused', () => {
+test('account usage: agy usage gives each listed model its group\'s windows and name, Gemini Models and Claude and GPT models apart, an unstarted 5-hour bucket reads 0 without a reset, and no matched model is refused', () => {
   const bucket = (window, remaining_fraction, reset_time) => ({ window, remaining_fraction, reset_time });
   const usage = JSON.stringify({ status: 'SUCCESS', command: { name: 'usage', data: { groups: [
     { name: 'Gemini Models', description: 'Models within this group: Gemini 4 Neon, Orchestrator (Neon)', buckets: [bucket('weekly', 0.75, '2026-12-08T12:00:00Z'), bucket('5h', 1, '1970-01-01T00:00:00Z')] },
     { name: 'Claude and GPT models', description: 'Models within this group: Claude Opus 5.5, Claude Sonnet 5.5', buckets: [bucket('weekly', 0.5, '2026-12-10T12:00:00Z'), bucket('5h', 0.25, '2026-12-07T15:00:00Z')] },
   ] } } });
   const models = 'Fetching available models...\ngemini-4-neon-high\tGemini 4 Neon (High)\ngemini-pro-orchestrator-neon\tOrchestrator (Neon)\nclaude-opus-5-5-high\tClaude Opus 5.5 (High)\nclaude-sonnet-5-5-high\tClaude Sonnet 5.5 (High)\ngemini-4-carbon-high\tGemini 4 Carbon (High)\n';
-  const gemini = { five: { pct: 0, resetsAt: null }, seven: { pct: 25, resetsAt: Date.parse('2026-12-08T12:00:00Z') } };
-  const claude = { five: { pct: 75, resetsAt: Date.parse('2026-12-07T15:00:00Z') }, seven: { pct: 50, resetsAt: Date.parse('2026-12-10T12:00:00Z') } };
+  const gemini = { five: { pct: 0, resetsAt: null }, seven: { pct: 25, resetsAt: Date.parse('2026-12-08T12:00:00Z') }, group: 'Gemini Models' };
+  const claude = { five: { pct: 75, resetsAt: Date.parse('2026-12-07T15:00:00Z') }, seven: { pct: 50, resetsAt: Date.parse('2026-12-10T12:00:00Z') }, group: 'Claude and GPT models' };
   assert.deepEqual(parseAgyUsage(usage, models).models, { 'gemini-4-neon-high': gemini, 'gemini-pro-orchestrator-neon': gemini, 'claude-opus-5-5-high': claude, 'claude-sonnet-5-5-high': claude });
   assert.throws(() => parseAgyUsage(usage, 'other-model\tOther\n'));
 });

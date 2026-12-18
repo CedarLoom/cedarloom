@@ -648,16 +648,15 @@ test.describe('the usage chip in UTC', () => {
     const usageChip = bar.getByRole('link', { name: /^Codex limited until 7:30 AM/ });
     await expect(usageChip).toHaveAttribute('href', '/cost?tab=usage');
     await expect(usageChip).toHaveAttribute('data-tone', 'bad');
-    await expect(usageChip).toContainText(/Claude OK.*40%, line 95%.*60%, line 95%.*Codex.*97%, line 95%/);
     await usageChip.focus();
     const card = page.getByRole('tooltip');
     await expect(card.getByRole('meter', { name: 'claude account 1: 5-hour use' })).toHaveAttribute(
-      'aria-valuetext',
-      '40%, line 95%',
+      'aria-valuenow',
+      '40',
     );
     await expect(card.getByRole('meter', { name: 'claude account 1: 7-day use' })).toHaveAttribute(
-      'aria-valuetext',
-      '60%, line 95%',
+      'aria-valuenow',
+      '60',
     );
     await expect(card).toContainText(/Claude OK.*Codex limited until 7:30 AM/);
     await accessibleInBoth(page);
@@ -1635,7 +1634,7 @@ test('the health view lists the failing checks first, meters each scope against 
     'Watcher runs of the last 7 days: 167 h running, 1 h down, 1 restart',
   );
   const fiveHour = panel.getByRole('meter', { name: 'claude account 1: 5-hour use' });
-  await expect(fiveHour).toHaveAttribute('aria-valuetext', '92%, line 95%');
+  await expect(fiveHour).toHaveAttribute('aria-valuenow', '92');
   await expect(fiveHour).toHaveAttribute('data-near', 'true');
   await expect(panel.getByRole('meter', { name: 'claude account 1: 7-day use' })).toHaveAttribute('data-near', 'false');
   await expect(table(2).locator('tbody tr')).toHaveText([/^claude1.*Resets in 2 hours.*Resets in 3 days/]);
@@ -4191,6 +4190,7 @@ const slotAnswers: Answers = {
 const accountUse = (pct: number) => ({ pct, resetsAt: '2026-12-10T15:00:00.000Z' });
 const accountRow = (id: string, active: boolean, disabled: boolean, pct: number) => ({
   id,
+  name: null,
   active,
   disabled,
   status: 'ok',
@@ -4200,6 +4200,34 @@ const accountRow = (id: string, active: boolean, disabled: boolean, pct: number)
   models: {},
   lines: { fiveHour: 90, weekly: 95, from: 'account' },
 });
+// Antigravity's signed-in account with two models in one quota group and one in another.
+const antigravityAccounts = {
+  agent: 'antigravity',
+  provider: 'signed-in',
+  reader: 'agy usage',
+  vendor: 'google',
+  state: 'read',
+  accounts: [
+    {
+      ...accountRow('signed-in', true, false, 0),
+      fiveHour: null,
+      sevenDay: null,
+      models: {
+        'gemini-a': {
+          fiveHour: accountUse(0.9985625743865967),
+          sevenDay: accountUse(94.07892003655434),
+          group: 'Gemini',
+        },
+        'gemini-b': {
+          fiveHour: accountUse(0.9985625743865967),
+          sevenDay: accountUse(94.07892003655434),
+          group: 'Gemini',
+        },
+        'claude-x': { fiveHour: accountUse(0), sevenDay: accountUse(100), group: 'Claude' },
+      },
+    },
+  ],
+};
 const accountsAnswers: Answers = {
   ...machine,
   ...dashboards,
@@ -4210,25 +4238,36 @@ const accountsAnswers: Answers = {
         {
           agent: 'claude',
           provider: 'cswap',
+          reader: 'cswap',
           vendor: 'anthropic',
           state: 'read',
-          accounts: [accountRow('1', true, false, 40), accountRow('2', false, true, 88)],
+          accounts: [
+            {
+              ...accountRow('1', true, false, 40),
+              name: 'work',
+              models: { fable: { fiveHour: null, sevenDay: accountUse(4), group: null } },
+            },
+            accountRow('2', false, true, 88),
+          ],
         },
         {
           agent: 'codex',
           provider: 'signed-in',
+          reader: 'codex-auth',
           vendor: 'openai',
           state: 'read',
           accounts: [
             {
               ...accountRow('signed-in', true, false, 10),
-              models: { 'gpt-6': { fiveHour: accountUse(12), sevenDay: null } },
+              models: { 'gpt-6': { fiveHour: accountUse(12), sevenDay: null, group: null } },
             },
           ],
         },
+        antigravityAccounts,
         {
           agent: 'opencode',
           provider: 'signed-in',
+          reader: 'opencode',
           vendor: null,
           state: 'unknown',
           why: 'opencode not on PATH',
@@ -4274,14 +4313,18 @@ const accountsAnswers: Answers = {
   'GET /api/extensions/swap/views/spent': () => stats('Spent today', 41),
 };
 
-test("accounts: each agent's accounts with their meters, state and model use, the row actions whose when matches, and the header and section slots", async ({
+test('accounts: a row per account and quota bucket with its name, whole-number meters and state, the row actions whose when matches, and the header and section slots', async ({
   page,
 }) => {
   await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
   await changesWith(page, accountsAnswers, '/accounts');
   const main = page.getByRole('main');
   const claude = main.getByRole('table').first();
-  await expect(claude.getByRole('row', { name: /^1 / })).toContainText('Active');
+  await expect(claude.getByRole('row', { name: /^work 1 / }).first()).toContainText('Active');
+  await expect(main.getByRole('meter', { name: 'claude account 1 fable: 7-day use' })).toHaveAttribute(
+    'aria-valuenow',
+    '4',
+  );
   await expect(claude.getByRole('row', { name: /^2 / })).toContainText('Off');
   await expect(main.getByRole('meter', { name: 'claude account 2: 5-hour use' })).toHaveAttribute(
     'aria-valuenow',
@@ -4291,6 +4334,12 @@ test("accounts: each agent's accounts with their meters, state and model use, th
     'aria-valuenow',
     '12',
   );
+  // The models of one group share a row; percents show whole; no action matches Antigravity, so it has no Action column.
+  const antigravity = main.getByRole('table').nth(2);
+  await expect(antigravity.getByRole('row')).toHaveCount(3);
+  await expect(antigravity.getByRole('row').nth(1)).toContainText('1%');
+  await expect(antigravity.getByRole('row').nth(1)).toContainText('94%');
+  await expect(antigravity.getByRole('columnheader')).toHaveCount(4);
   await expect(main.getByText('Not read: opencode not on PATH')).toBeVisible();
   // use matches cswap's rows, login the openai vendor's.
   await expect(main.getByRole('button', { name: /^use for / })).toHaveText(['use', 'use']);

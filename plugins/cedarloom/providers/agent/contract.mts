@@ -17,9 +17,10 @@ export type Windows = { five: Window | null; seven: Window | null };
 // windows' included.
 export type Lines = { fiveHour: number; weekly: number };
 // active: the account a start runs on; disabled: held out of rotation by the switcher; status: ok, or why the reading does not count;
-// age: seconds since the reading; models: the windows of one model, by its lower-case name as a candidate names it; lines: the
-// account's own lines where the accounts provider gives them, else the agent's lines of the user config apply.
-export type Account = Windows & { agent: Agent; id: string; active: boolean; disabled: boolean; status: string; age: number; models: Record<string, Windows>; lines?: Lines };
+// age: seconds since the reading; name: the account's name in its provider, never an email address; models: the windows of one model,
+// by its lower-case name as a candidate names it, with group, the quota its windows share with the group's other models, where the
+// reader names one; lines: the account's own lines where the accounts provider gives them, else the agent's lines of the user config apply.
+export type Account = Windows & { agent: Agent; id: string; name?: string; active: boolean; disabled: boolean; status: string; age: number; models: Record<string, Windows & { group?: string }>; lines?: Lines };
 // hold: the reader's lines are unreadable, so the agent's starts wait.
 export type AgentUsage = { agent: Agent; reader: string; state: 'read'; accounts: Account[] } | { agent: Agent; reader: string; state: 'unknown'; why: string; hold?: true };
 export type Worker = { agent: Agent; mode?: string; model?: string; effort?: string };

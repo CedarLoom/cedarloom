@@ -178,7 +178,7 @@ const UsageGauge = ({ client }: { client: Api }): ReactNode => {
     ...vendor.accounts.flatMap(({ account, fiveHour, sevenDay }) =>
       (['fiveHour', 'sevenDay'] as const).map((window) => {
         const { pct, line } = window === 'fiveHour' ? fiveHour : sevenDay;
-        return `${text('ui.usage.meter', { agent: vendor.agent, account, window })}: ${text('ui.usage.value', { pct, line })}`;
+        return `${text('ui.usage.meter', { agent: vendor.agent, account, window })}: ${text('ui.usage.value', { pct: Math.round(pct), line })}`;
       }),
     ),
   ]);

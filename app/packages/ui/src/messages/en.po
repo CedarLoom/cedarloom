@@ -684,8 +684,24 @@ msgid "ui.extension.stat-failed"
 msgstr "{view} not read"
 
 #. js-lingui-explicit-id
-msgid "ui.accounts.provider"
-msgstr "Accounts provider: {provider}"
+msgid "ui.accounts.source"
+msgstr "{reader, select, opencode {OpenCode's API keys have no usage windows to read.} other {From the {reader} command on this machine.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.lines"
+msgstr "{from, select, account {cswap sets each account's lines.} user {The lines come from usage.lines in your user config.} other {Default lines: usage.lines in your user config changes them.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.group"
+msgstr "{name} ({count})"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.stop"
+msgstr "New work stops at {line}%"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.stop-tip"
+msgstr "From {line}%, the watcher starts no new work that uses this window. Work already running goes on until the limit at 100%."
 
 #. js-lingui-explicit-id
 msgid "ui.accounts.unknown"
@@ -1277,7 +1293,7 @@ msgstr "{agent} account {account}: {window, select, fiveHour {5-hour use} other 
 
 #. js-lingui-explicit-id
 msgid "ui.usage.value"
-msgstr "{pct}%, line {line}%"
+msgstr "{pct}%, new work stops at {line}%"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.account"
