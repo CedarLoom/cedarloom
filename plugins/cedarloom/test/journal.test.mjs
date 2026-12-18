@@ -855,6 +855,8 @@ test('journal: proposal recurrence: a fingerprint dismissed as fixed or wrong op
   const open = listProposals({ file });
   assert.deepEqual(open.map((p) => [p.title, p.recurrenceOf]), [['Fix fixed', ids.fixed], ['Fix wrong', ids.wrong]]);
   assert.ok(open.every((p) => !Object.values(ids).includes(p.id)), 'a recurrence takes an id of its own');
+  // The dismissed proposals stay listed beside their recurrences.
+  assert.deepEqual(listProposals({ status: 'dismissed', file }).map((p) => [p.id, p.dismissType]).sort(), [[ids.fixed, 'fixed'], [ids.untyped, 'wontfix'], [ids.wontfix, 'wontfix'], [ids.wrong, 'wrong']].sort());
   // Proposed a third time while the recurrence is open: no second proposal.
   assert.deepEqual(record(['fixed'], '2026-12-18T09:00:00Z').added, []);
 

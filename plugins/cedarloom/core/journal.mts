@@ -63,7 +63,8 @@ export type ProposalOrigin = (typeof PROPOSAL_ORIGINS)[number];
 // proposal.created of the fingerprint open again as a recurrence (recurrenceOf, the dismissed proposal's id).
 export const DISMISS_TYPES = ['wontfix', 'fixed', 'wrong'] as const;
 export type DismissType = (typeof DISMISS_TYPES)[number];
-const returns = (type: DismissType | undefined) => type === 'fixed' || type === 'wrong';
+// Whether a dismissal lets the fingerprint's next proposal open again.
+export const dismissalReturns = (type: DismissType | undefined) => type === 'fixed' || type === 'wrong';
 
 export type FindingsCount = { blocking: number; important: number; minor: number };
 export type JudgeCandidate = { agent: string; model: string; effort?: string | undefined };
@@ -1248,7 +1249,7 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
     case 'proposal.created': {
       // A known fingerprint opens again only as a recurrence of its proposal dismissed as fixed or wrong.
       const before = Object.hasOwn(state.proposals, event.fingerprint) ? state.proposals[event.fingerprint] : undefined;
-      if (before && !(before.status === 'dismissed' && returns(before.dismissType) && event.recurrenceOf === before.id)) {
+      if (before && !(before.status === 'dismissed' && dismissalReturns(before.dismissType) && event.recurrenceOf === before.id)) {
         return { ...state, lastSeq: event.seq };
       }
       const proposal: JournalProposalState = {
@@ -1286,7 +1287,7 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
             status: 'dismissed',
             dismissedAt: event.at,
             updatedAt: event.at,
-            ...(event.type !== undefined ? { dismissType: event.type } : {}),
+            dismissType: event.type ?? 'wontfix',
             ...(event.reason !== undefined ? { dismissReason: event.reason } : {}),
           }
         : {

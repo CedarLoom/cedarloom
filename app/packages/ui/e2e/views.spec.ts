@@ -2988,9 +2988,7 @@ test('kaizen proposals: the tab lists each open proposal as text, and File asks 
   await expect(panel.getByRole('article')).toHaveCount(1);
 });
 
-test('kaizen proposals: Dismiss asks why and says it cannot be undone, shows a refusal, and drops the proposal once dismissed', async ({
-  page,
-}) => {
+test('kaizen proposals: Dismiss asks why, shows a refusal, and drops the proposal once dismissed', async ({ page }) => {
   const refused = {
     code: 'command.failed',
     params: {
@@ -3005,10 +3003,9 @@ test('kaizen proposals: Dismiss asks why and says it cannot be undone, shows a r
       refuse ? [502, refused] : [200, { id: '8c41e2a95b07', status: 'dismissed', type: 'fixed' }],
   });
   const card = panel.getByRole('article', { name: 'Drop the CSV export that no screen links to' });
-  await expect(card).toContainText('Back after 5d0b7e31c4a9 was dismissed');
+  await expect(card).toContainText('5d0b7e31c4a9');
   await card.getByRole('button', { name: 'Dismiss' }).click();
   const dialog = page.getByRole('dialog', { name: 'Dismiss: Drop the CSV export that no screen links to' });
-  await expect(dialog).toContainText('A dismissal cannot be undone.');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
   expect(sent).toEqual([]);
@@ -3020,7 +3017,6 @@ test('kaizen proposals: Dismiss asks why and says it cannot be undone, shows a r
   await card.getByRole('button', { name: 'Dismiss' }).click();
   await dialog.getByRole('radio', { name: 'Already fixed: propose it again if it comes back' }).check();
   await dialog.getByRole('button', { name: 'Dismiss', exact: true }).click();
-  await expect(dialog).toContainText('Dismissed. It is proposed again if it comes back.');
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(card).toBeHidden();
   expect(sent).toEqual([

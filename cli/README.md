@@ -620,7 +620,7 @@ Previews the approved actions of a backlog plan without writing, or applies them
 
 Validates a backlog proposals file and records `proposal.created` events (`origin: "backlog"`, deterministic fingerprint) directly in `$XDG_STATE_HOME/cedarloom/watcher/proposals.jsonl`, creating zero tracker issues.
 
-- Skips proposals whose fingerprint is already open, filed or dismissed.
+- Skips proposals whose fingerprint is already open, filed or dismissed as `wontfix`; one dismissed as `fixed` or `wrong` is recorded again with `recurrenceOf`.
 - `--dry-run` prints what would be added or skipped without writing `proposals.jsonl`.
 
 ### `cedarloom proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin <origin>] [--json]`

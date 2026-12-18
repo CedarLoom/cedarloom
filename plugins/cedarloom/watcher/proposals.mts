@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { resolveConfig } from '../core/config.mts';
 import { help } from '../core/help.mts';
-import { DISMISS_TYPES, type DismissType } from '../core/journal.mts';
+import { DISMISS_TYPES, dismissalReturns, type DismissType } from '../core/journal.mts';
 import { withLock } from '../core/lock.mts';
 import { hosted, REPO_NAME, standalone, type Hosted } from '../core/registry.mts';
 import { stateFolder } from '../core/state.mts';
@@ -298,23 +298,24 @@ export function readProposalEvents(file: string = proposalsFile()): ProposalEven
   return events;
 }
 
-// Whether a dismissal lets the fingerprint's next proposal open again.
-const returns = (type: DismissType | undefined) => type === 'fixed' || type === 'wrong';
 // The id of a proposal that recurs after the dismissed proposal dismissed: a fingerprint's first proposal takes its fingerprint's prefix.
 const recurrenceIdOf = (fingerprint: string, dismissed: string) => createHash('sha256').update(`${fingerprint}\0${dismissed}`).digest('hex').slice(0, 12);
 
 // Folds proposal events into current proposals, suppressed fingerprints (open, filed, or dismissed as wontfix) and recurring ones: each
 // fingerprint dismissed as fixed or wrong, by the dismissed proposal's id. A proposal.created of a fingerprint already known opens only
-// as a recurrence of such a dismissal (its recurrenceOf names the dismissed id), and then takes the fingerprint's place.
+// as a recurrence of such a dismissal (its recurrenceOf names the dismissed id), and then takes the fingerprint's place; the dismissed one
+// stays among the proposals.
 export function foldProposalEvents(events: ProposalEvent[]) {
   const byFingerprint = new Map<string, Proposal>();
+  const replaced: Proposal[] = [];
   const dismissedOnly = new Map<string, { id: string; type: DismissType | undefined }>();
   for (const e of events) {
     if (e.event === 'proposal.created') {
       const before = byFingerprint.get(e.fingerprint) ?? dismissedOnly.get(e.fingerprint);
-      const dismissed = before && ('status' in before ? before.status === 'dismissed' && returns(before.dismissType) : returns(before.type));
+      const dismissed = before && ('status' in before ? before.status === 'dismissed' && dismissalReturns(before.dismissType) : dismissalReturns(before.type));
       if (before && !(dismissed && e.recurrenceOf === before.id)) continue;
       dismissedOnly.delete(e.fingerprint);
+      if (before && 'status' in before) replaced.push(before);
       byFingerprint.set(e.fingerprint, {
         id: e.id,
         fingerprint: e.fingerprint,
@@ -339,7 +340,7 @@ export function foldProposalEvents(events: ProposalEvent[]) {
         existing.status = 'dismissed';
         existing.dismissedAt = e.at;
         existing.updatedAt = e.at;
-        if (e.type !== undefined) existing.dismissType = e.type;
+        existing.dismissType = e.type ?? 'wontfix';
         if (e.reason !== undefined) existing.dismissReason = e.reason;
       } else {
         dismissedOnly.set(e.fingerprint, { id: e.id, type: e.type });
@@ -375,16 +376,16 @@ export function foldProposalEvents(events: ProposalEvent[]) {
   const suppressed = new Map<string, string>();
   const recurring = new Map<string, string>();
   for (const [fp, d] of dismissedOnly) {
-    if (returns(d.type)) recurring.set(fp, d.id);
+    if (dismissalReturns(d.type)) recurring.set(fp, d.id);
     else suppressed.set(fp, 'suppressed (dismissed)');
   }
   for (const p of byFingerprint.values()) {
-    if (p.status === 'dismissed' && returns(p.dismissType)) recurring.set(p.fingerprint, p.id);
+    if (p.status === 'dismissed' && dismissalReturns(p.dismissType)) recurring.set(p.fingerprint, p.id);
     else if (p.status === 'dismissed') suppressed.set(p.fingerprint, 'suppressed (dismissed)');
     else if (p.status === 'filed') suppressed.set(p.fingerprint, p.issue !== null && p.issue !== undefined ? `already filed as #${p.issue}` : 'already filed');
     else suppressed.set(p.fingerprint, 'already proposed');
   }
-  return { proposals: [...byFingerprint.values()], suppressed, recurring };
+  return { proposals: [...replaced, ...byFingerprint.values()], suppressed, recurring };
 }
 
 export const foldProposals = (events: ProposalEvent[]): Proposal[] => foldProposalEvents(events).proposals;
