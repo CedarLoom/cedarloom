@@ -61,7 +61,7 @@ export const transitionsOf = (step: FlowStep): [string, string][] => {
 };
 
 /** Optional string property of a step record, for display in the diagram and inspector. */
-export const stepField = (step: FlowStep, key: string): string | undefined => {
+export const stepField = (step: Readonly<Record<string, unknown>>, key: string): string | undefined => {
   const value = step[key];
   return typeof value === 'string' && value !== '' ? value : undefined;
 };

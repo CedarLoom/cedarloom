@@ -6,6 +6,8 @@ import { resolve } from 'node:path';
 export const REPO = /^(?!.*\.[Gg][Ii][Tt]$)[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.\.?(?:\/|$))[A-Za-z0-9._-]+){1,2}$/;
 // An issue as owner/repo#number or org/project/repo#number (ENTRY of the plugin's watcher/queue.mts).
 const ISSUE = /^(?!.*\.[Gg][Ii][Tt]#)[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}#[1-9]\d{0,9}$/;
+// A queue entry: an issue as above, or an outside tracker's KEY-number (the plugin's watcher/queue.mts entryOf).
+const ENTRY = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}-[1-9]\d{0,9}$/;
 export const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 export const HOUR = 3_600_000;
 const LOGS_USAGE = 'logs --json [--since <t>] [--level <level>] [-n <lines>]';
@@ -113,9 +115,9 @@ export const USAGE = `usage: cedarloom <command>
                                    run the kaizen improvement backend (improve.mts) and forward its arguments and exit code
   overview [--json] [--since <t>]  the watcher's health, its limits' use, work in progress, open pull requests, merges within --since (24h; m, h or d), ready issues with their blockers, held and next starts
   queue [--json]                   what starts next, in the watcher's order, then the queued issues its last poll did not reach
-  queue add <owner/repo#n> [<pos>] add an issue to the queue, at position pos (1 is the top) or last
-  queue move <owner/repo#n> <pos>  move a queued issue to position pos
-  queue remove <owner/repo#n>      take an issue out of the queue
+  queue add <issue> [<pos>]        add an issue (owner/repo#n, or KEY-n of a tracker providers.issueMap maps) to the queue, at position pos (1 is the top) or last
+  queue move <issue> <pos>         move a queued issue to position pos
+  queue remove <issue>             take an issue out of the queue
   bench init                       write your default suite of this clone's repository: 12 tasks bench suggest --pick 12 picks, with
                                    the build role's first candidate of each agent that runs a worker in workerPermissionMode; prints
                                    the planned runs; refuses to replace one
@@ -421,8 +423,8 @@ export function parse(argv: string[]): Command {
       return { name: 'merge', on: second === 'on', repo: repoArg(third) };
     case 'queue': {
       if (second === undefined || (second === '--json' && argv.length === 2)) return { name: 'queue', json: second === '--json' };
-      if (second !== 'add' && second !== 'move' && second !== 'remove') throw new Usage('queue [--json] | queue add | move | remove <owner/repo#n> [<position>]');
-      if (!third || !ISSUE.test(third)) throw new Usage(`not an issue as owner/repo#number: ${third ?? '(none)'}`);
+      if (second !== 'add' && second !== 'move' && second !== 'remove') throw new Usage('queue [--json] | queue add | move | remove <owner/repo#n | KEY-n> [<position>]');
+      if (!third || !(ISSUE.test(third) || ENTRY.test(third))) throw new Usage(`not an issue as owner/repo#number or KEY-number: ${third ?? '(none)'}`);
       if (second === 'remove') { count(3); return { name: 'queue remove', issue: third }; }
       if (second === 'move') count(4);
       if (fourth === undefined) return { name: `queue ${second}`, issue: third };

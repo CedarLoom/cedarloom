@@ -13,6 +13,7 @@ export const ConfirmBox = ({
   prompt,
   sending,
   disabled = false,
+  locked = false,
   confirmLabel,
   onConfirm,
   onCancel,
@@ -22,6 +23,8 @@ export const ConfirmBox = ({
   prompt: string;
   sending: boolean;
   disabled?: boolean;
+  /** Cancel stays off, as while what the confirm button started still runs. */
+  locked?: boolean;
   confirmLabel: string;
   onConfirm: () => void;
   onCancel: () => void;
@@ -37,7 +40,7 @@ export const ConfirmBox = ({
         <Button size="xs" loading={sending} disabled={disabled} onClick={onConfirm}>
           {confirmLabel}
         </Button>
-        <Button size="xs" variant="default" disabled={sending} onClick={onCancel}>
+        <Button size="xs" variant="default" disabled={sending || locked} onClick={onCancel}>
           {text('ui.feature.cancel')}
         </Button>
       </Group>

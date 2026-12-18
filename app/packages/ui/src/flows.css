@@ -6,12 +6,6 @@
   min-height: 540px;
 }
 
-@media (max-width: 900px) {
-  .flows-shell {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 .flows-list {
   display: flex;
   flex-direction: column;
@@ -47,6 +41,21 @@
 .flows-item-invalid {
   cursor: default;
   border-style: dashed;
+}
+
+/* Below a wide window the templates sit in one row above the flow, which scrolls sideways, so the canvas keeps the width. */
+@media (max-width: 1480px) {
+  .flows-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .flows-list {
+    flex-direction: row;
+    min-height: 0;
+    overflow-x: auto;
+  }
+  .flows-list > [role="listitem"] {
+    flex: 0 0 240px;
+  }
 }
 
 .flows-item-name {
@@ -490,4 +499,26 @@
 
 .flows-card .react-flow__handle-top {
   visibility: hidden;
+}
+.flows-fields {
+  display: grid;
+  gap: var(--cl-space-xs);
+  margin: 0;
+  padding: var(--cl-space-xs) var(--cl-space-sm);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  min-width: 0;
+}
+.flows-fields > legend {
+  padding: 0 var(--cl-space-2xs);
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+}
+.flows-fields-item {
+  display: grid;
+  gap: var(--cl-space-2xs);
+  justify-items: start;
+}
+.flows-fields-item > .flows-fields {
+  justify-self: stretch;
 }

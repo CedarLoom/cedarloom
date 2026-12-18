@@ -16,7 +16,14 @@ import {
 } from '@cedarloom/core';
 import coreGerman from '@cedarloom/core/messages/de.json' with { type: 'json' };
 import core from '@cedarloom/core/messages/en.json' with { type: 'json' };
-import { cliCompatibility, type ConfigRead, type Exec, type ExecBytes, type StoreClock } from '@cedarloom/use-cases';
+import {
+  cliCompatibility,
+  type ConfigRead,
+  type Exec,
+  type ExecBytes,
+  type Spawn,
+  type StoreClock,
+} from '@cedarloom/use-cases';
 import type { MessagePlaceholders } from './messages/catalog.ts';
 import ownGerman from './messages/de.json' with { type: 'json' };
 import own from './messages/en.json' with { type: 'json' };
@@ -48,6 +55,8 @@ export interface AppIo extends SessionSource {
   exec: (cwd: string) => Exec;
   /** Runs a cedarloom command that prints bytes in a folder. */
   execBytes: (cwd: string) => ExecBytes;
+  /** Starts a cedarloom command the page follows while it runs, in a folder. */
+  spawn: (cwd: string) => Spawn;
   /** The user's home folder, where the cedarloom and gh commands run but in a watched clone. */
   home: string;
   /** The path of CedarLoom's bench runs, and a file's text. */
@@ -207,6 +216,7 @@ const machineOf = (io: AppIo, restart: Machine['restart']): Machine => ({
   exec: io.exec(io.home),
   execIn: io.exec,
   execBytes: io.execBytes(io.home),
+  spawn: io.spawn(io.home),
   bench: io.bench,
   watcher: io.watcher,
   read: io.read,

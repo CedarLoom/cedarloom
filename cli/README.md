@@ -265,19 +265,19 @@ In a terminal only: lists the `merge` steps of `todo` without `cl:needs-human`, 
 
 ### `cedarloom queue [--json]`
 
-Prints what starts next from every source, in the watcher's [start order](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#start-order) as its last poll wrote it to `order.json`: each start's class, source (`queue` marks your local queue's entries), priority, repository and number and title, with its held reason or `started` under it. Then the entries of the local queue ([Queue](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#queue)) that poll did not reach.
+Prints what starts next from every source, in the watcher's [start order](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#start-order) as its last poll wrote it to `order.json`: each start's class, source (`queue` marks your local queue's entries), priority, what it starts (a ready issue as the queue writes it, `owner/repo#12` or `PROJ-12`, else repository and number) and title, with its held reason or `started` under it. Then the entries of the local queue ([Queue](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#queue)) that poll did not reach.
 
-- `--json` prints `{ "starts", "unreached" }`.
+- `--json` prints `{ "starts", "unreached" }`: each start with `issue`, a ready start's issue as the queue writes it, else `null`.
 
-### `cedarloom queue add <owner/repo#n> [<position>]`
+### `cedarloom queue add <entry> [<position>]`
 
-Adds an issue to the queue, at the position (1 is the top) or last, and wakes the watcher.
+Adds an issue to the queue, as `owner/repo#n` or as `<KEY>-<n>` of an outside tracker `providers.issueMap` maps ([Outside trackers](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#outside-trackers-experimental), Experimental), at the position (1 is the top) or last, and wakes the watcher.
 
-### `cedarloom queue move <owner/repo#n> <position>`
+### `cedarloom queue move <entry> <position>`
 
 Moves a queued issue to the position and wakes the watcher.
 
-### `cedarloom queue remove <owner/repo#n>`
+### `cedarloom queue remove <entry>`
 
 Takes an issue out of the queue and wakes the watcher.
 
@@ -568,7 +568,7 @@ Fetches one commit of an extension repository into the user-scope store (`$XDG_S
 
 Prints each installed extension from `extensions.json` (`id`, `version`, `commit`, approval state, catalog status, `source` and contributions), or `No extensions.` when none are installed.
 
-- `--json` prints an array of `{ id, version, source, commit, approved, catalog, contributions, views, actions, settings }`, sorted by `id`, where `catalog` is `match`, `different-commit` or `unlisted`, each view and setting carries optional `slot`, each action carries `view` or `slot` plus optional `when`, `row` and `input`, and each setting carries `value` when stored.
+- `--json` prints an array of `{ id, version, source, commit, approved, catalog, contributions, views, actions, settings }`, sorted by `id`, where `catalog` is `match`, `different-commit` or `unlisted`, each view and setting carries optional `slot`, each action carries `view` or `slot` plus optional `when`, `row`, `input`, `timeout` and `reply`, and each setting carries `value` when stored.
 - `--catalog` prints the approved catalog entries sorted by `id` (as JSON with `--json`), or `No catalog extensions.` when empty.
 
 ### `cedarloom ext approve <id> [--yes | --confirm <id>]`

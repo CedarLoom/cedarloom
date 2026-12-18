@@ -48,6 +48,9 @@ export {
 export {
   ExtensionActionPath,
   ExtensionActionRun,
+  ExtensionRunPath,
+  ExtensionRunReply,
+  ExtensionRunState,
   ExtensionApprove,
   ExtensionCatalog,
   ExtensionConfirm,
