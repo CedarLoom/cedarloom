@@ -163,6 +163,8 @@ export function claudeUserMarketplaceRef(market: string, repo: string, ref: stri
     writeFileSync(next, `${JSON.stringify(doc, null, 2)}\n`);
     // Set after the write: the umask filters a mode given to it.
     chmodSync(next, statSync(target).mode & 0o7777);
+    // A settings change saved since the read would be lost under the rename.
+    if (readFileSync(target, 'utf8') !== text) throw new Error(`${file} changed while CedarLoom wrote it`);
     renameSync(next, target);
   } catch (e) {
     rmSync(next, { force: true });

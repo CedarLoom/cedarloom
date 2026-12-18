@@ -661,6 +661,10 @@ async function update() {
   const handedOn = process.env[HANDED_ON];
   delete process.env[HANDED_ON];
   if (handedOn !== undefined && !/^\d+\.\d+\.\d+$/.test(handedOn)) throw new Error(`${HANDED_ON} is no version: ${printable(handedOn)}`);
+  // Another update can replace the installed command before this one starts: its steps then belong to another release.
+  if (handedOn !== undefined && handedOn !== VERSION) throw new Error(`handed ${handedOn} on, but the cedarloom command is ${VERSION}: run cedarloom update`);
+  // Written when the new command's plugin steps fail, removed once a run's plugin steps pass: until then no update skips them.
+  const unfinished = join(stateFolder(), 'update-unfinished');
   const npm = onPath('npm');
   if (!npm) throw new Error(`npm not found on PATH: cannot read ${PACKAGE} version`);
   const version = handedOn ?? npmPublishedVersion(npm);
@@ -675,7 +679,7 @@ async function update() {
   const latest = await latestReleaseVersion();
   const newerWaiting = latest !== null && below(versionOf(version)!, versionOf(latest)!);
   const allAtNpm = VERSION === version && hosts.every((h) => installOf(h)?.version === version);
-  if (newerWaiting && allAtNpm && handedOn === undefined) {
+  if (newerWaiting && allAtNpm && handedOn === undefined && !existsSync(unfinished)) {
     // The command stays at npm's version: the app follows the command's version.
     updateApp(npm, npmGlobalFolder(npm), VERSION);
     console.log(`v${latest} waits for npm (${PACKAGE} on npm is ${version}); the plugins and the command stay at ${version}`);
@@ -802,15 +806,20 @@ async function update() {
       if (out.status !== 0) throw new Error(`${PLUGIN_AGENTS[host].program} plugin install ${url} failed`);
     }
   }
+  rmSync(unfinished, { force: true });
   if (handedOn !== undefined) return;
   const global = npmGlobalFolder(npm);
   const command = updateCommand(npm, version, global);
   // The new command moves the plugins once more with its own steps, which know what its plugin needs, such as the skills release to
-  // move a marketplace to; the steps above are those of the release before. Command and plugins are at one version by then, so a
-  // failure here leaves them working, and the next update runs the new steps.
+  // move a marketplace to; the steps above are those of the release before. A failure here is recorded, so the next update runs the
+  // new steps again even while a newer release waits for npm.
   if (command !== VERSION) {
     const next = run(process.execPath, [realpathSync(process.argv[1] ?? ''), 'update'], { stdio: 'inherit', env: { ...process.env, [HANDED_ON]: version } });
-    if (next.status !== 0) warn(`the cedarloom command ${command} did not finish its plugin steps (exit status ${String(next.status)}): run cedarloom update`);
+    if (next.status !== 0) {
+      mkdirSync(stateFolder(), { recursive: true });
+      writeFileSync(unfinished, `${version}\n`);
+      warn(`the cedarloom command ${command} did not finish its plugin steps (exit status ${String(next.status)}): run cedarloom update`);
+    }
   }
   updateApp(npm, global, command);
   const copilotBin = onPath('copilot');

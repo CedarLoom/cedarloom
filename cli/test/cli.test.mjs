@@ -1760,52 +1760,76 @@ test('cli: update refreshes a skills marketplace in place when the user settings
   } finally { chmodSync(dotfiles, 0o755); }
 });
 
+// A registry install of the command in npm's global folder global: a copy of this checkout's, at version; at(v) rewrites its
+// version, as npm install does in the fakes below, and run(env) runs its update.
+const globalCommand = (global, version, env) => {
+  const folder = join(global, '@cedarloom', 'cli');
+  cpSync(fileURLToPath(new URL('../src', import.meta.url)), join(folder, 'src'), { recursive: true });
+  const at = (v) => writeFileSync(join(folder, 'package.json'), JSON.stringify({ name: '@cedarloom/cli', version: v, type: 'module' }));
+  at(version);
+  const run = (extra) => spawnSync(process.execPath, [join(folder, 'src', 'cedarloom.mts'), 'update'], { env: { ...env, ...extra }, encoding: 'utf8' });
+  return { folder, at, run };
+};
+// The fake npm install's line that rewrites the command's version to the one it installs, or to $FAKE_NPM_INSTALLS.
+const installs = (folder) => `printf '{"name":"@cedarloom/cli","version":"%s","type":"module"}' "\${FAKE_NPM_INSTALLS:-\${3#@cedarloom/cli@}}" > '${join(folder, 'package.json')}'`;
+
 test('cli: update installs the command at the plugin\'s version from npm\'s global folder, which then moves the plugins with its own steps, and names the command when npm cannot', () => {
-  const { home, cli } = setup('{}\n');
+  const { home, env } = setup('{}\n');
   // The plugin at 0.0.0, which update installs the command at.
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: '0.0.0' }] } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
   const calls = join(home, 'calls');
-  // A global install: the package is a folder in npm's global folder, here through a linked scope folder onto this checkout.
-  mkdirSync(join(home, 'global'));
-  symlinkSync(fileURLToPath(new URL('../..', import.meta.url)), join(home, 'global', '@cedarloom'));
-  // npm link: the package is a link onto the checkout.
+  const { folder: command, at, run } = globalCommand(join(home, 'global'), '0.0.1', env);
+  // npm link: the package is a link onto the command.
   mkdirSync(join(home, 'linked', '@cedarloom'), { recursive: true });
-  symlinkSync(fileURLToPath(new URL('..', import.meta.url)), join(home, 'linked', '@cedarloom', 'cli'));
+  symlinkSync(command, join(home, 'linked', '@cedarloom', 'cli'));
   writeFileSync(join(bin, 'claude'), `#!/bin/sh\necho "claude $*" >> '${calls}'\n`, { mode: 0o755 });
-  // The global scope folder, linked onto this checkout, also holds its app/, which update takes for a global app install: npm
-  // serves no app at the command's version, so the app stays.
   writeFileSync(join(bin, 'npm'), `#!/bin/sh
-case "$1 $2" in
-  'view @cedarloom/app@'*) exit;;
-esac
 case "$1" in
   view) echo "0.0.0";;
   root) echo "$FAKE_NPM_ROOT";;
-  install) echo "npm $*" >> '${calls}'; [ -z "$FAKE_NPM_LATE" ] || { echo 'npm error code ETARGET' >&2; exit 1; };;
+  install) echo "npm $*" >> '${calls}'; [ -z "$FAKE_NPM_LATE" ] || { echo 'npm error code ETARGET' >&2; exit 1; }; ${installs(command)};;
 esac
 `, { mode: 0o755 });
-  const update = (extra) => cli.env({ PATH: `${bin}:/usr/bin:/bin`, FAKE_NPM_ROOT: join(home, 'global'), ...extra })('update');
+  const update = (extra) => run({ PATH: `${bin}:/usr/bin:/bin`, FAKE_NPM_ROOT: join(home, 'global'), ...extra });
+  const steps = () => { const lines = existsSync(calls) ? readFileSync(calls, 'utf8').split('\n') : []; rmSync(calls, { force: true }); return lines; };
+  const pluginUpdate = 'claude plugin update cedarloom@cedarloom --scope user';
 
   // After the command install, the installed command runs the plugin steps once more.
+  at('0.0.1');
   const updated = update({});
   assert.equal(updated.status, 0, updated.stderr);
-  const steps = readFileSync(calls, 'utf8').split('\n');
-  const installed = steps.indexOf('npm install --global @cedarloom/cli@0.0.0');
-  assert.ok(installed > 0, steps.join('\n'));
-  assert.ok(steps.slice(installed).includes('claude plugin update cedarloom@cedarloom --scope user'), steps.join('\n'));
-  rmSync(calls);
+  let lines = steps();
+  const installed = lines.indexOf('npm install --global @cedarloom/cli@0.0.0');
+  assert.ok(installed > 0, lines.join('\n'));
+  assert.ok(lines.slice(installed).includes(pluginUpdate), lines.join('\n'));
 
+  // A command another update replaced before the hand-on refuses it, and the next update runs the plugin steps again, even while a
+  // newer release waits for npm, until they pass.
+  at('0.0.1');
+  const replaced = update({ FAKE_NPM_INSTALLS: '0.0.2' });
+  assert.equal(replaced.status, 1);
+  assert.match(replaced.stderr, /handed 0\.0\.0 on, but the cedarloom command is 0\.0\.2/);
+  lines = steps();
+  assert.ok(!lines.slice(lines.indexOf('npm install --global @cedarloom/cli@0.0.0')).includes(pluginUpdate), lines.join('\n'));
+  at('0.0.0');
+  const waiting = { ...released(home, 'v9.9.0') };
+  assert.equal(update(waiting).status, 0);
+  assert.ok(steps().includes(pluginUpdate));
+  assert.equal(update(waiting).status, 0);
+  assert.ok(!steps().includes(pluginUpdate));
+
+  at('0.0.1');
   const late = update({ FAKE_NPM_LATE: '1' });
   assert.equal(late.status, 1);
   assert.match(late.stderr, /run: cedarloom update$/m);
 
-  rmSync(calls);
+  steps();
   const linked = update({ FAKE_NPM_ROOT: join(home, 'linked') });
   assert.equal(linked.status, 0, linked.stderr);
   assert.match(linked.stdout, /to update it: npm install --global @cedarloom\/cli@0\.0\.0$/m);
-  assert.ok(!readFileSync(calls, 'utf8').includes('npm install'));
+  assert.ok(!steps().join('\n').includes('npm install'));
 });
 
 test('cli: update app while release waits: with the plugin and the command at npm\'s version, the app follows the command', () => {
@@ -1887,33 +1911,27 @@ esac
 });
 
 test('cli: update installs the npm version across the CLI and every installed host', () => {
-  const { home, cli } = setup('{}\n');
+  const { home, env } = setup('{}\n');
   const bin = join(home, 'bin');
   mkdirSync(bin);
   const calls = join(home, 'calls');
   const codex = join(home, 'codex');
   mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '0.1.0'), { recursive: true });
-  mkdirSync(join(home, 'global'));
-  symlinkSync(fileURLToPath(new URL('../..', import.meta.url)), join(home, 'global', '@cedarloom'));
+  const { folder, run } = globalCommand(join(home, 'global'), VERSION, env);
   // npm serves 0.4.0 while GitHub already has v1.0.0: update installs v0.4.0 everywhere and never v1.0.0.
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\nif [ "$1" = release ]; then echo "v1.0.0"; fi\n', { mode: 0o755 });
   for (const agent of ['claude', 'codex']) writeFileSync(join(bin, agent), `#!/bin/sh\necho "${agent} $*" >> '${calls}'\n`, { mode: 0o755 });
   writeFileSync(join(bin, 'agy'), `#!/bin/sh
 if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join(PLUGINS, 'cedarloom'), version: '0.1.0' }])}'; else echo "agy $*" >> '${calls}'; fi
 `, { mode: 0o755 });
-  // This checkout's app/ in the global scope folder stands for a global app install: npm serves no app at the command's version,
-  // so it stays.
   writeFileSync(join(bin, 'npm'), `#!/bin/sh
-case "$1 $2" in
-  'view @cedarloom/app@'*) exit;;
-esac
 case "$1" in
   view) echo "npm $*" >> '${calls}'; echo "0.4.0";;
   root) echo '${join(home, 'global')}';;
-  install) echo "npm $*" >> '${calls}';;
+  install) echo "npm $*" >> '${calls}'; ${installs(folder)};;
 esac
 `, { mode: 0o755 });
-  const out = cli.env({ PATH: `${bin}:/usr/bin:/bin`, CODEX_HOME: codex })('update');
+  const out = run({ PATH: `${bin}:/usr/bin:/bin`, CODEX_HOME: codex });
   assert.equal(out.status, 0, out.stderr);
   const log = readFileSync(calls, 'utf8').trim().split('\n');
   assert.equal(log[0], 'npm view @cedarloom/cli version');
