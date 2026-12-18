@@ -19,7 +19,9 @@ export const linesOf = (text: string): string[] => (text === '' ? [] : text.repl
 const byCodeUnit = (a: string, b: string) => Number(a > b) - Number(a < b);
 
 type GlobStep = 'dirs' | 'all' | 'name' | 'one' | { char: string };
-function globMatcher(glob: string) {
+// Whether a path matches glob: * any run of characters but /, ** any run, **/ any folders or none, ? one character but /. Linear in the
+// path's length, whatever the glob.
+export function globMatcher(glob: string) {
   const steps: GlobStep[] = [];
   for (let i = 0; i < glob.length; i++) {
     const c = glob[i]!;
