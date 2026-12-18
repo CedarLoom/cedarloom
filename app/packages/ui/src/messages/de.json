@@ -1187,6 +1187,19 @@
     "ui.flows.edit.changed": ["Geändert"],
     "ui.flows.edit.copy-name": [["name"], " (Kopie)"],
     "ui.flows.edit.custom-name": ["Eigener Flow"],
+    "ui.flows.edit.delete": ["Löschen"],
+    "ui.flows.edit.delete-confirm": [
+      [
+        "scope",
+        "select",
+        {
+          "user": ["Die Vorlage ", ["id"], " aus deinem Benutzerordner löschen?"],
+          "other": ["Die Vorlage ", ["id"], " aus dem Projektordner dieses Repositorys löschen?"]
+        }
+      ],
+      " Das lässt sich nicht rückgängig machen."
+    ],
+    "ui.flows.edit.delete-title": ["Flow-Vorlage löschen"],
     "ui.flows.edit.description": ["Beschreibung"],
     "ui.flows.edit.duplicate": ["Duplizieren"],
     "ui.flows.edit.effort": ["Aufwand"],

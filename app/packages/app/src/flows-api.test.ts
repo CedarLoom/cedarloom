@@ -344,3 +344,54 @@ describe('flows write conflict and follow-up calls', () => {
     expect(probe?.input).toBeUndefined();
   });
 });
+
+const deleteBody = (hash: string, over = {}) => ({ scope: 'project', id: 'quick-check', expect: hash, ...over });
+it('flows delete: deletes at the expected planHash in the clone; stale, missing, refused and unchecked requests fail', async () => {
+  const deleted = {
+    id: 'quick-check',
+    scope: 'project',
+    file: '/r/.cedarloom/flows/quick-check.flow.json',
+    deletedPlanHash: HASH_A,
+  };
+  const { send, calls } = await start((args) => {
+    if (args.join(' ') === 'watch list --json') return { exitCode: 0, stdout: WATCH_LIST, stderr: '' };
+    if (args[1] !== 'delete') return null;
+    const expected = args[args.indexOf('--expect') + 1];
+    if (expected === HASH_B) {
+      return { exitCode: 1, stdout: '', stderr: `flow template planHash mismatch: expected ${HASH_B}, actual null\n` };
+    }
+    if (expected === HASH_C) return { exitCode: 1, stdout: '', stderr: 'ELOOP: too many symbolic links encountered\n' };
+    return ok(deleted);
+  });
+  expect(await send('POST', '/api/flows/delete?clone=acme/app', deleteBody(HASH_A))).toEqual([200, deleted]);
+  expect(calls.find((c) => c.args[1] === 'delete')).toEqual({
+    args: ['flow', 'delete', 'quick-check', '--expect', HASH_A, '--scope', 'project', '--json'],
+    folder: CLONE,
+    input: undefined,
+  });
+  expect(await send('POST', '/api/flows/delete?clone=acme/app', deleteBody(HASH_B))).toEqual([
+    409,
+    { code: 'flow.conflict', params: { id: 'quick-check', expected: HASH_B, actual: 'null' } },
+  ]);
+  expect(await send('POST', '/api/flows/delete?clone=acme/app', deleteBody(HASH_C))).toEqual([
+    409,
+    { code: 'flow.invalid', params: { reason: 'ELOOP: too many symbolic links encountered' } },
+  ]);
+  const before = calls.length;
+  expect(await send('POST', '/api/flows/delete', deleteBody(HASH_A, { scope: 'user' }), false)).toEqual([
+    401,
+    { code: 'session.cookie', params: {} },
+  ]);
+  expect(await send('POST', '/api/flows/delete', deleteBody(HASH_A, { scope: 'user' }), 'no-csrf')).toEqual([
+    403,
+    { code: 'session.csrf', params: {} },
+  ]);
+  expect(await send('POST', '/api/flows/delete', deleteBody('none', { scope: 'user' }))).toEqual([
+    400,
+    { code: 'api.bad-fields', params: { issues: ['expect'] } },
+  ]);
+  expect(await send('POST', '/api/flows/delete', deleteBody(HASH_A, { scope: 'user', id: 'builtin/default' }))).toEqual(
+    [400, { code: 'api.bad-fields', params: { issues: ['id'] } }],
+  );
+  expect(calls.length).toBe(before);
+});

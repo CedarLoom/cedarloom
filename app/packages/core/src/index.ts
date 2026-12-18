@@ -218,6 +218,8 @@ export {
   FlowList,
   FlowPreviewResult,
   FlowResolve,
+  FlowDeleteBody,
+  FlowDeleteResult,
   FlowSaveBody,
   FlowSaveResult,
   type FlowScope,

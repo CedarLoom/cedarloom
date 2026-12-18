@@ -10,18 +10,20 @@
 //        node core/flows.mts resolve <id> [--json]
 //        node core/flows.mts preview <file|-> [--scope user|project] [--json]
 //        node core/flows.mts save <file|-> --expect <planHash|none> [--scope user|project] [--json]
+//        node core/flows.mts delete <id> --expect <planHash> [--scope user|project] [--json]
 // catalog lists, reading no network, what a template's steps can name: each skill that resolves with its layer, the static scripts and
 // the model roles. validate, preview and save read the template from <file> (or stdin for `-`) and check it for the scope (project by default); preview and save compare it
 // with the template of its id in that scope's folder, and save writes it there only while that template's planHash is --expect (none:
-// no template yet). Run in the repository: the project folder is the top of the current folder's git repository. Exit 0 ok, 1 an invalid
-// template, an unknown id, a stale --expect or a failed read or write, 2 bad input.
+// no template yet). delete removes the template of <id> from that scope's folder only while its planHash is --expect; a builtin
+// template is read-only. Run in the repository: the project folder is the top of the current folder's git repository. Exit 0 ok, 1 an invalid
+// template, an unknown id, a stale --expect or a failed read, write or delete, 2 bad input.
 import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { modelFloors, projectFolder, resolveConfig } from './config.mts';
 import { extensionChecks } from './point-step.mts';
-import { type AgentFlowStep, type MergeFlowStep, type FlowLayer, type FlowTemplate, loadFlowTemplate, MAX_FLOW_BYTES, MODEL_ROLES, planHashOf, previewFlowTemplate, saveFlowTemplate, STATIC_SCRIPT_IDS, STATIC_SCRIPTS, validateFlowTemplate } from './flow.mts';
+import { type AgentFlowStep, type MergeFlowStep, type FlowLayer, type FlowTemplate, deleteFlowTemplate, loadFlowTemplate, MAX_FLOW_BYTES, MODEL_ROLES, planHashOf, previewFlowTemplate, saveFlowTemplate, STATIC_SCRIPT_IDS, STATIC_SCRIPTS, TEMPLATE_ID, validateFlowTemplate } from './flow.mts';
 import { gitProgram, hookFreeGit } from './git.mts';
 import { help } from './help.mts';
 import { resolvableSkills, resolveStepSkill } from './skill-resolve.mts';
@@ -30,7 +32,7 @@ import { escaped, printableJson } from '../watcher/policy.mjs';
 
 const BUILTIN_FLOWS = fileURLToPath(new URL('../skills/workflow/assets/flows', import.meta.url));
 const SUFFIX = '.flow.json';
-const USAGE = 'usage: node core/flows.mts list|catalog|show <id>|validate <file|->|resolve <id>|preview <file|->|save <file|-> --expect <planHash|none> [--scope user|project] [--json]';
+const USAGE = 'usage: node core/flows.mts list|catalog|show <id>|validate <file|->|resolve <id>|preview <file|->|save <file|-> --expect <planHash|none> [--scope user|project] [--json]|delete <id> --expect <planHash> [--scope user|project] [--json]';
 
 class BadInput extends Error {}
 
@@ -175,8 +177,8 @@ function main(argv: string[], out: (text: string) => void): number {
   let top: string | null | undefined;
   const w: Where = { get project() { return top === undefined ? (top = projectTop()) : top; }, env: process.env };
   const scope = values.scope ?? 'project';
-  const takesFile = sub === 'validate' || sub === 'preview' || sub === 'save';
-  if (extra.length || (sub === 'list' || sub === 'catalog') !== (arg === undefined) || (values.scope !== undefined && !takesFile) || (values.expect !== undefined) !== (sub === 'save')) throw new BadInput(USAGE);
+  const takesScope = sub === 'validate' || sub === 'preview' || sub === 'save' || sub === 'delete';
+  if (extra.length || (sub === 'list' || sub === 'catalog') !== (arg === undefined) || (values.scope !== undefined && !takesScope) || (values.expect !== undefined) !== (sub === 'save' || sub === 'delete')) throw new BadInput(USAGE);
   if (scope !== 'user' && scope !== 'project') throw new BadInput(USAGE);
   // Template text is the repository's: escaped on its way to the terminal.
   const print = (json: unknown, lines: string[]) => out(values.json ? printableJson(json) : lines.map((l) => escaped(l)).join('\n'));
@@ -238,6 +240,14 @@ function main(argv: string[], out: (text: string) => void): number {
       if (scope === 'user') mkdirSync(to.folder, { recursive: true, mode: 0o700 });
       const saved = saveFlowTemplate(to.file, raw, { ...checks(scope, w), expectedPlanHash: expected, rootDir: rootOf(to, w) });
       print({ id: to.id, file: saved.file, previousPlanHash: saved.previousPlanHash, planHash: saved.planHash }, [`${to.id} saved to ${saved.file}`, `planHash ${saved.previousPlanHash ?? 'none'} -> ${saved.planHash}`]);
+      return 0;
+    }
+    case 'delete': {
+      if (!/^[0-9a-f]{64}$/.test(values.expect as string)) throw new BadInput('--expect: the planHash (64 hex characters) of the template to delete');
+      if (!TEMPLATE_ID.test(arg as string)) throw new BadInput(`${arg as string}: not a flow template id`);
+      const to = target(arg as string, scope, w);
+      const deleted = deleteFlowTemplate(to.file, { layer: scope, expectedPlanHash: values.expect as string, rootDir: rootOf(to, w) });
+      print({ id: to.id, scope, file: deleted.file, deletedPlanHash: deleted.deletedPlanHash }, [`${to.id} deleted from ${deleted.file}`, `planHash ${deleted.deletedPlanHash}`]);
       return 0;
     }
     default: throw new BadInput(USAGE);

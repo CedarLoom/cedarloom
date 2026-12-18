@@ -2300,6 +2300,18 @@ msgid "ui.flows.edit.duplicate"
 msgstr "Duplizieren"
 
 #. js-lingui-explicit-id
+msgid "ui.flows.edit.delete"
+msgstr "Löschen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.delete-title"
+msgstr "Flow-Vorlage löschen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.delete-confirm"
+msgstr "{scope, select, user {Die Vorlage {id} aus deinem Benutzerordner löschen?} other {Die Vorlage {id} aus dem Projektordner dieses Repositorys löschen?}} Das lässt sich nicht rückgängig machen."
+
+#. js-lingui-explicit-id
 msgid "ui.flows.edit.preview"
 msgstr "Vorschau & speichern"
 

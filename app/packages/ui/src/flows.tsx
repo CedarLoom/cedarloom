@@ -12,6 +12,7 @@ import type { HistoryControls } from './flow-controls.tsx';
 import { FlowDiagram } from './flow-diagram.tsx';
 import {
   addStep,
+  deleteFlow,
   draftFromShown,
   duplicateDraft,
   type FlowCatalog,
@@ -35,7 +36,7 @@ import { type History, historyOf, record, redo, undo } from './flow-history.ts';
 import { FlowInspector, STEP_ID_FIELD } from './flow-inspector.tsx';
 import { openGateCount, runsByStep } from './flow-layout.ts';
 import { DefinitionPanel, ExtensionChecks, NeedsYouDrawer, TemplateList } from './flow-panels.tsx';
-import { FlowPreviewModal } from './flow-preview-modal.tsx';
+import { FlowDeleteModal, FlowPreviewModal } from './flow-preview-modal.tsx';
 import { type Answered, dataOf, Load, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
@@ -98,6 +99,8 @@ interface ToolbarProps {
   canSave: boolean;
   onNew: () => void;
   onDuplicate: () => void;
+  /** Undefined where nothing can be deleted: a builtin template, or a new draft not saved yet. */
+  onDelete: (() => void) | undefined;
   onPreview: () => void;
   onOpenDrawer: () => void;
 }
@@ -111,6 +114,9 @@ const FlowsToolbar = (p: ToolbarProps): ReactNode => (
       </Button>
       <Button variant="default" disabled={!p.canDuplicate} onClick={p.onDuplicate}>
         {text('ui.flows.edit.duplicate')}
+      </Button>
+      <Button variant="default" color="red" disabled={p.onDelete === undefined} onClick={p.onDelete}>
+        {text('ui.flows.edit.delete')}
       </Button>
       <Button disabled={!p.canSave} onClick={p.onPreview}>
         {text('ui.flows.edit.preview')}
@@ -567,6 +573,61 @@ const useSaveModal = (client: Api, clone: string | undefined, searchId: string |
   };
 };
 
+interface DeleteTarget {
+  id: string;
+  layer: 'user' | 'project';
+  planHash: string;
+  clone: string | undefined;
+}
+interface DeleteState {
+  target: DeleteTarget | null;
+  error: string | null;
+  busy: boolean;
+}
+const CLOSED_DELETE: DeleteState = { target: null, error: null, busy: false };
+
+// Delete asks first, then deletes the shown template at the planHash it was shown with: a template changed since is refused.
+// onDeleted runs only while the clone it was opened in is still shown.
+const useDeleteModal = (client: Api, clone: string | undefined, onDeleted: () => void) => {
+  const queries = useQueryClient();
+  const [state, setState] = useState<DeleteState>(CLOSED_DELETE);
+  const tokenRef = useRef(0);
+  const onDeletedRef = useRef(onDeleted);
+  onDeletedRef.current = onDeleted;
+  useEffect(() => {
+    tokenRef.current += 1;
+    setState(CLOSED_DELETE);
+  }, [clone]);
+  const remove = async (): Promise<void> => {
+    const { target } = state;
+    if (target === null || state.busy) return;
+    const token = ++tokenRef.current;
+    setState((s) => ({ ...s, busy: true, error: null }));
+    const res = await deleteFlow(client, target.clone, target);
+    if (!res.ok) {
+      if (tokenRef.current === token) setState((s) => ({ ...s, busy: false, error: res.error }));
+      return;
+    }
+    if (tokenRef.current === token) setState(CLOSED_DELETE);
+    await queries.invalidateQueries({ queryKey: ['flows'] });
+    if (tokenRef.current === token) onDeletedRef.current();
+  };
+  return {
+    state,
+    // The delete action for the shown template: none for a builtin one or a new draft.
+    actionFor: (shown: FlowShowResult | null, draft: FlowDraft | null): (() => void) | undefined => {
+      if (shown === null || shown.layer === 'builtin' || draft?.expect === 'none') return undefined;
+      const { id, layer, planHash } = shown;
+      return () => setState({ target: { id, layer, planHash, clone }, error: null, busy: false });
+    },
+    remove,
+    close: (): void => {
+      tokenRef.current += 1;
+      setState(CLOSED_DELETE);
+    },
+  };
+};
+
 interface KeyedDraft {
   clone: string | undefined;
   templateId: string | undefined;
@@ -700,6 +761,10 @@ const useFlowsBody = (props: BodyProps) => {
     const cur = viewRef.current;
     if (cur.clone === owner && cur.searchId === savedSearchId && cur.draft === savedDraft) onUpdate({ id: savedId });
   });
+  const deleter = useDeleteModal(client, search.clone, () => {
+    putDraft(null);
+    onUpdate({ id: undefined, step: undefined });
+  });
   const startDraft = useStartDraft(search.clone, putDraft, onUpdate);
   return {
     drawerOpen,
@@ -714,6 +779,7 @@ const useFlowsBody = (props: BodyProps) => {
     current,
     stale: isDraftStale(draft, matched),
     saver,
+    deleter,
     onSyncDraft,
     ...startersOf(matched, search.clone === undefined ? 'user' : 'project', search.step, startDraft),
     onSelect: (next: string) => {
@@ -750,6 +816,13 @@ const FlowsOverlays = ({
       onRetry={() => void s.saver.retry()}
       onSave={() => void s.saver.save()}
     />
+    <FlowDeleteModal
+      target={s.deleter.state.target}
+      error={s.deleter.state.error}
+      busy={s.deleter.state.busy}
+      onClose={s.deleter.close}
+      onDelete={() => void s.deleter.remove()}
+    />
   </>
 );
 
@@ -768,6 +841,7 @@ const FlowsBody = (props: BodyProps): ReactNode => {
         canSave={canSave}
         onNew={s.onNew}
         onDuplicate={s.onDuplicate}
+        onDelete={s.deleter.actionFor(s.matched, s.draft)}
         onPreview={() => void s.saver.open(s.current)}
         onOpenDrawer={() => s.setDrawerOpen(true)}
       />
@@ -806,7 +880,8 @@ const FlowsBody = (props: BodyProps): ReactNode => {
 /**
  * The `/flows` viewer and editor: lists builtin, user, project, and invalid templates, shows the flow on a canvas with
  * live runs and extension checks, edits drafts on the canvas, in the step panel and in the Definition tab with undo,
- * redo and a live check (keeping builtins read-only), and saves atomically with `planHash` preview and confirmation.
+ * redo and a live check (keeping builtins read-only), saves atomically with `planHash` preview and confirmation, and deletes a
+ * user or project template at its shown `planHash` after a confirmation.
  */
 export const FlowsView = ({
   client,

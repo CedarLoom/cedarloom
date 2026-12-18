@@ -7705,6 +7705,26 @@
         },
         "required": ["id", "file", "previousPlanHash", "planHash"]
       },
+      "FlowDeleteBodyInput": {
+        "type": "object",
+        "properties": {
+          "scope": { "type": "string", "enum": ["user", "project"] },
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "expect": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        },
+        "required": ["scope", "id", "expect"],
+        "additionalProperties": false
+      },
+      "FlowDeleteResultInput": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "scope": { "type": "string", "enum": ["user", "project"] },
+          "file": { "type": "string" },
+          "deletedPlanHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        },
+        "required": ["id", "scope", "file", "deletedPlanHash"]
+      },
       "SessionExchangeInput": {
         "type": "object",
         "properties": { "token": { "type": "string" } },
@@ -15681,6 +15701,27 @@
         "required": ["id", "file", "previousPlanHash", "planHash"],
         "additionalProperties": false
       },
+      "FlowDeleteBody": {
+        "type": "object",
+        "properties": {
+          "scope": { "type": "string", "enum": ["user", "project"] },
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "expect": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        },
+        "required": ["scope", "id", "expect"],
+        "additionalProperties": false
+      },
+      "FlowDeleteResult": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "scope": { "type": "string", "enum": ["user", "project"] },
+          "file": { "type": "string" },
+          "deletedPlanHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        },
+        "required": ["id", "scope", "file", "deletedPlanHash"],
+        "additionalProperties": false
+      },
       "SessionExchange": {
         "type": "object",
         "properties": { "token": { "type": "string" } },
@@ -17876,6 +17917,40 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FlowSaveResult" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/flows/delete": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FlowDeleteBodyInput" } } }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FlowDeleteResult" } } }
           },
           "4XX": {
             "description": "Default Response",

@@ -9,6 +9,7 @@ export type FlowShowResult = components['schemas']['FlowShowResult'];
 export type FlowTemplate = FlowShowResult['template'];
 export type FlowPreview = components['schemas']['FlowPreviewResult'];
 type FlowSave = components['schemas']['FlowSaveResult'];
+type FlowDelete = components['schemas']['FlowDeleteResult'];
 export type FlowCatalog = components['schemas']['FlowCatalog'];
 export type FlowScope = 'user' | 'project';
 export type KnownModels = components['schemas']['AgentSetup']['knownModels'];
@@ -307,7 +308,7 @@ const toBodyTemplate = (template: FlowTemplate): Record<string, JsonValue> => {
 type ApiOutcome<T> = { ok: true; data: T } | { ok: false; error: string; code?: string; step?: string };
 type FlowValidation = components['schemas']['FlowValidateResult'];
 
-/** Minimal POST surface needed by `validateFlow`, `previewFlow` and `saveFlow`. */
+/** Minimal POST surface needed by `validateFlow`, `previewFlow`, `saveFlow` and `deleteFlow`. */
 type FlowClient = Pick<Api, 'POST'>;
 
 const unwrap = <T>(
@@ -369,5 +370,18 @@ export const saveFlow = (
     client.POST('/api/flows/save', {
       params: { query: cloneQuery(clone) },
       body: { scope: draft.scope, expect: draft.expect, template: toBodyTemplate(draft.template) },
+    }),
+  );
+
+/** Calls `POST /api/flows/delete` for a shown user or project template at its shown `planHash`; a stale one is refused. */
+export const deleteFlow = (
+  client: FlowClient,
+  clone: string | undefined,
+  shown: { id: string; layer: 'user' | 'project'; planHash: string },
+): Promise<ApiOutcome<FlowDelete>> =>
+  callFlow(() =>
+    client.POST('/api/flows/delete', {
+      params: { query: cloneQuery(clone) },
+      body: { scope: shown.layer, id: shown.id, expect: shown.planHash },
     }),
   );

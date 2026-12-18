@@ -695,6 +695,10 @@ Compares the file (or stdin for `-`) with the saved template of its id in that f
 
 Writes the file (or stdin for `-`) to that folder only while the saved template's `planHash` is the one expected (`none`: no template yet); a stale `--expect` or an invalid template exits 1 and makes no folder.
 
+### `cedarloom flow delete <id> --expect <planHash> [--scope user|project] [--json]`
+
+Deletes the template of `<id>` from that folder (project by default) only while its `planHash` is the one expected, and prints `{"id", "scope", "file", "deletedPlanHash"}`. A stale `--expect`, a missing template, a link in its place and a `builtin/` id exit 1; an id that is no template id, or `--expect` that is no `planHash` (`none` included), exits 2.
+
 ### `cedarloom run show <runId> [--json]`
 
 Prints one run of the watcher's run journal, `$XDG_STATE_HOME/cedarloom/watcher/runs/<runId>/journal.jsonl`, by its run ID: a take records its claim in a run under the job's ID, and a merge held at grade high its owner gates under the build job's ID with `.gate` added.

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   addStep,
   canRenameStep,
+  deleteFlow,
   draftFromShown,
   duplicateDraft,
   type FlowShowResult,
@@ -329,6 +330,17 @@ describe('flows save', () => {
     expect(bodyHtml).toContain('build');
     expect(bodyHtml).toContain('role="alert"');
   });
+});
+
+it('flows delete: deletes a shown user template at its shown planHash, and a stale one comes back as a conflict', async () => {
+  const sent: { url: string; expect?: string }[] = [];
+  const client = mockFlowClient(sent);
+  const shown = { id: 'quick-check', layer: 'user', planHash: HASH_1 } as const;
+  const stale = await deleteFlow(client, 'acme/app', shown);
+  expect(stale.ok ? null : stale.code).toBe('flow.conflict');
+  expect(sent).toEqual([{ url: '/api/flows/delete', expect: HASH_1 }]);
+  expect((await deleteFlow(client, 'acme/app', { ...shown, planHash: HASH_3 })).ok).toBe(true);
+  expect(sent[1]).toEqual({ url: '/api/flows/delete', expect: HASH_3 });
 });
 
 it('flows save: renders Try again when preview fails', async () => {

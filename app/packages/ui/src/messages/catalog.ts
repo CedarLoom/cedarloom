@@ -293,6 +293,9 @@ export const MESSAGE_IDS = [
   'ui.flows.edit.changed',
   'ui.flows.edit.copy-name',
   'ui.flows.edit.custom-name',
+  'ui.flows.edit.delete',
+  'ui.flows.edit.delete-confirm',
+  'ui.flows.edit.delete-title',
   'ui.flows.edit.description',
   'ui.flows.edit.duplicate',
   'ui.flows.edit.effort',
@@ -1009,6 +1012,9 @@ export interface MessagePlaceholders {
   'ui.flows.edit.changed': never;
   'ui.flows.edit.copy-name': 'name';
   'ui.flows.edit.custom-name': never;
+  'ui.flows.edit.delete': never;
+  'ui.flows.edit.delete-confirm': 'id' | 'scope';
+  'ui.flows.edit.delete-title': never;
   'ui.flows.edit.description': never;
   'ui.flows.edit.duplicate': never;
   'ui.flows.edit.effort': never;

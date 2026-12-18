@@ -39,8 +39,9 @@ test('cli flow: parses each subcommand, a file as an absolute path, and refuses 
   assert.deepEqual(parse(['flow', 'validate', '-', '--scope', 'user']), { name: 'flow', args: ['validate', '-', '--scope', 'user'] });
   assert.deepEqual(parse(['flow', 'save', 't.flow.json', '--expect', 'none', '--json']), { name: 'flow', args: ['save', resolve('t.flow.json'), '--expect', 'none', '--json'] });
   assert.deepEqual(parse(['flow', 'save', '-', '--expect', 'none', '--json']), { name: 'flow', args: ['save', '-', '--expect', 'none', '--json'] });
+  assert.deepEqual(parse(['flow', 'delete', 'triage', '--expect', HASH, '--scope', 'user', '--json']), { name: 'flow', args: ['delete', 'triage', '--expect', HASH, '--scope', 'user', '--json'] });
   assert.deepEqual(parse(['flow', '--help']), { name: 'help' });
-  for (const argv of [['flow'], ['flow', 'list', 'x'], ['flow', 'list', '-'], ['flow', 'catalog', 'x'], ['flow', 'catalog', '--scope', 'user'], ['flow', 'show'], ['flow', 'show', '-'], ['flow', 'resolve', '-'], ['flow', 'save', 't.json'], ['flow', 'save', 't.json', '--expect', '-'], ['flow', 'preview', 't.json', '--expect', 'none'], ['flow', 'show', 'a', '--scope', 'user'], ['flow', 'list', '--yaml'], ['flow', 'run'], ['flow', 'validate', ''], ['flow', 'validate', '-', '-']]) {
+  for (const argv of [['flow'], ['flow', 'list', 'x'], ['flow', 'list', '-'], ['flow', 'catalog', 'x'], ['flow', 'catalog', '--scope', 'user'], ['flow', 'show'], ['flow', 'show', '-'], ['flow', 'resolve', '-'], ['flow', 'save', 't.json'], ['flow', 'save', 't.json', '--expect', '-'], ['flow', 'preview', 't.json', '--expect', 'none'], ['flow', 'show', 'a', '--scope', 'user'], ['flow', 'list', '--yaml'], ['flow', 'run'], ['flow', 'validate', ''], ['flow', 'validate', '-', '-'], ['flow', 'delete', 'triage'], ['flow', 'delete', '-', '--expect', HASH], ['flow', 'delete', '../x', '--expect', HASH]]) {
     assert.throws(() => parse(argv), Usage, argv.join(' '));
   }
 });
@@ -260,4 +261,28 @@ test('cli flow: merge step resolve: show prints what a merge step runs on, and r
   assert.match(run('show', 'merge-model').stdout, /^- m: merge, review, on claude opus max -> fail failed, ok done$/m);
   const resolved = JSON.parse(run('resolve', 'merge-model', '--json').stdout);
   assert.deepEqual(resolved.steps.map((s) => [s.step, s.skill]), [['m', 'workflow']]);
+});
+
+test('cli flow delete: deletes a user template at its planHash; a stale or missing one exits 1, none or a bad id exits 2, a builtin one stays', () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'cli-flow-delete-')));
+  mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
+  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
+  const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data') };
+  delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
+  const file = join(home, 't.flow.json');
+  writeFileSync(file, JSON.stringify(template()));
+  const run = (...args) => spawnSync(process.execPath, [CLI, 'flow', ...args], { cwd: home, env, encoding: 'utf8' });
+  const saved = join(home, 'config', 'cedarloom', 'flows', 'triage-proposals.flow.json');
+  assert.equal(run('save', file, '--expect', 'none', '--scope', 'user').status, 0);
+
+  assert.equal(run('delete', 'triage-proposals', '--expect', HASH2, '--scope', 'user').status, 1);
+  assert.equal(run('delete', 'triage-proposals', '--expect', 'none', '--scope', 'user').status, 2);
+  assert.equal(run('delete', 'Triage', '--expect', HASH, '--scope', 'user').status, 2);
+  assert.equal(run('delete', 'builtin/default', '--expect', HASH, '--scope', 'user').status, 1);
+  assert.ok(existsSync(saved));
+  const out = run('delete', 'triage-proposals', '--expect', HASH, '--scope', 'user', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout), { id: 'triage-proposals', scope: 'user', file: saved, deletedPlanHash: HASH });
+  assert.ok(!existsSync(saved));
+  assert.equal(run('delete', 'triage-proposals', '--expect', HASH, '--scope', 'user').status, 1);
 });

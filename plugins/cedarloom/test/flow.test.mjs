@@ -3,6 +3,7 @@ import {
   chmodSync,
   closeSync,
   constants,
+  existsSync,
   fstatSync,
   mkdirSync,
   mkdtempSync,
@@ -19,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { loadFlowById } from '../core/flows.mts';
 import {
   assertStepWriteAccess,
+  deleteFlowTemplate,
   effectiveGateFor,
   FLOW,
   FlowAccessError,
@@ -621,6 +623,32 @@ test('flow: loadFlowById loads each shipped template and a user or project templ
   rmSync(flows, { recursive: true });
   symlinkSync(outside, flows);
   assert.throws(() => loadFlowById('linked', { project, env }));
+});
+
+test('flow delete: removes a template only at its planHash, and refuses a missing file, a builtin template and a link', (t) => {
+  const projectRoot = join(makeDir(t), 'repo');
+  const flowsDir = join(projectRoot, '.cedarloom', 'flows');
+  mkdirSync(flowsDir, { recursive: true, mode: 0o700 });
+  const target = join(flowsDir, 'triage-proposals.flow.json');
+  const { planHash } = saveFlowTemplate(target, readOnlyTriageTemplate(), { expectedPlanHash: null, rootDir: projectRoot, layer: 'project' });
+  const opts = (expectedPlanHash) => ({ expectedPlanHash, rootDir: projectRoot, layer: 'project' });
+
+  assert.throws(() => deleteFlowTemplate(target, opts('0'.repeat(64))), FlowPlanHashMismatchError);
+  assert.ok(existsSync(target));
+  const link = join(flowsDir, 'link.flow.json');
+  symlinkSync(target, link);
+  assert.throws(() => deleteFlowTemplate(link, opts(planHash)), /ELOOP/);
+  assert.ok(existsSync(target));
+
+  assert.equal(deleteFlowTemplate(target, opts(planHash)).deletedPlanHash, planHash);
+  assert.ok(!existsSync(target));
+  assert.throws(() => deleteFlowTemplate(target, opts(planHash)), (e) => e instanceof FlowPlanHashMismatchError && e.actualPlanHash === null);
+  assert.throws(() => deleteFlowTemplate(join(projectRoot, 'none', 'x.flow.json'), opts(planHash)), FlowPlanHashMismatchError);
+
+  const builtin = join(flowsDir, 'default.flow.json');
+  writeFileSync(builtin, JSON.stringify(canonicalDefaultTemplate()), { mode: 0o600 });
+  assert.throws(() => deleteFlowTemplate(builtin, opts(planHashOf(validateFlowTemplate(canonicalDefaultTemplate())))), /builtin flow templates are read-only/);
+  assert.ok(existsSync(builtin));
 });
 
 test('flow: previewFlowTemplate and saveFlowTemplate enforce CAS, policy upgrades, size limits, directory modes, dangling lock symlinks and path containment', (t) => {

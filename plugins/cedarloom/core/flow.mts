@@ -15,6 +15,7 @@ import {
   renameSync,
   rmSync,
   type Stats,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -1751,6 +1752,31 @@ export function saveFlowTemplate(
     }
 
     return { file: verified.file, template, previousPlanHash: currentPlanHash, planHash: nextPlanHash };
+  }, opts.lockWaitMs ?? DEFAULT_FLOW_LOCK_WAIT_MS);
+}
+
+// Deletes a user or project template file while its planHash is expectedPlanHash, under the lock save takes. A missing file is a
+// mismatch against null; a link, a builtin template or a parent that changed meanwhile is refused.
+export function deleteFlowTemplate(
+  file: string,
+  opts: { layer: 'user' | 'project'; expectedPlanHash: string; rootDir?: string | undefined; lockWaitMs?: number | undefined },
+): { file: string; deletedPlanHash: string } {
+  const strictGroupWrite = opts.layer === 'user';
+  const verified = resolveVerifiedFlowFile(file, { rootDir: opts.rootDir, create: false, strictGroupWrite });
+  if (verified === null) throw new FlowPlanHashMismatchError(opts.expectedPlanHash, null);
+  return withLock(`${verified.file}.lock`, () => {
+    assertVerifiedParentUnchanged(file, verified, { rootDir: opts.rootDir, strictGroupWrite });
+    const existingBytes = readBoundedFlowBytes(verified.file);
+    if (existingBytes === null) throw new FlowPlanHashMismatchError(opts.expectedPlanHash, null);
+    const existing = inspectExistingFlow(existingBytes);
+    if (existing.template?.id.startsWith('builtin/')) {
+      throw new FlowValidationError('builtin flow templates are read-only and cannot be deleted');
+    }
+    if (existing.planHash !== opts.expectedPlanHash) throw new FlowPlanHashMismatchError(opts.expectedPlanHash, existing.planHash);
+    assertVerifiedParentUnchanged(file, verified, { rootDir: opts.rootDir, strictGroupWrite });
+    // unlink removes the entry itself: a link put there since the read goes, never its target.
+    unlinkSync(verified.file);
+    return { file: verified.file, deletedPlanHash: existing.planHash };
   }, opts.lockWaitMs ?? DEFAULT_FLOW_LOCK_WAIT_MS);
 }
 
