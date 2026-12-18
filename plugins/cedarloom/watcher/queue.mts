@@ -36,20 +36,25 @@ export function queued(list: string[], edit: QueueEdit): string[] {
   return [...rest.slice(0, to), edit.issue, ...rest.slice(to)];
 }
 
-// What the queue starts: each issue with no open blocker to start, in start order (position); the entries held, with why; and the closed
-// entries, which leave the queue. place gives where an entry's tracker builds, else the entry is held. An entry with its repository's
-// session or needsHuman label (labels), or one an open pull request closes, is held and stays; a blocker an open pull request closes
-// starts nothing while it waits for that pull request. read may throw (a deleted issue, a failed read): that entry is held with the error.
+// What the queue starts: each issue with no open blocker to start, in start order (position), head where the queue's first entry that
+// is not closed starts it (that issue or one of its blockers); the entries held, with why; and the closed entries, which leave the
+// queue. place gives where an entry's tracker builds, else the entry is held. An entry with its repository's session or needsHuman
+// label (labels), or one an open pull request closes, is held and stays; a blocker an open pull request closes starts nothing while it
+// waits for that pull request. read may throw (a deleted issue, a failed read): that entry is held with the error.
 export function resolve(entries: string[], read: (ref: string) => Read, place: Place, labels: (repo: string) => Labels) {
-  const start: { ref: string; position: number }[] = [], held: { entry: string; reason: string }[] = [], closed: string[] = [];
+  const start: { ref: string; position: number; head?: true }[] = [], held: { entry: string; reason: string }[] = [], closed: string[] = [];
+  // Whether no entry before this one is left in the queue: a closed one leaves it.
+  let top = true;
   for (const entry of entries) {
+    const head: boolean = top;
+    top = false;
     const parsed = entryOf(entry);
     if (!parsed) { held.push({ entry, reason: 'not an issue as owner/repo#number or KEY-number' }); continue; }
     const at = place(parsed.tracker);
     if (typeof at === 'string') { held.push({ entry, reason: at }); continue; }
     try {
       const issue = read(entry);
-      if (!issue.open) { closed.push(entry); continue; }
+      if (!issue.open) { closed.push(entry); top = head; continue; }
       const { session, needsHuman } = labels(at.repo);
       const label = [session, needsHuman].find((l) => issue.labels.some((n) => n.toLowerCase() === l.toLowerCase()));
       if (label) { held.push({ entry, reason: `it has ${label}` }); continue; }
@@ -75,7 +80,7 @@ export function resolve(entries: string[], read: (ref: string) => Read, place: P
       };
       const why = visit(entry, [entry]);
       if (why) { held.push({ entry, reason: why }); continue; }
-      for (const ref of leaves) if (!start.some((s) => s.ref.toLowerCase() === ref.toLowerCase())) start.push({ ref, position: start.length });
+      for (const ref of leaves) if (!start.some((s) => s.ref.toLowerCase() === ref.toLowerCase())) start.push({ ref, position: start.length, ...(head ? { head: true as const } : {}) });
     } catch (e) { held.push({ entry, reason: (e as Error).message }); }
   }
   return { start, held, closed };

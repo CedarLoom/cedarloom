@@ -307,10 +307,10 @@ function readQueue(repos: [string, string | undefined][], memory: Memory): Map<s
       log(`queue: ${closed.join(', ')} closed, out of the queue`);
     } catch (e) { log(`queue: ${closed.join(', ')} closed, not taken out: ${message(e)}`, 'warn'); }
   }
-  for (const { ref, position } of start) {
+  for (const { ref, position, head } of start) {
     const { repo, n, title, labels, createdAt, updatedAt, body, tracker, key } = issue(ref);
     const outside = repo.toLowerCase() === tracker.toLowerCase() ? {} : { tracker, key };
-    found.set(repo.toLowerCase(), [...(found.get(repo.toLowerCase()) ?? []), { number: n, title, labels, createdAt, updatedAt, body, queued: position, ...outside }]);
+    found.set(repo.toLowerCase(), [...(found.get(repo.toLowerCase()) ?? []), { number: n, title, labels, createdAt, updatedAt, body, queued: position, ...(head ? { head } : {}), ...outside }]);
   }
   return found;
 }
@@ -963,6 +963,7 @@ export function cycle(memory: Memory) {
   try { queueFlowSteps(poll, repos, { ended: flowEnded }); } catch (e) { note(poll, 'flow runs', `steps not started, tried again next poll: ${message(e)}`, 'error'); }
   continueLimited(poll);
   startAll(poll);
+  if (poll.lastReady) memory.lastReady = poll.lastReady;
   try { pollLeftover(poll, repos); } catch (e) { note(poll, 'leftover run', message(e), 'error'); }
   const runningColabJobs = jobs.filter((j) => j.colabSession && !j.handled && running.has(live(j))).length;
   const reaped = reapIdleColabSession({

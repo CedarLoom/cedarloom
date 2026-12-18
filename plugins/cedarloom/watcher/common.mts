@@ -25,7 +25,7 @@ import { agentPost } from './thread.mjs';
 import { type Grades, type Labels, type Reviewer as ConfigReviewer, type TrackerEntry } from '../core/config.mts';
 import { type Pull } from './events.mts';
 import { type Incident } from './machine.mts';
-import { enabledOf, type Limits, type OwnerAsk, type Priority, type Scope, type Start, type Watch } from './order.mts';
+import { enabledOf, type Limits, type OwnerAsk, type Priority, type Scope, type Source, type Start, type Watch } from './order.mts';
 import { type Caps } from './caps.mts';
 import { type AnyCandidate, type ColabPoolState } from './colab-routing.mts';
 import { type FableFallback } from './model-pick.mts';
@@ -442,8 +442,9 @@ export function ownState(repo: string, oid: string, state: string | null): { sta
 // agents that refused a worker's start or work since the watcher started, each with its reason, which get no start until it restarts; noResult: per agent, its
 // workers in a row that ended without a result (NO_RESULT_ENDS), and until when it gets no start after them; sessionSeen: per cl:session
 // pull request whose branch has a worktree on this machine, by key(repo, n), when a process was last seen in it, or since when the
-// worktree is known (staleSession's seen); polled: when the last poll of the watcher before this start ended, from watcher.json (unwatched).
-export type Memory = { open?: Map<string, number>; lists?: Map<string, { prs: Pr[]; asked: number }>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: OwnedRepository[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; retried: Map<string, { updatedAt: string; retry: boolean }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; enqueued?: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Map<Agent, string>; sessionSeen: Map<string, number>; noResult?: Map<Agent, { ends: number; until: number }>; colabPool?: ColabPoolState; clock?: { wall: number; mono: number }; polled?: number; cleaned?: number; self?: string; appBotCache?: { key: string; login: string; at: number }; appBotRetry?: { key: string; at: number }; machine: { incident: Incident | null } };
+// worktree is known (staleSession's seen); polled: when the last poll of the watcher before this start ended, from watcher.json (unwatched);
+// lastReady: the source of the last ready issue whose worker started (startAll), unset until one starts in this watcher run.
+export type Memory = { open?: Map<string, number>; lists?: Map<string, { prs: Pr[]; asked: number }>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: OwnedRepository[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; retried: Map<string, { updatedAt: string; retry: boolean }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; enqueued?: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Map<Agent, string>; sessionSeen: Map<string, number>; noResult?: Map<Agent, { ends: number; until: number }>; colabPool?: ColabPoolState; clock?: { wall: number; mono: number }; polled?: number; cleaned?: number; self?: string; appBotCache?: { key: string; login: string; at: number }; appBotRetry?: { key: string; at: number }; lastReady?: Source; machine: { incident: Incident | null } };
 // CODEOWNERS file precedence by repository provider: GitHub checks .github/ first; GitLab, Gitea and Forgejo check root and docs/ first.
 const CODEOWNERS_BY_PROVIDER: Record<string, readonly string[]> = {
   gitlab: ['CODEOWNERS', 'docs/CODEOWNERS', '.gitlab/CODEOWNERS'],
@@ -465,9 +466,10 @@ export type PolledEntry = { polled: string; merge?: boolean; sensitivePaths?: st
 export type PolledRepo = PolledEntry & { repo: string; prs: Pr[] };
 // caps: the owner's caps this poll read (caps.mts). begun: when this poll began. pulls: each repository read this poll, for pulls.json.
 export type Poll = Memory & { begun: number; cfg: Config; jobs: Job[]; caps: Caps; takes: TakesSnapshot; appBot: string | null | undefined; running: Set<string>; waiting: Map<string, Job>; aside: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; unguarded: Map<string, string | null>; queued: Map<string, Queued[]>; started: Partial<Record<string, number>>; handled: Pull[]; pulls: Map<string, PolledRepo>; colabPool: ColabPoolState };
-// An issue the owner's queue starts this poll, as pollIssues reads an issue, with the position of its queue entry; tracker: the outside
-// tracker (providers.issueMap) that holds it, absent for an issue of the repository itself, and key: its entry is KEY-number.
-export type Queued = { number: number; title: string; labels: { name: string }[]; createdAt: string; updatedAt: string; body: string; queued: number; tracker?: string; key?: boolean };
+// An issue the owner's queue starts this poll, as pollIssues reads an issue, with the position of its queue entry; head: the queue's
+// first entry starts it; tracker: the outside tracker (providers.issueMap) that holds it, absent for an issue of the repository itself,
+// and key: its entry is KEY-number.
+export type Queued = { number: number; title: string; labels: { name: string }[]; createdAt: string; updatedAt: string; body: string; queued: number; head?: true; tracker?: string; key?: boolean };
 // A start for startAll: tier, age and queued as order.mts reads them; at, its log key; number and title, of its issue or pull request
 // (a red fix's owner issue, an alert), for order.json; run starts it, or tells hold why it is held, or with notHeld null why it did not
 // start without being held.

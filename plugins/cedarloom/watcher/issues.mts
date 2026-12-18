@@ -88,7 +88,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
   const first = issues.find(free);
   if (!first) return noteHeld(poll, at, `${issues.length} held`);
   // An issue as a ready start of the start order; waits: one held at this read, with why.
-  const startOf = (i: (typeof issues)[number], t: number) => ({ repo, work: 'ready' as const, at: refOf(i.number), number: i.number, title: i.title, tier: t, age: i.createdAt, ...(i.queued === undefined ? {} : { queued: i.queued }) });
+  const startOf = (i: (typeof issues)[number], t: number) => ({ repo, work: 'ready' as const, at: refOf(i.number), number: i.number, title: i.title, tier: t, age: i.createdAt, ...(i.queued === undefined ? {} : { queued: i.queued }), ...(i.head ? { head: i.head } : {}) });
   const waits = (i: (typeof issues)[number], t: number, why: string) => queue(poll, startOf(i, t), (hold) => hold(`not picked: ${why}`));
   const unread = (why: string) => { for (const i of issues.filter(free)) waits(i, tier(i), why); };
   // Each issue takes a slot. A start needs room for one worker: without it now, there is none later in this poll. Every build candidate

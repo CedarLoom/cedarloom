@@ -34,9 +34,9 @@ const read = (ref) => ({ pulled: false, ...issues[ref], blockers: () => issues[r
 // o/r and o/lib are watched; PROJ (a key) maps to o/r and group/issues (a tracker path) to o/lib; ENG maps to x/y, which is not.
 const place = (tracker) => (['o/r', 'o/lib'].includes(tracker) ? { repo: tracker } : { PROJ: { repo: 'o/r' }, 'group/issues': { repo: 'o/lib' } }[tracker] ?? `${tracker} is not watched`);
 
-test('queue: a blocked queue head starts its open blockers first, depth first in their listed order, before the next entry; one with an open pull request waits for it', () => {
+test('queue: a blocked queue head starts its open blockers first, depth first in their listed order, as the head, before the next entry; one with an open pull request waits for it', () => {
   const { start, held, closed } = resolve(['o/r#5', 'o/r#11'], read, place, () => LABELS);
-  assert.deepEqual(start, [{ ref: 'o/lib#2', position: 0 }, { ref: 'o/r#4', position: 1 }, { ref: 'o/r#11', position: 2 }]);
+  assert.deepEqual(start, [{ ref: 'o/lib#2', position: 0, head: true }, { ref: 'o/r#4', position: 1, head: true }, { ref: 'o/r#11', position: 2 }]);
   assert.deepEqual([held, closed], [[], []]);
 });
 
@@ -53,13 +53,18 @@ test('queue: a closed entry leaves; cl:needs-human, an open pull request that cl
   ]);
 });
 
+test('queue: the head is the first entry that is not closed, also when it is held', () => {
+  assert.deepEqual(resolve(['o/r#6', 'o/r#11', 'o/r#4'], read, place, () => LABELS).start, [{ ref: 'o/r#11', position: 0, head: true }, { ref: 'o/r#4', position: 1 }]);
+  assert.deepEqual(resolve(['o/r#7', 'o/r#11'], read, place, () => LABELS).start, [{ ref: 'o/r#11', position: 0 }]);
+});
+
 test('queue: a blocker closed since its issue read it starts nothing', () => {
   assert.deepEqual(resolve(['o/r#14'], read, place, () => LABELS), { start: [], held: [], closed: [] });
 });
 
 test('queue: an outside tracker\'s entry, by key or tracker path, starts its blockers first and holds as a repository\'s does; an unmapped one holds with why', () => {
   const { start, held } = resolve(['PROJ-1', 'group/issues#3', 'ENG-4', 'nonsense'], read, place, () => LABELS);
-  assert.deepEqual(start, [{ ref: 'PROJ-2', position: 0 }]);
+  assert.deepEqual(start, [{ ref: 'PROJ-2', position: 0, head: true }]);
   assert.deepEqual(held, [{ entry: 'group/issues#3', reason: 'it has cl:session' }, { entry: 'ENG-4', reason: 'ENG is not watched' }, { entry: 'nonsense', reason: 'not an issue as owner/repo#number or KEY-number' }]);
   assert.deepEqual(['PROJ-12', 'MY-PROJ-12', 'group/issues#3', 'o/r'].map(entryOf), [{ tracker: 'PROJ', n: 12, key: true }, { tracker: 'MY-PROJ', n: 12, key: true }, { tracker: 'group/issues', n: 3, key: false }, null]);
 });
