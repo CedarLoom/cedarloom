@@ -318,6 +318,14 @@ describe('CLI compatibility routes', () => {
   });
 });
 
+const RESTARTING = {
+  kind: 'restarting',
+  version: '1.0.0',
+  step: 'npx @cedarloom/app@1.0.0',
+  token: 't',
+  proof: 'p',
+} as const;
+
 describe('CLI update and the app restart', () => {
   it('an update that leaves the command at another version answers the restart, then hands over once the answer is sent', async () => {
     const asked: string[] = [];
@@ -328,20 +336,14 @@ describe('CLI update and the app restart', () => {
       async (version) => {
         asked.push(version);
         return {
-          answer: { kind: 'restarting', version, step: `npx @cedarloom/app@${version}`, token: 't', proof: 'p' },
+          answer: RESTARTING,
           handOver: () => {
             handedOver = true;
           },
         };
       },
     );
-    expect(await send('POST', '/api/cli/update')).toEqual([
-      200,
-      {
-        output: 'updated\n',
-        restart: { kind: 'restarting', version: '1.0.0', step: 'npx @cedarloom/app@1.0.0', token: 't', proof: 'p' },
-      },
-    ]);
+    expect(await send('POST', '/api/cli/update')).toEqual([200, { output: 'updated\n', restart: RESTARTING }]);
     expect([asked, handedOver]).toEqual([['1.0.0'], true]);
   });
 
