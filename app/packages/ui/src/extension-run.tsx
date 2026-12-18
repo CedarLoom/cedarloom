@@ -33,13 +33,20 @@ const goingOf = (read: Read | undefined): string | null =>
 
 // Why a request was refused while the run goes, else the run's output or refusal once it ends, or why it could not be
 // read; nothing while it runs.
-const outcomeOf = (read: Read | undefined, refused: string | null): Sent => {
+const sentOf = (read: Read | undefined, refused: string | null): Sent => {
   if (refused !== null && read?.state?.ended !== true) return { failed: refused };
   if (read === undefined) return null;
   if (read.failed !== null) return { failed: read.failed };
   if (read.state === null || !read.state.ended) return null;
   return read.state.output === undefined ? { failed: refusalText(read.state.refusal) } : { shown: read.state.output };
 };
+
+// What shows below the confirmation, and whether it takes the focus: a failed read of a run that still goes shows
+// without it, so a reply being typed keeps it, while a refused request takes it, as the control that sent it may go.
+const outcomeOf = (read: Read | undefined, refused: string | null): { sent: Sent; focus: boolean } => ({
+  sent: sentOf(read, refused),
+  focus: refused !== null || read?.failed == null || goingOf(read) === null,
+});
 
 // The run read again every second until it ends or the server knows it no more; a failed read keeps the lines read
 // before it, and the next read may answer again.
@@ -149,7 +156,7 @@ const startOf = (row: string | number | undefined, input: JsonValue | undefined)
 /**
  * A long-running action's run, read every second until it ends: `start` starts it with its row and input, `reply` answers
  * its question and `stop` stops it. `outcome` is why a request was refused while the run goes, else its output or refusal
- * once it ends; the views of `refresh` read their data again when it ends, and leaving the page stops it.
+ * once it ends, and whether it takes the focus; the views of `refresh` read their data again when it ends, and leaving the page stops it.
  */
 export const useExtensionRun = ({
   client,
@@ -206,17 +213,21 @@ export const useExtensionRun = ({
   };
 };
 
-// Whether `address` has more of the bracket `close` than of the one that opens it.
-const unopened = (address: string, close: string): boolean =>
-  address.split(close).length > address.split(close === ')' ? '(' : '[').length;
-
 // The address at the start of `match`: punctuation that ends a sentence after it is not part of it, nor is a closing
-// bracket it does not open, while the bracket that closes an IPv6 host or a `(FAQ)` is.
+// bracket it does not open, while the bracket that closes an IPv6 host or a `(FAQ)` is. One pass from the end.
 const addressOf = (match: string): string => {
-  const last = match.at(-1);
-  const after =
-    last !== undefined && ('.,;:!?\'"'.includes(last) || ((last === ')' || last === ']') && unopened(match, last)));
-  return after ? addressOf(match.slice(0, -1)) : match;
+  const count = (char: string): number => match.split(char).length - 1;
+  const unopened = { ')': count(')') - count('('), ']': count(']') - count('[') };
+  let end = match.length;
+  for (;;) {
+    const last = match[end - 1];
+    if (last === undefined) return '';
+    if (last === ')' || last === ']') {
+      if (unopened[last] <= 0) return match.slice(0, end);
+      unopened[last] -= 1;
+    } else if (!'.,;:!?\'"'.includes(last)) return match.slice(0, end);
+    end -= 1;
+  }
 };
 
 // A progress line's text with each http or https address in it as a link that opens apart from the app.

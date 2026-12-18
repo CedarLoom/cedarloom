@@ -169,8 +169,7 @@ const LongActionAsk = ({
         )}
       </ConfirmBox>
       {/* Below the confirmation, so the outcome showing moves none of its buttons. */}
-      {/* While the run goes, a failed read shows without taking the focus from the reply being typed. */}
-      <SentAnswer sent={run.outcome} focus={!run.running} />
+      <SentAnswer {...run.outcome} />
     </>
   );
 };
