@@ -6630,7 +6630,15 @@
         "type": "object",
         "properties": {
           "scope": { "type": "string", "enum": ["user", "project"] },
-          "template": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
+          "template": {
+            "type": "object",
+            "propertyNames": { "type": "string", "not": { "const": "__proto__" } },
+            "additionalProperties": { "$ref": "#/components/schemas/JsonValueInput" },
+            "not": {
+              "required": ["constructor"],
+              "properties": { "constructor": { "type": "object", "required": ["prototype"] } }
+            }
+          }
         },
         "required": ["scope", "template"],
         "additionalProperties": false
@@ -6640,7 +6648,15 @@
         "properties": {
           "scope": { "type": "string", "enum": ["user", "project"] },
           "expect": { "type": "string", "pattern": "^(?:none|[0-9a-f]{64})$" },
-          "template": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
+          "template": {
+            "type": "object",
+            "propertyNames": { "type": "string", "not": { "const": "__proto__" } },
+            "additionalProperties": { "$ref": "#/components/schemas/JsonValueInput" },
+            "not": {
+              "required": ["constructor"],
+              "properties": { "constructor": { "type": "object", "required": ["prototype"] } }
+            }
+          }
         },
         "required": ["scope", "expect", "template"],
         "additionalProperties": false
@@ -6750,20 +6766,6 @@
                 "type": "object",
                 "propertyNames": { "type": "string" },
                 "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema1" }
-              }
-            ]
-          },
-          "schema2": {
-            "anyOf": [
-              { "type": "string" },
-              { "type": "number" },
-              { "type": "boolean" },
-              { "type": "null" },
-              { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema2" } },
-              {
-                "type": "object",
-                "propertyNames": { "type": "string" },
-                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema2" }
               }
             ]
           }
@@ -13573,8 +13575,12 @@
           "scope": { "type": "string", "enum": ["user", "project"] },
           "template": {
             "type": "object",
-            "propertyNames": { "type": "string" },
-            "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema2" }
+            "propertyNames": { "type": "string", "not": { "const": "__proto__" } },
+            "additionalProperties": { "$ref": "#/components/schemas/JsonValue" },
+            "not": {
+              "required": ["constructor"],
+              "properties": { "constructor": { "type": "object", "required": ["prototype"] } }
+            }
           }
         },
         "required": ["scope", "template"],
@@ -13587,8 +13593,12 @@
           "expect": { "type": "string", "pattern": "^(?:none|[0-9a-f]{64})$" },
           "template": {
             "type": "object",
-            "propertyNames": { "type": "string" },
-            "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema2" }
+            "propertyNames": { "type": "string", "not": { "const": "__proto__" } },
+            "additionalProperties": { "$ref": "#/components/schemas/JsonValue" },
+            "not": {
+              "required": ["constructor"],
+              "properties": { "constructor": { "type": "object", "required": ["prototype"] } }
+            }
           }
         },
         "required": ["scope", "expect", "template"],
