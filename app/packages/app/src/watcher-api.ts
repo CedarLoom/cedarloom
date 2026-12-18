@@ -709,7 +709,7 @@ const extensionRunRoutes = (app: FastifyInstance, { exec, spawn, version }: Mach
   );
   const answered = { schema: { params: ExtensionRunPath, body: BODIES.extensionRunReply, response: state } };
   routes.post('/api/extension-runs/:run/reply', answered, async ({ params, body }, reply) =>
-    answer(reply, runs.reply(params.run, body.value)),
+    answer(reply, runs.reply(params.run, body.value, body.ask)),
   );
   routes.post(
     '/api/extension-runs/:run/stop',

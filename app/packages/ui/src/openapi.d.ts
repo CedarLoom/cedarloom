@@ -8680,6 +8680,7 @@ export interface components {
     };
     ExtensionRunReplyInput: {
       value: components['schemas']['JsonValueInput'];
+      ask: number;
     };
     ExtensionSettingSetInput: {
       value: components['schemas']['JsonValueInput'];
@@ -12720,6 +12721,7 @@ export interface components {
     };
     ExtensionRunReply: {
       value: components['schemas']['JsonValue'];
+      ask: number;
     };
     ExtensionSettingSet: {
       value: components['schemas']['JsonValue'];

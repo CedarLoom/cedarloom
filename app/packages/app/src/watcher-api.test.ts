@@ -2037,7 +2037,7 @@ describe('extension runs', () => {
     const run = '6b1f5c2e-8f1d-4c56-9a4e-0d6f2b7c9e10';
     const unknown = [404, { code: 'extension.run-unknown', params: { run } }];
     expect(await send('GET', `/api/extension-runs/${run}`)).toEqual(unknown);
-    expect(await send('POST', `/api/extension-runs/${run}/reply`, { value: '1234' })).toEqual(unknown);
+    expect(await send('POST', `/api/extension-runs/${run}/reply`, { value: '1234', ask: 0 })).toEqual(unknown);
     expect(await send('POST', `/api/extension-runs/${run}/stop`, {})).toEqual(unknown);
     expect((await send('GET', '/api/extension-runs/..%2Fetc'))[0]).toBe(400);
   });

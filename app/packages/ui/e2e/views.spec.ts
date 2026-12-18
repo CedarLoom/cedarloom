@@ -4419,10 +4419,13 @@ test('extension long-running action: its confirmation lists its lines and links,
   // The lines' area is there before Run, so what arrives moves nothing above it.
   await expect(lines).toBeVisible();
   await expect(lines.getByRole('link')).toHaveCount(0);
-  // Where the lines sit in the confirmation, and their size, in whole pixels: the output taking the focus may scroll the page.
+  // Where the lines and the buttons sit in the confirmation, and the lines' size, in whole pixels: the output taking the
+  // focus may scroll the page.
+  const cancel = ask.getByRole('button', { name: 'Cancel' });
   const placed = async (): Promise<number[]> => {
-    const [box, area] = [await ask.boundingBox(), await lines.boundingBox()];
-    return [Math.round((area?.y ?? Number.NaN) - (box?.y ?? Number.NaN)), Math.round(area?.height ?? Number.NaN)];
+    const [box, area, button] = [await ask.boundingBox(), await lines.boundingBox(), await cancel.boundingBox()];
+    const boxTop = box?.y ?? Number.NaN;
+    return [area?.y, area?.height, button?.y].map((y, n) => Math.round((y ?? Number.NaN) - (n === 1 ? 0 : boxTop)));
   };
   const before = await placed();
   await ask.getByRole('button', { name: 'Run' }).click();
@@ -4438,7 +4441,7 @@ test('extension long-running action: its confirmation lists its lines and links,
   expect(await placed()).toEqual(before);
   await code.fill('1234');
   await ask.getByRole('button', { name: 'Send' }).click();
-  await expect(code).toHaveCount(0);
+  await expect(code).toBeHidden();
   await expect(lines).toBeFocused();
   runs.at({ run: runs.ids[0], lines: shown, asking: false, ended: true, output: '{\n  "account": 2\n}' });
   await expect(page.getByRole('main').locator(':focus')).toContainText('"account": 2');
@@ -4446,7 +4449,7 @@ test('extension long-running action: its confirmation lists its lines and links,
   expect(await placed()).toEqual(before);
   expect(sent).toEqual([
     ['/api/extensions/cswap/actions/login/runs', { confirm: true }],
-    [`/api/extension-runs/${runs.ids[0]}/reply`, { value: '1234' }],
+    [`/api/extension-runs/${runs.ids[0]}/reply`, { value: '1234', ask: 1 }],
   ]);
 });
 
@@ -4458,7 +4461,7 @@ test('extension long-running action: Stop stops its run, and leaving the page st
   const { ask } = await withLogin(page, runs);
   await ask.getByRole('button', { name: 'Run' }).click();
   await ask.getByRole('button', { name: 'Stop' }).click();
-  await expect(ask.getByRole('alert')).toContainText('cedarloom ext run cswap login --json');
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('cedarloom ext run cswap login --json');
   await expect(ask.getByRole('button', { name: 'Cancel' })).toBeEnabled();
   await ask.getByRole('button', { name: 'Run' }).click();
   await expect(ask.getByRole('button', { name: 'Stop' })).toBeVisible();

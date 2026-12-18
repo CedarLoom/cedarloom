@@ -64,7 +64,7 @@ describe('extension runs', () => {
     });
     expect(fake.seen.args).toEqual(['ext', 'run', 'cswap', 'login', '--input', '2', '--json']);
     const run = '6b1f5c2e-8f1d-4c56-9a4e-0d6f2b7c9e10';
-    expect(runs.reply(run, '1234')).toEqual({
+    expect(runs.reply(run, '1234', 0)).toEqual({
       ok: false,
       refusal: { code: 'extension.run-not-asking', params: { run } },
     });
@@ -87,7 +87,12 @@ describe('extension runs', () => {
         asking: true,
       },
     });
-    expect(runs.reply(run, '1234')).toMatchObject({ ok: true, value: { asking: false } });
+    // A reply names the question it answers: one to another question is refused.
+    expect(runs.reply(run, '1234', 0)).toEqual({
+      ok: false,
+      refusal: { code: 'extension.run-not-asking', params: { run } },
+    });
+    expect(runs.reply(run, '1234', 1)).toMatchObject({ ok: true, value: { asking: false } });
     expect(fake.seen.written).toEqual(['"1234"']);
 
     fake.say({ output: { account: 2 } });
@@ -105,7 +110,7 @@ describe('extension runs that end without output', () => {
     await extensionRunStart(exec, runs, { id: 'cswap', action: 'login' }, confirmed);
     fake.say({ ask: 'Enter the code' });
     await settle();
-    runs.reply(run, 1234);
+    runs.reply(run, 1234, 0);
     fake.end(1, 'extension cswap action login: reply failed its schema');
     await settle();
     expect(runs.read(run)).toMatchObject({
@@ -137,6 +142,29 @@ describe('extension runs that end without output', () => {
     expect(runs.read(run)).toEqual({
       ok: true,
       value: { run, lines: [], asking: false, ended: true, output: '{\n  "account": 2\n}' },
+    });
+  });
+});
+
+describe('extension runs whose lines cannot be read', () => {
+  it('ends a run whose line it cannot read as unreadable, and stops it', async () => {
+    const fake = driven();
+    const runs = extensionRuns(fake.spawn, () => '7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d');
+    const run = '7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d';
+    await extensionRunStart(exec, runs, { id: 'cswap', action: 'login' }, confirmed);
+    // Nesting this deep exhausts the stack of the line's parser.
+    const depth = 1_000_000;
+    fake.say(`{"output":${'['.repeat(depth)}${']'.repeat(depth)}}`);
+    await settle();
+    expect(runs.read(run)).toEqual({
+      ok: true,
+      value: {
+        run,
+        lines: [],
+        asking: false,
+        ended: true,
+        refusal: { code: 'command.unreadable', params: { command: 'cedarloom ext run cswap login --json' } },
+      },
     });
   });
 });

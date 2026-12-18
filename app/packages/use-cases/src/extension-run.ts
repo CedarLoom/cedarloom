@@ -72,7 +72,13 @@ export const extensionRuns = (spawn: Spawn, newId: () => string) => {
       runs.set(one.state.run, one);
       const over = [...runs.values()].filter((kept) => kept.state.ended).slice(0, Math.max(0, runs.size - KEPT));
       for (const kept of over) runs.delete(kept.state.run);
-      void follow(one, command);
+      void follow(one, command).catch(() => {
+        // A line `follow` cannot read ends the run as unreadable, and stops it, as nothing reads it any more.
+        one.child.stop();
+        one.state.refusal = { code: 'command.unreadable', params: { command: ['cedarloom', ...command].join(' ') } };
+        one.state.asking = false;
+        one.state.ended = true;
+      });
       return { ok: true, value: one.state };
     },
     /** A run as it stands. */
@@ -80,11 +86,16 @@ export const extensionRuns = (spawn: Spawn, newId: () => string) => {
       const found = runs.get(run);
       return found === undefined ? unknown(run) : { ok: true, value: found.state };
     },
-    /** Passes value to a run that asks, as one JSON line `ext run` checks against the action's reply schema. */
-    reply: (run: string, value: JsonValue): Opened<ExtensionRunState> => {
+    /**
+     * Passes value to a run that asks, as one JSON line `ext run` checks against the action's reply schema; `ask` is the
+     * index of the question it answers, so a late reply to an earlier question is refused.
+     */
+    reply: (run: string, value: JsonValue, ask: number): Opened<ExtensionRunState> => {
       const found = runs.get(run);
       if (found === undefined) return unknown(run);
-      if (!found.state.asking) return { ok: false, refusal: { code: 'extension.run-not-asking', params: { run } } };
+      const asked = found.state.lines.findLastIndex((line) => 'ask' in line);
+      if (!found.state.asking || asked !== ask)
+        return { ok: false, refusal: { code: 'extension.run-not-asking', params: { run } } };
       found.child.write(JSON.stringify(value));
       found.state.asking = false;
       return { ok: true, value: found.state };

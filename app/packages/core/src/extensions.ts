@@ -252,8 +252,11 @@ export type ExtensionRunState = z.infer<typeof ExtensionRunState>;
 export const ExtensionRunPath = z.strictObject({ run: z.uuid() });
 export type ExtensionRunPath = z.infer<typeof ExtensionRunPath>;
 
-/** The reply to a run's question, which `ext run` checks against the action's reply schema before the action reads it. */
-export const ExtensionRunReply = z.strictObject({ value: JsonValue });
+/**
+ * A reply to a run's question: the value, which `ext run` checks against the action's reply schema before the action
+ * reads it, and the index in the run's lines of the question it answers, so a reply to an older question is refused.
+ */
+export const ExtensionRunReply = z.strictObject({ value: JsonValue, ask: z.int().nonnegative() });
 export type ExtensionRunReply = z.infer<typeof ExtensionRunReply>;
 
 /** The path of an extension's setting. */

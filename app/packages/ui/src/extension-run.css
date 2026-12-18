@@ -10,3 +10,8 @@
   background: var(--cl-surface);
   overflow-wrap: anywhere;
 }
+
+/* The reply field's place while the run asks nothing: kept, so its opening moves nothing. */
+.extension-run-reply-closed {
+  visibility: hidden;
+}

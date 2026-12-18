@@ -1,5 +1,5 @@
 import './extension-run.css';
-import type { JsonValue } from '@cedarloom/core';
+import { type JsonValue, Refusal } from '@cedarloom/core';
 import { Anchor, Box, Button, Stack, Text } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
@@ -14,17 +14,22 @@ import { currentDraftValue, initialDraft } from './settings-form.tsx';
 
 type RunState = components['schemas']['ExtensionRunState'];
 type Line = RunState['lines'][number];
-// The run as the last read or request answered it, and why the last read failed, when it did.
-type Read = { state: RunState | null; failed: string | null };
+// The run as the last read or request answered it, why the last read failed, when it did, and whether the server knows
+// the run no more, as after the app restarted.
+type Read = { state: RunState | null; failed: string | null; gone: boolean };
 
 // How often a page reads a run that has not ended.
 const READ_MS = 1000;
 
 const keyOf = (run: string | null): unknown[] => ['extension-runs', run];
 
-// The id of a run that still goes as far as the page knows: read without a failure and not ended.
+// Whether the server answered that it does not know the run.
+const unknownRun = (error: unknown): boolean => Refusal.safeParse(error).data?.code === 'extension.run-unknown';
+
+// The id of a run that still goes as far as the page knows: not ended, and known to the server. A read that failed
+// otherwise, as when the network dropped, leaves it going, so Stop stays and the page reads it again.
 const goingOf = (read: Read | undefined): string | null =>
-  read?.failed === null && read.state !== null && !read.state.ended ? read.state.run : null;
+  read !== undefined && !read.gone && read.state !== null && !read.state.ended ? read.state.run : null;
 
 // Why a request was refused while the run goes, else the run's output or refusal once it ends, or why it could not be
 // read; nothing while it runs.
@@ -36,8 +41,8 @@ const outcomeOf = (read: Read | undefined, refused: string | null): Sent => {
   return read.state.output === undefined ? { failed: refusalText(read.state.refusal) } : { shown: read.state.output };
 };
 
-// The run read again every second until it ends or a read fails, as when the app restarted; a failed read keeps the
-// lines read before it.
+// The run read again every second until it ends or the server knows it no more; a failed read keeps the lines read
+// before it, and the next read may answer again.
 const useRead = (client: Api, run: string | null): Read | undefined => {
   const queries = useQueryClient();
   return useQuery({
@@ -49,14 +54,14 @@ const useRead = (client: Api, run: string | null): Read | undefined => {
       try {
         const answer = await client.GET('/api/extension-runs/{run}', { params: { path: { run: run ?? '' } } });
         return answer.data === undefined
-          ? { state: before, failed: refusalText(answer.error) }
-          : { state: answer.data, failed: null };
+          ? { state: before, failed: refusalText(answer.error), gone: unknownRun(answer.error) }
+          : { state: answer.data, failed: null, gone: false };
       } catch {
-        // A server that cannot be reached answers nothing: the run is shown as unreachable and not read again.
-        return { state: before, failed: refusalText(undefined) };
+        // A server that cannot be reached answers nothing: the run is shown as unreachable until a read answers.
+        return { state: before, failed: refusalText(undefined), gone: false };
       }
     },
-    refetchInterval: ({ state: { data } }) => (data?.failed === null && data.state?.ended === false ? READ_MS : false),
+    refetchInterval: ({ state: { data } }) => (goingOf(data) === null ? false : READ_MS),
   }).data;
 };
 
@@ -73,11 +78,14 @@ const useRequest = (run: string | null, onRun: (run: string) => void) => {
     try {
       await queries.cancelQueries({ queryKey: keyOf(run) });
       const answer = await request();
+      // A read that started while the request went out answered the run as it was before it.
+      await queries.cancelQueries({ queryKey: keyOf(run) });
       if (answer.data === undefined) {
         setRefused(refusalText(answer.error));
+        if (unknownRun(answer.error)) queries.setQueryData<Read>(keyOf(run), (read) => read && { ...read, gone: true });
         return false;
       }
-      queries.setQueryData<Read>(keyOf(answer.data.run), { state: answer.data, failed: null });
+      queries.setQueryData<Read>(keyOf(answer.data.run), { state: answer.data, failed: null, gone: false });
       onRun(answer.data.run);
       return true;
     } catch (error) {
@@ -172,8 +180,8 @@ export const useExtensionRun = ({
         }),
       );
     },
-    reply: (value: JsonValue) =>
-      sent(() => client.POST('/api/extension-runs/{run}/reply', { ...path, body: { value } })),
+    reply: (value: JsonValue, ask: number) =>
+      sent(() => client.POST('/api/extension-runs/{run}/reply', { ...path, body: { value, ask } })),
     stop: () => sent(() => client.POST('/api/extension-runs/{run}/stop', path)),
   };
 };
@@ -224,7 +232,7 @@ export const RunLines = ({
         lines.map((line, at) =>
           'ask' in line ? (
             <Text key={at} size="sm" fw={600}>
-              {line.ask}
+              <Linked line={line.ask} />
             </Text>
           ) : (
             <Text key={at} size="sm">
@@ -269,7 +277,10 @@ const ReplyField = ({
   );
 };
 
-/** While a run asks, the field its last question asks for, empty for each new question; nothing while it asks nothing. */
+/**
+ * The field the run's last question asks for, empty for each new question, and its Send; while the run asks nothing its
+ * place stays, hidden, so the field opening moves nothing below it.
+ */
 export const RunReply = ({
   action,
   state,
@@ -278,24 +289,26 @@ export const RunReply = ({
   onSend,
 }: {
   action: string;
-  state: RunState;
+  state: RunState | null;
   schema: unknown;
   sending: boolean;
-  onSend: (value: JsonValue) => void;
+  onSend: (value: JsonValue, ask: number) => void;
 }): ReactNode => {
-  const asked = state.lines.findLast((line) => 'ask' in line);
+  const lines = state?.lines ?? [];
+  const at = lines.findLastIndex((line) => 'ask' in line);
+  const asked = lines[at];
+  const question = state?.asking === true && asked !== undefined && 'ask' in asked ? asked.ask : null;
   return (
-    state.asking &&
-    asked !== undefined &&
-    'ask' in asked && (
+    <Box className={question === null ? 'extension-run-reply-closed' : undefined} inert={question === null}>
       <ReplyField
-        key={state.lines.indexOf(asked)}
+        key={at}
         action={action}
-        ask={asked.ask}
+        // A blank description keeps its line, so the field is as high before a question as with one.
+        ask={question ?? '\u00a0'}
         schema={schema}
         sending={sending}
-        onSend={onSend}
+        onSend={(value) => onSend(value, at)}
       />
-    )
+    </Box>
   );
 };

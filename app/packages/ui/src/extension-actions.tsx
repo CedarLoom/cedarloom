@@ -145,28 +145,31 @@ const LongActionAsk = ({
   const busy = run.sending || run.running;
   useEffect(() => onBusy?.(busy), [busy, onBusy]);
   return (
-    <ConfirmBox
-      {...askText(row, named)}
-      sending={run.sending}
-      locked={run.running}
-      disabled={!run.running && input.field !== null && input.value === undefined}
-      confirmLabel={text(run.running ? 'ui.extension.stop' : 'ui.extension.run')}
-      onConfirm={() => void (run.running ? run.stop() : run.start(input.value))}
-      onCancel={onCancel}
-    >
-      <ActionInput action={action} row={row} named={named} input={input} disabled={run.sending || run.running} />
-      <RunLines action={action.name} lines={run.state?.lines ?? []} ref={lines} />
-      {run.state !== null && (
-        <RunReply
-          action={action.name}
-          state={run.state}
-          schema={action.reply}
-          sending={run.sending}
-          onSend={(value) => void run.reply(value).then((taken) => taken && lines.current?.focus())}
-        />
-      )}
+    <>
+      <ConfirmBox
+        {...askText(row, named)}
+        sending={run.sending}
+        locked={run.running}
+        disabled={!run.running && input.field !== null && input.value === undefined}
+        confirmLabel={text(run.running ? 'ui.extension.stop' : 'ui.extension.run')}
+        onConfirm={() => void (run.running ? run.stop() : run.start(input.value))}
+        onCancel={onCancel}
+      >
+        <ActionInput action={action} row={row} named={named} input={input} disabled={run.sending || run.running} />
+        <RunLines action={action.name} lines={run.state?.lines ?? []} ref={lines} />
+        {action.reply !== undefined && (
+          <RunReply
+            action={action.name}
+            state={run.state}
+            schema={action.reply}
+            sending={run.sending}
+            onSend={(value, ask) => void run.reply(value, ask).then((taken) => taken && lines.current?.focus())}
+          />
+        )}
+      </ConfirmBox>
+      {/* Below the confirmation, so the outcome showing moves none of its buttons. */}
       <SentAnswer sent={run.outcome} focus />
-    </ConfirmBox>
+    </>
   );
 };
 

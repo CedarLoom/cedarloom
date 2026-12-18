@@ -6843,8 +6843,11 @@
       },
       "ExtensionRunReplyInput": {
         "type": "object",
-        "properties": { "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] } },
-        "required": ["value"],
+        "properties": {
+          "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] },
+          "ask": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        "required": ["value", "ask"],
         "additionalProperties": false
       },
       "ExtensionSettingSetInput": {
@@ -14244,8 +14247,11 @@
       },
       "ExtensionRunReply": {
         "type": "object",
-        "properties": { "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] } },
-        "required": ["value"],
+        "properties": {
+          "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] },
+          "ask": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        "required": ["value", "ask"],
         "additionalProperties": false
       },
       "ExtensionSettingSet": {
