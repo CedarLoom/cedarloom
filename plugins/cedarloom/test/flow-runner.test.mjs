@@ -674,10 +674,11 @@ test('flow runner checks gate: the gate pushes the run\'s head to its branch, op
   assert.match(hidden.reason, new RegExp(id));
 });
 
-test('flow runner checks gate follow-up: a head the watcher\'s follow-up on the run\'s pull request pushed becomes the run\'s, whose checks the gate then waits on; a push by anyone else fails the run', async () => {
+test('flow runner checks gate follow-up: the head the watcher\'s follow-up on the run\'s pull request left becomes the run\'s, also where it merged a main commit that skips CI, and the gate waits on its checks; a push by anyone else fails the run', async () => {
   const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
   const before = readFileSync(join(watcher, 'jobs.json'), 'utf8');
-  // A run whose pull request holds its head, then a commit pushed onto it from outside the run's worktree; gives the run and both heads.
+  // A run whose pull request holds its head, then a merge of main, which gained a commit that skips CI, and a fix pushed onto it from
+  // outside the run's worktree; gives the run and both heads.
   const pushedOn = async () => {
     const s = start('checks');
     const origin = join(root, `origin-${n}`);
@@ -686,6 +687,9 @@ test('flow runner checks gate follow-up: a head the watcher\'s follow-up on the 
     git(tree, 'commit', '-q', '--allow-empty', '-m', 'Change a');
     const head = git(tree, 'rev-parse', 'HEAD');
     assert.equal((await advanceFlowRun(runId)).pr, 7);
+    git(origin, 'commit', '-q', '--allow-empty', '-m', 'chore(release): 1.0.0 [skip ci]');
+    git(tree, 'fetch', '-q', 'origin', 'main');
+    git(tree, 'merge', '-q', '--no-edit', 'FETCH_HEAD');
     git(tree, 'commit', '-q', '--allow-empty', '-m', 'Fix the checks');
     const next = git(tree, 'rev-parse', 'HEAD');
     git(tree, 'push', '-q', 'origin', `${next}:refs/heads/${s.branch}`);
@@ -700,15 +704,15 @@ test('flow runner checks gate follow-up: a head the watcher\'s follow-up on the 
     // While the follow-up runs the gate waits; once it ended, its head is the run's.
     let state = await advanceFlowRun(runId);
     assert.deepEqual([state.status, pushes(runId)], ['open', [head]]);
-    writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([...JSON.parse(before), { ...followUp, handled: true }]));
+    writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([...JSON.parse(before), { ...followUp, handled: true, left: [next] }]));
     state = await advanceFlowRun(runId);
     assert.deepEqual([state.status, pushes(runId), git(tree, 'rev-parse', 'HEAD')], ['open', [head, next], next]);
     gh({ origin, branch, checks: [{ name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS' }] });
     state = await advanceFlowRun(runId);
     assert.deepEqual([state.outcome, state.steps.at(-1).transition], ['done', 'approved']);
-    // Without a follow-up of the watcher, a push onto the run's pull request is no longer the run's.
-    writeFileSync(join(watcher, 'jobs.json'), before);
+    // A push onto the run's pull request after the watcher's follow-up there left its head as it was is no longer the run's.
     const other = await pushedOn();
+    writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([...JSON.parse(before), { ...followUp, head: other.head, handled: true, left: [other.head] }]));
     const failed = await advanceFlowRun(other.runId);
     assert.equal(failed.outcome, 'failed');
     assert.match(failed.reason, /is no longer the run's/);
@@ -785,12 +789,13 @@ test('flow runner post-diff escalation: a build that changes a sensitive path ra
   } finally { writeFileSync(config, before); }
 });
 
-test('flow runner review standing: a review step ends by the standing of the run\'s verdicts, which it records: a pass under another rule fails it, a fail gives findings; the build before it runs the gate and no review', async () => {
+test('flow runner review standing: a review step ends by the standing of the run\'s verdicts, which it records: its own verdict under another rule or on a base the worktree\'s ref moved to fails it, a fail gives findings; the build before it runs the gate and no review', async () => {
   const git = (tree, ...args) => execFileSync(gitProgram(), ['-C', tree, ...args], { encoding: 'utf8' }).trim();
   // A run of reviewed whose build commits and whose review's worker records a verdict on the head per reviewer, under the routine gates
-  // with fixRounds changed by loose; gives the run's state.
+  // with fixRounds changed by loose, on the merge base with the worktree's origin/main, which moved moves to the build's first of two
+  // commits; gives the run's state.
   let built;
-  const reviewed = async (verdicts, loose = 0) => {
+  const reviewed = async (verdicts, loose = 0, moved = false) => {
     const runId = startFlowRun(start('reviewed'));
     await advanceFlowRun(runId);
     poll();
@@ -798,6 +803,10 @@ test('flow runner review standing: a review step ends by the standing of the run
     writeFileSync(join(tree, 'b.js'), 'x\n');
     git(tree, 'add', 'b.js');
     git(tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'build');
+    if (moved) {
+      git(tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'more');
+      git(tree, 'update-ref', 'refs/remotes/origin/main', 'HEAD~1');
+    }
     built = jobs().find((j) => j.flow.run === runId && j.flow.step === 'build').job;
     status(built, { status: 'done', result: { summary: 'built', reason: null } });
     poll();
@@ -817,12 +826,15 @@ test('flow runner review standing: a review step ends by the standing of the run
   };
   let state = await reviewed([['a', 'pass']], 1);
   assert.equal(state.outcome, 'failed');
-  assert.match(state.steps.at(-1).reason, /no verdict of the run passes [0-9a-f]{40} under the gates of its risk class/);
+  assert.match(state.steps.at(-1).reason, /its verdict on [0-9a-f]{40} does not count: rule [0-9a-f]{64} is the gates of no risk level/);
   assert.deepEqual(state.verdicts, []);
+  state = await reviewed([['a', 'pass'], ['b', 'pass']], 0, true);
+  assert.equal(state.outcome, 'failed');
+  assert.match(state.steps.at(-1).reason, /its verdict on [0-9a-f]{40} does not count: base [0-9a-f]{40} is not the run's base/);
   state = await reviewed([['a', 'pass'], ['b', 'pass']]);
   assert.equal(state.outcome, 'escalated');
   // The build, which the review follows, leaves its own review to it and runs the gate.
-  assert.match(readFileSync(join(root, `brief-${built}`), 'utf8'), /skip the skill's review, fix and pull request steps.*gate\.mts --risk routine --changed origin\/main --/);
+  assert.match(readFileSync(join(root, `brief-${built}`), 'utf8'), /gate\.mts --risk routine --changed origin\/main --/);
   assert.deepEqual(state.verdicts.map((v) => [v.step, v.reviewer, v.verdict]), [['review', 'a', 'pass'], ['review', 'b', 'pass']]);
   state = await reviewed([['a', 'pass'], ['b', 'fail']]);
   assert.equal(state.outcome, 'stopped');

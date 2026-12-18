@@ -283,7 +283,11 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       if (template !== 'builtin/default' && !inside) return hold(`not started: flow.select picks ${template}, and a flow run takes issues of a watched repository only`);
       if (template !== 'builtin/default') {
         const continues = headOf({ repo, branch: trustedBrief.branch }) !== null;
-        const runId = startFlowRun({ repo, clone: clone(), base, branch: trustedBrief.branch, issue: n, body: item.body, risk: freshRisk, labels, continues, taskKeys: [key(repo, n)], template, step: picked.step, sandbox: poll.cfg.sandbox }, { ended: flowEnded });
+        let runId: string;
+        try { runId = startFlowRun({ repo, clone: clone(), base, branch: trustedBrief.branch, issue: n, body: item.body, risk: freshRisk, labels, continues, taskKeys: [key(repo, n)], template, step: picked.step, sandbox: poll.cfg.sandbox }, { ended: flowEnded }); } catch (e) {
+          if (e instanceof FlowValidationError) return hold(`not started: ${e.message}`);
+          throw e;
+        }
         // A run whose start was not recorded ended at once, and its end gave the issue to the owner (flowEnded).
         const run = reduceRun(runId, readJournal(runId).events);
         if (run.status === 'ended') return hold(`not started: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`, null);

@@ -719,14 +719,14 @@ export function cycle(memory: Memory) {
         continue;
       }
       ends.set(job, s);
-      // A red fix worker that ended done, with no question, reason or rerun in its result, left its worktree's head on its branch:
-      // only that head passes the owner's hold (decide).
+      // A red fix worker, or a follow-up on a pull request, that ended done, with no question, reason or rerun in its result, left its
+      // worktree's head on its branch: only that head passes the owner's hold (decide), or becomes a flow run's (flow-runner.mts adoptHead).
       const clean = s.result !== null && !s.result.question && !s.result.reason && !s.result.rerun;
-      if (job.red !== undefined && job.left === undefined && s.status === 'done' && clean && !job.stopped && !job.outOfTime && !job.cancelled && job.worktree) {
+      if ((job.red !== undefined || (job.followUp && job.pr !== undefined)) && job.left === undefined && s.status === 'done' && clean && !job.stopped && !job.outOfTime && !job.cancelled && job.worktree) {
         try {
           const head = hookFreeGit(job.worktree)('rev-parse', 'HEAD').trim();
           if (COMMIT.test(head)) job.left = [head];
-        } catch (e) { log(`${job.repo}: red fix worker ${job.job} head not read: ${message(e)}`, 'warn'); }
+        } catch (e) { log(`${job.repo}: ${what} ${job.job} head not read: ${message(e)}`, 'warn'); }
       }
       // A flow run's step worker stopped past its usage cap waits for the owner, as a capped build's pull request does, and holds its run:
       // its end is recorded as capped, and its issue gets needs-human and the command that raises its cap. Once the owner's cap of its task
