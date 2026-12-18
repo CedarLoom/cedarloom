@@ -1816,6 +1816,7 @@ const triggerAnswers = (extra: Record<string, string | Executed> = {}) => ({
       '/work/acme/app/cedarloom.json: repos.acme/app.flow.triggers.ghost: not set in this file, so nothing is written\n',
   },
   'cedarloom triggers test nightly --json': triggerFixture('triggers-test.json'),
+  'cedarloom triggers events --json': triggerFixture('triggers-events.json'),
   'cedarloom triggers run nightly --json': triggerFixture('triggers-run.json'),
   ...IN_APP,
   ...extra,
@@ -1860,6 +1861,17 @@ it('triggers api: lists, masks without a clone, toggles, tests and runs triggers
     LIST,
     'cedarloom triggers remove ghost --scope local --json',
   ]);
+});
+
+it('triggers api: serves the event catalog with the labels of the clone', async () => {
+  const { send, ran } = await served(triggerAnswers());
+  const [status, body] = await send('GET', '/api/triggers/events?clone=acme/app');
+  expect([status, body.events.map((e: { name: string }) => e.name), body.labels]).toEqual([
+    200,
+    ['issue.labeled', 'pr.merged', 'schedule'],
+    ['bug', 'cl:ready'],
+  ]);
+  expect(ran).toContain('cedarloom triggers events --json');
 });
 
 it('triggers api: saves user definitions and atomically merges project-scope overrides', async () => {

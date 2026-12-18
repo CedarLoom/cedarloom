@@ -130,14 +130,13 @@ it('triggers view: renders fields, unsupported badge, back link, and filters by 
   );
   expect(filtered).toContain('ready-issues');
   expect(filtered).not.toContain('nightly');
-  expect(filtered).toContain('Filtered to template quick-check.');
 });
 
 it('triggers view: builds user and project drafts and delegates enable, disable, test, run and edit', async () => {
   const builtUser = buildPutBody({
     ...emptyDraft('builtin/default', 'user'),
     name: 'nightly',
-    labels: 'ready, urgent\nprio',
+    filter: { labels: ['ready, urgent', ' prio '], branches: [] },
   });
   expect(builtUser).toEqual({
     ok: true,

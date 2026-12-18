@@ -89,6 +89,7 @@ export {
   triggerPut,
   triggerRemove,
   triggerRun,
+  triggersEvents,
   triggersList,
   triggerTest,
 } from './triggers.ts';

@@ -2509,7 +2509,7 @@ msgstr "Showing user-layer triggers only. Pick a watched repository clone to vie
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.filtered"
-msgstr "Filtered to template {template}."
+msgstr "Filtered to flow {template}."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.clear-filter"
@@ -2597,7 +2597,7 @@ msgstr "Event"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.template"
-msgstr "Template"
+msgstr "Flow"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.step"
@@ -2607,9 +2607,6 @@ msgstr "Step"
 msgid "ui.triggers.field.filter"
 msgstr "Filter"
 
-#. js-lingui-explicit-id
-msgid "ui.triggers.field.at"
-msgstr "Schedule (at)"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.active-hours"
@@ -2617,11 +2614,11 @@ msgstr "Active hours"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.labels"
-msgstr "Labels (one per line)"
+msgstr "Labels"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.branches"
-msgstr "Branches (one per line)"
+msgstr "Branches"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.window"
@@ -2634,6 +2631,86 @@ msgstr "Max runs"
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.minutes"
 msgstr "Window (minutes)"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.action.duplicate"
+msgstr "Duplicate"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.repeat"
+msgstr "Repeats"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.repeat.hours"
+msgstr "Every few hours"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.repeat.daily"
+msgstr "Every day"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.repeat.weekdays"
+msgstr "Monday to Friday"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.repeat.weekly"
+msgstr "Every week"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.repeat.biweekly"
+msgstr "Every 2 weeks"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.repeat.monthly"
+msgstr "Every month"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.every"
+msgstr "Every (hours)"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.time"
+msgstr "Time"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.weekday"
+msgstr "Weekday"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.day-of-month"
+msgstr "Day of the month"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.timezone"
+msgstr "Time zone"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.timezone-machine"
+msgstr "The watcher machine's time"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.names-hint"
+msgstr "Press Enter after each name."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.event-none"
+msgstr "No event matches."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.step-entry"
+msgstr "The flow's first step"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.limits"
+msgstr "Limits"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.limits-hint"
+msgstr "Active hours and a run limit, none set by default."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.narrow-time"
+msgstr "Name a later or rarer time"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.modal.add"
@@ -2665,7 +2742,7 @@ msgstr "Project scope requires at least one narrowing field."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.err.template"
-msgstr "Template is required."
+msgstr "Pick a flow."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.err.duplicate"

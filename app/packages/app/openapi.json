@@ -6800,6 +6800,47 @@
         },
         "required": ["repo", "triggers"]
       },
+      "TriggerEventsInput": {
+        "type": "object",
+        "properties": {
+          "repo": { "type": ["string", "null"] },
+          "providers": {
+            "type": "object",
+            "properties": { "issues": { "type": "string" }, "repository": { "type": "string" } },
+            "required": ["issues", "repository"]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
+                "category": { "type": "string" },
+                "capability": { "type": "string", "enum": ["issues", "repository", "clock"] },
+                "description": { "type": "string" },
+                "filter": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": { "type": "string" },
+                      "required": { "type": "boolean" },
+                      "values": { "type": "string", "enum": ["labels", "branches"] }
+                    },
+                    "required": ["key", "required", "values"]
+                  }
+                },
+                "supported": { "type": "boolean" },
+                "unsupportedReason": { "type": ["string", "null"] }
+              },
+              "required": ["name", "category", "capability", "description", "filter", "supported", "unsupportedReason"]
+            }
+          },
+          "labels": { "anyOf": [{ "type": "array", "items": { "type": "string" } }, { "type": "null" }] },
+          "labelsError": { "type": ["string", "null"] }
+        },
+        "required": ["repo", "providers", "events", "labels", "labelsError"]
+      },
       "TriggerEnabledInput": {
         "type": "object",
         "properties": {
@@ -14384,6 +14425,51 @@
         "required": ["repo", "triggers"],
         "additionalProperties": false
       },
+      "TriggerEvents": {
+        "type": "object",
+        "properties": {
+          "repo": { "type": ["string", "null"] },
+          "providers": {
+            "type": "object",
+            "properties": { "issues": { "type": "string" }, "repository": { "type": "string" } },
+            "required": ["issues", "repository"],
+            "additionalProperties": false
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
+                "category": { "type": "string" },
+                "capability": { "type": "string", "enum": ["issues", "repository", "clock"] },
+                "description": { "type": "string" },
+                "filter": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": { "type": "string" },
+                      "required": { "type": "boolean" },
+                      "values": { "type": "string", "enum": ["labels", "branches"] }
+                    },
+                    "required": ["key", "required", "values"],
+                    "additionalProperties": false
+                  }
+                },
+                "supported": { "type": "boolean" },
+                "unsupportedReason": { "type": ["string", "null"] }
+              },
+              "required": ["name", "category", "capability", "description", "filter", "supported", "unsupportedReason"],
+              "additionalProperties": false
+            }
+          },
+          "labels": { "anyOf": [{ "type": "array", "items": { "type": "string" } }, { "type": "null" }] },
+          "labelsError": { "type": ["string", "null"] }
+        },
+        "required": ["repo", "providers", "events", "labels", "labelsError"],
+        "additionalProperties": false
+      },
       "TriggerEnabled": {
         "type": "object",
         "properties": {
@@ -15465,6 +15551,36 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TriggerList" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/triggers/events": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TriggerEvents" } } }
           },
           "4XX": {
             "description": "Default Response",

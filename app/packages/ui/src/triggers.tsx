@@ -15,7 +15,9 @@ import { ScopePick } from './scope-pick.tsx';
 import {
   buildPutBody,
   draftFromRow,
+  duplicateDraft,
   emptyDraft,
+  fieldOf,
   filterByTemplate,
   formatFilter,
   formatWindow,
@@ -31,7 +33,7 @@ import {
   type TriggerRow,
   triggersQueryKey,
 } from './trigger-draft.ts';
-import { TriggerModal } from './trigger-modal.tsx';
+import { type FieldError, TriggerModal } from './trigger-modal.tsx';
 import type { TriggersSearch } from './view-search.ts';
 import type { WatchedRepos } from './watched-repos.ts';
 
@@ -79,6 +81,7 @@ interface CardProps {
   scope: ConfigScope;
   row: TriggerRow;
   onEdit: (row: TriggerRow) => void;
+  onDuplicate: (row: TriggerRow) => void;
   onChanged: () => void;
 }
 
@@ -152,20 +155,52 @@ const CardTitle = ({ id, row }: { id: string; row: TriggerRow }): ReactNode => (
   </Group>
 );
 
+// Test and Run now, which need the clone the trigger runs in.
+const DryRunButtons = ({
+  hasClone,
+  actions,
+}: {
+  hasClone: boolean;
+  actions: ReturnType<typeof useCardActions>;
+}): ReactNode => (
+  <>
+    <Button
+      size="compact-xs"
+      variant="default"
+      disabled={!hasClone || actions.busy !== null}
+      loading={actions.busy === 'test'}
+      onClick={() => void actions.runDry()}
+    >
+      {text('ui.triggers.action.test')}
+    </Button>
+    <Button
+      size="compact-xs"
+      variant="default"
+      disabled={!hasClone || actions.busy !== null}
+      loading={actions.busy === 'run'}
+      onClick={() => void actions.runNow()}
+    >
+      {text('ui.triggers.action.run')}
+    </Button>
+  </>
+);
+
 const CardControls = ({
   row,
   hasClone,
   scope,
   actions,
   onEdit,
+  onDuplicate,
 }: {
   row: TriggerRow;
   hasClone: boolean;
   scope: ConfigScope;
   actions: ReturnType<typeof useCardActions>;
   onEdit: (row: TriggerRow) => void;
+  onDuplicate: (row: TriggerRow) => void;
 }): ReactNode => {
-  const { busy, runToggle, runDry, runNow } = actions;
+  const { busy, runToggle } = actions;
   const canToggle = busy === null && !(scope === 'project' && !row.enabled) && (hasClone || scope === 'user');
   return (
     <Group gap="xs" wrap="wrap">
@@ -175,26 +210,12 @@ const CardControls = ({
         disabled={!canToggle}
         onChange={(e) => void runToggle(e.currentTarget.checked)}
       />
-      <Button
-        size="compact-xs"
-        variant="default"
-        disabled={!hasClone || busy !== null}
-        loading={busy === 'test'}
-        onClick={() => void runDry()}
-      >
-        {text('ui.triggers.action.test')}
-      </Button>
-      <Button
-        size="compact-xs"
-        variant="default"
-        disabled={!hasClone || busy !== null}
-        loading={busy === 'run'}
-        onClick={() => void runNow()}
-      >
-        {text('ui.triggers.action.run')}
-      </Button>
+      <DryRunButtons hasClone={hasClone} actions={actions} />
       <Button size="compact-xs" variant="default" disabled={busy !== null} onClick={() => onEdit(row)}>
         {text('ui.triggers.action.edit')}
+      </Button>
+      <Button size="compact-xs" variant="default" disabled={busy !== null} onClick={() => onDuplicate(row)}>
+        {text('ui.triggers.action.duplicate')}
       </Button>
       <DeleteButton row={row} hasClone={hasClone} actions={actions} />
     </Group>
@@ -246,7 +267,7 @@ const CardGrid = ({ row, clone }: { row: TriggerRow; clone: string | undefined }
 };
 
 const TriggerCard = (props: CardProps): ReactNode => {
-  const { clone, scope, row, onEdit } = props;
+  const { clone, scope, row, onEdit, onDuplicate } = props;
   const actions = useCardActions(props);
   const { feedback, confirming, setConfirming, runDelete, busy } = actions;
   const id = `trigger-card-${row.name}`;
@@ -255,7 +276,14 @@ const TriggerCard = (props: CardProps): ReactNode => {
       <Stack gap="sm">
         <Group justify="space-between" wrap="wrap" gap="xs">
           <CardTitle id={id} row={row} />
-          <CardControls row={row} hasClone={clone !== undefined} scope={scope} actions={actions} onEdit={onEdit} />
+          <CardControls
+            row={row}
+            hasClone={clone !== undefined}
+            scope={scope}
+            actions={actions}
+            onEdit={onEdit}
+            onDuplicate={onDuplicate}
+          />
         </Group>
         <CardGrid row={row} clone={clone} />
         {confirming && (
@@ -309,7 +337,7 @@ interface EditorState {
   sourceRow: TriggerRow | null;
   byScope: Partial<Record<ConfigScope, TriggerDraft>>;
   busy: boolean;
-  error: string | null;
+  error: FieldError | null;
 }
 
 const EMPTY_EDITOR: EditorState = {
@@ -331,13 +359,14 @@ const prepareSubmit = (
   queries: ReturnType<typeof useQueryClient>,
   owner: string | undefined,
   draft: TriggerDraft,
-): { ok: true; name: string; body: TriggerPutBody } | { ok: false; error: string } => {
+): { ok: true; name: string; body: TriggerPutBody } | { ok: false; error: FieldError } => {
   const name = draft.name.trim();
   if (draft.isNew && hasCachedTrigger(queries, owner, name)) {
-    return { ok: false, error: text('ui.triggers.err.duplicate', { name }) };
+    return { ok: false, error: { field: 'name', message: text('ui.triggers.err.duplicate', { name }) } };
   }
   const built = buildPutBody(draft);
-  return built.ok ? { ok: true, name, body: built.body } : { ok: false, error: text(built.errorKey) };
+  if (built.ok) return { ok: true, name, body: built.body };
+  return { ok: false, error: { field: fieldOf(built.errorKey), message: text(built.errorKey) } };
 };
 
 const useTriggerEditor = (client: Api, clone: string | undefined) => {
@@ -364,7 +393,8 @@ const useTriggerEditor = (client: Api, clone: string | undefined) => {
     const token = ++tokenRef.current;
     setState((s) => ({ ...s, busy: true, error: null }));
     const res = await saveTrigger(client, owner, prepared.name, prepared.body);
-    if (tokenRef.current === token) setState((s) => (res.ok ? EMPTY_EDITOR : { ...s, busy: false, error: res.error }));
+    if (tokenRef.current === token)
+      setState((s) => (res.ok ? EMPTY_EDITOR : { ...s, busy: false, error: { field: 'form', message: res.error } }));
     if (res.ok) refresh();
   };
   const openWith = (initial: TriggerDraft, sourceRow: TriggerRow | null) => {
@@ -379,6 +409,7 @@ const useTriggerEditor = (client: Api, clone: string | undefined) => {
     openNew: (template: string | undefined, scope: ConfigScope) =>
       openWith(emptyDraft(template ?? 'builtin/default', scope), null),
     openEdit: (row: TriggerRow, scope: ConfigScope) => openWith(draftFromRow(row, scope), row),
+    openDuplicate: (row: TriggerRow, scope: ConfigScope) => openWith(duplicateDraft(row, scope), null),
     close: reset,
     submit,
     refresh,
@@ -392,6 +423,7 @@ const TriggersListBody = ({
   scope,
   client,
   onEdit,
+  onDuplicate,
   onChanged,
 }: {
   data: TriggerList;
@@ -400,6 +432,7 @@ const TriggersListBody = ({
   scope: ConfigScope;
   client: Api;
   onEdit: (row: TriggerRow) => void;
+  onDuplicate: (row: TriggerRow) => void;
   onChanged: () => void;
 }): ReactNode => {
   const visible = filterByTemplate(data.triggers, template);
@@ -414,6 +447,7 @@ const TriggersListBody = ({
           scope={scope}
           row={row}
           onEdit={onEdit}
+          onDuplicate={onDuplicate}
           onChanged={onChanged}
         />
       ))}
@@ -493,12 +527,16 @@ export const TriggersView = ({ client, watched, search }: ViewProps): ReactNode 
             scope={effectiveScope}
             client={client}
             onEdit={(row) => editor.openEdit(row, effectiveScope)}
+            onDuplicate={(row) => editor.openDuplicate(row, effectiveScope)}
             onChanged={editor.refresh}
           />
         )}
       </Load>
       <TriggerModal
+        client={client}
+        clone={search.clone}
         draft={editor.clone === search.clone ? editor.draft : null}
+        baseAt={editor.sourceRow?.at ?? ''}
         hasClone={search.clone !== undefined}
         busy={editor.busy}
         error={editor.error}
