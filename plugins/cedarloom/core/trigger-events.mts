@@ -30,7 +30,7 @@ export const TRIGGER_EVENTS = {
   schedule: {
     category: 'schedule',
     capability: 'clock',
-    description: 'A time comes: a weekday and time, every 2 weeks, or a day of the month, as at names it.',
+    description: 'A time comes, as at names it: every few hours, every day, on weekdays, on a weekday, every 2 weeks or on a day of the month.',
     filter: [],
   },
 } as const satisfies Record<string, EventDeclaration>;
