@@ -241,8 +241,10 @@ test('All changes that fails shows an alert that takes the focus', async ({ page
 });
 
 test('a view whose script does not load shows an alert in the shell that takes the focus', async ({ page }) => {
-  await page.route('**/assets/settings-*.js', (route) => route.abort());
   await changesWith(page, {});
+  // Wait for the shell and its shared chunks (such as settings-tab-*) to load before aborting the lazy settings chunk.
+  await expect(viewLink(page, 'Settings')).toBeVisible();
+  await page.route('**/assets/settings-*.js', (route) => route.abort());
   await viewLink(page, 'Settings').click();
   await expect(page.getByRole('main').getByRole('alert')).toBeFocused();
   await expect(viewLink(page, 'Settings')).toHaveAttribute('aria-current', 'page');
