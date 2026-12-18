@@ -710,6 +710,34 @@ describe('the proposal routes', () => {
   });
 });
 
+describe('the attention routes', () => {
+  const MARKS = { marks: [{ id: 'task-gave-up:acme/site#12', state: 'resolved', at: '2026-12-18T12:00:00.000Z' }] };
+  const RESOLVE = 'cedarloom attention resolve task-gave-up:acme/site#12 mishap:slow-ci --json';
+
+  it('attention routes: list the marks, and mark only checked entry ids', async () => {
+    const { send, ran } = await served({
+      'cedarloom attention list --json': JSON.stringify(MARKS),
+      [RESOLVE]: JSON.stringify(MARKS),
+    });
+    expect(await send('GET', '/api/attention')).toEqual([200, MARKS]);
+    const ids = ['task-gave-up:acme/site#12', 'mishap:slow-ci'];
+    expect(await send('POST', '/api/attention', { action: 'resolve', ids })).toEqual([200, MARKS]);
+    const bad = [['--json'], ['mishap:a b'], ['Mishap:a'], [7]];
+    expect(await Promise.all(bad.map((list) => send('POST', '/api/attention', { action: 'seen', ids: list })))).toEqual(
+      bad.map(() => [400, { code: 'api.bad-fields', params: { issues: ['ids.0'] } }]),
+    );
+    expect(await send('POST', '/api/attention', { action: 'seen', ids: [] })).toEqual([
+      400,
+      { code: 'api.bad-fields', params: { issues: ['ids'] } },
+    ]);
+    expect(await send('POST', '/api/attention', { action: 'dismiss', ids })).toEqual([
+      400,
+      { code: 'api.bad-fields', params: { issues: ['action'] } },
+    ]);
+    expect(ran).toEqual(['cedarloom attention list --json', RESOLVE]);
+  });
+});
+
 const ARTIFACT_RUN = '1c968edc-c2d6-4511-a2ff-6b5f32c70743';
 const recorded = (id: string, name: string) => ({ id, name, kind: 'result', bytes: 10, step: 'build' });
 const ARTIFACT_SHOWN = JSON.stringify({
@@ -1362,10 +1390,10 @@ const shownFeatures = (bench: boolean, layer: string, repo: string | null = 'acm
   JSON.stringify({
     files: { user: USER },
     featureDetails: {
-      guard: { value: true, default: true, layer: 'default', model: false },
-      scores: { value: true, default: true, layer: 'default', model: false },
-      bench: { value: bench, default: false, layer, model: true },
-      nightly: { value: false, default: false, layer: 'default', model: true },
+      guard: { value: true, default: true, layer: 'default', model: false, parts: [] },
+      scores: { value: true, default: true, layer: 'default', model: false, parts: [] },
+      bench: { value: bench, default: false, layer, model: true, parts: [] },
+      nightly: { value: false, default: false, layer: 'default', model: true, parts: [] },
     },
     repo,
   });
@@ -1374,10 +1402,10 @@ const answered = (bench: boolean, layer: string, repo: string | null = null) => 
   user: USER,
   repo,
   features: {
-    guard: { on: true, default: true, layer: 'default', model: false, effects: ['security'] },
-    scores: { on: true, default: true, layer: 'default', model: false, effects: [] },
-    bench: { on: bench, default: false, layer, model: true, effects: [] },
-    nightly: { on: false, default: false, layer: 'default', model: true, effects: [] },
+    guard: { on: true, default: true, layer: 'default', model: false, effects: ['security'], parts: [] },
+    scores: { on: true, default: true, layer: 'default', model: false, effects: [], parts: [] },
+    bench: { on: bench, default: false, layer, model: true, effects: [], parts: [] },
+    nightly: { on: false, default: false, layer: 'default', model: true, effects: [], parts: [] },
   },
 });
 

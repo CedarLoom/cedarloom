@@ -111,6 +111,7 @@ const DOCUMENTS = [
   ['overview', () => ['overview', '--json', '--since', '7d'], 1],
   ['list', () => ['list', '--json']],
   ['queue', () => ['queue', '--json']],
+  ['attention', () => ['attention', 'seen', 'mishap:slow-ci', '--json']],
   ['tasks', () => ['tasks', '--json', '--since', '7d']],
   ['scores', () => ['scores', '--json', '--since', '7d']],
   ['score-dry-run', () => ['score', `${REPO}#1`, '--dry-run', '--json']],
@@ -144,6 +145,8 @@ const DOCUMENTS = [
   ['flow-validate', () => ['flow', 'validate', flowFile, '--scope', 'user', '--json']],
   ['flow-preview', () => ['flow', 'preview', flowFile, '--scope', 'user', '--json']],
   ['flow-save', () => ['flow', 'save', flowFile, '--scope', 'user', '--expect', 'none', '--json']],
+  // Deletes the template flow-save wrote, by the planHash flow show prints for it.
+  ['flow-delete', () => ['flow', 'delete', 'fresh', '--scope', 'user', '--expect', JSON.parse(cli('flow', 'show', 'fresh', '--json').stdout).planHash, '--json']],
   ['flow-resolve', () => ['flow', 'resolve', 'triage', '--json']],
   ['triggers-list', () => ['triggers', 'list', '--json']],
   ['triggers-disable', () => ['triggers', 'disable', 'nightly', '--scope', 'user', '--json']],

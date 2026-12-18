@@ -31,6 +31,8 @@ export {
   flow,
   improvements,
   gateDecide,
+  attentionMark,
+  attentionMarks,
   proposalDismiss,
   proposalFile,
   proposalList,
@@ -103,4 +105,4 @@ export {
   triggerTest,
 } from './triggers.ts';
 export { type WatcherEvent, watchWatcher } from './watcher-events.ts';
-export { flowCatalog, flowList, flowPreview, flowSave, flowShow, flowValidate } from './flows.ts';
+export { flowCatalog, flowDelete, flowList, flowPreview, flowSave, flowShow, flowValidate } from './flows.ts';

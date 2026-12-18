@@ -260,6 +260,19 @@ test('flow runner step advance: a script step runs once, a gate waits across pol
   assert.throws(() => startFlowRun(start('no-rejected')), /step ready has no transition for rejected/);
 });
 
+test('flow runner deleted template: a run whose user template was deleted since it started ends failed, naming the deletion', async () => {
+  template('doomed', 'approve', [
+    { id: 'approve', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'owner', transitions: { approved: 'done', rejected: 'stopped' } },
+    end('done', 'done'), end('stopped', 'stopped'),
+  ]);
+  const runId = startFlowRun(start('doomed'));
+  unlinkSync(join(flows, 'doomed.flow.json'));
+  const state = await advanceFlowRun(runId);
+  assert.equal(state.outcome, 'failed');
+  assert.match(state.reason, /template doomed was deleted since the run started/);
+  assert.equal(existsSync(flowWorktree(runId)), false);
+});
+
 test('flow runner read-only guard: a read-only script that changes the worktree ends with transition fail, naming the change', async (t) => {
   // A git on PATH that writes a file into the folder it runs in when it diffs, as behavior-free does and the runner's snapshot does not.
   const bin = join(root, 'bin');

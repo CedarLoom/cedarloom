@@ -29,6 +29,8 @@ export interface FeatureRow {
   effects: FeatureEffect[];
   /** Whether turning this feature off requires explicit confirmation. */
   confirmOff: boolean;
+  /** Its parts: the sub switches of what the watcher starts by itself, each with the layer that sets it, or null. */
+  parts: { key: string; on: boolean; source: ConfigScope | null }[];
 }
 
 /** A non-empty group of feature rows under one area. */
@@ -56,6 +58,7 @@ export const featureGroups = (features: FeatureStates['features']): FeatureGroup
       model: state.model,
       effects: state.effects,
       confirmOff: needsSecurityConfirm(state, false),
+      parts: state.parts.map(({ key, on, layer }) => ({ key, on, source: featureSource(layer) })),
     });
   }
   return AREAS.map((area) => ({ area, rows: buckets[area] })).filter(({ rows }) => rows.length > 0);

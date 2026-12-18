@@ -1927,59 +1927,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/thresholds': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Default Response */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['AttentionThresholds'];
-          };
-        };
-        /** @description Default Response */
-        '4XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-        /** @description Default Response */
-        '5XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['ApplyRefusal'];
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/api/inventory': {
     parameters: {
       query?: never;
@@ -3732,6 +3679,153 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/thresholds': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['AttentionThresholds'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/attention': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['AttentionMarks'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['AttentionMarkInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['AttentionMarks'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/journal': {
     parameters: {
       query?: never;
@@ -4222,6 +4316,66 @@ export interface paths {
           };
           content: {
             'application/json': components['schemas']['FlowSaveResult'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/flows/delete': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['FlowDeleteBodyInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['FlowDeleteResult'];
           };
         };
         /** @description Default Response */
@@ -8021,6 +8175,20 @@ export interface components {
       /** @enum {string} */
       type: 'wontfix' | 'fixed' | 'wrong';
     };
+    AttentionMarksInput: {
+      marks: {
+        id: string;
+        /** @enum {string} */
+        state: 'seen' | 'resolved';
+        /** Format: date-time */
+        at: string;
+      }[];
+    };
+    AttentionMarkInput: {
+      /** @enum {string} */
+      action: 'seen' | 'resolve' | 'restore';
+      ids: string[];
+    };
     BenchRunsInput: {
       runs: {
         /** Format: date-time */
@@ -8318,6 +8486,13 @@ export interface components {
           layer: 'default' | 'user' | 'local' | 'project';
           model: boolean;
           effects: ('security' | 'merging')[];
+          parts: {
+            key: string;
+            on: boolean;
+            default: boolean;
+            /** @enum {string} */
+            layer: 'default' | 'user' | 'local' | 'project';
+          }[];
         };
       };
     };
@@ -8346,6 +8521,7 @@ export interface components {
     };
     FeatureSwitchInput: {
       feature: string;
+      part?: string;
       /** @enum {string} */
       scope: 'user' | 'local' | 'project';
       on: boolean;
@@ -8361,6 +8537,13 @@ export interface components {
           layer: 'default' | 'user' | 'local' | 'project';
           model: boolean;
           effects: ('security' | 'merging')[];
+          parts: {
+            key: string;
+            on: boolean;
+            default: boolean;
+            /** @enum {string} */
+            layer: 'default' | 'user' | 'local' | 'project';
+          }[];
         };
       };
       findings: {
@@ -9585,6 +9768,19 @@ export interface components {
       file: string;
       previousPlanHash: string | null;
       planHash: string;
+    };
+    FlowDeleteBodyInput: {
+      /** @enum {string} */
+      scope: 'user' | 'project';
+      id: string;
+      expect: string;
+    };
+    FlowDeleteResultInput: {
+      id: string;
+      /** @enum {string} */
+      scope: 'user' | 'project';
+      file: string;
+      deletedPlanHash: string;
     };
     SessionExchangeInput: {
       token: string;
@@ -12423,6 +12619,20 @@ export interface components {
       /** @enum {string} */
       type: 'wontfix' | 'fixed' | 'wrong';
     };
+    AttentionMarks: {
+      marks: {
+        id: string;
+        /** @enum {string} */
+        state: 'seen' | 'resolved';
+        /** Format: date-time */
+        at: string;
+      }[];
+    };
+    AttentionMark: {
+      /** @enum {string} */
+      action: 'seen' | 'resolve' | 'restore';
+      ids: string[];
+    };
     BenchRuns: {
       runs: {
         /** Format: date-time */
@@ -12720,6 +12930,13 @@ export interface components {
           layer: 'default' | 'user' | 'local' | 'project';
           model: boolean;
           effects: ('security' | 'merging')[];
+          parts: {
+            key: string;
+            on: boolean;
+            default: boolean;
+            /** @enum {string} */
+            layer: 'default' | 'user' | 'local' | 'project';
+          }[];
         };
       };
     };
@@ -12754,6 +12971,7 @@ export interface components {
     };
     FeatureSwitch: {
       feature: string;
+      part?: string;
       /** @enum {string} */
       scope: 'user' | 'local' | 'project';
       on: boolean;
@@ -12769,6 +12987,13 @@ export interface components {
           layer: 'default' | 'user' | 'local' | 'project';
           model: boolean;
           effects: ('security' | 'merging')[];
+          parts: {
+            key: string;
+            on: boolean;
+            default: boolean;
+            /** @enum {string} */
+            layer: 'default' | 'user' | 'local' | 'project';
+          }[];
         };
       };
       findings: {
@@ -13993,6 +14218,19 @@ export interface components {
       file: string;
       previousPlanHash: string | null;
       planHash: string;
+    };
+    FlowDeleteBody: {
+      /** @enum {string} */
+      scope: 'user' | 'project';
+      id: string;
+      expect: string;
+    };
+    FlowDeleteResult: {
+      id: string;
+      /** @enum {string} */
+      scope: 'user' | 'project';
+      file: string;
+      deletedPlanHash: string;
     };
     SessionExchange: {
       token: string;

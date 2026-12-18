@@ -44,6 +44,8 @@ import {
   FlowId,
   FlowList,
   FlowPreviewResult,
+  FlowDeleteBody,
+  FlowDeleteResult,
   FlowSaveBody,
   FlowSaveResult,
   type FlowScope,
@@ -62,7 +64,10 @@ import {
   MeasureScope,
   MeasureWindow,
   MishapLog,
+  AttentionMarks,
   DismissType,
+  EntryId,
+  MarkAction,
   ProposalDismissed,
   ProposalFiled,
   ProposalId,
@@ -138,6 +143,7 @@ import {
   settingsRead,
   flow,
   flowCatalog,
+  flowDelete,
   flowList,
   flowPreview,
   flowSave,
@@ -146,6 +152,8 @@ import {
   gateDecide,
   improvements,
   mishapLog,
+  attentionMark,
+  attentionMarks,
   proposalDismiss,
   proposalFile,
   proposalList,
@@ -259,6 +267,8 @@ const BODIES = {
   dismiss: z.strictObject({ id: ProposalId, type: DismissType }).meta({ id: 'ProposalDismiss' }),
   filed: ProposalFiled.meta({ id: 'ProposalFiled' }),
   dismissed: ProposalDismissed.meta({ id: 'ProposalDismissed' }),
+  marks: AttentionMarks.meta({ id: 'AttentionMarks' }),
+  mark: z.strictObject({ action: MarkAction, ids: z.array(EntryId).min(1).max(500) }).meta({ id: 'AttentionMark' }),
   bench: BenchRuns.meta({ id: 'BenchRuns' }),
   benchAdd: BenchAdd.meta({ id: 'BenchAdd' }),
   suites: BenchSuites.meta({ id: 'BenchSuites' }),
@@ -308,6 +318,8 @@ const BODIES = {
   flowValidate: FlowValidateResult.meta({ id: 'FlowValidateResult' }),
   flowPreview: FlowPreviewResult.meta({ id: 'FlowPreviewResult' }),
   flowSaved: FlowSaveResult.meta({ id: 'FlowSaveResult' }),
+  flowDelete: FlowDeleteBody.meta({ id: 'FlowDeleteBody' }),
+  flowDeleted: FlowDeleteResult.meta({ id: 'FlowDeleteResult' }),
 };
 
 // Each watched repository with the real path of its clone where that is a working tree's top, as Changes takes it.
@@ -391,7 +403,7 @@ const flowExec = async (
 
 const FlowShowQuery = CloneQuery.extend({ id: FlowId });
 
-// GET /api/flows, /catalog, /show and POST /api/flows/validate, /preview, /save: flow templates via `cedarloom flow`.
+// GET /api/flows, /catalog, /show and POST /api/flows/validate, /preview, /save, /delete: flow templates via `cedarloom flow`.
 const flowRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<typeof watchLists>): void => {
   const { answer } = replies(machine.version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -425,6 +437,9 @@ const flowRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<ty
   );
   routes.post('/api/flows/save', cloneWrite(BODIES.flowSave, BODIES.flowSaved), async ({ query, body }, reply) =>
     answer(reply, await run(lists.write, query.clone, body.scope, (exec) => flowSave(exec, body))),
+  );
+  routes.post('/api/flows/delete', cloneWrite(BODIES.flowDelete, BODIES.flowDeleted), async ({ query, body }, reply) =>
+    answer(reply, await run(lists.write, query.clone, body.scope, (exec) => flowDelete(exec, body))),
   );
 };
 
@@ -707,12 +722,12 @@ const featureRoutes = (app: FastifyInstance, { version }: Machine, clones: Retur
   routes.get('/api/features', cloneRead(BODIES.features), async ({ query }, reply) =>
     answer(reply, await clones.read(query.clone, featureStates)),
   );
-  // Only a feature config show lists, a scope of config set and true or false reach the command line.
+  // Only a feature config show lists or one of its parts, a scope of config set and true or false reach the command line.
   routes.post('/api/features/switch', cloneWrite(BODIES.switch, BODIES.switched), async ({ query, body }, reply) =>
     answer(
       reply,
       await clones.write(query.clone, (exec) => featureSwitch(exec, body), {
-        key: `features.${body.feature}`,
+        key: body.part ?? `features.${body.feature}`,
         scope: body.scope,
       }),
     ),
@@ -992,6 +1007,21 @@ const proposalRoutes = (app: FastifyInstance, { exec, version }: Machine): void 
   );
 };
 
+// GET /api/thresholds: what makes an entry ask for the owner. GET /api/attention: the owner's seen and resolved marks.
+// POST /api/attention marks entries seen or resolved, or restores them; only checked entry ids reach the command line.
+const attentionRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
+  const { answer } = replies(version);
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  routes.get('/api/thresholds', read(BODIES.thresholds), async (_req, reply) =>
+    answer(reply, await attentionThresholds(exec)),
+  );
+  routes.get('/api/attention', read(BODIES.marks), async (_req, reply) => answer(reply, await attentionMarks(exec)));
+  const mark = { schema: { body: BODIES.mark, response: { 200: BODIES.marks, ...ERRORS } } };
+  routes.post('/api/attention', mark, async ({ body }, reply) =>
+    answer(reply, await attentionMark(exec, body.action, body.ids)),
+  );
+};
+
 // The issue or pull request number of a task runs query.
 const numberOf = (text: string | undefined): number | null => (text === undefined ? null : Number(text));
 
@@ -1191,9 +1221,6 @@ export const watcherRoutes = (
   agentRoutes(app, machine, clones);
   triggerRoutes(app, machine, lists);
   extensionRoutes(app, machine);
-  routes.get('/api/thresholds', read(BODIES.thresholds), async (_req, reply) =>
-    answer(reply, await attentionThresholds(exec)),
-  );
   routes.get('/api/inventory', read(BODIES.inventory), async (_req, reply) => answer(reply, await inventory(exec)));
   const todo = lastAnswer(() => ownerSteps(exec), machine.now);
   routes.get('/api/todo', read(BODIES.steps), async (_req, reply) => kept(reply, await todo()));
@@ -1214,6 +1241,7 @@ export const watcherRoutes = (
   measureRoutes(app, machine, reset);
   kaizenRoutes(app, machine);
   proposalRoutes(app, machine);
+  attentionRoutes(app, machine);
   journalRoutes(app, machine);
   flowRoutes(app, machine, lists);
   benchRoutes(app, machine, lists);

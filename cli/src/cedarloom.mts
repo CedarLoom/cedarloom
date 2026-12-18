@@ -437,13 +437,21 @@ function machineLine(m: unknown): string | null {
   return `machine: ${parts.join(', ')}`;
 }
 
+// The counts of the owner's attention marks by state; null with a warning when they cannot be read.
+function attentionCounts(): Record<Marks['marks'][number]['state'], number> | null {
+  try {
+    const { marks } = watcher<Marks>('attention', 'list');
+    return { seen: marks.filter((m) => m.state === 'seen').length, resolved: marks.filter((m) => m.state === 'resolved').length };
+  } catch (e) { warn(`attention: ${(e as Error).message}`); return null; }
+}
+
 async function status(json: boolean) {
   const s = watcher('status');
   if (json) {
     let counts: Counts | null = null;
     try { counts = storedCounts() ?? await liveCounts(false); } catch (e) { warn(`counts: ${(e as Error).message}`); }
     const agent = pluginAgent();
-    return console.log(JSON.stringify({ counts, ...s, resources: resourcesRead(), version: VERSION, plugin: { agent, version: installOf(agent)?.version ?? null } }, null, 2));
+    return console.log(JSON.stringify({ counts, ...s, attention: attentionCounts(), resources: resourcesRead(), version: VERSION, plugin: { agent, version: installOf(agent)?.version ?? null } }, null, 2));
   }
   try { if (!storedLine()) await liveCounts(true); } catch (e) { warn(`count line: ${(e as Error).message}`); }
   console.log(s['running'] ? `watcher: running, process ${String(s['pid'])}` : 'watcher: not running');
@@ -453,6 +461,8 @@ async function status(json: boolean) {
   const host = machineLine(s['machine']);
   if (host) console.log(host);
   console.log(`log: ${String(s['log'])}`);
+  const marks = attentionCounts();
+  if (marks) console.log(`attention: ${marks.seen} seen, ${marks.resolved} resolved`);
   if (s['ownerAsk'] === 'bypass') console.log('ownerAsk: bypass');
   const r = resourcesRead();
   if (r) {
@@ -1289,6 +1299,16 @@ function accountsCommand(json: boolean) {
   for (const h of agents) if (!h.accounts.length) console.log(printable(`${h.agent} (${h.provider}): ${h.state === 'unknown' ? `not read: ${h.why}` : 'no accounts'}`));
 }
 
+type Marks = { marks: { id: string; state: 'seen' | 'resolved'; at: string }[] };
+// The owner's attention marks, or an edit of them, through the plugin's watcher/cedarloom.mts: its JSON, or a row per mark or the edit.
+function attention({ verb, ids, json }: Extract<Command, { name: 'attention' }>) {
+  const { marks } = watcher<Marks>('attention', verb, ...ids);
+  if (json) return console.log(JSON.stringify({ marks }, null, 2));
+  if (verb !== 'list') return console.log(`${verb === 'restore' ? 'restored' : `marked ${verb === 'seen' ? 'seen' : 'resolved'}`}: ${ids.join(', ')}`);
+  if (!marks.length) return console.log('no attention marks');
+  console.log(table(['ID', 'STATE', 'SET'], marks.map((m) => [m.id, m.state, m.at]), 0));
+}
+
 async function main(c: Command) {
   switch (c.name) {
     case 'help': return console.log(`${USAGE}\n\n${agentLine()}`);
@@ -1492,6 +1512,7 @@ async function main(c: Command) {
     }
     case 'config compare': return console.log(JSON.stringify({ rows: (await compare()).rows }, null, 2));
     case 'setup': return setupCommand(c);
+    case 'attention': return attention(c);
     case 'queue': case 'queue add': case 'queue move': case 'queue remove': return queue(c);
     default: return write(c);
   }

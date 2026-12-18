@@ -8,6 +8,8 @@ export const REPO = /^(?!.*\.[Gg][Ii][Tt]$)[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.
 const ISSUE = /^(?!.*\.[Gg][Ii][Tt]#)[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}#[1-9]\d{0,9}$/;
 // A queue entry: an issue as above, or an outside tracker's KEY-number (the plugin's watcher/queue.mts entryOf).
 const ENTRY = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}-[1-9]\d{0,9}$/;
+// An attention entry's id (ENTRY_ID of the plugin's watcher/attention-marks.mts): its kind, then its subject; never a flag or a space.
+const ENTRY_ID = /^[a-z][a-z-]*(?::[\x21-\x7E]{1,200})?$/;
 export const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 export const HOUR = 3_600_000;
 const LOGS_USAGE = 'logs --json [--since <t>] [--level <level>] [-n <lines>]';
@@ -16,7 +18,7 @@ const REPORT_USAGE = 'report [24h | 7d | 30d | all] [--since <period or date>] [
 export const USAGE = `usage: cedarloom <command>
 
   start [--debug]                  start the watcher, with --debug at log level debug
-  stop | status [--json]           stop or check the watcher (stop also stops its workers); status also counts running jobs and owner steps and names the next start;
+  stop | status [--json]           stop or check the watcher (stop also stops its workers); status also counts running jobs, owner steps and your attention marks and names the next start;
                                    --json adds when the watcher and its supervisor started and its runs of the last 7 days
   statusline                       that count line for Claude Code's status line, from the counts status last wrote, refreshed in the background every 5 minutes
   logs [-f] [-n <lines>]           the last lines of the watcher's log (50), -f to follow it
@@ -118,6 +120,9 @@ export const USAGE = `usage: cedarloom <command>
   queue add <issue> [<pos>]        add an issue (owner/repo#n, or KEY-n of a tracker providers.issueMap maps) to the queue, at position pos (1 is the top) or last
   queue move <issue> <pos>         move a queued issue to position pos
   queue remove <issue>             take an issue out of the queue
+  attention list [--json]          your seen and resolved marks on the entries that ask for you, each with when you set it
+  attention seen|resolve|restore <id>... [--json]
+                                   mark entries seen (off Home, the bell and badges), resolved (out of their list too) or new again
   bench init                       write your default suite of this clone's repository: 12 tasks bench suggest --pick 12 picks, with
                                    the build role's first candidate of each agent that runs a worker in workerPermissionMode; prints
                                    the planned runs; refuses to replace one
@@ -179,6 +184,8 @@ export const USAGE = `usage: cedarloom <command>
                                    compare a flow template file (or stdin for -) with the saved template of its id: planHash and steps changed
   flow save <file|-> --expect <planHash|none> [--scope user|project] [--json]
                                    save a flow template to the user or project folder while the saved one has the expected planHash
+  flow delete <id> --expect <planHash> [--scope user|project] [--json]
+                                   delete a flow template from the user or project folder while it has the expected planHash
   triggers list [--json]           list merged flow triggers with layer, enabled state, event support and cursor
   triggers events [--json]         list the events a trigger can fire on, whether the providers here report each, and the labels here
   triggers enable|disable <name> [--scope user|local|project] [--json]
@@ -246,6 +253,7 @@ export type Command =
   | { name: 'triggers toggle'; enable: boolean; trigger: string; scope: ConfigScope; json: boolean }
   | { name: 'triggers remove'; trigger: string; scope: ConfigScope; json: boolean }
   | { name: 'run'; args: string[] }
+  | { name: 'attention'; verb: 'list' | 'seen' | 'resolve' | 'restore'; ids: string[]; json: boolean }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 export class Usage extends Error {}
 // The config files config set writes, named as the loader names its layers.
@@ -281,6 +289,17 @@ function gateArgs(argv: string[]): Command {
   }
   return { name: 'gate', args, ...(seen.has('--json') ? { json: true as const } : {}) };
 }
+// attention's arguments: list [--json], or seen, resolve or restore, then one or more entry ids and --json once.
+function attentionArgs([verb = '', ...rest]: string[]): Command {
+  const usage = 'attention list [--json] | attention seen|resolve|restore <id>... [--json]';
+  const json = rest.includes('--json'), ids = rest.filter((a) => a !== '--json');
+  if (rest.length - ids.length > 1) throw new Usage(usage);
+  if (verb === 'list' && !ids.length) return { name: 'attention', verb, ids, json };
+  if (!(verb === 'seen' || verb === 'resolve' || verb === 'restore') || !ids.length) throw new Usage(usage);
+  const bad = ids.find((id) => !ENTRY_ID.test(id));
+  if (bad !== undefined) throw new Usage(`not an attention entry id: ${bad}`);
+  return { name: 'attention', verb, ids, json };
+}
 // The command line, checked; throws Usage.
 export function parse(argv: string[]): Command {
   const [first = '', second, third, fourth, ...extra] = argv;
@@ -302,6 +321,7 @@ export function parse(argv: string[]): Command {
   if (first === 'todo') return todoArgs(argv.slice(1));
   if (first === 'answer') return answerArgs(argv.slice(1));
   if (first === 'gate') return gateArgs(argv.slice(1));
+  if (first === 'attention') return attentionArgs(argv.slice(1));
   if (first === 'scores' || first === 'improvements') return scoresArgs(first, argv.slice(1));
   if (first === 'score') {
     const flags = argv.slice(2);
@@ -779,7 +799,9 @@ function proposalsArgs(args: string[]): Command {
   }
   throw new Usage('proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json], proposals file <id> [--json] or proposals dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json]');
 }
-const FLOW_USAGE = 'flow list|catalog [--json], flow show|resolve <id> [--json], flow validate|preview <file|-> [--scope user|project] [--json] or flow save <file|-> --expect <planHash|none> [--scope user|project] [--json]';
+const FLOW_USAGE = 'flow list|catalog [--json], flow show|resolve <id> [--json], flow validate|preview <file|-> [--scope user|project] [--json], flow save <file|-> --expect <planHash|none> [--scope user|project] [--json] or flow delete <id> --expect <planHash> [--scope user|project] [--json]';
+// A flow template id, as the plugin's core/flow.mts checks it: a builtin/ one is refused there, as read-only.
+const TEMPLATE_ID = /^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 // flow's arguments, forwarded to the plugin's core/flows.mts, which checks the ids, files and templates: a file as an absolute path.
 function flowArgs(args: string[]): Command {
   if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
@@ -799,9 +821,10 @@ function flowArgs(args: string[]): Command {
     : sub === 'show' || sub === 'resolve' ? positional.length === 1 && !options.length
     : sub === 'validate' || sub === 'preview' ? positional.length === 1 && !named('--expect')
     : sub === 'save' ? positional.length === 1 && named('--expect')
+    : sub === 'delete' ? positional.length === 1 && TEMPLATE_ID.test(positional[0] ?? '') && named('--expect')
     : false;
   if (!ok) throw new Usage(FLOW_USAGE);
-  const target = positional.map((p) => (sub === 'show' || sub === 'resolve' || p === '-' ? p : resolve(p)));
+  const target = positional.map((p) => (sub === 'show' || sub === 'resolve' || sub === 'delete' || p === '-' ? p : resolve(p)));
   return { name: 'flow', args: [sub, ...target, ...options, ...(json ? ['--json'] : [])] };
 }
 

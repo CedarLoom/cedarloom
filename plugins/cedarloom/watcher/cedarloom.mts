@@ -30,6 +30,7 @@ import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, expiredRuns, finishe
 import { prober, waker } from './events.mts';
 import { ANSWERS, dockerReadings, readings, step, type Incident } from './machine.mts';
 import { type OwnerAsk } from './order.mts';
+import { ENTRY_ID, isMarks, marked } from './attention-marks.mts';
 import { ENTRY, entryOf, queued, resolve, type Place, type QueueEdit } from './queue.mts';
 import { PLANNED_REASONS, runsOf, supervise, took, type PlannedReason } from './supervisor.mts';
 import { load, manager, unload } from './service.mts';
@@ -41,7 +42,7 @@ import { BYPASS, capDefault, defaultComment, capStopped, labelComment, NO_TRY, O
 import { acquireClaim, activeClaims, appendEvent, checkSummary, effectiveClaimKeys, isStage, listRuns, readJournal, reduceRun, releaseClaim, runsRoot, type RunState } from '../core/journal.mts';
 import { withLock } from '../core/lock.mts';
 import { claimRun, gateRun, isTakeRun, takeMoved, unsandboxed } from './run-journal.mts';
-import { CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, isClone, rememberAll, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, mappedOf, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserConfig, type Status, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson } from './common.mts';
+import { ATTENTION, CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, isClone, rememberAll, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, mappedOf, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserConfig, type Status, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson } from './common.mts';
 import { capabilitiesOf, ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, markStopped, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, SERVER_ERROR, spent, startAll, timesOf } from './starts.mts';
 import { agentPost } from './thread.mjs';
 import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, late, limitEnd, openAfter5xx, prOf, retryOnce, setAside, settle, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
@@ -63,6 +64,7 @@ const STOP_WAIT = 10 * 60_000;
 const START_WAIT = 30_000;
 const CAP_USAGE = 'cap <owner/repo#n> <tokens|x2|unlimited>';
 const QUEUE_USAGE = 'queue add|move|remove <owner/repo#n | KEY-n> [<position>]';
+const ATTENTION_USAGE = 'attention list | attention seen|resolve|restore <id>...';
 const TAKE_USAGE = 'take <owner/repo#n>';
 const HANDBACK_USAGE = 'handback <owner/repo#n> [--push | --discard] [--stage build|review|merge] [--summary <text>]';
 const GATE_USAGE = 'gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>]';
@@ -2204,6 +2206,24 @@ function queueCommand(rest: string[]) {
   });
 }
 
+// `attention list | attention seen|resolve|restore <id>...`: the cedarloom command's read or edit of attention.json, an edit under its
+// lock. Returns the marks after it.
+function attentionCommand(rest: string[]) {
+  const [verb = '', ...ids] = rest;
+  const read = (): unknown => { try { return readJson<unknown>(ATTENTION, []); } catch (e) { throw new Error(`${ATTENTION}: not read, fix or remove it first: ${message(e)}`); } };
+  const checked = (list: unknown) => { if (!isMarks(list)) throw new Error(`${ATTENTION}: not a list of attention marks, fix or remove it first`); return list; };
+  if (verb === 'list' && !ids.length) return { marks: checked(read()) };
+  if (!(verb === 'seen' || verb === 'resolve' || verb === 'restore') || !ids.length || !ids.every((id) => ENTRY_ID.test(id))) throw new Error(`usage: cedarloom.mts ${ATTENTION_USAGE}`);
+  // Private repository names: the state folder is its owner's only, as the watcher's start makes it.
+  mkdirSync(DIR, { recursive: true, mode: 0o700 });
+  chmodSync(join(DIR, '..'), 0o700);
+  return edited(ATTENTION, () => {
+    const next = marked(checked(read()), verb, [...new Set(ids)], new Date().toISOString());
+    writeJson(ATTENTION, next);
+    return { marks: next };
+  });
+}
+
 // Wakes a running watcher for a poll, as a change does: at the earliest a minute after its last poll ended.
 function wakeNow() {
   const w = readJson<Watcher | null>(WATCHER, null);
@@ -2241,7 +2261,7 @@ function clones(input: string): Record<string, { clone: string; cloned: boolean 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
 if (isMain()) {
   const [command = '', ...rest] = process.argv.slice(2);
-  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | ${CAP_USAGE} | ${QUEUE_USAGE} | ${TAKE_USAGE} | ${HANDBACK_USAGE} | ${GATE_USAGE} | ${CANCEL_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | clean [--dry-run]`);
+  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | ${CAP_USAGE} | ${QUEUE_USAGE} | ${ATTENTION_USAGE} | ${TAKE_USAGE} | ${HANDBACK_USAGE} | ${GATE_USAGE} | ${CANCEL_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | clean [--dry-run]`);
   // The log level start passes on to the supervisor and the supervisor to the watcher; without one, the user config's watch.logLevel.
   const level = () => {
     if (!rest.length) return loader([]).watch.logLevel;
@@ -2256,6 +2276,7 @@ if (isMain()) {
     else if (command === 'start' && (!rest.length || (rest.length === 1 && rest[0] === '--debug'))) console.log(JSON.stringify(start(rest.length === 1)));
     else if (command === 'cap' && rest.length === 2) console.log(JSON.stringify(capCommand(rest[0] ?? '', rest[1] ?? '')));
     else if (command === 'queue') console.log(JSON.stringify(queueCommand(rest)));
+    else if (command === 'attention') console.log(JSON.stringify(attentionCommand(rest)));
     else if (command === 'take' && rest.length === 1) console.log(JSON.stringify(takeCommand(rest[0] ?? '')));
     else if (command === 'handback') console.log(JSON.stringify(handbackCommand(rest)));
     else if (command === 'gate') console.log(JSON.stringify(gateCommand(rest)));

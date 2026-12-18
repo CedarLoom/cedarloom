@@ -170,3 +170,20 @@ export const FlowSaveBody = z.strictObject({
   template: FlowTemplateDraft,
 });
 export type FlowSaveBody = z.infer<typeof FlowSaveBody>;
+
+/** `cedarloom flow delete --json`. */
+export const FlowDeleteResult = z.object({
+  id: EditableFlowId,
+  scope: FlowScope,
+  file: z.string(),
+  deletedPlanHash: PlanHash,
+});
+export type FlowDeleteResult = z.infer<typeof FlowDeleteResult>;
+
+/** Request body for `POST /api/flows/delete`: the template of `id` in `scope`'s folder, deleted only at the `planHash` `expect`. */
+export const FlowDeleteBody = z.strictObject({
+  scope: FlowScope,
+  id: EditableFlowId,
+  expect: PlanHash,
+});
+export type FlowDeleteBody = z.infer<typeof FlowDeleteBody>;

@@ -41,6 +41,9 @@ import {
   type GateDecision,
   type QuestionAnswer,
   Improvements,
+  AttentionMarks,
+  type EntryId,
+  type MarkAction,
   ProposalDismissed,
   ProposalFiled,
   type ProposalId,
@@ -104,6 +107,7 @@ import {
   VALUE_MAX,
   valueRefusal,
   SetupChecks,
+  partRefusal,
   scopeRefusal,
   StartQueue,
   type TaskList,
@@ -295,19 +299,22 @@ export const configSet = async (exec: Exec, scope: ConfigScope, key: string, val
 };
 
 /**
- * Turns a feature on or off in a config scope with `cedarloom config set`, then wakes the watcher; the features after it, with
- * a warning when the wake failed. By the features before it, it refuses a feature cedarloom does not list and a scope the
- * change may not use.
+ * Turns a feature, or one of its parts, on or off in a config scope with `cedarloom config set`, then wakes the watcher; the
+ * features after it, with a warning when the wake failed. By the features before it, it refuses a feature cedarloom does not
+ * list, a part the feature does not list and a scope the change may not use.
  */
 export const featureSwitch = async (
   exec: Exec,
-  { feature, scope, on }: FeatureSwitch,
+  { feature, part, scope, on }: FeatureSwitch,
 ): Promise<Opened<FeatureSwitched>> => {
   const before = await featureStates(exec);
   if (!before.ok) return before;
-  const refusal = scopeRefusal(before.value, feature, scope, on);
+  const refusal =
+    part === undefined
+      ? scopeRefusal(before.value, feature, scope, on)
+      : partRefusal(before.value, feature, part, scope);
   if (refusal !== null) return { ok: false, refusal };
-  const set = await configSet(exec, scope, `features.${feature}`, String(on));
+  const set = await configSet(exec, scope, part ?? `features.${feature}`, String(on));
   if (!set.ok) return set;
   // The change is written, so a wake that did not end is a warning as well.
   const polled = await printed(exec, 'cedarloom', ['poll']).catch((error: unknown): Opened<string> => {
@@ -652,6 +659,17 @@ export const proposalFile = (exec: Exec, id: ProposalId): Promise<Opened<Proposa
  */
 export const proposalDismiss = (exec: Exec, id: ProposalId, type: DismissType): Promise<Opened<ProposalDismissed>> =>
   whole(exec, 'cedarloom', ['proposals', 'dismiss', id, '--type', type, '--json'], ProposalDismissed);
+
+/** The owner's attention marks, from `cedarloom attention list --json`. */
+export const attentionMarks = (exec: Exec): Promise<Opened<AttentionMarks>> =>
+  whole(exec, 'cedarloom', ['attention', 'list', '--json'], AttentionMarks);
+
+/** Marks entries seen or resolved, or restores them to new, with `cedarloom attention`, and answers the marks after it. */
+export const attentionMark = (
+  exec: Exec,
+  action: MarkAction,
+  ids: readonly EntryId[],
+): Promise<Opened<AttentionMarks>> => whole(exec, 'cedarloom', ['attention', action, ...ids, '--json'], AttentionMarks);
 
 /** The mishap log by cause with the date and repository of each Seen line, from `cedarloom mishaps --json`. */
 export const mishapLog = (exec: Exec): Promise<Opened<MishapLog>> =>

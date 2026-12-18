@@ -22,3 +22,11 @@
 .feature-row-control {
   flex: none;
 }
+
+/* A feature's part sits under it, indented, so it reads as a sub switch of that feature. */
+.feature-part {
+  margin-top: var(--cl-space-sm-md);
+  margin-left: var(--cl-space-lg);
+  padding-left: var(--cl-space-md);
+  border-left: 2px solid var(--cl-line);
+}

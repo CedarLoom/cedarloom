@@ -42,7 +42,7 @@ export function claudeModels(doc: unknown): string[] {
   return [...new Set(Object.values(grades).flatMap((g) => (typeof g?.model === 'string' ? [g.model] : [])))];
 }
 
-// kept after a read of models: a model not seen at the last read waits for its bench run while bench is on. The first read only
+// kept after a read of models: a model not seen at the last read waits for its bench run while bench (features.bench and bench.auto) is on. The first read only
 // records the models, so no model counts as new on the watcher's first start.
 export function withModels(kept: Kept, models: string[], bench: boolean): Kept {
   const added = kept.seen === null || !bench ? [] : models.filter((m) => !kept.seen?.includes(m));
@@ -65,10 +65,10 @@ export function leftover(usage: Usage, agent: Agent, rate: Burn, workers: number
 // also checks each other agent its final-diff reviewer or judge runs on (suite.extra, one worker-hour of burn ending before that
 // agent's reset), and stops at the earliest reset across those agents. bench: each agent's room, in the order of agents, the suites
 // that can run, in the order of bench.suites, each with its task runs per agent (tasks times that agent's configurations, one run
-// each), and room per agent for extra reviewer and judge agents, or null while features.bench is off or no suite can run. The first
+// each), and room per agent for extra reviewer and judge agents, or null while features.bench or bench.auto is off or no suite can run. The first
 // agent with a run that fits goes, and of its suites whose run fits, the one whose last run on that agent started first, one never run
 // there before any, the earlier in bench.suites on a tie, so a suite too large for the room holds no other. A waiting model's run
-// takes Claude's turn. judges: each judge agent's room, none while features.judge is off; the first that fits gets the batch.
+// takes Claude's turn. judges: each judge agent's room, none while features.judge or scoring.auto is off; the first that fits gets the batch.
 export function nextRun(kept: Kept, bench: { agents: { agent: Agent; left: Left | null }[]; suites: BenchSuite[]; room?: Partial<Record<Agent, Left | null>> } | null, judges: { agent: Agent; left: Left | null }[]): Next | null {
   const fits = (left: Left | null, hours: number, used: number | undefined, burnHours = hours): left is Left => left !== null && hours <= left.hours && burnHours * left.b7 <= left.points
     && !(used !== undefined && Math.abs(left.resetsAt - used) < DAY);

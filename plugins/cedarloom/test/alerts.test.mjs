@@ -8,7 +8,7 @@ const dependabot = (number, patched, name = 'lodash') => ({ number, severity: 'h
 test('alerts: each alert is acted on once, and again only once it gets a fix', () => {
   const handled = new Set();
   const poll = (read) => {
-    const { fixes, reports } = todo(triage('Owner/Repo', read, githubLinks), (k) => handled.has(k), []);
+    const { fixes, reports } = todo(triage('Owner/Repo', read, githubLinks), (k) => handled.has(k), [], true);
     for (const a of [...fixes.flat(), ...reports]) handled.add(a.key);
     return { fixes: fixes.map((g) => g.map((a) => a.key)), reports: reports.map((a) => a.key) };
   };
@@ -24,10 +24,17 @@ test('alerts: each alert is acted on once, and again only once it gets a fix', (
   assert.deepEqual(poll(read), { fixes: [], reports: [] });
 });
 
+test('alerts: with alerts.fix off no worker starts: each fixable alert gets an owner issue, and one a Dependabot pull request covers stays covered', () => {
+  const read = { dependabot: [dependabot(1, '4.17.21'), dependabot(2, '1.3.0', 'left-pad'), dependabot(3, null, 'chalk')] };
+  const open = [{ number: 9, headRefName: 'dependabot/npm_and_yarn/left-pad-1.3.0', title: 'x', author: { login: 'app/dependabot' } }];
+  const { fixes, covered, reports } = todo(triage('Owner/Repo', read, githubLinks), () => false, open, false);
+  assert.deepEqual({ fixes, covered: covered.map((c) => c.pr), reports: reports.map((a) => a.key) }, { fixes: [], covered: [9], reports: ['owner/repo dependabot-3-report', 'owner/repo dependabot-1-fix'] });
+});
+
 test('alerts: an open Dependabot pull request for the package and manifest holds the fix back, and nothing else does', () => {
   const alerts = (manifest, name = 'lodash') => triage('o/r', { dependabot: [{ ...dependabot(1, '4.17.21', name), manifest }] }, githubLinks);
   const pr = (headRefName, title, login = 'app/dependabot') => ({ number: 9, headRefName, title, author: { login } });
-  const starts = (list, open) => todo(list, () => false, open).fixes.length;
+  const starts = (list, open) => todo(list, () => false, open, true).fixes.length;
   for (const [list, open] of [
     [alerts('package.json'), [pr('dependabot/npm_and_yarn/lodash-4.17.21', 'Bump lodash from 4.17.20 to 4.17.21')]],
     [alerts('web/package.json'), [pr('dependabot/npm_and_yarn/web/lodash-4.17.21', 'x')]],
@@ -95,7 +102,7 @@ test('alerts: a secret scanning alert gets one owner issue with its link, no sec
   const alert = { number: 7, secret: 'ghp_LEAKEDsecret123', secret_type: 'github_personal_access_token', state: 'open' };
   const handled = new Set();
   const poll = () => {
-    const { fixes, reports } = todo(triage('Owner/Repo', { 'secret-scanning': [alert] }, githubLinks), (k) => handled.has(k), []);
+    const { fixes, reports } = todo(triage('Owner/Repo', { 'secret-scanning': [alert] }, githubLinks), (k) => handled.has(k), [], true);
     for (const a of reports) handled.add(a.key);
     return { fixes: fixes.length, reports: reports.map((a) => a.key) };
   };

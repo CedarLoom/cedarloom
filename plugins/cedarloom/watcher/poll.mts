@@ -397,10 +397,10 @@ export function mergeBase(clone: string, pr: Pick<Pr, 'baseRefName' | 'headRefNa
   git('push', '--quiet', 'origin', `${commit}:refs/heads/${pr.headRefName}`);
   return commit;
 }
-// The open Dependabot, code scanning and secret scanning alerts of repo: a fix worker per group of fixable ones, within the cap, and
-// an owner issue for each other one. An alert key in alerts.json or in a job is handled and gets nothing again, until the owner closes
+// The open Dependabot, code scanning and secret scanning alerts of repo: a fix worker per group of fixable ones, within the cap, while
+// fix (alerts.fix) is on, and an owner issue for each other one. An alert key in alerts.json or in a job is handled and gets nothing again, until the owner closes
 // the issue of its failed fix job (retry); an urgent alert's owner issue reopens once closed for REOPEN_DAYS. open: the open pull requests.
-function pollAlerts(repo: string, clone: () => string, base: string, open: OpenPr[], build: Build, poll: Poll, paused: boolean) {
+function pollAlerts(repo: string, clone: () => string, base: string, open: OpenPr[], build: Build, poll: Poll, paused: boolean, fix: boolean) {
   const read: Partial<Record<AlertKind, SecurityAlert[]>> = {};
   for (const kind of ALERT_KINDS) {
     try {
@@ -421,10 +421,10 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
     return false;
   };
   const again = retry(alerts, handled, closed);
-  if (again.length) { writeJson(ALERTS, handled); note(poll, `${repo} alerts`, `owner issue closed: ${again.map((a) => `#${a.number}`).join(', ')} get a new fix job`); }
+  if (again.length) { writeJson(ALERTS, handled); note(poll, `${repo} alerts`, `owner issue closed: ${again.map((a) => `#${a.number}`).join(', ')} get ${fix ? 'a new fix job' : 'an owner issue, as alerts.fix is off'}`); }
   // A fix job that ended without a pull request, failed or stopped, holds no alert: alerts.json says whether it gets a new one.
   const inJobs = new Set(poll.jobs.filter((j) => !(j.handled && j.pr === undefined)).flatMap((j) => j.alerts ?? []));
-  const { fixes, covered, reports } = todo(alerts, (k) => (Object.hasOwn(handled, k) && handled[k]?.retry === undefined) || inJobs.has(k), open);
+  const { fixes, covered, reports } = todo(alerts, (k) => (Object.hasOwn(handled, k) && handled[k]?.retry === undefined) || inJobs.has(k), open, fix);
   for (const { group, pr } of covered) note(poll, `${repo} ${group[0]?.kind} alert #${group[0]?.number}`, `fix skipped: Dependabot's open pull request #${pr} bumps ${group[0]?.fix?.package}`);
   const done = (alerts: Alert[], value: Handled[string]) => { for (const a of alerts) handled[a.key] = value; writeJson(ALERTS, handled); };
   for (const group of fixes) {
@@ -620,7 +620,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // config this poll: nothing below reads it.
   const queued = poll.queued.get(repo.toLowerCase()) ?? [];
   const configRead = prs.length > 0 || alertsDue || issuesDue || poll.red.has(repo.toLowerCase()) || queued.length > 0;
-  const read = configRead ? repoConfig(repo) : { base: '', defaultHead: null, pushOnly: [], history: [], codeowners: undefined, cfg: { ...poll.cfg, alerts: false } };
+  const read = configRead ? repoConfig(repo) : { base: '', defaultHead: null, pushOnly: [], history: [], codeowners: undefined, cfg: { ...poll.cfg, alerts: { enabled: false, fix: false } } };
   // Logged once per watcher run: the polls between config reads succeed and would clear a noted line.
   if (!read) {
     if (!poll.empty.has(repo.toLowerCase())) log(`${repo}: no commits yet, skipped`);
@@ -1134,7 +1134,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   }
   // Failed scheduled and deploy runs on the default branch, every 10 minutes, with alerts on or off and in a paused repository too.
   if (alertsDue) try { pollWorkflows(repo, base, poll); } catch (e) { note(poll, `${repo} workflow runs`, message(e), 'error'); }
-  if (cfg.alerts && alertsDue) pollAlerts(repo, clone, base, prs, cfg.models.build, poll, paused);
+  if (cfg.alerts.enabled && alertsDue) pollAlerts(repo, clone, base, prs, cfg.models.build, poll, paused, cfg.alerts.fix);
 }
 // Each open plan of repo with the owner's planAccepted label (plan.mts acceptPlan): its accepted items filed as issues, labelled
 // the ready label where the default trigger ready is on and the item passes the ready check, else the plan label; then the plan closes. Each is logged.
