@@ -130,7 +130,7 @@ test('ready: brief config facts: the build brief names the model line, each revi
   const template = readFileSync(fileURLToPath(new URL('../instructions/worker.md', import.meta.url)), 'utf8');
   const { text } = workerBrief({ repo: 'o/r', number: 7, title: 'Add a flag', labels: [], base: 'main', issue: item, comments: [], trusted: () => true, template, facts: configFacts(config, 'claude', { state: 'off', why: 'not read in this test' }) });
   for (const line of [
-    '- CedarLoom model roles: build opus high',
+    '- CedarLoom model roles: build sonnet medium',
     "- Reviewer command `my-review --findings` by run line `test -r review.txt && cat review.txt | sh -c 'my-review --findings'`",
     '- Reviewer codex gpt-5-codex high by run line `codex exec --json --sandbox read-only --skip-git-repo-check -m gpt-5-codex -c model_reasoning_effort="high" -`',
     '- Reviewer frontier: claude opus high as review agent',
