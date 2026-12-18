@@ -2618,7 +2618,7 @@ test('the features tab of Settings groups compact rows with toggles, shows confi
   ]);
 });
 
-test('the features tab of Settings shows a feature\'s automatic part under it and switches it in the user config alone', async ({
+test("the features tab of Settings shows a feature's automatic part under it and switches it in the user config alone", async ({
   page,
 }) => {
   const before = featuresOf(true, 'user');

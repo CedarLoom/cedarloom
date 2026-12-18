@@ -293,9 +293,9 @@ export const configSet = async (exec: Exec, scope: ConfigScope, key: string, val
 };
 
 /**
- * Turns a feature on or off in a config scope with `cedarloom config set`, then wakes the watcher; the features after it, with
- * a warning when the wake failed. By the features before it, it refuses a feature cedarloom does not list and a scope the
- * change may not use.
+ * Turns a feature, or one of its parts, on or off in a config scope with `cedarloom config set`, then wakes the watcher; the
+ * features after it, with a warning when the wake failed. By the features before it, it refuses a feature cedarloom does not
+ * list, a part the feature does not list and a scope the change may not use.
  */
 export const featureSwitch = async (
   exec: Exec,

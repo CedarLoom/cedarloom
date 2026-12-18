@@ -2089,10 +2089,10 @@
         "select",
         {
           "judge": [
-            "Lets the watcher start scoring batches by itself, on usage room the next 7-day reset would discard. Needs judge on; only your user config sets it."
+            "Lets the watcher start scoring batches by itself, on usage room the next 7-day reset would discard. Off by default; needs judge on; only your user config sets it."
           ],
           "bench": [
-            "Lets the watcher start bench runs by itself, on usage room the next 7-day reset would discard and once for each new Claude model. Needs bench on; only your user config sets it."
+            "Lets the watcher start bench runs by itself, on usage room the next 7-day reset would discard and once for each new Claude model. Off by default; needs bench on; only your user config sets it."
           ],
           "other": ["Lets the watcher start this feature's runs by itself."]
         }

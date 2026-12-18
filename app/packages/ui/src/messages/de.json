@@ -2225,10 +2225,10 @@
         "select",
         {
           "judge": [
-            "Lässt den Watcher selbst Bewertungsdurchläufe starten, auf Nutzungsraum, den der nächste 7-Tage-Reset verfallen ließe. Braucht judge; nur Ihre Benutzerkonfiguration setzt es."
+            "Lässt den Watcher selbst Bewertungsdurchläufe starten, auf Nutzungsraum, den der nächste 7-Tage-Reset verfallen ließe. Standardmäßig aus; braucht judge; nur Ihre Benutzerkonfiguration setzt es."
           ],
           "bench": [
-            "Lässt den Watcher selbst Bench-Läufe starten, auf Nutzungsraum, den der nächste 7-Tage-Reset verfallen ließe, und einmal für jedes neue Claude-Modell. Braucht bench; nur Ihre Benutzerkonfiguration setzt es."
+            "Lässt den Watcher selbst Bench-Läufe starten, auf Nutzungsraum, den der nächste 7-Tage-Reset verfallen ließe, und einmal für jedes neue Claude-Modell. Standardmäßig aus; braucht bench; nur Ihre Benutzerkonfiguration setzt es."
           ],
           "other": ["Lässt den Watcher die Läufe dieses Features selbst starten."]
         }

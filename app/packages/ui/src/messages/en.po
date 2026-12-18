@@ -1449,7 +1449,7 @@ msgstr "{feature, select, rules {Adds CedarLoom's working rules to each session 
 
 #. js-lingui-explicit-id
 msgid "ui.settings.part-description"
-msgstr "{feature, select, judge {Lets the watcher start scoring batches by itself, on usage room the next 7-day reset would discard. Needs judge on; only your user config sets it.} bench {Lets the watcher start bench runs by itself, on usage room the next 7-day reset would discard and once for each new Claude model. Needs bench on; only your user config sets it.} other {Lets the watcher start this feature's runs by itself.}}"
+msgstr "{feature, select, judge {Lets the watcher start scoring batches by itself, on usage room the next 7-day reset would discard. Off by default; needs judge on; only your user config sets it.} bench {Lets the watcher start bench runs by itself, on usage room the next 7-day reset would discard and once for each new Claude model. Off by default; needs bench on; only your user config sets it.} other {Lets the watcher start this feature's runs by itself.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.part-on"
