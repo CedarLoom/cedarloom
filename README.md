@@ -60,7 +60,7 @@ You can just describe a task. These commands start a specific kind of work:
 |---|---|
 | `/spec <task>` | Talks a bigger task through with you and writes a spec before any code. |
 | `/away` | Claude stops asking you questions and keeps working on safe choices; it saves the other questions for later. Add a time, such as `/away 2h`. This applies to every Claude Code session on this computer. |
-| `/away off` | Ends away mode and asks you up to 5 of the saved questions. |
+| `/away off` | Ends away mode and asks you every saved question in one message. |
 | `/setup` | Prepares a repository and this computer for agents, step by step: it offers to install what is missing, asks what to set up and whether each setting is for you, the team or this repository alone, then asks only what your answers open. It shows a plan and changes nothing until you approve it. |
 
 [All commands](#all-commands) are listed further down.
@@ -163,7 +163,7 @@ After each `git pull`, run `install.mts` again to refresh the agents. You load a
 | `/research <task>` | Runs the task as research, without Claude guessing the kind of task. |
 | `/spec <task>` | Settles one task with you and writes the spec. |
 | `/away` | Every session on this computer works alone until `off` or for a span. |
-| `/away off` | Comes back and asks you up to 5 saved questions. |
+| `/away off` | Comes back and asks you every saved question in one message. |
 | `/setup [<area>...]` | Sets up or updates a repository for agents as a guided sequence: the areas you pick, each in its scope, asking only what your answers open. |
 | `/maintain [full \| incremental \| targeted \| recurring \| resume] [audit-only]` | Optimizes and hardens the repository in passes, or only lists findings ([examples](docs/skills.md#maintenance-passes)). |
 | `/audit [fix]` | Checks agent instructions, docs or code and lists findings; with `fix`, cuts text that says nothing and makes one change per finding, each for you to approve. |

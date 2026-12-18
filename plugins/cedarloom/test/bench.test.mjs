@@ -366,11 +366,11 @@ test('bench: a user suite saved with no config folder makes the user config fold
 test('bench: a new suite gets the build candidate of each agent that runs a worker in workerPermissionMode', () => {
   const agents = ['claude', 'codex', 'antigravity'];
   assert.deepEqual(added({}, { agents, workerPermissionMode: 'bypassPermissions' }).configurations, [
-    { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' },
-    { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high', variant: 'full' },
-    { agent: 'antigravity', model: 'gemini-4-neon-high', variant: 'full' },
+    { agent: 'claude', model: 'sonnet', effort: 'medium', variant: 'full' },
+    { agent: 'codex', model: 'gpt-6.1-terra', effort: 'medium', variant: 'full' },
+    { agent: 'antigravity', model: 'gemini-4-hydrogen-high', variant: 'full' },
   ]);
-  assert.deepEqual(added({}, { agents, workerPermissionMode: 'acceptEdits' }).configurations, [{ agent: 'claude', model: 'opus', effort: 'high', variant: 'full' }]);
+  assert.deepEqual(added({}, { agents, workerPermissionMode: 'acceptEdits' }).configurations, [{ agent: 'claude', model: 'sonnet', effort: 'medium', variant: 'full' }]);
 });
 
 test('bench: add records the merge commit of the closing pull request as mergeRef', () => {
