@@ -7,8 +7,10 @@ import {
   draftFromShown,
   duplicateDraft,
   type FlowShowResult,
+  newBranch,
   newDraft,
   parseDefinitionJson,
+  patchItem,
   previewFlow,
   removeStep,
   saveFlow,
@@ -207,6 +209,41 @@ describe('flows inspector edits', () => {
     expect(parseDefinitionJson('not json').ok).toBe(false);
     expect(parseDefinitionJson(JSON.stringify(t)).ok).toBe(true);
   });
+});
+
+// The smallest branch the format accepts, as a new parallel step starts with.
+const branch = (id: string) => ({
+  id,
+  entry: 'run',
+  steps: [
+    { id: 'run', kind: 'agent', writeAccess: 'read-only', transitions: { ok: 'done' } },
+    { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+  ],
+});
+
+it('flows kinds: a parallel, fanOut or merge step starts with the fields the format needs, and the panel offers its sources', async () => {
+  const base = draftFromShown(USER_SHOWN).template;
+  const t = addStep(addStep(addStep(base, 'fan', 'fanOut'), 'both', 'parallel'), 'pick', 'merge');
+  expect(t.steps.slice(-3)).toEqual([
+    { id: 'fan', kind: 'fanOut', writeAccess: 'read-only', targets: [{}, {}], transitions: {} },
+    {
+      id: 'both',
+      kind: 'parallel',
+      writeAccess: 'read-only',
+      branches: [branch('branch-1'), branch('branch-2')],
+      transitions: {},
+    },
+    { id: 'pick', kind: 'merge', writeAccess: 'read-only', strategy: 'pick', transitions: {} },
+  ]);
+  expect(newBranch([{ id: 'branch-1' }, { id: 'branch-3' }])).toEqual(branch('branch-2'));
+  expect(patchItem([{ agent: 'claude', model: 'opus' }, {}], 0, { agent: 'codex', model: '' })).toEqual([
+    { agent: 'codex' },
+    {},
+  ]);
+  const merge = t.steps.at(-1);
+  if (merge === undefined) throw new Error('no merge step');
+  const html = await renderInspector({ ...USER_SHOWN, template: { ...t, steps: [merge, ...t.steps] } });
+  expect(html).toContain('<option value="fan">');
 });
 
 it('flows history: undo and redo step through every recorded change, and a new change drops what was undone', () => {
