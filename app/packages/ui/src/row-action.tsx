@@ -2,6 +2,7 @@ import { Button, Code, Stack } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import { SentAnswer, useSent } from './action.tsx';
 import type { Api } from './api.ts';
+import { CliUpdateButton } from './cli-update.tsx';
 import { text } from './message.ts';
 import type { RowFix } from './row-actions.ts';
 
@@ -52,9 +53,11 @@ export const GuideButton = ({ guide, label }: { guide: string; label: string }):
   );
 };
 
-/** Renders a CLI fix button, an owner-only GitHub link button, a manual guidance toggle, or nothing when `fix` is null. */
+/** Renders a CLI fix button, the CLI update button, an owner-only GitHub link button, a manual guidance toggle, or nothing
+ *  when `fix` is null. */
 export const RowAction = ({ client, fix }: { client: Api; fix: RowFix }): ReactNode => {
   if (fix === null) return null;
+  if (fix.kind === 'update') return <CliUpdateButton client={client} />;
   if (fix.kind === 'cli') {
     return <CliFixButton client={client} fix={fix.fix} label={text('ui.fix.cli', { label: fix.label })} />;
   }

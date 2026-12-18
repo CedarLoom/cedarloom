@@ -11,11 +11,13 @@
 // counts as changed. The bytes are read here, not from git's diff output, which hookFreeGit gives as UTF-8 text: two different edits of
 // a file that is not UTF-8 would read the same there, and a path whose name is not UTF-8 fails the snapshot.
 import { createHash } from 'node:crypto';
-import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readlinkSync, readSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readFileSync, readlinkSync, readSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { FlowAccessError, type WriteAccess } from '../core/flow.mts';
 import { hookFreeGit } from '../core/git.mts';
-import { settings } from './policy.mjs';
+import { SANDBOXES, sandbox } from '../providers/sandbox/contract.mts';
+import { EXCLUDED } from '../providers/session/plain.mts';
+import { OWN, settings } from './policy.mjs';
 
 export type WorktreeSnapshot = { head: string; ref: string; index: string; rules: string; paths: Record<string, string> };
 
@@ -108,6 +110,34 @@ export function snapshotWorktree(worktree: string): WorktreeSnapshot {
   const all = [...new Set([...hashed, ...lines(index).map((e) => unquoted(e.slice(e.indexOf('\t') + 1)))])].sort();
   const tags = new Map(flagged.map(([tag, path]) => [path, tag]));
   return { head, ref, index, rules, paths: Object.fromEntries(all.map((p) => [p, `${tags.get(p) ?? ''} ${hashed.has(p) ? pathState(resolve(worktree, p)) : statState(resolve(worktree, p))}`])) };
+}
+
+// The git folder of a worktree that is a repository of its own (a sandboxed flow run's, which its workers write), as a worker could set
+// it to run a command or fetch elsewhere once the watcher's own scripts run git there, or hide a file it added from git: its own config
+// but branch.* (a push sets those), its hooks folder, its info folder, exclude by its lines but those a session provider's start adds
+// under sandbox, the run's (excludeLines), and its alternates and commondir files. null where .git is no folder: a linked worktree's git folder is its clone's, which
+// only a worker without a sandbox reaches. A config hookFreeGit refuses throws.
+export function gitFolderState(worktree: string, sandbox: string | null): string | null {
+  const dir = resolve(worktree, '.git');
+  if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) return null;
+  const own = settings(hookFreeGit(worktree)('config', '--list', '--show-scope', '-z')).filter(([scope, key]) => OWN.includes(scope) && !/^branch\./i.test(key));
+  const at = (name: string) => resolve(dir, 'info', name);
+  const info = lstatSync(resolve(dir, 'info'), { throwIfNoEntry: false })?.isDirectory() ? readdirSync(resolve(dir, 'info')).sort().map((n) => [n, n === 'exclude' ? excludeLines(at(n), sandbox) : pathState(at(n))]) : pathState(resolve(dir, 'info'));
+  return JSON.stringify({ config: own, hooks: pathState(resolve(dir, 'hooks')), info, alternates: pathState(resolve(dir, 'objects', 'info', 'alternates')), commondir: pathState(resolve(dir, 'commondir')) });
+}
+
+// The lines of an info/exclude file of at most 1 MiB but empty ones and those a session provider's start adds under sandbox (the job's
+// files and the sandbox's, none for a sandbox null names), read without following a link or waiting for a writer; its pathState where
+// it is no such file.
+function excludeLines(file: string, box: string | null): string[] | string {
+  const added = new Set([...EXCLUDED, ...(box !== null && SANDBOXES.includes(box) ? sandbox(box).excluded ?? [] : [])].map((path) => `/${path}`));
+  let fd: number;
+  try { fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | (constants.O_NONBLOCK ?? 0)); } catch { return pathState(file); }
+  try {
+    const st = fstatSync(fd);
+    if (!st.isFile() || st.size > 1 << 20) return pathState(file);
+    return readFileSync(fd, 'utf8').split(/\r?\n/).filter((line) => line !== '' && !added.has(line));
+  } finally { closeSync(fd); }
 }
 
 // What differs between two snapshots, each item a line.

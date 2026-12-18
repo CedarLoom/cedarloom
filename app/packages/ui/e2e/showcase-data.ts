@@ -605,6 +605,10 @@ const flow = {
   ownerTouchesPerMerge: 1.3,
   fixedAfterRate: 0.08,
   heldByReason: { blocked: 4, 'worker cap': 9, usage: 2 },
+  bots: [
+    { bot: 'review-bot[bot]', threads: 18, rate: 0.67 },
+    { bot: 'lint-bot[bot]', threads: 7, rate: 0.43 },
+  ],
   days: DAYS.map((day) => ({
     day,
     opened: tasks.filter((task) => onDay(day, task.phases.push?.start)).length,

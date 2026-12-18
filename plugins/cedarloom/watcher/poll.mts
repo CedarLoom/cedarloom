@@ -25,7 +25,7 @@ import { claimRun, gateDecision, ownerGate, takeMoved, unsandboxed } from './run
 import { holdLine, mergeHolds, MERGE_HELD, verifiedTree, type Hold } from './merge-before.mts';
 import { onOf } from './metrics.mts';
 import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from './grade.mts';
-import { closing, FIX_DAYS, fixesAfter, fold, read as readTasks, REVERT_DAYS, reverts, type Event } from './tasks.mts';
+import { botThreads, closing, FIX_DAYS, fixesAfter, fold, read as readTasks, REVERT_DAYS, reverts, type BotThread, type Event } from './tasks.mts';
 import { acceptedPlans, acceptPlan } from './plan.mts';
 import { brief, isOwnAuthor, movedReviews, reviewAfterOf, reviewBrief, reviewLine, riskClass, sensitiveFiles, BYPASS, conflictedFiles, mergeConflicts, generatedOnly, moreOf, namedHead, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, PAUSED, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, sessionEnd, skipReason, staleSession, startedLine, WORKTREE_MINUTES, wantsReview, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun } from './watch.mts';
 import { ALERTS, branchKey, noTried, noTriesOf, restarted, restartsOf, type Build, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, key, labelsOf, live, log, message, namesOf, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, syncCancelled, task, TASKS, trackerOf, VERSION, writeJobs, writeJson } from './common.mts';
@@ -1178,6 +1178,8 @@ function pollAfterMerge(repo: string, clone: () => string, base: string) {
     log(`${repo}#${e.pr}: changed again within ${FIX_DAYS} days of its merge by ${e.commit.slice(0, 7)}`);
   }
 }
+// The most files GitHub lists for a comparison; a list that long may be cut.
+const COMPARE_CAP = 300;
 // The closed event of pull request n of repo (tasks.mts closing): its times, the Actions runs of its commits on its branch, its texts and
 // its label events.
 function closeTask(repo: string, n: number, issue: number | null): Event {
@@ -1190,7 +1192,23 @@ function closeTask(repo: string, n: number, issue: number | null): Event {
       log(`${repo}#${n}: runs not read, its task has no CI rounds: ${message(e)}`, 'warn');
     }
   }
-  return closing({ repo, issue, pr: n, state: pr.mergedAt ? 'merged' : 'closed', mergeCommit: pr.mergedAt ? pr.mergeCommit : null, opened: pr.createdAt, at: pr.mergedAt ?? pr.closedAt ?? '', runs, texts: texts(repo, n), labels: labelEvents(repo, n), needsHuman: labelsOf(repo).needsHuman });
+  // A merged one's review bot threads, each commit compared once: only one head grew from, since a rebase leaves the comparison running
+  // from the fork point, with the base's line numbers. A comparison of COMPARE_CAP files or more may lack the thread's file: unread too.
+  // Unread (logged), the event has none.
+  let bots: BotThread[] | undefined;
+  if (pr.mergedAt) {
+    try {
+      const compared = new Map<string, ComparedFile[] | null>();
+      const compare = (commit: string) => {
+        if (repositoryOf(repo).compareStatus(repo, commit, pr.headRefOid, true) !== 'ahead') return null;
+        const files = repositoryOf(repo).comparedFiles(repo, commit, pr.headRefOid);
+        return files && files.length < COMPARE_CAP ? files : null;
+      };
+      const files = (commit: string) => (compared.has(commit) ? compared.get(commit)! : compared.set(commit, compare(commit)).get(commit)!);
+      bots = botThreads(repositoryOf(repo).reviewComments(repo, n, true), pr.headRefOid, files);
+    } catch (e) { log(`${repo}#${n}: review bot threads not read: ${message(e)}`, 'warn'); }
+  }
+  return closing({ repo, issue, pr: n, state: pr.mergedAt ? 'merged' : 'closed', mergeCommit: pr.mergedAt ? pr.mergeCommit : null, opened: pr.createdAt, at: pr.mergedAt ?? pr.closedAt ?? '', runs, texts: texts(repo, n), labels: labelEvents(repo, n), needsHuman: labelsOf(repo).needsHuman, ...(bots ? { bots } : {}) });
 }
 // Merged or closed: each job of a pull request of repo that prs (its open ones) no longer lists is stopped if it runs or waits and
 // goes through the provider's cleanup (worktree, job folder, containers), and its review request is forgotten. A build worker and a

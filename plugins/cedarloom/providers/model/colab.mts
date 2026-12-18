@@ -112,7 +112,7 @@ export async function down(env: NodeJS.ProcessEnv = process.env): Promise<{ stop
 }
 
 type Options = { gpus?: string[]; context?: number; signal?: AbortSignal };
-// up.json names this process while it starts, so a down from elsewhere can end it (down).
+// up.json names this process while it starts, so a down from elsewhere can end it (down); the watcher writes it first, as it spawns up.
 export async function up(model: string = DEFAULT_MODEL, env: NodeJS.ProcessEnv = process.env, options: Options = {}) {
   const p = paths(env), started = startTime(process.pid);
   mkdirSync(p.dir, { recursive: true, mode: 0o700 });
@@ -189,7 +189,9 @@ async function start(model: string, env: NodeJS.ProcessEnv, { gpus = GPUS, conte
     server.tunnel = live;
     writeServer(env, server);
     for (const end = Date.now() + READY_MS; ;) {
-      if ((await served(key))?.includes(model)) break;
+      const ready = (await served(key))?.includes(model);
+      await checkpoint();
+      if (ready) break;
       if (!running(live)) throw new Error(`colab: the tunnel ended; ${p.tunnelLog} says why`);
       if (Date.now() > end) throw new Error(`colab: vLLM did not answer within ${READY_MS / MINUTE} minutes (${t.colabCall(['exec', '-s', SESSION], MINUTE, `print(open('${VM_LOG}').read()[-300:])`).trim().replace(/\s+/g, ' ')})`);
       await sleep(10_000, undefined, { signal });

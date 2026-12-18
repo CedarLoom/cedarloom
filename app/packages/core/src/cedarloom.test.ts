@@ -45,6 +45,7 @@ const measures = {
   ownerTouchesPerMerge: 1.25,
   reverts: 1,
   fixedAfterRate: 0.5,
+  addressedRate: {},
   runs: { withOwner: 2 },
   window: { since: '2026-11-26T12:00:00.000Z', until: '2026-12-03T12:00:00.000Z' },
 };

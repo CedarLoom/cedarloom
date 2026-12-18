@@ -123,6 +123,12 @@ function measures(tasks: Task[], log: Held, points: PointRun[], from: string, un
     for (const t of reverted) counts[key(t)] = (counts[key(t)] ?? 0) + 1;
     return Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)));
   };
+  // Per review bot login, its threads on the merged changes and the share a later commit of the pull request addressed (tasks.mts botThreads).
+  const byBot = Map.groupBy(merged.flatMap((t) => t.bots), (b) => b.bot);
+  const addressedRate = Object.fromEntries([...byBot].sort(([a], [b]) => a.localeCompare(b)).map(([bot, threads]) => {
+    const addressed = threads.filter((b) => b.addressed).length;
+    return [bot, { threads: threads.length, addressed, rate: round(addressed / threads.length, 3) }];
+  }));
   return {
     tokensPerMerge: perMerge(spent),
     tokensPerMergeByAgent: Object.fromEntries(Object.entries(byAgent).sort(([a], [b]) => a.localeCompare(b)).map(([h, n]) => [h, perMerge(n)])),
@@ -146,6 +152,7 @@ function measures(tasks: Task[], log: Held, points: PointRun[], from: string, un
     fixedAfterRate: merged.length ? round(merged.filter((t) => t.fixedAfter !== null).length / merged.length, 3) : 0,
     revertsByAgent: tally((t) => builder(t)?.agent ?? 'unknown'),
     revertsByModel: tally((t) => builder(t)?.model ?? 'unknown'),
+    addressedRate,
     runs: { tasks: ended.length, jobs: jobs.length, tokensUnread: jobs.filter((j) => !j.tokens).length, withOwner: owned.length },
     flowPoints: flowPoints(points, from, until),
     window: { since: from, until },
