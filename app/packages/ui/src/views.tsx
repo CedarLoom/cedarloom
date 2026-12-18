@@ -1,5 +1,6 @@
 import './views.css';
 import { Burger, Drawer, Text, Title } from '@mantine/core';
+import { standalone } from '@cedarloom/core';
 import {
   createLazyRoute,
   createRootRouteWithContext,
@@ -183,7 +184,7 @@ const Nav = ({
   );
 };
 
-// The views of the approved extensions that name no built-in page slot. A list that fails, as with a CLI without `ext`, shows no group: the app reads
+// The views of the approved extensions outside the slots the app's pages mount. A list that fails, as with a CLI without `ext`, shows no group: the app reads
 // CLIs without extensions too, and an extension's view by its address shows the refusal.
 const useExtensionLinks = (client: Api | null): ExtensionLink[] => {
   const listed = dataOf(
@@ -191,7 +192,7 @@ const useExtensionLinks = (client: Api | null): ExtensionLink[] => {
   );
   return (listed ?? [])
     .filter(({ approved }) => approved)
-    .flatMap(({ id, views }) => views.filter(({ slot }) => slot === undefined).map(({ name }) => ({ id, view: name })));
+    .flatMap(({ id, views }) => views.filter(standalone).map(({ name }) => ({ id, view: name })));
 };
 
 // A phone's width, where the navigation and the filter move into a drawer.

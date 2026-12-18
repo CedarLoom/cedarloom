@@ -332,7 +332,7 @@ export const TaskDetail = ({
       <ExtensionSlotSection
         client={client}
         slot="task.detail"
-        contexts={[{ repo: task.repo, status: statusOf(task) }]}
+        contexts={[{ repo: task.repo, status: statusOf(task).replaceAll(' ', '-') }]}
       />
     </Stack>
   );

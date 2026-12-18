@@ -192,6 +192,7 @@ export const MESSAGE_IDS = [
   'ui.extension.run',
   'ui.extension.saved',
   'ui.extension.settings',
+  'ui.extension.stat-failed',
   'ui.extension.toolbar',
   'ui.extension.unapproved',
   'ui.extension.yes-no',
@@ -736,6 +737,7 @@ export interface MessagePlaceholders {
   'ui.extension.run': never;
   'ui.extension.saved': 'setting';
   'ui.extension.settings': never;
+  'ui.extension.stat-failed': 'view';
   'ui.extension.toolbar': never;
   'ui.extension.unapproved': never;
   'ui.extension.yes-no': 'value';

@@ -308,6 +308,10 @@ main {
 .page-toolbar {
   min-width: 0;
   overflow-x: auto;
+  scrollbar-width: thin;
+  /* Room for the focus rings the scrolling box would clip. */
+  padding-block: 4px;
+  margin-block: -4px;
 }
 
 .page-header {

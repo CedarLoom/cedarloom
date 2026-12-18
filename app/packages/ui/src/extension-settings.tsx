@@ -1,4 +1,4 @@
-import type { JsonValue, SettingField } from '@cedarloom/core';
+import { type JsonValue, type SettingField, standalone } from '@cedarloom/core';
 import { Button, Code, Group, Paper, Stack, Text, Title } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
@@ -23,7 +23,7 @@ type SettingProps = { client: Api; id: string; field: SettingField };
  * A setting's typed control from its schema, and Save once the value changed; the extensions it answers replace the list,
  * in the order the saves ran.
  */
-export const ExtensionSetting = ({ client, id, field }: SettingProps): ReactNode => {
+const ExtensionSetting = ({ client, id, field }: SettingProps): ReactNode => {
   const [draft, setDraft] = useState<FieldDraft>(() => initialDraft(field));
   const [step, setStep] = useState<Step>('idle');
   const queries = useQueryClient();
@@ -69,10 +69,35 @@ export const ExtensionSetting = ({ client, id, field }: SettingProps): ReactNode
   );
 };
 
-// An extension's settings that name no slot under its id, version and approval.
+/** A setting as the extension list gives it, as its typed control. */
+export const ListedSetting = ({
+  client,
+  id,
+  setting,
+}: {
+  client: Api;
+  id: string;
+  setting: Extension['settings'][number];
+}): ReactNode => (
+  <ExtensionSetting
+    client={client}
+    id={id}
+    field={extensionField({
+      name: setting.name,
+      description: setting.description,
+      schema: setting['schema'],
+      value: setting['value'],
+    })}
+  />
+);
+
+// The settings an extension shows here: all of an unapproved one, whose slots mount nothing, else those of no mounted slot.
+const shownHere = ({ approved, settings }: Extension) => (approved ? settings.filter(standalone) : settings);
+
+// An extension's settings shown here under its id, version and approval.
 const ExtensionSection = ({ client, extension }: { client: Api; extension: Extension }): ReactNode => {
   const { id, version, approved } = extension;
-  const settings = extension.settings.filter(({ slot }) => slot === undefined);
+  const settings = shownHere(extension);
   return (
     <Paper withBorder radius="md" p="md" role="group" aria-labelledby={`extension-${id}`}>
       <Stack gap="md">
@@ -90,17 +115,7 @@ const ExtensionSection = ({ client, extension }: { client: Api; extension: Exten
           )}
         </Group>
         {settings.map((setting) => (
-          <ExtensionSetting
-            key={setting.name}
-            client={client}
-            id={id}
-            field={extensionField({
-              name: setting.name,
-              description: setting.description,
-              schema: setting['schema'],
-              value: setting['value'],
-            })}
-          />
+          <ListedSetting key={setting.name} client={client} id={id} setting={setting} />
         ))}
       </Stack>
     </Paper>
@@ -108,14 +123,14 @@ const ExtensionSection = ({ client, extension }: { client: Api; extension: Exten
 };
 
 /**
- * The Extensions tab of Settings: each installed extension's settings that name no built-in page slot as a form from the
- * JSON Schema its manifest gives them, saved through `cedarloom ext set`, which checks the value against that schema. No
+ * The Extensions tab of Settings: each installed extension's settings outside the slots the app's pages mount as a form
+ * from the JSON Schema its manifest gives them, saved through `cedarloom ext set`, which checks the value against that schema. No
  * extension code runs.
  */
 export const ExtensionSettings = ({ client }: { client: Api }): ReactNode => (
   <Load queryKey={['extensions']} request={() => listed(client)}>
     {(extensions) => {
-      const withSettings = extensions.filter(({ settings }) => settings.some(({ slot }) => slot === undefined));
+      const withSettings = extensions.filter((extension) => shownHere(extension).length > 0);
       return withSettings.length === 0 ? (
         <Empty>{text('ui.extension.no-settings')}</Empty>
       ) : (

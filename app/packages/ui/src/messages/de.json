@@ -833,6 +833,7 @@
     "ui.extension.settings": [
       "Die Einstellungen jeder installierten Erweiterung, geprüft gegen das Schema, das die Erweiterung angibt, und gespeichert mit cedarloom ext set. Speichern führt keinen Code der Erweiterung aus."
     ],
+    "ui.extension.stat-failed": [["view"], " nicht gelesen"],
     "ui.extension.toolbar": ["Erweiterungen"],
     "ui.extension.unapproved": ["Nicht freigegeben"],
     "ui.extension.yes-no": [["value", "select", { "true": ["Ja"], "other": ["Nein"] }]],

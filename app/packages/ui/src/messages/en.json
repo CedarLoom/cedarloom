@@ -810,6 +810,7 @@
     "ui.extension.settings": [
       "Each installed extension's settings, checked against the schema the extension declares and saved with cedarloom ext set. Saving runs no extension code."
     ],
+    "ui.extension.stat-failed": [["view"], " not read"],
     "ui.extension.toolbar": ["Extension controls"],
     "ui.extension.unapproved": ["Not approved"],
     "ui.extension.yes-no": [["value", "select", { "true": ["Yes"], "other": ["No"] }]],

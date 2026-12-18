@@ -26,7 +26,7 @@ const ExtensionGitUrl = z.string().max(2048).regex(EXTENSION_GIT_URL);
 const ExtensionCatalogStatus = z.enum(['match', 'different-commit', 'unlisted']);
 
 /** The built-in page slots an extension's views, actions and settings mount into instead of its own tab. */
-export const EXTENSION_SLOTS = [
+const EXTENSION_SLOTS = [
   'accounts.header',
   'accounts.section',
   'accounts.row',
@@ -37,6 +37,18 @@ export const EXTENSION_SLOTS = [
 ] as const;
 const ExtensionSlot = z.enum(EXTENSION_SLOTS);
 export type ExtensionSlot = z.infer<typeof ExtensionSlot>;
+
+// The slots the app's pages mount; a part for another one stays on its extension's own tab or Settings' Extensions tab.
+const MOUNTED: ReadonlySet<ExtensionSlot> = new Set([
+  'home.widgets',
+  'board.toolbar',
+  'task.detail',
+  'settings.section',
+]);
+
+/** Whether a view, action or setting shows on its extension's own place: it names no slot the app's pages mount. */
+export const standalone = ({ slot }: { slot?: ExtensionSlot | undefined }): boolean =>
+  slot === undefined || !MOUNTED.has(slot);
 
 /** When a slot action shows: each key's value, or one of its values, must equal the page's or row's field of that key. */
 const ExtensionWhen = z.record(z.string(), z.union([z.string(), z.array(z.string())]));
@@ -106,10 +118,7 @@ export type SlotContext = Partial<Record<'provider' | 'agent' | 'vendor' | 'repo
  * Whether `when` matches `context`: each key's value, or one of its values, equals the context's field, `repo` ignoring
  * case; a field the context lacks matches nothing.
  */
-export const whenMatches = (
-  when: Readonly<Record<string, string | readonly string[]>>,
-  context: SlotContext,
-): boolean =>
+const whenMatches = (when: Readonly<Record<string, string | readonly string[]>>, context: SlotContext): boolean =>
   Object.entries(when).every(([key, value]) => {
     const field = (context as Record<string, string | undefined>)[key];
     if (field === undefined) return false;

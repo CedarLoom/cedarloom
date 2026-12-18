@@ -245,6 +245,7 @@ const DialogBody = ({ client, id, refresh, action, close }: Omit<ActionProps, 'r
   const answered = sent !== null && sent !== 'sending' && 'shown' in sent;
   return (
     <Stack gap="md">
+      <Text size="sm">{action.description}</Text>
       {!answered && (
         <ActionAsk
           action={action}

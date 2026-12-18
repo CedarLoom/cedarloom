@@ -708,6 +708,10 @@ msgid "ui.extension.close"
 msgstr "Close"
 
 #. js-lingui-explicit-id
+msgid "ui.extension.stat-failed"
+msgstr "{view} not read"
+
+#. js-lingui-explicit-id
 msgid "ui.extension.toolbar"
 msgstr "Extension controls"
 
