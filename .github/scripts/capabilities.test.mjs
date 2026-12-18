@@ -3,9 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 const root = new URL('../../', import.meta.url);
-const file = JSON.parse(readFileSync(new URL('brand/capabilities.json', root), 'utf8'));
+const file = JSON.parse(readFileSync(new URL('cli/capabilities.json', root), 'utf8'));
 
-test('brand/capabilities.json: version, then capabilities of id, one sentence and owner', () => {
+test('cli/capabilities.json: version, then capabilities of id, one sentence and owner', () => {
   assert.deepEqual(Object.keys(file), ['version', 'capabilities']);
   assert.ok(Number.isInteger(file.version) && file.version >= 1);
   assert.ok(Array.isArray(file.capabilities) && file.capabilities.length > 0);

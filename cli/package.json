@@ -8,6 +8,7 @@
     "cedarloom": "dist/cedarloom.mjs"
   },
   "files": [
+    "capabilities.json",
     "contract",
     "dist"
   ],
