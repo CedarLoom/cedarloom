@@ -2809,6 +2809,7 @@ const flowDay = (day: string, open = 0, merged = 0, jobs = {}) => ({
 const flow = {
   medianHours: { claimToPr: 1.47, prToOwner: 23.53, ownerToMerge: 6, claimToMerge: 31 },
   ownerTouchesPerMerge: 2,
+  fixedAfterRate: 0.25,
   heldByReason: { blocked: 1, 'worker cap': 3 },
   days: [
     flowDay('2026-11-26'),
@@ -2843,6 +2844,7 @@ test('the Metrics view shows the flow tiles and charts of a window, and the refu
     'Median claim to merge31 h',
     'Owner touches2',
     'Reverted0%',
+    'Fixed after merge25%',
   ];
   await Promise.all(tiles.map((tile) => expect(panel).toContainText(tile)));
   // The charts start at the window's first day with activity.

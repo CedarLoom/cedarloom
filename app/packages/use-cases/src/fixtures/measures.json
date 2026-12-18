@@ -18,6 +18,7 @@
   "ownerTouchesPerMerge": 2,
   "reverts": 0,
   "revertRate": 0,
+  "fixedAfterRate": 0.5,
   "runs": {
     "tasks": 2,
     "jobs": 3,

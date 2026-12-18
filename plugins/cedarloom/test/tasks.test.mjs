@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { reasonOf } from '../watcher/starts.mts';
-import { closing, fold, medians, modelMismatch, reverts, score, scoreParts, tokenParts, tokensOf, waits } from '../watcher/tasks.mts';
+import { closing, fixesAfter, fold, medians, modelMismatch, reverts, score, scoreParts, tokenParts, tokensOf, waits } from '../watcher/tasks.mts';
 
 const SCRIPT = fileURLToPath(new URL('../watcher/tasks.mts', import.meta.url));
 const SCAN = fileURLToPath(new URL('../monitor/scan.mts', import.meta.url));
@@ -57,7 +57,7 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
   assert.deepEqual([seven.issue, seven.outcome, seven.end, seven.score], [7, null, null, null]);
   assert.deepEqual(rest, []);
   assert.deepEqual(five, {
-    repo: 'o/r', issue: 5, pr: 9, outcome: 'merged', start: t('09:00'), end: t('14:00'), reverted: null,
+    repo: 'o/r', issue: 5, pr: 9, outcome: 'merged', start: t('09:00'), end: t('14:00'), reverted: null, fixedAfter: null,
     phases: {
       queued: { start: t('09:00'), end: t('10:00') },
       claimed: { start: t('10:00'), end: t('10:45') },
@@ -329,6 +329,31 @@ test('tasks: a revert is a commit after the merge that names the merge commit, o
     commit('z', '2026-10-30T00:00:00Z', 'Revert "chore: bump deps"'),
   ]);
   assert.deepEqual(found.map((e) => [e.pr, e.merge, e.commit, e.at]), [[11, 'aaa', 'r1a', '2026-11-02T00:00:00.000Z'], [12, 'bbb', 'r2', '2026-11-03T00:00:00.000Z'], [15, 'eee', 'r5', '2026-11-05T00:00:00.000Z']]);
+});
+
+test('tasks: fixed after merge: the first commit the log lists after the merge within 14 days that changes a file of the merge, a lockfile aside, fixes it; the fold reads it', () => {
+  const closed = (pr, mergeCommit) => ({ event: 'closed', at: '2026-11-01T12:00:00.000Z', repo: 'acme/widget', issue: pr - 10, pr, state: 'merged', mergeCommit });
+  const commit = (oid, at, files) => ({ oid, at, files });
+  // The log, newest first.
+  const found = fixesAfter([closed(11, 'aaa'), closed(12, 'bbb'), closed(13, 'ccc'), closed(14, 'ddd')], [
+    // Day 15 after its merge: none.
+    commit('late', '2026-11-16T12:00:01Z', ['src/b.ts']),
+    commit('f2', '2026-11-08T00:00:00Z', ['src/a.ts']),
+    // Listed after the merge, though its committer clock puts it before it (a merge queue): it counts.
+    commit('f1', '2026-11-01T11:30:00Z', ['docs/x.md', 'src/a.ts']),
+    // A lockfile alone: none.
+    commit('lock', '2026-11-02T00:00:00Z', ['web/package-lock.json', 'pnpm-lock.yaml']),
+    commit('ccc', '2026-11-01T12:00:00Z', ['src/c.ts', 'web/package-lock.json']),
+    commit('bbb', '2026-11-01T12:00:00Z', ['src/b.ts']),
+    commit('aaa', '2026-11-01T12:00:00Z', ['src/a.ts', 'pnpm-lock.yaml']),
+    // Listed before the merge, though its clock is later: none.
+    commit('early', '2026-11-03T00:00:00Z', ['src/c.ts']),
+  ]);
+  // ddd's merge commit is not among the commits, so it has no files to match.
+  assert.deepEqual(found.map((e) => [e.event, e.pr, e.merge, e.commit, e.at]), [['fixed-after', 11, 'aaa', 'f1', '2026-11-01T11:30:00.000Z']]);
+  const merged = { ...closed(11, 'aaa'), pushed: '2026-11-01T10:00:00.000Z', opened: '2026-11-01T10:00:00.000Z', ci: [], reviews: [], questions: 0, owner: [] };
+  const tasks = fold([{ event: 'claimed', at: '2026-11-01T09:00:00.000Z', repo: 'acme/widget', issue: 1, pr: null }, merged, ...found]);
+  assert.deepEqual(tasks.map((k) => k.fixedAfter), ['2026-11-01T11:30:00.000Z']);
 });
 
 test('tasks: task score parts: tasks --json includes each score component with points summing to score and reasons for deductions', () => {

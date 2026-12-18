@@ -759,7 +759,7 @@ export const flow = async (exec: Exec, window: MeasureWindow, scope: RepoScope):
   const scoped = tasks.value.filter(({ repo }) => counts(scope, repo));
   const days = flowDays(byDay.value, jobs, scoped);
   // cedarloom prints 0 for a measure without a change it rests on; the view shows none there.
-  const { merges, medianHours: hours, ownerTouchesPerMerge, runs, heldByReason } = total.value;
+  const { merges, medianHours: hours, ownerTouchesPerMerge, fixedAfterRate, runs, heldByReason } = total.value;
   const merged = (value: number): number | null => (merges === 0 ? null : value);
   const owned = (value: number): number | null => (runs.withOwner === 0 ? null : value);
   const medianHours = {
@@ -778,6 +778,7 @@ export const flow = async (exec: Exec, window: MeasureWindow, scope: RepoScope):
     value: {
       medianHours,
       ownerTouchesPerMerge: merged(ownerTouchesPerMerge),
+      fixedAfterRate: merged(fixedAfterRate),
       heldByReason,
       days,
       ...(waits === undefined ? {} : { waits }),
