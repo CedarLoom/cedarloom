@@ -55,7 +55,7 @@ savePrefix: ""
 # Dependency cooldown of 3 days: pnpm resolves no version younger than this, transitive ones included.
 minimumReleaseAge: 4320
 minimumReleaseAgeExclude:
-  - '@cedarloom/skills@0.5.0'
+  - '@cedarloom/skills@0.6.1'
 # One YAML document in pnpm-lock.yaml: with the packageManager pin enforced, pnpm writes a second one first, and GitHub's
 # dependency graph then finds no dependency in the file (no Dependabot alerts). CI installs the pinned version itself.
 pmOnFail: ignore
