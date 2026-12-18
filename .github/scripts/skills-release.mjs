@@ -35,12 +35,17 @@ export function latestRelease(lsRemote) {
 
 if (isMain(import.meta.url)) {
   const pin = JSON.parse(readFileSync(join(root, 'plugins/cedarloom/core/skills-version.json'), 'utf8'));
-  const listed = spawnSync('/usr/bin/git', ['ls-remote', '--tags', '--refs', `https://github.com/${pin.repo}.git`], { encoding: 'utf8', timeout: 60_000 });
+  const listed = spawnSync('/usr/bin/git', ['ls-remote', '--tags', '--refs', `https://github.com/${pin.repo}.git`], {
+    encoding: 'utf8',
+    timeout: 60_000,
+    killSignal: 'SIGKILL',
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: 'ssh -o BatchMode=yes' },
+  });
   if (listed.status !== 0) throw new Error(`git ls-remote ${pin.repo} failed: ${listed.error?.message ?? listed.stderr.trim()}`);
   const latest = latestRelease(listed.stdout);
   if (latest === null) throw new Error(`${pin.repo} has no vX.Y.Z release tag`);
   if (!takes(pin.constraint, latest)) {
-    console.error(`::error::${pin.repo} released ${latest}, outside the skills range ${pin.constraint} of plugins/cedarloom/core/skills-version.json: a skills marketplace at that release refuses to load the plugin. Move the pin to ${latest} (skills-version.json, then node .github/scripts/agent-files.mjs).`);
+    console.error(`::error::${pin.repo} released ${latest}, outside the skills range ${pin.constraint} of plugins/cedarloom/core/skills-version.json: a skills marketplace at that release refuses to load the plugin. Move the pin to ${latest} by the steps of docs/development.md#checks.`);
     process.exit(1);
   }
   console.log(`${pin.repo} ${latest} is inside the skills range ${pin.constraint}`);

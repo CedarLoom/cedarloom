@@ -66,7 +66,7 @@ const SKILLS_SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const SKILLS_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 // Reads and validates core/skills-version.json from an installed plugin folder, falling back to the built-in pin only when absent.
 export function readSkillsPin(folder?: string): SkillsPin {
-  const fallback: SkillsPin = { package: '@cedarloom/skills', version: SKILLS_VERSION_DEFAULT, constraint: `~${SKILLS_VERSION_DEFAULT}`, repo: SKILLS_REPO, marketplace: SKILLS_MARKETPLACE, bundle: SKILLS_BUNDLE, skills: [...SKILLS_NAMES] };
+  const fallback: SkillsPin = { package: '@cedarloom/skills', version: SKILLS_VERSION_DEFAULT, constraint: `~${SKILLS_VERSION_DEFAULT.replace(/\d+$/, '0')}`, repo: SKILLS_REPO, marketplace: SKILLS_MARKETPLACE, bundle: SKILLS_BUNDLE, skills: [...SKILLS_NAMES] };
   if (!folder) return fallback;
   const file = join(folder, 'core', 'skills-version.json');
   let raw: Partial<SkillsPin>;
