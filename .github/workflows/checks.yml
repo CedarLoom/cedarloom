@@ -24,7 +24,7 @@ jobs:
   # other pull request and event, which run everything.
   release-pr:
     permissions: { contents: read }
-    uses: LandinHaus/workflows/.github/workflows/release-pr.yml@bc1b8fa7cb02006ee6b4eafde763e1d8b402ff38 # v0.13.0
+    uses: LandinHaus/workflows/.github/workflows/release-pr.yml@6e321159371bfeddf2718ba899ec216db65cdb5d # v0.13.2
 
   checks-core:
     if: github.repository == 'CedarLoom/cedarloom'
