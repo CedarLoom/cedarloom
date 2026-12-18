@@ -686,6 +686,7 @@ function validateTaskIndexEvent(v: unknown): TaskIndexEvent {
             typeof t['model'] === 'string' &&
             (t['account'] === null || typeof t['account'] === 'string') &&
             typeof t['subagent'] === 'boolean' &&
+            (t['subagent_type'] === undefined || typeof t['subagent_type'] === 'string') &&
             typeof t['reviewer'] === 'boolean' &&
             isNonNegInt(t['input_tokens']) &&
             isNonNegInt(t['output_tokens']) &&
@@ -708,6 +709,7 @@ function validateTaskIndexEvent(v: unknown): TaskIndexEvent {
     if (v['first'] !== undefined && !isNonEmptyString(v['first'])) throw new Error('taskEvent.first must be a non-empty string');
     if (v['overridden'] !== undefined && v['overridden'] !== true) throw new Error('taskEvent.overridden must be true');
     if (v['waitedOut'] !== undefined && v['waitedOut'] !== true) throw new Error('taskEvent.waitedOut must be true');
+    if (v['modelMismatch'] !== undefined && v['modelMismatch'] !== true) throw new Error('taskEvent.modelMismatch must be true');
     if (v['maxGap'] !== undefined && (typeof v['maxGap'] !== 'number' || !Number.isFinite(v['maxGap']) || v['maxGap'] < 0)) {
       throw new Error('taskEvent.maxGap must be a non-negative number');
     }
