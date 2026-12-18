@@ -3299,7 +3299,7 @@ test('an Owner step with an open question posts the pressed option as the answer
   const asked = {
     kind: 'owner-issue',
     target: 'acme/docs#9',
-    reason: 'labelled cl:needs-decision: week start',
+    reason: 'labeled cl:needs-decision: week start',
     page: 'https://github.com/acme/docs/issues/9',
     question: {
       id: 'IC_kwDOA1b2',
