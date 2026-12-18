@@ -16,9 +16,11 @@
   },
   "dependencies": {
     "@cedarloom/core": "workspace:*",
+    "@dagrejs/dagre": "catalog:",
     "@mantine/core": "catalog:",
     "@tanstack/react-query": "catalog:",
     "@tanstack/react-router": "catalog:",
+    "@xyflow/react": "catalog:",
     "lucide-react": "catalog:",
     "openapi-fetch": "catalog:",
     "react": "catalog:",

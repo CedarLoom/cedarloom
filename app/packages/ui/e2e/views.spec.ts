@@ -4965,3 +4965,130 @@ test('palette: lists watched projects in a Projects group and opens a searched p
   await expect(page.getByRole('region', { name: 'acme' }).getByRole('row', { name: /^site/ })).toBeVisible();
   await expect(page.getByRole('region', { name: 'beta' })).toHaveCount(0);
 });
+
+// A flow with side outcomes into terminal steps: a built-in copy, read-only, and a user copy, editable.
+const FLOW_STEPS = [
+  {
+    id: 'ready',
+    kind: 'script',
+    writeAccess: 'read-only',
+    scriptId: 'ready-check',
+    transitions: { ok: 'build', rejected: 'refine', fail: 'failed' },
+  },
+  { id: 'build', kind: 'agent', writeAccess: 'workspace', transitions: { ok: 'gate', fail: 'failed' } },
+  {
+    id: 'gate',
+    kind: 'gate',
+    writeAccess: 'read-only',
+    gateKind: 'owner',
+    transitions: { approved: 'merged', rejected: 'failed' },
+  },
+  { id: 'merged', kind: 'terminal', writeAccess: 'read-only', outcome: 'merged' },
+  { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+  { id: 'refine', kind: 'terminal', writeAccess: 'read-only', outcome: 'refine' },
+];
+const flowShown = (id: string, name: string, layer: 'builtin' | 'user') => ({
+  id,
+  layer,
+  file: `/flows/${name}.flow.json`,
+  planHash: HASH,
+  template: {
+    schemaVersion: 1,
+    id,
+    name,
+    description: 'From a ready issue to a merge.',
+    entry: 'ready',
+    steps: FLOW_STEPS,
+  },
+  extensionChecks: [],
+  resolvedSteps: null,
+  resolveError: null,
+});
+const flowAnswers: Answers = {
+  'GET /api/flows': () => [
+    200,
+    {
+      templates: [
+        { id: 'builtin/deliver', name: 'Deliver', layer: 'builtin', file: '/flows/Deliver.flow.json', planHash: HASH },
+        { id: 'quick', name: 'Quick', layer: 'user', file: '/flows/Quick.flow.json', planHash: HASH },
+      ],
+    },
+  ],
+  'GET /api/flows/show?id=builtin/deliver': () => [200, flowShown('builtin/deliver', 'Deliver', 'builtin')],
+  'GET /api/flows/show?id=quick': () => [200, flowShown('quick', 'Quick', 'user')],
+  'GET /api/flows/catalog': () => [200, { skills: [], scripts: [], modelRoles: [] }],
+  'GET /api/journal': () => [200, { runs: [], findings: [] }],
+};
+
+const flowCard = (page: Page, id: string): Locator => page.locator(`.react-flow__node[data-id="${id}"]`);
+
+test('flows canvas: a built-in flow opens fitted, groups its side outcomes and draws them on hover', async ({
+  page,
+}) => {
+  await changesWith(page, flowAnswers, '/flows?id=builtin/deliver');
+  const canvas = page.getByRole('group', { name: 'Flow diagram for Deliver' });
+  await expect(canvas.getByRole('group', { name: /^Step ready \(script\)/ })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await Promise.all(
+    ['Zoom out', 'Zoom in', 'Fit to view', 'Reset layout'].map((name) =>
+      expect(page.getByRole('button', { name })).toBeVisible(),
+    ),
+  );
+  await expect(page.locator('.react-flow__minimap')).toBeVisible();
+  await expect(flowCard(page, 'ready').locator('.flows-card-outcome')).toHaveText([
+    'ok',
+    'rejected → refine',
+    'fail → failed',
+  ]);
+  await expect(canvas.getByText('+ outcome')).toHaveCount(0);
+  // The entry is selected, so its side edges show; another step's show while it is hovered.
+  await expect(page.locator('.react-flow__edge[data-id="ready:fail:failed"]')).toHaveCount(1);
+  await expect(page.locator('.react-flow__edge[data-id="build:fail:failed"]')).toHaveCount(0);
+  await flowCard(page, 'build').hover();
+  await expect(page.locator('.react-flow__edge[data-id="build:fail:failed"]')).toHaveCount(1);
+  const viewport = page.locator('.react-flow__viewport');
+  const before = await viewport.getAttribute('style');
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(viewport).not.toHaveAttribute('style', before ?? '');
+  await canvas.getByRole('group', { name: /^Step gate/ }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/step=gate/);
+  await accessible(page);
+});
+
+// Drags with the mouse from the center of `from` to the center of `to`, in steps, as React Flow's handlers expect.
+const dragBetween = async (page: Page, from: Locator, to: Locator): Promise<void> => {
+  const a = await from.boundingBox();
+  const b = await to.boundingBox();
+  if (a === null || b === null) throw new Error('a drag end is not visible');
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 });
+  await page.mouse.up();
+};
+
+test('flows canvas: an editable flow connects a new outcome by drag, removes it with Delete and moves steps', async ({
+  page,
+}) => {
+  await changesWith(page, flowAnswers, '/flows?id=quick');
+  const build = flowCard(page, 'build');
+  await dragBetween(
+    page,
+    build.locator('.flows-card-add .react-flow__handle'),
+    flowCard(page, 'refine').locator('.flows-card-in'),
+  );
+  await page.getByRole('menuitem', { name: 'retry' }).click();
+  await expect(build.locator('.flows-card-outcome')).toHaveText(['ok', 'fail → failed', 'retry', '+ outcome']);
+  await expect(page.getByRole('button', { name: 'Preview & save' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Transition retry from build to refine' }).focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Delete');
+  await expect(build.locator('.flows-card-outcome')).toHaveText(['ok', 'fail → failed', '+ outcome']);
+  const gate = flowCard(page, 'gate');
+  const placed = await gate.getAttribute('style');
+  await dragBetween(page, gate.locator('.flows-card-title'), page.getByRole('button', { name: 'Reset layout' }));
+  await expect(gate).not.toHaveAttribute('style', placed ?? '');
+  await page.getByRole('button', { name: 'Reset layout' }).click();
+  await expect(gate).toHaveAttribute('style', placed ?? '');
+  await accessible(page);
+});

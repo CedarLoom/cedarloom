@@ -1,0 +1,137 @@
+import { Handle, type Node, type NodeProps, Position } from '@xyflow/react';
+import type { ReactNode } from 'react';
+import { type OutcomeRow, type PlacedStep, type StepLane, stepField } from './flow-layout.ts';
+import { text } from './message.ts';
+
+/** What a step card shows besides its placed step: live runs, extension checks and whether it may be edited. */
+type StepCardData = {
+  placed: PlacedStep;
+  runCount: number;
+  checks: number;
+  attached: boolean;
+  active: boolean;
+  entry: boolean;
+  editable: boolean;
+  canAdd: boolean;
+};
+
+export type StepCardNode = Node<StepCardData, 'step'>;
+
+/** The handle id a side outcome's edge enters a terminal step by, from above. */
+export const SIDE_HANDLE = 'side';
+
+/** The handle id of a card's new-outcome row; a connection from it asks which outcome to add. */
+export const ADD_HANDLE = '+';
+
+const subtitleOf = (placed: PlacedStep): string => {
+  const { step } = placed;
+  const sub =
+    stepField(step, 'skill') ??
+    stepField(step, 'scriptId') ??
+    stepField(step, 'gateKind') ??
+    stepField(step, 'outcome') ??
+    step.writeAccess;
+  return `${step.kind} · ${sub}`;
+};
+
+const laneText = (lane: StepLane): string =>
+  'steps' in lane ? text('ui.flows.canvas.branch-steps', { count: lane.steps }) : lane.model;
+
+const Badges = ({ data }: { data: StepCardData }): ReactNode => (
+  <span className="flows-card-badges">
+    {data.runCount > 0 && (
+      <span className="flows-card-runs" title={text('ui.flows.active-runs')}>
+        {data.runCount}
+      </span>
+    )}
+    {data.checks > 0 && (
+      <span className="flows-card-checks" data-attached={String(data.attached)}>
+        {text('ui.flows.checks-count', { count: data.checks })}
+      </span>
+    )}
+  </span>
+);
+
+const Outcome = ({ row, editable }: { row: OutcomeRow; editable: boolean }): ReactNode => (
+  <li className="flows-card-outcome" data-side={String(row.side)}>
+    <span>
+      {row.side ? text('ui.flows.canvas.side-outcome', { outcome: row.outcome, target: row.target }) : row.outcome}
+    </span>
+    <Handle
+      type="source"
+      position={Position.Right}
+      id={row.outcome}
+      isConnectable={editable}
+      aria-label={text('ui.flows.canvas.outcome-handle', { outcome: row.outcome })}
+    />
+  </li>
+);
+
+const Lanes = ({ id, lanes }: { id: string; lanes: readonly StepLane[] }): ReactNode =>
+  lanes.length === 0 ? null : (
+    <ul className="flows-card-lanes" aria-label={text('ui.flows.canvas.lane-group', { id })}>
+      {lanes.map((lane, index) => (
+        <li key={`${lane.title}:${String(index)}`}>
+          <span>{lane.title}</span>
+          <span className="flows-card-meta">{laneText(lane)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+
+const Outcomes = ({
+  outcomes,
+  editable,
+  canAdd,
+}: {
+  outcomes: readonly OutcomeRow[];
+  editable: boolean;
+  canAdd: boolean;
+}): ReactNode =>
+  outcomes.length === 0 && !canAdd ? null : (
+    <ul className="flows-card-outcomes">
+      {outcomes.map((row) => (
+        <Outcome key={row.outcome} row={row} editable={editable} />
+      ))}
+      {canAdd && (
+        <li className="flows-card-outcome flows-card-add">
+          <span>{text('ui.flows.canvas.add-outcome')}</span>
+          <Handle
+            type="source"
+            position={Position.Right}
+            id={ADD_HANDLE}
+            aria-label={text('ui.flows.canvas.add-outcome')}
+          />
+        </li>
+      )}
+    </ul>
+  );
+
+/** A step on the flow canvas: its id and kind, its lanes, and one row with a source handle per outcome. */
+export const StepCard = ({ data, selected }: NodeProps<StepCardNode>): ReactNode => {
+  const { placed, editable } = data;
+  const { step, lanes, outcomes } = placed;
+  return (
+    <div
+      className="flows-card"
+      data-kind={step.kind}
+      data-terminal-outcome={stepField(step, 'outcome')}
+      data-active={String(data.active)}
+      data-entry={String(data.entry)}
+      data-selected={String(selected)}
+      style={{ width: placed.width, height: placed.height }}
+    >
+      <Handle type="target" position={Position.Left} id="in" isConnectable={editable} className="flows-card-in" />
+      {step.kind === 'terminal' && (
+        <Handle type="target" position={Position.Top} id={SIDE_HANDLE} isConnectable={false} />
+      )}
+      <div className="flows-card-head">
+        <span className="flows-card-title">{step.id}</span>
+        <Badges data={data} />
+        <span className="flows-card-meta">{subtitleOf(placed)}</span>
+      </div>
+      <Lanes id={step.id} lanes={lanes} />
+      <Outcomes outcomes={outcomes} editable={editable} canAdd={data.canAdd} />
+    </div>
+  );
+};
