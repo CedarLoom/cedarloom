@@ -140,6 +140,7 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
     ['compareStatus', ['o/r', 'a', 'b', true], 'identical'],
     ['treeFiles', ['o/r', 'main'], ['files/whitespace', 'files/link']],
     ['treeLinks', ['o/r', SHA], { truncated: false, links: [['files/link', 'lnk1']] }],
+    ['treeBlobs', ['o/r', SHA, 'Whitespace'], { truncated: false, blobs: [['files/whitespace', '7d70e02340bac451f281cecf0a980907974bd8be']] }],
     ['folderFiles', ['o/r', 'files'], ['whitespace', 'link']],
     ['rawFile', ['o/r', 'a/b.md'], 'text'],
     ['blobText', ['o/r', SHA], '../target'],
