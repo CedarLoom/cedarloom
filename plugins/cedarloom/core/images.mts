@@ -29,7 +29,7 @@ const BLANK = /^[ \t]*$/;
 function blocks(text: string): Piece[] {
   const lines = text.split('\n');
   const indented = lines.findIndex((l) => /^ {1,3}(?:`{3}|~{3})/.test(l));
-  const last = indented < 0 ? lines.length : indented;
+  let last = indented < 0 ? lines.length : indented;
   const out: Piece[] = [];
   const add = (code: boolean, from: number, to: number) => {
     const part = lines.slice(from, to + 1).join('\n') + (to < lines.length - 1 ? '\n' : '');
@@ -43,7 +43,12 @@ function blocks(text: string): Piece[] {
     if (marked || /^ {0,3}</.test(line)) {
       let j = i;
       if (marked) while (j < lines.length - 1 && !marked[1].test(lines[j] ?? '')) j++;
-      else while (j < lines.length - 1 && !BLANK.test(lines[j + 1] ?? '')) j++;
+      else {
+        while (j < lines.length - 1 && !BLANK.test(lines[j + 1] ?? '')) j++;
+        // GitHub may read this line as no HTML block (an open tag cannot interrupt a paragraph) and open a fence below it.
+        const fenced = lines.slice(i + 1, j + 1).findIndex((l) => /^ {0,3}(?:`{3}|~{3})/.test(l));
+        if (fenced >= 0) last = Math.min(last, i + 1 + fenced);
+      }
       add(false, i, j);
       i = j + 1;
       continue;
@@ -77,7 +82,8 @@ function spans(text: string): Piece[] {
     const found: Piece[] = [];
     let unclosed = false;
     for (const line of paragraph.split(/(?<=\n)/)) {
-      if (line.includes('|')) { add(false, line, found); continue; }
+      // A line with `|` may be no table, where a span opened on it runs on.
+      if (line.includes('|')) { if (line.includes('`')) unclosed = true; add(false, line, found); continue; }
       let i = 0;
       let plain = '';
       while (i < line.length) {
