@@ -5210,6 +5210,16 @@ const dragBetween = async (page: Page, from: Locator, to: Locator): Promise<void
   await page.mouse.up();
 };
 
+// Drags step gate away from where the layout placed it; returns that place and how to read the step's place.
+const moveGate = async (page: Page): Promise<{ placeOf: () => Promise<string>; placed: string }> => {
+  const gate = flowCard(page, 'gate');
+  const placeOf = (): Promise<string> => gate.evaluate((node: HTMLElement) => node.style.transform);
+  const placed = await placeOf();
+  await dragBetween(page, gate.locator('.flows-card-title'), page.getByRole('button', { name: 'Reset layout' }));
+  await expect.poll(placeOf).not.toBe(placed);
+  return { placeOf, placed };
+};
+
 test('flows canvas: an editable flow connects a new outcome by drag, removes it with Delete and moves steps', async ({
   page,
 }) => {
@@ -5228,11 +5238,7 @@ test('flows canvas: an editable flow connects a new outcome by drag, removes it 
   await page.keyboard.press('Enter');
   await page.keyboard.press('Delete');
   await expect.poll(() => outcomeHandles(build)).toEqual(['ok', 'fail', '+']);
-  const gate = flowCard(page, 'gate');
-  const placeOf = (): Promise<string> => gate.evaluate((node: HTMLElement) => node.style.transform);
-  const placed = await placeOf();
-  await dragBetween(page, gate.locator('.flows-card-title'), page.getByRole('button', { name: 'Reset layout' }));
-  await expect.poll(placeOf).not.toBe(placed);
+  const { placeOf, placed } = await moveGate(page);
   await page.getByRole('button', { name: 'Reset layout' }).click();
   await expect.poll(placeOf).toBe(placed);
   await accessible(page);
@@ -5247,11 +5253,7 @@ test('flows canvas: each new draft opens at its own layout, whatever was moved i
   await changesWith(page, flowAnswers, '/flows?id=quick');
   const duplicate = page.getByRole('button', { name: 'Duplicate', exact: true });
   await duplicate.click();
-  const gate = flowCard(page, 'gate');
-  const placeOf = (): Promise<string> => gate.evaluate((node: HTMLElement) => node.style.transform);
-  const placed = await placeOf();
-  await dragBetween(page, gate.locator('.flows-card-title'), page.getByRole('button', { name: 'Reset layout' }));
-  await expect.poll(placeOf).not.toBe(placed);
+  const { placeOf, placed } = await moveGate(page);
   await duplicate.click();
   await expect.poll(placeOf).toBe(placed);
 });

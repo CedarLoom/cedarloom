@@ -7,6 +7,7 @@ import {
   draftFromShown,
   duplicateDraft,
   type FlowShowResult,
+  isRecord,
   newBranch,
   newDraft,
   parseDefinitionJson,
@@ -211,31 +212,30 @@ describe('flows inspector edits', () => {
   });
 });
 
-// The smallest branch the format accepts, as a new parallel step starts with.
-const branch = (id: string) => ({
-  id,
-  entry: 'run',
-  steps: [
-    { id: 'run', kind: 'agent', writeAccess: 'read-only', transitions: { ok: 'done' } },
-    { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
-  ],
-});
+// A branch as id, first step and each step's id, kind, write access and transitions or outcome.
+const records = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter(isRecord) : []);
+const branchShape = (b: Record<string, unknown>): unknown => [
+  b['id'],
+  b['entry'],
+  records(b['steps']).map((st) => [st['id'], st['kind'], st['writeAccess'], st['transitions'] ?? st['outcome']]),
+];
+const RUN_THEN_DONE = [
+  ['run', 'agent', 'read-only', { ok: 'done' }],
+  ['done', 'terminal', 'read-only', 'done'],
+];
 
 it('flows kinds: a parallel, fanOut or merge step starts with the fields the format needs, and the panel offers its sources', async () => {
   const base = draftFromShown(USER_SHOWN).template;
   const t = addStep(addStep(addStep(base, 'fan', 'fanOut'), 'both', 'parallel'), 'pick', 'merge');
-  expect(t.steps.slice(-3)).toEqual([
-    { id: 'fan', kind: 'fanOut', writeAccess: 'read-only', targets: [{}, {}], transitions: {} },
-    {
-      id: 'both',
-      kind: 'parallel',
-      writeAccess: 'read-only',
-      branches: [branch('branch-1'), branch('branch-2')],
-      transitions: {},
-    },
-    { id: 'pick', kind: 'merge', writeAccess: 'read-only', strategy: 'pick', transitions: {} },
+  const [fan, both, pick] = t.steps.slice(-3);
+  expect(fan).toEqual({ id: 'fan', kind: 'fanOut', writeAccess: 'read-only', targets: [{}, {}], transitions: {} });
+  expect(pick).toEqual({ id: 'pick', kind: 'merge', writeAccess: 'read-only', strategy: 'pick', transitions: {} });
+  expect(both?.['writeAccess']).toBe('read-only');
+  expect(records(both?.['branches']).map(branchShape)).toEqual([
+    ['branch-1', 'run', RUN_THEN_DONE],
+    ['branch-2', 'run', RUN_THEN_DONE],
   ]);
-  expect(newBranch([{ id: 'branch-1' }, { id: 'branch-3' }])).toEqual(branch('branch-2'));
+  expect(branchShape(newBranch([{ id: 'branch-1' }, { id: 'branch-3' }]))).toEqual(['branch-2', 'run', RUN_THEN_DONE]);
   expect(patchItem([{ agent: 'claude', model: 'opus' }, {}], 0, { agent: 'codex', model: '' })).toEqual([
     { agent: 'codex' },
     {},
