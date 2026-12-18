@@ -1338,6 +1338,59 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/inventory': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Inventory'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/todo': {
     parameters: {
       query?: never;
@@ -5200,6 +5253,22 @@ export interface components {
       failedTaskHours: number;
       usageNearPoints: number;
     };
+    InventoryInput: {
+      skills: string[];
+      hooks: {
+        agent: string;
+        on: boolean;
+        fix: string | null;
+      }[];
+      rules: {
+        name: string;
+        file: string;
+      }[];
+      extensions: {
+        id: string;
+        version: string;
+      }[];
+    };
     OwnerStepsInput: {
       steps: (
         | {
@@ -8730,6 +8799,22 @@ export interface components {
       stalePollMinutes: number;
       failedTaskHours: number;
       usageNearPoints: number;
+    };
+    Inventory: {
+      skills: string[];
+      hooks: {
+        agent: string;
+        on: boolean;
+        fix: string | null;
+      }[];
+      rules: {
+        name: string;
+        file: string;
+      }[];
+      extensions: {
+        id: string;
+        version: string;
+      }[];
     };
     OwnerSteps: {
       steps: (

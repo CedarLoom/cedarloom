@@ -61,6 +61,10 @@ import {
   type ExtensionInstallApproved,
   type ExtensionInstallUrl,
   ExtensionList,
+  ActiveSkills,
+  type Inventory,
+  inventoryOf,
+  RuleLayers,
   type ExtensionPath,
   type ExtensionSettingPath,
   type ExtensionSettingSet,
@@ -1250,6 +1254,24 @@ export const benchCandidate = async (exec: Exec, add: BenchAdd): Promise<Opened<
 /** Each installed extension with its approval and views, from `cedarloom ext list --json`. */
 export const extensionList = (exec: Exec): Promise<Opened<ExtensionList>> =>
   whole(exec, 'cedarloom', ['ext', 'list', '--json'], ExtensionList);
+
+/**
+ * What CedarLoom adds to the agents on this machine, from `cedarloom capabilities --json`, `config compare`, `config show
+ * --json` and `ext list --json`; the first refusal when one of them fails.
+ */
+export const inventory = async (exec: Exec): Promise<Opened<Inventory>> => {
+  const [skills, compare, rules, extensions] = await Promise.all([
+    whole(exec, 'cedarloom', ['capabilities', '--json'], ActiveSkills),
+    configCompare(exec),
+    whole(exec, 'cedarloom', ['config', 'show', '--json'], RuleLayers),
+    extensionList(exec),
+  ]);
+  if (!skills.ok) return skills;
+  if (!compare.ok) return compare;
+  if (!rules.ok) return rules;
+  if (!extensions.ok) return extensions;
+  return { ok: true, value: inventoryOf(skills.value, compare.value, rules.value, extensions.value) };
+};
 
 /** Each extension in the catalog, from `cedarloom ext list --catalog --json`. */
 export const extensionCatalog = (exec: Exec): Promise<Opened<ExtensionCatalog>> =>

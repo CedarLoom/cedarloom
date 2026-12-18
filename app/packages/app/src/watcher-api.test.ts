@@ -766,6 +766,50 @@ describe('the gate route', () => {
   });
 });
 
+describe('the inventory route', () => {
+  const READS = {
+    'cedarloom capabilities --json': JSON.stringify({ version: '0.9.0', skills: ['workflow', 'kaizen'] }),
+    'cedarloom config compare': JSON.stringify({
+      rows: [
+        { agent: 'claude-code', key: 'hooks', suggested: true, actual: true, state: 'match' },
+        { agent: 'codex', key: 'hooks', suggested: true, actual: false, state: 'differs', fix: 'trust hooks in Codex' },
+        { agent: 'codex', key: 'mode', suggested: 'here', actual: 'away', state: 'differs' },
+      ],
+    }),
+    'cedarloom config show --json': JSON.stringify({
+      instructions: [{ name: 'working rules', file: '/plugin/instructions/global.md' }],
+    }),
+    'cedarloom ext list --json': JSON.stringify([
+      { id: 'ponytail', version: '0.2.0', approved: true, views: [], actions: [], settings: [] },
+      { id: 'cswap', version: '0.1.0', approved: false, views: [], actions: [], settings: [] },
+    ]),
+  };
+
+  it('answers the active skills, each agent hooks, the rule layers and the approved extensions', async () => {
+    const { send } = await served(READS);
+    expect(await send('GET', '/api/inventory')).toEqual([
+      200,
+      {
+        skills: ['workflow', 'kaizen'],
+        hooks: [
+          { agent: 'claude-code', on: true, fix: null },
+          { agent: 'codex', on: false, fix: 'trust hooks in Codex' },
+        ],
+        rules: [{ name: 'working rules', file: '/plugin/instructions/global.md' }],
+        extensions: [{ id: 'ponytail', version: '0.2.0' }],
+      },
+    ]);
+  });
+
+  it('answers the refusal of a read that fails', async () => {
+    const { send } = await served({ ...READS, 'cedarloom config compare': '' });
+    expect(await send('GET', '/api/inventory')).toEqual([
+      502,
+      { code: 'command.failed', params: { command: 'cedarloom config compare', exitCode: 1, message: null } },
+    ]);
+  });
+});
+
 describe('the cost route', () => {
   it('reads the cost of the window the query names, and runs nothing for another window', async () => {
     const { send, ran } = await served({

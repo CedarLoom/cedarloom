@@ -1235,6 +1235,36 @@
       ["count", "plural", { "one": ["#", " Vorschlag wartet"], "other": ["#", " Vorschläge warten"] }]
     ],
     "ui.inbox.proposals-failed": ["Vorschläge nicht gelesen"],
+    "ui.inventory.empty": [
+      [
+        "part",
+        "select",
+        {
+          "skills": ["Kein CedarLoom-Skill ist aktiv."],
+          "hooks": ["Kein Agent mit CedarLoom meldet seine Hooks."],
+          "rules": ["Der Regel-Hook fügt keine Regelebene hinzu."],
+          "extensions": ["Keine Erweiterung ist freigegeben."],
+          "other": ["Keine."]
+        }
+      ]
+    ],
+    "ui.inventory.hooks": [["on", "select", { "yes": ["An"], "other": ["Aus"] }]],
+    "ui.inventory.lead": [
+      "Was CedarLoom den Agenten auf diesem Rechner hinzufügt, aus cedarloom capabilities --json, config compare, config show --json und ext list --json."
+    ],
+    "ui.inventory.part": [
+      [
+        "part",
+        "select",
+        {
+          "skills": ["Skills"],
+          "hooks": ["Hooks"],
+          "rules": ["Regeln"],
+          "extensions": ["Erweiterungen"],
+          "other": [["part"]]
+        }
+      ]
+    ],
     "ui.job.status": [
       [
         "key",
@@ -1674,6 +1704,7 @@
         {
           "installed": ["Installiert"],
           "approved": ["Freigegeben"],
+          "inventory": ["Inventar"],
           "url": ["Über URL hinzufügen"],
           "other": [["tab"]]
         }

@@ -58,6 +58,7 @@ export {
   isExtensionGitUrl,
   VIEW_DATA,
 } from './extensions.ts';
+export { ActiveSkills, Inventory, inventoryOf, RuleLayers } from './inventory.ts';
 export {
   ArtifactQuery,
   AttentionThresholds,

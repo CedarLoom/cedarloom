@@ -745,7 +745,23 @@ msgstr "Nicht freigegeben"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.tab"
-msgstr "{tab, select, installed {Installiert} approved {Freigegeben} url {Über URL hinzufügen} other {{tab}}}"
+msgstr "{tab, select, installed {Installiert} approved {Freigegeben} inventory {Inventar} url {Über URL hinzufügen} other {{tab}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inventory.lead"
+msgstr "Was CedarLoom den Agenten auf diesem Rechner hinzufügt, aus cedarloom capabilities --json, config compare, config show --json und ext list --json."
+
+#. js-lingui-explicit-id
+msgid "ui.inventory.part"
+msgstr "{part, select, skills {Skills} hooks {Hooks} rules {Regeln} extensions {Erweiterungen} other {{part}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inventory.empty"
+msgstr "{part, select, skills {Kein CedarLoom-Skill ist aktiv.} hooks {Kein Agent mit CedarLoom meldet seine Hooks.} rules {Der Regel-Hook fügt keine Regelebene hinzu.} extensions {Keine Erweiterung ist freigegeben.} other {Keine.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inventory.hooks"
+msgstr "{on, select, yes {An} other {Aus}}"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.installed.lead"
