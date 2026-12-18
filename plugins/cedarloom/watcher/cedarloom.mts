@@ -49,7 +49,7 @@ import { endRed, markRed } from './red.mts';
 import { emptyColabPool, reapIdleColabSession, syncColabPool } from './colab-routing.mts';
 import { folder as colabFolder, SESSION as COLAB_SESSION } from '../providers/model/colab.mts';
 import { flowEnded, openBlockers } from './issues.mts';
-import { advanceFlowRuns, endFlowRun, flowStepEnded, openFlowRuns, queueFlowSteps, stopFlowRun } from './flow-runner.mts';
+import { advanceFlowRuns, endFlowRun, flowStepEnded, mayEndDone, openFlowRuns, queueFlowSteps, stepRuns, stopFlowRun } from './flow-runner.mts';
 import { endAnalysis, endRun, pollLeftover, stopLeftover } from './runs.mts';
 import { ALERT_POLL, counted, countJob, pollRepo, retireClosed } from './poll.mts';
 import { refreshViews } from '../extensions/views.mts';
@@ -502,8 +502,10 @@ export function cycle(memory: Memory) {
         continue;
       }
       // A job handed back at build ends its stopped run with outcome taken and waits to continue its worker (continueLimited), as one
-      // stopped at its usage limit does (limitEnd), its wait limit included.
+      // stopped at its usage limit does (limitEnd), its wait limit included. A flow run's step worker that waited for its owner (its
+      // question, its usage cap) takes the handback as the answer: needs-human goes from its issue.
       if (job.stage === 'build' && !job.limited && !job.stopped && !job.closed) {
+        if (job.flow && (job.asked || job.capped !== undefined) && job.issue !== undefined) ownerLift(job.repo, job.issue);
         ended(job, 'taken', null);
         job.limited = true;
         wait(job, 'limit', Date.now());
@@ -711,45 +713,80 @@ export function cycle(memory: Memory) {
       // A flow run's step worker stopped past its usage cap waits for the owner, as a capped build's pull request does, and holds its run:
       // its end is recorded as capped, and its issue gets needs-human and the command that raises its cap. Once the owner's cap of its task
       // is set after that stop (`cedarloom cap`), needs-human goes and it continues in the run's worktree as a worker at its usage limit
-      // does (continueLimited).
+      // does (continueLimited). Past the wait limit it is set aside, its cap still read; one whose step or run ended meanwhile ends with it.
       if (job.flow && job.capped !== undefined && !job.stopped && !job.cancelled && job.issue !== undefined) {
-        running.add(live(job));
-        const stop = job.waited?.findLast((w) => w.cause === 'owner')?.from;
-        if (stop === undefined) {
-          ownerLabel(job.repo, job.issue, `${what} ${job.job} of flow run ${job.flow.run} stopped after ${limitOf(job)}`, job.capped.metric);
-          trackerOf(job.repo).comment(job.repo, job.issue, agentPost(`The CedarLoom worker of step \`${job.flow.step}\` of flow run ${job.flow.run} on this issue ran out of time (${limitOf(job)}) and was stopped, so its run waits for you. To go on with a higher cap or none: \`cedarloom cap ${job.repo}#${job.issue} ${job.capped.metric === 'tokens' ? '<tokens|x2|unlimited>' : '<x2|unlimited>'}\`.`));
-          ended(job, outcomeOf(job, s), s);
-          wait(job, 'owner', now);
-          writeJobs(jobs);
-          log(`${job.repo}#${job.issue}: ${what} ${job.job} of flow run ${job.flow.run} stopped after ${limitOf(job)}, labelled ${labelsOf(job.repo).needsHuman}`);
-        } else if (owner !== null && Date.parse(owner.at) > Date.parse(stop)) {
-          ownerLift(job.repo, job.issue);
-          for (const k of ['outOfTime', 'capped', 'hours', 'stalled'] as const) delete job[k];
-          job.limited = true;
-          wait(job, 'limit', now);
-          writeJobs(jobs);
-          log(`${job.repo}#${job.issue}: ${what} ${job.job} of flow run ${job.flow.run} continues under its new cap, ${labelsOf(job.repo).needsHuman} off`);
+        let open: boolean;
+        try { open = stepRuns(job as Job & { flow: NonNullable<Job['flow']> }); } catch (e) {
+          log(`${job.repo}: ${what} ${job.job}: its flow run ${job.flow.run} not read: ${message(e)}`, 'warn');
+          running.add(live(job));
+          continue;
         }
-        continue;
+        // The stop that waits: an owner wait closed before, as by an earlier cap's raise, is past.
+        const stop = job.waited?.find((w) => w.cause === 'owner' && w.to === undefined)?.from;
+        if (!open) {
+          if (stop !== undefined) {
+            ownerLift(job.repo, job.issue);
+            endWaits(job, now);
+            job.handled = true;
+            writeJobs(jobs);
+            log(`${job.repo}#${job.issue}: ${what} ${job.job} of flow run ${job.flow.run} ends with its step, ${labelsOf(job.repo).needsHuman} off`);
+            continue;
+          }
+        } else {
+          if (stop === undefined) {
+            ownerLabel(job.repo, job.issue, `${what} ${job.job} of flow run ${job.flow.run} stopped after ${limitOf(job)}`, job.capped.metric);
+            trackerOf(job.repo).comment(job.repo, job.issue, agentPost(`The CedarLoom worker of step \`${job.flow.step}\` of flow run ${job.flow.run} on this issue ran out of time (${limitOf(job)}) and was stopped, so its run waits for you. To go on with a higher cap or none: \`cedarloom cap ${job.repo}#${job.issue} ${job.capped.metric === 'tokens' ? '<tokens|x2|unlimited>' : '<x2|unlimited>'}\`.`));
+            ended(job, outcomeOf(job, s), s);
+            wait(job, 'owner', now);
+            writeJobs(jobs);
+            log(`${job.repo}#${job.issue}: ${what} ${job.job} of flow run ${job.flow.run} stopped after ${limitOf(job)}, labelled ${labelsOf(job.repo).needsHuman}`);
+          } else if (owner !== null && Date.parse(owner.at) > Date.parse(stop)) {
+            ownerLift(job.repo, job.issue);
+            job.limited = true;
+            wait(job, 'limit', now);
+            writeJobs(jobs);
+            log(`${job.repo}#${job.issue}: ${what} ${job.job} of flow run ${job.flow.run} continues under its new cap, ${labelsOf(job.repo).needsHuman} off`);
+            if (job.waitedOut) aside.set(live(job), job); else running.add(live(job));
+            continue;
+          } else if (!job.waitedOut && cfg.caps.waits !== false && pastWaits(job, now, cfg.caps.waits)) setAside(job, jobs, cfg.caps.waits);
+          if (job.waitedOut) aside.set(live(job), job); else running.add(live(job));
+          continue;
+        }
       }
       // A flow run's step outside parallel branches and fanOut targets, on an issue, ends as a build worker without a pull request does: its
-      // question goes to the issue with needs-human, and the step's worker, stopped, holds its run until a reply continues it
-      // (queueFlowSteps) or the wait limit sets it aside; a default ownerAsk allows is posted and the step goes on; a done commit closes
-      // the issue at bypass, else goes to the owner, and ends the run.
+      // question, where a reply continues it (resumeOnReply), goes to the issue with needs-human, and the step's worker, stopped, holds its
+      // run until a reply continues it (queueFlowSteps) or the wait limit sets it aside; a default ownerAsk allows is posted once its step's
+      // end is recorded; while the step runs and its run built nothing (mayEndDone), a done commit closes the issue at bypass, else goes to
+      // the owner, and ends the run. An asked worker whose step or run ended meanwhile ends with it.
+      let posted: (() => void) | undefined;
       if (job.flow && job.issue !== undefined && !job.flow.branchPath?.length && job.flow.target === undefined && !job.stopped && !job.cancelled && !job.outOfTime) {
-        const n = job.issue, run = job.flow.run;
+        const n = job.issue, run = job.flow.run, flow = job as Job & { flow: NonNullable<Job['flow']> };
         if (job.asked) {
+          let open: boolean;
+          try { open = stepRuns(flow); } catch (e) {
+            log(`${job.repo}#${n}: ${what} ${job.job}: its flow run ${run} not read: ${message(e)}`, 'warn');
+            running.add(live(job));
+            continue;
+          }
+          if (!open) {
+            ownerLift(job.repo, n);
+            endWaits(job, now);
+            job.handled = true;
+            writeJobs(jobs);
+            log(`${job.repo}#${n}: ${what} ${job.job} of flow run ${run} ends with its step, ${labelsOf(job.repo).needsHuman} off`);
+            continue;
+          }
           if (!job.waitedOut && cfg.caps.waits !== false && pastWaits(job, now, cfg.caps.waits)) setAside(job, jobs, cfg.caps.waits);
           if (job.waitedOut) aside.set(live(job), job);
           else running.add(live(job));
           continue;
         }
         const { question, taken } = workerEnd(s, false, () => askOf(job.repo));
-        if (question) {
+        if (question && cfg.resumeOnReply) {
           if (s.status === 'needs-you') { try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`, 'warn'); } }
-          // The question first, then the label: replies read the question back from the issue.
-          trackerOf(job.repo).comment(job.repo, n, agentPost(questionComment(question)));
+          // The label first, as adding it again changes nothing: a poll that fails between the two posts the question once.
           ownerLabel(job.repo, n, `${what} ${job.job} of flow run ${run} asked a question`);
+          trackerOf(job.repo).comment(job.repo, n, agentPost(questionComment(question)));
           ended(job, 'question', s);
           job.asked = true;
           wait(job, 'owner', now);
@@ -758,20 +795,22 @@ export function cycle(memory: Memory) {
           log(`${job.repo}#${n}: ${what} ${job.job} of flow run ${run} asked a question, labelled ${labelsOf(job.repo).needsHuman}`);
           continue;
         }
-        if (taken) defaulted({ repo: job.repo, n, kind: 'worker', ask: taken.ask, reason: 'a question of its worker', choice: taken.text }, () => trackerOf(job.repo).comment(job.repo, n, agentPost(defaultComment(taken.text, taken.ask))));
+        if (taken) posted = () => defaulted({ repo: job.repo, n, kind: 'worker', ask: taken.ask, reason: 'a question of its worker', choice: taken.text }, () => trackerOf(job.repo).comment(job.repo, n, agentPost(defaultComment(taken.text, taken.ask))));
         const done = s.status === 'done' ? s.result?.done : undefined;
-        if (typeof done === 'string') {
+        let may = false;
+        if (typeof done === 'string') { try { may = mayEndDone(flow); } catch (e) { log(`${job.repo}#${n}: ${what} ${job.job}: its flow run ${run} not read: ${message(e)}`, 'warn'); } }
+        if (typeof done === 'string' && may) {
           const sha = /^[0-9a-f]{40}$/.test(done) ? done : null;
           const closed = sha === null ? null : closeDone({ ...job, ready: labelsOf(job.repo).ready }, sha, appBot);
           if (closed === undefined) {
             note(memory, `${job.repo}#${n}`, `${what} ${job.job} reports its issue done, by a bot, and the GitHub App bot login was not read this poll: it waits for the next poll`);
             continue;
           }
-          flowStepEnded(job as Job & { flow: NonNullable<Job['flow']> }, s, { ended: flowEnded });
+          // The run ends first: a poll that fails after it finds the run ended and records the step's end as any other.
+          try { endFlowRun(run, closed === null ? 'escalated' : 'done', closed ?? `its step's worker reports every done check passing on the default branch${sha ? ` at ${sha}` : ', at a commit it did not name in full,'} and built nothing`, { ended: flowEnded }); } catch (e) { log(`${job.repo}#${n}: flow run ${run}: ${message(e)}`, 'warn'); }
           ended(job, closed === null ? 'question' : 'closed', s);
           job.handled = true;
           writeJobs(jobs);
-          endFlowRun(run, closed === null ? 'escalated' : 'done', closed ?? `its step's worker reports every done check passing on the default branch${sha ? ` at ${sha}` : ', at a commit it did not name in full,'} and built nothing`, { ended: flowEnded });
           log(`${job.repo}#${n}: ${what} ${job.job} reports its issue done: ${closed ?? `flow run ${run} ended escalated, to the owner`}`);
           continue;
         }
@@ -786,6 +825,7 @@ export function cycle(memory: Memory) {
           ended(job, end.status === 'done' && !job.stopped && !end.result?.question ? null : outcomeOf(job, end), end);
           job.handled = true;
           writeJobs(jobs);
+          try { posted?.(); } catch (e) { log(`${job.repo}#${job.issue}: ${what} ${job.job}: its default not posted: ${message(e)}`, 'warn'); }
           log(`${job.repo}: ${what} ${job.job} ${end.status}: ${line}`);
         } catch (e) { log(`${job.repo}: ${what} ${job.job} ${end.status}: its step's end not recorded, tried again next poll: ${message(e)}`, 'warn'); }
         continue;

@@ -374,7 +374,7 @@ const experimentalSandboxLogged = new Set<string>();
 // agent, role and own usage caps in jobs.json; the brief names the caps in force, the owner's cap of its task applied (caps.mts). With
 // capped (cappedRun), the worker continues in that run's worktree through its provider's continue, with the continuesCapped section in
 // its brief; a continue that fails (a provider without it, say), other than a refusal (exit 3), is logged and the worker starts from
-// origin, while the capped run keeps its worktree. merge: the commit of origin's base branch that the provider's start merges into the
+// origin, while the capped run keeps its worktree; a flow run's step worker's throws, as its run's worktree is the capped run's. merge: the commit of origin's base branch that the provider's start merges into the
 // new worktree (--merge); a continued run merges it in itself. A flow run's step (job.flow) starts in job.worktree, the run's worktree
 // (--worktree), on a provider with the worktree capability, else it throws.
 export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'sessionProvider'>, base: string | undefined, { candidate, role, usage, colabSession }: { candidate: AnyCandidate | null; role: Role; usage?: Usage; colabSession?: string }, poll: Poll, capped: Job | null = null, merge?: { base: string; commit: string }): Job {
@@ -409,7 +409,7 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
       try {
         cappedCaps = capabilitiesOf(capped.sessionProvider, candidate.agent);
       } catch (e) {
-        if ((e as { status?: unknown }).status === 3) throw e;
+        if ((e as { status?: unknown }).status === 3 || capped.flow) throw e;
         log(`${at}: ${was} worker ${capped.job} not continued, the next worker starts from origin: ${message(e)}`, 'warn');
         write(null);
       }
@@ -426,7 +426,7 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
           capped.continued = true;
           log(`${at}: worker ${out.job} continues in the worktree of ${was} worker ${capped.job}${leftOf(out)}`);
         } catch (e) {
-          if ((e as { status?: unknown }).status === 3) throw e;
+          if ((e as { status?: unknown }).status === 3 || capped.flow) throw e;
           log(`${at}: ${was} worker ${capped.job} not continued, the next worker starts from origin: ${message(e)}`, 'warn');
           write(null);
         }
