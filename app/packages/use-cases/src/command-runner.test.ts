@@ -2,7 +2,7 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { envFor, execBytesIn, onPath, timeoutFor } from './command-runner.ts';
+import { envFor, execBytesIn, onPath, spawnIn, timeoutFor } from './command-runner.ts';
 
 describe('onPath', () => {
   it('skips relative PATH folders, where a project could plant the command', () => {
@@ -58,6 +58,35 @@ describe('execBytesIn', () => {
       });
       vi.stubEnv('PATH', empty);
       expect(await execBytesIn(bin)('cedarloom', ['run', 'artifact'])).toBeNull();
+    },
+  );
+});
+
+describe('spawnIn', () => {
+  it.skipIf(process.platform === 'win32')(
+    'reads lines as they come, writes a line to stdin, and a stop ends the whole process group; null when not on PATH',
+    async () => {
+      const bin = mkdtempSync(join(tmpdir(), 'bin-'));
+      const empty = mkdtempSync(join(tmpdir(), 'empty-'));
+      onTestFinished(() => {
+        vi.unstubAllEnvs();
+        for (const folder of [bin, empty]) rmSync(folder, { recursive: true });
+      });
+      // A cedarloom that starts a child of its own, prints its pid, echoes one line and waits.
+      writeFileSync(join(bin, 'cedarloom'), '#!/bin/sh\nsleep 600 &\necho "$!"\nread line\necho "got $line"\nwait\n');
+      chmodSync(join(bin, 'cedarloom'), 0o755);
+      vi.stubEnv('PATH', `${bin}:/bin:/usr/bin`);
+      const child = spawnIn(bin)('cedarloom', ['ext', 'run']);
+      if (child === null) throw new Error('cedarloom not found');
+      const lines = child.lines[Symbol.asyncIterator]();
+      const sleeper = Number((await lines.next()).value);
+      child.write('1234');
+      expect((await lines.next()).value).toBe('got 1234');
+      child.stop();
+      expect(await child.exited).toEqual({ exitCode: 1, stderr: '' });
+      await vi.waitFor(() => expect(() => process.kill(sleeper, 0)).toThrow(), { timeout: 5000 });
+      vi.stubEnv('PATH', empty);
+      expect(spawnIn(bin)('cedarloom', [])).toBeNull();
     },
   );
 });
