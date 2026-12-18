@@ -12,7 +12,6 @@ const TEMPLATES = {
   chatty: { id: 'chatty', steps: [{ id: 'build' }], gates: { routine, critical: { fixRounds: 3 } }, followUps: 2 },
   // As strict for routine work, but at the config's critical fix rounds.
   'routine-only': { id: 'routine-only', steps: [{ id: 'build' }], gates: { routine }, followUps: 1 },
-  // The repository's own template of an id the owner's user template has.
 };
 const floor = { flow: FLOW, load: (id) => { const t = TEMPLATES[id]; if (!t) throw new Error(`flow template ${id}: not found`); return t; } };
 const run = (over = {}) => ({ risk: 'routine', repo: 'acme/app', paths: ['src/a.ts'], labels: [], ...over });
