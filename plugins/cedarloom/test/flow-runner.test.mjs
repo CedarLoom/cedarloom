@@ -38,7 +38,7 @@ else out('[]');
 `, { mode: 0o755 });
 const gh = (ctl) => { writeFileSync(join(root, 'gh.json'), JSON.stringify(ctl)); writeFileSync(join(root, 'gh.log'), ''); };
 process.env.PATH = `${ghBin}${delimiter}${process.env.PATH}`;
-// A session provider that starts worker job-<n> in the worktree its caller names, logging each start, and refuses one in a worktree that
+// A session provider that starts worker job-<n> in the worktree its caller names, logging each start and stop, and refuses one in a worktree that
 // another job's folder names until that job's cleanup, as the built-in providers do; a worker's status is the file status-<job>.json,
 // else running.
 const calls = join(root, 'provider.log');
@@ -59,8 +59,11 @@ if (args[0] === 'start') {
 } else if (args[0] === 'cleanup') {
   rmSync(holder(readFileSync(file(args[1]), 'utf8')), { force: true });
   console.log(JSON.stringify({ removed: true }));
-} else console.log(JSON.stringify(args[0] === 'capabilities' ? { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: false, link: false, account: false, worktree: true }
+} else {
+  if (args[0] === 'stop') appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');
+  console.log(JSON.stringify(args[0] === 'capabilities' ? { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: false, link: false, account: false, worktree: true }
   : args[0] === 'status' ? { job: args[1], ...status(args[1]) } : { job: args[1], stopped: true }));
+}
 `);
 const status = (job, s) => writeFileSync(join(root, `status-${job}.json`), JSON.stringify(s));
 const { advanceFlowRun, flowWorktree, pickTemplate, startFlowRun, stopFlowRun } = await import('../watcher/flow-runner.mts');
@@ -486,6 +489,13 @@ test('flow runner parallel: each branch runs at once, a read-only one in a side 
   let state = await advanceFlowRun(scripts);
   assert.deepEqual(state.steps.map((s) => [s.step, s.branchPath, s.status]).sort(), [['one-check', ['both:one'], 'ok'], ['two-check', ['both:two'], 'ok']]);
   assert.deepEqual([state.outcome, existsSync(`${flowWorktree(scripts)}.w`)], ['done', false]);
+  // A side worktree's folder that holds files but no repository is refused, as git there would find another one, and the run fails.
+  const taken = startFlowRun(start('two'));
+  mkdirSync(join(`${flowWorktree(taken)}.w`, 'branch-both.one'), { recursive: true });
+  writeFileSync(join(`${flowWorktree(taken)}.w`, 'branch-both.one', 'x'), 'x');
+  state = await advanceFlowRun(taken);
+  assert.equal(state.outcome, 'failed');
+  assert.match(state.reason, /holds files but no repository/);
   // A writing branch's worker runs in the run's worktree, a reading one's beside it in a worktree of its own at the same head.
   const runId = startFlowRun(start('pair'));
   const tree = flowWorktree(runId);
@@ -529,13 +539,15 @@ test('flow runner fanOut: each target runs on its own model in a worktree of its
   state = await advanceFlowRun(runId);
   assert.deepEqual(state.steps.map((s) => [s.step, s.target, s.transition]), [['fan', 0, 'ok'], ['fan', 1, 'ok']]);
   assert.deepEqual([state.outcome, existsSync(`${tree}.w`)], ['escalated', false]);
-  // A run stopped while its targets run removes their worktrees too.
+  // A run stopped while its targets run stops their workers and removes their worktrees.
   const stopped = startFlowRun(start('fan'));
   await advanceFlowRun(stopped);
   poll();
-  assert.deepEqual(Object.keys(startedIn(stopped)).sort(), ['fan.t0', 'fan.t1']);
+  const live = jobs().filter((j) => j.flow.run === stopped).map((j) => j.job).sort();
+  assert.equal(live.length, 2);
   stopFlowRun(stopped);
   assert.deepEqual([stateOf(stopped).outcome, existsSync(`${flowWorktree(stopped)}.w`)], ['stopped', false]);
+  assert.deepEqual(readFileSync(calls, 'utf8').split('\n').filter((l) => l.startsWith('stop ')).map((l) => l.split(' ')[1]).filter((j) => live.includes(j)).sort(), live);
   // Under a sandbox, a target's worktree is a repository of its own at the run worktree's head.
   const dir = clone(), url = `https://git.example.invalid/o/r-${n}.git`;
   execFileSync(gitProgram(), ['-C', dir, 'remote', 'set-url', 'origin', url]);

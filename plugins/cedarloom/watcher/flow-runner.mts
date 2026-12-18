@@ -14,7 +14,7 @@
 // repository sets them.
 import { execFile } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, lstatSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,7 +30,7 @@ import { hookFreeGit } from '../core/git.mts';
 import { appendEvent, atPlace, foldRunToIndexes, type JournalEvent, listRuns, readArtifact, readJournal, recordArtifact, reduceRun, runsRoot, type RunState } from '../core/journal.mts';
 import { formatStepSkillBrief, resolveStepSkill } from '../core/skill-resolve.mts';
 import { parseVerdict, VERDICTS } from '../core/verdict.mts';
-import { type Candidate, type Cleaned, cleaned, cloneOf, type Job, live, log, message, missingJob, note, type Poll, repositoryOf, type Status, writeJobs } from './common.mts';
+import { type Candidate, type Cleaned, cleaned, cloneOf, type Job, live, log, message, missingJob, note, type Poll, readJobs, repositoryOf, type Status, writeJobs } from './common.mts';
 import { checkStates } from './merge.mjs';
 import { ownerOnly, unsafe } from './merge-checks.mjs';
 import { CHECK_DEFINITION_NAMES, CHECK_DEFINITIONS, escaped } from './policy.mjs';
@@ -48,16 +48,16 @@ const ISSUE_BODY = 'issue-body';
 // The artifact of a run's start, which no worker of the run writes: the sandbox it started under, which made its worktree a repository
 // of its own unless none, the branch its worktree started from, which its pull request goes into, the commit it started at, which the
 // watcher fetched from its own clone, where its plan compares with that commit (comparesBase), the commit's tree as the clone's objects
-// give it (treeOf), and its issue's labels.
+// give it (treeOf), its issue's labels, and under a sandbox the origin its worktree got (addWorktree), which its side worktrees get too.
 const START = 'start.json';
 // The run's start (START), each value null where it cannot be read: a null sandbox counts as one other than none.
-function runStart(state: RunState): { sandbox: string | null; baseBranch: string | null; base: string | null; baseTree: string | null; labels: string[] } {
+function runStart(state: RunState): { sandbox: string | null; baseBranch: string | null; base: string | null; baseTree: string | null; labels: string[]; origin: string | null } {
   const art = state.artifacts.find((a) => a.name === START);
   try {
-    const { sandbox, baseBranch, base, baseTree, labels } = JSON.parse(readArtifact(state.runId, art?.id ?? '').toString('utf8')) as { sandbox?: unknown; baseBranch?: unknown; base?: unknown; baseTree?: unknown; labels?: unknown };
+    const { sandbox, baseBranch, base, baseTree, labels, origin } = JSON.parse(readArtifact(state.runId, art?.id ?? '').toString('utf8')) as { sandbox?: unknown; baseBranch?: unknown; base?: unknown; baseTree?: unknown; labels?: unknown; origin?: unknown };
     const hex = (v: unknown, n: string) => (typeof v === 'string' && new RegExp(`^[0-9a-f]{${n}}$`).test(v) ? v : null);
-    return { sandbox: typeof sandbox === 'string' ? sandbox : null, baseBranch: typeof baseBranch === 'string' && baseBranch ? baseBranch : null, base: hex(base, '40,64'), baseTree: hex(baseTree, '64'), labels: Array.isArray(labels) ? labels.filter((l): l is string => typeof l === 'string') : [] };
-  } catch { return { sandbox: null, baseBranch: null, base: null, baseTree: null, labels: [] }; }
+    return { sandbox: typeof sandbox === 'string' ? sandbox : null, baseBranch: typeof baseBranch === 'string' && baseBranch ? baseBranch : null, base: hex(base, '40,64'), baseTree: hex(baseTree, '64'), labels: Array.isArray(labels) ? labels.filter((l): l is string => typeof l === 'string') : [], origin: typeof origin === 'string' && origin ? origin : null };
+  } catch { return { sandbox: null, baseBranch: null, base: null, baseTree: null, labels: [], origin: null }; }
 }
 // The SHA-256 of commit's whole tree as git lists it in project (each path, quoted, mode and object, every subtree's own entry with its ID
 // too): git reads a subtree without checking its hash, so a worker that wrote other content under the base's object IDs in the
@@ -111,22 +111,29 @@ function branchTree(runId: string, plan: FlowPlan, branchPath: readonly string[]
 }
 const targetTree = (runId: string, step: string, occurrence: number, index: number) => join(sideRoot(runId), `${step}.${occurrence}.t${index}`);
 
-// Puts side, a side worktree of the run, at the run worktree's head: added detached where it is missing, else checked out there with its
-// changes and untracked files dropped. Under a sandbox it is a repository of its own, as the run's worktree is, with the run worktree's
-// origin and the head's objects fetched from it, so a sandboxed worker in it reaches no git folder outside it; else a linked worktree.
-function placeSide(runId: string, side: string, sandbox: string | null) {
-  const runTree = hookFreeGit(flowWorktree(runId));
-  let head = runTree('rev-parse', '--verify', 'HEAD^{commit}').trim();
-  if (!existsSync(side)) {
-    if (sandbox === 'none') { runTree('worktree', 'add', '--detach', side, head); return; }
-    const origin = runTree('config', '--get', 'remote.origin.url').trim();
-    runTree('init', '--quiet', side);
+// Puts side, a side worktree of the run, at the run worktree's head: made where it holds no worktree yet, else checked out there with
+// its changes and untracked files dropped. Under a sandbox it is a repository of its own, as the run's worktree is, with the origin the
+// run recorded at its start and the head's objects fetched from the run's worktree, so a sandboxed worker in it reaches no git folder
+// outside it; else a linked worktree. A side whose worker removed or replaced its .git, or moved its work tree, is refused
+// (FlowValidationError), as git there would find another repository; so is a run worktree whose objects lean on another's (alternates).
+function placeSide(state: RunState, side: string) {
+  const { sandbox, origin } = runStart(state), own = sandbox !== 'none';
+  const runTree = flowWorktree(state.runId), runGit = hookFreeGit(runTree);
+  let head = runGit('rev-parse', '--verify', 'HEAD^{commit}').trim();
+  const made = lstatSync(join(side, '.git'), { throwIfNoEntry: false });
+  if (!made) {
+    if (existsSync(side) && readdirSync(side).length) throw new FlowValidationError(`side worktree ${side} holds files but no repository`);
+    if (!own) { runGit('worktree', 'add', '--detach', side, head); return; }
+    if (origin === null) throw new FlowValidationError('the run recorded no origin for its side worktrees');
+    runGit('init', '--quiet', side);
     try { hookFreeGit(side)('remote', 'add', 'origin', origin); } catch (e) { rmSync(side, { recursive: true, force: true }); throw e; }
-  }
+  } else if (own ? !made.isDirectory() : !made.isFile()) throw new FlowValidationError(`side worktree ${side}: its .git was replaced`);
   const git = hookFreeGit(side);
-  // The run worktree's head as it is now: a worker in it may have committed since.
-  if (sandbox !== 'none') {
-    git('fetch', '--quiet', '--no-tags', flowWorktree(runId), 'HEAD');
+  if (realpathSync(git('rev-parse', '--show-toplevel').trim()) !== realpathSync(side)) throw new FlowValidationError(`side worktree ${side}: its repository's work tree lies elsewhere`);
+  if (own) {
+    if (lstatSync(join(runTree, '.git', 'objects', 'info', 'alternates'), { throwIfNoEntry: false })) throw new FlowValidationError("the run's worktree takes objects from another repository (objects/info/alternates)");
+    // The run worktree's head as it is now: a worker in it may have committed since.
+    git('fetch', '--quiet', '--no-tags', runTree, 'HEAD');
     head = git('rev-parse', '--verify', 'FETCH_HEAD^{commit}').trim();
   }
   git('checkout', '--quiet', '--force', '--detach', head);
@@ -159,8 +166,8 @@ export type FlowStart = {
 
 // Makes tree the run's worktree at the fetched base of clone: a linked worktree of clone, or under a sandbox a repository of its own with
 // the origin URL the plain provider gives a sandboxed job clone of clone, which must be HTTPS (runScript), and the base's objects alone.
-// Gives the commit it starts at.
-function addWorktree(clone: string, base: string, tree: string, sandbox: string): string {
+// Gives the commit it starts at and, under a sandbox, that origin.
+function addWorktree(clone: string, base: string, tree: string, sandbox: string): { head: string; origin: string | null } {
   const git = hookFreeGit(clone);
   let origin = '';
   if (sandbox !== 'none') {
@@ -171,7 +178,7 @@ function addWorktree(clone: string, base: string, tree: string, sandbox: string)
   const head = git('rev-parse', '--verify', `refs/remotes/origin/${base}^{commit}`).trim();
   if (sandbox === 'none') {
     git('worktree', 'add', '--detach', tree, head);
-    return head;
+    return { head, origin: null };
   }
   const top = git('rev-parse', '--show-toplevel').trim();
   git('init', '--quiet', tree);
@@ -184,7 +191,7 @@ function addWorktree(clone: string, base: string, tree: string, sandbox: string)
     rmSync(tree, { recursive: true, force: true });
     throw e;
   }
-  return head;
+  return { head, origin };
 }
 
 // The roles whose agent step ends by its worker's verdict: pass approved, fail findings, void fail.
@@ -232,7 +239,7 @@ function planOf(template: string, project: string, repo: string, risk: Risk, ent
 export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
   const runId = `flow-${Date.now()}-${randomBytes(4).toString('hex')}`;
   const tree = flowWorktree(runId);
-  const head = addWorktree(start.clone, start.base, tree, start.sandbox);
+  const { head, origin } = addWorktree(start.clone, start.base, tree, start.sandbox);
   let planHash: string, baseTree: string | null;
   try {
     let plan: FlowPlan;
@@ -248,7 +255,7 @@ export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
     try {
       writeFileSync(join(tmp, 'issue.md'), start.body);
       recordArtifact(runId, { sourcePath: join(tmp, 'issue.md'), name: 'issue.md', kind: ISSUE_BODY });
-      writeFileSync(join(tmp, START), JSON.stringify({ sandbox: start.sandbox, baseBranch: start.base, base: head, baseTree, labels: start.labels }));
+      writeFileSync(join(tmp, START), JSON.stringify({ sandbox: start.sandbox, baseBranch: start.base, base: head, baseTree, labels: start.labels, origin }));
       recordArtifact(runId, { sourcePath: join(tmp, START), name: START, kind: 'run-start' });
     } finally { rmSync(tmp, { recursive: true, force: true }); }
   } catch (e) {
@@ -542,17 +549,22 @@ function removeWorktree(tree: string) {
   } catch { rmSync(tree, { recursive: true, force: true }); }
 }
 
-// Ends the run with outcome, settles its issue (ended), folds it into the indexes, then removes its worktree: one a worker made
-// unremovable throws there, after the run's end is settled.
+// Ends the run with outcome, settles its issue (ended), folds it into the indexes, stops each worker of the run still running, as in
+// its other branches and targets, then removes its worktrees: one a worker made unremovable throws, after the others are removed.
 function endRun(runId: string, outcome: string, reason: string | undefined, hooks: FlowHooks) {
   appendEvent(runId, { event: 'run.ended', outcome, ...(reason === undefined ? {} : { reason }) });
   hooks.ended?.(reduceRun(runId, readJournal(runId).events));
   foldRunToIndexes(runId);
+  for (const job of readJobs().jobs.filter((j) => j.flow?.run === runId && !j.handled)) {
+    try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo} flow run ${runId}: worker ${job.job} not stopped: ${message(e)}`, 'warn'); }
+  }
   // The side worktrees first: under no sandbox they are linked worktrees beside the run's.
-  const sides = sideRoot(runId);
-  for (const side of existsSync(sides) ? readdirSync(sides) : []) removeWorktree(join(sides, side));
-  rmSync(sides, { recursive: true, force: true });
-  removeWorktree(flowWorktree(runId));
+  const sides = sideRoot(runId), failed: string[] = [];
+  const remove = (tree: string) => { try { removeWorktree(tree); } catch (e) { failed.push(`${tree}: ${message(e)}`); } };
+  for (const side of existsSync(sides) ? readdirSync(sides) : []) remove(join(sides, side));
+  if (!failed.length) rmSync(sides, { recursive: true, force: true });
+  remove(flowWorktree(runId));
+  if (failed.length) throw new Error(`flow run ${runId}: worktrees not removed: ${failed.join('; ')}`);
 }
 
 // The plan of a run that started. One that a template changed since its start (another planHash), that does not compile, or that the
@@ -583,15 +595,13 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
         if ('error' in done) appendEvent(runId, { event: 'step.ended', step: done.step, outcome: 'failed', reason: done.error, ...placeFields(at) });
         else appendEvent(runId, { event: 'step.ended', step: done.step, outcome: done.outcome === 'fail' ? 'failed' : 'ok', transition: done.outcome, ...(done.outcome === 'fail' && typeof done.output === 'string' && done.output ? { reason: done.output } : {}), ...placeFields(at) });
       },
-      // Each target in a side worktree of its own at the run worktree's head, kept until the run ends.
-      createWorkspace: (step, _target, index, _branch, occurrence) => {
-        const side = targetTree(runId, step.id, occurrence, index);
-        if (!existsSync(side)) placeSide(runId, side, runSandbox(state));
-        return side;
-      },
-      // A target waits for its worker, which the next poll starts in its worktree (queueFlowSteps).
+      // Each target in a side worktree of its own, made at the run worktree's head as the target starts and kept until the run ends.
+      createWorkspace: (step, _target, index, _branch, occurrence) => targetTree(runId, step.id, occurrence, index),
+      // A target waits for its worker, which the next poll starts in its worktree (queueFlowSteps); a worktree that cannot be made fails
+      // the target.
       runFanOutTarget: (ctx) => {
         started(runId, ctx.step, { branchPath: [...ctx.branchPath], target: ctx.index });
+        if (!lstatSync(join(ctx.workspace, '.git'), { throwIfNoEntry: false })) placeSide(reduceRun(runId, readJournal(runId).events), ctx.workspace);
         return STEP_PENDING;
       },
       runStep: (ctx) => {
@@ -620,7 +630,7 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
           }
         }
         const tree = branchTree(runId, plan, place.branchPath);
-        if (tree !== flowWorktree(runId)) placeSide(runId, tree, runSandbox(now));
+        if (tree !== flowWorktree(runId)) placeSide(now, tree);
         return runScript(runId, now, step as Extract<LeafFlowStep, { kind: 'script' }>, tree);
       },
     });
@@ -734,7 +744,7 @@ function verdictBytes(tree: string): number {
 function recordStart({ state, step, place, occurrence, tree }: AgentStep) {
   const name = startName(step.id, place, occurrence);
   if (reduceRun(state.runId, readJournal(state.runId).events).artifacts.some((a) => a.name === name)) return;
-  if (place.target === undefined && tree !== flowWorktree(state.runId)) placeSide(state.runId, tree, runSandbox(state));
+  if (place.target === undefined && tree !== flowWorktree(state.runId)) placeSide(state, tree);
   const start: StartState = { worktree: step.writeAccess === 'read-only' ? snapshotWorktree(tree) : null, git: gitFolderState(tree, runSandbox(state)), verdicts: REVIEWS.has(step.role ?? '') ? verdictBytes(tree) : 0 };
   const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-flow-'));
   try {
