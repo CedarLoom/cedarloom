@@ -94,15 +94,12 @@
   white-space: pre;
 }
 
-.flows-selection {
-  min-height: 380px;
-}
-
 .flows-needs-btn {
   min-width: 120px;
 }
 
 .flows-workspace {
+  --flows-canvas-height: clamp(440px, calc(100vh - 320px), 760px);
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
   gap: var(--mantine-spacing-md);
@@ -115,9 +112,12 @@
   }
 }
 
+.flows-workspace:focus {
+  outline: none;
+}
 .flows-inspector {
-  min-height: 440px;
-  max-height: 700px;
+  /* The tab list above the canvas plus the canvas, so selecting a step moves nothing on the page. */
+  height: calc(var(--flows-canvas-height) + 3.25rem);
   overflow: auto;
   padding: var(--mantine-spacing-md);
   border: 1px solid var(--mantine-color-default-border);
@@ -138,7 +138,7 @@
 
 .flows-canvas {
   position: relative;
-  height: clamp(440px, calc(100vh - 320px), 760px);
+  height: var(--flows-canvas-height);
   border: 1px solid var(--cl-line);
   border-radius: var(--cl-radius-md);
   overflow: hidden;
@@ -383,7 +383,96 @@
 }
 
 .flows-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-xs);
   margin: var(--cl-space-sm);
+}
+.flows-check {
+  width: 13rem;
+}
+.flows-check .mantine-Button-inner {
+  justify-content: flex-start;
+}
+.flows-check .mantine-Button-label {
+  overflow: hidden;
+  gap: var(--cl-space-xs);
+}
+.flows-check[data-state="valid"] {
+  color: var(--cl-success);
+}
+.flows-check[data-state="invalid"] {
+  color: var(--cl-danger-text);
+}
+.flows-check-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: var(--cl-font-weight-body);
+}
+.flows-palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cl-space-2xs);
+}
+.flows-palette-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cl-space-2xs);
+  padding: 2px var(--cl-space-xs);
+  border: 1px solid var(--cl-control-line);
+  border-radius: var(--cl-radius-sm);
+  background: var(--cl-surface);
+  color: var(--cl-ink);
+  font-size: var(--cl-type-ui-small-font-size);
+  cursor: grab;
+}
+.flows-palette-entry:hover {
+  border-color: var(--cl-accent);
+}
+.flows-palette-entry:focus-visible {
+  outline: 2px solid var(--cl-focus);
+  outline-offset: 1px;
+}
+.flows-keys {
+  display: grid;
+  gap: var(--cl-space-2xs);
+  margin: 0;
+  font-size: var(--cl-type-ui-small-font-size);
+}
+.flows-keys > div {
+  display: grid;
+  grid-template-columns: 8rem 1fr;
+  gap: var(--cl-space-sm);
+}
+.flows-keys dd {
+  margin: 0;
+}
+.flows-panel-rows {
+  display: grid;
+  gap: var(--cl-space-2xs);
+  margin: 0;
+  font-size: var(--cl-type-ui-small-font-size);
+}
+.flows-panel-row {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--cl-space-xs);
+}
+.flows-panel-row dt {
+  color: var(--cl-ink-2);
+}
+.flows-panel-row dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--cl-font-mono);
+}
+.flows-panel-error {
+  overflow-wrap: anywhere;
+}
+.flows-card[data-invalid="true"] {
+  border-color: var(--cl-danger);
+  box-shadow: 0 0 0 2px var(--cl-danger);
 }
 
 .flows-minimap {

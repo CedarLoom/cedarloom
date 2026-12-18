@@ -1,5 +1,5 @@
 import '@xyflow/react/dist/style.css';
-import { ActionIcon, Menu, Tooltip } from '@mantine/core';
+import { Menu } from '@mantine/core';
 import {
   Background,
   type Edge,
@@ -10,15 +10,15 @@ import {
   MarkerType,
   MiniMap,
   type NodeChangeset,
-  Panel,
   ReactFlow,
-  useReactFlow,
+  type ReactFlowInstance,
   type Viewport,
   type XYPosition,
 } from '@xyflow/react';
-import { Maximize, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
-import { type ReactNode, useRef, useState } from 'react';
+import { type DragEvent, type ReactNode, useRef, useState } from 'react';
 import { ADD_HANDLE, SIDE_HANDLE, StepCard, type StepCardNode } from './flow-card.tsx';
+import type { DraftCheck } from './flow-check.ts';
+import { ControlBar, FIT, type HistoryControls, PALETTE_TYPE } from './flow-controls.tsx';
 import {
   activeRunPaths,
   checksForStep,
@@ -41,10 +41,15 @@ interface DiagramProps {
   readOnly: boolean;
   moved: Readonly<Record<string, XYPosition>>;
   onMove: (stepId: string, position: XYPosition) => void;
+  invalidStep: string | undefined;
+  check: DraftCheck;
+  history: HistoryControls;
   onResetLayout: () => void;
-  onSelect: (stepId: string) => void;
+  onSelect: (stepId: string | undefined) => void;
+  onRename: (stepId: string) => void;
   onConnect: (fromId: string, outcome: string, toId: string) => void;
-  onDisconnect: (fromId: string, outcome: string) => void;
+  onDelete: (stepIds: readonly string[], transitions: readonly { from: string; outcome: string }[]) => void;
+  onAddStep: (kind: string, position: XYPosition) => void;
 }
 
 interface Picking {
@@ -55,12 +60,12 @@ interface Picking {
 }
 
 const NODE_TYPES = { step: StepCard };
-const FIT = { padding: 0.08, maxZoom: 1, duration: 200 } as const;
 const READABLE_ZOOM = 0.7;
 const EDGE_INSET = 24;
-// Below the control bar.
-const TOP_INSET = 80;
-const STEP = { duration: 200 } as const;
+// Below the control bar and the palette.
+const TOP_INSET = 120;
+// Where a step added beside the selected one goes: below it, this far.
+const BESIDE_GAP = 28;
 
 const ariaLabels = () => ({
   'node.a11yDescription.default': text('ui.flows.canvas.a11y-node'),
@@ -83,7 +88,7 @@ const toNodes = (p: DiagramProps, placed: ReturnType<typeof layoutFlow>['steps']
       width: card.width,
       height: card.height,
       selected: id === p.selectedId,
-      deletable: false,
+      deletable: !p.readOnly,
       connectable: !p.readOnly,
       ariaLabel: text('ui.flows.node-label', { id, kind: card.step.kind, runs: runCount, checks: stepChecks.length }),
       data: {
@@ -95,6 +100,7 @@ const toNodes = (p: DiagramProps, placed: ReturnType<typeof layoutFlow>['steps']
         entry: id === p.entry,
         editable: !p.readOnly,
         canAdd: !p.readOnly && freeOutcomes(card.step).length > 0,
+        invalid: id === p.invalidStep,
       },
     };
   });
@@ -146,36 +152,6 @@ const openingView = (nodes: readonly StepCardNode[], box: HTMLElement | null): V
   return { zoom: view.zoom, x: Math.min(left, centered), y: TOP_INSET - bounds.y * view.zoom };
 };
 
-const ControlBar = ({ onResetLayout, opening }: { onResetLayout: () => void; opening: () => Viewport }): ReactNode => {
-  const flow = useReactFlow();
-  const buttons = [
-    { label: text('ui.flows.canvas.zoom-out'), icon: <ZoomOut size={16} />, run: () => void flow.zoomOut(STEP) },
-    { label: text('ui.flows.canvas.zoom-in'), icon: <ZoomIn size={16} />, run: () => void flow.zoomIn(STEP) },
-    { label: text('ui.flows.canvas.fit'), icon: <Maximize size={16} />, run: () => void flow.fitView(FIT) },
-    {
-      label: text('ui.flows.canvas.reset-layout'),
-      icon: <RotateCcw size={16} />,
-      run: () => {
-        onResetLayout();
-        void flow.setViewport(opening(), STEP);
-      },
-    },
-  ];
-  return (
-    <Panel position="top-left" className="flows-controls">
-      <ActionIcon.Group aria-label={text('ui.flows.canvas.controls')}>
-        {buttons.map((b) => (
-          <Tooltip key={b.label} label={b.label} withArrow>
-            <ActionIcon variant="default" size="lg" aria-label={b.label} onClick={b.run}>
-              {b.icon}
-            </ActionIcon>
-          </Tooltip>
-        ))}
-      </ActionIcon.Group>
-    </Panel>
-  );
-};
-
 const OutcomeMenu = ({
   picking,
   steps,
@@ -223,8 +199,45 @@ const linkOf = (state: FinalConnectionState): { from: string; outcome: string; t
   return { from: state.fromNode.id, outcome, to: state.toNode.id };
 };
 
+// Where a step added from the palette goes: under the pointer that dropped it, else below the selected step, else in
+// the middle of the canvas.
+type Point = { clientX: number; clientY: number };
+
+const middleOf = (box: HTMLElement | null): Point => {
+  const rect = box?.getBoundingClientRect();
+  return rect === undefined
+    ? { clientX: 0, clientY: 0 }
+    : { clientX: rect.left + rect.width / 2, clientY: rect.top + TOP_INSET * 2 };
+};
+
+const placeOf = (
+  flow: ReactFlowInstance<StepCardNode> | null,
+  box: HTMLElement | null,
+  nodes: readonly StepCardNode[],
+  point: Point | null,
+): XYPosition => {
+  const picked = point === null ? nodes.find((n) => n.selected) : undefined;
+  if (picked !== undefined) return { x: picked.position.x, y: picked.position.y + (picked.height ?? 0) + BESIDE_GAP };
+  const at = point ?? middleOf(box);
+  return flow === null ? { x: 0, y: 0 } : flow.screenToFlowPosition({ x: at.clientX, y: at.clientY });
+};
+
+// One change for all a Delete removes, so a step and its transitions go together.
+const deleteHandler =
+  (p: DiagramProps, edges: readonly PlacedEdge[], clearEdge: (ids: ReadonlySet<string>) => void) =>
+  ({ nodes, edges: removed }: { nodes: readonly { id: string }[]; edges: readonly { id: string }[] }): void => {
+    const ids = new Set(removed.map((e) => e.id));
+    clearEdge(ids);
+    const transitions = edges.filter((e) => ids.has(e.id)).map((e) => ({ from: e.from, outcome: e.outcome }));
+    p.onDelete(
+      nodes.map((n) => n.id),
+      transitions,
+    );
+  };
+
 const useCanvasEvents = (p: DiagramProps, edges: readonly PlacedEdge[]) => {
   const wrapRef = useRef<HTMLDivElement>(null);
+  const flowRef = useRef<ReactFlowInstance<StepCardNode> | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null);
   const [picking, setPicking] = useState<Picking | null>(null);
@@ -236,14 +249,14 @@ const useCanvasEvents = (p: DiagramProps, edges: readonly PlacedEdge[]) => {
   };
   const onEdgesChange = (changes: EdgeChangeset): void => {
     for (const change of changes) {
-      if (change.type === 'select' && change.selected) setSelectedEdge(change.id);
-      if (change.type === 'select' && !change.selected) setSelectedEdge((prev) => (prev === change.id ? null : prev));
-      if (change.type !== 'remove') continue;
-      setSelectedEdge((prev) => (prev === change.id ? null : prev));
-      const removed = edges.find((e) => e.id === change.id);
-      if (removed !== undefined) p.onDisconnect(removed.from, removed.outcome);
+      if (change.type !== 'select') continue;
+      if (change.selected) setSelectedEdge(change.id);
+      else setSelectedEdge((prev) => (prev === change.id ? null : prev));
     }
   };
+  const onDelete = deleteHandler(p, edges, (ids) =>
+    setSelectedEdge((prev) => (prev !== null && ids.has(prev) ? null : prev)),
+  );
   const onConnectEnd = (event: MouseEvent | TouchEvent, state: FinalConnectionState): void => {
     const link = linkOf(state);
     if (link === null) return;
@@ -254,6 +267,7 @@ const useCanvasEvents = (p: DiagramProps, edges: readonly PlacedEdge[]) => {
   };
   return {
     wrapRef,
+    flowRef,
     hovered,
     setHovered,
     selectedEdge,
@@ -261,23 +275,70 @@ const useCanvasEvents = (p: DiagramProps, edges: readonly PlacedEdge[]) => {
     setPicking,
     onNodesChange,
     onEdgesChange,
+    onDelete,
     onConnectEnd,
   };
+};
+
+const onDragOver = (event: DragEvent): void => {
+  if (!event.dataTransfer.types.includes(PALETTE_TYPE)) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'copy';
 };
 
 /**
  * The flow canvas: React Flow with a dagre layout, the main path left to right, zoom, pan, a minimap and a control bar.
  * Side outcomes into terminal steps show as rows on their step and draw their edges while that step or its target is
- * hovered or selected. Moved steps keep their position for the session; the flow file holds no layout.
+ * hovered or selected. Moved steps keep their position for the session; the flow file holds no layout. On an editable
+ * draft, steps come from the palette, outcomes connect by drag, and Delete removes the selected steps and transitions.
  */
-export const FlowDiagram = (p: DiagramProps): ReactNode => {
-  const layout = layoutFlow(p.steps, p.entry, !p.readOnly);
-  const ev = useCanvasEvents(p, layout.edges);
+// The canvas props of an editable draft: Delete, connecting outcomes, and steps added from the palette where they are
+// dropped, or with Enter below the selected step.
+const editingOf = (p: DiagramProps, ev: ReturnType<typeof useCanvasEvents>, nodes: readonly StepCardNode[]) => {
+  const addStep = (kind: string, point: Point | null): void => {
+    const at = placeOf(ev.flowRef.current, ev.wrapRef.current, nodes, point);
+    p.onAddStep(kind, { x: Math.round(at.x), y: Math.round(at.y) });
+  };
+  const onDrop = (event: DragEvent): void => {
+    const kind = event.dataTransfer.getData(PALETTE_TYPE);
+    if (kind === '') return;
+    event.preventDefault();
+    addStep(kind, event);
+  };
+  const props = p.readOnly
+    ? { deleteKeyCode: null }
+    : { deleteKeyCode: ['Delete', 'Backspace'], nodesConnectable: true, onDragOver, onDrop };
+  return { addStep, props };
+};
+
+// The nodes and edges React Flow draws: side edges show while their step or target is hovered or selected.
+const modelOf = (p: DiagramProps, layout: ReturnType<typeof layoutFlow>, ev: ReturnType<typeof useCanvasEvents>) => {
   const { activeSteps, activeEdges } = activeRunPaths(p.steps, p.entry, p.runsMap);
   const nodes = toNodes(p, layout.steps, activeSteps);
   const xOf = (id: string): number => nodes.find((n) => n.id === id)?.position.x ?? 0;
   const focus = new Set([ev.hovered, p.selectedId].filter((id): id is string => id !== null && id !== undefined));
   const edges = toEdges(layout.edges, { focus, selectedEdge: ev.selectedEdge, activeEdges, xOf }, !p.readOnly);
+  return { activeSteps, nodes, edges };
+};
+
+const CANVAS = { minZoom: 0.2, maxZoom: 2, connectionRadius: 48, attributionPosition: 'bottom-left' } as const;
+
+export const FlowDiagram = (p: DiagramProps): ReactNode => {
+  const layout = layoutFlow(p.steps, p.entry, !p.readOnly);
+  const ev = useCanvasEvents(p, layout.edges);
+  const { activeSteps, nodes, edges } = modelOf(p, layout, ev);
+  const editing = editingOf(p, ev, nodes);
+  const controls = (
+    <ControlBar
+      editable={!p.readOnly}
+      history={p.history}
+      check={p.check}
+      onPick={p.onSelect}
+      onAdd={(kind) => editing.addStep(kind, null)}
+      onResetLayout={p.onResetLayout}
+      opening={() => openingView(toNodes({ ...p, moved: {} }, layout.steps, activeSteps), ev.wrapRef.current)}
+    />
+  );
   return (
     <div className="flows-canvas" ref={ev.wrapRef}>
       <ReactFlow
@@ -285,26 +346,25 @@ export const FlowDiagram = (p: DiagramProps): ReactNode => {
         nodes={nodes}
         edges={edges}
         nodeTypes={NODE_TYPES}
-        onInit={(flow) => void flow.setViewport(openingView(nodes, ev.wrapRef.current))}
-        minZoom={0.2}
-        maxZoom={2}
-        connectionRadius={48}
-        deleteKeyCode={p.readOnly ? null : ['Delete', 'Backspace']}
-        nodesConnectable={!p.readOnly}
+        onInit={(flow) => {
+          ev.flowRef.current = flow;
+          void flow.setViewport(openingView(nodes, ev.wrapRef.current));
+        }}
+        {...CANVAS}
+        {...editing.props}
         isValidConnection={(c) => c.source !== c.target}
         ariaLabelConfig={ariaLabels()}
-        attributionPosition="bottom-left"
         onNodesChange={ev.onNodesChange}
         onEdgesChange={ev.onEdgesChange}
+        onDelete={ev.onDelete}
         onConnectEnd={ev.onConnectEnd}
+        onPaneClick={() => p.onSelect(undefined)}
+        onNodeDoubleClick={(_, node) => !p.readOnly && p.onRename(node.id)}
         onNodeMouseEnter={(_, node) => ev.setHovered(node.id)}
         onNodeMouseLeave={() => ev.setHovered(null)}
       >
         <Background gap={20} size={1} />
-        <ControlBar
-          onResetLayout={p.onResetLayout}
-          opening={() => openingView(toNodes({ ...p, moved: {} }, layout.steps, activeSteps), ev.wrapRef.current)}
-        />
+        {controls}
         <MiniMap pannable zoomable className="flows-minimap" nodeColor="var(--cl-ink-2)" />
       </ReactFlow>
       {ev.picking !== null && (

@@ -48,7 +48,7 @@ export const flowSearch = (search: Record<string, unknown>): FlowSearch => ({
 });
 
 /** The tabs of `/flows`. */
-export const FLOWS_TABS = ['diagram', 'definition', 'selection'] as const;
+export const FLOWS_TABS = ['diagram', 'definition'] as const;
 type FlowsTab = (typeof FLOWS_TABS)[number];
 
 /** The selected clone, template, tab, and step of `/flows`. */

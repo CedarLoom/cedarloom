@@ -17,7 +17,8 @@ import {
   updateMeta,
   updateStep,
 } from './flow-draft.ts';
-import { FlowInspector } from './flow-inspector.tsx';
+import { record, redo, undo, historyOf } from './flow-history.ts';
+import { FlowInspector, STEP_ID_FIELD } from './flow-inspector.tsx';
 import { FlowPreviewBody } from './flow-preview-modal.tsx';
 import type { paths } from './openapi.d.ts';
 import { renderView } from './render-view.ts';
@@ -68,12 +69,16 @@ const renderInspector = (shown: FlowShowResult) => {
       createElement(FlowInspector, {
         draft,
         step: draft.template.steps[0],
+        shown,
+        runs: [],
         catalog: CATALOG,
         knownModels: { claude: ['claude-opus-4-6'] },
         hasClone: true,
+        error: undefined,
+        onPick: () => {},
+        onDuplicate: () => {},
         onPatchStep: () => {},
         onSetTransition: () => {},
-        onAddStep: () => {},
         onRemoveStep: () => {},
         onPatchMeta: () => {},
         onScope: () => {},
@@ -128,9 +133,7 @@ const mockFlowClient = (sent: { url: string; expect?: string }[]) =>
 describe('flows inspector', () => {
   it('updates draft steps, skill override, model assignment, transitions, meta, and gates while builtins stay read-only', async () => {
     const builtinHtml = await renderInspector(BUILTIN);
-    expect(builtinHtml).toContain('Built-in templates are read-only');
-    expect(builtinHtml).toContain('Step ID');
-    expect(builtinHtml).toContain('Template ID');
+    expect(builtinHtml).not.toMatch(/<(input|select|textarea)/);
     expect(draftFromShown(BUILTIN).readOnly).toBe(true);
 
     const withUnknownSkill: FlowShowResult = {
@@ -151,7 +154,7 @@ describe('flows inspector', () => {
     };
     const userHtml = await renderInspector(withUnknownSkill);
     expect(userHtml).toContain('custom-unlisted');
-    expect(userHtml).toContain('Add transition');
+    expect(userHtml).toContain(`id="${STEP_ID_FIELD}"`);
   });
 });
 
@@ -189,7 +192,7 @@ describe('flows inspector edits', () => {
     });
 
     t = updateStep(
-      setTransition(setTransition(addStep(t, 'verify'), 'build', 'ok', 'verify'), 'verify', 'ok', 'done'),
+      setTransition(setTransition(addStep(t, 'verify', 'agent'), 'build', 'ok', 'verify'), 'verify', 'ok', 'done'),
       'verify',
       { id: 'check' },
     );
@@ -204,6 +207,18 @@ describe('flows inspector edits', () => {
     expect(parseDefinitionJson('not json').ok).toBe(false);
     expect(parseDefinitionJson(JSON.stringify(t)).ok).toBe(true);
   });
+});
+
+it('flows history: undo and redo step through every recorded change, and a new change drops what was undone', () => {
+  let history = record(record(historyOf('a'), 'b'), 'c');
+  history = undo(undo(history));
+  expect(history.present).toBe('a');
+  expect(undo(history)).toBe(history);
+  history = redo(history);
+  expect(history.present).toBe('b');
+  history = record(history, 'd');
+  expect([history.past, history.present, history.future]).toEqual([['a', 'b'], 'd', []]);
+  expect(redo(history)).toBe(history);
 });
 
 describe('flows duplicate', () => {

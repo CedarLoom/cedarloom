@@ -2209,7 +2209,7 @@ msgstr "{layer, select, builtin {Standard} user {Benutzer} project {Projekt} oth
 
 #. js-lingui-explicit-id
 msgid "ui.flows.tab"
-msgstr "{tab, select, diagram {Diagramm} definition {Definition} selection {Auswahl} other {{tab}}}"
+msgstr "{tab, select, diagram {Diagramm} definition {Definition} other {{tab}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.needs-you"
@@ -2230,10 +2230,6 @@ msgstr "Flow-Diagramm für {name}"
 #. js-lingui-explicit-id
 msgid "ui.flows.node-label"
 msgstr "Schritt {id} ({kind}), {runs, plural, one {# aktiver Lauf} other {# aktive Läufe}}, {checks, plural, one {# Erweiterungsprüfung} other {# Erweiterungsprüfungen}}"
-
-#. js-lingui-explicit-id
-msgid "ui.flows.select-prompt"
-msgstr "Wählen Sie einen Schritt im Diagramm aus, um Details zu sehen."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.resolved-skill"
@@ -2293,27 +2289,15 @@ msgstr "Geändert"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.inspector"
-msgstr "Schritt- und Vorlagen-Inspektor"
+msgstr "Schritt- und Flow-Einstellungen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.readonly"
-msgstr "Standardvorlagen sind schreibgeschützt. Zum Bearbeiten duplizieren."
-
-#. js-lingui-explicit-id
-msgid "ui.flows.edit.step"
-msgstr "Schritt"
-
-#. js-lingui-explicit-id
-msgid "ui.flows.edit.add-step"
-msgstr "Schritt hinzufügen"
+msgstr "Standardvorlagen sind schreibgeschützt."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.remove-step"
 msgstr "Schritt entfernen"
-
-#. js-lingui-explicit-id
-msgid "ui.flows.edit.template"
-msgstr "Vorlage"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.kind"
@@ -2490,6 +2474,90 @@ msgstr "{count, plural, one {# Schritt} other {# Schritte}}"
 #. js-lingui-explicit-id
 msgid "ui.flows.canvas.lane-group"
 msgstr "Parallele Spuren von {id}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.keys.title"
+msgstr "Tastenkürzel"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.keys.tab"
+msgstr "Zwischen Schritten, Übergängen und Bedienelementen wechseln"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.keys.select"
+msgstr "Den fokussierten Schritt oder Übergang auswählen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.keys.move"
+msgstr "Den ausgewählten Schritt verschieben"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.keys.rename"
+msgstr "Den ausgewählten Schritt umbenennen (auch per Doppelklick)"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.keys.delete"
+msgstr "Den ausgewählten Schritt oder Übergang entfernen (auch Rücktaste)"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.keys.escape"
+msgstr "Die Auswahl aufheben und die Flow-Einstellungen zeigen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.keys.undo"
+msgstr "Die letzte Änderung rückgängig machen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.keys.redo"
+msgstr "Die rückgängig gemachte Änderung wiederholen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.keys.palette"
+msgstr "Auf einem Palette-Eintrag: diesen Schritt unter dem ausgewählten einfügen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.check.idle"
+msgstr "Unverändert"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.check.checking"
+msgstr "Prüfe…"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.check.valid"
+msgstr "Gültig"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.check.invalid"
+msgstr "{count, plural, one {# Fehler} other {# Fehler}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.palette.label"
+msgstr "Schritt hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.palette.add"
+msgstr "Schritt {kind} hinzufügen: auf die Fläche ziehen oder Eingabe drücken"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.undo"
+msgstr "Rückgängig"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.redo"
+msgstr "Wiederholen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.panel.go-to"
+msgstr "Zu Schritt {id}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.panel.settings"
+msgstr "Flow-Einstellungen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.panel.duplicate"
+msgstr "Zum Bearbeiten duplizieren"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.triggers-link"
