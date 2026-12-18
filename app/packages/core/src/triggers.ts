@@ -129,6 +129,12 @@ export const TriggerPutBody = z.union([
     activeHours: ActiveHours.optional(),
     maxRunsPerWindow: RunWindow.optional(),
   }),
+  // A default trigger's override at user or local scope: its switch and hours alone (plugins/cedarloom/core/triggers.mts).
+  z.strictObject({
+    scope: z.enum(['user', 'local']),
+    enabled: z.boolean(),
+    activeHours: ActiveHours.optional(),
+  }),
   z
     .strictObject({
       scope: z.literal('project'),

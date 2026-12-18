@@ -127,6 +127,11 @@ const CardTitle = ({ id, row }: { id: string; row: TriggerRow }): ReactNode => (
     <StatusBadge kind="trigger" status={row.enabled ? 'on' : 'off'}>
       {text('ui.triggers.state', { state: row.enabled ? 'on' : 'off' })}
     </StatusBadge>
+    {row.builtin && (
+      <StatusBadge kind="trigger" status="builtin">
+        {text('ui.triggers.builtin')}
+      </StatusBadge>
+    )}
     {!row.supported && (
       <StatusBadge kind="trigger" status="unsupported">
         {text('ui.triggers.unsupported')}
@@ -170,15 +175,17 @@ const CardControls = ({
       >
         {text('ui.triggers.action.test')}
       </Button>
-      <Button
-        size="compact-xs"
-        variant="default"
-        disabled={!hasClone || busy !== null}
-        loading={busy === 'run'}
-        onClick={() => void runNow()}
-      >
-        {text('ui.triggers.action.run')}
-      </Button>
+      {!row.builtin && (
+        <Button
+          size="compact-xs"
+          variant="default"
+          disabled={!hasClone || busy !== null}
+          loading={busy === 'run'}
+          onClick={() => void runNow()}
+        >
+          {text('ui.triggers.action.run')}
+        </Button>
+      )}
       <Button size="compact-xs" variant="default" disabled={busy !== null} onClick={() => onEdit(row)}>
         {text('ui.triggers.action.edit')}
       </Button>

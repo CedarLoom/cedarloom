@@ -2516,6 +2516,7 @@
     "ui.triggers.action.run": ["Jetzt starten"],
     "ui.triggers.action.test": ["Testen"],
     "ui.triggers.back-to-flows": ["Zurück zu Flows"],
+    "ui.triggers.builtin": ["Eingebaut"],
     "ui.triggers.clear-filter": ["Alle Auslöser anzeigen"],
     "ui.triggers.clone-hint": [
       "Es werden nur Auslöser der Benutzerebene angezeigt. Wählen Sie einen überwachten Repository-Klon, um Überschreibungen zu sehen, zu testen oder sofort zu starten."

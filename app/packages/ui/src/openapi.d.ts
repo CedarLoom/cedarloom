@@ -8769,6 +8769,12 @@ export interface components {
           };
         }
       | {
+          /** @enum {string} */
+          scope: 'user' | 'local';
+          enabled: boolean;
+          activeHours?: string;
+        }
+      | {
           /** @constant */
           scope: 'project';
           /** @constant */
@@ -12887,6 +12893,12 @@ export interface components {
             runs: number;
             minutes: number;
           };
+        }
+      | {
+          /** @enum {string} */
+          scope: 'user' | 'local';
+          enabled: boolean;
+          activeHours?: string;
         }
       | {
           /** @constant */
