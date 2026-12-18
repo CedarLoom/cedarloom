@@ -117,20 +117,31 @@ function target(id: string, scope: 'user' | 'project', w: Where): Found {
   return { id, layer: scope, file: join(folder, `${id}${SUFFIX}`), folder };
 }
 
+const STDIN_WAIT_MS = 10;
+const STDIN_TIMEOUT_MS = 30_000;
+const STDIN_WAIT_BUF = new Int32Array(new SharedArrayBuffer(4));
+
 // Reads at most MAX_FLOW_BYTES of UTF-8 JSON from an open descriptor without buffering an unbounded stream or file.
 function readBoundedJson(fd: number, label: string): unknown {
   // One byte past the limit is read at most: a file or stream that grows, or reports no size as /proc does, is cut there.
   const buf = Buffer.alloc(MAX_FLOW_BYTES + 1);
   let size = 0;
+  let waited = 0;
   while (size < buf.length) {
     let n: number;
     try { n = readSync(fd, buf, size, buf.length - size, null); } catch (e) {
       const code = (e as NodeJS.ErrnoException).code;
       if (code === 'EINTR') continue;
+      if (code === 'EAGAIN' && waited < STDIN_TIMEOUT_MS) {
+        Atomics.wait(STDIN_WAIT_BUF, 0, 0, STDIN_WAIT_MS);
+        waited += STDIN_WAIT_MS;
+        continue;
+      }
       if (code === 'EOF') break;
       throw e;
     }
     if (n === 0) break;
+    waited = 0;
     size += n;
   }
   if (size > MAX_FLOW_BYTES) throw new Error(`${label}: exceeds ${MAX_FLOW_BYTES} byte limit`);

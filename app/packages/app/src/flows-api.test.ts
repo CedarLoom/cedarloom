@@ -299,6 +299,8 @@ describe('flows write conflict and follow-up calls', () => {
       { code: 'flow.conflict', params: { id: 'quick-check', expected: 'null', actual: HASH_A } },
     ]);
     expect((await send('POST', '/api/flows/preview', { scope: 'user', template: SAMPLE }))[0]).toBe(502);
-    expect(calls.find((c) => c.args[0] === 'capabilities')?.input).toBeUndefined();
+    const probe = calls.find((c) => c.args[0] === 'capabilities');
+    expect(probe).toBeDefined();
+    expect(probe?.input).toBeUndefined();
   });
 });

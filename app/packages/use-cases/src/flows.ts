@@ -81,13 +81,14 @@ const runDraft = async <T>(
     return { ok: false, refusal: { code: 'flow.size', params: { max: MAX_FLOW_BYTES } } };
   }
   let rawStderr = '';
+  const extra = 'expect' in body ? ['--expect', body.expect] : [];
+  const draftArgs = ['flow', sub, '-', ...extra, '--scope', body.scope, '--json'];
   const capture: Exec = async (command, args) => {
-    const res = await exec(command, args, args[0] === 'flow' ? serialized : undefined);
+    const res = await exec(command, args, args === draftArgs ? serialized : undefined);
     if (res !== null) rawStderr = res.stderr;
     return res;
   };
-  const extra = 'expect' in body ? ['--expect', body.expect] : [];
-  const done = await whole(capture, 'cedarloom', ['flow', sub, '-', ...extra, '--scope', body.scope, '--json'], schema);
+  const done = await whole(capture, 'cedarloom', draftArgs, schema);
   if (done.ok || done.refusal.code !== 'command.failed') return done;
   return { ok: false, refusal: classifyDraftFailure(sub, body.template, done.refusal, rawStderr) };
 };

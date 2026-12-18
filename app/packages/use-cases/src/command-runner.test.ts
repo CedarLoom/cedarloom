@@ -82,7 +82,7 @@ describe('execIn stdin', () => {
         stdout: '{"ok":true}\n',
         stderr: '',
       });
-      expect(await execIn(bin)('cedarloom', ['early'], 'x'.repeat(200_000))).toEqual({
+      expect(await execIn(bin)('cedarloom', ['early'], 'x'.repeat(4 * 1024 * 1024))).toEqual({
         exitCode: 3,
         stdout: '',
         stderr: 'nope\n',

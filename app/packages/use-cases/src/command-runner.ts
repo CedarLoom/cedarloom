@@ -103,7 +103,6 @@ const run = (
       {
         cwd,
         timeout,
-        killSignal: 'SIGKILL',
         windowsHide: true,
         maxBuffer: 16 * 1024 * 1024,
         encoding: 'buffer',
@@ -116,10 +115,11 @@ const run = (
         else reject(error);
       },
     );
-    if (input !== undefined && child.stdin !== null) {
-      // A child that exits before reading stdin raises EPIPE; its exit status is reported by the execFile callback.
+    if (child.stdin !== null) {
+      // Stdin write errors (such as EPIPE when the child exits early) are ignored; the execFile callback reports the exit status.
       child.stdin.on('error', () => {});
-      child.stdin.end(input, 'utf8');
+      if (input === undefined) child.stdin.end();
+      else child.stdin.end(input, 'utf8');
     }
   });
 
