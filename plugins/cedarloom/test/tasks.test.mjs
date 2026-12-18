@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { reasonOf } from '../watcher/starts.mts';
-import { closing, fixesAfter, fold, medians, reverts, score, scoreParts, tokenParts, waits } from '../watcher/tasks.mts';
+import { closing, fixesAfter, fold, medians, modelMismatch, reverts, score, scoreParts, tokenParts, tokensOf, waits } from '../watcher/tasks.mts';
 
 const SCRIPT = fileURLToPath(new URL('../watcher/tasks.mts', import.meta.url));
 const SCAN = fileURLToPath(new URL('../monitor/scan.mts', import.meta.url));
@@ -157,6 +157,50 @@ test('tasks: with the scores switch off, the scan counts no repeated tool calls 
   assert.equal(r.status, 0, r.stderr);
   // Merged, rounds, owner and time: 70 of 70.
   assert.equal(JSON.parse(r.stdout)[0].score, 100);
+});
+
+test('tasks: ended subagent types: the token rows of a job with review and research subagents, and a Codex one, hold each under its type', () => {
+  const home = mkdtempSync(join(tmpdir(), 'types-'));
+  const line = (input, model = 'claude-opus-5-5') => `${JSON.stringify({ type: 'assistant', timestamp: '2026-12-01T10:00:00.000Z', cwd: '/w', message: { id: `m${input}`, model, content: [], usage: { input_tokens: input, output_tokens: 1 } } })}\n`;
+  const subagents = join(home, 'claude', 'projects', '-w', 's1', 'subagents');
+  mkdirSync(subagents, { recursive: true });
+  writeFileSync(join(home, 'claude', 'projects', '-w', 's1.jsonl'), line(100));
+  writeFileSync(join(subagents, 'agent-a.jsonl'), line(10));
+  writeFileSync(join(subagents, 'agent-a.meta.json'), JSON.stringify({ agentType: 'review' }));
+  writeFileSync(join(subagents, 'agent-b.jsonl'), line(20) + line(30, 'claude-haiku-5-5'));
+  writeFileSync(join(subagents, 'agent-b.meta.json'), JSON.stringify({ agentType: 'research' }));
+  // A subagent transcript with no meta file names no type.
+  writeFileSync(join(subagents, 'agent-c.jsonl'), line(40));
+  const codex = join(home, 'codex', 'sessions', '2026', '12', '01');
+  mkdirSync(codex, { recursive: true });
+  const rollout = (id, payload, input) => [{ type: 'session_meta', payload: { id, cwd: '/w', ...payload } }, { type: 'token_usage_record', payload: { model: 'gpt-x', response_id: `r-${id}`, usage: { input_tokens: input, output_tokens: 1 } } }].map((l) => `${JSON.stringify({ timestamp: '2026-12-01T10:00:00.000Z', ...l })}\n`).join('');
+  writeFileSync(join(codex, 'rollout-1.jsonl'), rollout('c1', {}, 50));
+  writeFileSync(join(codex, 'rollout-2.jsonl'), rollout('c2', { source: { subagent: { thread_spawn: { parent_thread_id: 'c1', agent_role: 'verify' } } } }, 60));
+  const r = spawnSync(process.execPath, [SCAN, '--since', 'all', '--json'], { env: { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), CLAUDE_CONFIG_DIR: join(home, 'claude'), CODEX_HOME: join(home, 'codex') }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const rows = tokensOf(JSON.parse(r.stdout).tokens.map((row) => ({ ...row, reviewer: false })));
+  assert.deepEqual(rows.map((row) => [row.agent, row.model, row.subagent, row.subagent_type, row.input_tokens]).sort((a, b) => a[4] - b[4]), [
+    ['claude', 'claude-opus-5-5', true, 'review', 10],
+    ['claude', 'claude-opus-5-5', true, 'research', 20],
+    ['claude', 'claude-haiku-5-5', true, 'research', 30],
+    ['claude', 'claude-opus-5-5', true, undefined, 40],
+    ['codex', 'gpt-x', false, undefined, 50],
+    ['codex', 'gpt-x', true, 'verify', 60],
+    ['claude', 'claude-opus-5-5', false, undefined, 100],
+  ]);
+});
+
+test('tasks: modelMismatch: main-session rows on another model than the pin set it; subagent and reviewer rows on their own models do not', () => {
+  const row = (model, subagent = false, reviewer = false) => ({ agent: 'claude', model, account: null, subagent, reviewer, input_tokens: 1, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 });
+  assert.equal(modelMismatch('opus', [row('claude-opus-5-5'), row('claude-haiku-5-5', true), row('gpt-x', false, true)]), false);
+  assert.equal(modelMismatch('claude-opus-5-5[1m]', [row('claude-opus-5-5')]), false);
+  assert.equal(modelMismatch('opus', [row('claude-opus-5-5'), row('claude-sonnet-5-5')]), true);
+  assert.equal(modelMismatch('gpt-x', [row('gpt-y')]), true);
+  // An Antigravity subagent runs as a session of its own, on its own model.
+  assert.equal(modelMismatch('gemini-a', [{ ...row('gemini-a'), agent: 'antigravity' }, { ...row('gemini-b'), agent: 'antigravity' }]), false);
+  // No pin, or no rows read: nothing to compare.
+  assert.equal(modelMismatch(undefined, [row('claude-sonnet-5-5')]), false);
+  assert.equal(modelMismatch('opus', 'unreadable'), false);
 });
 
 test('tasks: a build span ends at exitAt, when the worker exited, not when the watcher found it', () => {
