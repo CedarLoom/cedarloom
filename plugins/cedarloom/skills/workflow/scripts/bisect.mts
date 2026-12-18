@@ -1,15 +1,17 @@
 // Usage: node bisect.mts --good <ref> --bad <ref>
-// Run at the repository's checkout root, a clean working tree on no bisect. Finds the first commit between --good and --bad that fails
-// the config's checks: the flow.points.gate.before run steps of the user, local and project config, each run as gate.mts runs it but on
-// every tracked file its files pathspecs match (all without files). It reads the steps once, from the configs of the checkout as it
-// starts, never from a commit it checks out, so an old commit cannot change what runs. A commit is bad when a step exits non-zero; what
-// a step rewrites is thrown away before the next checkout. It first checks that --good passes and --bad fails, then runs git bisect
-// hook-free, and at the end, on any outcome, resets the bisect and checks out the branch or commit it started on.
-// Prints {"culprit", "good", "bad"} as JSON, each a commit id, and exits 0. Exit 1 with no gate.before run step, a working tree with
-// changes, a bisect already running, --good failing or --bad passing, no single culprit or a failed git call; exit 2 on bad arguments.
+// Run in the repository's checkout. Finds the first commit between --good and --bad that fails the config's checks: the
+// flow.points.gate.before run steps of the user, local and project config, each run as gate.mts runs it, but on every tracked file its
+// files pathspecs match (all without files), a step that matches no file skipped. It reads the steps once, from the configs of the
+// checkout as it starts, never from a commit it checks out, so an old commit cannot change which commands run. It bisects in a
+// temporary worktree, hook-free, which it removes at the end on any outcome: the checkout, its branch and its ignored files stay as
+// they are. A commit is bad when a step exits non-zero; what a step writes is thrown away before the next checkout. It first checks
+// that --good passes and --bad fails. A step needs what the commit holds: a dependency installed only in the checkout is not there.
+// Prints {"culprit", "good", "bad"} as JSON, each a commit id, and exits 0. Exit 1 with no gate.before run step, --good failing or
+// --bad passing, no single culprit or a failed git call; exit 2 on bad arguments.
 // The git-bisect static script of flow templates (core/flow.mts STATIC_SCRIPTS): a workspace step.
 import { spawnSync } from 'node:child_process';
-import { existsSync, realpathSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gitEnv, resolveConfig } from '../../../core/config.mts';
@@ -25,21 +27,23 @@ const MAX_STEPS = 64;
 
 class BadInput extends Error {}
 
-type Step = { name: string; file: string; args: string[]; files: string[] };
+type Step = { file: string; args: string[]; files: string[] };
 
-// Whether every step passes on the commit checked out; what a step rewrote is reset, the working tree having been clean.
-function passes(git: (...args: string[]) => string, steps: Step[]): boolean {
+// Whether every step passes on the commit checked out in tree; what a step wrote is thrown away.
+function passes(tree: string, git: (...args: string[]) => string, steps: Step[]): boolean {
   try {
     for (const step of steps) {
-      const files = git('ls-files', '-z', '--', ...step.files).split('\0').filter(Boolean);
+      // A name that starts with - gets ./ so no command reads it as an option, as gate.mts passes it.
+      const files = git('ls-files', '-z', '--', ...step.files).split('\0').filter(Boolean).map((f) => (f.startsWith('-') ? `./${f}` : f));
+      if (!files.length) continue;
       // shortcut: all of a step's files go in one call, as gate.mts passes them; split them once a repository passes the system's argument length limit.
-      const r = spawnSync(step.file, [...step.args, ...files], { env: gitEnv(), stdio: 'ignore', timeout: STEP_MS, killSignal: 'SIGKILL', windowsHide: true });
+      const r = spawnSync(step.file, [...step.args, ...files], { cwd: tree, env: gitEnv(), stdio: 'ignore', timeout: STEP_MS, killSignal: 'SIGKILL', windowsHide: true });
       if (r.status !== 0) return false;
     }
     return true;
   } finally {
     git('reset', '-q', '--hard');
-    git('clean', '-q', '-f', '-d');
+    git('clean', '-q', '-f', '-d', '-x');
   }
 }
 
@@ -52,23 +56,20 @@ function main(argv: string[]): number {
     const [name = '', ...args] = run;
     const file = program(name);
     if (!file) throw new Error(`gate.before step ${name}: not found on PATH`);
-    return { name, file, args, files: files ?? [] };
+    return { file, args, files: files ?? [] };
   });
   if (!steps.length) throw new Error('no flow.points.gate.before run step in the user, local or project config: bisect has no check to judge a commit by');
-  if (git('status', '--porcelain', '-z', '--untracked-files=normal').length) throw new Error('the working tree holds changes: commit or remove them, then bisect');
-  if (existsSync(join(git('rev-parse', '--absolute-git-dir').trim(), 'BISECT_START'))) throw new Error('a bisect is already running: end it with git bisect reset');
   const commit = (r: string) => git('rev-parse', '--verify', '--end-of-options', `${r}^{commit}`).trim();
   const good = commit(ref('--good')), bad = commit(ref('--bad'));
-  const branch = git('rev-parse', '--abbrev-ref', 'HEAD').trim();
-  const start = branch === 'HEAD' ? commit('HEAD') : branch;
-  let bisecting = false;
+  const folder = mkdtempSync(join(tmpdir(), 'cedarloom-bisect-'));
+  const tree = join(folder, 'tree');
   try {
-    git('checkout', '-q', '--detach', good);
-    if (!passes(git, steps)) throw new Error(`--good ${good} fails the checks`);
-    git('checkout', '-q', '--detach', bad);
-    if (passes(git, steps)) throw new Error(`--bad ${bad} passes the checks`);
-    bisecting = true;
-    let out = git('bisect', 'start', bad, good, '--');
+    git('worktree', 'add', '--quiet', '--detach', tree, good);
+    const inTree = hookFreeGit(tree);
+    if (!passes(tree, inTree, steps)) throw new Error(`--good ${good} fails the checks`);
+    inTree('checkout', '-q', '--detach', bad);
+    if (passes(tree, inTree, steps)) throw new Error(`--bad ${bad} passes the checks`);
+    let out = inTree('bisect', 'start', bad, good, '--');
     for (let i = 0; i < MAX_STEPS; i++) {
       const culprit = /^([0-9a-f]{40,64}) is the first bad commit$/m.exec(out)?.[1];
       if (culprit) {
@@ -76,12 +77,17 @@ function main(argv: string[]): number {
         return 0;
       }
       if (!/^Bisecting: /m.test(out)) throw new Error(`git bisect found no single culprit: ${out.trim().split('\n')[0] ?? ''}`);
-      out = git('bisect', passes(git, steps) ? 'good' : 'bad');
+      out = inTree('bisect', passes(tree, inTree, steps) ? 'good' : 'bad');
     }
     throw new Error(`git bisect found no culprit in ${MAX_STEPS} steps`);
   } finally {
-    if (bisecting) git('bisect', 'reset', start);
-    else git('checkout', '-q', start);
+    // Removing the worktree removes its bisect state with it.
+    try {
+      git('worktree', 'remove', '--force', tree);
+    } catch (e) {
+      console.error(escaped(`bisect: ${(e as Error).message.split('\n')[0] ?? ''}; remove the worktree ${tree} with git worktree remove --force`));
+    }
+    rmSync(folder, { recursive: true, force: true });
   }
 }
 

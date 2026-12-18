@@ -469,8 +469,9 @@ test('flow: git-bisect args: a workspace step takes --good and --bad refs once e
     assert.equal(validateFlowTemplate(bisect(args), { layer: 'user' }).steps[0].scriptId, 'git-bisect', args.join(' '));
   }
   for (const args of [[], ['--good', 'v1'], ['--good', 'v1', '--bad', 'v2', '--good', 'v3'], ['--good', 'v1', '--bad', 'v2', '--run', 'sh'], ['--good', '-v1', '--bad', 'v2'],
-    ['--good', 'v1..v2', '--bad', 'v3'], ['--good', 'HEAD@{1}', '--bad', 'v2'], ['--good', 'v1 v0', '--bad', 'v2'], ['--good', 'v1:f', '--bad', 'v2'], ['--good', '.v1', '--bad', 'v2']]) {
-    assert.throws(() => validateFlowTemplate(bisect(args), { layer: 'user' }), FlowValidationError, args.join(' '));
+    ['--good', 'v1..v2', '--bad', 'v3'], ['--good', 'HEAD@{1}', '--bad', 'v2'], ['--good', 'v1 v0', '--bad', 'v2'], ['--good', 'v1:f', '--bad', 'v2'], ['--good', '.v1', '--bad', 'v2'],
+    ['--good', '^v1', '--bad', 'v2'], ['--good', '~1', '--bad', 'v2'], ['--good', '/v1', '--bad', 'v2'], undefined]) {
+    assert.throws(() => validateFlowTemplate(bisect(args), { layer: 'user' }), FlowValidationError, String(args));
   }
   assert.throws(() => validateFlowTemplate(bisect(['--good', 'v1', '--bad', 'v2'], 'read-only'), { layer: 'user' }), FlowValidationError);
 });

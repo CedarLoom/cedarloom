@@ -135,7 +135,7 @@ function validateProposalsListArgs(args: readonly string[]): string | null {
 
 // A git revision a bisect takes, as a commit id, a branch or tag name or such a name with ~ or ^ steps: no leading -, which git would
 // read as an option, no space or control character, no .. range, : path or @{ reflog part.
-const BISECT_REF = /^(?![-.])(?!.*\.\.)(?!.*@\{)[A-Za-z0-9._/~^-]{1,200}$/;
+const BISECT_REF = /^(?![-./~^])(?!.*\.\.)(?!.*@\{)[A-Za-z0-9._/~^-]{1,200}$/;
 
 // git-bisect's arguments: --good <ref> and --bad <ref>, each once, in either order; null when they hold, else why not.
 export function validateBisectArgs(args: readonly string[]): string | null {
@@ -570,10 +570,11 @@ function validateStep(raw: unknown, idx: number, prefix: string, depth: number, 
         if (!Array.isArray(raw['args']) || !raw['args'].every((a) => typeof a === 'string' && !a.includes('\0'))) {
           throw new FlowValidationError(`${at}.args: must be an array of strings without NUL`);
         }
-        const argErr = desc.validateArgs(raw['args'] as string[]);
-        if (argErr !== null) throw new FlowValidationError(`${at}.args: script ${scriptId} ${argErr}`);
         args = [...(raw['args'] as string[])];
       }
+      // A step without args runs the script with none, which its own rule may refuse.
+      const argErr = desc.validateArgs(args ?? []);
+      if (argErr !== null) throw new FlowValidationError(`${at}.args: script ${scriptId} ${argErr}`);
       const transitions = validateTransitions(raw['transitions'], at);
       return {
         id,
