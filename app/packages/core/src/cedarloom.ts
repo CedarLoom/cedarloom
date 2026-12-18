@@ -1081,7 +1081,7 @@ const RunId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/);
 const RunGate = z.object({
   kind: z.string(),
   status: z.enum(['open', 'resolved']),
-  headSha: z.string(),
+  headSha: z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/),
   openedAt: z.iso.datetime(),
 });
 
@@ -1154,7 +1154,7 @@ export const RunShow = z.object({
     ),
     artifacts: z.array(
       z.object({
-        id: z.string(),
+        id: RunId,
         name: z.string(),
         kind: z.string(),
         bytes: z.int().nonnegative(),

@@ -101,7 +101,7 @@ msgstr "Erneut versuchen"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, changes {Änderungen} projects {Projekte} steps {Ihre Schritte} board {Board} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} flow {Fluss} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} plugins {Plugins} settings {Einstellungen} other {{view}}}"
+msgstr "{view, select, changes {Änderungen} projects {Projekte} steps {Ihre Schritte} board {Board} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} metrics {Metriken} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} plugins {Plugins} settings {Einstellungen} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"

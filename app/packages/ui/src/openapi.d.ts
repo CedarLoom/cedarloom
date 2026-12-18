@@ -2481,7 +2481,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/flow': {
+  '/api/metrics': {
     parameters: {
       query?: never;
       header?: never;

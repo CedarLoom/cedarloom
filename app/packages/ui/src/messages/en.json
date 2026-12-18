@@ -2331,7 +2331,7 @@
           "queue": ["Queue"],
           "tasks": ["Tasks"],
           "cost": ["Cost"],
-          "flow": ["Flow"],
+          "metrics": ["Metrics"],
           "bench": ["Bench"],
           "health": ["Health"],
           "kaizen": ["Kaizen"],

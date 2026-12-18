@@ -62,7 +62,8 @@
     "features.scores": "local",
     "features.judge": "user",
     "features.bench": "default",
-    "features.kaizen": "default"
+    "features.kaizen": "default",
+    "app": "default"
   },
   "features": {
     "rules": true,
@@ -100,6 +101,7 @@
       }
     }
   },
+  "app": { "stalePollMinutes": 10, "failedTaskHours": 24, "usageNearPoints": 5 },
   "instructions": [],
   "repo": "acme/app"
 }

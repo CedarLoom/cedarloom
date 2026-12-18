@@ -100,7 +100,10 @@
             },
             "required": [
               "name",
-              "workers"
+              "workers",
+              "maxOpenPullRequests",
+              "open",
+              "starting"
             ]
           }
         },
@@ -197,7 +200,8 @@
               "sessionProvider",
               "started",
               "status",
-              "job"
+              "job",
+              "metrics"
             ]
           }
         },
@@ -252,7 +256,6 @@
                 ]
               },
               "capped": {
-                "default": false,
                 "type": "boolean"
               }
             },
@@ -265,7 +268,8 @@
               "mergeState",
               "watcher",
               "followUps",
-              "needsOwner"
+              "needsOwner",
+              "capped"
             ]
           }
         },
@@ -331,7 +335,7 @@
             "properties": {
               "repo": {
                 "type": "string",
-                "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$"
+                "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
               },
               "issues": {
                 "type": "array",
@@ -364,7 +368,7 @@
                           "type": "array",
                           "items": {
                             "type": "string",
-                            "pattern": "^([A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100})?#[1-9][0-9]{0,9}$"
+                            "pattern": "^((?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2})?#[1-9][0-9]{0,9}$"
                           }
                         },
                         {
@@ -466,6 +470,7 @@
       ]
     },
     {
+      "$comment": "Kept by hand: the fields readers outside this repository read.",
       "description": "The fields the Orca panel reads.",
       "type": "object",
       "properties": {
