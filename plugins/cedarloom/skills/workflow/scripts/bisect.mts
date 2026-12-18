@@ -73,7 +73,8 @@ function main(argv: string[]): number {
     if (passes(tree, inTree, steps)) throw new Error(`--bad ${bad} passes the checks`);
     let out = inTree('bisect', 'start', bad, good, '--');
     for (let i = 0; i < MAX_STEPS; i++) {
-      const culprit = /^([0-9a-f]{40,64}) is the first bad commit$/m.exec(out)?.[1];
+      // git prints 'bad' quoted from 2.56 onward, unquoted earlier.
+      const culprit = /^([0-9a-f]{40,64}) is the first (?:'bad'|bad) commit$/m.exec(out)?.[1];
       if (culprit) {
         console.log(JSON.stringify({ culprit, good, bad }));
         return 0;
