@@ -146,7 +146,7 @@ const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
   ...REPO_SETTINGS.filter((k) => !['features', 'readyIssues', 'schedules', 'bench', 'providers', 'labels', 'reviewBots', 'flow'].includes(k)),
   'flow.followUps', 'flow.recheckShare', 'flow.defaultTemplate', ...RISKS.flatMap((r) => GATE_FIELDS.map((f) => `flow.gates.${r}.${f}`)),
-  'providers.repository', 'providers.issues', ...Object.keys(LABELS).map((r) => `labels.${r}`), 'reviewBots.logins', ...RISKS.map((r) => `reviewBots.fix.${r}`),
+  'providers.repository', 'providers.issues', 'providers.issueMap', ...Object.keys(LABELS).map((r) => `labels.${r}`), 'reviewBots.logins', ...RISKS.map((r) => `reviewBots.fix.${r}`),
   'bench.suites', 'bench.k', 'bench.maxTokens', 'readyIssues.enabled', 'schedules.enabled', 'schedules.minRoom', 'schedules.spacing', 'schedules.runs',
   ...USER_ONLY, 'priority', ...Object.keys(MONITOR).map((k) => `monitor.${k}`),
 ];
@@ -209,6 +209,8 @@ const AT = /^(?:(2w )?(Mon|Tue|Wed|Thu|Fri|Sat|Sun)|(1st|2nd|3rd|[4-9]th|1\dth|2
 const AT_RULE = 'must be a weekday and time as "Mon 04:00", every 2 weeks as "2w Tue 04:00", or a day of the month from 1st to 28th as "1st 04:00", time 00:00 to 23:59';
 // A workflow file name as gh workflow run takes it: no folder, no leading - or ., no character a shell expands.
 const WORKFLOW_FILE = /^[A-Za-z0-9_][A-Za-z0-9._-]*\.ya?ml$/;
+// A key of an outside tracker in providers.issueMap: a team or project key, as Linear's ENG or Jira's PROJ, or a tracker path as a repository.
+const TRACKER_KEY = new RegExp(`^(?:[A-Za-z0-9][A-Za-z0-9_-]{0,99}|${REPO_NAME.source.slice(1, -1)})$`);
 // A GitHub label name: at most 50 characters, no comma (gh's --label splits on it), no space at either end, no leading - (gh would
 // read an option), no control or format character.
 const LABEL = /^(?![\s-])(?!.*\s$)[^,\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,50}$/u;
@@ -280,6 +282,9 @@ type Resolved = {
   flow: Flow;
   // The repository and issue providers of the repository (core/registry.mts), each from the last layer that sets it, else github.
   providers: Record<Hosted, string>;
+  // providers.issueMap: the watched repository of each key of an outside tracker, as the last layer that sets it gives the map; none by
+  // default.
+  issueMap: Record<string, string>;
   // The capabilities whose provider is experimental, untested against a live account.
   experimental: Hosted[];
   alerts: boolean;
@@ -823,9 +828,15 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   if (section['flow'] !== undefined) found.push(...flowErrors(section['flow'], `${prefix}flow`, layer as PointLayer, ignored));
   const providers = section['providers'];
   if (providers !== undefined) {
-    const bad = unknownKeys(providers, `${prefix}providers`, [...HOSTED], ignored);
+    const bad = unknownKeys(providers, `${prefix}providers`, [...HOSTED, 'issueMap'], ignored);
     if (bad.length || !isObject(providers)) found.push(...bad);
-    else for (const c of HOSTED) if (providers[c] !== undefined) { const why = refusal(c, providers[c]); if (why) found.push(`${prefix}providers.${why}`); }
+    else {
+      for (const c of HOSTED) if (providers[c] !== undefined) { const why = refusal(c, providers[c]); if (why) found.push(`${prefix}providers.${why}`); }
+      const map = providers['issueMap'];
+      if (map !== undefined && !(isObject(map) && entries(map).every(([key, repo]) => TRACKER_KEY.test(key) && typeof repo === 'string' && REPO_NAME.test(repo)) && once(entries(map).map(([, repo]) => repo as string)))) {
+        found.push(`${prefix}providers.issueMap: must map tracker keys (a team or project key, as ENG, or a tracker path, as owner/repo) to repositories as owner/repo, each repository once`);
+      }
+    }
   }
   if (section['alerts'] !== undefined && typeof section['alerts'] !== 'boolean') found.push(`${prefix}alerts: must be true or false`);
   if (section['resumeOnReply'] !== undefined && typeof section['resumeOnReply'] !== 'boolean') found.push(`${prefix}resumeOnReply: must be true or false`);
@@ -1845,6 +1856,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     dispatchWorkflows,
     flow,
     providers,
+    issueMap: Object.fromEntries(entries((found.findLast(({ settings }) => isObject(settings['providers']) && settings['providers']['issueMap'] !== undefined)?.settings['providers'] as { issueMap: Record<string, string> } | undefined)?.issueMap ?? {})) as Record<string, string>,
     experimental: HOSTED.filter((c) => status(c, providers[c]).experimental),
     alerts,
     daysKept,
@@ -2418,7 +2430,10 @@ export function configSchema(): Schema {
       }, `The ${name} run.`)])), 'Each scheduled run.'),
     }, 'The watcher\'s scheduled runs.'),
     dispatchWorkflows: { type: 'array', items: pattern(WORKFLOW_FILE, 'A workflow file name, as snapshots.yml.'), default: d.dispatchWorkflows, description: 'The workflows the guard lets a session dispatch; they add up over the layers.' },
-    providers: fields(Object.fromEntries(HOSTED.map((c) => [c, { enum: [...names(c)], default: d.providers[c], description: `The ${c} provider.` }])), 'The repository and issue providers of the repository; the watcher starts no worker on one the guard does not cover.'),
+    providers: fields({
+      ...Object.fromEntries(HOSTED.map((c) => [c, { enum: [...names(c)], default: d.providers[c], description: `The ${c} provider.` }])),
+      issueMap: keyed(TRACKER_KEY, pattern(REPOSITORY, 'The watched repository, as owner/repo.'), 'The watched repository of each key of an outside tracker (a team or project key, as ENG, or a tracker path), each repository once.'),
+    }, 'The repository and issue providers of the repository; the watcher starts no worker on one the guard does not cover.'),
     scoring: fields({ sample: whole(RANGE.sample, 'The percent of finished jobs the judge grades.', d.scoring.sample), scorers: { type: 'array', items: strings, minItems: 1, uniqueItems: true, description: 'The rubric scorers the judge runs, by name; all of them when unset.' } }, 'The judge\'s grading.'),
     bench: fields({
       suites: { type: 'array', items: pattern(SUITE_NAME, 'A suite name.'), minItems: 1, uniqueItems: true, default: d.bench.suites, description: 'The suites a bench run takes.' },

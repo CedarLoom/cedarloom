@@ -48,6 +48,10 @@ The user config's `providers` key picks the repository provider and the issue pr
 
 `cedarloom config set --scope local providers.issues github`, run in the clone, writes the repository's entry. Without the key both are `github`.
 
+`providers.issueMap` maps each key of an outside tracker, a Linear team key (`ENG`), a Jira project key (`PROJ`) or a tracker path, to the watched repository its issues belong to, as `{ "ENG": "acme/site" }`, each repository once. The last layer that sets it gives the whole map; the project config cannot set it either.
+
+Each repository and issue provider declares the events a flow trigger can fire on that it reports (`supportedEvents`): every issue provider reports `issue.labeled`, a label added to an issue, and every repository provider `pr.merged`, a pull request merged into the default branch. `supportsEvent` in `core/registry.mts` answers false for any event or provider not declared.
+
 ## Linear
 
 The `linear` issue provider (`experimental`, guarded) talks to Linear's GraphQL API at `api.linear.app` (override with `LINEAR_HOST`). Set `LINEAR_API_KEY` to a personal API key or OAuth token, or configure `workers.tokens.linear` for sandboxed workers.
