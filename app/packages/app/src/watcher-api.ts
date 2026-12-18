@@ -5,12 +5,14 @@ import {
   AttentionThresholds,
   BenchAdd,
   type BenchScope,
+  type AppRestart,
   BenchCandidate,
   BenchRuns,
   BenchSuites,
   CapChange,
   CliCompat,
   CliFix,
+  CliUpdated,
   CommandOutput,
   ConfigCompare,
   type ConfigScope,
@@ -26,6 +28,7 @@ import {
   ExtensionList,
   ExtensionPath,
   ExtensionSettingPath,
+  extractCliVersion,
   ExtensionSettingSet,
   ExtensionViewData,
   ExtensionViewPath,
@@ -174,6 +177,8 @@ export interface Machine {
   now: () => number;
   /** This app's version, which a refusal of a command's output shape names. */
   version: string;
+  /** The app's restart at a version: the answer for the browser, and the handover to start once that answer is sent. */
+  restart: (version: string) => Promise<{ answer: AppRestart; handOver?: () => void } | null>;
 }
 
 const BODIES = {
@@ -221,6 +226,7 @@ const BODIES = {
   switched: FeatureSwitched.meta({ id: 'FeatureSwitched' }),
   cap: CapChange.meta({ id: 'CapChange' }),
   cliCompat: CliCompat.meta({ id: 'CliCompat' }),
+  cliUpdated: CliUpdated.meta({ id: 'CliUpdated' }),
   fix: CliFix.meta({ id: 'CliFix' }),
   logs: LogRead.meta({ id: 'LogRead' }),
   usage: UsageResult.meta({ id: 'Usage' }),
@@ -753,19 +759,26 @@ const shortcutRoutes = (
 // update and its allowlisted fix actions; a successful update or watcher start/stop drops every kept answer, so the next read is fresh.
 const cliRoutes = (
   app: FastifyInstance,
-  { exec, version }: Machine,
+  { exec, version, restart }: Machine,
   controls: { log: (error: unknown) => void; reset: ((log: (error: unknown) => void) => void)[] },
 ): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  const { output } = replies(version);
+  const { output, refuse } = replies(version);
   routes.get('/api/cli/compat', read(BODIES.cliCompat), async () => cliCompatibility(exec, version));
   const forgetAnswers = (): void => {
     for (const clear of controls.reset) clear(controls.log);
   };
-  routes.post('/api/cli/update', read(BODIES.output), async (_req, reply) => {
+  // An update that leaves the command at another version than the app restarts the app at that version, once the answer
+  // that says so is sent.
+  routes.post('/api/cli/update', read(BODIES.cliUpdated), async (_req, reply) => {
     const done = await cliUpdate(exec);
-    if (done.ok) forgetAnswers();
-    return output(reply, done);
+    if (!done.ok) return refuse(reply, done.refusal);
+    forgetAnswers();
+    const compat = await cliCompatibility(exec, version);
+    const target = compat.status === 'mismatch' && compat.version !== null ? extractCliVersion(compat.version) : null;
+    const planned = target === null ? null : await restart(target);
+    if (planned?.handOver !== undefined) reply.raw.once('finish', planned.handOver);
+    return { output: done.value, restart: planned?.answer ?? null };
   });
   // Only allowlisted, schema-checked cedarloom CLI fix actions reach the command line.
   const fix = { schema: { body: BODIES.fix, response: { 200: BODIES.output, ...ERRORS } } };

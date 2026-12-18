@@ -1672,6 +1672,18 @@ msgid "ui.cli.update"
 msgstr "Update CedarLoom"
 
 #. js-lingui-explicit-id
+msgid "ui.cli.restarting"
+msgstr "Restarting CedarLoom at {version}. This page reconnects by itself."
+
+#. js-lingui-explicit-id
+msgid "ui.cli.restart-failed"
+msgstr "CedarLoom did not come back. Start it in a terminal with: {step}"
+
+#. js-lingui-explicit-id
+msgid "ui.cli.restart-manual"
+msgstr "This app runs from {from} and cannot restart itself at {version}. Start that version in a terminal with: {step}"
+
+#. js-lingui-explicit-id
 msgid "ui.cli.report"
 msgstr "Report an issue"
 

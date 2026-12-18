@@ -4436,7 +4436,7 @@ test('cli compat banner: a CLI at another version offers Update CedarLoom and re
       'GET /api/cli/compat': () => [200, updated ? compatAnswer('ok', '0.12.0') : compatAnswer('mismatch', '0.11.0')],
       'POST /api/cli/update': () => {
         updated = true;
-        return [200, { output: 'updated to 0.12.0\n' }];
+        return [200, { output: 'updated to 0.12.0\n', restart: null }];
       },
       'GET /api/tasks': () =>
         updated ? [200, { tasks: [] }] : [502, { code: 'cli.mismatch', params: { version: '0.11.0', app: '0.12.0' } }],
@@ -4450,6 +4450,58 @@ test('cli compat banner: a CLI at another version offers Update CedarLoom and re
   await alerts.first().getByRole('button', { name: 'Update CedarLoom' }).click();
   await expect(alerts).toHaveCount(0);
   await expect(page.getByRole('main')).toContainText('0 merged, 0 failed');
+});
+
+// The Tasks view of an app whose cedarloom is at 0.13.0, after Update CedarLoom answered `restart`; `restarted` says whether
+// the app that followed answers on the port yet, with its proof and at 0.13.0. Returns the banner.
+const updatedWith = async (page: Page, restart: unknown, restarted: () => boolean) => {
+  await changesWith(
+    page,
+    {
+      'GET /api/cli/compat': () => [
+        200,
+        restarted() ? { status: 'ok', version: '0.13.0', app: '0.13.0' } : compatAnswer('mismatch', '0.13.0'),
+      ],
+      'POST /api/cli/update': () => [200, { output: 'updated to 0.13.0\n', restart }],
+      'GET /api/session/proof': () => [200, { proof: restarted() ? PROOF : null }],
+      'POST /api/session': () => [200, { csrf: 'csrf' }],
+      'GET /api/tasks': () => [200, { tasks: [] }],
+    },
+    '/tasks',
+  );
+  const banner = page.getByRole('alert').first();
+  await banner.getByRole('button', { name: 'Update CedarLoom' }).click();
+  return banner;
+};
+const STEP = 'npx @cedarloom/app@0.13.0';
+const PROOF = 'p'.repeat(43);
+
+test('cli restart: an update to another version restarts the app, keeps the banner while it reconnects, then signs in there', async ({
+  page,
+}) => {
+  let restarted = false;
+  const exchanged: unknown[] = [];
+  const token = 't'.repeat(43);
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/api/session')) exchanged.push(request.postDataJSON());
+  });
+  const restart = { kind: 'restarting', version: '0.13.0', step: STEP, token, proof: PROOF };
+  const banner = await updatedWith(page, restart, () => restarted);
+  await expect(banner.getByRole('status')).toHaveText(
+    'Restarting CedarLoom at 0.13.0. This page reconnects by itself.',
+  );
+  await inBothSchemes(page, 'cli-restarting');
+  expect(exchanged).toEqual([]);
+  restarted = true;
+  await expect.poll(() => exchanged, { timeout: 10_000 }).toEqual([{ token }]);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('cli restart: an app that cannot restart itself says where it runs from and the step', async ({ page }) => {
+  const from = '/opt/app/bin/cedarloom-app.js';
+  const banner = await updatedWith(page, { kind: 'manual', version: '0.13.0', from, step: STEP }, () => false);
+  await expect(banner).toContainText(from);
+  await expect(banner).toContainText(STEP);
 });
 
 test('cli compat parse mismatch: a failure at the app version keeps the report link', async ({ page }) => {

@@ -84,3 +84,23 @@ export const classifyShapeRefusal = (refusal: Refusal, app: string): Refusal => 
   }
   return { ...refusal, params: { ...refusal.params, app } };
 };
+
+/** What follows an update that left the app at another version than `cedarloom`: the app restarts itself at `version`, or it
+ *  cannot, and names the bin it runs `from`. `step` starts that version by hand. */
+export const AppRestart = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('restarting'),
+    version: z.string(),
+    step: z.string(),
+    // The app that follows signs the page in with `token` once it shows `proof`, so the page never sends the token to a
+    // program that took the port in between.
+    token: z.string(),
+    proof: z.string(),
+  }),
+  z.strictObject({ kind: z.literal('manual'), version: z.string(), from: z.string(), step: z.string() }),
+]);
+export type AppRestart = z.infer<typeof AppRestart>;
+
+/** `cedarloom update`'s output, and the app's restart when the update left it at another version; null when none is due. */
+export const CliUpdated = z.strictObject({ output: z.string(), restart: AppRestart.nullable() });
+export type CliUpdated = z.infer<typeof CliUpdated>;
