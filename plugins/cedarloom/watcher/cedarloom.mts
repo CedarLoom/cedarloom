@@ -434,7 +434,7 @@ function resolveAppBot(memory: Memory): string | null | undefined {
 function dropUnlisted(cfg: Config, memory: Memory, listedFrom: number, repos: [string, string | undefined][], failed: string[]) {
   const entries = watchEntries(cfg.watch);
   const owners = new Set(failed.filter((r) => !entries.has(r)).map((r) => r.split('/')[0] ?? ''));
-  const stale = [...owners].map((o) => memory.discovered.get(o)).filter((l) => l !== undefined && l.at < listedFrom);
+  const stale = [...owners].flatMap((o) => { const listing = memory.discovered.get(o); return listing && listing.at < listedFrom ? [listing] : []; });
   if (!stale.length) return repos;
   for (const listing of stale) listing.at = 0;
   const still = new Set(watched(cfg, memory).map(([repo]) => repo.toLowerCase()));
