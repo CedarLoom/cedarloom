@@ -60,7 +60,7 @@ The user config's `providers` key picks the repository provider and the issue pr
 
 A repository's own `providers.issues` serves its pull requests' labels and comments as well, so an outside tracker names its provider here. Only your local queue starts the issues of a mapped tracker ([Outside trackers](../watcher/start-order.md#outside-trackers-experimental), Experimental). The last layer whose map holds a key gives the whole map; the project config cannot set it either.
 
-Each repository and issue provider declares the events a flow trigger can fire on that it reports (`supportedEvents`): every issue provider reports `issue.labeled`, a label added to an issue, and every repository provider `pr.merged`, a pull request merged into any base branch. `supportsEvent` in `core/registry.mts` answers false for any event or provider not declared.
+Each repository and issue provider declares the events a flow trigger can fire on that it reports (`supportedEvents`): every issue provider reports `issue.labeled`, a label added to an issue, and every repository provider `pr.merged`, a pull request merged into any base branch. `supportsEvent` in `core/registry.mts` answers false for any event or provider not declared. The events come from the catalog in `core/trigger-events.mts` ([0020](../decisions/0020-trigger-event-catalog.md)); `cedarloom triggers events` shows which of them the configured providers report.
 
 ## Linear
 

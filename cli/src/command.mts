@@ -180,6 +180,7 @@ export const USAGE = `usage: cedarloom <command>
   flow save <file|-> --expect <planHash|none> [--scope user|project] [--json]
                                    save a flow template to the user or project folder while the saved one has the expected planHash
   triggers list [--json]           list merged flow triggers with layer, enabled state, event support and cursor
+  triggers events [--json]         list the events a trigger can fire on, whether the providers here report each, and the labels here
   triggers enable|disable <name> [--scope user|local|project] [--json]
                                    switch a flow trigger on or off in the chosen config layer (off wins)
   triggers remove <name> [--scope user|local|project] [--json]
@@ -241,7 +242,7 @@ export type Command =
   | { name: 'backlog'; args: string[] }
   | { name: 'proposals'; args: string[] }
   | { name: 'flow'; args: string[] }
-  | { name: 'triggers'; sub: 'list' | 'test' | 'run'; nameArg?: string; json: boolean }
+  | { name: 'triggers'; sub: 'list' | 'events' | 'test' | 'run'; nameArg?: string; json: boolean }
   | { name: 'triggers toggle'; enable: boolean; trigger: string; scope: ConfigScope; json: boolean }
   | { name: 'triggers remove'; trigger: string; scope: ConfigScope; json: boolean }
   | { name: 'run'; args: string[] }
@@ -804,7 +805,7 @@ function flowArgs(args: string[]): Command {
   return { name: 'flow', args: [sub, ...target, ...options, ...(json ? ['--json'] : [])] };
 }
 
-const TRIGGERS_USAGE = 'triggers list [--json], triggers enable|disable|remove <name> [--scope user|local|project] [--json] or triggers run|test <name> [--json]';
+const TRIGGERS_USAGE = 'triggers list|events [--json], triggers enable|disable|remove <name> [--scope user|local|project] [--json] or triggers run|test <name> [--json]';
 // A trigger name, as the plugin's core/journal.mts checks it: 2 to 64 lowercase letters, digits and -, from a letter to a letter or digit.
 const TRIGGER_NAME = /^[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 function triggersArgs(args: string[]): Command {
@@ -820,7 +821,7 @@ function triggersArgs(args: string[]): Command {
     else if (arg && !arg.startsWith('-') && nameArg === undefined) nameArg = arg;
     else throw new Usage(TRIGGERS_USAGE);
   }
-  if (sub === 'list' && nameArg === undefined && scope === undefined) return { name: 'triggers', sub: 'list', json };
+  if ((sub === 'list' || sub === 'events') && nameArg === undefined && scope === undefined) return { name: 'triggers', sub, json };
   if ((sub === 'test' || sub === 'run') && nameArg !== undefined && scope === undefined) return { name: 'triggers', sub, nameArg, json };
   if ((sub === 'enable' || sub === 'disable') && nameArg !== undefined) {
     return { name: 'triggers toggle', enable: sub === 'enable', trigger: nameArg, scope: scope ?? 'user', json };

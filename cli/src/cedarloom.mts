@@ -103,6 +103,19 @@ function write(c: Command | Command[], planned?: Buffer | null, quiet = false) {
   wake(quiet ? () => undefined : console.log);
 }
 
+// triggers events: the plugin's event catalog for the folder here, with the repository's labels for the label fields. labels is null
+// with no repository, an issues provider that keeps no label list (null from labelNames) or a failed read, whose error labelsError names.
+async function triggerEvents(json: boolean) {
+  const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'triggers-cli.mts'), 'events', '--json']);
+  if (out.status !== 0) throw new Error(out.stderr.trimEnd() || `the watcher's triggers events failed with exit status ${out.status}`);
+  const doc = JSON.parse(out.stdout) as { repo: string | null; events: { name: string; category: string; description: string; supported: boolean; unsupportedReason: string | null }[] };
+  let labels: string[] | null = null, labelsError: string | null = null;
+  if (doc.repo) try { labels = await host<string[] | null>('issues', 'labelNames', doc.repo, doc.repo); } catch (e) { labelsError = (e as Error).message; }
+  if (json) return console.log(JSON.stringify({ ...doc, labels, labelsError }));
+  for (const e of doc.events) console.log(`${e.name} (${e.category}): ${e.description}${e.supported ? '' : ` [${e.unsupportedReason ?? 'unsupported'}]`}`);
+  console.log(printable(labelsError ? `labels: not read, ${labelsError}` : `labels: ${labels !== null ? labels.join(', ') || 'none' : doc.repo ? 'the issues provider keeps no label list' : 'no repository here'}`));
+}
+
 // The entries over the user config's trigger name that the loader would refuse once its definition goes: each repository's local
 // section in the user config, and the project config of the folder here. Other clones' project configs cannot be seen from here.
 function triggerOverrides(name: string): string[] {
@@ -1384,6 +1397,7 @@ async function main(c: Command) {
       return;
     }
     case 'triggers': {
+      if (c.sub === 'events') return triggerEvents(c.json);
       const args = [c.sub, ...(c.nameArg === undefined ? [] : [c.nameArg]), ...(c.json ? ['--json'] : [])];
       const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'triggers-cli.mts'), ...args], { stdio: 'inherit', windowsHide: true });
       process.exitCode = out.status ?? 1;
