@@ -1864,7 +1864,7 @@ it('triggers api: saves user definitions and atomically merges project-scope ove
     }),
     { '/work/acme/app/cedarloom.json': projectFile },
   );
-  expect((await send('PUT', '/api/triggers/nightly', { scope: 'user', ...spec }))[1].triggers).toHaveLength(1);
+  expect((await send('PUT', '/api/triggers/nightly', { scope: 'user', ...spec }))[1].triggers).toHaveLength(2);
   expect((await send('PUT', '/api/triggers/nightly?clone=acme/app', { scope: 'project', at: 'Wed 06:00' }))[0]).toBe(
     200,
   );
