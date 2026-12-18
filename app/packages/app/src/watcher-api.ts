@@ -940,11 +940,14 @@ const proposalRoutes = (app: FastifyInstance, { exec, version }: Machine): void 
   );
 };
 
-// GET /api/attention: the owner's seen and resolved marks. POST /api/attention marks entries seen or resolved, or restores them; only
-// checked entry ids reach the command line.
+// GET /api/thresholds: what makes an entry ask for the owner. GET /api/attention: the owner's seen and resolved marks.
+// POST /api/attention marks entries seen or resolved, or restores them; only checked entry ids reach the command line.
 const attentionRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
+  routes.get('/api/thresholds', read(BODIES.thresholds), async (_req, reply) =>
+    answer(reply, await attentionThresholds(exec)),
+  );
   routes.get('/api/attention', read(BODIES.marks), async (_req, reply) => answer(reply, await attentionMarks(exec)));
   const mark = { schema: { body: BODIES.mark, response: { 200: BODIES.marks, ...ERRORS } } };
   routes.post('/api/attention', mark, async ({ body }, reply) =>
@@ -1151,9 +1154,6 @@ export const watcherRoutes = (
   agentRoutes(app, machine, clones);
   triggerRoutes(app, machine, lists);
   extensionRoutes(app, machine);
-  routes.get('/api/thresholds', read(BODIES.thresholds), async (_req, reply) =>
-    answer(reply, await attentionThresholds(exec)),
-  );
   routes.get('/api/inventory', read(BODIES.inventory), async (_req, reply) => answer(reply, await inventory(exec)));
   const todo = lastAnswer(() => ownerSteps(exec), machine.now);
   routes.get('/api/todo', read(BODIES.steps), async (_req, reply) => kept(reply, await todo()));
