@@ -4640,7 +4640,25 @@
                       "reviewer": { "type": "string" },
                       "verdict": { "type": "string" },
                       "treeSha": { "type": "string", "pattern": "^[0-9a-f]{40,64}$" },
-                      "current": { "type": ["boolean", "null"] }
+                      "current": { "type": ["boolean", "null"] },
+                      "findings": {
+                        "type": "object",
+                        "properties": {
+                          "blocking": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                          "important": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                          "minor": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                        },
+                        "required": ["blocking", "important", "minor"]
+                      },
+                      "raised": {
+                        "type": "object",
+                        "properties": {
+                          "blocking": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                          "important": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                          "minor": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                        },
+                        "required": ["blocking", "important", "minor"]
+                      }
                     },
                     "required": ["step", "reviewer", "verdict", "treeSha", "current"]
                   }
@@ -11717,7 +11735,27 @@
                       "reviewer": { "type": "string" },
                       "verdict": { "type": "string" },
                       "treeSha": { "type": "string", "pattern": "^[0-9a-f]{40,64}$" },
-                      "current": { "type": ["boolean", "null"] }
+                      "current": { "type": ["boolean", "null"] },
+                      "findings": {
+                        "type": "object",
+                        "properties": {
+                          "blocking": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                          "important": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                          "minor": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                        },
+                        "required": ["blocking", "important", "minor"],
+                        "additionalProperties": false
+                      },
+                      "raised": {
+                        "type": "object",
+                        "properties": {
+                          "blocking": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                          "important": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                          "minor": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                        },
+                        "required": ["blocking", "important", "minor"],
+                        "additionalProperties": false
+                      }
                     },
                     "required": ["step", "reviewer", "verdict", "treeSha", "current"],
                     "additionalProperties": false
