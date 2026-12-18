@@ -135,7 +135,7 @@ type ActionProps = { client: Api; id: string; refresh: readonly unknown[]; actio
 
 // An action's button, which asks first, and only the confirmation's Run sends the request; the views of `refresh` read their
 // data again after an answer. A row action's button names its row.
-const ExtensionAction = ({ client, id, refresh, action, row }: ActionProps) => {
+export const ExtensionAction = ({ client, id, refresh, action, row }: ActionProps) => {
   const [asking, setAsking] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const named = { id, action: action.name, row: String(row) };

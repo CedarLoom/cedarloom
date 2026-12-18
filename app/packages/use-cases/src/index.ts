@@ -58,6 +58,7 @@ export {
   startQueue,
   taskList,
   usageReport,
+  accountsReport,
   watchedRepos,
   watcherCommand,
   watcherOverview,

@@ -1,6 +1,6 @@
 import { type ExtensionSlot as Slot, type SlotContext, type Slotted as SlottedOf, slotted } from '@cedarloom/core';
-import { Group, Stack, Text } from '@mantine/core';
-import { Fragment, type ReactNode } from 'react';
+import { Button, Group, Modal, Stack, Text } from '@mantine/core';
+import { Fragment, type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { ExtensionActions, ExtensionDialogAction } from './extension-actions.tsx';
 import { ListedSetting } from './extension-settings.tsx';
@@ -53,7 +53,7 @@ const SectionPart = ({ client, part: { id, views, actions, settings } }: { clien
 );
 
 /**
- * A built-in page's section slot, `home.widgets`, `task.detail` or `settings.section`: each approved extension's views,
+ * A built-in page's section slot, `home.widgets`, `task.detail`, `settings.section` or `accounts.section`: each approved extension's views,
  * actions (each confirmed first, an action with a `when` only where it matches one of `contexts`) and settings for it,
  * below the page's own parts; nothing where none mounts. No extension code runs.
  */
@@ -95,17 +95,51 @@ const StatLine = ({ client, id, view }: { client: Api; id: string; view: View })
   );
 };
 
+// An extension's settings in a toolbar slot, behind a button that opens them in a dialog so the toolbar keeps its height.
+const SettingsDialog = ({
+  client,
+  id,
+  settings,
+}: {
+  client: Api;
+  id: string;
+  settings: Slotted['settings'];
+}): ReactNode => {
+  const [open, setOpen] = useState(false);
+  const title = text('ui.extension.settings-of', { id });
+  return (
+    <>
+      <Button variant="default" size="xs" onClick={() => setOpen(true)}>
+        {title}
+      </Button>
+      <Modal
+        opened={open}
+        onClose={() => setOpen(false)}
+        title={title}
+        closeButtonProps={{ 'aria-label': text('ui.extension.close') }}
+      >
+        <Stack gap="md">
+          {settings.map((setting) => (
+            <ListedSetting key={setting.name} client={client} id={id} setting={setting} />
+          ))}
+        </Stack>
+      </Modal>
+    </>
+  );
+};
+
 /**
- * A built-in page's toolbar slot, `board.toolbar`: each approved extension's actions as buttons whose confirmation opens in
- * a dialog, then its `stat` views as compact figures, so the toolbar keeps its height; nothing where none mounts.
+ * A built-in page's toolbar slot, `board.toolbar` or `accounts.header`: each approved extension's actions as buttons whose
+ * confirmation opens in a dialog, its settings behind a button that opens them in one, then its `stat` views as compact
+ * figures, so the toolbar keeps its height; nothing where none mounts.
  */
-const ExtensionSlotToolbar = (props: SlotProps): ReactNode => {
+export const ExtensionSlotToolbar = (props: SlotProps): ReactNode => {
   const { client } = props;
   const parts = useSlotted(props);
   return (
     parts.length > 0 && (
       <Group className="page-toolbar" gap="sm" wrap="nowrap" role="group" aria-label={text('ui.extension.toolbar')}>
-        {parts.map(({ id, views, actions }) => (
+        {parts.map(({ id, views, actions, settings }) => (
           <Fragment key={id}>
             {actions.map((action) => (
               <ExtensionDialogAction
@@ -116,6 +150,7 @@ const ExtensionSlotToolbar = (props: SlotProps): ReactNode => {
                 action={action}
               />
             ))}
+            {settings.length > 0 && <SettingsDialog client={client} id={id} settings={settings} />}
             {views.map((view) => (
               <StatLine key={view.name} client={client} id={id} view={view} />
             ))}
