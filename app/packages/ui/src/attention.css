@@ -85,6 +85,10 @@
   gap: var(--cl-space-xs);
 }
 
+.attention-marks > * {
+  flex-shrink: 0;
+}
+
 .attention-mark-slot {
   display: inline-grid;
   align-items: center;
