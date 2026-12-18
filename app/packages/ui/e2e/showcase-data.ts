@@ -1366,7 +1366,7 @@ export const ANSWERS: Record<string, unknown> = {
       judge: {
         on: true,
         default: false,
-        layer: 'user',
+        layer: 'local',
         model: true,
         effects: [],
         parts: [{ key: 'scoring.auto', on: false, default: false, layer: 'default' }],
@@ -1377,7 +1377,7 @@ export const ANSWERS: Record<string, unknown> = {
         layer: 'user',
         model: true,
         effects: [],
-        parts: [{ key: 'bench.auto', on: false, default: false, layer: 'default' }],
+        parts: [{ key: 'bench.auto', on: true, default: false, layer: 'user' }],
       },
       kaizen: { on: false, default: false, layer: 'default', model: true, effects: ['security'], parts: [] },
     },

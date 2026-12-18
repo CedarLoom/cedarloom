@@ -2158,7 +2158,7 @@ const featuresOf = (on: boolean, layer: string) => ({
       layer: 'user',
       model: true,
       effects: [],
-      parts: [{ key: 'scoring.auto', on: false, default: false, layer: 'default' }],
+      parts: [{ key: 'scoring.auto', on: true, default: false, layer: 'user' }],
     },
     bench: {
       on,
