@@ -158,10 +158,17 @@ const guarded = [
 ];
 template('guarded', 'build', guarded);
 template('guarded-strict', 'build', guarded, { routine: { securityReview: true } });
-// Two tries at a build side by side, each on its own model; the same, then a pick of one.
+// Two tries at a build side by side, each on its own model; the same, then a pick of one, which the owner's gate follows, or a
+// combination of them.
 const fan = (next) => ({ id: 'fan', kind: 'fanOut', writeAccess: 'workspace', prompt: 'Build it.', targets: [{ agent: 'claude', model: 'opus' }, { agent: 'claude', model: 'sonnet' }], transitions: { ok: next, fail: 'failed' } });
 template('fan', 'fan', [fan('built'), end('built', 'escalated'), end('failed', 'failed')]);
-template('fan-pick', 'fan', [fan('pick'), { id: 'pick', kind: 'merge', writeAccess: 'workspace', from: 'fan', strategy: 'pick', transitions: { ok: 'built', fail: 'failed' } }, end('built', 'escalated'), end('failed', 'failed')]);
+const merge = (strategy, ok) => ({ id: strategy, kind: 'merge', writeAccess: 'workspace', from: 'fan', strategy, transitions: { ok, fail: 'failed' } });
+template('fan-pick', 'fan', [
+  fan('pick'), merge('pick', 'approve'),
+  { id: 'approve', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'owner', transitions: { approved: 'built', rejected: 'failed' } },
+  end('built', 'escalated'), end('failed', 'failed'),
+]);
+template('fan-combine', 'fan', [fan('combine'), merge('combine', 'built'), end('built', 'escalated'), end('failed', 'failed')]);
 // A build beside a look, each branch's agent step on its own worker; the build's branch, unreviewed, ends escalated, and so does the run.
 const leg = (id, writeAccess) => ({ id, entry: `${id}-step`, steps: [{ ...agent(`${id}-step`, writeAccess, `${id}-end`), transitions: { ok: `${id}-end`, fail: `${id}-end` } }, end(`${id}-end`, writeAccess === 'workspace' ? 'escalated' : 'done')] });
 template('pair', 'both', [
@@ -205,9 +212,7 @@ test('flow runner step advance: a script step runs once, a gate waits across pol
   assert.equal(outside.outcome, 'failed');
   assert.match(outside.reason, /worker w ran without a sandbox/);
   assert.throws(() => startFlowRun(start('check-approve', { step: 'nowhere' })), /no step nowhere/);
-  // A template with a merge step, a workspace script or a script step missing a transition its script gives is refused before a run
-  // starts.
-  assert.throws(() => startFlowRun(start('fan-pick')), /step pick is a merge step/);
+  // A template with a workspace script or a script step missing a transition its script gives is refused before a run starts.
   assert.throws(() => startFlowRun(start('bisect')), /script git-bisect, which writes the workspace/);
   assert.throws(() => startFlowRun(start('no-rejected')), /step ready has no transition for rejected/);
 });
@@ -559,4 +564,76 @@ test('flow runner fanOut: each target runs on its own model in a worktree of its
   assert.ok(lstatSync(join(side, '.git')).isDirectory());
   assert.equal(head(side), head(flowWorktree(own)));
   stopFlowRun(own);
+});
+
+test('flow runner merge: a merge gets the targets that ended well in its worktree, a pick moves the run\'s head to the one it names, and a pick of another fails', async () => {
+  for (const j of jobs()) status(j.job, { status: 'done', result: { summary: 'done', reason: null } });
+  poll();
+  const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  // Each target commits a file of its own in its worktree; target 0 then fails and target 1 ends well, and the merge's worker starts in
+  // the run's worktree.
+  const fanned = async (id, extra, before = () => {}) => {
+    const runId = startFlowRun(start(id, extra)), tree = flowWorktree(runId);
+    await advanceFlowRun(runId);
+    poll();
+    const heads = [0, 1].map((i) => {
+      const side = join(`${tree}.w`, `fan.1.t${i}`);
+      writeFileSync(join(side, `t${i}.md`), `${i}\n`);
+      git(side, 'add', '.');
+      git(side, 'commit', '-q', '-m', `t${i}`);
+      return git(side, 'rev-parse', 'HEAD');
+    });
+    const byTarget = Object.fromEntries(jobs().filter((j) => j.flow.run === runId).map((j) => [j.flow.target, j.job]));
+    status(byTarget[0], { status: 'done', result: { summary: null, reason: 'no luck' } });
+    status(byTarget[1], { status: 'done', result: { summary: 'built', reason: null } });
+    poll();
+    before(tree);
+    await advanceFlowRun(runId);
+    poll();
+    return { runId, tree, heads };
+  };
+  const ended = (runId, step) => stateOf(runId).steps.find((s) => s.step === step && s.status !== 'running');
+  const pick = await fanned('fan-pick');
+  assert.equal(git(pick.tree, 'rev-parse', 'refs/worktree/cedarloom/pick/1/t1'), pick.heads[1]);
+  assert.throws(() => git(pick.tree, 'rev-parse', '--verify', '-q', 'refs/worktree/cedarloom/pick/1/t0'));
+  assert.equal(startedIn(pick.runId).pick, pick.tree);
+  // Its worker picks target 1: a watcher just started records the step's end with it and moves the run's head there, and the run's
+  // advance replays the pick and waits at the owner's gate.
+  mkdirSync(join(pick.tree, '.cedarloom'), { recursive: true });
+  writeFileSync(join(pick.tree, '.cedarloom', 'pick-pick-1.json'), JSON.stringify({ selectedIndex: 1 }));
+  status(jobs().find((j) => j.flow.run === pick.runId).job, { status: 'done', result: { summary: 'picked', reason: null } });
+  poll();
+  assert.deepEqual([ended(pick.runId, 'pick').transition, ended(pick.runId, 'pick').selectedIndex, git(pick.tree, 'rev-parse', 'HEAD')], ['ok', 1, pick.heads[1]]);
+  const waiting = await advanceFlowRun(pick.runId);
+  assert.deepEqual([waiting.status, waiting.steps.at(-1).step, waiting.steps.at(-1).status], ['open', 'approve', 'running']);
+  stopFlowRun(pick.runId);
+  // A pick of a target that failed fails the merge, and the run.
+  const wrong = await fanned('fan-pick');
+  mkdirSync(join(wrong.tree, '.cedarloom'), { recursive: true });
+  writeFileSync(join(wrong.tree, '.cedarloom', 'pick-pick-1.json'), JSON.stringify({ selectedIndex: 0 }));
+  status(jobs().find((j) => j.flow.run === wrong.runId).job, { status: 'done', result: { summary: 'picked', reason: null } });
+  poll();
+  assert.deepEqual([ended(wrong.runId, 'pick').transition, ended(wrong.runId, 'pick').selectedIndex, (await advanceFlowRun(wrong.runId)).outcome], ['fail', undefined, 'failed']);
+  assert.match(ended(wrong.runId, 'pick').reason, /picked 0, which names no target that ended well \(1\)/);
+  // A combine's worker commits the targets' work in the run's worktree; its end names no pick.
+  const combine = await fanned('fan-combine');
+  git(combine.tree, 'cherry-pick', 'refs/worktree/cedarloom/combine/1/t1');
+  status(jobs().find((j) => j.flow.run === combine.runId).job, { status: 'done', result: { summary: 'combined', reason: null } });
+  poll();
+  assert.deepEqual([ended(combine.runId, 'combine').transition, ended(combine.runId, 'combine').selectedIndex, (await advanceFlowRun(combine.runId)).outcome], ['ok', undefined, 'escalated']);
+  // Under a sandbox, the targets come from worktrees that are repositories of their own; one whose objects are another repository's
+  // is refused, and the run fails.
+  const sandboxed = () => {
+    const dir = clone(), url = `https://git.example.invalid/o/r-${n}.git`;
+    execFileSync(gitProgram(), ['-C', dir, 'remote', 'set-url', 'origin', url]);
+    mkdirSync(process.env.HOME, { recursive: true });
+    appendFileSync(join(process.env.HOME, '.gitconfig'), `[url "${join(root, `origin-${n}`)}"]\n\tinsteadOf = ${url}\n`);
+    return { sandbox: 'srt', clone: dir };
+  };
+  const own = await fanned('fan-combine', sandboxed());
+  assert.equal(git(own.tree, 'rev-parse', 'refs/worktree/cedarloom/combine/1/t1'), own.heads[1]);
+  stopFlowRun(own.runId);
+  const borrowed = await fanned('fan-combine', sandboxed(), (tree) => writeFileSync(join(`${tree}.w`, 'fan.1.t1', '.git', 'objects', 'info', 'alternates'), `${join(root, 'origin-1', '.git', 'objects')}\n`));
+  assert.equal(stateOf(borrowed.runId).outcome, 'failed');
+  assert.match(stateOf(borrowed.runId).reason, /^side worktree \S+\.w\/fan\.1\.t1 takes objects from another repository/);
 });
