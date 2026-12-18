@@ -1,4 +1,4 @@
-// The trigger event catalog (docs/decisions/0019-trigger-event-catalog.md): every event a flow trigger can fire on, each with its
+// The trigger event catalog (docs/decisions/0020-trigger-event-catalog.md): every event a flow trigger can fire on, each with its
 // category, the capability that reports it, a one-line description and its filter fields. Trigger validation and `cedarloom triggers
 // events` read it, so a new event is one entry here, plus a reader in each provider whose supportedEvents lists it.
 

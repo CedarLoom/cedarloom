@@ -9,7 +9,7 @@ The watcher starts work in two fixed ways: `readyIssues` builds issues labelled 
 ## Decision
 
 - `flow.triggers` maps a trigger name (2 to 64 lowercase letters, digits and `-`, from a letter to a letter or digit) to `{ enabled, trigger, at?, filter?, template, step?, activeHours?, maxRunsPerWindow? }`. `enabled`, `trigger` and `template` are required. `step` starts one step of the template.
-- `trigger` is a closed list: `issue.labeled`, `pr.merged` and `schedule`. A later kind, such as `run.ended` for chained runs, joins the list. [0019](0019-trigger-event-catalog.md) keeps the list as a catalog of events, each with its filter fields.
+- `trigger` is a closed list: `issue.labeled`, `pr.merged` and `schedule`. A later kind, such as `run.ended` for chained runs, joins the list. [0020](0020-trigger-event-catalog.md) keeps the list as a catalog of events, each with its filter fields.
   - `issue.labeled` needs `filter.labels`. It matches an issue that carries one of those labels: when the label is added, and also when the trigger is switched on or the watcher starts, so open issues already labelled are not skipped. Each issue's event key (`dedupKey`) starts it once.
   - `pr.merged` matches a merged pull request, narrowed by `filter.branches` (its base branch) and `filter.labels`.
   - `schedule` needs `at`, in local time: a weekday and time (`Mon 04:00`), every 2 weeks (`2w Tue 04:00`) or a day of the month from the 1st to the 28th (`1st 04:00`). It takes no filter.
