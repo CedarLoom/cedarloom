@@ -5,7 +5,8 @@
 // cached, supported REST reads use conditional ETag requests. Each operation throws on a failed call, with "HTTP 404" in the error on
 // missing labels or resources. A state is OPEN or CLOSED.
 import type { AnswerInput } from '../../core/question.mts';
-import type { HostedProvider, ProviderEnv, TriggerEvent } from '../../core/registry.mts';
+import type { HostedProvider, ProviderEnv } from '../../core/registry.mts';
+import type { TriggerEvent } from '../../core/trigger-events.mts';
 import { AZURE_ENV, FORGEJO_ENV, GH_ENV, GITEA_ENV, GL_ENV } from '../repository/contract.mts';
 
 export const LINEAR_ENV: ProviderEnv = { token: () => 'LINEAR_API_KEY', host: 'LINEAR_HOST', config: [], repo: [] };
@@ -30,6 +31,11 @@ export const ISSUE_PROVIDERS: Record<string, HostedProvider> = {
 // author's tie to the repository (OWNER, MEMBER, COLLABORATOR, CONTRIBUTOR, NONE, ...); body: '' for none; at: when it was written, an
 // ISO time; url: its page.
 export type Post = { author: string | null; association: string; body: string; at: string; url: string };
+// An account that changed a text after its author wrote it; UNKNOWN_EDITOR stands for an edit the provider cannot attribute, which no policy trusts.
+export type Editor = { author: string | null; association: string };
+export const UNKNOWN_EDITOR: Editor = { author: null, association: 'NONE' };
+// A post of an issue tracker: editors are the accounts that edited its text, as far as the provider can name them (empty: unedited).
+export type IssuePost = Post & { editors: Editor[] };
 
 // An issue as a list gives it; closedAt null while open.
 export type ListedIssue = { number: number; title: string; state: string; body: string; url: string; labels: { name: string }[]; createdAt: string; updatedAt: string; closedAt: string | null };
@@ -38,7 +44,7 @@ export type ListedIssue = { number: number; title: string; state: string; body: 
 export type Issue = { state: string; stateReason: string | null; title: string; body: string; labels: { name: string }[]; milestone: string | null; createdAt: string; updatedAt: string };
 
 // An issue or pull request with its body as a post: repo is the repository that holds it now, which a transferred issue changes.
-export type Item = Post & { number: number; title: string; state: string; labels: { name: string }[]; repo: string; pullRequest: boolean };
+export type Item = IssuePost & { number: number; title: string; state: string; labels: { name: string }[]; repo: string; pullRequest: boolean };
 
 // An event of an issue or pull request: event names it (labeled, unlabeled, closed, ...); label: the label of a labeled or unlabeled
 // event, else null; actor: a login, null for none or a deleted account.
@@ -90,7 +96,9 @@ export type IssueProvider = {
   updatedSince(repo: string, since: string, limit: number): { title: string; user: { login: string | null }; labels: string[] }[];
   // One issue, and one issue or pull request with its body as a post.
   view(repo: string, n: number): Issue;
-  read(repo: string, n: number): Item;
+  // editors: whether to read who edited the body, a call of its own on GitHub; without it a GitHub item lists UNKNOWN_EDITOR, the other
+  // providers always list them.
+  read(repo: string, n: number, editors?: boolean): Item;
   // Its state, OPEN or CLOSED, its label names and the pull requests that close it, closed ones too; null for an issue that is deleted,
   // moved or no issue.
   closing(repo: string, n: number): { state: string; labels: string[]; closedBy: ClosingPullRequest[] } | null;
@@ -123,7 +131,7 @@ export type IssueProvider = {
   labelNames(repo: string): string[] | null;
 
   // The comments of an issue or pull request, oldest first; a comment on an issue and on a pull request, each returning its link.
-  comments(repo: string, n: number, cached: boolean): Post[];
+  comments(repo: string, n: number, cached: boolean): IssuePost[];
   comment(repo: string, n: number, body: string): string;
   commentPullRequest(repo: string, n: number, body: string): string;
   // An issue or pull request as cedarloom answer reads it again before it posts the owner's choice (core/question.mts): repo the

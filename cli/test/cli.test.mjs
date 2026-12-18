@@ -57,7 +57,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'watch.cleanupTime', '04:30'], { name: 'config set', scope: 'user', key: ['watch', 'cleanupTime'], value: '04:30' }],
     [['config', 'set', 'session', 'null'], { name: 'config set', scope: 'user', key: ['session'], value: null }],
     [['config', 'set', '--scope', 'project', 'features.scores', 'true'], { name: 'config set', scope: 'project', key: ['features', 'scores'], value: true }],
-    [['config', 'set', 'repos.CedarLoom/cedarloom.github.io.readyIssues.enabled', 'true'], { name: 'config set', scope: 'user', key: ['repos', 'CedarLoom/cedarloom.github.io', 'readyIssues', 'enabled'], value: true }],
+    [['config', 'set', 'repos.CedarLoom/cedarloom.github.io.alerts', 'true'], { name: 'config set', scope: 'user', key: ['repos', 'CedarLoom/cedarloom.github.io', 'alerts'], value: true }],
     [['config', 'set', 'repos.o/site.github.io.dispatchWorkflows', '["snapshots.yml"]'], { name: 'config set', scope: 'user', key: ['repos', 'o/site.github.io', 'dispatchWorkflows'], value: ['snapshots.yml'] }],
     [['list', '--json'], { name: 'list', json: true }],
     [['cap', 'o/r#5', 'x2'], { name: 'cap', task: 'o/r#5', value: 'x2' }],
@@ -868,7 +868,7 @@ test('cli: todo lists the open owner steps, and its script checks each again, as
   // status counts them; the status line prints its counts, and without counts it prints none and starts a status that writes them.
   const order = join(home, 'state', 'cedarloom', 'watcher', 'order.json');
   mkdirSync(dirname(order), { recursive: true });
-  const start = (repo, number, held) => ({ class: 'issue', source: 'queue', repo, number, title: 't', priority: 'normal', held });
+  const start = (repo, number, held) => ({ class: 'issue', source: 'queue', repo, number, issue: `${repo}#${number}`, title: 't', priority: 'normal', held });
   writeFileSync(order, JSON.stringify([start('o/r', 4, null), start('o/r', 5, 'the worker cap')]));
   const line = 'cedarloom: 0 running, 4 owner steps, next o/r#5\n';
   const status = todo('status');
@@ -1257,7 +1257,7 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons wit
     { number: 14, title: 'T14', priority: null, size: null, blockers: [], blocks: 2 },
   ] }]);
 
-  writeFileSync(join(state, 'order.json'), JSON.stringify(Array.from({ length: 11 }, (_, i) => ({ class: 'ready', source: 'label', repo: 'o/r', number: 20 + i, title: 'T', priority: 'normal', held: null }))));
+  writeFileSync(join(state, 'order.json'), JSON.stringify(Array.from({ length: 11 }, (_, i) => ({ class: 'ready', source: 'label', repo: 'o/r', number: 20 + i, issue: `o/r#${20 + i}`, title: 'T', priority: 'normal', held: null }))));
   assert.deepEqual(JSON.parse(run('overview', '--json').stdout).next.map((r) => r.number), [20, 21, 22, 23, 24, 25, 26, 27, 28, 29]);
 
   const text = run('overview');
@@ -2684,17 +2684,28 @@ test('cli: queue writes the queue file in the watcher\'s state folder, made its 
   assert.equal(twice.status, 1);
   assert.match(twice.stderr, /o\/r#5 is queued already, at 2/);
   // The last poll's order, then the queued issue it did not reach.
-  const follow = { class: 'follow-up', source: 'follow-up', repo: 'o/r', number: 4, title: 'Fix the build', priority: 'normal', held: null };
-  const queued = { class: 'ready', source: 'queue', repo: 'O/LIB', number: 2, title: 'Two', priority: 'low', held: 'not picked: it waits for room under the worker cap' };
+  const follow = { class: 'follow-up', source: 'follow-up', repo: 'o/r', number: 4, issue: null, title: 'Fix the build', priority: 'normal', held: null };
+  const queued = { class: 'ready', source: 'queue', repo: 'O/LIB', number: 2, issue: 'O/LIB#2', title: 'Two', priority: 'low', held: 'not picked: it waits for room under the worker cap' };
   writeFileSync(join(home, 'state', 'cedarloom', 'watcher', 'order.json'), JSON.stringify([follow, queued]));
   assert.deepEqual(JSON.parse(cli('queue', '--json').stdout), { starts: [follow, queued], unreached: ['o/r#5'] });
 });
 
-// A user config with readyIssues on that watches acme/site and owner me, and a fake host: acme/site's issue 5 is ready and 6 has
+test('cli: queue: an outside entry the last poll reached is listed in starts by its issue, not as unreached', () => {
+  const { home, cli } = setup('{}');
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(state, { recursive: true });
+  writeFileSync(join(state, 'queue.json'), JSON.stringify(['PROJ-5', 'o/lo#5']));
+  // PROJ-5 builds in o/lo as issue 5 of PROJ; o/lo's own issue 5 is not reached.
+  const reached = { class: 'ready', source: 'queue', repo: 'o/lo', number: 5, issue: 'PROJ-5', title: 'Five', priority: 'normal', held: null };
+  writeFileSync(join(state, 'order.json'), JSON.stringify([reached]));
+  assert.deepEqual(JSON.parse(cli('queue', '--json').stdout), { starts: [reached], unreached: ['o/lo#5'] });
+});
+
+// A user config with the default trigger ready on that watches acme/site and owner me, and a fake host: acme/site's issue 5 is ready and 6 has
 // cl:needs-human; acme/other, where the login is an admin, is not watched; the login only reads me/dots of the watched owner me. writes()
 // lists the labels added and the issues filed.
 function filing() {
-  const { home, cli } = setup(JSON.stringify({ readyIssues: { enabled: true }, watch: { owners: { me: {} }, repos: { 'acme/site': { path: '/srv/site' } } } }));
+  const { home, cli } = setup(JSON.stringify({ flow: { triggers: { ready: { enabled: true } } }, watch: { owners: { me: {} }, repos: { 'acme/site': { path: '/srv/site' } } } }));
   const issue = (labels) => ({ state: 'OPEN', stateReason: null, title: 't', body: '', labels: labels.map((name) => ({ name })), milestone: null, createdAt: '', updatedAt: '' });
   const host = fakeHost(home, hostAnswer, {
     items: { 'acme/site#5': issue([]), 'acme/site#6': issue(['cl:needs-human']), 'acme/other#7': issue([]), 'me/dots#8': issue([]) },

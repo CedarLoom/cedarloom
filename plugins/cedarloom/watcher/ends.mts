@@ -7,7 +7,7 @@ import type { LabelHistory } from '../providers/issues/contract.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { formatQuestion, quote, type Question } from '../core/question.mts';
 import { unguarded } from '../core/registry.mts';
-import { resetOf } from './account-usage.mts';
+import { accountName, resetOf } from './account-usage.mts';
 import { measure, readings as hostReadings, reserved } from './capacity.mts';
 import { authorLogin, trusts, writers } from './precheck.mjs';
 import { agentPost, byAgent } from './thread.mjs';
@@ -19,7 +19,7 @@ import { ENTRY } from './queue.mts';
 import { capOf, keysOf, parse as parseCaps, type Cap, type Caps } from './caps.mts';
 import { read as readTasks, type Event, type WaitCause } from './tasks.mts';
 import { BYPASS, capStopped, type Text } from './watch.mts';
-import { addLabel, ALERTS, append, CAPS, CHOICES, type Config, DIR, dropLabel, edited, HOUR, type Job, label, labelsOf, type Limit, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, type Status, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
+import { addLabel, ALERTS, append, homeOf, CAPS, CHOICES, type Config, DIR, dropLabel, edited, HOUR, type Job, label, labelsOf, type Limit, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, type Status, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
 import { nonColabCandidates, type AnyCandidate } from './colab-routing.mts';
 import { runStarted, takeMoved } from './run-journal.mts';
 import { accountArgs, activeOf, admitted, capabilitiesOf, ended, endWaits, hoursOf, kindOf, leftOf, limitOf, pickedAccountOf, pluginArgs, provider, quietOf, sandboxArgs, sandboxOf, SERVER_ERROR, workerArgs } from './starts.mts';
@@ -110,9 +110,19 @@ export function toOwner(repo: string, n: number, why: string | null, ready: stri
 // entry without needs-human or cl:session would start it again. Any other job has no such issue.
 export function settle(job: Job, why?: string, detail: Question | string | null = null, self?: string) {
   if (job.ready === undefined || job.issue === undefined) return;
-  dropLabel(job.repo, job.issue, labelsOf(job.repo).session);
-  dropLabel(job.repo, job.issue, job.ready);
-  if (why !== undefined) toOwner(job.repo, job.issue, job.stopped ? null : why, job.ready, job.queued === true, detail, self === undefined || job.queued ? undefined : { self, since: job.started });
+  const home = homeOf(job);
+  dropLabel(home, job.issue, labelsOf(home).session);
+  dropLabel(home, job.issue, job.ready);
+  if (why !== undefined) toOwner(home, job.issue, job.stopped ? null : why, job.ready, job.queued === true, detail, self === undefined || job.queued ? undefined : { self, since: job.started });
+}
+// An outside tracker's issue once its worker's pull request (url) merged: no closing reference of the repository reaches it, so the
+// watcher closes it as completed with the link, then drops cl:session, which holds its queue entry until then. A failed call throws, so
+// the next poll tries again.
+export function closeOutside(job: Job, url: string) {
+  const { tracker, issue } = job;
+  if (tracker === undefined || issue === undefined) return;
+  if (trackerOf(tracker).view(tracker, issue).state === 'OPEN') trackerOf(tracker).close(tracker, issue, { reason: 'completed', comment: agentPost(`Its CedarLoom worker's pull request merged: ${url}`) });
+  dropLabel(tracker, issue, labelsOf(tracker).session);
 }
 // trusted plus the configured GitHub App's bot, when there is one.
 export const withBot = (trusted: string[], bot: string | null | undefined) => (bot ? [...trusted, bot] : trusted);
@@ -153,9 +163,10 @@ export const retryPost = (author: string | null | undefined, body: string | null
 // The issue of a build worker that failed outside its work (why) gets one retry in place of the owner, as ownerAsk ask allows: the
 // issue loses cl:session and gets its ready label again (a queued one stays queued), so the next worker continues the branch this one
 // pushed, or starts afresh where it pushed nothing. False, and nothing changed, when the issue is not unfinished or has the watcher's
-// (self) retry comment already: the second failure goes to the owner. The labels go first and the comment last, so a failed call retries whole next poll.
+// (self) retry comment already, or is an outside tracker's, whose comments the watcher cannot tell as its own: the failure goes to the
+// owner. The labels go first and the comment last, so a failed call retries whole next poll.
 export function retryOnce(job: Job, why: string, ask: Exclude<OwnerAsk, 'strict'>, self: string): boolean {
-  if (job.ready === undefined || job.issue === undefined || !unfinished(job.repo, job.issue)) return false;
+  if (job.tracker !== undefined || job.ready === undefined || job.issue === undefined || !unfinished(job.repo, job.issue)) return false;
   const posts = trackerOf(job.repo).comments(job.repo, job.issue, false);
   if (posts.some((p) => retryPost(p.author, p.body, self))) return false;
   dropLabel(job.repo, job.issue, labelsOf(job.repo).session);
@@ -189,7 +200,9 @@ export function openAfter5xx(job: Job, s: Status): boolean {
   job.prTried = true;
   try {
     const title = commit.message.split(/\r?\n/)[0]!.trim();
-    const body = [s.result?.summary?.trim(), job.issue === undefined ? '' : `Closes ${job.repo}#${job.issue}`].filter(Boolean).join('\n\n');
+    // An outside tracker's issue is named, not closed: its merge closes it (closeOutside).
+    const named = job.tracker === undefined ? `Closes ${job.repo}#${job.issue}` : job.key ? `${job.tracker}-${job.issue}` : `${job.tracker}#${job.issue}`;
+    const body = [s.result?.summary?.trim(), job.issue === undefined ? '' : named].filter(Boolean).join('\n\n');
     const url = repositoryOf(job.repo).createPullRequest(job.repo, job.branch, title, agentPost(body)).trim();
     const created = repositoryOf(job.repo).parseWebUrl(url);
     if (created?.kind !== 'pullRequest') throw new Error(`gh pr create named no pull request: ${url}`);
@@ -331,20 +344,26 @@ function newestFile(root: string): number {
   }
   return newest;
 }
-// The end of a run at its agent's usage limit: that agent gets no start before its reset (resetOf, in limits.json; an earlier reset
-// of another run there stays the later one), the end is recorded with outcome limit and its agent, and the job waits to continue
-// (continueLimited). It costs no follow-up, posts nothing and adds no needs-human.
+// The end of a run at its agent's usage limit: the account it ran on (the job's, else the signed-in one of the reading) gets no start
+// before its reset, the whole agent where that account is unknown (resetOf, in limits.json, heldBy; an earlier reset of another run
+// there stays the later one), the end is recorded with outcome limit and its agent, and the job waits to continue (continueLimited).
+// It costs no follow-up, posts nothing and adds no needs-human.
 export function limitEnd(job: Job, limit: Limit, jobs: Job[], accounts?: Config['accounts']) {
   const now = Date.now();
   const kept = readJson<Record<string, string>>(LIMITS, {});
-  const reset = resetOf(limit.resetsAt === null ? null : Date.parse(limit.resetsAt), measure(DIR, [limit.agent], () => hostReadings(accountsMap(accounts))).usage, limit.agent, now);
-  const until = new Date(Math.max(reset, Date.parse(kept[limit.agent] ?? '') || 0)).toISOString();
-  writeJson(LIMITS, { ...kept, [limit.agent]: until });
+  const { usage } = measure(DIR, [limit.agent], () => hostReadings(accountsMap(accounts)));
+  const reading = usage.state === 'on' ? usage.agents.find((h) => h.agent === limit.agent) : undefined;
+  const read = reading?.state === 'read' ? reading.accounts : [];
+  const id = job.account ?? read.find((a) => a.active)?.id;
+  const key = id === undefined ? limit.agent : `${limit.agent}@${id}`;
+  const reset = resetOf(limit.resetsAt === null ? null : Date.parse(limit.resetsAt), usage, limit.agent, now, id);
+  const until = new Date(Math.max(reset, Date.parse(kept[key] ?? '') || 0)).toISOString();
+  writeJson(LIMITS, { ...kept, [key]: until });
   ended(job, 'limit', null);
   job.limited = true;
   wait(job, 'limit', now);
   writeJobs(jobs);
-  log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job} stopped at the ${limit.agent} usage limit; no start on ${limit.agent} until ${until}`);
+  log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job} stopped at the ${limit.agent} usage limit; no start on ${limit.agent}${id === undefined ? '' : ` account ${accountName(read, id)}`} until ${until}`);
 }
 // Each job that waits after its usage limit, or handed back at build (its stage), continues as a new run on the next candidate with room, by the role it started on
 // (admitted, which leaves out the agents at their limit): its provider's continue hands the worktree and branch, uncommitted edits
@@ -394,7 +413,7 @@ export function continueLimited(poll: Poll) {
       const now = Date.now();
       const next: Job = { ...job, job: out.job, first: job.first ?? job.job, sandbox: (job.sandbox ?? 'none') === 'none' ? 'none' : sandboxOf(job.sessionProvider, poll.cfg.sandbox), agent: c.agent, model: c.model, begun: new Date(now).toISOString(), waited: (job.waited ?? []).map((w) => ({ ...w })), version: VERSION };
       endWaits(next, now);
-      for (const k of ['limited', 'waitedOut', 'outcome', 'worktree', 'ended', 'asked', 'effort', 'used', 'session', 'account', 'stage'] as const) delete next[k];
+      for (const k of ['limited', 'waitedOut', 'outcome', 'worktree', 'ended', 'asked', 'effort', 'used', 'session', 'account', 'stage', 'outOfTime', 'capped', 'hours', 'stalled'] as const) delete next[k];
       if (c.effort !== undefined) next.effort = c.effort;
       if (picked) next.account = picked.id;
       if (typeof out.worktree === 'string' && out.worktree) next.worktree = out.worktree;

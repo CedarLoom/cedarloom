@@ -164,7 +164,7 @@ Asks the running watcher for its [daily cleanup](https://github.com/CedarLoom/ce
 
 ### `cedarloom ready <owner/repo#n>`
 
-Adds the ready label (`labels.ready` of the repository's config, as the watcher reads it) to an issue once the start checks pass: the issue is open and has no `cl:session` or `cl:needs-human`, `readyIssues` is on, the watcher polls the repository and your repository host login can push there, as the watcher starts only on a label set with write access ([Ready issues](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#ready-issues)). Then it wakes the watcher and names a pause.
+Adds the ready label (`labels.ready` of the repository's config, as the watcher reads it) to an issue once the start checks pass: the issue is open and has no `cl:session` or `cl:needs-human`, the default trigger `ready` is on, the watcher polls the repository and your repository host login can push there, as the watcher starts only on a label set with write access ([Ready issues](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#ready-issues)). Then it wakes the watcher and names a pause.
 
 - A failed check prints its reason and exits 1 with no label added.
 - It never adds `cl:removal-ok`, the owner's consent the [guard](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/github.md#removals-need-your-consent) keeps from sessions.
@@ -265,19 +265,19 @@ In a terminal only: lists the `merge` steps of `todo` without `cl:needs-human`, 
 
 ### `cedarloom queue [--json]`
 
-Prints what starts next from every source, in the watcher's [start order](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#start-order) as its last poll wrote it to `order.json`: each start's class, source (`queue` marks your local queue's entries), priority, repository and number and title, with its held reason or `started` under it. Then the entries of the local queue ([Queue](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#queue)) that poll did not reach.
+Prints what starts next from every source, in the watcher's [start order](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#start-order) as its last poll wrote it to `order.json`: each start's class, source (`queue` marks your local queue's entries), priority, what it starts (a ready issue as the queue writes it, `owner/repo#12` or `PROJ-12`, else repository and number) and title, with its held reason or `started` under it. Then the entries of the local queue ([Queue](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#queue)) that poll did not reach.
 
-- `--json` prints `{ "starts", "unreached" }`.
+- `--json` prints `{ "starts", "unreached" }`: each start with `issue`, a ready start's issue as the queue writes it, else `null`.
 
-### `cedarloom queue add <owner/repo#n> [<position>]`
+### `cedarloom queue add <entry> [<position>]`
 
-Adds an issue to the queue, at the position (1 is the top) or last, and wakes the watcher.
+Adds an issue to the queue, as `owner/repo#n` or as `<KEY>-<n>` of an outside tracker `providers.issueMap` maps ([Outside trackers](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#outside-trackers-experimental), Experimental), at the position (1 is the top) or last, and wakes the watcher.
 
-### `cedarloom queue move <owner/repo#n> <position>`
+### `cedarloom queue move <entry> <position>`
 
 Moves a queued issue to the position and wakes the watcher.
 
-### `cedarloom queue remove <owner/repo#n>`
+### `cedarloom queue remove <entry>`
 
 Takes an issue out of the queue and wakes the watcher.
 
@@ -302,7 +302,7 @@ Prints the JSON Schema of every config key from the plugin's loader: its form, d
 
 The config for the current folder, as the loader resolves it: the files it read, the instruction layers the working rules hook adds with their files, each model role with its layer (a role's line is its `critical` level), each level a per-level map sets (`models.<role>.<risk>`, as `build.routine`) with its layer, the features, the monitor's switches, the mode and the watcher's settings, then each one set outside the defaults with its layer, `models` once per layer that sets a model role or level.
 
-- `--json` names the layer that decides each feature and setting in `sources` (`user`, `local`, `project` or `default`): for a switch any layer turns off (`merge`, `alerts`, `resumeOnReply`, `readyIssues.enabled`, `schedules.enabled`) the first layer turning it off, for `merge` on the last user or local layer turning it on, for a list that adds up over the layers the last one adding to it, else the last layer that sets the key (`schedules.runs`: any of its fields); for each of the repository's `limits` the project config where its value holds, else the user config where its watch entries change it, else the project config where its `priority` does.
+- `--json` names the layer that decides each feature and setting in `sources` (`user`, `local`, `project` or `default`): for a switch any layer turns off (`merge`, `alerts`, `resumeOnReply`, `schedules.enabled`) the first layer turning it off, for `merge` on the last user or local layer turning it on, for a list that adds up over the layers the last one adding to it, else the last layer that sets the key (`schedules.runs`: any of its fields); for each of the repository's `limits` the project config where its value holds, else the user config where its watch entries change it, else the project config where its `priority` does.
 - `featureDetails` gives each feature's `value`, `default`, `layer` and `model`, true for one that calls a model.
 - `agentModels` gives each supported agent's known `models`, valid `efforts`, and accepted model or effort patterns.
 - It also names the repository of the local layer in `repo`.
@@ -325,7 +325,7 @@ Compares each agent's CedarLoom setup (Claude Code, Codex, Antigravity, OpenCode
 Sets a key of the config file of the scope: `user` (the default) the user config; `project` the `cedarloom.json` of the repository whose top folder is the current folder; `local` the user config's `repos["<owner/repo>"]` entry of the repository whose origin the current folder has, an existing entry found ignoring case.
 
 - A key the scope may not hold is refused with the loader's rule, and with `project` or `local` so is a value the other layers of the current folder refuse (a `user` write is checked alone, as it applies in every folder); a project `cedarloom.json` that is a link or no regular file is refused, and a project write follows no link; a project key this plugin version does not know is written and named in a warning, as a newer version may read it.
-- The key is a dotted path (`watch.cleanupTime`); an `owner/repo` name keeps its dots, under `repos` up to the next key of a repository's section (`repos.acme/site.github.io.readyIssues.enabled`), under `watch.repos` and `watch.owners.<login>.repos` up to a key of its entry as the last segment (`watch.owners.acme.repos.acme/site.github.io.priority`).
+- The key is a dotted path (`watch.cleanupTime`); an `owner/repo` name keeps its dots, under `repos` up to the next key of a repository's section (`repos.acme/site.github.io.flow.triggers.ready.enabled`), under `watch.repos` and `watch.owners.<login>.repos` up to a key of its entry as the last segment (`watch.owners.acme.repos.acme/site.github.io.priority`).
 - The value is JSON (`2`, `true`, `["a"]`) or else text; `null` removes the key.
 - Before it replaces an existing file, it keeps that file as `<file>.bak` beside it (beside a link's target), replacing an older backup, and prints its path; the backup and the new file keep the replaced file's mode; a user config written for the first time is readable by its owner alone (0600), in a folder created for its owner alone (0700), and gets no backup, and a refused change writes none.
 
@@ -398,7 +398,7 @@ Prints each agent's accounts as its accounts provider of the user config (`accou
 - It runs each agent's usage reader, as the watcher's capacity check does, so it waits up to that read's limit of 20 seconds.
 - The id is the provider's opaque account id (`1`, `2` for cswap; `signed-in`; an account key for Codex; `api-keys` for OpenCode), never an email address: an id that holds one prints as `#` and the account's place in the reading.
 - The lines are the account's own where its provider gives them (cswap), else the user config's `usage.lines` or the default; `from` names which.
-- `--json` prints one JSON document, `{"agents": [{"agent", "provider", "vendor", "state": "read" | "unknown", "why", "accounts": [{"id", "active", "disabled", "status", "readAt", "fiveHour", "sevenDay", "models", "lines": {"fiveHour", "weekly", "from"}}]}]}`. A window is `{"pct", "resetsAt"}` or `null` where the reading has none; `models` holds each model's own `fiveHour` and `sevenDay` windows by its name (Antigravity's model groups); `vendor` is the company the agent's accounts sign in with (`anthropic`, `openai`, `google`), `null` for OpenCode; `readAt` is `null` where the reader gives no age; `why` is there only on an unknown reading, whose `accounts` is empty.
+- `--json` prints one JSON document, `{"agents": [{"agent", "provider", "reader", "vendor", "state": "read" | "unknown", "why", "accounts": [{"id", "name", "active", "disabled", "status", "readAt", "fiveHour", "sevenDay", "models", "lines": {"fiveHour", "weekly", "from"}}]}]}`. A window is `{"pct", "resetsAt"}` or `null` where the reading has none; `reader` names the agent's usage reader: the command it runs (`cswap`, `agy usage`, `codex-auth`), `opencode` for OpenCode, which reads none; `name` is the account's name in its provider (cswap's alias), `null` where it gives none or where it holds an `@`; `models` holds each model's own `fiveHour` and `sevenDay` windows by its name, with `group`, the quota group whose windows it shares (Antigravity's model groups), `null` where the model has its own; `vendor` is the company the agent's accounts sign in with (`anthropic`, `openai`, `google`), `null` for OpenCode; `readAt` is `null` where the reader gives no age; `why` is there only on an unknown reading, whose `accounts` is empty.
 
 ### `cedarloom usage [--json]`
 
@@ -568,7 +568,7 @@ Fetches one commit of an extension repository into the user-scope store (`$XDG_S
 
 Prints each installed extension from `extensions.json` (`id`, `version`, `commit`, approval state, catalog status, `source` and contributions), or `No extensions.` when none are installed.
 
-- `--json` prints an array of `{ id, version, source, commit, approved, catalog, contributions, views, actions, settings }`, sorted by `id`, where `catalog` is `match`, `different-commit` or `unlisted`, each view and setting carries optional `slot`, each action carries `view` or `slot` plus optional `when`, `row` and `input`, and each setting carries `value` when stored.
+- `--json` prints an array of `{ id, version, source, commit, approved, catalog, contributions, views, actions, settings }`, sorted by `id`, where `catalog` is `match`, `different-commit` or `unlisted`, each view and setting carries optional `slot`, each action carries `view` or `slot` plus optional `when`, `row`, `input`, `timeout` and `reply`, and each setting carries `value` when stored.
 - `--catalog` prints the approved catalog entries sorted by `id` (as JSON with `--json`), or `No catalog extensions.` when empty.
 
 ### `cedarloom ext approve <id> [--yes | --confirm <id>]`
@@ -720,7 +720,11 @@ Writes the bytes of one artifact a run recorded to stdout, found by its ID in th
 
 ### `cedarloom triggers list [--json]`
 
-Prints merged `flow.triggers` entries across the user, local and project layers (off wins; project config only narrows), sorted by name, with each trigger's layer (the last layer that mentions it), enabled state, event support (`supported` and `unsupportedReason`), and last cursor from `$XDG_STATE_HOME/cedarloom/watcher/triggers.json`.
+Prints merged `flow.triggers` entries across the default, user, local and project layers (off wins; project config only narrows), sorted by name, with each trigger's layer (the last layer that mentions it, `default` for a default trigger no layer changed), `builtin` (true for the default triggers `ready` and `shape`, [`flow.triggers`](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#flowtriggers)), enabled state, event support (`supported` and `unsupportedReason`), last cursor from `$XDG_STATE_HOME/cedarloom/watcher/triggers.json`, and for a schedule trigger its next time (`nextDue`, an ISO 8601 UTC time), worked out by the clock of its `timezone`, else the machine's local time.
+
+### `cedarloom triggers events [--json]`
+
+Prints the trigger event catalog: each event a flow trigger can fire on, with its category, the capability that reports it (`issues`, `repository` or `clock`), a one-line description, its filter fields (`key`, `required`, and `values`: `labels` or `branches`), and whether the providers configured for the current folder report it (`supported`, `unsupportedReason`). Inside a clone it also reads the repository's label names for label fields; `--json` prints `{"repo", "providers", "events", "labels", "labelsError"}`, with `labels` null outside a clone, for an issues provider that keeps no label list, and for a failed read, whose error `labelsError` names.
 
 ### `cedarloom triggers enable|disable <name> [--scope user|local|project] [--json]`
 
@@ -736,7 +740,7 @@ Runs a deterministic dry-run check of `<name>` against current repository contex
 
 ### `cedarloom triggers run <name> [--json]`
 
-Fires `<name>` immediately, recording a `run.started` journal entry under `triggers.json.lock` (`startTriggered`) without advancing the event cursor, while enforcing `enabled`, `supportedEvents` and `readyHold`. `--json` prints `{"name", "repo", "started", "runId", "template", "step", "cursor"}` (`step` is the configured entry step; `run.started` records `template`, `trigger` and `dedupKey`). Exits 1 if unknown, disabled, outside a git repository clone, unsupported, or held by `ready.before`.
+Fires `<name>` immediately, recording a `run.started` journal entry under `triggers.json.lock` (`startTriggered`) without advancing the event cursor, while enforcing `enabled`, `supportedEvents` and `readyHold`. `--json` prints `{"name", "repo", "started", "runId", "template", "step", "cursor"}` (`step` is the configured entry step; `run.started` records `template`, `trigger` and `dedupKey`). Exits 1 if unknown, a default trigger (the watcher starts those), disabled, outside a git repository clone, unsupported, or held by `ready.before`.
 
 ## Capability list
 

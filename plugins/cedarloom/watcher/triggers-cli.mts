@@ -1,5 +1,6 @@
-// CLI backend for `cedarloom triggers list|test|run` (enable/disable mutate config through cli/src/cedarloom.mts write()).
+// CLI backend for `cedarloom triggers list|events|test|run` (enable/disable mutate config through cli/src/cedarloom.mts write()).
 // Usage: node watcher/triggers-cli.mts list [--json]
+//        node watcher/triggers-cli.mts events [--json]
 //        node watcher/triggers-cli.mts test <name> [--json]
 //        node watcher/triggers-cli.mts run <name> [--json]
 //        node watcher/triggers-cli.mts show <name> [--json]
@@ -10,19 +11,23 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { originRepo, resolveConfig } from '../core/config.mts';
 import { appendEvent, listRuns, TRIGGER_NAME } from '../core/journal.mts';
-import { eventSupport, inActiveHours, type TriggerLayer, type TriggerSpec, withinRunWindow } from '../core/triggers.mts';
+import { nextDue } from '../core/schedule-time.mts';
+import { TRIGGER_EVENTS, TRIGGER_KINDS } from '../core/trigger-events.mts';
+import { DEFAULT_TRIGGERS, eventSupport, inActiveHours, type TriggerLayer, type TriggerSpec, withinRunWindow } from '../core/triggers.mts';
 import { help } from '../core/help.mts';
 import { escaped, printableJson } from './policy.mjs';
 import { readyHold } from './start-points.mts';
 import { startTriggered, triggerCursor } from './trigger-state.mts';
 
-const USAGE = 'usage: node watcher/triggers-cli.mts list [--json] | show|test|run <name> [--json]';
+const USAGE = 'usage: node watcher/triggers-cli.mts list|events [--json] | show|test|run <name> [--json]';
 
 class BadInput extends Error {}
 
+// layer: the last layer that sets the trigger, default for a default trigger no layer changed; builtin: a default trigger.
 type TriggerRow = {
   name: string;
-  layer: TriggerLayer;
+  layer: TriggerLayer | 'default';
+  builtin: boolean;
   enabled: boolean;
   supported: boolean;
   unsupportedReason: string | null;
@@ -33,12 +38,14 @@ type TriggerRow = {
   at: string | null;
   filter: { labels?: string[]; branches?: string[] } | null;
   activeHours: string | null;
+  timezone: string | null;
   maxRunsPerWindow: { runs: number; minutes: number } | null;
+  nextDue: string | null;
 };
 
-function layerOf(sources: Record<string, string>, name: string): TriggerLayer {
+function layerOf(sources: Record<string, string>, name: string): TriggerRow['layer'] {
   const found = sources[`flow.triggers.${name}`];
-  return found === 'local' || found === 'project' ? found : 'user';
+  return found === 'local' || found === 'project' || found === 'default' ? found : 'user';
 }
 
 function cleanFilter(filter: TriggerSpec['filter']): TriggerRow['filter'] {
@@ -49,7 +56,7 @@ function cleanFilter(filter: TriggerSpec['filter']): TriggerRow['filter'] {
   return out;
 }
 
-function buildRows(env: NodeJS.ProcessEnv): {
+function buildRows(env: NodeJS.ProcessEnv, now: Date): {
   repo: string | null;
   cfg: ReturnType<typeof resolveConfig>;
   rows: TriggerRow[];
@@ -64,6 +71,7 @@ function buildRows(env: NodeJS.ProcessEnv): {
       return {
         name,
         layer: layerOf(cfg.sources, name),
+        builtin: (DEFAULT_TRIGGERS as readonly string[]).includes(name),
         enabled: spec.enabled,
         supported: support.supported,
         unsupportedReason: support.reason,
@@ -74,7 +82,9 @@ function buildRows(env: NodeJS.ProcessEnv): {
         at: spec.at ?? null,
         filter: cleanFilter(spec.filter),
         activeHours: spec.activeHours ?? null,
+        timezone: spec.timezone ?? null,
         maxRunsPerWindow: spec.maxRunsPerWindow ?? null,
+        nextDue: spec.at === undefined ? null : new Date(nextDue(spec.at, spec.timezone, now.getTime())).toISOString(),
       };
     });
   return { repo, cfg, rows };
@@ -111,7 +121,7 @@ function parse(argv: string[]): { sub: string; name: string | undefined; json: b
   }
   const [sub = '', name, ...extra] = positionals;
   if (extra.length > 0) throw new BadInput(USAGE);
-  if (sub === 'list') {
+  if (sub === 'list' || sub === 'events') {
     if (name !== undefined) throw new BadInput(USAGE);
     return { sub, name: undefined, json: values.json === true };
   }
@@ -126,12 +136,25 @@ function main(argv = process.argv.slice(2), env = process.env): void {
   if (help(import.meta.url, argv)) return;
   const { sub, name, json } = parse(argv);
   const emit = (payload: unknown, lines: string[]) => console.log(json ? printableJson(payload) : lines.map((l) => escaped(l)).join('\n'));
-  const { repo, cfg, rows } = buildRows(env);
+  const now = new Date();
+  const { repo, cfg, rows } = buildRows(env, now);
+
+  if (sub === 'events') {
+    // The event catalog, each event with whether the providers the config here names report it.
+    const providers = { issues: cfg.providers.issues, repository: cfg.providers.repository };
+    const events = TRIGGER_KINDS.map((name) => {
+      const { category, capability, description, filter } = TRIGGER_EVENTS[name];
+      const support = eventSupport({ trigger: name }, providers);
+      return { name, category, capability, description, filter: filter.map((f) => ({ ...f })), supported: support.supported, unsupportedReason: support.reason };
+    });
+    emit({ repo, providers, events }, events.map((e) => `${e.name} (${e.category}): ${e.description}${e.supported ? '' : ` [${e.unsupportedReason ?? 'unsupported'}]`}`));
+    return;
+  }
 
   if (sub === 'list') {
     const lines = rows.length === 0
       ? ['no flow triggers configured']
-      : rows.map((r) => `${r.name} (${r.layer}): ${r.enabled ? 'enabled' : 'disabled'}, ${r.trigger}${r.supported ? '' : ' [unsupported]'} -> ${r.template}${r.step ? `:${r.step}` : ''}${r.cursor ? ` cursor=${r.cursor}` : ''}`);
+      : rows.map((r) => `${r.name} (${r.layer}): ${r.enabled ? 'enabled' : 'disabled'}, ${r.trigger}${r.supported ? '' : ' [unsupported]'} -> ${r.template}${r.step ? `:${r.step}` : ''}${r.cursor ? ` cursor=${r.cursor}` : ''}${r.nextDue ? ` next=${r.nextDue}` : ''}`);
     emit({ repo, triggers: rows }, lines);
     return;
   }
@@ -147,7 +170,6 @@ function main(argv = process.argv.slice(2), env = process.env): void {
     return;
   }
 
-  const now = new Date();
   if (sub === 'test') {
     const reasons: string[] = [];
     if (repo === null) reasons.push('no repository');
@@ -176,6 +198,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
 
   // sub === 'run': check cheap guards before invoking ready.before hooks.
   if (repo === null) throw new Error(`trigger ${name}: no repository found here; run inside a git repository clone`);
+  if (row.builtin) throw new Error(`trigger ${name}: a default trigger; the watcher's read of labelled issues starts it for each labelled issue`);
   if (!row.enabled) throw new Error(`trigger ${name}: disabled`);
   if (!row.supported) throw new Error(`trigger ${name}: ${row.unsupportedReason ?? 'event not supported'}`);
   const hold = readyHold(cfg.flow.points.ready.before, {

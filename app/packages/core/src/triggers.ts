@@ -4,8 +4,8 @@ import { ConfigScope } from './cedarloom.ts';
 // Valid declarative flow trigger name: 2 to 64 lowercase letters, digits and hyphens.
 const TriggerName = z.string().regex(/^[a-z][a-z0-9-]{0,62}[a-z0-9]$/);
 
-// Event kinds supported by `flow.triggers.<name>.trigger`.
-const TriggerKind = z.enum(['issue.labeled', 'pr.merged', 'schedule']);
+// An event of the plugin's trigger event catalog, as `flow.triggers.<name>.trigger` names it; `cedarloom triggers events` lists them.
+const TriggerKind = z.string().regex(/^[a-z]+(?:\.[a-z]+(?:-[a-z]+)*)?$/);
 
 // Config layers that may define or narrow a trigger.
 const TriggerLayer = z.enum(['user', 'local', 'project']);
@@ -15,8 +15,10 @@ const StepId = z.string().regex(/^[a-z][a-z0-9-]{0,62}[a-z0-9]$/);
 const TriggerAt = z
   .string()
   .regex(
-    /^(?:(2w )?(Mon|Tue|Wed|Thu|Fri|Sat|Sun)|(1st|2nd|3rd|[4-9]th|1\dth|20th|21st|22nd|23rd|2[4-8]th)) ([01]\d|2[0-3]):([0-5]\d)$/,
+    /^(?:every (?:[1-46]|8|12|24)h|(?:daily|weekdays|(?:2w )?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|1st|2nd|3rd|[4-9]th|1\dth|20th|21st|22nd|23rd|2[4-8]th) (?:[01]\d|2[0-3]):[0-5]\d)$/,
   );
+// An IANA time zone name for `at` and `activeHours`; `cedarloom config set` checks that the runtime knows it.
+const Timezone = z.string().regex(/^[A-Za-z][A-Za-z0-9_+\-/]{0,63}$/);
 const ActiveHours = z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$/);
 // Printable non-control text without leading or trailing whitespace; `cedarloom config set` enforces full Unicode rules.
 // eslint-disable-next-line no-control-regex
@@ -37,10 +39,12 @@ const TriggerFilterInput = z.strictObject({
   branches: z.array(FilterEntry).min(1).max(50).optional(),
 });
 
-// One merged declarative flow trigger row printed by `cedarloom triggers list --json`.
+// One merged declarative flow trigger row printed by `cedarloom triggers list --json`: layer is the last layer that sets it, default
+// for a default trigger no layer changed; builtin marks the default triggers (ready and shape).
 const TriggerRow = z.object({
   name: TriggerName,
-  layer: TriggerLayer,
+  layer: z.enum(['default', ...TriggerLayer.options]),
+  builtin: z.boolean(),
   enabled: z.boolean(),
   supported: z.boolean(),
   unsupportedReason: z.string().nullable(),
@@ -51,7 +55,10 @@ const TriggerRow = z.object({
   at: z.string().nullable(),
   filter: TriggerFilter.nullable(),
   activeHours: z.string().nullable(),
+  timezone: z.string().nullable(),
   maxRunsPerWindow: RunWindow.nullable(),
+  // A schedule trigger's next time (ISO 8601), else null.
+  nextDue: z.string().nullable(),
 });
 
 /** `cedarloom triggers list --json`. */
@@ -60,6 +67,34 @@ export const TriggerList = z.object({
   triggers: z.array(TriggerRow),
 });
 export type TriggerList = z.infer<typeof TriggerList>;
+
+// A filter field an event declares: its key in `filter`, whether the event needs it, and where its names come from.
+const EventFilterField = z.object({
+  key: z.string(),
+  required: z.boolean(),
+  values: z.enum(['labels', 'branches']),
+});
+
+// One event of the catalog, with whether the providers configured here report it.
+const TriggerEventRow = z.object({
+  name: TriggerKind,
+  category: z.string(),
+  capability: z.enum(['issues', 'repository', 'clock']),
+  description: z.string(),
+  filter: z.array(EventFilterField),
+  supported: z.boolean(),
+  unsupportedReason: z.string().nullable(),
+});
+
+/** `cedarloom triggers events --json`: the event catalog, and the repository's labels (null with no repository, an issues provider that keeps no label list, or a failed read, which labelsError names). */
+export const TriggerEvents = z.object({
+  repo: z.string().nullable(),
+  providers: z.object({ issues: z.string(), repository: z.string() }),
+  events: z.array(TriggerEventRow),
+  labels: z.array(z.string()).nullable(),
+  labelsError: z.string().nullable(),
+});
+export type TriggerEvents = z.infer<typeof TriggerEvents>;
 
 /** `cedarloom triggers enable <name> --json`. */
 export const TriggerEnabled = z.object({
@@ -133,7 +168,14 @@ export const TriggerPutBody = z.union([
     at: TriggerAt.optional(),
     filter: TriggerFilterInput.optional(),
     activeHours: ActiveHours.optional(),
+    timezone: Timezone.optional(),
     maxRunsPerWindow: RunWindow.optional(),
+  }),
+  // A default trigger's override at user or local scope: its switch and hours alone (plugins/cedarloom/core/triggers.mts).
+  z.strictObject({
+    scope: z.enum(['user', 'local']),
+    enabled: z.boolean(),
+    activeHours: ActiveHours.optional(),
   }),
   z
     .strictObject({

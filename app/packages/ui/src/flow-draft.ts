@@ -100,22 +100,63 @@ const KIND_FIELDS: Record<string, readonly string[]> = {
   merge: ['role', 'from', 'strategy', 'skill', 'prompt', 'transitions'],
 };
 
+export const MERGE_STRATEGIES = ['pick', 'combine'] as const;
+
+/** The format's bounds on a parallel step's branches and a fanOut step's targets. */
+export const LIST_BOUNDS = { min: 2, max: 16 } as const;
+
+// A branch that runs one read-only agent step and succeeds: the smallest branch the format accepts.
+const branchOf = (id: string): Record<string, unknown> => ({
+  id,
+  entry: 'run',
+  steps: [
+    { id: 'run', kind: 'agent', writeAccess: 'read-only', transitions: { ok: 'done' } },
+    { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+  ],
+});
+
+/** A new branch for a parallel step, with the first `branch-<n>` id its branches do not use. */
+export const newBranch = (branches: readonly Record<string, unknown>[]): Record<string, unknown> => {
+  const ids = new Set(branches.map((b) => b['id']));
+  let n = 1;
+  while (ids.has(`branch-${String(n)}`)) n += 1;
+  return branchOf(`branch-${String(n)}`);
+};
+
+/** Returns `list` with item `index` patched; a key patched to an empty value is dropped. */
+export const patchItem = (
+  list: readonly Record<string, unknown>[],
+  index: number,
+  patch: Record<string, unknown>,
+): Record<string, unknown>[] =>
+  list.map((item, i) =>
+    i === index ? Object.fromEntries(Object.entries({ ...item, ...patch }).filter(([, v]) => v !== '')) : item,
+  );
+
+// The fields a step of each kind starts with; a fanOut step's targets wait for the user's agent and model.
+const KIND_DEFAULTS: Record<string, () => Record<string, unknown>> = {
+  terminal: () => ({ outcome: 'done' }),
+  parallel: () => ({ branches: [branchOf('branch-1'), branchOf('branch-2')] }),
+  fanOut: () => ({ targets: [{}, {}] }),
+  merge: () => ({ strategy: 'pick' }),
+};
+
+const withKindDefaults = (step: FlowStep, kind: string): FlowStep => {
+  const next: FlowStep = { ...step };
+  for (const [key, value] of Object.entries(KIND_DEFAULTS[kind]?.() ?? {})) next[key] ??= value;
+  // A parallel step's write access follows its branches, which start read-only.
+  if (kind === 'terminal' || kind === 'gate' || kind === 'parallel') next.writeAccess = 'read-only';
+  if (kind !== 'terminal' && !isRecord(next['transitions'])) next['transitions'] = {};
+  return next;
+};
+
 const pruneKindFields = (step: FlowStep, kind: string): FlowStep => {
   const allowed = new Set([...REQUIRED_STEP_KEYS, ...(KIND_FIELDS[kind] ?? [])]);
   const next: FlowStep = { id: step.id, kind, writeAccess: step.writeAccess };
   for (const [key, value] of Object.entries(step)) {
     if (!REQUIRED_STEP_KEYS.has(key) && allowed.has(key)) next[key] = value;
   }
-  if (kind === 'terminal') {
-    next.writeAccess = 'read-only';
-    if (typeof next['outcome'] !== 'string') next['outcome'] = 'done';
-  } else if (kind === 'gate') {
-    next.writeAccess = 'read-only';
-    if (!isRecord(next['transitions'])) next['transitions'] = {};
-  } else if (!isRecord(next['transitions'])) {
-    next['transitions'] = {};
-  }
-  return next;
+  return withKindDefaults(next, kind);
 };
 
 const stripEmpty = (step: FlowStep, patch: Record<string, unknown>): FlowStep => {
@@ -152,18 +193,27 @@ export const updateStep = (template: FlowTemplate, stepId: string, patch: Record
   return { ...template, entry: renamed && template.entry === stepId ? nextId : template.entry, steps };
 };
 
-/** Adds a new agent step with a unique id. */
-export const addStep = (template: FlowTemplate, id: string): FlowTemplate => ({
+/** The first unused step id of the form `<kind>-<n>`. */
+export const nextStepId = (steps: readonly { id: string }[], kind: string): string => {
+  const used = new Set(steps.map((s) => s.id));
+  let index = 1;
+  while (used.has(`${kind.toLowerCase()}-${String(index)}`)) index++;
+  return `${kind.toLowerCase()}-${String(index)}`;
+};
+
+/** Adds a step of `kind` with the fields that kind always has. */
+export const addStep = (template: FlowTemplate, id: string, kind: string): FlowTemplate => ({
   ...template,
-  steps: [...template.steps, { id, kind: 'agent', writeAccess: 'read-only', transitions: {} }],
+  steps: [...template.steps, pruneKindFields({ id, kind, writeAccess: 'read-only' }, kind)],
 });
 
 const dropTarget = (step: FlowStep, stepId: string): FlowStep => {
   const raw = step['transitions'];
-  if (!isRecord(raw)) return step;
-  return Object.assign({}, step, {
-    transitions: Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== stepId)),
-  });
+  const next: FlowStep = isRecord(raw)
+    ? Object.assign({}, step, { transitions: Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== stepId)) })
+    : { ...step };
+  if (next['from'] === stepId) delete next['from'];
+  return next;
 };
 
 /** Removes a step and drops transitions targeting it. */
@@ -254,9 +304,10 @@ const toBodyTemplate = (template: FlowTemplate): Record<string, JsonValue> => {
   return out;
 };
 
-type ApiOutcome<T> = { ok: true; data: T } | { ok: false; error: string; code?: string };
+type ApiOutcome<T> = { ok: true; data: T } | { ok: false; error: string; code?: string; step?: string };
+type FlowValidation = components['schemas']['FlowValidateResult'];
 
-/** Minimal POST surface needed by `previewFlow` and `saveFlow`. */
+/** Minimal POST surface needed by `validateFlow`, `previewFlow` and `saveFlow`. */
 type FlowClient = Pick<Api, 'POST'>;
 
 const unwrap = <T>(
@@ -264,7 +315,12 @@ const unwrap = <T>(
 ): ApiOutcome<T> =>
   res.error === undefined
     ? { ok: true, data: res.data }
-    : { ok: false, error: refusalText(res.error), code: res.error.code };
+    : {
+        ok: false,
+        error: refusalText(res.error),
+        code: res.error.code,
+        ...(typeof res.error.params['step'] === 'string' && { step: res.error.params['step'] }),
+      };
 
 const callFlow = async <T>(
   run: () => Promise<{ data: T; error?: undefined } | { data?: undefined; error: components['schemas']['Refusal'] }>,
@@ -276,6 +332,19 @@ const callFlow = async <T>(
     return { ok: false, error: refusalText(undefined) };
   }
 };
+
+/** Calls `POST /api/flows/validate` with the draft template and scope; a refusal names the step it is about, if any. */
+export const validateFlow = (
+  client: FlowClient,
+  clone: string | undefined,
+  draft: FlowDraft,
+): Promise<ApiOutcome<FlowValidation>> =>
+  callFlow(() =>
+    client.POST('/api/flows/validate', {
+      params: { query: cloneQuery(clone) },
+      body: { scope: draft.scope, template: toBodyTemplate(draft.template) },
+    }),
+  );
 
 /** Calls `POST /api/flows/preview` with the draft template and scope. */
 export const previewFlow = (

@@ -1,7 +1,7 @@
 // The watcher's ready issues (docs/watcher/start-order.md#ready-issues), without I/O: which issues start a build worker, and the brief each
 // worker gets, with only the issue text whose author trusted(item) accepts.
 import { RISKS, type Risk } from '../core/flow.mts';
-import type { Post } from '../providers/issues/contract.mts';
+import { UNKNOWN_EDITOR, type Editor, type Post } from '../providers/issues/contract.mts';
 import { SCRIPT } from '../providers/sandbox/devcontainer.mts';
 import { byAgent } from './thread.mjs';
 import { ready, startsAfter } from '../skills/workflow/scripts/text.mts';
@@ -113,11 +113,23 @@ export function pick(issues: ReadyIssue[], { trusted, room, waits, now, pull, la
 
 export type Entry = { kind: 'body' | 'comment'; author: string | null; at: string; url: string; agent: boolean; text: string };
 
-// The branch of an issue: fix for a bug label, else feat, and a slug of the title in lower-case letters, digits and hyphens.
-function branchOf(number: number, title: string, labels: string[]): string {
-  const slug = title.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50).replace(/-+$/, '');
-  return `${labels.some((l) => l.toLowerCase() === 'bug') ? 'fix' : 'feat'}/${number}-${slug || 'issue'}`;
+// Text in lower-case letters, digits and hyphens.
+const slugOf = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+// The part of an issue's branch that names it: its number, after an outside tracker's slug (tracker, null for the repository's own
+// issue), so the issues of a repository and of its trackers never share a branch.
+export const branchStem = (tracker: string | null, number: number) => (tracker === null ? `${number}` : `${slugOf(tracker)}-${number}`);
+// The branch of an issue: fix for a bug label, else feat, its stem and a slug of the title.
+function branchOf(stem: string, title: string, labels: string[]): string {
+  const slug = slugOf(title).slice(0, 50).replace(/-+$/, '');
+  return `${labels.some((l) => l.toLowerCase() === 'bug') ? 'fix' : 'feat'}/${stem}-${slug || 'issue'}`;
 }
+
+// The trust rule for an outside tracker's text, from trust(account) for one account: its creator and every account that edited it (a post
+// with no editors listed counts as edited by an unknown one) each count, and an owner or admin there is no owner of this repository.
+export const outsideTrust = (trust: (account: { author: string | null; association: string }) => boolean) => {
+  const alone = (account: Editor) => trust({ ...account, association: 'NONE' });
+  return (post: Post & { editors?: Editor[] }) => alone(post) && (post.editors ?? [UNKNOWN_EDITOR]).every(alone);
+};
 
 // An issue's trusted thread: its body, then the comments whose author trusted(item) accepts, oldest first, and how many it left out.
 // The caller checks the body's author first.
@@ -127,20 +139,31 @@ function thread(issue: Post, comments: Post[], trusted: (post: Post) => boolean)
   return { thread: [entry('body', issue), ...kept.map((c) => entry('comment', c))], left: comments.length - kept.length };
 }
 
+// An issue's trusted thread as a brief quotes it: each entry under its author, date and link, then the number of comments left out,
+// never their text.
+export function threadText(issue: Post, comments: Post[], trusted: (post: Post) => boolean): string {
+  const { thread: entries, left } = thread(issue, comments, trusted);
+  const quoted = entries.map((e) => [`${e.agent ? 'Agent text' : e.kind === 'body' ? 'Issue body' : 'Comment'}, ${e.author ?? '(deleted)'}, ${e.at}, ${e.url}`, '', ...e.text.split(/\r?\n/).map((l) => (l ? `> ${l}` : '>'))].join('\n'));
+  return [...quoted, `Comments left out: ${left}`].join('\n\n');
+}
+// The rules every worker the watcher starts follows: the Rules section of the worker brief template (instructions/worker.md), filled.
+export const workerRules = (template: string) => template.slice(template.indexOf('\n## Rules\n') + 1).replaceAll('{devcontainer.mts}', SCRIPT).trimEnd();
+
 // The build worker's brief for issue number of repo: the worker brief template (instructions/worker.md) filled in one pass, so
 // issue text that holds a {placeholder} stays as written, without the template's line for the person who fills it. An issue whose
 // body's author trusted(item) refuses gives null: none of its text reaches a brief. kept: the branch a retried worker pushed, which
 // the brief names in place of the issue's branch (branchOf). facts: the config facts (config.mts configFacts). reviewAfter: the issue's
 // class where the watcher's review follow-up reviews the pull request once green (watch.mts reviewAfterOf), which skips the worker's
-// own review and fix steps, else null.
-export function workerBrief({ repo, number, title, labels, base, issue, comments, trusted, template, kept, facts, reviewAfter }: { repo: string; number: number; title: string; labels: string[]; base: string; issue: Post; comments: Post[]; trusted: (post: Post) => boolean; template: string; kept?: string | undefined; facts: string; reviewAfter: Risk | null }): { branch: string; text: string } | null {
+// own review and fix steps, else null. outside: the outside tracker that holds the issue and its reference there, as PROJ-12: no
+// closing line of repo closes it, so the pull request names it and the watcher closes it once that merges.
+export function workerBrief({ repo, number, outside, title, labels, base, issue, comments, trusted, template, kept, facts, reviewAfter }: { repo: string; number: number; outside?: { tracker: string; ref: string }; title: string; labels: string[]; base: string; issue: Post; comments: Post[]; trusted: (post: Post) => boolean; template: string; kept?: string | undefined; facts: string; reviewAfter: Risk | null }): { branch: string; text: string } | null {
   if (!trusted(issue)) return null;
-  const branch = kept ?? branchOf(number, title, labels);
-  const { thread: entries, left } = thread(issue, comments, trusted);
-  const quoted = entries.map((e) => [`${e.agent ? 'Agent text' : e.kind === 'body' ? 'Issue body' : 'Comment'}, ${e.author ?? '(deleted)'}, ${e.at}, ${e.url}`, '', ...e.text.split(/\r?\n/).map((l) => (l ? `> ${l}` : '>'))].join('\n'));
+  const branch = kept ?? branchOf(branchStem(outside?.tracker ?? null, number), title, labels);
+  const ref = outside?.ref ?? `${repo}#${number}`;
   const values: Record<string, string> = {
-    'owner/repo': repo, number: String(number), title, branch, base,
-    'sibling issues, earlier attempts, the owner\'s answer; or none': 'none', 'devcontainer.mts': SCRIPT, thread: [...quoted, `Comments left out: ${left}`].join('\n\n'),
+    issue: ref, title, branch, base,
+    closing: outside ? `that names \`${ref}\` in its title, without a closing line: the watcher closes \`${ref}\` once it merges` : `with the repository provider's closing line for \`${ref}\` (a done check, also in a template)`,
+    'sibling issues, earlier attempts, the owner\'s answer; or none': 'none', 'devcontainer.mts': SCRIPT, thread: threadText(issue, comments, trusted),
     'config facts': facts,
     review: reviewAfter ? ` At the issue's risk class, ${reviewAfter}, skip its review and fix steps (3 and 4, in the critical flow its review and fix rounds) and open the pull request after the gate: the watcher's review follow-up reviews it once its checks are green. A class you find higher runs them.` : '',
   };

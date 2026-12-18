@@ -1,5 +1,5 @@
 {
-  "allow-dependencies-licenses": ["pkg:pypi/typing-extensions", "pkg:npm/argparse", "pkg:npm/caniuse-lite"],
+  "allow-dependencies-licenses": ["pkg:pypi/typing-extensions", "pkg:npm/%40cedarloom/brand", "pkg:npm/argparse", "pkg:npm/caniuse-lite"],
   "allow-licenses": [
     "0BSD",
     "Apache-2.0",

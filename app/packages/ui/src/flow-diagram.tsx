@@ -1,7 +1,8 @@
 import '@xyflow/react/dist/style.css';
-import { ActionIcon, Menu, Tooltip } from '@mantine/core';
+import { Menu } from '@mantine/core';
 import {
   Background,
+  type CoordinateExtent,
   type Edge,
   type EdgeChangeset,
   type FinalConnectionState,
@@ -10,15 +11,16 @@ import {
   MarkerType,
   MiniMap,
   type NodeChangeset,
-  Panel,
   ReactFlow,
-  useReactFlow,
+  type ReactFlowInstance,
+  ReactFlowProvider,
   type Viewport,
   type XYPosition,
 } from '@xyflow/react';
-import { Maximize, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
-import { type ReactNode, useRef, useState } from 'react';
+import { type DragEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ADD_HANDLE, SIDE_HANDLE, StepCard, type StepCardNode } from './flow-card.tsx';
+import type { DraftCheck } from './flow-check.ts';
+import { ControlBar, type ControlBarProps, FIT, type HistoryControls, PALETTE_TYPE } from './flow-controls.tsx';
 import {
   activeRunPaths,
   checksForStep,
@@ -28,7 +30,9 @@ import {
   freeOutcomes,
   layoutFlow,
   type PlacedEdge,
+  type PlacedStep,
 } from './flow-layout.ts';
+import { FlowOutline } from './flow-outline.tsx';
 import { text } from './message.ts';
 
 interface DiagramProps {
@@ -41,10 +45,15 @@ interface DiagramProps {
   readOnly: boolean;
   moved: Readonly<Record<string, XYPosition>>;
   onMove: (stepId: string, position: XYPosition) => void;
+  invalidStep: string | undefined;
+  check: DraftCheck;
+  history: HistoryControls;
   onResetLayout: () => void;
-  onSelect: (stepId: string) => void;
+  onSelect: (stepId: string | undefined) => void;
+  onRename: (stepId: string) => void;
   onConnect: (fromId: string, outcome: string, toId: string) => void;
-  onDisconnect: (fromId: string, outcome: string) => void;
+  onDelete: (stepIds: readonly string[], transitions: readonly { from: string; outcome: string }[]) => void;
+  onAddStep: (kind: string, position: XYPosition) => void;
 }
 
 interface Picking {
@@ -55,12 +64,12 @@ interface Picking {
 }
 
 const NODE_TYPES = { step: StepCard };
-const FIT = { padding: 0.08, maxZoom: 1, duration: 200 } as const;
 const READABLE_ZOOM = 0.7;
 const EDGE_INSET = 24;
-// Below the control bar.
-const TOP_INSET = 80;
-const STEP = { duration: 200 } as const;
+// Space around the steps in the page view.
+const PAGE_PAD = 24;
+// Where a step added beside the selected one goes: below it, this far.
+const BESIDE_GAP = 28;
 
 const ariaLabels = () => ({
   'node.a11yDescription.default': text('ui.flows.canvas.a11y-node'),
@@ -83,7 +92,7 @@ const toNodes = (p: DiagramProps, placed: ReturnType<typeof layoutFlow>['steps']
       width: card.width,
       height: card.height,
       selected: id === p.selectedId,
-      deletable: false,
+      deletable: !p.readOnly,
       connectable: !p.readOnly,
       ariaLabel: text('ui.flows.node-label', { id, kind: card.step.kind, runs: runCount, checks: stepChecks.length }),
       data: {
@@ -95,6 +104,7 @@ const toNodes = (p: DiagramProps, placed: ReturnType<typeof layoutFlow>['steps']
         entry: id === p.entry,
         editable: !p.readOnly,
         canAdd: !p.readOnly && freeOutcomes(card.step).length > 0,
+        invalid: id === p.invalidStep,
       },
     };
   });
@@ -103,11 +113,11 @@ interface EdgeView {
   focus: ReadonlySet<string>;
   selectedEdge: string | null;
   activeEdges: ReadonlySet<string>;
-  xOf: (id: string) => number;
+  yOf: (id: string) => number;
 }
 
 const edgeClass = (edge: PlacedEdge, view: EdgeView): string => {
-  const back = view.xOf(edge.to) <= view.xOf(edge.from);
+  const back = view.yOf(edge.to) <= view.yOf(edge.from);
   return ['flows-edge', edge.side ? 'flows-edge-side' : '', back ? 'flows-edge-back' : ''].filter(Boolean).join(' ');
 };
 
@@ -133,47 +143,21 @@ const toEdges = (edges: readonly PlacedEdge[], view: EdgeView, editable: boolean
     };
   });
 
-// The whole flow when it fits at a readable zoom; a longer flow opens at that zoom from its entry side, with the
-// selected step in view.
+// Full screen: the whole flow when it fits at a readable zoom; a longer flow opens at that zoom from its entry at the top,
+// with the selected step in view.
 const openingView = (nodes: readonly StepCardNode[], box: HTMLElement | null): Viewport => {
   const bounds = getNodesBounds([...nodes]);
   const { clientWidth: width, clientHeight: height } = box ?? { clientWidth: 0, clientHeight: 0 };
   const view = getViewportForBounds(bounds, width, height, READABLE_ZOOM, FIT.maxZoom, FIT.padding);
   if (bounds.width * view.zoom <= width && bounds.height * view.zoom <= height) return view;
-  const left = EDGE_INSET - bounds.x * view.zoom;
   const picked = nodes.find((n) => n.selected);
-  const centered = picked ? width / 2 - (picked.position.x + (picked.width ?? 0) / 2) * view.zoom : left;
-  return { zoom: view.zoom, x: Math.min(left, centered), y: TOP_INSET - bounds.y * view.zoom };
-};
-
-const ControlBar = ({ onResetLayout, opening }: { onResetLayout: () => void; opening: () => Viewport }): ReactNode => {
-  const flow = useReactFlow();
-  const buttons = [
-    { label: text('ui.flows.canvas.zoom-out'), icon: <ZoomOut size={16} />, run: () => void flow.zoomOut(STEP) },
-    { label: text('ui.flows.canvas.zoom-in'), icon: <ZoomIn size={16} />, run: () => void flow.zoomIn(STEP) },
-    { label: text('ui.flows.canvas.fit'), icon: <Maximize size={16} />, run: () => void flow.fitView(FIT) },
-    {
-      label: text('ui.flows.canvas.reset-layout'),
-      icon: <RotateCcw size={16} />,
-      run: () => {
-        onResetLayout();
-        void flow.setViewport(opening(), STEP);
-      },
-    },
-  ];
-  return (
-    <Panel position="top-left" className="flows-controls">
-      <ActionIcon.Group aria-label={text('ui.flows.canvas.controls')}>
-        {buttons.map((b) => (
-          <Tooltip key={b.label} label={b.label} withArrow>
-            <ActionIcon variant="default" size="lg" aria-label={b.label} onClick={b.run}>
-              {b.icon}
-            </ActionIcon>
-          </Tooltip>
-        ))}
-      </ActionIcon.Group>
-    </Panel>
-  );
+  const top = EDGE_INSET - bounds.y * view.zoom;
+  const centered = picked ? height / 2 - (picked.position.y + (picked.height ?? 0) / 2) * view.zoom : top;
+  return {
+    zoom: view.zoom,
+    x: view.x,
+    y: Math.min(top, Math.max(centered, height - (bounds.y + bounds.height) * view.zoom - EDGE_INSET)),
+  };
 };
 
 const OutcomeMenu = ({
@@ -223,8 +207,65 @@ const linkOf = (state: FinalConnectionState): { from: string; outcome: string; t
   return { from: state.fromNode.id, outcome, to: state.toNode.id };
 };
 
+// Where a step added from the palette goes: under the pointer that dropped it, else below the selected step, else in
+// the middle of the window.
+type Point = { clientX: number; clientY: number };
+
+const middleOf = (box: HTMLElement | null): Point => {
+  const rect = box?.getBoundingClientRect();
+  return rect === undefined
+    ? { clientX: 0, clientY: 0 }
+    : { clientX: rect.left + rect.width / 2, clientY: window.innerHeight / 2 };
+};
+
+const placeOf = (
+  flow: ReactFlowInstance<StepCardNode> | null,
+  box: HTMLElement | null,
+  nodes: readonly StepCardNode[],
+  point: Point | null,
+): XYPosition => {
+  const picked = point === null ? nodes.find((n) => n.selected) : undefined;
+  if (picked !== undefined) return { x: picked.position.x, y: picked.position.y + (picked.height ?? 0) + BESIDE_GAP };
+  const at = point ?? middleOf(box);
+  return flow === null ? { x: 0, y: 0 } : flow.screenToFlowPosition({ x: at.clientX, y: at.clientY });
+};
+
+// One change for all a Delete removes, so a step and its transitions go together.
+const deleteHandler =
+  (p: DiagramProps, edges: readonly PlacedEdge[], clearEdge: (ids: ReadonlySet<string>) => void) =>
+  ({ nodes, edges: removed }: { nodes: readonly { id: string }[]; edges: readonly { id: string }[] }): void => {
+    const ids = new Set(removed.map((e) => e.id));
+    clearEdge(ids);
+    const transitions = edges.filter((e) => ids.has(e.id)).map((e) => ({ from: e.from, outcome: e.outcome }));
+    p.onDelete(
+      nodes.map((n) => n.id),
+      transitions,
+    );
+  };
+
+// How long a selected edge may take to be drawn again before its focus is given up.
+const REFOCUS_MS = 2000;
+
+// React Flow draws the edges again after one is selected, which drops the keyboard focus; once the selected edge is
+// drawn again, this gives the focus back to it.
+const refocusEdge = (box: HTMLElement | null, id: string): void => {
+  if (box === null) return;
+  const selector = `.react-flow__edge[data-id="${CSS.escape(id)}"]`;
+  const drawn = box.querySelector(selector);
+  const observer = new MutationObserver(() => {
+    const edge = box.querySelector(selector);
+    if (!(edge instanceof SVGElement) || edge === drawn) return;
+    observer.disconnect();
+    if (document.activeElement === document.body) edge.focus();
+  });
+  observer.observe(box, { childList: true, subtree: true });
+  setTimeout(() => observer.disconnect(), REFOCUS_MS);
+};
+
 const useCanvasEvents = (p: DiagramProps, edges: readonly PlacedEdge[]) => {
   const wrapRef = useRef<HTMLDivElement>(null);
+  const flowRef = useRef<ReactFlowInstance<StepCardNode> | null>(null);
+  useDeleteKey(flowRef, !p.readOnly);
   const [hovered, setHovered] = useState<string | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null);
   const [picking, setPicking] = useState<Picking | null>(null);
@@ -236,14 +277,16 @@ const useCanvasEvents = (p: DiagramProps, edges: readonly PlacedEdge[]) => {
   };
   const onEdgesChange = (changes: EdgeChangeset): void => {
     for (const change of changes) {
-      if (change.type === 'select' && change.selected) setSelectedEdge(change.id);
-      if (change.type === 'select' && !change.selected) setSelectedEdge((prev) => (prev === change.id ? null : prev));
-      if (change.type !== 'remove') continue;
-      setSelectedEdge((prev) => (prev === change.id ? null : prev));
-      const removed = edges.find((e) => e.id === change.id);
-      if (removed !== undefined) p.onDisconnect(removed.from, removed.outcome);
+      if (change.type !== 'select') continue;
+      if (change.selected) {
+        setSelectedEdge(change.id);
+        refocusEdge(wrapRef.current, change.id);
+      } else setSelectedEdge((prev) => (prev === change.id ? null : prev));
     }
   };
+  const onDelete = deleteHandler(p, edges, (ids) =>
+    setSelectedEdge((prev) => (prev !== null && ids.has(prev) ? null : prev)),
+  );
   const onConnectEnd = (event: MouseEvent | TouchEvent, state: FinalConnectionState): void => {
     const link = linkOf(state);
     if (link === null) return;
@@ -254,6 +297,7 @@ const useCanvasEvents = (p: DiagramProps, edges: readonly PlacedEdge[]) => {
   };
   return {
     wrapRef,
+    flowRef,
     hovered,
     setHovered,
     selectedEdge,
@@ -261,55 +305,295 @@ const useCanvasEvents = (p: DiagramProps, edges: readonly PlacedEdge[]) => {
     setPicking,
     onNodesChange,
     onEdgesChange,
+    onDelete,
     onConnectEnd,
   };
 };
 
+// What Delete removes: the focused kind, or on the page itself (a just-selected transition is being drawn again) the
+// selected transitions, else the selected steps. Elsewhere, such as on a button, Delete removes nothing.
+const deleteKindOf = (target: EventTarget | null, flow: ReactFlowInstance<StepCardNode>): 'node' | 'edge' | null => {
+  if (target === document.body) return flow.getEdges().some((e) => e.selected) ? 'edge' : 'node';
+  if (!(target instanceof Element)) return null;
+  if (target.closest('.react-flow__edge') !== null) return 'edge';
+  return target.closest('.react-flow__node') === null ? null : 'node';
+};
+
+// React Flow's own Delete key acts wherever the focus is, so the canvas listens itself and asks deleteKindOf.
+const useDeleteKey = (flowRef: RefObject<ReactFlowInstance<StepCardNode> | null>, editable: boolean): void =>
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent): void => {
+      const flow = flowRef.current;
+      if (!editable || flow === null || (event.key !== 'Delete' && event.key !== 'Backspace')) return;
+      const kind = deleteKindOf(event.target, flow);
+      if (kind === null) return;
+      event.preventDefault();
+      void flow.deleteElements(
+        kind === 'edge'
+          ? { edges: flow.getEdges().filter((e) => e.selected) }
+          : { nodes: flow.getNodes().filter((n) => n.selected) },
+      );
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [flowRef, editable]);
+
+const onDragOver = (event: DragEvent): void => {
+  if (!event.dataTransfer.types.includes(PALETTE_TYPE)) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'copy';
+};
+
 /**
- * The flow canvas: React Flow with a dagre layout, the main path left to right, zoom, pan, a minimap and a control bar.
+ * The flow diagram: React Flow with a dagre layout, the main path top to bottom. The page view is as tall as the flow,
+ * scrolls with the page and has no zoom or pan, with a sticky outline of the steps beside it; Full screen is the zoom
+ * and pan canvas with a minimap.
  * Side outcomes into terminal steps show as rows on their step and draw their edges while that step or its target is
- * hovered or selected. Moved steps keep their position for the session; the flow file holds no layout.
+ * hovered or selected. Moved steps keep their position for the session; the flow file holds no layout. On an editable
+ * draft, steps come from the palette, outcomes connect by drag, and Delete removes the selected steps and transitions.
  */
+// The canvas props of an editable draft: Delete, connecting outcomes, and steps added from the palette where they are
+// dropped, or with Enter below the selected step.
+const editingOf = (p: DiagramProps, ev: ReturnType<typeof useCanvasEvents>, nodes: readonly StepCardNode[]) => {
+  const addStep = (kind: string, point: Point | null): void => {
+    const at = placeOf(ev.flowRef.current, ev.wrapRef.current, nodes, point);
+    p.onAddStep(kind, { x: Math.round(at.x), y: Math.round(at.y) });
+  };
+  const onDrop = (event: DragEvent): void => {
+    const kind = event.dataTransfer.getData(PALETTE_TYPE);
+    if (kind === '') return;
+    event.preventDefault();
+    addStep(kind, event);
+  };
+  const props = p.readOnly ? {} : { nodesConnectable: true, onDragOver, onDrop };
+  return { addStep, props };
+};
+
+// The nodes and edges React Flow draws: side edges show while their step or target is hovered or selected.
+const modelOf = (p: DiagramProps, layout: ReturnType<typeof layoutFlow>, ev: ReturnType<typeof useCanvasEvents>) => {
+  const { activeSteps, activeEdges } = activeRunPaths(p.steps, p.entry, p.runsMap);
+  const nodes = toNodes(p, layout.steps, activeSteps);
+  const yOf = (id: string): number => nodes.find((n) => n.id === id)?.position.y ?? 0;
+  const focus = new Set([ev.hovered, p.selectedId].filter((id): id is string => id !== null && id !== undefined));
+  const edges = toEdges(layout.edges, { focus, selectedEdge: ev.selectedEdge, activeEdges, yOf }, !p.readOnly);
+  return { activeSteps, nodes, edges };
+};
+
+const CANVAS = {
+  deleteKeyCode: null,
+  minZoom: 0.2,
+  maxZoom: 2,
+  connectionRadius: 48,
+  attributionPosition: 'bottom-left',
+} as const;
+
+// Steps stay below and right of the layout's corner, so the page view has nothing to scroll to above or left of it.
+const PAGE_EXTENT: CoordinateExtent = [
+  [0, 0],
+  [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY],
+];
+
+// The page view shrinks the flow to its width down to this zoom, then scrolls sideways.
+const PAGE_MIN_ZOOM = 0.75;
+
+// In the page view the wheel and touch belong to the page: the viewport stays where the layout put it.
+const PAGE_ONLY = {
+  zoomOnScroll: false,
+  zoomOnPinch: false,
+  zoomOnDoubleClick: false,
+  panOnDrag: false,
+  panOnScroll: false,
+  preventScrolling: false,
+  autoPanOnNodeFocus: false,
+  autoPanOnNodeDrag: false,
+  autoPanOnConnect: false,
+  minZoom: PAGE_MIN_ZOOM,
+  maxZoom: 1,
+} as const;
+
+// The page view: the layout's top left corner PAGE_PAD in, shrunk to `avail` pixels of width when it is wider; and the size
+// that holds every step, moved ones too. The zoom follows the layout alone, so dragging a step rescales nothing.
+const pageViewOf = (steps: readonly PlacedStep[], nodes: readonly StepCardNode[], avail: number) => {
+  const wide = Math.max(0, ...steps.map((c) => c.x + c.width)) + 2 * PAGE_PAD;
+  const zoom = avail > 0 ? Math.min(1, Math.max(PAGE_MIN_ZOOM, avail / wide)) : 1;
+  const right = Math.max(0, ...nodes.map((n) => n.position.x + (n.width ?? 0)));
+  const bottom = Math.max(0, ...nodes.map((n) => n.position.y + (n.height ?? 0)));
+  return {
+    view: { x: PAGE_PAD * zoom, y: PAGE_PAD * zoom, zoom },
+    width: (right + 2 * PAGE_PAD) * zoom,
+    height: (bottom + 2 * PAGE_PAD) * zoom,
+  };
+};
+
+// The width of the page view's scroll box.
+const useWidth = (ref: RefObject<HTMLElement | null>): number => {
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const box = ref.current;
+    if (box === null) return undefined;
+    const measure = (): void => setWidth(box.clientWidth);
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(box);
+    return () => watch.disconnect();
+  }, [ref]);
+  return width;
+};
+
+// Tab stays on the diagram and the step panel beside it, which are all Full screen leaves in view.
+const FOCUSABLE = ':is(button, input, select, textarea):not(:disabled), [tabindex="0"]';
+const keepTab = (event: globalThis.KeyboardEvent): void => {
+  const items = [...document.querySelectorAll<HTMLElement>(`:is(.flows-diagram, .flows-inspector) :is(${FOCUSABLE})`)];
+  const edge = event.shiftKey ? items[0] : items.at(-1);
+  if (event.target !== edge) return;
+  event.preventDefault();
+  (event.shiftKey ? items.at(-1) : items[0])?.focus();
+};
+
+// Full screen is the zoom and pan canvas over the page, left with Escape; the page view keeps its viewport otherwise.
+const useFullScreen = (
+  flowRef: RefObject<ReactFlowInstance<StepCardNode> | null>,
+  page: Viewport,
+  opening: () => Viewport,
+) => {
+  const [full, setFull] = useState(false);
+  const { x, y, zoom } = page;
+  // After the canvas has taken its size and React Flow its zoom limits; the page view follows the width it has.
+  useEffect(() => {
+    if (full) return undefined;
+    const frame = requestAnimationFrame(() => void flowRef.current?.setViewport({ x, y, zoom }));
+    return () => cancelAnimationFrame(frame);
+  }, [full, x, y, zoom, flowRef]);
+  useEffect(() => {
+    if (!full) return undefined;
+    const onKey = (event: globalThis.KeyboardEvent): void => {
+      // A menu or tooltip over the canvas takes its own Escape.
+      const inMenu = event.target instanceof Element && event.target.closest('[role="menu"], [role="tooltip"]');
+      if (event.key === 'Escape' && !inMenu) setFull(false);
+      if (event.key === 'Tab') keepTab(event);
+    };
+    // Captured, so no key handler of the page takes the Escape first.
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [full]);
+  const goFull = (next: boolean): void => {
+    setFull(next);
+    if (next) requestAnimationFrame(() => void flowRef.current?.setViewport(opening()));
+  };
+  return { full, goFull };
+};
+
+const handlersOf = (p: DiagramProps, ev: ReturnType<typeof useCanvasEvents>) => ({
+  isValidConnection: (c: { source: string; target: string }) => c.source !== c.target,
+  ariaLabelConfig: ariaLabels(),
+  onNodesChange: ev.onNodesChange,
+  onEdgesChange: ev.onEdgesChange,
+  onDelete: ev.onDelete,
+  onConnectEnd: ev.onConnectEnd,
+  onPaneClick: () => p.onSelect(undefined),
+  onNodeDoubleClick: (_: unknown, node: { id: string }) => !p.readOnly && p.onRename(node.id),
+  onNodeMouseEnter: (_: unknown, node: { id: string }) => ev.setHovered(node.id),
+  onNodeMouseLeave: () => ev.setHovered(null),
+});
+
+interface SideProps {
+  p: DiagramProps;
+  nodes: readonly StepCardNode[];
+  box: RefObject<HTMLElement | null>;
+  view: Viewport;
+  full: boolean;
+  controls: Pick<ControlBarProps, 'onAdd' | 'onFull' | 'opening'>;
+}
+
+// The sidebar that stays in view: the controls, and in the page view the outline of the steps.
+const DiagramSide = ({ p, nodes, box, view, full, controls }: SideProps): ReactNode => (
+  <div className="flows-side">
+    <ControlBar
+      editable={!p.readOnly}
+      history={p.history}
+      check={p.check}
+      onPick={p.onSelect}
+      onResetLayout={p.onResetLayout}
+      full={full}
+      {...controls}
+    />
+    {!full && <FlowOutline nodes={nodes} box={box} view={view} selectedId={p.selectedId} onPick={p.onSelect} />}
+  </div>
+);
+
+interface CanvasProps {
+  p: DiagramProps;
+  ev: ReturnType<typeof useCanvasEvents>;
+  props: ReturnType<typeof editingOf>['props'];
+  nodes: StepCardNode[];
+  edges: Edge[];
+  full: boolean;
+  view: Viewport;
+}
+
+const FlowCanvas = ({ p, ev, props, nodes, edges, full, view }: CanvasProps): ReactNode => (
+  <>
+    <ReactFlow
+      aria-label={text('ui.flows.diagram-label', { name: p.name })}
+      nodes={nodes}
+      edges={edges}
+      nodeTypes={NODE_TYPES}
+      onInit={(flow) => {
+        ev.flowRef.current = flow;
+        void flow.setViewport(view);
+      }}
+      {...CANVAS}
+      {...(full ? {} : { ...PAGE_ONLY, nodeExtent: PAGE_EXTENT })}
+      {...props}
+      {...handlersOf(p, ev)}
+    >
+      <Background gap={20} size={1} />
+      {full && <MiniMap pannable zoomable className="flows-minimap" nodeColor="var(--cl-ink-2)" />}
+    </ReactFlow>
+    {ev.picking !== null && (
+      <OutcomeMenu picking={ev.picking} steps={p.steps} onConnect={p.onConnect} onClose={() => ev.setPicking(null)} />
+    )}
+  </>
+);
+
 export const FlowDiagram = (p: DiagramProps): ReactNode => {
   const layout = layoutFlow(p.steps, p.entry, !p.readOnly);
   const ev = useCanvasEvents(p, layout.edges);
-  const { activeSteps, activeEdges } = activeRunPaths(p.steps, p.entry, p.runsMap);
-  const nodes = toNodes(p, layout.steps, activeSteps);
-  const xOf = (id: string): number => nodes.find((n) => n.id === id)?.position.x ?? 0;
-  const focus = new Set([ev.hovered, p.selectedId].filter((id): id is string => id !== null && id !== undefined));
-  const edges = toEdges(layout.edges, { focus, selectedEdge: ev.selectedEdge, activeEdges, xOf }, !p.readOnly);
+  const { activeSteps, nodes, edges } = modelOf(p, layout, ev);
+  const editing = editingOf(p, ev, nodes);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const page = pageViewOf(layout.steps, nodes, useWidth(scrollRef));
+  const opening = () => openingView(toNodes({ ...p, moved: {} }, layout.steps, activeSteps), ev.wrapRef.current);
+  const { full, goFull } = useFullScreen(ev.flowRef, page.view, opening);
+  const viewFor = (isFull: boolean): Viewport => (isFull ? opening() : page.view);
+  const controls = {
+    onAdd: (kind: string) => editing.addStep(kind, null),
+    onFull: goFull,
+    opening: () => viewFor(full),
+  };
   return (
-    <div className="flows-canvas" ref={ev.wrapRef}>
-      <ReactFlow
-        aria-label={text('ui.flows.diagram-label', { name: p.name })}
-        nodes={nodes}
-        edges={edges}
-        nodeTypes={NODE_TYPES}
-        onInit={(flow) => void flow.setViewport(openingView(nodes, ev.wrapRef.current))}
-        minZoom={0.2}
-        maxZoom={2}
-        connectionRadius={48}
-        deleteKeyCode={p.readOnly ? null : ['Delete', 'Backspace']}
-        nodesConnectable={!p.readOnly}
-        isValidConnection={(c) => c.source !== c.target}
-        ariaLabelConfig={ariaLabels()}
-        attributionPosition="bottom-left"
-        onNodesChange={ev.onNodesChange}
-        onEdgesChange={ev.onEdgesChange}
-        onConnectEnd={ev.onConnectEnd}
-        onNodeMouseEnter={(_, node) => ev.setHovered(node.id)}
-        onNodeMouseLeave={() => ev.setHovered(null)}
-      >
-        <Background gap={20} size={1} />
-        <ControlBar
-          onResetLayout={p.onResetLayout}
-          opening={() => openingView(toNodes({ ...p, moved: {} }, layout.steps, activeSteps), ev.wrapRef.current)}
-        />
-        <MiniMap pannable zoomable className="flows-minimap" nodeColor="var(--cl-ink-2)" />
-      </ReactFlow>
-      {ev.picking !== null && (
-        <OutcomeMenu picking={ev.picking} steps={p.steps} onConnect={p.onConnect} onClose={() => ev.setPicking(null)} />
-      )}
-    </div>
+    // The provider holds the nodes up front, so the controls beside the canvas share its store and a server render draws it.
+    <ReactFlowProvider initialNodes={nodes} initialEdges={edges} initialWidth={page.width} initialHeight={page.height}>
+      <div className="flows-diagram" data-full={String(full)}>
+        <DiagramSide p={p} nodes={nodes} box={ev.wrapRef} view={page.view} full={full} controls={controls} />
+        <div className="flows-scroll" ref={scrollRef}>
+          <div
+            className="flows-canvas"
+            ref={ev.wrapRef}
+            style={full ? undefined : { width: page.width, height: page.height }}
+          >
+            <FlowCanvas
+              p={p}
+              ev={ev}
+              props={editing.props}
+              nodes={nodes}
+              edges={edges}
+              full={full}
+              view={viewFor(full)}
+            />
+          </div>
+        </div>
+      </div>
+    </ReactFlowProvider>
   );
 };

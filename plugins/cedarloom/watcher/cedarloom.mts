@@ -1,4 +1,4 @@
-// The watcher (docs/watcher/index.md): polls the open pull requests, security alerts and, where readyIssues is on, ready issues of the watched repositories
+// The watcher (docs/watcher/index.md): polls the open pull requests, security alerts and, where the default trigger ready is on, ready issues of the watched repositories
 // (every repository with a watch entry and every repository of watch.owners it can push to), starts follow-up, fix and build workers and the
 // scheduled runs switched on through the configured session provider, merges on green CI where the config allows it, cleans up daily, and stops
 // everything on `stop`; `end` ends the watcher alone, and the next start picks up its running workers from jobs.json. A supervisor runs
@@ -30,7 +30,7 @@ import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, expiredRuns, finishe
 import { prober, waker } from './events.mts';
 import { ANSWERS, dockerReadings, readings, step, type Incident } from './machine.mts';
 import { type OwnerAsk } from './order.mts';
-import { ENTRY, queued, resolve, type QueueEdit } from './queue.mts';
+import { ENTRY, entryOf, queued, resolve, type Place, type QueueEdit } from './queue.mts';
 import { PLANNED_REASONS, runsOf, supervise, took, type PlannedReason } from './supervisor.mts';
 import { load, manager, unload } from './service.mts';
 import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps, VALUE, type Caps } from './caps.mts';
@@ -41,14 +41,15 @@ import { BYPASS, capDefault, defaultComment, capStopped, labelComment, NO_TRY, O
 import { acquireClaim, activeClaims, appendEvent, checkSummary, effectiveClaimKeys, isStage, listRuns, readJournal, reduceRun, releaseClaim, runsRoot, type RunState } from '../core/journal.mts';
 import { withLock } from '../core/lock.mts';
 import { claimRun, gateRun, isTakeRun, takeMoved, unsandboxed } from './run-journal.mts';
-import { CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, isClone, rememberAll, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserProviders, type Status, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson } from './common.mts';
+import { CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, isClone, rememberAll, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, mappedOf, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserConfig, type Status, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson } from './common.mts';
 import { capabilitiesOf, ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, markStopped, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, SERVER_ERROR, spent, startAll, timesOf } from './starts.mts';
+import { agentPost } from './thread.mjs';
 import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, late, limitEnd, openAfter5xx, prOf, retryOnce, setAside, settle, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
 import { endRed, markRed } from './red.mts';
 import { emptyColabPool, reapIdleColabSession, syncColabPool } from './colab-routing.mts';
 import { folder as colabFolder, SESSION as COLAB_SESSION } from '../providers/model/colab.mts';
 import { flowEnded, openBlockers } from './issues.mts';
-import { advanceFlowRuns, flowStepEnded, openFlowRuns, queueFlowSteps, stopFlowRun } from './flow-runner.mts';
+import { advanceFlowRuns, endFlowRun, flowStepEnded, mayEndDone, openFlowRuns, queueFlowSteps, stepRuns, stopFlowRun } from './flow-runner.mts';
 import { endAnalysis, endRun, pollLeftover, stopLeftover } from './runs.mts';
 import { ALERT_POLL, counted, countJob, pollRepo, retireClosed } from './poll.mts';
 import { refreshViews } from '../extensions/views.mts';
@@ -61,7 +62,7 @@ const STOP_WAIT = 10 * 60_000;
 // How long start waits for the supervisor it started to name itself.
 const START_WAIT = 30_000;
 const CAP_USAGE = 'cap <owner/repo#n> <tokens|x2|unlimited>';
-const QUEUE_USAGE = 'queue add|move|remove <owner/repo#n> [<position>]';
+const QUEUE_USAGE = 'queue add|move|remove <owner/repo#n | KEY-n> [<position>]';
 const TAKE_USAGE = 'take <owner/repo#n>';
 const HANDBACK_USAGE = 'handback <owner/repo#n> [--push | --discard] [--stage build|review|merge] [--summary <text>]';
 const GATE_USAGE = 'gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>]';
@@ -194,7 +195,9 @@ function markTaken(job: Job, take: string | null, stopped: boolean, now: number,
   if (take === null && (isTaken(job) || (release !== undefined && !(Date.parse(release.releasedAt) <= Date.parse(job.released ?? ''))))) {
     if (release !== undefined) job.takenAt = release.acquiredAt;
     job.released = new Date(now).toISOString();
-    if (release?.stage) job.stage = release.stage;
+    // A flow run's step job continues its step's worker at any stage: its run goes on at that step.
+    if (job.flow) job.stage = 'build';
+    else if (release?.stage) job.stage = release.stage;
     else delete job.stage;
     if (release?.state === 'taken' && job.paused) { delete job.paused; endWaits(job, now, 'unwatched'); }
     endWaits(job, now, 'owner');
@@ -255,34 +258,46 @@ export function unwatched(memory: Pick<Memory, 'clock' | 'polled'>, jobs: Job[],
 }
 
 // The owner's queue (queue.json), read as ready issues are: at start, every 10 minutes, on `poll` (which the cedarloom command's queue
-// edits send) and on the next poll after a queued start found no room. Gives the issues it starts by repository (queue.mts resolve),
-// logs each held entry once and takes its closed entries out of the file. A file that cannot be read holds the queue, logged.
+// edits send) and on the next poll after a queued start found no room. Gives the issues it starts by the repository they build in
+// (queue.mts resolve): a watched repository's own, and an outside tracker's that the user config's providers.issueMap maps to a watched
+// repository, with that tracker; logs each held entry once and takes its closed entries out of the file. A file that cannot be read
+// holds the queue, logged.
 function readQueue(repos: [string, string | undefined][], memory: Memory): Map<string, Queued[]> {
   const found = new Map<string, Queued[]>();
   let entries: unknown;
   try { entries = readJson<unknown>(QUEUE, []); } catch (e) { note(memory, 'queue', `not read: ${message(e)}`, 'warn'); return found; }
-  if (!Array.isArray(entries) || !entries.every((e) => typeof e === 'string')) { note(memory, 'queue', 'not read: not a list of owner/repo#number', 'warn'); return found; }
+  if (!Array.isArray(entries) || !entries.every((e) => typeof e === 'string')) { note(memory, 'queue', 'not read: not a list of issues', 'warn'); return found; }
   memory.seen.delete('queue');
-  const watched = new Set(repos.map(([repo]) => repo.toLowerCase()));
+  const watched = new Map(repos.map(([repo]) => [repo.toLowerCase(), repo]));
+  const place: Place = (tracker) => {
+    const own = watched.get(tracker.toLowerCase()), mapped = mappedOf(tracker);
+    if (own !== undefined && mapped) return `${tracker} is both a watched repository and a providers.issueMap key`;
+    if (own !== undefined) return { repo: own };
+    if (!mapped) return `${tracker} is not watched and not in providers.issueMap`;
+    return watched.get(mapped.repo.toLowerCase()) === undefined ? `${tracker} maps to ${mapped.repo}, which is not watched` : { repo: watched.get(mapped.repo.toLowerCase()) as string };
+  };
   type Issue = Omit<Queued, 'queued'> & { state: string; pulled: boolean };
   const read = new Map<string, Issue>();
-  // A queued issue: its state, text, labels and the pull requests that close it.
+  // A queued issue: its state, text, labels and the pull requests that close it, read through its tracker's provider.
   const issue = (ref: string) => {
-    const [, repo = '', n = ''] = ENTRY.exec(ref) ?? [];
+    const { tracker = '', n = 0, key = false } = entryOf(ref) ?? {};
+    const at = place(tracker);
+    if (typeof at === 'string') throw new Error(at);
     const k = ref.toLowerCase();
     if (!read.has(k)) {
-      const found = trackerOf(repo).issue(repo, Number(n));
+      const found = trackerOf(tracker).issue(tracker, n);
       if (!found) throw new Error(`${ref} is no issue`);
       // An open pull request from the repository itself that closes it (a worker's `Closes` line links one; an outsider's comes from a fork).
       const pulled = found.closedBy.some((p) => p.state === 'OPEN' && !p.isCrossRepository);
-      read.set(k, { number: Number(n), title: found.title, state: found.state, labels: found.labels.map((name) => ({ name })), createdAt: found.createdAt, updatedAt: found.updatedAt, body: found.body, pulled });
+      const outside = at.repo.toLowerCase() === tracker.toLowerCase() ? {} : { tracker, key };
+      read.set(k, { number: n, title: found.title, state: found.state, labels: found.labels.map((name) => ({ name })), createdAt: found.createdAt, updatedAt: found.updatedAt, body: found.body, pulled, ...outside });
     }
-    return { repo, n: Number(n), ...(read.get(k) as Issue) };
+    return { repo: at.repo, tracker, key, n, ...(read.get(k) as Issue) };
   };
   const { start, held, closed } = resolve(entries, (ref) => {
     const i = issue(ref);
-    return { open: i.state === 'OPEN', labels: i.labels.map((l) => l.name), pulled: i.pulled, blockers: () => openBlockers(i.repo, i.n) };
-  }, (repo) => watched.has(repo.toLowerCase()), labelsOf);
+    return { open: i.state === 'OPEN', labels: i.labels.map((l) => l.name), pulled: i.pulled, blockers: () => openBlockers(i.tracker, i.n, i.key) };
+  }, place, labelsOf);
   for (const entry of entries) {
     const why = held.find((h) => h.entry === entry);
     if (why) noteHeld(memory, `queue ${entry}`, `held: ${why.reason}`);
@@ -296,8 +311,9 @@ function readQueue(repos: [string, string | undefined][], memory: Memory): Map<s
     } catch (e) { log(`queue: ${closed.join(', ')} closed, not taken out: ${message(e)}`, 'warn'); }
   }
   for (const { ref, position, head } of start) {
-    const { repo, n, title, labels, createdAt, updatedAt, body } = issue(ref);
-    found.set(repo.toLowerCase(), [...(found.get(repo.toLowerCase()) ?? []), { number: n, title, labels, createdAt, updatedAt, body, queued: position, ...(head ? { head } : {}) }]);
+    const { repo, n, title, labels, createdAt, updatedAt, body, tracker, key } = issue(ref);
+    const outside = repo.toLowerCase() === tracker.toLowerCase() ? {} : { tracker, key };
+    found.set(repo.toLowerCase(), [...(found.get(repo.toLowerCase()) ?? []), { number: n, title, labels, createdAt, updatedAt, body, queued: position, ...(head ? { head } : {}), ...outside }]);
   }
   return found;
 }
@@ -451,7 +467,7 @@ function dropUnlisted(cfg: Config, memory: Memory, listedFrom: number, repos: [s
 export function cycle(memory: Memory) {
   Object.assign(calls, { rest: 0, graphql: 0, unchanged: 0 });
   const cfg = loader([]);
-  setUserProviders(cfg.providers);
+  setUserConfig(cfg);
   const on = onOf(cfg.caps);
   const { all, jobs } = readJobs();
   for (const j of all.filter((j) => !jobs.includes(j))) log(`${j.repo}${j.pr === undefined ? '' : `#${j.pr}`} worker ${j.job}: dropped from jobs.json, it names no session provider to check, stop or clean it with`, 'warn');
@@ -499,8 +515,10 @@ export function cycle(memory: Memory) {
         continue;
       }
       // A job handed back at build ends its stopped run with outcome taken and waits to continue its worker (continueLimited), as one
-      // stopped at its usage limit does (limitEnd), its wait limit included.
+      // stopped at its usage limit does (limitEnd), its wait limit included. A flow run's step worker that waited for its owner (its
+      // question, its usage cap) takes the handback as the answer: needs-human goes from its issue.
       if (job.stage === 'build' && !job.limited && !job.stopped && !job.closed) {
+        if (job.flow && (job.asked || job.capped !== undefined) && job.issue !== undefined) ownerLift(job.repo, job.issue);
         ended(job, 'taken', null);
         job.limited = true;
         wait(job, 'limit', Date.now());
@@ -519,8 +537,9 @@ export function cycle(memory: Memory) {
         }
         continue;
       }
-      // A job set aside holds its pull request or branch but no slot, and is not read until it continues or `stop` ends it.
-      if (job.waitedOut && !job.stopped && !job.closed && !job.stuck) {
+      // A job set aside holds its pull request or branch but no slot, and is not read until it continues or `stop` ends it. A flow run's
+      // step worker that waits for its owner (its question, its usage cap) is read on: its cap and its run's end still reach it below.
+      if (job.waitedOut && !job.stopped && !job.closed && !job.stuck && !(job.flow && (job.asked || job.capped !== undefined))) {
         aside.set(live(job), job);
         continue;
       }
@@ -651,9 +670,10 @@ export function cycle(memory: Memory) {
       // For list, which asked alone misses: a scheduled run waits without a question posted. Before the gh calls below,
       // which may fail; jobs.json is written after the loop.
       if (s.status === 'running' || s.status === 'needs-you') delete job.ended;
-      polledStatus(job, s.status, now);
+      // A flow run's step worker the watcher stopped to wait for the owner (its question, its usage cap) keeps that wait until it continues.
+      if (!(job.flow && (job.asked || job.capped !== undefined))) polledStatus(job, s.status, now);
       // A worker that waits for its answer past the wait limit is set aside; the follow-up a reply starts continues it (cappedRun).
-      if (s.status === 'needs-you' && job.asked && cfg.caps.waits !== false && pastWaits(job, now, cfg.caps.waits)) {
+      if (s.status === 'needs-you' && job.asked && !job.waitedOut && cfg.caps.waits !== false && pastWaits(job, now, cfg.caps.waits)) {
         setAside(job, jobs, cfg.caps.waits);
         if (job.waitedOut) {
           aside.set(live(job), job);
@@ -681,9 +701,11 @@ export function cycle(memory: Memory) {
         if (job.conflict) merging.add(job.repo.toLowerCase());
         continue;
       }
-      // A worker that waits for an answer still lives: no second worker beside it, and a merge, a close or a reply stops it.
-      if (s.status === 'needs-you') { running.add(live(job)); waiting.set(live(job), job); }
-      if (s.status === 'needs-you' && job.asked) continue;
+      // A worker that waits for an answer still lives: no second worker beside it, and a merge, a close or a reply stops it. A flow run's
+      // asked step worker goes to its own branch below, which also holds a set-aside one, whose stop failed, out of the slots.
+      const flowAsked = job.flow !== undefined && job.asked;
+      if (s.status === 'needs-you' && !flowAsked) { running.add(live(job)); waiting.set(live(job), job); }
+      if (s.status === 'needs-you' && job.asked && !flowAsked) continue;
       // Reconcile any concurrent `cedarloom cancel` written on disk before handling a non-running status (avoids crash/retry comments or duplicate tasks.jsonl rows).
       syncCancelled(job);
       // `stop` found it already ended at its usage limit: it ends as stopped, as one that waited to continue would.
@@ -703,6 +725,128 @@ export function cycle(memory: Memory) {
           const head = hookFreeGit(job.worktree)('rev-parse', 'HEAD').trim();
           if (COMMIT.test(head)) job.left = [head];
         } catch (e) { log(`${job.repo}: red fix worker ${job.job} head not read: ${message(e)}`, 'warn'); }
+      }
+      // A flow run's step worker stopped past its usage cap waits for the owner, as a capped build's pull request does, and holds its run:
+      // its end is recorded as capped, and its issue gets needs-human and the command that raises its cap. Once the owner's cap of its task
+      // is set after that stop (`cedarloom cap`), needs-human goes and it continues in the run's worktree as a worker at its usage limit
+      // does (continueLimited). Past the wait limit it is set aside, its cap still read; one whose step or run ended meanwhile ends with it.
+      if (job.flow && job.capped !== undefined && !job.stopped && !job.cancelled && job.issue !== undefined) {
+        let open: boolean;
+        try { open = stepRuns(job as Job & { flow: NonNullable<Job['flow']> }); } catch (e) {
+          log(`${job.repo}: ${what} ${job.job}: its flow run ${job.flow.run} not read: ${message(e)}`, 'warn');
+          running.add(live(job));
+          continue;
+        }
+        // The stop that waits: an owner wait closed before, as by an earlier cap's raise, is past.
+        const stop = job.waited?.find((w) => w.cause === 'owner' && w.to === undefined)?.from;
+        if (!open) {
+          if (stop !== undefined) {
+            ownerLift(job.repo, job.issue);
+            endWaits(job, now);
+            job.handled = true;
+            writeJobs(jobs);
+            log(`${job.repo}#${job.issue}: ${what} ${job.job} of flow run ${job.flow.run} ends with its step, ${labelsOf(job.repo).needsHuman} off`);
+            continue;
+          }
+        } else {
+          if (stop === undefined) {
+            ownerLabel(job.repo, job.issue, `${what} ${job.job} of flow run ${job.flow.run} stopped after ${limitOf(job)}`, job.capped.metric);
+            trackerOf(job.repo).comment(job.repo, job.issue, agentPost(`The CedarLoom worker of step \`${job.flow.step}\` of flow run ${job.flow.run} on this issue ran out of time (${limitOf(job)}) and was stopped, so its run waits for you. To go on with a higher cap or none: \`cedarloom cap ${job.repo}#${job.issue} ${job.capped.metric === 'tokens' ? '<tokens|x2|unlimited>' : '<x2|unlimited>'}\`.`));
+            ended(job, outcomeOf(job, s), s);
+            wait(job, 'owner', now);
+            writeJobs(jobs);
+            log(`${job.repo}#${job.issue}: ${what} ${job.job} of flow run ${job.flow.run} stopped after ${limitOf(job)}, labelled ${labelsOf(job.repo).needsHuman}`);
+          } else if (owner !== null && Date.parse(owner.at) > Date.parse(stop)) {
+            ownerLift(job.repo, job.issue);
+            job.limited = true;
+            wait(job, 'limit', now);
+            writeJobs(jobs);
+            log(`${job.repo}#${job.issue}: ${what} ${job.job} of flow run ${job.flow.run} continues under its new cap, ${labelsOf(job.repo).needsHuman} off`);
+            if (job.waitedOut) aside.set(live(job), job); else running.add(live(job));
+            continue;
+          } else if (!job.waitedOut && cfg.caps.waits !== false && pastWaits(job, now, cfg.caps.waits)) setAside(job, jobs, cfg.caps.waits);
+          if (job.waitedOut) aside.set(live(job), job); else running.add(live(job));
+          continue;
+        }
+      }
+      // A flow run's step outside parallel branches and fanOut targets, on an issue, ends as a build worker without a pull request does: its
+      // question, where its brief offered one (flow.asks), goes to the issue with needs-human, and the step's worker, stopped, holds its
+      // run until a reply continues it (queueFlowSteps) or the wait limit sets it aside; a default ownerAsk allows is posted once; while
+      // the step runs and its run built nothing (mayEndDone), a done commit closes the issue at bypass, else goes to the owner, and ends
+      // the run. An asked worker whose step or run ended meanwhile ends with it.
+      if (job.flow && job.issue !== undefined && !job.flow.branchPath?.length && job.flow.target === undefined && !job.stopped && !job.cancelled && !job.outOfTime) {
+        const n = job.issue, run = job.flow.run, flow = job as Job & { flow: NonNullable<Job['flow']> };
+        if (job.asked) {
+          let open: boolean;
+          try { open = stepRuns(flow); } catch (e) {
+            log(`${job.repo}#${n}: ${what} ${job.job}: its flow run ${run} not read: ${message(e)}`, 'warn');
+            running.add(live(job));
+            continue;
+          }
+          if (!open) {
+            ownerLift(job.repo, n);
+            endWaits(job, now);
+            job.handled = true;
+            writeJobs(jobs);
+            log(`${job.repo}#${n}: ${what} ${job.job} of flow run ${run} ends with its step, ${labelsOf(job.repo).needsHuman} off`);
+            continue;
+          }
+          if (!job.waitedOut && cfg.caps.waits !== false && pastWaits(job, now, cfg.caps.waits)) setAside(job, jobs, cfg.caps.waits);
+          if (job.waitedOut) aside.set(live(job), job);
+          else running.add(live(job));
+          continue;
+        }
+        const { question, taken } = workerEnd(s, false, () => askOf(job.repo));
+        if (question && job.flow.asks) {
+          if (s.status === 'needs-you') { try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`, 'warn'); } }
+          // The label first, as adding it again changes nothing: a poll that fails between the two posts the question once.
+          ownerLabel(job.repo, n, `${what} ${job.job} of flow run ${run} asked a question`);
+          trackerOf(job.repo).comment(job.repo, n, agentPost(questionComment(question)));
+          ended(job, 'question', s);
+          job.asked = true;
+          wait(job, 'owner', now);
+          writeJobs(jobs);
+          running.add(live(job));
+          log(`${job.repo}#${n}: ${what} ${job.job} of flow run ${run} asked a question, labelled ${labelsOf(job.repo).needsHuman}`);
+          continue;
+        }
+        // Once: a poll that fails to record the step's end below does not post it again.
+        if (taken && !job.defaultPosted) {
+          defaulted({ repo: job.repo, n, kind: 'worker', ask: taken.ask, reason: 'a question of its worker', choice: taken.text }, () => trackerOf(job.repo).comment(job.repo, n, agentPost(defaultComment(taken.text, taken.ask))));
+          job.defaultPosted = true;
+          writeJobs(jobs);
+        }
+        const done = s.status === 'done' ? s.result?.done : undefined;
+        let may = false;
+        if (typeof done === 'string') { try { may = mayEndDone(flow, s); } catch (e) { log(`${job.repo}#${n}: ${what} ${job.job}: its flow run ${run} not read: ${message(e)}`, 'warn'); } }
+        if (typeof done === 'string' && may) {
+          const sha = /^[0-9a-f]{40}$/.test(done) ? done : null;
+          // An issue this job closed already, on a poll whose run end failed, is not read again: closeDone would find it finished.
+          const closed = job.doneClosed ?? (sha === null ? null : closeDone({ ...job, ready: labelsOf(job.repo).ready }, sha, appBot));
+          if (closed === undefined) {
+            note(memory, `${job.repo}#${n}`, `${what} ${job.job} reports its issue done, by a bot, and the GitHub App bot login was not read this poll: it waits for the next poll`);
+            continue;
+          }
+          if (closed !== null && job.doneClosed === undefined) {
+            job.doneClosed = closed;
+            writeJobs(jobs);
+          }
+          // The run ends first: a poll that fails after it finds the run ended and records the step's end as any other.
+          try { endFlowRun(run, closed === null ? 'escalated' : 'done', closed ?? `its step's worker reports every done check passing on the default branch${sha ? ` at ${sha}` : ', at a commit it did not name in full,'} and built nothing`, { ended: flowEnded }); } catch (e) {
+            // Its end not recorded, the job waits for the next poll; an error after it, as a worktree not removed, is only logged.
+            if (openFlowRuns().some((r) => r.runId === run)) {
+              log(`${job.repo}#${n}: flow run ${run} not ended, tried again next poll: ${message(e)}`, 'warn');
+              running.add(live(job));
+              continue;
+            }
+            log(`${job.repo}#${n}: flow run ${run}: ${message(e)}`, 'warn');
+          }
+          ended(job, closed === null ? 'question' : 'closed', s);
+          job.handled = true;
+          writeJobs(jobs);
+          log(`${job.repo}#${n}: ${what} ${job.job} reports its issue done: ${closed ?? `flow run ${run} ended escalated, to the owner`}`);
+          continue;
+        }
       }
       if (job.flow) {
         // Nobody answers a flow run's step: one that waits is stopped. Its end goes to its flow run, then its ended event with its usage to
@@ -2038,19 +2182,22 @@ function cancelCommand(target: string) {
   return { task: key, job: published.job, stopped };
 }
 
-// `queue add|move|remove <owner/repo#n> [<position>]`: the cedarloom command's edit of queue.json (queued), under the lock the watcher's
+// `queue add|move|remove <owner/repo#n | KEY-n> [<position>]`: the cedarloom command's edit of queue.json (queued), under the lock the watcher's
 // removal of closed entries takes. Returns the queue after it.
 function queueCommand(rest: string[]) {
   const [verb = '', issue = '', at] = rest;
   const position = at === undefined ? undefined : Number(at);
-  if (!['add', 'move', 'remove'].includes(verb) || !ENTRY.test(issue) || rest.length > 3 || (verb === 'remove' && at !== undefined) || (position !== undefined && !(Number.isSafeInteger(position) && position >= 1))) throw new Error(`usage: cedarloom.mts ${QUEUE_USAGE}`);
+  const parsed = entryOf(issue);
+  if (!['add', 'move', 'remove'].includes(verb) || !parsed || rest.length > 3 || (verb === 'remove' && at !== undefined) || (position !== undefined && !(Number.isSafeInteger(position) && position >= 1))) throw new Error(`usage: cedarloom.mts ${QUEUE_USAGE}`);
+  // A key names no repository: only providers.issueMap tells where its issues build.
+  if (verb === 'add' && parsed.key && !mappedOf(parsed.tracker)) throw new Error(`${parsed.tracker} is not in providers.issueMap: map it to a watched repository first`);
   // Private repository names: the state folder is its owner's only, as the watcher's start makes it.
   mkdirSync(DIR, { recursive: true, mode: 0o700 });
   chmodSync(join(DIR, '..'), 0o700);
   return edited(QUEUE, () => {
     let list: unknown;
     try { list = readJson<unknown>(QUEUE, []); } catch (e) { throw new Error(`${QUEUE}: not read, fix or remove it first: ${message(e)}`); }
-    if (!(Array.isArray(list) && list.every((e) => typeof e === 'string'))) throw new Error(`${QUEUE}: not a list of owner/repo#number, fix or remove it first`);
+    if (!(Array.isArray(list) && list.every((e) => typeof e === 'string'))) throw new Error(`${QUEUE}: not a list of issues, fix or remove it first`);
     const next = queued(list, { verb, issue, ...(position === undefined ? {} : { position }) } as QueueEdit);
     writeJson(QUEUE, next);
     return { queue: next };

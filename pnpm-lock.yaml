@@ -12,6 +12,9 @@ catalogs:
     '@biomejs/biome':
       specifier: 2.6.11
       version: 2.6.11
+    '@cedarloom/brand':
+      specifier: 1.0.0
+      version: 1.0.0
     '@dagrejs/dagre':
       specifier: 3.1.5
       version: 3.1.5
@@ -242,6 +245,9 @@ importers:
 
   app/packages/ui:
     dependencies:
+      '@cedarloom/brand':
+        specifier: 'catalog:'
+        version: 1.0.0
       '@cedarloom/core':
         specifier: workspace:*
         version: link:../core
@@ -431,6 +437,9 @@ packages:
     engines: {node: '>=14.21.3'}
     cpu: [x64]
     os: [win32]
+
+  '@cedarloom/brand@1.0.0':
+    resolution: {integrity: sha512-z7bVC5ZAnyBaSX+09h48t43jALMjHK8JpVhM/POSJieSErC0oGGHG+rpOYAbhTvIkojyCzJJwNnno+cjGQi5/Q==}
 
   '@cedarloom/skills@0.6.1':
     resolution: {integrity: sha512-oJ8htQi4rox4XWDxgssHJ3YdukES/1DwIbEnOKXF5W5aWNGi22zh04qdBPcpzzL0PHW3xtUx6cMkRTQQsDfy6Q==}
@@ -2362,6 +2371,8 @@ snapshots:
 
   '@biomejs/cli-win32-x64@2.6.11':
     optional: true
+
+  '@cedarloom/brand@1.0.0': {}
 
   '@cedarloom/skills@0.6.1': {}
 
