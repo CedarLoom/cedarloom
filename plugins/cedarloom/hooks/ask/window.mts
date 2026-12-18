@@ -12,7 +12,7 @@ function clock(at: number, now: number) {
 // Away without a span lasts until off: an end of Infinity, kept as SESSION in the window file.
 export const SESSION = 'session';
 
-const RULE = 'ask nothing: no question tool, no plan mode and no chat-text interviews (rounds of questions in plain text, as a grilling skill asks them); your agent notes say what the hook refuses. Put the open questions with your recommendations where the task brief sends them, else into one issue per task in the issue tracker the project names, else the report; take each recommendation that is safe and reversible (an item without one waits), and go on.';
+const RULE = 'ask nothing: no question tool, no plan mode and no chat-text interviews (rounds of questions in plain text, as a grilling skill asks them); your agent notes say what the hook refuses. Put the open questions with your recommendations where the task brief sends them, else into one issue per question in the issue tracker the project names, labelled with its decision label (labels.decision, cl:needs-decision by default) so the question queue lists it, else the report; an issue holds What, the options with their effect, Why now, Recommended with its reason and confidence, If nobody answers and the task it holds; take each recommendation that is safe and reversible (an item without one waits), and go on.';
 
 // The line a session reads while away, and the reason the hook gives when it refuses the question tool or plan mode.
 export const away = (until: number, now: number) => `Away ${until === Infinity ? 'until off' : `until ${clock(until, now)}`}: ${RULE} Only the user comes back; your agent notes say how.`;
@@ -38,6 +38,7 @@ export function awayUntil(args: string, now: number) {
   return end.getTime();
 }
 
-// The most queued questions the away command's off asks.
-const QUEUE_COUNT = 5;
-export const QUEUE_LINE = `Question queue: at most ${QUEUE_COUNT} questions; no filter`;
+// The line that starts the return: off's, which runs the away skill, and the first typed prompt's after a span ended, which names the
+// queue file, as the skill is not loaded there. since: when the away began, as the machine-wide file records it.
+export const returnLine = (since: string | null, queue?: string) =>
+  `Return: ${queue ? `the away span of every session ended; before this prompt, follow ${queue}, the away skill's question queue` : 'run the question queue'}, every queued question in one message; away since ${since ?? 'an unknown time'}.`;

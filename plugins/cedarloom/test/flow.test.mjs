@@ -55,7 +55,7 @@ function canonicalDefaultTemplate(overrides = {}) {
   return {
     schemaVersion: 1,
     id: 'builtin/default',
-    name: 'Default delivery flow',
+    name: 'Default flow',
     description: 'Build, review, security review, fix, recheck, gate and ship.',
     entry: 'build',
     steps: [
