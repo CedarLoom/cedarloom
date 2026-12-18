@@ -950,6 +950,7 @@ export function cycle(memory: Memory) {
   try { queueFlowSteps(poll, repos, { ended: flowEnded }); } catch (e) { note(poll, 'flow runs', `steps not started, tried again next poll: ${message(e)}`, 'error'); }
   continueLimited(poll);
   startAll(poll);
+  if (poll.lastReady) memory.lastReady = poll.lastReady;
   try { pollLeftover(poll, repos); } catch (e) { note(poll, 'leftover run', message(e), 'error'); }
   const runningColabJobs = jobs.filter((j) => j.colabSession && !j.handled && running.has(live(j))).length;
   const reaped = reapIdleColabSession({

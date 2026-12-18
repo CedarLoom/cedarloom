@@ -1,6 +1,6 @@
 // The one start order of a poll (docs/watcher/start-order.md#start-order), without I/O: the starts a poll found in all watched repositories go
-// by work class, then the owner's local queue (queue.mts), then repository priority, then issue priority, then age. Tiers, never a
-// weighted score: the config and the queue alone tell the order. Each start then needs room under the limits of the host, its owner and
+// by work class; ready issues of the owner's local queue (queue.mts) and of the ready label take turns; then repository priority, then
+// issue priority, then age. Tiers, never a weighted score: the config, the queue and the last ready start alone tell the order. Each start then needs room under the limits of the host, its owner and
 // its repository, a ready issue's also under those of its areas (docs/watcher/start-order.md#limits-per-scope).
 
 // The work classes, the first to start first: a red default branch's fix, a security alert's fix, a follow-up on an open pull request,
@@ -18,18 +18,28 @@ export type Level = (typeof OWNER_ASK)[number];
 // a default in place of every stop the watcher makes on an owner ask (docs/watcher/config.md#owner-asks).
 export type OwnerAsk = Level | 'bypass';
 
-// queued: a ready issue's position in the owner's queue, before every issue not queued; tier: a ready issue's place by its priority
-// label (ready.mts tier), 0 for other work; age: when its pull request or issue was opened (ISO), empty where there is none, which
-// keeps the order the poll found them in.
+// queued: a ready issue's position in the owner's queue; tier: a ready issue's place by its priority label (ready.mts tier), 0 for other
+// work; age: when its pull request or issue was opened (ISO), empty where there is none, which keeps the order the poll found them in.
 export type Start = { work: Work; queued?: number; priority: Priority; tier: number; age: string };
+// Where a ready issue comes from: the owner's queue or the ready label.
+export type Source = 'queue' | 'label';
+export const sourceOf = (s: Pick<Start, 'queued'>): Source => (s.queued === undefined ? 'label' : 'queue');
 const queued = (s: Start) => s.queued ?? Number.MAX_SAFE_INTEGER;
-export const order = <S extends Start>(starts: S[]): S[] => [...starts].sort((a, b) => WORK.indexOf(a.work) - WORK.indexOf(b.work) || queued(a) - queued(b)
-  || PRIORITY.indexOf(a.priority) - PRIORITY.indexOf(b.priority) || a.tier - b.tier || (a.age < b.age ? -1 : a.age > b.age ? 1 : 0));
+// first: the source whose ready issue goes first, the one that did not start the last ready worker. The queued and the labelled ready
+// issues take turns from there, each source in its own order, so neither waits for the other's whole list.
+export const order = <S extends Start>(starts: S[], first: Source = 'queue'): S[] => {
+  const sorted = [...starts].sort((a, b) => WORK.indexOf(a.work) - WORK.indexOf(b.work) || queued(a) - queued(b)
+    || PRIORITY.indexOf(a.priority) - PRIORITY.indexOf(b.priority) || a.tier - b.tier || (a.age < b.age ? -1 : a.age > b.age ? 1 : 0));
+  const turn = new Map<S, number>(), taken = { queue: 0, label: 0 };
+  for (const s of sorted) if (s.work === 'ready') { const from = sourceOf(s); turn.set(s, 2 * taken[from]++ + (from === first ? 0 : 1)); }
+  // A stable sort: every other start keeps its place.
+  return sorted.sort((a, b) => WORK.indexOf(a.work) - WORK.indexOf(b.work) || (turn.get(a) ?? 0) - (turn.get(b) ?? 0));
+};
 
 // Runs each start in the one order. run gives why a start is held, or nothing when it started. Returns the order with each start's
 // hold, null for one that started.
-export function startInOrder<S extends Start>(starts: S[], run: (start: S) => string | null): { start: S; held: string | null }[] {
-  return order(starts).map((s) => ({ start: s, held: run(s) }));
+export function startInOrder<S extends Start>(starts: S[], run: (start: S) => string | null, first: Source = 'queue'): { start: S; held: string | null }[] {
+  return order(starts, first).map((s) => ({ start: s, held: run(s) }));
 }
 
 // A scope's limits: its running workers, and its open pull requests with the workers that have none yet.
