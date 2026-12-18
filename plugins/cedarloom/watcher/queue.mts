@@ -23,13 +23,14 @@ export function queued(list: string[], edit: QueueEdit): string[] {
   return [...rest.slice(0, to), edit.issue, ...rest.slice(to)];
 }
 
-// What the queue starts: each issue with no open blocker to start, in start order (position); the entries held, with why; and the closed
+// What the queue starts: each issue with no open blocker to start, in start order (position), head where the queue's first entry starts
+// it (that issue or one of its blockers); the entries held, with why; and the closed
 // entries, which leave the queue. An entry with its repository's session or needsHuman label (labels), or one an open pull request closes, is held and stays; a
 // blocker an open pull request closes starts nothing while it waits for that pull request. read may throw (a deleted issue, a failed
 // read): that entry is held with the error.
 export function resolve(entries: string[], read: (ref: string) => Read, watched: (repo: string) => boolean, labels: (repo: string) => Labels) {
-  const start: { ref: string; position: number }[] = [], held: { entry: string; reason: string }[] = [], closed: string[] = [];
-  for (const entry of entries) {
+  const start: { ref: string; position: number; head?: true }[] = [], held: { entry: string; reason: string }[] = [], closed: string[] = [];
+  for (const [index, entry] of entries.entries()) {
     const repo = ENTRY.exec(entry)?.[1];
     if (!repo) { held.push({ entry, reason: 'not an issue as owner/repo#number' }); continue; }
     if (!watched(repo)) { held.push({ entry, reason: `${repo} is not watched` }); continue; }
@@ -61,7 +62,7 @@ export function resolve(entries: string[], read: (ref: string) => Read, watched:
       };
       const why = visit(entry, [entry]);
       if (why) { held.push({ entry, reason: why }); continue; }
-      for (const ref of leaves) if (!start.some((s) => s.ref.toLowerCase() === ref.toLowerCase())) start.push({ ref, position: start.length });
+      for (const ref of leaves) if (!start.some((s) => s.ref.toLowerCase() === ref.toLowerCase())) start.push({ ref, position: start.length, ...(index === 0 ? { head: true as const } : {}) });
     } catch (e) { held.push({ entry, reason: (e as Error).message }); }
   }
   return { start, held, closed };

@@ -295,9 +295,9 @@ function readQueue(repos: [string, string | undefined][], memory: Memory): Map<s
       log(`queue: ${closed.join(', ')} closed, out of the queue`);
     } catch (e) { log(`queue: ${closed.join(', ')} closed, not taken out: ${message(e)}`, 'warn'); }
   }
-  for (const { ref, position } of start) {
+  for (const { ref, position, head } of start) {
     const { repo, n, title, labels, createdAt, updatedAt, body } = issue(ref);
-    found.set(repo.toLowerCase(), [...(found.get(repo.toLowerCase()) ?? []), { number: n, title, labels, createdAt, updatedAt, body, queued: position }]);
+    found.set(repo.toLowerCase(), [...(found.get(repo.toLowerCase()) ?? []), { number: n, title, labels, createdAt, updatedAt, body, queued: position, ...(head ? { head } : {}) }]);
   }
   return found;
 }

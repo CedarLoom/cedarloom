@@ -30,9 +30,9 @@ const issues = {
 const read = (ref) => ({ pulled: false, ...issues[ref], blockers: () => issues[ref].blockers });
 const watched = (repo) => ['o/r', 'o/lib'].includes(repo);
 
-test('queue: a blocked queue head starts its open blockers first, depth first in their listed order, before the next entry; one with an open pull request waits for it', () => {
+test('queue: a blocked queue head starts its open blockers first, depth first in their listed order, as the head, before the next entry; one with an open pull request waits for it', () => {
   const { start, held, closed } = resolve(['o/r#5', 'o/r#11'], read, watched, () => LABELS);
-  assert.deepEqual(start, [{ ref: 'o/lib#2', position: 0 }, { ref: 'o/r#4', position: 1 }, { ref: 'o/r#11', position: 2 }]);
+  assert.deepEqual(start, [{ ref: 'o/lib#2', position: 0, head: true }, { ref: 'o/r#4', position: 1, head: true }, { ref: 'o/r#11', position: 2 }]);
   assert.deepEqual([held, closed], [[], []]);
 });
 
