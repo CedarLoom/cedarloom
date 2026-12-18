@@ -1,6 +1,6 @@
 # Releasing
 
-A release ships the plugin and the `cedarloom` command (`cli/`), which goes to npm as `@cedarloom/cli`. No workflow merges the release pull request or enables auto-merge on it: the owner merges it on GitHub. The owner's part in short: [Lifecycle](https://cedarloom.github.io/cedarloom/lifecycle#release).
+A release ships the plugin, the `cedarloom` command (`cli/`), which goes to npm as `@cedarloom/cli`, and the app (`app/`), which goes to npm as `@cedarloom/app`, all at one version. No workflow merges the release pull request or enables auto-merge on it: the owner merges it on GitHub. The owner's part in short: [Lifecycle](https://cedarloom.github.io/cedarloom/lifecycle#release).
 
 ## Branches and commits
 
@@ -11,11 +11,11 @@ A release ships the plugin and the `cedarloom` command (`cli/`), which goes to n
 ## Release flow
 
 1. On every push to `main`, after the job `release`, release-please (`.github/workflows/release.yml`, `release-please-config.json`, `.release-please-manifest.json`) keeps one release pull request open, titled `chore(main): release cedarloom v<x.y.z>`, with the new version and changelog.
-   - One package, the repository root with the component `cedarloom`, owns the version of the plugin, of the `cedarloom` command and of the private `@cedarloom/design-tokens` package: release-please sets it in `plugins/cedarloom/.claude-plugin/plugin.json`, `plugins/cedarloom/.codex-plugin/plugin.json`, `plugins/cedarloom/.antigravity-plugin/plugin.json`, `cli/package.json` and `brand/package.json` (`extra-files`).
+   - One package, the repository root with the component `cedarloom`, owns the version of the plugin, of the `cedarloom` command, of the app's packages and of the private `@cedarloom/design-tokens` package: release-please sets it in `plugins/cedarloom/.claude-plugin/plugin.json`, `plugins/cedarloom/.codex-plugin/plugin.json`, `plugins/cedarloom/.antigravity-plugin/plugin.json`, `cli/package.json`, the `package.json` of each package under `app/packages/` and `brand/package.json` (`extra-files`).
    - The changes go to the root `CHANGELOG.md`; `plugins/cedarloom/CHANGELOG.md` holds the plugin's changelog up to 0.13.0.
 2. The owner merges the release pull request on GitHub ([guard](plugins/github.md#guard)) once the last `Checks` run on `main` passed: the job `release` waits for no check.
 3. The job `release` creates one Release (marked latest) on the new tag `v<x.y.z>` with the version's section of `CHANGELOG.md`, moves `stable` to the tagged commit and labels the release pull request `autorelease: tagged`. The job `finish` names the Release `cedarloom v<x.y.z>` and rewrites its notes as one flat list with the shared `finish-release` action of LandinHaus/workflows ([release process](https://github.com/LandinHaus/handbook/blob/main/docs/decisions/0020-release-process.md)). release-please then opens the next release pull request from the commits after the new tag.
-4. The job `npm` then publishes `cli/` of the tagged commit to npm ([npm](#npm)).
+4. The jobs `npm` and `app-npm` then publish `cli/` and the app of the tagged commit to npm ([npm](#npm)), and `app-smoke` runs the published app from the registry on Linux and Windows.
 5. A failed step moves nothing after it, and a rerun of the job skips the steps an earlier run did. Until the label changes, release-please opens nothing: "Re-run failed jobs" finishes the release and then runs release-please.
 6. Once the Release workflow completes, the Pages workflow (`.github/workflows/pages.yml`) redeploys the site root from the newest release tag, with its links to repository files at that tag; `/next/` stays on `main`.
 
@@ -32,3 +32,11 @@ The job `release-please` opens the release pull request with a token of the rele
 The job `npm` publishes `@cedarloom/cli` at the release's version with trusted publishing: npm trades the job's OIDC token (`id-token: write`) for a short-lived token, and `npm publish --provenance` links the package to the workflow run that built it. No npm token is stored anywhere. The job installs the root `package.json` with pnpm; the publish then runs the package's `prepack`, which builds `cli/src/*.mts` to plain JavaScript in `cli/dist/`: Node.js runs no TypeScript inside `node_modules`, where a global install lands. A version that is on npm already is skipped, so a rerun goes on. The `cli` job of `checks.yml` packs, installs and runs the package on every pull request.
 
 One-time setup by the package owner on npmjs.com, before the first release that publishes from this repository: in the settings of `@cedarloom/cli`, add a trusted publisher of type GitHub Actions with the organization `CedarLoom`, the repository `cedarloom` and the workflow `release.yml`, and no environment. Until then the job `npm` fails; rerun it once the publisher is set.
+
+### The app
+
+The job `app-npm` publishes `@cedarloom/app` the same way, in the environment `npm`: it builds the app (`pnpm --dir app run build`: the UI, then the server bundle that inlines the private `core` and `use-cases` packages and holds the UI in `dist/ui`) and runs `pnpm publish --provenance` for `app/packages/app`, which writes the catalog versions into the published manifest. `core`, `ui` and `use-cases` stay private, so the published package depends on no other CedarLoom package. `@cedarloom/app` declares `MIT AND OFL-1.1`, since its UI bundles the Albert Sans fonts of `brand/fonts`, and ships their `OFL.txt`. The job `app-smoke` waits up to 10 minutes until npm lists the version, then runs `npx @cedarloom/app@<version> --version` on Linux and Windows. On the release pull request, `app-platforms` of `checks.yml` runs the app's typecheck, tests and packed tarball on Windows.
+
+A failed `app-npm` or `app-smoke` is repeated with "Re-run failed jobs" on the run of the release merge. When a rerun cannot help, the next `fix:` release publishes; deprecate a broken published version with `npm deprecate`, never unpublish it.
+
+One-time setup by the package owner on npmjs.com: in the settings of `@cedarloom/app`, add a trusted publisher of type GitHub Actions with the organization `CedarLoom`, the repository `cedarloom`, the workflow `release.yml` and the environment `npm`, and set publishing access to "Require two-factor authentication and disallow tokens". On GitHub, create the environment `npm` with the deployment branch `main` only and no required reviewer, so a workflow pushed on another branch cannot publish. npm checks that `repository.url` in the published `package.json` names this repository.

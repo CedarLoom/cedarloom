@@ -1,5 +1,7 @@
 #!/bin/sh
-# Runs every gate of the repository: the npm tools of package.json and the tools of tools/requirements.txt.
+# Runs every gate of the app: the npm tools of package.json and typos from tools/requirements.txt. The repository's
+# check (.github/scripts/check.mjs) runs it as its app group, beside the checks every file gets: forbidden characters,
+# the pnpm version, and in CI REUSE, actionlint and zizmor.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -16,20 +18,6 @@ step() {
 
 tool() {
   uvx --constraints tools/requirements.txt "$@"
-}
-
-# Em dash and emoji in tracked text files; lockfiles and the generated changelog (release-please's breaking-changes heading has U+26A0) excluded. git grep: 0 match, 1 no match, anything else an error.
-forbidden_characters() {
-  rc=0
-  LC_ALL=C.UTF-8 git grep -nIP '\x{2014}|[\x{1F000}-\x{1FAFF}\x{2300}-\x{23FF}\x{2600}-\x{27BF}\x{2B00}-\x{2BFF}]|\x{FE0F}' \
-    -- . ':!pnpm-lock.yaml' ':!*package-lock.json' ':!*CHANGELOG.md' || rc=$?
-  if [ "$rc" -eq 0 ]; then echo "check: em dash or emoji found" >&2; return 1; fi
-  if [ "$rc" -ne 1 ]; then echo "check: git grep failed ($rc)" >&2; return 1; fi
-}
-
-# The publish workflow takes pnpm from packageManager, CI from tools/pnpm: one version.
-pnpm_version() {
-  node -e "const want = 'pnpm@' + require('./tools/pnpm/package.json').dependencies.pnpm; if (require('./package.json').packageManager !== want) { console.error('check: packageManager in package.json must be ' + want); process.exit(1); }"
 }
 
 # Each compiled catalog and its generated types match en.po and de.po; the compile refuses a message id without a text,
@@ -58,8 +46,6 @@ openapi_fresh() {
   fi
 }
 
-step characters forbidden_characters
-step pnpm-version pnpm_version
 step messages messages_fresh
 step openapi openapi_fresh
 step typecheck pnpm run typecheck
@@ -73,15 +59,5 @@ step knip pnpm run knip
 step jscpd pnpm run jscpd
 step licenses pnpm run licenses
 step audit pnpm audit --audit-level high
-# One process: a process pool needs semaphores that some sandboxes do not grant.
-step reuse tool --from reuse --with charset-normalizer reuse --no-multiprocessing lint
 step typos tool typos
-step actionlint tool --from actionlint-py actionlint
-# In CI the shared gates run it with the online audits.
-if [ -n "${CI:-}" ]; then
-  echo "==> zizmor: skipped, the workflow runs it in CI"
-else
-  # Online audits run when GH_TOKEN is set; otherwise zizmor runs the offline ones.
-  step zizmor tool zizmor .
-fi
 echo "check: all gates passed"

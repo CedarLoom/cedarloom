@@ -10,10 +10,10 @@ const CONTRACT = { major: 1, minor: 2 } as const;
 
 const APP_ORG_URL = 'https://github.com/CedarLoom';
 
-/** Where CedarLoom/app lives on GitHub. */
-export const APP_REPO_URL = `${APP_ORG_URL}/app`;
+/** Where the app lives on GitHub: `app/` of CedarLoom/cedarloom, which releases it with the plugin and the CLI. */
+export const APP_REPO_URL = `${APP_ORG_URL}/cedarloom`;
 
-/** Where newer releases of cedarloom-app live. */
+/** Where newer releases of cedarloom-app live: each release of CedarLoom/cedarloom holds the app at its version. */
 export const APP_RELEASES_URL = `${APP_REPO_URL}/releases`;
 
 /** Where to report a parse failure when the command's JSON contract fits the app. */

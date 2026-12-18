@@ -1,5 +1,0 @@
-# The dev container image takes only the pnpm installer lock and uv pin from the repository.
-*
-!tools/pnpm/package.json
-!tools/pnpm/package-lock.json
-!tools/uv-requirements.txt

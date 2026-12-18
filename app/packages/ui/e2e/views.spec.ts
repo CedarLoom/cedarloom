@@ -899,20 +899,20 @@ test('the sidebar footer stays pinned at short heights and exposes the GitHub li
   await expect(links.getByRole('link')).toHaveText(['GitHub', "What's new", 'Report a bug']);
   await expect(links.getByRole('link', { name: 'GitHub', exact: true })).toHaveAttribute(
     'href',
-    'https://github.com/CedarLoom/app',
+    'https://github.com/CedarLoom/cedarloom',
   );
   await expect(links).toContainText('v0.15.0');
   await expect(links.getByRole('link', { name: "What's new" })).toHaveAttribute(
     'href',
-    'https://github.com/CedarLoom/app/releases/tag/v0.15.0',
+    'https://github.com/CedarLoom/cedarloom/releases/tag/v0.15.0',
   );
   const bugHref = (await links.getByRole('link', { name: 'Report a bug' }).getAttribute('href')) ?? '';
   const bugUrl = new URL(bugHref);
   expect([`${bugUrl.origin}${bugUrl.pathname}`, bugUrl.searchParams.get('template')]).toEqual([
-    'https://github.com/CedarLoom/app/issues/new',
-    'bug.md',
+    'https://github.com/CedarLoom/cedarloom/issues/new',
+    'bug.yml',
   ]);
-  const bugBody = bugUrl.searchParams.get('body') ?? '';
+  const bugBody = bugUrl.searchParams.get('environment') ?? '';
   expect(bugBody).toMatch(/- App: 0\.15\.0[\s\S]*- CedarLoom: 0\.47\.0[\s\S]*- OS:[\s\S]*- Watcher: paused/);
   expect(bugBody).not.toContain('acme');
   await checkPinnedSidebar(page, 780, 700);
@@ -4445,7 +4445,7 @@ test('cli compat banner: old app names the newer contract and links releases wit
   await expect(alerts.first()).toContainText('2.0');
   await expect(alerts.first().getByRole('link', { name: 'CedarLoom app releases' })).toHaveAttribute(
     'href',
-    'https://github.com/CedarLoom/app/releases',
+    'https://github.com/CedarLoom/cedarloom/releases',
   );
   await expect(alerts.first().getByRole('button', { name: 'Update CedarLoom' })).toHaveCount(0);
   await accessibleInBoth(page);
@@ -4475,7 +4475,7 @@ test('cli compat parse mismatch: a failure under a fitting contract keeps the re
   await expect(alerts).toHaveCount(1);
   await expect(alerts.first().getByRole('link', { name: 'Report an issue' })).toHaveAttribute(
     'href',
-    'https://github.com/CedarLoom/app/issues',
+    'https://github.com/CedarLoom/cedarloom/issues',
   );
   await accessibleInBoth(page);
 });
@@ -4504,7 +4504,7 @@ test('cli compat kept failure: retained answer with a shape failure header shows
   const status = page.getByRole('status');
   await expect(status.getByRole('link', { name: 'Report an issue' })).toHaveAttribute(
     'href',
-    'https://github.com/CedarLoom/app/issues',
+    'https://github.com/CedarLoom/cedarloom/issues',
   );
   await expect(page.getByRole('main')).toContainText('features.monitor');
   await accessibleInBoth(page);

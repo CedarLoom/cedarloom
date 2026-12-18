@@ -213,7 +213,7 @@ msgstr "{command} printed output this app cannot read. Update that command, then
 
 #. js-lingui-explicit-id
 msgid "command.shape"
-msgstr "{command} printed {field} in a form cedarloom-app {app} cannot read{version, select, null {} other {, with {program} {version} installed}}. {version, select, null {Update the older of the two, then load this page again; if both are the latest, report it at https://github.com/CedarLoom/app/issues.} other {{program, select, cedarloom {Its JSON contract fits this app; report it at https://github.com/CedarLoom/app/issues.} other {Update the older of the two, then load this page again; if both are the latest, report it at https://github.com/CedarLoom/app/issues.}}}}"
+msgstr "{command} printed {field} in a form cedarloom-app {app} cannot read{version, select, null {} other {, with {program} {version} installed}}. {version, select, null {Update the older of the two, then load this page again; if both are the latest, report it at https://github.com/CedarLoom/cedarloom/issues.} other {{program, select, cedarloom {Its JSON contract fits this app; report it at https://github.com/CedarLoom/cedarloom/issues.} other {Update the older of the two, then load this page again; if both are the latest, report it at https://github.com/CedarLoom/cedarloom/issues.}}}}"
 
 #. js-lingui-explicit-id
 msgid "cli.too-old"
@@ -221,7 +221,7 @@ msgstr "cedarloom {version} prints {contract, select, null {no JSON contract} ot
 
 #. js-lingui-explicit-id
 msgid "app.too-old"
-msgstr "cedarloom {version} prints JSON contract {contract}, newer than contract {required} that cedarloom-app {app} reads. Update cedarloom-app with npm install --global @cedarloom/app@latest, or see https://github.com/CedarLoom/app/releases."
+msgstr "cedarloom {version} prints JSON contract {contract}, newer than contract {required} that cedarloom-app {app} reads. Update cedarloom-app with npm install --global @cedarloom/app@latest, or see https://github.com/CedarLoom/cedarloom/releases."
 
 #. js-lingui-explicit-id
 msgid "command.stopped"

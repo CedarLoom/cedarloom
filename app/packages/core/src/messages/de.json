@@ -15,7 +15,7 @@
       ["required"],
       ", den cedarloom-app ",
       ["app"],
-      " liest. Aktualisieren Sie cedarloom-app mit npm install --global @cedarloom/app@latest, oder sehen Sie unter https://github.com/CedarLoom/app/releases nach."
+      " liest. Aktualisieren Sie cedarloom-app mit npm install --global @cedarloom/app@latest, oder sehen Sie unter https://github.com/CedarLoom/cedarloom/releases nach."
     ],
     "apply.backup-failed": [
       "Die Sicherung von ",
@@ -226,7 +226,7 @@
         "select",
         {
           "null": [
-            "Aktualisieren Sie das ältere der beiden Programme und laden Sie diese Seite dann neu; sind beide aktuell, melden Sie es unter https://github.com/CedarLoom/app/issues."
+            "Aktualisieren Sie das ältere der beiden Programme und laden Sie diese Seite dann neu; sind beide aktuell, melden Sie es unter https://github.com/CedarLoom/cedarloom/issues."
           ],
           "other": [
             [
@@ -234,10 +234,10 @@
               "select",
               {
                 "cedarloom": [
-                  "Sein JSON-Vertrag passt zu dieser App; melden Sie es unter https://github.com/CedarLoom/app/issues."
+                  "Sein JSON-Vertrag passt zu dieser App; melden Sie es unter https://github.com/CedarLoom/cedarloom/issues."
                 ],
                 "other": [
-                  "Aktualisieren Sie das ältere der beiden Programme und laden Sie diese Seite dann neu; sind beide aktuell, melden Sie es unter https://github.com/CedarLoom/app/issues."
+                  "Aktualisieren Sie das ältere der beiden Programme und laden Sie diese Seite dann neu; sind beide aktuell, melden Sie es unter https://github.com/CedarLoom/cedarloom/issues."
                 ]
               }
             ]

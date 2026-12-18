@@ -40,7 +40,7 @@ export function disallowed(reportJson: unknown, configJson: unknown): string[] {
 }
 
 if (import.meta.main) {
-  const configJson: unknown = JSON.parse(await readFile('.github/dependency-review-config.json', 'utf8'));
+  const configJson: unknown = JSON.parse(await readFile('../.github/dependency-review-config.json', 'utf8'));
   const found = disallowed(JSON.parse(await text(process.stdin)), configJson);
   if (found.length > 0) {
     console.error(`Packages under a license outside the allow-list:\n${found.join('\n')}`);

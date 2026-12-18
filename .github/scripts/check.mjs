@@ -1,9 +1,9 @@
 // The repository's check, the one command before a push and the steps checks.yml runs: the checks-core steps that need no
-// container, the TypeScript check, and the plugin and CLI tests.
+// container, the TypeScript check, the plugin and CLI tests, and the app's gates.
 // It prints one line per step, the tail of a failed step's output (in CI each step's whole output), and exits 1 on a failure.
 // actionlint, REUSE and zizmor run in checks.yml only.
-// Usage: node .github/scripts/check.mjs [--changed <base>] [--only core|plugin|cli|contract]
-//   --changed <base>  the core group, and the plugin and CLI tests and the CLI contract only when the change since the merge base
+// Usage: node .github/scripts/check.mjs [--changed <base>] [--only core|plugin|cli|contract|app]
+//   --changed <base>  the core group, and the plugin and CLI tests, the CLI contract and the app only when the change since the merge base
 //                     with <base> (commits, uncommitted and untracked files) touches their area; the contract's bump check compares
 //                     with <base>, else with origin/main.
 //   --only <group>    one group, run even when --changed finds no change in its area: what one job of checks.yml runs.
@@ -38,8 +38,8 @@ const GROUPS = {
   core: [
     // Em dash and emoji in tracked text files; lockfiles, PNG files and the generated changelogs (release-please's breaking-changes heading has U+26A0) excluded.
     ['Forbidden characters', [noMatch('\\x{2014}|[\\x{1F000}-\\x{1FAFF}\\x{2300}-\\x{23FF}\\x{2600}-\\x{27BF}\\x{2B00}-\\x{2BFF}]|\\x{FE0F}', [':!*pnpm-lock.yaml', ':!*.png', ':!*CHANGELOG.md'])]],
-    // One minimum Claude Code version, stated in the README's Requirements: any other 2.1.x version fails. Changelogs, tests, package manifests and lockfiles, workflows (action pin comments) and the CI pin are exempt.
-    ['Claude Code version', [noMatch('(?<![\\d.])2\\.1\\.(?!345(?!\\d))\\d+', [':!*CHANGELOG.md', ':!.github/claude-code', ':!*.test.*', ':!*/test/*', ':!.github/workflows', ':!*pnpm-lock.yaml', ':!*package.json', ':!*pnpm-workspace.yaml'])]],
+    // One minimum Claude Code version, stated in the README's Requirements: any other 2.1.x version fails. Changelogs, tests, package manifests and lockfiles, workflows (action pin comments), the CI pin and the release tags of the app's sample project are exempt.
+    ['Claude Code version', [noMatch('(?<![\\d.])2\\.1\\.(?!345(?!\\d))\\d+', [':!*CHANGELOG.md', ':!.github/claude-code', ':!*.test.*', ':!*/test/*', ':!.github/workflows', ':!*pnpm-lock.yaml', ':!*package.json', ':!*pnpm-workspace.yaml', ':!app/packages/ui/e2e/showcase-data.ts'])]],
     // The rules, skills, agents and hook lines every agent loads hold on every agent: an agent's command prefix, tool or built-in command (NAMES in agent-text.mjs) belongs in its notes, plugins/*/providers/agent/<agent>-notes.md. The agent hook files are exempt; the generated agent folders lie outside the scope.
     ['Agent-neutral text', [noMatch(Object.values(AGENT_NAMES).flat().join('|'), [':!plugins/*/hooks/claude-code.json', ':!plugins/*/hooks/codex.json', ':!plugins/*/hooks/antigravity.mts', ':!plugins/*/hooks/opencode.mts'], [':(glob)plugins/*/instructions/**', ':(glob)plugins/*/skills/**', ':(glob)plugins/*/claude-code/agents/**', ':(glob)plugins/*/hooks/**'])]],
     // The text each agent loads names no other agent's tools or commands (agent-text.mjs).
@@ -83,12 +83,17 @@ const GROUPS = {
   // The CLI's JSON contract (cli/README.md#json-contract): each document on a test state fits its schema, and a schema change bumps
   // the contract version.
   contract: [['CLI contract', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node(...testEnv, '--test-reporter=spec', '.github/scripts/contract.test.mjs'), node('--test', '.github/scripts/contract-bump.test.mjs'), node('.github/scripts/contract-bump.mjs', values.changed ?? 'origin/main')]]],
+  // The app's gates (app/scripts/check.sh): messages, OpenAPI document, typecheck, lint, format, tests with coverage, the packed
+  // tarball, knip, jscpd, licenses, audit and typos. It needs uv; its end-to-end tests run in checks.yml only.
+  app: [['App check', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], ['pnpm', '--dir', 'app', 'run', 'check']]]],
 };
 // The area of each test group, as path prefixes; the core group always runs.
 const AREAS = {
   plugin: ['plugins/', 'extensions/', '.github/scripts/plugin-test-env.mjs', '.github/scripts/ts-strip-cache.mjs'],
   cli: ['cli/', 'plugins/', '.github/scripts/plugin-test-env.mjs', '.github/scripts/ts-strip-cache.mjs'],
   contract: ['cli/', 'plugins/', '.github/scripts/contract', '.github/scripts/main.mjs', 'package.json', 'pnpm-lock.yaml', '.github/scripts/plugin-test-env.mjs', '.github/scripts/ts-strip-cache.mjs'],
+  // The paths of app-changes in checks.yml that a local run can change.
+  app: ['app/', 'cli/contract/', 'brand/', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', '.github/tools/', '.github/dependency-review-config.json'],
 };
 
 function fail(message) {

@@ -112,18 +112,14 @@ export const bugReportInfo = (
   watcher,
 });
 
-/** A prefilled CedarLoom/app issue form using the bug template; contains no paths, tokens, accounts or repo names. */
+/** A bug report form of the app's repository, labeled app, with its version and environment fields prefilled; contains no paths, tokens, accounts or repo names. */
 export const bugReportUrl = ({ app, cli, os, watcher }: BugReportInfo): string => {
-  const lines = [
-    '## What happened',
-    '',
-    '',
-    '## Environment',
-    `- App: ${app}`,
-    `- CedarLoom: ${cli}`,
-    `- OS: ${os}`,
-    `- Watcher: ${watcher}`,
-  ];
-  const params = new URLSearchParams({ template: 'bug.md', labels: 'bug', body: lines.join('\n') });
+  const environment = [`- App: ${app}`, `- CedarLoom: ${cli}`, `- OS: ${os}`, `- Watcher: ${watcher}`];
+  const params = new URLSearchParams({
+    template: 'bug.yml',
+    labels: 'app',
+    version: app,
+    environment: environment.join('\n'),
+  });
   return `${APP_ISSUES_URL}/new?${params.toString()}`;
 };

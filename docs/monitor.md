@@ -29,7 +29,7 @@ With `--json`, `cedarloom report` runs `report.mts` instead and prints no table 
 - `tasks`: the [watcher's finished tasks](#task-records) of the period and of the period before, as long as this one (none before for `all`), with the fields listed there: `day`, `before`, `outcome`, `repo`, `score`, `hours`, `lead` (hours from ready to merge), `rounds`, `shares`, `model`, `agent`, `tokens`, `work`, `issue` and `pr`. A task's model and agent are the model and the agent with its most tokens summed over its workers (its first worker's agent where none are known); its work class is `fix` (it has a worker for a red default branch or a security alert), `issue` (a ready issue) or `follow-up` (a pull request alone). With `--agent`, the tasks whose most tokens ran on that agent (their first worker's agent where none are known);
 - `held`: the [held starts](#held-starts) of the period per reason, each with its `reason` and `count`.
 
-The [CedarLoom app](https://github.com/CedarLoom/app) charts the watcher's tasks from `cedarloom tasks`.
+The [CedarLoom app](../app/README.md) charts the watcher's tasks from `cedarloom tasks`.
 
 The script reads the session transcripts of three agents:
 

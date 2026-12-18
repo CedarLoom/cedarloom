@@ -8,10 +8,10 @@
 # CedarLoom app
 
 [![Sponsor](https://img.shields.io/badge/Sponsor-eikelandin-db61a2?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/eikelandin)
-[![Checks](https://github.com/CedarLoom/app/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/CedarLoom/app/actions/workflows/checks.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](REUSE.toml)
+[![Checks](https://github.com/CedarLoom/cedarloom/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/CedarLoom/cedarloom/actions/workflows/checks.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](../REUSE.toml)
 
-The CedarLoom app shows your project and CedarLoom's watcher in your browser: the checks, the changes you can undo, and every issue from ready to merged. A change is a recorded edit CedarLoom made to files in the project, such as below `.claude/`. The app belongs to CedarLoom, the [cedarloom plugin](https://cedarloom.github.io/cedarloom/) for Claude Code, Codex, Antigravity and OpenCode, and works without it.
+The CedarLoom app shows your project and CedarLoom's watcher in your browser: the checks, the changes you can undo, and every issue from ready to merged. A change is a recorded edit CedarLoom made to files in the project, such as below `.claude/`. The app belongs to CedarLoom, the [cedarloom plugin](https://cedarloom.github.io/cedarloom/) for Claude Code, Codex, Antigravity and OpenCode, releases with it at one version, and works without it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/board-dark.png">
@@ -37,7 +37,7 @@ Every view reads the output of the [`cedarloom` command](https://cedarloom.githu
 - [Getting started](https://cedarloom.github.io/cedarloom/app/getting-started): the first run and where the app keeps its state
 - [Web UI](https://cedarloom.github.io/cedarloom/app/web-ui): each view, in the order of the app's navigation, with its screenshot
 - Development: [AGENTS.md](AGENTS.md) lists the commands and rules, with area guides in [docs/agents](docs/agents)
-- Licenses: [REUSE.toml](REUSE.toml)
+- Licenses: [REUSE.toml](../REUSE.toml)
 
 ## Acknowledgements
 

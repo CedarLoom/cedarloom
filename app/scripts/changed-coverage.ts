@@ -59,6 +59,8 @@ if (import.meta.main) {
       '--no-ext-diff',
       '--src-prefix=a/',
       '--dst-prefix=b/',
+      // Paths relative to this folder, as lcov names them, and only the files below it.
+      '--relative',
       '--merge-base',
       base,
     ],

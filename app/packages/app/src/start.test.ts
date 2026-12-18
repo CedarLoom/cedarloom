@@ -463,6 +463,6 @@ describe('start CLI compatibility check', () => {
     if ('close' in result) servers.push(result.close);
     expect('close' in result).toBe(true);
     expect(errors.join('')).toContain('2.0');
-    expect(errors.join('')).toContain('https://github.com/CedarLoom/app/releases');
+    expect(errors.join('')).toContain('https://github.com/CedarLoom/cedarloom/releases');
   });
 });

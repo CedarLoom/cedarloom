@@ -1,9 +1,9 @@
-# Version updates for the `uses:` pins (SHA plus version comment), the root package.json (the TypeScript toolchain) and
-# site/package.json (the Docusaurus site).
+# Version updates for the `uses:` pins (SHA plus version comment), the workspace's package.json files and catalogs (the
+# TypeScript toolchain and the app), site/package.json (the Docusaurus site), and the Python tools of app/tools.
 # Not covered, bumped by hand: Claude Code in .github/claude-code (pinned at the README's minimum), srt in .github/srt
 # (pinned at SRT_VERSION of plugins/cedarloom/providers/sandbox/srt.mts), the container sandbox's Claude Code, gh and Node.js
 # (TOOLS of plugins/cedarloom/providers/sandbox/container.mts, each with its SHA-256), actionlint and REUSE in checks.yml,
-# node-version in the workflows, the Node image of .devcontainer/Dockerfile, the engine test images in
+# node-version in the workflows, the Node and Python images of .devcontainer/Dockerfile, the engine test images in
 # plugins/cedarloom/test/container-engine.test.mjs and devcontainer-engine.test.mjs, and pnpm and the dev container CLI in
 # .github/tools with packageManager in package.json, whose pnpm versions match (check.mjs). Each
 # version update waits until the release is 3 days old (cooldown): a release withdrawn within that time never reaches a
@@ -17,7 +17,7 @@ version: 2
 updates:
   - package-ecosystem: github-actions
     commit-message: { prefix: chore, include: scope }
-    directory: /
+    directories: [/, /.github/actions/app-setup]
     schedule:
       interval: weekly
     cooldown:
@@ -30,7 +30,8 @@ updates:
         applies-to: security-updates
         patterns: ['*']
         update-types: [minor, patch]
-  # @types/node stays on the major of the Node.js runtime floor (22), so a newer Node API fails the type check.
+  # The root's @types/node stays on the major of the plugin's Node.js runtime floor (22), so a newer Node API fails the type
+  # check; the app's, in the catalog, on the major of its floor (26).
   # The npm ecosystem updates pnpm-lock.yaml with pnpm.
   - package-ecosystem: npm
     commit-message: { prefix: chore, include: scope }
@@ -63,6 +64,22 @@ updates:
         patterns: ['*']
         update-types: [minor, patch]
       site-security:
+        applies-to: security-updates
+        patterns: ['*']
+        update-types: [minor, patch]
+  # typos, which the app's check runs through uvx, uv for CI and the dev container, and Schemathesis.
+  - package-ecosystem: pip
+    commit-message: { prefix: chore, include: scope }
+    directory: /app/tools
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    groups:
+      pip:
+        patterns: ['*']
+        update-types: [minor, patch]
+      pip-security:
         applies-to: security-updates
         patterns: ['*']
         update-types: [minor, patch]

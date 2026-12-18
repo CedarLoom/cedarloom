@@ -218,6 +218,50 @@
     "bench": false,
     "improve": true
   },
+  "featureDetails": {
+    "rules": {
+      "value": true,
+      "default": true,
+      "layer": "user",
+      "model": false
+    },
+    "guard": {
+      "value": true,
+      "default": true,
+      "layer": "project",
+      "model": false
+    },
+    "away": {
+      "value": true,
+      "default": true,
+      "layer": "default",
+      "model": false
+    },
+    "scores": {
+      "value": true,
+      "default": true,
+      "layer": "user",
+      "model": false
+    },
+    "judge": {
+      "value": true,
+      "default": true,
+      "layer": "project",
+      "model": true
+    },
+    "bench": {
+      "value": false,
+      "default": false,
+      "layer": "local",
+      "model": false
+    },
+    "improve": {
+      "value": true,
+      "default": true,
+      "layer": "default",
+      "model": false
+    }
+  },
   "monitor": {
     "scripts": true,
     "mishaps": true,

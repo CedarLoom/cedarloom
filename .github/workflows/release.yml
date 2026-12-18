@@ -3,7 +3,7 @@ name: Release
 # Nothing releases until the owner merges the release pull request
 # (docs/releasing.md). release-please keeps one release
 # pull request open from the Conventional Commits on main (release-please-config.json: one version for all plugins under
-# plugins/, set in each plugin.json, one CHANGELOG.md). It creates no tag or Release: after the merge the job `release`
+# plugins/, set in each plugin.json, for the CLI and for the app's packages, one CHANGELOG.md). It creates no tag or Release: after the merge the job `release`
 # creates the one Release on the tag v<x.y.z>, which the job finish names "cedarloom v<x.y.z>" with one flat list of
 # notes, and moves the branch stable (the ref users add the marketplace at) to the commit that tag names. The job release-please runs after the job release, so on that
 # merge it finds the new tag and opens the next release pull request from the commits after it.
@@ -99,7 +99,7 @@ jobs:
           notes=$(awk -v v="$VERSION" '/^## /{if (f || !index($0, "[" v "]")) exit; f=1; next} f' CHANGELOG.md)
           gh release view "v$VERSION" --repo "$REPO" >/dev/null 2>&1 ||
             gh release create "v$VERSION" --repo "$REPO" --target "$SHA" --notes "$notes" --latest
-      # stable only moves forward: main is linear, so this fast-forwards, and a rerun finds it in place.
+      # stable only moves forward: each release tag descends from the one before, so this fast-forwards, and a rerun finds it in place.
       - if: ${{ steps.pr.outputs.number != '' }}
         name: Move stable to the release tag
         env:
@@ -151,6 +151,82 @@ jobs:
           # A rerun after the publish finds the version on npm.
           if npm view "@cedarloom/cli@$VERSION" version | grep -q .; then echo "@cedarloom/cli $VERSION is on npm already"; exit 0; fi
           npm publish ./cli --provenance --access public
+
+  # The app (app/packages/app) of the release, to npm by trusted publishing with provenance. Its trusted publisher names this
+  # file and the environment npm, whose deployment branch policy keeps other branches from publishing (docs/releasing.md#npm).
+  # The build makes the UI and the server bundle the package holds; pnpm publish writes the catalog versions into its manifest.
+  app-npm:
+    needs: release
+    if: ${{ github.repository == 'CedarLoom/cedarloom' && needs.release.outputs.version != '' }}
+    runs-on: ubuntu-latest
+    environment: npm
+    timeout-minutes: 20
+    concurrency:
+      group: ${{ github.workflow }}-app-npm-${{ github.sha }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.0
+      # pnpm by the hash in .github/tools/package-lock.json.
+      - name: Install pnpm
+        run: npm ci --prefix .github/tools --no-audit --no-fund && echo "$PWD/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Publish the app
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          # A rerun after the publish finds the version on npm.
+          if npm view "@cedarloom/app@$VERSION" version | grep -q .; then echo "@cedarloom/app $VERSION is on npm already"; exit 0; fi
+          pnpm --dir app run build
+          pnpm --filter @cedarloom/app publish --provenance --access public --no-git-checks --ignore-scripts
+
+  # The published app from the registry, on Linux and Windows.
+  app-smoke:
+    needs: [release, app-npm]
+    if: ${{ github.repository == 'CedarLoom/cedarloom' && needs.release.outputs.version != '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions: {}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.0
+          package-manager-cache: false
+      - name: The published app runs
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          cd "$(mktemp -d)"
+          # Up to 10 minutes until the registry lists the package at the version.
+          attempt=1
+          until [ "$(npm view "@cedarloom/app@$VERSION" version 2>/dev/null)" = "$VERSION" ]; do
+            if [ "$attempt" -ge 20 ]; then echo "::error::@cedarloom/app@$VERSION is not on npm"; exit 1; fi
+            attempt=$((attempt + 1))
+            sleep 30
+          done
+          # Up to 5 times, since a registry edge may lag behind npm view.
+          attempt=1
+          while true; do
+            found=$(npx --yes --prefer-online "@cedarloom/app@$VERSION" --version) || found=
+            if [ "$found" = "$VERSION" ]; then echo "@cedarloom/app@$VERSION --version: $found"; break; fi
+            if [ "$attempt" -ge 5 ]; then echo "::error::@cedarloom/app@$VERSION --version printed '$found', expected $VERSION"; exit 1; fi
+            attempt=$((attempt + 1))
+            sleep 30
+          done
 
   # Names the release "<repository> v<version>" and rewrites its notes as one flat list (LandinHaus/handbook decision
   # 0020). A job of its own, so a failed rename reruns alone and holds back nothing else.

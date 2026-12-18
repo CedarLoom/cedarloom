@@ -65,14 +65,15 @@ describe('release notes and bug reports', () => {
     expect(detectOs(null)).toBe('unknown');
   });
 
-  it('prefills bug report URL with bug template and safe environment fields only', () => {
+  it('prefills the bug report form with safe version and environment fields only', () => {
     const url = new URL(
       bugReportUrl(bugReportInfo({ status: 'ok', app: '0.15.0', version: '0.41.0' }, 'running', 'macOS')),
     );
     expect(`${url.origin}${url.pathname}`).toBe(`${APP_REPO_URL}/issues/new`);
-    expect(url.searchParams.get('template')).toBe('bug.md');
-    expect(url.searchParams.get('labels')).toBe('bug');
-    const body = url.searchParams.get('body') ?? '';
+    expect(url.searchParams.get('template')).toBe('bug.yml');
+    expect(url.searchParams.get('labels')).toBe('app');
+    expect(url.searchParams.get('version')).toBe('0.15.0');
+    const body = url.searchParams.get('environment') ?? '';
     expect(body).toContain('- App: 0.15.0');
     expect(body).toContain('- CedarLoom: 0.41.0');
     expect(body).toContain('- OS: macOS');
@@ -85,14 +86,14 @@ describe('release notes and bug reports', () => {
     const missing = new URL(
       bugReportUrl(bugReportInfo({ status: 'missing', app: '0.15.0', version: null }, 'stopped', 'Linux')),
     );
-    expect(missing.searchParams.get('body')).toContain('- CedarLoom: not installed');
+    expect(missing.searchParams.get('environment')).toContain('- CedarLoom: not installed');
     const unread = new URL(
       bugReportUrl(bugReportInfo({ status: 'unknown', app: '0.15.0', version: null }, 'stopped', 'Linux')),
     );
-    expect(unread.searchParams.get('body')).toContain('- CedarLoom: unknown');
+    expect(unread.searchParams.get('environment')).toContain('- CedarLoom: unknown');
     const loading = new URL(bugReportUrl(bugReportInfo(null, 'unknown', 'unknown')));
-    expect(loading.searchParams.get('body')).toContain('- App: unknown');
-    expect(loading.searchParams.get('body')).toContain('- CedarLoom: unknown');
-    expect(loading.searchParams.get('body')).toContain('- Watcher: unknown');
+    expect(loading.searchParams.get('environment')).toContain('- App: unknown');
+    expect(loading.searchParams.get('environment')).toContain('- CedarLoom: unknown');
+    expect(loading.searchParams.get('environment')).toContain('- Watcher: unknown');
   });
 });

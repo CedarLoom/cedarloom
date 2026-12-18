@@ -13,7 +13,7 @@
       ["required"],
       " that cedarloom-app ",
       ["app"],
-      " reads. Update cedarloom-app with npm install --global @cedarloom/app@latest, or see https://github.com/CedarLoom/app/releases."
+      " reads. Update cedarloom-app with npm install --global @cedarloom/app@latest, or see https://github.com/CedarLoom/cedarloom/releases."
     ],
     "apply.backup-failed": [
       "The backup of ",
@@ -180,16 +180,18 @@
         "select",
         {
           "null": [
-            "Update the older of the two, then load this page again; if both are the latest, report it at https://github.com/CedarLoom/app/issues."
+            "Update the older of the two, then load this page again; if both are the latest, report it at https://github.com/CedarLoom/cedarloom/issues."
           ],
           "other": [
             [
               "program",
               "select",
               {
-                "cedarloom": ["Its JSON contract fits this app; report it at https://github.com/CedarLoom/app/issues."],
+                "cedarloom": [
+                  "Its JSON contract fits this app; report it at https://github.com/CedarLoom/cedarloom/issues."
+                ],
                 "other": [
-                  "Update the older of the two, then load this page again; if both are the latest, report it at https://github.com/CedarLoom/app/issues."
+                  "Update the older of the two, then load this page again; if both are the latest, report it at https://github.com/CedarLoom/cedarloom/issues."
                 ]
               }
             ]

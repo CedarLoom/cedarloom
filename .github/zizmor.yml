@@ -3,3 +3,6 @@ rules:
   dependabot-cooldown:
     config:
       days: 3
+  # The app's jobs use the local action ./.github/actions/app-setup; actionlint does not read the `$/` form yet.
+  self-repository:
+    disable: true

@@ -14,8 +14,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { linesOf, links, pathOf, prose } from '../../plugins/cedarloom/core/instruction-files.mts';
 import { isMain } from './main.mjs';
 
-// Paths the docs name in a repository CedarLoom works in, or in a plugin folder or a build, not in this repository.
+// Paths the docs name in a repository CedarLoom works in, in a plugin folder, a sandbox job's folder or a build, not in this repository.
 const ELSEWHERE = new Set([
+  'app/token', 'app/gh',
   '.claude-plugin/plugin.json', 'cli/dist/', 'docs/CODEOWNERS', 'docs/agents/review-checklist.md',
   '.github/ISSUE_TEMPLATE', '.github/ISSUE_TEMPLATE/work.md', '.github/copilot-instructions.md',
   '.github/actions', '.github/agents', '.github/instructions', '.github/prompts', '.github/rulesets', '.github/settings.yml',

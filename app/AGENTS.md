@@ -2,29 +2,19 @@
 
 ## Commands
 
-Node.js 26, pnpm 12 and uv. Install with `pnpm install --frozen-lockfile --ignore-scripts`.
+The app's packages are part of the repository's pnpm workspace: Node.js 26, pnpm and uv. Run commands from the repository root, or from `app/` with `pnpm run <name>`. The repository's rules in [AGENTS.md](../AGENTS.md) hold here too.
 
-- `pnpm run check:changed`: fast checks on files changed against `origin/main` plus full `typecheck` ([lefthook.yml](lefthook.yml)); `git add` new files first.
-- `pnpm run check`: every gate ([scripts/check.sh](scripts/check.sh)).
-- Single gates (`pnpm run <name>`): `typecheck`, `lint`, `format:check` (`format` writes), `test`, `knip`, `jscpd`, `licenses`. Keep `run`: `pnpm licenses` is built in.
-- After changing server routes or schemas, run `pnpm run api` and commit [packages/app/openapi.json](packages/app/openapi.json) and [packages/ui/src/openapi.d.ts](packages/ui/src/openapi.d.ts); `pnpm run check` fails if stale.
+- `node .github/scripts/check.mjs --changed origin/main` from the root runs every gate of the app ([scripts/check.sh](scripts/check.sh)) when the change reaches it, beside the repository's own checks; run it after your last edit, before every push.
+- Single gates (`pnpm run <name>` in `app/`): `typecheck`, `lint`, `format:check` (`format` writes), `test`, `knip`, `jscpd`, `licenses`. Keep `run`: `pnpm licenses` is built in.
+- After changing server routes or schemas, run `pnpm run api` and commit [packages/app/openapi.json](packages/app/openapi.json) and [packages/ui/src/openapi.d.ts](packages/ui/src/openapi.d.ts); the check fails if stale.
 
 Read the area guide before changing its area:
 
-- [Build, CI and releases](docs/agents/build-and-ci.md): `packed` check, build, CI, dev container, releases.
+- [Build, CI and releases](docs/agents/build-and-ci.md): `packed` check, build, CI, releases.
 - [UI tests and screenshots](docs/agents/ui-tests.md): Playwright e2e, screenshot baselines, showcase images, site app pages.
 - [Messages](docs/agents/messages.md): `en.po` and `de.po` catalogs, compiling messages, locale selection.
 - [Layers](docs/agents/layers.md): package layers, allowed imports and how typecheck and Oxlint enforce them.
-- [Coverage, gates and licenses](docs/agents/gates.md): coverage floors, `check:changed`, `lefthook`, dependency and license gates, REUSE.
-
-## Before you push
-
-- Run `pnpm run check:changed` after your last edit, before reporting work or pushing; never use `--no-verify`.
-- Run `pnpm run check` before opening a pull request or marking it ready; later pushes need only `check:changed`.
-- Do not install git hooks unless asked (`check:changed` covers them).
-- Pull request titles follow Conventional Commits with no em dash or emoji (CI's `title` job refuses them).
-- Wait for CI with `gh run watch <run-id> --interval 30 --compact --exit-status` or `gh pr checks --watch --interval 30`; do not poll.
-- `main` stays releasable; fix a red `main` before merging anything else.
+- [Coverage, gates and licenses](docs/agents/gates.md): coverage floors, dependency and license gates.
 
 ## Code
 
@@ -39,8 +29,6 @@ Read the area guide before changing its area:
 
 ## Tests
 
-- Do not add tests by default. Add one only when it fails if your change is reverted, hardcodes expected values (never computed by production code, locales or mocks) and runs at the single owning layer.
-- Never test copy, translations, CSS classes, constants, third-party libraries, private state, timing or call counts; delete such tests when you touch them.
 - Coverage floors are fixed at 80 percent (`pnpm run test` and `changed-coverage`; [Coverage, gates and licenses](docs/agents/gates.md)). Never write a test only to reach a floor.
 
 ## Public content
