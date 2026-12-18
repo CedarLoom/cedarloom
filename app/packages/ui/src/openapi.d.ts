@@ -705,16 +705,14 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/agents/schedule': {
+  '/api/triggers': {
     parameters: {
       query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
-    get?: never;
-    put?: never;
-    post: {
+    get: {
       parameters: {
         query?: {
           /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
@@ -724,11 +722,7 @@ export interface paths {
         path?: never;
         cookie?: never;
       };
-      requestBody: {
-        content: {
-          'application/json': components['schemas']['AgentScheduleEditInput'];
-        };
-      };
+      requestBody?: never;
       responses: {
         /** @description Default Response */
         200: {
@@ -736,7 +730,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['AgentSetup'];
+            'application/json': components['schemas']['TriggerList'];
           };
         };
         /** @description Default Response */
@@ -759,6 +753,310 @@ export interface paths {
         };
       };
     };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/triggers/{name}/enable': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
+        header?: never;
+        path: {
+          name: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['TriggerToggleBodyInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['TriggerEnabled'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/triggers/{name}/disable': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
+        header?: never;
+        path: {
+          name: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['TriggerToggleBodyInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['TriggerDisabled'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/triggers/{name}/test': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
+        header?: never;
+        path: {
+          name: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['TriggerTestResult'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/triggers/{name}/run': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
+        header?: never;
+        path: {
+          name: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['TriggerRunResult'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/triggers/{name}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: {
+      parameters: {
+        query?: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
+        header?: never;
+        path: {
+          name: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['TriggerPutBodyInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['TriggerList'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -4344,6 +4642,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -4611,6 +4911,8 @@ export interface components {
             | 'store.locked'
             | 'store.unreadable'
             | 'store.version-unsupported'
+            | 'trigger.refused'
+            | 'trigger.unknown'
             | 'undo.backup-changed'
             | 'undo.backup-missing'
             | 'undo.file-changed'
@@ -4717,6 +5019,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -4820,6 +5124,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -4954,6 +5260,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -5061,6 +5369,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -5167,6 +5477,8 @@ export interface components {
         | 'store.locked'
         | 'store.unreadable'
         | 'store.version-unsupported'
+        | 'trigger.refused'
+        | 'trigger.unknown'
         | 'undo.backup-changed'
         | 'undo.backup-missing'
         | 'undo.file-changed'
@@ -5270,6 +5582,8 @@ export interface components {
         | 'store.locked'
         | 'store.unreadable'
         | 'store.version-unsupported'
+        | 'trigger.refused'
+        | 'trigger.unknown'
         | 'undo.backup-changed'
         | 'undo.backup-missing'
         | 'undo.file-changed'
@@ -5322,15 +5636,6 @@ export interface components {
         model: string;
         effort: string | null;
       };
-      schedulesEnabled: boolean;
-      automations: {
-        run: string;
-        enabled: boolean;
-        on: boolean;
-        timeOn: boolean;
-        time: string;
-        merges: number | null;
-      }[];
     };
     AgentRoleEditInput: {
       /** @enum {string} */
@@ -5344,20 +5649,6 @@ export interface components {
         effort: string | null;
       }[];
     };
-    AgentScheduleEditInput:
-      | {
-          run: string;
-          /** @enum {string} */
-          scope: 'user' | 'local' | 'project';
-          enabled: boolean;
-          at?: string;
-        }
-      | {
-          run: string;
-          /** @enum {string} */
-          scope: 'user' | 'local' | 'project';
-          at: string;
-        };
     AttentionThresholdsInput: {
       stalePollMinutes: number;
       failedTaskHours: number;
@@ -5506,6 +5797,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -5627,6 +5920,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -5745,6 +6040,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -5993,6 +6290,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -6110,6 +6409,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -6680,6 +6981,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -6832,6 +7135,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -6981,6 +7286,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -7099,6 +7406,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -7273,6 +7582,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -7496,6 +7807,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -7790,6 +8103,113 @@ export interface components {
       /** @constant */
       confirm: true;
     };
+    TriggerListInput: {
+      repo: string | null;
+      triggers: {
+        name: string;
+        /** @enum {string} */
+        layer: 'user' | 'local' | 'project';
+        enabled: boolean;
+        supported: boolean;
+        unsupportedReason: string | null;
+        cursor: string | null;
+        /** @enum {string} */
+        trigger: 'issue.labeled' | 'pr.merged' | 'schedule';
+        template: string;
+        step: string | null;
+        at: string | null;
+        filter: {
+          labels?: string[];
+          branches?: string[];
+        } | null;
+        activeHours: string | null;
+        maxRunsPerWindow: {
+          runs: number;
+          minutes: number;
+        } | null;
+      }[];
+    };
+    TriggerEnabledInput: {
+      name: string;
+      /** @enum {string} */
+      scope: 'user' | 'local' | 'project';
+      /** @constant */
+      enabled: true;
+      effective: boolean;
+    };
+    TriggerDisabledInput: {
+      name: string;
+      /** @enum {string} */
+      scope: 'user' | 'local' | 'project';
+      /** @constant */
+      enabled: false;
+      effective: boolean;
+    };
+    TriggerTestResultInput: {
+      name: string;
+      repo: string | null;
+      /** @constant */
+      dryRun: true;
+      wouldRun: boolean;
+      reasons: string[];
+      readyChecks: number;
+      /** @enum {string} */
+      trigger: 'issue.labeled' | 'pr.merged' | 'schedule';
+      template: string;
+      step: string | null;
+      cursor: string | null;
+      supported: boolean;
+      enabled: boolean;
+    };
+    TriggerRunResultInput: {
+      name: string;
+      repo: string;
+      started: boolean;
+      runId: string;
+      template: string;
+      step: string | null;
+      cursor: string | null;
+    };
+    TriggerToggleBodyInput: {
+      /** @enum {string} */
+      scope: 'user' | 'local' | 'project';
+    };
+    TriggerPutBodyInput:
+      | {
+          /** @enum {string} */
+          scope: 'user' | 'local';
+          enabled: boolean;
+          /** @enum {string} */
+          trigger: 'issue.labeled' | 'pr.merged' | 'schedule';
+          template: string;
+          step?: string;
+          at?: string;
+          filter?: {
+            labels?: string[];
+            branches?: string[];
+          };
+          activeHours?: string;
+          maxRunsPerWindow?: {
+            runs: number;
+            minutes: number;
+          };
+        }
+      | {
+          /** @constant */
+          scope: 'project';
+          /** @constant */
+          enabled?: false;
+          at?: string;
+          filter?: {
+            labels?: string[];
+            branches?: string[];
+          };
+          activeHours?: string;
+          maxRunsPerWindow?: {
+            runs: number;
+            minutes: number;
+          };
+        };
     SessionExchangeInput: {
       token: string;
     };
@@ -7940,6 +8360,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -8207,6 +8629,8 @@ export interface components {
             | 'store.locked'
             | 'store.unreadable'
             | 'store.version-unsupported'
+            | 'trigger.refused'
+            | 'trigger.unknown'
             | 'undo.backup-changed'
             | 'undo.backup-missing'
             | 'undo.file-changed'
@@ -8313,6 +8737,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -8416,6 +8842,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -8550,6 +8978,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -8657,6 +9087,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -8763,6 +9195,8 @@ export interface components {
         | 'store.locked'
         | 'store.unreadable'
         | 'store.version-unsupported'
+        | 'trigger.refused'
+        | 'trigger.unknown'
         | 'undo.backup-changed'
         | 'undo.backup-missing'
         | 'undo.file-changed'
@@ -8866,6 +9300,8 @@ export interface components {
         | 'store.locked'
         | 'store.unreadable'
         | 'store.version-unsupported'
+        | 'trigger.refused'
+        | 'trigger.unknown'
         | 'undo.backup-changed'
         | 'undo.backup-missing'
         | 'undo.file-changed'
@@ -8918,15 +9354,6 @@ export interface components {
         model: string;
         effort: string | null;
       };
-      schedulesEnabled: boolean;
-      automations: {
-        run: string;
-        enabled: boolean;
-        on: boolean;
-        timeOn: boolean;
-        time: string;
-        merges: number | null;
-      }[];
     };
     AgentRoleEdit: {
       /** @enum {string} */
@@ -8940,20 +9367,6 @@ export interface components {
         effort: string | null;
       }[];
     };
-    AgentScheduleEdit:
-      | {
-          run: string;
-          /** @enum {string} */
-          scope: 'user' | 'local' | 'project';
-          enabled: boolean;
-          at?: string;
-        }
-      | {
-          run: string;
-          /** @enum {string} */
-          scope: 'user' | 'local' | 'project';
-          at: string;
-        };
     AttentionThresholds: {
       stalePollMinutes: number;
       failedTaskHours: number;
@@ -9102,6 +9515,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -9223,6 +9638,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -9341,6 +9758,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -9589,6 +10008,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -9706,6 +10127,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -10276,6 +10699,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -10428,6 +10853,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -10577,6 +11004,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -10695,6 +11124,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -10875,6 +11306,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -11098,6 +11531,8 @@ export interface components {
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
+          | 'trigger.refused'
+          | 'trigger.unknown'
           | 'undo.backup-changed'
           | 'undo.backup-missing'
           | 'undo.file-changed'
@@ -11392,6 +11827,113 @@ export interface components {
       /** @constant */
       confirm: true;
     };
+    TriggerList: {
+      repo: string | null;
+      triggers: {
+        name: string;
+        /** @enum {string} */
+        layer: 'user' | 'local' | 'project';
+        enabled: boolean;
+        supported: boolean;
+        unsupportedReason: string | null;
+        cursor: string | null;
+        /** @enum {string} */
+        trigger: 'issue.labeled' | 'pr.merged' | 'schedule';
+        template: string;
+        step: string | null;
+        at: string | null;
+        filter: {
+          labels?: string[];
+          branches?: string[];
+        } | null;
+        activeHours: string | null;
+        maxRunsPerWindow: {
+          runs: number;
+          minutes: number;
+        } | null;
+      }[];
+    };
+    TriggerEnabled: {
+      name: string;
+      /** @enum {string} */
+      scope: 'user' | 'local' | 'project';
+      /** @constant */
+      enabled: true;
+      effective: boolean;
+    };
+    TriggerDisabled: {
+      name: string;
+      /** @enum {string} */
+      scope: 'user' | 'local' | 'project';
+      /** @constant */
+      enabled: false;
+      effective: boolean;
+    };
+    TriggerTestResult: {
+      name: string;
+      repo: string | null;
+      /** @constant */
+      dryRun: true;
+      wouldRun: boolean;
+      reasons: string[];
+      readyChecks: number;
+      /** @enum {string} */
+      trigger: 'issue.labeled' | 'pr.merged' | 'schedule';
+      template: string;
+      step: string | null;
+      cursor: string | null;
+      supported: boolean;
+      enabled: boolean;
+    };
+    TriggerRunResult: {
+      name: string;
+      repo: string;
+      started: boolean;
+      runId: string;
+      template: string;
+      step: string | null;
+      cursor: string | null;
+    };
+    TriggerToggleBody: {
+      /** @enum {string} */
+      scope: 'user' | 'local' | 'project';
+    };
+    TriggerPutBody:
+      | {
+          /** @enum {string} */
+          scope: 'user' | 'local';
+          enabled: boolean;
+          /** @enum {string} */
+          trigger: 'issue.labeled' | 'pr.merged' | 'schedule';
+          template: string;
+          step?: string;
+          at?: string;
+          filter?: {
+            labels?: string[];
+            branches?: string[];
+          };
+          activeHours?: string;
+          maxRunsPerWindow?: {
+            runs: number;
+            minutes: number;
+          };
+        }
+      | {
+          /** @constant */
+          scope: 'project';
+          /** @constant */
+          enabled?: false;
+          at?: string;
+          filter?: {
+            labels?: string[];
+            branches?: string[];
+          };
+          activeHours?: string;
+          maxRunsPerWindow?: {
+            runs: number;
+            minutes: number;
+          };
+        };
     SessionExchange: {
       token: string;
     };

@@ -69,7 +69,7 @@ const served = async (
   const machine = { exec, execIn, execBytes: bytesOf(exec), ...FILES, read, config, now: () => time, version: '0.9.0' };
   const logged: string[] = [];
   const { app, headers } = await withSession({ ...machine, restart }, (text) => void logged.push(text));
-  const send = async (method: 'GET' | 'POST', url: string, payload?: object) => {
+  const send = async (method: 'GET' | 'POST' | 'PUT', url: string, payload?: object) => {
     const reply = await app.inject({ method, url, headers, ...(payload === undefined ? {} : { payload }) });
     return [reply.statusCode, reply.json()];
   };
@@ -1786,35 +1786,89 @@ describe('agents edit routes', () => {
     expect(body.repo).toBeNull();
     expect(ran).toEqual([SHOW, line, SHOW]);
   });
+});
 
-  it('agents schedule edit: POST /api/agents/schedule writes enabled and time.at and refuses unknown runs with 409', async () => {
-    const enabledLine = 'cedarloom config set --scope local schedules.runs.maintain.enabled false';
-    const timeLine = 'cedarloom config set --scope local schedules.runs.maintain.time.at "Wed 07:15"';
-    const { send, ran } = await served({
-      [SHOW]: show,
-      [enabledLine]: 'written\n',
-      [timeLine]: 'written\n',
-      ...IN_APP,
-    });
-    const [status] = await send('POST', '/api/agents/schedule?clone=acme/app', {
-      run: 'maintain',
-      scope: 'local',
-      enabled: false,
-      at: 'Wed 07:15',
-    });
-    expect(status).toBe(200);
-    expect(ran).toEqual([LIST, SHOW, enabledLine, timeLine, SHOW]);
+const triggerFixture = (name: string) =>
+  readFileSync(new URL(`../../use-cases/src/fixtures/${name}`, import.meta.url), 'utf8');
 
-    const [refusedStatus, refusedBody] = await send('POST', '/api/agents/schedule', {
-      run: 'unknown',
-      scope: 'user',
-      enabled: false,
-    });
-    expect([refusedStatus, refusedBody]).toEqual([
-      409,
-      { code: 'setting.unknown', params: { key: 'schedules.runs.unknown' } },
-    ]);
+it('triggers api: lists, toggles, tests, runs and saves triggers through cedarloom', async () => {
+  const spec = { enabled: true, trigger: 'schedule', template: 'builtin/default', at: 'Tue 05:00' };
+  const putLine = `cedarloom config set --scope user flow.triggers.nightly ${JSON.stringify(spec)}`;
+  const { send, ran } = await served({
+    'cedarloom triggers list --json': triggerFixture('triggers-list.json'),
+    'cedarloom triggers enable nightly --scope user --json': triggerFixture('triggers-enable.json'),
+    'cedarloom triggers disable nightly --scope local --json': triggerFixture('triggers-disable.json'),
+    'cedarloom triggers test nightly --json': triggerFixture('triggers-test.json'),
+    'cedarloom triggers run nightly --json': triggerFixture('triggers-run.json'),
+    [putLine]: 'written\n',
+    ...IN_APP,
   });
+  const [listStatus, listBody] = await send('GET', '/api/triggers');
+  expect(listStatus).toBe(200);
+  expect(listBody.triggers).toHaveLength(2);
+  expect(await send('POST', '/api/triggers/nightly/enable', { scope: 'user' })).toEqual([
+    200,
+    { name: 'nightly', scope: 'user', enabled: true, effective: true },
+  ]);
+  expect(await send('POST', '/api/triggers/nightly/disable?clone=acme/app', { scope: 'local' })).toEqual([
+    200,
+    { name: 'nightly', scope: 'user', enabled: false, effective: false },
+  ]);
+  expect((await send('POST', '/api/triggers/nightly/test'))[0]).toBe(200);
+  expect((await send('POST', '/api/triggers/nightly/run?clone=acme/app'))[0]).toBe(200);
+  expect((await send('PUT', '/api/triggers/nightly', { scope: 'user', ...spec }))[0]).toBe(200);
+  expect(ran).toEqual([
+    'cedarloom triggers list --json',
+    'cedarloom triggers enable nightly --scope user --json',
+    LIST,
+    'cedarloom triggers disable nightly --scope local --json',
+    'cedarloom triggers test nightly --json',
+    LIST,
+    'cedarloom triggers run nightly --json',
+    putLine,
+    'cedarloom triggers list --json',
+  ]);
+});
+
+it('triggers api: validates input and returns typed refusals', async () => {
+  const { send, ran } = await served({
+    'cedarloom triggers test missing-one --json': {
+      exitCode: 1,
+      stdout: '',
+      stderr: 'trigger missing-one: not found\n',
+    },
+    'cedarloom triggers run nightly --json': {
+      exitCode: 1,
+      stdout: '',
+      stderr: 'trigger nightly: held by ready-gate\n',
+    },
+    ...IN_APP,
+  });
+  expect((await send('POST', '/api/triggers/BAD/test'))[0]).toBe(400);
+  expect((await send('PUT', '/api/triggers/nightly', { scope: 'project', enabled: true }))[0]).toBe(400);
+  expect(await send('POST', '/api/triggers/nightly/enable', { scope: 'project' })).toEqual([
+    409,
+    {
+      code: 'config.scope',
+      params: { key: 'flow.triggers.nightly.enabled', scope: 'project', reason: 'no_repo', layer: null },
+    },
+  ]);
+  expect(ran).toEqual([]);
+  expect(await send('POST', '/api/triggers/missing-one/test')).toEqual([
+    404,
+    { code: 'trigger.unknown', params: { name: 'missing-one' } },
+  ]);
+  expect(await send('POST', '/api/triggers/nightly/run')).toEqual([
+    409,
+    { code: 'trigger.refused', params: { name: 'nightly', reason: 'trigger nightly: held by ready-gate' } },
+  ]);
+  expect(await send('POST', '/api/triggers/nightly/enable?clone=acme/app', { scope: 'project' })).toEqual([
+    409,
+    {
+      code: 'config.scope',
+      params: { key: 'flow.triggers.nightly.enabled', scope: 'project', reason: 'schema', layer: null },
+    },
+  ]);
 });
 
 describe('POST /api/fix', () => {

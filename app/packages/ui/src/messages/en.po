@@ -301,15 +301,11 @@ msgstr "From cedarloom report: what your agents did in the window, across Claude
 
 #. js-lingui-explicit-id
 msgid "ui.agents.intro"
-msgstr "Edit each model role's agents, order, models and effort, and each scheduled run's state and schedule. Changes write through cedarloom config set to the config layer you pick."
+msgstr "Edit each model role's agents, order, models and effort. Changes write through cedarloom config set to the config layer you pick."
 
 #. js-lingui-explicit-id
 msgid "ui.agents.section"
-msgstr "{section, select, roles {Model roles} other {Scheduled runs}}"
-
-#. js-lingui-explicit-id
-msgid "ui.agents.state"
-msgstr "{state, select, on {On} other {Off}}"
+msgstr "Model roles"
 
 #. js-lingui-explicit-id
 msgid "ui.agents.scopes"
@@ -366,34 +362,6 @@ msgstr "Derived from the build role; edit build to change it."
 #. js-lingui-explicit-id
 msgid "ui.agents.command-reviewer"
 msgstr "Command reviewer (read-only)"
-
-#. js-lingui-explicit-id
-msgid "ui.agents.enabled"
-msgstr "Enabled"
-
-#. js-lingui-explicit-id
-msgid "ui.agents.day"
-msgstr "Day"
-
-#. js-lingui-explicit-id
-msgid "ui.agents.day-group"
-msgstr "{group, select, weekly {Weekly} biweekly {Every 2 weeks} other {Monthly}}"
-
-#. js-lingui-explicit-id
-msgid "ui.agents.time"
-msgstr "Time"
-
-#. js-lingui-explicit-id
-msgid "ui.agents.merges"
-msgstr "Merge trigger: every {count} merges"
-
-#. js-lingui-explicit-id
-msgid "ui.agents.schedules-off"
-msgstr "Scheduled runs are switched off globally (schedules.enabled is false)."
-
-#. js-lingui-explicit-id
-msgid "ui.agents.schedule-saved"
-msgstr "Saved {run} in the {scope} config."
 
 #. js-lingui-explicit-id
 msgid "ui.steps.machine"

@@ -1,6 +1,5 @@
 import {
   AgentRoleEdit,
-  AgentScheduleEdit,
   AgentSetup,
   AttentionThresholds,
   Inventory,
@@ -75,6 +74,14 @@ import {
   SetupChecks,
   StartQueueResult,
   TaskList,
+  TriggerDisabled,
+  TriggerEnabled,
+  TriggerList,
+  TriggerNameParam,
+  TriggerPutBody,
+  TriggerRunResult,
+  TriggerTestResult,
+  TriggerToggleBody,
   type UsageReading,
   UsageResult,
   usagePast,
@@ -84,7 +91,6 @@ import {
 } from '@cedarloom/core';
 import {
   agentRoleSet,
-  agentScheduleSet,
   agentSetup,
   attentionThresholds,
   inventory,
@@ -120,6 +126,12 @@ import {
   proposalList,
   runList,
   taskRuns,
+  triggerDisable,
+  triggerEnable,
+  triggerPut,
+  triggerRun,
+  triggersList,
+  triggerTest,
   choicesMade,
   logLines,
   ownerAskBypass,
@@ -187,7 +199,6 @@ const BODIES = {
   config: ConfigCompare.meta({ id: 'ConfigCompare' }),
   agents: AgentSetup.meta({ id: 'AgentSetup' }),
   agentRole: AgentRoleEdit.meta({ id: 'AgentRoleEdit' }),
-  agentSchedule: AgentScheduleEdit.meta({ id: 'AgentScheduleEdit' }),
   thresholds: AttentionThresholds.meta({ id: 'AttentionThresholds' }),
   inventory: Inventory.meta({ id: 'Inventory' }),
   steps: OwnerStepsResult.meta({ id: 'OwnerSteps' }),
@@ -247,6 +258,13 @@ const BODIES = {
   extensionInstallUrl: ExtensionInstallUrl.meta({ id: 'ExtensionInstallUrl' }),
   extensionApprove: ExtensionApprove.meta({ id: 'ExtensionApprove' }),
   extensionConfirm: ExtensionConfirm.meta({ id: 'ExtensionConfirm' }),
+  triggerList: TriggerList.meta({ id: 'TriggerList' }),
+  triggerEnabled: TriggerEnabled.meta({ id: 'TriggerEnabled' }),
+  triggerDisabled: TriggerDisabled.meta({ id: 'TriggerDisabled' }),
+  triggerTest: TriggerTestResult.meta({ id: 'TriggerTestResult' }),
+  triggerRun: TriggerRunResult.meta({ id: 'TriggerRunResult' }),
+  triggerToggle: TriggerToggleBody.meta({ id: 'TriggerToggleBody' }),
+  triggerPut: TriggerPutBody.meta({ id: 'TriggerPutBody' }),
 };
 
 // Each watched repository with the real path of its clone where that is a working tree's top, as Changes takes it.
@@ -353,15 +371,24 @@ type InClone = <T extends { repo: string | null }>(
   written?: Written,
 ) => Promise<Opened<T>>;
 
+const userOnlyRefusal = (written: Written | undefined): Opened<never> | null =>
+  written !== undefined && written.scope !== 'user'
+    ? {
+        ok: false,
+        refusal: {
+          code: 'config.scope',
+          params: { key: written.key, scope: written.scope, reason: 'no_repo', layer: null },
+        },
+      }
+    : null;
+
 // Without a watched repository only the user scope applies, even where the home folder is itself a repository.
 const userOnly = async <T extends { repo: string | null }>(
   run: () => Promise<Opened<T>>,
   written: Written | undefined,
 ): Promise<Opened<T>> => {
-  if (written !== undefined && written.scope !== 'user') {
-    const params = { key: written.key, scope: written.scope, reason: 'no_repo', layer: null };
-    return { ok: false, refusal: { code: 'config.scope', params } };
-  }
+  const denied = userOnlyRefusal(written);
+  if (denied !== null) return denied;
   const done = await run();
   return done.ok ? { ok: true, value: { ...done.value, repo: null } } : done;
 };
@@ -396,7 +423,7 @@ const cloneWrite = <B extends z.ZodType, T extends z.ZodType>(body: B, answered:
   schema: { querystring: CloneQuery, body, response: { 200: answered, ...ERRORS } },
 });
 
-// GET /api/agents: model roles and scheduled runs. POST /api/agents/role and /schedule: writes through cedarloom config set.
+// GET /api/agents: model roles. POST /api/agents/role: writes through cedarloom config set.
 const agentRoutes = (app: FastifyInstance, { version }: Machine, clones: ReturnType<typeof inClones>): void => {
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -412,14 +439,90 @@ const agentRoutes = (app: FastifyInstance, { version }: Machine, clones: ReturnT
       }),
     ),
   );
-  const schedule = cloneWrite(BODIES.agentSchedule, BODIES.agents);
-  routes.post('/api/agents/schedule', schedule, async ({ query, body }, reply) =>
+};
+
+// Runs a trigger command in the watched clone (when named) or the home folder, rejecting non-user writes without a clone.
+const triggerExec = async (
+  machine: Machine,
+  listed: Listed,
+  clone: string | undefined,
+  written?: Written,
+): Promise<Opened<Exec>> => {
+  if (clone === undefined) {
+    const denied = userOnlyRefusal(written);
+    return denied ?? { ok: true, value: machine.exec };
+  }
+  const root = await cloneRoot(listed, clone);
+  return root.ok ? { ok: true, value: machine.execIn(root.value) } : { ok: false, refusal: root.refusal };
+};
+
+const triggerNamed = <T extends z.ZodType>(body: T) => ({
+  schema: { params: TriggerNameParam, querystring: CloneQuery, response: { 200: body, ...ERRORS } },
+});
+const triggerNamedWrite = <B extends z.ZodType, T extends z.ZodType>(body: B, answered: T) => ({
+  schema: { params: TriggerNameParam, querystring: CloneQuery, body, response: { 200: answered, ...ERRORS } },
+});
+
+const triggerRunner =
+  (machine: Machine) =>
+  async <T>(
+    listed: Listed,
+    clone: string | undefined,
+    use: (exec: Exec) => Promise<Opened<T>>,
+    written?: Written,
+  ): Promise<Opened<T>> => {
+    const exec = await triggerExec(machine, listed, clone, written);
+    return exec.ok ? use(exec.value) : { ok: false, refusal: exec.refusal };
+  };
+
+const triggerKey = (name: string, scope: ConfigScope, suffix = ''): Written => ({
+  key: `flow.triggers.${name}${suffix}`,
+  scope,
+});
+
+// GET /api/triggers, POST /api/triggers/:name/{enable,disable,test,run}, PUT /api/triggers/:name.
+const triggerRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<typeof watchLists>): void => {
+  const { answer } = replies(machine.version);
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  const run = triggerRunner(machine);
+  const on = triggerNamedWrite(BODIES.triggerToggle, BODIES.triggerEnabled);
+  const off = triggerNamedWrite(BODIES.triggerToggle, BODIES.triggerDisabled);
+  const put = triggerNamedWrite(BODIES.triggerPut, BODIES.triggerList);
+  routes.get('/api/triggers', cloneRead(BODIES.triggerList), async ({ query }, reply) =>
+    answer(reply, await run(lists.read, query.clone, triggersList)),
+  );
+  routes.post('/api/triggers/:name/enable', on, async ({ params, query, body }, reply) =>
     answer(
       reply,
-      await clones.write(query.clone, (exec) => agentScheduleSet(exec, body), {
-        key: `schedules.runs.${body.run}`,
-        scope: body.scope,
-      }),
+      await run(
+        lists.write,
+        query.clone,
+        (e) => triggerEnable(e, params.name, body.scope),
+        triggerKey(params.name, body.scope, '.enabled'),
+      ),
+    ),
+  );
+  routes.post('/api/triggers/:name/disable', off, async ({ params, query, body }, reply) =>
+    answer(
+      reply,
+      await run(
+        lists.write,
+        query.clone,
+        (e) => triggerDisable(e, params.name, body.scope),
+        triggerKey(params.name, body.scope, '.enabled'),
+      ),
+    ),
+  );
+  routes.post('/api/triggers/:name/test', triggerNamed(BODIES.triggerTest), async ({ params, query }, reply) =>
+    answer(reply, await run(lists.read, query.clone, (e) => triggerTest(e, params.name))),
+  );
+  routes.post('/api/triggers/:name/run', triggerNamed(BODIES.triggerRun), async ({ params, query }, reply) =>
+    answer(reply, await run(lists.write, query.clone, (e) => triggerRun(e, params.name))),
+  );
+  routes.put('/api/triggers/:name', put, async ({ params, query, body }, reply) =>
+    answer(
+      reply,
+      await run(lists.write, query.clone, (e) => triggerPut(e, params.name, body), triggerKey(params.name, body.scope)),
     ),
   );
 };
@@ -881,6 +984,7 @@ export const watcherRoutes = (
   const clones = inClones(machine, lists);
   const resetCompares = configRoute(app, machine, clones);
   agentRoutes(app, machine, clones);
+  triggerRoutes(app, machine, lists);
   extensionRoutes(app, machine);
   routes.get('/api/thresholds', read(BODIES.thresholds), async (_req, reply) =>
     answer(reply, await attentionThresholds(exec)),

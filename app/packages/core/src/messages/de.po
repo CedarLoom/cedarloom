@@ -387,3 +387,11 @@ msgstr "{problems, plural, =0 {Keine Probleme} one {# Problem} other {# Probleme
 msgid "attention.clear"
 msgstr "Alles in Ordnung"
 
+#. js-lingui-explicit-id
+msgid "trigger.unknown"
+msgstr "Kein Flow-Auslöser mit dem Namen {name} ist konfiguriert."
+
+#. js-lingui-explicit-id
+msgid "trigger.refused"
+msgstr "cedarloom triggers wurde für {name} nicht ausgeführt: {reason}"
+

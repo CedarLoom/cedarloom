@@ -28,6 +28,8 @@ const STATUS: Partial<Record<Code, number>> = {
   'extension.commit-changed': 409,
   'setting.unknown': 409,
   'setting.size': 409,
+  'trigger.unknown': 404,
+  'trigger.refused': 409,
 };
 
 // Whether a value carries findings, as a read that went on past a refusal does.
