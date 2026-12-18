@@ -5,8 +5,9 @@
 // startTriggered pairs a key with its run's run.started: under the lock it marks the key starting with the run id, has the caller
 // append run.started, then marks it started and moves the cursor in one write. A key marked either way starts no second run; a key
 // left starting by a failed start or a crash counts as started once its run's journal holds run.started, and starts anew when it does
-// not, as its run never started. Until then the trigger's cursor stays where it is: another key's start and advanceCursor throw, so
-// the caller reads that event again from the cursor and retries it first. The caller passes cursors in the order of its events.
+// not, as its run never started. Until then the trigger's cursor stays where it is: another key's start throws, so the caller reads
+// that event again from the cursor and retries it first, or moves past it with advanceCursor naming its key, which drops it. The caller
+// passes cursors in the order of its events.
 import { constants, closeSync, fstatSync, mkdirSync, openSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEDUP_KEY, readJournal, reduceRun, TRIGGER_NAME, validateRunId } from '../core/journal.mts';
@@ -104,13 +105,14 @@ function startedFor(runId: string, repo: string, trigger: string, dedupKey: stri
   return run.startedAt !== null && repoKey(run.repo ?? '') === repoKey(repo) && run.trigger === trigger && run.dedupKey === dedupKey;
 }
 
-// Settles the keys of entry left starting, but for except: each whose run wrote run.started is started; one whose run did not throws, as
-// the cursor must not move past its event before it starts.
-function settle(entry: Entry, repo: string, trigger: string, env: NodeJS.ProcessEnv, except?: string): void {
+// Settles the keys of entry left starting, but for except: each whose run wrote run.started is started. One whose run did not throws,
+// as the cursor must not move past its event before it starts, unless it is drop: the caller moves past that event.
+function settle(entry: Entry, repo: string, trigger: string, env: NodeJS.ProcessEnv, { except, drop }: { except?: string; drop?: string | undefined }): void {
   for (const [key, seen] of Object.entries(entry.seen)) {
     if (seen.state !== 'starting' || key === except) continue;
-    if (!startedFor(seen.runId, repo, trigger, key, env)) throw new Error(`trigger state: ${repo} ${trigger}: the event ${key} has not started yet; start it before the cursor moves on`);
-    entry.seen[key] = { ...seen, state: 'started' };
+    if (startedFor(seen.runId, repo, trigger, key, env)) entry.seen[key] = { ...seen, state: 'started' };
+    else if (key === drop) delete entry.seen[key];
+    else throw new Error(`trigger state: ${repo} ${trigger}: the event ${key} has not started yet; start it, or move the cursor past it naming its key`);
   }
 }
 
@@ -120,14 +122,15 @@ export function triggerCursor(repo: string, trigger: string, opts: Options = {})
   return read(triggerStateFile(opts.env ?? process.env)).repos[repoKey(repo)]?.[trigger]?.cursor ?? null;
 }
 
-// Moves a trigger's cursor past events that start no run.
-export function advanceCursor(repo: string, trigger: string, cursor: string, opts: Options = {}): void {
+// Moves a trigger's cursor past events that start no run. drop: the key of an event left starting without its run.started that the
+// caller gives up; any other such key throws.
+export function advanceCursor(repo: string, trigger: string, cursor: string, opts: Options & { drop?: string } = {}): void {
   check(repo, trigger);
   if (!CURSOR.test(cursor)) throw new Error(`trigger state: cursor ${cursor}: 1 to 256 printable ASCII characters without a space`);
   const env = opts.env ?? process.env;
   edit(env, (state) => {
     const entry = entryOf(state, repo, trigger);
-    settle(entry, repo, trigger, env);
+    settle(entry, repo, trigger, env, { drop: opts.drop });
     entry.cursor = cursor;
     write(triggerStateFile(env), state);
   });
@@ -136,7 +139,8 @@ export function advanceCursor(repo: string, trigger: string, cursor: string, opt
 // Starts the run of a trigger's event once: start(runId) appends the run's run.started, with this repository, trigger and dedupKey, as
 // its first write, and a start that wrote none throws. A key already started, or left starting with its run's run.started written,
 // starts nothing and gives that run's id; the cursor stays, for the caller to move with advanceCursor. A start that throws leaves the
-// key starting and the cursor where it was; the error goes to the caller. Another key left starting without its run.started throws.
+// key starting and the cursor where it was; the error goes to the caller. Another key left starting without its run.started throws,
+// until it starts or advanceCursor moves past it.
 export function startTriggered(
   { repo, trigger, dedupKey, cursor, runId }: { repo: string; trigger: string; dedupKey: string; cursor: string; runId: string },
   start: (runId: string) => void,
@@ -150,7 +154,7 @@ export function startTriggered(
   const file = triggerStateFile(env);
   return edit(env, (state) => {
     const entry = entryOf(state, repo, trigger);
-    settle(entry, repo, trigger, env, dedupKey);
+    settle(entry, repo, trigger, env, { except: dedupKey });
     const prior = entry.seen[dedupKey];
     if (prior && (prior.state === 'started' || startedFor(prior.runId, repo, trigger, dedupKey, env))) {
       if (prior.state === 'starting') {
