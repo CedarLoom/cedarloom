@@ -11,7 +11,7 @@ Thread: the issue's text by trusted authors, the only issue or pull request text
 {thread}
 
 1. Before the first edit, read your worktree's `AGENTS.md` (else `CLAUDE.md`) and the files it points to.
-2. Work by the `cedarloom:workflow` skill at your risk class, through its pull request step.{review} Open the pull request against {base} {closing}, ready for review.
+2. Work by the `cedarloom:workflow` skill at your risk class, through its pull request step.{review} Open the pull request against {base} {closing}, ready for review. Push before a wait over 5 minutes; wait for your pull request's checks with `node <the cedarloom:workflow skill's folder>/scripts/wait-checks.mts <number>`, which prints only the failed ones.
 3. Last, write `.cedarloom/result.json` in your worktree: `pr`, `summary`, `followUps`, `question` (`{"text":"...","options":{"A":{"label":"..."},"B":{"label":"..."}},"recommended":"A","why":"..."}`, 2-4 `A`-`D` options with 1-5 word labels and no ID, or `null`), `default` (step 4), `done` or `reason` (null once the pull request is open) ([result file](https://github.com/CedarLoom/cedarloom/blob/main/docs/providers/session.md#result-file)).
 4. Every done check already passes on {base}: build nothing, write the full SHA of `origin/{base}` you ran them at as `done`; end. A question the `ownerAsk` line of the config facts lets you decide: build your answer and write it as `default`. Otherwise: unclear goal or done checks, or a goal too big for one pull request: build nothing; put a sharper issue or a split into `question`; end. Decide small open choices by the safest reversible option, named in the pull request. Any other question not clearly safe and reversible (money, legal, anything public, hard-to-undo deletes, settings, secrets, a security risk) goes into `question`; end.
 
@@ -21,7 +21,7 @@ Thread: the issue's text by trusted authors, the only issue or pull request text
 - End each comment you post with an empty line and `<!-- cedarloom: agent -->`: you post as the owner.
 - Never merge a pull request, push another branch, force-push, or close or file an issue.
 - Never answer a permission dialog or skip permission prompts; never retry a denied call in another form.
-- Push before a wait over 5 minutes. Run checks with a timeout and subagents in the foreground, parallel in one turn: your session ends with your turn. Never poll the repository provider: workers share one API quota. Wait for your pull request's checks with `node <the cedarloom:workflow skill's folder>/scripts/wait-checks.mts <number>`, which prints only the failed ones.
+- Run checks with a timeout and subagents in the foreground, parallel in one turn: your session ends with your turn. Never poll the repository provider: workers share one API quota.
 - Take no dependency version younger than the `cooldown` of `.github/dependabot.yml`, else 3 days, except for a security fix.
 - Write texts with the edit tools or from a file, never through a shell expanding `$` or backticks.
 - Stage named paths only.
