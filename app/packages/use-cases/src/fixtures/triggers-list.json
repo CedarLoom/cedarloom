@@ -34,9 +34,13 @@
       "template": "builtin/default",
       "step": null,
       "at": null,
-      "filter": { "labels": ["cl:ready-for-agent"] },
+      "filter": {
+        "labels": ["cl:ready-for-agent"]
+      },
       "activeHours": null,
-      "maxRunsPerWindow": null
+      "timezone": null,
+      "maxRunsPerWindow": null,
+      "nextDue": null
     },
     {
       "name": "ready-issues",

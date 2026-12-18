@@ -82,7 +82,9 @@ const LIST: TriggerList = {
       at: null,
       filter: { labels: [name === 'ready' ? 'cl:ready-for-agent' : 'cl:shape'] },
       activeHours: null,
+      timezone: null,
       maxRunsPerWindow: null,
+      nextDue: null,
     })),
   ],
 };
