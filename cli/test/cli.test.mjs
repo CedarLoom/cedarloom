@@ -1684,6 +1684,29 @@ fi
   assert.doesNotMatch(isolatedCalls, new RegExp(projectDir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
 });
 
+test('cli: update moves a cedarloom marketplace the user settings declare at an earlier release tag to the new release', () => {
+  const { home, cli } = setup('{}\n');
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const calls = join(home, 'calls');
+  const marketDir = join(home, 'claude', 'plugins', 'marketplaces', 'cedarloom');
+  mkdirSync(marketDir, { recursive: true });
+  writeFileSync(join(home, 'claude', 'plugins', 'known_marketplaces.json'), JSON.stringify({ cedarloom: { installLocation: marketDir } }));
+  // The declaration an earlier update left: Claude Code records `marketplace add CedarLoom/cedarloom#v9.10.0` there.
+  const settingsFile = join(home, 'claude', 'settings.json');
+  writeFileSync(settingsFile, JSON.stringify({ extraKnownMarketplaces: { cedarloom: { source: { source: 'github', repo: 'CedarLoom/cedarloom', ref: 'v9.10.0' } } } }));
+  writeFileSync(join(bin, 'npm'), '#!/bin/sh\nif [ "$1" = view ]; then echo "9.11.0"; fi\n', { mode: 0o755 });
+  // Fake claude refuses `marketplace add` at another ref while the settings still declare v9.10.0, as Claude Code does.
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh
+echo "claude $*" >> '${calls}'
+if [ "$2 $3" = "marketplace add" ] && grep -q v9.10.0 '${settingsFile}'; then exit 1; fi
+`, { mode: 0o755 });
+  const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('update');
+  assert.equal(out.status, 0, out.stderr);
+  assert.ok(readFileSync(calls, 'utf8').startsWith('claude plugin marketplace add CedarLoom/cedarloom#v9.11.0\n'), readFileSync(calls, 'utf8'));
+  assert.deepEqual(JSON.parse(readFileSync(settingsFile, 'utf8')).extraKnownMarketplaces.cedarloom, { source: { source: 'github', repo: 'CedarLoom/cedarloom', ref: 'v9.11.0' } });
+});
+
 test('cli: update refreshes a skills marketplace in place when the user settings that declare it cannot be written', { skip: process.getuid?.() === 0 && 'root writes a read-only folder' }, () => {
   const { home, cli } = setup('{}\n');
   const bin = join(home, 'bin');

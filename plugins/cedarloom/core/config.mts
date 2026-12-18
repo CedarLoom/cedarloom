@@ -694,7 +694,7 @@ function flowErrors(flow: unknown, path: string, layer: PointLayer, ignored?: st
   if (layer === 'project') found.push(...ownerOnly(template, `${path}.defaultTemplate`, true));
   else if (template !== undefined && (typeof template !== 'string' || !BUILTIN_TEMPLATES.includes(template))) found.push(`${path}.defaultTemplate: must be a shipped flow template: ${BUILTIN_TEMPLATES.join(', ')}`);
   if (flow['points'] !== undefined) found.push(...pointsErrors(flow['points'], `${path}.points`, layer, ignored));
-  // A project's rules may pick its own templates; selectTemplate holds them to the owner's pick for each run.
+  // A project's rules pick among the builtin and user templates, which a flow run follows; selectTemplate holds them to the owner's pick.
   found.push(...mergeSelectRules([], flow['select'], layer, (v, at, allowed) => unknownKeys(v, at, allowed, ignored), `${path}.select`).errors);
   if (flow['triggers'] !== undefined && !isObject(flow['triggers'])) found.push(`${path}.triggers: must be an object`);
   const gates = flow['gates'];

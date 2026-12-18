@@ -137,9 +137,9 @@ function claudeSettingsFiles(): string[] {
 }
 // Moves market to ref where only the user's Claude Code settings declare it, as `claude plugin marketplace add` writes it there:
 // `marketplace add` at another ref is refused while the declaration names the old one. The declaration must name repo on GitHub;
-// a managed settings file, which an administrator owns, or another source is left alone. True when the user's declaration now
-// names ref.
-export function claudeUserMarketplaceRef(market: string, repo: string, ref: string): boolean {
+// a managed settings file, which an administrator owns, or another source is left alone, and with from, a ref that from does not
+// match. True when the user's declaration now names ref.
+export function claudeUserMarketplaceRef(market: string, repo: string, ref: string, from?: RegExp): boolean {
   const file = claudeUserSettings();
   if (claudeExtraMarketplaceFile(market) !== file) return false;
   const text = readFileSync(file, 'utf8');
@@ -149,6 +149,7 @@ export function claudeUserMarketplaceRef(market: string, repo: string, ref: stri
   const source = isObject(entry) ? entry['source'] : undefined;
   if (!isObject(source) || source['source'] !== 'github' || source['repo'] !== repo) return false;
   if (source['ref'] === ref) return true;
+  if (from && !(typeof source['ref'] === 'string' && from.test(source['ref']))) return false;
   source['ref'] = ref;
   // Written beside the file a link names and renamed over it, so a failed write never leaves the user's settings half written
   // and a settings file linked from elsewhere stays linked.

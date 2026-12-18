@@ -21,7 +21,8 @@ import { gitEnv, Refused, resolveConfig } from '../core/config.mts';
 import { sandboxOrigin } from '../providers/session/plain.mts';
 import { advanceFlow, type CompletedStep, type LeafFlowStep, STEP_PENDING } from '../core/flow-exec.mts';
 import { compileFlow, type FlowPlan } from '../core/flow-plan.mts';
-import { type AgentFlowStep, FlowAccessError, FlowValidationError, type FlowStep, resolveStaticScript, type Risk, type TransitionOutcome } from '../core/flow.mts';
+import { type AgentFlowStep, effectiveGateFor, type Flow, FlowAccessError, type FlowTemplate, FlowValidationError, type FlowStep, GATE_FIELDS, looser, resolveStaticScript, type Risk, RISKS, type TransitionOutcome } from '../core/flow.mts';
+import { selectTemplate, type Selected, type SelectInput } from '../core/flow-select.mts';
 import { loadFlowById } from '../core/flows.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { appendEvent, foldRunToIndexes, type JournalEvent, listRuns, readArtifact, readJournal, recordArtifact, reduceRun, runsRoot, type RunState } from '../core/journal.mts';
@@ -32,6 +33,7 @@ import { checkStates } from './merge.mjs';
 import { ownerOnly, unsafe } from './merge-checks.mjs';
 import { CHECK_DEFINITION_NAMES, CHECK_DEFINITIONS, escaped } from './policy.mjs';
 import { headChecks } from './red.mts';
+import { sensitiveFiles } from './watch.mts';
 import { agentPost } from './thread.mjs';
 import { admitted, provider, queue, scopeHeld, startWorker } from './starts.mts';
 import { gitFolderState, snapshotWorktree, verifyWriteAccess, type WorktreeSnapshot } from './write-access.mts';
@@ -43,17 +45,17 @@ const SCRIPT_MS = 5 * 60_000;
 const ISSUE_BODY = 'issue-body';
 // The artifact of a run's start, which no worker of the run writes: the sandbox it started under, which made its worktree a repository
 // of its own unless none, the branch its worktree started from, which its pull request goes into, the commit it started at, which the
-// watcher fetched from its own clone, and, where its plan compares with that commit (comparesBase), the commit's tree as the clone's
-// objects give it (treeOf).
+// watcher fetched from its own clone, where its plan compares with that commit (comparesBase), the commit's tree as the clone's objects
+// give it (treeOf), and its issue's labels.
 const START = 'start.json';
 // The run's start (START), each value null where it cannot be read: a null sandbox counts as one other than none.
-function runStart(state: RunState): { sandbox: string | null; baseBranch: string | null; base: string | null; baseTree: string | null } {
+function runStart(state: RunState): { sandbox: string | null; baseBranch: string | null; base: string | null; baseTree: string | null; labels: string[] } {
   const art = state.artifacts.find((a) => a.name === START);
   try {
-    const { sandbox, baseBranch, base, baseTree } = JSON.parse(readArtifact(state.runId, art?.id ?? '').toString('utf8')) as { sandbox?: unknown; baseBranch?: unknown; base?: unknown; baseTree?: unknown };
+    const { sandbox, baseBranch, base, baseTree, labels } = JSON.parse(readArtifact(state.runId, art?.id ?? '').toString('utf8')) as { sandbox?: unknown; baseBranch?: unknown; base?: unknown; baseTree?: unknown; labels?: unknown };
     const hex = (v: unknown, n: string) => (typeof v === 'string' && new RegExp(`^[0-9a-f]{${n}}$`).test(v) ? v : null);
-    return { sandbox: typeof sandbox === 'string' ? sandbox : null, baseBranch: typeof baseBranch === 'string' && baseBranch ? baseBranch : null, base: hex(base, '40,64'), baseTree: hex(baseTree, '64') };
-  } catch { return { sandbox: null, baseBranch: null, base: null, baseTree: null }; }
+    return { sandbox: typeof sandbox === 'string' ? sandbox : null, baseBranch: typeof baseBranch === 'string' && baseBranch ? baseBranch : null, base: hex(base, '40,64'), baseTree: hex(baseTree, '64'), labels: Array.isArray(labels) ? labels.filter((l): l is string => typeof l === 'string') : [] };
+  } catch { return { sandbox: null, baseBranch: null, base: null, baseTree: null, labels: [] }; }
 }
 // The SHA-256 of commit's whole tree as git lists it in project (each path, quoted, mode and object, every subtree's own entry with its ID
 // too): git reads a subtree without checking its hash, so a worker that wrote other content under the base's object IDs in the
@@ -62,9 +64,10 @@ function runStart(state: RunState): { sandbox: string | null; baseBranch: string
 const treeOf = (project: string, commit: string) => createHash('sha256').update(hookFreeGit(project)('-c', 'core.quotePath=true', 'ls-tree', '-r', '-t', '--full-tree', commit)).digest('hex');
 // Whether a step reads the run's pull request: a checks or review gate, or a script whose context is pr.
 const readsPr = (s: FlowStep) => (s.kind === 'gate' ? s.gateKind === 'checks' || s.gateKind === 'review' : s.kind === 'script' && resolveStaticScript(s.scriptId).context === 'pr');
-// Whether steps, in parallel branches too, compare with the run's base: a script that does, or a step that reads a pull request, whose
-// push checks what the run changed since it (changesOf). The run then records the base's tree at its start.
-const comparesBase = (steps: readonly FlowStep[]): boolean => steps.some((s) => (s.kind === 'parallel' ? s.branches.some((b) => comparesBase(b.steps)) : readsPr(s) || (s.kind === 'script' && resolveStaticScript(s.scriptId).context === 'base')));
+// Whether steps, in parallel branches too, compare with the run's base: a script that does, a step that reads a pull request, whose
+// push checks what the run changed since it, or an agent step that writes, after which the run's changes may escalate it (changesOf).
+// The run then records the base's tree at its start.
+const comparesBase = (steps: readonly FlowStep[]): boolean => steps.some((s) => (s.kind === 'parallel' ? s.branches.some((b) => comparesBase(b.steps)) : readsPr(s) || (s.kind === 'agent' && s.writeAccess === 'workspace') || (s.kind === 'script' && resolveStaticScript(s.scriptId).context === 'base')));
 const runSandbox = (state: RunState) => runStart(state).sandbox;
 const run = promisify(execFile);
 
@@ -85,6 +88,8 @@ export type FlowStart = {
   issue: number;
   body: string;
   risk: Risk;
+  // The issue's labels, which the template's pick after the run's diff reads again (escalate).
+  labels: string[];
   taskKeys: string[];
   // The template's id, picked by the owner's config, and the step to start at instead of its entry.
   template: string;
@@ -178,7 +183,7 @@ export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
     try {
       writeFileSync(join(tmp, 'issue.md'), start.body);
       recordArtifact(runId, { sourcePath: join(tmp, 'issue.md'), name: 'issue.md', kind: ISSUE_BODY });
-      writeFileSync(join(tmp, START), JSON.stringify({ sandbox: start.sandbox, baseBranch: start.base, base: head, baseTree }));
+      writeFileSync(join(tmp, START), JSON.stringify({ sandbox: start.sandbox, baseBranch: start.base, base: head, baseTree, labels: start.labels }));
       recordArtifact(runId, { sourcePath: join(tmp, START), name: START, kind: 'run-start' });
     } finally { rmSync(tmp, { recursive: true, force: true }); }
   } catch (e) {
@@ -407,6 +412,63 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
       .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).findLast((r) => ['admin', 'write'].includes(provider.permission(repo, r.author!)));
   });
   return decided ? { outcome: decided.state === 'APPROVED' ? 'approved' : 'rejected' } : STEP_PENDING;
+}
+
+// A builtin or user template, the templates a flow run follows (planOf); one it cannot load throws FlowValidationError.
+function ownerTemplate(id: string): { template: FlowTemplate; planHash: string } {
+  try { return loadFlowById(id, { project: null, owner: true }); } catch (e) { throw new FlowValidationError(`flow.select: template ${id}: ${message(e).split('\n')[0] ?? ''}, and a flow run follows a builtin or user template alone`); }
+}
+
+// The template and step a run of the repository whose config is flow follows (core/flow-select.mts selectTemplate). Every rule's pick,
+// a project rule's too, loads as a builtin or user template: the one the run follows is the one a project rule's pick is held to the
+// owner's against, never a repository's own of that id.
+export function pickTemplate(flow: Flow, input: SelectInput): Selected {
+  return selectTemplate(flow.select, flow.defaultTemplate, input, { flow, load: (id) => ownerTemplate(id).template });
+}
+
+// The steps a plan runs that check a write: its reviews, fixes, rechecks and specs by role, and its gates by kind.
+const checks = (plan: FlowPlan) => new Set(plan.steps.flatMap((s) => (s.kind === 'gate' ? [`gate ${s.gateKind}`] : s.kind === 'agent' && s.role ? [s.role] : [])));
+
+// Whether template a runs looser than template b under flow's floor: a looser gate for a risk class, more follow-ups, or a plan of a class
+// that lacks a kind of check b's plan of that class runs (a template that does not compile at a class b compiles at is looser).
+function looserThan(a: string, b: string, flow: Flow): boolean {
+  const [ta, tb] = [ownerTemplate(a).template, ownerTemplate(b).template];
+  return (ta.followUps ?? flow.followUps) > (tb.followUps ?? flow.followUps) || RISKS.some((risk) => {
+    const [ga, gb] = [effectiveGateFor(ta, risk, flow), effectiveGateFor(tb, risk, flow)];
+    // Fewer fix rounds are looser at any class; looser() holds a routine or elevated count the user's alone.
+    if (GATE_FIELDS.some((field) => (field === 'fixRounds' ? ga.fixRounds < gb.fixRounds : looser(risk, field, ga[field], gb[field]) !== null))) return true;
+    let had: Set<string>;
+    try { had = checks(compileFlow(tb, flow, risk)); } catch { return false; }
+    try {
+      const has = checks(compileFlow(ta, flow, risk));
+      return [...had].some((c) => !has.has(c));
+    } catch { return true; }
+  });
+}
+
+// Before a workspace step's end is recorded, the run's second pick: the files the run changed since its base (changesOf) raise its risk
+// to critical where one is sensitive (sensitiveFiles: the owner-only paths, sensitivePaths of every layer, which a project layer only
+// adds to, and unquotable paths), and the owner's rules pick its template again for those paths and that risk (pickTemplate). The
+// worktree's project config is the run's worker's, so its rules and gates take no part in the pick. A risk is never lowered, and only a
+// rule's pick that runs no looser than the run's template (looserThan) is taken. A rise or another template is recorded (run.escalated),
+// once: a second call finds nothing to raise. The run's next advance compiles the plan for it and replays the steps that ended, so the
+// review, fix, recheck and gate steps the new plan requires run; a new template whose walk does not reach a step that ended ends the run
+// failed there (advanceFlowRun), so the issue goes to the owner. Gives the escalation's reason, or null.
+function escalate(runId: string): string | null {
+  const state = reduceRun(runId, readJournal(runId).events);
+  const tree = flowWorktree(runId), repo = state.repo ?? '', risk = state.risk ?? 'critical', template = state.template ?? '';
+  const head = hookFreeGit(tree)('rev-parse', '--verify', 'HEAD^{commit}').trim();
+  const { files, links } = changesOf(tree, state, head);
+  const sensitive = sensitiveFiles(files, resolveConfig({ project: tree, repo }).sensitivePaths, links);
+  const toRisk: Risk = sensitive.length ? 'critical' : risk;
+  const { flow } = resolveConfig({ project: tree, repo, skipProject: true });
+  // A pick of no rule, flow.defaultTemplate, leaves the run's own: the run started on its first pick.
+  const picked = pickTemplate(flow, { risk: toRisk, repo, paths: files, labels: runStart(state).labels });
+  const next = picked.layer !== 'default' && picked.template !== template && !looserThan(picked.template, template, flow) ? picked.template : template;
+  if (toRisk === risk && next === template) return null;
+  const reason = toRisk !== risk ? `it changed ${sensitive.slice(0, 5).map((f) => escaped(f)).join(', ')}${sensitive.length > 5 ? ' and more' : ''}, which are sensitive` : `flow.select picks ${next} for the files it changed`;
+  appendEvent(runId, { event: 'run.escalated', fromRisk: risk, toRisk, reason, changedPaths: files, ...(next === template ? {} : { template: next, planHash: ownerTemplate(next).planHash }) });
+  return reason;
 }
 
 function removeWorktree(tree: string) {
@@ -737,10 +799,23 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
   const step = agentStepsOf(state).find((p) => p.step.id === id);
   if (!step) return `step ${id} of flow run ${runId} is left to the run's advance, which ends the run`;
   const { transition, reason, broken } = transitionOf(state, step, s);
+  // A workspace step's changes are judged before its end is recorded, so a watcher stopped between the two judges them again; a run whose
+  // changes cannot be read, or whose second pick fails, ends failed, as it would go on under gates its changes may not allow. Its commits
+  // stay in the worktree whatever its transition, so every end is judged.
+  let escalated: string | null = null;
+  if (!broken && step.step.writeAccess === 'workspace') {
+    try { escalated = escalate(runId); } catch (e) {
+      const why = `the run's changes were not judged: ${message(e).split('\n')[0] ?? ''}`;
+      // Without a transition, a replay throws, so the run's advance ends it failed should the end below not be recorded.
+      appendEvent(runId, { event: 'step.ended', step: id, outcome: 'failed', reason: why });
+      endRun(runId, 'failed', `step ${id}: ${why}`, hooks);
+      return `step ${id} of flow run ${runId} ended fail and the run failed: ${why}`;
+    }
+  }
   appendEvent(runId, { event: 'step.ended', step: id, outcome: transition === 'fail' ? 'failed' : 'ok', transition, ...(reason ? { reason } : {}) });
   if (broken) {
     endRun(runId, 'failed', `step ${id}: ${reason}`, hooks);
     return `step ${id} of flow run ${runId} ended fail and the run failed: ${reason}`;
   }
-  return `step ${id} of flow run ${runId} ended ${transition}${reason ? `: ${reason}` : ''}`;
+  return `step ${id} of flow run ${runId} ended ${transition}${reason ? `: ${reason}` : ''}${escalated ? `; the run escalated: ${escalated}` : ''}`;
 }
