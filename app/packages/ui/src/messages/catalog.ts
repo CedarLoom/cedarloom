@@ -186,6 +186,7 @@ export const MESSAGE_IDS = [
   'ui.extension.dialog',
   'ui.extension.empty',
   'ui.extension.from',
+  'ui.extension.no-action',
   'ui.extension.no-settings',
   'ui.extension.reply',
   'ui.extension.row-action',
@@ -865,6 +866,7 @@ export interface MessagePlaceholders {
   'ui.extension.dialog': 'action' | 'id';
   'ui.extension.empty': never;
   'ui.extension.from': 'id';
+  'ui.extension.no-action': 'action';
   'ui.extension.no-settings': never;
   'ui.extension.reply': never;
   'ui.extension.row-action': 'action' | 'row';

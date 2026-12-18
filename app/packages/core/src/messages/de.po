@@ -245,7 +245,7 @@ msgstr "Die Erweiterung {id} ist für ihren festgelegten Commit nicht freigegebe
 
 #. js-lingui-explicit-id
 msgid "extension.kind"
-msgstr "Die Ansicht {view} der Erweiterung {id} hat die Art {kind}, die diese App nicht zeichnet. Sie zeichnet table, list, stat und chart."
+msgstr "Die Ansicht {view} der Erweiterung {id} hat die Art {kind}, die diese App nicht zeichnet. Sie zeichnet table, list, stat, chart und cards."
 
 #. js-lingui-explicit-id
 msgid "extension.ambiguous"

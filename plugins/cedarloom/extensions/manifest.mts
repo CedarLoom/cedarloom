@@ -57,7 +57,7 @@ export function parseUrl(raw: string): { url: string; scheme: Scheme } | null {
   return null;
 }
 
-const VIEW_KINDS = ['table', 'list', 'stat', 'chart'] as const;
+const VIEW_KINDS = ['table', 'list', 'stat', 'chart', 'cards'] as const;
 type ViewKind = (typeof VIEW_KINDS)[number];
 const FLOW_POINTS = ['ready.before', 'gate.before', 'review.before', 'review.findings', 'pr.before', 'followUp.redCi', 'followUp.conflict', 'merge.before'] as const;
 const RISKS = ['routine', 'elevated', 'critical'] as const;
@@ -82,7 +82,7 @@ const UI_SLOTS = {
     whenKeys: ['provider', 'agent', 'vendor'],
   },
   'accounts.section': {
-    viewKinds: ['table', 'list', 'stat', 'chart'],
+    viewKinds: ['table', 'list', 'stat', 'chart', 'cards'],
     rowKey: null,
     settings: true,
     whenKeys: ['provider', 'agent', 'vendor'],
@@ -94,7 +94,7 @@ const UI_SLOTS = {
     whenKeys: ['provider', 'agent', 'vendor'],
   },
   'home.widgets': {
-    viewKinds: ['table', 'list', 'stat', 'chart'],
+    viewKinds: ['table', 'list', 'stat', 'chart', 'cards'],
     rowKey: null,
     settings: false,
     whenKeys: [],
@@ -106,13 +106,13 @@ const UI_SLOTS = {
     whenKeys: ['repo'],
   },
   'task.detail': {
-    viewKinds: ['table', 'list', 'stat', 'chart'],
+    viewKinds: ['table', 'list', 'stat', 'chart', 'cards'],
     rowKey: null,
     settings: false,
     whenKeys: ['repo', 'risk', 'status'],
   },
   'settings.section': {
-    viewKinds: ['table', 'list', 'stat', 'chart'],
+    viewKinds: ['table', 'list', 'stat', 'chart', 'cards'],
     rowKey: null,
     settings: true,
     whenKeys: ['repo'],
@@ -153,6 +153,7 @@ const REFRESH_MINUTES = [5, 1440] as const;
 const ACTION_TIMEOUT_SECONDS = [1, 3600] as const;
 
 const OPTIONAL_POINTS: Partial<Record<keyof typeof POINTS, readonly string[]>> = {
+  commands: ['repos'],
   views: ['slot', 'refresh'],
   actions: ['view', 'slot', 'when', 'input', 'row', 'timeout', 'reply'],
   settings: ['slot'],
@@ -300,7 +301,10 @@ export function manifestErrors(manifest: unknown): string[] {
           errors.push(`${at}output: ${SECRET_ONLY_IN_REPLY}`);
         }
       }
-      if (point === 'views') {
+      if (point === 'commands') {
+        const repos = own(entry, 'repos');
+        if (repos !== undefined && repos !== true) errors.push(`${at}repos: must be true, or left out`);
+      } else if (point === 'views') {
         const refresh = own(entry, 'refresh');
         if (refresh !== undefined && !(Number.isInteger(refresh) && (refresh as number) >= REFRESH_MINUTES[0] && (refresh as number) <= REFRESH_MINUTES[1])) {
           errors.push(`${at}refresh: must be a whole number of minutes from ${REFRESH_MINUTES[0]} to ${REFRESH_MINUTES[1]}`);
