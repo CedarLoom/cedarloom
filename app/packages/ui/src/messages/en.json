@@ -1529,6 +1529,12 @@
         }
       ]
     ],
+    "ui.palette.restarting": [
+      "Restarting CedarLoom at ",
+      ["version"],
+      ". If it does not come back, start it in a terminal with: ",
+      ["step"]
+    ],
     "ui.palette.running": ["Running: ", ["label"]],
     "ui.palette.search": ["Search views, actions, pull requests and settings"],
     "ui.palette.setting": [

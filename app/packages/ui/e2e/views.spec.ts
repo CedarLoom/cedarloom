@@ -4722,10 +4722,11 @@ test('cli restart: a tab whose CSRF value the restarted app refuses reads it aga
     },
     '/tasks',
   );
-  restarted = true;
   const banner = page.getByRole('alert').first();
   // A mark on the banner's element: a reload, or views that unmount while the session is read again, drop it.
   await banner.evaluate((element) => element.setAttribute('data-kept', ''));
+  // Wait until the banner mounts so the opening GET /api/session has already answered with `csrf`.
+  restarted = true;
   const renewed = page.waitForResponse((response) => response.url().endsWith('/api/session'));
   await banner.getByRole('button', { name: 'Update CedarLoom' }).click();
   await renewed;
@@ -4747,6 +4748,7 @@ test('an update from a fix button or from the command palette runs Update CedarL
   page,
 }) => {
   const from = '/opt/app/bin/cedarloom-app.js';
+  let restart: unknown = { kind: 'manual', version: '0.13.0', from, step: STEP };
   await changesWith(
     page,
     {
@@ -4755,10 +4757,9 @@ test('an update from a fix button or from the command palette runs Update CedarL
         200,
         { checks: [{ id: 'plugin', status: 'warn', text: 'cedarloom 0.12.0; 0.13.0 available' }] },
       ],
-      'POST /api/cli/update': () => [
-        200,
-        { output: 'updated to 0.13.0\n', restart: { kind: 'manual', version: '0.13.0', from, step: STEP } },
-      ],
+      'POST /api/cli/update': () => [200, { output: 'updated to 0.13.0\n', restart }],
+      // The restarted app never answers here, so the palette's update stays under way.
+      'GET /api/session/proof': () => [200, { proof: null }],
     },
     '/health',
   );
@@ -4770,11 +4771,14 @@ test('an update from a fix button or from the command palette runs Update CedarL
     .getByRole('row', { name: /^plugin/ });
   await row.getByRole('button', { name: 'Update CedarLoom' }).click();
   await expect(row).toContainText(STEP);
+  restart = { kind: 'restarting', version: '0.13.0', step: STEP, token: 't'.repeat(43), proof: PROOF };
   const { palette, search } = await openPalette(page);
   await search.fill('plugin warns');
   await page.keyboard.press('Enter');
   await palette.getByRole('button', { name: 'Make the change' }).click();
-  await expect(palette.locator(':focus')).toContainText(STEP);
+  // While the app restarts, the palette shows what the update printed and the step to start the app by hand.
+  await expect(palette).toContainText('updated to 0.13.0');
+  await expect(palette).toContainText(STEP);
   expect(sent).toEqual(['/api/cli/update', '/api/cli/update']);
 });
 
