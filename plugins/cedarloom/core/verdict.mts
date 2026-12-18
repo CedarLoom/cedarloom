@@ -62,7 +62,8 @@ export function parseVerdict(line: string): Verdict | string {
   const r = v['raised'];
   if (r !== undefined) {
     if (!isFindings(r)) return 'raised is no count of blocking, important and minor';
-    if (f === undefined || total(r) < total(f)) return 'raised is fewer findings than taken';
+    if (f === undefined) return 'raised without findings';
+    if (total(r) < total(f)) return 'raised is fewer findings than taken';
   }
   if (v['verdict'] !== verdictOf(f ?? null)) return `verdict ${String(v['verdict'])} does not match its findings`;
   return v as Verdict;

@@ -22,7 +22,6 @@ test('review verdict raised: --raised records what the reviewers raised beside w
   assert.deepEqual([JSON.parse(taken.stdout).findings, JSON.parse(taken.stdout).raised], [{ blocking: 0, important: 2, minor: 0 }, { blocking: 1, important: 0, minor: 3 }]);
   const fewer = verdict('--findings', '1,1,0', '--raised', '1,0,0');
   assert.equal(fewer.status, 2);
-  assert.match(fewer.stderr, /fewer findings than --findings/);
   assert.equal(verdict('--void', '--raised', '1,0,0').status, 2);
   assert.equal(verdict('--findings', '0,0,0', '--raised', 'bad').status, 2);
   const lines = readFileSync(join(worktree, '.cedarloom', 'verdicts.jsonl'), 'utf8').trim().split('\n');

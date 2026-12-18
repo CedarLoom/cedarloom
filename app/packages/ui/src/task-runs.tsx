@@ -47,10 +47,10 @@ export const LoadRuns = ({
 );
 
 type Counts = Parameters<typeof findingsSum>[0];
-// The findings a verdict's session took, of those its reviewers raised where the verdict says; none on a void verdict.
+// The findings a verdict's session took, of those its reviewers raised where the verdict says; empty for a verdict that counts none.
 const findingsText = (findings: Counts | undefined, raised: Counts | undefined): string =>
   findings === undefined
-    ? text('ui.tasks.none')
+    ? ''
     : text('ui.runs.findings', {
         taken: String(findingsSum(findings)),
         raised: raised === undefined ? 'none' : String(findingsSum(raised)),
